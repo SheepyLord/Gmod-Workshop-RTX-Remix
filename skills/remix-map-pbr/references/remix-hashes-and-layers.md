@@ -3,10 +3,11 @@
 ## The hash
 
 Remix replaces a material by the hash of the game texture a draw binds. In this user's setup that hash is
-XXH64 of the texture's top mip as uploaded, because `rtx.useObsoleteHashOnTextureUpload = True`. The RTX
-package sets it in its `classic_remix_defaults.conf` layer; the runtime's own default is False, a
-different scheme. A mod built for one scheme does nothing under the other: the user's two old blood mods
-never applied for that reason (found by reading the hashes back in game, 2026-10-27).
+XXH64 of the largest mip the game uploads (the VTF's top mip, unless the file clamps its size: below), because
+`rtx.useObsoleteHashOnTextureUpload = True`. The RTX package sets it in its `classic_remix_defaults.conf` layer;
+the runtime's own default is False, a different scheme. A mod built for one scheme does nothing under the other:
+the user's two old blood mods never applied for that reason (found by reading the hashes back in game,
+2026-10-27).
 
 What gets hashed:
 
@@ -15,6 +16,15 @@ What gets hashed:
 - **BGRA8888:** the stored bytes (the tag textures).
 - **Animated textures:** every frame is its own texture and hash (the animated water normal gave 29 hashes on
   gm_poolrooms).
+- **LOD-clamped VTFs:** a VTF 7.3 or later can carry an LOD control resource (tag `LOD`) that limits the size the
+  game loads at the usual texture detail (`mat_picmip 0`). The game uploads the clamped mip and Remix hashes that,
+  not the file's top mip: Half-Life 2's AR2 ammunition crate is 512 px in the file and 256 drawn. To read it: the
+  resource count is the `uint32` at byte 68 of the header, the entries follow from byte 80, 8 bytes each (a 3-byte
+  tag, a flags byte, a `uint32` value); for `LOD` the value's low byte is the U clamp and the next byte the V clamp,
+  each the log2 of a size. The mips left out are `max(log2 width - U, log2 height - V, 0)`. Hash that mip of every
+  frame and keep the top mip's hash beside it (for a higher texture detail, which may lift the clamp; not
+  measured). No remaster had a zero clamp; read one as no limit, not as a 1 px texture. Scanned on 2026-11-26: 21 of the seven remasters' 2,567 textures were clamped
+  below their file's size, and every live hash read for one of them (20 textures) was the clamped mip's.
 - **Opaque 24-bit uploads (X8R8G8B8):** the old runtime hashed a pad byte holding leftover memory, so the
   same sheet could hash differently between sessions. Runtime builds from 2026-10-26 20:20 on hash with the
   pad bits zeroed (deterministic); this repository's packaged runtime includes that change. Map textures
@@ -23,7 +33,9 @@ What gets hashed:
 ## Predicted hashes
 
 `tex_jobs.py` reads each VTF's top mip (the smaller mips are stored first, then frames, faces and depth
-slices) and hashes it, for every frame. Results:
+slices) and hashes it, for every frame. For an LOD-clamped VTF it adds the clamped mip's hashes (`lod_skip`), first
+in Half-Life 2 PBR RTX's `tex_jobs.py`; the map pipelines copied before it, Modern House's to gm_boreas's, lack it
+and got those hashes only from live reads: port it into a copy that lacks it. Results:
 
 - modern_house: 106 of 110 predictions matched the live game exactly (2026-10-27);
 - Backrooms: predictions verified in game for the DXT formats (5 of 5 checked);
@@ -58,6 +70,7 @@ pool floor hidden in the user's game (2026-10-26).
 | Cause | Example | What to do |
 | --- | --- | --- |
 | Another mounted copy of the texture path | modern_house's `lights/white*`, de_elysion metals | live hashes, merged by `tex_jobs.py` |
+| The VTF's LOD clamp: the game uploads a smaller mip than the file's top one | Half-Life 2's AR2 ammunition crate (512 px in the file, 256 drawn) and Magnusson device; gm_stelliferous's `models/props_lights/light_panel_glass_backstage1` (1024, drawn at 512), never read live | hash the clamped mip too (`tex_jobs.py`'s `lod_skip`); a live read confirms it |
 | gmRTX's solid-colour fix (`rtx_fixsolidcolor_enabled 1`) gave the material its own texture | gm_brmovie_complete's mirrors (16 px grey), a blue wall, car paint and chrome, frosted glass: 42 textures; one hash per material, cubemap copies each their own | live hashes from every material (draw the map whole, move the player through it), merged by `tex_jobs.py`; recompose to refresh `composed.json` |
 | A different hash scheme | the old blood mods | check `rtx.useObsoleteHashOnTextureUpload` where the mod will run |
 | The draw binds another slot than you tagged | the Water shader hashes `$normalmap`, not `$basetexture` | tag the slot the shader binds; read the live hash back |
@@ -68,6 +81,10 @@ pool floor hidden in the user's game (2026-10-26).
 ## Checking that the replacements apply
 
 - Report the counts: textures, predicted, matched live, live-only, left without a replacement and why.
+- List the replaced textures that no live read confirmed (none of their hashes among their materials' live hashes,
+  usually because no live read reached the material) and draw them, or check them by eye, before calling coverage
+  done: each is still a guess. gm_stelliferous's one LOD-clamped light panel was such a guess, keyed on a hash the
+  game never uploads (found 2026-11-26).
 - Flip the mod in the running game from the same camera: `stock.py on`/`off` (it also takes the addon out)
   or, in a local single-player game behind the debug module's developer gate (started with `-insecure`, with
   `sv_cheats 1`; the repository's ADR 0237), the debug module's

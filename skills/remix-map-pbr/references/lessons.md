@@ -10,7 +10,8 @@ summer: offices, a courtyard and streets, the OpenAI stage planned per texture a
 (2026-11-20), ST = gm_stelliferous, a space station in orbit with 2189 light entities and its own orbit
 skybox (2026-11-20), MP = gm_mallparking, an underground mall's parking garage with standing water
 (2026-11-21), FK = gm_fork, a town in a river valley on a map of the largest size (2026-11-22), BO =
-gm_boreas, a snowy landscape of that size over an underground research base (2026-11-22).
+gm_boreas, a snowy landscape of that size over an underground research base (2026-11-22), HP = Half-Life 2
+PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md`).
 
 ## Getting the map
 
@@ -229,6 +230,23 @@ gm_boreas, a snowy landscape of that size over an underground research base (202
 **Five textures predicted wrong** (MH, 2026-10-27)
 - 106 of 110 predictions matched; HL2's `lights/white*` and two de_elysion metals are uploaded from other
   mounted copies. Fixed with `live_hashes.py` merged by `tex_jobs.py`.
+
+**Props drawn at a smaller mip than the file's: the VTF's LOD clamp** (HP, ST; every remaster scanned 2026-11-26)
+- Symptom: a prop's replacement never shows, though its prediction matches the file: Half-Life 2's AR2
+  ammunition crate and Magnusson device (HP); on ST the backstage light panel
+  (`models/props_lights/light_panel_glass_backstage1`; not checked in game).
+- Cause: the VTF's LOD control resource (`LOD`, VTF 7.3+) clamps the size the game loads at `mat_picmip 0`. The
+  game uploads that mip (the light panel: 1024 px in the file, 512 drawn) and Remix hashes it, while
+  `tex_jobs.py` hashed the file's top mip only.
+- Counts, textures in `work/textures.json` clamped below their file's size (replaced): AG 0 of 219 (one `LOD`
+  resource, no clamp), OF 0 of 340 (two, no clamp), ST 6 of 426 (6), MP 1 of 299 (1), FK 4 of 539 (4), BO 8 of
+  670 (7; an animated screen is left to the game), HP 2 of 74 (2). Every live hash read for one of them (20
+  textures, the screen's five frames among them) was the clamped mip's. The maps' live hashes had covered 17 of
+  their 18 replacements; the one left is ST's light panel, whose material no live read reached. Not rebuilt (the
+  user, 2026-11-26). MH, BR, L3 and BM were not scanned: no work folder of theirs is left.
+- Fix: `tex_jobs.py`'s `lod_skip` (HP's tools, the first to have it) adds the clamped mip's hash of every frame
+  beside the top mip's; port it into every copied pipeline. And list the replaced textures that no live hash
+  confirmed (`remix-hashes-and-layers.md`, "Checking that the replacements apply").
 
 **The mirrors grey, 42 textures unchanged though composed: gmRTX's solid-colour fix** (BM, 2026-11-09)
 - Symptom: the store's mirrors (a 16 px grey texture) kept their grey; the blue hotel wall, car paint and

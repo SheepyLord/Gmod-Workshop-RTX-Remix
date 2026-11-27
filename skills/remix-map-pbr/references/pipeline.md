@@ -177,6 +177,12 @@ Counts: Modern House 153 textures (145 from the map's GMA, 8 from base-game VPKs
 `merge_live_hashes` (Modern House) adds, for a texture whose materials reported live hashes that match none
 of its predictions, those live hashes, unless they are another texture's own prediction.
 
+Half-Life 2 PBR RTX's `tex_jobs.py` (the fork's branch `claude/hl2-pbr-rtx`) also hashes the mip an
+LOD-clamped VTF is drawn at: `lod_skip` reads the VTF's `LOD` resource, and `remix_hashes` adds that mip's hash
+of every frame after the top mip's (`remix-hashes-and-layers.md`). The map pipelines before it, Modern House's to
+gm_boreas's, lack it; their live hashes had covered 17 of their 18 replaced clamped textures by 2026-11-26. Port
+it into any copy that lacks it.
+
 lestnicha3's `tex_jobs.py` bakes a material's `$detail` into the AI input (`detail_bake.py`: mod2x at
 twice the base resolution, `detail_upsample` 4 for the cliff whose stone detail repeats four times), since
 gmRTX hides the detail pass from Remix. A `JOB_OVERRIDES` entry sets size, tiling (the models' textures
@@ -623,6 +629,8 @@ fixes); poolrooms' generators, written for that map's few surfaces.
    the `.gitignore` lines. With OpenAI's colours, copy the newest pipeline instead (gm_boreas's, or Half-Life 2
    PBR RTX's for the game's own assets), whose `oai_tex.py --prepare` keeps bands, and make its `keep_dat.py` and
    `seed_ai.py` copy rather than hard-link and `seed_ai.py` skip a donor's second pass ("OpenAI colour", above).
+   Port Half-Life 2 PBR RTX's `lod_skip` into the copy's `tex_jobs.py` (above, "Texture list, hashes and AI
+   jobs"): Modern House's and lestnicha3's hash the file's top mip only.
 3. Clear the copied map data: `cameras_*.json`, `gallery.json`, `overrides.json` entries, `FIXTURES`,
    `lights_style.json` regions and extras, the addon's generated files and map fixes.
 4. Extract, inventory, read the contact sheets, write the classifier rules for this map's names.

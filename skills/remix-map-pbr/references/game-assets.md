@@ -73,6 +73,11 @@ names, `deploy.py` removes them from the game's copy, and the rest of the mod st
   texture gets `legacy_glow` (`tools/overrides.json`): no emission map, the original glow mask in the albedo's alpha.
   Check it with another colour (`cl_weaponcolor "2.0 0.3 0.2"` glowed red). Don't give the albedo an alpha anywhere
   else: on a legacy-emissive draw a BC7 albedo's opaque alpha would light the whole surface.
+- **Check every detail-baked source before it goes to OpenAI**: compare its mean with the plain source's. A
+  weapon's `$detail` can be an effect layer (the super gravity gun's glow), and a hands sheet can carry another
+  model's skin detail (the Chell torso): baked in as an ordinary detail they halved one sheet's brightness and left
+  the other near black, and the image model kept the darkness faithfully. `tex_jobs.py`'s `JOB_OVERRIDES`
+  `{"detail_bake": False}` sends the plain source.
 
 ## Hashes: LOD-clamped textures
 
@@ -80,14 +85,11 @@ A VTF 7.3 can carry an LOD control resource (tag `LOD`, the clamp's U and V as p
 that size at the usual texture detail (`mat_picmip 0`), so Remix hashes the clamped mip, not the file's top one. The
 AR2 ammunition crate's sheet is 512 px in the file and 256 drawn, the Magnusson device's 1024 and 512; the first build's
 replacements for both never applied. `tex_jobs.py`'s `lod_skip` reads the resource and `remix_hashes` adds the clamped
-mip's hash beside the top mip's (which a higher texture detail uploads). Maps are affected too: their props' VTFs can
-carry the same resource. The live check (`live_hashes.py` after drawing every model, skin and player model's hands;
-the RTX fixes' `RemixCategoryManager.ForceTrackTexture` draws a material off screen) is what found it.
-- **Check every detail-baked source before it goes to OpenAI**: compare its mean with the plain source's. A
-  weapon's `$detail` can be an effect layer (the super gravity gun's glow), and a hands sheet can carry another
-  model's skin detail (the Chell torso): baked in as an ordinary detail they halved one sheet's brightness and left
-  the other near black, and the image model kept the darkness faithfully. `tex_jobs.py`'s `JOB_OVERRIDES`
-  `{"detail_bake": False}` sends the plain source.
+mip's hash beside the top mip's (kept for a higher texture detail). Maps are affected too: their props' VTFs
+carry the same resource (19 clamped textures in the six map remasters before it; lessons, "Props drawn at a smaller
+mip"). How to read the resource: `remix-hashes-and-layers.md`. The live check (`live_hashes.py` after drawing every
+model, skin and player model's hands; the RTX fixes' `RemixCategoryManager.ForceTrackTexture` draws a material off
+screen) is what found it.
 
 ## OpenAI's moderation and firearms
 

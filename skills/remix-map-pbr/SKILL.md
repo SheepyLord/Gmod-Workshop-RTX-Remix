@@ -170,6 +170,8 @@ other two maps' equivalents are in `references/pipeline.md`.
    `oai_tex.py --prepare` keeps a tiling texture's bands (`banded_axes`). In the copy, make `keep_dat.py` and
    `seed_ai.py` copy their files instead of hard-linking them, and `seed_ai.py` skip a donor's second pass
    (`references/lessons.md`, "The kept first pass and other remasters' results written over through hard links").
+   Whatever you copy, its `tex_jobs.py` must also hash the mip an LOD-clamped VTF is drawn at (`lod_skip`, from
+   Half-Life 2 PBR RTX's tools on the fork's branch `claude/hl2-pbr-rtx`): port it where it is missing (step 6).
 3. **Extract.** `python extract_map.py [path to .gma]` unpacks the Workshop addon to `map_extract/gma`,
    each BSP's pakfile to `map_extract/<map>/pak`, its entities and static props to JSON, and the parsed
    faces to `work/<map>/faces.pkl`. Without a path it reads Steam's copy under the game's library.
@@ -197,7 +199,11 @@ other two maps' equivalents are in `references/pipeline.md`.
    textures that other mounted content overrides (HL2's `lights/white*`, two de_elysion metals) got their
    live hashes added. gmRTX's solid-colour fix gives every material whose texture is one colour its own
    texture (`rtx_solidcolor_<material>_rt`), so those hashes exist only live (gm_brmovie_complete's mirrors
-   and 42 textures). Details: `references/remix-hashes-and-layers.md`.
+   and 42 textures). A VTF with an LOD control resource (VTF 7.3+, tag `LOD`) is uploaded at its clamp, a
+   smaller mip than the file's top one, so `tex_jobs.py` hashes that mip too (`lod_skip`): 21 of 2,567
+   textures in seven remasters were clamped. Then list the replaced textures that no live hash confirmed and
+   draw them: gm_stelliferous's one clamped light panel, never read live, kept a replacement the game never
+   matches. Details: `references/remix-hashes-and-layers.md`.
 7. **AI maps.** `<rpai python> ai_tex.py ..\work\jobs_ai.json [--only name,...]` writes `work/ai/<name>/`:
    the upscaled `albedo.png` (and `alpha.png`), `normal_raw.npy`, `rough.png`, `height.png`. Tiling world
    textures are processed with wrap-around padding so they stay seamless. A finished job is skipped on the
@@ -431,7 +437,7 @@ calling them standards for a new map):
 
 | Symptom | Cause and fix |
 | --- | --- |
-| A surface shows no change | Its hash is not the one the game uploads: another mounted copy of the texture, a different hash mode, an animated frame. Run `live_hashes.py`, then `tex_jobs.py` and `build_mod.py`. Or another mod folder that sorts earlier replaces the same hash (`remix-hashes-and-layers.md`) |
+| A surface shows no change | Its hash is not the one the game uploads: another mounted copy of the texture, a different hash mode, an animated frame, a VTF whose LOD clamp makes the game upload a smaller mip (`tex_jobs.py`'s `lod_skip`). Run `live_hashes.py`, then `tex_jobs.py` and `build_mod.py`. Or another mod folder that sorts earlier replaces the same hash (`remix-hashes-and-layers.md`) |
 | The whole mod does nothing | A new mod folder: Rescan Mods (Alt+X) or a restart. Or `rtx.enableReplacementMaterials` left False by a stock toggle, or `mod.usda` left without its sublayers by `stock.py on` (`mod.usda.remaster` beside it: `stock.py off`) |
 | A mirror-smooth surface shows specks or broken-up clouds in its reflection | Roughness under about 0.03 takes the runtime's perfect-mirror path; give opaque glass an even 0.035 and no normal map (lessons, AG) |
 | Props in a room in one tour and gone in the next; a stock pair that does not match | The server sends entities by the player's vis area, not the held camera's: place the player at each camera (`game.place_player`; `references/testing.md`, Tours) |
@@ -483,7 +489,7 @@ calling them standards for a new map):
   the gallery and the stock-vs-remaster pairs. An outdoor map also at golden hour, dusk and night, with
   the night lights' cost measured, and under the user's own sky setting (the companion's time passing).
 - Hash coverage reported: predictions matched live, textures with live hashes added, textures left to Remix
-  and why.
+  and why, and the replaced textures that no live hash confirmed (drawn and checked, or named).
 - With OpenAI's colours: `oai_tex.py --prepare` counted every kept tiling layout as `band`, and `band_audit.py`
   on the last build lists nothing but tone changes or near-flat panels, each looked at against its source.
 - A frame-time table, stock against remaster in one session, median and slowest region, with the noise.

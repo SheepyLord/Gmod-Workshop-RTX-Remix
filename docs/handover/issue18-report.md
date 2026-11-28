@@ -52,3 +52,9 @@ main checkout's `out/iss18/`: `poc-fix` (first archive), `poc-round4` (round 4 a
 Not checked in the game: DLib and ULib sessions, whose Workshop copies are no longer on this machine (the harness covers
 both); a map add-on's own sky (15b, which a Remix API sky handles without these callbacks); a mirror or ARC9 scope; and
 the user's own game.
+
+## State
+
+Merged as `cf494b95` and uploaded to item 3829070317 as `0.0.0-dev.20261128213619+627cf7f5` (content digest
+`2c0495d8936e4961`), its change note the CHANGELOG entry. Not yet tried in the user's own game. A reply on GitHub
+issue 18 waits for the user's word.

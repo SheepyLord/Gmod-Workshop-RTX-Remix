@@ -11,7 +11,7 @@
 
 Coded by Codex (task I18), tested in the PoC (runs 14-20;
 [ADR 0279](decisions/0279-omit-unsupported-draws-and-protect-the-rtx-sky.md);
-[report](handover/issue18-report.md)).
+[report](handover/issue18-report.md)). Published as `0.0.0-dev.20261128213619+627cf7f5` from `cf494b95`.
 
 **Workshop character updates** (the user's report of 2026-11-28: "Updates to workshop distributed PBR ... does not
 reach users efficiently, I have to resubscribe to refresh it", and Faelynn (Gym Uniform)'s head still forward in game)

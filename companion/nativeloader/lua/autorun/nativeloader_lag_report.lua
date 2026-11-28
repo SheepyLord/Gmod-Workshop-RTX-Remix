@@ -250,6 +250,9 @@ local function report(seconds)
             if istable(guard.fonts) and (guard.fonts.calls or 0) > 0 then
                 say(string.format("RTX guard: %d repeated font definitions (surface.CreateFont) not made again", guard.fonts.calls))
             end
+            for _, record in ipairs(istable(guard.omissions) and guard.omissions or {}) do
+                say(string.format("RTX compatibility: %s (%s)", record.message, record.source))
+            end
             for _, record in ipairs(istable(guard.slow) and guard.slow or {}) do
                 say(string.format("RTX guard, slow this session: %s \"%s\" %.1f ms of every frame (worst %.0f ms)  %s",
                     tostring(record.api), tostring(record.id), tonumber(record.ms) or 0, tonumber(record.worst_ms) or 0,

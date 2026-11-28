@@ -1,5 +1,18 @@
 # Roadmap
 
+**Add-on rendering under RTX** (GitHub issue 18, dynSnow; the user's answer of 2026-11-28 to the plan: "Proceed with issue 18's plan, but make it a more general fix to avoid similar issues") is done, package only:
+- A draw that uses a material the RTX renderer cannot run (a custom shader) is left out at that draw. It is
+  left out only within the callback that bound the material, so other add-ons' models, views, particles and HUD
+  keep drawing.
+- What add-ons draw in the sky callbacks is left out while the RTX sky shows; the map's own sky keeps it.
+- A console notice and the lag report name the add-on.
+- dynSnow r55's face-down CPU snow is the one exception: invisible in vanilla, it blocks the light under path
+  tracing.
+
+Coded by Codex (task I18), tested in the PoC (runs 14-20;
+[ADR 0279](decisions/0279-omit-unsupported-draws-and-protect-the-rtx-sky.md);
+[report](handover/issue18-report.md)).
+
 **Workshop character updates** (the user's report of 2026-11-28: "Updates to workshop distributed PBR ... does not
 reach users efficiently, I have to resubscribe to refresh it", and Faelynn (Gym Uniform)'s head still forward in game)
 are done, package only: an updated pack's model replaces its earlier version in the library and takes the player's

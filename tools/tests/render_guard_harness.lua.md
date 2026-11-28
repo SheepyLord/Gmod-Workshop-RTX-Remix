@@ -1,5 +1,9 @@
 # render_guard_harness.lua
 
+Round 4 passes the verified-environment function fixture to the DLib/ULib callback-lifetime cases. The draw fixture includes separate model, surface, panel and particle entry points.
+
+The `i18_*` cases load [render_guard_draws.lua](render_guard_draws.lua.md) before installing the guard. They exercise actual callback wrappers against native draw and builder doubles, including early and late DLib/ULib takeovers. `i18_bench` compares an ordinary cached IMesh draw with the original method using the same native clock workload.
+
 Runs the actual self-contained early guard with mocked native interfaces. Arguments are guard
 source and scenario; test_render_guard.py invokes it through LuaJIT. Checks no mutation without
 verified early/native-client RTX proof, idempotence, immediate

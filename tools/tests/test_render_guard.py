@@ -134,6 +134,29 @@ class RenderGuardTests(unittest.TestCase):
     def test_hot_paths_skip_switch_reads_target_queries_and_repeated_shader_lookups(self):
         self.run_case("hot_paths")
 
+    def test_material_draw_boundaries_and_capabilities(self):
+        self.run_case("i18_draws")
+        self.run_case("i18_notice_cap")
+
+    def test_draws_follow_their_material_domain_and_bundled_caller(self):
+        self.run_case("i18_domains")
+
+    def test_refusals_end_with_the_callback(self):
+        for scenario in ("i18_scope_stock", "i18_scope_dlib", "i18_scope_ulib", "i18_scope_dlib_late", "i18_scope_ulib_late"):
+            with self.subTest(scenario=scenario):
+                self.run_case(scenario)
+
+    def test_the_r55_reversed_snow_exception_is_specific_to_the_draw(self):
+        self.run_case("i18_cpu_exception")
+
+    def test_sky_draws_and_notices_in_each_hook_library(self):
+        for scenario in ("i18_sky", "i18_dlib", "i18_ulib", "i18_dlib_late", "i18_ulib_late"):
+            with self.subTest(scenario=scenario):
+                self.run_case(scenario)
+
+    def test_normal_mesh_draw_overhead(self):
+        self.run_case("i18_bench")
+
     def test_timers_and_cvar_callbacks_keep_arguments_and_off_switch(self):
         self.run_case("callbacks")
 

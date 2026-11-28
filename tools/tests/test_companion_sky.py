@@ -389,6 +389,7 @@ if SCRIPT == "mapsky" then
   end
   local function api(tag)
     local s = NATIVELOADER_SKY.mapSky()
+    print("drawownership" .. tag:sub(4) .. " " .. tostring(NATIVELOADER_SKY.ownsSkyDraws()))
     print(string.format("%s %s %s %s %s %s %s", tag, s.shown, s.sky, s.reason, tostring(s.threeD), tostring(s.package),
       tostring(NATIVELOADER_SKY.takenOver())))
     print("line" .. tag:sub(4) .. " " .. NATIVELOADER_SKY.line())
@@ -1174,6 +1175,7 @@ hook.Add("NativeLoaderSkyFixed", "late", function() return true end)
 RemixConfig.SetConfigVariable("rtx.skyMode", "0")
 hook.Run("NativeLoaderSkySet") tick(0.02)
 assert(not NATIVELOADER_SKY.enhanced() and volumeWrites() == 0 and value("rtx.skyMode") == "0")
+assert(not NATIVELOADER_SKY.ownsSkyDraws())
 ''')
 
     def test_enhanced_fog_menu_uses_visibility_and_returns_to_the_weather(self):
@@ -1768,6 +1770,7 @@ assert(numos("rainbow.strength")=="0")
                            '{ "nativeloader_sky_here", "auto" }',
                            preset='CONF = { ["rtx.ignoreGameDirectionalLights"] = "False" }\n')
         own = self.settings(out['sky1'])
+        self.assertEqual([out['drawownership' + str(i)] for i in range(4)], ['true', 'false', 'true', 'true'])
         self.assertEqual((own['rtx.skyMode'], own['rtx.ignoreGameDirectionalLights']), ('0', 'False'))
         engine = self.engine(out['engine1'])
         self.assertEqual((engine['r_3dsky'], engine['r_novis'], engine['forcenovis'], engine['vis_pas'], engine['warn']),

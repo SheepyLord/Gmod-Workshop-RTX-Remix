@@ -1,5 +1,7 @@
 # nativeloader_lag_report.lua
 
+The client report includes the current map’s bounded render omissions from `NativeLoaderRenderGuard.omissions`. Each line names the add-on or virtual source, reason and originating file. Players can attach the existing `data/nativeloader/lag_report_client.txt` to a rendering report.
+
 The console command **`nativeloader_lag_report [seconds]`** (R28,
 [ADR 0143](../../../../docs/decisions/0143-read-backs-font-definitions-and-slow-render-hooks.md)): which add-ons'
 Lua costs the most of every frame. A shared autorun file of the companion, so it exists in RTX starts (without RTX

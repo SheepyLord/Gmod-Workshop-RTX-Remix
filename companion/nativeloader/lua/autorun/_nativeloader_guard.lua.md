@@ -1,5 +1,20 @@
 # _nativeloader_guard.lua
 
+## Draw omissions in RTX sessions (issue 18)
+
+The guard records a refused binding in the active protected callback. On return or error, its records expire. A nested callback can replace a slot with a real accepted bind. Untouched outer refusals resume on return. Outside protected callbacks the frame boundary remains a backstop. Cached public draw aliases still read the current gate, and a bundled requester bypasses another source’s material refusal.
+
+- The current render material governs IMesh draws, immediate meshes, beams, filled boxes and spheres, quads, sprites and screen quads.
+- Studio overrides govern manual studio draws and the model preview. Brush overrides apply to explicit BSP brush-model draws. World-leaf overrides are refused at binding. Complete views, panels, emitters, particle effects, HUD/flashlight rendering, lines and wireframes have only the sky omission. Surface material refusals affect textured surface draws. Plain surface shapes and text remain usable.
+- Retained mesh builds and vertex/beam emitters stay native. A refused immediate batch closes with colour/alpha/depth writes off and stencil disabled, then restores the observed Lua write state. The normal retained-mesh and model draw paths do no policy lookup beyond the eligibility branch.
+- The one procedural exception is a retained draw from `lua/dynsnow/cl_snowmesh.lua` in r55 with the named `dsnow10_fallback_mat` bound. The reversed flat snow blocks lighting. The material itself remains usable elsewhere.
+
+The engine dispatches `PostDraw2DSkyBox`, `PreDrawSkyBox` and `PostDrawSkyBox` according to the active sky. While the companion owns the physical sky, registered foreign sky callbacks run with their drawing suppressed. The scope preserves return values, unwinds on error and respects exact bundled callbacks. Map/add-on-owned skies pass through.
+
+`NativeLoaderRenderGuard.QueryCapability("custom-shader-programs")` returns false for the supported RTX renderer. `QueryCapability("material-bind", material)` reports reviewed bind eligibility. An unknown query returns nil. File presence, native material getters, native shader flags and multiplayer DX-level reporting keep their own contracts.
+
+Bind refusals retain their bounded per-site `[nativeloader] RTX guard:` console diagnostics. The first omitted draw per add-on and kind also produces a compatibility notice. `NativeLoaderRenderGuard.omissions` holds up to 128 records (`addon`, `kind`, `source`, `message`) for the client lag report. [ADR 0279](../../../../docs/decisions/0279-omit-unsupported-draws-and-protect-the-rtx-sky.md)
+
 The round 2 Enhanced sky editor, its Derma page and the four built-in looks are named in the bundled
 Lua path list. The guard's rendering checks otherwise follow the existing policy.
 

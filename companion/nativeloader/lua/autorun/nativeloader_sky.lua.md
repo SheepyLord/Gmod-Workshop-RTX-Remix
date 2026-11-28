@@ -1,5 +1,7 @@
 # nativeloader_sky.lua
 
+`NATIVELOADER_SKY.ownsSkyDraws()` reports whether the controller has applied its physical sky and still owns sky drawing. The guard reads this snapshot at sky callback entry. Map sky selection, an add-on taking ownership, and shutdown release it. This avoids re-running sky-owner hooks from inside a draw. [Issue 18](../../../../docs/decisions/0279-omit-unsupported-draws-and-protect-the-rtx-sky.md)
+
 **Enhanced sky.** Under RTX Remix → Sky and weather, **Sky quality** selects Enhanced (the default since the
 user's word of 2026-11-26) or Standard. `nativeloader_sky_enhanced` saves that choice as 1 or 0. **Enhanced detail** saves
 `nativeloader_sky_enhanced_quality` as `auto`, `high`, `medium` or `low`. Both choices apply to the

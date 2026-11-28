@@ -1,7 +1,7 @@
 local source, scenario, lookupMilliseconds = ...
 lookupMilliseconds = tonumber(lookupMilliseconds) or 0
 local measuredClock=os.clock
-if scenario=="r8_material_bench" or scenario=="r8_material_cost" then
+if scenario=="r8_material_bench" or scenario=="r8_material_cost" or scenario=="i18_bench" then
     local ffi=require("ffi")
     if ffi.os=="Windows" then
         ffi.cdef[[int QueryPerformanceCounter(int64_t*); int QueryPerformanceFrequency(int64_t*);]]
@@ -19,7 +19,8 @@ if scenario=="realm_server" then CLIENT,SERVER=false,true end
 if scenario=="realm_menu" then CLIENT,MENU_DLL=false,true end
 local multiplayer = scenario=="verified_multiplayer" or scenario=="cached_multiplayer" or scenario:find("^r8_mp_")~=nil
     or scenario=="minemod_notice_multiplayer" or scenario=="dxlevel_multiplayer" or scenario=="dlib_hooks_multiplayer"
-    or scenario=="ulib_hooks_multiplayer"
+    or scenario=="ulib_hooks_multiplayer" or scenario=="i18_dlib_late" or scenario=="i18_ulib_late"
+    or scenario=="i18_scope_dlib_late" or scenario=="i18_scope_ulib_late"
 __NATIVELOADER_RTX_GUARD_EARLY = not multiplayer and scenario~="no_proof" and scenario~="inherited_proof"
     and scenario~="autorun"
 -- status.json as the loader writes it. Remote vanilla clients have none; an RTX-off start reports
@@ -524,6 +525,14 @@ if scenario=="ulib_hooks_multiplayer" then
         ulibMultiplayer.ownedCalls=ulibMultiplayer.ownedCalls+1 error("owned render failure")
     end),-1)
 end
+local drawCases
+if scenario:find("^i18_") then
+    drawCases = dofile("tools/tests/render_guard_draws.lua")({
+        eq=eq, cv=cv, entity=entityMeta, messages=messages, clock=measuredClock,
+        dlib=dlibTakeover, ulib=ulibTakeover, owned=ownedFunction, tick=function() frameCount=frameCount+1 end,
+        reads=function() return getBoolCalls,shaderQueries,stringQueries,gameReads end,
+    }, scenario)
+end
 if multiplayer or scenario=="inherited_proof" then
     if multiplayer then
         temporaryAPI=setmetatable({},{__index=function()error("temporary client API must not be consulted")end})
@@ -580,7 +589,9 @@ if scenario=="engine_guard" then
     print("PASS "..scenario)
     return
 end
-if scenario=="verified_multiplayer" then
+if drawCases then
+    drawCases(guard)
+elseif scenario=="verified_multiplayer" then
     eq(__NATIVELOADER_RTX_GUARD_EARLY,false)
     eq(guard.installation,"verified multiplayer bootstrap")
     eq(statusReads,0,"the private route does not consult status.json")

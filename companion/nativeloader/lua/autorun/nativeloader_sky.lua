@@ -778,6 +778,7 @@ end
 ---------------------------------------------------------------- giving it to Remix
 
 local physical -- what the sky is now: true physical, false the map's own sky, nil not set yet
+local ownsSkyDraws = false
 local function pushStarSources()
     set("rtx.atmosphere.starMapEnable", standardNightImage() and "True" or "False")
     if enhanced.active then
@@ -808,6 +809,7 @@ local function pushSky()
         set("rtx.ignoreGameDirectionalLights", (isstring(configured) and configured ~= "") and configured or "False")
     end
     physical = want
+    ownsSkyDraws = want
 end
 
 local function pushCelestial()
@@ -882,7 +884,7 @@ local function apply()
     selectProvider()
     pushHorizon(false)
     pushNightSky(nil)
-    if not inCharge() then return end
+    if not inCharge() then ownsSkyDraws = false return end
     pushSky()
     if physical then
         pushCelestial()
@@ -1069,7 +1071,7 @@ timer.Create("nativeloader_sky", interval(), 0, function()
     followMapAddon()
     if not clock or leaving then return end
     if wantEnhanced() ~= enhanced.active or enhanced.hasSavedVolume() then apply() end
-    if not inCharge() then return end
+    if not inCharge() then ownsSkyDraws = false return end
     local t = RealTime()
     local dt = lastTick and math.max(t - lastTick, 0) or 0
     lastTick = t
@@ -1106,6 +1108,7 @@ end
 hook.Add("NativeLoaderSkySet", "nativeloader_sky", function()
     if overruled() and owner() and ready() then applyAll() end
     if enhanced.active and not wantEnhanced() then apply() end
+    if not inCharge() then ownsSkyDraws = false end
 end)
 
 hook.Add("NativeLoaderRemixFogChanged", "nativeloader_sky", function()
@@ -1279,6 +1282,7 @@ end)
 -- 3D skybox changed go back, and the map's own sky name. The record stays until the next map's start has checked
 -- them (syncEngine): a command sent while the map unloads may not run.
 hook.Add("ShutDown", "nativeloader_sky", function()
+    ownsSkyDraws = false
     leaving = enhanced.active or enhanced.hasSavedVolume()
     if ready() and (enhanced.active or enhanced.hasSavedVolume()) then
         if enhanced.active and inCharge() then set("rtx.skyMode", "1") end
@@ -1381,6 +1385,8 @@ end)
 ---------------------------------------------------------------- the panel
 
 NATIVELOADER_SKY = {
+    -- ADR 0279: queried only at a sky callback, after the controller has actually selected a sky.
+    ownsSkyDraws = function() return ownsSkyDraws end,
     clock = function() return clock end,
     enhanced = function() return enhanced.active end,
     -- The sun, moon and stars as given to Remix now (sky_model.sky's table). RemixConfig's

@@ -156,7 +156,7 @@ local function externalCaller()
     return "<unknown>"
 end
 local told, reportCounts = {}, {}
-local function report(kind, api, reason, source)
+local function report(kind, api, reason, source, quiet)
     source = virtual(source)
     local key = kind .. "|" .. api .. "|" .. source .. (kind == "blocked" and "" or "|" .. reason)
     local count = reportCounts[kind] or 0
@@ -165,7 +165,7 @@ local function report(kind, api, reason, source)
     told[key], reportCounts[kind] = true, count + 1
     local list = state[kind]
     list[#list + 1] = {api = api, reason = reason, source = source}
-    if MsgN then MsgN("[nativeloader] RTX guard: " .. api .. ": " .. reason .. " (" .. source .. ")") end
+    if MsgN and not quiet then MsgN("[nativeloader] RTX guard: " .. api .. ": " .. reason .. " (" .. source .. ")") end
 end
 local function reject(api, reason, source)
     report("blocked", api, reason, source or externalCaller())
@@ -848,6 +848,225 @@ for name, value in pairs(render or {}) do nativeRender[name] = value end
 local nativeCam = {}
 for name, value in pairs(cam or {}) do nativeCam[name] = value end
 local nativeRT, nativeRTEx, nativeMaterial, nativeCreate = GetRenderTarget, GetRenderTargetEx, Material, CreateMaterial
+-- Each terminal reads only the binding it consumes. Trusted-source lookup is confined to a live refusal.
+local materialBlock, retainedBlock, modelBlock, brushBlock, entityBlock, surfaceBlock, skyBlock
+do
+    local bindings, boundFrame
+    local callbackDepth = 0
+    local callbacks = {}
+    local drawFrame = FrameNumber
+    local owners, ownerCount, announced = {}, 0, {}
+    local omissions, omissionCount = {}, 0
+    local reasons = {
+        shader = "draws using an unsupported shader material were omitted in RTX Remix",
+        texture = "draws using an unavailable render target were omitted in RTX Remix",
+        sky = "sky draws were omitted while the RTX sky is showing",
+        snow = "CPU snow draws were omitted because the flat snow faces down, is invisible in vanilla, and blocks light from above under RTX path tracing",
+    }
+    state.omissions = omissions
+    local function owner(raw)
+        local path = virtual(raw)
+        local normalized = raw:gsub("\\", "/"):lower()
+        local folder = ("/" .. normalized:gsub("^@", "")):match("/addons/([^/]+)/")
+        local key = folder or path
+        if owners[key] then return owners[key] end
+        local id, title
+        if ownerCount < 256 and type(engine) == "table" and type(engine.GetAddons) == "function" then
+            local ok, addons = pcall(engine.GetAddons)
+            if ok and type(addons) == "table" then
+                for _, item in ipairs(addons) do
+                    if type(item) == "table" and item.mounted and type(item.title) == "string" and item.title ~= "" then
+                        local archive = type(item.file) == "string" and item.file:lower():match("([^/\\]+)%.gma$")
+                        local matches = folder and (folder == item.title:lower() or folder == archive
+                            or folder:gsub("%.gma$", "") == tostring(item.wsid))
+                        if not matches and file and file.Exists and path:sub(1,4) == "lua/" then
+                            local known, present = pcall(file.Exists, path, item.title)
+                            matches = known and present
+                        end
+                        if matches then
+                            id = tostring(item.wsid or ""):match("^[1-9]%d*$") or archive
+                            title = item.title
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        title = (title or folder or path:match("^lua/([^/]+)/") or path):gsub("[%c]", " "):sub(1,120)
+        if not folder and not id and (title == "autorun" or title == "entities" or title == "weapons") then
+            title = path:match("^lua/[^/]+/([^/]+)/") or path
+            if title == "client" or title == "server" then title = path end
+        end
+        local result = {id = tostring(id or title), title = title}
+        if ownerCount < 256 then owners[key] = result ownerCount = ownerCount + 1 end
+        return result
+    end
+    local tickets, ticketCount = {}, 0
+    function policy.ticket(raw, kind)
+        raw = (raw or "<unknown>"):sub(-512)
+        if raw:find("[%c]") then raw = "<dynamic Lua>" end
+        local key = kind .. "|" .. raw
+        local ticket = tickets[key]
+        if ticket then return ticket end
+        ticket = {raw = raw, kind = kind}
+        if ticketCount < 256 then tickets[key] = ticket ticketCount = ticketCount + 1 end
+        return ticket
+    end
+    function policy.callerTicket(kind)
+        local info = getinfo(3, "S")
+        return policy.ticket(info and info.source, kind)
+    end
+    function policy.omit(ticket)
+        if ticket.told or omissionCount >= 128 then return end
+        ticket.told = true
+        local addon = owner(ticket.raw)
+        local key = ticket.kind .. "|" .. addon.id
+        if announced[key] then return end
+        announced[key] = true
+        local source = virtual(ticket.raw)
+        local message = addon.title .. ": " .. reasons[ticket.kind]
+        omissionCount = omissionCount + 1
+        omissions[omissionCount] = {addon=addon.title, kind=ticket.kind, source=source, message=message}
+        if MsgN then MsgN("[nativeloader] RTX compatibility: " .. message .. " (" .. source .. ")") end
+    end
+    local function here(slot)
+        local binding = bindings and bindings[slot]
+        if binding and binding.depth == callbackDepth then return binding.ticket end
+    end
+    local function refresh()
+        if bindings and not next(bindings) then bindings, boundFrame = nil, nil end
+        policy.haveBindings = bindings ~= nil
+        local mat = here("SetMaterial")
+        materialBlock = skyBlock or (mat and not mat.drawSource and mat)
+        retainedBlock = materialBlock or mat
+        surfaceBlock = skyBlock or here("surface")
+        modelBlock = skyBlock or here("MaterialOverride") or here("ModelMaterialOverride")
+        if bindings and not modelBlock and not policy.modelOverride then
+            for slot, binding in pairs(bindings) do
+                if type(slot) == "number" and binding.depth == callbackDepth then
+                    modelBlock = binding.ticket
+                    break
+                end
+            end
+        end
+        brushBlock = here("BrushMaterialOverride")
+        entityBlock = modelBlock or brushBlock
+    end
+    function policy.modelDraw(name)
+        if type(name) == "string" then
+            local suffix = name:sub(-4):lower()
+            if name:match("^%*%d+$") or suffix == ".bsp" then return brushBlock end
+            if suffix ~= ".mdl" then return nil end
+        end
+        return modelBlock
+    end
+    function policy.resetBindings()
+        bindings, boundFrame = nil, nil
+        refresh()
+    end
+    function policy.frameBoundary()
+        if bindings and (not drawFrame or drawFrame() ~= boundFrame) then policy.resetBindings() end
+    end
+    function policy.bind(slot, ticket)
+        if boundFrame and drawFrame() ~= boundFrame then policy.resetBindings() end
+        local old = bindings and bindings[slot]
+        if ticket then
+            if old and old.depth == callbackDepth and old.ticket == ticket then return end
+            bindings = bindings or {}
+            bindings[slot] = {depth=callbackDepth, ticket=ticket}
+            boundFrame = drawFrame and drawFrame()
+        elseif old then
+            bindings[slot] = nil
+        else return end
+        refresh()
+    end
+    function policy.bindIndex(index, ticket)
+        if index == nil and bindings then
+            for slot in pairs(bindings) do
+                if type(slot) == "number" then bindings[slot] = nil end
+            end
+            refresh()
+        elseif integer(index) and index >= 0 and index < 32 then
+            policy.bind(index, ticket)
+        end
+    end
+    function policy.applied(slot, ticket, ...)
+        policy.bind(slot, ticket)
+        return ...
+    end
+    function policy.appliedModel(mat, ...)
+        policy.modelOverride = mat
+        policy.bind("MaterialOverride", nil)
+        refresh()
+        return ...
+    end
+    function policy.enterBindings(fn)
+        callbackDepth = callbackDepth + 1
+        callbacks[callbackDepth] = fn
+        if bindings then refresh() end
+    end
+    function policy.leaveBindings()
+        if bindings then
+            for slot, binding in pairs(bindings) do
+                if binding.depth == callbackDepth then bindings[slot] = nil end
+            end
+        end
+        callbacks[callbackDepth] = nil
+        callbackDepth = callbackDepth - 1
+        if bindings then refresh() end
+    end
+    local function drawOrigin()
+        for level = 3, 32 do
+            local info = getinfo(level, "Sf")
+            if not info then break end
+            if info.func == policy.callBoundary or info.func == policy.inSky then
+                -- LuaJIT can tail-call the terminal directly out of the registered callback.
+                local callback = callbacks[callbackDepth]
+                if callback then
+                    local raw = getinfo(callback, "S").source
+                    return virtual(raw):lower(), raw
+                end
+                break
+            end
+            if info.what ~= "C" and info.source ~= guardSource then
+                local path = virtual(info.source):lower()
+                -- Stock render.Model forwards to Entity:DrawModel. Keep its original requester's provenance.
+                if info.func ~= policy.stockModel then
+                    return path, info.source
+                end
+            end
+        end
+        return "<unknown>", "<unknown>"
+    end
+    function policy.blocked(ticket)
+        if not active() then policy.resetBindings() return false end
+        if ticket ~= skyBlock then
+            if boundFrame and drawFrame() ~= boundFrame then policy.resetBindings() return false end
+            local path, raw = drawOrigin()
+            if policy.bundled(path) then return false end
+            if ticket.drawSource then
+                local addon = rawget(_G, ticket.addon)
+                if path ~= ticket.drawSource or type(addon) ~= "table" or rawget(addon, "Version") ~= ticket.version then return false end
+                ticket = policy.ticket(raw, ticket.kind)
+            end
+        end
+        policy.omit(ticket)
+        return true
+    end
+    -- Nested sky callbacks can belong to different packages. A callback's return values and original error survive.
+    function policy.inSky(ticket, fn, ...)
+        local before = skyBlock
+        policy.enterBindings(fn)
+        skyBlock = ticket
+        refresh()
+        local result = pack(pcall(fn, ...))
+        skyBlock = before
+        policy.leaveBindings()
+        refresh()
+        if not result[1] then error(result[2], 0) end
+        return unpack(result, 2, result.n)
+    end
+end
 local function canonical(name) return name:gsub("\\", "/"):lower():gsub("%.[^./]*$", "") end
 function policy.reserved(name)
     -- GLua's type() can report "ITexture", rather than LuaJIT's ordinary "userdata".
@@ -904,6 +1123,19 @@ local function materialKey(mat)
     local kind = type(mat)
     if kind == "userdata" or kind == "table" or kind == "IMaterial" then materialNames[mat] = key end
     return key or nil
+end
+-- Pass-specific evidence. The engine material remains bindable by every caller. Only an actual
+-- retained draw from the listed file qualifies; the native builder exposes no triangle winding to Lua.
+do
+    local exceptions = {
+        dsnow10_fallback_mat = {addon="DynSnow", version="r55", drawSource="lua/dynsnow/cl_snowmesh.lua", kind="snow"},
+    }
+    function policy.retainedException(mat)
+        local addon = rawget(_G, "DynSnow")
+        if type(addon) ~= "table" then return end
+        local entry = exceptions[materialKey(mat)]
+        if entry and rawget(addon, "Version") == entry.version then return entry end
+    end
 end
 local lostBase, createdNames, createdCount = {}, {}, 0
 function policy.lost(mat)
@@ -1145,6 +1377,17 @@ do
         checks[mat] = denied
         return denied
     end
+    -- Material introspection and VFS existence describe real engine objects/files. A caller can ask
+    -- this question before picking a rendering strategy, without changing those unrelated contracts.
+    function state.QueryCapability(name, mat)
+        if name == "custom-shader-programs" then return false end
+        if name == "material-bind" and mat ~= nil then
+            local ok, getter = pcall(shaderMethod, mat)
+            if not ok or type(getter) ~= "function" then return nil end
+            return not (policy.lost(mat) or policy.incompatibleMaterial(mat))
+        end
+        return nil
+    end
     if nativeCreate then
         CreateMaterial = function(name, shader, data, ...)
             local on = active()
@@ -1251,13 +1494,15 @@ do
             if on then source = caller() end
             local trusted = on and policy.bundled(source)
             local lost = on and not trusted and policy.lost(mat)
-            policy.surfaceInert = on and (policy.inertMaterials[mat] or lost or
+            local denied = on and (policy.inertMaterials[mat] or lost or
                 (not trusted and (policy.effect(source) or policy.incompatibleMaterial(mat))))
-            if policy.surfaceInert then
-                reject("surface.SetMaterial", lost and "its base texture was refused: drawn as nothing, not its placeholder"
+            if denied then
+                report("blocked", "surface.SetMaterial", lost and "its base texture was refused: drawn as nothing, not its placeholder"
                     or "unsupported RTX surface material", source)
-                return setMaterial(policy.inertMaterial(), ...)
+                local ticket = policy.callerTicket(lost and "texture" or "shader")
+                return policy.applied("surface", ticket, setMaterial(policy.inertMaterial(), ...))
             end
+            if policy.haveBindings then return policy.applied("surface", nil, setMaterial(mat, ...)) end
             return setMaterial(mat, ...)
         end
     end
@@ -1266,15 +1511,20 @@ do
     local setTexture = surface and surface.SetTexture
     if setTexture then
         surface.SetTexture = function(...)
-            policy.surfaceInert = false
+            if policy.haveBindings then return policy.applied("surface", nil, setTexture(...)) end
             return setTexture(...)
         end
     end
-    for _, method in ipairs({"DrawTexturedRect", "DrawTexturedRectUV", "DrawTexturedRectRotated", "DrawPoly"}) do
+    for _, method in ipairs({"DrawTexturedRect", "DrawTexturedRectUV", "DrawTexturedRectRawUV", "DrawTexturedRectRotated",
+        "DrawTexturedRectRotatedPoint", "DrawPoly"}) do
         local original = surface and surface[method]
         if original then
             surface[method] = function(...)
-                if active() and (policy.surfaceInert or policy.effect(caller()) or (policy.suppressed and policy.suppressed())) then
+                if surfaceBlock and policy.blocked(surfaceBlock) then
+                    report("blocked", "surface." .. method, "screen-space effect surface draw is inert", caller(), true)
+                    return
+                end
+                if active() and (policy.effect(caller()) or (policy.suppressed and policy.suppressed())) then
                     reject("surface." .. method, "screen-space effect surface draw is inert", caller()) return
                 end
                 return original(...)
@@ -1282,7 +1532,7 @@ do
         end
     end
 end
-for _, name in ipairs({"SetMaterial", "MaterialOverride", "BrushMaterialOverride", "WorldMaterialOverride"}) do
+for _, name in ipairs({"SetMaterial", "MaterialOverride", "ModelMaterialOverride", "BrushMaterialOverride", "WorldMaterialOverride"}) do
     local original = nativeRender[name]
     if original then
         render[name] = function(mat, ...)
@@ -1290,16 +1540,21 @@ for _, name in ipairs({"SetMaterial", "MaterialOverride", "BrushMaterialOverride
             if on then source = caller() end
             local trusted = on and policy.bundled(source)
             local lost = on and not trusted and policy.lost(mat)
-            local denied = on and (policy.inertMaterials[mat] or lost or
+            local denied = on and mat ~= nil and (policy.inertMaterials[mat] or lost or
                 (not trusted and (policy.effect(source) or policy.incompatibleMaterial(mat))))
-            if name == "SetMaterial" then policy.boundInert = denied end
-            if name == "MaterialOverride" and not denied then policy.modelOverride = mat end
             if denied then
-                reject("render." .. name, lost and "its base texture was refused: drawn as nothing, not its placeholder"
+                local ticket = policy.callerTicket(lost and "texture" or "shader")
+                report("blocked", "render." .. name, lost and "its base texture was refused: drawn as nothing, not its placeholder"
                     or "unsupported RTX shader draw", source)
-                if name == "SetMaterial" then return original(policy.inertMaterial(), ...) end
+                if name == "SetMaterial" then return policy.applied(name, ticket, original(policy.inertMaterial(), ...)) end
+                -- WorldMaterialOverride is consumed inside the engine's world passes. Refuse the
+                -- override here; there is no Lua world-only draw to omit inside render.RenderView.
+                if name ~= "WorldMaterialOverride" then policy.bind(name, ticket) end
                 return
             end
+            if name == "MaterialOverride" then return policy.appliedModel(mat, original(mat, ...)) end
+            local exception = on and name == "SetMaterial" and policy.retainedException(mat) or nil
+            if policy.haveBindings or exception then return policy.applied(name, exception, original(mat, ...)) end
             return original(mat, ...)
         end
     end
@@ -1308,7 +1563,11 @@ for _, name in ipairs({"DrawScreenQuad", "DrawScreenQuadEx", "DrawQuad", "DrawQu
     local original = nativeRender[name]
     if original then
         render[name] = function(...)
-            if active() and (policy.boundInert or (policy.suppressed and policy.suppressed()) or policy.effect(caller())) then
+            if materialBlock and policy.blocked(materialBlock) then
+                report("blocked", "render." .. name, "material or sky draw omitted", caller(), true)
+                return
+            end
+            if active() and ((policy.suppressed and policy.suppressed()) or policy.effect(caller())) then
                 reject("render." .. name, "screen-space shader draw is inert under RTX", caller()) return
             end
             return original(...)
@@ -1330,7 +1589,7 @@ for _, name in ipairs({"SetColorMaterial", "SetColorMaterialIgnoreZ"}) do
             if active() and ((policy.suppressed and policy.suppressed()) or policy.effect(caller())) then
                 reject("render." .. name, "inert effect material binding ignored", caller()) return
             end
-            policy.boundInert = false
+            if policy.haveBindings then return policy.applied("SetMaterial", nil, original(...)) end
             return original(...)
         end
     end
@@ -1587,14 +1846,129 @@ if nativeRender.SetRenderTargetEx then
         return unpack(result, 1, result.n)
     end
 end
-for _, name in ipairs({"Clear", "ClearDepth", "ClearStencil", "DepthRange", "OverrideDepthEnable",
+-- Immediate batches must open and close the real native builder. End is their submission boundary.
+-- Leave every mesh.Position/Normal/Color/AdvanceVertex (and retained mesh build) entirely native.
+do
+    local color = nativeRender.OverrideColorWriteEnable
+    local alpha = nativeRender.OverrideAlphaWriteEnable
+    local depth = nativeRender.OverrideDepthEnable
+    local stencil = nativeRender.SetStencilEnable
+    local writes = {
+        OverrideColorWriteEnable = {false,false}, OverrideAlphaWriteEnable = {false,false},
+        OverrideDepthEnable = {false,false}, SetStencilEnable = {false},
+    }
+    policy.writeOverrides = writes
+    function policy.didWrite(slot, enabled, value, ...)
+        slot[1], slot[2] = enabled, value
+        return ...
+    end
+    local function mutedEnd(finish, ...)
+        local colorOn, colorWrite = unpack(writes.OverrideColorWriteEnable, 1, 2)
+        local alphaOn, alphaWrite = unpack(writes.OverrideAlphaWriteEnable, 1, 2)
+        local depthOn, depthWrite = unpack(writes.OverrideDepthEnable, 1, 2)
+        local stencilOn = writes.SetStencilEnable[1]
+        color(true, false)
+        alpha(true, false)
+        depth(true, false)
+        if stencil then stencil(false) end
+        local result = pack(pcall(finish, ...))
+        if stencil then stencil(stencilOn) end
+        depth(depthOn, depthWrite)
+        alpha(alphaOn, alphaWrite)
+        color(colorOn, colorWrite)
+        if not result[1] then error(result[2], 0) end
+        return unpack(result, 2, result.n)
+    end
+    if mesh and mesh.Begin and mesh.End and color and alpha and depth then
+        local begin, finish = mesh.Begin, mesh.End
+        local retained, atBegin
+        mesh.Begin = function(first, ...)
+            -- Keep ordinary native argument checking, including the error on a nested Begin.
+            begin(first, ...)
+            retained = type(first) ~= "number"
+            atBegin = not retained and materialBlock or nil
+        end
+        mesh.End = function(...)
+            local ticket = not retained and (materialBlock or atBegin)
+            retained, atBegin = nil, nil
+            if ticket and policy.blocked(ticket) then return mutedEnd(finish, ...) end
+            return finish(...)
+        end
+    end
+    if nativeRender.StartBeam and nativeRender.EndBeam and color and alpha and depth then
+        local atStart
+        render.StartBeam = function(...)
+            nativeRender.StartBeam(...)
+            atStart = materialBlock
+        end
+        render.EndBeam = function(...)
+            local ticket = materialBlock or atStart
+            atStart = nil
+            if ticket and policy.blocked(ticket) then return mutedEnd(nativeRender.EndBeam, ...) end
+            return nativeRender.EndBeam(...)
+        end
+    end
+
+    local function boundMaterial(original)
+        return function(...)
+            if materialBlock and policy.blocked(materialBlock) then return end
+            return original(...)
+        end
+    end
+    local function skyOnly(original)
+        return function(...)
+            if skyBlock and policy.blocked(skyBlock) then return end
+            return original(...)
+        end
+    end
+    local function install(tbl, names, wrapper)
+        for _, method in ipairs(names) do
+            local original = tbl and tbl[method]
+            if original then tbl[method] = wrapper(original) end
+        end
+    end
+    local meshes = FindMetaTable("IMesh")
+    install(meshes, {"Draw"}, function(original)
+        return function(...)
+            if retainedBlock and policy.blocked(retainedBlock) then return end
+            return original(...)
+        end
+    end)
+    install(meshes, {"DrawSkinned"}, boundMaterial)
+    install(render, {"DrawBox", "DrawSphere", "DrawBeam"}, boundMaterial)
+    local entity = FindMetaTable("Entity")
+    local getModel = entity and entity.GetModel
+    install(entity, {"DrawModel"}, function(original)
+        return function(self, ...)
+            if entityBlock then
+                local ticket = skyBlock or policy.modelDraw(getModel and getModel(self))
+                if ticket and policy.blocked(ticket) then return end
+            end
+            return original(self, ...)
+        end
+    end)
+    -- These primitives bind the client's utility material (with or without depth testing).
+    install(render, {"DrawLine", "DrawWireframeBox", "DrawWireframeSphere", "RenderHUD", "RenderFlashlights"}, skyOnly)
+    install(surface, {"DrawRect", "DrawOutlinedRect", "DrawCircle", "DrawLine", "DrawText"}, skyOnly)
+    install(FindMetaTable("CLuaEmitter"), {"Draw"}, skyOnly)
+    install(FindMetaTable("CNewParticleEffect"), {"Render"}, skyOnly)
+    install(FindMetaTable("Panel"), {"PaintManual", "PaintAt"}, skyOnly)
+end
+for _, name in ipairs({"Clear", "ClearDepth", "ClearStencil", "ClearBuffersObeyStencil", "ClearStencilBufferRectangle",
+    "PerformFullScreenStencilOperation", "DepthRange", "OverrideDepthEnable", "SetStencilEnable",
     "OverrideColorWriteEnable", "OverrideAlphaWriteEnable", "OverrideBlend", "SetBlend", "SetLightingMode",
     "FogMode", "FogColor", "FogStart", "FogEnd", "FogMaxDensity", "UpdateScreenEffectTexture", "UpdateRefractTexture"}) do
     local original = nativeRender[name]
     if original then
         render[name] = function(...)
+            if skyBlock and (name:sub(1,5) == "Clear" or name == "PerformFullScreenStencilOperation") and policy.blocked(skyBlock) then return end
             if active() and (policy.suppressed() or policy.effect(caller())) then
                 reject("render." .. name, "inert effect state change ignored", caller()) return
+            end
+            local write = policy.writeOverrides[name]
+            if write then
+                local enabledWrite, value = ...
+                return policy.didWrite(write, enabledWrite, value, original(...))
             end
             return original(...)
         end
@@ -1783,6 +2157,7 @@ end
 local viewDepth = 0
 if nativeRender.RenderView then
     render.RenderView = function(view, ...)
+        if skyBlock and policy.blocked(skyBlock) then return end
         if not active() then return nativeRender.RenderView(view, ...) end
         if policy.suppressed() then reject("render.RenderView", "ignored render scope has no secondary view", caller()) return end
         if not viewValues("render.RenderView", caller(), view) then return end
@@ -1819,11 +2194,13 @@ do
     local suppressed = false
     if byIndex then
         render.MaterialOverrideByIndex = function(index, mat, ...)
-            if active() and (policy.inertMaterials[mat] or policy.effect(caller()) or
-                (not policy.bundled(caller()) and policy.incompatibleMaterial(mat))) then
-                reject("render.MaterialOverrideByIndex", "unsupported RTX shader draw", caller()) return
+            if mat ~= nil and active() and (policy.inertMaterials[mat] or policy.effect(caller()) or
+                (not policy.bundled(caller()) and (policy.lost(mat) or policy.incompatibleMaterial(mat)))) then
+                policy.bindIndex(index, policy.callerTicket(policy.lost(mat) and "texture" or "shader"))
+                report("blocked", "render.MaterialOverrideByIndex", "unsupported RTX shader draw", caller()) return
             end
             local result = pack(byIndex(index, mat, ...))
+            policy.bindIndex(index, nil)
             if index == nil then indexed = {} else indexed[index] = mat end
             return unpack(result, 1, result.n)
         end
@@ -1856,8 +2233,13 @@ do
         end
         local model = render.Model
         if not model or model == installedModel or not override then return end
+        if functionSource(model) == "lua/includes/extensions/client/render.lua" then policy.stockModel = model end
         state.model_preview.installations = state.model_preview.installations + 1
         installedModel = function(data, entity, ...)
+            if entityBlock then
+                local ticket = skyBlock or policy.modelDraw(type(data) == "table" and data.model)
+                if ticket and policy.blocked(ticket) then return end
+            end
             state.model_preview.lastEvent = frame and frame.event or "none"
             state.model_preview.suppressed = suppressed
             state.model_preview.requested = frame and frame.previewSuppressed or false
@@ -2047,6 +2429,7 @@ local function spent(f, finished)
     end
 end
 local function settle(f, ok, ...)
+    policy.leaveBindings()
     frame = f.parent
     f.completed = ok
     spent(f, clock())
@@ -2073,9 +2456,11 @@ local function protectedCall(fn, event, ...)
     local original = timedFunction(fn)
     if original and policy.skipCallback(original, event) then return true end
     local f = {event = event, fn = fn, parent = frame, id = id, began = clock()}
+    policy.enterBindings(fn)
     frame = f
     return settle(f, xpcall(fn, handler, ...))
 end
+policy.callBoundary = protectedCall
 local events = {Initialize = true, InitPostEntity = true, OnReloaded = true,
     PreRender = true, PostRender = true, RenderScene = true, RenderScreenspaceEffects = true,
     PreDrawEffects = true, PostDrawEffects = true, PreDrawOpaqueRenderables = true,
@@ -2092,14 +2477,17 @@ local function gamemodeResult(ok, ...) if ok then return ... end end
 -- A frame begins at PreRender: counted for the slow callbacks (R28), and the leftover scopes forgotten where the game
 -- has no FrameNumber.
 local function frameBegins()
+    policy.frameBoundary()
     framesSeen = framesSeen + 1
     if not frameNumber and frame == nil and busy == 0 then resync() end
 end
 -- The guard's own dispatcher, so that a hook library found later (ULib, below) can tell whether it still stands first.
 local dispatcher
+local skyEvents = {PostDraw2DSkyBox=true, PreDrawSkyBox=true, PostDrawSkyBox=true}
 if not late then
     local originalCall = hook.Call
     dispatcher = function(name, gm, ...)
+        if gm and skyEvents[name] and policy.skyMethods then policy.skyMethods(gm) end
         if not events[name] or not active() then return originalCall(name, gm, ...) end
         if name == "NeedsDepthPass" then return false end
         if name == "PreRender" then frameBegins() end
@@ -2136,34 +2524,72 @@ do
     local allowed = {Initialize = true, InitReconstruction = true, InitPostReconstruction = true,
         OnScreenSizeChanged = true, OnReloaded = true, ShutDown = true}
     local filtered = setmetatable({}, {__mode = "k"})
+    local skyWrappers = setmetatable({}, {__mode = "k"})
     local function filter(event, fn)
         if type(fn) ~= "function" then return fn end
+        local sky = skyEvents[event]
+        if skyWrappers[fn] == event then return fn end
         if event ~= "NeedsDepthPass" then
             if allowed[event] then return fn end
             -- Known effects, and the notices that only report the guard's refusal (ADR 0210).
             local source = functionSource(fn)
-            if not policy.effect(source) and not policy.notice(source, event) then return fn end
+            if not sky and not policy.effect(source) and not policy.notice(source, event) then return fn end
         end
         local entries = filtered[fn]
         if not entries then entries = {} filtered[fn] = entries end
         if not entries[event] then
+            local ticket
+            if sky and not policy.bundled(functionSource(fn)) then
+                -- Timing metadata supplies the notice's name only. It cannot grant a bundled exemption.
+                ticket = policy.ticket(getinfo(timedFunction(fn) or fn, "S").source, "sky")
+            end
             entries[event] = function(...)
                 if active() then
                     if event == "NeedsDepthPass" then return false end
+                    if sky then
+                        if not ticket and skyBlock then return policy.inSky(nil, fn, ...) end
+                        local controller = rawget(_G, "NATIVELOADER_SKY")
+                        if ticket and type(controller) == "table" and type(controller.ownsSkyDraws) == "function" then
+                            local ok, owns = pcall(controller.ownsSkyDraws)
+                            if ok and owns == true then return policy.inSky(ticket, fn, ...) end
+                        end
+                    end
                     if policy.skipCallback(fn, event) then return end
+                    if sky then return policy.inSky(skyBlock, fn, ...) end
                 end
                 return fn(...)
             end
             guardWrappers[entries[event]] = true
+            if sky then skyWrappers[entries[event]] = event end
         end
         return entries[event]
     end
     policy.filter = filter
+    function policy.skyMethods(gm)
+        if type(gm) ~= "table" then return end
+        for event in pairs(skyEvents) do
+            local method = gm[event]
+            if type(method) == "function" and skyWrappers[method] ~= event then gm[event] = filter(event, method) end
+        end
+    end
     for event, entries in pairs(getHooks()) do
         for id, fn in pairs(entries) do entries[id] = filter(event, fn) end
     end
     local originalAdd = hook.Add
     hook.Add = function(event, id, fn, ...) return originalAdd(event, id, filter(event, fn), ...) end
+end
+-- Libraries call the gamemode methods themselves. Pick up their table and hot-reloaded methods too.
+local function installSkyMethods()
+    policy.skyMethods(rawget(_G, "GAMEMODE") or (gmod and gmod.GetGamemode and gmod.GetGamemode()))
+end
+installSkyMethods()
+for _, event in ipairs({"OnGamemodeLoaded", "InitPostEntity", "OnReloaded"}) do
+    hook.Add(event, "nativeloader_guard_sky_methods", installSkyMethods)
+end
+if cvars and cvars.AddChangeCallback then
+    cvars.AddChangeCallback("nativeloader_guard", function(_, _, value)
+        if tonumber(value) == 0 then policy.resetBindings() end
+    end, "nativeloader_guard_bindings")
 end
 local function callback(fn, event)
     local stopped = false

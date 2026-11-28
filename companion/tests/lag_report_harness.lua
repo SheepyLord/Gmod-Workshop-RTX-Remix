@@ -73,6 +73,7 @@ file = {CreateDir = function() end,
         return (title == "Workshop Thing" or title == "Unmounted Pack") and theirs[path] == true
     end}
 NativeLoaderRenderGuard = {readbacks = {allowed = 4, refused = 37}, fonts = {calls = 12}, timed = {},
+    omissions = {{message="Weather fixture: sky draws were omitted",source="lua/weather/sky.lua"}},
     slow = {{api = "PreDrawViewModels", id = "HRX_StageB", source = "lua/hrx/cl_pipeline.lua", ms = 49.4, worst_ms = 207}}}
 
 assert(loadfile(source))()
@@ -256,9 +257,11 @@ assert(assert(output('net "slow_message"')):find("10 calls", 1, true), "net rece
 assert(not output('"dynamic"'), "a hook never called is not listed")
 assert(output("37 repeated screen read-backs"), "the guard's read-backs")
 assert(output("12 repeated font definitions"), "the guard's fonts")
+assert(output("RTX compatibility: Weather fixture: sky draws were omitted (lua/weather/sky.lua)"), "the guard's render omissions")
 assert(output('slow this session: PreDrawViewModels "HRX_StageB" 49.4 ms'), "the guard's slow callbacks")
 assert(output("A time includes what the function calls."), "what the times mean")
 local text = assert(written["nativeloader/lag_report_client.txt"], "the report's file")
+assert(text:find("Weather fixture: sky draws were omitted", 1, true))
 assert(text:find('Think "slow_think"', 1, true) and not text:find("[nativeloader]", 1, true), "the file has the lines")
 assert(existsCalls <= 16, "an add-on is looked up once per file: " .. existsCalls)
 -- The time is clamped; the next run works.

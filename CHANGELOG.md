@@ -6,6 +6,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Add-on rendering under RTX (issue 18)
+
+- Add-on skies such as dynSnow’s overcast dome no longer cover the map while the RTX sky is selected. The map’s own sky and map-provided skies keep their draw callbacks.
+- Models, mirrors, scope views, tool screens, particles and HUD text keep drawing when another add-on requests an unsupported shader. The guard omits the draws that use the refused binding and releases the refusal when the callback returns. The console keeps the original bind diagnostic and names each omission once per add-on and kind in the client lag report.
+- With dynSnow r55 set to CPU snow, the map stays lit. The guard omits that version’s downward-facing snow layer, which blocks light above the ground. dynSnow keeps the player’s shader setting.
+
 ### Workshop character updates (2026-11-28)
 
 - Updated Workshop characters replace the old library entry and keep your player model, NPC choices and recent history. Older saves still load. You can stay subscribed, including when an update changes a file without changing its size. If Steam finishes the download while you play, restart Garry's Mod and enter a map.

@@ -1,5 +1,7 @@
 # test_companion_sky.py
 
+The ADR 0249 map-choice and Enhanced ownership cases also check the physical-sky ownership snapshot consumed by the issue 18 render guard.
+
 Task NC checks the archived Enhanced star-source choice through startup, live edits, reset, provider changes,
 VR and map ownership. It exercises every night editor option at its native key, the image layer scales, Moon
 size, disc gain and glow, shooting stars, and the isolation of physical night lighting from Standard's

@@ -1,5 +1,7 @@
 # lag_report_harness.lua
 
+The issue 18 fixture checks that a render omission and its virtual source appear in console output and the saved client report.
+
 A stand-in for the game's hook table, net receivers, timers, console commands, file and add-on calls, running the
 companion's [`nativeloader_lag_report.lua`](../nativeloader/lua/autorun/nativeloader_lag_report.lua.md) under LuaJIT
 (R28, [ADR 0143](../../docs/decisions/0143-read-backs-font-definitions-and-slow-render-hooks.md)). Invoked by

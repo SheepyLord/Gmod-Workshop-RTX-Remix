@@ -2,6 +2,7 @@
 
 ## Claude and Codex handoffs
 
+- **2026-11-28 · I18, add-on rendering under RTX.** The [report](issue18-report.md) gives the round 4 QA archive, the callback and binding corrections, the r55 CPU snow exception and Claude's PoC checks (runs 14-20). [Original investigation](issue18-dynsnow-plan.md)
 - **2026-11-28 · Codex · WU, Workshop character updates** on `workshop-updates`, merged to `main` after Claude's two-launch PoC check passed. The [WU report](workshop-updates-report.md) records the field evidence, the local fixtures and that check of the selected player, the Citizen's head and the v1 save.
 - **2026-11-28 · Codex · GL, broken glass on large maps** on `glass-big-maps`, merged as `f19183d9` and published as `0.0.0-dev.20261128112110+264866ef` after Claude's PoC check on gm_csgoagency. [GL report](glass-big-maps-report.md).
 

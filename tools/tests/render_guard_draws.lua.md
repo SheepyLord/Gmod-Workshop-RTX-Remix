@@ -1,0 +1,3 @@
+# Render guard draw fixtures
+
+Loaded by `render_guard_harness.lua` for the I18 cases. The fixture models native vertex/beam batches, retained geometry, framebuffer writes and stock/DLib/ULib dispatch. It checks each draw’s binding, nested callback lifetimes and error exits, trusted draws and the exact r55 CPU-layer exception with same-material and other-version controls. The benchmark alternates raw and guarded IMesh draws and scripted entity draws with the same native clock call on Windows. It prints a median paired CPU cost for each method with JIT enabled and disabled. It reads no game assets and writes no files. Assertion failures exit the harness with an error.

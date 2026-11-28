@@ -201,6 +201,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0276](0276-share-frequently-rebuilt-repeated-meshes.md) | Share compatible repeated prop geometry after three frames of substantial merged BLAS rebuild work. | Accepted 2026-11-27 (the user) |
 | [0277](0277-read-only-bsp-collision-for-glass.md) | Read only the mounted BSP's collision ranges and rebase static-prop offsets for the glass worker. | Accepted 2026-11-28 (GL) |
 | [0278](0278-workshop-character-updates-follow-the-pack-model.md) | Workshop character updates carry library and actor choices to the revised asset and keep saved carriers loadable. | Accepted 2026-11-28 (WU) |
+| [0279](0279-omit-unsupported-draws-and-protect-the-rtx-sky.md) | Omit only draws consuming a refused binding in its callback, protect the RTX sky, and omit r55’s reversed CPU snow pass. | Accepted 2026-11-28 (issue 18; PoC checked) |
 
 ## Template
 

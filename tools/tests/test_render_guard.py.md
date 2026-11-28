@@ -1,5 +1,9 @@
 # test_render_guard.py
 
+The I18 review cases check independent render/model/brush/surface draws, protected callback lifetime under stock/DLib/ULib (including owned callbacks in the late libraries), bundled callers, legacy bind logs and the exact r55 fallback draw. The cost case measures both `IMesh:Draw` and `Entity:DrawModel`.
+
+Issue 18 adds material/override, immediate and retained mesh, sky ownership, once-per-add-on notice and benchmark scenarios. The sky cases run under stock hooks and both early and late DLib/ULib installations. The benchmark checks for added policy lookups and reports elapsed time without imposing a machine-specific timing threshold.
+
 Twenty-two unittest cases run twenty-five LuaJIT scenarios against the complete production guard,
 rather than a policy reimplementation. Run from the repository root:
 

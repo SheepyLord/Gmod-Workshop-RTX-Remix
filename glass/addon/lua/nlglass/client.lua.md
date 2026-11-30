@@ -37,6 +37,17 @@ Client-only bootstrap include. Consumes authoritative records/impacts; creates m
 This is a runtime Lua module, not a process: it has no exit code. Engine/load errors propagate to the caller. See the glass README for the full setting and frame contract.
 
 
+Performance round 1 (2026-11-29): the draw hook walks a dense array of the records (`V.list`, `V.count`, each
+record's `slot`; a removed record's place goes to the last one) with a numeric loop, tests the pane against the
+view with plain arithmetic on the origin's cached numbers (`ox`, `oy`, `oz`, refreshed by `V.Pose` and `V.Store`),
+and calls `render.SetColorModulation`, `render.SetBlend` and `render.SetMaterial` only when a pane needs another
+value than the loop last set (one material object per name, so "the same material" is a raw comparison). A pane that
+stands still costs its pose test and, when drawn, a matrix push, a draw and a pop. Each mesh is drawn with the same
+matrix, colour, alpha and material as before, the cracks with white, opaque and the frost material, and the state
+after the loop is white and opaque as before. A record with neither a mesh nor cracks draws nothing and no longer
+pushes a matrix. The earlier loop stays in the file as `drawLegacy`, run instead while `NLGlass.DrawLegacy` is true
+(set from Lua; no console variable): it is there to compare frame times inside one session.
+
 R9-G: breaking hits build the visible hole and prediction collision in the receipt callback and
 cancel stale queued crack work. Weak crack refreshes still coalesce. Debris Spawn receives an
 optional world impact point and trace id for nearest-first construction and QA. Optional Observe

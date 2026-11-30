@@ -6,6 +6,15 @@ source under `licenses/` are reserved documentation, excluded from the payload i
 builder includes the existing `licenses/oversized-skinning/` tree in the remixbinary add-on as its
 native source bundle, including the R6 change below.
 
+## Texture tracker bind cache (F1)
+
+The [eighteenth native patch](licenses/oversized-skinning/bind-cache/README.md) remembers the scene filter
+and confirmed sampler associations on repeated material binds. The imported `modules/gmcl_RTXFixesBinary_win64.dll`
+is 5,865,984 bytes, SHA-256 `789dbddb47ae598d16a596df063ae1cdd2ce55e18c2a817b386b50dc124ab12b`.
+`rtx_texture_bind_cache` selects the cached path, `rtx_texture_bind_cache_check` compares it with the original
+decisions, and `rtx_texture_bind_cache_stats` prints the counters. F1c registers both switches through GMod's
+managed console-variable factory for the console and client Lua. They are session-only.
+
 ## A character imported again has its game maps looked for again (2026-11-24)
 
 The user's report of 2026-11-24 (maps copied beside a PMX after its first import were not applied when it was imported

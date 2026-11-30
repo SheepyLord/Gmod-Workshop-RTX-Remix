@@ -1,5 +1,42 @@
 # runtime/
 
+## Managed textures, night sky images and buffer locks (0125–0127)
+
+These three patches follow `06029dfc4` (0124) on the fork's `claude/perf-vram` branch.
+
+- **0125** (`5fddcb77c`) lets D3D9 release restorable managed textures even below the VRAM
+  budget. At each presented second, the device scans up to 256 resident images below budget.
+  It can release up to 16 extra idle images per pass within the existing release and readback
+  byte limits. A draw, upload, image creation or lock restarts the idle clock. The device reads
+  back a GPU-only image before releasing it. The launch option
+  `d3d9.managedTextureLongIdleSeconds` defaults to 300 in GMod and 0 in other games. Set it to
+  `0` for pressure-only image release. The gate runs the fork's `test_managed_texture_memory.cpp`
+  with the selection header from patches 0024, 0028 and 0125. [Managed texture gate](../tools/tests/test_runtime_managed_texture_memory.py.md)
+- **0126** (`8c5321e46`) gives Standard and Enhanced the same residency rules for the four
+  night sky DDS layers. A start in clear daylight skips the reads. Near twilight or a solar
+  eclipse, the runtime preloads one enabled layer per frame. If the clock jumps straight to
+  visible stars, it loads the remaining layers before sampling. Ten continuous seconds of
+  clear daylight release the images. The live option `rtx.atmosphere.starMapReleaseInDaylight`
+  defaults to `True`. Set it to `False` to keep enabled layers resident through the day.
+  The gate builds `test_night_sky_layers.cpp` with the updated residency logic and the fade
+  thresholds shared by the CPU and shaders. [Night sky gate](../tools/tests/test_runtime_night_sky_editor.py.md)
+- **0127** (`da3bc3404`, cherry-picked from `ce29b6a85` on `claude/perf-lock`) tracks each
+  buffer mapping's last use. A lock waits through the relevant command-stream chunk, including
+  outstanding frame-end work for that mapping, and still checks conflicting GPU accesses.
+  An overlapping write can preserve a mapping for queued readers, including delayed sky draws
+  and captures. When the address must stay fixed or a new slice cannot be allocated, the lock
+  waits for those readers. The live option `rtx.usePerBufferLockWait` defaults to `True`. Set
+  it to `False` to restore the previous wait behavior. Optional `rtx.logBufferLockStats`
+  (default `False`) reports actual waits, staging transitions and preserved mappings at most
+  once every ten seconds. The gate builds `test_buffer_lock.cpp` with the decision header.
+  [Buffer lock gate](../tools/tests/test_runtime_buffer_lock.py.md)
+
+`build_runtime.ps1` verified the series through 0127 and imported the x64 Release **`d3d9.dll`
+(592,805,888 bytes, SHA-256 `065afe887e3d52d146cd2a5bb81cf6c4ee94d851e787ffac85498d94b085771c`)**.
+The runtime part also received the relinked `files/usdg.dll`. The matching D3D9 symbols are in the
+fork worktree at `_CompRelease_x64/src/d3d9/d3d9.pdb`. All 83 tests passed in the fork's
+`_CompUnitTest_x64` suite, including the three unit tests above and the generated options reference.
+
 ## Repeated prop geometry (0124)
 
 0124 shares the bottom-level geometry of compatible, heavily repeated props when the merged structure incurs sustained GPU build work. It follows the lower-cloud and post-effect changes in the same binary. [Combined runtime handoff](../docs/handover/repeated-mesh-frame-report.md)

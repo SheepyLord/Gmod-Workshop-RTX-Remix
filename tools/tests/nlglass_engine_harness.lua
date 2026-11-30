@@ -717,6 +717,56 @@ elseif scenario=="draw_cull" then
     check(cl.meshDraws-draws==40,"far and behind-camera panes are skipped")
     ent:SetPos(Vector(10,0,0)) cl.run("PostDrawTranslucentRenderables",false,false)
     check(cl.transforms==transforms+1,"moving pane refreshes its transform once")
+elseif scenario=="draw_state" then
+    -- The draw loop of 2026-11-29 against the loop before it (NLGlass.DrawLegacy): the same meshes, each drawn with
+    -- the same matrix, colour, alpha and material, the same state left behind, and fewer state calls.
+    cl.cvars.rtx_glass_show_cracks.value="1"
+    local first,r1=pane() first:OnTakeDamage(damage(sv.DMG_BULLET,15)) -- cracked: its crack mesh is drawn too
+    local _,r2=pane("annealed",Vector(40,0,0)) local _,r3=pane("annealed",Vector(80,0,0))
+    local _,r4=pane("annealed",Vector(120,0,0)) local gone,r5=pane("annealed",Vector(160,0,0))
+    pane("annealed",Vector(20000,0,0)) -- out of range: never drawn
+    network(cl,1)
+    local V=cl.NLGlass.Client
+    V.records[r2.id].red=0.5 V.records[r3.id].alpha=0.4 V.records[r4.id].material="other_glass"
+    local state,log,calls
+    cl.cam.PushModelMatrix=function(m) state.matrix=m end
+    cl.cam.PopModelMatrix=function() state.matrix=nil end
+    cl.render.SetColorModulation=function(r,g,b) calls=calls+1 state.red,state.green,state.blue=r,g,b end
+    cl.render.SetBlend=function(a) calls=calls+1 state.alpha=a end
+    cl.render.SetMaterial=function(m) calls=calls+1 state.material=m end
+    local function watch(mesh,name)
+        if not mesh then return end
+        mesh.Draw=function()
+            log[#log+1]=table.concat({name,tostring(state.matrix),tostring(state.red),tostring(state.green),
+                tostring(state.blue),tostring(state.alpha),tostring(state.material)}," ")
+        end
+    end
+    local function frame(legacy)
+        state={red="?",green="?",blue="?",alpha="?",material="?"} log={} calls=0
+        for id,rec in pairs(V.records) do watch(rec.mesh,"pane"..id) watch(rec.cracks,"cracks"..id) end
+        cl.NLGlass.DrawLegacy=legacy cl.run("PostDrawTranslucentRenderables",false,false) cl.NLGlass.DrawLegacy=nil
+        table.sort(log)
+        return table.concat(log,"\n"),calls,#log,state
+    end
+    local oldDraws,oldCalls,oldCount,oldState=frame(true)
+    local newDraws,newCalls,newCount,newState=frame(false)
+    check(oldCount==6 and newCount==6,"five panes and one crack mesh are drawn, the distant pane is not: "..oldCount.." "..newCount)
+    check(oldDraws==newDraws,"each mesh is drawn with the same matrix, colour, alpha and material as before")
+    for _,s in ipairs({oldState,newState}) do
+        check(s.red==1 and s.green==1 and s.blue==1 and s.alpha==1 and s.matrix==nil,"the loop leaves white, opaque and no matrix")
+    end
+    check(newCalls<oldCalls,"fewer state calls than before: "..newCalls.." against "..oldCalls)
+    local start=#sv.out+1 gone:Remove() sv.flush() network(cl,start)
+    check(V.records[r5.id]==nil,"the removed pane's record is gone")
+    local records=0 for _ in pairs(V.records) do records=records+1 end
+    check(V.count==records and V.list[V.count+1]==nil,"the draw list holds exactly the records")
+    for i=1,V.count do
+        check(V.list[i].slot==i and V.records[V.list[i].id]==V.list[i],"every record sits at its slot")
+    end
+    local afterOld,_,afterOldCount=frame(true) local afterNew,_,afterNewCount=frame(false)
+    check(afterOld==afterNew and afterOldCount==5 and afterNewCount==5,"after a removal both loops draw the same five meshes")
+    V.Clear() check(V.count==0 and next(V.list)==nil,"clearing empties the draw list")
+    check(select(3,frame(false))==0,"an empty list draws nothing")
 elseif scenario=="initial_sync" then
     local a=pane() local b=pane()
     local remote=realm(false) remote.ents=sv.ents remote.include("autorun/nlglass.lua")

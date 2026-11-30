@@ -23,6 +23,8 @@ Fracture regressions cover local hits beyond the old cap, weak energy/floor, rev
 tempered spiderwebs, 1/256 edge merging, perimeter omission, complete-group coarsening with holes,
 bounded topology snapshots and repeatable near-cap timing output.
 
+`test_draw_loop_keeps_every_draws_state_with_fewer_state_calls` (performance round 1) compares the draw loop with
+the one before it: the same meshes with the same matrix, colour, alpha and material, fewer state calls.
 Client cases count per-message builds and stationary drawing calls, test distance/eye-plane
 culling, one readiness sync and targeted pane repair, and record 40-sample server/client handler
 timings. The full module currently runs 45 tests, including catalog/compilation checks.

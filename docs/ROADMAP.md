@@ -53,6 +53,7 @@ package need.
 |---|---|
 | Enhanced sky in the Remix menu | Merged with the sky on 2026-11-26 (runtime patch 0114, seven languages); Graphics Settings' sky sections checked in the PoC in English. [Task M report](handover/sky-enhanced-M-report.md) |
 | Next loader release: the main and prerelease branches | Postponed (the user, 2026-11-25) |
+| Performance round 1: higher FPS and less VRAM, the same picture | Done 2026-11-30 (the user's request of 2026-11-29; merged and published at their word): the five picked changes, runtime patches 0125-0127, the fixes' eighteenth native patch, ADRs 0280-0284; eleven candidates recorded as open. [Section below](#performance-round-1-2026-11-29), [report](handover/perf-round-1-report.md) |
 | Enhanced sky, rounds 1 and 2 | Merged on 2026-11-26 (the user), the default sky. Known problems for a later round: [round 2 report](handover/sky-enhanced-round2-report.md) |
 | Enhanced sky, round 3: no black circle round the Sun, less mist, a Mist setting with Off | Done 2026-11-26 (the user's report after the merge; runtime patch 0115, ADR 0270). [Round 3 report](handover/sky-enhanced-round3-report.md) |
 | Our night sky on the Enhanced sky: the Night sky editor's layers, shooting stars, the Moon's glow, the eclipse's corona | Done 2026-11-27 as the user approved the design ("Yes, as recommended"; runtime patches 0116, 0117, ADR 0271). [The night](handover/sky-enhanced-night-report.md), [design](handover/sky-enhanced-night-plan.md) |
@@ -932,3 +933,43 @@ Task GL imports only the BSP collision needed for broken glass. Agency and nine 
 maps above 256 MiB finished native world construction offline. In the PoC on gm_csgoagency the debris world was Jolt
 and one round left 290 pieces, with no error line ([ADR 0277](decisions/0277-read-only-bsp-collision-for-glass.md)).
 Published as `0.0.0-dev.20261128112110+264866ef` from `f19183d9`. [GL handover](handover/glass-big-maps-report.md)
+
+## Performance round 1 (2026-11-29)
+
+The user's request of 2026-11-29: higher FPS and less VRAM in RTX sessions, for their own game (an RTX 5090 at
+3840x2160 with frame generation) and for players at the minimum of 8 GB, with the same picture and every gain
+measured. Step 1, the baseline and a ranked list of candidates, is
+[perf-round-1-baseline.md](handover/perf-round-1-baseline.md). The user picked frame time 1, 2 and 5 and VRAM A and C;
+they are built on `perf-round-1` (Codex coded the runtime and the fixes' module, Claude the glass loop, the reviews
+and every game session) and measured in [perf-round-1-report.md](handover/perf-round-1-report.md): at 1920x1080 on the
+low tier, where the processor limits, 1.1-5.4 ms a frame less with all five; at 3840x2160 the GPU sets the frame
+once they are in; 67-284 MB less VRAM by day. Merged and published on 2026-11-30 at the user's word.
+
+**Open candidates** (measured cost, nothing built; the numbers and how they were measured are in the baseline):
+
+| # | What | Measured cost | Expected gain (inferred) | Risk |
+|---|---|---|---|---|
+| 3 | The runtime's own work per draw on Source's render thread: category lookups per texture, queueing hash jobs, copying draw records, texture processing | 1.6 ms a frame on gm_construct, 2.9-3.8 ms on Modern House RTX, 4.1-4.3 ms on gm_csgoagency | 0.4-0.9 ms on the big maps | Medium: every draw passes here |
+| 4 | Static geometry's merged acceleration structure is rebuilt in full every frame while nothing moves | 67,316 triangles a frame in Modern House's courtyard, 581,792 on gm_csgoagency; 0.5-0.9 ms of GPU commands at 4K | Up to 0.5 ms where the GPU limits | Medium to high (ADR 0276's code) |
+| 6 | The Model Hotloader's per-frame Lua (`MMDHL.Shadows`), 0.44 ms a character | 1.75 ms with four characters | Up to 1 ms; shows only once candidate 1 is in | Low to medium |
+| 7 | Light updater helpers on maps with fewer than 256 lights are all drawn every frame | gm_construct: 1.0-1.3 ms of Lua; silenced: median 4.60 to 4.21 ms, 99th percentile 7.6 to 6.4 ms | Drawn from native code: up to 0.4 ms and the long frames. The bounded list measured only 2 % and has ADR 0144's limit | Medium |
+| 8 | The outline scan (`nativeloader_model_layers`) reads 256 material slots every frame | 0.25-0.39 ms of Lua, the largest hook in the user's game; silencing it changed no frame time | Main-thread headroom only | Low |
+| B | The game's own full-screen render targets get their memory at creation | 685 MB at 3840x2160, 172 MB at 1920x1080 (19 targets) | Up to those figures; count first how many a frame never uses | Medium |
+| D | After a switch between the two skies, both keep their targets | 2.07 against 1.85 GB of targets at 4K | 0.2 GB or more, for players who switch | Low |
+
+**Options with a trade-off** (each needs the user's decision and a before/after picture; none is built):
+characters' textures compressed on the GPU (they are uncompressed, 45-144 MB a character); a smaller Enhanced sky for
+the low tier (its targets are 396 MB of the 681 MB an 8 GB card's settings hold); opacity micromaps off or with a
+smaller budget (0.33-0.57 GB in the PoC, 1.2-1.5 GB in the user's session; off costs 3 % where the GPU limits); frame
+generation at two presented frames (off altogether: 65.3 to 74.5 rendered FPS, 0.27 GB less); fewer direct-light
+samples and less radiance cache training (more noise in motion).
+
+**Seen in passing, not yet checked:**
+- The fixes' client module ships without optimisation (`/Od`, the pinned `ReleaseWithSymbols` configuration; an
+  optimised build has 69.76 % less code). An optimised build is a separate change to measure alone
+  ([report](handover/perf-round-1-report.md#found-on-the-way)).
+- On this computer's CPU (two unlike halves) the four-character scene ran 20 % faster with the game kept on one half,
+  and gm_csgoagency 4 % slower. To be checked again once candidate 1 is in; a setting for the game's processors would
+  be a loader idea for the next loader release.
+- The long frames that remain on gm_csgoagency after the glass loop (21 ms against a 16.7 ms median) are not
+  explained.

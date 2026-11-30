@@ -48,7 +48,11 @@ controlled in memory. It asserts no server Think/Tick hooks are installed.
 message size and compares the next break's polygons. `client_build` counts one physics build and
 one mesh pair per break, no weak-hit rebuild and no repeated-packet debris. `draw_cull` counts
 zero stationary Matrix/LocalToWorld/class calls, verifies distance/eye-plane culling and a moving
-pose update. `initial_sync`/`target_sync` check one readiness push and independent per-pane repair.
+pose update. `draw_state` (performance round 1) runs the draw hook twice on five drawn panes of different colour,
+alpha and material, one of them cracked, once with `NLGlass.DrawLegacy` and once without: every mesh must be drawn
+with the same matrix, colour, alpha and material in both, both must leave white, opaque and no matrix, and the new
+loop must make fewer state calls; after a pane's removal the draw list must hold exactly the records, each at its
+slot, and both loops must still agree. `initial_sync`/`target_sync` check one readiness push and independent per-pane repair.
 The contact probe includes the QA SetVelocity base impulse and player yaw; blast ordering also
 covers an engine-native removal deferred after damage.
 

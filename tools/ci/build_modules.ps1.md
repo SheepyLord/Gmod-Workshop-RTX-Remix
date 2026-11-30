@@ -27,7 +27,7 @@ tools\ci\build_modules.ps1 -Only advmat -Out out\ci\built-advmat
 
 1. Checks premake's version and that garrysmod_common and each of its submodules is at its pin.
 2. **The fixes:** a sparse checkout (`/.gitattributes`, `/premake5.lua`, `/public/`, `/source/`) of the
-   public base commit; the patches (`fixes.patches`, seventeen since the game-rescan patch) are applied to the index
+   public base commit; the patches (`fixes.patches`, eighteen since the bind-cache patch) are applied to the index
    (`git apply --cached`, limited to `source/*`, `premake5.lua` and `public/*`), and the files are written
    from it. The patched native tree must be the recorded one, everywhere: `git write-tree` stores the
    index as a tree (in that checkout only) and the object id of each path in `fixes.patched_tree`
@@ -74,3 +74,12 @@ native tree equals `913bb6b`.
 Checked 2026-11-05 (R19, `-Only fixes,rtxwater`, the local fixes clone and garrysmod_common, premake
 downloaded and checked): both recorded trees matched; `gmcl_RTXFixesBinary_win64.dll` 5,512,192 bytes,
 SHA-256 `ba3fb505...4a0da`; `gmcl_rtxwater_win64.dll` 281,088 bytes, SHA-256 `970f9dbd...fe5a9`.
+
+The F1 audit checked the generated x64 project and the actual compiler command in the P3 build.
+The pinned garrysmod_common `premake/generator.lua` selects `optimize("Debug")`, symbols, the release CRT
+and `NDEBUG` for `ReleaseWithSymbols`. MSVC receives `/Od /Ob2 /Oi /ZI`. The compiler accepts automatic
+inlining but disables general optimization. The generator's separate `Release` configuration uses
+`optimize("Full")`, link-time optimization and no symbols. A future optimized profiling configuration can use
+the Release optimization settings with program-database debug information (`/Zi` and linker `/DEBUG`).
+F1 uses the original code-generation settings. The package's [source and test notes](../../packages/fixes/licenses/oversized-skinning/bind-cache/README.md)
+describe its two console switches and counters.

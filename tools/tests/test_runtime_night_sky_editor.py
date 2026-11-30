@@ -1,23 +1,25 @@
-"""The night sky editor (runtime patch 0099, ADR 0227): each layer of the night sky image on its own.
+"""The night sky editor and daylight image residency (runtime patches 0099 and 0126).
 
-Compiles and runs the layers' unit test from the committed patch (MSVC, as the runtime builds it), and checks
+Compiles and runs the layers' unit test from the full patch series with MSVC, and checks
 what the patch changes: the options and their ranges, the arguments zeroed in the LUT cache key, the
 constellations' texture beside the nebula's and its binding, a layer at 0 neither drawn nor kept, the sky's
 per-layer weights and colours, the shooting stars, and RtxOptions.md. Also checks that the RTX package carries
 the split layers in every tier."""
 import json
-import os
 from pathlib import Path
 import re
-import subprocess
-import tempfile
+import sys
 import unittest
 
-REPO = Path(__file__).resolve().parents[2]
-PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0099-*.patch'))
-VS = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Microsoft Visual Studio/2022/BuildTools'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import runtime_patch_text as patches
+from runtime_patch_text import added_lines as added, removed_lines as removed
+from runtime_patch_unit import run_unit
+
+REPO = patches.REPO
 HEADER = 'src/dxvk/rtx_render/rtx_night_sky_layers.h'
 TEST = 'tests/rtx/unit/test_night_sky_layers.cpp'
+VISIBILITY = 'src/dxvk/shaders/rtx/pass/atmosphere/night_sky_visibility.h'
 SKY = 'src/dxvk/shaders/rtx/pass/atmosphere/atmosphere_sky.slangh'
 ARGS = 'src/dxvk/shaders/rtx/pass/atmosphere/atmosphere_args.h'
 OPTIONS = 'src/dxvk/rtx_render/rtx_atmosphere.h'
@@ -26,72 +28,17 @@ LAYERS = ('Star', 'Constellation', 'Galaxy', 'Nebula')
 
 
 def patch_text() -> str:
-    if len(PATCHES) != 1:
-        raise AssertionError(f'expected one runtime patch 0099, found {[p.name for p in PATCHES]}')
-    return PATCHES[0].read_text(encoding='utf-8')
-
-
-def block(patch: str, path: str) -> str:
-    text = patch.split(f'diff --git a/{path} b/{path}\n', 1)[1].split('\ndiff --git ', 1)[0]
-    return text.split('\n-- \n', 1)[0]
-
-
-def postimage(patch: str, path: str) -> str:
-    """A file the patch creates, whole (one hunk from line 1 with every line added)."""
-    text = block(patch, path)
-    if 'new file mode' not in text.split('@@', 1)[0]:
-        raise AssertionError(f'{path}: not a new file in the patch')
-    header, body = text.split('@@', 2)[1:]
-    match = re.search(r'\+1,(\d+)', header)
-    count = int(match[1]) if match else 1
-    lines = [line[1:] for line in body.splitlines()[1:] if line.startswith('+')]
-    if len(lines) != count:
-        raise AssertionError(f'{path}: hunk length mismatch ({len(lines)} != {count})')
-    return '\n'.join(lines) + '\n'
-
-
-def added(patch: str, path: str) -> str:
-    return '\n'.join(line[1:] for line in block(patch, path).splitlines()
-                     if line.startswith('+') and not line.startswith('+++'))
-
-
-def removed(patch: str, path: str) -> str:
-    return '\n'.join(line[1:] for line in block(patch, path).splitlines()
-                     if line.startswith('-') and not line.startswith('---'))
-
-
-SCRIPT = '''param([string]$Repo, [string]$Scratch)
-$ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $Repo 'tools/lib/VsDevEnv.psm1') -Force
-Enter-VsDevEnv | Out-Null
-$env:TEMP = $env:TMP = $Scratch
-Set-Location -LiteralPath $Scratch
-& cl.exe /nologo /EHsc /std:c++latest /O2 /W4 /WX /UNDEBUG /utf-8 tests/rtx/unit/test_night_sky_layers.cpp /Fenight.exe /Fonight.obj
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-& ./night.exe
-exit $LASTEXITCODE
-'''
+    return patches.read(patches.one_patch(99))
 
 
 class RuntimePatchTests(unittest.TestCase):
-    @unittest.skipUnless(os.name == 'nt' and VS.is_dir(), 'MSVC x64 Build Tools unavailable')
-    def test_the_layers_unit_test_from_the_patch(self):
-        patch = patch_text()
-        scratch = REPO / 'out' / 'tmp'
-        scratch.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='night-sky-', dir=scratch) as directory:
-            root = Path(directory)
-            for path in (HEADER, TEST):
-                file = root / path
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text(postimage(patch, path), encoding='utf-8')
-            script = root / 'run.ps1'
-            script.write_text(SCRIPT, encoding='utf-8')
-            result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
-                                     '-Repo', str(REPO), '-Scratch', str(root)],
-                                    capture_output=True, text=True, timeout=300)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertRegex(result.stdout, r'PASS night sky layers: \d+ checks')
+    def test_the_layers_unit_test_from_the_patches(self):
+        output = run_unit(TEST, HEADER, VISIBILITY)
+        self.assertRegex(output, r'PASS night sky layers: \d+ checks')
+
+    def test_daylight_release_defaults_on(self):
+        options = added(patches.read(patches.one_patch(126)), OPTIONS)
+        self.assertIn('RTX_OPTION("rtx.atmosphere", bool, starMapReleaseInDaylight, true,', options)
 
     def test_the_options_and_their_ranges(self):
         options = added(patch_text(), OPTIONS)

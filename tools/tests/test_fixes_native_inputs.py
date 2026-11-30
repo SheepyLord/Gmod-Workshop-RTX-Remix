@@ -1,7 +1,8 @@
-"""Compile and run the RTX fixes' R19 input checks (ADR 0112) from their GPL source copies in
-packages/fixes/licenses: the path rules the module's Lua functions use (lua_path_policy.h) and what
-RTX Water's native core takes from Lua (lua_input.h). Both are standard C++, compiled with MSVC."""
+"""Compile the GPL fixes' F1 bind cache and R19 Lua input regressions with MSVC, and verify their patch sources."""
+import hashlib
+import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,8 @@ VS = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Micr
 TESTS = {
     'lua_path_policy': (LICENSES / 'autopbr/tests/lua_path_policy_test.cpp', 'PASS lua path policy:'),
     'rtxwater_lua_input': (LICENSES / 'rtxwater/source/rtx_water/test/lua_input_test.cpp', 'PASS rtxwater lua input:'),
+    'bind_decision_cache': (LICENSES / 'bind-cache/tests/bind_decision_cache_test.cpp', 'PASS bind decision cache'),
+    'bind_console_controls': (LICENSES / 'bind-cache/tests/bind_console_controls_test.cpp', 'PASS bind console controls'),
 }
 SCRIPT = '''param([string]$Repo, [string]$Source, [string]$Name, [string]$Scratch)
 $ErrorActionPreference = 'Stop'
@@ -51,6 +54,51 @@ class FixesNativeInputTests(unittest.TestCase):
     @unittest.skipUnless(os.name == 'nt' and VS.is_dir(), 'MSVC x64 Build Tools unavailable')
     def test_rtxwater_lua_input(self):
         self.compile_and_run('rtxwater_lua_input')
+
+    @unittest.skipUnless(os.name == 'nt' and VS.is_dir(), 'MSVC x64 Build Tools unavailable')
+    def test_bind_decision_cache(self):
+        self.compile_and_run('bind_decision_cache')
+
+    @unittest.skipUnless(os.name == 'nt' and VS.is_dir(), 'MSVC x64 Build Tools unavailable')
+    def test_bind_console_controls(self):
+        self.compile_and_run('bind_console_controls')
+
+    def test_bind_controls_use_the_client_console(self):
+        source = LICENSES / 'bind-cache/source'
+        tracker = (source / 'd3d9_texture_tracker.cpp').read_text(encoding='utf-8')
+        module = (source / 'module.cpp').read_text(encoding='utf-8')
+        self.assertIn('GetInterface<GarrysMod::Lua::ILuaConVars>(GMOD_LUACONVARS_INTERFACE)', tracker)
+        self.assertIn('s_bindControls.Open(*console, factory, stats, BindControlChanged, FCVAR_NONE, FCVAR_ARCHIVE)', tracker)
+        self.assertIn('s_bindControls.Changed(var->GetName())', tracker)
+        self.assertIn('s_bindControls.Close(BindControlChanged)', tracker)
+        self.assertIn('static ConCommand stats(BindConsole::Stats, BindStats,', tracker)
+        self.assertIn('D3D9TextureTracker::RegisterBindControls(g_commandCvar)', module)
+        self.assertIn('D3D9TextureTracker::UnregisterBindControls()', module)
+        close = module.split('GMOD_MODULE_CLOSE() {', 1)[1]
+        self.assertLess(close.index('UnregisterTextureCleanupCommands()'), close.index('UnregisterLua(LUA)'))
+
+    def test_bind_patch_and_source(self):
+        folder = LICENSES / 'bind-cache'
+        patch = folder / 'bind-cache.patch'
+        pins = json.loads((REPO / 'tools/ci/pins.json').read_bytes())['fixes']
+        patches = pins['patches']
+        self.assertTrue(patches[16].endswith('/game-rescan/game-rescan.patch'))
+        self.assertEqual(patches[17], patch.relative_to(REPO).as_posix())
+        if len(patches) == 18:
+            self.assertEqual(pins['patched_tree']['source'], '20a723043ba050ec75ff73268869721ca35da128')
+        # Git's full blob IDs bind even unchanged lines in a complete GPL source copy.
+        files = set()
+        for block in patch.read_text(encoding='utf-8').split('diff --git a/')[1:]:
+            path = block.split(' ', 1)[0]
+            expected = re.search(r'^index [a-f0-9]{40}\.\.([a-f0-9]{40})', block, re.M)
+            self.assertIsNotNone(expected, path)
+            data = (folder / path).read_bytes().replace(b'\r\n', b'\n')
+            blob = b'blob ' + str(len(data)).encode('ascii') + b'\0' + data
+            self.assertEqual(hashlib.sha1(blob).hexdigest(), expected[1], path)
+            files.add(path)
+        copies = {p.relative_to(folder).as_posix() for part in ('source', 'tests')
+                  for p in (folder / part).rglob('*') if p.is_file()}
+        self.assertEqual(files, copies)
 
     def test_the_copies_match_the_patches(self):
         # Each new file of a patch is also in the copy beside it, byte for byte once line endings agree.

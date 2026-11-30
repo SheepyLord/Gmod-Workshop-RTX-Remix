@@ -202,6 +202,11 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0277](0277-read-only-bsp-collision-for-glass.md) | Read only the mounted BSP's collision ranges and rebase static-prop offsets for the glass worker. | Accepted 2026-11-28 (GL) |
 | [0278](0278-workshop-character-updates-follow-the-pack-model.md) | Workshop character updates carry library and actor choices to the revised asset and keep saved carriers loadable. | Accepted 2026-11-28 (WU) |
 | [0279](0279-omit-unsupported-draws-and-protect-the-rtx-sky.md) | Omit only draws consuming a refused binding in its callback, protect the RTX sky, and omit r55’s reversed CPU snow pass. | Accepted 2026-11-28 (issue 18; PoC checked) |
+| [0280](0280-a-buffer-lock-waits-for-its-own-frame.md) | A lock of a buffer waits for the end of the frame that last used it, not for everything queued: characters that rewrite their meshes each frame no longer stall the render thread (runtime patch 0127). | Accepted 2026-11-30 (performance round 1; measured in the PoC) |
+| [0281](0281-the-texture-tracker-remembers-its-decisions.md) | The fixes' texture tracker keeps what a bind and a sampler call decide per material and texture, with a self-check that computes both answers (the fixes' eighteenth native patch). | Accepted 2026-11-30 (performance round 1; measured in the PoC) |
+| [0282](0282-the-glass-draw-loop-makes-no-call-that-changes-nothing.md) | The glass draw loop walks an array, tests panes with plain arithmetic and makes a state call only when a pane needs another value. | Accepted 2026-11-30 (performance round 1; measured in the PoC) |
+| [0283](0283-idle-game-textures-are-released-below-the-budget-too.md) | Game textures nothing has drawn for five minutes give their image back below the budget too; later textures reuse the memory (runtime patch 0125). | Accepted 2026-11-30 (performance round 1; measured in the PoC) |
+| [0284](0284-night-sky-images-are-not-held-by-day.md) | The night sky images are loaded ahead of dusk and released in full daylight (runtime patch 0126). | Accepted 2026-11-30 (performance round 1; measured in the PoC) |
 
 ## Template
 

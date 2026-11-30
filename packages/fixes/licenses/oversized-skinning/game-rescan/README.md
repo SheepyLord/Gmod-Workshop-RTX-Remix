@@ -2,8 +2,8 @@
 
 GPL-2.0 changes to `gmcl_RTXFixesBinary_win64.dll`; the parent [COPYING](../COPYING) applies.
 [game-rescan.patch](game-rescan.patch) is the seventeenth native patch, after [cleanup-drain](../cleanup-drain/README.md);
-[pins.json](../../../../../tools/ci/pins.json) (`fixes.patches`) builds the module with it last and records the patched
-native tree the seventeen give (`fixes.patched_tree.source` `41dc27fc...`; `public` and `premake5.lua` unchanged). The
+[pins.json](../../../../../tools/ci/pins.json) built the first seventeen patches with it last. Their patched
+`source` tree is `41dc27fc...`. The eighteenth patch, [bind-cache](../bind-cache/README.md), follows it. The
 complete changed files are [to_pbr.cpp](source/material_pipeline/to_pbr/to_pbr.cpp) and
 [to_pbr.h](source/material_pipeline/to_pbr/to_pbr.h); the new ones
 [game_rescan.h](source/material_pipeline/to_pbr/game_rescan.h) and the regression

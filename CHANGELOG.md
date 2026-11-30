@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Performance round 1: frame time and VRAM, the same picture (2026-11-30)
+
+- Imported characters cost much less frame time. With four on screen at 1920x1080 a frame took 15.3 ms and takes 10.4 ms in the test game; at 3840x2160, where the graphics card then sets the pace, about 1 ms. Each time a character's mesh was rewritten, the runtime made the game wait until everything queued for drawing had run; it now waits only for the frame that last used that mesh ([ADR 0280](docs/decisions/0280-a-buffer-lock-waits-for-its-own-frame.md), runtime patch 0127).
+- Large maps run faster where the processor limits the frame. The RTX fixes worked out what to do with a material from its name on every bind; they now remember it. On gm_csgoagency at 1920x1080 a frame took 17.4 ms and takes 14.6 ms in the test game; where the graphics card limits the frame, the work is saved and the frame stays as it was ([ADR 0281](docs/decisions/0281-the-texture-tracker-remembers-its-decisions.md), the fixes' eighteenth native patch).
+- Maps with many glass panes spend a fifth of the time on drawing them, 0.4-0.5 ms a frame against 2.3-2.7 ms for gm_csgoagency's 269 panes, and have fewer long frames ([ADR 0282](docs/decisions/0282-the-glass-draw-loop-makes-no-call-that-changes-nothing.md)).
+- Less VRAM by day. The night sky images are loaded towards dusk and released in daylight: 268-284 MB less on the high tier and 67-82 MB less at the 8 GB settings ([ADR 0284](docs/decisions/0284-night-sky-images-are-not-held-by-day.md), runtime patch 0126).
+- Less VRAM growth over a long session. Game textures that nothing has drawn for five minutes give their memory back, and the next textures reuse it: with a second pair of characters on screen after a first pair was removed, the driver's total is 0.47 GB lower than before ([ADR 0283](docs/decisions/0283-idle-game-textures-are-released-below-the-budget-too.md), runtime patch 0125).
+- The picture is unchanged. Every change was compared with the earlier behaviour at the same view, and the differences are inside the noise of two captures of the same state.
+- Each change has a switch back: `rtx.usePerBufferLockWait`, `rtx_texture_bind_cache`, `d3d9.managedTextureLongIdleSeconds` and `rtx.atmosphere.starMapReleaseInDaylight`. `rtx_texture_bind_cache_check 1` makes the fixes compute both answers on every bind and report any that differ.
+- Measuring tools: `tools/qa/cpu_sampler.py` (a sampling CPU profile of the running game by thread, module and function) and `tools/qa/gpu_trace_report.py` (GPU time by pass from a Vulkan profiler capture).
+
 ### Add-on rendering under RTX (issue 18)
 
 - Add-on skies such as dynSnow’s overcast dome no longer cover the map while the RTX sky is selected. The map’s own sky and map-provided skies keep their draw callbacks.

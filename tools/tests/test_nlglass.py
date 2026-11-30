@@ -185,6 +185,9 @@ class EngineTests(unittest.TestCase):
     def test_client_caches_transforms_and_culls_distant_or_rear_panes(self):
         self.run_case('draw_cull')
 
+    def test_draw_loop_keeps_every_draws_state_with_fewer_state_calls(self):
+        self.run_case('draw_state')
+
     def test_single_initial_state_push_after_client_readiness(self):
         self.run_case('initial_sync')
 

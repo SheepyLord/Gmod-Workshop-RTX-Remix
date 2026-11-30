@@ -5,14 +5,16 @@ The regression test of the night sky editor's runtime side (runtime patch 0099,
 colour of its own, the constellations' bright stars are a layer beside the nebula, and the shooting stars have a rate
 and a brightness. Part of `tools\test.ps1` (the `tools` folder's Python tests).
 
-- `RuntimePatchTests.test_the_layers_unit_test_from_the_patch`: takes `rtx_night_sky_layers.h` and
-  `tests/rtx/unit/test_night_sky_layers.cpp` whole from the committed patch, compiles them with MSVC
-  (`/std:c++latest /W4 /WX`, as the runtime builds) under `out\tmp` and runs the test: a brightness of 1 is weight 1 and
+- `RuntimePatchTests.test_the_layers_unit_test_from_the_patches` compiles `rtx_night_sky_layers.h`,
+  `night_sky_visibility.h` and `test_night_sky_layers.cpp` from the patch series through 0126 with
+  MSVC under `out/tmp`. It exercises twilight and eclipse preloading, clock jumps, ten seconds of
+  sustained daylight and live option changes. The original layer checks cover weight 1 at brightness 1 and
   the image's clamp at 1; a layer alone scales by its brightness in linear light; 0, negative and not-a-number turn a
   layer off; brightness and colour are held to 8 and 2; the clamp follows the brightest layer above 1; 1.2 shooting
   stars a minute is the former 8 % of four-second slots; the constellations' file beside the nebula's
   (`nebula.dds` -> `nebula_constellations.dds`, the low tier's `nebula_4096_constellations.dds`). Skipped without the
   MSVC Build Tools.
+- `RuntimePatchTests.test_daylight_release_defaults_on` checks the live option's declaration in 0126.
 - `RuntimePatchTests.test_the_options_and_their_ranges`: the four `starMap*Brightness` (1, 0-8) and `starMap*Saturation`
   (1, 0-2) options, `shootingStarsPerMinute` (1.2, 0-15) and `shootingStarBrightness` (1, 0-8); no new path option
   (Lua cannot choose the constellations' file any more than the nebula's).

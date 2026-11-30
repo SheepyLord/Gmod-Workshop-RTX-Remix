@@ -23,15 +23,14 @@
    "imported": "2026-10-30T00:42:29+00:00"
   },
   "files/d3d9.dll": {
-   "source": "<repo>/out/worktrees/rtopt-src/_CompRelease_x64/src/d3d9/d3d9.dll",
+   "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/d3d9/d3d9.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/rtopt-src",
+    "repository": "<repo>/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "1b6b6ea993ade6096791a422472c54fe86c0dfee",
-    "dirty": true,
-    "tree": "9da27886d27020460afe1cfb07880b77bc906242"
+    "commit": "da3bc3404578075a82419a34bbcda59f27680c1a",
+    "dirty": false
    },
-   "imported": "2026-11-28T03:47:16+00:00"
+   "imported": "2026-11-30T03:51:26+00:00"
   },
   "layers/classic_remix_defaults.conf": {
    "source": "<repo>/out/worktrees/fx/out/layers/classic_remix_defaults.conf",
@@ -138,10 +137,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "20e3553ebfb5ba4ced7dfafbac4f2a68bf1761e5",
+    "commit": "da3bc3404578075a82419a34bbcda59f27680c1a",
     "dirty": false
    },
-   "imported": "2026-11-14T20:04:03+00:00"
+   "imported": "2026-11-30T03:52:22+00:00"
   },
   "files/usd/plugins/usdg/resources/plugInfo.json": {
    "source": "<repo>/out/worktrees/r17/out/runtime-src/src/usd-plugins/usdg/plugInfo.json",
@@ -864,12 +863,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 592788480,
-   "sha256": "8ff297c5656e41fb2b6fbd250d189a67c792c1341f710d00ea986ea72850a2a7",
-   "mtime_ns": 1795837476781218300,
+   "size": 592805888,
+   "sha256": "065afe887e3d52d146cd2a5bb81cf6c4ee94d851e787ffac85498d94b085771c",
+   "mtime_ns": 1796010425395133300,
    "stored": "xz",
-   "stored_size": 86385452,
-   "stored_sha256": "88d2e9da49cf69b3db204651ee0285ae064f501a95fab45b8c1522a2d160cc5a"
+   "stored_size": 86481900,
+   "stored_sha256": "3506c0b9fc44f7da28c2525b913cedbfecdcbd2986ab1f1f6271938e9868e3e0"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,
@@ -2480,12 +2479,12 @@
    "stored_sha256": "f3ff3066b9b64cf0d1a2e64914d16a9f41c57f0c75907485ebc60d09d638f320"
   },
   "files/usdg.dll": {
-   "size": 240640,
-   "sha256": "36e14a052a473c90a8e270341891e4a078739c87f0d384e4fbea0c21015acaa2",
-   "mtime_ns": 1794685317221667400,
+   "size": 355328,
+   "sha256": "a9ee4c46a29641c5292b4ef6d6ac0d6120d7edf40b93125f1a57201c0868c0ae",
+   "mtime_ns": 1796010303415322800,
    "stored": "xz",
-   "stored_size": 79988,
-   "stored_sha256": "3d2303d3053bd21ffa80e584ee9a52d48ce849e0eacc0e83e198009c0d1f2159"
+   "stored_size": 114272,
+   "stored_sha256": "22f5e82095e47f0bf09ad339332a9a96401c3bd785c7ccbd3c2c841d813851eb"
   },
   "layers/classic_remix_defaults.conf": {
    "size": 159399,

@@ -105,9 +105,13 @@ ADR 0262 adds the sixteenth `fixes.patches` entry, `cleanup-drain/cleanup-drain.
 asks the engine guard's `nl_engine_guard_queue_flush_v1` to run the queued render calls first), and updates
 `fixes.patched_tree.source`; the pins' shape and build procedure are unchanged.
 
-ADR 0263 adds the seventeenth and last `fixes.patches` entry, `game-rescan/game-rescan.patch` (`ToPBR.RescanGameSource`:
+ADR 0263 adds the seventeenth `fixes.patches` entry, `game-rescan/game-rescan.patch` (`ToPBR.RescanGameSource`:
 a Model Hotloader character imported again has its game maps looked for again), and updates
 `fixes.patched_tree.source` (`41dc27fc...`); the pins' shape and build procedure are unchanged.
+
+F1 adds the eighteenth entry, [bind-cache](../../packages/fixes/licenses/oversized-skinning/bind-cache/README.md).
+It reuses material filtering and previously verified texture associations on repeat binds. The eighteen patches
+give `fixes.patched_tree.source` `20a72304...` with F1c's GMod-managed console switches. The client still builds with `ReleaseWithSymbols`.
 
 Every script runs on this machine too, without network where local copies are given:
 

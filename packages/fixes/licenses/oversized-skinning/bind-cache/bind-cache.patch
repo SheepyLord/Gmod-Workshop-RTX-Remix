@@ -1,0 +1,1680 @@
+diff --git a/source/bind_console_controls.h b/source/bind_console_controls.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..de0b5c6f6fec73a177c1200cd8f3b8d2c9dbeb27
+--- /dev/null
++++ b/source/bind_console_controls.h
+@@ -0,0 +1,86 @@
++#pragma once
++
++#include <atomic>
++#include <cstring>
++
++namespace BindConsole {
++constexpr char Cache[] = "rtx_texture_bind_cache";
++constexpr char Check[] = "rtx_texture_bind_cache_check";
++constexpr char Stats[] = "rtx_texture_bind_cache_stats";
++
++// Registration and notification happen through the engine. The render hooks
++// only read the two atomics updated by the setters.
++template<class Registry, class Command>
++class Controls {
++public:
++    using Set = void (*)(bool);
++    struct Status { bool cache, check, stats; };
++
++    Controls(Set cache, Set check) : setCache(cache), setCheck(check) {}
++    Controls(const Controls&) = delete;
++    Controls& operator=(const Controls&) = delete;
++
++    template<class Factory, class Callback>
++    Status Open(Registry& console, Factory* factory, Command& stats, Callback changed,
++                int flags, int archiveFlag) {
++        if (registry.load() != &console) {
++            Close(changed);
++            registry.store(&console);
++            console.InstallGlobalChangeCallback(changed);
++        }
++
++        const auto ensure = [&](const char* name, const char* initial, const char* help) {
++            auto* live = console.FindVar(name);
++            if (!live && factory && !console.FindCommandBase(name)) {
++                auto* created = factory->CreateConVar(name, initial, help, flags);
++                live = console.FindVar(name);
++                // GMod normally publishes the variable itself. Register a
++                // returned, as-yet unpublished object once, then verify it.
++                if (!live && created && !console.FindCommandBase(name)) {
++                    console.RegisterConCommand(created);
++                    live = console.FindVar(name);
++                }
++            }
++            if (live && live->IsFlagSet(archiveFlag)) live->RemoveFlags(archiveFlag);
++            return live;
++        };
++        auto* cache = ensure(Cache, "1", "Cache material and verified texture bind decisions");
++        auto* check = ensure(Check, "0", "Compare cached and fresh decisions on every bind");
++        setCache(cache ? cache->GetBool() : true);
++        setCheck(check ? check->GetBool() : false);
++
++        if (!console.FindCommandBase(Stats)) console.RegisterConCommand(&stats);
++        statsCommand = console.FindCommand(Stats) == &stats ? &stats : nullptr;
++        return {cache != nullptr, check != nullptr, statsCommand != nullptr};
++    }
++
++    // Only called for a live notification. Read the published ConVar by name
++    // so no pointer into the Lua state's managed variables survives teardown.
++    void Changed(const char* name) const {
++        if (!name) return;
++        const bool cacheChanged = _stricmp(name, Cache) == 0;
++        if (!cacheChanged && _stricmp(name, Check) != 0) return;
++        if (auto* console = registry.load()) {
++            if (auto* var = console->FindVar(cacheChanged ? Cache : Check))
++                (cacheChanged ? setCache : setCheck)(var->GetBool());
++        }
++    }
++
++    template<class Callback>
++    void Close(Callback changed) {
++        auto* console = registry.exchange(nullptr);
++        if (!console) return;
++        console->RemoveGlobalChangeCallback(changed);
++        if (statsCommand && console->FindCommand(Stats) == statsCommand)
++            console->UnregisterConCommand(statsCommand);
++        statsCommand = nullptr;
++        setCache(true);
++        setCheck(false);
++    }
++
++private:
++    Set setCache, setCheck;
++    std::atomic<Registry*> registry{nullptr};
++    Command* statsCommand = nullptr;
++};
++} // namespace BindConsole
+diff --git a/source/bind_decision_cache.h b/source/bind_decision_cache.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc89812e06f9fc3e9a548a7f8c412153a29ce0a3
+--- /dev/null
++++ b/source/bind_decision_cache.h
+@@ -0,0 +1,238 @@
++#pragma once
++
++#include <array>
++#include <atomic>
++#include <cstdint>
++#include <memory>
++#include <mutex>
++#include <unordered_map>
++
++namespace BindDecisionCache {
++
++template<std::size_t Count>
++std::size_t SlotFor(const void* pointer) {
++    static_assert(Count && !(Count & (Count - 1)), "power-of-two table");
++    auto bits = reinterpret_cast<std::uintptr_t>(pointer) >> 3;
++    return (bits ^ (bits >> 11) ^ (bits >> 22)) & (Count - 1);
++}
++
++// The engine can reuse the object, both name addresses and the shader-parameter
++// array together. Only a retained object certifies its immutable resource name.
++// Every slot retires its serial BEFORE releasing the reference. A reader owns
++// its immutable facts independently, never a pointer into the shared table.
++template<class Object, class Facts, std::size_t Count>
++class PinnedFacts {
++    static_assert(Count > 0, "at least one retained resource");
++    using Value = std::shared_ptr<const Facts>;
++    struct Slot {
++        std::atomic<std::uint64_t> serial{1};
++        Object* owner = nullptr;
++        const char* name = nullptr;
++        const char* group = nullptr;
++        Value facts;
++    };
++    struct Copy {
++        const Slot* slot = nullptr;
++        std::uint64_t serial = 0;
++        const char* name = nullptr;
++        const char* group = nullptr;
++        Value facts;
++    };
++    std::array<Slot, Count> slots{};
++    std::unordered_map<Object*, std::size_t> held;
++    std::size_t next = 0;
++    std::atomic<std::uint64_t> evictions{0};
++    std::mutex mutex;
++
++public:
++    struct Reader {
++        std::unordered_map<Object*, Copy> facts;
++        Object* last = nullptr;
++        Copy* lastCopy = nullptr;
++    };
++
++    template<class Build>
++    const Value& Read(Reader& reader, Object* live, const char* name, const char* group,
++                      Build build, bool& hit) {
++        Copy* local = reader.lastCopy;
++        if (reader.last != live) {
++            const auto it = reader.facts.find(live);
++            local = it == reader.facts.end() ? nullptr : &it->second;
++        }
++        if (local && local->name == name && local->group == group &&
++            local->serial == local->slot->serial.load(std::memory_order_acquire)) {
++            hit = true;
++            reader.last = live;
++            reader.lastCopy = local;
++            return local->facts;
++        }
++
++        std::lock_guard<std::mutex> lock(mutex);
++        const auto it = held.find(live);
++        const bool retained = it != held.end();
++        const auto index = retained ? it->second : next;
++        auto& slot = slots[index];
++        hit = retained && slot.name == name && slot.group == group;
++        if (!hit) {
++            auto facts = std::make_shared<const Facts>(build());
++            if (!retained) {
++                held.emplace(live, index);
++                live->IncrementReferenceCount();
++            }
++            slot.serial.fetch_add(1, std::memory_order_acq_rel);
++            if (!retained) {
++                if (slot.owner) {
++                    held.erase(slot.owner);
++                    slot.owner->DecrementReferenceCount();
++                    evictions.fetch_add(1, std::memory_order_relaxed);
++                }
++                slot.owner = live;
++                next = (index + 1) % Count;
++            }
++            slot.name = name;
++            slot.group = group;
++            slot.facts = std::move(facts);
++        }
++        // Dead local copies contain just immutable data. Bound their accumulation
++        // if a long-running map streams many more resources than the resident set.
++        if (!local && reader.facts.size() >= 2 * Count) {
++            reader.last = nullptr;
++            reader.lastCopy = nullptr;
++            reader.facts.clear();
++        }
++        auto& copy = reader.facts[live];
++        copy = {&slot, slot.serial.load(std::memory_order_relaxed), name, group, slot.facts};
++        reader.last = live;
++        reader.lastCopy = &copy;
++        return copy.facts;
++    }
++
++    void Clear() {
++        std::lock_guard<std::mutex> lock(mutex);
++        held.clear();
++        next = 0;
++        for (auto& slot : slots) {
++            if (!slot.owner) continue;
++            slot.serial.fetch_add(1, std::memory_order_acq_rel);
++            slot.owner->DecrementReferenceCount();
++            slot.owner = nullptr;
++            slot.facts.reset();
++        }
++    }
++
++    std::uint64_t Evictions() const { return evictions.load(std::memory_order_relaxed); }
++};
++
++// Only the authoritative tracker owns the D3D reference. It invalidates these
++// observations before erasing any accepted identity or releasing any variant.
++// The name owns only copied text. The serial identifies one retained Source texture.
++template<class Name>
++struct Accepted {
++    std::uint64_t epoch = 0;
++    const void* d3d = nullptr;
++    unsigned stage = 0;
++    std::shared_ptr<const Name> name;
++    std::uint64_t source = 0;
++    int detail = 0;
++
++    bool Candidate(std::uint64_t current, const void* texture, unsigned sampler,
++                   const Name* bound) const {
++        return epoch == current && d3d == texture && stage == sampler && name.get() == bound;
++    }
++};
++
++// The same atlas can serve many logical materials and both samplers. Index the
++// complete key so alternating those draws never displaces the other decision.
++template<class Name, std::size_t Limit = 16384>
++class AcceptedTable {
++    using Entry = Accepted<Name>;
++    struct Key {
++        const void* d3d;
++        const Name* name;
++        unsigned stage;
++        bool operator==(const Key& that) const {
++            return d3d == that.d3d && name == that.name && stage == that.stage;
++        }
++    };
++    struct Hash {
++        std::size_t operator()(const Key& key) const {
++            return (reinterpret_cast<std::uintptr_t>(key.d3d) >> 3) ^
++                   (reinterpret_cast<std::uintptr_t>(key.name) * 31) ^ key.stage;
++        }
++    };
++    std::unordered_map<Key, Entry, Hash> entries;
++    std::array<const Entry*, 256> recent{};
++    std::uint64_t epoch = 0;
++
++    void Reset(std::uint64_t current) {
++        recent.fill(nullptr);
++        entries.clear();
++        epoch = current;
++    }
++public:
++    const Entry* Find(std::uint64_t current, const void* d3d, unsigned stage, const Name* name) {
++        if (current != epoch) Reset(current);
++        auto& hint = recent[SlotFor<256>(d3d)];
++        if (hint && hint->Candidate(current, d3d, stage, name)) return hint;
++        const auto it = entries.find({d3d, name, stage});
++        if (it == entries.end()) return nullptr;
++        return hint = &it->second;
++    }
++
++    void Remember(Entry entry) {
++        if (epoch != entry.epoch || entries.size() >= Limit) Reset(entry.epoch);
++        const Key key{entry.d3d, entry.name.get(), entry.stage};
++        auto& saved = entries[key];
++        saved = std::move(entry);
++        recent[SlotFor<256>(key.d3d)] = &saved;
++    }
++};
++
++// FindVar reports absence separately. Some SDK implementations supply a dummy
++// variable for an unknown name. Learn the engine's numeric symbol from the
++// ordinary lookup before accepting a fast result; never save the variable.
++struct SamplerLookup {
++    unsigned token = 0;
++    int validSymbol = -1;
++    int missingSymbol = -1;
++
++    static bool SameParameter(const char* actual, const char* wanted) {
++        if (!actual) return false;
++        for (; *actual && *wanted; ++actual, ++wanted) {
++            const char ch = *actual >= 'A' && *actual <= 'Z' ? static_cast<char>(*actual - 'A' + 'a') : *actual;
++            if (ch != *wanted) return false;
++        }
++        return *actual == *wanted;
++    }
++
++    template<class Material>
++    auto Find(Material* material, const char* name) -> decltype(material->FindVarFast(name, &token)) {
++        bool found = false;
++        if (!material->IsPrecached()) {
++            auto* exact = material->FindVar(name, &found, false);
++            return found ? exact : nullptr;
++        }
++        auto* candidate = material->FindVarFast(name, &token);
++        if (!candidate) return nullptr;
++        const int symbol = candidate->GetNameAsSymbol();
++        if (symbol == validSymbol) return candidate;
++        if (symbol == missingSymbol) return nullptr;
++        auto* exact = material->FindVar(name, &found, false);
++        const bool named = SameParameter(candidate->GetName(), name);
++        if (found && exact == candidate && named) validSymbol = symbol;
++        if (!found && !named) missingSymbol = symbol;
++        return found ? exact : nullptr;
++    }
++};
++
++constexpr bool DimensionsMatch(unsigned width, unsigned height, int actualWidth, int actualHeight) {
++    return (actualWidth <= 0 || width == static_cast<unsigned>(actualWidth)) &&
++           (actualHeight <= 0 || height == static_cast<unsigned>(actualHeight));
++}
++
++constexpr bool LiveDetail(unsigned stage, int detail, bool sameAsStageZero) {
++    return (stage == 1 && (detail == 1 || (detail == 3 && sameAsStageZero))) ||
++           (stage == 2 && detail == 2);
++}
++
++} // namespace BindDecisionCache
+diff --git a/source/d3d9_texture_tracker.cpp b/source/d3d9_texture_tracker.cpp
+index 54abfd3b264cd3b740ca790de45921c085d2d57f..25b9201626867c3f2669ed093b9cf217239be8e4 100644
+--- a/source/d3d9_texture_tracker.cpp
++++ b/source/d3d9_texture_tracker.cpp
+@@ -1,6 +1,12 @@
+ #ifdef _WIN64
+ 
+ #include "d3d9_texture_tracker.h"
++#include "bind_decision_cache.h"
++#include "bind_console_controls.h"
++#include <icvar.h>
++#include <tier1/convar.h>
++#include <GarrysMod/FactoryLoader.hpp>
++#include <GarrysMod/Lua/LuaConVars.h>
+ #include <tier0/dbg.h>
+ #include <Windows.h>
+ #include <materialsystem/imaterialsystem.h>
+@@ -29,6 +35,92 @@ static IFileSystem* s_pFileSystem = nullptr;
+ 
+ namespace {
+ 
++struct BindName {
++    std::string text;
++    bool nonScene;
++    bool displacement;
++};
++
++using NameRef = std::shared_ptr<const BindName>;
++struct MaterialFacts { NameRef name; bool eligible; };
++struct TextureFacts { bool errorName; uint64_t serial; };
++using Materials = BindDecisionCache::PinnedFacts<IMaterial, MaterialFacts, 2048>;
++using Textures = BindDecisionCache::PinnedFacts<ITexture, TextureFacts, 2048>;
++Materials s_materials;
++Textures s_textures;
++std::atomic<uint64_t> s_variantEpoch{1};
++std::atomic<bool> s_cacheOn{true}, s_checkOn{false};
++
++// Values in a draw or an accepted observation own only copied data. Both
++// Source reference tables can be emptied synchronously before a purge.
++struct BindReader {
++    Materials::Reader materials{};
++    Textures::Reader textures{};
++    BindDecisionCache::AcceptedTable<BindName> accepted;
++    BindDecisionCache::SamplerLookup base, base2, envmap;
++    uint64_t samplerEpoch = 0;
++};
++
++static BindReader& Reader() {
++    thread_local std::unique_ptr<BindReader> reader;
++    if (!reader) reader = std::make_unique<BindReader>();
++    const auto epoch = s_variantEpoch.load(std::memory_order_acquire);
++    if (reader->samplerEpoch != epoch) {
++        reader->base = reader->base2 = reader->envmap = {};
++        reader->samplerEpoch = epoch;
++    }
++    return *reader;
++}
++
++enum Metric { materialHits, materialMisses, textureHits, textureMisses, repeatHits, repeatMisses,
++              skipped, invalidations, checkedCalls, mismatches, metricCount };
++struct alignas(64) Counts { std::atomic<uint64_t> values[metricCount]{}; };
++static Counts s_counts[32];
++static std::atomic<unsigned> s_nextCounterRow{0};
++static std::atomic<uint64_t> s_nextLog{0};
++
++static void Count(Metric metric) {
++    thread_local const unsigned row = s_nextCounterRow.fetch_add(1, std::memory_order_relaxed);
++    if (row < 31) {
++        // One writer. The console can sample this row without a render-thread lock or interlocked increment.
++        auto& value = s_counts[row].values[metric];
++        value.store(value.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
++    } else {
++        s_counts[31].values[metric].fetch_add(1, std::memory_order_relaxed);
++    }
++}
++
++static uint64_t Total(Metric metric) {
++    uint64_t sum = 0;
++    for (auto& row : s_counts) sum += row.values[metric].load(std::memory_order_relaxed);
++    return sum;
++}
++
++static void Checked(const char* call, const char* name, const char* difference,
++                    const char* cached = "", const char* fresh = "") {
++    Count(checkedCalls);
++    if (!difference) return;
++    Count(mismatches);
++    const uint64_t now = GetTickCount64();
++    uint64_t next = s_nextLog.load(std::memory_order_relaxed);
++    if (now >= next && s_nextLog.compare_exchange_strong(next, now + 1000)) {
++        const auto printable = [](const char* value) {
++            std::string text = value ? value : "";
++            for (auto& ch : text) if (static_cast<unsigned char>(ch) < 32) ch = '?';
++            return text;
++        };
++        Msg("[D3D9TextureTracker] bind cache mismatch %s '%s': %s (cached '%s', fresh '%s')\n",
++            call, printable(name).c_str(), difference, printable(cached).c_str(), printable(fresh).c_str());
++    }
++}
++
++static void InvalidateBindDecisions() {
++    s_variantEpoch.fetch_add(1, std::memory_order_acq_rel);
++    s_materials.Clear();
++    s_textures.Clear();
++    Count(invalidations);
++}
++
+ // Render state must be thread-local. Source can issue Bind calls on a queued
+ // main-thread context while IDirect3DDevice9::SetTexture runs on the render
+ // thread; sharing one "current material" between them lets unrelated draws
+@@ -36,6 +128,11 @@ namespace {
+ struct ThreadMaterialState {
+     uint64_t generation = 0;
+     std::string materialName;
++    NameRef cachedName;
++    bool useCachedName = false, cachedEligible = false, cachedBase2 = false;
++    const std::string& Name() const { return useCachedName && cachedName ? cachedName->text : materialName; }
++    bool hasFreshBind = false, freshEligible = false, freshBase2 = false;
++    const std::string& FreshName() const { return hasFreshBind ? materialName : Name(); }
+     IMaterial* material = nullptr;
+     bool bindPending = false;
+     bool pipelineEligible = false;
+@@ -77,6 +174,86 @@ static std::string NormalizeTextureName(const char* name) {
+     return normalized;
+ }
+ 
++static bool IsDisplacement(const std::string& name) {
++    return name.find("blend_") != std::string::npos || name.find("_wvt_patch") != std::string::npos;
++}
++
++// Intern by exact normalized spelling on a cold material lookup. A subrect,
++// its atlas and two different material objects can have equal names. A live
++// token is unique even across invalidation or a console-switch transition.
++static NameRef InternName(const char* raw) {
++    static std::mutex mutex;
++    static std::unordered_map<std::string, std::weak_ptr<const BindName>> names;
++    static unsigned insertions = 0;
++    auto text = NormalizeTextureName(raw);
++    std::lock_guard<std::mutex> lock(mutex);
++    if (++insertions == 2048) {
++        insertions = 0;
++        for (auto it = names.begin(); it != names.end(); ) {
++            if (it->second.expired()) it = names.erase(it);
++            else ++it;
++        }
++    }
++    auto& entry = names[text];
++    if (auto existing = entry.lock()) return existing;
++    const bool filtered = MaterialPipeline::MaterialFilter::IsNonSceneMaterialName(text);
++    const bool displacement = IsDisplacement(text);
++    auto name = std::make_shared<const BindName>(BindName{std::move(text), filtered, displacement});
++    entry = name;
++    return name;
++}
++
++static const std::shared_ptr<const MaterialFacts>& ReadMaterial(IMaterial* material) {
++    const char* name = material->GetName();
++    const char* group = material->GetTextureGroupName();
++    bool hit;
++    const auto& facts = s_materials.Read(Reader().materials, material, name, group, [&] {
++        auto normalized = InternName(name);
++        const bool vgui = group && std::strcmp(group, TEXTURE_GROUP_VGUI) == 0;
++        return MaterialFacts{normalized, !vgui && !normalized->nonScene};
++    }, hit);
++    Count(hit ? materialHits : materialMisses);
++    return facts;
++}
++
++static const std::shared_ptr<const TextureFacts>& ReadTexture(ITexture* texture) {
++    const char* name = texture->GetName();
++    bool hit;
++    const auto& facts = s_textures.Read(Reader().textures, texture, name, nullptr, [name] {
++        // Called under the texture table's mutex. A recycled object receives
++        // a new serial even when its name and every engine pointer are reused.
++        static uint64_t serial = 0;
++        return TextureFacts{name && _stricmp(name, "error") == 0, ++serial};
++    }, hit);
++    Count(hit ? textureHits : textureMisses);
++    return facts;
++}
++
++// The SDK's fast lookup caches a symbol/index token. It resolves against the
++// current shader parameters on every call. Never retain an IMaterialVar*.
++struct Sampler { ITexture* texture = nullptr; uint64_t serial = 0; };
++
++static Sampler LiveSampler(IMaterial* material, const char* name, BindDecisionCache::SamplerLookup& lookup) {
++    IMaterialVar* variable = lookup.Find(material, name);
++    if (!variable) return {};
++    ITexture* texture = variable->GetTextureValue();
++    if (!texture || texture->IsError()) return {};
++    const auto& facts = ReadTexture(texture);
++    return facts->errorName ? Sampler{} : Sampler{texture, facts->serial};
++}
++
++static Sampler ExpectedSampler(IMaterial* material, DWORD stage) {
++    if (!material) return {};
++    auto& reader = Reader();
++    if (stage == 1) return LiveSampler(material, "$basetexture2", reader.base2);
++    if (material->InMaterialPage()) {
++        if (auto* page = material->GetMaterialPage()) material = page;
++    }
++    const auto base = LiveSampler(material, "$basetexture", reader.base);
++    if (base.texture) return base;
++    return LiveSampler(material, "$envmap", reader.envmap);
++}
++
+ static bool IsMaterialPageAlias(
+     IMaterial* boundMaterial,
+     const std::string& queriedName)
+@@ -132,6 +309,48 @@ static bool GetMaterialTexture(
+ 
+ } // namespace
+ 
++namespace {
++void ChangeBindMode(bool enabled) {
++    if (s_cacheOn.exchange(enabled) != enabled) InvalidateBindDecisions();
++}
++
++void ChangeCheckMode(bool enabled) {
++    if (s_checkOn.exchange(enabled) != enabled && !enabled && !s_cacheOn.load()) InvalidateBindDecisions();
++}
++
++BindConsole::Controls<ICvar, ConCommand> s_bindControls(ChangeBindMode, ChangeCheckMode);
++
++void BindControlChanged(IConVar* var, const char*, float) {
++    if (var) s_bindControls.Changed(var->GetName());
++}
++
++void BindStats(const CCommand&) {
++    Msg("[D3D9TextureTracker] bind cache %d check %d; material hits %llu misses %llu; "
++        "source texture hits %llu misses %llu; repeat hits %llu misses %llu; "
++        "lock skips %llu invalidations %llu pin evictions %llu checked %llu mismatches %llu\n",
++        int(s_cacheOn.load()), int(s_checkOn.load()), Total(materialHits), Total(materialMisses),
++        Total(textureHits), Total(textureMisses), Total(repeatHits),
++        Total(repeatMisses), Total(skipped), Total(invalidations), s_materials.Evictions() + s_textures.Evictions(),
++        Total(checkedCalls), Total(mismatches));
++}
++}
++
++void D3D9TextureTracker::RegisterBindControls(ICvar* console) {
++    static SourceSDK::FactoryLoader luaShared("lua_shared");
++    auto* factory = luaShared.GetInterface<GarrysMod::Lua::ILuaConVars>(GMOD_LUACONVARS_INTERFACE);
++    static ConCommand stats(BindConsole::Stats, BindStats, "Print texture bind cache counters");
++    const auto ready = s_bindControls.Open(*console, factory, stats, BindControlChanged, FCVAR_NONE, FCVAR_ARCHIVE);
++    if (!ready.cache || !ready.check || !ready.stats) {
++        Warning("[D3D9TextureTracker] Console registration: %s=%s, %s=%s, %s=%s\n",
++            BindConsole::Cache, ready.cache ? "ready" : "missing", BindConsole::Check, ready.check ? "ready" : "missing",
++            BindConsole::Stats, ready.stats ? "ready" : "unavailable");
++    }
++}
++
++void D3D9TextureTracker::UnregisterBindControls() {
++    s_bindControls.Close(BindControlChanged);
++}
++
+ // Helper to get filesystem interface
+ static IFileSystem* GetFileSystem() {
+     if (s_pFileSystem) return s_pFileSystem;
+@@ -293,6 +512,7 @@ void D3D9TextureTracker::Shutdown() {
+     {
+         std::lock_guard<std::recursive_mutex> lock(m_mutex);
+         
++        InvalidateBindDecisions();
+         // Release all texture references before clearing
+         for (auto& entry : m_textureCache) {
+             for (auto* tex : entry.second) {
+@@ -387,17 +607,7 @@ void D3D9TextureTracker::EnsureBindHook() {
+     }
+ }
+ 
+-void D3D9TextureTracker::SetCurrentMaterial(IMaterial* pMaterial) {
+-    ThreadMaterialState& state = GetThreadMaterialState();
+-    state.material = pMaterial;
+-    state.bindPending = pMaterial != nullptr;
+-    // Reset per-draw-call state so the previous material's Stage 0 texture
+-    // doesn't bleed into the overlay-pass detection of the next material.
+-    state.stage0Texture = nullptr;
+-    state.detailStage = 0;
+-    state.hasBaseTexture2 = false;
+-    state.pipelineEligible = false;
+-    
++static void FreshMaterial(ThreadMaterialState& state, IMaterial* pMaterial) {
+     if (pMaterial) {
+         const char* name = pMaterial->GetName();
+         if (name) {
+@@ -422,6 +632,71 @@ void D3D9TextureTracker::SetCurrentMaterial(IMaterial* pMaterial) {
+     }
+ }
+ 
++void D3D9TextureTracker::SetCurrentMaterial(IMaterial* pMaterial) {
++    ThreadMaterialState& state = GetThreadMaterialState();
++    state.material = pMaterial;
++    state.bindPending = pMaterial != nullptr;
++    // Reset per-draw-call state so the previous material's Stage 0 texture
++    // doesn't bleed into the overlay-pass detection of the next material.
++    state.stage0Texture = nullptr;
++    state.detailStage = 0;
++    state.hasBaseTexture2 = false;
++    state.pipelineEligible = false;
++    state.hasFreshBind = false;
++    
++    const bool use = s_cacheOn.load(std::memory_order_acquire);
++    const bool check = s_checkOn.load(std::memory_order_relaxed);
++    if (!use && !check) {
++        state.cachedName.reset();
++        state.useCachedName = false;
++        FreshMaterial(state, pMaterial);
++        return;
++    }
++
++    NameRef name;
++    bool eligible = false, hasBase2 = false;
++    if (pMaterial && !pMaterial->IsPrecached()) {
++        // FindVar may initialize shader parameters during the bind immediately
++        // following a reload. Preserve the original name/sampler/group order.
++        FreshMaterial(state, pMaterial);
++        name = InternName(state.materialName.c_str());
++        eligible = state.pipelineEligible;
++        hasBase2 = state.hasBaseTexture2;
++    } else if (pMaterial) {
++        const auto& facts = ReadMaterial(pMaterial);
++        name = facts->name;
++        eligible = facts->eligible;
++        hasBase2 = LiveSampler(pMaterial, "$basetexture2", Reader().base2).texture != nullptr;
++    }
++    if (check) {
++        FreshMaterial(state, pMaterial);
++        state.hasFreshBind = true;
++        state.freshEligible = state.pipelineEligible;
++        state.freshBase2 = state.hasBaseTexture2;
++        const char* difference = nullptr;
++        bool prediction = false;
++        if (eligible != state.pipelineEligible) {
++            difference = "pipeline eligibility"; prediction = eligible;
++        } else if (hasBase2 != state.hasBaseTexture2) {
++            difference = "$basetexture2 presence"; prediction = hasBase2;
++        } else if (name && name->displacement != IsDisplacement(state.materialName)) {
++            difference = "displacement debug filter"; prediction = name->displacement;
++        }
++        if (name && name->text != state.materialName)
++            Checked("Bind", state.materialName.c_str(), "normalized name", name->text.c_str(), state.materialName.c_str());
++        else
++            Checked("Bind", state.materialName.c_str(), difference, prediction ? "yes" : "no", prediction ? "no" : "yes");
++    }
++    state.cachedName = std::move(name);
++    state.cachedEligible = eligible;
++    state.cachedBase2 = hasBase2;
++    state.useCachedName = use;
++    if (!use) return;
++    if (!state.cachedName) state.materialName.clear();
++    state.pipelineEligible = eligible;
++    state.hasBaseTexture2 = hasBase2;
++}
++
+ IDirect3DTexture9* D3D9TextureTracker::GetTextureForMaterial(const char* materialName) {
+     std::lock_guard<std::recursive_mutex> lock(m_mutex);
+     if (!materialName || !materialName[0]) {
+@@ -502,7 +777,7 @@ bool D3D9TextureTracker::ValidateTextureAssociation(
+     IMaterial* material,
+     DWORD stage,
+     IDirect3DTexture9* texture,
+-    const std::string& materialName)
++    const std::string& materialName, ITexture** verified, bool record)
+ {
+     if (!material || !texture || (stage != 0 && stage != 1)) {
+         return false;
+@@ -528,7 +803,7 @@ bool D3D9TextureTracker::ValidateTextureAssociation(
+             stage == 0 &&
+             GetMaterialTexture(textureMaterial, "$envmap", &expectedTexture);
+         if (!envmapFallback) {
+-            if (m_enableDebugOutput) {
++            if (record && m_enableDebugOutput) {
+                 Msg("[D3D9TextureTracker] Rejected Stage %lu texture 0x%p for '%s': no valid %s\n",
+                     stage, texture, materialName.c_str(), variableName);
+             }
+@@ -539,7 +814,7 @@ bool D3D9TextureTracker::ValidateTextureAssociation(
+ 
+     D3DSURFACE_DESC description = {};
+     if (FAILED(texture->GetLevelDesc(0, &description))) {
+-        if (m_enableDebugOutput) {
++        if (record && m_enableDebugOutput) {
+             Msg("[D3D9TextureTracker] Rejected Stage %lu texture 0x%p for '%s': GetLevelDesc failed\n",
+                 stage, texture, materialName.c_str());
+         }
+@@ -550,7 +825,7 @@ bool D3D9TextureTracker::ValidateTextureAssociation(
+     const int expectedHeight = expectedTexture->GetActualHeight();
+     if ((expectedWidth > 0 && description.Width != static_cast<UINT>(expectedWidth)) ||
+         (expectedHeight > 0 && description.Height != static_cast<UINT>(expectedHeight))) {
+-        if (m_enableDebugOutput) {
++        if (record && m_enableDebugOutput) {
+             Msg("[D3D9TextureTracker] Rejected Stage %lu texture 0x%p for '%s': "
+                 "%ux%u does not match %s '%s' (%dx%d)\n",
+                 stage, texture, materialName.c_str(),
+@@ -570,7 +845,7 @@ bool D3D9TextureTracker::ValidateTextureAssociation(
+     auto identityIt = m_textureSourceIdentities.find(texture);
+     if (identityIt != m_textureSourceIdentities.end() &&
+         identityIt->second != expectedIdentity) {
+-        if (m_enableDebugOutput) {
++        if (record && m_enableDebugOutput) {
+             Msg("[D3D9TextureTracker] Rejected texture identity mismatch for 0x%p: "
+                 "'%s' expects '%s', pointer was already verified as '%s'\n",
+                 texture, materialName.c_str(), expectedIdentity.c_str(),
+@@ -579,7 +854,8 @@ bool D3D9TextureTracker::ValidateTextureAssociation(
+         return false;
+     }
+ 
+-    m_textureSourceIdentities[texture] = expectedIdentity;
++    if (record) m_textureSourceIdentities[texture] = expectedIdentity;
++    if (verified) *verified = expectedTexture;
+     return true;
+ }
+ 
+@@ -589,6 +865,7 @@ size_t D3D9TextureTracker::InvalidateMaterialCache(const char* materialName) {
+         return 0;
+     }
+     
++    InvalidateBindDecisions();
+     // Normalize lookup key (same as other parts of this tracker)
+     std::string lowerName = materialName;
+     std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), 
+@@ -664,6 +941,7 @@ size_t D3D9TextureTracker::InvalidateMaterialCache(const char* materialName) {
+ void D3D9TextureTracker::ClearCache() {
+     std::lock_guard<std::recursive_mutex> lock(m_mutex);
+     
++    InvalidateBindDecisions();
+     // Release all texture references before clearing
+     for (auto& entry : m_textureCache) {
+         for (auto* tex : entry.second) {
+@@ -835,79 +1113,197 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+     bool materialIdentityConflict = false;
+     uint64_t hashToReconcile = 0;
+ 
+-    // Cross-check the Bind hook against GetCurrentMaterial on Stage 0. Most
+-    // disagreements mean the queued and immediate material contexts are out of
+-    // phase, so rejecting the observation is safer than permanently assigning
+-    // the texture to either name.
+-    //
+-    // Material-page subrects are the intentional exception. Source binds the
+-    // logical subrect material (for example, a bullet-hole material) while
+-    // GetCurrentMaterial returns its shared atlas page. Keep the more specific
+-    // bound identity when Source confirms that exact parent relationship.
++    const bool use = s_cacheOn.load(std::memory_order_acquire);
++    const bool check = s_checkOn.load(std::memory_order_relaxed);
++    const bool memo = use || check;
++    const char* difference = nullptr;
++    const char* cachedValue = "";
++    const char* freshValue = "";
++    bool freshConflict = false;
++
++    // Compare logical names, including differently spelled names on different
++    // objects. A Bind of a subrect may legitimately query its parent atlas.
++    enum class Identity { Confirm, KeepSubrect, Rebind, Conflict };
+     if (Stage == 0 && pTexture && materials) {
+         IMatRenderContext* ctx = materials->GetRenderContext();
+-        if (ctx) {
+-            IMaterial* pCurMat = ctx->GetCurrentMaterial();
+-            if (pCurMat) {
+-                const char* name = pCurMat->GetName();
+-                if (name && name[0]) {
+-                    const std::string queriedName = NormalizeTextureName(name);
+-                    const bool namesDisagree =
+-                        !drawState.materialName.empty() &&
+-                        drawState.materialName != queriedName;
+-                    const bool materialPageAlias =
+-                        drawState.bindPending &&
+-                        namesDisagree &&
+-                        IsMaterialPageAlias(drawState.material, queriedName);
+-
+-                    if (drawState.bindPending &&
+-                        namesDisagree &&
+-                        !materialPageAlias) {
+-                        materialIdentityConflict = true;
+-                        if (tracker.m_enableDebugOutput) {
+-                            Msg("[D3D9TextureTracker] Rejected Stage 0 identity disagreement: "
+-                                "Bind='%s', GetCurrentMaterial='%s', texture=0x%p\n",
+-                                drawState.materialName.c_str(), queriedName.c_str(), pTexture);
+-                        }
+-                    }
+-                    if (namesDisagree && !materialPageAlias) {
+-                        tracker.SetCurrentMaterial(pCurMat);
+-                    } else if (!namesDisagree) {
+-                        // GetCurrentMaterial is queried for every Stage 0 pass.
+-                        // Do not reset the per-draw detail state when it merely
+-                        // confirms the material already supplied by Hook_Bind.
+-                        drawState.material = pCurMat;
+-                    }
++        IMaterial* current = ctx ? ctx->GetCurrentMaterial() : nullptr;
++        const char* raw = current ? current->GetName() : nullptr;
++        if (raw && raw[0]) {
++            NameRef queried;
++            std::string fresh;
++            const auto choose = [&](bool disagree, bool alias) {
++                if (!disagree) return Identity::Confirm;
++                if (alias) return Identity::KeepSubrect;
++                return drawState.bindPending ? Identity::Conflict : Identity::Rebind;
++            };
++            Identity cached = Identity::Confirm, reference = Identity::Confirm;
++            if (memo) {
++                queried = ReadMaterial(current)->name;
++                const bool disagree = drawState.cachedName
++                    ? !drawState.cachedName->text.empty() && drawState.cachedName != queried
++                    : !drawState.materialName.empty() && drawState.materialName != queried->text;
++                IMaterial* page = nullptr;
++                if (drawState.bindPending && disagree && drawState.material && drawState.material->InMaterialPage())
++                    page = drawState.material->GetMaterialPage();
++                cached = choose(disagree, page && ReadMaterial(page)->name == queried);
++            }
++            if (!use || check) {
++                fresh = NormalizeTextureName(raw);
++                const auto& bound = drawState.FreshName();
++                const bool disagree = !bound.empty() && bound != fresh;
++                reference = choose(disagree, drawState.bindPending && disagree &&
++                                             IsMaterialPageAlias(drawState.material, fresh));
++                freshConflict = reference == Identity::Conflict;
++                if (check && (cached != reference || queried->text != fresh)) {
++                    difference = "queried material name, bind disagreement or subrect/page";
++                    static const char* const actions[] = {"confirm", "keep subrect", "rebind", "reject conflict"};
++                    cachedValue = actions[static_cast<unsigned>(cached)];
++                    freshValue = actions[static_cast<unsigned>(reference)];
+                 }
+             }
++            const auto identity = use ? cached : reference;
++            materialIdentityConflict = identity == Identity::Conflict;
++            if (materialIdentityConflict && tracker.m_enableDebugOutput) {
++                Msg("[D3D9TextureTracker] Rejected Stage 0 identity disagreement: "
++                    "Bind='%s', GetCurrentMaterial='%s', texture=0x%p\\n",
++                    drawState.Name().c_str(), use ? queried->text.c_str() : fresh.c_str(), pTexture);
++            }
++            if (materialIdentityConflict || identity == Identity::Rebind) {
++                tracker.SetCurrentMaterial(current);
++            } else if (identity == Identity::Confirm) {
++                drawState.material = current;
++            }
+         }
+         drawState.bindPending = false;
+     }
+ 
+-    {
++    enum class Variant { None, Rejected, Discover, Repair, Known, Miss };
++    struct Plan { Variant variant; int detail = 0; };
++    bool skipLockedBody = false;
++    uint64_t observationEpoch = 0;
++    if (memo) {
++        // Only the diagnostic mode needs a single locked view of both plans.
++        std::unique_lock<std::recursive_mutex> compareLock(tracker.m_mutex, std::defer_lock);
++        if (check) compareLock.lock();
++        observationEpoch = s_variantEpoch.load(std::memory_order_acquire);
++        const bool eligible = drawState.cachedName ? drawState.cachedEligible : drawState.pipelineEligible;
++        const bool base2 = drawState.cachedName ? drawState.cachedBase2 : drawState.hasBaseTexture2;
++        const auto& memoName = drawState.cachedName ? drawState.cachedName->text : drawState.Name();
++        const bool track = eligible && (Stage == 0 || (Stage == 1 && base2));
++        const bool possibleDetail = pTexture && g_remix && BindDecisionCache::LiveDetail(
++            Stage, drawState.detailStage, pTexture == drawState.stage0Texture);
++        const bool needsType = (eligible && Stage == 0) || (track && !materialIdentityConflict) || possibleDetail;
++        const bool texture2D = pTexture && needsType && pTexture->GetType() == D3DRTYPE_TEXTURE;
++        auto* texture = texture2D ? static_cast<IDirect3DTexture9*>(pTexture) : nullptr;
++        const bool rememberZero = eligible && Stage == 0 && texture;
++        Plan plan{Variant::None};
++        if (track && !materialIdentityConflict && texture && !memoName.empty()) {
++            plan.variant = Variant::Miss;
++            const auto* accepted = drawState.cachedName
++                ? Reader().accepted.Find(observationEpoch, texture, Stage, drawState.cachedName.get()) : nullptr;
++            if (accepted) {
++                // SDK calls can enter hooks again. Do not borrow a table node across them.
++                const auto serial = accepted->source;
++                const int detail = accepted->detail;
++                const auto expected = ExpectedSampler(drawState.material, Stage);
++                D3DSURFACE_DESC desc{};
++                if (expected.texture && expected.serial == serial &&
++                    SUCCEEDED(texture->GetLevelDesc(0, &desc)) &&
++                    BindDecisionCache::DimensionsMatch(desc.Width, desc.Height,
++                        expected.texture->GetActualWidth(), expected.texture->GetActualHeight()) &&
++                    observationEpoch == s_variantEpoch.load(std::memory_order_acquire)) {
++                    plan = {Variant::Known, detail};
++                }
++            }
++            Count(plan.variant == Variant::Known ? repeatHits : repeatMisses);
++        }
++        const bool liveDetail = texture && possibleDetail;
++        if (check) {
++            // Read-only oracle. A miss delegates to today's association and
++            // discovery logic. Neither comparison submits, tags or AddRefs a D3D variant.
++            const auto inspect = [&](const std::string& name, bool isEligible, bool hasBase2, bool conflict) -> Plan {
++                if (!isEligible || (Stage != 0 && !(Stage == 1 && hasBase2)) ||
++                    conflict || !pTexture || pTexture->GetType() != D3DRTYPE_TEXTURE || name.empty())
++                    return {Variant::None};
++                auto* bound = static_cast<IDirect3DTexture9*>(pTexture);
++                if (!tracker.ValidateTextureAssociation(drawState.material, Stage, bound, name, nullptr, false))
++                    return {Variant::Rejected};
++                auto it = tracker.m_textureCache.find(Stage == 1 ? name + "_stage1" : name);
++                if (it == tracker.m_textureCache.end() ||
++                    std::find(it->second.begin(), it->second.end(), bound) == it->second.end())
++                    return {Variant::Discover};
++                if (!tracker.m_textureSourceIdentities.count(bound)) return {Variant::Repair};
++                if (Stage == 1) return {Variant::Known};
++                auto detail = tracker.m_detailTextureCache.find(name);
++                if (detail == tracker.m_detailTextureCache.end()) return {Variant::Repair};
++                return {Variant::Known, detail->second};
++            };
++            const bool freshEligible = drawState.hasFreshBind ? drawState.freshEligible : eligible;
++            const bool freshBase2 = drawState.hasFreshBind ? drawState.freshBase2 : base2;
++            const Plan actual = plan.variant == Variant::Miss
++                ? inspect(memoName, eligible, base2, materialIdentityConflict) : plan;
++            const Plan reference = inspect(drawState.FreshName(), freshEligible, freshBase2, freshConflict);
++            const bool referenceZero = freshEligible && Stage == 0 && pTexture &&
++                                       pTexture->GetType() == D3DRTYPE_TEXTURE;
++            const bool referenceDetail = pTexture && g_remix &&
++                ((Stage == 1 && drawState.detailStage == 1) ||
++                 (Stage == 1 && drawState.detailStage == 3 && pTexture == drawState.stage0Texture) ||
++                 (Stage == 2 && drawState.detailStage == 2)) && pTexture->GetType() == D3DRTYPE_TEXTURE;
++            if (!difference && actual.variant != reference.variant) {
++                static const char* const actions[] = {"skip", "reject", "discover", "repair identity", "known", "miss"};
++                difference = "sampler association/variant action";
++                cachedValue = actions[static_cast<unsigned>(actual.variant)];
++                freshValue = actions[static_cast<unsigned>(reference.variant)];
++            } else if (!difference && actual.detail != reference.detail) {
++                static const char* const stages[] = {"none", "1", "2", "overlay"};
++                difference = "stage-zero detail stage";
++                cachedValue = stages[actual.detail];
++                freshValue = stages[reference.detail];
++            } else if (!difference && (rememberZero != referenceZero || liveDetail != referenceDetail)) {
++                const bool stageZero = rememberZero != referenceZero;
++                difference = stageZero ? "remember stage-zero pointer" : "run live detail pass";
++                cachedValue = (stageZero ? rememberZero : liveDetail) ? "yes" : "no";
++                freshValue = (stageZero ? referenceZero : referenceDetail) ? "yes" : "no";
++            }
++            Checked("SetTexture", drawState.FreshName().c_str(), difference, cachedValue, freshValue);
++        }
++        skipLockedBody = use && !tracker.m_enableDebugOutput && !liveDetail &&
++                         (plan.variant == Variant::None || plan.variant == Variant::Known);
++        if (skipLockedBody) {
++            if (rememberZero) drawState.stage0Texture = texture;
++            if (Stage == 0 && plan.variant == Variant::Known) drawState.detailStage = plan.detail;
++            Count(skipped);
++        }
++    }
++
++    if (!skipLockedBody) {
+         std::lock_guard<std::recursive_mutex> lock(tracker.m_mutex);
+ 
+         // Always log if we have a current material to help debug
+ #ifdef _DEBUG
+-        if (Stage == 0 && pTexture && !drawState.materialName.empty()) {
+-            // Msg("[D3D9TextureTracker] SetTexture(0, %p) for '%s'\n", pTexture, drawState.materialName.c_str());
++        if (Stage == 0 && pTexture && !drawState.Name().empty()) {
++            // Msg("[D3D9TextureTracker] SetTexture(0, %p) for '%s'\n", pTexture, drawState.Name().c_str());
+         }
+ #endif
+ 
+         // DEBUG: Log all texture stages for displacement materials
+-        if (tracker.m_enableDebugOutput && pTexture && !drawState.materialName.empty()) {
+-            std::string lowerName = drawState.materialName;
+-            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), 
+-                [](unsigned char c){ return std::tolower(c); });
+-            
+-            if (lowerName.find("blend_") != std::string::npos || 
+-                lowerName.find("_wvt_patch") != std::string::npos) {
++        if (tracker.m_enableDebugOutput && pTexture && !drawState.Name().empty()) {
++            bool displacement;
++            if (use && drawState.cachedName) {
++                displacement = drawState.cachedName->displacement;
++            } else {
++                std::string lowerName = drawState.Name();
++                std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
++                    [](unsigned char c){ return std::tolower(c); });
++                displacement = IsDisplacement(lowerName);
++            }
++            if (displacement) {
+                 if (tracker.m_enableDebugOutput) {
+                     static int dispSetTexCount = 0;
+                     dispSetTexCount++;
+                     if (dispSetTexCount <= 20) {
+                         Msg("[D3D9TextureTracker] SetTexture(Stage=%d, 0x%p) for displacement '%s'\n", 
+-                            Stage, pTexture, drawState.materialName.c_str());
++                            Stage, pTexture, drawState.Name().c_str());
+                     }
+                 }
+             }
+@@ -936,11 +1332,12 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                 IDirect3DTexture9* p2DTexture = static_cast<IDirect3DTexture9*>(pTexture);
+                 
+                 // If we have a current material name, use it
+-                if (!drawState.materialName.empty() &&
++                ITexture* verified = nullptr;
++                if (!drawState.Name().empty() &&
+                     tracker.ValidateTextureAssociation(
+-                        drawState.material, Stage, p2DTexture, drawState.materialName)) {
++                        drawState.material, Stage, p2DTexture, drawState.Name(), memo ? &verified : nullptr)) {
+                     // For Stage 1 textures, append "_stage1" to the material name to track separately
+-                    std::string trackingName = drawState.materialName;
++                    std::string trackingName = drawState.Name();
+                     if (Stage == 1) {
+                         trackingName += "_stage1";
+                     }
+@@ -957,7 +1354,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                     //       overlay pass where the engine calls SetTexture(0/1, detail).
+                     //       The normal Stage 2 path is not used in this case.
+                     if (Stage == 0) {
+-                        auto cacheIt = tracker.m_detailTextureCache.find(drawState.materialName);
++                        auto cacheIt = tracker.m_detailTextureCache.find(drawState.Name());
+                         if (cacheIt != tracker.m_detailTextureCache.end()) {
+                             drawState.detailStage = cacheIt->second;
+                         } else {
+@@ -1005,7 +1402,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                                     }
+                                 }
+                             }
+-                            tracker.m_detailTextureCache[drawState.materialName] = detailStage;
++                            tracker.m_detailTextureCache[drawState.Name()] = detailStage;
+                             drawState.detailStage = detailStage;
+                         }
+                     }
+@@ -1021,6 +1418,16 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                         }
+                     }
+                     
++                    // Snapshot the confirmed inputs while the sampler is live. New
++                    // variants acquire their canonical D3D reference and complete
++                    // discovery before this observation can become a repeat hit.
++                    BindDecisionCache::Accepted<BindName> observation;
++                    if (memo && verified && observationEpoch == s_variantEpoch.load(std::memory_order_acquire)) {
++                        auto name = drawState.useCachedName && drawState.cachedName ? drawState.cachedName : InternName(drawState.Name().c_str());
++                        observation = {observationEpoch, p2DTexture, Stage, std::move(name),
++                                       ReadTexture(verified)->serial, Stage == 0 ? drawState.detailStage : 0};
++                    }
++
+                     // Only log when we discover a NEW variant
+                     if (!found) {
+                         // Get the hash immediately to see what Remix thinks
+@@ -1041,7 +1448,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                         // Re-enable logging for debugging texture capture issues
+                         if (tracker.m_enableDebugOutput) {
+                             Msg("[D3D9TextureTracker] NEW texture variant #%zu: 0x%p for '%s'%s (hash: 0x%llX)\n", 
+-                                textures.size(), p2DTexture, drawState.materialName.c_str(),
++                                textures.size(), p2DTexture, drawState.Name().c_str(),
+                                 Stage == 1 ? " [STAGE1]" : "", hash);
+                         }
+ 
+@@ -1051,14 +1458,14 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                         std::string lowerMatName;
+                         bool isIntrinsicDecal = false;
+                         if (Stage == 0) {
+-                            lowerMatName = drawState.materialName;
++                            lowerMatName = drawState.Name();
+                             std::transform(
+                                 lowerMatName.begin(), lowerMatName.end(),
+                                 lowerMatName.begin(),
+                                 [](unsigned char c){ return std::tolower(c); });
+                             isIntrinsicDecal =
+                                 MaterialPipeline::AutoCategorisation::IsIntrinsicDecalMaterial(
+-                                    drawState.materialName, drawState.material);
++                                    drawState.Name(), drawState.material);
+                             if (isIntrinsicDecal) {
+                                 tracker.m_intrinsicDecalMaterials.insert(lowerMatName);
+                             }
+@@ -1068,7 +1475,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                         // Also handle stale category tags caused by hash collisions between
+                         // BSP world materials and non-world materials (models, etc.).
+                         if (Stage == 0 && hash != 0) {
+-                            tracker.m_hashToMaterials[hash].insert(drawState.materialName);
++                            tracker.m_hashToMaterials[hash].insert(drawState.Name());
+                             hashToReconcile = hash;
+ 
+                             using namespace MaterialPipeline::AutoCategorisation::CategoryFlags;
+@@ -1095,7 +1502,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                                         hash, acFlags & ~PARTICLE);
+                                     if (tracker.m_enableDebugOutput) {
+                                         Msg("[D3D9TextureTracker] Removed stale PARTICLE for BSP world material '%s' (hash %s)\n",
+-                                            drawState.materialName.c_str(), hashStr);
++                                            drawState.Name().c_str(), hashStr);
+                                     }
+                                 }
+                             }
+@@ -1105,7 +1512,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                             // hash already carries DECAL_STATIC, mark it permanently contested.
+                             // Multiple intrinsic decal materials are allowed to share an atlas.
+                             if (!isIntrinsicDecal &&
+-                                !tracker.IsWorldTexture(drawState.materialName)) {
++                                !tracker.IsWorldTexture(drawState.Name())) {
+                                 if (allExistingFlags & DECAL_STATIC) {
+                                     char hashStr[32];
+                                     sprintf_s(hashStr, "0x%llX", hash);
+@@ -1116,7 +1523,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                                         hash, acFlags & ~DECAL_STATIC);
+                                     if (tracker.m_enableDebugOutput) {
+                                         Msg("[D3D9TextureTracker] Hash %s contested: removed DECAL_STATIC for non-decal material '%s'\n",
+-                                            hashStr, drawState.materialName.c_str());
++                                            hashStr, drawState.Name().c_str());
+                                     }
+                                 }
+                             }
+@@ -1129,12 +1536,12 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                         // only mechanism that lets us retroactively remove a stale PARTICLE tag
+                         // once the hash is resolved and we discover the collision.
+                         if (Stage == 0 && hash == 0) {
+-                            std::string lowerForBSP = drawState.materialName;
++                            std::string lowerForBSP = drawState.Name();
+                             std::transform(lowerForBSP.begin(), lowerForBSP.end(),
+                                 lowerForBSP.begin(), [](unsigned char c){ return std::tolower(c); });
+                             if (tracker.m_bspWorldMaterials.count(lowerForBSP)) {
+                                 p2DTexture->AddRef();
+-                                tracker.m_pendingBSPHashes.push_back({p2DTexture, drawState.materialName});
++                                tracker.m_pendingBSPHashes.push_back({p2DTexture, drawState.Name()});
+                             }
+                         }
+ 
+@@ -1145,13 +1552,13 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                             if (hash != 0) {
+                                 // Hash is ready — notify the pipeline immediately.
+                                 MaterialPipeline::Pipeline::OnNewMaterialDetected(
+-                                    drawState.materialName, hash, p2DTexture);
++                                    drawState.Name(), hash, p2DTexture);
+ 
+                                 // For animated textures: apply any already-detected category flags
+                                 // to new variants as they appear (no need for re-detection).
+                                 if (textures.size() > 1) {
+                                     MaterialPipeline::AutoCategorisation::ApplyKnownCategoryToTexture(
+-                                        drawState.materialName, p2DTexture);
++                                        drawState.Name(), p2DTexture);
+                                 }
+                             } else {
+                                 // Remix hasn't processed this texture yet — defer pipeline
+@@ -1159,7 +1566,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                                 // a valid non-zero hash.  The pointer is kept alive by
+                                 // m_textureCache; no extra AddRef is needed here.
+                                 tracker.m_pendingHashResolution.push_back(
+-                                    {p2DTexture, drawState.materialName});
++                                    {p2DTexture, drawState.Name()});
+ 
+                                 // For animated textures: if this material was already
+                                 // categorized via a prior frame, fast-apply the stored
+@@ -1169,7 +1576,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                                 // via ApplyKnownCategoryToTexture when textures.size()>1.
+                                 if (textures.size() > 1) {
+                                     MaterialPipeline::AutoCategorisation::ApplyKnownCategoryToTexture(
+-                                        drawState.materialName, p2DTexture);
++                                        drawState.Name(), p2DTexture);
+                                 }
+                             }
+                         }
+@@ -1186,7 +1593,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                                 if (!(existingFlags & IGNORED)) {
+                                     if (tracker.m_enableDebugOutput) {
+                                         Msg("[D3D9TextureTracker] Ignoring detail texture (Stage1/VLG) for '%s' (hash 0x%llX)\n",
+-                                            drawState.materialName.c_str(), hash);
++                                            drawState.Name().c_str(), hash);
+                                     }
+                                     tracker.ApplyCategoryToHash(hash, IGNORED, trackingName.c_str());
+                                 }
+@@ -1210,9 +1617,11 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                             }
+                         }
+                     }
++                    if (observation.source && observationEpoch == s_variantEpoch.load(std::memory_order_acquire))
++                        Reader().accepted.Remember(std::move(observation));
+                 } else {
+                     // DEBUG: Log textures that are set without a material name
+-                    if (drawState.materialName.empty() &&
++                    if (drawState.Name().empty() &&
+                         tracker.m_enableDebugOutput) {
+                         // DEBUG: Log unmatched textures occasionally
+                         static int unmatchedCount = 0;
+@@ -1251,10 +1660,10 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                     if (tracker.m_enableDebugOutput) {
+                         Msg("[D3D9TextureTracker] Ignoring Stage 1 detail for '%s' "
+                             "(hash 0x%llX)\n",
+-                            drawState.materialName.c_str(), hash);
++                            drawState.Name().c_str(), hash);
+                     }
+                     tracker.ApplyCategoryToHash(
+-                        hash, IGNORED, drawState.materialName.c_str());
++                        hash, IGNORED, drawState.Name().c_str());
+                 }
+             } else if (result) {
+                 bool alreadyPending = false;
+@@ -1269,7 +1678,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                     detailTexture->AddRef();
+                     tracker.m_pendingCategories.push_back({
+                         detailTexture,
+-                        drawState.materialName + "_detail",
++                        drawState.Name() + "_detail",
+                         IGNORED
+                     });
+                 }
+@@ -1297,9 +1706,9 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                         if (!(existingFlags & IGNORED)) {
+                             if (tracker.m_enableDebugOutput) {
+                                 Msg("[D3D9TextureTracker] Ignoring detail overlay texture (Stage1/LMG+bump) for '%s' (hash 0x%llX)\n",
+-                                    drawState.materialName.c_str(), hash);
++                                    drawState.Name().c_str(), hash);
+                             }
+-                            tracker.ApplyCategoryToHash(hash, IGNORED, drawState.materialName.c_str());
++                            tracker.ApplyCategoryToHash(hash, IGNORED, drawState.Name().c_str());
+                         }
+                     } else if (result) {
+                         // Hash not ready — queue for retry
+@@ -1314,7 +1723,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                             p2DTexture->AddRef();
+                             PendingCategory pc;
+                             pc.texture = p2DTexture;
+-                            pc.materialName = drawState.materialName + "_detail_overlay";
++                            pc.materialName = drawState.Name() + "_detail_overlay";
+                             pc.categoryFlags = IGNORED;
+                             tracker.m_pendingCategories.push_back(pc);
+                         }
+@@ -1342,9 +1751,9 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                     if (!(existingFlags & IGNORED)) {
+                         if (tracker.m_enableDebugOutput) {
+                             Msg("[D3D9TextureTracker] Ignoring detail texture for '%s' (hash 0x%llX)\n",
+-                                drawState.materialName.c_str(), hash);
++                                drawState.Name().c_str(), hash);
+                         }
+-                        tracker.ApplyCategoryToHash(hash, IGNORED, drawState.materialName.c_str());
++                        tracker.ApplyCategoryToHash(hash, IGNORED, drawState.Name().c_str());
+                     }
+                 } else if (result) {
+                     // Hash not ready yet — queue for retry
+@@ -1356,7 +1765,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                         p2DTexture->AddRef();
+                         PendingCategory pc;
+                         pc.texture = p2DTexture;
+-                        pc.materialName = drawState.materialName + "_detail";
++                        pc.materialName = drawState.Name() + "_detail";
+                         pc.categoryFlags = IGNORED;
+                         tracker.m_pendingCategories.push_back(pc);
+                     }
+@@ -1418,13 +1827,17 @@ void D3D9TextureTracker::Hook_Bind(IMatRenderContext* pContext, IMaterial* pMate
+     if (tracker.m_enableDebugOutput && pMaterial) {
+         const char* name = pMaterial->GetName();
+         if (name) {
+-            std::string lowerName = name;
+-            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), 
+-                [](unsigned char c){ return std::tolower(c); });
+-            
+-            // Log if it's a displacement blend material
+-            if (lowerName.find("blend_") != std::string::npos || 
+-                lowerName.find("_wvt_patch") != std::string::npos) {
++            const auto& state = GetThreadMaterialState();
++            bool displacement;
++            if (state.useCachedName && state.cachedName) {
++                displacement = state.cachedName->displacement;
++            } else {
++                std::string lowerName = name;
++                std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
++                    [](unsigned char c){ return std::tolower(c); });
++                displacement = IsDisplacement(lowerName);
++            }
++            if (displacement) {
+                 if (tracker.m_enableDebugOutput) {
+                     static int dispBindCount = 0;
+                     dispBindCount++;
+diff --git a/source/d3d9_texture_tracker.h b/source/d3d9_texture_tracker.h
+index 77af95e7a2541b0cdd3d7f1981efb3ed3c388de7..9be0cac20fcd53731c22414f22391a73b28c1a2d 100644
+--- a/source/d3d9_texture_tracker.h
++++ b/source/d3d9_texture_tracker.h
+@@ -10,12 +10,15 @@
+ #include <mutex>
+ #include <cstddef>
+ #include <chrono>
++#include <atomic>
+ #include "material_hash_lookup.h"
+ #include "material_owner_index.h"
+ 
+ // Forward declarations
+ class IMaterial;
++class ITexture;
+ class IMatRenderContext;
++class ICvar;
+ 
+ // D3D9 Texture Tracker
+ // Hooks IDirect3DDevice9::SetTexture to track which textures are used by which materials
+@@ -55,6 +58,9 @@ public:
+     // Shutdown and remove hooks
+     void Shutdown();
+ 
++    static void RegisterBindControls(ICvar* console);
++    static void UnregisterBindControls();
++
+     // Track a material being rendered
+     void SetCurrentMaterial(IMaterial* pMaterial);
+     
+@@ -262,7 +268,7 @@ private:
+         IMaterial* material,
+         DWORD stage,
+         IDirect3DTexture9* texture,
+-        const std::string& materialName);
++        const std::string& materialName, ITexture** verified = nullptr, bool record = true);
+ 
+     bool RefreshMaterialHashLookup();
+ 
+@@ -349,7 +355,7 @@ private:
+     bool m_enableEmissiveCategorization = false;
+     
+     // Debug output flag
+-    bool m_enableDebugOutput = false;
++    std::atomic<bool> m_enableDebugOutput{false};
+     
+     // Track whether we're initialized
+     bool m_bInitialized = false;
+diff --git a/source/module.cpp b/source/module.cpp
+index c19dcc49fdeeb13f6dd7daa2bbf1e4392d58111d..b33dd97b0e878b505710e9b8ead27b778622c753 100644
+--- a/source/module.cpp
++++ b/source/module.cpp
+@@ -208,6 +208,7 @@ namespace {
+             return;
+         }
+ 
++        D3D9TextureTracker::RegisterBindControls(g_commandCvar);
+         if (!g_commandCvar->FindCommand("rtx_flush_textures")) {
+             g_flushTexturesCommand = new ConCommand(
+                 "rtx_flush_textures", FlushTexturesCommand,
+@@ -225,6 +226,7 @@ namespace {
+     }
+ 
+     void UnregisterTextureCleanupCommands() {
++        D3D9TextureTracker::UnregisterBindControls();
+         if (g_commandCvar && g_flushTexturesCommand) {
+             g_commandCvar->UnregisterConCommand(g_flushTexturesCommand);
+             delete g_flushTexturesCommand;
+@@ -544,6 +546,9 @@ GMOD_MODULE_OPEN() {
+         return 0;
+     }
+     catch (...) {
++#ifdef _WIN64
++        UnregisterTextureCleanupCommands();
++#endif
+         Error("[gmRTX - Binary Module] Exception in module initialization\n");
+         return 0;
+     }
+@@ -555,8 +560,8 @@ GMOD_MODULE_CLOSE() {
+ 
+ #ifdef _WIN64
+         g_moduleClosing = true;
+-        advmat::rtx_bridge::UnregisterLua(LUA);
+         UnregisterTextureCleanupCommands();
++        advmat::rtx_bridge::UnregisterLua(LUA);
+ 
+         // Restore all runtime patches before shutdown
+         ShutdownCullingPatches();
+diff --git a/tests/bind_console_controls_test.cpp b/tests/bind_console_controls_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e58074d491ffeea59037f2f70c55c77fe6d82f1
+--- /dev/null
++++ b/tests/bind_console_controls_test.cpp
+@@ -0,0 +1,164 @@
++#include "../source/bind_console_controls.h"
++#include <cassert>
++#include <cstdio>
++#include <map>
++#include <memory>
++#include <vector>
++#include <string>
++
++namespace {
++constexpr int Archive = 1 << 7;
++struct Variable {
++    std::string name;
++    bool value;
++    int flags;
++    bool GetBool() const { return value; }
++    bool IsFlagSet(int flag) const { return (flags & flag) != 0; }
++    void RemoveFlags(int flag) { flags &= ~flag; }
++};
++struct Command { std::string name; void (*run)(); };
++struct Registry {
++    using Callback = void (*)(const char*);
++    std::map<std::string, Variable*> vars;
++    std::map<std::string, Command*> commands;
++    Callback listener = nullptr;
++    bool publishVars = true;
++    unsigned installs = 0, removals = 0, varRegistrations = 0, commandRegistrations = 0;
++    Variable* FindVar(const char* name) const {
++        auto it = vars.find(name);
++        return it == vars.end() ? nullptr : it->second;
++    }
++    Command* FindCommand(const char* name) const {
++        auto it = commands.find(name);
++        return it == commands.end() ? nullptr : it->second;
++    }
++    void* FindCommandBase(const char* name) const {
++        if (auto* var = FindVar(name)) return var;
++        return FindCommand(name);
++    }
++    void RegisterConCommand(Variable* var) {
++        assert(!FindCommandBase(var->name.c_str()));
++        if (!publishVars) return;
++        vars.emplace(var->name, var);
++        ++varRegistrations;
++    }
++    void RegisterConCommand(Command* cmd) {
++        assert(!FindCommandBase(cmd->name.c_str()));
++        commands.emplace(cmd->name, cmd);
++        ++commandRegistrations;
++    }
++    void UnregisterConCommand(Command* cmd) {
++        assert(FindCommand(cmd->name.c_str()) == cmd);
++        commands.erase(cmd->name);
++    }
++    void InstallGlobalChangeCallback(Callback fn) { assert(!listener); listener = fn; ++installs; }
++    void RemoveGlobalChangeCallback(Callback fn) { assert(listener == fn); listener = nullptr; ++removals; }
++    void Set(const char* name, bool value) {
++        auto* var = FindVar(name);
++        assert(var);
++        var->value = value;
++        if (listener) listener(name);
++    }
++    void RunStats() const { assert(FindCommand(BindConsole::Stats)); FindCommand(BindConsole::Stats)->run(); }
++};
++struct Factory {
++    Registry& console;
++    bool autoPublish;
++    std::vector<std::unique_ptr<Variable>> managed;
++    Variable* CreateConVar(const char* name, const char* initial, const char*, int flags) {
++        assert(flags == 0 && !console.FindCommandBase(name));
++        managed.push_back(std::make_unique<Variable>(Variable{name, std::strcmp(initial, "1") == 0, flags}));
++        auto* result = managed.back().get();
++        if (autoPublish) console.RegisterConCommand(result);
++        return result;
++    }
++    void DestroyManaged() {
++        for (const auto& var : managed) console.vars.erase(var->name);
++        managed.clear();
++    }
++};
++
++bool cacheEnabled, checkEnabled, printedCache, printedCheck;
++unsigned updates;
++BindConsole::Controls<Registry, Command> controls(
++    [](bool value) { cacheEnabled = value; ++updates; }, [](bool value) { checkEnabled = value; ++updates; });
++void OnChange(const char* name) { controls.Changed(name); }
++void Print() { printedCache = cacheEnabled; printedCheck = checkEnabled; }
++
++void Lifecycle(bool autoPublish) {
++    Registry console;
++    Factory factory{console, autoPublish, {}};
++    Command stats{BindConsole::Stats, Print};
++    const auto open = [&] {
++        const auto status = controls.Open(console, &factory, stats, OnChange, 0, Archive);
++        assert(status.cache && status.check && status.stats);
++    };
++    open();
++    assert(cacheEnabled && !checkEnabled && factory.managed.size() == 2 && console.varRegistrations == 2);
++    open();
++    assert(console.installs == 1 && console.commandRegistrations == 1 && console.varRegistrations == 2);
++    console.Set(BindConsole::Check, true);
++    console.Set(BindConsole::Cache, false);
++    console.RunStats();
++    assert(!printedCache && printedCheck);
++    auto* originalCheck = console.FindVar(BindConsole::Check);
++    assert(originalCheck->GetBool() && !originalCheck->IsFlagSet(Archive));
++
++    const auto before = updates;
++    console.listener("unrelated");
++    assert(updates == before);
++    controls.Close(OnChange);
++    controls.Close(OnChange);
++    assert(console.removals == 1 && !console.listener && !console.FindCommand(BindConsole::Stats));
++    assert(cacheEnabled && !checkEnabled && console.FindVar(BindConsole::Check) == originalCheck);
++    console.Set(BindConsole::Check, false);
++    assert(updates == before + 2); // just the close, no stale listener
++    console.Set(BindConsole::Check, true);
++    open();
++    console.RunStats();
++    assert(!printedCache && printedCheck && factory.managed.size() == 2);
++    assert(console.installs == 2 && console.commandRegistrations == 2);
++
++    factory.DestroyManaged(); // GMod tears down the old realm before the module closes
++    controls.Close(OnChange);
++    open();
++    console.RunStats();
++    assert(printedCache && !printedCheck && console.varRegistrations == 4);
++    controls.Close(OnChange);
++    factory.DestroyManaged();
++}
++
++void ExistingNamesAndPartialRegistration() {
++    Registry console;
++    Factory factory{console, true, {}};
++    Variable existing{BindConsole::Cache, false, Archive | 8};
++    console.RegisterConCommand(&existing);
++    Command collision{BindConsole::Check, Print}, foreignStats{BindConsole::Stats, Print}, stats{BindConsole::Stats, Print};
++    console.RegisterConCommand(&collision);
++    console.RegisterConCommand(&foreignStats);
++    auto status = controls.Open(console, &factory, stats, OnChange, 0, Archive);
++    assert(status.cache && !status.check && !status.stats && !cacheEnabled && !checkEnabled);
++    assert(existing.flags == 8 && factory.managed.empty());
++    controls.Close(OnChange);
++    assert(console.FindVar(BindConsole::Cache) == &existing && console.FindCommand(BindConsole::Stats) == &foreignStats);
++    console.UnregisterConCommand(&foreignStats);
++    console.UnregisterConCommand(&collision);
++    status = controls.Open(console, static_cast<Factory*>(nullptr), stats, OnChange, 0, Archive);
++    assert(status.cache && !status.check && status.stats);
++    controls.Close(OnChange);
++
++    // A non-null factory result invisible to the console cannot drive a switch.
++    console.publishVars = false;
++    status = controls.Open(console, &factory, stats, OnChange, 0, Archive);
++    assert(factory.managed.size() == 1 && !console.FindVar(BindConsole::Check));
++    assert(status.cache && !status.check && status.stats);
++    controls.Close(OnChange);
++}
++}
++
++int main() {
++    Lifecycle(true);
++    Lifecycle(false);
++    ExistingNamesAndPartialRegistration();
++    std::puts("PASS bind console controls");
++}
+diff --git a/tests/bind_decision_cache_test.cpp b/tests/bind_decision_cache_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..270573a089277c35bfac5889911524debcda70df
+--- /dev/null
++++ b/tests/bind_decision_cache_test.cpp
+@@ -0,0 +1,129 @@
++#include "../source/bind_decision_cache.h"
++#include <cassert>
++#include <cstdio>
++#include <new>
++#include <string>
++#include <thread>
++
++using namespace BindDecisionCache;
++
++struct Resource {
++    int references = 0;
++    int identity;
++    char name[24];
++    void IncrementReferenceCount() { ++references; }
++    void DecrementReferenceCount() { assert(references > 0); --references; }
++};
++
++int main() {
++    // A one-slot table forces eviction, including eviction by another thread.
++    PinnedFacts<Resource, std::string, 1> table;
++    decltype(table)::Reader first{}, second{};
++    alignas(Resource) unsigned char storage[sizeof(Resource)];
++    auto* live = new (storage) Resource{0, 1, "world/brick"};
++    Resource other{0, 2, "vgui/icon"};
++    bool hit;
++    int builds = 0;
++    auto read = [&](auto& reader, Resource* item, const char* group = nullptr) {
++        return table.Read(reader, item, item->name, group, [&] {
++            ++builds;
++            return std::string(item->name);
++        }, hit);
++    };
++    auto old = read(first, live);
++    assert(!hit && builds == 1 && live->references == 1);
++    assert(read(first, live) == old && hit && builds == 1);
++    assert(read(second, live) == old && hit && live->references == 1);
++    std::thread evict([&] { assert(*read(second, &other) == "vgui/icon" && !hit); });
++    evict.join();
++    assert(table.Evictions() == 1);
++    assert(live->references == 0 && other.references == 1);
++    live->~Resource();
++    live = new (storage) Resource{0, 3, "engine/recycled"};
++    // Same object address AND same name address, old facts deliberately still alive.
++    auto replacement = read(first, live);
++    assert(!hit && *replacement == "engine/recycled" && *old == "world/brick");
++    assert(other.references == 0 && live->references == 1);
++    int d3d = 0;
++    Accepted<std::string> accepted{8, &d3d, 0, old, 12, 3};
++    assert(accepted.Candidate(8, &d3d, 0, old.get()));
++    assert(!accepted.Candidate(9, &d3d, 0, old.get())); // explicit invalidation before D3D reuse
++    assert(!accepted.Candidate(8, &d3d, 1, old.get()));
++    assert(!accepted.Candidate(8, &other, 0, old.get()));
++    assert(!accepted.Candidate(8, &d3d, 0, replacement.get()));
++    auto newGroup = read(first, live, "another group");
++    assert(!hit && newGroup != replacement && live->references == 1);
++    table.Clear();
++    assert(live->references == 0 && other.references == 0);
++    auto afterReload = read(first, live);
++    assert(!hit && afterReload != replacement);
++    table.Clear();
++    live->~Resource();
++    AcceptedTable<std::string, 4> variants;
++    variants.Remember(accepted);
++    variants.Remember({8, &d3d, 1, old, 16, 0});
++    variants.Remember({8, &d3d, 0, replacement, 20, 2});
++    for (int frame = 0; frame < 100; ++frame) {
++        assert(variants.Find(8, &d3d, 0, old.get())->source == 12);
++        assert(variants.Find(8, &d3d, 1, old.get())->source == 16);
++        assert(variants.Find(8, &d3d, 0, replacement.get())->source == 20);
++    }
++    assert(!variants.Find(9, &d3d, 0, old.get()));
++    variants.Remember({9, &d3d, 0, old, 21, 0});
++    assert(variants.Find(9, &d3d, 0, old.get())->source == 21);
++
++    struct Var {
++        int symbol, texture;
++        const char* name;
++        int GetNameAsSymbol() const { return symbol; }
++        const char* GetName() const { return name; }
++    } firstVar{42, 0, "BASE"}, reloaded{42, 3, "base"}, dummy{7, 1, "dummy"};
++    struct Material {
++        Var* live;
++        Var* exact;
++        int lookups = 0;
++        bool ready = true;
++        bool IsPrecached() const { return ready; }
++        Var* FindVarFast(const char*, unsigned*) const { return live; }
++        Var* FindVar(const char*, bool* found, bool) {
++            ++lookups;
++            *found = exact != nullptr;
++            return exact;
++        }
++    } material{&firstVar, &firstVar};
++    SamplerLookup lookup;
++    assert(lookup.Find(&material, "base")->texture == 0);
++    firstVar.texture = 9; // a proxy/Lua edit, same material, same variable
++    assert(lookup.Find(&material, "base")->texture == 9 && material.lookups == 1);
++    material.live = material.exact = &reloaded;
++    assert(lookup.Find(&material, "base") == &reloaded && material.lookups == 1);
++    material.live = &dummy;
++    material.exact = nullptr;
++    assert(!lookup.Find(&material, "base") && !lookup.Find(&material, "base") && material.lookups == 2);
++    material.live = nullptr;
++    assert(!lookup.Find(&material, "base"));
++    // A cold shader has no fast slot yet. FindVar can prepare it on this call.
++    material.ready = false;
++    material.exact = &reloaded;
++    assert(lookup.Find(&material, "base") == &reloaded && material.lookups == 3);
++    // A named but currently missing variable cannot poison the next lookup.
++    SamplerLookup ambiguous;
++    material.ready = true;
++    material.live = &reloaded;
++    material.exact = nullptr;
++    assert(!ambiguous.Find(&material, "base"));
++    material.exact = &reloaded;
++    assert(ambiguous.Find(&material, "base") == &reloaded);
++    assert(DimensionsMatch(32, 16, 32, 16) && DimensionsMatch(32, 16, 0, -1));
++    assert(!DimensionsMatch(32, 16, 64, 16) && !DimensionsMatch(32, 16, 32, 8));
++    for (unsigned stage = 0; stage <= 4; ++stage) {
++        for (int detail = 0; detail < 4; ++detail) {
++            for (bool same : {false, true}) {
++                const bool expected = (stage == 1 && detail == 1) ||
++                    (stage == 1 && detail == 3 && same) || (stage == 2 && detail == 2);
++                assert(LiveDetail(stage, detail, same) == expected);
++            }
++        }
++    }
++    std::puts("PASS bind decision cache");
++}

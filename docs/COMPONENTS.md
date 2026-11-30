@@ -716,3 +716,5 @@ The driver forwards matching cached official manifests without writing Steam fil
 The [renderer frame probe](../tools/qa/renderer_frame_probe.lua.md) runs the camera, sky and post-effect regression cases in the PoC.
 
 The [Modern House geometry probe](../tools/qa/repeated_mesh_probe.lua.md) measures real rendered frames in the courtyard and moving hallway with PBR enabled. The [prop lifecycle probe](../tools/qa/repeated_mesh_lifecycle.lua.md) holds a fixed camera on transitions between merged and shared geometry.
+
+The CPU sampler attributes thread CPU time to modules, functions and callers during a marked scene. The GPU trace report accounts for command time by pass between real rendered frames and compares captures. Both run outside the game. [CPU sampler](../tools/qa/cpu_sampler.py.md) · [GPU trace report](../tools/qa/gpu_trace_report.py.md)

@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "8ff297c5656e41fb2b6fbd250d189a67c792c1341f710d00ea986ea72850a2a7",
-  "built_from": "Verified pre-commit source tree 9da27886d27020460afe1cfb07880b77bc906242 (fork 1b6b6ea99 plus 0121-0124)",
+  "d3d9.dll": "065afe887e3d52d146cd2a5bb81cf6c4ee94d851e787ffac85498d94b085771c",
+  "built_from": "HEAD -> claude/perf-vram da3bc3404 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -184,6 +184,9 @@
    "patches/0122-Mask-hidden-lower-cloud-tiles-in-Enhanced-sky.patch": "42a89dd5d28181a59e0493c18a9a5ab0a9431afebf9f39792631b9e9139ffea1",
    "patches/0123-Pass-the-current-color-image-between-post-effects.patch": "6a30fc66091c57df4743ffa5ecdf87886fb0a84d7f47d038c1d1008c413e749d",
    "patches/0124-Share-frequently-rebuilt-repeated-meshes.patch": "9397bcbad08ed1a13e4a221734ae9521589a8cfd2332c876305fcb87a4d4f959",
+   "patches/0125-Release-long-idle-managed-game-textures-below-the-bu.patch": "1e46a3db365afd934927a524fd213cd1c5d7c13881371cfd6b683408433737d8",
+   "patches/0126-Release-night-sky-images-in-daylight.patch": "2fd1435a9fc9700338dfc914a464a680730e52846b595ef6bccc5d190787b831",
+   "patches/0127-Scope-D3D9-buffer-lock-waits-to-their-frame-and-repo.patch": "d842ee90e25fe3b5c5c3727c7bfb7fca6fe9a9e8957d2c607e558e56d8501027",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

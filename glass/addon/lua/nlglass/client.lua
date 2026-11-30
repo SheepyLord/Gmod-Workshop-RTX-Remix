@@ -2,9 +2,11 @@
 local previous=NLGlass.Client
 if previous and previous.Clear then previous.Clear() end
 local V={records={},byIndex={},syncTimes={},DRAW_DISTANCE=8192,
-    pending={},pendingFirst=1,pendingLast=0,BUILDS_PER_FRAME=2,BUILD_SECONDS=0.001}
+    pending={},pendingFirst=1,pendingLast=0,BUILDS_PER_FRAME=2,BUILD_SECONDS=0.001,
+    list={},count=0} -- the records again, as a dense array for the draw loop (r.slot is a record's place in it)
 NLGlass.Client=V
 local F,G,P=NLGlass.Fracture,NLGlass.Geometry,NLGlass.Protocol
+local materials={} -- one IMaterial object per name, so the draw loop can tell "the same material" without a call
 local frost=CreateMaterial("nlglass_frost_lit","VertexLitGeneric",{["$basetexture"]="models/debug/debugwhite",
     ["$translucent"]="1",["$alpha"]="0.65",["$color"]="[0.65 0.72 0.76]",["$nocull"]="1"})
 local showCracks=GetConVar("rtx_glass_show_cracks")
@@ -27,8 +29,10 @@ function V.Pose(r)
         local position,angles=ent:GetPos(),ent:GetAngles()
         if position==r.posePosition and angles==r.poseAngles then return end
         r.posePosition,r.poseAngles=position,angles
-        r.frame.origin,r.frame.angles=LocalToWorld(r.localOrigin,r.localAngles,position,angles)
-        r.matrix:SetTranslation(r.frame.origin) r.matrix:SetAngles(r.frame.angles)
+        local origin
+        origin,r.frame.angles=LocalToWorld(r.localOrigin,r.localAngles,position,angles)
+        r.frame.origin=origin r.ox,r.oy,r.oz=origin.x,origin.y,origin.z
+        r.matrix:SetTranslation(origin) r.matrix:SetAngles(r.frame.angles)
     end
 end
 function V.Attach(r,rebuild,candidate,deferCollision)
@@ -131,10 +135,17 @@ hook.Add("Think","NLGlass.Build",function()
 end)
 function V.Store(r,deferBuild)
     local old=V.records[r.id]
-    if old then destroy(old) V.byIndex[old.entityIndex]=nil end
+    if old then destroy(old) V.byIndex[old.entityIndex]=nil r.slot=old.slot
+    else V.count=V.count+1 r.slot=V.count end
+    V.list[r.slot]=r
     V.records[r.id]=r V.byIndex[r.entityIndex]=r
-    r.material=Material(r.frame.material)
-    r.matrix=Matrix() r.matrix:SetTranslation(r.frame.origin) r.matrix:SetAngles(r.frame.angles)
+    local name=r.frame.material
+    local material=materials[name]
+    if not material then material=Material(name) materials[name]=material end
+    r.material=material
+    local origin=r.frame.origin
+    r.ox,r.oy,r.oz=origin.x,origin.y,origin.z
+    r.matrix=Matrix() r.matrix:SetTranslation(origin) r.matrix:SetAngles(r.frame.angles)
     local radius=0
     for _,p in ipairs(r.state.def.outline) do radius=math.max(radius,p[1]^2+p[2]^2) end
     r.radius=math.sqrt(radius+(r.state.def.thickness/2)^2)
@@ -187,7 +198,11 @@ net.Receive("nlglass_hit",function()
 end)
 net.Receive("nlglass_remove",function()
     local id=net.ReadUInt(32) local r=V.records[id]
-    if r then destroy(r) V.records[id]=nil V.byIndex[r.entityIndex]=nil end
+    if r then
+        destroy(r) V.records[id]=nil V.byIndex[r.entityIndex]=nil
+        local last=V.list[V.count] -- the last record takes the freed place; the order of panes carries no meaning
+        V.list[r.slot]=last last.slot=r.slot V.list[V.count]=nil V.count=V.count-1
+    end
 end)
 net.Receive("nlglass_blast",function()
     local origin,radius,speed=net.ReadVector(),net.ReadFloat(),net.ReadFloat()
@@ -195,7 +210,7 @@ net.Receive("nlglass_blast",function()
 end)
 function V.Clear()
     for _,r in pairs(V.records) do destroy(r) end
-    V.records={} V.byIndex={} V.syncTimes={}
+    V.records={} V.byIndex={} V.syncTimes={} V.list={} V.count=0 materials={}
     V.pending={} V.pendingFirst=1 V.pendingLast=0 V.lastBuildFrame=nil
     if NLGlassDebris then NLGlassDebris.Clear() end
 end
@@ -215,8 +230,10 @@ hook.Add("EntityRemoved","NLGlass.Detach",function(ent)
     local r=V.byIndex[ent:EntIndex()]
     if r and r.entity==ent then r.entity=nil r.posePosition=nil end
 end)
-hook.Add("PostDrawTranslucentRenderables","NLGlass.Draw",function(depth,sky)
-    if depth or sky then return end
+-- The loop as it was until the performance round of 2026-11-29: every pane posed through V.Pose, tested with
+-- vector calls and drawn with eight state calls. Kept to compare frame times in one session: set
+-- NLGlass.DrawLegacy = true from the console's Lua. The loop below draws the same panes with the same state.
+local function drawLegacy()
     local eye,forward=EyePos(),EyeVector()
     local show=showCracks and showCracks:GetBool()
     for _,r in pairs(V.records) do
@@ -232,5 +249,54 @@ hook.Add("PostDrawTranslucentRenderables","NLGlass.Draw",function(depth,sky)
             cam.PopModelMatrix()
         end
     end
+end
+hook.Add("PostDrawTranslucentRenderables","NLGlass.Draw",function(depth,sky)
+    if depth or sky then return end
+    if NLGlass.DrawLegacy then return drawLegacy() end
+    local count=V.count
+    if count==0 then return end
+    local list,limit,observe=V.list,V.DRAW_DISTANCE,V.Observe
+    local eye,forward=EyePos(),EyeVector()
+    local ex,ey,ez,fx,fy,fz=eye.x,eye.y,eye.z,forward.x,forward.y,forward.z
+    local show=showCracks and showCracks:GetBool()
+    -- Looked up each frame: the render guard may have put its own functions here since this file loaded.
+    local push,pop=cam.PushModelMatrix,cam.PopModelMatrix
+    local modulate,blend,bind=render.SetColorModulation,render.SetBlend,render.SetMaterial
+    -- What this loop last set: a state call is made only when a pane needs another value. -1 is "not set yet".
+    local red,green,blue,alpha,bound=-1,-1,-1,-1,nil
+    for i=1,count do
+        local r=list[i]
+        local ent=r.entity
+        if r.localOrigin and IsValid(ent) then
+            -- V.Pose's own test, so that a pane that stands still costs no further call
+            if ent:GetPos()~=r.posePosition or ent:GetAngles()~=r.poseAngles then V.Pose(r) end
+        end
+        local dx,dy,dz,radius=r.ox-ex,r.oy-ey,r.oz-ez,r.radius
+        local reach=limit+radius
+        if dx*dx+dy*dy+dz*dz<=reach*reach and dx*fx+dy*fy+dz*fz>=-radius then
+            if observe then observe("pane_draw",r.id,FrameNumber(),CurTime(),SysTime(),r.builtRevision) end
+            local mesh,cracks=r.mesh,show and r.cracks
+            if mesh or cracks then
+                push(r.matrix)
+                if mesh then
+                    local pr,pg,pb,pa,material=r.red,r.green,r.blue,r.alpha,r.material
+                    if pr~=red or pg~=green or pb~=blue then modulate(pr,pg,pb) red,green,blue=pr,pg,pb end
+                    if pa~=alpha then blend(pa) alpha=pa end
+                    if not rawequal(material,bound) then bind(material) bound=material end
+                    mesh:Draw()
+                end
+                if cracks then
+                    if red~=1 or green~=1 or blue~=1 then modulate(1,1,1) red,green,blue=1,1,1 end
+                    if alpha~=1 then blend(1) alpha=1 end
+                    if not rawequal(frost,bound) then bind(frost) bound=frost end
+                    cracks:Draw()
+                end
+                pop()
+            end
+        end
+    end
+    -- Leave the state as the loop always has: white and opaque after the last pane drawn.
+    if red~=-1 and (red~=1 or green~=1 or blue~=1) then modulate(1,1,1) end
+    if alpha~=-1 and alpha~=1 then blend(1) end
 end)
 return V

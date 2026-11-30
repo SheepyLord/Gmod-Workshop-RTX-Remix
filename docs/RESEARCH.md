@@ -10987,3 +10987,43 @@ Claude’s corrected callback admitted that main view. Its `poc-e/12b-floating-q
 **The CPU snow is an occluder.** r55’s ground builder orders its corners at `cl_snowmesh.lua:214,744–746`, triangulates at 974–988 and binds its CPU fallback at 1582. In 10A/B the primary hits, albedo and normals were the map’s own ground. Switching off only the sky-depth helper left it black. Removing the snow draw restored the light in 10C and restoring it darkened the ground in 10D. In vanilla 13v, switching the layer changed 2.6% of pixels, including edge strips, distant roofs and particles. In 12c a 480 × 480 face-down sheet 16 units over the lawn left grass in the hit views, cast a broad soft-edged black patch and released it when removed. The live texture hash query returned zero (unresolved). The observed quads using `vgui/white` rendered with the correct winding. Neither that shared texture name nor missing normals identifies a bad retained mesh. With the layer off, 09b showed no falling CPU flakes under RTX. They appeared in the vanilla control, 13v. [Revised decision](decisions/0279-omit-unsupported-draws-and-protect-the-rtx-sky.md)
 
 **CPU overhead after the scope correction.** Three fresh Windows LuaJIT processes, 11 alternating pairs of 500,000 ordinary cached draws per process and mode, with the same native performance-counter call in each baseline and guarded method. Median paired overhead per draw was −0.021 ns (`IMesh:Draw`) and −0.001 ns (`Entity:DrawModel`) under JIT. Both JIT ranges crossed zero. Interpreted overhead was +7.876 ns and +8.334 ns respectively. The mesh/model loops added no convar, shader metadata or file reads. A render-material refusal also adds no model-type query to a scripted entity’s ordinary draw. The timing receipt is `out/iss18/round4-draw-benchmark.txt`. [Fixture](../tools/tests/render_guard_draws.lua.md)
+
+## Performance round 1: buffer locks, the allocator's pool, the fixes' build (2026-11-29, Claude)
+
+The round's [baseline](handover/perf-round-1-baseline.md) and [report](handover/perf-round-1-report.md) have the
+measurements; these are the facts behind them.
+
+- **Why a buffer lock drained the whole command queue.** Runtime at `06029dfc4` (patches through 0124):
+  `D3D9DeviceEx::LockBuffer` (`src/d3d9/d3d9_device.cpp:5132`) skips its wait only when the buffer was not written by
+  the GPU and either uses staging uploads, is locked read-only, or the locked range does not overlap
+  `GPUReadingRange()` (5205-5221). Each flush adds the uploaded range to `GPUReadingRange()` (5292), and only a wait
+  clears it (5230). `WaitForResource` (4542-4576) calls `SynchronizeCsThread()`, which runs everything queued, when
+  the resource is not yet seen in use, and again before a GPU wait. After that drain the buffer is idle, so the
+  `D3DLOCK_DONOTWAIT` probe succeeds and staging uploads are never switched on: the next lock of an uploaded range
+  drains again. The Model Hotloader's `BeginModify` on its static meshes (a ring of three slots) makes such locks
+  about 420 times a frame with four characters. Upstream DXVK waits for the buffer's own last use. Runtime patch 0127,
+  [ADR 0280](decisions/0280-a-buffer-lock-waits-for-its-own-frame.md).
+- **Released images stay in the allocator.** DXVK's allocator returns a chunk to the driver only when it is empty, and
+  keeps one empty chunk of each compatible type unless the heap is over its budget
+  (`DxvkMemoryAllocator::shouldFreeChunk`, `src/dxvk/dxvk_memory.cpp:900-915`; `freeUnusedChunks()` at 561 frees the
+  rest on request). Releasing 0.81 GB of game textures at 4K gave 0.13 GB back to the driver; `poolRetainedBytes` went
+  from 1,260 to 1,937 MB, and the next characters' textures were placed in it without new allocations.
+  [ADR 0283](decisions/0283-idle-game-textures-are-released-below-the-budget-too.md).
+- **The fixes' client module ships without optimisation.** The fixes fork builds it in garrysmod_common's
+  `ReleaseWithSymbols` configuration, which sets `optimize("Debug")` (`garrysmod_common/premake/generator.lua:95-99`
+  in the fixes fork): `/Od` with symbols. Built from the same sources with `/Ox /GL` and link-time code generation
+  (Codex, task F1b), the module is 1,842,688 bytes against 5,865,984, with 69.76 % less code. Not shipped: a separate
+  decision.
+- **nlctl reads a too-long path as a link.** `FolderContents` (`loader/core/src/package.cpp:81`) rejects an entry when
+  `GetFileAttributesW(...) & FILE_ATTRIBUTE_REPARSE_POINT` is set. On a path of 260 characters or more the call fails
+  and returns `INVALID_FILE_ATTRIBUTES` (0xFFFFFFFF), whose reparse bit is set, so the build stops with "is a link or
+  reparse point". Met when building the package from a worktree two folders below `out/worktrees`: the HL2 part's
+  longest texture path plus the five-digit process id in the work folder's name. A fix for the next loader release:
+  test for `INVALID_FILE_ATTRIBUTES` and use long paths.
+- **Timing on a shared computer.** Measured: the same build ran 15-25 % slower when the PoC window did not have the
+  foreground (the user working in another program) than when it had it; at 3840x2160 the GPU then limited the
+  four-character scene (96 % busy, 13.3 ms in both lock states) where it had been CPU-bound with the foreground
+  (11.9 ms, with 7.8 ms of GPU commands). Separate launches of one package differed by up to 3.9 ms; old and new
+  switched inside one launch stayed within 0.1-0.5 ms of each other from round to round. Inferred: a window opened by
+  a background process gets the foreground only once the user has given no input for Windows' foreground lock time,
+  which is why the morning's launches had it and the evening's did not.

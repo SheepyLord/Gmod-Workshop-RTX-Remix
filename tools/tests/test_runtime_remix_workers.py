@@ -70,22 +70,22 @@ def base_headers(clone: Path, commit: str) -> dict:
     for name in names:
         end = batch.index(b'\n', at)
         size = int(batch[at:end].split(b' ')[2])
-        files[name] = batch[end + 1:end + 1 + size].decode('utf-8')
+        files[name] = batch[end + 1:end + 1 + size].decode('utf-8').replace('\r\n', '\n')
         at = end + 1 + size + 1
     return files
 
 
-def patched_headers(clone: Path, commit: str, upto: int) -> dict:
-    """src/util's headers as the base commit and the runtime patches numbered up to `upto` make them."""
+def patched_headers(clone: Path, commit: str, *, historical_pool: bool = False) -> dict:
+    """Apply the series to src/util, optionally keeping just the pool itself at its pre-0105 version."""
     files = base_headers(clone, commit)
     for path in patches.patch_paths():
-        if int(path.name[:4]) > upto:
-            break
         text = patches.read(path)
         if f'diff --git a/{UTIL}' not in text:
             continue
         for name, block in patches.file_blocks(text).items():
             if not (name.startswith(UTIL) and name.endswith('.h')):
+                continue
+            if historical_pool and name == POOL and int(path.name[:4]) >= NUMBER:
                 continue
             head = block.split('@@', 1)[0]
             if 'deleted file mode' in head:
@@ -414,7 +414,7 @@ class RemixWorkersTests(unittest.TestCase):
         found = runtime_clone()
         if found is None:
             self.skipTest('no local clone of the runtime fork with base.json\'s commit (NL_RUNTIME_CLONE)')
-        headers = patched_headers(*found, upto=NUMBER)
+        headers = patched_headers(*found)
         pool = headers[POOL]
         self.assertIn('#include "util_worker_idle.h"', pool)
         # In the whole header: Schedule wakes a sleeper after the push and the task count's increment, the destructor
@@ -437,7 +437,7 @@ class RemixWorkersTests(unittest.TestCase):
         found = runtime_clone()
         if found is None:
             self.skipTest('no local clone of the runtime fork with base.json\'s commit (NL_RUNTIME_CLONE)')
-        headers = patched_headers(*found, upto=NUMBER - 1)
+        headers = patched_headers(*found, historical_pool=True)
         self.assertNotIn('util_worker_idle.h', headers[POOL])
         result = run_pool_harness(headers)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)

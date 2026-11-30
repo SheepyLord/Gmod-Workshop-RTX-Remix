@@ -76,7 +76,7 @@ second not asked); both -1; none loaded; a null between; the largest count; an e
 reason without its NUL.
 
 The loader's Release gate ([test_cleanup_drain.py](../../../../../tools/tests/test_cleanup_drain.py.md)) compiles and
-runs it on the header as the patches leave it (seventeen since game-rescan), checks the folder's files against the
+runs it on the header as the eighteen patches leave it, checks the folder's files against the
 patch and the patch's place in `pins.json`, that `PerformTextureCleanup` asks the drain before it starts, that both
 callers reach the uncache only through it, that the export name and signature are the ones
 `engine_guard/queue_check.cpp` exports, and that the fixes' Lua hook no longer asks the engine guard itself.

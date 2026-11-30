@@ -2,6 +2,14 @@
 
 ## Claude and Codex handoffs
 
+- **2026-11-30 · Claude · Performance round 1** on `perf-round-1`, merged to `main` at the user's word ("When finished,
+  please proceed to the publish step") after `tools\test.ps1 -Config Release` passed. The five changes the user picked
+  from the [baseline](perf-round-1-baseline.md) (runtime patches 0125-0127 coded by Codex, the fixes' eighteenth native
+  patch `bind-cache` coded by Codex, the glass draw loop by Claude; ADRs 0280-0284) and their measurement are in the
+  [report](perf-round-1-report.md): six PoC launches as the user asked on 2026-11-30, the earlier code switched in and
+  out inside each, one command (`out/perf1/bench_round1.py` in the main checkout). Open: candidates 3, 4, 6, 7, 8, B,
+  D and the options with a trade-off ([ROADMAP](../ROADMAP.md#performance-round-1-2026-11-29)); the fixes' module
+  built with optimisation, not measured. The uncommitted ADR 0280 on `menu-spec-notice` needs a new number.
 - **2026-11-28 · I18, add-on rendering under RTX.** The [report](issue18-report.md) gives the round 4 QA archive, the callback and binding corrections, the r55 CPU snow exception and Claude's PoC checks (runs 14-20). [Original investigation](issue18-dynsnow-plan.md)
 - **2026-11-28 · Codex · WU, Workshop character updates** on `workshop-updates`, merged to `main` after Claude's two-launch PoC check passed. The [WU report](workshop-updates-report.md) records the field evidence, the local fixtures and that check of the selected player, the Citizen's head and the v1 save.
 - **2026-11-28 · Codex · GL, broken glass on large maps** on `glass-big-maps`, merged as `f19183d9` and published as `0.0.0-dev.20261128112110+264866ef` after Claude's PoC check on gm_csgoagency. [GL report](glass-big-maps-report.md).

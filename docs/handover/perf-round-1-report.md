@@ -9,6 +9,13 @@ are built on `perf-round-1`, each with a switch back, and were merged to `main` 
 **Measured** means read in a game session of this round. **Inferred** means worked out from measured numbers and the
 code, and not shown by an A/B.
 
+## State
+
+Merged as `0c29c550` (one commit on `cf05275d`; the history is on `perf-round-1`) after `tools\test.ps1 -Config
+Release` passed (35 of 35 native tests, 2,321 Python tests), and uploaded to item 3829070317 as
+`0.0.0-dev.20261130085109+96c83ac9` (content digest `31347fefdf995976`), its change note the CHANGELOG entry. Its
+package fingerprint is the one of the package the benchmark measured. Not yet tried in the user's own game.
+
 ## What was built
 
 | # | Change | Where | Switch (default) | Record |

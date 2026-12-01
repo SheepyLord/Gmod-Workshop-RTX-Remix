@@ -11,6 +11,11 @@ switched off, for them to try. It is left out of the Workshop change notes: ther
 until the user has validated it (ADR 0222 posts every new changelog entry; nothing in `publish_workshop.py` holds one
 back).
 
+Committed on `main` as `ea0d9559` and published as `0.0.0-dev.20261201174349+e2d82170`. That upload's Workshop change
+note is its version line alone, which `publish_workshop.py` builds from the pushed commit's subject, so it does name the
+feature ("Realistic ragdoll joints for Model Hotloader ragdolls, experimental and off by default"); no changelog entry
+was posted. A feature to be kept off the Workshop entirely needs a neutral commit subject.
+
 ## The task
 
 The user's words: "For the model hot loader models only, as an experimental feature which default off, we had already

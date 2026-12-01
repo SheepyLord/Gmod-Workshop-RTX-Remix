@@ -3,7 +3,8 @@
 ## Claude and Codex handoffs
 
 - **2026-12-01 · Claude · Realistic ragdoll joints (experimental, off by default)**, the user's request of 2026-12-01,
-  committed on `main` and shipped in the package switched off, as the user asked, for them to test; its changelog line
+  committed on `main` as `ea0d9559` and published as `0.0.0-dev.20261201174349+e2d82170`, switched off, as the user
+  asked, for them to test (the upload's change note is its version line, which names the commit); its changelog line
   waits for their validation. The [report](realistic-ragdoll-report.md): the research (Riener & Edrich's coupled hip,
   knee and ankle, the hip's adduction, the elbow, wrist and fingers, with sources), Model Hotloader ragdolls' passive
   joint moments as internal impulses each tick, relaxed fingers on the client, the PoC runs with the switch off and

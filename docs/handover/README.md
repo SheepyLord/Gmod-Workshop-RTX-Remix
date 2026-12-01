@@ -3,8 +3,8 @@
 ## Claude and Codex handoffs
 
 - **2026-12-01 · Claude · The fixes' client module built with optimisation** on `perf-fixes-opt`, merged to `main` at
-  the user's word ("Merge and publish"; their "Yes, build it" of 2026-11-30 was for building it). The
-  [report](perf-fixes-optimised-report.md):
+  the user's word ("Merge and publish"; their "Yes, build it" of 2026-11-30 was for building it) as `6776b6ef` and
+  published as `0.0.0-dev.20261201060934+53e0a2ff`. The [report](perf-fixes-optimised-report.md):
   the first optimised build was slower, because the fixes' detour of `R_StudioSetupSkinAndLighting` sat five bytes
   inside the function and optimised code kept its `this` pointer in the register that goes wrong there; Codex's
   nineteenth native patch `hook-entry` (task F3) hooks the entry and checks every signature detour; then

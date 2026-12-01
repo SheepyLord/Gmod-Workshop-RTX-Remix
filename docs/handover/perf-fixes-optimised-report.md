@@ -9,9 +9,11 @@ and the code, and not shown by an A/B.
 
 ## State
 
-On `perf-fixes-opt`, four commits on `main` (`31a3ea2b`) and this report's; nothing pushed, the Workshop item unchanged.
-`tools\test.ps1 -Config Release` passes (35 of 35 native tests, 2,350 Python tests). Not yet tried in the user's own
-game.
+Merged as `6776b6ef` (one commit on `31a3ea2b`; the history is on `perf-fixes-opt`) after `tools\test.ps1 -Config
+Release` passed (35 of 35 native tests, 2,350 Python tests), and uploaded to item 3829070317 as
+`0.0.0-dev.20261201060934+53e0a2ff` (content digest `bf7d211490c3dbc7`), its change note the CHANGELOG entry. Of that
+package's 2,308 files, all but the patch's README and the manifest that lists it have the SHA-256 they had in the
+package the last two rounds of launches tested. Not yet tried in the user's own game.
 
 ## What was built
 

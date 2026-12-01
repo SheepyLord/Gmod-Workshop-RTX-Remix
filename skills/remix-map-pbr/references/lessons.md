@@ -11,7 +11,8 @@ summer: offices, a courtyard and streets, the OpenAI stage planned per texture a
 skybox (2026-11-20), MP = gm_mallparking, an underground mall's parking garage with standing water
 (2026-11-21), FK = gm_fork, a town in a river valley on a map of the largest size (2026-11-22), BO =
 gm_boreas, a snowy landscape of that size over an underground research base (2026-11-22), HP = Half-Life 2
-PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md`).
+PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md`), AH = Atmospheric House, a
+furnished two-storey house closed in black panels (2026-12-01).
 
 ## Getting the map
 
@@ -159,6 +160,14 @@ PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md
   the camera cluster's PVS. 41 % of the map's brush area is `toolsskybox`: vvis treats those brushes as solid,
   the game draws sky there, but Remix's sky does not occlude, so the whole map drawn shows what the mapper
   hid. The PAS matches the original game and costs a third (the whole map: about 47 ms).
+
+**What the remaster's frame time buys** (AH, 2026-12-01, RTX 5090, 4K)
+- Stock 12.9 ms, the remaster 15.8 ms. Its 39 API lights cost about 2.5 ms, and a light range leaving 20-29 of them
+  on saved 0-1 ms: Remix's cost of local lights does not follow their number, so a range is not worth its risk on a
+  small map. Clear glass 0.4-1.5 ms where windows fill the view (the add-on's `ahrtx_window_glass 0` leaves the panes
+  out for players who want the frame). The PAS against the whole map, the haze and parallax: nothing measurable.
+  Parallax at displace_in 0.0004-0.0006 (plaster, wallpaper) is invisible anyway: `height` 0 for them in
+  `overrides.json`.
 
 ## Loading
 
@@ -519,6 +528,27 @@ PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md
   look the same. Shoot an outdoor map at dusk and night before calling it done (`times_tour.py`).
 - The light recipe's lenses at emission 16 pulled the auto exposure down around them; 8 keeps them white.
 
+**Whole lamps glowing: the RTX package's classic defaults** (AH, 2026-12-01)
+- A floor lamp's pole and base glowed as brightly as its shade, in stock and with the remaster, whatever the
+  replacement's emission (0 too): the RTX package's `01_classic_remix_defaults.conf` (the classic project's tags,
+  deployed under `native-loader/packages/gmod-rtx-remix/<version>/config/dxvk/`) lists both lamp textures in
+  `rtx.worldSpaceUiTextures`, which Remix draws unlit at full brightness. The API cannot take a conf list away
+  (`RemoveHashCategory` clears only what the API set). Fix: tags for the lit materials too (the same pixels as
+  BGRA8888, one texel's lowest bit flipped so they differ from the dark tags of the same texture), whose
+  replacements glow by their mask.
+- Check a map's hashes, offline and live, against every hash list of the deployed classic defaults before tuning:
+  showcase maps carry tags there (on Atmospheric House world-space UI on both lamp textures, decal on the window
+  glass, particle and decal on `tools/toolsblack`).
+
+**Flat `$phong` masks and `$selfillummask`** (AH)
+- The interior pack's props all have `$phong` with a bump alpha of 1.0 everywhere: no specular mask to tell metal
+  by. `tex_jobs.py` records `$phong` and `$basemapalphaphongmask` (as Half-Life 2's does) so a varying mask is read;
+  with a flat one the appliances and prop sheets stay dielectric (glossy enamel).
+- Lamps whose glow mask is a texture of its own (`$selfillummask`, greyscale RGB, beside a DXT1 base): `tex_jobs.py`
+  decodes it with the bump and the envmap mask, `compose.py` takes it as the glow mask instead of the base alpha.
+- `build_mod.py` named a "from" material's DDS files after the material: four lamp tags encoded copies of the
+  lamps' maps (75 MB). A composed map's file is named after the folder it was composed in.
+
 ## AI albedo with OpenAI's image model
 
 **Re-rendering each albedo before PBRify** (AG, the user's request, 2026-11-18)
@@ -852,6 +882,12 @@ request "avoid wasting usage", 2026-11-20)
 - Street lamps placed as their `_off` model (FK's 38 lamppost03a_off): a `heads` fixture (a lamp under the head
   in model space) with `night_any_skin` and a kind with `night`, so they come on when the sun goes down.
 
+**Black panels behind the windows** (AH, 2026-12-01)
+- An indoor map without sky brushes closed every window with `tools/toolsblack_cheap` panels and faked daylight with
+  an additive grey film on the panes (stock RTX: glowing white windows). With the panels left out (below, "Additive
+  shine overlays"), rays through the clear glass reach the native loader's sky: daylight, the sun's patches on the
+  floors and the night outside, on the player's clock.
+
 ## Mirrors, sprites and map clean-up
 
 **Mirrors missing** (MH, 2026-10-27)
@@ -882,6 +918,14 @@ request "avoid wasting usage", 2026-11-20)
   laser coils' 160 red glows, the solar array's and the doors' are static. The add-on removes all but
   `secret_*`, the ten `point_spotlight` beams and the three `env_projectedtexture` lamps (Remix cannot draw
   them; spot lights in their place from their FOV and colour).
+
+**Additive shine overlays and solid-colour render targets** (AH, 2026-12-01)
+- The tile and wood floors carry copies of themselves as `propper` models with a black `$additive` base and a phong
+  bump: Source's way to add shine. gmRTX draws every solid-colour texture as a render target of each material's own
+  (`rtx_solidcolor_<material>_rt`: its own live hash, the same in every session), and Remix made the overlays
+  emissive decals: the kitchen and a bathroom glowed mint. Left out (IGNORE) by material name, resolved in game with
+  `RemixMaterial.GetAllTextureHashes` once the material has drawn (`hashes.hideMaterials`), the live hashes listed as
+  a fallback.
 
 ## Driving the game
 
@@ -1022,6 +1066,19 @@ request "avoid wasting usage", 2026-11-20)
   before both, but also in sessions that ran on without a loss; the cause is not established. The session ends
   with the Remix GPU-crash exit (0x60D0DEAD): read the session's `remix-dxvk.log` tail and the System log, then
   relaunch.
+
+**Session traps on Atmospheric House** (AH, 2026-12-01)
+- `deploy.py` installs real files, so `stock.py` switches the game's copy of `mod.usda` (it switched the checkout's:
+  the "stock" shots were the remaster). Rewriting `materials.usda` and touching `mod.usda` did not change a material
+  in the running game; restart to see one.
+- Another session had uninstalled the PoC's loader (no `bin\win64\winmm.dll`, no `native-loader\config.json`): the
+  session ran without RTX (300 FPS, no Remix globals, the add-on's "Remix API ... not available"). Check both before
+  a session; `poc_session.py install --allow-workshop 3829070317` from the main checkout, whose `out\build` holds
+  the loader.
+- With `--change-map` the first "Clientside Lua startup!" is gm_construct's: wait for `game.GetMap()` and the
+  add-on's start before driving the session.
+- A small map without soundscapes or cubemaps: its AI nodes (`info_node`) are the floor plan for cameras
+  (`survey.py` found one floor face in the whole house). `tour.py` takes a view's `hour` (the native loader's sky).
 
 ## Packaging and licensing
 

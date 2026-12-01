@@ -59,7 +59,11 @@ realtime for 134 and 103 kept). Half-Life 2 PBR RTX (`source/hl2_pbr_rtx/tools`,
 gm_boreas's with no map at all: the weapons and the spawnable items Half-Life 2 and GMod ship, in every map (the
 player models' hands left out for the package's size), the inventory taken from the game's spawn lists, metal per
 texel from Source's specular masks and the colour, and a showroom for the before and after
-(`references/game-assets.md`).
+(`references/game-assets.md`). Atmospheric House (`source/atmospherichouse_rtx/tools`, branch `claude/athouse-rtx`) is
+Half-Life 2 PBR RTX's and gm_boreas's for a furnished house: the map's hashes checked against the RTX package's
+classic Remix defaults (they drew its lamps as world-space UI: lit tags), the floors' solid-colour shine overlays
+and the black panels behind its windows left out by material name, so the native loader's sky shines in,
+`$selfillummask` glow masks, and a client switch for open windows ($5.40 in realtime for 57 kept).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it

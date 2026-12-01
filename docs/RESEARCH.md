@@ -11322,3 +11322,22 @@ coefficients were not obtained.
 **Scaling in the game.** A carrier is life-size (1 unit = 1 inch); GMod's default `sv_gravity` 600 in/s2 is 15.2 m/s2,
 1.55 times Earth's. The code multiplies every passive moment by sv_gravity x 0.0254 / 9.81 and by (mass / 70 kg) x
 (stature / 1.75 m), so a ragdoll's posture under gravity is a real body's: what it would sag to, it sags to.
+
+**Round two: limpness, the edge and rest after letting go (2026-12-01, Claude; [ADR 0296](decisions/0296-realistic-ragdoll-settings-and-rest.md)).**
+- Each Riener & Edrich term's value at the end of the normal range (C, from the equations; knee and ankle neutral
+  where not named): hip extension term at 15 degrees of extension 13.3 N m, hamstring term at 60 of straight-leg raise
+  (knee straight; the first sensation is 57 +- 17) 23.8, the knee's two extension terms at full extension 6.05 and
+  9.21, its flexion term at 130 11.75, the ankle's dorsiflexion term at 10 (knee straight) 19.0 and plantarflexion term
+  at 45 2.21. Limpness keeps a term whole from that value on.
+- A calf over an edge, computed from the code (GMod gravity, the moments scaled to match; Linlong's calf and foot,
+  4.75 kg about 0.2 m from the knee): rests at 65 degrees of knee flexion with the thigh flat and 52 with the hip
+  extended 15 at limpness 0 (the modified Thomas test: 50 +- 12, Peeler 2008); at 50%, 77 and 63; at 100%, 89 and 75.
+- In the PoC (runs 12-15): `models/hunter/blocks/cube1x1x1.mdl` is a 48-unit cube centred on its origin; a body laid on
+  it with the edge under its upper thighs rests at hip extension 14 and knee flexion 69-71 with the defaults (Source's
+  joints alone: 30, the hard stop, and 72), asleep after 3 s. With the edge 3 units past the hip joints Source's joints
+  fold hips and lower back 90 degrees over the corner and the body stays; the realistic joints do not, and it slides
+  off feet first within 3-6 s.
+- A ragdoll held still with every body frozen and `MMDHLPhysgunHeld` set kept counting still windows under ADR 0295's
+  rule, so it was put to sleep the tick it was let go, wherever it was held (the user's screenshot of 2026-12-01: legs
+  out straight past an edge).
+- `DNumSlider:SetConVar` keeps the name in `m_strConVar`; Derma's console-variable panels have no `GetConVar`.

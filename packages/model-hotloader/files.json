@@ -42,20 +42,20 @@
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/resource/localization/ja/mmdhl.properties": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\ja\\mmdhl.properties",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\model-hotloader\\mmd_hotloader\\lua\\weapons\\gmod_tool\\stools\\mmdhl_prop.lua",
@@ -72,10 +72,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/native_render.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\native_render.lua",
@@ -101,60 +101,60 @@
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "55e5dcfc25d9d04d4f686ccee35cbfd7f6ae1d55",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-11-28T11:30:08+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/ui.lua.md": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\ui.lua.md",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "55e5dcfc25d9d04d4f686ccee35cbfd7f6ae1d55",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-11-28T11:30:09+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/resource/localization/en/mmdhl.properties": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\en\\mmdhl.properties",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/resource/localization/ko/mmdhl.properties": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\ko\\mmdhl.properties",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/resource/localization/zh-cn/mmdhl.properties": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\zh-cn\\mmdhl.properties",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/resource/localization/zh-tw/mmdhl.properties": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\resource\\localization\\zh-tw\\mmdhl.properties",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/workshop.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\workshop.lua",
@@ -171,10 +171,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/actors.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\actors.lua",
@@ -1142,50 +1142,70 @@
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy.lua.md",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua.md": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua.md",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/physics_editor_ui.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\physics_editor_ui.lua",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
     "dirty": false
    },
-   "imported": "2026-12-01T17:35:25+00:00"
+   "imported": "2026-12-01T20:19:18+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/anatomy_ui.lua": {
+   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_ui.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "origin",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
+    "dirty": false
+   },
+   "imported": "2026-12-01T20:19:18+00:00"
+  },
+  "mmd_hotloader/lua/mmdhl/anatomy_ui.lua.md": {
+   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_ui.lua.md",
+   "git": {
+    "repository": "<repo>",
+    "remote": "origin",
+    "commit": "e2e30c0a4d5e3d98d4596f5871fb95d1ff1b21d6",
+    "dirty": false
+   },
+   "imported": "2026-12-01T20:19:18+00:00"
   }
  },
  "files": {
@@ -1422,9 +1442,9 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/autorun/mmdhl.lua": {
-   "size": 8871,
-   "sha256": "6045254cabe4e1fb1d4fea2e6380f8525fc3c3ad969858ad8309badb2dbe49ea",
-   "mtime_ns": 1796146506310654400,
+   "size": 9013,
+   "sha256": "70183a81601bbd56ee46af91c147e104cffd90d7718c26119efa705bb480c243",
+   "mtime_ns": 1796154263278623600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/autorun/mmdhl.lua.md": {
@@ -1488,27 +1508,39 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua": {
-   "size": 18809,
-   "sha256": "d6290870fc77538ef4066f5b02d263048d8c5692a0c3927a7903bca406f83b1b",
-   "mtime_ns": 1796146506310654400,
+   "size": 23380,
+   "sha256": "641d33813fb033efbddd17993c6523fcd60d8c8215581676a12c43a2032305e8",
+   "mtime_ns": 1796154165126838900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
-   "size": 3434,
-   "sha256": "e29bf5cf676202620662b5822b4d344c1c7eba222875a494279900df8560c138",
-   "mtime_ns": 1796146506310654400,
+   "size": 4320,
+   "sha256": "c2e4bacf806dc3ac13823f29b504ae04ef573f0cdbbade46017bbf6a96854acd",
+   "mtime_ns": 1796154681759268700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
-   "size": 38976,
-   "sha256": "74a1ae61a785d6d52ff17d2473dba84032d501caff1e071803fc9db11c978c6d",
-   "mtime_ns": 1796146506311652100,
+   "size": 41591,
+   "sha256": "0ab2c6e9f04e644c57cb47330ac8f5e4ec83c04e42718b4c87f3235782899bb3",
+   "mtime_ns": 1796154005969204600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua.md": {
-   "size": 4283,
-   "sha256": "f049d7620cfa44e148bb596f7d2c2105993bde92598240f225fe810980bc9e15",
-   "mtime_ns": 1796146506311652100,
+   "size": 5091,
+   "sha256": "dcb5b94c493430688b1c1e24460566586a618ff50aff877624c8be26c2a22f1c",
+   "mtime_ns": 1796154697536963100,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/anatomy_ui.lua": {
+   "size": 4083,
+   "sha256": "73be6b822e379dcad551abce48c25aa8f878aa7140f8a62a076d870351fb3af5",
+   "mtime_ns": 1796154240695090800,
+   "stored": "plain"
+  },
+  "mmd_hotloader/lua/mmdhl/anatomy_ui.lua.md": {
+   "size": 1888,
+   "sha256": "441bb497f0d5168fcbaca3a565bcc1760913eb044139aa0b0247f3d14193567e",
+   "mtime_ns": 1796154662521716900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/bodygroups.lua": {
@@ -1704,9 +1736,9 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/physics_editor_ui.lua": {
-   "size": 107506,
-   "sha256": "0ab54ccf5029c3f4ee35d409f6235cef0da803dd7eff1ee9e09a64d5ae00a845",
-   "mtime_ns": 1796146506312652900,
+   "size": 107576,
+   "sha256": "30e98b5b66ac7b66f85fffa6fe5b2dd2df6750822f368e0bbe5ead1d439f9b20",
+   "mtime_ns": 1796154272477301200,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/physics_lod.lua": {
@@ -1866,15 +1898,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/ui.lua": {
-   "size": 90442,
-   "sha256": "57533c0b1bb05a508be89c0a5ebc0dc34c0721027a7c1955c64ca37836c5bdb8",
-   "mtime_ns": 1795865082211154900,
+   "size": 91318,
+   "sha256": "37cc2871758ff2db24ff6321076e8686e7ec046e0aae026c840cd7ae571b7249",
+   "mtime_ns": 1796154240694590800,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/ui.lua.md": {
-   "size": 1629,
-   "sha256": "ca8188ccba8b93cdebcec29b2052c2918c69a4e833f7de10100b3f69a7600ddc",
-   "mtime_ns": 1795865082211154900,
+   "size": 2195,
+   "sha256": "edaf792382c8c0f077f68d4b211641bf853088a8453adda72faced7169e124d5",
+   "mtime_ns": 1796154681758768600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/workshop.lua": {
@@ -1958,45 +1990,45 @@
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/en/mmdhl.properties": {
-   "size": 356889,
-   "sha256": "9db3dd1c404b2473be2b2c5a735f74583d8766df9b00fc191638ecd2bb8ad08d",
-   "mtime_ns": 1796122895530349200,
+   "size": 360514,
+   "sha256": "6d475975c947a444a2c59c039e80489a1c14fb10d7b879fb970f12e5968b77bc",
+   "mtime_ns": 1796154503049971600,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/fr/mmdhl.properties": {
-   "size": 303219,
-   "sha256": "3a2f2c6ecb50bfc137a511baf903e77324f727a99b65988d5b2935b7583477ad",
-   "mtime_ns": 1796122895528840000,
+   "size": 306994,
+   "sha256": "1d4ec7e3b89969047f8cebc8db8b98489ea4b899d388ce7c8a918a92bafb241d",
+   "mtime_ns": 1796154503051972200,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/ja/mmdhl.properties": {
-   "size": 331610,
-   "sha256": "2248ebc65ae981479a2b14479698b7972537eef0981ac6f6171b0df9176a855c",
-   "mtime_ns": 1796122895531352100,
+   "size": 335415,
+   "sha256": "4dab4f4167c901552de5de4bac10d44d57413a15c40a75c204d73fb46e4fd667",
+   "mtime_ns": 1796154503052971800,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/ko/mmdhl.properties": {
-   "size": 305951,
-   "sha256": "9845e2fe0a1b029657d05a10b8d260543eee7a2da95348b891085b6c173c0947",
-   "mtime_ns": 1796122895532352100,
+   "size": 309483,
+   "sha256": "5cfa84770db6eab82bf4550b043aefd21a15262cb8aeae9432a7c91f77724c87",
+   "mtime_ns": 1796154503055476500,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/ru/mmdhl.properties": {
-   "size": 369117,
-   "sha256": "85e5214269077ffc62cc2254c65a364049aebd64a3510f5505c6de3fc3703b16",
-   "mtime_ns": 1796122895532352100,
+   "size": 374264,
+   "sha256": "e4cb0e5b9790d18b718b78e628d25b8bf31f45ab314ea835a946e7f707843cc6",
+   "mtime_ns": 1796154503057477500,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/zh-cn/mmdhl.properties": {
-   "size": 278125,
-   "sha256": "b339cdae063671934ae68274fa79317b99aaccff921152e2e31a812dfbb1d202",
-   "mtime_ns": 1796122895532352100,
+   "size": 281035,
+   "sha256": "091edb4f3df8b645796847bad2633bdaa22e19ef6eea4bfc3561602080ed39a7",
+   "mtime_ns": 1796154503058977400,
    "stored": "plain"
   },
   "mmd_hotloader/resource/localization/zh-tw/mmdhl.properties": {
-   "size": 277850,
-   "sha256": "c755396f559d1a698e6ece3e1456e1b8995c9a0e9d6b30c8de05321da8e2253d",
-   "mtime_ns": 1796122895532352100,
+   "size": 280727,
+   "sha256": "72fd373913f07f8de8ad5da00a62f3c950bfe9618df7503519499acedbe7a01b",
+   "mtime_ns": 1796154503060477800,
    "stored": "plain"
   },
   "mmd_hotloader/shaders/fxc/mmdhl_ps20b.vcs": {

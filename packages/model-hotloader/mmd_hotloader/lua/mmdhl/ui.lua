@@ -193,7 +193,7 @@ function PANEL:Init()
  language:SetImage('icon16/world.png') language:SetTooltip(L('ui.language.tooltip',{language=mmdhl.I18n.LanguageName(mmdhl.I18n.Language())}))
  language.PerformLayout=function(p,w,h) if IsValid(p.m_Image) then p.m_Image:SetPos(math.floor((w-p.m_Image:GetWide())/2),math.floor((h-p.m_Image:GetTall())/2)) end end
  self.Tabs={} local tabs={}
- for _,tab in ipairs({{'library',L'ui.tab.characters',165},{'static',L'ui.tab.static_props',135},{'scene',L'ui.tab.scene',120},{'physics',L'ui.tab.physics',200}}) do
+ for _,tab in ipairs({{'library',L'ui.tab.characters',165},{'static',L'ui.tab.static_props',135},{'scene',L'ui.tab.scene',120},{'physics',L'ui.tab.physics',200},{'anatomy',L'ui.tab.anatomy',180}}) do
   local b=button(top,tab[2],function() if self.mode~=tab[1] then self:SetMode(tab[1]) end end,s(36),f.Strong,'tab') b:Dock(LEFT) b:SetWide(s(tab[3])) b:DockMargin(0,0,s(6),0) self.Tabs[tab[1]]=b
   b.MinWide=s(tab[3]) tabs[#tabs+1]=b
  end
@@ -523,7 +523,7 @@ function PANEL:SetMode(mode)
  -- Workshop packages and deleted models differ per tab.
  if special(self.folder) then self.folder=nil end
  self.mode=mode self.selected=nil self.entity=nil releasePreview(self) self.Search:SetText('') self:Refresh()
- self:SetStatus(mode=='physics' and L'ui.status.physics_tab' or mode=='scene' and L'ui.status.scene_tab'
+ self:SetStatus(mode=='physics' and L'ui.status.physics_tab' or mode=='anatomy' and L'ui.status.anatomy_tab' or mode=='scene' and L'ui.status.scene_tab'
   or mode=='static' and L'ui.status.static_tab'
   or L'ui.status.library_tab')
 end
@@ -708,17 +708,24 @@ function PANEL:AddRows(ids)
 end
 function PANEL:Refresh()
  local physics=self.mode=='physics' local static=self.mode=='static' local listed=self.mode=='library' or static
+ -- The realistic ragdoll joints' settings (anatomy_ui.lua): a settings tab like Physics & Performance.
+ local anatomy=self.mode=='anatomy'
  self.namesRevision=mmdhl.names and mmdhl.names.revision
- self.Body:SetVisible(not physics)
+ self.Body:SetVisible(not (physics or anatomy))
  if physics and not IsValid(self.PhysicsSettings) then
   self.PhysicsSettings=mmdhl.BuildPhysicsSettings(self,self.S,self.Fonts,styleChoices)
   ownScale(self.PhysicsSettings)
  end
  if IsValid(self.PhysicsSettings) then self.PhysicsSettings:SetVisible(physics) end
+ if anatomy and not IsValid(self.AnatomySettings) and mmdhl.BuildAnatomySettings then
+  self.AnatomySettings=mmdhl.BuildAnatomySettings(self,self.S,self.Fonts,styleChoices)
+  ownScale(self.AnatomySettings)
+ end
+ if IsValid(self.AnatomySettings) then self.AnatomySettings:SetVisible(anatomy) end
  for name,b in pairs(self.Tabs) do b.Selected=name==self.mode end
  self.Import:SetText(static and L'ui.import_props' or L'ui.import_characters')
  self.Import:SetTooltip(static and L'ui.tooltip.import_props' or L'ui.tooltip.import_characters')
- if physics then self.revision=library.revision self.built=nil return end
+ if physics or anatomy then self.revision=library.revision self.built=nil return end
  local lib=self:Lib()
  local deletedView=listed and self.folder==DELETED
  self.FolderPanel:SetVisible(listed) self.Move:SetVisible(listed and not deletedView) self.Export:SetVisible(listed and not deletedView)
@@ -965,7 +972,7 @@ function PANEL:Think()
  if not self.wasVisible then self.wasVisible=true self:Refresh() end
  local notice=mmdhl.names and mmdhl.names.NeedsNotice() or false
  if self.NamesNotice:IsVisible()~=notice then self.NamesNotice:SetVisible(notice) self:InvalidateLayout() end
- if self.mode~='physics' and (self.revision~=self:Lib().revision or self.namesRevision~=(mmdhl.names and mmdhl.names.revision)) then
+ if self.mode~='physics' and self.mode~='anatomy' and (self.revision~=self:Lib().revision or self.namesRevision~=(mmdhl.names and mmdhl.names.revision)) then
   local added=self:AddedSince() if added then self:AddRows(added) else self:Refresh() end
  end
  if self.mode=='scene' and (self.nextScene or 0)<RealTime() then
@@ -988,7 +995,7 @@ function PANEL:Think()
  if info then local head,foot for _,b in ipairs(info.boneList or {}) do if b.name=='頭' or (b.english or ''):lower()=='head' then head=b.position[2] end if b.name=='左足首' or (b.english or ''):lower()=='leftfoot' then foot=b.position[2] end end
   local ratio=3.23656*self.ScaleMultiplier:GetValue() self.SizeInfo:SetText(L('ui.character.size_percent',{percent=math.Round(self.ScaleMultiplier:GetValue()*100)})..(head and foot and '  ·  '..L('ui.character.height',{height=string.format('%.0f',(head-foot)*ratio*1.2)}) or ''))
  else self.SizeInfo:SetText('') end
- if self.mode=='physics' then return end
+ if self.mode=='physics' or self.mode=='anatomy' then return end
  if self.selected and (mmdhl.previewOwner~=self or self.previewAsset~=self.selected) and not self.previewError then
   local available,renderError=mmdhl.RenderAvailable()
   if not available then self.previewError=renderError self:SetStatus(renderError,true) return end
@@ -1185,6 +1192,10 @@ hook.Add('PopulateToolMenu','MMDHL.Menu',function()
  spawnmenu.AddToolMenuOption('Utilities','Admin','MMDHLServer',L'common.external_models','','',function(panel)
   if mmdhl.serverSettings and mmdhl.SettingsForm then mmdhl.serverSettings.Rows(mmdhl.SettingsForm(panel)) end
  end)
+ -- The realistic ragdoll joints' settings, the library tab's rows (anatomy_ui.lua).
+ if mmdhl.BuildAnatomySettingsForm then
+  spawnmenu.AddToolMenuOption('Utilities','User','MMDHLAnatomy',L'anatomy.menu','','',function(panel) mmdhl.BuildAnatomySettingsForm(panel) end)
+ end
  spawnmenu.AddToolMenuOption('Utilities','User','MMDHLProps',L'ui.toolmenu.static_props','','',function(panel)
   panel:Help(L'ui.toolmenu.static_props_help')
   panel:Button(L'ui.toolmenu.open_props','mmdhl_open_props')

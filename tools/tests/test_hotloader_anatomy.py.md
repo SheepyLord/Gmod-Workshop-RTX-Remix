@@ -21,4 +21,7 @@ back into its range that comes to rest; a light pelvis that shares a hip's react
 limits, their sag under gravity and their give against a surface; the server's switch (nothing hooked or pushed while
 off; a mass changed in place planned again) and the client's (fingers posed while on and put back when off, a hand the
 Finger Poser posed left alone); rest (a still ragdoll put to sleep, nothing applied while it sleeps, pushed again once woken;
-a turning or held one never put to sleep).
+a turning or held one never put to sleep; a held one needs two still windows after it is let go); round two
+([ADR 0296](../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md)): limpness, the two-joint muscles'
+coupling, a calf over an edge resting as in the modified Thomas test, stiffness, body parts and damping in the step,
+rest by body group and the rest setting, and the finger curl.

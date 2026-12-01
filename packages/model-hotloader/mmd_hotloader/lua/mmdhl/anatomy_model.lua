@@ -269,7 +269,7 @@ function A.Setup(rig,mass,own,com)
   local Qx,Qy,Qz,Qw=qmul(-cx,-cy,-cz,cw,qc[1],qc[2],qc[3],qc[4])
   local xx,xy,xz=qrot(qc[1],qc[2],qc[3],qc[4],1,0,0)
   local o=pn[child]
-  local j={child=child,parent=parent,name=def.name,Qn={qnorm(Qx,Qy,Qz,Qw)},dofs={},byId={},c0=def.damping or 0}
+  local j={child=child,parent=parent,name=def.name,region=A.REGION[child],Qn={qnorm(Qx,Qy,Qz,Qw)},dofs={},byId={},c0=def.damping or 0}
   -- The parent's side: the torso for a limb, the head or a shoulder on it; the parent body alone otherwise.
   j.group=(A.TORSO[parent] and not A.TORSO[child]) and torso or {{body=parent,share=1}}
   local below={} for b in pairs(subtree(child)) do if b~=child then below[#below+1]=b end end
@@ -317,7 +317,7 @@ function A.Setup(rig,mass,own,com)
   if e then
    local entry={joint=j,dof=e,const=c.const or 0,terms={},name=c.name}
    for _,t in ipairs(c.terms) do
-    local term={sign=t[1],c0=t[2],refs={},self=0} local ok=true
+    local term={sign=t[1],c0=t[2],refs={},self=0,ends=t[4]} local ok=true
     for _,r in ipairs(t[3]) do
      local rj=plan.jointOf[r[1]] local re=rj and rj.byId[r[2]]
      if not re then ok=false break end
@@ -333,13 +333,26 @@ function A.Setup(rig,mass,own,com)
 end
 
 local function capped(x) if x>A.MAX_EXPONENT then return A.MAX_EXPONENT end return x end
+-- Limpness r (0-1) lets go of the pull a joint has inside its normal range and keeps the pull at and beyond its
+-- ends. An exponential term v whose value at the end of the range is `ends` becomes v (1 - r + r min(1, v / ends)):
+-- whole once v reaches its end value, down to v (1 - r) where it is small. Returns the factor on v and on its slope.
+local function relaxed(v,ends,r)
+ if r<=0 or not ends or ends<=0 then return 1,1 end
+ local u=v/ends
+ if u>=1 then return 1,1 end
+ return 1-r+r*u,1-r+2*r*u
+end
+A.Relaxed=relaxed
 -- The one-joint passive moment of a degree of freedom at angle t (degrees) and its slope (N m per degree): the two
 -- exponential ends, and where measured a linear stiffness about the middle (kl below c, kh above, N m per degree).
-function A.Moment(e,t)
+-- r is the limpness (0 or nil: as measured): an end term is whole from its end of the range on (where it is mlo or
+-- mhi) and the central stiffness, a pull inside the range, is scaled by 1 - r.
+function A.Moment(e,t,r)
+ r=r or 0
  local m,k=0,0
- if e.mlo and e.mlo>0 then local v=e.mlo*exp(capped(e.blo*(e.lo-t))) m=m+v k=k-e.blo*v end
- if e.mhi and e.mhi>0 then local v=e.mhi*exp(capped(e.bhi*(t-e.hi))) m=m-v k=k-e.bhi*v end
- if e.kl or e.kh then local c=e.c or 0 local s=(t<c and e.kl or e.kh) or 0 m=m-s*(t-c) k=k-s end
+ if e.mlo and e.mlo>0 then local v=e.mlo*exp(capped(e.blo*(e.lo-t))) local f,g=relaxed(v,e.mlo,r) m=m+v*f k=k-e.blo*v*g end
+ if e.mhi and e.mhi>0 then local v=e.mhi*exp(capped(e.bhi*(t-e.hi))) local f,g=relaxed(v,e.mhi,r) m=m-v*f k=k-e.bhi*v*g end
+ if e.kl or e.kh then local c=e.c or 0 local s=((t<c and e.kl or e.kh) or 0)*(1-r) m=m-s*(t-c) k=k-s end
  return m,k
 end
 
@@ -361,19 +374,26 @@ function A.Angles(plan,q)
  return plan
 end
 
--- Moments (N m, unscaled) and slopes (N m per degree) of every degree of freedom at the angles A.Angles left.
-function A.Moments(plan)
+-- Moments (N m, unscaled) and slopes (N m per degree) of every degree of freedom at the angles A.Angles left. opts
+-- (nil: as measured): limpness (0-1, see relaxed above; a coupled term is whole from its end value on, the constant
+-- is scaled by 1 - limpness) and coupling (0-1: how much a two-joint muscle's term follows the neighbouring joints'
+-- angles; 0 reads them as neutral).
+function A.Moments(plan,opts)
+ local r=opts and opts.limpness or 0
+ local coupling=opts and opts.coupling or 1
  for _,j in ipairs(plan.joints) do
   j.moment=j.moment or {} j.slope=j.slope or {}
-  for k,e in ipairs(j.dofs) do j.moment[k],j.slope[k]=A.Moment(e,j.angle[k]) end
+  for k,e in ipairs(j.dofs) do j.moment[k],j.slope[k]=A.Moment(e,j.angle[k],r) end
  end
  local cap=A.MAX_COUPLED_EXPONENT
  for _,c in ipairs(plan.coupled) do
-  local m,k=c.const,0
+  local m,k=c.const*(1-r),0
   for _,t in ipairs(c.terms) do
-   local x=t.c0 for _,r in ipairs(t.refs) do x=x+r.c*r.joint.angle[r.index] end
+   local x=t.c0
+   for _,ref in ipairs(t.refs) do local a=ref.joint.angle[ref.index] if ref.joint~=c.joint then a=a*coupling end x=x+ref.c*a end
    if x>cap then x=cap end
-   local v=t.sign*exp(x) m=m+v k=k+t.self*v
+   local v=exp(x) local f,g=relaxed(v,t.ends,r)
+   m=m+t.sign*v*f k=k+t.self*t.sign*v*g
   end
   local i=c.dof.index c.joint.moment[i]=c.joint.moment[i]+m c.joint.slope[i]=c.joint.slope[i]+k
   c.value=m
@@ -383,9 +403,13 @@ end
 
 -- One tick's angular impulses (N m s, world) on the bodies. q[i]={x,y,z,w} world orientations, w[i]={x,y,z} world
 -- angular velocities (rad/s), frozen[i] true for a body that does not move, dt seconds, scale the moment scale
--- (size, mass and gravity). out[i]={x,y,z} receives the sums. Returns out, plan.
-function A.Step(plan,q,w,frozen,dt,scale,out)
- A.Angles(plan,q) A.Moments(plan)
+-- (size, mass and gravity). out[i]={x,y,z} receives the sums. opts (nil: as measured): limpness and coupling (see
+-- A.Moments), stiffness (all moments and slopes), legs, arms and trunk (on top of it, per body part) and damping
+-- (the joints' damping), factors with 1 as measured. Returns out, plan.
+function A.Step(plan,q,w,frozen,dt,scale,out,opts)
+ A.Angles(plan,q) A.Moments(plan,opts)
+ local stiffness=opts and opts.stiffness or 1
+ local dampingScale=opts and opts.damping or 1
  out=out or {} for i=0,17 do local o=out[i] if o then o[1],o[2],o[3]=0,0,0 else out[i]={0,0,0} end end
  local zeta,relax,cap=A.DAMPING_RATIO,A.RELAX,A.MAX_SPEED_CHANGE
  for _,j in ipairs(plan.joints) do
@@ -394,6 +418,7 @@ function A.Step(plan,q,w,frozen,dt,scale,out)
   local all,free=0,0
   for _,s in ipairs(j.group) do all=all+s.share if not (frozen and frozen[s.body]) then free=free+s.share end end
   local pf=free<=0
+  local tone=stiffness*(opts and opts[j.region] or 1)
   if not (pf and cf) then
    local a,b=q[j.parent],q[j.child] local wa,wb=w[j.parent],w[j.child]
    local rx,ry,rz=wb[1]-wa[1],wb[2]-wa[2],wb[3]-wa[3]
@@ -405,9 +430,9 @@ function A.Step(plan,q,w,frozen,dt,scale,out)
     local inertia
     if pf then inertia=e.ic elseif cf then inertia=ip else inertia=1/(1/e.ic+1/ip) end
     if inertia>1e-6 then
-     local m=j.moment[k]*scale local stiff=-j.slope[k]*scale*DEG
+     local m=j.moment[k]*scale*tone local stiff=-j.slope[k]*scale*tone*DEG
      if stiff<0 then stiff=0 end
-     local damping=j.c0*scale+2*zeta*sqrt(stiff*inertia)
+     local damping=(j.c0*scale+2*zeta*sqrt(stiff*inertia))*dampingScale
      local speed=dot(rx,ry,rz,ax,ay,az)
      local after=(speed+dt*m/inertia)/(1+dt*(damping+dt*stiff)/inertia)
      local change=after-speed
@@ -538,11 +563,11 @@ function A.FingerPose(finger,hp,hq,theta,seg)
 end
 
 -- The resting angle (manipulation degrees) of each joint for a wrist extension and a forearm supination (degrees;
--- wrist flexion and pronation are negative).
-function A.FingerTargets(finger,extension,supination,out)
+-- wrist flexion and pronation are negative). curl (nil: 1) scales the anatomical flexion (the finger curl setting).
+function A.FingerTargets(finger,extension,supination,out,curl)
  out=out or {}
  for k,c in ipairs(finger.chain) do
-  local t=c.rest+c.tenodesis*extension+c.supination*(supination or 0)
+  local t=(c.rest+c.tenodesis*extension+c.supination*(supination or 0))*(curl or 1)
   if t<c.lo then t=c.lo elseif t>c.hi then t=c.hi end
   out[k]=t-c.bindFlex
  end
@@ -632,6 +657,9 @@ A.JOINTS={
  [14]={name='ankle',damping=.1,dofs={swing('flex','U'),swing('abd','LAT',-20,20,5,5,.1),twist('inv','D','MED',-15,35,10,10,.1)}},
  [17]={name='ankle',damping=.1,dofs={swing('flex','U'),swing('abd','LAT',-20,20,5,5,.1),twist('inv','D','MED',-15,35,10,10,.1)}},
 }
+-- Which body part each joint belongs to, for the per-part stiffness settings.
+A.REGION={[1]='trunk',[2]='trunk',[3]='trunk',[5]='arms',[6]='arms',[7]='arms',[9]='arms',[10]='arms',[11]='arms',
+ [12]='legs',[13]='legs',[14]='legs',[15]='legs',[16]='legs',[17]='legs'}
 -- Formica 2012's central stiffness (N m per degree), below and above the neutral angle.
 for _,c in ipairs({7,11}) do
  local d=A.JOINTS[c].dofs
@@ -641,12 +669,16 @@ for _,c in ipairs({6,10}) do local d=A.JOINTS[c].dofs d[2].kl,d[2].kh=.240*RAD,.
 -- Riener & Edrich 1999, J Biomech 32:539-544: the hip, knee and ankle's passive moments, each depending on its
 -- neighbours (hamstrings and rectus femoris between hip and knee, gastrocnemius between knee and ankle). The paper
 -- measures the ankle's angle as plantarflexion and its moment the same way: here dorsiflexion, signs turned.
+-- Each term's fourth value is what it reaches at the end of the normal range (the limpness setting keeps a term whole
+-- from there on): the hip's extension term at 15 degrees of extension and its hamstring term at 60 of straight-leg
+-- raise (the first sensation, 57 +- 17), the knee's two extension terms at full extension and its flexion term at
+-- 130, the ankle's dorsiflexion term at 10 degrees (knee straight) and its plantarflexion term at 45 (AAOS ranges).
 local function riener(hip,knee,ankle)
  return {
-  {child=hip,dof='flex',name='hip',const=8.072,terms={{1,1.4655,{{knee,'flex',-.0034},{hip,'flex',-.0750}}},{-1,1.3403,{{knee,'flex',-.0226},{hip,'flex',.0305}}}}},
-  {child=knee,dof='flex',name='knee',const=-4.820,terms={{1,1.800,{{ankle,'flex',.0460},{knee,'flex',-.0352},{hip,'flex',.0217}}},
-   {-1,-3.971,{{ankle,'flex',.0004},{knee,'flex',.0495},{hip,'flex',-.0128}}},{1,2.220,{{knee,'flex',-.150}}}}},
-  {child=ankle,dof='flex',name='ankle',const=1.792,terms={{-1,2.1016,{{ankle,'flex',.0843},{knee,'flex',-.0176}}},{1,-7.9763,{{ankle,'flex',-.1949},{knee,'flex',.0008}}}}},
+  {child=hip,dof='flex',name='hip',const=8.072,terms={{1,1.4655,{{knee,'flex',-.0034},{hip,'flex',-.0750}},13.3},{-1,1.3403,{{knee,'flex',-.0226},{hip,'flex',.0305}},23.8}}},
+  {child=knee,dof='flex',name='knee',const=-4.820,terms={{1,1.800,{{ankle,'flex',.0460},{knee,'flex',-.0352},{hip,'flex',.0217}},6.05},
+   {-1,-3.971,{{ankle,'flex',.0004},{knee,'flex',.0495},{hip,'flex',-.0128}},11.75},{1,2.220,{{knee,'flex',-.150}},9.21}}},
+  {child=ankle,dof='flex',name='ankle',const=1.792,terms={{-1,2.1016,{{ankle,'flex',.0843},{knee,'flex',-.0176}},19.0},{1,-7.9763,{{ankle,'flex',-.1949},{knee,'flex',.0008}},2.21}}},
  }
 end
 A.COUPLED={}

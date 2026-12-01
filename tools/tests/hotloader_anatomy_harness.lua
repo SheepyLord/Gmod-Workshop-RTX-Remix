@@ -417,8 +417,10 @@ local function game(realm)
  function LocalPlayer() return {valid=false} end
  engine={TickInterval=function() return 1/66 end}
  local values={mmdhl_realistic_ragdoll='0',sv_gravity='600'}
- local function convar(name) return {GetBool=function() return (tonumber(values[name]) or 0)~=0 end,GetFloat=function() return tonumber(values[name]) or 0 end} end
+ local function convar(name) return {GetBool=function() return (tonumber(values[name]) or 0)~=0 end,GetFloat=function() return tonumber(values[name]) or 0 end,GetString=function() return tostring(values[name] or '') end} end
  function CreateConVar(name,default) values[name]=values[name] or default return convar(name) end
+ function CreateClientConVar(name,default) values[name]=values[name] or default return convar(name) end
+ function w.setting(name,value) values[name]=tostring(value) end
  function GetConVar(name) return values[name] and convar(name) or nil end
  function w.set(value) local old=values.mmdhl_realistic_ragdoll values.mmdhl_realistic_ragdoll=value for _,f in pairs(w.callbacks) do f('mmdhl_realistic_ragdoll',old,value) end end
  cvars={AddChangeCallback=function(name,f,id) w.callbacks[id]=f end}
@@ -529,6 +531,119 @@ function scenarios.switch_client()
  check(hookCount(w)==0,'off again: the hooks are gone')
  for b,a in pairs(ent.manip) do check(a.p==0 and a.y==0 and a.r==0,'off again: every finger put back') end
  check(posed.manip[leftIndex].y==20,'off again: the posed finger is still the Finger Poser\'s')
+ -- This player's finger setting: off puts every finger back, on poses them again.
+ w.incoming=true w.net.mmdhl_anatomy()
+ for frame=31,60 do w.now=frame/60 w.hooks.Think['MMDHL.AnatomyFingers']() end
+ check(next(ent.manip)~=nil and (function() for _,a in pairs(ent.manip) do if a.p~=0 or a.y~=0 or a.r~=0 then return true end end end)(),'on again: posed')
+ w.setting('mmdhl_realistic_ragdoll_fingers',0)
+ w.now=61/60 w.hooks.Think['MMDHL.AnatomyFingers']()
+ for _,a in pairs(ent.manip) do check(a.p==0 and a.y==0 and a.r==0,'fingers setting off: every finger put back') end
+ w.setting('mmdhl_realistic_ragdoll_fingers',1)
+ for frame=62,90 do w.now=frame/60 w.hooks.Think['MMDHL.AnatomyFingers']() end
+ check((function() for _,a in pairs(ent.manip) do if a.p~=0 or a.y~=0 or a.r~=0 then return true end end end)(),'fingers setting on again: posed')
+end
+
+-- Limpness lets go of the pull inside a joint's range and keeps it at and beyond the ends; 0 is as measured.
+function scenarios.limpness()
+ local e=A.JOINTS[3].dofs[1] -- the neck's flexion: ends at -45 and 45, 10 N m there
+ local m0,mh,m1=A.Moment(e,30),A.Moment(e,30,.5),A.Moment(e,30,1)
+ check(math.abs(mh)<math.abs(m0) and math.abs(m1)<.5*math.abs(m0),'inside the range: let go ('..m0..', '..mh..', '..m1..')')
+ near(A.Moment(e,30,0),m0,1e-12,'limpness 0: as measured')
+ -- (beyond its end the end's own term is whole; the far end's, a few thousandths of a N m there, is let go)
+ near(A.Moment(e,55,1),A.Moment(e,55),.01,'beyond the end: whole')
+ for _,r in ipairs({0,.5,1}) do for _,t in ipairs({-60,-30,0,20,40,50}) do
+  local _,k=A.Moment(e,t,r) local mp=A.Moment(e,t+.01,r) local mm=A.Moment(e,t-.01,r)
+  near(k,(mp-mm)/.02,math.max(.02,math.abs(k)*.02),'the slope at '..t..', limpness '..r)
+ end end
+ -- Riener & Edrich's knee with the hip and ankle neutral: the middle let go, hyperextension still pushed back.
+ local rig=makeRig() local p=plan(rig)
+ local function knee(K,opts) A.Angles(p,turn(bindQ(rig),13,LEFT,K)) A.Moments(p,opts) local j=p.jointOf[13] return j.moment[j.byId.flex.index] end
+ local mid0,mid1=knee(60),knee(60,{limpness=1})
+ check(math.abs(mid1)<.3*math.abs(mid0),'knee at 60: the pull let go ('..mid0..' -> '..mid1..')')
+ local hyper0,hyper1=knee(-8),knee(-8,{limpness=1})
+ check(hyper0>10 and hyper1>.9*hyper0,'knee hyperextended 8: still pushed back ('..hyper0..' -> '..hyper1..')')
+end
+
+-- Two-joint muscles: the hamstrings' term follows the knee only as much as the coupling setting says.
+function scenarios.coupling()
+ local rig=makeRig() local p=plan(rig)
+ local function hip(H,K,opts) local q=turn(bindQ(rig),12,LEFT,-H) q=turn(q,13,LEFT,K) A.Angles(p,q) A.Moments(p,opts) local j=p.jointOf[12] return j.moment[j.byId.flex.index] end
+ local straight,bent=hip(70,0),hip(70,90)
+ check(straight<bent-20,'hip raised 70: a straight knee pulls it back much harder ('..straight..' against '..bent..')')
+ near(hip(70,0,{coupling=0}),hip(70,90,{coupling=0}),1e-6,'coupling 0: the knee no longer matters')
+end
+
+-- A calf hanging over an edge, the thigh flat (or the hip extended 15), under GMod's gravity with the moments scaled
+-- to match (Linlong's calf and foot, 4.75 kg about 0.2 m from the knee; 1.45 m): where it comes to rest. As measured,
+-- near the modified Thomas test's knee angle (50 +- 12, Peeler 2008); limper, lower.
+function scenarios.edge_calf()
+ local rig=makeRig() local p=plan(rig)
+ local scale=(1.45/1.75)*(600*.0254/9.81) local g=600*.0254 local mass,lever=4.75,.2
+ local function rest(H,r)
+  for K=0,140,.5 do
+   A.Angles(p,turn(turn(bindQ(rig),12,LEFT,H),13,LEFT,K)) A.Moments(p,{limpness=r})
+   local j=p.jointOf[13] local moment=j.moment[j.byId.flex.index]*scale
+   if mass*g*lever*math.cos(math.rad(H+K))+moment<0 then return K end
+  end
+  return 140
+ end
+ local flat0,ext0,flat50,flat100=rest(0,0),rest(15,0),rest(0,.5),rest(0,1)
+ check(flat0>=55 and flat0<=75 and ext0>=40 and ext0<=64,'limpness 0: rests at '..flat0..' (thigh flat) and '..ext0..' (hip extended 15)')
+ check(flat50>flat0+5 and flat100>flat50+5,'limper hangs lower: '..flat0..', '..flat50..', '..flat100)
+end
+
+-- Stiffness, body parts and damping in the step.
+function scenarios.settings_step()
+ local rig=makeRig() local p=plan(rig)
+ local q=bindQ(rig) local still={} for b=0,17 do still[b]={0,0,0} end
+ local function mag(o) return math.sqrt(o[1]^2+o[2]^2+o[3]^2) end
+ local function copy(out) local c={} for b=0,17 do c[b]={out[b][1],out[b][2],out[b][3]} end return c end
+ local base=copy(A.Step(p,q,still,{},1/66,1.5))
+ check(mag(base[13])>0 and mag(base[6])>0,'as measured: the knee and the elbow push at the bind pose')
+ local none=A.Step(p,q,still,{},1/66,1.5,nil,{stiffness=0})
+ for b=0,17 do check(mag(none[b])<1e-12,'stiffness 0 and still: nothing on body '..b) end
+ local legs=copy(A.Step(p,q,still,{},1/66,1.5,nil,{legs=0}))
+ for b=12,17 do check(mag(legs[b])<1e-12,'legs 0: nothing on body '..b) end
+ -- (the clavicles, 4 and 8, belong to the torso, which shares the hips' reactions)
+ for _,b in ipairs({5,6,7,9,10,11}) do near(mag(legs[b]),mag(base[b]),1e-9,'legs 0: the arms as before, body '..b) end
+ local spin={} for b=0,17 do spin[b]={0,0,0} end spin[13]={3,0,0}
+ local d1=copy(A.Step(p,q,spin,{},1/66,1.5,nil,{damping=1}))
+ local d3=copy(A.Step(p,q,spin,{},1/66,1.5,nil,{damping=3}))
+ local function diff(a,b) return mag({a[1]-b[1],a[2]-b[2],a[3]-b[3]}) end
+ check(diff(d3[13],base[13])>diff(d1[13],base[13]),'a swinging calf: more damping takes more of its swing')
+end
+
+-- Rest with two kinds of bodies, and the sleep setting.
+function scenarios.rest_groups()
+ local w=game('server') local ent=ragdoll(w,makeRig()) w.entities={ent} w.set('1')
+ local tick=w.hooks.Tick['MMDHL.Anatomy']
+ local function ticks(n,each) for _=1,n do if each then each() end tick() end end
+ local hand=ent.angles[7]
+ ticks(100,function() hand.y=hand.y+.36 end) -- 12 degrees a half second
+ check(ent.slept==18,'a hand still turning a little: put to sleep all the same')
+ for i=0,17 do ent.asleep[i]=nil end
+ local calf=ent.angles[13]
+ ticks(150,function() calf.y=calf.y+.36 end)
+ check(ent.slept==18,'a calf sagging as slowly: not put to sleep')
+ w.setting('mmdhl_realistic_ragdoll_sleep',0)
+ ticks(150)
+ check(ent.slept==18,'the sleep setting off: never put to sleep')
+ w.setting('mmdhl_realistic_ragdoll_sleep',1)
+ ticks(80)
+ check(ent.slept==36,'the sleep setting on again: put to sleep')
+end
+
+-- The finger curl setting scales the relaxed hand's flexion.
+function scenarios.finger_curl()
+ local rig=makeRig() local hand=A.SetupHand(rig,1,1.45) check(hand,'hand')
+ for _,f in ipairs(hand.fingers) do
+  local one,more,none=A.FingerTargets(f,0,0,{}),A.FingerTargets(f,0,0,{},1.5),A.FingerTargets(f,0,0,{},0)
+  for k,c in ipairs(f.chain) do
+   local straight=math.min(math.max(0,c.lo),c.hi)-c.bindFlex
+   near(none[k],straight,1e-9,'curl 0: straight within the limits')
+   check(more[k]>=one[k]-1e-9,'curl 150%: at least as curled')
+  end
+ end
 end
 
 -- A carrier's pelvis is light (about 1 kg): the hips' reaction goes to the whole torso, so no torso body is spun much
@@ -576,8 +691,10 @@ function scenarios.rest()
  ticks(150)
  check(ent.slept==18 and #w.torques>pushed,'held: pushed and not put to sleep')
  ent.IsPlayerHolding=nil
- ticks(80)
- check(ent.slept==36,'let go and still: put to sleep again')
+ ticks(30)
+ check(ent.slept==18,'just let go: not put to sleep where it was held')
+ ticks(50)
+ check(ent.slept==36,'let go and still for two windows: put to sleep')
 end
 
 return (function()

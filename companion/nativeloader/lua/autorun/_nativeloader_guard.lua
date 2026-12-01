@@ -610,6 +610,7 @@ lua/mmd_vmd_npc/sv_skeletons.lua
 lua/mmdhl/actors.lua
 lua/mmdhl/anatomy.lua
 lua/mmdhl/anatomy_model.lua
+lua/mmdhl/anatomy_ui.lua
 lua/mmdhl/bodygroups.lua
 lua/mmdhl/bone_mapper.lua
 lua/mmdhl/bone_mapper_rules.lua

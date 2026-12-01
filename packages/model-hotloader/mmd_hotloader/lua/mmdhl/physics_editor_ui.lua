@@ -366,6 +366,7 @@ function Tabs.feel(e,page,s,f)
  if GetConVar('mmdhl_realistic_ragdoll') then
   local anatomy=UI.checkbox(page,L'physics_editor.anatomy','mmdhl_realistic_ragdoll',f.Body,s(24)) anatomy:Dock(TOP) anatomy:DockMargin(0,s(12),0,0)
   wrapLabel(page,L'physics_editor.anatomy.help',f.Small,s(16),muted)
+  wrapLabel(page,L'physics_editor.anatomy.more',f.Small,s(16),muted)
   e:OnSync(function()
    local host=game.SinglePlayer() or (IsValid(LocalPlayer()) and LocalPlayer():IsListenServerHost())
    anatomy:SetEnabled(host) anatomy:SetTooltip(not host and L'physics_editor.anatomy.host_only' or false)

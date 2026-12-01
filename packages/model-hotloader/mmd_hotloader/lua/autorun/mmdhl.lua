@@ -50,6 +50,7 @@ if SERVER then
     AddCSLuaFile('mmdhl/physics_editor_ui.lua')
     AddCSLuaFile('mmdhl/anatomy_model.lua')
     AddCSLuaFile('mmdhl/anatomy.lua')
+    AddCSLuaFile('mmdhl/anatomy_ui.lua')
     AddCSLuaFile('mmdhl/bone_mapper.lua')
     AddCSLuaFile('mmdhl/bone_mapper_rules.lua')
     AddCSLuaFile('mmdhl/bone_mapper_ui.lua')
@@ -142,8 +143,10 @@ include('mmdhl/native_tools.lua')
 include('mmdhl/persistence.lua')
 include('mmdhl/collision_editor.lua')
 include('mmdhl/physics_editor.lua')
--- Realistic ragdoll joints (ADR 0295): experimental, nothing runs while mmdhl_realistic_ragdoll is 0.
+-- Realistic ragdoll joints (ADR 0295, ADR 0296): experimental, nothing runs while mmdhl_realistic_ragdoll is 0; its
+-- settings tab is always there.
 include('mmdhl/anatomy.lua')
+if CLIENT then include('mmdhl/anatomy_ui.lua') end
 if CLIENT then include('mmdhl/names.lua') include('mmdhl/terms.lua') end
 include('mmdhl/workshop.lua')
 if CLIENT then include('mmdhl/workshop_export.lua') end

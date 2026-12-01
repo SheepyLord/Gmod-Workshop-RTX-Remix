@@ -17,6 +17,41 @@ local IN=0.0254
 local switch=CreateConVar('mmdhl_realistic_ragdoll','0',FCVAR_ARCHIVE+FCVAR_REPLICATED,'Experimental, Model Hotloader ragdolls: muscle-like joint limits, joints that depend on each other and relaxed fingers (1 on, 0 off)',0,1)
 local gravity=GetConVar('sv_gravity')
 A.active=false
+-- The settings (anatomy_ui.lua shows them in the library's Realistic ragdoll tab and on a Utilities page): the
+-- server's for the bodies, replicated, which its host changes; each player's own for the fingers they see.
+-- {console variable, default, min, max, help}; percentages.
+A.SETTINGS={
+ {'mmdhl_realistic_ragdoll_limpness','50',0,100,'Realistic ragdoll joints: how much of the pull inside each joint\'s range is let go, percent (0: as measured in relaxed people; 100: only the pull near the ends)'},
+ {'mmdhl_realistic_ragdoll_stiffness','100',0,200,'Realistic ragdoll joints: all joint moments, percent of the measured ones'},
+ {'mmdhl_realistic_ragdoll_damping','100',0,300,'Realistic ragdoll joints: joint damping, percent'},
+ {'mmdhl_realistic_ragdoll_coupling','100',0,100,'Realistic ragdoll joints: how much hip, knee and ankle limit each other (two-joint muscles), percent'},
+ {'mmdhl_realistic_ragdoll_legs','100',0,200,'Realistic ragdoll joints: the legs\' stiffness on top of the overall one, percent'},
+ {'mmdhl_realistic_ragdoll_arms','100',0,200,'Realistic ragdoll joints: the arms\' stiffness on top of the overall one, percent'},
+ {'mmdhl_realistic_ragdoll_trunk','100',0,200,'Realistic ragdoll joints: the spine\'s and neck\'s stiffness on top of the overall one, percent'},
+ {'mmdhl_realistic_ragdoll_sleep','1',0,1,'Realistic ragdoll joints: 1 puts a ragdoll that has come to rest to sleep in its pose until something touches it'},
+}
+A.CLIENT_SETTINGS={
+ {'mmdhl_realistic_ragdoll_fingers','1',0,1,'Realistic ragdoll joints: 1 shows relaxed fingers that follow the wrist and gravity'},
+ {'mmdhl_realistic_ragdoll_finger_curl','100',0,150,'Realistic ragdoll joints: how far relaxed fingers curl, percent of the measured relaxed hand'},
+ {'mmdhl_realistic_ragdoll_finger_contact','1',0,1,'Realistic ragdoll joints: 1 lets fingers rest on surfaces instead of going through them'},
+}
+local settingVars={}
+for _,d in ipairs(A.SETTINGS) do settingVars[d[1]]=CreateConVar(d[1],d[2],FCVAR_ARCHIVE+FCVAR_REPLICATED,d[5],d[3],d[4]) end
+if CLIENT then for _,d in ipairs(A.CLIENT_SETTINGS) do settingVars[d[1]]=CreateClientConVar(d[1],d[2],true,false,d[5],d[3],d[4]) end end
+local function setting(name,default) local c=settingVars[name] local v=c and tonumber(c:GetString()) return v or default end
+-- The settings as the model takes them (factors, 1 as measured), read once a tick.
+local opts={}
+function A.Options()
+ opts.limpness=math.Clamp(setting('mmdhl_realistic_ragdoll_limpness',50)/100,0,1)
+ opts.stiffness=math.Clamp(setting('mmdhl_realistic_ragdoll_stiffness',100)/100,0,2)
+ opts.damping=math.Clamp(setting('mmdhl_realistic_ragdoll_damping',100)/100,0,3)
+ opts.coupling=math.Clamp(setting('mmdhl_realistic_ragdoll_coupling',100)/100,0,1)
+ opts.legs=math.Clamp(setting('mmdhl_realistic_ragdoll_legs',100)/100,0,2)
+ opts.arms=math.Clamp(setting('mmdhl_realistic_ragdoll_arms',100)/100,0,2)
+ opts.trunk=math.Clamp(setting('mmdhl_realistic_ragdoll_trunk',100)/100,0,2)
+ opts.sleep=setting('mmdhl_realistic_ragdoll_sleep',1)~=0
+ return opts
+end
 -- Earth's gravity in the units a ragdoll's physics uses (inches): the moments follow the server's gravity.
 local function gravityScale() local g=gravity and gravity:GetFloat() or 600 return math.max(g,0)*IN/9.81 end
 A.GravityScale=gravityScale
@@ -50,14 +85,18 @@ end
 
 -- Joint moments --------------------------------------------------------------------------------------------------
 -- A ragdoll at rest is put to sleep. The impulses keep the physics awake, and a ragdoll lying on the world with the
--- moments on it never quite stops: its hands and feet keep flapping a little and it creeps against the floor's
+-- moments on it never quite stops: its hands, feet and head keep flapping a little and it creeps against the floor's
 -- friction (PoC 2026-12-01: 5-40 degrees a half second after 10 s). Rest is therefore told by how far the bodies go:
--- when for STILL_WINDOWS windows of STILL_WINDOW seconds in a row no body turns more than STILL_TURN degrees and the
--- root moves less than STILL_MOVE units from where the window began, every body is put to sleep (PhysObj:Sleep),
--- which keeps the pose the moments gave it, and nothing is applied until something wakes it. Nineteen logged drops
--- came to rest 3-6 s after they fell (VPhysics alone sleeps a dropped ragdoll after about 7). A ragdoll a player
--- holds is not put to sleep.
-A.STILL_WINDOW,A.STILL_WINDOWS,A.STILL_TURN,A.STILL_MOVE=.5,2,15,1.5
+-- when for STILL_WINDOWS windows of STILL_WINDOW seconds in a row no heavy body (pelvis, spine, clavicles, upper arms,
+-- forearms, thighs, calves) turns more than STILL_TURN degrees, no light one (LIGHT: head, hands, feet) more than
+-- STILL_TURN_LIGHT, and the root moves less than STILL_MOVE units from where the window began, every body is put to
+-- sleep (PhysObj:Sleep), which keeps the pose the moments gave it, and nothing is applied until something wakes it.
+-- The heavy bodies' tighter limit keeps a sagging leg or arm from being put to sleep on its way down. A ragdoll a
+-- player holds is not watched at all: it needs two still windows after it is let go (it was put to sleep at once
+-- where it was let go, legs out over an edge; the user's report of 2026-12-01). The server's
+-- mmdhl_realistic_ragdoll_sleep at 0 never puts a ragdoll to sleep.
+A.STILL_WINDOW,A.STILL_WINDOWS,A.STILL_TURN,A.STILL_TURN_LIGHT,A.STILL_MOVE=.5,2,8,20,1.5
+A.LIGHT={[3]=true,[7]=true,[11]=true,[14]=true,[17]=true}
 local tracked={}
 local q,w,frozen,impulses={},{},{},nil
 for i=0,17 do q[i]={0,0,0,1} w[i]={0,0,0} end
@@ -74,33 +113,39 @@ local function readBodies(ent,bodies)
  return true
 end
 A.ReadBodies=readBodies
--- Watches how far the bodies go (q as readBodies left it): the largest turn of any body (degrees) and the root's move
--- (units) since the window began. Returns whether the last STILL_WINDOWS windows stayed within the limits, and
--- whether this window has already gone past them. st.lastTurn and st.lastMove keep the last whole window's values.
+-- Watches how far the bodies go (q as readBodies left it): the largest turn of a heavy and of a light body (degrees)
+-- and the root's move (units) since the window began. Returns whether the last STILL_WINDOWS windows stayed within the
+-- limits, and whether this window has already gone past them. st.lastTurn, st.lastLight and st.lastMove keep the
+-- last whole window's values.
 local function watch(st,pos,dt)
  local mark=st.mark
  if not mark then
-  mark={q={},t=0,turn=0,move=0,pos=pos} for i=0,17 do local c=q[i] mark.q[i]={c[1],c[2],c[3],c[4]} end
+  mark={q={},t=0,turn=0,light=0,move=0,pos=pos} for i=0,17 do local c=q[i] mark.q[i]={c[1],c[2],c[3],c[4]} end
   st.mark=mark st.windows=0
   return false,false
  end
- local least=1
- for i=0,17 do local a,b=q[i],mark.q[i] local c=math.abs(a[1]*b[1]+a[2]*b[2]+a[3]*b[3]+a[4]*b[4]) if c<least then least=c end end
- local turn,move=2*math.acos(math.min(1,least))*DEG,pos:Distance(mark.pos)
+ local heavy,light=1,1
+ for i=0,17 do
+  local a,b=q[i],mark.q[i] local c=math.abs(a[1]*b[1]+a[2]*b[2]+a[3]*b[3]+a[4]*b[4])
+  if A.LIGHT[i] then if c<light then light=c end elseif c<heavy then heavy=c end
+ end
+ local turn,turnLight,move=2*math.acos(math.min(1,heavy))*DEG,2*math.acos(math.min(1,light))*DEG,pos:Distance(mark.pos)
  if turn>mark.turn then mark.turn=turn end
+ if turnLight>mark.light then mark.light=turnLight end
  if move>mark.move then mark.move=move end
- local moving=mark.turn>=A.STILL_TURN or mark.move>=A.STILL_MOVE
+ local moving=mark.turn>=A.STILL_TURN or mark.light>=A.STILL_TURN_LIGHT or mark.move>=A.STILL_MOVE
  mark.t=mark.t+dt
  if mark.t>=A.STILL_WINDOW then
-  st.lastTurn,st.lastMove=mark.turn,mark.move
+  st.lastTurn,st.lastLight,st.lastMove=mark.turn,mark.light,mark.move
   st.windows=moving and 0 or st.windows+1
   for i=0,17 do local m,c=mark.q[i],q[i] m[1],m[2],m[3],m[4]=c[1],c[2],c[3],c[4] end
-  mark.pos=pos mark.t=0 mark.turn=0 mark.move=0
+  mark.pos=pos mark.t=0 mark.turn=0 mark.light=0 mark.move=0
  end
  return st.windows>=A.STILL_WINDOWS,moving
 end
 local function held(ent) return (ent.IsPlayerHolding and ent:IsPlayerHolding()) or ent:GetNW2Bool('MMDHLPhysgunHeld',false) end
-function A.Simulate(ent,st,dt,scale)
+function A.Simulate(ent,st,dt,scale,options)
+ options=options or opts
  local bodies=st.bodies
  local root=bodies[0]
  if not IsValid(root) then return false end
@@ -108,17 +153,22 @@ function A.Simulate(ent,st,dt,scale)
  -- Woken (touched, shot, picked up): simulated again, and watched for rest anew.
  if st.asleep then st.asleep=false st.settled=false st.mark=nil end
  if not readBodies(ent,bodies) then return false end
- local rest,moving=watch(st,root:GetPos(),dt)
- if st.settled then
-  -- Put to sleep, but something keeps it awake: nothing is applied while it stays where it is.
-  if not moving then return true end
-  st.settled=false st.mark=nil
- elseif rest and not held(ent) then
-  st.settled=true st.mark=nil st.slept=(st.slept or 0)+1
-  for i=0,17 do bodies[i]:Sleep() end
-  return true
+ if held(ent) or options.sleep==false then
+  -- Held, or never put to sleep: nothing counts towards rest.
+  st.settled=false st.mark=nil st.windows=0
+ else
+  local rest,moving=watch(st,root:GetPos(),dt)
+  if st.settled then
+   -- Put to sleep, but something keeps it awake: nothing is applied while it stays where it is.
+   if not moving then return true end
+   st.settled=false st.mark=nil
+  elseif rest then
+   st.settled=true st.mark=nil st.slept=(st.slept or 0)+1
+   for i=0,17 do bodies[i]:Sleep() end
+   return true
+  end
  end
- local out=A.Step(st.plan,q,w,frozen,dt,st.scale*scale,impulses)
+ local out=A.Step(st.plan,q,w,frozen,dt,st.scale*scale,impulses,options)
  impulses=out
  for i=0,17 do
   if not frozen[i] then
@@ -138,11 +188,11 @@ function A.Tracked() return tracked end
 -- A ragdoll whose step fails is dropped with one message, not one a tick.
 local function failed(what,err) ErrorNoHalt('[Model Hotloader anatomy] '..what..': '..tostring(err)..'\n') end
 local function tick()
- local dt=engine.TickInterval() local scale=gravityScale()
+ local dt=engine.TickInterval() local scale=gravityScale() local options=A.Options()
  for ent,st in pairs(tracked) do
   if not IsValid(ent) then tracked[ent]=nil
   else
-   local ok,kept=pcall(A.Simulate,ent,st,dt,scale)
+   local ok,kept=pcall(A.Simulate,ent,st,dt,scale,options)
    if not ok then failed('joints',kept) tracked[ent]=nil ent.MMDHLAnatomyFailed=true elseif not kept then tracked[ent]=nil end
   end
  end
@@ -222,9 +272,11 @@ local function setupHands(ent)
  return true
 end
 local trace,lineTrace={mask=MASK_SOLID},{mask=MASK_SOLID}
-local function stepHand(ent,st,h,dt,contact)
+local function stepHand(ent,st,h,dt,contact,curl)
  local hq,hp=boneQuat(ent,h.hand) local fq=boneQuat(ent,h.forearm) local uq=boneQuat(ent,h.upper)
  if not (hq and fq and uq) then return end
+ -- A new finger curl setting moves a resting hand's fingers too.
+ if h.curl~=curl then h.curl=curl h.still=0 end
  -- A hand that has not moved for A.REST seconds, with its fingers settled, is left as it is until it moves.
  if h.lastPos and h.lastQ then
   local d=(hp[1]-h.lastPos[1])^2+(hp[2]-h.lastPos[2])^2+(hp[3]-h.lastPos[3])^2
@@ -261,7 +313,7 @@ local function stepHand(ent,st,h,dt,contact)
   local result=util.TraceHull(trace) near=result.Hit or result.StartSolid
  end
  for _,f in ipairs(h.fingers) do
-  A.FingerTargets(f.model,extension,supination,f.targets)
+  A.FingerTargets(f.model,extension,supination,f.targets,curl)
   for _=1,steps do A.FingerStep(f.model,hp,hq,f.theta,f.omega,f.targets,gx,gy,gz,stiffnessScale,sub,f.seg) end
   -- A finger's segments are traced only when a line from its base to its tip meets something.
   local seg=near and A.FingerPose(f.model,hp,hq,f.theta,f.seg)
@@ -307,6 +359,10 @@ local function applyHand(ent,h)
 end
 local lastFrame
 local function fingers()
+ -- This player's finger settings: off puts back every finger this posed.
+ if setting('mmdhl_realistic_ragdoll_fingers',1)==0 then if next(fingered) then releaseAll() end lastFrame=nil return end
+ local curl=math.Clamp(setting('mmdhl_realistic_ragdoll_finger_curl',100)/100,0,1.5)
+ local touch=setting('mmdhl_realistic_ragdoll_finger_contact',1)~=0
  local now=RealTime() local dt=math.Clamp(now-(lastFrame or now),0,.1) lastFrame=now
  if dt<=0 then return end
  local eye=EyePos()
@@ -317,10 +373,10 @@ local function fingers()
     local st=fingered[ent]
     if st==nil and setupHands(ent) then st=fingered[ent] end
     if st then
-     local contact=d<A.CONTACT_RANGE*A.CONTACT_RANGE
+     local contact=touch and d<A.CONTACT_RANGE*A.CONTACT_RANGE
      for _,h in pairs(st.hands) do
       if not h.posed then
-       local ok,moved=pcall(stepHand,ent,st,h,dt,contact)
+       local ok,moved=pcall(stepHand,ent,st,h,dt,contact,curl)
        if not ok then failed('fingers',moved) h.posed=true
        elseif moved~=false then local applied,err=pcall(applyHand,ent,h) if not applied then failed('fingers',err) h.posed=true end end
       end

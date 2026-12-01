@@ -70,6 +70,24 @@ class AnatomyTests(unittest.TestCase):
     def test_a_still_ragdoll_sleeps_until_woken(self):
         self.run_lua('rest')
 
+    def test_limpness_lets_go_inside_the_range_only(self):
+        self.run_lua('limpness')
+
+    def test_two_joint_muscles_follow_the_coupling_setting(self):
+        self.run_lua('coupling')
+
+    def test_a_calf_over_an_edge_rests_as_in_the_thomas_test(self):
+        self.run_lua('edge_calf')
+
+    def test_stiffness_body_parts_and_damping(self):
+        self.run_lua('settings_step')
+
+    def test_rest_by_body_group_and_the_sleep_setting(self):
+        self.run_lua('rest_groups')
+
+    def test_the_finger_curl_setting(self):
+        self.run_lua('finger_curl')
+
 
 if __name__ == '__main__':
     unittest.main()

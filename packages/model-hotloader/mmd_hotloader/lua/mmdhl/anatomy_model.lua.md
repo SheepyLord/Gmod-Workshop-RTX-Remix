@@ -21,12 +21,18 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
 - **Angles:** `A.Angles(plan, q)` reads every joint's angles from world quaternions: the child relative to its parent,
   relative to the neutral pose, split into swing (a rotation vector, projected on the joint's axes) and twist about the
   bone. `A.JointAngle` reads one.
-- **Moments:** `A.Moment(e, t)` is one degree of freedom's passive moment and slope: two exponential ends (`mlo` at
-  `lo` rising `blo` a degree past it, `mhi` at `hi`) and, where measured, a linear stiffness (`kl`, `kh` about `c`).
-  `A.Moments(plan)` adds `A.COUPLED` (Riener & Edrich 1999's hip, knee and ankle equations, each term depending on
-  its neighbours' angles: the two-joint muscles).
-- **The step:** `A.Step(plan, q, w, frozen, dt, scale, out)` gives each body's angular impulse (N m s, world) for one
-  tick: for each degree of freedom an implicit spring and damper (damping a share `A.DAMPING_RATIO` of critical near
+- **Moments:** `A.Moment(e, t, r)` is one degree of freedom's passive moment and slope: two exponential ends (`mlo`
+  at `lo` rising `blo` a degree past it, `mhi` at `hi`) and, where measured, a linear stiffness (`kl`, `kh` about `c`).
+  `A.Moments(plan, opts)` adds `A.COUPLED` (Riener & Edrich 1999's hip, knee and ankle equations, each term depending
+  on its neighbours' angles: the two-joint muscles). Limpness `r` (`opts.limpness`, 0-1;
+  [ADR 0296](../../../../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md)) lets go of the pull inside a
+  joint's normal range: an exponential term `v` whose value at the end of the range is `ends` (`mlo`, `mhi`, or each
+  Riener term's fourth value) becomes `v (1 - r + r min(1, v / ends))` (`A.Relaxed`), whole from the end on; the
+  central stiffness and Riener's constants are scaled by `1 - r`. `opts.coupling` (0-1) scales how much a coupled
+  term follows the neighbouring joints' angles.
+- **The step:** `A.Step(plan, q, w, frozen, dt, scale, out, opts)` gives each body's angular impulse (N m s, world)
+  for one tick (`opts`, nil as measured: `limpness` and `coupling` as above, `stiffness` on every moment and slope,
+  `legs`, `arms`, `trunk` on top of it by `A.REGION`, `damping` on the joints' damping): for each degree of freedom an implicit spring and damper (damping a share `A.DAMPING_RATIO` of critical near
   the ends, plus the joint's own viscous damping) on the relative angular speed about its axis, times `A.RELAX`, on
   the child and, equal and opposite, on the parent's side: the torso (`A.TORSO`: pelvis, both spine bodies, clavicles)
   shares a reaction by its bodies' inertia, since a carrier's pelvis weighs about 1 kg. Each side's inertia is the
@@ -36,7 +42,7 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
 - **Fingers:** `A.SetupHand(rig, side, stature)` makes a hand's five chains (each bone's bind transform relative to its
   parent, flexion axis in its own frame from the palm's side, bind flexion, length, mass); `A.FingerPose` places a
   finger from the hand bone's world transform and its angles; `A.FingerTargets` gives the resting angles for a wrist
-  extension and a forearm supination (tenodesis); `A.FingerStep` steps the angles under gravity and the hand's
+  extension and a forearm supination (tenodesis), the anatomical flexion scaled by the finger curl setting; `A.FingerStep` steps the angles under gravity and the hand's
   acceleration with an implicit spring and a damper a share `A.FINGER_DAMPING_RATIO` of critical, within the limits;
   `A.ContactCorrection` gives the turn that puts a segment found entering a surface on it.
 - **The data** (end of the file): `A.JOINTS` (spine, neck, shoulders, elbows, wrists, hips, knees, ankles; the

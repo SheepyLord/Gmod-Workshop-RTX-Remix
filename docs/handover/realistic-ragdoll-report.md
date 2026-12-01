@@ -2,8 +2,9 @@
 
 Claude, 2026-12-01, a side session started from another session for the user's request, on the branch
 `realistic-ragdoll` (worktree `out/worktrees/rag`) from `origin/main` at `0bc9c17d`. Package only: the Model
-Hotloader's Lua; no natives, loader (`winmm.dll`) or runtime change. Decision:
-[ADR 0295](../decisions/0295-realistic-ragdoll-joints.md). Facts and sources: [RESEARCH.md](../RESEARCH.md),
+Hotloader's Lua; no natives, loader (`winmm.dll`) or runtime change. Decisions:
+[ADR 0295](../decisions/0295-realistic-ragdoll-joints.md) and, for round two (the settings tab, limpness, no rest
+while held), [ADR 0296](../decisions/0296-realistic-ragdoll-settings-and-rest.md). Facts and sources: [RESEARCH.md](../RESEARCH.md),
 "Realistic ragdoll joints: passive joint moments, couplings and the relaxed hand".
 
 **Experimental and off by default.** As the user asked, it is committed on `main` and ships in the Workshop package
@@ -34,11 +35,13 @@ try to make it works well with a realistic feeling ragdoll in your first deliver
 
 Single player (or as the host of a game):
 
-1. Turn it on: in the console `mmdhl_realistic_ragdoll 1`, or open a Model Hotloader ragdoll's ragdoll editor
-   (hold C and right-click it, **Ragdoll physics…**) and tick **Realistic joints (experimental)** at the bottom of the
-   Feel tab. It
-   applies at once to every Model Hotloader ragdoll, existing and new; `mmdhl_realistic_ragdoll 0` turns it off and
-   puts the fingers back. The value is remembered.
+1. Turn it on: the External Models library's **Realistic Ragdoll** tab (also Utilities, User, **Realistic Ragdoll
+   (experimental)**), or tick **Realistic joints (experimental)** at the bottom of the ragdoll editor's Feel tab (hold
+   C and right-click a Model Hotloader ragdoll, **Ragdoll physics…**), or `mmdhl_realistic_ragdoll 1` in the console.
+   It applies at once to every Model Hotloader ragdoll, existing and new; off again puts the fingers back. The tab
+   also holds limpness (how much of each joint's pull inside its range is let go; 50% by default, 0% is the measured
+   relaxed body), joint stiffness, damping, two-joint muscles, rest, each body part's stiffness, and your finger
+   settings (round two, below). Every value is remembered.
 2. Things to try, each with the switch off and then on:
    - **Drop a ragdoll** from a height: it lands and settles with the hips and knees a little bent and the elbows
      slightly flexed, as a limp body does, instead of lying straight-legged.
@@ -224,3 +227,54 @@ bones were back at their bind pose (manipulation 0).
 
 The fingers are the larger part while ragdolls move near the camera; once a ragdoll sleeps its hands rest and only
 the check that they still rest remains.
+
+## Round two
+
+The user's feedback of 2026-12-01, with a screenshot of a ragdoll on its back across a box's edge, thighs and calves
+held out straight past it: "please keep improving the parameters and designs to follow real anatomy, also, make a
+dedicated menu tab for relevant settings for more customizations such as limpness / muscle relaxation degree to open
+for adjustments. Currently ragdoll might be too tend to return, like for calf, might need adjustment to the parameters
+since the ragdoll does not have her calf hanging down when laying down edge." Decision:
+[ADR 0296](../decisions/0296-realistic-ragdoll-settings-and-rest.md).
+
+**The cause.** The joints themselves let a calf hang: computed from the code under GMod's gravity, a calf over an edge
+comes to rest at 65 degrees of knee flexion with the thigh flat and 52 with the hip extended 15, the modified Thomas
+test's 50 +- 12 (Peeler 2008). The straight legs came from the rest rule: a ragdoll held still kept counting towards
+rest, so the tick after it was let go it was put to sleep where it was held.
+
+**What changed** (package only, the Model Hotloader's Lua and catalogs):
+
+- Rest: a held ragdoll is not watched; heavy bodies may turn at most 8 degrees a half second and light ones (head,
+  hands, feet) 20, so a sagging leg is not put to sleep on its way down; a setting turns rest off.
+- Limpness: inside a joint's normal range its pull is let go by the setting, at and beyond the range's ends it stays,
+  so knees still never hyperextend. Each Riener & Edrich term has the value it reaches at the normal range's end
+  (RESEARCH.md). Default 50%: the calf over an edge rests at 77 degrees (thigh flat), 89 at 100%.
+- Settings, in a new **Realistic Ragdoll** tab of the External Models library and on a Utilities page of the same
+  name: the switch; limpness, joint stiffness, joint damping, two-joint muscles, rest, and per body part (legs, arms,
+  spine and neck), the server's (only the host changes them); relaxed fingers, finger curl and fingers resting on
+  surfaces, each player's own; Restore Defaults. The ragdoll editor's Feel tab names the tab.
+- Tests: twenty-two LuaJIT scenarios (six new: limpness, coupling, the calf over an edge, the step's settings, rest by
+  body group and the rest setting, the finger curl; the held ragdoll now needs two still windows after it is let go).
+
+**Measured** (runs 12-15, the branch's package, Linlong on gm_construct, a 48-unit cube standing on the floor):
+
+| Case | Hips (extension) | Knees (flexion) | Rest |
+|---|---|---|---|
+| Edge under the upper thighs, switched off | 30 (Source's hard stop) | 72 | never asleep (VPhysics' own sleep later) |
+| The same, on, limpness 50% (default) | 14 | 69-71, calves hanging | asleep at 3.0 s |
+| The same, on, limpness 0% | 5-7 | 64-66 | asleep at 3.0 s |
+| Edge 3 units past the hips (buttocks over the corner), off | 39 (stop), the pelvis folded over the corner | 12 (legs straight down) | stays, asleep at 6 s |
+| The same, on (0%, 50%, legs straight out or hanging) | 30-35 | 12-19 | slides off feet first in 3-6 s |
+| Held still 2.5 s, then let go (buttocks over the corner) | the legs drop at once | | not put to sleep where held |
+| Drops (run 12) | | | asleep at 6.0 and 7.5 s |
+
+The side views (untracked, `out/rag/evidence/run15`) show the default case as the user asked: thighs sloping down
+over the edge, calves hanging, feet dangling. With the buttocks over the corner, Source's joints fold the hips and
+lower back 90 degrees over it and the body stays; the realistic joints keep the hips and spine within their ranges,
+so the hanging legs pull the pelvis off the corner and she slides down to sit against the box. Left as it is: a real
+body cannot fold that far either.
+
+**The tab** (runs 12-13): the library's fifth tab shows every row with its default (screenshot
+`out/rag/evidence/run12/shot-06-ui_tab.png`); the limpness slider, found by its console variable, is enabled for the
+host and moving it to 70 set `mmdhl_realistic_ragdoll_limpness` 70; the Utilities page's rows built on a form of their
+own (18 rows) without an error; no Lua error in any run.

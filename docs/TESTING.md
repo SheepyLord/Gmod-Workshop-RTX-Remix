@@ -4542,5 +4542,12 @@ collect with the probe removed.
   `poc_session.py --hide-hud`'s `nl_session_close` timer, which closes every Derma frame), and rest: the server's settle
   state each half second (`nl_rag_state`) after drops of one and of four ragdolls, a shove that wakes one, the server's
   and the fingers' cost.
+- Round two (ADR 0296; runs 12-15 of the branch's package): the user's edge scene, a 48-unit cube with its edge under
+  the upper thighs and with it just past the hip joints, switched off and on at limpness 0, 50 and 100, a ragdoll held
+  still (`MMDHLPhysgunHeld`, bodies frozen) and let go, two drops, the leg angles at fixed times, rest states and side
+  views; the library's Realistic Ragdoll tab (its rows, the limpness slider moving its console variable) and the
+  Utilities page's rows built on a form of their own. The QA add-on's `nl_rag_edge`, `nl_rag_hold`, `nl_rag_state` and
+  the probes are in the worktree's `out/rag`.
 - Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
-  other than Linlong, a ragdoll held with the physgun.
+  other than Linlong, a ragdoll held with the real physgun (simulated by freezing it and setting the Hotloader's held
+  flag).

@@ -417,7 +417,25 @@ int main(int argc,char** argv){try{
   check(loadAsset(temp/L"cache3",id)!=nullptr,"the budget outlived its loads");LoadBudget::simulateLimit(0);
   std::atomic_bool closing=true;bool stopped=false;
   try{loadAsset(temp/L"cache3",id,&closing);}catch(const std::exception& e){stopped=has(e.what(),"stopped");}
-  check(stopped,"a load went on after the module started closing");}
+  check(stopped,"a load went on after the module started closing");
+  // The native loader's code validation of 2026-12-01. H3: a load refused for memory is an import error coded "memory",
+  // and an asset check failing for it, a locked or full disk or memory is "busy"; a broken or missing file is "invalid".
+  {LoadBudget::simulateLimit(1024);bool coded=false,busy=false;
+   try{loadAsset(temp/L"cache3",id);}catch(const ImportError& e){coded=e.code=="memory";busy=transientCheckFailure(std::current_exception());}catch(...){}
+   LoadBudget::simulateLimit(0);check(coded&&busy,"a load refused for memory is coded memory, and a check failing so is busy");}
+  check(!transientCheckFailure(std::make_exception_ptr(std::runtime_error("Cached model checksum mismatch"))),"a checksum mismatch is invalid");
+  check(!transientCheckFailure(std::make_exception_ptr(ImportError("pmx.reference","A broken model"))),"a broken model is invalid");
+  check(!transientCheckFailure(std::make_exception_ptr(ImportError("io.missing","Cannot read a file"))),"a missing file is invalid");
+  check(transientCheckFailure(std::make_exception_ptr(ImportError("io.locked","Cannot read a file"))),"a locked file is busy");
+  check(transientCheckFailure(std::make_exception_ptr(ImportError("io.disk_full","Cannot write a file"))),"a full disk is busy");
+  check(transientCheckFailure(std::make_exception_ptr(std::bad_alloc())),"running out of memory is busy");
+  check(transientCheckFailure(std::make_exception_ptr(fs::filesystem_error("full",std::make_error_code(std::errc::no_space_on_device)))),"a full disk from the file system is busy");
+  check(!transientCheckFailure(std::make_exception_ptr(fs::filesystem_error("bad",std::make_error_code(std::errc::invalid_argument)))),"another file system error is invalid");
+  // H4: a hash ends between its steps once the module closes, and is the same hash otherwise.
+  {std::atomic_bool stop=true;bool ended=false;Bytes data(size_t(1)<<20,7);
+   try{hash(data,&stop);}catch(const std::exception& e){ended=has(e.what(),"stopped");}
+   check(ended,"a hash went on after the module started closing");
+   stop=false;check(hash(data,&stop)==hash(data),"a hash that may stop gives the same hash");}}
 
  // ---- worker exits ----
 #ifdef _WIN32

@@ -6,6 +6,18 @@ source under `licenses/` are reserved documentation, excluded from the payload i
 builder includes the existing `licenses/oversized-skinning/` tree in the remixbinary add-on as its
 native source bundle, including the R6 change below.
 
+## The bind cache pins scene materials only (2026-12-01)
+
+The texture tracker's bind cache no longer holds a reference on the menu's, the HUD's or web panels' generated
+materials (the VGUI texture group and the non-scene names): their owners delete them while the game runs, and the
+held reference had kept them and their textures in memory past that delete. Their facts now come from a per-thread
+table keyed by the object and its name's text, with no reference. The twentieth patch follows `hook-entry` and gives
+`source` tree `69a0c30e59c7a63c74e427d931b6d8ccff17e6bc`; it also ends a debug line with a newline.
+
+`modules/gmcl_RTXFixesBinary_win64.dll` is 1,845,760 bytes, SHA-256
+`04c1e4204e84a92e4409ab42b257addcc59e3b7593350c105cc86941e058af93`, built as the optimised module is.
+[Patch, tests and build record](licenses/oversized-skinning/bind-pins/README.md)
+
 ## Studio lighting detour at the function entry (F3)
 
 The optimised client module now hooks `R_StudioSetupSkinAndLighting` at its first instruction.

@@ -1,0 +1,294 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 14:55:42 -0700
+Subject: [PATCH] Release geometry job holds that are never scheduled; size the
+ task slots
+
+The native loader's code validation of 2026-12-01:
+
+- R1: computeHash, computeAxisAlignedBoundingBox and the fixed-function
+  skinning job take a read hold and a reference on their buffers before
+  scheduling, and only the job released them. A worker queue that is full
+  schedules nothing, so those holds stayed and a later lock of the buffer
+  waited forever. An empty future now releases them where they were taken,
+  as the job would have.
+- R2: the geometry pool reuses a task slot after m_taskCount newer tasks.
+  With the default two workers it had 16,384 slots, while every draw in the
+  draw queue (6,144), the one being made and the one being taken holds up to
+  three geometry futures until it is processed: a backlog of about 5,500
+  skinned draws reused a slot whose result was not read yet. WorkerThreadPool
+  takes a minimum task count, and the geometry pool asks for
+  3 * (kMaxConcurrentDraws + 2), 32,768 slots after rounding.
+- R0: the crash marker's test inferred two retries from 20 ms of elapsed
+  time, which two Sleep(10) can undercut on Windows' timer. writeCrashReport
+  reports its replacement attempts through an optional out-parameter, and the
+  test counts them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/d3d9/d3d9_rtx.cpp                         | 19 +++++++++++--
+ src/d3d9/d3d9_rtx.h                           |  5 ++++
+ src/d3d9/d3d9_rtx_geometry.cpp                | 27 ++++++++++++++++--
+ src/dxvk/rtx_render/rtx_memory_stats_data.cpp |  9 +++++-
+ src/dxvk/rtx_render/rtx_memory_stats_data.h   |  5 +++-
+ src/util/util_threadpool.h                    |  8 ++++--
+ tests/rtx/unit/test_memory_stats_data.cpp     |  7 +++--
+ tests/rtx/unit/test_util_threadpool.cpp       | 28 +++++++++++++++++++
+ 8 files changed, 97 insertions(+), 11 deletions(-)
+
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 3b79a73ae..d0c2fee41 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -40,7 +40,8 @@ namespace dxvk {
+ 
+   D3D9Rtx::GeometryProcessor& D3D9Rtx::getGeometryWorkers() {
+     if (!m_pGeometryWorkers) {
+-      m_pGeometryWorkers = std::make_unique<GeometryProcessor>(numGeometryProcessingThreads(), "geometry-processing");
++      m_pGeometryWorkers = std::make_unique<GeometryProcessor>(numGeometryProcessingThreads(), "geometry-processing",
++                                                               kGeometryFuturesInFlight);
+     }
+     return *m_pGeometryWorkers;
+   }
+@@ -1064,7 +1065,7 @@ namespace dxvk {
+       && m_parent->GetDXVKDevice()->getCommon()->getResources()
+         .getRaytracingOutput().m_primaryObjectPicking.isValid();
+ 
+-    return scheduleGeometryJob([boneMatrices, nMat, blendIndices, blendWeights, numBonesPerVertex, vertexCount, collectSkinningDebug, observedMaxBone]()->SkinningData {
++    auto future = scheduleGeometryJob([boneMatrices, nMat, blendIndices, blendWeights, numBonesPerVertex, vertexCount, collectSkinningDebug, observedMaxBone]()->SkinningData {
+       ScopedCpuProfileZone();
+       uint32_t numBones = numBonesPerVertex;
+ 
+@@ -1176,6 +1177,20 @@ namespace dxvk {
+ 
+       return skinningData;
+     });
++    // NV-DXVK start (GMod): a worker queue that is full schedules nothing, and only the job released these holds; a
++    // later lock of the buffer then waited for them forever.
++    if (!future.valid()) {
++      if (blendIndices.ref) {
++        blendIndices.ref->release(DxvkAccess::Read);
++        blendIndices.ref->decRef();
++      }
++      if (blendWeights.ref) {
++        blendWeights.ref->release(DxvkAccess::Read);
++        blendWeights.ref->decRef();
++      }
++    }
++    // NV-DXVK end
++    return future;
+   }
+ 
+   template<bool FixedFunction>
+diff --git a/src/d3d9/d3d9_rtx.h b/src/d3d9/d3d9_rtx.h
+index 4025a83fb..7cf795ccf 100644
+--- a/src/d3d9/d3d9_rtx.h
++++ b/src/d3d9/d3d9_rtx.h
+@@ -252,6 +252,11 @@ namespace dxvk {
+ 
+     inline static const uint32_t kMaxConcurrentDraws = 6 * 1024; // some games issuing >3000 draw calls per frame...  account for some consumer thread lag with x2
+     using GeometryProcessor = WorkerThreadPool<kMaxConcurrentDraws>;
++    // NV-DXVK start (GMod): every draw in the draw queue, the one being made and the one being taken holds up to three
++    // geometry futures (hashes, bounds, skinning) until it is processed; with the default two workers the pool had
++    // 16,384 slots, so a backlog of about 5,500 skinned draws reused a slot whose result was not read yet.
++    static constexpr uint32_t kGeometryFuturesInFlight = 3 * (kMaxConcurrentDraws + 2);
++    // NV-DXVK end
+     GeometryProcessor& getGeometryWorkers();
+     template<typename F>
+     auto scheduleGeometryJob(F&& job) {
+diff --git a/src/d3d9/d3d9_rtx_geometry.cpp b/src/d3d9/d3d9_rtx_geometry.cpp
+index 7b2820d38..9b3d908df 100644
+--- a/src/d3d9/d3d9_rtx_geometry.cpp
++++ b/src/d3d9/d3d9_rtx_geometry.cpp
+@@ -458,7 +458,7 @@ namespace dxvk {
+       && m_parent->GetDXVKDevice()->getCommon()->getResources()
+         .getRaytracingOutput().m_primaryObjectPicking.isValid();
+ 
+-    return scheduleGeometryJob([vertexRegions, indexBufferRef = indexBufferRef.ptr(),
++    auto future = scheduleGeometryJob([vertexRegions, indexBufferRef = indexBufferRef.ptr(),
+                                  pIndexData, indexStride, indexDataSize, indexCount,
+                                  maxIndexValue, vertexShaderHash, geometryDescriptorHash,
+                                  vertexLayoutHash, topology = geoData.topology,
+@@ -491,6 +491,23 @@ namespace dxvk {
+ 
+       return hashes;
+     });
++    // NV-DXVK start (GMod): a worker queue that is full schedules nothing, and only the job released these holds; a
++    // later lock of the buffer then waited for them forever. Released here as hashGeometryData would have.
++    if (!future.valid()) {
++      if (indexStride == 2 || indexStride == 4) {
++        indexBufferRef->release(DxvkAccess::Read);
++        indexBufferRef->decRef();
++      }
++      for (uint32_t i = 0; i < VertexRegions::Count; i++) {
++        const HashQuery& region = vertexRegions[i];
++        if (region.size != 0 && region.ref) {
++          region.ref->release(DxvkAccess::Read);
++          region.ref->decRef();
++        }
++      }
++    }
++    // NV-DXVK end
++    return future;
+   }
+ 
+   Future<AxisAlignedBoundingBox> D3D9Rtx::computeAxisAlignedBoundingBox(const RasterGeometry& geoData) {
+@@ -511,7 +528,7 @@ namespace dxvk {
+     auto vertexBuffer = geoData.positionBuffer.buffer().ptr();
+     vertexBuffer->incRef();
+ 
+-    return scheduleGeometryJob([pVertexData, vertexCount, vertexStride, vertexBuffer]()->AxisAlignedBoundingBox {
++    auto future = scheduleGeometryJob([pVertexData, vertexCount, vertexStride, vertexBuffer]()->AxisAlignedBoundingBox {
+       ScopedCpuProfileZone();
+ 
+ #if defined(_M_ARM64) || defined(_M_ARM64EC)
+@@ -565,5 +582,11 @@ namespace dxvk {
+ 
+       return boundingBox;
+     });
++    // NV-DXVK start (GMod): not scheduled (a full worker queue), so the job's reference goes here.
++    if (!future.valid()) {
++      vertexBuffer->decRef();
++    }
++    // NV-DXVK end
++    return future;
+   }
+ }
+diff --git a/src/dxvk/rtx_render/rtx_memory_stats_data.cpp b/src/dxvk/rtx_render/rtx_memory_stats_data.cpp
+index b3b45d280..ee611d540 100644
+--- a/src/dxvk/rtx_render/rtx_memory_stats_data.cpp
++++ b/src/dxvk/rtx_render/rtx_memory_stats_data.cpp
+@@ -105,7 +105,11 @@ namespace dxvk {
+     return stream.str();
+   }
+ 
+-  bool MemorySnapshot::writeCrashReport(const std::filesystem::path& directory, const char* reason) const noexcept {
++  bool MemorySnapshot::writeCrashReport(const std::filesystem::path& directory, const char* reason,
++                                        uint32_t* attempts) const noexcept {
++    if (attempts) {
++      *attempts = 0;
++    }
+     try {
+ #ifdef _WIN32
+       const auto processId = GetCurrentProcessId();
+@@ -131,6 +135,9 @@ namespace dxvk {
+         // A scanner may briefly hold the old marker; limit added sleeps to 20 ms.
+         constexpr uint32_t kAttempts = 3;
+         for (uint32_t attempt = 0; attempt < kAttempts; ++attempt) {
++          if (attempts) {
++            *attempts = attempt + 1;
++          }
+           if (MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+             return true;
+           }
+diff --git a/src/dxvk/rtx_render/rtx_memory_stats_data.h b/src/dxvk/rtx_render/rtx_memory_stats_data.h
+index d8238c1c8..6f6bd9165 100644
+--- a/src/dxvk/rtx_render/rtx_memory_stats_data.h
++++ b/src/dxvk/rtx_render/rtx_memory_stats_data.h
+@@ -113,7 +113,10 @@ namespace dxvk {
+     std::array<uint64_t, CategoryCount> categories {};
+ 
+     std::string toJson(const char* event, const char* reason = nullptr) const;
+-    bool writeCrashReport(const std::filesystem::path& directory, const char* reason = nullptr) const noexcept;
++    // NV-DXVK start (GMod): attempts (optional) receives how many replacements of the marker were tried.
++    bool writeCrashReport(const std::filesystem::path& directory, const char* reason = nullptr,
++                          uint32_t* attempts = nullptr) const noexcept;
++    // NV-DXVK end
+   };
+ 
+ }
+diff --git a/src/util/util_threadpool.h b/src/util/util_threadpool.h
+index b0d43e085..82d9b4d7d 100644
+--- a/src/util/util_threadpool.h
++++ b/src/util/util_threadpool.h
+@@ -308,10 +308,14 @@ namespace dxvk {
+     // NV-DXVK end
+ 
+   public:
+-    WorkerThreadPool(uint8_t numThreads, const char* workerName = "Nameless Worker Thread") 
++    // NV-DXVK start (GMod): minTasks, the most futures its users can hold unread at once. A task's slot is reused
++    // after m_taskCount newer tasks, so it must outlast every future still held (D3D9's draw queue).
++    WorkerThreadPool(uint8_t numThreads, const char* workerName = "Nameless Worker Thread", uint32_t minTasks = 0)
+     : m_numThread(std::clamp(numThreads, (uint8_t)1u, (uint8_t)dxvk::thread::hardware_concurrency())) {
+       // Note: round up to a closest power-of-two so we can use mask as modulo
+-      m_taskCount = 1 << (32 - bit::lzcnt(static_cast<uint32_t>(NumTasksPerThread * m_numThread) - 1));
++      const uint32_t tasks = std::max(static_cast<uint32_t>(NumTasksPerThread * m_numThread), minTasks);
++      m_taskCount = 1 << (32 - bit::lzcnt(tasks - 1));
++    // NV-DXVK end
+       m_tasks.reset(new Task[m_taskCount]);
+       m_workerTasks.resize(m_numThread);
+       m_workerThreads.resize(m_numThread);
+diff --git a/tests/rtx/unit/test_memory_stats_data.cpp b/tests/rtx/unit/test_memory_stats_data.cpp
+index 44c765cb0..3ca4b2691 100644
+--- a/tests/rtx/unit/test_memory_stats_data.cpp
++++ b/tests/rtx/unit/test_memory_stats_data.cpp
+@@ -138,9 +138,10 @@ int main(int argc, char** argv) {
+   const HANDLE held = CreateFileW(report.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+   check(held != INVALID_HANDLE_VALUE, "Hold the previous marker open without delete sharing");
+   snapshot.frame = 44;
+-  const auto beforeRetries = steady_clock::now();
+-  check(!snapshot.writeCrashReport(directory, reason), "An exhausted sharing-violation retry must fail without throwing");
+-  check(steady_clock::now() - beforeRetries >= milliseconds(20), "A held marker must receive two brief replacement retries");
++  // GMod: counted, not timed; two Sleep(10) can measure under 20 ms on Windows' timer.
++  uint32_t attempts = 0;
++  check(!snapshot.writeCrashReport(directory, reason, &attempts), "An exhausted sharing-violation retry must fail without throwing");
++  check(attempts == 3, "A held marker must receive two brief replacement retries");
+   check(read() == previous, "Exhausted replacement retries must preserve the previous marker");
+   check(!std::filesystem::exists(temporary), "A failed replacement must delete this process's temporary file");
+   check(CloseHandle(held) != 0, "Release the held marker");
+diff --git a/tests/rtx/unit/test_util_threadpool.cpp b/tests/rtx/unit/test_util_threadpool.cpp
+index a070e63bc..8ad8bc8a6 100644
+--- a/tests/rtx/unit/test_util_threadpool.cpp
++++ b/tests/rtx/unit/test_util_threadpool.cpp
+@@ -23,6 +23,8 @@
+ #include <random>
+ #include <chrono>
+ #include <iostream>
++#include <thread>
++#include <vector>
+ 
+ #include "../../test_utils.h"
+ #include "../../../src/util/util_threadpool.h"
+@@ -55,6 +57,8 @@ public:
+     test_smoke<4>();
+     cout << "Begin misc tests" << endl;
+     test_misc();
++    cout << "Begin held futures test" << endl;
++    test_held_futures();
+     cout << "WorkerThreadPool successfully smoke tested" << endl;
+   }
+   
+@@ -136,6 +140,30 @@ private:
+     FrameMark;
+   }
+ 
++  // GMod: a task's slot is reused after the pool's task count of newer tasks. D3D9 holds a draw's geometry futures
++  // until the draw is processed, longer than the worker queue holds the task: the pool's minTasks must cover them,
++  // or a held future reads a newer task's result.
++  static void test_held_futures() {
++    const uint32_t numTasksPerThread = 4;
++    const uint32_t held = 40;
++    WorkerThreadPool<numTasksPerThread> threadPool(1, "held-futures", held);
++    vector<Future<uint32_t>> results;
++    for (uint32_t i = 0; i < held; i++) {
++      Future<uint32_t> future;
++      // The worker's queue holds four tasks: wait for room, as the draw queue's producer does.
++      while (!(future = threadPool.Schedule([i]() -> uint32_t { return i; })).valid()) {
++        std::this_thread::yield();
++      }
++      results.push_back(future);
++    }
++    for (uint32_t i = 0; i < held; i++) {
++      if (results[i].get() != i) {
++        throw DxvkError("A held future read another task's result");
++      }
++    }
++    cout << "Held " << held << " futures past a queue of " << numTasksPerThread << ": each read its own result" << endl;
++  }
++
+   static void test_misc() {
+     const uint32_t numThreads = 4;
+     const uint32_t numTasks = 32;
+-- 
+2.56.0.windows.1
+

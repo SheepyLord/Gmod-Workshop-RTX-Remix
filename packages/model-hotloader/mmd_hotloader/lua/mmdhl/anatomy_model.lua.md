@@ -48,3 +48,9 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
 - **The data** (end of the file): `A.JOINTS` (spine, neck, shoulders, elbows, wrists, hips, knees, ankles; the
   clavicles are left to their hard limits), `A.COUPLED` and `A.FINGER_DATA`, each with its source in a comment and in
   [RESEARCH.md](../../../../../docs/RESEARCH.md), "Realistic ragdoll joints (ADR 0295)".
+
+A hand whose finger bones sit on one point, or that has none, gives no palm (`A.Palm` returns nil). `A.DirectionVector`
+then answers nil for `PALM`, `RAD` and their opposites, and `A.Setup` returns nil with the reason (`elbow sup: no PALM
+direction (the hand's fingers give no palm)`), which `anatomy.lua` says once and keeps: that ragdoll gets no realistic
+joints. Before, the direction raised an error, every frame on the client and at each second of the server's sweep
+(the code validation of 2026-12-01, H1).

@@ -16,6 +16,8 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <thread>
+#include <algorithm>
 using namespace mmd;
 int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,const char* label){std::cout<<(ok?"PASS ":"FAIL ")<<label<<"\n";(ok?passed:failed)++;};
     {
@@ -448,6 +450,14 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
      registerShortName(cache,"assets",id);auto collision=id;collision[20]=collision[20]=='a'?'b':'a';rejected=false;try{registerShortName(cache,"assets",collision);}catch(...){rejected=true;}check(rejected,"short identifier collision cannot overwrite another asset");
      writeJson(cache/"cleanup.json",{"assets/"+id+"/materials-v5.gma","textures/"+texture+".vtf"});
      retainCacheFiles(cache,{fs::path("assets")/id});auto pending=readJson(cache/"cleanup.json");check(pending.size()==1&&pending[0]=="textures/"+texture+".vtf","reimport cancels deferred deletion of reused paths");fs::remove(cache/"cleanup.json");
+     // The native loader's code validation of 2026-12-01 (H3): four checks retaining their own paths at once leave the
+     // queue with exactly the others, every time (no lost update).
+     {Json queue=Json::array();for(int i=0;i<8;i++)queue.push_back("textures/t"+std::to_string(i)+".vtf");bool exact=true;
+      for(int round=0;round<25&&exact;round++){writeJson(cache/"cleanup.json",queue);std::vector<std::thread> threads;
+       for(int i=0;i<4;i++)threads.emplace_back([&,i]{retainCacheFiles(cache,{fs::path("textures")/("t"+std::to_string(i)+".vtf")});});
+       for(auto& t:threads)t.join();auto left=readJson(cache/"cleanup.json");exact=left.size()==4;
+       for(int i=4;i<8&&exact;i++)exact=std::find(left.begin(),left.end(),"textures/t"+std::to_string(i)+".vtf")!=left.end();}
+      check(exact,"retaining from four threads at once loses no update of the cleanup queue");fs::remove(cache/"cleanup.json");}
      World host;auto handle=host.create(model,{{"backend","source"}});auto& instance=host.get(handle);
      check(instance.secondary->collisionFlags==Collide::Default&&(Collide::Default&Collide::Scene),"secondary collision defaults to the character and objects, from the Source scene");
      instance.sourceError="synthetic solver failure";instance.pendingSourceDelta=200;auto pose=instance.sourcePose;instance.reset();

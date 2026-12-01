@@ -122,6 +122,10 @@ F3 adds `hook-entry` immediately after `bind-cache`. The nineteen patches give `
 `aacbae120bdb5207050bad7e4214f91b38ae8394`. Signature detours check x64 function entries, and the studio
 lighting signature includes the engine's first register save. [Patch and tests](../../packages/fixes/licenses/oversized-skinning/hook-entry/README.md)
 
+The code validation of 2026-12-01 adds `bind-pins` after `hook-entry`. The twenty patches give
+`fixes.patched_tree.source` `69a0c30e59c7a63c74e427d931b6d8ccff17e6bc`. The bind cache pins scene materials only,
+never the menu's, the HUD's or web panels' generated materials. [Patch and tests](../../packages/fixes/licenses/oversized-skinning/bind-pins/README.md)
+
 Every script runs on this machine too, without network where local copies are given:
 
 ```powershell

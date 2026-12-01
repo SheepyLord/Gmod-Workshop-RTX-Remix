@@ -32,3 +32,8 @@ companion's [`nativeloader_lag_report.lua`](../nativeloader/lua/autorun/nativelo
   report is per tick, has its own file and none of the client's guard records.
 
 Prints `PASS <scenario>`; exits nonzero on an assertion. Changes no files, game, settings or network.
+
+`guard_sky` (the code validation of 2026-12-01): a sky hook and the gamemode's `PostDrawSkyBox` held in render-guard
+wrappers recorded in `NativeLoaderRenderGuard.originals`; during the report the guard wraps the gamemode method's
+timer again. The lines name `addons/sky_addon/...` and the gamemode's file, not the guard, and the method is put back
+as it was, after a second report too.

@@ -31,6 +31,9 @@ class AnatomyTests(unittest.TestCase):
     def test_the_characters_frame_and_palms(self):
         self.run_lua('frame_and_palm')
 
+    def test_a_hand_without_a_palm_refuses_the_plan_without_an_error(self):
+        self.run_lua('no_palm')
+
     def test_angles_of_known_poses_on_both_sides(self):
         self.run_lua('angles_injected')
 

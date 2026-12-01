@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "9a8a61c451025f0828705ef4b1984b7e38a6780f1f646c9e1267f83f7adc5c39",
-  "built_from": "HEAD -> claude/perf-draw-path 989e72ad8 (with what the rest of this record names)",
+  "d3d9.dll": "afd07ca7d743b635b1aa930fd5e31ca2275405c118928752bebb26985abf3a00",
+  "built_from": "HEAD -> claude/perf-draw-path 484c4c24e (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -193,6 +193,7 @@
    "patches/0131-Keep-game-attachments-unallocated-across-binds-and-c.patch": "87550973758faeb85af5d073450ee1d19bc39d47cc04b866cf0ccf2bc3c42684",
    "patches/0132-Do-less-work-per-D3D9-draw-on-the-submitting-thread.patch": "5725c66e6b3040c4fb06ae985f79e117c6c5d20f50365e817db5a0c2c83bd7d4",
    "patches/0133-Reuse-merged-acceleration-structures-whose-content-d.patch": "190df7ad0a9b1ef6f0caf10f7f83ca1ae97e3b53b9b87b6190e6ab1e4fc7f334",
+   "patches/0134-Release-geometry-job-holds-that-are-never-scheduled-.patch": "fb41f4df566a4a029562409f80028068eb021cd5a2cf5786391a29e6e2f5e2fc",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

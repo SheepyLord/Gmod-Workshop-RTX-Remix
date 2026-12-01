@@ -592,10 +592,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fec6ee7e3853da41b02796faa8379196ca87d1f4",
+    "commit": "fa76efee47bb86353c9de5e505019386b502f4ef",
     "dirty": false
    },
-   "imported": "2026-12-01T05:00:57+00:00"
+   "imported": "2026-12-01T21:40:08+00:00"
   },
   "garrysmod/garrysmod/addons/Glass-Rewrite-Remix/lua/autorun/server/glass_debris.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r5-glass\\out\\tmp\\glass-stage\\Glass-Rewrite-Remix\\lua\\autorun\\server\\glass_debris.lua",
@@ -652,10 +652,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4173c298b6e0e75c1af4ba2c0e3243b8578c174f",
+    "commit": "fa76efee47bb86353c9de5e505019386b502f4ef",
     "dirty": false
    },
-   "imported": "2026-11-24T07:56:23+00:00"
+   "imported": "2026-12-01T21:40:41+00:00"
   },
   "modules/gmcl_rtxwater_win64.dll": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-fixes\\out\\ci\\built\\fixes\\modules\\gmcl_rtxwater_win64.dll",
@@ -678,24 +678,24 @@
    "imported": "2026-11-05T22:27:46+00:00"
   },
   "modules/gmcl_nlengineguard_win64.dll": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\p3\\out\\build\\win64-release\\engine_guard\\gmcl_nlengineguard_win64.dll",
+   "source": "<repo>\\out\\build\\win64-release\\engine_guard\\gmcl_nlengineguard_win64.dll",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/p3",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "fa76efee47bb86353c9de5e505019386b502f4ef",
     "dirty": false
    },
-   "imported": "2026-12-01T11:04:09+00:00"
+   "imported": "2026-12-01T22:09:57+00:00"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\p3\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
+   "source": "<repo>\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/p3",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8",
+    "commit": "fa76efee47bb86353c9de5e505019386b502f4ef",
     "dirty": false
    },
-   "imported": "2026-12-01T11:04:10+00:00"
+   "imported": "2026-12-01T22:09:59+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r25\\out\\r25\\fixes-lua\\cl_arc9.lua",
@@ -1782,9 +1782,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_topbr_conversion.lua": {
-   "size": 77666,
-   "sha256": "8a04948c90c58a1a5a0af2297684edd30206f8f0b1e16cad7930dca7d3a97fdc",
-   "mtime_ns": 1795506881918276100,
+   "size": 79155,
+   "sha256": "645558db9f8aab03a4ad9cddd6d01eefc9f87801ae2b66db7d207a06bfe3eb60",
+   "mtime_ns": 1796161241152966600,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_viewmodel_materials.lua": {
@@ -4050,12 +4050,12 @@
    "stored": "plain"
   },
   "modules/gmcl_nlengineguard_win64.dll": {
-   "size": 564736,
-   "sha256": "0d942ab524aa8cde2eb261550d35d6457cea21e2cf476428b2c38a3141534fd5",
-   "mtime_ns": 1796122716059619500,
+   "size": 565248,
+   "sha256": "d93a9263206ec9e420baf241747456a7a26e72e9aed4129f1b419dca8802f3c0",
+   "mtime_ns": 1796162982392330900,
    "stored": "xz",
-   "stored_size": 178596,
-   "stored_sha256": "70012d31a5bd2292c84d2ec8aebd2654e0a39306636797dc7b6cef63508c6f14"
+   "stored_size": 178924,
+   "stored_sha256": "171b18fa84d0af35145e79c591878060cddf7ce33e260e01addd4c4fafb34fcb"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "size": 430592,
@@ -4066,12 +4066,12 @@
    "stored_sha256": "26acfcd8e9ad3a412be89de8e77911970ec03234fea35df042ed71f46ea004c8"
   },
   "modules/gmcl_RTXFixesBinary_win64.dll": {
-   "size": 1843712,
-   "sha256": "b29fe79b293d60f40ddec19cf83205ecc255eca7aeee70fd0dec3dbe58a2dee6",
-   "mtime_ns": 1796101181871132000,
+   "size": 1845760,
+   "sha256": "04c1e4204e84a92e4409ab42b257addcc59e3b7593350c105cc86941e058af93",
+   "mtime_ns": 1796161156706986000,
    "stored": "xz",
-   "stored_size": 628372,
-   "stored_sha256": "ebe826f431dc159e6a6b06f7e21afe805c2f3774a13315de73f5cee6ce715d3c"
+   "stored_size": 628880,
+   "stored_sha256": "bb1c67ea4df2bb1c48354388ab853995b2f54702e2a08699dc6053454aabd4b0"
   },
   "modules/gmcl_rtxwater_win64.dll": {
    "size": 281088,
@@ -4082,12 +4082,12 @@
    "stored_sha256": "9100e4ffdd2c3bada743977392e056660fedb4804352d2701d214d456e09a4e9"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
-   "size": 563712,
-   "sha256": "8a21fb7acddcee459505fc06ca93463b9024ec3f535e90b812448bff38e9386e",
-   "mtime_ns": 1796122716059619500,
+   "size": 564224,
+   "sha256": "9d5d959e4cf15bda1412cb51374d2881d794a9cf45e36b032584a076215f4283",
+   "mtime_ns": 1796162982765288300,
    "stored": "xz",
-   "stored_size": 175664,
-   "stored_sha256": "e8bcbc32711197fc98e27648371ec3eb4f2476838d7443d102905efe16c83713"
+   "stored_size": 175876,
+   "stored_sha256": "d1e3beae2d6f47de077ca5e09857d3bf0b9bf9867fce81d2cd14520433665264"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
    "size": 715264,

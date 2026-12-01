@@ -72,7 +72,7 @@ file = {CreateDir = function() end,
         existsCalls = existsCalls + 1
         return (title == "Workshop Thing" or title == "Unmounted Pack") and theirs[path] == true
     end}
-NativeLoaderRenderGuard = {readbacks = {allowed = 4, refused = 37}, fonts = {calls = 12}, timed = {},
+NativeLoaderRenderGuard = {readbacks = {allowed = 4, refused = 37}, fonts = {calls = 12}, timed = {}, originals = {},
     omissions = {{message="Weather fixture: sky draws were omitted",source="lua/weather/sky.lua"}},
     slow = {{api = "PreDrawViewModels", id = "HRX_StageB", source = "lua/hrx/cl_pipeline.lua", ms = 49.4, worst_ms = 207}}}
 
@@ -146,6 +146,51 @@ local function installed(event, id)
     return hooks[event][id]
 end
 local addedBefore = #added
+
+if scenario == "guard_sky" then
+    -- The code validation of 2026-12-01 (C1, C2): every sky hook and the gamemode's sky methods hold the render guard's
+    -- wrapper of the add-on's function, and the guard records which function each wrapper stands for.
+    local originals = NativeLoaderRenderGuard.originals
+    local guardMaker = made("addons/nativeloader/lua/autorun/_nativeloader_guard.lua",
+        "return function(fn) return function(...) return fn(...) end end")
+    local function guardWrap(fn)
+        local wrapper = guardMaker(fn)
+        originals[wrapper] = fn
+        return wrapper
+    end
+    local sky = made("addons/sky_addon/lua/autorun/client/sky.lua", "return function() _G.NOW(0.003) end")
+    local gmSky = made("gamemodes/thingrp/gamemode/cl_init.lua", "return function() _G.NOW(0.002) end")
+    local skyHook, gmWrapped = guardWrap(sky), guardWrap(gmSky)
+    hook.Add("PostDrawSkyBox", "sky_addon", skyHook)
+    GAMEMODE.PostDrawSkyBox = gmWrapped
+    run(nil, nil, {"5"})
+    local timer = GAMEMODE.PostDrawSkyBox
+    assert(timer ~= gmWrapped, "the gamemode's sky method is timed")
+    -- The guard meets the report's timer there and wraps it again, as its dispatcher does at each sky event.
+    GAMEMODE.PostDrawSkyBox = guardWrap(timer)
+    for _ = 1, 20 do
+        installed("PostDrawSkyBox", "sky_addon")()
+        GAMEMODE.PostDrawSkyBox()
+        now = now + 0.010
+    end
+    timers[#timers].fn()
+    eq(GAMEMODE.PostDrawSkyBox, gmWrapped, "the sky method is put back as it was, without the guard's second layer")
+    eq(installed("PostDrawSkyBox", "sky_addon"), skyHook, "the sky hook is put back")
+    local line = assert(output('PostDrawSkyBox "sky_addon"'))
+    assert(line:find("addons/sky_addon/lua/autorun/client/sky.lua", 1, true) and line:find("[sky_addon]", 1, true),
+        "a sky hook is named after its add-on, not the guard: " .. line)
+    local gmLine = assert(output('PostDrawSkyBox "the gamemode"'))
+    assert(gmLine:find("gamemodes/thingrp/gamemode/cl_init.lua", 1, true) and not gmLine:find("_nativeloader_guard", 1, true),
+        "the gamemode's sky method is named after its file: " .. gmLine)
+    -- A second report leaves no layer behind either.
+    run(nil, nil, {"5"})
+    GAMEMODE.PostDrawSkyBox = guardWrap(GAMEMODE.PostDrawSkyBox)
+    timers[#timers].fn()
+    eq(GAMEMODE.PostDrawSkyBox, gmWrapped, "and again after a second report")
+    print = nil
+    io.write("PASS guard_sky\n")
+    return
+end
 
 run(nil, nil, {"5"})
 eq(#timers, 1) eq(timers[1].delay, 5)

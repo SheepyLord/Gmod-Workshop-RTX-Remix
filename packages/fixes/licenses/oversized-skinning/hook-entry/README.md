@@ -3,7 +3,8 @@
 [hook-entry.patch](hook-entry.patch) is the nineteenth native patch to the GPL-2.0 RTX fixes.
 It follows [bind-cache](../bind-cache/README.md), whose `source` tree is
 `20a723043ba050ec75ff73268869721ca35da128`. The nineteen patches produce
-`aacbae120bdb5207050bad7e4214f91b38ae8394`. [CI pins](../../../../../tools/ci/pins.json) · [Licence](../COPYING)
+`aacbae120bdb5207050bad7e4214f91b38ae8394`; the twentieth, [bind-pins](../bind-pins/README.md), follows it.
+[CI pins](../../../../../tools/ci/pins.json) · [Licence](../COPYING)
 
 In PatchVersion 2026.04.29, the first instruction of `R_StudioSetupSkinAndLighting` saves RBX
 to `[rsp+18h]`. The longer signature matches once in the PoC's `studiorender.dll`, at RVA

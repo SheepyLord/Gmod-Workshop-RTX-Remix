@@ -234,6 +234,29 @@ position of each bone on the instance until the same frame's presentation batch.
 The matrix checks in `tests/native_tests.cpp` cover column scale, rotation,
 translation, the fourth row and a collapsed bone.
 
+## Changes made here (2026-12-01: the code validation's fixes)
+
+`validation-fixes.patch` applies after `carrier-bones.patch` and gives `mmdhl/` as it is now. It holds this
+repository's fixes of findings H3 and H4 of the code validation of 2026-12-01 ([report](../../../docs/handover/validation-fixes-report.md)).
+Not in the origin repository:
+
+- `native/assets.cpp`: the cleanup queue (`cleanup.json`) is read, changed and written back one writer at a time
+  (`CleanupQueueLock`: the named mutex `Local\ModelHotloader-cleanup-queue` on Windows, `flock` on
+  `<cache>/cleanup.json.lock` elsewhere, as the picked-models store does), around `retainCacheFiles` and
+  `deleteAssets`. Up to four asset checks, the worker's imports and a deletion had read and written it at once, and a
+  lost update could put a kept model's files back on the queue for the next start to delete.
+- `native/assets.cpp`, `native/assets.hpp`, `native/module.cpp`: `transientCheckFailure`. `PollAssetCheck` reports a
+  check that failed for a reason outside the model's files (an `io.*` import error other than `io.missing`, `memory`,
+  `std::bad_alloc`, a file-system error of a busy, locked, full or failing disk, or the module closing) as `busy`
+  instead of `invalid`; `workshop.lua` deletes the manifest of an `invalid` model only. A refused load budget is an
+  import error coded `memory`.
+- `native/assets.cpp`, `native/runtime.hpp`: `hash` takes an optional stop flag and hashes in 16 MB steps, ending
+  between them once the module closes; `loadAsset` passes its flag for the model's and each texture's hash, so a map
+  change waits for one step rather than a whole hash.
+- `tests/native_tests.cpp`: four threads retaining their own paths at once, 25 times, leave exactly the others in the
+  queue. `tests/import_error_tests.cpp`: the `memory` code and the busy or invalid answer for each kind of failure; a
+  hash with its stop flag set ends, and one without gives the same hash.
+
 ## Lua installation override (R21-B)
 
 `../overrides/installation.lua` replaces the add-on's `mmdhl/installation.lua` through

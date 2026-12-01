@@ -37,3 +37,7 @@ receiver), the wrappers left in timers only pass the call on, the final file is 
 - **Side effects:** the file above; the four registration functions replaced during the load.
 - **Tests:** [`test_load_callbacks.py`](../../../../tools/tests/test_load_callbacks.py.md) with
   [`load_callbacks_harness.lua`](../../../../tools/tests/load_callbacks_harness.lua.md).
+
+The sky's draw hooks (`PostDraw2DSkyBox`, `PreDrawSkyBox`, `PostDrawSkyBox`) are not timed: they run only once the map
+draws, never during its load, and the render guard decides from the function it is given whether a sky callback is
+the package's own; a timer of it lost that (the code validation of 2026-12-01, C3).

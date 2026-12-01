@@ -468,6 +468,38 @@ elseif scenario:match('^supersede_') then
   eq(W.InCache('character',old),scenario=='supersede_save','obsolete files retained only for the saved carrier')
   if scenario=='supersede_save' then eq(W.state.assets[W.Key('character',old)].saveRig,rk,'save carrier') end
   W.Reconcile(true) run(20000) eq(W.Replacement(old),new,'second reconciliation')
+  if scenario=='supersede_server_old' then
+   -- The code validation of 2026-12-01 (H2): on another player's server that still offers only the older version
+   -- (not restarted since the update), the older one stays listed, published and chosen on this client.
+   local single=game.SinglePlayer
+   game.SinglePlayer=function() return false end
+   local function offered(id,name) return {id=id,name=name,settings={},shared=true,info={vertices=0}} end
+   mmdhl.sharedAssets={[old]=offered(old,'Old name')}
+   eq(W.ServerKeepsOld(old),true,'the server keeps the older version')
+   eq(W.Replacement(old),nil,'not replaced on that server')
+   eq(W.IsHidden('character',old),false,'listed on that server')
+   mmdhl.library.Refresh()
+   assert(mmdhl.library.entries[old],'the older version is in the library on that server')
+   -- A replacement committed while on that server leaves the older version registered.
+   local unregistered={}
+   mmdhl.UnregisterAsset=function(id) unregistered[#unregistered+1]=id end
+   W.state.assets[W.Key('character',old)].replacement=nil
+   W.ApplyReplacements()
+   eq(W.state.assets[W.Key('character',old)].replacement,new,'the replacement is still recorded')
+   eq(#unregistered,0,'the older version stays registered while the server offers it')
+   -- The server offers the replacement as well: the replacement applies there too.
+   mmdhl.sharedAssets[new]=offered(new,'New name')
+   eq(W.ServerKeepsOld(old),false) eq(W.Replacement(old),new,'replaced once the server offers it')
+   eq(W.IsHidden('character',old),true,'hidden once the server offers the replacement')
+   W.state.assets[W.Key('character',old)].replacement=nil
+   W.ApplyReplacements()
+   eq(unregistered[1],old,'unregistered once the server offers the replacement')
+   -- Single-player and an offer of the older version alone: as before, the replacement applies.
+   mmdhl.sharedAssets={[old]=offered(old,'Old name')}
+   game.SinglePlayer=single
+   eq(W.ServerKeepsOld(old),false) eq(W.Replacement(old),new,'single-player: replaced')
+   mmdhl.UnregisterAsset=noop mmdhl.sharedAssets=nil
+  end
   if scenario=='supersede_rollback' then
    package.id=oldBuild package.items={first,siblingItem}
    -- A later installation of the original build uses the same cached identity again.

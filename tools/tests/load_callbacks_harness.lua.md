@@ -20,3 +20,5 @@ defined in chunks named as other add-ons' files.
 | `off` | `nativeloader_load_accel_callbacks 0`: nothing replaced |
 
 Writes nothing to disk. Exit 0 and `PASS <scenario>`, or a Lua error naming the failed check.
+
+The sky's draw hooks added during the load keep the function itself, untimed (the code validation of 2026-12-01, C3).

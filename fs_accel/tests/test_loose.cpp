@@ -4,8 +4,12 @@
 #include "nl_test.h"
 
 #include <windows.h>
+#include <winioctl.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cstring>
+#include <vector>
 #include <fstream>
 #include <thread>
 
@@ -457,6 +461,99 @@ TEST_CASE("fs_accel watcher: a change behind a link drops that link (ADR 0239)")
   // The far one's watch (on targets, its own entries) saw targets\gone appear too: it is dropped as well, safely.
   // A change elsewhere in targets' subtree is not its business once dropped; alpha is still answered.
   CHECK(wait_for(alpha, Verdict::MissingFile));
+}
+
+// The code validation of 2026-12-01 (A1): a link's target renamed away and replaced by another folder of its name sends
+// nothing to the folder its watch holds open; nor does a junction pointed elsewhere in place. The watcher follows each
+// link again every half second and drops one that leads to another folder.
+TEST_CASE("fs_accel watcher: a link whose target is replaced under its name, or pointed elsewhere, is dropped (A1)") {
+  const LinkTree tree = make_link_tree("fs_accel_link_moved");
+  auto* cache = new LooseCache();  // the watcher thread keeps both for the process
+  auto* watcher = new nl::fs_accel::Watcher();
+  std::string reason;
+  REQUIRE(watcher->arm(tree.gm.wstring(), &reason));
+  REQUIRE(cache->init(tree.gm.wstring(), nullptr, &reason));
+  REQUIRE(watcher->run(cache, &reason));
+  const std::string base = narrow(tree.gm.wstring());
+  const auto wait_for = [&](const std::string& path, Verdict wanted) {
+    for (int i = 0; i < 300; ++i) {
+      if (verdict_of(*cache, path) == wanted) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+  };
+  const auto cached = [&](const char* key) {
+    const auto keys = cache->keys();
+    return std::find(keys.begin(), keys.end(), key) != keys.end();
+  };
+  const std::string fresh = base + "\\addons\\linked\\lua\\autorun\\fresh.lua";
+  const std::string alpha = base + "\\addons\\alpha\\lua\\autorun\\gone.lua";
+  CHECK(verdict_of(*cache, fresh) == Verdict::MissingFile);  // listed from targets\real
+  // The target renamed away, a new folder made under its name with fresh.lua in it: the link leads there now.
+  std::filesystem::rename(tree.targets / "real", tree.targets / "real_old");
+  touch(tree.targets / "real" / "lua" / "autorun" / "fresh.lua");
+  CHECK(wait_for(fresh, Verdict::Pass));
+  bool dropped = false;
+  for (int i = 0; i < 300 && !dropped; ++i) {
+    dropped = !cached("addons\\linked");
+    if (!dropped) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  CHECK(dropped);
+  CHECK(verdict_of(*cache, fresh) == Verdict::Pass);
+  CHECK(wait_for(alpha, Verdict::MissingFile));  // the plain folders are still answered
+}
+
+TEST_CASE("fs_accel watcher: a junction pointed elsewhere in place is dropped (A1)") {
+  const LinkTree tree = make_link_tree("fs_accel_link_repointed");
+  auto* cache = new LooseCache();
+  auto* watcher = new nl::fs_accel::Watcher();
+  std::string reason;
+  REQUIRE(watcher->arm(tree.gm.wstring(), &reason));
+  REQUIRE(cache->init(tree.gm.wstring(), nullptr, &reason));
+  REQUIRE(watcher->run(cache, &reason));
+  const std::string base = narrow(tree.gm.wstring());
+  const std::string other = base + "\\addons\\linked\\lua\\autorun\\other.lua";
+  CHECK(verdict_of(*cache, other) == Verdict::MissingFile);
+  touch(tree.targets / "other" / "lua" / "autorun" / "other.lua");
+  // Rewrite the junction's target in place (FSCTL_SET_REPARSE_POINT on the existing link, as junction tools do).
+  const std::wstring target = L"\\??\\" + (tree.targets / "other").wstring();
+  const std::wstring print = (tree.targets / "other").wstring();
+  std::vector<std::byte> buffer(sizeof(REPARSE_GUID_DATA_BUFFER) + 2 * (target.size() + print.size() + 2) * sizeof(wchar_t) + 64);
+  struct MountPoint {
+    DWORD tag;
+    WORD length;
+    WORD reserved;
+    WORD substitute_offset;
+    WORD substitute_length;
+    WORD print_offset;
+    WORD print_length;
+  };
+  auto* header = reinterpret_cast<MountPoint*>(buffer.data());
+  auto* path = reinterpret_cast<wchar_t*>(buffer.data() + sizeof(MountPoint));
+  std::memcpy(path, target.c_str(), (target.size() + 1) * sizeof(wchar_t));
+  std::memcpy(path + target.size() + 1, print.c_str(), (print.size() + 1) * sizeof(wchar_t));
+  header->tag = IO_REPARSE_TAG_MOUNT_POINT;
+  header->substitute_offset = 0;
+  header->substitute_length = static_cast<WORD>(target.size() * sizeof(wchar_t));
+  header->print_offset = static_cast<WORD>((target.size() + 1) * sizeof(wchar_t));
+  header->print_length = static_cast<WORD>(print.size() * sizeof(wchar_t));
+  header->length = static_cast<WORD>(8 + (target.size() + print.size() + 2) * sizeof(wchar_t));
+  const HANDLE link = CreateFileW((tree.gm / "addons" / "linked").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                  nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  REQUIRE(link != INVALID_HANDLE_VALUE);
+  DWORD returned = 0;
+  const bool set = DeviceIoControl(link, FSCTL_SET_REPARSE_POINT, buffer.data(), 8 + header->length, nullptr, 0, &returned,
+                                   nullptr) != FALSE;
+  CloseHandle(link);
+  REQUIRE(set);
+  bool answered = false;
+  for (int i = 0; i < 300 && !answered; ++i) {
+    answered = verdict_of(*cache, other) == Verdict::Pass;
+    if (!answered) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  CHECK(answered);
+  const auto keys = cache->keys();
+  CHECK(std::find(keys.begin(), keys.end(), "addons\\linked") == keys.end());
 }
 
 TEST_CASE("fs_accel marker: a start that ended before its hooks settled leaves them out once") {

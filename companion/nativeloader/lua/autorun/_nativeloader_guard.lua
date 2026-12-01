@@ -2476,6 +2476,11 @@ local getHooks, quarantine = hook.GetTable, {}
 -- The wrappers the guard makes itself, so that a hook library that takes the callbacks over (DLib, below) never gets
 -- one of them wrapped again.
 local guardWrappers = setmetatable({}, {__mode = "k"})
+-- Each of those wrappers and the function it stands for, for the lag report: it names that function, not the guard,
+-- and puts a gamemode sky method back where the guard wrapped the report's timer (the code validation of 2026-12-01,
+-- C1, C2). Only reports read it: nothing the guard allows or leaves out follows from this table.
+local originals = setmetatable({}, {__mode = "k"})
+state.originals = originals
 local function gamemodeResult(ok, ...) if ok then return ... end end
 -- A frame begins at PreRender: counted for the slow callbacks (R28), and the leftover scopes forgotten where the game
 -- has no FrameNumber.
@@ -2563,6 +2568,7 @@ do
                 return fn(...)
             end
             guardWrappers[entries[event]] = true
+            originals[entries[event]] = fn
             if sky then skyWrappers[entries[event]] = event end
         end
         return entries[event]

@@ -225,7 +225,8 @@ void writeAtomic(const fs::path&,std::span<const unsigned char>);
 void writeAtomic(const fs::path&,const std::function<void(std::ostream&)>& write);
 void writeJson(const fs::path&,const Json&);
 Json readJson(const fs::path&);
-std::string hash(std::span<const unsigned char>);
+// stop (optional): set when the module closes; the hash then ends between 16 MB steps with an error (H4).
+std::string hash(std::span<const unsigned char>,const std::atomic_bool* stop=nullptr);
 bool validId(std::string_view);
 struct CharacterConversion;
 // Longest texture edge a character import keeps: larger textures are scaled down to it,

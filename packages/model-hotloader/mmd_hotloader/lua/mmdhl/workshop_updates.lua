@@ -204,13 +204,26 @@ function W.ApplyReplacements()
    and (not CLIENT or rec.replacement or new.ownBefore or not mmdhl.library.InheritWorkshopSettings or mmdhl.library.InheritWorkshopSettings(old,id,rec.name,new.name)) then
    rec.replacement=id dirty=true
    W.waitingForInstall[id]=nil
-   if CLIENT and mmdhl.UnregisterAsset then mmdhl.UnregisterAsset(old) end
+   if CLIENT and mmdhl.UnregisterAsset and not W.ServerKeepsOld(old) then mmdhl.UnregisterAsset(old) end
   end
  end
  return dirty
 end
+-- The code validation of 2026-12-01 (H2): another player's server that still offers the older version and not its
+-- replacement (not restarted since the pack's update) keeps the older one usable on this client: listed, published
+-- and chosen as before. The server sends its catalog before its actor registrations, so this holds when they arrive.
+-- Never on a server or in single-player, where the replacement applies as it did.
+function W.ServerKeepsOld(id)
+ if not CLIENT or game.SinglePlayer() then return false end
+ local shared=mmdhl.sharedAssets
+ if not istable(shared) or not shared[id] then return false end
+ local rec=W.state.assets[W.Key('character',id)]
+ local new=rec and rec.replacement
+ return new~=nil and not shared[new]
+end
 function W.Replacement(id)
  local rec=W.state.assets[W.Key('character',id)]
+ if rec and rec.replacement and W.ServerKeepsOld(id) then return nil end
  return rec and rec.replacement
 end
 -- A save may be offline or shared by another player. Its on-disk carrier is evidence that it can

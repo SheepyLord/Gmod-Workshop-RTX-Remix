@@ -39,3 +39,4 @@ One scenario per run; it prints `PASS <scenario>` or fails with `FAIL <scenario>
 | `settings_step` | stiffness 0 and still: no impulse; legs 0: none on the legs' bodies and the arms' unchanged; more damping takes more of a swinging calf's swing |
 | `rest_groups` | a hand still turning 12 degrees a half second does not keep a ragdoll awake, a calf sagging as slowly does; the rest setting off never puts it to sleep, on again does |
 | `finger_curl` | curl 0 makes every joint straight within its limits; curl 150% curls at least as far as 100% |
+| `no_palm` | a hand whose finger bones sit on one point, and one with no finger bones, give no palm: `A.Setup` returns nil with the reason, never an error; an intact rig still plans (the code validation of 2026-12-01, H1) |

@@ -138,6 +138,17 @@ local function report(seconds)
     -- The render guard's records name the function a timer times, and it keeps treating it as that function.
     local guard = CLIENT and rawget(_G, "NativeLoaderRenderGuard") or nil
     local timed = istable(guard) and istable(guard.timed) and guard.timed or nil
+    -- The guard's own wrappers and the functions they stand for (every sky hook, for one): a line names that function,
+    -- not the guard (the code validation of 2026-12-01, C1). Followed through timers too, a few steps at most.
+    local originals = istable(guard) and istable(guard.originals) and guard.originals or nil
+    local function named(fn)
+        for _ = 1, 4 do
+            local inner = (originals and originals[fn]) or (timed and timed[fn])
+            if not isfunction(inner) or rawequal(inner, fn) then break end
+            fn = inner
+        end
+        return fn
+    end
     local function entryFor(event, id, fn)
         local entry = {event = event, id = id, fn = fn, total = 0, calls = 0, worst = 0}
         entry.wrapper = wrap(fn, entry)
@@ -210,7 +221,15 @@ local function report(seconds)
             if swapOut(entry) then restored = restored + 1 end
         end
         for _, entry in ipairs(methods) do
-            if istable(gm) and rawequal(rawget(gm, entry.event), entry.wrapper) then rawset(gm, entry.event, entry.fn) end
+            if istable(gm) then
+                local now = rawget(gm, entry.event)
+                -- The render guard wraps a gamemode sky method again when it meets one it did not wrap, this timer: the
+                -- method then holds the guard's wrapper of the timer, two layers more after every report (C2).
+                if originals and not rawequal(now, entry.wrapper) and now ~= nil and rawequal(originals[now], entry.wrapper) then
+                    now = entry.wrapper
+                end
+                if rawequal(now, entry.wrapper) then rawset(gm, entry.event, entry.fn) end
+            end
         end
         for name, entry in pairs(wrappedNet) do
             if net.Receivers[name] == entry.wrapper then net.Receivers[name] = entry.fn end
@@ -230,7 +249,7 @@ local function report(seconds)
             hookTotal / count * 1000, unit, hookTotal / elapsed * 1000, netTotal / count * 1000))
         local addons, known = engine.GetAddons and engine.GetAddons() or {}, {}
         local function line(index, entry)
-            local source, at = where(entry.fn)
+            local source, at = where(named(entry.fn))
             local name = owner(source, addons, known)
             local id = isstring(entry.id) and entry.id or ("<" .. type(entry.id) .. ">")
             say(string.format("%2d. %7.3f ms/%s  worst %6.1f ms  %5d calls  %s \"%s\"  %s:%d%s", index,

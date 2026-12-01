@@ -1,5 +1,24 @@
 # runtime/
 
+## Geometry job holds and task slots (0134)
+
+The code validation of 2026-12-01 ([ADR 0297](../docs/decisions/0297-the-code-validation-of-2026-12-01-fixed.md)).
+**0134** (`484c4c24e` on the fork's `claude/perf-draw-path`, after 0133):
+
+- The hash, bounds and fixed-function skinning jobs take a read hold and a reference on their buffers before they are
+  scheduled, and only the job released them. A full worker queue schedules nothing, so a later lock of the buffer
+  waited forever. An empty future now releases them where they were taken.
+- `WorkerThreadPool` takes a minimum task count: a task's slot is reused after that many newer tasks, and D3D9 holds a
+  draw's three geometry futures until the draw is processed. The geometry pool asks for `3 * (kMaxConcurrentDraws + 2)`,
+  32,768 slots after rounding (16,384 with the default two workers before). The fork's `util_threadpool` test holds 40
+  futures past a queue of four; without the minimum one reads another task's result.
+- `writeCrashReport` reports its replacement attempts through an optional out-parameter, and `test_memory_stats_data`
+  counts them instead of timing two `Sleep(10)`.
+
+`build_runtime.ps1` verified the patch files through 0134 and imported **`d3d9.dll` (592,880,128 bytes, SHA-256
+`afd07ca7d743b635b1aa930fd5e31ca2275405c118928752bebb26985abf3a00`)**. The fork's `util_threadpool` and
+`test_memory_stats_data` pass in `_CompUnitTest_x64`.
+
 ## Game render targets and inactive skies (0128–0131)
 
 These four patches follow `da3bc3404` (0127) on the fork's `claude/perf-lazy-rt` branch.

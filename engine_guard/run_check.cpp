@@ -254,9 +254,15 @@ void Run::step(std::uintptr_t* element) noexcept {
       return;
     }
     entry->ran = true;
-    if (element[0] != entry->next || element[1] != entry->object) {
+    // The list's last call linked to a new element further on in its arena after the check saw the list and before
+    // this run reached it: an append, as one during the run is. The engine's own flush does that inside a render block
+    // (it appends the block's EndRender, the material system mutex's release, before it runs the list); cutting it off
+    // left the main thread holding that mutex (the code validation of 2026-12-01, E1).
+    const bool appended_before = entry->next == 0 && element[0] > e && plausible(list, element[0]) && !find(element[0]);
+    const bool next_changed = element[0] != entry->next && !appended_before;
+    if (next_changed || element[1] != entry->object) {
       note(Event::put_back, list, entry, e, nullptr, 0);
-      element[0] = entry->next;
+      if (next_changed) element[0] = entry->next;
       element[1] = entry->object;
       ++totals_.put_back;
     }

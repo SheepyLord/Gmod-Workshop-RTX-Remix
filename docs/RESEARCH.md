@@ -11341,3 +11341,20 @@ coefficients were not obtained.
   rule, so it was put to sleep the tick it was let go, wherever it was held (the user's screenshot of 2026-12-01: legs
   out straight past an edge).
 - `DNumSlider:SetConVar` keeps the name in `m_strConVar`; Derma's console-variable panels have no `GetConVar`.
+
+## The code validation of 2026-12-01: facts the fixes rest on (Claude; [ADR 0297](decisions/0297-the-code-validation-of-2026-12-01-fixed.md))
+
+- materialsystem.dll's queued context flush (slot 195, `+0x32770`): inside a render block (depth `[ctx+0x10002e0]` > 0)
+  it appends the block's EndRender (thunk `+0x30370`, the hardware context's slot 1, which unlocks `g_MatSysMutex`)
+  to the call list before its Lock and `CallQueued`, and queues BeginRender (thunk `+0x30378`) after its Unlock. A
+  check that saw the list before the flush sees one more element at the list's tail when the run reaches it.
+- The runtime's `WorkerThreadPool<6144>` for geometry: `m_taskCount` = the next power of two of 6,144 x workers
+  (`rtx.numGeometryProcessingThreads`, default 2: 16,384). A slot is reused after that many newer tasks; a draw holds
+  up to three futures (hashes, bounds, skinning) until the draw queue (6,144) hands it on, so up to 18,438 can be
+  held. `Schedule` returns an empty future when the worker's queue is full, without taking a slot.
+- Windows: `GetFileInformationByHandleEx(FileIdInfo)` gives a folder's volume and 128-bit id, which a rename keeps and
+  a new folder of the same name does not; a directory handle opened with `FILE_SHARE_DELETE` follows its folder
+  through a rename, and `ReadDirectoryChangesW` on it reports nothing of that rename (the parent sees it). Rewriting
+  a junction's target in place (`FSCTL_SET_REPARSE_POINT` on the open link) needs no administrator.
+- GMod's VGUI texture dictionary names its generated materials `__vgui_texture_<n>`; with the materials of HTML panels
+  and avatar images their owners release them while the game runs, so a reference held elsewhere keeps them.

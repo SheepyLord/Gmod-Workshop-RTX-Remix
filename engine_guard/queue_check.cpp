@@ -388,6 +388,20 @@ bool readable(std::uintptr_t address, std::size_t size) noexcept {
   return true;
 }
 
+// The characteristics of the section of the image at base holding [offset, offset + size), or 0. The headers are read
+// under SEH: the image can be unloaded between VirtualQuery and the read (the code validation of 2026-12-01, E2).
+// Nothing here needs unwinding.
+DWORD section_characteristics(const std::uint8_t* base, std::uintptr_t offset, std::size_t size) noexcept {
+  __try {
+    Sections s;
+    if (!read_sections(base, s)) return 0;
+    const auto* h = section_at(s, offset, size);
+    return h ? h->Characteristics : 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return 0;
+  }
+}
+
 // The characteristics of the loaded image's section holding [address, address + size), or 0 when no image's section
 // holds it. VirtualQuery and the image's own headers: no loader lock.
 DWORD image_section(std::uintptr_t address, std::size_t size) noexcept {
@@ -395,10 +409,7 @@ DWORD image_section(std::uintptr_t address, std::size_t size) noexcept {
   if (!VirtualQuery(reinterpret_cast<const void*>(address), &m, sizeof(m))) return 0;
   if (m.Type != MEM_IMAGE || m.State != MEM_COMMIT || !m.AllocationBase) return 0;
   const auto* base = static_cast<const std::uint8_t*>(m.AllocationBase);
-  Sections s;
-  if (!read_sections(base, s)) return 0;
-  const auto* h = section_at(s, address - reinterpret_cast<std::uintptr_t>(base), size);
-  return h ? h->Characteristics : 0;
+  return section_characteristics(base, address - reinterpret_cast<std::uintptr_t>(base), size);
 }
 
 // The walk's first pass, reading only: every element inside the arena, no cycle, the tail its last element.

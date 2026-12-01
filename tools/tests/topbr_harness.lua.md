@@ -26,3 +26,8 @@ rescan submits nothing again; a module without `RescanGameSource` gets the submi
 64 lower-case hex digits (16 or 63 digits, upper case, other characters, not a string) and a library entry without a
 source (or no library, no Model Hotloader) ask nothing and submit nothing again. Asset order follows LuaJIT's `next`,
 so the checks hold in any order.
+
+A refused rescan (the code validation of 2026-12-01, F2) is asked again from `timer.Simple`: refused again it waits
+another second, taken it submits the character's materials again; never taken it stops after 30 more asks; a newer
+import of the same character replaces its waiting retry, two characters wait their turns one a second, and a failing
+call drops the retry.

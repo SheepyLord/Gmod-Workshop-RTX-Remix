@@ -119,8 +119,12 @@ end
 
 local realAdd, realSimple, realCreate, realReceive = hook.Add, timer.Simple, timer.Create, net and net.Receive
 
+-- The sky's draw hooks run only once the map draws, never during its load, and the render guard decides from the
+-- function it is given whether a sky callback is the package's own: a timer of it would lose that (the code validation
+-- of 2026-12-01, C3). They are not timed.
+local SKY = { PostDraw2DSkyBox = true, PreDrawSkyBox = true, PostDrawSkyBox = true }
 local function add(event, id, fn, ...)
-    if measuring and isfunction(fn) and event ~= nil and id ~= nil then
+    if measuring and isfunction(fn) and event ~= nil and id ~= nil and not SKY[event] then
         local original = fn
         fn = timed("hook", tostring(event) .. " " .. tostring(id), original)
         hooks[#hooks + 1] = { event = event, id = id, wrapper = fn, fn = original }

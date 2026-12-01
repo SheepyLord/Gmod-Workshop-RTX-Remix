@@ -322,12 +322,19 @@ FUNCTION(StartAssetCheck) {
   auto limits=props::fullTextureLimits();auto bundle=props::decode(props::readFile(cache/L"static"/L"assets"/wide(id+".gmdl"),limits.packageBytes),limits);if(bundle.id!=id)throw std::runtime_error("Prop SHA-256 mismatch");}));
  LUA->PushNumber(double(handle));return 1;
 } END_FUNCTION
-// false while the check runs, then true, or nil, why the files do not make up the model and "invalid".
+// false while the check runs, then true, or nil, why the files do not make up the model and "invalid"; or nil, why
+// and "busy" when the check could not finish for a reason outside the model's files: a locked, full or failing disk,
+// a file Windows would not let it open, not enough memory, or the map changing. workshop.lua deletes the manifest of
+// an "invalid" model only; a "busy" one is tried again by a later scan (the native loader's code validation of
+// 2026-12-01, H3: every error had counted as "invalid", so a player's model could be deleted for a locked file).
 FUNCTION(PollAssetCheck) {
  auto it=context->assetChecks.find(number(LUA,1));if(it==context->assetChecks.end())throw std::runtime_error("Unknown asset check");
  if(it->second.wait_for(std::chrono::seconds(0))!=std::future_status::ready){LUA->PushBool(false);return 1;}
  auto check=std::move(it->second);context->assetChecks.erase(it);
- try{check.get();}catch(const std::exception& e){LUA->PushNil();LUA->PushString(e.what());LUA->PushString("invalid");return 3;}
+ try{check.get();}catch(const std::exception& e){
+  const bool busy=context->closing->load()||transientCheckFailure(std::current_exception());
+  LUA->PushNil();LUA->PushString(e.what());LUA->PushString(busy?"busy":"invalid");return 3;
+ }
  LUA->PushBool(true);return 1;
 } END_FUNCTION
 // The physics editor's exact preview, in both realms: the carrier a build with

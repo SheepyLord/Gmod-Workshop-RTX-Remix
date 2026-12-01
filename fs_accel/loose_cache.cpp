@@ -170,6 +170,23 @@ bool target_present(const std::wstring& link) noexcept {
   return true;
 }
 
+// A folder's identity (its volume and 128-bit file id), which a rename keeps and a new folder of the same name has not.
+bool folder_identity(HANDLE handle, FILE_ID_INFO& id) noexcept {
+  return GetFileInformationByHandleEx(handle, FileIdInfo, &id, sizeof(id)) != FALSE;
+}
+
+// The identity of the folder a link leads to now; false when it leads nowhere.
+bool link_identity(const std::wstring& link, FILE_ID_INFO& id) noexcept {
+  const HANDLE handle = CreateFileW(link.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) return false;
+  const bool known = folder_identity(handle, id);
+  CloseHandle(handle);
+  return known;
+}
+
+bool same_identity(const FILE_ID_INFO& a, const FILE_ID_INFO& b) noexcept { return std::memcmp(&a, &b, sizeof(a)) == 0; }
+
 bool ascii_name(std::wstring_view name) noexcept {
   for (const wchar_t c : name) {
     if (c < 0x20 || c >= 0x7f) return false;
@@ -463,7 +480,15 @@ struct Watcher::Impl {
     std::atomic<bool> live{false};
     std::string key;                  // a link's watch: the root it stands for ("" for the two of garrysmod)
     std::atomic<bool> retired{false};  // a link's watch once its root is dropped: no longer waited on or asked
+    std::wstring link;                // a link's watch: the link in garrysmod\addons
+    bool missing = false;             // its target was missing (the watch is where it would appear)
+    FILE_ID_INFO target{};            // its target's identity, for one that was there
   };
+  // The code validation of 2026-12-01 (A1): a link's target renamed, moved or replaced by another folder of its name, or
+  // the link pointed elsewhere, changes nothing inside the folder its watch holds open, so no notification comes. Every
+  // kLinkCheckMs each link is followed again: one that leads to another folder (or nowhere), or whose missing target
+  // appeared, is dropped, as a change at its watch drops it.
+  static constexpr DWORD kLinkCheckMs = 500;
   Watch addons;  // garrysmod\addons, the subtree
   Watch game;    // garrysmod, its own entries (a new workshop folder)
   std::vector<std::unique_ptr<Watch>> links;  // one per cached link (ADR 0239); fixed before the probe is set
@@ -512,6 +537,36 @@ struct Watcher::Impl {
     watch.directory = INVALID_HANDLE_VALUE;
   }
 
+  // A1 (kLinkCheckMs): each live link followed again; its read still pending is cancelled and waited for before its
+  // watch closes (the kernel writes the buffer and the OVERLAPPED until then). Only this thread retires watches.
+  void check_links() {
+    for (const auto& link : links) {
+      if (link->retired.load(std::memory_order_acquire)) continue;
+      bool elsewhere = false;
+      if (link->missing) {
+        elsewhere = target_present(link->link);
+      } else {
+        FILE_ID_INFO now{};
+        elsewhere = !link_identity(link->link, now) || !same_identity(now, link->target);
+      }
+      if (!elsewhere) continue;
+      cache->drop_key(link->key);  // first: from here the cache answers nothing for it
+      if (link->live.load(std::memory_order_acquire)) {
+        CancelIoEx(link->directory, &link->overlapped);
+        DWORD ignored = 0;
+        GetOverlappedResult(link->directory, &link->overlapped, &ignored, TRUE);
+      }
+      retire(*link);
+    }
+  }
+
+  bool has_live_links() const {
+    for (const auto& link : links) {
+      if (!link->retired.load(std::memory_order_acquire)) return true;
+    }
+    return false;
+  }
+
   void handle(Watch& watch, DWORD bytes) {
     if (bytes == 0) {  // the buffer overflowed: anything may have changed
       cache->drop_all();
@@ -551,7 +606,11 @@ struct Watcher::Impl {
         events[count] = link->overlapped.hEvent;
         watches[count++] = link.get();
       }
-      const DWORD which = WaitForMultipleObjects(count, events, FALSE, INFINITE);
+      const DWORD which = WaitForMultipleObjects(count, events, FALSE, has_live_links() ? kLinkCheckMs : INFINITE);
+      if (which == WAIT_TIMEOUT) {
+        check_links();
+        continue;
+      }
       if (which >= WAIT_OBJECT_0 + count) {
         cache->drop_all();
         return;
@@ -619,6 +678,18 @@ bool Watcher::run(LooseCache* cache, std::string* reason) {
     if (link.missing && target_present(link.link)) {
       discard(*watch);
       continue;
+    }
+    // A1: what the link leads to, checked again every kLinkCheckMs. A target whose identity cannot be read (or that the
+    // link no longer leads to) is not cached.
+    watch->link = link.link;
+    watch->missing = link.missing;
+    if (!link.missing) {
+      FILE_ID_INFO now{};
+      if (!folder_identity(watch->directory, watch->target) || !link_identity(link.link, now) ||
+          !same_identity(now, watch->target)) {
+        discard(*watch);
+        continue;
+      }
     }
     impl_->links.push_back(std::move(watch));
   }

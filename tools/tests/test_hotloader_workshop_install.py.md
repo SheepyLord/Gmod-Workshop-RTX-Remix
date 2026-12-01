@@ -30,3 +30,6 @@ WU also runs the shipped `workshop_updates.lua` through package reconciliation. 
 covers equal-size file revisions, a restart during installation, dedicated cache updates, changed
 asset IDs, legacy duplicate repair, saves and ownership collisions. Each scenario runs in a fresh
 LuaJIT process. [Scenario assertions](hotloader_workshop_install_harness.lua.md#pack-updates)
+
+`supersede_server_old`: an older version a multiplayer server still offers alone stays usable on the client (the code
+validation of 2026-12-01, H2).

@@ -178,19 +178,34 @@ class GameRescanPatchTests(unittest.TestCase):
         """cl_rtx_topbr_conversion.lua listens to MMDHL.Imported (the Model Hotloader fires it with the full asset id,
         64 hex digits, after the library is refreshed; material names take its first 16), outside the R12 panel's
         section: it asks RescanGameSource with the library entry's source and the prefix, and only then forgets the
-        character's submissions and starts a pass at once. Its behaviour runs in topbr_harness.lua (test_topbr.py)."""
+        character's submissions and starts a pass at once (SubmitAgain). A refused rescan is asked again a second
+        later, one character a second, at most 30 times (the code validation of 2026-12-01, F2). Its behaviour runs in
+        topbr_harness.lua (test_topbr.py)."""
         driver = text(DRIVER)
         hook = between(driver, 'hook.Add("MMDHL.Imported", "RTXToPBR_GameRescan", function(id)', '\nend)\n')
         self.assertLess(driver.index('hook.Add("MMDHL.Imported"'), driver.index('-- BEGIN R12 IMPORTED GAME PBR PANEL'))
-        self.assertIn("ADR 0263", driver[driver.index('hook.Add("MMDHL.Imported"') - 1200:driver.index('hook.Add("MMDHL.Imported"')])
+        comment = driver[driver.index("-- The native loader's ADR 0263: a character imported again"):
+                         driver.index('hook.Add("MMDHL.Imported"')]
+        self.assertIn("ADR 0263", comment)
+        self.assertIn("(F2)", comment)
         self.assertIn('if not isstring(id) or #id ~= 64 or id:find("[^0-9a-f]") then return end', hook)
         self.assertIn('local prefix = "mmd/" .. id:sub(1, 16) .. "/"', hook)
         self.assertIn('mmdhl.library.entries', hook)
         self.assertNotIn('mmdhl.assets', hook)
         ask = hook.index('pcall(p.RescanGameSource, source, prefix)')
-        self.assertLess(ask, hook.index('gameSubmitted[name] = nil'))
-        self.assertIn('if not ok or rescanned ~= true then return end', hook)
-        self.assertIn('gameAssets, gameNext = nil, 0', hook)
+        self.assertLess(hook.index('rescanRetries[id] = nil'), ask)
+        self.assertLess(ask, hook.index('SubmitAgain(prefix)'))
+        self.assertIn('if not ok then return end', hook)
+        refused = between(hook, 'if rescanned ~= true then', '            return\n')
+        self.assertIn('rescanRetries[id] = {source = source, prefix = prefix, tries = 1}', refused)
+        self.assertIn('timer.Simple(1.05, RetryRescans)', refused)
+        again = between(driver, 'local function SubmitAgain(prefix)', '\nend\n')
+        self.assertIn('if name:sub(1, #prefix) == prefix then gameSubmitted[name] = nil end', again)
+        self.assertIn('gameAssets, gameNext = nil, 0', again)
+        retry = between(driver, 'local function RetryRescans()', '\nend\n')
+        self.assertIn('pcall(p.RescanGameSource, retry.source, retry.prefix)', retry)
+        self.assertIn('elseif not ok or retry.tries >= 30 then', retry)
+        self.assertIn('timer.Simple(1.05, RetryRescans)', retry)
         library = text(HOTLOADER / 'mmd_hotloader/lua/mmdhl/library.lua')
         fired = library.index("hook.Run('MMDHL.Imported',status.asset)")
         self.assertIn('library.Refresh()', library[library.rindex("elseif status.state=='complete' then", 0, fired):fired])

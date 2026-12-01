@@ -207,12 +207,67 @@ for _=1,3 do hooks.RTXToPBR_GameMaps() end
 assert(#submitted==0, "once again, not at every pass")
 -- A refused or failing rescan changes nothing in the driver.
 rescanAnswer=false
+local timersBefore=#timers
 hooks.RTXToPBR_GameRescan(idA)
 assert(#rescans==2, "asked")
 function RealTime() return 320 end
 for _=1,3 do hooks.RTXToPBR_GameMaps() end
 assert(#submitted==0, "a refused rescan: nothing submitted again")
+-- The code validation of 2026-12-01 (F2): a refused rescan (the native once-a-second limit, a full queue) is asked
+-- again a second later, until it is taken or 30 more times.
+local function nextRetry()
+    assert(#timers==timersBefore+1, "one retry waiting")
+    local fn=table.remove(timers)
+    return fn
+end
+nextRetry()()
+assert(#rescans==3 and rescans[3][2]=="mmd/0123456789abcdef/", "refused again: asked again with the same prefix")
+assert(#submitted==0, "still nothing submitted again")
+rescanAnswer=true
+nextRetry()()
+assert(#rescans==4 and #timers==timersBefore, "taken on a retry: no further retry")
+hooks.RTXToPBR_GameMaps()
+assert(sorted(submitted)==sorted({nameA1,nameA2}), "taken on a retry: the character's materials submitted again: "..sorted(submitted))
+submitted={}
+function RealTime() return 325 end
+for _=1,3 do hooks.RTXToPBR_GameMaps() end
+assert(#submitted==0, "once again, not at every pass")
+rescanAnswer=false
+local asked=#rescans
+hooks.RTXToPBR_GameRescan(idA)
+local retries=0
+while #timers>timersBefore do table.remove(timers)() retries=retries+1 assert(retries<=40, "the retries end") end
+assert(retries==30 and #rescans==asked+31, "asked again 30 times, then left to the next import: "..(#rescans-asked))
+hooks.RTXToPBR_GameMaps()
+assert(#submitted==0, "never taken: nothing submitted again")
+-- A newer import of the same character replaces its waiting retry; another character waits its turn, one a second.
+hooks.RTXToPBR_GameRescan(idA)
+hooks.RTXToPBR_GameRescan(idA)
+assert(#timers==timersBefore+1, "one retry chain")
+hooks.RTXToPBR_GameRescan(idB)
+assert(#timers==timersBefore+1, "still one retry chain for both characters")
+rescanAnswer=true
+local before=#rescans
+nextRetry()()
+assert(#rescans==before+1, "one character a second")
+nextRetry()()
+assert(#rescans==before+2 and #timers==timersBefore, "then the other, then no further retry")
+local prefixes={rescans[before+1][2],rescans[before+2][2]} table.sort(prefixes)
+assert(prefixes[1]=="mmd/0123456789abcdef/" and prefixes[2]=="mmd/bbbbbbbbbbbbbbbb/", "each character asked once on a retry")
+hooks.RTXToPBR_GameMaps()
+assert(sorted(submitted)==sorted({nameA1,nameA2,nameB}), "both characters submitted again: "..sorted(submitted))
+submitted={}
+function RealTime() return 328 end
+for _=1,3 do hooks.RTXToPBR_GameMaps() end
+assert(#submitted==0, "once")
+rescanAnswer=false
+-- A failing call is not asked again, and drops the character's waiting retry.
+hooks.RTXToPBR_GameRescan(idA)
+assert(#timers==timersBefore+1, "a retry waiting")
 p.RescanGameSource=function() error("native failure") end
+hooks.RTXToPBR_GameRescan(idA)
+nextRetry()()
+assert(#timers==timersBefore, "the failing call dropped the retry")
 hooks.RTXToPBR_GameRescan(idA)
 function RealTime() return 330 end
 for _=1,3 do hooks.RTXToPBR_GameMaps() end

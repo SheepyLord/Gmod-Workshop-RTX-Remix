@@ -25,3 +25,6 @@ a turning or held one never put to sleep; a held one needs two still windows aft
 ([ADR 0296](../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md)): limpness, the two-joint muscles'
 coupling, a calf over an edge resting as in the modified Thomas test, stiffness, body parts and damping in the step,
 rest by body group and the rest setting, and the finger curl.
+
+`no_palm`: a hand without a palm refuses the plan with its reason instead of raising an error (the code validation of
+2026-12-01, H1).

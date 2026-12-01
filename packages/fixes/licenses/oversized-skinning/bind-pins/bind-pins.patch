@@ -1,0 +1,240 @@
+diff --git a/source/bind_decision_cache.h b/source/bind_decision_cache.h
+index dc89812e06f9fc3e9a548a7f8c412153a29ce0a3..f3ff9e32dcfb66e5e4b456a61759d4ee83d0f213 100644
+--- a/source/bind_decision_cache.h
++++ b/source/bind_decision_cache.h
+@@ -5,6 +5,7 @@
+ #include <cstdint>
+ #include <memory>
+ #include <mutex>
++#include <string>
+ #include <unordered_map>
+ 
+ namespace BindDecisionCache {
+@@ -123,6 +124,48 @@ public:
+     std::uint64_t Evictions() const { return evictions.load(std::memory_order_relaxed); }
+ };
+ 
++// Facts that follow from a resource's name text (and one flag) alone, for resources that must not be retained: their
++// owners delete them while the game runs (menu and web panels' generated materials), and a retained reference kept
++// them past that delete (the native loader's code validation of 2026-12-01, F1). A slot answers only for the object,
++// the exact text and the flag it read, so a recycled object or name is read again. Nothing here touches a reference
++// count. One table per thread: no lock.
++template<class Object, class Facts, std::size_t Count>
++class TextFacts {
++    using Value = std::shared_ptr<const Facts>;
++    struct Slot {
++        const Object* owner = nullptr;
++        bool flag = false;
++        std::string text;
++        Value facts;
++    };
++    std::array<Slot, Count> slots{};
++
++public:
++    template<class Build>
++    const Value& Read(const Object* live, const char* name, bool flag, Build build, bool& hit) {
++        auto& slot = slots[SlotFor<Count>(live)];
++        const char* text = name ? name : "";
++        hit = slot.facts && slot.owner == live && slot.flag == flag && slot.text == text;
++        if (!hit) {
++            slot.facts = std::make_shared<const Facts>(build());
++            slot.owner = live;
++            slot.flag = flag;
++            slot.text = text;
++        }
++        return slot.facts;
++    }
++
++    void Clear() {
++        for (auto& slot : slots) slot = Slot{};
++    }
++};
++
++// Which materials the bind cache may pin (F1): never the VGUI texture group's, never a non-scene name's. The caller
++// passes both answers; the non-scene rule is MaterialPipeline::MaterialFilter's.
++constexpr bool PinnedMaterial(bool vguiGroup, bool nonSceneName) {
++    return !vguiGroup && !nonSceneName;
++}
++
+ // Only the authoritative tracker owns the D3D reference. It invalidates these
+ // observations before erasing any accepted identity or releasing any variant.
+ // The name owns only copied text. The serial identifies one retained Source texture.
+diff --git a/source/d3d9_texture_tracker.cpp b/source/d3d9_texture_tracker.cpp
+index 25b9201626867c3f2669ed093b9cf217239be8e4..d9aa98979c9d23e2bc36291749c2807c5b0183f0 100644
+--- a/source/d3d9_texture_tracker.cpp
++++ b/source/d3d9_texture_tracker.cpp
+@@ -56,6 +56,8 @@ std::atomic<bool> s_cacheOn{true}, s_checkOn{false};
+ struct BindReader {
+     Materials::Reader materials{};
+     Textures::Reader textures{};
++    // The native loader's code validation of 2026-12-01 (F1): materials that are never pinned (ReadMaterial).
++    BindDecisionCache::TextFacts<IMaterial, MaterialFacts, 256> unpinned;
+     BindDecisionCache::AcceptedTable<BindName> accepted;
+     BindDecisionCache::SamplerLookup base, base2, envmap;
+     uint64_t samplerEpoch = 0;
+@@ -67,6 +69,7 @@ static BindReader& Reader() {
+     const auto epoch = s_variantEpoch.load(std::memory_order_acquire);
+     if (reader->samplerEpoch != epoch) {
+         reader->base = reader->base2 = reader->envmap = {};
++        reader->unpinned.Clear();
+         reader->samplerEpoch = epoch;
+     }
+     return *reader;
+@@ -203,10 +206,27 @@ static NameRef InternName(const char* raw) {
+     return name;
+ }
+ 
+-static const std::shared_ptr<const MaterialFacts>& ReadMaterial(IMaterial* material) {
++// The native loader's code validation of 2026-12-01 (F1): only scene materials are pinned. Menu, HUD and web panels'
++// generated materials (the VGUI texture group and the non-scene names: avatar images, HTML panels, the VGUI texture
++// dictionary's "__vgui_texture_*") are deleted by their owners while the game runs, and a pinned reference kept them
++// and their textures past that delete. They are never pipeline-eligible, so their facts follow from the name's text and
++// the group: a per-thread table keyed by the object, that text and the group's answer serves them with no reference.
++static const std::shared_ptr<const MaterialFacts>& ReadMaterial(IMaterial* material, bool* pinned = nullptr) {
+     const char* name = material->GetName();
+     const char* group = material->GetTextureGroupName();
+     bool hit;
++    const bool vguiGroup = group && std::strcmp(group, TEXTURE_GROUP_VGUI) == 0;
++    const bool pin = BindDecisionCache::PinnedMaterial(
++        vguiGroup, name && MaterialPipeline::MaterialFilter::IsNonSceneMaterialName(name));
++    if (pinned) *pinned = pin;
++    if (!pin) {
++        const auto& facts = Reader().unpinned.Read(material, name, vguiGroup, [&] {
++            auto normalized = InternName(name);
++            return MaterialFacts{normalized, !vguiGroup && !normalized->nonScene};
++        }, hit);
++        Count(hit ? materialHits : materialMisses);
++        return facts;
++    }
+     const auto& facts = s_materials.Read(Reader().materials, material, name, group, [&] {
+         auto normalized = InternName(name);
+         const bool vgui = group && std::strcmp(group, TEXTURE_GROUP_VGUI) == 0;
+@@ -242,6 +262,17 @@ static Sampler LiveSampler(IMaterial* material, const char* name, BindDecisionCa
+     return facts->errorName ? Sampler{} : Sampler{texture, facts->serial};
+ }
+ 
++// LiveSampler's answer without pinning the texture, for a material that is not pinned (F1): its textures belong to the
++// same owner.
++static bool HasLiveTexture(IMaterial* material, const char* name, BindDecisionCache::SamplerLookup& lookup) {
++    IMaterialVar* variable = lookup.Find(material, name);
++    if (!variable) return false;
++    ITexture* texture = variable->GetTextureValue();
++    if (!texture || texture->IsError()) return false;
++    const char* textureName = texture->GetName();
++    return !(textureName && _stricmp(textureName, "error") == 0);
++}
++
+ static Sampler ExpectedSampler(IMaterial* material, DWORD stage) {
+     if (!material) return {};
+     auto& reader = Reader();
+@@ -663,10 +694,12 @@ void D3D9TextureTracker::SetCurrentMaterial(IMaterial* pMaterial) {
+         eligible = state.pipelineEligible;
+         hasBase2 = state.hasBaseTexture2;
+     } else if (pMaterial) {
+-        const auto& facts = ReadMaterial(pMaterial);
++        bool pinned = true;
++        const auto& facts = ReadMaterial(pMaterial, &pinned);
+         name = facts->name;
+         eligible = facts->eligible;
+-        hasBase2 = LiveSampler(pMaterial, "$basetexture2", Reader().base2).texture != nullptr;
++        hasBase2 = pinned ? LiveSampler(pMaterial, "$basetexture2", Reader().base2).texture != nullptr
++                          : HasLiveTexture(pMaterial, "$basetexture2", Reader().base2);
+     }
+     if (check) {
+         FreshMaterial(state, pMaterial);
+@@ -1165,7 +1198,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+             materialIdentityConflict = identity == Identity::Conflict;
+             if (materialIdentityConflict && tracker.m_enableDebugOutput) {
+                 Msg("[D3D9TextureTracker] Rejected Stage 0 identity disagreement: "
+-                    "Bind='%s', GetCurrentMaterial='%s', texture=0x%p\\n",
++                    "Bind='%s', GetCurrentMaterial='%s', texture=0x%p\n",
+                     drawState.Name().c_str(), use ? queried->text.c_str() : fresh.c_str(), pTexture);
+             }
+             if (materialIdentityConflict || identity == Identity::Rebind) {
+diff --git a/tests/bind_pins_test.cpp b/tests/bind_pins_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..f50818ab28bca3283621c6eecf6e2fca4692261f
+--- /dev/null
++++ b/tests/bind_pins_test.cpp
+@@ -0,0 +1,81 @@
++#include "../source/bind_decision_cache.h"
++
++#include <cassert>
++#include <cstdio>
++#include <new>
++#include <string>
++
++#ifdef NDEBUG
++#error The bind pins regression requires assertions.
++#endif
++
++using namespace BindDecisionCache;
++
++// A resource whose owner can delete it at any time: the table must never take or drop a reference.
++struct Resource {
++    int references = 0;
++    char name[24];
++    void IncrementReferenceCount() { ++references; }
++    void DecrementReferenceCount() { --references; }
++};
++
++int main() {
++    // The native loader's code validation of 2026-12-01 (F1): which materials the bind cache may pin.
++    static_assert(PinnedMaterial(false, false), "a scene material is pinned");
++    static_assert(!PinnedMaterial(true, false), "never the VGUI texture group's");
++    static_assert(!PinnedMaterial(false, true), "never a non-scene name's");
++    static_assert(!PinnedMaterial(true, true), "neither");
++
++    TextFacts<Resource, std::string, 4> table;
++    int builds = 0;
++    bool hit = false;
++    auto read = [&](Resource* item, const char* name, bool flag) {
++        return table.Read(item, name, flag, [&] {
++            ++builds;
++            return std::string(name ? name : "<null>") + (flag ? "+" : "");
++        }, hit);
++    };
++
++    alignas(Resource) unsigned char storage[sizeof(Resource)];
++    auto* live = new (storage) Resource{0, "__vgui_texture_7"};
++    const auto first = read(live, live->name, false);
++    assert(!hit && builds == 1 && *first == "__vgui_texture_7");
++    assert(read(live, live->name, false) == first && hit && builds == 1);
++    assert(live->references == 0);
++
++    // The owner deletes it; a new material at the same address, its name in the same buffer, other text: read again.
++    live->~Resource();
++    live = new (storage) Resource{0, "__vgui_texture_8"};
++    const auto second = read(live, live->name, false);
++    assert(!hit && builds == 2 && *second == "__vgui_texture_8");
++    assert(*first == "__vgui_texture_7");  // an earlier reader's copy stays as it was
++    assert(read(live, live->name, false) == second && hit && builds == 2);
++
++    // The flag (the VGUI group's answer) is part of the key.
++    assert(*read(live, live->name, true) == "__vgui_texture_8+" && !hit && builds == 3);
++    assert(*read(live, live->name, false) == "__vgui_texture_8" && !hit && builds == 4);
++
++    // A null name reads as empty text, and an empty name is the same text.
++    assert(*read(live, nullptr, false) == "<null>" && !hit && builds == 5);
++    assert(read(live, "", false) && hit && builds == 5);
++
++    // Many objects share four slots: each replaces what was there, and nothing is ever retained.
++    Resource others[64];
++    for (int i = 0; i < 64; ++i) {
++        std::snprintf(others[i].name, sizeof(others[i].name), "vgui/icon%d", i);
++        assert(*read(&others[i], others[i].name, false) == others[i].name);
++    }
++    for (const auto& other : others) assert(other.references == 0);
++    assert(live->references == 0);
++
++    // Clear forgets every slot.
++    read(live, live->name, false);
++    table.Clear();
++    const int before = builds;
++    read(live, live->name, false);
++    assert(!hit && builds == before + 1);
++    live->~Resource();
++
++    std::puts("PASS bind pins: menu and web panels' materials are never retained; facts by object, exact text and flag");
++    return 0;
++}

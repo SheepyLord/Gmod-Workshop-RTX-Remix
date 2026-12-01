@@ -137,6 +137,33 @@ function scenarios.frame_and_palm()
  end
 end
 
+-- The code validation of 2026-12-01 (H1): a hand whose finger bones sit on one point, or that has none, gives no
+-- palm. The elbow's and wrist's directions need it: the plan is refused with its reason, never an error (which ran
+-- every frame on the client and stopped the server's sweep at that ragdoll).
+function scenarios.no_palm()
+ local rig=makeRig()
+ local wrist
+ for _,b in ipairs(rig.bones) do if b.name=='ValveBiped.Bip01_L_Hand' then wrist=b.position end end
+ for _,b in ipairs(rig.bones) do if b.name:find('L_Finger',1,true) then b.position={wrist[1],wrist[2],wrist[3]} end end
+ check(A.Palm(rig,1)==nil,'no left palm') check(A.Palm(rig,-1)~=nil,'the right palm stays')
+ local f=A.Frame(rig)
+ check(A.DirectionVector(f,'PALM',1,nil)==nil,'no palm: no PALM direction')
+ check(A.DirectionVector(f,'F',1,nil)~=nil,'the frame\'s directions stay')
+ local ok,p,why=pcall(A.Setup,rig,MASS)
+ check(ok,'no error: '..tostring(p))
+ check(p==nil and tostring(why):find('no PALM direction',1,true),'refused with its reason: '..tostring(why))
+ check(A.SetupHand(rig,1,1.7)==nil,'no left hand model')
+ -- No finger bones on the right hand: the same.
+ local bare=makeRig()
+ for _,b in ipairs(bare.bones) do if b.name:find('R_Finger',1,true) then b.name='Unused.'..b.name end end
+ check(A.Palm(bare,-1)==nil,'no right palm')
+ ok,p,why=pcall(A.Setup,bare,MASS)
+ check(ok and p==nil and tostring(why):find('direction (the hand\'s fingers give no palm)',1,true),
+  'no finger bones: refused with its reason: '..tostring(why))
+ -- An intact rig still plans.
+ check(A.Setup(makeRig(),MASS),'an intact rig plans')
+end
+
 -- The angles of a pose: each case turns one part of the bind pose by a known anatomical angle.
 local function plan(rig) local p,why=A.Setup(rig or makeRig(),MASS) check(p,'setup: '..tostring(why)) return p end
 local function angleOf(p,q,child,id) A.Angles(p,q) local j=p.jointOf[child] return j.angle[j.byId[id].index] end

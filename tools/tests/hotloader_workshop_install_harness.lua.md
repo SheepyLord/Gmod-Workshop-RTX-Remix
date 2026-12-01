@@ -42,4 +42,7 @@ The actor and save paths run in the [readiness harness](mmd_lazy_load_harness.lu
 `journal_owners` distinguishes two successive Workshop publishers using the same folder and
 outer ID. `supersede_previous` uses the previous generation when there is no surviving sibling.
 `supersede_demo` preserves an adopted character and `supersede_rollback` reinstates an earlier build.
+`supersede_server_old` (the code validation of 2026-12-01, H2) makes the client a multiplayer one after the update:
+while the server offers only the older version, it is not replaced, listed in the library and left registered by a
+replacement committed there; once the server offers the replacement, or in single-player, the replacement applies.
 Prints `PASS <scenario>` and exits 0. A failed assertion or Lua error exits nonzero. Writes nothing.

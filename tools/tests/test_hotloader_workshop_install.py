@@ -21,7 +21,7 @@ SCENARIOS = ('parallel', 'failures', 'replace', 'library_add',
              'supersede_key', 'supersede_legacy', 'supersede_save', 'supersede_owned', 'supersede_shared',
              'supersede_ambiguous', 'supersede_legacy_collision', 'supersede_failure', 'supersede_private',
              'supersede_field', 'supersede_settings', 'legacy_other_binary', 'journal_owners', 'supersede_previous',
-             'supersede_demo', 'supersede_rollback')
+             'supersede_demo', 'supersede_rollback', 'supersede_server_old')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')

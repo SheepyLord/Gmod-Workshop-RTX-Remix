@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-01 · Claude · The code validation of 2026-12-01, every finding fixed** on `validation-fixes`, the user's
+  "All of them". The [report](validation-fixes-report.md): the review (eight independent reviewers, each finding
+  checked), the sixteen findings and their fixes with the tests that catch them, the builds (the fixes' twentieth
+  native patch `bind-pins`, the Model Hotloader's natives, runtime patch 0134, the engine guard and load accelerator
+  modules), the checks: the gate, and E1's case run in the PoC (a flush from a render hook: the check saw 3,063 calls,
+  3,064 ran, the game went on). ADR 0297. Open: no field session; the other hangs need states a session does not
+  reach on purpose.
 - **2026-12-01 · Claude · Realistic ragdoll joints (experimental, off by default)**, the user's request of 2026-12-01,
   committed on `main` as `ea0d9559` and published as `0.0.0-dev.20261201174349+e2d82170`, switched off, as the user
   asked, for them to test (the upload's change note is its version line, which names the commit); its changelog line

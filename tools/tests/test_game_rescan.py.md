@@ -45,3 +45,7 @@ cd tools; python -m unittest discover -s tests -p test_game_rescan.py -v
   with `/W4 /WX /UNDEBUG` and run; it must print `PASS game rescan:`.
 
 Reads only this repository; the C++ check writes and removes a scratch folder under `out\tmp`. Exit codes: unittest's.
+
+The driver's check also reads the retry of a refused rescan (the code validation of 2026-12-01, F2): `SubmitAgain`
+forgets the character's submissions, `RetryRescans` asks again with `timer.Simple(1.05, ...)` until it is taken or
+30 more times, and the hook clears a character's waiting retry first.

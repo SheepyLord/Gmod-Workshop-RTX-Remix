@@ -328,6 +328,78 @@ TEST_CASE("run check: calls appended during the run are followed, strangers judg
   }
 }
 
+// The code validation of 2026-12-01 (E1): inside a render block the engine's flush appends the block's EndRender (the
+// material system mutex's release) after the check saw the list and before it runs it. Cutting that call off left the
+// main thread holding the mutex and froze the game.
+TEST_CASE("run check: a call appended after the check saw the list, before the run, runs (E1)") {
+  {  // the engine's flush in a render block: one call appended to the list the check saw
+    EngineList list;
+    list.push(1);
+    list.push(2);
+    rc::Run run;
+    watched(run, list);
+    list.push(9);
+    engine_run(run, list.list);
+    CHECK(g_order == ids({1, 2, 9}));
+    CHECK(run.totals().put_back == 0);
+    CHECK(run.totals().strangers == 1);
+    CHECK(run.totals().run == 3);
+    run.end();
+  }
+  {  // appended before the run, and its own call appends another during it: both run
+    EngineList list;
+    list.push(1);
+    rc::Run run;
+    watched(run, list);
+    list.push(9, [](Fn*) { g_list->push(10); });
+    engine_run(run, list.list);
+    CHECK(g_order == ids({1, 9, 10}));
+    CHECK(run.totals().put_back == 0);
+    CHECK(run.totals().strangers == 2);
+    run.end();
+  }
+  {  // the last call's object written over as well: the object is put back, the appended link kept
+    EngineList list;
+    list.push(1);
+    list.push(2);
+    rc::Run run;
+    watched(run, list);
+    const std::uintptr_t object = list.element(1)[1];
+    list.push(9);
+    list.element(1)[1] = list.element(0)[1];
+    engine_run(run, list.list);
+    CHECK(list.element(1)[1] == object);
+    CHECK(g_order == ids({1, 2, 9}));
+    CHECK(run.totals().put_back == 1);
+    run.end();
+  }
+  {  // a middle call's link changed before the run is still put back: only the list's last call may gain a link
+    EngineList list;
+    list.push(1);
+    list.push(2);
+    list.push(3);
+    rc::Run run;
+    watched(run, list);
+    list.element(0)[0] = list.elements[2];
+    engine_run(run, list.list);
+    CHECK(g_order == ids({1, 2, 3}));
+    CHECK(run.totals().put_back == 1);
+    run.end();
+  }
+  {  // a link from the last call back into the list the check saw is no append: put back, the list ends there
+    EngineList list;
+    list.push(1);
+    list.push(2);
+    rc::Run run;
+    watched(run, list);
+    list.element(1)[0] = list.elements[0];
+    engine_run(run, list.list);
+    CHECK(g_order == ids({1, 2}));
+    CHECK(run.totals().put_back == 1);
+    run.end();
+  }
+}
+
 TEST_CASE("run check: events past the record limit are counted, other threads and idle runs only call") {
   Junk junk;
   g_junk = &junk;
@@ -694,8 +766,13 @@ std::vector<std::uint8_t> flush_bytes() {
 
 std::vector<char> g_lock_order;
 void* const kLockToken = reinterpret_cast<void*>(0x10C4);
+// The engine's flush inside a render block appends the block's EndRender to the list before it runs it (E1): the
+// stand-in Lock does that, a call with id 9, when g_prequeue names a list.
+EngineList* g_prequeue = nullptr;
 void* fake_lock(void*) {
   g_lock_order.push_back('L');
+  if (g_prequeue) g_prequeue->push(9);
+  g_prequeue = nullptr;
   return kLockToken;
 }
 // The engine's flush inside a render block queues one call after its Unlock (the block's matching end): the
@@ -780,6 +857,28 @@ TEST_CASE("run check: the queued context's flush, executed, runs the list throug
     CHECK(g_lock_order == std::vector<char>({'L', 'U'}));
     REQUIRE(g_told.size() == 1);
     CHECK(g_told[0].ran_by_then == 3);
+    run.end();
+    g_page_run = nullptr;
+  }
+  {  // E1: the flush appends a call after the check saw the list and before its run: it runs, nothing is put back
+    EngineList list;
+    list.push(1);
+    list.push(2);
+    g_gone_objects.clear();
+    rc::Run run;
+    watched_with(run, list, fake_hooks());
+    g_page_run = &run;
+    g_lock_order.clear();
+    g_prequeue = &list;
+    context.head = list.words[0];
+    run_flush(&context);
+    CHECK(g_prequeue == nullptr);
+    CHECK(g_order == ids({1, 2, 9}));
+    CHECK(run.totals().run == 3);
+    CHECK(run.totals().put_back == 0);
+    CHECK(run.totals().strangers == 1);
+    CHECK(context.head == 0);
+    CHECK(g_lock_order == std::vector<char>({'L', 'U'}));
     run.end();
     g_page_run = nullptr;
   }

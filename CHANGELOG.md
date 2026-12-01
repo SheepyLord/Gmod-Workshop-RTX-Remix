@@ -6,6 +6,37 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The code validation's fixes (2026-12-01)
+
+An independent review of every change since 2026-11-16 found five ways the game could hang or crash and several
+wrong behaviours; all are fixed ([ADR 0297](docs/decisions/0297-the-code-validation-of-2026-12-01-fixed.md),
+[report](docs/handover/validation-fixes-report.md)).
+
+- **No freeze when an add-on runs the queued render calls from a render hook.** Inside a render block the engine adds
+  the block's end, which releases the material system, to the queued calls just before running them; the engine
+  guard's check had cut that call off, and the game froze. It now runs.
+- **Menu, HUD and web-page images no longer stay in memory after their panel closes.** The RTX fixes' bind cache held
+  a reference on every material it saw, avatar images and HTML panels' pictures too, so their owners' deletes did
+  nothing; it now holds scene materials only.
+- **A Workshop character update no longer hides the older version on a server that still offers only that one.**
+  Until that server restarts with the update, the older version stays in your library and can be picked there.
+- **A Workshop or imported character is no longer deleted when its check fails for a reason outside the model**: a
+  locked or full disk, a file Windows would not open, or too little free memory. The model is checked again later
+  instead. Several checks running at once can no longer put a kept model's files back on the list deleted at the next
+  start.
+- **A model imported again finds its new PBR maps even when the converter was busy at that moment**: the look is asked
+  again each second instead of waiting for the next import or a restart.
+- **No hang when the renderer's geometry workers fall far behind** (a full queue left buffers locked forever, and a
+  very long backlog of skinned draws could read another draw's results).
+- **An add-on folder linked into `garrysmod\addons` and renamed, moved or re-pointed while the game runs is followed
+  within half a second**; before, files of the new folder were reported missing until a restart.
+- **A map change no longer waits for a character check's whole file hash**, only for its current 16 MB step.
+- **The lag report names the add-on behind each sky hook** (it named the render guard) and leaves the gamemode's sky
+  functions as it found them.
+- Smaller: the engine guard reads module headers safely; a sky callback the package adds during a load keeps its
+  exemption from the sky rules; a debug line of the RTX fixes ends with a newline; a runtime test no longer depends on
+  Windows' timer.
+
 ### Performance round 3, and no crash at the player model selector (2026-12-01)
 
 - **The game no longer ends with "CUtlStack::EnsureCapacity ran out of memory!" when a render matrix is popped once

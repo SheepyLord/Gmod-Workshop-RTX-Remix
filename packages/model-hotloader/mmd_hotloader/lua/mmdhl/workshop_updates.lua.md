@@ -11,3 +11,9 @@ across frames and records a witness for saved games before releasing an unused a
 Inputs are the mounted manifests, install records, local import provenance and carrier files.
 The caller persists changes in `mmd_hotloader/workshop/state.json`. An ambiguous match produces
 no replacement. The module has no command-line entry point.
+
+`W.ServerKeepsOld(id)` (the code validation of 2026-12-01, H2): on another player's server that still offers the older
+version of a replaced character and not its replacement (a server not restarted since the pack's update), the client
+treats that version as not replaced. `W.Replacement` answers nil there, `W.IsHidden` lists it and
+`W.ApplyReplacements` leaves it registered, so it can be chosen on that server. The server sends its catalog before
+its actor registrations, so the answer holds when they arrive. Never on a server or in single-player.

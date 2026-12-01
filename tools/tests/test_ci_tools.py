@@ -258,6 +258,10 @@ class CiToolTests(unittest.TestCase):
                 # Check the bind-cache source tree before applying the nineteenth patch.
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), '20a723043ba050ec75ff73268869721ca35da128')
+            if Path(patch).name == 'bind-pins.patch':
+                # And hook-entry's before the twentieth.
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), 'aacbae120bdb5207050bad7e4214f91b38ae8394')
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

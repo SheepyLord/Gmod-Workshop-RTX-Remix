@@ -212,7 +212,9 @@ function W.Origin(kind,id)
 end
 function W.IsHidden(kind,id)
  local rec=W.state.assets[W.Key(kind,id)]
- return (kind=='character' and W.waitingForInstall and W.waitingForInstall[id]) or (rec~=nil and (rec.hidden==true or rec.replacement~=nil))
+ -- A replaced character stays listed on a server that offers it and not its replacement (H2, W.ServerKeepsOld).
+ local replaced=rec~=nil and rec.replacement~=nil and not (kind=='character' and W.ServerKeepsOld and W.ServerKeepsOld(id))
+ return (kind=='character' and W.waitingForInstall and W.waitingForInstall[id]) or (rec~=nil and (rec.hidden==true or replaced))
 end
 -- Deleted models whose package is still mounted, for the Deleted Workshop models view.
 function W.Deleted(kind)

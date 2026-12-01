@@ -38,6 +38,11 @@ fs::path sourceRegistryFolder(const fs::path& cache);
 std::string sourceRegistryDisplay(const fs::path& file);
 // Moves both registries of a cache from before (see above); what cannot move now stays for the next call.
 void moveSourceRegistries(const fs::path& cache);
+// Whether an asset check failed for a reason outside the model's files: a locked, full or failing disk, a file Windows
+// would not let it open, not enough memory. Such a check is "busy" (module.cpp PollAssetCheck), tried again by a later
+// scan, and the model's manifest stays; only a failure of the files themselves is "invalid" (the native loader's code
+// validation of 2026-12-01, H3).
+bool transientCheckFailure(std::exception_ptr failure);
 // Adds or replaces one entry ({"source","options"}) of a registry; returns where a damaged registry
 // was set aside (sourceRegistryDisplay), or nothing. A failure is an ImportError naming no path.
 std::string recordSource(const fs::path& cache,SourceRegistry which,const std::string& id,const Json& entry);

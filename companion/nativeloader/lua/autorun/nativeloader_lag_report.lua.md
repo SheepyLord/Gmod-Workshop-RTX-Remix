@@ -59,3 +59,9 @@ second run while one is measuring is refused. No exit code (a console command).
 Checked in a game (the R28 report) and by [lag_report_harness.lua](../../../tests/lag_report_harness.lua.md).
 
 Only in this machine's RTX starts ([ADR 0206](../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md)): its first line of code returns when `NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`, says the loader did not activate RTX (a start through an off switch, a removed loader, files a loader left behind).
+
+**Names behind the render guard (the code validation of 2026-12-01).** A line names the function a hook stands for,
+followed through the render guard's `originals` (its own wrappers: every sky hook, the gamemode's sky methods) and
+`timed` (timing wrappers, the load accelerator's among them), four steps at most; before, every sky hook was named as
+the guard's (C1). The guard wraps a gamemode sky method again when it meets one it did not wrap, the report's timer:
+at the end that method is put back as the report found it, where each report had left two more layers (C2).

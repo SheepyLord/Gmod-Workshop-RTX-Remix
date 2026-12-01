@@ -112,7 +112,9 @@ local function directionVector(frame,name,side,extra)
  elseif name=='LAT' then local s=side~=0 and side or 1 return L[1]*s,L[2]*s,L[3]*s
  elseif name=='MED' then local s=side~=0 and -side or -1 return L[1]*s,L[2]*s,L[3]*s
  elseif extra and extra[name] then local v=extra[name] return v[1],v[2],v[3] end
- error('unknown direction '..tostring(name))
+ -- PALM, RAD and their opposites exist only for a hand whose fingers give a palm (A.Palm); nil otherwise, and the
+ -- caller says why (the code validation of 2026-12-01, H1: an error here ran every frame).
+ return nil
 end
 A.DirectionVector=directionVector
 
@@ -291,14 +293,19 @@ function A.Setup(rig,mass,own,com)
   for n,d in ipairs(def.dofs) do
    local e={id=d.id,kind=d.kind,lo=d.lo,hi=d.hi,mlo=d.mlo,mhi=d.mhi,blo=d.blo,bhi=d.bhi,kl=d.kl,kh=d.kh,c=d.c,index=n}
    local extra=palms[side]
+   -- A hand whose finger bones sit on one point (or are missing) has no palm: no plan, said once by the caller.
+   local function unknown(name) return nil,def.name..' '..d.id..': no '..tostring(name)..' direction (the hand\'s fingers give no palm)' end
    if d.kind=='swing' then
     local vx,vy,vz=directionVector(frame,d.dir,side,extra)
+    if not vx then return unknown(d.dir) end
     local ax,ay,az,al=norm(cross(xx,xy,xz,vx,vy,vz))
     if al<1e-3 then return nil,def.name..' '..d.id..': the direction runs along the bone' end
     e.axis={qrot(-cx,-cy,-cz,cw,ax,ay,az)}
     e.ic,e.ip=sides(ax,ay,az,false)
    else
     local fx,fy,fz=directionVector(frame,d.from,side,extra) local tx,ty,tz=directionVector(frame,d.to,side,extra)
+    if not fx then return unknown(d.from) end
+    if not tx then return unknown(d.to) end
     local kx,ky,kz=cross(xx,xy,xz,fx,fy,fz)
     local sgn=dot(kx,ky,kz,tx,ty,tz)
     if abs(sgn)<1e-3 then return nil,def.name..' '..d.id..': the twist directions are not across the bone' end

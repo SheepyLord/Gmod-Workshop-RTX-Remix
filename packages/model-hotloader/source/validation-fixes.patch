@@ -1,0 +1,237 @@
+diff --git a/mmdhl/native/assets.cpp b/mmdhl/native/assets.cpp
+--- a/mmdhl/native/assets.cpp
++++ b/mmdhl/native/assets.cpp
+@@ -24,9 +24,11 @@
+ #include <fcntl.h>
+ #include <thread>
+ #include <unistd.h>
++#include <sys/file.h>
+ #include <sys/syscall.h>
+ #endif
+ #include <fstream>
++#include <system_error>
+ #include <algorithm>
+ #include <cctype>
+ #include <cmath>
+@@ -119,19 +121,53 @@ void writeAtomic(const fs::path& path,const std::function<void(std::ostream&)>&
+ void writeAtomic(const fs::path& path,std::span<const unsigned char> b){writeAtomic(path,[&](std::ostream& f){f.write(reinterpret_cast<const char*>(b.data()),std::streamsize(b.size()));});}
+ void writeJson(const fs::path& path,const Json& j){auto s=j.dump(2);writeAtomic(path,std::span(reinterpret_cast<const unsigned char*>(s.data()),s.size()));}
+ Json readJson(const fs::path& p){auto b=readFile(p);return Json::parse(b.begin(),b.end());}
+-std::string hash(std::span<const unsigned char> b){
++// With stop, the data goes in 16 MB steps and the hash ends between them once stop is set (the module closing): the
++// close then waits for one step, not a whole model's hash (the native loader's code validation of 2026-12-01, H4).
++std::string hash(std::span<const unsigned char> b,const std::atomic_bool* stop){
+ #ifndef _WIN32
++ if(stop&&stop->load())throw std::runtime_error("Model loading stopped: the map is changing");
+  auto digest=posix::sha256(b);std::string s;for(auto c:digest){s.push_back("0123456789abcdef"[c>>4]);s.push_back("0123456789abcdef"[c&15]);}return s;
+ #else
+  BCRYPT_ALG_HANDLE alg=nullptr;BCRYPT_HASH_HANDLE state=nullptr;unsigned char digest[32];
+  if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)throw std::runtime_error("SHA256 unavailable");
+- auto status=BCryptCreateHash(alg,&state,nullptr,0,nullptr,0,0);
+- for(size_t at=0;status>=0&&at<b.size();){auto count=ULONG(std::min<size_t>(b.size()-at,128ull<<20));status=BCryptHashData(state,const_cast<unsigned char*>(b.data()+at),count,0);at+=count;}
+- if(status>=0)status=BCryptFinishHash(state,digest,32,0);if(state)BCryptDestroyHash(state);BCryptCloseAlgorithmProvider(alg,0);
++ auto status=BCryptCreateHash(alg,&state,nullptr,0,nullptr,0,0);bool stopped=false;
++ const size_t step=stop?16ull<<20:128ull<<20;
++ for(size_t at=0;status>=0&&at<b.size();){
++  if(stop&&stop->load()){stopped=true;break;}
++  auto count=ULONG(std::min<size_t>(b.size()-at,step));status=BCryptHashData(state,const_cast<unsigned char*>(b.data()+at),count,0);at+=count;
++ }
++ if(status>=0&&!stopped)status=BCryptFinishHash(state,digest,32,0);if(state)BCryptDestroyHash(state);BCryptCloseAlgorithmProvider(alg,0);
++ if(stopped)throw std::runtime_error("Model loading stopped: the map is changing");
+  if(status<0)throw std::runtime_error("SHA256 failed");std::string s;for(auto c:digest){s.push_back("0123456789abcdef"[c>>4]);s.push_back("0123456789abcdef"[c&15]);}return s;
+ #endif
+ }
++// The cleanup queue (cleanup.json) is read, changed and written back by up to four asset checks at once, by imports in
++// the worker process and by a deletion: one at a time, or a lost update put a kept model's files back on the queue for
++// the next start to delete (the native loader's code validation of 2026-12-01, H3). As the picked-models store does:
++// a named mutex on Windows, flock on <cache>/cleanup.json.lock elsewhere; past ten seconds it goes ahead unlocked.
++namespace {
++#ifdef _WIN32
++struct CleanupQueueLock{
++ HANDLE mutex=CreateMutexW(nullptr,FALSE,L"Local\\ModelHotloader-cleanup-queue");bool owned=false;
++ explicit CleanupQueueLock(const fs::path&){if(mutex){auto r=WaitForSingleObject(mutex,10000);owned=r==WAIT_OBJECT_0||r==WAIT_ABANDONED;}}
++ ~CleanupQueueLock(){if(owned)ReleaseMutex(mutex);if(mutex)CloseHandle(mutex);}
++ CleanupQueueLock(const CleanupQueueLock&)=delete;CleanupQueueLock& operator=(const CleanupQueueLock&)=delete;
++};
++#else
++struct CleanupQueueLock{
++ int fd=-1;bool owned=false;
++ explicit CleanupQueueLock(const fs::path& cache){
++  auto file=cache/L"cleanup.json.lock";std::error_code error;fs::create_directories(cache,error);
++  fd=open(file.c_str(),O_RDWR|O_CREAT|O_CLOEXEC,0600);if(fd<0)return;
++  for(int attempt=0;attempt<1000;attempt++){if(flock(fd,LOCK_EX|LOCK_NB)==0){owned=true;break;}std::this_thread::sleep_for(std::chrono::milliseconds(10));}
++ }
++ ~CleanupQueueLock(){if(owned)flock(fd,LOCK_UN);if(fd>=0)close(fd);}
++ CleanupQueueLock(const CleanupQueueLock&)=delete;CleanupQueueLock& operator=(const CleanupQueueLock&)=delete;
++};
++#endif
++}
+ void retainCacheFiles(const fs::path& cache,const std::vector<fs::path>& paths){
++ CleanupQueueLock lock(cache);
+  auto queue=cache/L"cleanup.json";if(!fs::exists(queue))return;auto pending=readJson(queue);Json keep=Json::array();
+  for(auto& item:pending){auto path=fs::path(wide(item.get<std::string>())).lexically_normal();bool retained=false;
+   for(auto& root:paths){auto relative=path.lexically_relative(root);retained|=!relative.empty()&&!relative.is_absolute()&&*relative.begin()!=L"..";}if(!retained)keep.push_back(item);
+@@ -525,11 +561,25 @@ LoadBudget::LoadBudget(uint64_t bytes,const std::string& what){
+  auto simulated=loadBudgetLimit.load();auto limit=simulated?simulated:freeMemory()/2;
+  // Where the free memory cannot be read nothing is refused, as before.
+  if(limit&&(bytes>limit||loadBudgetHeld>limit-bytes))
+-  throw std::runtime_error(what+" needs about "+thousands((bytes>>20)+1)+" MB of memory to load, more than this computer has free for loading now ("+thousands(limit>>20)+" MB); close other programs or remove other models first");
++  // An import error coded "memory": an asset check refused for it is "busy", never "invalid" (H3, module.cpp).
++  importFail("memory",what+" needs about "+thousands((bytes>>20)+1)+" MB of memory to load, more than this computer has free for loading now ("+thousands(limit>>20)+" MB); close other programs or remove other models first");
+  loadBudgetHeld+=bytes;held=bytes;
+ }
+ LoadBudget::~LoadBudget(){std::lock_guard lock(loadBudgetLock);loadBudgetHeld-=held;}
+ void LoadBudget::simulateLimit(uint64_t bytes){loadBudgetLimit=bytes;}
++bool transientCheckFailure(std::exception_ptr failure){
++ try{std::rethrow_exception(failure);}
++ catch(const ImportError& e){return e.code=="memory"||(e.code.starts_with("io.")&&e.code!="io.missing");}
++ catch(const std::bad_alloc&){return true;}
++ catch(const std::system_error& e){
++  for(auto c:{std::errc::permission_denied,std::errc::device_or_resource_busy,std::errc::resource_unavailable_try_again,
++              std::errc::no_space_on_device,std::errc::not_enough_memory,std::errc::io_error,std::errc::no_lock_available,
++              std::errc::too_many_files_open,std::errc::too_many_files_open_in_system,std::errc::interrupted,std::errc::timed_out})
++   if(e.code()==c)return true;
++  return false;
++ }
++ catch(...){return false;}
++}
+ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,const std::atomic_bool* stop){
+     // The module is closing (a map change, the game quitting): the load ends at its next
+     // step, so the close waits only for the step already running (R19, review MH-06).
+@@ -538,7 +588,7 @@ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,con
+     stopped();
+     // The file, nanoem's objects and the model's own copies are all held at once: checked before any of it is read.
+     LoadBudget budget(times(fileBytes(directory/L"model.bin"),LoadBudget::LoadExpansion),"This model");
+-    auto raw=readFile(directory/L"model.bin");stopped();if(hash(raw)!=manifest.at("sourceHash"))throw std::runtime_error("Cached model checksum mismatch");auto model=parse(raw);stopped();model->id=id;for(auto& warning:manifest.value("warnings",std::vector<std::string>{}))if(std::find(model->warnings.begin(),model->warnings.end(),warning)==model->warnings.end())model->warnings.push_back(warning);
++    auto raw=readFile(directory/L"model.bin");stopped();if(hash(raw,stop)!=manifest.at("sourceHash"))throw std::runtime_error("Cached model checksum mismatch");auto model=parse(raw);stopped();model->id=id;for(auto& warning:manifest.value("warnings",std::vector<std::string>{}))if(std::find(model->warnings.begin(),model->warnings.end(),warning)==model->warnings.end())model->warnings.push_back(warning);
+     if(manifest.contains("vrm"))model->springs=SpringSetup::fromManifest(manifest["vrm"],*model);
+     else if(manifest.contains("conversion")){
+         auto& conversion=manifest["conversion"];model->springs=SpringSetup::fromManifest(conversion,*model);
+@@ -552,7 +602,7 @@ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,con
+     if(textures.size()!=model->materials.size()||lists.first.size()!=model->materials.size())throw std::runtime_error("Cached material count mismatch");
+     std::set<std::string> verified;
+     std::map<std::string,std::vector<size_t>> alphaParts;
+-    for(size_t i=0;i<model->materials.size();i++){auto& t=textures.at(i);auto& m=model->materials[i];auto resolve=[&](const char* key){std::string h=t.value(key,std::string());if(h.empty())return h;if(!validId(h))throw std::runtime_error("Invalid cached texture reference");if(verified.insert(h).second){auto p=cache/L"textures"/wide(h+".png");stopped();LoadBudget file(fileBytes(p),"A texture of this model");if(hash(readFile(p))!=h)throw std::runtime_error("Cached texture checksum mismatch");}return h;};m.base=resolve("base");m.sphere=resolve("sphere");m.toon=resolve("toon");m.alphaTexture=t.value("alpha",false);}
++    for(size_t i=0;i<model->materials.size();i++){auto& t=textures.at(i);auto& m=model->materials[i];auto resolve=[&](const char* key){std::string h=t.value(key,std::string());if(h.empty())return h;if(!validId(h))throw std::runtime_error("Invalid cached texture reference");if(verified.insert(h).second){auto p=cache/L"textures"/wide(h+".png");stopped();LoadBudget file(fileBytes(p),"A texture of this model");if(hash(readFile(p),stop)!=h)throw std::runtime_error("Cached texture checksum mismatch");}return h;};m.base=resolve("base");m.sphere=resolve("sphere");m.toon=resolve("toon");m.alphaTexture=t.value("alpha",false);}
+     // Cached manifests remain immutable. Classify their decoded base alpha at
+     // load time so cutout hair writes depth, while authored sheer fabric/glass
+     // still blends. Count meaningful coverage rather than empty atlas space.
+@@ -669,6 +719,8 @@ Json deleteAssets(const fs::path& cache,const std::vector<std::string>& ids){
+   return path;
+  };
+  std::function<void(fs::path)> collect=[&](fs::path relative){auto path=checked(relative);if(!fs::exists(path))return;paths.insert(relative);if(fs::is_directory(path))for(auto& e:fs::directory_iterator(path))collect(relative/e.path().filename());};
++ // From the queue's read to its last write (H3, CleanupQueueLock above).
++ CleanupQueueLock lock(cache);
+  auto queue=cache/L"cleanup.json";
+  if(fs::exists(queue))for(auto& entry:readJson(queue)){auto relative=fs::path(wide(entry.get<std::string>()));checked(relative);paths.insert(relative);}
+  // One unreadable manifest must not block every deletion. Its textures are
+diff --git a/mmdhl/native/assets.hpp b/mmdhl/native/assets.hpp
+--- a/mmdhl/native/assets.hpp
++++ b/mmdhl/native/assets.hpp
+@@ -38,6 +38,11 @@ fs::path sourceRegistryFolder(const fs::path& cache);
+ std::string sourceRegistryDisplay(const fs::path& file);
+ // Moves both registries of a cache from before (see above); what cannot move now stays for the next call.
+ void moveSourceRegistries(const fs::path& cache);
++// Whether an asset check failed for a reason outside the model's files: a locked, full or failing disk, a file Windows
++// would not let it open, not enough memory. Such a check is "busy" (module.cpp PollAssetCheck), tried again by a later
++// scan, and the model's manifest stays; only a failure of the files themselves is "invalid" (the native loader's code
++// validation of 2026-12-01, H3).
++bool transientCheckFailure(std::exception_ptr failure);
+ // Adds or replaces one entry ({"source","options"}) of a registry; returns where a damaged registry
+ // was set aside (sourceRegistryDisplay), or nothing. A failure is an ImportError naming no path.
+ std::string recordSource(const fs::path& cache,SourceRegistry which,const std::string& id,const Json& entry);
+diff --git a/mmdhl/native/module.cpp b/mmdhl/native/module.cpp
+--- a/mmdhl/native/module.cpp
++++ b/mmdhl/native/module.cpp
+@@ -322,12 +322,19 @@ FUNCTION(StartAssetCheck) {
+   auto limits=props::fullTextureLimits();auto bundle=props::decode(props::readFile(cache/L"static"/L"assets"/wide(id+".gmdl"),limits.packageBytes),limits);if(bundle.id!=id)throw std::runtime_error("Prop SHA-256 mismatch");}));
+  LUA->PushNumber(double(handle));return 1;
+ } END_FUNCTION
+-// false while the check runs, then true, or nil, why the files do not make up the model and "invalid".
++// false while the check runs, then true, or nil, why the files do not make up the model and "invalid"; or nil, why
++// and "busy" when the check could not finish for a reason outside the model's files: a locked, full or failing disk,
++// a file Windows would not let it open, not enough memory, or the map changing. workshop.lua deletes the manifest of
++// an "invalid" model only; a "busy" one is tried again by a later scan (the native loader's code validation of
++// 2026-12-01, H3: every error had counted as "invalid", so a player's model could be deleted for a locked file).
+ FUNCTION(PollAssetCheck) {
+  auto it=context->assetChecks.find(number(LUA,1));if(it==context->assetChecks.end())throw std::runtime_error("Unknown asset check");
+  if(it->second.wait_for(std::chrono::seconds(0))!=std::future_status::ready){LUA->PushBool(false);return 1;}
+  auto check=std::move(it->second);context->assetChecks.erase(it);
+- try{check.get();}catch(const std::exception& e){LUA->PushNil();LUA->PushString(e.what());LUA->PushString("invalid");return 3;}
++ try{check.get();}catch(const std::exception& e){
++  const bool busy=context->closing->load()||transientCheckFailure(std::current_exception());
++  LUA->PushNil();LUA->PushString(e.what());LUA->PushString(busy?"busy":"invalid");return 3;
++ }
+  LUA->PushBool(true);return 1;
+ } END_FUNCTION
+ // The physics editor's exact preview, in both realms: the carrier a build with
+diff --git a/mmdhl/native/runtime.hpp b/mmdhl/native/runtime.hpp
+--- a/mmdhl/native/runtime.hpp
++++ b/mmdhl/native/runtime.hpp
+@@ -225,7 +225,8 @@ void writeAtomic(const fs::path&,std::span<const unsigned char>);
+ void writeAtomic(const fs::path&,const std::function<void(std::ostream&)>& write);
+ void writeJson(const fs::path&,const Json&);
+ Json readJson(const fs::path&);
+-std::string hash(std::span<const unsigned char>);
++// stop (optional): set when the module closes; the hash then ends between 16 MB steps with an error (H4).
++std::string hash(std::span<const unsigned char>,const std::atomic_bool* stop=nullptr);
+ bool validId(std::string_view);
+ struct CharacterConversion;
+ // Longest texture edge a character import keeps: larger textures are scaled down to it,
+diff --git a/mmdhl/tests/import_error_tests.cpp b/mmdhl/tests/import_error_tests.cpp
+--- a/mmdhl/tests/import_error_tests.cpp
++++ b/mmdhl/tests/import_error_tests.cpp
+@@ -417,7 +417,25 @@ int main(int argc,char** argv){try{
+   check(loadAsset(temp/L"cache3",id)!=nullptr,"the budget outlived its loads");LoadBudget::simulateLimit(0);
+   std::atomic_bool closing=true;bool stopped=false;
+   try{loadAsset(temp/L"cache3",id,&closing);}catch(const std::exception& e){stopped=has(e.what(),"stopped");}
+-  check(stopped,"a load went on after the module started closing");}
++  check(stopped,"a load went on after the module started closing");
++  // The native loader's code validation of 2026-12-01. H3: a load refused for memory is an import error coded "memory",
++  // and an asset check failing for it, a locked or full disk or memory is "busy"; a broken or missing file is "invalid".
++  {LoadBudget::simulateLimit(1024);bool coded=false,busy=false;
++   try{loadAsset(temp/L"cache3",id);}catch(const ImportError& e){coded=e.code=="memory";busy=transientCheckFailure(std::current_exception());}catch(...){}
++   LoadBudget::simulateLimit(0);check(coded&&busy,"a load refused for memory is coded memory, and a check failing so is busy");}
++  check(!transientCheckFailure(std::make_exception_ptr(std::runtime_error("Cached model checksum mismatch"))),"a checksum mismatch is invalid");
++  check(!transientCheckFailure(std::make_exception_ptr(ImportError("pmx.reference","A broken model"))),"a broken model is invalid");
++  check(!transientCheckFailure(std::make_exception_ptr(ImportError("io.missing","Cannot read a file"))),"a missing file is invalid");
++  check(transientCheckFailure(std::make_exception_ptr(ImportError("io.locked","Cannot read a file"))),"a locked file is busy");
++  check(transientCheckFailure(std::make_exception_ptr(ImportError("io.disk_full","Cannot write a file"))),"a full disk is busy");
++  check(transientCheckFailure(std::make_exception_ptr(std::bad_alloc())),"running out of memory is busy");
++  check(transientCheckFailure(std::make_exception_ptr(fs::filesystem_error("full",std::make_error_code(std::errc::no_space_on_device)))),"a full disk from the file system is busy");
++  check(!transientCheckFailure(std::make_exception_ptr(fs::filesystem_error("bad",std::make_error_code(std::errc::invalid_argument)))),"another file system error is invalid");
++  // H4: a hash ends between its steps once the module closes, and is the same hash otherwise.
++  {std::atomic_bool stop=true;bool ended=false;Bytes data(size_t(1)<<20,7);
++   try{hash(data,&stop);}catch(const std::exception& e){ended=has(e.what(),"stopped");}
++   check(ended,"a hash went on after the module started closing");
++   stop=false;check(hash(data,&stop)==hash(data),"a hash that may stop gives the same hash");}}
+ 
+  // ---- worker exits ----
+ #ifdef _WIN32
+diff --git a/mmdhl/tests/native_tests.cpp b/mmdhl/tests/native_tests.cpp
+--- a/mmdhl/tests/native_tests.cpp
++++ b/mmdhl/tests/native_tests.cpp
+@@ -16,6 +16,8 @@
+ #include <functional>
+ #include <map>
+ #include <set>
++#include <thread>
++#include <algorithm>
+ using namespace mmd;
+ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,const char* label){std::cout<<(ok?"PASS ":"FAIL ")<<label<<"\n";(ok?passed:failed)++;};
+     {
+@@ -448,6 +450,14 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
+      registerShortName(cache,"assets",id);auto collision=id;collision[20]=collision[20]=='a'?'b':'a';rejected=false;try{registerShortName(cache,"assets",collision);}catch(...){rejected=true;}check(rejected,"short identifier collision cannot overwrite another asset");
+      writeJson(cache/"cleanup.json",{"assets/"+id+"/materials-v5.gma","textures/"+texture+".vtf"});
+      retainCacheFiles(cache,{fs::path("assets")/id});auto pending=readJson(cache/"cleanup.json");check(pending.size()==1&&pending[0]=="textures/"+texture+".vtf","reimport cancels deferred deletion of reused paths");fs::remove(cache/"cleanup.json");
++     // The native loader's code validation of 2026-12-01 (H3): four checks retaining their own paths at once leave the
++     // queue with exactly the others, every time (no lost update).
++     {Json queue=Json::array();for(int i=0;i<8;i++)queue.push_back("textures/t"+std::to_string(i)+".vtf");bool exact=true;
++      for(int round=0;round<25&&exact;round++){writeJson(cache/"cleanup.json",queue);std::vector<std::thread> threads;
++       for(int i=0;i<4;i++)threads.emplace_back([&,i]{retainCacheFiles(cache,{fs::path("textures")/("t"+std::to_string(i)+".vtf")});});
++       for(auto& t:threads)t.join();auto left=readJson(cache/"cleanup.json");exact=left.size()==4;
++       for(int i=4;i<8&&exact;i++)exact=std::find(left.begin(),left.end(),"textures/t"+std::to_string(i)+".vtf")!=left.end();}
++      check(exact,"retaining from four threads at once loses no update of the cleanup queue");fs::remove(cache/"cleanup.json");}
+      World host;auto handle=host.create(model,{{"backend","source"}});auto& instance=host.get(handle);
+      check(instance.secondary->collisionFlags==Collide::Default&&(Collide::Default&Collide::Scene),"secondary collision defaults to the character and objects, from the Source scene");
+      instance.sourceError="synthetic solver failure";instance.pendingSourceDelta=200;auto pose=instance.sourcePose;instance.reset();

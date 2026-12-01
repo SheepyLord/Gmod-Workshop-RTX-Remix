@@ -380,3 +380,9 @@ game's hooks from its own lists: the guard's protections run inside them (lua/ul
 `NativeLoaderRenderGuard.hook_library` is `"ULib"`. The companion's lag report times what a ULib record holds and puts
 it back. The scenarios `ulib_hooks` and `ulib_hooks_multiplayer` of the harness, with a stand-in that does what ULib's
 hook library does, cover each.
+
+**The guard's wrappers, recorded for reports (the code validation of 2026-12-01).** `NativeLoaderRenderGuard.originals`
+(weak keys) maps each wrapper the callback filter makes, every sky hook and the gamemode's sky methods among them, to
+the function it stands for. Only the lag report reads it: a report line names that function instead of the guard, and
+a gamemode sky method the guard wrapped again around the report's timer is put back as the report found it. Nothing
+the guard allows or leaves out follows from this table.

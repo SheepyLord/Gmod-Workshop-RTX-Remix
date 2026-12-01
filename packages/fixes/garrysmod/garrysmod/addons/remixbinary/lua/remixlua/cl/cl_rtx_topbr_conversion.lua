@@ -847,19 +847,13 @@ end)
 -- MMDHL.Imported with the asset id after each character import and Reload: the native converter forgets the
 -- character's submissions and has its worker read the model's folder again (ToPBR.RescanGameSource), and a pass
 -- started at once submits the character's materials again. With a module that has no RescanGameSource only the
--- submissions start again; a refused rescan changes nothing. The hook returns nothing (hook.Run stops at a value).
-hook.Add("MMDHL.Imported", "RTXToPBR_GameRescan", function(id)
-    if not isstring(id) or #id ~= 64 or id:find("[^0-9a-f]") then return end
-    local entries = mmdhl and mmdhl.library and mmdhl.library.entries
-    local entry = istable(entries) and entries[id] or nil
-    local source = istable(entry) and entry.source or nil
-    if not isstring(source) or source == "" then return end
-    local prefix = "mmd/" .. id:sub(1, 16) .. "/"
-    local p = GetProcessor()
-    if p and p.RescanGameSource then
-        local ok, rescanned = pcall(p.RescanGameSource, source, prefix)
-        if not ok or rescanned ~= true then return end
-    end
+-- submissions start again; a failing rescan changes nothing. The hook returns nothing (hook.Run stops at a value).
+-- The code validation of 2026-12-01 (F2): RescanGameSource takes one call a second and none while its queue is full,
+-- and a refused rescan was never asked again, so the new maps waited for the next import or a restart. A refused
+-- rescan is now asked again a second later, one character a second, at most 30 times; a newer import of the same
+-- character replaces its waiting retry.
+local rescanRetries, rescanRetrying = {}, false
+local function SubmitAgain(prefix)
     for name in pairs(gameSubmitted) do
         if name:sub(1, #prefix) == prefix then gameSubmitted[name] = nil end
     end
@@ -871,6 +865,49 @@ hook.Add("MMDHL.Imported", "RTXToPBR_GameRescan", function(id)
     end
     if gamePendingCount <= 0 then gamePending, gamePendingCount, gameBatchTotal = {}, 0, 0 end
     gameAssets, gameNext = nil, 0
+end
+local function RetryRescans()
+    rescanRetrying = false
+    local id, retry = next(rescanRetries)
+    if not id then return end
+    local p = GetProcessor()
+    local ok, rescanned = false, nil
+    if p and p.RescanGameSource then ok, rescanned = pcall(p.RescanGameSource, retry.source, retry.prefix) end
+    if ok and rescanned == true then
+        rescanRetries[id] = nil
+        SubmitAgain(retry.prefix)
+    elseif not ok or retry.tries >= 30 then
+        rescanRetries[id] = nil
+    else
+        retry.tries = retry.tries + 1
+    end
+    if next(rescanRetries) ~= nil then
+        rescanRetrying = true
+        timer.Simple(1.05, RetryRescans)
+    end
+end
+hook.Add("MMDHL.Imported", "RTXToPBR_GameRescan", function(id)
+    if not isstring(id) or #id ~= 64 or id:find("[^0-9a-f]") then return end
+    local entries = mmdhl and mmdhl.library and mmdhl.library.entries
+    local entry = istable(entries) and entries[id] or nil
+    local source = istable(entry) and entry.source or nil
+    if not isstring(source) or source == "" then return end
+    local prefix = "mmd/" .. id:sub(1, 16) .. "/"
+    rescanRetries[id] = nil
+    local p = GetProcessor()
+    if p and p.RescanGameSource then
+        local ok, rescanned = pcall(p.RescanGameSource, source, prefix)
+        if not ok then return end
+        if rescanned ~= true then
+            rescanRetries[id] = {source = source, prefix = prefix, tries = 1}
+            if not rescanRetrying then
+                rescanRetrying = true
+                timer.Simple(1.05, RetryRescans)
+            end
+            return
+        end
+    end
+    SubmitAgain(prefix)
 end)
 
 -- R23 (the user's item 3): how many imported game materials are still converting, for the companion's

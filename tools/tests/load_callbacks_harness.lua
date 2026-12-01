@@ -91,6 +91,13 @@ if CLIENT then
     assert(rawequal(NativeLoaderRenderGuard.timed[hookTable.Think.foo], think), "the guard names the timed function")
     assert(rawequal(NativeLoaderRenderGuard.timed[hookTable.Think.early], early), "an early wrapper is entered too")
 end
+-- The sky's draw hooks are not timed: the render guard decides from the function itself whether a sky callback is the
+-- package's own (the code validation of 2026-12-01, C3).
+local skyDraw = defined("addons/nativeloader/lua/autorun/client/sky.lua", "return function() end")
+for _, event in ipairs({ "PostDraw2DSkyBox", "PreDrawSkyBox", "PostDrawSkyBox" }) do
+    hook.Add(event, "sky", skyDraw)
+    assert(rawequal(hookTable[event].sky, skyDraw), event .. " holds the function itself")
+end
 -- Arguments and results pass through; the time is its own and what it calls.
 local returns = defined("addons/foo/lua/autorun/ret.lua", "return function(a, b) return a + b, 'x' end")
 hook.Add("Sum", "ret", returns)

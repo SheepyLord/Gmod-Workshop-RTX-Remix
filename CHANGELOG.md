@@ -24,11 +24,11 @@ Versions follow the loader's CMake project version once it ships; until then eve
   `rtx.moveDrawCallState`, `rtx.streamlineGeometryJobSubmission`), and `rtx.logDrawPreparation` writes the cost per
   draw into the runtime's log ([ADR 0293](docs/decisions/0293-less-runtime-work-per-draw-on-the-render-thread.md),
   runtime patch 0132).
-- **About 0.6 ms a frame less where the graphics card limits the frame.** The static parts of a map are kept in
+- **0.4-0.6 ms a frame less where the graphics card limits the frame.** The static parts of a map are kept in
   acceleration structures that the runtime built again every frame although nothing in them moved; it now keeps them
-  while their content is the same, and builds only what changes. At 3840x2160 a frame took 17.26 ms and takes
-  16.63 ms in Modern House's courtyard (57.7 to 60.2 FPS), 17.00 and 16.41 ms on gm_csgoagency, with fewer long
-  frames; the picture is unchanged. `rtx.reuseMergedBlas` switches it back, `rtx.logMergedBlasStats` writes what was
+  while their content is the same, and builds only what changes. At 3840x2160 a frame took 17.00 ms and takes
+  16.41 ms on gm_csgoagency (58.9 to 61.0 FPS), 17.10 and 16.70 ms in Modern House's courtyard; the picture is
+  unchanged. `rtx.reuseMergedBlas` switches it back, `rtx.logMergedBlasStats` writes what was
   built and reused into the runtime's log
   ([ADR 0294](docs/decisions/0294-merged-acceleration-structures-are-reused-when-unchanged.md), runtime patch 0133).
 - Measured, not changed: fewer light samples, fewer spatial samples or less radiance cache training would each save

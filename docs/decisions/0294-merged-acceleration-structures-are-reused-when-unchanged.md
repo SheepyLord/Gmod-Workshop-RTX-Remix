@@ -39,3 +39,6 @@ stopped, unbuilt, at the user's word; Claude finished, built, tested and measure
   reuse, 0.7 % with it; changing props are refit.
 - A bucket that holds a changing prop is still built or refit each frame; the stationary world no longer is.
 - Off restores the earlier path in a running game, for a comparison or if a scene shows a stale structure.
+- Correction (2026-12-01, after the merge): another session's package build overlapped the courtyard's second pair of
+  windows. Its first pair alone gives 16.70 against 17.10 ms (0.40 ms); gm_csgoagency's undisturbed 0.59 ms stands.
+  The saving at 4K is 0.4-0.6 ms a frame, with no clear change in long frames.

@@ -25,7 +25,7 @@ game; the guard's field test is opening the player model selector there.
 |---|---|---|
 | The engine guard refuses a render matrix pop that would empty its stack, logs the caller and the running Lua, and traces the pops before the next refusal; test switches for the game | [`engine_guard/matrix_guard.*`](../../engine_guard/README.md), ADR 0292 | Claude |
 | Runtime patch 0132: less work per D3D9 draw on the submitting thread (category memo, the draw record moved, geometry jobs published with one check), each behind a live option, and a counter | `runtime/patches/0132-*.patch`, ADR 0293 | Codex started it (task R5, stopped at the user's word); Claude reviewed, finished, tested and measured it |
-| Runtime patch 0133: merged acceleration structures whose content did not change are reused, a live option and a counter | `runtime/patches/0133-*.patch`, ADR 0294 | Codex started it (task R6, stopped unbuilt); Claude finished, built, tested and measured it |
+| Runtime patch 0133: merged acceleration structures whose content did not change are reused (0.4-0.6 ms a frame at 4K), a live option and a counter | `runtime/patches/0133-*.patch`, ADR 0294 | Codex started it (task R6, stopped unbuilt); Claude finished, built, tested and measured it |
 
 ## The player model selector's crash
 
@@ -104,11 +104,15 @@ game's frames, frame generation on).**
 
 | Scene | With reuse (ms) | Without (ms) | Saved (ms) | Spread of two windows of one state (ms) |
 |---|---:|---:|---:|---:|
-| Modern House's courtyard | 16.63 (60.2 FPS) | 17.26 (57.7 FPS) | 0.64 | 0.32 |
+| Modern House's courtyard, first pair only (see below) | 16.70 (59.9 FPS) | 17.10 (58.8 FPS) | 0.40 | - |
 | gm_csgoagency | 16.41 (61.0 FPS) | 17.00 (58.9 FPS) | 0.59 | 0.12 |
 | gm_csgoagency at 1920x1080 on the 8 GB settings (round A) | 12.60 | 12.66 | none (the processor sets the frame) | 0.06 |
 
-In the courtyard the 99th percentile was 20.4 and 21.7 ms with reuse, 23.8 and 31.4 ms without: fewer long frames.
+Corrected after the merge: another session built a package from 09:26:15 to 09:26:43, inside the courtyard's second
+pair (16.55 with reuse, 17.42 ms without, and the launch's one long-frame outlier of 31.4 ms), so only the first pair
+counts there; the merge's text gave 0.64 ms and fewer long frames from both. gm_csgoagency's launch was undisturbed
+and had the foreground throughout: 0.59 ms, and no clear change in the 99th percentile (23.5 and 21.6 ms with reuse,
+23.0 and 23.6 ms without). The trade-off windows began after the build had ended.
 The runtime's counters, over each launch's windows in either state: on gm_csgoagency without reuse 99.0 % of the merged
 triangles were built (about half a million a frame, round 1's figure), with it 0.7 % (the rest reused, changing props
 refit); in the courtyard 2,316 builds (90.6 M triangles) in the windows without reuse against 102 (6.4 M) in the

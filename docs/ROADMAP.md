@@ -4,7 +4,7 @@
 runtime patches only: the engine guard refuses a render matrix pop that would empty its stack (the field's "CUtlStack::
 EnsureCapacity ran out of memory!" at the selector; ADR 0292), round 1's candidate 3, less runtime work per draw
 (runtime patch 0132, ADR 0293: 0.39 ms a frame on gm_csgoagency at the 8 GB settings), and candidate 4, merged
-acceleration structures reused while unchanged (runtime patch 0133, ADR 0294: about 0.6 ms a frame at 3840x2160). The
+acceleration structures reused while unchanged (runtime patch 0133, ADR 0294: 0.4-0.6 ms a frame at 3840x2160). The
 options with a trade-off were measured and left as they are for the user's decision. Codex's two workers were stopped
 at the user's word and Claude finished their work. [Report](handover/perf-round-3-report.md)
 

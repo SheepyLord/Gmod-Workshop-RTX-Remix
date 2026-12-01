@@ -81,7 +81,7 @@ The RTX package (Workshop 3829070317) already does some character work in every 
 
 | The need | Already handled by | Use rpai when |
 |---|---|---|
-| PBR for a game rip whose folder holds the game's maps (Wuthering Waves `_N`, Endfield `_N`/`_P`/`_E`, Silver Palace `_N`/`_MRA`) | the RTX fixes' **imported game PBR** (`rtx_topbr_game_maps 1`): converts the game's maps on its own, keeps them when the source folder goes, per-texture choices in the spawn menu's Utilities > RTX Remix > Imported game PBR panel | the user asks for more than the game maps give, or the panel shows sheets with no maps |
+| PBR for a game rip whose folder holds the game's maps (Wuthering Waves `_N`, Endfield `_N`/`_P`/`_E`, Silver Palace `_N`/`_MRA`) | the RTX fixes' **imported game PBR** (`rtx_topbr_game_maps 1`): converts the game's maps on its own, keeps them when the source folder goes, per-texture choices in the spawn menu's Utilities > RTX Remix > Imported game PBR panel | the user asks for more than the game maps give, or the panel shows sheets with no maps. Check first whether it reached the character at all: an import without a recorded source folder (no `sources.local.json` entry) never converts, nor does a sheet the modeller atlased. For Wuthering Waves, `scripts/wuwa_maps.py` feeds the game's own maps to rpai, which then adds what a toon game fakes (polished gold, glass, glow): Denia, 2026-12-01 |
 | Steady eye whites | the companion's eye whites (automatic, plus **Choose eye-white materials**, brightness slider) | the user wants rpai's face standard (iris, catchlight, sclera classes) |
 | Dark bands from painted shadow overlays (目影, 发影) | the companion leaves them out of the draw | never: they need no PBR |
 | Hair with see-through notches from the alpha test | the companion's solid hair | never for that alone |
@@ -203,6 +203,8 @@ torch with CUDA, the PBRify weights, the Remix Toolkit's NVTT exporter and wheth
 | `--height --displacement 0.03`, `--mod <name>`, `--game-root <dir>` | height maps for POM (off by default); another mod folder; pick the game |
 | `& $py scripts\reveal_hashes.py [--game-root <dir>] <asset id8> <material count> "<pmx>"` | show hidden parts, `rpai hashes`, restore visibility exactly |
 | `& $py scripts\ue_toon_maps.py --d T_x_d.png --m T_x_m.png --id T_x_id.png --out-dir <dir> --name <sheet>` | roughness and metallic maps from an Unreal toon set, for `rough_map` / `metal_map` |
+| `& $py scripts\wuwa_maps.py --pmx <pmx> --out-dir <dir> --masks` | a Wuthering Waves rip's own maps for each PMX sheet (atlases split by tile): `normal_map`, `rough_map`, `metal_map` and `_FX`/`_FTM` masks, with a preset block |
+| `& $py scripts\bake_morph.py <pmx> "<morph>" <out.pmx> "<name>"` | a copy of the PMX with an outfit or form morph applied (UV, vertex and material morphs): GMod cannot play UV morphs; import the copy as its own character, and give the source's preset `"uv_morphs"` |
 | `& $py scripts\abtest.py bones --asset <id8>` / `capture ...` / `metrics <run> --baseline A` | AABB rig: bones, captures of variant layers (restores everything), noise/change/detail tables |
 | `& $py scripts\package_characters.py --dest <dir> --character <Name>=<key>[=<pmx>] ...` | package characters for reuse (not a Workshop pack) |
 | `& $py scripts\set_adaptive_emission.py --mod <copy> --multiplier 25 --dry-run` | adaptive eye emission in an existing pack; omit `--dry-run` to apply |

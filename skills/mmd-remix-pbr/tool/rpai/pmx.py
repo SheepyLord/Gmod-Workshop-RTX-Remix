@@ -2,14 +2,15 @@
 
 Only what texture work needs is decoded: UVs, vertex positions (to tell where
 a UV island sits on the body), triangles, the texture table and the materials
-(with their face ranges, sphere maps and flags). Bones, morphs and physics are
-skipped over, never parsed.
+(with their face ranges, sphere maps and flags). Bones and physics are skipped
+over, never parsed; morphs are read only on request (read_uv_morphs), for models
+that switch outfits by sliding UVs across an atlas.
 """
 
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -181,3 +182,149 @@ def read_pmx(path: str | Path) -> PmxModel:
 
     return PmxModel(path=path, name=name, name_en=name_en, uv=uv, faces=faces, textures=textures, materials=materials,
                     positions=positions)
+
+
+def read_uv_morphs(path: str | Path, names: list[str]) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """The base-UV offsets of the named morphs: {name: (vertex indices, (n, 2) uv offsets)}.
+
+    A group morph is expanded to the UV morphs it holds, weights multiplied (Denia's [Morph2] holds
+    Morph2切換, which slides 42,792 vertices half a sheet right onto her second outfit). Only type 3
+    (the base UV) counts: additional UV channels carry no texture coordinates. A missing name raises.
+    """
+    data = Path(path).read_bytes()
+    r = _Reader(data)
+    r.skip(4)
+    r.unpack("f")
+    (global_count,) = r.unpack("B")
+    g = r.unpack(f"{global_count}B")
+    r.encoding = "utf-8" if g[0] == 1 else "utf-16-le"
+    extra_uv, vsize, tsize, msize, bsize, morph_size, rigid_size = g[1], g[2], g[3], g[4], g[5], g[6], g[7]
+    for _ in range(4):
+        r.text()
+    (vertex_count,) = r.unpack("i")
+    fixed = 32 + 16 * extra_uv
+    deform_size = {0: bsize, 1: 2 * bsize + 4, 2: 4 * bsize + 16, 3: 2 * bsize + 40, 4: 4 * bsize + 16}
+    pos = r.pos
+    for _ in range(vertex_count):
+        pos += fixed
+        pos += 1 + deform_size[data[pos]] + 4
+    r.pos = pos
+    (index_count,) = r.unpack("i")
+    r.skip(index_count * vsize)
+    (texture_count,) = r.unpack("i")
+    for _ in range(texture_count):
+        r.text()
+    tcode = _SIGNED[tsize]
+    (material_count,) = r.unpack("i")
+    for _ in range(material_count):
+        r.text(), r.text()
+        r.skip(16 + 12 + 4 + 12 + 1 + 16 + 4)
+        r.unpack(tcode), r.unpack(tcode)
+        r.skip(1)
+        (shared,) = r.unpack("B")
+        r.skip(1 if shared else tsize)
+        r.text()
+        r.skip(4)
+    (bone_count,) = r.unpack("i")
+    for _ in range(bone_count):
+        r.text(), r.text()
+        r.skip(12 + bsize + 4)
+        (flags,) = r.unpack("H")
+        r.skip(bsize if flags & 0x0001 else 12)
+        if flags & 0x0300:
+            r.skip(bsize + 4)
+        if flags & 0x0400:
+            r.skip(12)
+        if flags & 0x0800:
+            r.skip(24)
+        if flags & 0x2000:
+            r.skip(4)
+        if flags & 0x0020:
+            r.skip(bsize + 8)
+            (links,) = r.unpack("i")
+            for _ in range(links):
+                r.skip(bsize)
+                (limited,) = r.unpack("B")
+                if limited:
+                    r.skip(24)
+    vcode = {1: "B", 2: "H", 4: "i"}[vsize]
+    mcode = _SIGNED[morph_size]
+    (morph_count,) = r.unpack("i")
+    morphs = []
+    for _ in range(morph_count):
+        name = r.text()
+        r.text()
+        r.skip(1)
+        (kind,) = r.unpack("B")
+        (count,) = r.unpack("i")
+        entry = {"name": name, "type": kind}
+        if kind in (0, 9):
+            entry["children"] = [r.unpack(mcode + "f") for _ in range(count)]
+        elif kind == 3:
+            rec = struct.Struct("<" + vcode + "4f")
+            rows = [rec.unpack_from(data, r.pos + k * rec.size) for k in range(count)]
+            r.skip(count * rec.size)
+            entry["indices"] = np.array([row[0] for row in rows], np.int64)
+            entry["offsets"] = np.array([row[1:3] for row in rows], np.float32).reshape(-1, 2)
+        else:
+            size = {1: vsize + 12, 2: bsize + 28, 4: vsize + 16, 5: vsize + 16, 6: vsize + 16, 7: vsize + 16,
+                    8: msize + 1 + 112, 10: rigid_size + 1 + 24}[kind]
+            r.skip(count * size)
+        morphs.append(entry)
+    by_name = {m["name"]: i for i, m in enumerate(morphs)}
+
+    def expand(index: int, weight: float, seen: tuple = ()):
+        m = morphs[index]
+        if m["type"] == 0:
+            for child, w in m["children"]:
+                if child not in seen and 0 <= child < len(morphs):
+                    yield from expand(child, weight * w, seen + (index,))
+        elif m["type"] == 3 and weight:
+            yield m, weight
+
+    out = {}
+    for name in names:
+        if name not in by_name:
+            raise KeyError(f"{Path(path).name} has no morph named {name!r}")
+        for m, weight in expand(by_name[name], 1.0):
+            out[m["name"]] = (m["indices"], m["offsets"] * weight)
+    return out
+
+
+def with_uv_morphs(model: PmxModel, morphs: dict[str, tuple[np.ndarray, np.ndarray]]) -> PmxModel:
+    """A copy of the model that also holds each UV-morphed triangle at its morphed UVs.
+
+    Texture work rasterises materials by their UVs; a model that switches outfits by sliding UVs
+    (Denia's second form uses the right halves of her atlases) would otherwise leave the switched
+    regions uncovered, so they got gutter fill instead of classes and maps. Each morph adds copies of
+    its vertices at the shifted UVs and, per material, copies of the triangles whose three vertices
+    all move, after that material's own triangles. Material order, indices and names are unchanged.
+    """
+    if not morphs:
+        return model
+    count = len(model.uv)
+    uv, positions, remaps = [model.uv], [model.positions], []
+    for indices, offsets in morphs.values():
+        remap = np.full(len(model.uv), -1, np.int64)
+        remap[indices] = count + np.arange(len(indices))
+        remaps.append(remap)
+        uv.append((model.uv[indices] + offsets).astype(np.float32))
+        if model.positions is not None:
+            positions.append(model.positions[indices])
+        count += len(indices)
+    faces, materials, cursor = [], [], 0
+    for material in model.materials:
+        own = model.material_triangles(material)
+        parts = [own]
+        for remap in remaps:
+            moved = remap[own]
+            whole = (moved >= 0).all(axis=1)
+            if whole.any():
+                parts.append(moved[whole])
+        joined = np.concatenate(parts) if len(parts) > 1 else own
+        faces.append(joined)
+        materials.append(replace(material, face_start=cursor, face_count=len(joined)))
+        cursor += len(joined)
+    return replace(model, uv=np.concatenate(uv), faces=np.concatenate(faces) if faces else model.faces,
+                   materials=materials,
+                   positions=np.concatenate(positions) if model.positions is not None else None)

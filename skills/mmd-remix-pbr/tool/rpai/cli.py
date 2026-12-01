@@ -78,6 +78,12 @@ class Context:
         log(f"model   {self.model.name} ({len(self.model.materials)} materials, "
             f"{len(self.asset.textures)} textures)  key={self.key}"
             f"{f'  compiled {self.asset.mdl}' if self.asset.mdl else ''}")
+        if self.settings.uv_morphs:
+            from .pmx import read_uv_morphs, with_uv_morphs
+            morphs = read_uv_morphs(self.pmx_path, self.settings.uv_morphs)
+            self.model = with_uv_morphs(self.model, morphs)
+            moved = sum(len(i) for i, _ in morphs.values())
+            log(f"uv      {', '.join(morphs)}: {moved} vertices also rasterised at their morphed UVs")
         if own.exists():
             log(f"presets {own}")
         log(f"game    {self.game_root}  {'(running)' if self.bridge else '(not running)'}")
@@ -255,7 +261,8 @@ def _texture_file(texture, value: str) -> Path:
 
 
 def _signature(ctx: Context, raw_signature: str, assignment: dict[int, str], regions: list[dict],
-               presets: dict, normal_map: Path | None = None, extra: dict[str, Path] | None = None) -> str:
+               presets: dict, normal_map: Path | None = None, extra: dict[str, Path] | None = None,
+               flags: dict | None = None) -> str:
     """Identity of a texture's final maps: its AI outputs plus only the class
     parameters it actually uses (with this texture's own presets), so tuning one
     class leaves other textures alone."""
@@ -269,12 +276,25 @@ def _signature(ctx: Context, raw_signature: str, assignment: dict[int, str], reg
     }
     if regions:
         payload["regions"] = regions  # absent when unused, so existing signatures stay valid
+        from .uvmask import rule_mask_path
+        masks = []
+        for rule in regions:  # a redrawn mask under the same name must regenerate the sheet
+            if rule.get("mask"):
+                path = rule_mask_path(rule["mask"])
+                stat = path.stat() if path.exists() else None
+                masks.append([str(path), stat.st_size if stat else 0, int(stat.st_mtime) if stat else 0])
+        if masks:  # absent when unused: existing signatures stay valid
+            payload["region_masks"] = masks
     if normal_map is not None:
         stat = normal_map.stat()
         payload["normal_map"] = [str(normal_map), stat.st_size, int(stat.st_mtime), RELIEF_VERSION]
     for kind, path in sorted((extra or {}).items()):  # absent when unused: existing signatures stay valid
         stat = path.stat()
         payload["authored_" + kind] = [str(path), stat.st_size, int(stat.st_mtime)]
+    if flags:  # absent when unused: existing signatures stay valid
+        payload["flags"] = flags
+    if ctx.settings.uv_morphs:  # absent when unused: existing signatures stay valid
+        payload["uv_morphs"] = list(ctx.settings.uv_morphs)
     return hashlib.sha1(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -345,8 +365,14 @@ def cmd_generate(ctx: Context) -> dict:
                     extra[kind] = path
                 else:
                     log(f"  warning: {setting} {path} not found; using the class values")
+        convention = override.get("normal_convention")
+        if convention not in (None, "DirectX", "OpenGL"):
+            log(f"  warning: normal_convention {convention!r} is neither DirectX nor OpenGL; measuring instead")
+            convention = None
+        keep_ai = bool(override.get("ai_detail"))
+        flags = {k: v for k, v in (("normal_convention", convention), ("ai_detail", keep_ai)) if v}
         raw_signature = compose.raw_signature(source, settings)
-        signature = _signature(ctx, raw_signature, assignment, regions, presets, normal_map, extra)
+        signature = _signature(ctx, raw_signature, assignment, regions, presets, normal_map, extra, flags)
         previous = done.get(key)
         if previous and previous.get("signature") == signature and not ctx.args.force and \
                 all(Path(p).exists() for p in previous["maps"].values()):
@@ -360,7 +386,8 @@ def cmd_generate(ctx: Context) -> dict:
         width, height = compose.output_size(source_size, settings)
         ids, covered = uvmask.rasterize(ctx.model, assignment, width, height)
         raw = compose.load_or_make_raw(source, (texture.width, texture.height), settings, runner,
-                                       ctx.work / "raw", key, log, covered, normal_map, extra)
+                                       ctx.work / "raw", key, log, covered, normal_map, extra,
+                                       convention=convention, keep_ai=keep_ai)
         albedo = raw.albedo
         island_map = uvmask.islands(ctx.model, texture.materials, width, height) \
             if any("islands" in r for r in regions) else None

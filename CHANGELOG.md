@@ -6,6 +6,27 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Skills: cloth that reads as cloth on a game's own maps, outfits switched by UV morphs (2026-12-01)
+
+- **The `mmd-remix-pbr` skill's `rpai` adds a cloth surface over a game's own maps** (the user's request of
+  2026-12-01). A Wuthering Waves character set up with the game's maps still looked like a doll under RTX: the
+  game's normal maps carry folds and seams but no cloth surface (4-5 degrees of fine relief at the median, where
+  other games' characters have 11-23). Per texture, `ai_detail` keeps the AI's maps as detail over the game's,
+  and `normal_convention` sets a normal map's convention where the automatic test cannot tell (it had turned the
+  dress folds inside out). Per class, `normal_ai` adds the AI's relief, `grain` a textile grain, `weave` a plain
+  weave (`weave_rough` makes its thread crests smoother), and `rough_max` and `rough_own` cap or replace a game's
+  roughness where its toon shader faked gloss. Measured: 12.8 and 11.7 degrees of fine relief on the two cloth
+  sheets (were 5.6 and 4.8); in the game a chest close-up changed 5.2 against a noise floor of 0.87 with the
+  layer switched off and on.
+- **Outfits switched by UV morphs get maps on both outfits.** A model's `uv_morphs` setting rasterises the
+  triangles a UV morph slides across an atlas at both places; before, the second outfit's half got only gutter
+  fill. `scripts/bake_morph.py` writes a copy of the PMX with such a morph applied, imported as its own character,
+  since the game cannot play UV morphs. `scripts/wuwa_maps.py` makes rpai's inputs from a Wuthering Waves rip's
+  own maps, atlases split by tile. Region rules take a greyscale `mask` image (2026-11-17), and the testing
+  protocol records two timing traps of a layer switched off and on.
+- Sheets that use none of the new keys keep their signatures, so nothing is made again. Tests:
+  [`test_rpai_fabric_and_morphs.py`](tools/tests/test_rpai_fabric_and_morphs.py.md).
+
 ### The RTX fixes' module built with optimisation (2026-12-01)
 
 - Higher frame rates on large maps where the processor limits the frame. The RTX fixes' client module, whose hooks run for every draw, was compiled without optimisation; it is now compiled with it. On gm_csgoagency at 1920x1080 a frame took 14.7 ms and takes 13.5 ms in the test game (68 to 74 FPS). Where the graphics card limits the frame, the frame stays as it was. The picture is unchanged ([ADR 0291](docs/decisions/0291-the-fixes-client-module-is-built-with-optimisation.md)).

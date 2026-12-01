@@ -1,0 +1,788 @@
+{
+  "doc": "Denia (DeniaVer1.0.pmx, a Wuthering Waves rip with the game's Textures and material instances beside the PMX), Model Hotloader asset df63ae71 (the full-texture import; 58bea5d4, the earlier import of the same PMX, shares every sheet but the 8192 skin and stockings ones, so this layer serves both), reviewed 2026-12-01 at the user's request: set up with the game's own maps and made to look her best. Neither import has a recorded source folder, so the RTX fixes' imported game PBR never converted her maps; this layer does it and owns these hashes. GAME MAPS (scripts/wuwa_maps.py): the PMX's Cloth_D is the game's Cloth_D, and its Down01_D and Up01_D are 4096 x 2048 atlases of the game's 01 and 02 sheets side by side (correlation 1.000/0.970 and 0.910/0.990; only the left halves are used, the right halves and Up01's skin areas carry no material); their Normal_Roughness_Metallic _N maps give the normal (RG) and roughness (alpha, 0.08-0.95). Their metalness (blue) is 0 everywhere: the game draws her gold with a matcap, so metal comes from the colour rules. Hair, bangs, face and eyes have no _N and keep rpai's own maps. ON THE GAME SHEETS: fabrics keep the game's roughness (white dress 0.6, navy cape 0.68, pink cape 0.7-0.88, the brown underskirt 0.5) capped at 0.85; GOLD (hue 20-42, sat 0.15-0.48, value >= 0.5; the game had 0.2/0.5) polished 0.2 with f0 0.74; CRYSTALS glass 0.04 glowing at 2.0, the game's teal breathing light (EmissionColor 0.25/0.5/0.5): on Cloth_D its _FX green mask (exactly the blue orbs; the royal-blue cape lining has their colour), on Down01_D the chest ornament's gem cluster by colour inside its rectangle; PEARL beads (Cloth_D, game 0.91) glossy 0.18; the braided ROPE and the TEDDY BEAR (reddish brown, value 0.12-0.42; hair class as a spare) soft 0.85; the HEELS (鞋子, leather) patent 0.16; the clasp on Up01 silver with its blue eye gem (no glow). Pins: 76 胸饰 (chest ornament, classed skin by 胸) cloth, 97 fur cloth, Face02's mouth and lash parts as on Face01. OTHER SHEETS: the red gloves (手套.png) satin 0.42; the fur cuffs (fur2.png) 0.9; Annex.png's heels and underwear by class; hair 0.38 (aggressive); face and eyes anime-safe. LEFT TO REMIX: the near-transparent overlays (Hair01_hi, Bangs01_hi, hi1, hi2, hi li, Shy: alpha mean 0.4-9 of 255; an override made Vesna's overlays flash), the effect sheet Fx_D, the tattoo, and her skin (Body.png, Morph2Skin.png). Not generated: the hidden extras (Pantyhose, KneeSocks, Rope_Red, Fur_D2). The model's readme forbids redistribution: this layer stays local. REFINED the same day after the user's look (she still read as a doll, not real clothes, beside the AKEF and GF2 imports): the game's normals are DirectX on all three sheets (normal_convention; the automatic test had assumed OpenGL on the two atlases and turned the dress folds inside out); fabrics take the game's folds at 1.25, the AI's fine relief over them (ai_detail, normal_ai 0.45), a woven micro-normal (weave 0.28, 5 texels a thread at 4096) and the AI's roughness variation around the game's levels (rough_ai 0.35), capped at 0.85; the gloves a finer weave (0.18, 4 texels). SECOND FORM: the PMX's [Morph2] group slides 42,792 vertices half a sheet right (the UV morph Morph2切換) onto the atlases' right halves and toggles materials; GMod cannot play UV morphs, so the second form is a baked copy of the PMX imported as its own character, and its sheets have these hashes, so this layer covers it (the gem rules include the right halves). uv_morphs [Morph2] rasterises the switched triangles at both UVs: before it, the right halves were gutter fill, streaky maps on the second form. FABRIC (second pass, measured): GF2's pack normals give 11-23 degrees of fine relief at the median, Denia's maps 1.6-5.6, and an A/B from one camera on one ragdoll moved the full body 1.8 against a noise floor of 1.6 (the runtime's own material for her, from the PMX's sphere maps, looked about the same). Fabrics now take the game's folds at 1.6, the AI relief at 1.2, a textile grain (grain 0.15, linen-like slubs about 4 mm long) and a weave (0.10, about 2 mm threads) with glossier thread crests (weave_rough 0.06); the dark underskirt (81, pinned default) a heavier twill (grain 0.18, weave 0.12, period 7); the rope and the teddy (hair class here) a plush grain. MEASURED after: fine relief (median, whole sheet) 12.8 degrees on the dress atlas and 11.7 on the cloth sheet (were 5.6 and 4.8; GF2 11-23); in game, one camera on one ragdoll, the layer switched off and on, an on shot before the switch to prove it happened: first form chest close-up change 5.2 against a noise floor of 0.87, fine image detail 1.50 -> 2.27 (+51%); torso 4.7 against 2.34, +11%; second form torso 5.9 against 4.68, +16%. Left untuned: the grain is linen-like at close range; a finer, softer cloth would take grain 0.10-0.12 and grain_scale 32.",
+  "include": [
+    "../aggressive.json"
+  ],
+  "uv_morphs": [
+    "[Morph2]"
+  ],
+  "presets": {
+    "_materials": {
+      "61": "mouth",
+      "62": "mouth",
+      "64": "lash",
+      "65": "lash",
+      "76": "cloth",
+      "81": "default",
+      "97": "cloth"
+    }
+  },
+  "regions": [
+    {
+      "texture": "T_R2T1DaniyaMd10011Cloth_D.png",
+      "within": [
+        "cloth",
+        "leather",
+        "metal",
+        "default"
+      ],
+      "class": "gem",
+      "mask": "%USERPROFILE%\\.rpai\\sources\\denia\\wuwa\\T_R2T1DaniyaMd10011Cloth_D_fx_g.png",
+      "doc": "the blue crystal orbs, by the game's _FX green (breathing light) mask"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Cloth_D.png",
+      "within": [
+        "cloth",
+        "default"
+      ],
+      "class": "nail",
+      "rect": [
+        0.23,
+        0.74,
+        0.27,
+        0.87
+      ],
+      "sat": [
+        0.0,
+        0.08
+      ],
+      "val": [
+        0.72,
+        1.0
+      ],
+      "doc": "the pearl beads"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Cloth_D.png",
+      "within": [
+        "cloth",
+        "default"
+      ],
+      "class": "metal",
+      "hue": [
+        20,
+        42
+      ],
+      "sat": [
+        0.15,
+        0.48
+      ],
+      "val": [
+        0.5,
+        1.0
+      ],
+      "doc": "gold ornaments, chain and trim"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Cloth_D.png",
+      "within": [
+        "cloth"
+      ],
+      "class": "hair",
+      "hue": [
+        340,
+        20
+      ],
+      "sat": [
+        0.12,
+        0.4
+      ],
+      "val": [
+        0.12,
+        0.42
+      ],
+      "doc": "the braided rope and the teddy bear (a spare class: soft fibre)"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Down01_D.png",
+      "within": [
+        "cloth",
+        "leather",
+        "metal",
+        "default"
+      ],
+      "class": "gem",
+      "rect": [
+        0.34,
+        0.63,
+        0.49,
+        0.87
+      ],
+      "hue": [
+        185,
+        240
+      ],
+      "sat": [
+        0.45,
+        1.0
+      ],
+      "val": [
+        0.3,
+        1.0
+      ],
+      "doc": "the chest ornament's blue crystals"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Down01_D.png",
+      "within": [
+        "cloth",
+        "leather",
+        "metal",
+        "default"
+      ],
+      "class": "gem",
+      "rect": [
+        0.34,
+        0.63,
+        0.49,
+        0.87
+      ],
+      "hue": [
+        345,
+        15
+      ],
+      "sat": [
+        0.55,
+        1.0
+      ],
+      "val": [
+        0.3,
+        1.0
+      ],
+      "doc": "its red stone"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Down01_D.png",
+      "within": [
+        "cloth",
+        "leather",
+        "metal",
+        "default"
+      ],
+      "class": "gem",
+      "rect": [
+        0.84,
+        0.63,
+        0.99,
+        0.87
+      ],
+      "hue": [
+        185,
+        240
+      ],
+      "sat": [
+        0.45,
+        1.0
+      ],
+      "val": [
+        0.3,
+        1.0
+      ],
+      "doc": "the same crystals on the second form's half"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Down01_D.png",
+      "within": [
+        "cloth",
+        "leather",
+        "metal",
+        "default"
+      ],
+      "class": "gem",
+      "rect": [
+        0.84,
+        0.63,
+        0.99,
+        0.87
+      ],
+      "hue": [
+        345,
+        15
+      ],
+      "sat": [
+        0.55,
+        1.0
+      ],
+      "val": [
+        0.3,
+        1.0
+      ],
+      "doc": "the second form's red stone"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Down01_D.png",
+      "within": [
+        "cloth",
+        "default"
+      ],
+      "class": "metal",
+      "hue": [
+        20,
+        42
+      ],
+      "sat": [
+        0.15,
+        0.48
+      ],
+      "val": [
+        0.5,
+        1.0
+      ],
+      "doc": "gold frames and buckles"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Up01_D.png",
+      "within": [
+        "cloth",
+        "default"
+      ],
+      "class": "gem",
+      "rect": [
+        0.255,
+        0.27,
+        0.31,
+        0.39
+      ],
+      "hue": [
+        190,
+        250
+      ],
+      "sat": [
+        0.35,
+        1.0
+      ],
+      "val": [
+        0.2,
+        1.0
+      ],
+      "doc": "the blue eye gem in the clasp"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Up01_D.png",
+      "within": [
+        "cloth",
+        "default"
+      ],
+      "class": "metal",
+      "rect": [
+        0.255,
+        0.27,
+        0.31,
+        0.39
+      ],
+      "sat": [
+        0.0,
+        0.15
+      ],
+      "val": [
+        0.25,
+        0.9
+      ],
+      "doc": "the silver clasp"
+    },
+    {
+      "texture": "T_R2T1DaniyaMd10011Up01_D.png",
+      "within": [
+        "cloth",
+        "default"
+      ],
+      "class": "metal",
+      "hue": [
+        20,
+        42
+      ],
+      "sat": [
+        0.15,
+        0.48
+      ],
+      "val": [
+        0.5,
+        1.0
+      ],
+      "doc": "gold bits"
+    }
+  ],
+  "textures": {
+    "T_R2T1DaniyaMd10011Cloth_D.png": {
+      "normal_map": "%USERPROFILE%\\.rpai\\sources\\denia\\wuwa\\T_R2T1DaniyaMd10011Cloth_D_normal.png",
+      "rough_map": "%USERPROFILE%\\.rpai\\sources\\denia\\wuwa\\T_R2T1DaniyaMd10011Cloth_D_rough.png",
+      "normal_convention": "DirectX",
+      "ai_detail": true,
+      "presets": {
+        "cloth": {
+          "normal": 1.6,
+          "normal_ai": 1.2,
+          "rough_ai": 0.45,
+          "rough_max": 0.85,
+          "grain": 0.15,
+          "grain_scale": 80,
+          "weave": 0.1,
+          "weave_period": 10,
+          "weave_rough": 0.06
+        },
+        "default": {
+          "normal": 1.6,
+          "normal_ai": 1.2,
+          "rough_ai": 0.45,
+          "rough_max": 0.85,
+          "grain": 0.15,
+          "grain_scale": 80,
+          "weave": 0.1,
+          "weave_period": 10,
+          "weave_rough": 0.06
+        },
+        "leather": {
+          "normal": 1.0,
+          "normal_ai": 0.2,
+          "rough": 0.16,
+          "rough_own": 0.85,
+          "rough_ai": 0.1
+        },
+        "metal": {
+          "normal": 0.8,
+          "normal_ai": 0.25,
+          "rough": 0.2,
+          "rough_own": 1.0,
+          "rough_ai": 0.15,
+          "f0": 0.74
+        },
+        "gem": {
+          "normal": 0.2,
+          "rough": 0.04,
+          "rough_own": 1.0,
+          "rough_ai": 0.0,
+          "emissive": 2.0
+        },
+        "nail": {
+          "normal": 0.3,
+          "rough": 0.18,
+          "rough_own": 1.0,
+          "rough_ai": 0.0
+        },
+        "hair": {
+          "normal": 1.2,
+          "normal_ai": 0.8,
+          "rough": 0.85,
+          "rough_own": 1.0,
+          "rough_ai": 0.3,
+          "grain": 0.2,
+          "grain_scale": 60.0
+        },
+        "skin": {
+          "normal": 0.0,
+          "rough_ai": 0.0
+        }
+      }
+    },
+    "T_R2T1DaniyaMd10011Down01_D.png": {
+      "normal_map": "%USERPROFILE%\\.rpai\\sources\\denia\\wuwa\\T_R2T1DaniyaMd10011Down01_D_normal.png",
+      "rough_map": "%USERPROFILE%\\.rpai\\sources\\denia\\wuwa\\T_R2T1DaniyaMd10011Down01_D_rough.png",
+      "normal_convention": "DirectX",
+      "ai_detail": true,
+      "presets": {
+        "cloth": {
+          "normal": 1.6,
+          "normal_ai": 1.2,
+          "rough_ai": 0.45,
+          "rough_max": 0.85,
+          "grain": 0.15,
+          "grain_scale": 40,
+          "weave": 0.1,
+          "weave_period": 5,
+          "weave_rough": 0.06
+        },
+        "default": {
+          "normal": 1.6,
+          "normal_ai": 1.2,
+          "rough_ai": 0.45,
+          "rough_max": 0.85,
+          "grain": 0.18,
+          "grain_scale": 40,
+          "weave": 0.12,
+          "weave_period": 7,
+          "weave_rough": 0.06
+        },
+        "leather": {
+          "normal": 1.0,
+          "normal_ai": 0.2,
+          "rough": 0.16,
+          "rough_own": 0.85,
+          "rough_ai": 0.1
+        },
+        "metal": {
+          "normal": 0.8,
+          "normal_ai": 0.25,
+          "rough": 0.2,
+          "rough_own": 1.0,
+          "rough_ai": 0.15,
+          "f0": 0.74
+        },
+        "gem": {
+          "normal": 0.2,
+          "rough": 0.04,
+          "rough_own": 1.0,
+          "rough_ai": 0.0,
+          "emissive": 2.0
+        },
+        "nail": {
+          "normal": 0.3,
+          "rough": 0.18,
+          "rough_own": 1.0,
+          "rough_ai": 0.0
+        },
+        "hair": {
+          "normal": 1.2,
+          "normal_ai": 0.8,
+          "rough": 0.85,
+          "rough_own": 1.0,
+          "rough_ai": 0.3,
+          "grain": 0.2,
+          "grain_scale": 30.0
+        },
+        "skin": {
+          "normal": 0.0,
+          "rough_ai": 0.0
+        }
+      }
+    },
+    "T_R2T1DaniyaMd10011Up01_D.png": {
+      "normal_map": "%USERPROFILE%\\.rpai\\sources\\denia\\wuwa\\T_R2T1DaniyaMd10011Up01_D_normal.png",
+      "rough_map": "%USERPROFILE%\\.rpai\\sources\\denia\\wuwa\\T_R2T1DaniyaMd10011Up01_D_rough.png",
+      "normal_convention": "DirectX",
+      "ai_detail": true,
+      "presets": {
+        "cloth": {
+          "normal": 1.6,
+          "normal_ai": 1.2,
+          "rough_ai": 0.45,
+          "rough_max": 0.85,
+          "grain": 0.15,
+          "grain_scale": 40,
+          "weave": 0.1,
+          "weave_period": 5,
+          "weave_rough": 0.06
+        },
+        "default": {
+          "normal": 1.6,
+          "normal_ai": 1.2,
+          "rough_ai": 0.45,
+          "rough_max": 0.85,
+          "grain": 0.15,
+          "grain_scale": 40,
+          "weave": 0.1,
+          "weave_period": 5,
+          "weave_rough": 0.06
+        },
+        "leather": {
+          "normal": 1.0,
+          "normal_ai": 0.2,
+          "rough": 0.16,
+          "rough_own": 0.85,
+          "rough_ai": 0.1
+        },
+        "metal": {
+          "normal": 0.8,
+          "normal_ai": 0.25,
+          "rough": 0.2,
+          "rough_own": 1.0,
+          "rough_ai": 0.15,
+          "f0": 0.74
+        },
+        "gem": {
+          "normal": 0.2,
+          "rough": 0.04,
+          "rough_own": 1.0,
+          "rough_ai": 0.0,
+          "emissive": 0.0
+        },
+        "nail": {
+          "normal": 0.3,
+          "rough": 0.18,
+          "rough_own": 1.0,
+          "rough_ai": 0.0
+        },
+        "hair": {
+          "normal": 1.2,
+          "normal_ai": 0.8,
+          "rough": 0.85,
+          "rough_own": 1.0,
+          "rough_ai": 0.3,
+          "grain": 0.2,
+          "grain_scale": 30.0
+        },
+        "skin": {
+          "normal": 0.0,
+          "rough_ai": 0.0
+        }
+      }
+    },
+    "手套.png": {
+      "presets": {
+        "cloth": {
+          "rough": 0.42,
+          "rough_ai": 0.25,
+          "normal": 1.0,
+          "weave": 0.18,
+          "weave_period": 4.0
+        }
+      }
+    },
+    "fur2.png": {
+      "presets": {
+        "cloth": {
+          "rough": 0.9,
+          "rough_ai": 0.3,
+          "normal": 1.4
+        }
+      }
+    },
+    "Annex.png": {
+      "presets": {
+        "leather": {
+          "rough": 0.2,
+          "rough_ai": 0.2,
+          "normal": 1.0
+        }
+      }
+    },
+    "T_R2T1DaniyaMd10011Hair01_hi.png": {
+      "presets": {
+        "cloth": {
+          "original": true
+        },
+        "default": {
+          "original": true
+        },
+        "hair": {
+          "original": true
+        },
+        "eye": {
+          "original": true
+        },
+        "face": {
+          "original": true
+        },
+        "skin": {
+          "original": true
+        },
+        "leather": {
+          "original": true
+        },
+        "metal": {
+          "original": true
+        },
+        "highlight": {
+          "original": true
+        },
+        "lash": {
+          "original": true
+        }
+      }
+    },
+    "T_R2T1DaniyaMd10011Bangs01_hi.png": {
+      "presets": {
+        "cloth": {
+          "original": true
+        },
+        "default": {
+          "original": true
+        },
+        "hair": {
+          "original": true
+        },
+        "eye": {
+          "original": true
+        },
+        "face": {
+          "original": true
+        },
+        "skin": {
+          "original": true
+        },
+        "leather": {
+          "original": true
+        },
+        "metal": {
+          "original": true
+        },
+        "highlight": {
+          "original": true
+        },
+        "lash": {
+          "original": true
+        }
+      }
+    },
+    "hi1.png": {
+      "presets": {
+        "cloth": {
+          "original": true
+        },
+        "default": {
+          "original": true
+        },
+        "hair": {
+          "original": true
+        },
+        "eye": {
+          "original": true
+        },
+        "face": {
+          "original": true
+        },
+        "skin": {
+          "original": true
+        },
+        "leather": {
+          "original": true
+        },
+        "metal": {
+          "original": true
+        },
+        "highlight": {
+          "original": true
+        },
+        "lash": {
+          "original": true
+        }
+      }
+    },
+    "hi2.png": {
+      "presets": {
+        "cloth": {
+          "original": true
+        },
+        "default": {
+          "original": true
+        },
+        "hair": {
+          "original": true
+        },
+        "eye": {
+          "original": true
+        },
+        "face": {
+          "original": true
+        },
+        "skin": {
+          "original": true
+        },
+        "leather": {
+          "original": true
+        },
+        "metal": {
+          "original": true
+        },
+        "highlight": {
+          "original": true
+        },
+        "lash": {
+          "original": true
+        }
+      }
+    },
+    "hi li.png": {
+      "presets": {
+        "cloth": {
+          "original": true
+        },
+        "default": {
+          "original": true
+        },
+        "hair": {
+          "original": true
+        },
+        "eye": {
+          "original": true
+        },
+        "face": {
+          "original": true
+        },
+        "skin": {
+          "original": true
+        },
+        "leather": {
+          "original": true
+        },
+        "metal": {
+          "original": true
+        },
+        "highlight": {
+          "original": true
+        },
+        "lash": {
+          "original": true
+        }
+      }
+    },
+    "Shy.png": {
+      "presets": {
+        "cloth": {
+          "original": true
+        },
+        "default": {
+          "original": true
+        },
+        "hair": {
+          "original": true
+        },
+        "eye": {
+          "original": true
+        },
+        "face": {
+          "original": true
+        },
+        "skin": {
+          "original": true
+        },
+        "leather": {
+          "original": true
+        },
+        "metal": {
+          "original": true
+        },
+        "highlight": {
+          "original": true
+        },
+        "lash": {
+          "original": true
+        }
+      }
+    },
+    "T_R2T1DaniyaMd10011Fx_D.png": {
+      "presets": {
+        "cloth": {
+          "original": true
+        },
+        "default": {
+          "original": true
+        },
+        "hair": {
+          "original": true
+        },
+        "eye": {
+          "original": true
+        },
+        "face": {
+          "original": true
+        },
+        "skin": {
+          "original": true
+        },
+        "leather": {
+          "original": true
+        },
+        "metal": {
+          "original": true
+        },
+        "highlight": {
+          "original": true
+        },
+        "lash": {
+          "original": true
+        }
+      }
+    }
+  }
+}

@@ -9,6 +9,9 @@ never pull in an unrelated default along island borders.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
@@ -107,6 +110,25 @@ def islands(model: PmxModel, materials: list[int], width: int, height: int) -> t
     return np.asarray(image, np.int32), centroids
 
 
+def rule_mask_path(path: str) -> Path:
+    """A region rule's ``mask`` file, with %VARIABLES% and a leading ~ expanded (presets name
+    %USERPROFILE%, never one user's folder)."""
+    return Path(os.path.expandvars(os.path.expanduser(path)))
+
+
+def rule_mask(path: str, shape: tuple[int, int]) -> np.ndarray:
+    """The white texels (> 127) of a region rule's greyscale mask, resized to ``shape`` (h, w).
+
+    A missing file stops the run: a rule without its mask would take every texel of its classes.
+    """
+    file = rule_mask_path(path)
+    if not file.exists():
+        raise FileNotFoundError(f"region rule mask not found: {file}")
+    with Image.open(file) as image:
+        grey = image.convert("L").resize((shape[1], shape[0]), Image.NEAREST)
+    return np.asarray(grey) > 127
+
+
 def _hsv(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Vectorised RGB [0, 1] -> hue in degrees, saturation, value."""
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
@@ -143,6 +165,13 @@ def apply_regions(ids: np.ndarray, rgba: np.ndarray, rules: list[dict], covered:
     overlap: the champagne gold and the skin's warm shading both read as hue
     20-35 at low saturation. ``"box": [x0, y0, z0, x1, y1, z1]`` (model units, Y
     up) further keeps only islands whose centroid lies inside it.
+
+    ``"mask": "<png>"`` limits a rule to the white texels of a greyscale image in the
+    sheet's UV space (any size; resized to the class map), for paint that no colour
+    range separates from its neighbours: Claude's hem ribbon (2026-11-17) has orange
+    edges that match the leaf embroidery and a yellow highlight on only some pleats,
+    so a colour rule made it gold on alternate pleats; a mask traced from the sheet's
+    geometry selects the whole ribbon.
     """
     if not rules:
         return ids
@@ -165,6 +194,8 @@ def apply_regions(ids: np.ndarray, rgba: np.ndarray, rules: list[dict], covered:
             box = np.zeros_like(mask)
             box[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)] = True
             mask &= box
+        if "mask" in rule:
+            mask &= rule_mask(rule["mask"], (h, w))
         if "hue" in rule:
             lo, hi = rule["hue"]
             mask &= ((hue >= lo) & (hue <= hi)) if lo <= hi else ((hue >= lo) | (hue <= hi))

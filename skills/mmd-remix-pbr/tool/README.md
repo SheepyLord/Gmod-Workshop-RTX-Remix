@@ -379,6 +379,17 @@ between runs at different sizes. On Guinevere the tinted UV overview made maroon
 sheets. `docs/guinevere/TEXTURE_ANALYSIS.md` is a worked example of reviewing every texture and
 region.
 
+**Masks** (2026-11-17). `"mask": "<png>"` limits a rule to the white texels (> 127) of a greyscale
+image in the sheet's UV space (any size, resized to the class map; `%USERPROFILE%` and `~` are
+expanded; a missing file stops the run, because the rule would otherwise take every texel of its
+classes). Use it for paint that no colour range separates from its neighbours. Claude's skirt hem
+(`anthropic_claude_7cb8ec1c`, `下装.png`) paints a copper ribbon whose orange edges match the leaf
+embroidery and whose yellow highlight sits on only some pleats: the colour rule made the band gold
+on alternate pleats (66 segments, seen in game), so a mask traced from the sheet's geometry selects
+the whole ribbon (per 0.06° slice around the fan's centre, the first run at least 6 px wide in from
+the hem; slices a pleat fold interrupts borrow their neighbours' radii). The mask file's size and
+time are part of the sheet's signature, so a redrawn mask regenerates it.
+
 ### Authored PBR maps
 
 When a texture is named like `X_BaseColor` (also `_Albedo`, `_Diffuse`, `_Color`), sibling files
@@ -583,7 +594,7 @@ against the import's VTFs pixel by pixel (`remixhash.top_mip_rgba`; mean differe
 (paths absolute or relative to the texture's folder; `%USERPROFILE%`-style variables and a leading `~`
 are expanded, so a preset kept in the repository names no user's folder) feed converted game textures to a sheet whose name
 carries no `_BaseColor`-style suffix, where companion maps are not found by name. Roughness and metallic
-are then used as made (no class values, no AI); with a normal map and a roughness, the AI stage is skipped.
+are then used as made (no AI); with a normal map and a roughness, the AI stage is skipped.
 The class `normal` strength still scales the normal map, so set it to 1.0 for such sheets.
 `scripts/ue_toon_maps.py` converts a Neverness to Everness / Unreal toon set (`_d`, `_m`, `_id`) this way:
 its header gives the reading of the channels and the formulas (an interpretation: the game has no
@@ -593,6 +604,50 @@ converted with it, 18 sheets, without AABB; the material instance JSONs name eac
 Measured on the sets: authored normals are DirectX (curl 1.9-3.1x lower); skin is 4-45 % of the outfit sheets
 (ID red 0, `_m` R and B 0); metal 0.5-9 %. A set whose LightMap is `T_Linear_Gray` (Elyms fashion 1's
 mechanical sheet) gets its normal map only.
+
+`scripts/wuwa_maps.py` makes these inputs for a Wuthering Waves rip: it matches each PMX sheet, tile by
+tile, to the game families it was made from (Denia's `Down01_D` is the game's `Down01_D` and `Down02_D`
+side by side), writes normal and roughness (and metalness when the game has any) from each family's
+`_N` at the sheet's size, and the `_FX` / `_FTM` masks for region rules (Denia's crystal orbs are exactly
+`_FX` green, the game's breathing light). Its doc lists the maps a material instance names.
+
+Two class keys adjust a game's roughness where it does not suit path tracing (2026-12-01, Denia):
+`"rough_max"` caps the map for that class (fabrics at 0.85, so nothing turns chalky) and `"rough_own"`
+(0-1) blends the class's own `"rough"` over it (1: the class value alone). Like every class parameter
+they are blurred by a texel or two at class borders. A toon game's roughness is right for its fabrics
+and coarse where a matcap stood in for gloss: Denia's gold sat at 0.2/0.5 and her crystals at 0.45, so
+metal, gem and lacquer take their own roughness there (`{"metal": {"rough": 0.2, "rough_own": 1}}`).
+
+### Fabric detail over a game's maps (2026-12-01, Denia)
+
+A toon game's maps make clothes read as a doll's painted shell under path tracing. Measured on Denia's
+cloth texels: the game's normal gives a median tilt of 4-5 degrees and the AI's 1.6-2, where the GF2 and
+Endfield packs' normals give 11-23 degrees of fine relief (`normal_stats`-style measure: tilt left after a
+16-texel blur). Per-texture and per-class keys add the missing cloth surface:
+
+| Key | Where | Effect |
+|---|---|---|
+| `"normal_convention": "DirectX"` | texture | an authored normal map's Y convention, when the measurement abstains (it assumed OpenGL on two of Denia's atlases and turned her folds inside out) |
+| `"ai_detail": true` | texture | keeps the AI's normal and roughness beside the authored maps (otherwise skipped) |
+| `"normal_ai"` | class | the AI's relief added over the authored normal, in slope space |
+| `"rough_ai"` | class | with `ai_detail`, the AI's roughness variation around the class mean, over the authored roughness |
+| `"grain"`, `"grain_scale"` | class | an irregular textile grain (linen slubs; `scale` 48 gives slubs some 10 texels long), median slope |
+| `"weave"`, `"weave_period"` | class | a plain weave, `period` texels per thread, median slope |
+| `"weave_rough"` | class | thread crests that much smoother than the valleys, so the weave shows in the sheen |
+
+`grain` and `weave` values are median slopes (0.18 is about 10 degrees), so they add up against a measured
+target. Sizes are texels of the sheet: a sheet upscaled twice needs twice the texels for the same size on
+the mesh. Ridged and crumpled noises were tried for the grain and read as scratches or hammered metal.
+
+### Outfits switched by UV morphs: `uv_morphs` (2026-12-01, Denia)
+
+Some MMD models switch outfits by sliding UVs across an atlas (Denia's `[Morph2]` moves 42,792 vertices
+half a sheet right). rpai rasterises materials by the PMX's UVs, so the switched regions were uncovered:
+gutter fill, streaky maps on the second outfit. A per-model `"uv_morphs": ["[Morph2]"]` reads the named
+morphs (groups expanded to the base-UV morphs they hold; `pmx.read_uv_morphs`) and rasterises each
+switched triangle at its morphed UVs too (`pmx.with_uv_morphs`). The game cannot play such a switch:
+`scripts/bake_morph.py` writes a copy of the PMX with the morph applied, imported as its own character,
+and the layer made for the source covers it (same sheets, same hashes).
 
 ## Remaking a layer (2026-11-06, Firefly: `firefly_0d01d7d3` remade as `firefly_32c908bc`)
 

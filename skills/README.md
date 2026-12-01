@@ -7,7 +7,7 @@ saw the earlier sessions follows them to repeat the work.
 
 | Skill | Use it to | Made from |
 |---|---|---|
-| [`mmd-remix-pbr`](mmd-remix-pbr/SKILL.md) | Give an MMD character (a Model Hotloader import or a compiled add-on) AI-generated PBR materials with the `rpai` tool: upscaled albedo, normal, roughness, metal and emissive maps keyed by live Remix texture hashes, hot-loaded into the game, checked with measured A/B (AABB) tests; per-character presets. Starts by checking what the RTX package already does (imported game PBR from a game rip's own maps, eye whites, painted shadows, solid hair) | Guinevere/Guinaifen, Firefly, Hyacine, Robin, Cyrene, Castorice, Kafka, Eldreda, Hiyuki, Evernight, March 7th (2026-10-24 to 10-31); Elyms, Jingliu, Ruan Mei, Topaz, The Herta, Saber, Fu Xuan, HuoHuo and the Firefly remake (2026-11-03 to 11-08) |
+| [`mmd-remix-pbr`](mmd-remix-pbr/SKILL.md) | Give an MMD character (a Model Hotloader import or a compiled add-on) AI-generated PBR materials with the `rpai` tool: upscaled albedo, normal, roughness, metal and emissive maps keyed by live Remix texture hashes, hot-loaded into the game, checked with measured A/B (AABB) tests; per-character presets. Starts by checking what the RTX package already does (imported game PBR from a game rip's own maps, eye whites, painted shadows, solid hair) | Guinevere/Guinaifen, Firefly, Hyacine, Robin, Cyrene, Castorice, Kafka, Eldreda, Hiyuki, Evernight, March 7th (2026-10-24 to 10-31); Elyms, Jingliu, Ruan Mei, Topaz, The Herta, Saber, Fu Xuan, HuoHuo and the Firefly remake (2026-11-03 to 11-08); Denia (2026-12-01: fabric detail over a game's maps, outfits switched by UV morphs) |
 | [`remix-map-pbr`](remix-map-pbr/SKILL.md) | Remaster a map for RTX Remix: extract its materials, classify them, generate PBR maps with AI, replace low-resolution textures and plants with CC0 photoscans, build the Remix mod (material overrides, lights, sky, mirrors, caustics), tour and compare it in game | gm_poolrooms RTX, Modern House RTX, Backrooms RTX (2026-10-26 to 10-29), lestnicha3 RTX (2026-11-08/09), gm_brmovie_complete RTX (2026-11-09), gm_csgoagency RTX with OpenAI-re-rendered textures (2026-11-18/19), cmdr_office_summer RTX with the OpenAI stage planned per texture and batched (2026-11-20) |
 | [`workshop-content-pack`](workshop-content-pack/SKILL.md) | Pack a character (its Model Hotloader package and PBR mod) or a map remaster into a hidden Workshop item that the native loader deploys for players who subscribe to it; split a remaster too big for one item by map and fit each part under the limit (`fit_map_mod.py`); convert a map's old Astra RTX companion into a content pack (`astra_companion.py`); port a map's finished Remix mod from the classic RTXLauncher install, one folder or several, keeping what each hash showed (`port_classic_mods.py`); check a mod's nested and binary `.usd` layers (`usd_refs.py`); port another author's map mod, re-keyed from Remix's default XXH3 texture hash to the package's XXH64 (`rekey_mod_hashes.py`, `vtf_hash.py`) and fitted to one item (`fit_mod.py`), its roughness set by material and its lost grain put back when it looks like plastic (`retune_roughness.py`), or made again by material class in the map's style with every texture sized by where it shows on the map (`repbr_map_mod.py`, `map_usage.py`, `rules/`) | Guinaifen (3829348717), Robin (3829892354), Evernight and March 7th (3830769477); the Backrooms remaster in two items (3836505482, 3836505733; 2026-11-09); the Cathedral of Mercury and Korolevskiy Theater companions (3797839157, 3803057911; 2026-11-09); the Pool Day and Safehouse ports (3838671223, 3838671355; 2026-11-12, hidden); eleven ModDB map mods by skurtyyskirts and HamzaPOPO (2026-11-13); BigCity RTX, the user's item 3839835474, retuned 2026-11-14; Valley View Mall, Funkis and Country Estate RTX made again by class (2026-11-15, not uploaded) |
 
@@ -67,6 +67,15 @@ drifted: the repository gained C-16's adaptive eye emission (`set_adaptive_emiss
 (2026-11-03 to 11-08). On 2026-11-08 the installed copy's changes were merged into this folder (a
 three-way merge against the 2026-10-31 copy; the presets' paths under the user's profile rewritten as
 `%USERPROFILE%`, their leading names cleaned by the naming rule). The installed copy itself was not
-changed: it still lacks C-16, so layers published from it carry no adaptive eye emission. Replace it
-with a junction to this folder (above) once no character session is using it, and from then on edit
-only here.
+changed then; it has had C-16 since.
+
+On 2026-12-01 the installed copy's changes of that day were copied here: fabric detail over a game's
+maps (`normal_convention`, `ai_detail`, the class keys `normal_ai`, `grain`, `weave`, `weave_rough`,
+`rough_max` and `rough_own`), `uv_morphs`, `scripts/wuwa_maps.py`, `scripts/bake_morph.py`, the testing
+protocol's traps of a layer switched off and on, and Denia's preset, with the region rules' `mask` image
+(2026-11-17) that her preset uses. The tests are
+[`test_rpai_fabric_and_morphs.py`](../tools/tests/test_rpai_fabric_and_morphs.py.md). Only the installed
+copy still holds 23 per-model presets (four of them the renamed versions of the presets removed here on
+2026-11-11) and later revisions of `fu_xuan_19c0edc5` (2026-11-13) and `model_381e8c1b` (2026-11-25).
+Replace it with a junction to this folder (above) once no character session is using it and those
+presets are settled, and from then on edit only here.

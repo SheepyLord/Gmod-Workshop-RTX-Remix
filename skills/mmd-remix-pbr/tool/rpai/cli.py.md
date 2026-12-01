@@ -28,6 +28,14 @@ texture's folder; a missing one logs a warning and keeps the class values) to `c
 maps, and folds their paths, sizes and times into the texture's signature, so changing one regenerates
 that sheet (2026-11-03). A sheet without them keeps its old signature.
 
+`generate` also reads a sheet's `normal_convention` (`DirectX` or `OpenGL`; another value logs a warning
+and the convention is measured) and `ai_detail`, passes them to `compose`, and folds them into the
+texture's signature as `flags` (2026-12-01). A model's `uv_morphs` setting is applied when the context is
+made (`pmx.read_uv_morphs`, `pmx.with_uv_morphs`; the log names the morphs and the vertices they move) and
+is part of every texture's signature. A region rule's `mask` image (2026-11-17, `uvmask.rule_mask`) joins
+the signature with its size and time, so a redrawn mask regenerates the sheet. Each of these is left out
+of the signature when unused, so a sheet without them keeps its old signature.
+
 `hashes` decides the hash function as the runtime decides `rtx.useObsoleteHashOnTextureUpload`
 (`remixhash.resolve_obsolete_hash_option`: `user.conf`, the Remix Config files, then the DXVK Config files
 the native loader lists, the package's first; 2026-11-09, before which it read only `rtx.conf` and predicted

@@ -212,6 +212,10 @@ class RawMaps:
     height: np.ndarray | None
     metallic: np.ndarray | None = None
     authored: frozenset = frozenset()  # kinds taken from the model's own texture set
+    # The AI's own maps kept beside authored ones (a texture's "ai_detail"): fine relief and roughness
+    # variation laid over a game's maps, whose normals carry folds and seams but no cloth surface.
+    ai_normal: np.ndarray | None = None
+    ai_rough: np.ndarray | None = None
 
 
 # Texture sets exported from Substance/Unreal sit beside their base colour,
@@ -262,7 +266,8 @@ def _curl(n: np.ndarray) -> float:
     return float(np.minimum(curl, np.percentile(curl, 99)).mean()) if curl.size > 100 else 0.0
 
 
-def authored_normal(path: Path, height: Path | None, size: tuple[int, int], log=print) -> np.ndarray:
+def authored_normal(path: Path, height: Path | None, size: tuple[int, int], log=print,
+                    convention: str | None = None) -> np.ndarray:
     """Load an authored tangent-space normal map as DirectX-convention unit vectors.
 
     The Y convention is measured, not assumed, when a height map exists: an
@@ -290,8 +295,14 @@ def authored_normal(path: Path, height: Path | None, size: tuple[int, int], log=
         n[..., 2] = np.sqrt(np.clip(1 - n[..., 0] ** 2 - n[..., 1] ** 2, 0, 1))
         log("  authored normal map: blue is not z (normal in red and green only); z rebuilt")
     valid = n[..., 2] > 0.2  # exporters often leave unused texels black
+    given = convention
     convention, evidence = "OpenGL", "assumed"
-    if height is not None and valid.any():
+    if given in ("OpenGL", "DirectX"):
+        # A texture's "normal_convention": the measurement abstains below its margin and then assumes
+        # OpenGL, which turned Denia's dress folds inside out (two of her three Wuthering Waves atlases
+        # read 1.2-1.4x, while the third, the same engine's export, measured DirectX at 1.9x).
+        convention, evidence = given, "set in the settings"
+    elif height is not None and valid.any():
         slope = np.gradient(_load_gray(height, size), axis=0)
         strong = valid & (np.abs(slope) > np.percentile(np.abs(slope[valid]), 80))
         if strong.sum() > 100:
@@ -330,7 +341,8 @@ def _relief_height(s: np.ndarray, direction: tuple[float, float], lam: float, ke
     return np.real(np.fft.ifft2(spectrum))
 
 
-def relief_normals(path: Path, size: tuple[int, int], log=print, covered: np.ndarray | None = None) -> np.ndarray:
+def relief_normals(path: Path, size: tuple[int, int], log=print, covered: np.ndarray | None = None,
+                   convention: str | None = None) -> np.ndarray:
     """DirectX unit normals at `size` from a normal map named in the settings (``normal_map``).
 
     A regular map is read like an authored one (OpenGL assumed). Some MMD packs ship a map whose red
@@ -362,7 +374,7 @@ def relief_normals(path: Path, size: tuple[int, int], log=print, covered: np.nda
         rgb = np.asarray(image.convert("RGB"), np.float32)
     red, green = rgb[..., 0], rgb[..., 1]
     if np.abs(red - green).mean() > 0.5:
-        return authored_normal(path, None, size, log)
+        return authored_normal(path, None, size, log, convention)
     scale = max(rgb.shape[:2]) / 2048
     s = red - np.median(red)
     edges = covered is not None and covered.any() and not covered.all()
@@ -408,7 +420,8 @@ def _to8(array: np.ndarray) -> np.ndarray:
 
 def load_or_make_raw(source: Path, game_size: tuple[int, int], settings: config.Settings, runner,
                      folder: Path, key: str, log=print, covered: np.ndarray | None = None,
-                     normal_map: Path | None = None, extra_authored: dict[str, Path] | None = None) -> RawMaps:
+                     normal_map: Path | None = None, extra_authored: dict[str, Path] | None = None,
+                     convention: str | None = None, keep_ai: bool = False) -> RawMaps:
     """Run the AI models, or reuse their cached 8-bit outputs.
 
     Fresh results are quantised exactly as the cache stores them before use,
@@ -420,7 +433,9 @@ def load_or_make_raw(source: Path, game_size: tuple[int, int], settings: config.
     ``extra_authored`` (the per-texture ``rough_map`` / ``metal_map`` settings, as {"roughness": path,
     "metallic": path}) joins the companion maps found beside the source: a name that carries no
     ``_BaseColor``-style suffix, such as a converted game texture, cannot be found by name.
-    With a normal map and an authored roughness there is nothing left for the AI to make.
+    With a normal map and an authored roughness there is nothing left for the AI to make, unless
+    ``keep_ai`` (the texture's ``ai_detail``) asks for its maps as detail over the authored ones.
+    ``convention`` (the texture's ``normal_convention``) sets an authored normal map's Y convention.
     """
     folder.mkdir(parents=True, exist_ok=True)
     signature = raw_signature(source, settings)
@@ -458,7 +473,7 @@ def load_or_make_raw(source: Path, game_size: tuple[int, int], settings: config.
 
     if authored:
         log(f"  authored maps found: {', '.join(sorted(authored))}")
-    if ("normal" in authored or normal_map is not None) and "roughness" in authored:
+    if ("normal" in authored or normal_map is not None) and "roughness" in authored and not keep_ai:
         normal8 = rough8 = None
     elif path["normal"].exists() and path["rough"].exists():
         normal8 = np.asarray(Image.open(path["normal"]).convert("RGB"))
@@ -472,11 +487,18 @@ def load_or_make_raw(source: Path, game_size: tuple[int, int], settings: config.
         Image.fromarray(normal8, "RGB").save(path["normal"], compress_level=1)
         Image.fromarray(rough8, "L").save(path["rough"], compress_level=1)
     if "normal" in authored:
-        normal = authored_normal(authored["normal"], authored.get("height"), size, log)
+        normal = authored_normal(authored["normal"], authored.get("height"), size, log, convention)
     elif normal_map is not None:
-        normal = relief_normals(normal_map, size, log, covered)
+        normal = relief_normals(normal_map, size, log, covered, convention)
     else:
         normal = normal8.astype(np.float32) / 255 * 2 - 1
+    ai_normal = ai_rough = None
+    if keep_ai and normal8 is not None:
+        if "normal" in authored or normal_map is not None:
+            ai_normal = normal8.astype(np.float32) / 255 * 2 - 1
+        if "roughness" in authored:
+            ai_rough = rough8.astype(np.float32) / 255
+        log("  AI detail kept beside the authored maps")
     rough = _load_gray(authored["roughness"], size) if "roughness" in authored else rough8.astype(np.float32) / 255
     metallic = _load_gray(authored["metallic"], size) if "metallic" in authored else None
     height = None
@@ -491,7 +513,7 @@ def load_or_make_raw(source: Path, game_size: tuple[int, int], settings: config.
                 height8 = _to8(runner.run(config.HEIGHT_MODEL, ai_input()).mean(axis=2))
                 Image.fromarray(height8, "L").save(path["height"], compress_level=1)
             height = height8.astype(np.float32) / 255
-    return RawMaps(albedo, normal, rough, height, metallic, frozenset(authored))
+    return RawMaps(albedo, normal, rough, height, metallic, frozenset(authored), ai_normal, ai_rough)
 
 
 def delight(rgba: np.ndarray, amount: np.ndarray, covered: np.ndarray | None = None) -> np.ndarray:
@@ -553,6 +575,68 @@ def lift_reflectance(rgba: np.ndarray, ids: np.ndarray, target: np.ndarray, cove
     return out
 
 
+def weave_height(shape: tuple[int, int], period: float, seed: int = 7) -> np.ndarray:
+    """Height (zero mean, unit std) of a plain weave with ``period`` texels per thread, in texture space.
+
+    Warp threads run along the texture's x and weft threads along y; each passes over one crossing and
+    under the next, the two sets in opposite phase, so the cloth carries a fine basket of raised threads
+    (a game's toon normal maps carry folds and seams, and cloth without a surface reads as a doll's
+    painted shell). A little fibre noise keeps it from looking machined. Islands are laid out roughly
+    along the grain in UV space; their scale differences change the thread density on the mesh, which
+    at a few texels per thread does not show. Mip levels average it away at a distance.
+    """
+    h, w = shape
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = x / period, y / period
+    warp = np.abs(np.sin(np.pi * v)) * (0.35 + 0.65 * (0.5 + 0.5 * np.cos(np.pi * u + np.pi * np.floor(v))))
+    weft = np.abs(np.sin(np.pi * u)) * (0.35 + 0.65 * (0.5 - 0.5 * np.cos(np.pi * v + np.pi * np.floor(u))))
+    height = np.maximum(warp, weft)
+    noise = ndimage.gaussian_filter(np.random.default_rng(seed).standard_normal(shape).astype(np.float32), 0.8)
+    height = ndimage.gaussian_filter(height + 0.12 * noise / max(float(noise.std()), 1e-6), 0.6)
+    return ((height - height.mean()) / max(float(height.std()), 1e-6)).astype(np.float32)
+
+
+def grain_height(shape: tuple[int, int], scale: float, seed: int = 11) -> np.ndarray:
+    """Height (zero mean, unit std) of an irregular textile grain; ``scale`` sets its coarseness.
+
+    GF2's and Endfield's normal maps carry a cloth surface everywhere; Wuthering Waves' carry only folds
+    and seams (Denia: fine relief 1.6-5.6 degrees at the median, GF2's 11-23, 2026-12-01). Three bands of
+    noise, each elongated along one direction (an anisotropic Gaussian in frequency space, 1/scale along,
+    3.3/scale across), at 60 degrees to each other: the short undulating slubs of linen or canvas. Ridged
+    and crumpled versions were tried on a shaded patch and read as scratches or hammered metal. At scale 48
+    the slubs are some 10 texels long; with 26 texels a centimetre on a dress, about 4 mm.
+    """
+    h, w = shape
+    rng = np.random.default_rng(seed)
+    ky = np.fft.fftfreq(h).astype(np.float32)[:, None]
+    kx = np.fft.rfftfreq(w).astype(np.float32)[None, :]
+    height = np.zeros(shape, np.float32)
+    start = float(rng.uniform(0, np.pi))
+    for k in range(3):
+        angle = start + k * np.pi / 3
+        c, s = np.float32(np.cos(angle)), np.float32(np.sin(angle))
+        along, across = kx * c + ky * s, -kx * s + ky * c
+        spectrum = np.fft.rfft2(rng.standard_normal(shape).astype(np.float32))
+        spectrum *= np.exp(-0.5 * ((along * scale) ** 2 + (across * scale * 0.3) ** 2)).astype(np.float32)
+        band = np.fft.irfft2(spectrum, s=shape).astype(np.float32)
+        height += band / max(float(band.std()), 1e-6) * np.float32(0.8 ** k)
+    return ((height - height.mean()) / max(float(height.std()), 1e-6)).astype(np.float32)
+
+
+def unit_slopes(height: np.ndarray) -> np.ndarray:
+    """DirectX normal slopes (x, y) of a height field, scaled so their median magnitude is 1: a class's
+    "weave" or "grain" value is then the median slope it adds (0.18 is about 10 degrees)."""
+    gy, gx = np.gradient(height)
+    magnitude = np.hypot(gx, gy)
+    scale = max(float(np.median(magnitude)), 1e-6)
+    return np.dstack([-gx / scale, -gy / scale]).astype(np.float32)
+
+
+def weave_slopes(shape: tuple[int, int], period: float, seed: int = 7) -> np.ndarray:
+    """unit_slopes of weave_height: kept for callers that need only the slopes."""
+    return unit_slopes(weave_height(shape, period, seed))
+
+
 def compose_maps(raw: RawMaps, ids: np.ndarray, settings: config.Settings,
                  covered: np.ndarray | None = None) -> tuple[dict[str, np.ndarray], float]:
     """Apply the texture-space class parameters to the raw AI maps.
@@ -578,9 +662,59 @@ def compose_maps(raw: RawMaps, ids: np.ndarray, settings: config.Settings,
         normal[..., 1] *= strength
         normal[..., 2] = np.maximum(normal[..., 2], 1e-3)
         normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+    detail = False
+    if raw.ai_normal is not None and _lut("normal_ai", settings.presets).max() > 0:
+        # The AI's relief as detail over a game's folds and seams ("normal_ai", per class), added in
+        # slope space like a detail normal map.
+        weight = param("normal_ai")[..., None]
+        normal[..., :2] += weight * raw.ai_normal[..., :2]
+        detail = True
+    # Procedural fabric surface ("weave" with "weave_period", "grain" with "grain_scale"): each value is
+    # the median slope it adds (unit_slopes). Grouped by period or scale, so each field is built once.
+    weave_rough = []  # (weight, height) pairs for the thread crests' sheen, applied to the roughness below
+    for strength_key, size_key, default_size, make in (("weave", "weave_period", 6.0, weave_height),
+                                                       ("grain", "grain_scale", 48.0, grain_height)):
+        strength = _lut(strength_key, settings.presets)
+        if strength.max() <= 0:
+            continue
+        sizes = _lut(size_key, settings.presets)
+        for size in sorted({float(sizes[c]) for c in np.nonzero(strength > 0)[0]}):
+            lut = np.where((strength > 0) & (sizes == size), strength, 0).astype(np.float32)
+            weight = ndimage.gaussian_filter(lut[ids], sigma)[..., None]
+            height = make(ids.shape, size or default_size)
+            normal[..., :2] += weight * unit_slopes(height)
+            if strength_key == "weave":
+                amount = np.where((strength > 0) & (sizes == size), _lut("weave_rough", settings.presets), 0)
+                if amount.max() > 0:
+                    weave_rough.append((ndimage.gaussian_filter(amount.astype(np.float32)[ids], sigma), height))
+        detail = True
+    if detail:
+        normal[..., 2] = np.maximum(normal[..., 2], 1e-3)
+        normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
     if "roughness" in raw.authored:
         rough = np.clip(raw.rough, 0.02, 1.0)
+        if raw.ai_rough is not None:
+            # The AI's roughness variation around each class's own mean, at the class's "rough_ai",
+            # over the game's levels (a toon game paints a region one value; cloth is not one value).
+            on_mesh = covered if covered is not None and covered.any() else np.ones(ids.shape, bool)
+            counts = np.bincount(ids[on_mesh], minlength=256).astype(np.float64)
+            sums = np.bincount(ids[on_mesh], weights=raw.ai_rough[on_mesh], minlength=256)
+            ai_mean = np.where(counts > 0, sums / np.maximum(counts, 1), 0.5).astype(np.float32)
+            rough = np.clip(rough + param("rough_ai") * (raw.ai_rough - ai_mean[ids]), 0.02, 1.0)
+        # A game's roughness map is right for its fabrics and coarse for what a toon shader fakes with a
+        # matcap: Denia's (Wuthering Waves) gold sits at 0.49 and her crystals at 0.45, where path
+        # tracing wants polished metal and glass. "rough_max" caps the map for a class; "rough_own"
+        # (0-1) blends the class's own "rough" over it. Both are blurred like every class parameter,
+        # so the change fades over a texel or two at the class border.
+        cap = _lut("rough_max", settings.presets)
+        if cap.max() > 0:
+            limit = ndimage.gaussian_filter(np.where(cap > 0, cap, 1.0)[ids], sigma)
+            rough = np.minimum(rough, limit)
+        own = _lut("rough_own", settings.presets)
+        if own.max() > 0:
+            weight = np.clip(param("rough_own"), 0, 1)
+            rough = (1 - weight) * rough + weight * param("rough")
     else:
         # Keep the AI map's variation around each class's own mean; the class
         # decides the overall level (the AI cannot know cloth from metal paint).
@@ -592,6 +726,10 @@ def compose_maps(raw: RawMaps, ids: np.ndarray, settings: config.Settings,
         sums = np.bincount(ids[on_mesh], weights=raw.rough[on_mesh], minlength=256)
         class_mean = np.where(counts > 0, sums / np.maximum(counts, 1), 0.5).astype(np.float32)
         rough = np.clip(param("rough") + param("rough_ai") * (raw.rough - class_mean[ids]), 0.02, 1.0)
+    for amount, height in weave_rough:
+        # "weave_rough": the thread crests a little smoother than the valleys between them, so the weave
+        # also shows in the sheen (an amount of 0.06 moves roughness by about +-0.06).
+        rough = np.clip(rough - amount * np.clip(height, -2, 2) / 2, 0.02, 1.0)
 
     metal = raw.metallic if raw.metallic is not None else np.clip(param("metal"), 0, 1)
 

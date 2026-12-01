@@ -68,6 +68,9 @@ class Settings:
     textures: dict = field(default_factory=dict)
     # Colour-keyed reclassification inside a texture; see uvmask.apply_regions.
     regions: list = field(default_factory=list)
+    # UV morphs (by name; a group morph counts for the UV morphs it holds) whose switched triangles are
+    # also rasterised at their morphed UVs: an outfit switched by sliding UVs across an atlas (pmx.with_uv_morphs).
+    uv_morphs: list = field(default_factory=list)
 
     @classmethod
     def load(cls, paths: list[Path]) -> "Settings":

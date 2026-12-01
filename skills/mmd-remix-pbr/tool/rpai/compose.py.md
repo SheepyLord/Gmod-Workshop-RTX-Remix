@@ -25,6 +25,18 @@ Authored maps beat the AI: companion files found by name (``X_BaseColor`` with `
 textures, ``scripts/ue_toon_maps.py``). With a normal map (authored or the per-texture
 ``normal_map``) and an authored roughness, the AI stage is skipped for that sheet.
 
+A game's maps can take detail and per-class limits (2026-12-01; tool README, "The game's own maps" and
+"Fabric detail over a game's maps"). ``authored_normal`` and ``relief_normals`` take an authored normal
+map's Y convention from the texture's ``normal_convention`` instead of measuring it. With ``ai_detail``
+(``load_or_make_raw(keep_ai=True)``) the AI stage runs beside the authored maps and its maps are kept
+(``RawMaps.ai_normal``, ``ai_rough``). ``compose_maps`` reads the class keys ``normal_ai`` (the AI's
+relief added over an authored normal, in slope space), ``grain`` with ``grain_scale`` and ``weave`` with
+``weave_period`` (a procedural textile grain and plain weave: ``grain_height``, ``weave_height``; each
+value is the median slope it adds, ``unit_slopes``), ``weave_rough`` (thread crests smoother than the
+valleys) and, over an authored roughness, ``rough_ai`` (the AI's variation around the class mean),
+``rough_max`` (a cap) and ``rough_own`` (the class's own ``rough`` blended over the map, 0-1). A class
+without these keys composes as before.
+
 Part of the `mmd-remix-pbr` skill ([SKILL.md](../../SKILL.md)); the full method and every option are in [tool/README.md](../../tool/README.md).
 
 Run with the rpai venv's Python (`%USERPROFILE%\.rpai\venv\Scripts\python.exe`).

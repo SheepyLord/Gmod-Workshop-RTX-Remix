@@ -161,6 +161,23 @@ was 0.05-0.3 on patches while A2 − A reached ±5 over 4 minutes, and an unbrac
 put 2.4-6.1/255 of change on the untouched floor. Bracketed, her shin skin moved −1.6 against a
 drift of −2.2.
 
+**A layer switched off and on (2026-12-01, Denia).** Two timing traps made a working layer measure
+as no change:
+
+- *Streaming.* Since runtime patch 0030 a character's maps load at its first draw. After a publish, or
+  after a layer comes back into `mod.usda`, the albedo shows within seconds but the roughness and metallic
+  maps can take tens of seconds: 7 s after the switch her gold chain rendered matte beige, minutes later
+  polished. Wait at least 30 s before an "on" shot.
+- *Reloads queue.* A switch written while Remix is still loading a publish made a minute earlier was
+  not applied within 6 s: the "off" shot still showed the new layer. Take an "on" shot before switching
+  off, wait 20 s for "off", and accept the run only when `|off - pre|` clearly exceeds the noise floor and
+  `|on - pre|` comes back near it (Denia's chest: noise 0.87, off-pre 5.0, on-pre 1.5).
+
+The runtime also draws such a character with its own material when no layer covers it (the Model
+Hotloader's Source materials from the PMX's sphere maps, converted by the RTX fixes): her "off" state had
+a gold chain from `sph/gold.png` in one run and a matte one in another. Compare against the off state
+measured in the same run, not a remembered one.
+
 **Thin lines (seams, creases).** Frame-wide means hide a 3-6 px line. Build the line mask from two
 variants that differ only by the fix (Guinaifen: A before vs B fixed, same roughness), then
 measure each variant's band-passed luminance (1-6 px) on the mask minus a ring 4-12 px around it,

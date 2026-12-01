@@ -235,7 +235,9 @@ held out straight past it: "please keep improving the parameters and designs to 
 dedicated menu tab for relevant settings for more customizations such as limpness / muscle relaxation degree to open
 for adjustments. Currently ragdoll might be too tend to return, like for calf, might need adjustment to the parameters
 since the ragdoll does not have her calf hanging down when laying down edge." Decision:
-[ADR 0296](../decisions/0296-realistic-ragdoll-settings-and-rest.md).
+[ADR 0296](../decisions/0296-realistic-ragdoll-settings-and-rest.md). Committed on `main` as `5d4102fd` (its subject names
+no feature, so the Workshop change note's version line does not either) and published as
+`0.0.0-dev.20261201203243+ed40cb2b`.
 
 **The cause.** The joints themselves let a calf hang: computed from the code under GMod's gravity, a calf over an edge
 comes to rest at 65 degrees of knee flexion with the thigh flat and 52 with the hip extended 15, the modified Thomas

@@ -11,7 +11,8 @@
   on, and how to try it (`mmdhl_realistic_ragdoll 1`, or the ragdoll editor's Feel tab). ADR 0295. Round two, the
   user's feedback of the same day: a Realistic Ragdoll tab in the External Models library and on Utilities (limpness,
   stiffness, damping, two-joint muscles, rest, body parts, finger settings), a held ragdoll no longer put to sleep
-  where it is let go, the calf over an edge measured as in the Thomas test (ADR 0296).
+  where it is let go, the calf over an edge measured as in the Thomas test (ADR 0296); `5d4102fd`, published as
+  `0.0.0-dev.20261201203243+ed40cb2b`.
 - **2026-12-01 · Claude · Performance round 3 and the player model selector's crash** on `perf-round-3`, merged to
   `main` as the user asked ("Update to workshop when you finish") as `7cf07034` and published as
   `0.0.0-dev.20261201165924+33e113f0`. The [report](perf-round-3-report.md): the field

@@ -208,14 +208,14 @@
    "imported": "2026-10-30T11:10:22+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r28\\out\\r28\\staging\\cl_rtx_light_updater.lua",
+   "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_light_updater.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r28",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "f352570ac17d3b6c8517ab0a87e86931318479fe",
+    "commit": "c19587c55db834ca5dcb56509ef84ec7fa0dbb1a",
     "dirty": false
    },
-   "imported": "2026-11-10T13:36:48+00:00"
+   "imported": "2026-11-30T23:51:52+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\qol16\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_settings.lua",
@@ -866,6 +866,36 @@
     "dirty": true
    },
    "imported": "2026-11-16T13:08:47+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/models/rtx_lightupdater": {
+   "source": "<repo>/out/f2/stage/models/rtx_lightupdater",
+   "git": {
+    "repository": "<repo>",
+    "remote": "origin",
+    "commit": "8319f306b369db1ee9c5e2dac49ab196f6413055",
+    "dirty": false
+   },
+   "imported": "2026-11-30T22:12:45+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/src/light-helper": {
+   "source": "<repo>/packages/fixes/garrysmod/garrysmod/addons/remixbinary/src/light-helper",
+   "git": {
+    "repository": "<repo>",
+    "remote": "origin",
+    "commit": "8319f306b369db1ee9c5e2dac49ab196f6413055",
+    "dirty": true
+   },
+   "imported": "2026-11-30T22:17:31+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua.md": {
+   "source": "<repo>/packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua.md",
+   "git": {
+    "repository": "<repo>",
+    "remote": "origin",
+    "commit": "8319f306b369db1ee9c5e2dac49ab196f6413055",
+    "dirty": false
+   },
+   "imported": "2026-11-30T22:21:01+00:00"
   }
  },
  "files": {
@@ -1716,9 +1746,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua": {
-   "size": 86307,
-   "sha256": "a2571b2944bbe4b6bd7bd48d20a06cff1669b7350deaeb9d26ff84d696684bc8",
-   "mtime_ns": 1794317808862919600,
+   "size": 89255,
+   "sha256": "c1611331681d2d7edecffeab3123accf79b2b1e8da5d52df02c5d6e181aa33a9",
+   "mtime_ns": 1796082692334523800,
+   "stored": "plain"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_light_updater.lua.md": {
+   "size": 820,
+   "sha256": "8191f38f89503e3f3d092b8c00ada2ba45492004ed063384d4c3dcd0e6572665",
+   "mtime_ns": 1796077240847201500,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_material_fixer.lua": {
@@ -2373,6 +2409,50 @@
    "size": 3340,
    "sha256": "d62c8565647133dd1e0cec49d783c5b5fb716a37b4c98d1cf1765736f21d2bea",
    "mtime_ns": 1792912214049752300,
+   "stored": "plain"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/models/rtx_lightupdater/sample.dx80.vtx": {
+   "size": 174,
+   "sha256": "8ae0901e89a3ac332a20d7c42fa51b12cd0dd910b150970833bf3ba261bf631b",
+   "mtime_ns": 1796076550859342700,
+   "stored": "xz",
+   "stored_size": 136,
+   "stored_sha256": "b3c523fe556a09162675c48b04797b62260a041957d063e5893d3317d893c55b"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/models/rtx_lightupdater/sample.dx90.vtx": {
+   "size": 174,
+   "sha256": "6303f67f147a12f61cfed87c51696ecb5c1958a2ed890233df6a4ac776b254b4",
+   "mtime_ns": 1796076550857342100,
+   "stored": "xz",
+   "stored_size": 136,
+   "stored_sha256": "75a679881c2b00c5d0d077ca5a8f97a39ce19898d218b7311137497e4dde57c6"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/models/rtx_lightupdater/sample.mdl": {
+   "size": 1740,
+   "sha256": "99e225c1d807192741abe97755c0b4a126ac83e0121bc8b49bfceebe459d1520",
+   "mtime_ns": 1796076550859342700,
+   "stored": "xz",
+   "stored_size": 436,
+   "stored_sha256": "e72a277dcfd8c6c524e91c0a711a2e1dfa46dd661c79a24ba2b25542a6717601"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/models/rtx_lightupdater/sample.vvd": {
+   "size": 256,
+   "sha256": "def0671bc3cfb6b3bbd467b1159554d43b333dd8e6e71d1f47e35bfcf9d2f007",
+   "mtime_ns": 1796076550850832100,
+   "stored": "xz",
+   "stored_size": 156,
+   "stored_sha256": "4a081a5c7e0567e4e975d353a3c839366eab1cf9a7c26ed54e6ca7ae6a7319dd"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/src/light-helper/sample.qc": {
+   "size": 336,
+   "sha256": "a6592599955224ac9fb45b754d64488196868b8e8864c4acc74c1fc3557434dd",
+   "mtime_ns": 1796077041684742300,
+   "stored": "plain"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/src/light-helper/sample.smd": {
+   "size": 311,
+   "sha256": "5731e0ea64f246d4d2b7f20714441cfec17d41fb5e3a3271f431f1314f22e7f5",
+   "mtime_ns": 1796077041685741900,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_agent/lua/autorun/client/rtx_agent.lua": {

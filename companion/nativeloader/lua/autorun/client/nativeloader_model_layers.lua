@@ -16,8 +16,12 @@ local names_enabled = CreateClientConVar("nativeloader_ignore_outlines", "1", tr
     "Hide the outline materials of loaded models (rtx.gmod.ignoredOutlineTextures)")
 local shells_enabled = CreateClientConVar("nativeloader_ignore_outline_shells", "0", true, false,
     "Also hide every opaque model draw that culls its front faces (rtx.gmod.ignoreOutlineMeshes)")
+-- Performance round 2 (2026-11-30): entities already followed are looked at again within this many seconds, not every
+-- frame; new ones still at once. 0 is the earlier rule: up to 256 slots every frame. Not saved: a switch to compare.
+local revisit = CreateClientConVar("nativeloader_model_layers_revisit", "0.25", false, false,
+    "Seconds in which every followed entity is looked at again for outline materials (0: 256 material slots every frame, as before)")
 
-local SLOTS_PER_FRAME = 256          -- entity material slots looked at per frame
+local SLOTS_PER_FRAME = 256          -- entity material slots looked at per frame, at most
 local NAMES_PER_FRAME = 16           -- material names whose texture hashes are looked up per frame
 local SWEEP = 10                     -- seconds between sweeps for entities no creation hook reported
 local REVISION_POLL = 0.1            -- seconds between material-hash revision polls
@@ -57,6 +61,8 @@ local list_dirty, published = true, ""
 local revision, next_poll, refresh_at, refresh_delay = nil, 0, 0, REFRESH
 local next_sweep, next_retry, next_prune = 0, 0, 0
 local writes, active = {}, false
+-- The slots each followed entity took at its last look, in total, and the share of them the revisits may still read.
+local slots_total, allowance, last_poll = 0, 0, nil
 
 local function enqueue(name)
     if queued[name] then return end
@@ -119,7 +125,10 @@ local function forget(index)
         records[last].index = index
     end
     records[ent] = nil
-    if record then contribute(record, {}) end
+    if record then
+        slots_total = slots_total - (record.slots or 0)
+        contribute(record, {})
+    end
 end
 
 local function model_data(ent, model, skin)
@@ -205,29 +214,54 @@ local function scan(ent, record)
     return 2 + data.count + count
 end
 
--- New entities first, then the others in turn, until this frame's slots are spent.
-local function poll()
-    local budget = SLOTS_PER_FRAME
-    while budget > 0 and #fresh > 0 do
-        local ent = fresh[#fresh]
-        fresh[#fresh] = nil
-        local record = records[ent]
-        if record then
-            if IsValid(ent) then budget = budget - scan(ent, record) else forget(record.index) end
-        end
-    end
+-- One look at an entity, and its slots kept for the revisits' rate.
+local function look(ent, record)
+    local used = scan(ent, record)
+    slots_total = slots_total - (record.slots or 0) + used
+    record.slots = used
+    return used
+end
+-- The followed entities in turn, from the cursor, until `budget` slots are read or each was looked at once.
+-- Returns what is left of the budget (negative when the last entity took more).
+local function revisit_some(budget)
     local visits = #list
     while budget > 0 and visits > 0 and #list > 0 do
         visits = visits - 1
         if cursor > #list then cursor = 1 end
         local ent = list[cursor]
         if IsValid(ent) then
-            budget = budget - scan(ent, records[ent])
+            budget = budget - look(ent, records[ent])
             cursor = cursor + 1
         else
             forget(cursor)
         end
     end
+    return budget
+end
+-- New entities first, at once; then the others in turn. With nativeloader_model_layers_revisit 0 the others get the
+-- rest of this frame's 256 slots, as before. Otherwise they get the slots that look at every followed entity again
+-- within that many seconds: a share of their slots in proportion to the time since the last frame, never more than
+-- 256 a frame and never more than one round.
+local function poll(now)
+    local budget = SLOTS_PER_FRAME
+    while budget > 0 and #fresh > 0 do
+        local ent = fresh[#fresh]
+        fresh[#fresh] = nil
+        local record = records[ent]
+        if record then
+            if IsValid(ent) then budget = budget - look(ent, record) else forget(record.index) end
+        end
+    end
+    local period = revisit:GetFloat()
+    local elapsed = last_poll and math.min(math.max(now - last_poll, 0), 0.1) or 0
+    last_poll = now
+    if not period or period <= 0 then
+        allowance = 0
+        revisit_some(budget)
+        return
+    end
+    allowance = math.min(allowance + slots_total * elapsed / period, SLOTS_PER_FRAME, slots_total)
+    if allowance > 0 then allowance = revisit_some(allowance) end
 end
 local function sweep(now)
     if now < next_sweep then return end
@@ -358,7 +392,7 @@ local function sync()
             requeue_all()
         end
         sweep(now)
-        poll()
+        poll(now)
         poll_revision(now)
         retry_due(now)
         look_up(now)
@@ -375,7 +409,7 @@ concommand.Add("nativeloader_model_layers_status", function()
     local count = 0
     for _ in pairs(names) do count = count + 1 end
     local sent = writes["rtx.gmod.ignoredOutlineTextures"]
-    print(string.format("[nativeloader] Outline suppression: names=%s, shells=%s; %d entities, %d materials; textures=%s",
+    print(string.format("[nativeloader] Outline suppression: names=%s, shells=%s; %d entities, %d materials; textures=%s; %d slots, revisited within %s s",
         tostring(names_enabled:GetBool()), tostring(shells_enabled:GetBool()), #list, count,
-        tostring(sent and sent.sent or "pending")))
+        tostring(sent and sent.sent or "pending"), slots_total, tostring(revisit:GetFloat())))
 end)

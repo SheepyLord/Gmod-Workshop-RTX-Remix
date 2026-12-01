@@ -162,5 +162,10 @@ do
             end
             if original then return original(ent,...) end
         end
+        -- Bulk capture can bypass our own adapter on ordinary carriers. A pose
+        -- supplied by another add-on's GetBoneMatrix still goes through Lua.
+        if name=='GetBoneMatrix' and isfunction(original) and debug.getinfo(original,'S').what=='C' then
+            mmdhl.CarrierBoneMatrixMethod=meta[name]
+        end
     end
 end

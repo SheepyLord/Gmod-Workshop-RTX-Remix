@@ -493,6 +493,20 @@ local function gatherBones(ent,palette)
  end
 end
 mmdhl.GatherCopyBones=gatherBones
+-- Not saved: a switch to compare the two paths in one session (performance round 2), like round 1's switches.
+local nativeBoneCapture=CreateClientConVar('mmdhl_native_bone_capture','1',false,false,'Read a carrier bone palette in one native call',0,1)
+local function captureCarrier(ent,rig,frame)
+ local index=ent:EntIndex()
+ if index<=0 or ent.MMDHLCopyOf~=nil or ent:GetClass()=='mmdhl_ragdoll' or
+    ent.GetBoneMatrix~=mmdhl.CarrierBoneMatrixMethod or ent:GetBoneCount()~=#rig.bones then return end
+ local palette=ent.MMDHLCaptureMatrices
+ if not palette or #palette~=#rig.bones then
+  palette={}
+  for i=1,#rig.bones do palette[i]=Matrix() end
+  ent.MMDHLCaptureMatrices=palette
+ end
+ if native.CapturePresentationBones(mmdhl.GetInstance(ent),index,palette,CurTime(),frame) then return palette end
+end
 -- Source's client bone palette is the single pose used by tools and visible skin.
 function mmdhl.PrepareNativePresentation()
  if mmdhl.UpdateRemoteScene then mmdhl.UpdateRemoteScene() end
@@ -506,6 +520,7 @@ function mmdhl.PrepareNativePresentation()
  end
  mmdhl.poseSkipped=0
  local matrices=native.SubmitPresentationMatrixBatch~=nil local batch=mmdhl.presentationBatch or {} mmdhl.presentationBatch=batch
+ local bulk=matrices and native.CapturePresentationBones and nativeBoneCapture:GetBool()
  for _,ent in ipairs(mmdhl.Entities()) do
   if not mmdhl.IsMMD(ent) or ent.MMDPresentationFrame==frame or ent.MMDPresentationStopped then continue end
   if lod then
@@ -524,19 +539,28 @@ function mmdhl.PrepareNativePresentation()
   end
   local rig=mmdhl.GetRig(ent) if not rig then continue end
   if mmdhl.GetInstance(ent)<1 then continue end
-  mmdhl.SyncMaterialState(ent,mmdhl.GetInstance(ent))
+  mmdhl.SyncMaterialState(ent,mmdhl.GetInstance(ent),bulk)
   if mmdhl.SyncActorMorphs then mmdhl.SyncActorMorphs(ent) end
   ent:InvalidateBoneCache() ent:SetupBones()
   -- The bone-to-world matrices go to the module as they are (palette[bone+1]).
-  ent.MMDRenderPose=ent.MMDRenderPose or {} local palette=ent.MMDRenderPose local valid=true
-  local copy=ent.MMDHLCopyOf~=nil
-  for i=0,#rig.bones-1 do local matrix=ent:GetBoneMatrix(i) if not matrix then valid=false break end palette[i+1]=copy and saneMatrix(matrix,ent) or matrix end
-  if copy and valid then gatherBones(ent,palette) end
+  local palette=bulk and captureCarrier(ent,rig,frame)
+  local captured=not not palette
+  local valid=true
+  if captured then
+   ent.MMDRenderPose=palette
+  else
+   palette=ent.MMDRenderPose
+   if not palette or palette==ent.MMDHLCaptureMatrices then palette={} end
+   ent.MMDRenderPose=palette
+   local copy=ent.MMDHLCopyOf~=nil
+   for i=0,#rig.bones-1 do local matrix=ent:GetBoneMatrix(i) if not matrix then valid=false break end palette[i+1]=copy and saneMatrix(matrix,ent) or matrix end
+   if copy and valid then gatherBones(ent,palette) end
+  end
   if valid then
    if mmdhl.UpdatePhysicsLOD then mmdhl.UpdatePhysicsLOD(ent,palette) end
    if mmdhl.UpdateSecondaryWater then mmdhl.UpdateSecondaryWater(ent,palette) end
    local entry=ent.MMDHLBatchEntry or {} ent.MMDHLBatchEntry=entry entry[1]=mmdhl.GetInstance(ent)
-   if matrices then entry[2]=palette else local legacy={} for i,m in ipairs(palette) do legacy[i*2-1]=m:GetTranslation() legacy[i*2]=m:GetAngles() end entry[2]=legacy end
+   if matrices then entry[2]=captured or palette else local legacy={} for i,m in ipairs(palette) do legacy[i*2-1]=m:GetTranslation() legacy[i*2]=m:GetAngles() end entry[2]=legacy end
    count=count+1 batch[count]=entry ent.MMDPresentationFrame=frame
    ent.MMDHLPoseFrame=frame
   end

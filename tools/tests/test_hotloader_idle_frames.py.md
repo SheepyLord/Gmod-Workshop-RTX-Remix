@@ -29,3 +29,10 @@ python -I -m unittest discover -s tools/tests -p test_hotloader_idle_frames.py  
 | `test_an_unannounced_server_side_world_is_found` | The same with a world given without the change hook: found by the search every five seconds |
 
 LuaJIT is optional: without it (CI) the tests are skipped. Writes nothing. Exit code 0 on success.
+
+## Carrier pose coverage
+
+`test_pose_capture_switch_and_palette_consumers` and
+`test_unchanged_parts_and_live_morphs` exercise the two presentation scenarios in
+[the Lua harness](hotloader_idle_frames_harness.lua.md). The fixtures use an
+in-memory carrier and run without Garry's Mod.

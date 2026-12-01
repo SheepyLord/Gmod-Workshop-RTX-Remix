@@ -18,7 +18,14 @@ it. Walls are planes across the row that stop a trace; the sky is seen from abov
 | `options` | `rtx.antiCulling.light.enable = False` in `rtx.conf`: every helper every frame, and `rtx_lightupdater_status` says why. With `frames`, a lifetime of 200 frames brings every turn round within 50 |
 | `no_world_lights` | No world lights, world lights that are not where the light entities are (`mismatch`), or an emit type outside 0-5 (`layout`): every helper every frame, and the status says so |
 | `rebuild` | A `gmod_light` appears: every helper is drawn for the two frames of the rebuild, then the list is bounded again at once, with no new trace for the map's lights |
+| `submission 255`, `submission 256` | The default threshold, both sides of the A/B switch in the same frame, a second view, visible debug cones, depth and sky passes, recreation in time for the same draw, a moving lamp and shutdown. Compares the ordered entities, positions, draw state and restored render state. |
+| `fallback missing`, `fallback mounted`, `fallback create` | A missing DX90 file, a same-size replacement for the mounted cone, or failure to create a sample still submits the cone at every selected origin. |
+| `bench` | Times 40,000 already-warm 142-helper views in each of four blocks (0, 1, 0, 1) with a counting draw method. Prints microseconds per view and checks 5,680,000 submissions per block. Run with `luajit` or `luajit -joff` for Lua-only timings. |
 
 Usage: `luajit tools/tests/light_updater_harness.lua <cl_rtx_light_updater.lua> <scenario> [variant]`. Reads
 only the given file; no game, network or file writes. Exit 0 and a `PASS` line on success, nonzero on a failed
 assertion. Run by [test_light_updater.py](test_light_updater.py.md).
+
+`NL_TEST_LIGHT_FAST=0` or `1` selects the initial value for a single legacy scenario. The Python
+suite runs the R28 scenarios both ways. The model-file mock supplies lengths and CRC tokens. The
+Python model test reads the actual packaged MDL, VVD and VTX bytes.

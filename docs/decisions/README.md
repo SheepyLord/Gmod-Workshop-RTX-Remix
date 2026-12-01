@@ -207,6 +207,11 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0282](0282-the-glass-draw-loop-makes-no-call-that-changes-nothing.md) | The glass draw loop walks an array, tests panes with plain arithmetic and makes a state call only when a pane needs another value. | Accepted 2026-11-30 (performance round 1; measured in the PoC) |
 | [0283](0283-idle-game-textures-are-released-below-the-budget-too.md) | Game textures nothing has drawn for five minutes give their image back below the budget too; later textures reuse the memory (runtime patch 0125). | Accepted 2026-11-30 (performance round 1; measured in the PoC) |
 | [0284](0284-night-sky-images-are-not-held-by-day.md) | The night sky images are loaded ahead of dusk and released in full daylight (runtime patch 0126). | Accepted 2026-11-30 (performance round 1; measured in the PoC) |
+| [0286](0286-a-carriers-current-bone-palette-in-one-native-call.md) | The Model Hotloader reads the carrier's current Source matrices in bulk and submits them on the same frame. | Accepted 2026-11-30 (performance round 2; measured in the PoC) |
+| [0287](0287-a-one-triangle-light-updater-helper.md) | Draw a one-triangle model at each selected light | Accepted 2026-11-30 (performance round 2; measured in the PoC) |
+| [0288](0288-the-outline-scan-looks-again-within-a-quarter-second.md) | The outline scan looks at the entities it follows again within `nativeloader_model_layers_revisit` seconds (0.25), new ones at once. | Accepted 2026-11-30 (performance round 2; measured in the PoC) |
+| [0289](0289-the-games-render-targets-get-their-memory-at-first-use.md) | The game's render targets get their memory at their first use; their uses can be logged (runtime patches 0128, 0129). | Accepted 2026-11-30 (performance round 2; measured in the PoC) |
+| [0290](0290-the-sky-not-shown-gives-its-memory-back.md) | The sky not shown releases its resources 10 s after a switch; neither RTX sky creates the raster sky probe (runtime patch 0130). | Accepted 2026-11-30 (performance round 2; measured in the PoC) |
 
 ## Template
 

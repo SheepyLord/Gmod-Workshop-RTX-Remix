@@ -6,6 +6,14 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Performance round 2: frame time and VRAM, the same picture (2026-11-30)
+
+- Fewer long frames with imported characters. The Model Hotloader reads each character's pose in one native call instead of one Lua call and one new matrix per bone: with four characters at 1920x1080 the slowest 1 % of frames are 0.8 ms shorter in the test game, and the pose is the same bone for bone. `mmdhl_native_bone_capture 0` restores the earlier path ([ADR 0286](docs/decisions/0286-a-carriers-current-bone-palette-in-one-native-call.md)).
+- Map lights are kept with a one-triangle helper instead of the 142-triangle editor cone, at the same lighting origin: the same lights and the same picture. `rtx_lightupdater_fast 0` restores the cones; the visible debug view still shows them ([ADR 0287](docs/decisions/0287-a-one-triangle-light-updater-helper.md)).
+- The outline scan looks at the entities it follows four times a second instead of up to 256 material slots every frame; new entities are still seen at once. A changed model, skin or sub-material on an entity already in the map can show its outline for up to a quarter second longer. `nativeloader_model_layers_revisit 0` restores the earlier rule ([ADR 0288](docs/decisions/0288-the-outline-scan-looks-again-within-a-quarter-second.md)).
+- Less VRAM for everyone. The game creates about 35 full-screen render targets for effects that path tracing does not show, and clears each once; they now get memory only when something really draws to them or reads them. At 1920x1080, 144 of their 152 MB are no longer allocated, at 3840x2160 526 of 560 MB ([ADR 0289](docs/decisions/0289-the-games-render-targets-get-their-memory-at-first-use.md), runtime patches 0128, 0129, 0131).
+- Less VRAM for players who switch skies. The sky not shown gives its memory back 10 s after a switch: at 3840x2160 the targets fell from 1,851 to 1,571 MB after a switch to Standard and back, and from 2,066 to 1,384 MB while Standard is shown; neither RTX sky now creates the raster sky probe it never used. With the Enhanced sky's real stars, stars are missing for five frames after a return at night. Sky Tuning's "Release inactive sky resources" switches it off ([ADR 0290](docs/decisions/0290-the-sky-not-shown-gives-its-memory-back.md), runtime patch 0130).
+
 ### Performance round 1: frame time and VRAM, the same picture (2026-11-30)
 
 - Imported characters cost much less frame time. With four on screen at 1920x1080 a frame took 15.3 ms and takes 10.4 ms in the test game; at 3840x2160, where the graphics card then sets the pace, about 1 ms. Each time a character's mesh was rewritten, the runtime made the game wait until everything queued for drawing had run; it now waits only for the frame that last used that mesh ([ADR 0280](docs/decisions/0280-a-buffer-lock-waits-for-its-own-frame.md), runtime patch 0127).

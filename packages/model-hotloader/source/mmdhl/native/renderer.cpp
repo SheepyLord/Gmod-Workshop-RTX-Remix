@@ -23,6 +23,7 @@
 #endif
 #include "runtime.hpp"
 #include "renderer.hpp"
+#include "presentation_matrix.hpp"
 #include "validation_once.hpp"
 #include "compatibility.hpp"
 #include "rig_geometry.hpp"
@@ -50,7 +51,7 @@ void GeneratePolygonIndexBuffer(unsigned short* p,int n,int first){for(int i=0;i
 void GenerateLineStripIndexBuffer(unsigned short* p,int n,int first){for(int i=0;i<n;i++)p[i]=static_cast<unsigned short>(first+i/2+i%2);}
 void GenerateLineLoopIndexBuffer(unsigned short* p,int n,int first){GenerateLineStripIndexBuffer(p,n,first);if(n)p[n-1]=static_cast<unsigned short>(first);}
 namespace mmd {
-std::string modelAnimationDiagnostics(const std::string& path){
+static IVModelInfo* sourceModelInfo(){
     requireGameBinary(L"engine.dll");
 #ifdef _WIN32
     auto engine=GetModuleHandleW(L"engine.dll");
@@ -60,6 +61,10 @@ std::string modelAnimationDiagnostics(const std::string& path){
 #endif
     auto info=factory?static_cast<IVModelInfo*>(factory(VMODELINFO_CLIENT_INTERFACE_VERSION,nullptr)):nullptr;
     if(!info)throw std::runtime_error("Source model information interface unavailable");
+    return info;
+}
+std::string modelAnimationDiagnostics(const std::string& path){
+    auto info=sourceModelInfo();
     auto model=info->GetModel(info->GetModelIndex(path.c_str()));
     if(!model)throw std::runtime_error("Model must be loaded before inspecting animations");
     auto header=info->GetStudiomodel(model);if(!header)throw std::runtime_error("Model has no studio header");
@@ -352,6 +357,25 @@ static IClientEntityList* sourceEntityList(){
     return entities;
 }
 void checkRenderer(){initialize();sourceModelRender();sourceEntityList();}
+bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time) {
+    if (entity <= 0 || entity >= SourceEntitySlots || out.empty() || out.size() > MAXSTUDIOBONES ||
+        !std::isfinite(time)) return false;
+    auto client = sourceEntityList()->GetClientEntity(entity);
+    auto renderable = client ? client->GetClientRenderable() : nullptr;
+    auto model = renderable ? renderable->GetModel() : nullptr;
+    static IVModelInfo* info = sourceModelInfo();
+    auto header = model ? info->GetStudiomodel(model) : nullptr;
+    if (!header || header->numbones != int(out.size())) return false;
+
+    // GLua just invalidated the cache and ran SetupBones, including the entity's
+    // BuildBonePositions callbacks. A zero mask requests no additional bones.
+    alignas(16) matrix3x4_t bones[MAXSTUDIOBONES];
+    static_assert(sizeof(bones[0]) == sizeof(SourceBoneMatrix));
+    std::memset(bones, 0, out.size_bytes());
+    if (!renderable->SetupBones(bones, int(out.size()), 0, time)) return false;
+    std::memcpy(out.data(), bones, out.size_bytes());
+    return true;
+}
 void setupSourceLighting(float x,float y,float z){
     auto modelRender=sourceModelRender();Vector center(x,y,z);auto table=*reinterpret_cast<void***>(modelRender);reinterpret_cast<void(*)(void*,const Vector&)>(table[abi::ModelRenderSetupLighting])(modelRender,center);
     // SetupLighting is an old two-light convenience path, even on hardware

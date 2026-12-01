@@ -1,5 +1,15 @@
 # Research notes
 
+## Which work the light updater's cone triggers (F2, 2026-11-30)
+
+The stock cone submits 426 indices, 179 vertices and one hardware-skinned mesh. Seed-zero XXH64 of
+its DXT5 top mip is `0x2BA80B56086F3627`. The classic layer lists it under
+`rtx.hideInstanceTextures`. Remix emits dirty lights before processing textures, processes the
+hidden mesh for capture and replacements, and gives the ordinary hidden instance a zero ray mask.
+The engine samples the model's transformed illumination point independently of the vertex count.
+The F2 model preserves the point and bounds bit for bit with three indices.
+[Engine locations, runtime source lines and offline measurements](handover/perf-r2-lights.md)
+
 ## GF2 A reached the game before the old head was selected (2026-11-28)
 
 The WU game check uses Sandbox's `gamemodes/sandbox/gamemode/save_load.lua`: `gm_save` calls
@@ -11027,3 +11037,35 @@ measurements; these are the facts behind them.
   switched inside one launch stayed within 0.1-0.5 ms of each other from round to round. Inferred: a window opened by
   a background process gets the foreground only once the user has given no input for Windows' foreground lock time,
   which is why the morning's launches had it and the evening's did not.
+
+## Source bone capture in the four-character scene (2026-11-30)
+
+The four archived NPC fixtures each use 58 fitted Source bones and 18 body slots.
+Their source assets have 307, 731, 485 and 317 bones. The published Lua loop
+therefore created 232 matrices per fully updated frame. The rigs also expose
+309 engine flex weights between them. These can change through animation and
+network updates without a Lua setter. The material visibility synchronizer
+already polls on an eight-frame interval and reads the live bodygroups and
+externally hidden parts at that poll. The [H1 report](handover/perf-r2-hotloader-report.md)
+records the fixture, the LuaJIT measurements and the pending engine timing.
+
+## Performance round 2: what the game does with its render targets and helper files (2026-11-30, Claude)
+
+The round's [report](handover/perf-round-2-report.md) has the measurements; these are the facts behind them.
+
+- **The engine clears every render target at its creation.** With runtime patch 0128's counter on
+  (`rtx.logGameRenderTargetUse`), gm_construct at 1920x1080 holds 35 game render targets (1920x1080 A8R8G8B8, one R32F
+  and D24S8 depth, 1024x1024, 512x512, 480x270, 256x256, a few tiny ones); every colour target is bound and cleared, and
+  every depth target bound, in the frame that creates it (`bindRT=1@54..54 clear=1@54..54`), and about 30 are not
+  touched again for the session. 152 MB at 1080p, 560 MB at 3840x2160 (526 MB of it used only in the creation frame).
+  So memory at the first use saves nothing unless a bind and a clear are not uses: runtime patch 0131.
+- **GMod's file system serves one VTX for several names.** Reading `models/editor/cone_helper.dx80.vtx` or `.dx90.vtx`
+  with `file.Open(path, "rb", "GAME")` returns the VPK's `cone_helper.sw.vtx` (2,596 bytes, CRC 312799527), while the
+  VPK directory (`sourceengine/hl2_misc_dir.vpk`) lists 2,604-byte files under the two names. A size or CRC check of a
+  stock model's VTX must use what the game returns, not the VPK listing.
+- **The Hotloader's per-bone reads are cheap.** The pose probe timed reading all 58 bones of a carrier with
+  `GetBoneMatrix` at 0.02-0.07 ms and its `SetupBones` at 0.02-0.05 ms a character; of round 1's 0.44 ms a character,
+  0.16 ms is the wait for the deform step.
+- **The fixes' module built with optimisation** (`/Ox /GL`, link-time code generation, against the shipped `/Od`): its
+  own CPU on Source's render thread under the sampler 2.80 against 2.09 ms a frame on gm_csgoagency and 1.29 against
+  0.86 ms in Modern House's courtyard at 1920x1080.

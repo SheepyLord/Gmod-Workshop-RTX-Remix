@@ -27,10 +27,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "da3bc3404578075a82419a34bbcda59f27680c1a",
+    "commit": "11b2196bd25b33e27b9c0f6833d5d2182e5a881d",
     "dirty": false
    },
-   "imported": "2026-11-30T03:51:26+00:00"
+   "imported": "2026-12-01T00:17:50+00:00"
   },
   "layers/classic_remix_defaults.conf": {
    "source": "<repo>/out/worktrees/fx/out/layers/classic_remix_defaults.conf",
@@ -47,20 +47,20 @@
    "git": {
     "repository": "<repo>/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "20e3553ebfb5ba4ced7dfafbac4f2a68bf1761e5",
+    "commit": "6e9afe90dc4b02eba4ae499114ea2444ad1a9011",
     "dirty": false
    },
-   "imported": "2026-11-14T20:04:03+00:00"
+   "imported": "2026-11-30T22:53:07+00:00"
   },
   "files/usd/plugins/RemixParticleSystem/RemixParticleSystem.dll": {
    "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/usd-plugins/RemixParticleSystem/RemixParticleSystem.dll",
    "git": {
     "repository": "<repo>/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "20e3553ebfb5ba4ced7dfafbac4f2a68bf1761e5",
+    "commit": "6e9afe90dc4b02eba4ae499114ea2444ad1a9011",
     "dirty": false
    },
-   "imported": "2026-11-14T20:04:03+00:00"
+   "imported": "2026-11-30T22:53:07+00:00"
   },
   "layers/medium.conf": {
    "source": "<repo>/out/worktrees/r6-t6-tiers/out/t6-fix-stage/layers/medium.conf",
@@ -863,12 +863,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 592805888,
-   "sha256": "065afe887e3d52d146cd2a5bb81cf6c4ee94d851e787ffac85498d94b085771c",
-   "mtime_ns": 1796010425395133300,
+   "size": 592852992,
+   "sha256": "05cabab396bdd702fc630c7ac9333667777fd43a53bf987705981eeeca9ea8ed",
+   "mtime_ns": 1796083692329679000,
    "stored": "xz",
-   "stored_size": 86481900,
-   "stored_sha256": "3506c0b9fc44f7da28c2525b913cedbfecdcbd2986ab1f1f6271938e9868e3e0"
+   "stored_size": 86425292,
+   "stored_sha256": "86ed114070333c43ca9b645092c32a681056bd980d62d6de1656a75c79b3fc51"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,
@@ -1830,11 +1830,11 @@
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
    "size": 12800,
-   "sha256": "fec9a4522498e2927f2c6ccad62160a8efb920f681f12996978df54c82344148",
-   "mtime_ns": 1794685492566230000,
+   "sha256": "2b8a6bf403c4e56f3de717e1c7363e37eab40fc530ef73fd6ba8254712ee13db",
+   "mtime_ns": 1795679652636295800,
    "stored": "xz",
-   "stored_size": 5016,
-   "stored_sha256": "0ee04167ea4e7fb90f13f07c5dcec881b2702bad04945238699e28ed912520f5"
+   "stored_size": 5024,
+   "stored_sha256": "bacf33306cd354da889de405561c102905009642b86d1267a45aa905fe142d21"
   },
   "files/usd/plugins/RemixCategories/resources/plugInfo.json": {
    "size": 635,
@@ -1850,11 +1850,11 @@
   },
   "files/usd/plugins/RemixParticleSystem/RemixParticleSystem.dll": {
    "size": 12800,
-   "sha256": "0d29038a99a438a87f4587460e0cc5779c12a6446a5a4bb903274dbefe7780b8",
-   "mtime_ns": 1794685492518339800,
+   "sha256": "a1813f42aae6700dab0cda76c2214174b27862522ffad07154220e27cf296e1d",
+   "mtime_ns": 1795679652365950100,
    "stored": "xz",
    "stored_size": 5016,
-   "stored_sha256": "bdf39d4a1e5fc473464e2b46b2bf31340afd6292bf7b0026a5f64b90907b894b"
+   "stored_sha256": "7a7230a90da3a4b17398018f049e3be52704b0f3f4a18b20acf4f8c73adb71d3"
   },
   "files/usd/plugins/RemixParticleSystem/resources/plugInfo.json": {
    "size": 501,

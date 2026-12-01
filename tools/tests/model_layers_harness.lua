@@ -1,8 +1,10 @@
 -- Runs the shipped outline module (nativeloader_model_layers.lua) against mocked engine and Remix
--- boundaries. Arguments: the module's path and a scenario name. Prints PASS <scenario>.
-local source, scenario = ...
+-- boundaries. Arguments: the module's path, a scenario name and optionally "legacy" (revisits every frame, the rule
+-- before performance round 2: nativeloader_model_layers_revisit 0). Prints PASS <scenario>.
+local source, scenario, mode = ...
 local hooks, commands, writes, accepted, tracked, looked, created = {}, {}, {}, {}, {}, {}, {}
 local values = {}
+if mode == "legacy" then values.nativeloader_model_layers_revisit = "0" end
 local now, revision = 0, 1
 local calls = {model = 0, materials = 0, sub = 0, hashes = 0, all = 0, cached = 0, revision = 0}
 istable = function(v) return type(v) == "table" end
@@ -13,7 +15,7 @@ RealTime = function() return now end
 CreateClientConVar = function(name, default, archived)
     created[name] = {default = default, archived = archived}
     if values[name] == nil then values[name] = default end
-    return {GetBool = function() return values[name] == "1" end}
+    return {GetBool = function() return values[name] == "1" end, GetFloat = function() return tonumber(values[name]) or 0 end}
 end
 hook = {Add = function(event, _, fn) hooks[event] = fn end}
 concommand = {Add = function(name, fn) commands[name] = fn end}
@@ -95,11 +97,19 @@ end
 
 assert(loadfile(source))()
 assert(created.nativeloader_ignore_outlines.default == "1" and created.nativeloader_ignore_outlines.archived)
+assert(created.nativeloader_model_layers_revisit.default == "0.25" and not created.nativeloader_model_layers_revisit.archived,
+    "the revisit period is a switch to compare, not a saved setting")
 assert(created.nativeloader_ignore_outline_shells.default == "0" and created.nativeloader_ignore_outline_shells.archived,
     "the front-cull shell rule must be an archived opt-in")
 if scenario == "client_entity" then hooks.OnEntityCreated(ent) end
 local function frame(dt) now = now + (dt or 0) hooks.Think() end
 local function frames(count, dt) for _ = 1, count do frame(dt) end end
+-- Frames of 1/60 s until done() holds, at most limit; returns how many it took.
+local function frames_until(done, limit)
+    local taken = 0
+    while not done() and taken < limit do frame(1 / 60) taken = taken + 1 end
+    return taken
+end
 -- 2001 entities take a few seconds to look at in turn; one model takes a frame.
 local function settle() frames(scenario == "bounded" and 400 or 30, 1 / 60) end
 
@@ -141,14 +151,15 @@ elseif scenario == "shells" then
     values.nativeloader_ignore_outline_shells = "0" frame()
     assert(accepted[SHELLS] == "False")
 elseif scenario == "submaterial" then
-    ent.sub[0] = "!custom/outline_shell" frames(10, 1 / 60)
+    -- Within the revisit period (0.25 s) and a frame.
+    ent.sub[0] = "!custom/outline_shell" frames(30, 1 / 60)
     assert(accepted[LIST] == "0x3, 0x4" and not tracked["custom/outline_shell"], tostring(accepted[LIST]))
-    ent.sub[0] = nil frames(10, 1 / 60)
+    ent.sub[0] = nil frames(30, 1 / 60)
     assert(accepted[LIST] == "0x3", "a removed sub-material's outline stayed hidden")
 elseif scenario == "proxy" then
     assert(not tracked.pseudoplayermaterial_outline, "a procedural proxy was looked for on disk")
 elseif scenario == "skin_change" then
-    ent.skin = 1 frames(5, 1 / 60)
+    ent.skin = 1 frames(30, 1 / 60)
     assert(calls.materials == 2 and accepted[LIST] == "0x3")
 elseif scenario == "retry" then
     -- Remix refuses the list three times: each refusal waits longer, never a write per frame.
@@ -156,6 +167,8 @@ elseif scenario == "retry" then
     refuse[LIST] = 3
     ent.sub[0] = "!custom/outline_shell"
     local before = attempts(LIST)
+    -- The first attempt follows the revisit that sees the sub-material; the delays count from there.
+    frames_until(function() return attempts(LIST) > before end, 30)
     frame(1 / 60) frame(1 / 60)
     assert(attempts(LIST) == before + 1, "a refused write was retried at once")
     frames(50, 1 / 60) -- 0.83 s
@@ -203,7 +216,7 @@ elseif scenario == "prune" then
     assert(accepted[LIST] == "0x3, 0x8")
     other.valid = false
     engine[#engine] = nil
-    frames(10, 1 / 60)
+    frames(30, 1 / 60)
     assert(accepted[LIST] == "0x3", "a removed model's outline stayed hidden")
     local seen = looked["tex/other/outline_shell"]
     revision = 3 frames(10, 1 / 60)
@@ -223,6 +236,33 @@ elseif scenario == "prune" then
     commands.nativeloader_model_layers_status()
     print = say
     assert(line:find("names=false, shells=false; 1 entities", 1, true), line)
+elseif scenario == "revisit" then
+    -- A settled entity (6 slots, 4 of them sub-materials) is looked at again about four times a second, not every
+    -- frame; the earlier rule (legacy) looks at it every frame.
+    local before = calls.sub
+    frames(60, 1 / 60)
+    local reads = calls.sub - before
+    if mode == "legacy" then
+        assert(reads >= 60 * 4, "the earlier rule looks at the entity every frame: " .. reads)
+    else
+        assert(reads >= 3 * 4 and reads <= 5 * 4, "looks at a settled entity in one second: " .. reads / 4)
+    end
+    -- A change is seen within the period and a frame (the earlier rule: the next frame).
+    ent.sub[1] = "!custom/outline_shell"
+    local taken = frames_until(function() return accepted[LIST] == "0x3, 0x4" end, 120)
+    assert(accepted[LIST] == "0x3, 0x4", tostring(accepted[LIST]))
+    assert(taken <= (mode == "legacy" and 1 or 16), "frames until a changed sub-material was seen: " .. taken)
+    -- A new entity is looked at in the next frame, whatever the period.
+    local new = entity("models/new.mdl", {"tex/new/body", "tex/new/outline_shell"})
+    native["tex/new/outline_shell"] = {"0x8"}
+    engine[#engine + 1] = new
+    hooks.OnEntityCreated(new) frame(1 / 60)
+    assert(accepted[LIST] == "0x3, 0x4, 0x8", "a new entity waited for the revisits: " .. tostring(accepted[LIST]))
+    -- An entity removed meanwhile is dropped at its turn, and its outline shown again.
+    new.valid = false
+    engine[#engine] = nil
+    frames(30, 1 / 60)
+    assert(accepted[LIST] == "0x3, 0x4", "a removed model's outline stayed hidden: " .. tostring(accepted[LIST]))
 end
 assert(not tracked.pseudoplayermaterial_outline)
 assert((tracked["tex/model/hei"] or 0) <= 1, "TrackMaterial was called again for a known name")

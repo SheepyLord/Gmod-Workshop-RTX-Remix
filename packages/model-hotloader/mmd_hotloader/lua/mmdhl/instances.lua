@@ -24,6 +24,7 @@ local function release(ent)
  ent.MMDNamesSent=nil ent.MMDOverrideFrame=nil ent.MMDOverrideNext=nil ent.MMDOverrideJson=nil ent.MMDShadowSequence=nil ent.MMDHLClientMorphs=nil ent.MMDHLMorphBuffer=nil
  ent.MMDColorNamesSent=nil ent.MMDNamesVersion=nil ent.MMDNamesRetry=nil ent.MMDShadowVersion=nil ent.MMDShadowRetry=nil
  ent.MMDVisibilityNext=nil ent.MMDHLBoundsSequence=nil ent.MMDHLBatchEntry=nil
+ ent.MMDHLCaptureMatrices=nil ent.MMDHLVisibilityCache=nil
  ent.MMDHLLightFrame=nil ent.MMDHLLightOrigin=nil ent.MMDHLLightBone=nil
  if IsValid(ent.MMDHLVisual) then
   local proxy=ent.MMDHLVisual ent.MMDHLVisual=nil

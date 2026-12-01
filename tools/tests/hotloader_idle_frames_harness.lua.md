@@ -30,3 +30,10 @@ those three files), `spawn`, `change`, `missed` (prints the frames the turn took
 `server_pose_unannounced`, which run the `MMDHL.NativePose` tick at 66 ticks a second (the table in the test's notes
 says what each checks). Prints `PASS <scenario>`; a failed check raises `FAIL <scenario>: <why>` (exit code 1). Writes
 no file.
+
+`pose_capture` runs the presentation loop with a moving 56-bone carrier, the
+shipped physics LOD and water readers, and a client-only copy with two damaged
+bones. It switches paths four times, checks mixed batches, capture refusal,
+incomplete palettes and an older module, and counts matrix allocations.
+`pose_state` runs the shipped material and morph synchronizers through unchanged
+frames, edits, a failed visibility send and both switch positions.

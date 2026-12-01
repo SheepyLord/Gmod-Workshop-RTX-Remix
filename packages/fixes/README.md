@@ -6,6 +6,12 @@ source under `licenses/` are reserved documentation, excluded from the payload i
 builder includes the existing `licenses/oversized-skinning/` tree in the remixbinary add-on as its
 native source bundle, including the R6 change below.
 
+## One-triangle light updater helper (F2)
+
+`rtx_lightupdater_fast` defaults to 1. The model uses the stock cone's vertex-lit material,
+lighting point and bounds. A value of 0 selects the original helper and Lua draw loop. The model
+and its editable source ship together inside the remixbinary add-on. [Model source](garrysmod/garrysmod/addons/remixbinary/src/light-helper/sample.qc) · [Build and checks](../../docs/handover/perf-r2-lights.md)
+
 ## Texture tracker bind cache (F1)
 
 The [eighteenth native patch](licenses/oversized-skinning/bind-cache/README.md) remembers the scene filter

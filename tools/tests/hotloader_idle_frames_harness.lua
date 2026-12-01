@@ -175,7 +175,179 @@ local function measure(frames)
  return (reads-r)/frames,(findByClass-f)/frames,(getAll-g)/frames,(natives.PrepareFrame-p)/frames,(natives.PruneRenderCache-q)/frames
 end
 
-if scenario=='idle' then
+if scenario=='pose_capture' then
+ local bones,queries,allocs,submitted=56,0,0,0
+ local rig={bones={},bodies={}}
+ for i=1,bones do rig.bones[i]={} end
+ for i=0,17 do rig.bodies[i+1]={bone=i*3} end
+ local actor=entity({index=4,MMDHLClientInstance=7,MMDPresentationCheckAt=math.huge})
+ local copy=entity({index=-1,MMDHLClientInstance=8,MMDHLCopyOf=actor,MMDPresentationCheckAt=math.huge})
+ local actors={actor}
+ local M={} M.__index=M
+ function Matrix() allocs=allocs+1 return setmetatable({pos=Vector(),scale=Vector(1,1,1),angle={p=0,y=0,r=0}},M) end
+ function M:GetTranslation() return self.pos end
+ function M:GetAngles() return self.angle end
+ function M:GetScale() return self.scale end
+ function M:SetTranslation(pos) self.pos=pos end
+ function M:Set(other) self.pos=other.pos self.scale=other.scale self.angle=other.angle end
+ local function fill(ent,i,m)
+  m.pos=Vector(frame*2+i,i,50+i) m.angle={p=i,y=frame,r=-i}
+  m.scale=Vector(2,3,4)
+  if ent==copy and i==1 then m.scale=Vector(0,0,0) end
+  if ent==copy and i==2 then m.pos=Vector(10000,0,0) end
+ end
+ function E:InvalidateBoneCache() self.invalidated=frame end
+ function E:SetupBones() check(self.invalidated==frame,'setup before invalidation') self.setup=frame end
+ function E:GetBoneMatrix(i)
+  queries=queries+1 check(self.setup==frame,'pose came from another frame')
+  if i==self.missing then return end
+  local m=Matrix() fill(self,i,m) return m
+ end
+ function E:GetBoneParent(i) return i-1 end
+ function E:GetBoneCount() return self.reportedCount or bones end
+ function V:Distance(o) return math.sqrt(self:DistToSqr(o)) end
+ function E:NearestPoint() return self:GetPos() end
+ function E:WorldSpaceCenter() return self:GetPos() end
+ function E:IsDormant() return true end
+ function math.AngleDifference(a,b) return a-b end
+ render={GetViewSetup=function() return {origin=Vector(),angles=EyeAngles(),fov=75} end}
+ CONTENTS_WATER,CONTENTS_SLIME=32,16
+ util.PointContents=function(v) return v.z<=75 and CONTENTS_WATER or 0 end
+ local n=mmdhl.native
+ mmdhl.CarrierBoneMatrixMethod=E.GetBoneMatrix
+ mmdhl.PhysicsSettingDefaults={}
+ mmdhl.IsMMD=function() return true end
+ mmdhl.GetRig=function() return rig end
+ mmdhl.Entities=function() return actors end
+ mmdhl.SyncMaterialState=noop
+ mmdhl.SyncActorMorphs=noop
+ mmdhl.HiddenFirstPerson=nil mmdhl.ClientRagdollAsleep=nil
+ n.SetSecondaryQuality=function() return true end
+ n.SetSecondaryWater=function() return true end
+ CreateClientConVar('mmdhl_secondary_iterations','6')
+ CreateClientConVar('mmdhl_secondary_buoyancy','1')
+ GetConVar('mmdhl_update_lod'):SetInt(0)
+ run(folder..'/physics_lod.lua') run(folder..'/secondary_water.lua')
+ local capturedFrame,refuse,lastBatch
+ local function capture(handle,index,palette,time,f)
+  check(handle==7 and index==4 and f==frame and time==CurTime(),'wrong capture identity')
+  check(actor.setup==frame,'native read a cache before setup')
+  if refuse then return false end
+  for i,m in ipairs(palette) do fill(actor,i-1,m) end
+  capturedFrame=f return true
+ end
+ n.CapturePresentationBones=capture
+ n.SubmitPresentationMatrixBatch=function(batch,time,f)
+  check(time==CurTime() and f==frame,'wrong batch time')
+  submitted=submitted+1 lastBatch={}
+  for i,entry in ipairs(batch) do
+   local e=entry[1]==7 and actor or copy
+   check(e.MMDPhysicsLOD.sampleAt==RealTime(),'LOD ran after submission')
+   check(math.abs(e.MMDHLWaterLevel-75)<.25,'wrong water plane')
+   if entry[2]==true then check(capturedFrame==f and e==actor,'stale native pose')
+   else check(entry[2]==e.MMDRenderPose,'Lua batch used another palette') end
+   lastBatch[i]=entry[2]
+  end
+  return true
+ end
+ local setting=GetConVar('mmdhl_native_bone_capture')
+ check(setting:GetBool(),'bulk capture default')
+ local function present(on)
+  setting:SetBool(on) step() queries=0
+  mmdhl.PrepareNativePresentation()
+ end
+ local private
+ for _,on in ipairs({false,true,false,true}) do
+  present(on)
+  check(queries==(on and 0 or bones),'bone calls at switch '..tostring(on))
+  check((lastBatch[1]==true)==on,'wrong submit path')
+  for i,m in ipairs(actor.MMDRenderPose) do
+   check(m.pos.x==frame*2+i-1 and m.scale.y==3 and m.angle.y==frame,'transposed, scaled or stale bone')
+  end
+  local last=actor.MMDPhysicsLOD.bones[51]
+  check(last.pos.x==frame*2+51 and last.ang.y==frame,'body bone moved a frame late')
+  if on then
+   check(not private or private==actor.MMDRenderPose[8],'allocated a fresh matrix on a warm capture')
+   private=actor.MMDRenderPose[8]
+  end
+ end
+ local before=allocs present(true)
+ check(allocs==before,'warm bulk capture allocated a matrix')
+ actors[2]=copy present(true)
+ check(queries==bones and lastBatch[1]==true and lastBatch[2]==copy.MMDRenderPose,'mixed batch order')
+ check(copy.MMDRenderPose[2].scale.x==1 and copy.MMDRenderPose[3].pos.x==copy.MMDRenderPose[2].pos.x,'copy repairs')
+ actors[2]=nil refuse=true present(true)
+ check(queries==bones and lastBatch[1]~=true,'refused capture did not fall back this frame')
+ actor.missing=4 before=submitted present(true)
+ check(submitted==before and actor.MMDPresentationFrame~=frame,'submitted an incomplete or previous pose')
+ actor.missing=nil refuse=false actor.GetBoneMatrix=function(e,i) return E.GetBoneMatrix(e,i) end
+ present(true) check(queries==bones,'custom entity bone adapter bypassed')
+ actor.GetBoneMatrix=nil actor.reportedCount=bones+1
+ present(true) check(queries==bones,'carrier count mismatch bypassed')
+ actor.reportedCount=nil n.CapturePresentationBones=nil
+ present(true) check(queries==bones and lastBatch[1]~=true,'older module fallback')
+ -- Run the one-frame game probe itself. An intentionally wrong row must name
+ -- the zero-based bone, and the next frame must be free of the probe's reads.
+ function FindMetaTable() return E end
+ function M:GetField(r,c)
+  if c==4 then return ({self.pos.x,self.pos.y,self.pos.z,1})[r] end
+  return r==c and ({self.scale.x,self.scale.y,self.scale.z})[r] or 0
+ end
+ local originalSubmit=n.SubmitPresentationMatrixBatch
+ n.GetDiagnostics=function() return {presentationFrame=frame,sourceTimestamp=CurTime()} end
+ n.CapturePresentationBones=function(...)
+  local ok=capture(...)
+  local palette=select(3,...)
+  palette[8].pos.x=palette[8].pos.x+3
+  return ok
+ end
+ local harnessDir=arg[0]:match('^(.*[/\\])') or ''
+ run(harnessDir..'../qa/hotloader_pose_probe.lua') present(true)
+ local row=mmdhl.poseProbeResult.actors[1]
+ check(row.path=='native' and row.firstBone==7 and row.differentBones==1 and row.maxDifference==3,'game probe missed a wrong row')
+ check(row.current and row.nativeFrame==frame and n.SubmitPresentationMatrixBatch==originalSubmit,'game probe frame or restore')
+ n.CapturePresentationBones=capture present(true) check(queries==0,'game probe still running')
+ print(('pose: %d Lua bone calls off, 0 on, 0 warm matrix allocations, 18 LOD bones'):format(bones))
+elseif scenario=='pose_state' then
+ function FindMetaTable() return E end
+ function E:GetBodygroup(i) return (self.groups or {})[i] or 0 end
+ timer={Simple=noop}
+ run(folder..'/materials.lua') run(folder..'/instances.lua')
+ local actor=entity({index=8,MMDHLClientInstance=7})
+ local rig={materials={{},{defaultHidden=true}},morphs={{native=0},{native=-1,mmd=5}}}
+ mmdhl.IsMMD=function() return true end
+ mmdhl.GetRig=function() return rig end
+ mmdhl.GetAsset=function() return 'fixture' end
+ mmdhl.assets={fixture={bones=4}}
+ local encoded,visSends,morphSends,flexReads,netReads,manualReads=0,0,0,0,0,0
+ local hidden,wire,reject
+ mmdhl.RenderHiddenParts=function() return hidden end
+ util.TableToJSON=function(t)
+  if not t.visible then return table.concat(t,',') end
+  encoded=encoded+1 local flags={}
+  for i=1,#t.visible do flags[i]=(t.visible[i] and '1' or '0')..(t.forceOpaque[i] and '1' or '0') end
+  return table.concat(flags)
+ end
+ mmdhl.native.SetMaterialVisibility=function(_,s) visSends=visSends+1 wire=s if reject then return false,'retry' end return true end
+ local function poll(fast) for _=1,8 do step() mmdhl.SyncMaterialState(actor,7,fast) end end
+ poll(true) poll(true) check(encoded==1 and visSends==1 and wire=='1000','unchanged visibility re-encoded')
+ actor.groups={[2]=1} actor.MMDHLMaterialRevision=1
+ mmdhl.SyncMaterialState(actor,7,true) check(wire=='1011','edit did not reach this frame')
+ hidden={[1]=true} poll(true) check(wire=='0011','missed unstamped visibility change')
+ hidden=nil poll(false) poll(false) check(encoded==5 and visSends==4,'off did not restore original polling')
+ poll(true) check(encoded==6 and visSends==4,'stale cache on toggle')
+ rig.materials[2]=nil reject=true poll(true) reject=false poll(true)
+ check(wire=='10' and visSends==6,'smaller rig or retry after failure')
+ function actor:GetFlexWeight() flexReads=flexReads+1 return self.weight or .5 end
+ function actor:GetNW2Float() netReads=netReads+1 return self.weight or .25 end
+ function actor:GetNW2String() manualReads=manualReads+1 return '' end
+ mmdhl.native.SetMorphs=function() morphSends=morphSends+1 end
+ for _=1,8 do step() mmdhl.SyncActorMorphs(actor) end
+ check(flexReads==8 and netReads==8 and morphSends==1 and manualReads==4,'unchanged morph or manual-pose work')
+ actor.weight=.75 step() mmdhl.SyncActorMorphs(actor)
+ check(morphSends==2 and actor.MMDHLClientMorphs[1]==.75,'unstamped flex change missed')
+ print('state: 8 samples, 8 flex reads, 8 overflow reads, 1 morph send')
+elseif scenario=='idle' then
  busyMap()
  runFrame() check(count()==0,'a prop was listed as a character model')
  -- Past the fresh window and the first full scan: what a frame costs from then on.

@@ -353,6 +353,10 @@ struct Instance {
     std::vector<int> sourceControl;
     std::vector<btTransform> sourcePose;
     std::vector<btTransform> presentationBones;
+    // Main thread only. Capture precedes each actor's Lua physics and water
+    // decisions. The batch consumes this frame's transforms after all of them.
+    std::vector<btTransform> capturedBones;
+    std::optional<uint64_t> capturedBoneFrame;
     bool presentationDriven=false;
     uint64_t presentationFrame=0;
     bool presentationDirty=false;

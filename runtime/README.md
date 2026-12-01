@@ -1,5 +1,52 @@
 # runtime/
 
+## Game render targets and inactive skies (0128–0131)
+
+These four patches follow `da3bc3404` (0127) on the fork's `claude/perf-lazy-rt` branch.
+
+- **0128** (`3e8aa4cb6`) counts how the game and Remix use each game-created render target or
+  depth surface. Every ten seconds of presenting, `[GameRT]` lists the logical and allocated
+  image sizes and the count, first frame and last frame for each use, including queued captures.
+  Surface levels and cube faces share their parent's record. `rtx.logGameRenderTargetUse`
+  defaults to `False`. Set it to `True` before target creation to collect records and back to
+  `False` to stop reporting.
+- **0129** (`4c4ccb696`) defers the Vulkan image and views for eligible default-pool color and
+  depth targets. D3D9 still validates the description and reserves the Remix hash at creation.
+  In 0129, the first bind, copy, clear, lock or view request created and initialized the backing image.
+  Descriptor and hash queries alone use no image memory. Swapchains, implicit depth surfaces
+  and shared targets keep their creation-time allocation. `rtx.deferGameRenderTargetMemory`
+  defaults to `True`. Set it to `False` before creating a target for eager allocation.
+  The gate builds the final `test_game_render_target.cpp` with both headers and checks the
+  two options' defaults. [Game render target gate](../tools/tests/test_runtime_game_render_target.py.md)
+- **0130** (`6e9afe90d`, cherry-picked from `04e7c2fdd` on `claude/perf-sky-release`) releases
+  the inactive sky's GPU resources after ten seconds of rendering and rebuilds them on return.
+  A quick switch back cancels the release. Standard and Enhanced skip creating the raster sky
+  probe (2048 pixels per face in the classic preset) while they replace the game's sky. The game
+  sky and raster fallback can still allocate it. The live `rtx.atmosphere.releaseInactiveSky`
+  option defaults to `True`.
+  Set it to `False` to keep the two skies' main resources after use and restore the previous probe
+  allocation. `test_sky_residency.cpp` covers timing, VR, diagnostics and the raster fallback.
+  `test_enhanced_sky.cpp` checks the default and live edits. [Sky residency gate](../tools/tests/test_runtime_sky_residency.py.md)
+- **0131** (`11b2196bd`) lets an eligible game target go through attachment binds, clears and
+  release without allocating a Vulkan image. The CPU records each clear's rectangle, mip or cube
+  face, color space, value and aspects. A later clear discards only the color, depth or stencil
+  writes it fully covers. The first draw, sample, copy, lock or other access that needs the image
+  allocates it, clears it to zero and replays the surviving clears in order. The existing
+  `rtx.deferGameRenderTargetMemory` is the only switch. It defaults to `True`. Set it to
+  `False` before creating the target for eager allocation. The gate builds `test_recorded_clear.cpp`
+  and compares replay with eager writes after each of 1,000 seeded clears. The fork runs
+  `test_d3d9_clear_pixels.cpp` in both modes on an offscreen D3D9 device, checking allocation
+  and pixel readback for color, depth, stencil and cube faces. [Game render target gate](../tools/tests/test_runtime_game_render_target.py.md)
+
+`build_runtime.ps1` verified the 127 patch files through 0131 (the earlier series skips 0036–0039)
+and imported the x64 Release **`d3d9.dll`
+(592,852,992 bytes, SHA-256 `05cabab396bdd702fc630c7ac9333667777fd43a53bf987705981eeeca9ea8ed`)**.
+The matching PDB is in the fork worktree at `_CompRelease_x64/src/d3d9/d3d9.pdb`. All 91 tests
+passed in `_CompUnitTest_x64`, including the generated options reference and both D3D9 pixel tests.
+
+The 0130 import was 592,850,432 bytes, SHA-256 `bc2bb8281469fdd394fbc148beb29240708504e461a0710b03ba4996304a58df`.
+That import also updated `RemixCategories.dll` and `RemixParticleSystem.dll`.
+
 ## Managed textures, night sky images and buffer locks (0125–0127)
 
 These three patches follow `06029dfc4` (0124) on the fork's `claude/perf-vram` branch.

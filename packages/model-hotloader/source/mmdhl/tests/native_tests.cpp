@@ -8,6 +8,7 @@
 #include "cutout.hpp"
 #include "compatibility.hpp"
 #include "renderer.hpp"
+#include "presentation_matrix.hpp"
 #include <fstream>
 #include <iostream>
 #include <cmath>
@@ -17,6 +18,22 @@
 #include <set>
 using namespace mmd;
 int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,const char* label){std::cout<<(ok?"PASS ":"FAIL ")<<label<<"\n";(ok?passed:failed)++;};
+    {
+        SourceBoneMatrix rows{{{0,-3,0,1500},{2,0,0,-900},{0,0,4,64}}};
+        LuaBoneMatrix lua{};
+        lua.m[3][0]=42;
+        copyBoneMatrix(rows,lua);
+        check(std::memcmp(rows.m,lua.m,sizeof(rows.m))==0 && lua.m[3][0]==0 && lua.m[3][3]==1,
+              "Lua sees the scaled carrier rows and the homogeneous last row");
+        auto pose=presentationTransform(rows.m), legacy=presentationTransform(lua.m);
+        check(pose==legacy && pose.getOrigin()==btVector3(1500,-900,64) &&
+              (pose.getBasis()*btVector3(1,0,0)-btVector3(0,1,0)).length()<1e-5f,
+              "both presentation paths preserve world position, column order and rotation");
+        rows.m[1][0]=0;
+        bool rejected=false;
+        try { presentationTransform(rows.m); } catch(const std::runtime_error&) { rejected=true; }
+        check(rejected,"a collapsed column still requires the copy repair or the original error");
+    }
     for(int type=0;type<5;type++){Vertex v;v.type=type;v.position=btVector3(2,3,4);v.normal=btVector3(0,1,0);v.bones={0,1,2,3};v.weights={.25f,.25f,.25f,.25f};if(type==0)v.weights={1,0,0,0};if(type==1||type==3)v.weights={.3f,.7f,0,0};v.c=btVector3(1,2,3);v.r0=btVector3(0,1,0);v.r1=btVector3(1,0,0);
         std::vector<btTransform> transforms(4,btTransform::getIdentity());check((skinPosition(v,transforms)-v.position).length()<1e-4,"bind pose survives skinning");for(auto& t:transforms)t.setOrigin(btVector3(4,5,6));check((skinPosition(v,transforms)-(v.position+btVector3(4,5,6))).length()<1e-4,"all skinning modes preserve rigid translation");}
     for(int type:{0,1,2,3,4}){Vertex v;v.type=type;v.position={2,3,4};v.bones={0,1,2,3};v.weights={.4f,.6f,0,0};v.c={1,2,0};v.r0={2,1,0};v.r1={0,2,1};btTransform rigid(btQuaternion(btVector3(1,2,3).normalized(),.7f),btVector3(1,-2,5));std::vector<btTransform> t(4,rigid);check((skinPosition(v,t)-rigid*v.position).length()<1e-4,"all skinning modes preserve rigid rotation about an offset pivot");}

@@ -148,3 +148,7 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   `client.lua`); the render boundary leaves out the presentation and the natives' frame step and cache sweep two
   seconds after nothing needs them (`native_render.lua` `mmdhl.NativeIdle`, `instances.lua` `mmdhl.HasClientInstances`);
   the server's `MMDHL.NativePose` tick searches for ragdolls with a server-side world only once one exists.
+- Performance round 2, H1. Indexed carriers can read the current engine bone palette in one native
+  capture per presentation. Client-only copies keep their own bone methods. The Lua physics LOD and
+  water readers retain the full scaled matrices. `mmdhl_native_bone_capture 0` restores the previous
+  capture and visibility paths. [H1 report](../../docs/handover/perf-r2-hotloader-report.md)

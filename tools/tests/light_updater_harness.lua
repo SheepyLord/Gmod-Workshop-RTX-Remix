@@ -48,6 +48,7 @@ FCVAR_ARCHIVE, FCVAR_NONE = 128, 0
 MASK_OPAQUE, MASK_SOLID, RENDERGROUP_OTHER = 16513, 33570827, 4
 -- The fake map has forty lights: the draw list is asked for on every map (-1), as the scenarios need it.
 local convars = {rtx_lightupdater = "1", rtx_lightupdater_debug_console = "0", rtx_lightupdater_all = "-1"}
+convars.rtx_lightupdater_fast = os.getenv("NL_TEST_LIGHT_FAST")
 local function convar(name, default)
     if convars[name] == nil then convars[name] = tostring(default) end
     local object = {}
@@ -58,7 +59,26 @@ local function convar(name, default)
 end
 function CreateConVar(name, default) return convar(name, default) end
 function GetConVar(name) return convars[name] ~= nil and convar(name, convars[name]) or nil end
+local cone = "models/editor/cone_helper"
+local sample = "models/rtx_lightupdater/sample"
+-- What the game's file system returns (read in a PoC session on 2026-11-30): for the cone's DX80 and DX90 VTX it
+-- serves the VPK's cone_helper.sw.vtx, 2596 bytes, not the 2604-byte files the VPK directory lists under those names.
+local asset_files = {
+    [cone .. ".mdl"] = {1728, "1934275499"}, [cone .. ".vvd"] = {11520, "237865044"},
+    [cone .. ".dx80.vtx"] = {2596, "312799527"}, [cone .. ".dx90.vtx"] = {2596, "312799527"},
+    [sample .. ".mdl"] = {1740, "2266852442"}, [sample .. ".vvd"] = {256, "716104727"},
+    [sample .. ".dx80.vtx"] = {174, "1528557772"}, [sample .. ".dx90.vtx"] = {174, "638030934"},
+}
+local file_opens = 0
 file = {Exists = function() return false end}
+function file.Open(name, mode, realm)
+    check(mode == "rb" and realm == "GAME", "read the mounted model")
+    file_opens = file_opens + 1
+    local data = asset_files[name]
+    if not data then return nil end
+    return {Size = function() return data[1] end, Close = function() end,
+        Read = function(_, size) check(size == data[1], "bounded asset read") return data[2] end}
+end
 function include() return nil end
 local hooks, commands = {}, {}
 hook = {
@@ -67,7 +87,12 @@ hook = {
 }
 concommand = {Add = function(name, fn) commands[name] = fn end}
 cvars = {AddChangeCallback = function() end}
-function IsValid(object) return object ~= nil and object.valid == true end
+local function valid(object) return object.valid == true end
+function IsValid(object)
+    if not object then return false end
+    local isValid = object.IsValid or valid
+    return isValid(object)
+end
 math.Clamp = function(value, low, high) return math.max(low, math.min(high, value)) end
 table.Count = function(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 local printed = {}
@@ -109,21 +134,36 @@ function DynamicLight(key)
 end
 
 -- Helpers: every draw is counted for the frame, by the light it stands at.
-local draws, helper_count = {}, 0
-function ClientsideModel()
+local draws, helper_count, failed_sample = {}, 0, false
+local submitted, bench_draws = {}, 0
+local blend, red, green, blue = 0.75, 0.25, 0.5, 1
+local helper_meta = {IsValid = valid}
+function helper_meta:SetNoDraw(hidden) self.noDraw = hidden end
+function helper_meta:SetAngles(angles) self.angles = angles end
+function helper_meta:SetPos(pos) self.pos = pos end
+function helper_meta:SetModel(model) self.model = model end
+function helper_meta:Remove() self.valid = false end
+function helper_meta:DrawModel()
+    if scenario == "bench" then bench_draws = bench_draws + 1 return end
+    draws[#draws + 1] = self.pos
+    if scenario == "submission" or scenario == "fallback" then
+        check(self.valid and self.noDraw and self.group == RENDERGROUP_OTHER, "hidden manual studio draw")
+        check(self.angles.pitch == 0 and self.angles.yaw == 0 and self.angles.roll == 0, "helper angles")
+        check(red == 1 and green == 1 and blue == 1, "white modulation during submission")
+        submitted[#submitted + 1] = {helper = self, pos = self.pos, model = self.model, alpha = blend}
+    end
+end
+helper_meta.__index = helper_meta
+function ClientsideModel(model, group)
+    if failed_sample and model == sample .. ".mdl" then return nil end
     helper_count = helper_count + 1
-    local helper = {valid = true}
-    function helper:SetNoDraw() end
-    function helper:SetAngles() end
-    function helper:SetPos(pos) self.pos = pos end
-    function helper:Remove() self.valid = false end
-    function helper:DrawModel() draws[#draws + 1] = self.pos end
-    return helper
+    return setmetatable({valid = true, model = model, group = group}, helper_meta)
 end
 local view_setup = {fov = 106.26, fov_unscaled = 90, aspect = 1920 / 1080, zfar = 0}
 render = {
-    GetColorModulation = function() return 1, 1, 1 end, SetColorModulation = function() end,
-    GetBlend = function() return 1 end, SetBlend = function() end,
+    GetColorModulation = function() return red, green, blue end,
+    SetColorModulation = function(r, g, b) red, green, blue = r, g, b end,
+    GetBlend = function() return blend end, SetBlend = function(b) blend = b end,
     GetViewSetup = function() return view_setup end,
     GetHDREnabled = function() return false end,
 }
@@ -147,6 +187,8 @@ local function trace(input)
     return out
 end
 util = {TraceLine = trace, TraceHull = function() return {Hit = false, StartSolid = false, Fraction = 1} end}
+-- The mock file stands for its CRC. The Python model test checks the actual compiled bytes.
+util.CRC = function(data) return data end
 
 -- The map: light entities and world lights (the engine's list), as NikNaks gives them.
 local entities, world_lights, options = {}, {}, {}
@@ -205,6 +247,13 @@ local function row(count)
         world_light(EMIT_POINT, X(index), 0, 100, 5000)
     end
 end
+local function compact_row(count)
+    for i = 1, count do
+        local x = (i - math.floor(count / 2)) * 32
+        light("light", x, 0, 100)
+        world_light(EMIT_POINT, x, 0, 100, 5000)
+    end
+end
 local loaded = false
 local function load()
     dofile(path)
@@ -217,7 +266,7 @@ local function run(x, yaw, y)
     frame = frame + 1
     eye, eye_angles = Vector(x, y or 0, 100), Angle(0, yaw or 0, 0)
     for _, fn in pairs(hooks.Think or {}) do fn() end
-    draws = {}
+    draws, submitted = {}, {}
     local render_hook = hooks.PostDrawTranslucentRenderables and hooks.PostDrawTranslucentRenderables.RTXReady_RenderLightUpdaters
     check(render_hook, "the render hook is not installed")
     render_hook(false, false)
@@ -528,6 +577,118 @@ elseif scenario == "rebuild" then
     check(after <= 12, "bounded again at once, with the lamp's helper every frame, got " .. after)
     check(status():find(" 0 are still being worked out", 1, true), status())
     check(traces == 0, "nothing was worked out again, got " .. traces .. " traces")
+elseif scenario == "submission" then
+    local total = tonumber(arg[3])
+    compact_row(total - 1)
+    local lamp = {valid = true, pos = Vector(0, 400, 100)}
+    function lamp:GetPos() return self.pos end
+    function lamp:GetAngles() return Angle(0, 0, 0) end
+    function lamp:EntIndex() return 77 end
+    spawned.gmod_light[1] = lamp
+    convars.rtx_lightupdater_all = "0"
+    load()
+    check(convars.rtx_lightupdater_fast == "1", "fast helpers by default")
+    settle(1800, 0)
+    run(1800, 0)
+    local hook_fn = hooks.PostDrawTranslucentRenderables.RTXReady_RenderLightUpdaters
+    local function view(fast, debug)
+        convars.rtx_lightupdater_fast, convars.rtx_lightupdater_debug = fast, debug
+        draws, submitted = {}, {}
+        hook_fn(false, false)
+        local model = fast == "1" and debug == "0" and sample or cone
+        for _, draw in ipairs(submitted) do
+            check(draw.model == model .. ".mdl", "selected model")
+            check(draw.alpha == (debug == "1" and 1 or 0.001), "selected alpha")
+        end
+        check(blend == 0.75 and red == 0.25 and green == 0.5 and blue == 1, "restored render state")
+        return submitted
+    end
+    local function same(a, b)
+        check(#a == #b and #b > 0, "same draw count")
+        for i, draw in ipairs(a) do
+            check(draw.helper == b[i].helper and draw.pos == b[i].pos, "same entity, order and position")
+        end
+    end
+    local base = view("0", "0")
+    check(total == 255 and #base == total or total == 256 and #base < total, "256-light threshold")
+    for _, mode in ipairs({"1", "0", "1"}) do same(base, view(mode, "0")) end
+    same(base, view("1", "1"))
+    same(base, view("1", "0"))
+    -- Six files: the cone's MDL and VVD and the triangle's four (the cone's VTX are not read, see the asset table).
+    check(helper_count == total and file_opens == 6, "mode changes reused the entities and the asset check")
+
+    -- A different view of this same frame, including the helpers the first view left out.
+    eye_angles = Angle(0, 180, 0)
+    same(view("0", "0"), view("1", "0"))
+    draws = {}
+    hook_fn(true, false)
+    hook_fn(false, true)
+    check(#draws == 0, "depth and sky passes still skip the hook")
+
+    convars.rtx_lightupdater_all = "1"
+    base = view("1", "0")
+    local lost = base[1]
+    lost.helper:Remove()
+    local repaired = view("1", "0")
+    check(#repaired == total and repaired[1].pos == lost.pos and repaired[1].helper ~= lost.helper,
+        "an invalid entity was replaced and drawn in the same view")
+    same(repaired, view("0", "0"))
+    lamp.pos = Vector(0, 800, 100)
+    frame = frame + 80  -- pass the dynamic light update interval
+    commands.rtx_lightupdater_update_dynamic_cmd()
+    local moved = view("1", "0")
+    local changes = 0
+    for i, draw in ipairs(moved) do
+        local previous = repaired[i]
+        check(previous.helper == draw.helper, "a moving lamp keeps its entity")
+        if previous.pos ~= draw.pos then
+            check(math.abs((draw.pos.y - previous.pos.y) - 400) < 0.01, "lamp moved with its light")
+            changes = changes + 1
+        end
+    end
+    check(changes == 1, "one lamp moved")
+    same(moved, view("0", "0"))
+    hooks.ShutDown.RTXReady_Cleanup()
+    for _, draw in ipairs(moved) do check(not draw.helper.valid, "cleanup released each helper") end
+elseif scenario == "fallback" then
+    local variant = arg[3]
+    if variant == "missing" then asset_files[sample .. ".dx90.vtx"] = nil
+    elseif variant == "mounted" then asset_files[cone .. ".mdl"][2] = "changed"
+    elseif variant == "create" then failed_sample = true
+    else error("unknown fallback") end
+    row(40)
+    if variant ~= "create" then convars.rtx_lightupdater_fast = "0" end
+    load()
+    if variant ~= "create" then
+        run(0, 0)
+        check(file_opens == 0 and #submitted == 40, "a cold legacy view needs no compact model files")
+        for _, draw in ipairs(submitted) do check(draw.model == cone .. ".mdl", "cold legacy cone") end
+        convars.rtx_lightupdater_fast = "1"
+    end
+    for _ = 1, 3 do
+        run(0, 0)
+        check(#submitted == 40, "all helpers submitted despite an unavailable sample")
+        for _, draw in ipairs(submitted) do check(draw.model == cone .. ".mdl", "original mounted cone") end
+    end
+    check(file_opens <= 8, "model files checked only once")
+elseif scenario == "bench" then
+    compact_row(142)
+    convars.rtx_lightupdater_all = "0"
+    load()
+    settle(0, 0)
+    local hook_fn = hooks.PostDrawTranslucentRenderables.RTXReady_RenderLightUpdaters
+    local frames = 40000
+    for _, fast in ipairs({"0", "1", "0", "1"}) do
+        convars.rtx_lightupdater_fast = fast
+        for _ = 1, 128 do frame = frame + 1 hook_fn(false, false) end
+        collectgarbage()
+        bench_draws = 0
+        local started = os.clock()
+        for _ = 1, frames do frame = frame + 1 hook_fn(false, false) end
+        local elapsed = os.clock() - started
+        check(bench_draws == frames * 142, "measured every submission")
+        real_print(string.format("fast=%s draws=%d us/view=%.2f", fast, bench_draws, elapsed * 1e6 / frames))
+    end
 else
     error("unknown scenario " .. tostring(scenario))
 end

@@ -224,6 +224,16 @@ repository:
   `986ea8adce6064c701192ee5784b61dd34654425e630c7267f328b53bbe1ed15`). The other
   fixtures are byte for byte as before.
 
+## Changes made here (2026-11-30, carrier bone capture)
+
+`carrier-bones.patch` applies after `boneless-bodies.patch`. The client module
+reads an indexed carrier's current bone cache through Source's renderable interface.
+It fills the Lua matrices that physics and water read and holds the rotation and
+position of each bone on the instance until the same frame's presentation batch.
+`native/presentation_matrix.hpp` supplies the conversion for both input paths.
+The matrix checks in `tests/native_tests.cpp` cover column scale, rotation,
+translation, the fourth row and a collapsed bone.
+
 ## Lua installation override (R21-B)
 
 `../overrides/installation.lua` replaces the add-on's `mmdhl/installation.lua` through

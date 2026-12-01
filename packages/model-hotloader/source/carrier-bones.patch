@@ -1,0 +1,252 @@
+diff --git a/mmdhl/native/module.cpp b/mmdhl/native/module.cpp
+index 0971900e..0c948b60 100644
+--- a/mmdhl/native/module.cpp
++++ b/mmdhl/native/module.cpp
+@@ -3,6 +3,7 @@
+ #include "installation.hpp"
+ #include "compatibility.hpp"
+ #include "renderer.hpp"
++#include "presentation_matrix.hpp"
+ #include "rig_animation.hpp"
+ #include "sharing.hpp"
+ #include "packages.hpp"
+@@ -595,19 +596,44 @@ FUNCTION(SubmitPresentationPose) {readPresentation(LUA,world().get(number(LUA,1)
+ // Bone-to-world matrices straight from Entity:GetBoneMatrix (Lua Matrix userdata, a
+ // row-major 4x4 VMatrix). Columns are normalised so bone scale, which the angle path
+ // dropped, does not reach the rotation.
+-struct LuaMatrix {float m[4][4];};
++// The ordinary indexed carrier has a Source renderable. Client-only copies
++// and legacy entities keep their Lua bone adapters and copy corrections.
++FUNCTION(CapturePresentationBones) {
++ const auto id=number(LUA,1), frame=number(LUA,5);
++ const int entity=sourceEntityIndex(number(LUA,2));
++ const float time=float(LUA->GetNumber(4));
++ auto& owner=world().get(id);
++ owner.capturedBoneFrame.reset();
++ if(!owner.presentationDriven || !owner.sourceRig || owner.sceneOwner!=uint64_t(entity) ||
++    !LUA->IsType(3,GarrysMod::Lua::Type::Table)){LUA->PushBool(false);return 1;}
++ std::array<SourceBoneMatrix,128> bones;
++ const auto count=owner.sourceRig->bones.size();
++ if(count>bones.size() || !readSourceBoneCache(entity,std::span(bones).first(count),time)){
++  LUA->PushBool(false);return 1;
++ }
++ // An engine bone callback can enter Lua. Resolve the instance again after it.
++ auto& p=world().get(id);
++ if(!p.sourceRig || p.sourceRig->bones.size()!=count || p.sceneOwner!=uint64_t(entity)){
++  LUA->PushBool(false);return 1;
++ }
++ p.capturedBones.resize(count);
++ for(size_t i=0;i<count;i++){
++  p.capturedBones[i]=presentationTransform(bones[i].m);
++  LUA->PushNumber(double(i+1));LUA->RawGet(3);
++  auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
++  if(!matrix){LUA->Pop();throw std::runtime_error("Missing capture matrix");}
++  copyBoneMatrix(bones[i],*matrix);LUA->Pop();
++ }
++ p.capturedBoneFrame=frame;
++ LUA->PushBool(true);return 1;
++} END_FUNCTION
+ static void readPresentationMatrices(GarrysMod::Lua::ILuaBase* LUA,Instance& p,int table,double timestamp,uint64_t frame){
+  if(!p.sourceRig)throw std::runtime_error("No Source rig");
+  thread_local std::vector<btTransform> palette;palette.clear();palette.reserve(p.sourceRig->bones.size());
+  for(size_t i=0;i<p.sourceRig->bones.size();i++){
+-  LUA->PushNumber(double(i+1));LUA->GetTable(table);auto matrix=LUA->GetUserType<LuaMatrix>(-1,GarrysMod::Lua::Type::Matrix);
++  LUA->PushNumber(double(i+1));LUA->GetTable(table);auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
+   if(!matrix){LUA->Pop();throw std::runtime_error("Presentation palette entry is not a matrix");}
+-  const auto& m=matrix->m;btVector3 axes[3];
+-  for(int c=0;c<3;c++){axes[c]=btVector3(m[0][c],m[1][c],m[2][c]);float length=axes[c].length();if(!std::isfinite(length)||length<1e-6f){LUA->Pop();throw std::runtime_error("Invalid presentation matrix");}axes[c]/=length;}
+-  btVector3 origin(m[0][3],m[1][3],m[2][3]);LUA->Pop();
+-  if(!std::isfinite(origin.x())||!std::isfinite(origin.y())||!std::isfinite(origin.z()))throw std::runtime_error("Invalid presentation position");
+-  btMatrix3x3 basis(axes[0].x(),axes[1].x(),axes[2].x(),axes[0].y(),axes[1].y(),axes[2].y(),axes[0].z(),axes[1].z(),axes[2].z());
+-  btQuaternion q;basis.getRotation(q);palette.emplace_back(q.normalized(),origin);
++  palette.push_back(presentationTransform(matrix->m));LUA->Pop();
+  }
+  p.submitPresentationPose(palette,timestamp,frame);
+ }
+@@ -616,7 +642,12 @@ FUNCTION(SubmitPresentationMatrixBatch) {
+  for(unsigned i=1;;i++){
+   LUA->PushNumber(i);LUA->GetTable(1);if(LUA->IsType(-1,GarrysMod::Lua::Type::Nil)){LUA->Pop();break;}
+   int entry=LUA->Top();LUA->PushNumber(1);LUA->GetTable(entry);auto& p=world().get(number(LUA,-1));LUA->Pop();
+-  LUA->PushNumber(2);LUA->GetTable(entry);readPresentationMatrices(LUA,p,LUA->Top(),timestamp,frame);LUA->Pop(2);
++  LUA->PushNumber(2);LUA->GetTable(entry);
++  if(LUA->IsType(-1,GarrysMod::Lua::Type::Bool) && LUA->GetBool(-1)){
++   if(p.capturedBoneFrame!=frame)throw std::runtime_error("No carrier bone capture for this frame");
++   p.capturedBoneFrame.reset();p.submitPresentationPose(p.capturedBones,timestamp,frame);
++  }else readPresentationMatrices(LUA,p,LUA->Top(),timestamp,frame);
++  LUA->Pop(2);
+  }
+  LUA->PushBool(true);return 1;
+ } END_FUNCTION
+@@ -959,6 +990,7 @@ GMOD_MODULE_OPEN(){
+ #endif
+ #ifndef MMDHL_SERVER
+         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);REGISTER(SetSecondaryWater);REGISTER(SetSecondaryBuoyancy);
++        REGISTER(CapturePresentationBones);
+         REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(PruneRenderCache);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
+         REGISTER(FileAccessInfo);REGISTER(FileAccessPick);REGISTER(FileAccessRequest);REGISTER(FileAccessPoll);REGISTER(FileAccessRead);REGISTER(FileAccessPollRead);REGISTER(FileAccessList);REGISTER(FileAccessPollList);REGISTER(FileAccessRelease);REGISTER(FileAccessCancel);REGISTER(FileAccessGrants);REGISTER(FileAccessRevoke);REGISTER(FileAccessSetEnabled);
+ #endif
+diff --git a/mmdhl/native/presentation_matrix.hpp b/mmdhl/native/presentation_matrix.hpp
+new file mode 100644
+index 00000000..cafabf3b
+--- /dev/null
++++ b/mmdhl/native/presentation_matrix.hpp
+@@ -0,0 +1,38 @@
++#pragma once
++#include <LinearMath/btTransform.h>
++#include <cmath>
++#include <cstring>
++#include <stdexcept>
++
++namespace mmd {
++struct SourceBoneMatrix { float m[3][4]; };
++struct LuaBoneMatrix { float m[4][4]; };
++
++inline void copyBoneMatrix(const SourceBoneMatrix& source, LuaBoneMatrix& lua) {
++    std::memcpy(lua.m, source.m, sizeof(source.m));
++    lua.m[3][0] = lua.m[3][1] = lua.m[3][2] = 0;
++    lua.m[3][3] = 1;
++}
++
++// Both Source's bone-to-world matrix and GLua's VMatrix store these three rows
++// in the same order. Presentation drops the column scales. Lua keeps them.
++inline btTransform presentationTransform(const float m[][4]) {
++    btVector3 axes[3];
++    for (int c = 0; c < 3; ++c) {
++        axes[c] = btVector3(m[0][c], m[1][c], m[2][c]);
++        float length = axes[c].length();
++        if (!std::isfinite(length) || length < 1e-6f)
++            throw std::runtime_error("Invalid presentation matrix");
++        axes[c] /= length;
++    }
++    btVector3 origin(m[0][3], m[1][3], m[2][3]);
++    if (!std::isfinite(origin.x()) || !std::isfinite(origin.y()) || !std::isfinite(origin.z()))
++        throw std::runtime_error("Invalid presentation position");
++    btMatrix3x3 basis(axes[0].x(), axes[1].x(), axes[2].x(),
++                      axes[0].y(), axes[1].y(), axes[2].y(),
++                      axes[0].z(), axes[1].z(), axes[2].z());
++    btQuaternion rotation;
++    basis.getRotation(rotation);
++    return btTransform(rotation.normalized(), origin);
++}
++}
+diff --git a/mmdhl/native/renderer.cpp b/mmdhl/native/renderer.cpp
+index 27cda36e..749b93db 100644
+--- a/mmdhl/native/renderer.cpp
++++ b/mmdhl/native/renderer.cpp
+@@ -23,6 +23,7 @@
+ #endif
+ #include "runtime.hpp"
+ #include "renderer.hpp"
++#include "presentation_matrix.hpp"
+ #include "validation_once.hpp"
+ #include "compatibility.hpp"
+ #include "rig_geometry.hpp"
+@@ -50,7 +51,7 @@ void GeneratePolygonIndexBuffer(unsigned short* p,int n,int first){for(int i=0;i
+ void GenerateLineStripIndexBuffer(unsigned short* p,int n,int first){for(int i=0;i<n;i++)p[i]=static_cast<unsigned short>(first+i/2+i%2);}
+ void GenerateLineLoopIndexBuffer(unsigned short* p,int n,int first){GenerateLineStripIndexBuffer(p,n,first);if(n)p[n-1]=static_cast<unsigned short>(first);}
+ namespace mmd {
+-std::string modelAnimationDiagnostics(const std::string& path){
++static IVModelInfo* sourceModelInfo(){
+     requireGameBinary(L"engine.dll");
+ #ifdef _WIN32
+     auto engine=GetModuleHandleW(L"engine.dll");
+@@ -60,6 +61,10 @@ std::string modelAnimationDiagnostics(const std::string& path){
+ #endif
+     auto info=factory?static_cast<IVModelInfo*>(factory(VMODELINFO_CLIENT_INTERFACE_VERSION,nullptr)):nullptr;
+     if(!info)throw std::runtime_error("Source model information interface unavailable");
++    return info;
++}
++std::string modelAnimationDiagnostics(const std::string& path){
++    auto info=sourceModelInfo();
+     auto model=info->GetModel(info->GetModelIndex(path.c_str()));
+     if(!model)throw std::runtime_error("Model must be loaded before inspecting animations");
+     auto header=info->GetStudiomodel(model);if(!header)throw std::runtime_error("Model has no studio header");
+@@ -352,6 +357,25 @@ static IClientEntityList* sourceEntityList(){
+     return entities;
+ }
+ void checkRenderer(){initialize();sourceModelRender();sourceEntityList();}
++bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time) {
++    if (entity <= 0 || entity >= SourceEntitySlots || out.empty() || out.size() > MAXSTUDIOBONES ||
++        !std::isfinite(time)) return false;
++    auto client = sourceEntityList()->GetClientEntity(entity);
++    auto renderable = client ? client->GetClientRenderable() : nullptr;
++    auto model = renderable ? renderable->GetModel() : nullptr;
++    static IVModelInfo* info = sourceModelInfo();
++    auto header = model ? info->GetStudiomodel(model) : nullptr;
++    if (!header || header->numbones != int(out.size())) return false;
++
++    // GLua just invalidated the cache and ran SetupBones, including the entity's
++    // BuildBonePositions callbacks. A zero mask requests no additional bones.
++    alignas(16) matrix3x4_t bones[MAXSTUDIOBONES];
++    static_assert(sizeof(bones[0]) == sizeof(SourceBoneMatrix));
++    std::memset(bones, 0, out.size_bytes());
++    if (!renderable->SetupBones(bones, int(out.size()), 0, time)) return false;
++    std::memcpy(out.data(), bones, out.size_bytes());
++    return true;
++}
+ void setupSourceLighting(float x,float y,float z){
+     auto modelRender=sourceModelRender();Vector center(x,y,z);auto table=*reinterpret_cast<void***>(modelRender);reinterpret_cast<void(*)(void*,const Vector&)>(table[abi::ModelRenderSetupLighting])(modelRender,center);
+     // SetupLighting is an old two-light convenience path, even on hardware
+diff --git a/mmdhl/native/renderer.hpp b/mmdhl/native/renderer.hpp
+index 7f9039e3..6b87894d 100644
+--- a/mmdhl/native/renderer.hpp
++++ b/mmdhl/native/renderer.hpp
+@@ -16,6 +16,8 @@ inline int sourceEntityIndex(uint64_t value){if(value>=uint64_t(SourceEntitySlot
+ }
+ namespace mmd {
+ struct Instance;
++struct SourceBoneMatrix;
++bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time);
+ struct RenderTint {float r=1,g=1,b=1,a=1;};
+ void setupSourceLighting(float x,float y,float z);
+ void checkRenderer();
+diff --git a/mmdhl/native/runtime.hpp b/mmdhl/native/runtime.hpp
+index 2864b19f..4187e04e 100644
+--- a/mmdhl/native/runtime.hpp
++++ b/mmdhl/native/runtime.hpp
+@@ -353,6 +353,10 @@ struct Instance {
+     std::vector<int> sourceControl;
+     std::vector<btTransform> sourcePose;
+     std::vector<btTransform> presentationBones;
++    // Main thread only. Capture precedes each actor's Lua physics and water
++    // decisions. The batch consumes this frame's transforms after all of them.
++    std::vector<btTransform> capturedBones;
++    std::optional<uint64_t> capturedBoneFrame;
+     bool presentationDriven=false;
+     uint64_t presentationFrame=0;
+     bool presentationDirty=false;
+diff --git a/mmdhl/tests/native_tests.cpp b/mmdhl/tests/native_tests.cpp
+index b1f30cdf..8d17ea10 100644
+--- a/mmdhl/tests/native_tests.cpp
++++ b/mmdhl/tests/native_tests.cpp
+@@ -8,6 +8,7 @@
+ #include "cutout.hpp"
+ #include "compatibility.hpp"
+ #include "renderer.hpp"
++#include "presentation_matrix.hpp"
+ #include <fstream>
+ #include <iostream>
+ #include <cmath>
+@@ -17,6 +18,22 @@
+ #include <set>
+ using namespace mmd;
+ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,const char* label){std::cout<<(ok?"PASS ":"FAIL ")<<label<<"\n";(ok?passed:failed)++;};
++    {
++        SourceBoneMatrix rows{{{0,-3,0,1500},{2,0,0,-900},{0,0,4,64}}};
++        LuaBoneMatrix lua{};
++        lua.m[3][0]=42;
++        copyBoneMatrix(rows,lua);
++        check(std::memcmp(rows.m,lua.m,sizeof(rows.m))==0 && lua.m[3][0]==0 && lua.m[3][3]==1,
++              "Lua sees the scaled carrier rows and the homogeneous last row");
++        auto pose=presentationTransform(rows.m), legacy=presentationTransform(lua.m);
++        check(pose==legacy && pose.getOrigin()==btVector3(1500,-900,64) &&
++              (pose.getBasis()*btVector3(1,0,0)-btVector3(0,1,0)).length()<1e-5f,
++              "both presentation paths preserve world position, column order and rotation");
++        rows.m[1][0]=0;
++        bool rejected=false;
++        try { presentationTransform(rows.m); } catch(const std::runtime_error&) { rejected=true; }
++        check(rejected,"a collapsed column still requires the copy repair or the original error");
++    }
+     for(int type=0;type<5;type++){Vertex v;v.type=type;v.position=btVector3(2,3,4);v.normal=btVector3(0,1,0);v.bones={0,1,2,3};v.weights={.25f,.25f,.25f,.25f};if(type==0)v.weights={1,0,0,0};if(type==1||type==3)v.weights={.3f,.7f,0,0};v.c=btVector3(1,2,3);v.r0=btVector3(0,1,0);v.r1=btVector3(1,0,0);
+         std::vector<btTransform> transforms(4,btTransform::getIdentity());check((skinPosition(v,transforms)-v.position).length()<1e-4,"bind pose survives skinning");for(auto& t:transforms)t.setOrigin(btVector3(4,5,6));check((skinPosition(v,transforms)-(v.position+btVector3(4,5,6))).length()<1e-4,"all skinning modes preserve rigid translation");}
+     for(int type:{0,1,2,3,4}){Vertex v;v.type=type;v.position={2,3,4};v.bones={0,1,2,3};v.weights={.4f,.6f,0,0};v.c={1,2,0};v.r0={2,1,0};v.r1={0,2,1};btTransform rigid(btQuaternion(btVector3(1,2,3).normalized(),.7f),btVector3(1,-2,5));std::vector<btTransform> t(4,rigid);check((skinPosition(v,t)-rigid*v.position).length()<1e-4,"all skinning modes preserve rigid rotation about an offset pivot");}

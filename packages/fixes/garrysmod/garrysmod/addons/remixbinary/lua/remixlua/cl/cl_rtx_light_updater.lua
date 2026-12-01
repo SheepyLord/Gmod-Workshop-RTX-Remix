@@ -25,6 +25,8 @@ local dynamicupdate = CreateConVar( "rtx_lightupdater_dynamic_update", 1, FCVAR_
 -- 1 draws every light's helper every frame, as before R28; 0 (default) uses the draw list on maps with many
 -- lights; -1 on every map (not saved).
 local drawall = CreateConVar( "rtx_lightupdater_all", 0, FCVAR_NONE )
+local fastHelpers = CreateConVar("rtx_lightupdater_fast", 1, FCVAR_NONE,
+    "Draw the one-triangle light helper. Set to 0 for the original editor cone.")
 -- Set whenever known_lights gains or loses a light: the draw list is built again (R28).
 local lights_dirty = true
 
@@ -982,6 +984,43 @@ local helpers = {}
 -- Position last given to each helper. Comparing against this instead of helper:GetPos() avoids
 -- a new Vector per light per frame (the hook's main source of garbage).
 local helperPos = {}
+local cone = "models/editor/cone_helper"
+local sample = "models/rtx_lightupdater/sample"
+local coneModel, sampleModel = cone .. ".mdl", sample .. ".mdl"
+local helperModel, sampleAvailable = coneModel, nil
+
+-- A mounted replacement can have another illumination point, material, or LOD. Check the
+-- two render models once per map. A missing, changed or unreadable file keeps the cone.
+-- The cone's illumination point and bounds are in its MDL. Its DX80/DX90 VTX are not read: the
+-- game's file system serves the VPK's cone_helper.sw.vtx (2596 bytes) for both names, so their
+-- VPK sizes never matched in a game and every map kept the cone (performance round 2, 2026-11-30).
+local function MatchHelperFiles()
+    local files = {
+        {coneModel, 1728, "1934275499"}, {cone .. ".vvd", 11520, "237865044"},
+        {sampleModel, 1740, "2266852442"}, {sample .. ".vvd", 256, "716104727"},
+        {sample .. ".dx80.vtx", 174, "1528557772"}, {sample .. ".dx90.vtx", 174, "638030934"}
+    }
+    for _, entry in ipairs(files) do
+        local f = file.Open(entry[1], "rb", "GAME")
+        if not f then return false end
+        local data = f:Size() == entry[2] and f:Read(entry[2])
+        f:Close()
+        if not data or util.CRC(data) ~= entry[3] then return false end
+    end
+    return true
+end
+
+local function SelectHelperModel(fast)
+    if fast and sampleAvailable == nil then sampleAvailable = MatchHelperFiles() end
+    local model = fast and sampleAvailable and sampleModel or coneModel
+    if model ~= helperModel then
+        for _, helper in pairs(helpers) do
+            if IsValid(helper) then helper:SetModel(model) end
+        end
+        helperModel = model
+    end
+    return model == sampleModel
+end
 
 local function ReleaseHelpers()
     for id, helper in pairs(helpers) do
@@ -989,13 +1028,20 @@ local function ReleaseHelpers()
         helpers[id] = nil
         helperPos[id] = nil
     end
+    helperModel, sampleAvailable = coneModel, nil
 end
 
 local function GetHelper(light_id, pos)
     local helper = helpers[light_id]
     if not IsValid(helper) then
-        helper = ClientsideModel("models/editor/cone_helper.mdl", RENDERGROUP_OTHER)
-        if not IsValid(helper) then return nil end
+        helper = ClientsideModel(helperModel, RENDERGROUP_OTHER)
+        if not IsValid(helper) then
+            if helperModel == coneModel then return nil end
+            helper = ClientsideModel(coneModel, RENDERGROUP_OTHER)
+            if not IsValid(helper) then return nil end
+            sampleAvailable = false
+            SelectHelperModel(false)
+        end
         helper:SetNoDraw(true)
         helper:SetAngles(zero_angle)
         helpers[light_id] = helper
@@ -1742,25 +1788,42 @@ local function RenderLightUpdaters(bDrawingDepth, bDrawingSkybox)
     end
     local total = #order
     if total == 0 then return end
+    local debugDraw = debugtext:GetBool()
+    local fast = SelectHelperModel(fastHelpers:GetBool() and not debugDraw)
     local count
     local mode = drawall:GetInt()
-    if mode > 0 or not bounded_ok or frame <= warm_until or (mode == 0 and total < BOUNDED_FROM) then
+    local all = mode > 0 or not bounded_ok or frame <= warm_until or (mode == 0 and total < BOUNDED_FROM)
+    if all then
         count = total
-        for index = 1, total do todo[index] = index end
+        if not fast then
+            for index = 1, total do todo[index] = index end
+        end
     else
         count = SelectLights()
     end
     draw_stats.drawn = count
     if count > 0 then
-        local alpha = debugtext:GetBool() and 1 or 0.001
+        local alpha = debugDraw and 1 or 0.001
         local prevR, prevG, prevB = render.GetColorModulation()
         local prevBlend = render.GetBlend()
         render.SetColorModulation(1, 1, 1)
         render.SetBlend(alpha)
-        for index = 1, count do
-            local record = order[todo[index]]
-            local helper = GetHelper(record.id, record.data.pos)
-            if helper then helper:DrawModel() end
+        if fast then
+            for index = 1, count do
+                local record = order[all and index or todo[index]]
+                local id, pos = record.id, record.data.pos
+                local helper = helpers[id]
+                if not helper or not helper:IsValid() or helperPos[id] ~= pos then
+                    helper = GetHelper(id, pos)
+                end
+                if helper then helper:DrawModel() end
+            end
+        else
+            for index = 1, count do
+                local record = order[todo[index]]
+                local helper = GetHelper(record.id, record.data.pos)
+                if helper then helper:DrawModel() end
+            end
         end
         render.SetBlend(prevBlend or 1)
         if prevR and prevG and prevB then
@@ -1783,6 +1846,7 @@ concommand.Add("rtx_lightupdater_status", function()
         print(string.format("[gmRTX - Lightupdater] %d world lights: %d more are set by their own helpers every frame, %d have none (texture lights and the like)",
             world.count, kept, other))
     end
+    print("[gmRTX - Lightupdater] helper model: " .. helperModel)
     if drawall:GetInt() > 0 then
         print("[gmRTX - Lightupdater] rtx_lightupdater_all 1: every light every frame")
     elseif not bounded_ok then

@@ -4505,3 +4505,13 @@ Compare the published and candidate local packages with the [renderer frame prob
 ## Repeated mesh geometry (ADR 0276)
 
 The native `test_repeated_mesh_blas` exercises the promotion and retention thresholds, frame gaps, two views, stale and incompatible inputs. The [PoC game probe](../tools/qa/repeated_mesh_probe.lua.md) measures the two Modern House routes. The [prop lifecycle probe](../tools/qa/repeated_mesh_lifecycle.lua.md) exercises 88 moving placements, partial visibility, manual routing and removal at a fixed camera. The [handoff](handover/repeated-mesh-frame-report.md) records the comparisons against runtime 0123.
+
+## Model Hotloader carrier bone capture
+
+Run `python -I -m unittest discover -s tools/tests -p test_hotloader_idle_frames.py`
+for the switch, copy repairs, physics LOD, water and unchanged-state cases.
+The Hotloader's Release CTest checks the shared matrix conversion. In a game
+session the [one-frame pose probe](../tools/qa/hotloader_pose_probe.lua.md)
+compares the entire live palette and the native frame and timestamp.
+The [H1 handover](handover/perf-r2-hotloader-report.md) gives the timings to
+collect with the probe removed.

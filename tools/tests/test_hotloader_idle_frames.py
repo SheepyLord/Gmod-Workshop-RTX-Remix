@@ -30,6 +30,12 @@ class IdleFramesTests(unittest.TestCase):
         self.assertIn('idle: 2.00 asset reads, 0.00 legacy searches', out)
         self.assertIn('3 characters: 5.00 asset reads, 0.00 legacy searches', out)
 
+    def test_pose_capture_switch_and_palette_consumers(self):
+        self.run_lua('pose_capture')
+
+    def test_unchanged_parts_and_live_morphs(self):
+        self.run_lua('pose_state')
+
     def test_a_new_character_model_is_listed_at_once(self):
         self.run_lua('spawn')
 

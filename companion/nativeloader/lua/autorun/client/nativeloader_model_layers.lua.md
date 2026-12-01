@@ -22,9 +22,15 @@ proxies) are not, they get hashes when drawn. A texture shared with an ordinary 
 loaded model is never hidden.
 
 **Bounded work per frame.** Entities are found by `OnEntityCreated` and a sweep of `ents.GetAll()`
-when suppression starts and every 10 s, then looked at in turn, new ones first, at most 256 material
-slots per frame: model and skin (a model's material list is read once per model, skin and skin
-count), sub-materials and proxy entries. An entity's set of names is rebuilt only when one of those
+when suppression starts and every 10 s. A new entity is looked at in the next frame, at most 256
+material slots per frame for new ones: model and skin (a model's material list is read once per
+model, skin and skin count), sub-materials and proxy entries. Entities already followed are looked at
+again in turn, each within `nativeloader_model_layers_revisit` seconds (default 0.25, not saved): a
+frame reads the share of their slots that the time since the last frame stands for, never more than
+256 and never more than one round, so a settled scene costs a few slots a frame instead of 256
+(performance round 2, 2026-11-30). A changed model, skin, sub-material or proxy of an entity already
+followed is therefore seen within 0.25 s and a frame. `nativeloader_model_layers_revisit 0` is the
+earlier rule: whatever the new entities leave of 256 slots every frame goes to the others in turn. An entity's set of names is rebuilt only when one of those
 changed. Names are reference-counted by the entities that use them: a removed entity's names are
 dropped and no longer looked up. `RemixMaterial.GetAllTextureHashes` runs for at most 16 names per
 frame, and only for a new name, a name whose texture has no hash yet (retried after 0.25 s, doubling
@@ -42,7 +48,7 @@ reflection rays.
 
 Resources are client-local tables and native lookups; no server or network messages. The command
 `nativeloader_model_layers_status` prints both switches, the counts of entities and materials
-followed, and the texture list sent. No process exit code. Tests:
+followed, the texture list sent, the slots followed and the revisit period. No process exit code. Tests:
 [`tools/tests/test_model_layers.py`](../../../../../tools/tests/test_model_layers.py.md).
 
 Only in this machine's RTX starts ([ADR 0206](../../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md)): its first line of code returns when `NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`, says the loader did not activate RTX (a start through an off switch, a removed loader, files a loader left behind).

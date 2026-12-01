@@ -11,7 +11,10 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 ] if p.is_file()), None)
 SCENARIOS = ('normal', 'no_api', 'late_hash', 'toggle', 'shells', 'collision', 'ordinary_hei', 'submaterial',
              'proxy', 'world', 'client_entity', 'skin_change', 'retry', 'bounded', 'nil_revision', 'revision',
-             'prune')
+             'prune', 'revisit')
+# The default revisits followed entities within 0.25 s (performance round 2); "legacy" is
+# nativeloader_model_layers_revisit 0, the rule before it: up to 256 material slots every frame.
+MODES = ('default', 'legacy')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
@@ -19,12 +22,13 @@ class ModelLayersTests(unittest.TestCase):
     def test_lifecycle(self):
         source = REPO / 'companion/nativeloader/lua/autorun/client/nativeloader_model_layers.lua'
         harness = Path(__file__).with_name('model_layers_harness.lua')
-        for scenario in SCENARIOS:
-            with self.subTest(scenario=scenario):
-                result = subprocess.run([LUAJIT, str(harness), str(source), scenario],
-                                        capture_output=True, text=True, timeout=60)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn('PASS ' + scenario, result.stdout)
+        for mode in MODES:
+            for scenario in SCENARIOS:
+                with self.subTest(mode=mode, scenario=scenario):
+                    result = subprocess.run([LUAJIT, str(harness), str(source), scenario, mode],
+                                            capture_output=True, text=True, timeout=60)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn('PASS ' + scenario, result.stdout)
 
 
 if __name__ == '__main__':

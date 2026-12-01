@@ -2,6 +2,18 @@
 
 ## Claude and Codex handoffs
 
+- **2026-11-30 · Claude · Performance round 2** on `perf-round-2`, merged to `main` at the user's word ("After the 4K
+  run"). Built by Codex (tasks H1, F2, R3, R3b, R4 and the integrations RI2, RI3) and Claude (the outline revisits, the
+  light helper's file-check fix), measured by Claude in rounds of at most 20 minutes of launches (the user's limit of
+  2026-11-30): the [report](perf-round-2-report.md). Runtime patches 0128-0131, ADRs 0286-0290. Open: the fixes' module
+  built with optimisation (about 0.3-0.5 ms a frame where Source's render thread limits; the user's decision), round
+  1's candidates 3 and 4 and the options with a trade-off, a 4K run with the window in front. The release gate's
+  parallel native run fails `nl_client_catalog_tests` at random (`test_leftovers.cpp:292` beside
+  `nlctl_uninstall_loader`); it passes alone and serially. ADR number 0285 is left free for the uncommitted record on
+  `menu-spec-notice`.
+- **2026-11-30 · Performance round 2, H1** on `perf-r2-hotloader`. The [carrier bone capture report](perf-r2-hotloader-report.md) records the four-character fixture, offline results, native symbols and the checks for the game run.
+- **2026-11-30 · Performance round 2, F2.** One-triangle light updater helpers on `perf-r2-lights`. The [handover](perf-r2-lights.md) has the engine and runtime trace, model hashes, offline measurements and in-game acceptance check.
+
 - **2026-11-30 · Claude · Performance round 1** on `perf-round-1`, merged to `main` at the user's word ("When finished,
   please proceed to the publish step") after `tools\test.ps1 -Config Release` passed. The five changes the user picked
   from the [baseline](perf-round-1-baseline.md) (runtime patches 0125-0127 coded by Codex, the fixes' eighteenth native

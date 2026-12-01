@@ -112,7 +112,25 @@ end
 -- Visibility follows networked part state, so it is re-read every few frames
 -- (staggered per model) and immediately after a local edit, not every frame.
 local SyncInterval=8
-function mmdhl.SyncMaterialState(ent,instance)
+local function visibilityChanged(ent,look,hidden)
+ local cache=ent.MMDHLVisibilityCache
+ if not cache then
+  cache={parts={visible={},forceOpaque={}}}
+  ent.MMDHLVisibilityCache=cache
+ end
+ local materials=mmdhl.GetMaterials(ent)
+ local visible,opaque=cache.parts.visible,cache.parts.forceOpaque
+ local same=cache.sent~=nil and cache.sent==ent.MMDVisibilitySent and #visible==#materials
+ for i,m in ipairs(materials) do
+  local v=mmdhl.IsMaterialVisible(look,i-1) and not (hidden and hidden[i])
+  local o=not not (m.defaultHidden and v)
+  if v~=visible[i] or o~=opaque[i] then same=false end
+  visible[i]=v opaque[i]=o
+ end
+ for i=#visible,#materials+1,-1 do visible[i]=nil opaque[i]=nil end
+ return not same,cache
+end
+function mmdhl.SyncMaterialState(ent,instance,reuse)
  -- Another addon's copy of a player model shows the parts that player shows.
  local look=IsValid(ent.MMDHLCopyOf) and ent.MMDHLCopyOf or ent
  local frame=CLIENT and FrameNumber() or 0 local revision=look.MMDHLMaterialRevision or 0
@@ -126,17 +144,28 @@ function mmdhl.SyncMaterialState(ent,instance)
   local ok,result=pcall(mmdhl.RenderHiddenParts,ent)
   if ok and istable(result) then hidden=result end
  end
- local visible,opaque={},{}
- for i,m in ipairs(mmdhl.GetMaterials(ent)) do
-  visible[i]=mmdhl.IsMaterialVisible(look,i-1) and not (hidden and hidden[i])
-  opaque[i]=not not (m.defaultHidden and visible[i])
+ local parts,cache
+ if reuse then
+  local changed
+  changed,cache=visibilityChanged(ent,look,hidden)
+  if not changed then return true end
+  -- Retry a failed send even when the scratch arrays already hold the new values.
+  cache.sent=nil parts=cache.parts
+ else
+  local visible,opaque={},{}
+  for i,m in ipairs(mmdhl.GetMaterials(ent)) do
+   visible[i]=mmdhl.IsMaterialVisible(look,i-1) and not (hidden and hidden[i])
+   opaque[i]=not not (m.defaultHidden and visible[i])
+  end
+  parts={visible=visible,forceOpaque=opaque}
  end
- local encoded=util.TableToJSON({visible=visible,forceOpaque=opaque})
+ local encoded=util.TableToJSON(parts)
  if ent.MMDVisibilitySent~=encoded then
   local _,err=mmdhl.native.SetMaterialVisibility(instance,encoded)
   if err then return false,err end
   ent.MMDVisibilitySent=encoded
  end
+ if cache then cache.sent=encoded end
  return true
 end
 function mmdhl.SetMaterialVisible(ent,index,visible)

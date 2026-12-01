@@ -3,6 +3,7 @@
 #include "installation.hpp"
 #include "compatibility.hpp"
 #include "renderer.hpp"
+#include "presentation_matrix.hpp"
 #include "rig_animation.hpp"
 #include "sharing.hpp"
 #include "packages.hpp"
@@ -595,19 +596,44 @@ FUNCTION(SubmitPresentationPose) {readPresentation(LUA,world().get(number(LUA,1)
 // Bone-to-world matrices straight from Entity:GetBoneMatrix (Lua Matrix userdata, a
 // row-major 4x4 VMatrix). Columns are normalised so bone scale, which the angle path
 // dropped, does not reach the rotation.
-struct LuaMatrix {float m[4][4];};
+// The ordinary indexed carrier has a Source renderable. Client-only copies
+// and legacy entities keep their Lua bone adapters and copy corrections.
+FUNCTION(CapturePresentationBones) {
+ const auto id=number(LUA,1), frame=number(LUA,5);
+ const int entity=sourceEntityIndex(number(LUA,2));
+ const float time=float(LUA->GetNumber(4));
+ auto& owner=world().get(id);
+ owner.capturedBoneFrame.reset();
+ if(!owner.presentationDriven || !owner.sourceRig || owner.sceneOwner!=uint64_t(entity) ||
+    !LUA->IsType(3,GarrysMod::Lua::Type::Table)){LUA->PushBool(false);return 1;}
+ std::array<SourceBoneMatrix,128> bones;
+ const auto count=owner.sourceRig->bones.size();
+ if(count>bones.size() || !readSourceBoneCache(entity,std::span(bones).first(count),time)){
+  LUA->PushBool(false);return 1;
+ }
+ // An engine bone callback can enter Lua. Resolve the instance again after it.
+ auto& p=world().get(id);
+ if(!p.sourceRig || p.sourceRig->bones.size()!=count || p.sceneOwner!=uint64_t(entity)){
+  LUA->PushBool(false);return 1;
+ }
+ p.capturedBones.resize(count);
+ for(size_t i=0;i<count;i++){
+  p.capturedBones[i]=presentationTransform(bones[i].m);
+  LUA->PushNumber(double(i+1));LUA->RawGet(3);
+  auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
+  if(!matrix){LUA->Pop();throw std::runtime_error("Missing capture matrix");}
+  copyBoneMatrix(bones[i],*matrix);LUA->Pop();
+ }
+ p.capturedBoneFrame=frame;
+ LUA->PushBool(true);return 1;
+} END_FUNCTION
 static void readPresentationMatrices(GarrysMod::Lua::ILuaBase* LUA,Instance& p,int table,double timestamp,uint64_t frame){
  if(!p.sourceRig)throw std::runtime_error("No Source rig");
  thread_local std::vector<btTransform> palette;palette.clear();palette.reserve(p.sourceRig->bones.size());
  for(size_t i=0;i<p.sourceRig->bones.size();i++){
-  LUA->PushNumber(double(i+1));LUA->GetTable(table);auto matrix=LUA->GetUserType<LuaMatrix>(-1,GarrysMod::Lua::Type::Matrix);
+  LUA->PushNumber(double(i+1));LUA->GetTable(table);auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
   if(!matrix){LUA->Pop();throw std::runtime_error("Presentation palette entry is not a matrix");}
-  const auto& m=matrix->m;btVector3 axes[3];
-  for(int c=0;c<3;c++){axes[c]=btVector3(m[0][c],m[1][c],m[2][c]);float length=axes[c].length();if(!std::isfinite(length)||length<1e-6f){LUA->Pop();throw std::runtime_error("Invalid presentation matrix");}axes[c]/=length;}
-  btVector3 origin(m[0][3],m[1][3],m[2][3]);LUA->Pop();
-  if(!std::isfinite(origin.x())||!std::isfinite(origin.y())||!std::isfinite(origin.z()))throw std::runtime_error("Invalid presentation position");
-  btMatrix3x3 basis(axes[0].x(),axes[1].x(),axes[2].x(),axes[0].y(),axes[1].y(),axes[2].y(),axes[0].z(),axes[1].z(),axes[2].z());
-  btQuaternion q;basis.getRotation(q);palette.emplace_back(q.normalized(),origin);
+  palette.push_back(presentationTransform(matrix->m));LUA->Pop();
  }
  p.submitPresentationPose(palette,timestamp,frame);
 }
@@ -616,7 +642,12 @@ FUNCTION(SubmitPresentationMatrixBatch) {
  for(unsigned i=1;;i++){
   LUA->PushNumber(i);LUA->GetTable(1);if(LUA->IsType(-1,GarrysMod::Lua::Type::Nil)){LUA->Pop();break;}
   int entry=LUA->Top();LUA->PushNumber(1);LUA->GetTable(entry);auto& p=world().get(number(LUA,-1));LUA->Pop();
-  LUA->PushNumber(2);LUA->GetTable(entry);readPresentationMatrices(LUA,p,LUA->Top(),timestamp,frame);LUA->Pop(2);
+  LUA->PushNumber(2);LUA->GetTable(entry);
+  if(LUA->IsType(-1,GarrysMod::Lua::Type::Bool) && LUA->GetBool(-1)){
+   if(p.capturedBoneFrame!=frame)throw std::runtime_error("No carrier bone capture for this frame");
+   p.capturedBoneFrame.reset();p.submitPresentationPose(p.capturedBones,timestamp,frame);
+  }else readPresentationMatrices(LUA,p,LUA->Top(),timestamp,frame);
+  LUA->Pop(2);
  }
  LUA->PushBool(true);return 1;
 } END_FUNCTION
@@ -959,6 +990,7 @@ GMOD_MODULE_OPEN(){
 #endif
 #ifndef MMDHL_SERVER
         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);REGISTER(SetSecondaryWater);REGISTER(SetSecondaryBuoyancy);
+        REGISTER(CapturePresentationBones);
         REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(PruneRenderCache);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
         REGISTER(FileAccessInfo);REGISTER(FileAccessPick);REGISTER(FileAccessRequest);REGISTER(FileAccessPoll);REGISTER(FileAccessRead);REGISTER(FileAccessPollRead);REGISTER(FileAccessList);REGISTER(FileAccessPollList);REGISTER(FileAccessRelease);REGISTER(FileAccessCancel);REGISTER(FileAccessGrants);REGISTER(FileAccessRevoke);REGISTER(FileAccessSetEnabled);
 #endif

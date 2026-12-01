@@ -14,3 +14,13 @@ whether the frame has nothing for the natives: no model in `mmdhl.Entities()`, n
 (`mmdhl.HasLegacyRagdolls`) and no reader of the frame profile, for two seconds. The presentation,
 the natives' frame step and their render-cache sweep are then left out; the update-rate LOD's
 frame-time average keeps running, so a character spawned later starts from the same value.
+
+`mmdhl_native_bone_capture` defaults to 1. After the same invalidation and
+GLua `SetupBones`, ordinary indexed carriers read the complete current Source
+cache into the client module. The module fills the dense, one-based Lua matrix
+table that physics LOD, buoyancy and diagnostics read. These matrices are
+reused on subsequent captures. The instance holds its transforms until the
+normal batch submits them for that frame. Client-only entities, copies, custom
+bone adapters, count mismatches and a failed or unavailable capture take the
+original per-bone path in that frame. Setting the variable to 0 also restores
+the original visibility serialization.

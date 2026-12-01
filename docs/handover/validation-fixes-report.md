@@ -3,7 +3,8 @@
 The user's request of 2026-12-01: "Please perform a round of independent code validation to find potential
 crash-causing and bug-causing code", then, for the list it produced, "All of them". Done by Claude on the branch
 `validation-fixes` (worktree `out/worktrees/p3`), from `main` at `fa76efee`. Package only: no loader (`winmm.dll`)
-change. [ADR 0297](../decisions/0297-the-code-validation-of-2026-12-01-fixed.md).
+change. [ADR 0297](../decisions/0297-the-code-validation-of-2026-12-01-fixed.md). Committed on `main` as `ad27c738`
+(rebased onto two skill commits of another session) and published as `0.0.0-dev.20261201223146+cb08a649`.
 
 ## The validation
 

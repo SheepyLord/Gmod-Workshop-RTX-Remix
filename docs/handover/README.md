@@ -3,7 +3,8 @@
 ## Claude and Codex handoffs
 
 - **2026-12-01 · Claude · The code validation of 2026-12-01, every finding fixed** on `validation-fixes`, the user's
-  "All of them". The [report](validation-fixes-report.md): the review (eight independent reviewers, each finding
+  "All of them"; committed on `main` as `ad27c738` and published as `0.0.0-dev.20261201223146+cb08a649`. The
+  [report](validation-fixes-report.md): the review (eight independent reviewers, each finding
   checked), the sixteen findings and their fixes with the tests that catch them, the builds (the fixes' twentieth
   native patch `bind-pins`, the Model Hotloader's natives, runtime patch 0134, the engine guard and load accelerator
   modules), the checks: the gate, and E1's case run in the PoC (a flush from a render hook: the check saw 3,063 calls,

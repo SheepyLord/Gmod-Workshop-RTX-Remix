@@ -1,0 +1,588 @@
+-- ADR 0295: the realistic ragdoll joints' math and switch under LuaJIT. Loads the Model Hotloader's anatomy_model.lua
+-- (and, for the switch scenarios, anatomy.lua with the game's API stubbed) and checks it on a synthetic carrier rig
+-- built here: a 1.6 m ValveBiped skeleton in an A pose, bone frames as the importer makes them (X along each limb).
+-- One scenario per run; prints PASS <scenario>. Assertions never depend on the order of pairs().
+-- usage: luajit hotloader_anatomy_harness.lua <scenario> <lua/mmdhl folder>
+local scenario,folder=arg[1],arg[2]
+local function check(ok,why) if not ok then error('FAIL '..scenario..': '..why,2) end end
+local function near(a,b,tolerance,why) check(type(a)=='number' and math.abs(a-b)<=tolerance,(why or '')..': '..tostring(a)..' is not '..tostring(b)..' +- '..tolerance) end
+mmdhl={}
+local A=dofile(folder..'/anatomy_model.lua')
+check(A==mmdhl.anatomy,'the file returns its table')
+local RAD,DEG=math.pi/180,180/math.pi
+
+-- Vectors -------------------------------------------------------------------------------------------------------
+local function v(x,y,z) return {x,y,z} end
+local function add(a,b) return {a[1]+b[1],a[2]+b[2],a[3]+b[3]} end
+local function sub(a,b) return {a[1]-b[1],a[2]-b[2],a[3]-b[3]} end
+local function mul(a,k) return {a[1]*k,a[2]*k,a[3]*k} end
+local function dot(a,b) return a[1]*b[1]+a[2]*b[2]+a[3]*b[3] end
+local function cross(a,b) return {a[2]*b[3]-a[3]*b[2],a[3]*b[1]-a[1]*b[3],a[1]*b[2]-a[2]*b[1]} end
+local function unit(a) local l=math.sqrt(dot(a,a)) return {a[1]/l,a[2]/l,a[3]/l} end
+-- A quaternion {x,y,z,w} from a bone's X axis and a hint for its Z (made square to X).
+local function basis(xv,zh)
+ local x=unit(xv) local z=unit(sub(zh,mul(x,dot(x,zh)))) local y=cross(z,x)
+ local m00,m10,m20,m01,m11,m21,m02,m12,m22=x[1],x[2],x[3],y[1],y[2],y[3],z[1],z[2],z[3]
+ local t=m00+m11+m22 local qx,qy,qz,qw
+ if t>0 then local s=.5/math.sqrt(t+1) qw=.25/s qx=(m21-m12)*s qy=(m02-m20)*s qz=(m10-m01)*s
+ elseif m00>m11 and m00>m22 then local s=2*math.sqrt(1+m00-m11-m22) qw=(m21-m12)/s qx=.25*s qy=(m01+m10)/s qz=(m02+m20)/s
+ elseif m11>m22 then local s=2*math.sqrt(1+m11-m00-m22) qw=(m02-m20)/s qx=(m01+m10)/s qy=.25*s qz=(m12+m21)/s
+ else local s=2*math.sqrt(1+m22-m00-m11) qw=(m10-m01)/s qx=(m02+m20)/s qy=(m12+m21)/s qz=.25*s end
+ return {A.QNorm(qx,qy,qz,qw)}
+end
+local function rotate(q,a) return {A.QRot(q[1],q[2],q[3],q[4],a[1],a[2],a[3])} end
+
+-- A synthetic carrier rig: model space left +X, up +Z, the character facing -Y (as the importer's rig.json).
+local LEFT,UP,FWD=v(1,0,0),v(0,0,1),v(0,-1,0)
+local function makeRig(pose)
+ pose=pose or {}
+ local bones,index={},{}
+ local function add_(name,parent,pos,xdir,zhint,physics)
+  bones[#bones+1]={name='ValveBiped.Bip01_'..name,parent=parent and index[parent]-1 or -1,position=pos,rotation=basis(xdir,zhint),physics=physics or -1}
+  index[name]=#bones
+ end
+ add_('Pelvis',nil,v(0,0,38),UP,LEFT,0)
+ add_('Spine','Pelvis',v(0,0,38.5),UP,LEFT)
+ add_('Spine1','Spine',v(0,0,39),UP,LEFT,1)
+ add_('Spine2','Spine1',v(0,0,42),UP,LEFT)
+ add_('Spine4','Spine2',v(0,0,45.5),UP,LEFT,2)
+ add_('Neck1','Spine4',v(0,.5,51.8),UP,LEFT)
+ add_('Head1','Neck1',v(0,.4,55),UP,LEFT,3)
+ local physicsOf={L={4,5,6,7},R={8,9,10,11}}
+ local legs={L={12,13,14},R={15,16,17}}
+ for _,s in ipairs({'L','R'}) do
+  local k=s=='L' and 1 or -1
+  local function m(x,y,z) return v(x*k,y,z) end
+  local shoulder,elbow,wrist=m(4.3,.6,50.2),m(11.1,.6,45.1),m(18.3,.2,39.7)
+  if pose.tpose then elbow,wrist=m(11.1,.6,50.2),m(18.3,.6,50.2) end
+  add_(s..'_Clavicle','Spine4',m(.7,.8,50.8),sub(shoulder,m(.7,.8,50.8)),UP,physicsOf[s][1])
+  add_(s..'_UpperArm',s..'_Clavicle',shoulder,sub(elbow,shoulder),FWD,physicsOf[s][2])
+  add_(s..'_Forearm',s..'_UpperArm',elbow,sub(wrist,elbow),FWD,physicsOf[s][3])
+  local d=unit(sub(wrist,elbow)) local r=FWD
+  r=unit(sub(r,mul(d,dot(d,r))))
+  local n=s=='L' and cross(d,r) or mul(cross(d,r),-1) -- the palm, down and in
+  add_(s..'_Hand',s..'_Forearm',wrist,d,n,physicsOf[s][4])
+  local function finger(f,base,dir,lengths)
+   local p=base
+   for j=1,3 do
+    local name=s..'_Finger'..f..(j==1 and '' or tostring(j-1))
+    add_(name,j==1 and s..'_Hand' or (s..'_Finger'..f..(j==2 and '' or tostring(j-2))),p,dir,n)
+    p=add(p,mul(dir,lengths[j]))
+   end
+  end
+  finger(0,add(add(wrist,mul(d,.4)),add(mul(r,.7),mul(n,.3))),unit(add(add(d,mul(r,.7)),mul(n,.3))),{1,.8,.6})
+  finger(1,add(add(wrist,mul(d,2)),mul(r,.6)),d,{1,.6,.5})
+  finger(2,add(wrist,mul(d,2.1)),d,{1.1,.65,.5})
+  finger(3,add(add(wrist,mul(d,2)),mul(r,-.55)),d,{1,.6,.5})
+  finger(4,add(add(wrist,mul(d,1.8)),mul(r,-1.05)),d,{.8,.5,.4})
+  add_(s..'_Thigh','Pelvis',m(3.5,0,37),v(0,0,-1),LEFT,legs[s][1])
+  add_(s..'_Calf',s..'_Thigh',m(3.6,0,20),v(0,.03,-1),LEFT,legs[s][2])
+  add_(s..'_Foot',s..'_Calf',m(3.7,.5,3),sub(m(3.8,-4,.6),m(3.7,.5,3)),LEFT,legs[s][3])
+  add_(s..'_Toe0',s..'_Foot',m(3.8,-4,.6),FWD,LEFT)
+ end
+ return {key='synthetic',bones=bones}
+end
+local MASS={[0]=12.5,9,10,5,1.5,2,1.3,.5,1.5,2,1.3,.5,7.5,3.5,1,7.5,3.5,1}
+
+-- Body orientations of a rig at its bind pose, and one turned about a joint.
+local function bindQ(rig)
+ local q={}
+ for _,b in ipairs(rig.bones) do if b.physics>=0 then q[b.physics]={b.rotation[1],b.rotation[2],b.rotation[3],b.rotation[4]} end end
+ return q
+end
+-- Turns a body and everything below it by angle degrees about a model-space axis.
+local function turn(q,body,axis,angle)
+ local a=unit(axis) local rx,ry,rz,rw=A.QAxis(a[1],a[2],a[3],angle*RAD)
+ for b in pairs(A.Subtree(body)) do local t=q[b] q[b]={A.QNorm(A.QMul(rx,ry,rz,rw,t[1],t[2],t[3],t[4]))} end
+ return q
+end
+
+local scenarios={}
+function scenarios.angles_source()
+ -- AngleQuat is the SDK's AngleMatrix: forward (cp cy, cp sy, -sp), left and up; QuatAngles inverts it.
+ for _,a in ipairs({{0,0,0},{30,0,0},{0,45,0},{0,0,60},{-20,135,15},{80,-170,-100},{-45,10,170}}) do
+  local p,y,r=a[1]*RAD,a[2]*RAD,a[3]*RAD
+  local qx,qy,qz,qw=A.AngleQuat(a[1],a[2],a[3])
+  local f={A.QRot(qx,qy,qz,qw,1,0,0)} local l={A.QRot(qx,qy,qz,qw,0,1,0)} local u={A.QRot(qx,qy,qz,qw,0,0,1)}
+  local sp,cp,sy,cy,sr,cr=math.sin(p),math.cos(p),math.sin(y),math.cos(y),math.sin(r),math.cos(r)
+  near(f[1],cp*cy,1e-9,'forward x') near(f[2],cp*sy,1e-9,'forward y') near(f[3],-sp,1e-9,'forward z')
+  near(l[1],sr*sp*cy-cr*sy,1e-9,'left x') near(l[2],sr*sp*sy+cr*cy,1e-9,'left y') near(l[3],sr*cp,1e-9,'left z')
+  near(u[1],cr*sp*cy+sr*sy,1e-9,'up x') near(u[2],cr*sp*sy-sr*cy,1e-9,'up y') near(u[3],cr*cp,1e-9,'up z')
+  local p2,y2,r2=A.QuatAngles(qx,qy,qz,qw)
+  local bx,by,bz,bw=A.AngleQuat(p2,y2,r2)
+  near(math.abs(bx*qx+by*qy+bz*qz+bw*qw),1,1e-9,'the angles give the same rotation back')
+ end
+end
+function scenarios.swing_twist()
+ for _,c in ipairs({{0,0,0},{30,0,0},{0,40,0},{0,0,-50},{25,30,-20},{-70,-10,60},{170,0,0},{0,120,0}}) do
+  local tw,sy,sz=c[1]*RAD,c[2]*RAD,c[3]*RAD
+  local sl=math.sqrt(sy*sy+sz*sz)
+  local swx,swy,swz,sww=0,0,0,1
+  if sl>0 then swx,swy,swz,sww=A.QAxis(0,sy/sl,sz/sl,sl) end
+  local tx,ty,tz,tw4=A.QAxis(1,0,0,tw)
+  local t,x,y,z=A.SwingTwist(A.QMul(swx,swy,swz,sww,tx,ty,tz,tw4))
+  near(t*DEG,c[1],1e-6,'twist') near(x,0,1e-9,'swing has no x') near(y*DEG,c[2],1e-6,'swing y') near(z*DEG,c[3],1e-6,'swing z')
+ end
+end
+function scenarios.frame_and_palm()
+ local rig=makeRig()
+ local f=A.Frame(rig)
+ -- Up is the model's Z (the head bone sits a little behind the pelvis: posture, not up).
+ near(dot(f.F,FWD),1,1e-9,'forward') near(dot(f.L,LEFT),1,1e-9,'left') near(dot(f.U,UP),1,1e-9,'up')
+ for _,side in ipairs({1,-1}) do
+  local n,r=A.Palm(rig,side)
+  check(n and r,'a palm')
+  -- An A-pose hand palm down: the palm faces down and in, the thumb forwards.
+  check(n[3]<-.5,'the palm faces down') check(n[1]*side<0,'the palm faces in') check(dot(r,FWD)>.9,'the thumb is forwards')
+ end
+end
+
+-- The angles of a pose: each case turns one part of the bind pose by a known anatomical angle.
+local function plan(rig) local p,why=A.Setup(rig or makeRig(),MASS) check(p,'setup: '..tostring(why)) return p end
+local function angleOf(p,q,child,id) A.Angles(p,q) local j=p.jointOf[child] return j.angle[j.byId[id].index] end
+function scenarios.angles_injected()
+ local rig=makeRig() local p=plan(rig)
+ local q=bindQ(rig)
+ A.Angles(p,q)
+ for _,j in ipairs(p.joints) do
+  for k,e in ipairs(j.dofs) do
+   local expected=0
+   if (j.child==5 or j.child==9) and e.id=='abd' then expected=53.13 end
+   near(j.angle[k],expected,.5,'bind '..j.name..' '..e.id..' of body '..j.child)
+  end
+ end
+ local cases={
+  {'left hip flexion',12,LEFT,-40,12,'flex',40},
+  {'right hip flexion',15,LEFT,-40,15,'flex',40},
+  {'left hip abduction',12,FWD,20,12,'abd',20},
+  {'right hip abduction',15,FWD,-20,15,'abd',20},
+  {'left hip external rotation',12,UP,15,12,'rot',15},
+  {'right hip external rotation',15,UP,-15,15,'rot',15},
+  {'left knee flexion',13,LEFT,60,13,'flex',60},
+  {'right knee flexion',16,LEFT,60,16,'flex',60},
+  {'left ankle dorsiflexion',14,LEFT,-10,14,'flex',10},
+  {'right ankle plantarflexion',17,LEFT,30,17,'flex',-30},
+  {'lumbar flexion',1,LEFT,20,1,'flex',20},
+  {'lumbar side bend left',1,FWD,-15,1,'side',15},
+  {'thoracic turn left',2,UP,25,2,'turn',25},
+  {'head turn right',3,UP,-30,3,'turn',-30},
+  {'head flexion',3,LEFT,25,3,'flex',25},
+ }
+ for _,c in ipairs(cases) do
+  local t=turn(bindQ(rig),c[2],c[3],c[4])
+  near(angleOf(p,t,c[5],c[6]),c[7],.5,c[1])
+  -- and nothing else of that joint
+  local j=p.jointOf[c[5]]
+  -- (a turn about an axis not quite square to a bone, the foot's, also twists it a little)
+  for k,e in ipairs(j.dofs) do if e.id~=c[6] then near(j.angle[k],0,1,c[1]..': '..e.id) end end
+ end
+ -- The shoulder from its A pose: down to the side, then forwards; the elbow and wrist flexed.
+ for _,side in ipairs({1,-1}) do
+  local arm=side>0 and 5 or 9
+  local t=turn(bindQ(rig),arm,FWD,-53.13*side)
+  near(angleOf(p,t,arm,'abd'),0,.6,'arm down abduction') near(angleOf(p,t,arm,'flex'),0,.6,'arm down flexion')
+  t=turn(t,arm,LEFT,-90)
+  near(angleOf(p,t,arm,'flex'),90,.6,'arm forwards flexion') near(angleOf(p,t,arm,'abd'),0,.6,'arm forwards abduction')
+  local b=bindQ(rig) local fq=b[arm+1]
+  local fx={A.QRot(fq[1],fq[2],fq[3],fq[4],1,0,0)}
+  t=turn(bindQ(rig),arm+1,cross(fx,FWD),90)
+  near(angleOf(p,t,arm+1,'flex'),90,.6,'elbow flexion')
+  local hq=b[arm+2] local hx={A.QRot(hq[1],hq[2],hq[3],hq[4],1,0,0)}
+  local n=A.Palm(rig,side)
+  t=turn(bindQ(rig),arm+2,cross(hx,n),30)
+  near(angleOf(p,t,arm+2,'flex'),30,.6,'wrist flexion')
+  near(angleOf(p,t,arm+2,'dev'),0,.6,'wrist flexion has no deviation')
+ end
+end
+
+-- One joint's passive moments: pushing back past each end, next to nothing in the middle.
+function scenarios.moment_shape()
+ for child,def in pairs(A.JOINTS) do
+  for _,d in ipairs(def.dofs) do
+   if d.mhi and d.mlo then
+    local mid=(d.lo+d.hi)/2
+    local past=A.Moment(d,d.hi+10) local before=A.Moment(d,d.lo-10) local middle=A.Moment(d,mid)
+    check(past<-d.mhi,def.name..' '..d.id..' pushes back past its end')
+    check(before>d.mlo,def.name..' '..d.id..' pushes back past its start')
+    check(math.abs(middle)<.25*math.max(d.mhi,d.mlo),def.name..' '..d.id..' is free in the middle: '..middle)
+    local _,slope=A.Moment(d,d.hi) check(slope<0,def.name..' '..d.id..' stiffens towards its end')
+   end
+  end
+ end
+end
+-- Random poses and spins: the impulses are internal (they sum to nothing) and finite.
+local function seeded(seed) local x=seed return function() x=(x*1103515245+12345)%2147483648 return x/2147483648 end end
+function scenarios.step_internal()
+ local rig=makeRig() local p=plan(rig) local rnd=seeded(7)
+ for n=1,200 do
+  local q=bindQ(rig) local w={}
+  for b=0,17 do
+   local ax,ay,az=A.Norm(rnd()-.5,rnd()-.5,rnd()-.5)
+   if b>0 then q=turn(q,b,{ax,ay,az},(rnd()-.5)*(n%3==0 and 240 or 90)) end
+   w[b]={(rnd()-.5)*20,(rnd()-.5)*20,(rnd()-.5)*20}
+  end
+  -- (the per-body spin cap off: with it a capped body's impulse is no longer matched)
+  local saved=A.MAX_BODY_SPIN A.MAX_BODY_SPIN=math.huge
+  local out=A.Step(p,q,w,{},1/66,1.3)
+  A.MAX_BODY_SPIN=saved
+  local sx,sy,sz=0,0,0
+  for b=0,17 do local o=out[b] check(o[1]==o[1] and o[2]==o[2] and o[3]==o[3],'finite') sx,sy,sz=sx+o[1],sy+o[2],sz+o[3] end
+  near(sx,0,1e-9,'x sum') near(sy,0,1e-9,'y sum') near(sz,0,1e-9,'z sum')
+ end
+end
+-- A toy: the left leg as one rigid body turning about the hip, the pelvis held. Returns the leg's angles over time.
+local function legToy(p,rig,start,ticks,gravity)
+ local q=bindQ(rig) for _,t in ipairs(start) do q=turn(q,t[1],t[2],t[3]) end
+ local frozen={} for b=0,17 do frozen[b]=not (b==12 or b==13 or b==14) end
+ local dt=1/66 local wl={0,0,0} local trace={}
+ local hip=p.pn[12]
+ for tick=1,ticks do
+  local w={} for b=0,17 do w[b]=(b==12 or b==13 or b==14) and wl or {0,0,0} end
+  local out=A.Step(p,q,w,frozen,dt,1)
+  -- The leg's angular impulse about the hip (its internal ones cancel) over its inertia about the hip.
+  local jx,jy,jz=0,0,0 for _,b in ipairs({12,13,14}) do jx,jy,jz=jx+out[b][1],jy+out[b][2],jz+out[b][3] end
+  local inertia=p.jointOf[12].byId.abd.ic
+  if gravity then
+   -- gravity's moment on the leg about the hip (N m), Earth's g, the leg's centre of mass
+   local cx,cy,cz,m=0,0,0,0
+   for _,b in ipairs({12,13,14}) do local c=p.pn[b] local mq=q[b] local r=p.mass[b] local x,y,z=A.QRot(mq[1],mq[2],mq[3],mq[4],0,0,0) cx,cy,cz,m=cx+r*0,cy,cz,m+r end
+  end
+  wl={wl[1]+jx/inertia,wl[2]+jy/inertia,wl[3]+jz/inertia}
+  local l=math.sqrt(wl[1]^2+wl[2]^2+wl[3]^2)
+  if l>1e-12 then for _,b in ipairs({12,13,14}) do end q=turn(q,12,{wl[1]/l,wl[2]/l,wl[3]/l},l*dt*DEG) end
+  A.Angles(p,q) local j=p.jointOf[12]
+  trace[tick]={abd=j.angle[j.byId.abd.index],flex=j.angle[j.byId.flex.index],rot=j.angle[j.byId.rot.index]}
+ end
+ return trace
+end
+function scenarios.step_returns()
+ local rig=makeRig() local p=plan(rig)
+ local d=A.JOINTS[12].dofs[2]
+ -- Spread to 70 degrees, far past the passive range: pulled back inside it within a second, no swing past the
+ -- other end, and still at the end.
+ local t=legToy(p,rig,{{12,FWD,70}},300)
+ check(t[66].abd<d.hi+5,'back near its range within a second: '..t[66].abd)
+ local low=math.huge for i=1,300 do low=math.min(low,t[i].abd) end
+ check(low>d.lo,'no swing past the other end: '..low)
+ local moved=math.abs(t[300].abd-t[290].abd)
+ -- (in the middle of the range the moments are next to nothing: a slow wobble of a degree or two is left)
+ check(moved<1.5,'nearly at rest: '..moved)
+ -- Inside the range nothing much happens.
+ t=legToy(p,rig,{{12,FWD,10}},66)
+ check(math.abs(t[66].abd-10)<5,'a leg within its range stays nearly where it is: '..t[66].abd)
+end
+
+-- The moment of one degree of freedom with every angle 0 except those given ({[child]={id=angle}}).
+local function momentAt(p,angles,child,id)
+ for _,j in ipairs(p.joints) do
+  j.angle=j.angle or {}
+  for k,e in ipairs(j.dofs) do j.angle[k]=angles[j.child] and angles[j.child][e.id] or 0 end
+ end
+ A.Moments(p)
+ local j=p.jointOf[child] return j.moment[j.byId[id].index]
+end
+-- Riener & Edrich 1999's own values at known postures (hip and knee flexion, ankle plantarflexion positive in the
+-- paper; here the ankle's dorsiflexion is positive and its moment turned): both legs.
+function scenarios.riener()
+ local p=plan()
+ for _,leg in ipairs({{12,13,14},{15,16,17}}) do
+  local h,k,a=leg[1],leg[2],leg[3]
+  local function M(hip,knee,ankle,child) return momentAt(p,{[h]={flex=hip},[k]={flex=knee},[a]={flex=ankle}},child,'flex') end
+  near(M(-20,0,0,h),25.4,.2,'hip extended 20') near(M(0,0,0,h),8.6,.2,'hip neutral')
+  near(M(70,0,0,h),-24.2,.2,'straight leg raised 70') near(M(90,0,0,h),-51.4,.2,'straight leg raised 90')
+  near(M(90,90,0,h),.3,.2,'hip 90 knee 90') near(M(120,90,0,h),-11.3,.2,'hip 120 knee 90')
+  near(M(0,-5,0,k),21.9,.2,'knee hyperextended 5') near(M(0,0,0,k),10.4,.2,'knee straight')
+  near(M(0,120,0,k),-11.9,.2,'knee 120') near(M(0,140,0,k),-24.1,.2,'knee 140')
+  near(M(0,0,20,a),-42.4,.2,'ankle dorsiflexed 20, knee straight') near(M(0,60,20,a),-13.6,.2,'ankle dorsiflexed 20, knee 60')
+  near(M(0,90,20,a),-7.3,.2,'ankle dorsiflexed 20, knee 90')
+  near(M(0,0,0,a),-6.4,.2,'ankle neutral') near(M(0,0,-50,a),7.5,.2,'ankle plantarflexed 50')
+  -- The couplings: hamstrings (the hip's range depends on the knee), gastrocnemius (the ankle's on the knee).
+  check(M(80,0,0,h)<4*M(80,90,0,h) and M(80,0,0,h)<-30,'a straight knee limits hip flexion')
+  check(M(80,0,0,k)>M(80,90,0,k)+10,'a raised straight leg pulls the knee into flexion')
+ end
+end
+
+-- Fingers --------------------------------------------------------------------------------------------------------
+local IN=.0254
+local function bone(rig,name) for _,b in ipairs(rig.bones) do if b.name=='ValveBiped.Bip01_'..name then return b end end end
+local function handOf(rig,side)
+ local h=A.SetupHand(rig,side,1.6) check(h,'a hand')
+ local b=bone(rig,(side>0 and 'L_' or 'R_')..'Hand')
+ return h,{b.position[1]*IN,b.position[2]*IN,b.position[3]*IN},{b.rotation[1],b.rotation[2],b.rotation[3],b.rotation[4]}
+end
+function scenarios.fingers_bind()
+ local rig=makeRig()
+ for _,side in ipairs({1,-1}) do
+  local h,hp,hq=handOf(rig,side)
+  check(#h.fingers==5,'five fingers')
+  for _,f in ipairs(h.fingers) do
+   check(#f.chain==3,'three bones a finger')
+   local seg=A.FingerPose(f,hp,hq,{0,0,0})
+   for k,c in ipairs(f.chain) do
+    local b=bone(rig,c.bone:sub(#'ValveBiped.Bip01_'+1))
+    for i=1,3 do near(seg[k][i],b.position[i]*IN,1e-6,'bind place of '..c.bone) end
+    near(math.abs(A.QMul(seg[k][4],seg[k][5],seg[k][6],seg[k][7],-b.rotation[1],-b.rotation[2],-b.rotation[3],b.rotation[4]) and
+     (seg[k][4]*b.rotation[1]+seg[k][5]*b.rotation[2]+seg[k][6]*b.rotation[3]+seg[k][7]*b.rotation[4])),1,1e-6,'bind turn of '..c.bone)
+    check(c.mass>0 and c.length>0,'mass and length')
+   end
+   -- Flexing moves each segment's end towards the palm (the thumb across it).
+   local n=A.Palm(rig,side)
+   local flexed=A.FingerPose(f,hp,hq,{20,20,20})
+   local straight=A.FingerPose(f,hp,hq,{0,0,0})
+   local tip=flexed[3] local was=straight[3]
+   check((tip[8]-was[8])*n[1]+(tip[9]-was[9])*n[2]+(tip[10]-was[10])*n[3]>0,'finger '..f.index..' flexes towards the palm')
+  end
+ end
+end
+-- Without gravity a finger settles on its resting angles; wrist extension curls it (tenodesis), flexion opens it.
+local function settle(f,hp,hq,ext,sup,g,seconds)
+ local theta,omega,targets={0,0,0},{0,0,0},{}
+ A.FingerTargets(f,ext,sup,targets)
+ for _=1,math.floor(seconds*240) do A.FingerStep(f,hp,hq,theta,omega,targets,g[1],g[2],g[3],1,1/240) end
+ return theta,targets
+end
+function scenarios.fingers_rest()
+ local rig=makeRig()
+ local h,hp,hq=handOf(rig,1)
+ for _,f in ipairs(h.fingers) do
+  local theta,targets=settle(f,hp,hq,0,0,{0,0,0},2)
+  for k=1,3 do near(theta[k],targets[k],.5,'finger '..f.index..' joint '..k..' at rest') end
+  local open=settle(f,hp,hq,-60,0,{0,0,0},2) local curled=settle(f,hp,hq,60,0,{0,0,0},2)
+  if f.index>0 then
+   near(curled[1]-open[1],.30*120,1,'MCP follows the wrist') near(curled[2]-open[2],.43*120,1,'PIP follows the wrist')
+   near(curled[3]-open[3],.16*120,1,'DIP follows the wrist')
+  end
+  for k,c in ipairs(f.chain) do check(curled[k]<=c.hi-c.bindFlex+1e-6 and open[k]>=c.lo-c.bindFlex-1e-6,'within the limits') end
+ end
+end
+-- Gravity: a hand palm down lets its fingers sag into flexion, palm up into extension; a few degrees, not tens.
+function scenarios.fingers_gravity()
+ local rig=makeRig()
+ local h,hp,hq=handOf(rig,1)
+ local n=A.Palm(rig,1)
+ -- g pulls along the palm's normal (palm down) or against it (palm up), 9.81 m/s2.
+ for _,f in ipairs(h.fingers) do
+  local none=settle(f,hp,hq,0,0,{0,0,0},3)
+  local down=settle(f,hp,hq,0,0,{n[1]*9.81,n[2]*9.81,n[3]*9.81},3)
+  local up=settle(f,hp,hq,0,0,{-n[1]*9.81,-n[2]*9.81,-n[3]*9.81},3)
+  check(down[1]>none[1] and up[1]<none[1],'finger '..f.index..' sags with gravity: '..down[1]..' '..none[1]..' '..up[1])
+  check(down[1]-up[1]<40,'finger '..f.index..' sags a little, not tens of degrees: '..(down[1]-up[1]))
+ end
+end
+-- A surface across a segment turns it out of the surface, by about the angle that puts its end on it.
+function scenarios.fingers_contact()
+ local rig=makeRig()
+ local h,hp,hq=handOf(rig,1)
+ local f=h.fingers[3]
+ local seg=A.FingerPose(f,hp,hq,{30,30,30})
+ local s=seg[1]
+ -- A surface the segment's far half is inside, tilted against the segment and against where flexing moves its end.
+ local c=f.chain[1]
+ local ax,ay,az=A.QRot(s[4],s[5],s[6],s[7],c.axis[1],c.axis[2],c.axis[3])
+ local dx,dy,dz=s[8]-s[1],s[9]-s[2],s[10]-s[3]
+ local vx,vy,vz=A.Norm(A.Cross(ax,ay,az,dx,dy,dz)) local ux,uy,uz=A.Norm(dx,dy,dz)
+ local nx,ny,nz=A.Norm(-vx-.7*ux,-vy-.7*uy,-vz-.7*uz)
+ local turn=A.ContactCorrection(seg,f,1,.5,nx,ny,nz)
+ check(turn<0,'the surface pushes the finger open: '..turn)
+ local fixed=A.FingerPose(f,hp,hq,{30+turn,30,30})
+ local e=fixed[1] local mx,my,mz=(s[1]+s[8])*.5,(s[2]+s[9])*.5,(s[3]+s[10])*.5
+ local depth=(e[8]-mx)*nx+(e[9]-my)*ny+(e[10]-mz)*nz
+ check(depth>-.002,'the end is out of the surface (within 2 mm): '..depth)
+ -- Tilted the other way the finger is pushed into flexion.
+ local px,py,pz=A.Norm(vx-.7*ux,vy-.7*uy,vz-.7*uz)
+ check(A.ContactCorrection(seg,f,1,.5,px,py,pz)>0,'pushed the other way, it curls')
+ -- A surface the segment does not reach into changes nothing.
+ check(A.ContactCorrection(seg,f,1,1,nx,ny,nz)==0,'no depth, no turn')
+end
+
+-- The switch (anatomy.lua with the game's API stubbed) ---------------------------------------------------------------
+-- Loads anatomy.lua in one realm with mmdhl_realistic_ragdoll at 0 and returns the stubbed world.
+local function game(realm)
+ local w={hooks={},timers={},callbacks={},sent={},torques={},manipulated={},net={}}
+ SERVER,CLIENT=realm=='server',realm=='client'
+ FCVAR_ARCHIVE,FCVAR_REPLICATED,MASK_SOLID=128,8192,1
+ local V={} V.__index=V
+ function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end
+ function V:DistToSqr(o) return (self.x-o.x)^2+(self.y-o.y)^2+(self.z-o.z)^2 end
+ function V:Distance(o) return math.sqrt(self:DistToSqr(o)) end
+ local AN={} AN.__index=AN
+ function Angle(p,y,r) return setmetatable({p=p or 0,y=y or 0,r=r or 0},AN) end
+ function IsValid(x) return type(x)=='table' and x.valid~=false end
+ function istable(x) return type(x)=='table' end
+ function math.Clamp(v,a,b) return math.min(math.max(v,a),b) end
+ function math.AngleDifference(a,b) local d=(a-b)%360 if d>180 then d=d-360 end return d end
+ function ErrorNoHalt(t) error(t) end
+ function RealTime() return w.now or 0 end
+ function EyePos() return Vector(0,0,0) end
+ function LocalPlayer() return {valid=false} end
+ engine={TickInterval=function() return 1/66 end}
+ local values={mmdhl_realistic_ragdoll='0',sv_gravity='600'}
+ local function convar(name) return {GetBool=function() return (tonumber(values[name]) or 0)~=0 end,GetFloat=function() return tonumber(values[name]) or 0 end} end
+ function CreateConVar(name,default) values[name]=values[name] or default return convar(name) end
+ function GetConVar(name) return values[name] and convar(name) or nil end
+ function w.set(value) local old=values.mmdhl_realistic_ragdoll values.mmdhl_realistic_ragdoll=value for _,f in pairs(w.callbacks) do f('mmdhl_realistic_ragdoll',old,value) end end
+ cvars={AddChangeCallback=function(name,f,id) w.callbacks[id]=f end}
+ hook={Add=function(e,id,f) w.hooks[e]=w.hooks[e] or {} w.hooks[e][id]=f end,Remove=function(e,id) if w.hooks[e] then w.hooks[e][id]=nil end end}
+ timer={Create=function(id,_,_,f) w.timers[id]=f end,Remove=function(id) w.timers[id]=nil end,Simple=function(_,f) w.simple=w.simple or {} w.simple[#w.simple+1]=f end}
+ util={AddNetworkString=function(n) w.pooled=n end,TraceHull=function() return {Hit=false} end,TraceLine=function() return {Hit=false} end}
+ net={Start=function(n) w.message={name=n} end,WriteBool=function(b) w.message.value=b end,Broadcast=function() w.sent[#w.sent+1]=w.message end,
+  Receive=function(n,f) w.net[n]=f end,ReadBool=function() return w.incoming end}
+ function include(path) return dofile(folder..'/'..path:match('mmdhl/(.+)$')) end
+ mmdhl={}
+ mmdhl.Entities=function() return w.entities or {} end
+ mmdhl.IsMMD=function(e) return e.mmd==true end
+ mmdhl.GetRig=function(e) return e.rig end
+ mmdhl.PresentationSuppressed=function() return false end
+ dofile(folder..'/anatomy.lua')
+ w.A=mmdhl.anatomy
+ return w
+end
+local function hookCount(w) local n=0 for _,t in pairs(w.hooks) do for id in pairs(t) do if id:find('Anatomy') then n=n+1 end end end return n end
+local function timerCount(w) local n=0 for id in pairs(w.timers) do if id:find('Anatomy') then n=n+1 end end return n end
+-- A Model Hotloader ragdoll of the synthetic rig at its bind pose, whose bodies record their impulses.
+local function ragdoll(w,rig,index)
+ local q=bindQ(rig) local e={mmd=true,rig=rig,index=index or 5,manip={},masses={},angles={},asleep={},slept=0}
+ local bodies={}
+ for i=0,17 do
+  local qq=q[i] local p,y,r=A.QuatAngles(qq[1],qq[2],qq[3],qq[4])
+  e.masses[i]=MASS[i] e.angles[i]=Angle(p,y,r)
+  -- A body's inertia follows its mass, as SetMass does in the game.
+  bodies[i]={GetMass=function() return e.masses[i] end,GetInertia=function() local s=.01*e.masses[i]/MASS[i] return Vector(s,s,s) end,GetMassCenter=function() return Vector(0,0,0) end,
+   IsAsleep=function() return e.asleep[i]==true end,Sleep=function() e.asleep[i]=true e.slept=e.slept+1 end,
+   IsMotionEnabled=function() return true end,GetAngles=function() return e.angles[i] end,GetPos=function() return Vector(0,0,0) end,
+   GetAngleVelocity=function() return Vector(0,0,0) end,ApplyTorqueCenter=function(_,v) w.torques[#w.torques+1]={i,v} end}
+ end
+ function e:GetNW2Bool(_,default) return default end
+ function e:IsRagdoll() return true end
+ function e:EntIndex() return self.index end
+ function e:GetPhysicsObjectCount() return 18 end
+ function e:GetPhysicsObjectNum(i) return bodies[i] end
+ function e:GetClass() return 'prop_ragdoll' end
+ function e:GetPos() return Vector(0,0,0) end
+ local ids={} for k,b in ipairs(rig.bones) do ids[b.name]=k-1 end
+ function e:LookupBone(name) return ids[name] end
+ function e:GetBoneMatrix(b)
+  local bone=rig.bones[b+1] local r=bone.rotation local p,y,rr=A.QuatAngles(r[1],r[2],r[3],r[4])
+  return {GetAngles=function() return Angle(p,y,rr) end,GetTranslation=function() return Vector(bone.position[1],bone.position[2],bone.position[3]) end}
+ end
+ function e:GetManipulateBoneAngles(b) return self.manip[b] or Angle(0,0,0) end
+ function e:ManipulateBoneAngles(b,a) self.manip[b]=a w.manipulated[#w.manipulated+1]={b,a} end
+ return e
+end
+function scenarios.switch_server()
+ local w=game('server')
+ local rig=makeRig() w.entities={ragdoll(w,rig)}
+ check(hookCount(w)==0 and timerCount(w)==0,'off: no hook and no timer')
+ check(w.A.active==false,'off')
+ -- Ticks while off: nothing is pushed.
+ for _=1,10 do for _,t in pairs(w.hooks) do for _,f in pairs(t) do f() end end end
+ check(#w.torques==0,'off: no impulse')
+ w.set('1')
+ check(w.A.active==true and w.hooks.Tick and w.hooks.Tick['MMDHL.Anatomy'] and w.hooks.OnEntityCreated['MMDHL.Anatomy'] and w.timers['MMDHL.AnatomySweep'],'on: the tick, the creation hook and the sweep')
+ check(#w.sent==1 and w.sent[1].name=='mmdhl_anatomy' and w.sent[1].value==true,'on: the clients are told')
+ w.hooks.Tick['MMDHL.Anatomy']()
+ check(#w.torques>0,'on: the ragdoll is pushed (Riener and Edrich leave moments at the neutral pose)')
+ for _,t in ipairs(w.torques) do local v=t[2] check(v.x==v.x and v.y==v.y and v.z==v.z,'finite') end
+ -- A body made lighter in place (the Weight tool): the next sweep plans the ragdoll again from its new masses.
+ local ent=w.entities[1]
+ local before=w.A.Tracked()[ent] before=before and before.plan
+ ent.masses[12]=MASS[12]/10
+ w.timers['MMDHL.AnatomySweep']()
+ local after=w.A.Tracked()[ent]
+ check(before and after and after.plan~=before and math.abs(after.plan.mass[12]-MASS[12]/10)<1e-9,'a mass changed in place: planned again')
+ w.timers['MMDHL.AnatomySweep']()
+ check(w.A.Tracked()[ent] and w.A.Tracked()[ent].plan==after.plan,'the same masses: the same plan')
+ w.hooks.Tick['MMDHL.Anatomy']()
+ for _,t in ipairs(w.torques) do local v=t[2] check(v.x==v.x and v.y==v.y and v.z==v.z,'finite after the new plan') end
+ w.set('0')
+ check(hookCount(w)==0 and timerCount(w)==0,'off again: the hooks and the sweep are gone')
+ check(#w.sent==2 and w.sent[2].value==false,'off again: the clients are told')
+ check(next(w.A.Tracked())==nil,'off again: nothing tracked')
+end
+function scenarios.switch_client()
+ local w=game('client')
+ local rig=makeRig()
+ local ent=ragdoll(w,rig,7)
+ local posed=ragdoll(w,rig,8)
+ -- The Finger Poser bent one of this ragdoll's left fingers: that hand is left alone, the other is simulated.
+ local leftIndex=posed:LookupBone('ValveBiped.Bip01_L_Finger1') posed.manip[leftIndex]=Angle(0,20,0)
+ w.entities={ent,posed}
+ check(hookCount(w)==1 and w.hooks.InitPostEntity and w.hooks.InitPostEntity['MMDHL.Anatomy'],'off: only the one-off start hook')
+ w.hooks.InitPostEntity['MMDHL.Anatomy']()
+ check(hookCount(w)==0 and timerCount(w)==0,'off: the start hook is gone and nothing runs')
+ w.incoming=true w.net.mmdhl_anatomy()
+ check(w.hooks.Think and w.hooks.Think['MMDHL.AnatomyFingers'] and w.hooks.Tick['MMDHL.Anatomy'],'on: fingers each frame, client corpses each tick')
+ for frame=1,30 do w.now=frame/60 w.hooks.Think['MMDHL.AnatomyFingers']() end
+ local touched,posedTouched={},false
+ for _,m in ipairs(w.manipulated) do touched[m[1]]=true end
+ check(next(ent.manip)~=nil,'the fingers are posed')
+ check(posed.manip[leftIndex].y==20,'the posed finger keeps its pose')
+ for b,a in pairs(posed.manip) do
+  local name=rig.bones[b+1].name
+  if name:find('L_Finger') and b~=leftIndex then check(a.p==0 and a.y==0 and a.r==0,'the posed hand is left alone: '..name) end
+ end
+ local right=0 for b in pairs(posed.manip) do if rig.bones[b+1].name:find('R_Finger') then right=right+1 end end
+ check(right>0,'the other hand of that ragdoll is simulated')
+ -- Server ragdolls (index >= 0) get no joint moments on a client.
+ check(next(w.A.Tracked())==nil,'a client simulates no server ragdoll')
+ w.incoming=false w.net.mmdhl_anatomy()
+ check(hookCount(w)==0,'off again: the hooks are gone')
+ for b,a in pairs(ent.manip) do check(a.p==0 and a.y==0 and a.r==0,'off again: every finger put back') end
+ check(posed.manip[leftIndex].y==20,'off again: the posed finger is still the Finger Poser\'s')
+end
+
+-- A carrier's pelvis is light (about 1 kg): the hips' reaction goes to the whole torso, so no torso body is spun much
+-- faster than the others, and no body faster than the cap, in one tick.
+function scenarios.step_light_pelvis()
+ local rig=makeRig()
+ local mass={} for i=0,17 do mass[i]=MASS[i] end mass[0]=.95
+ local p=A.Setup(rig,mass) check(p,'setup')
+ local q=bindQ(rig) local w={} for b=0,17 do w[b]={0,0,0} end
+ q=turn(q,12,FWD,58) q=turn(q,15,FWD,-58) q=turn(q,13,LEFT,-8)
+ local out=A.Step(p,q,w,{},1/66,1.5)
+ local function spin(b) local o=out[b] return math.sqrt(o[1]^2+o[2]^2+o[3]^2)/p.own[b] end
+ check(spin(0)<3*math.max(spin(1),spin(2)),'the pelvis turns with the torso: '..spin(0)..' against '..spin(1)..', '..spin(2))
+ for b=0,17 do check(spin(b)<=A.MAX_BODY_SPIN+1e-9,'body '..b..' within the cap') end
+ local t=0 for _,s in ipairs(p.torso) do t=t+s.share end
+ local pelvisShare=0 for _,s in ipairs(p.torso) do if s.body==0 then pelvisShare=s.share/t end end
+ check(pelvisShare<.2,'the light pelvis takes a small share of a reaction: '..pelvisShare)
+end
+
+-- A ragdoll that stays where it is: put to sleep after two still half-second windows, nothing applied while it
+-- sleeps, simulated again once something wakes it; one with a body still turning, or one a player holds, is not.
+function scenarios.rest()
+ local w=game('server')
+ local ent=ragdoll(w,makeRig()) w.entities={ent}
+ w.set('1')
+ local tick=w.hooks.Tick['MMDHL.Anatomy']
+ local function ticks(n,each) for _=1,n do if each then each() end tick() end end
+ ticks(40)
+ check(ent.slept==0 and #w.torques>0,'one still window: watched and pushed, not asleep yet')
+ ticks(40)
+ check(ent.slept==18,'two still windows: every body put to sleep ('..ent.slept..')')
+ local pushed=#w.torques
+ ticks(30)
+ check(#w.torques==pushed,'asleep: nothing applied')
+ for i=0,17 do ent.asleep[i]=nil end
+ ticks(1)
+ check(#w.torques>pushed,'woken: pushed again')
+ -- The left foot keeps turning, a degree a tick: never still.
+ local foot=ent.angles[14]
+ ticks(150,function() foot.y=foot.y+1 end)
+ check(ent.slept==18,'a body still turning: not put to sleep')
+ -- Held by a player: never put to sleep, and still pushed.
+ function ent:IsPlayerHolding() return true end
+ pushed=#w.torques
+ ticks(150)
+ check(ent.slept==18 and #w.torques>pushed,'held: pushed and not put to sleep')
+ ent.IsPlayerHolding=nil
+ ticks(80)
+ check(ent.slept==36,'let go and still: put to sleep again')
+end
+
+return (function()
+ local run=scenarios[scenario]
+ check(run,'unknown scenario')
+ run()
+ print('PASS '..scenario)
+end)()

@@ -1,0 +1,24 @@
+# test_hotloader_anatomy.py
+
+Unit tests of the Model Hotloader's realistic ragdoll joints
+([ADR 0295](../../docs/decisions/0295-realistic-ragdoll-joints.md)): each test runs one scenario of
+[hotloader_anatomy_harness.lua](hotloader_anatomy_harness.lua.md) under LuaJIT against
+`packages/model-hotloader/mmd_hotloader/lua/mmdhl/anatomy_model.lua` and `anatomy.lua`.
+
+```powershell
+python tools\tests\test_hotloader_anatomy.py
+```
+
+- **Inputs:** the two Lua files; LuaJIT from `PATH` or `%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe`.
+- **Outputs:** none; the harness builds its synthetic rig in memory.
+- **Skips** every test when LuaJIT is not installed.
+- **Exit codes:** unittest's (0 when every test passes).
+
+The tests: Source's angle convention both ways; swing and twist; the character's frame and palms; the angles of known
+poses on both sides of the body; one-joint moments that rise only at the ends of a range; Riener & Edrich's published
+moments at known postures and the hamstring and gastrocnemius couplings; internal, finite impulses; a spread leg pulled
+back into its range that comes to rest; a light pelvis that shares a hip's reaction with the torso; the fingers' bind pose and flexion towards the palm, their rest, tenodesis and
+limits, their sag under gravity and their give against a surface; the server's switch (nothing hooked or pushed while
+off; a mass changed in place planned again) and the client's (fingers posed while on and put back when off, a hand the
+Finger Poser posed left alone); rest (a still ragdoll put to sleep, nothing applied while it sleeps, pushed again once woken;
+a turning or held one never put to sleep).

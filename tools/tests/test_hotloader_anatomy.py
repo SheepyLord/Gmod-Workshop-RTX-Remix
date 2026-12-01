@@ -1,0 +1,75 @@
+"""ADR 0295: realistic ragdoll joints for Model Hotloader ragdolls (experimental, off by default). Runs
+hotloader_anatomy_harness.lua under LuaJIT. See test_hotloader_anatomy.py.md."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+REPO = Path(__file__).resolve().parents[2]
+LUA = REPO / 'packages/model-hotloader/mmd_hotloader/lua/mmdhl'
+LUAJIT = shutil.which('luajit') or next((str(p) for p in [
+    Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
+] if p.is_file()), None)
+
+
+@unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
+class AnatomyTests(unittest.TestCase):
+    def run_lua(self, scenario):
+        result = subprocess.run([LUAJIT, str(Path(__file__).with_name('hotloader_anatomy_harness.lua')), scenario,
+                                 str(LUA)], cwd=REPO, capture_output=True, encoding='utf-8', errors='replace', timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS ' + scenario, result.stdout)
+        return result.stdout
+
+    def test_source_angles_round_trip(self):
+        self.run_lua('angles_source')
+
+    def test_swing_and_twist(self):
+        self.run_lua('swing_twist')
+
+    def test_the_characters_frame_and_palms(self):
+        self.run_lua('frame_and_palm')
+
+    def test_angles_of_known_poses_on_both_sides(self):
+        self.run_lua('angles_injected')
+
+    def test_one_joint_moments_rise_at_the_ends_only(self):
+        self.run_lua('moment_shape')
+
+    def test_riener_and_edrich_values_and_couplings(self):
+        self.run_lua('riener')
+
+    def test_impulses_are_internal_and_finite(self):
+        self.run_lua('step_internal')
+
+    def test_a_spread_leg_is_pulled_back_and_settles(self):
+        self.run_lua('step_returns')
+
+    def test_a_light_pelvis_shares_the_reaction_with_the_torso(self):
+        self.run_lua('step_light_pelvis')
+
+    def test_fingers_at_the_bind_pose_flex_towards_the_palm(self):
+        self.run_lua('fingers_bind')
+
+    def test_fingers_rest_and_follow_the_wrist(self):
+        self.run_lua('fingers_rest')
+
+    def test_fingers_sag_a_little_with_gravity(self):
+        self.run_lua('fingers_gravity')
+
+    def test_fingers_give_way_to_a_surface(self):
+        self.run_lua('fingers_contact')
+
+    def test_the_server_switch(self):
+        self.run_lua('switch_server')
+
+    def test_the_client_switch_and_posed_hands(self):
+        self.run_lua('switch_client')
+
+    def test_a_still_ragdoll_sleeps_until_woken(self):
+        self.run_lua('rest')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,35 @@
+# hotloader_anatomy_harness.lua
+
+A LuaJIT harness for the Model Hotloader's realistic ragdoll joints
+([ADR 0295](../../docs/decisions/0295-realistic-ragdoll-joints.md)), run by
+[test_hotloader_anatomy.py](test_hotloader_anatomy.py.md).
+
+```powershell
+luajit tools\tests\hotloader_anatomy_harness.lua <scenario> packages\model-hotloader\mmd_hotloader\lua\mmdhl
+```
+
+It loads `anatomy_model.lua` (no game API needed) and builds a synthetic carrier rig in memory: a 1.6 m ValveBiped
+skeleton in an A pose with the importer's conventions (model space left +X, up +Z, the character facing -Y; each limb
+bone's X along the limb), its 18 physics bodies and five three-bone fingers a hand. Poses are made by turning a body and
+everything below it about a model-space axis. Assertions never depend on the order of `pairs()`.
+
+One scenario per run; it prints `PASS <scenario>` or fails with `FAIL <scenario>: <why>`:
+
+| Scenario | Checks |
+|---|---|
+| `angles_source` | `AngleQuat` is the SDK's `AngleMatrix` (forward, left, up columns); `QuatAngles` gives the rotation back |
+| `swing_twist` | known swings and twists come apart again |
+| `frame_and_palm` | the character's forward, left and up; both palms face down and in with the thumb forwards in the A pose |
+| `angles_injected` | the bind pose reads 0 everywhere (the shoulders 53 degrees of abduction, the A pose); hip flexion, abduction and rotation, knee and ankle flexion, spine and neck, the shoulder from its A pose down and forwards, elbow and wrist read back their known angles on both sides, and nothing else of the joint moves |
+| `moment_shape` | each one-joint degree of freedom pushes back past both ends, stiffens towards its end and is nearly free in the middle |
+| `riener` | Riener & Edrich 1999's published moments at known postures, both legs, and the hamstring and gastrocnemius couplings |
+| `step_internal` | 200 random poses and spins: the impulses sum to nothing and are finite |
+| `step_returns` | a leg spread to 70 degrees (a toy: the leg as one body about a held pelvis) is back near its range within a second, does not swing past the other end and comes to rest; one inside its range stays nearly put |
+| `step_light_pelvis` | with the carrier's light pelvis (about 1 kg) a hip's reaction goes to the whole torso: the pelvis turns no faster than three times the spine bodies in one tick and takes under a fifth of a reaction; no body is spun past the per-tick cap |
+| `fingers_bind` | five fingers of three bones a hand; at angle 0 the chain is the bind pose exactly; flexing moves the fingertips towards the palm |
+| `fingers_rest` | without gravity the fingers settle on their resting angles; wrist extension curls them by Su 2005's slopes; the limits hold |
+| `fingers_gravity` | palm down they sag into flexion, palm up into extension, a few degrees |
+| `fingers_contact` | a surface across a segment turns it out of the surface by about the right angle, either way |
+| `switch_server` | `anatomy.lua` in the server realm with the game's API stubbed: while `mmdhl_realistic_ragdoll` is 0 there is no hook or timer and no impulse; at 1 the tick, the creation hook and the sweep, the clients told, the ragdoll pushed; a body's mass changed in place and the ragdoll planned again at the next sweep; back at 0 all gone |
+| `switch_client` | the client realm: off, only the one-off start hook, which removes itself; on, fingers posed each frame, a hand the Finger Poser posed left alone, server ragdolls left to the server; off again, the hooks gone and every finger put back |
+| `rest` | a still ragdoll is watched and pushed for a window, then every body put to sleep after two still windows; nothing applied while it sleeps; pushed again once woken; one with a body still turning, or one a player holds, never put to sleep; let go and still, put to sleep again |

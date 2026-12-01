@@ -11167,3 +11167,158 @@ model selector opened; the first field session with the optimised fixes' module 
 - PoC, the guard's test switch (two view pops doubled, three times, the window open): passive, the Engine Error window
   came with the first doubled pops and after its OK the game ended with 0xC0000409, as the field's did; active, six refusals, all at `engine.dll` +0xe62ad with no Lua running (the
   frame's own view pop after the panel's), the game went on. Evidence: `out/perf1/matrix2-20261201`.
+
+## Realistic ragdoll joints: passive joint moments, couplings and the relaxed hand (2026-12-01, Claude; [ADR 0295](decisions/0295-realistic-ragdoll-joints.md))
+
+Gathered for the Model Hotloader's experimental realistic ragdoll joints. **P**: read in the paper, its abstract or
+full text; **S(x)**: quoted by source x; **E**: this project's estimate; **C**: computed here from the cited equation.
+The values the code uses are in `packages/model-hotloader/mmd_hotloader/lua/mmdhl/anatomy_model.lua`, each group
+commented with its source.
+
+**The carrier's joints (this repository).**
+- A carrier ragdoll has 18 bodies (`physics_profile.lua` `P.BODIES`); the fingers are bones of the carrier
+  (`ValveBiped.Bip01_L_Finger0`..`42`, `native/scmi_data.hpp`) and no physics body: a ragdoll's fingers follow its hand
+  rigidly at their bind pose.
+- `rig.json` holds every bone's bind position and rotation (`x,y,z,w`, model space), which is also the carrier's bind
+  pose (`native/rig.cpp` `fitRig`: "The fitted pose is also the carrier bind pose"). Limb bones are "tracked": local X
+  runs down the limb to the next joint and Z keeps SCMI's roll (`rig.cpp:331`). In Linlong's rig: the character faces
+  -Y, left is +X, up +Z; thigh, calf and foot Z point left for both legs (knee flexion is +Z, hip flexion -Z, the foot
+  plantarflexes about +Z); the A-pose upper arm points 53 degrees from straight down; the palm faces down and in, the
+  thumb forwards.
+- The SCMI defaults (`P.DEFAULTS`) hold the hip at 100 degrees of flexion and 30 of extension, the knee at 125 of
+  flexion and 10 of hyperextension, the ankle at 25 / 18, the elbow at 120 of flexion: Source enforces them as hard
+  stops whatever the neighbouring joints do.
+- The engine's bone manipulation turns a bone in its own frame ("relative to the original bone angle", the GMod wiki);
+  GMod's Finger Poser curls ValveBiped fingers about their local Z (`stools/finger.lua` `ApplyValues`), but in
+  Linlong's rig a finger's local Z points to the thumb's side, so flexion is a turn about -Z there: the code takes each
+  finger's flexion axis from the palm's side instead of a fixed local axis.
+- `PhysObj:ApplyTorqueCenter` is an angular impulse in the world frame in kg m2 deg/s; `GetAngleVelocity` and
+  `AddAngleVelocity` are local, degrees/s; `GetInertia` is the principal moments in kg m2 (the GMod wiki pages).
+
+**Lower limb, sagittal: Riener & Edrich 1999** (J Biomech 32:539-544, doi:10.1016/S0021-9290(99)00009-3; abstract P,
+coefficients S(Prasad 2025, Wearable Technol 6:e39; Pascoletti 2019, Front Bioeng Biotechnol 7:419), identical in both):
+
+```
+M_H = exp(1.4655 - 0.0034 phiK - 0.0750 phiH) - exp(1.3403 - 0.0226 phiK + 0.0305 phiH) + 8.072
+M_K = exp(1.800 - 0.0460 phiA - 0.0352 phiK + 0.0217 phiH) - exp(-3.971 - 0.0004 phiA + 0.0495 phiK - 0.0128 phiH)
+      - 4.820 + exp(2.220 - 0.150 phiK)
+M_A = exp(2.1016 - 0.0843 phiA - 0.0176 phiK) - exp(-7.9763 + 0.1949 phiA + 0.0008 phiK) - 1.792
+```
+
+Degrees and N m. The signs are inferred from the coefficients (C; the paper's own statement was not reached): hip and
+knee flexion positive, the ankle's angle positive in plantarflexion, each moment positive the way its angle is.
+Pascoletti 2019 prints the hip exponent bracketed so that phiH's sign flips: a transcription error. Values (C), which
+the harness checks: hip -20 / 0 / straight-leg raise 70 / 90: +25.4 / +8.6 / -24.2 / -51.4; hip 90 and 120 with the
+knee at 90: +0.3 / -11.3; knee -5 / 0 / 120 / 140: +21.9 / +10.4 / -11.9 / -24.1; ankle at 20 degrees of dorsiflexion
+with the knee at 0 / 60 / 90: +42.4 / +13.6 / +7.3 (plantarflexing). The constants leave 6 to 10 N m at the neutral
+pose; with them a relaxed leg settles at about 36 degrees of hip flexion, 15 of knee flexion and 12 of plantarflexion
+without gravity (C).
+
+Cross-checks: Silder 2007 (J Biomech 40:2628-2635; P) fits two-joint terms per muscle (Table 4, beta per radian) and
+gives SLR 70: -37 N m, hip -15: +30 (C); with mean parameters its rectus femoris term overshoots at combined extremes
+(about 200 N m at hip 0 and knee 120). Anderson 2010 (J Biomech 43:1220-1223; P) one-joint double exponentials (radians):
+hip -20: +15.6, 70: -10.7; knee and ankle similar in size. Yoon & Mansour 1982, Mansour & Audu 1986 and Amankwah 2004's
+coefficients were not obtained.
+
+**Hip abduction, adduction and rotation.**
+- Passive moment resisting adduction: T = 1.276 exp(-0.137 theta) N m, theta the abduction in degrees: 5 N m at 10
+  degrees of adduction, 20 at 20 (Mirshams Shahshahani & Ashton-Miller 2020, PLoS ONE 15:e0242454; P, "a lower limit").
+- Capsule only (van Arkel 2015, J Biomech 48:3803-3809; P): flexion 112 +- 10, extension -12 +- 7 at 5 N m;
+  abduction/adduction largest at 60-90 degrees of flexion; rotation's slack region up to 50 +- 10 degrees in mid-range,
+  0.8 +- 0.3 N m per degree beyond it.
+- Ranges (AAOS via Botman 2020; Wichman 2021): abduction 40 (33 +- 5), adduction 20 (14 +- 6), internal and external
+  rotation 45 (42 +- 10 / 44 +- 8).
+- The abduction end (45 degrees, 20 N m, 0.1 per degree) is an estimate (E): the one passive abduction dataset found
+  gives no curve (Chen & Franklin 2025's review).
+
+**Upper limb, trunk and neck.**
+- Elbow: M = exp(8.7084 (0.1201 - theta)) - exp(9.4336 (theta - 2.3187)), theta flexion in radians (Engin & Chen 1987,
+  S(Pascoletti 2019)): +2.9 N m at 0, +13 at -10, -3.2 at 140, -16.8 at 150 degrees (C). In degrees: 2.846 N m at full
+  extension rising 0.152 a degree, 1 N m at 132.85 degrees rising 0.1647 a degree. A forearm hanging under Earth's
+  gravity settles at about 11 degrees of elbow flexion (C).
+- Wrist and forearm central stiffness, N m/rad (Formica 2012, J Neurophysiol 108:1158-1166; P; +-17 degrees of wrist,
+  +-45 of forearm): towards flexion 0.554, extension 1.021, radial 1.710, ulnar 1.245; pronation 0.240, supination
+  0.186. Over 70 % of the range a linear fit is 20-30 % off (Pando 2014).
+- Shoulder: no usable in-vivo passive model (Engin 1979's printed formula is garbled); its ends are estimates (E).
+- Neck: tolerated passive moment under 10 N m (McGill 1994, S); crash-model stiffness 1.4 / 2.5 / 2.2 / 0.5 N m per
+  degree (S(Pascoletti, from Haug 2004)). Lumbar flexion-relaxation at 58 +- 12 degrees (Toosizadeh 2012, PLoS ONE
+  7:e48625; P). The spine's and neck's end moments are estimates (E) within these.
+- Ranges (AAOS, CDC/Soucie 2011, 38 CFR 4.71a): shoulder flexion 180, extension 60, abduction 180, internal 70,
+  external 90; elbow 150; pronation 80, supination 80-90; wrist flexion 80, extension 70, radial 20, ulnar 30; neck
+  45 / 45 / 45 / 60-80; thoracolumbar 90 / 30 / 30 / 30.
+
+**Two-joint couplings.**
+- Hamstrings: straight-leg raise to first sensation 57 +- 17 degrees with the ankle plantarflexed, 49 +- 16
+  dorsiflexed (Boyd 2012, n = 40; P); hip flexion with the knee bent 120-134 (AAOS, CDC). Riener & Edrich: -51 N m at
+  hip 90 with the knee straight, +0.3 with it at 90 (C).
+- Rectus femoris: modified Thomas test knee angle 50 +- 12 degrees (Peeler 2008, n = 57; P).
+- Gastrocnemius: dorsiflexion 4 degrees with the knee straight against 20 at 75 degrees of knee flexion, non-weight-
+  bearing, the change complete by 20 degrees of knee flexion (Baumbach 2014, n = 20; P).
+
+**The relaxed hand.**
+- Tenodesis: wrist from 60 degrees of flexion to 60 of extension, roughly linear: MCP 27 to 63, PIP 19 to 70, DIP 12
+  to 31 (Su 2005, Clin Biomech 20:491-497, n = 50; P abstract): 0.30, 0.43 and 0.16 degrees per degree (C).
+- Relaxed flexion DIP / PIP / MCP, arm hanging, forearm neutral (Lee 2008, Proc Japan Ergonomics Society 44:436; P):
+  index 13 / 26 / 28, middle 13 / 30 / 33, ring 12 / 35 / 25, little 16 / 32 / 17; thumb IP / MCP 9 / 46. At 90
+  degrees of shoulder flexion palm up the fingers flex about 27 % more than palm down (PIP 45 against 18 for the index):
+  forearm rotation changes the resting curl more than gravity does (Binder-Markey & Murray 2017 simulate the same).
+- MCP passive stiffness near rest 0.03-0.05 N m/rad, resting angle 40-58 degrees with the wrist neutral (Shi 2020,
+  Front Bioeng Biotechnol 8:592637; P); other studies 0.016-0.21 (Kuo & Deshpande 2012) and 0.025-0.058 (Esteki &
+  Mansour 1996, the index MCP). Most of it is intrinsic, not muscle (Kuo & Deshpande 2012; P abstract).
+- Segment masses, kg (Binder-Markey & Murray 2017, J Biomech 61:250-257, Table 1; P): index 0.0158 / 0.0049 / 0.0018,
+  middle 0.0193 / 0.0064 / 0.0025, ring 0.0137 / 0.0057 / 0.0029, little 0.0111 / 0.0037 / 0.0022, thumb metacarpal
+  0.0160, phalanges 0.0079 / 0.0031. With MCP stiffness 0.04 N m/rad the index sags about 11 degrees palm down under
+  Earth's gravity (C).
+- Not found: an in-vivo shoulder passive model, finger joint damping (Hajian & Howe 1997's values not verified), the
+  thumb CMC's passive behaviour; the code's values for them are estimates (E).
+
+**In the game (PoC, 2026-12-01; [report](handover/realistic-ragdoll-report.md#measured)).**
+- A freshly spawned carrier ragdoll is at its bind pose: every joint read 0.0 and the shoulders 53.2 (Linlong's A pose);
+  the physics objects' frames are `rig.json`'s bind frames, up to the entity's placement.
+- Linlong's bodies by the Hotloader's mass bias (70 kg): pelvis 0.95 kg, spine 7.6 and 8.5, head 3.8, clavicles 3.8,
+  upper arms 4.7, forearms 3.8, hands 0.95, thighs 6.6, calves 3.8, feet 0.95; mean principal inertias 0.03 kg m2
+  (pelvis) to 0.66 (thighs).
+- Pure angular impulses on one body of a VPhysics ragdoll: the body turns about its own centre and the ball joints
+  carry the rest, so an impulse sized for a large inertia but applied to a light body overshoots. With each hip's
+  reaction on the 0.95 kg pelvis alone, a dropped ragdoll tore past its hard limits in six ticks (spine at -76 at 0.1
+  s); sized for the inertia that answers and shared by the torso's bodies, the same drop settles.
+- The ragdoll editor applies a build (`test`, `apply`, `previous`, `reset`, `restore_saved`) by replacing the ragdoll
+  with a new entity (`mmdhl.ReplaceRagdoll`, `physics_editor.lua:144`; undo and cleanup move to it), so a build never
+  changes a tracked ragdoll's masses in place; Sandbox's Weight tool does (`SetMass` on the body it hits, which scales
+  `GetInertia` with it).
+- `tools/poc_session.py --hide-hud` removes every visible Derma frame (anything with `GetTitle`, or modal) each half
+  second for the whole session (timer `nl_session_close`, `poc_session.py:733`; its doc says 30 s): a probe that
+  opens a window, the ragdoll editor here, must remove that timer first or the window closes itself at once.
+- Rest (runs 7-10, Linlong dropped from 60 units on gm_construct, the server sampling every half second): without the
+  feature the ragdoll's fastest body (local degrees/s summed over the axes) fell under 12 by 4 s and VPhysics put all
+  18 bodies to sleep at 7 s. With the moments applied each tick it never slept: after 10-14 s the hands (bodies 7,
+  11), feet (14, 17) and head (3) still turned 50-300 degrees/s at the samples and 5-40 degrees within each half
+  second, and the root crept 0.2-1 unit a half second. The same with the wrist and ankle moments at 0 or a quarter
+  (the neck at 0 too), with each joint's child side sized by its own inertia instead of about the joint (late median
+  8-10 degrees a window against 10), and with the speed cap at 3 rad/s. Drops are repeatable within a launch (three
+  identical drops gave identical numbers) and not across launches. `PhysObj:Sleep` on all 18 bodies holds a ragdoll
+  asleep (`IsAsleep`) until something touches it; replaying the logged windows, two in a row under 15 degrees and 1.5
+  units rested all nineteen drops 3-6 s after they fell, under 4 degrees and 1 unit only two.
+- The carrier's inertias (Linlong, kg m2) about each joint for the step, child side about the joint and about its
+  own centre: lumbar 0.51 / 0.19, thoracic 0.58 / 0.31, neck 0.16 / 0.14, upper arm 0.25 / 0.16, forearm 0.14 / 0.10,
+  hand 0.011 / 0.007, thigh 1.03 / 0.66, calf 0.41 / 0.30, foot 0.024 / 0.019.
+- Without the feature a ragdoll rests against its hard stops: knees hyperextended to -10 to -23, elbows to -10, a
+  thigh crossed over to -72 of adduction, a leg raised past vertical held at the 100-degree stop. With it: knees and
+  elbows stay out of hyperextension, a spread pair of legs on the floor is drawn from 55 to about 40, a straight leg
+  raised to 95 comes down with its knee bent to 48 within half a second, hanging elbows rest at 6-11.
+- Costs (runs 6-11): a moving ragdoll 0.12-0.13 ms a server tick and 0.15-0.21 ms a frame for its fingers near the
+  camera (four: 0.25-0.31 ms and 0.5-0.8 ms); a sleeping one about 0.012 ms a tick (0.023 while `mmdhl.IsMMD` was
+  asked each tick) and 0.035 ms a frame.
+- Riener & Edrich's published constants balance, with no gravity, at hip 37, knee 16, plantarflexion 15 (C): a mildly
+  flexed rest, kept as published.
+- For comparison, the microgravity neutral body posture (relaxed astronauts, where net passive moments vanish):
+  NASA-STD-3000 Fig. 3.3.4.3-1 (Skylab, as reprinted in Mount, Whitmore & Stealey 2003, NASA/TM-2003-104805; P) hip
+  52 (trunk-thigh 128), knee 47 (133), plantarflexion 21 (111), shoulder flexion 36 and abduction 49, elbow 58 (122),
+  neck 24; STS-57's six crew (same report, means of its table, C) hip 28.5 +- 8.2, knee 48 +- 23, plantarflexion 21.5
+  +- 11.5, elbow 69 +- 17, fingers 42 +- 12; ISS (Kim, Young & Rajulu 2019, NTRS 20190032496; P) hip 45, knee 55.
+  Riener & Edrich's balance agrees for the hip and ankle and is straighter at the knee; conscious astronauts keep some
+  tone, a ragdoll has none, so the published constants stay.
+
+**Scaling in the game.** A carrier is life-size (1 unit = 1 inch); GMod's default `sv_gravity` 600 in/s2 is 15.2 m/s2,
+1.55 times Earth's. The code multiplies every passive moment by sv_gravity x 0.0254 / 9.81 and by (mass / 70 kg) x
+(stature / 1.75 m), so a ragdoll's posture under gravity is a real body's: what it would sag to, it sags to.

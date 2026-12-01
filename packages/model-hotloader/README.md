@@ -152,3 +152,11 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   capture per presentation. Client-only copies keep their own bone methods. The Lua physics LOD and
   water readers retain the full scaled matrices. `mmdhl_native_bone_capture 0` restores the previous
   capture and visibility paths. [H1 report](../../docs/handover/perf-r2-hotloader-report.md)
+- **2026-12-01, realistic ragdoll joints, experimental and off by default** (the user's request;
+  [report](../../docs/handover/realistic-ragdoll-report.md),
+  [ADR 0295](../../docs/decisions/0295-realistic-ragdoll-joints.md)): `mmd_hotloader/lua/mmdhl/anatomy_model.lua` (the
+  data, from the literature, and the math, free of the game's API) and `anatomy.lua` (the game: the server's
+  `mmdhl_realistic_ragdoll` switch, passive joint moments on Model Hotloader ragdolls each tick as internal angular
+  impulses, relaxed fingers on the client by bone manipulation); the autorun includes them after
+  `physics_editor.lua`, the ragdoll editor's Feel tab shows the switch (`physics_editor_ui.lua`), three texts in the
+  seven catalogs. While the switch is 0 nothing runs. No native change.

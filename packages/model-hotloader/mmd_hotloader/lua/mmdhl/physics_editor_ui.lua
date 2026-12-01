@@ -361,6 +361,16 @@ function Tabs.feel(e,page,s,f)
  local mlabel=UI.label(page,L'physics_editor.material',f.Body,s(20)) mlabel:Dock(TOP) mlabel:DockMargin(0,s(8),0,0)
  local material=materialCombo(e,page,s,f,function() return e.draft.model.surfaceprop end,function(id) e:Edit(function(d) d.model.surfaceprop=id end) end,function() return e:PhysicsEnabled() end)
  material:Dock(TOP)
+ -- Realistic joints (ADR 0295, experimental): the server's switch for every Model Hotloader ragdoll, live, not part
+ -- of this ragdoll's build. Only the host of the game can set a server's console variable.
+ if GetConVar('mmdhl_realistic_ragdoll') then
+  local anatomy=UI.checkbox(page,L'physics_editor.anatomy','mmdhl_realistic_ragdoll',f.Body,s(24)) anatomy:Dock(TOP) anatomy:DockMargin(0,s(12),0,0)
+  wrapLabel(page,L'physics_editor.anatomy.help',f.Small,s(16),muted)
+  e:OnSync(function()
+   local host=game.SinglePlayer() or (IsValid(LocalPlayer()) and LocalPlayer():IsListenServerHost())
+   anatomy:SetEnabled(host) anatomy:SetTooltip(not host and L'physics_editor.anatomy.host_only' or false)
+  end)
+ end
  e:OnSync(function()
   local on=e:PhysicsEnabled() and not e.draft.model.automass resetMass:SetEnabled(on and e.draft.mass~=70) for _,b in ipairs(quick) do b:SetEnabled(on) end slider:SetEnabled(on) entry:Show()
   local adv=advanced() local lo,hi=adv and 1 or 10,adv and 500 or 300 slider:SetSlideX(math.Clamp((e.draft.mass-lo)/(hi-lo),0,1))

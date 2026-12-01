@@ -4523,3 +4523,24 @@ session the [one-frame pose probe](../tools/qa/hotloader_pose_probe.lua.md)
 compares the entire live palette and the native frame and timestamp.
 The [H1 handover](handover/perf-r2-hotloader-report.md) gives the timings to
 collect with the probe removed.
+
+## Realistic ragdoll joints (ADR 0295, experimental, off by default)
+
+- **LuaJIT**: [`test_hotloader_anatomy.py`](../tools/tests/test_hotloader_anatomy.py.md) (new) runs sixteen scenarios of
+  [`hotloader_anatomy_harness.lua`](../tools/tests/hotloader_anatomy_harness.lua.md) on a synthetic ValveBiped rig built in
+  memory: Source's angle convention, swing and twist, the character's frame and palms, known poses read back on both
+  sides, the moments' shape, Riener & Edrich's published values and couplings, internal impulses, a spread leg pulled
+  back, the light pelvis, the fingers' rest, tenodesis, sag and contact, and `anatomy.lua`'s switch in both realms with
+  the game's API stubbed (nothing hooked or pushed while off; a mass changed in place planned again), and rest (a still
+  ragdoll put to sleep, woken and pushed again; a turning or held one never put to sleep).
+- **PoC** (driver and probes in the worktree's `out/rag`, not tracked; runs in the
+  [report](handover/realistic-ragdoll-report.md#measured)): Linlong as a ragdoll on gm_construct, each case with
+  `mmdhl_realistic_ragdoll` 0 and then 1 in one launch: a drop, a straight leg raised to 95 on the back, legs spread
+  to 55 on the floor, hanging by the chest, lying on the back; the server's joint angles at fixed times, the fingers'
+  angles and fingertip heights on the client, the hooks and timers off and on, a screenshot per run. Launches of the
+  branch's package: the ragdoll editor's Feel tab with the switch clicked off and on (the probe must remove
+  `poc_session.py --hide-hud`'s `nl_session_close` timer, which closes every Derma frame), and rest: the server's settle
+  state each half second (`nl_rag_state`) after drops of one and of four ragdolls, a shove that wakes one, the server's
+  and the fingers' cost.
+- Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
+  other than Linlong, a ragdoll held with the physgun.

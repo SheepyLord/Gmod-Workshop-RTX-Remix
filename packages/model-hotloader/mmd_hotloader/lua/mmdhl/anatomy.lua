@@ -1,0 +1,364 @@
+-- Realistic ragdoll joints in the game (experimental, off by default; ADR 0295). The model and its data are
+-- anatomy_model.lua; this applies it to Model Hotloader ragdolls only.
+--
+-- One switch, the server's mmdhl_realistic_ragdoll (0 by default, replicated; the ragdoll editor's Feel tab shows
+-- it). While it is 0 nothing here runs: no hook (but a client's one-off read of the value at its first entity), timer
+-- or net message, and no ragdoll or bone is touched. On:
+--  * the server gives every Model Hotloader prop_ragdoll the passive joint moments each tick, as angular impulses
+--    (PhysObj:ApplyTorqueCenter: world frame, kg m2 deg/s); a client does the same for its own client-side corpses;
+--  * each client poses the fingers of the Model Hotloader ragdolls near it with bone manipulation (drawn only):
+--    a relaxed curl that follows the wrist, sags under gravity and the hand's motion, and gives way against the
+--    world. A hand whose fingers something else posed (the Finger Poser) is left alone.
+-- Off again: the hooks go, and the fingers this posed are put back.
+include('mmdhl/anatomy_model.lua')
+local A=mmdhl.anatomy if not A then return end
+local DEG,RAD=A.DEG,A.RAD
+local IN=0.0254
+local switch=CreateConVar('mmdhl_realistic_ragdoll','0',FCVAR_ARCHIVE+FCVAR_REPLICATED,'Experimental, Model Hotloader ragdolls: muscle-like joint limits, joints that depend on each other and relaxed fingers (1 on, 0 off)',0,1)
+local gravity=GetConVar('sv_gravity')
+A.active=false
+-- Earth's gravity in the units a ragdoll's physics uses (inches): the moments follow the server's gravity.
+local function gravityScale() local g=gravity and gravity:GetFloat() or 600 return math.max(g,0)*IN/9.81 end
+A.GravityScale=gravityScale
+
+-- Model Hotloader ragdolls this realm simulates: the server's prop_ragdolls; a client's own client-side ones.
+function A.Eligible(ent)
+ if not (IsValid(ent) and ent:IsRagdoll() and mmdhl.IsMMD(ent)) then return false end
+ if CLIENT and ent:EntIndex()>=0 then return false end
+ return ent:GetPhysicsObjectCount()==18
+end
+
+-- One plan per carrier and body masses: the bind pose and the masses are all it depends on.
+local plans={}
+function A.PlanFor(ent)
+ local rig=mmdhl.GetRig(ent) if not istable(rig) then return nil end
+ local mass,own,com,sig={},{},{},{tostring(rig.key)}
+ for i=0,17 do
+  local p=ent:GetPhysicsObjectNum(i) if not IsValid(p) then return nil end
+  mass[i]=p:GetMass() local I=p:GetInertia() own[i]=(I.x+I.y+I.z)/3 local c=p:GetMassCenter() com[i]={c.x,c.y,c.z}
+  sig[#sig+1]=string.format('%.3f',mass[i])
+ end
+ local key=table.concat(sig,'|')
+ local plan=plans[key]
+ if plan==nil then
+  local made,why=A.Setup(rig,mass,own,com)
+  if not made then ErrorNoHalt('[Model Hotloader anatomy] '..tostring(why)..'\n') end
+  plan=made or false plans[key]=plan
+ end
+ return plan or nil
+end
+
+-- Joint moments --------------------------------------------------------------------------------------------------
+-- A ragdoll at rest is put to sleep. The impulses keep the physics awake, and a ragdoll lying on the world with the
+-- moments on it never quite stops: its hands and feet keep flapping a little and it creeps against the floor's
+-- friction (PoC 2026-12-01: 5-40 degrees a half second after 10 s). Rest is therefore told by how far the bodies go:
+-- when for STILL_WINDOWS windows of STILL_WINDOW seconds in a row no body turns more than STILL_TURN degrees and the
+-- root moves less than STILL_MOVE units from where the window began, every body is put to sleep (PhysObj:Sleep),
+-- which keeps the pose the moments gave it, and nothing is applied until something wakes it. Nineteen logged drops
+-- came to rest 3-6 s after they fell (VPhysics alone sleeps a dropped ragdoll after about 7). A ragdoll a player
+-- holds is not put to sleep.
+A.STILL_WINDOW,A.STILL_WINDOWS,A.STILL_TURN,A.STILL_MOVE=.5,2,15,1.5
+local tracked={}
+local q,w,frozen,impulses={},{},{},nil
+for i=0,17 do q[i]={0,0,0,1} w[i]={0,0,0} end
+-- Reads the bodies into q, w and frozen; false when one is missing.
+local function readBodies(ent,bodies)
+ for i=0,17 do
+  local p=bodies and bodies[i] or ent:GetPhysicsObjectNum(i)
+  if not IsValid(p) then return false end
+  frozen[i]=not p:IsMotionEnabled()
+  local a=p:GetAngles() local t=q[i] t[1],t[2],t[3],t[4]=A.AngleQuat(a.p,a.y,a.r)
+  local v=p:GetAngleVelocity() local o=w[i]
+  o[1],o[2],o[3]=A.QRot(t[1],t[2],t[3],t[4],v.x*RAD,v.y*RAD,v.z*RAD)
+ end
+ return true
+end
+A.ReadBodies=readBodies
+-- Watches how far the bodies go (q as readBodies left it): the largest turn of any body (degrees) and the root's move
+-- (units) since the window began. Returns whether the last STILL_WINDOWS windows stayed within the limits, and
+-- whether this window has already gone past them. st.lastTurn and st.lastMove keep the last whole window's values.
+local function watch(st,pos,dt)
+ local mark=st.mark
+ if not mark then
+  mark={q={},t=0,turn=0,move=0,pos=pos} for i=0,17 do local c=q[i] mark.q[i]={c[1],c[2],c[3],c[4]} end
+  st.mark=mark st.windows=0
+  return false,false
+ end
+ local least=1
+ for i=0,17 do local a,b=q[i],mark.q[i] local c=math.abs(a[1]*b[1]+a[2]*b[2]+a[3]*b[3]+a[4]*b[4]) if c<least then least=c end end
+ local turn,move=2*math.acos(math.min(1,least))*DEG,pos:Distance(mark.pos)
+ if turn>mark.turn then mark.turn=turn end
+ if move>mark.move then mark.move=move end
+ local moving=mark.turn>=A.STILL_TURN or mark.move>=A.STILL_MOVE
+ mark.t=mark.t+dt
+ if mark.t>=A.STILL_WINDOW then
+  st.lastTurn,st.lastMove=mark.turn,mark.move
+  st.windows=moving and 0 or st.windows+1
+  for i=0,17 do local m,c=mark.q[i],q[i] m[1],m[2],m[3],m[4]=c[1],c[2],c[3],c[4] end
+  mark.pos=pos mark.t=0 mark.turn=0 mark.move=0
+ end
+ return st.windows>=A.STILL_WINDOWS,moving
+end
+local function held(ent) return (ent.IsPlayerHolding and ent:IsPlayerHolding()) or ent:GetNW2Bool('MMDHLPhysgunHeld',false) end
+function A.Simulate(ent,st,dt,scale)
+ local bodies=st.bodies
+ local root=bodies[0]
+ if not IsValid(root) then return false end
+ if root:IsAsleep() then st.asleep=true return true end
+ -- Woken (touched, shot, picked up): simulated again, and watched for rest anew.
+ if st.asleep then st.asleep=false st.settled=false st.mark=nil end
+ if not readBodies(ent,bodies) then return false end
+ local rest,moving=watch(st,root:GetPos(),dt)
+ if st.settled then
+  -- Put to sleep, but something keeps it awake: nothing is applied while it stays where it is.
+  if not moving then return true end
+  st.settled=false st.mark=nil
+ elseif rest and not held(ent) then
+  st.settled=true st.mark=nil st.slept=(st.slept or 0)+1
+  for i=0,17 do bodies[i]:Sleep() end
+  return true
+ end
+ local out=A.Step(st.plan,q,w,frozen,dt,st.scale*scale,impulses)
+ impulses=out
+ for i=0,17 do
+  if not frozen[i] then
+   local o=out[i]
+   if o[1]*o[1]+o[2]*o[2]+o[3]*o[3]>1e-12 then bodies[i]:ApplyTorqueCenter(Vector(o[1]*DEG,o[2]*DEG,o[3]*DEG)) end
+  end
+ end
+ return true
+end
+function A.Track(ent)
+ if tracked[ent] or ent.MMDHLAnatomyFailed or not A.Eligible(ent) then return end
+ local plan=A.PlanFor(ent) if not plan then return end
+ local bodies={} for i=0,17 do bodies[i]=ent:GetPhysicsObjectNum(i) end
+ tracked[ent]={plan=plan,scale=plan.scale,bodies=bodies}
+end
+function A.Tracked() return tracked end
+-- A ragdoll whose step fails is dropped with one message, not one a tick.
+local function failed(what,err) ErrorNoHalt('[Model Hotloader anatomy] '..what..': '..tostring(err)..'\n') end
+local function tick()
+ local dt=engine.TickInterval() local scale=gravityScale()
+ for ent,st in pairs(tracked) do
+  if not IsValid(ent) then tracked[ent]=nil
+  else
+   local ok,kept=pcall(A.Simulate,ent,st,dt,scale)
+   if not ok then failed('joints',kept) tracked[ent]=nil ent.MMDHLAnatomyFailed=true elseif not kept then tracked[ent]=nil end
+  end
+ end
+end
+local function sweep()
+ -- A ragdoll that is no longer a Model Hotloader one is let go. A body's mass changed in place (the Weight tool): the
+ -- step's inertias follow it.
+ for ent,st in pairs(tracked) do
+  if not (IsValid(ent) and mmdhl.IsMMD(ent)) then tracked[ent]=nil
+  else
+   local plan=A.PlanFor(ent)
+   if not plan then tracked[ent]=nil elseif plan~=st.plan then st.plan=plan st.scale=plan.scale st.settled=false st.mark=nil end
+  end
+ end
+ for _,ent in ipairs(mmdhl.Entities()) do if not tracked[ent] then A.Track(ent) end end
+end
+local function created(ent)
+ if not IsValid(ent) or ent:GetClass()~='prop_ragdoll' then return end
+ -- The asset is named after Spawn (carrier.lua AttachNative, a corpse's inherit): look on the next tick.
+ timer.Simple(0,function() if A.active and IsValid(ent) then A.Track(ent) end end)
+end
+
+-- Fingers (client) ----------------------------------------------------------------------------------------------
+-- Fingers of ragdolls within FINGER_RANGE units are simulated each frame; contact is traced within CONTACT_RANGE
+-- and only for a hand with something solid within its reach. Angles change on a bone only by more than CHANGE
+-- degrees. A finger joint is stepped at least every SUBSTEP seconds.
+A.FINGER_RANGE,A.CONTACT_RANGE,A.CHANGE,A.SUBSTEP,A.MAX_ACCELERATION,A.REST=1500,600,.05,1/120,30,.5
+local fingered=setmetatable({},{__mode='k'})
+local zero=Angle(0,0,0)
+local function anglesClose(a,p,y,r,tolerance) return math.abs(math.AngleDifference(a.p,p))<=tolerance and math.abs(math.AngleDifference(a.y,y))<=tolerance and math.abs(math.AngleDifference(a.r,r))<=tolerance end
+local function boneQuat(ent,bone)
+ local m=ent:GetBoneMatrix(bone) if not m then return nil end
+ local a=m:GetAngles() local p=m:GetTranslation()
+ return {A.AngleQuat(a.p,a.y,a.r)},{p.x*IN,p.y*IN,p.z*IN}
+end
+-- Puts a hand's bones back as they were when this began (if nothing else has changed them since).
+local function releaseHand(ent,h)
+ if not IsValid(ent) then return end
+ for _,f in ipairs(h.fingers) do for k,b in ipairs(f.bones) do
+  local set=f.set[k] if set and b and anglesClose(ent:GetManipulateBoneAngles(b),set[1],set[2],set[3],.5) then ent:ManipulateBoneAngles(b,zero) end
+ end end
+end
+local function releaseAll() for ent,st in pairs(fingered) do if st then for _,h in pairs(st.hands) do if not h.posed then releaseHand(ent,h) end end end fingered[ent]=nil end end
+A.ReleaseFingers=releaseAll
+-- The fingers need the rig's wrist and size only, not the bodies (a server ragdoll has none on a client).
+local rigPlans={}
+local function rigPlan(rig)
+ local plan=rigPlans[rig.key or rig]
+ if plan==nil then plan=A.Setup(rig) or false rigPlans[rig.key or rig]=plan end
+ return plan or nil
+end
+local function setupHands(ent)
+ local rig=mmdhl.GetRig(ent) if not istable(rig) then return false end
+ local plan=rigPlan(rig)
+ if not plan then fingered[ent]=false return false end
+ local st={plan=plan,hands={}}
+ for _,side in ipairs({1,-1}) do
+  local hand=A.SetupHand(rig,side,plan.stature)
+  local handBone=hand and ent:LookupBone(hand.handBone)
+  local forearmBone=ent:LookupBone('ValveBiped.Bip01_'..(side>0 and 'L_' or 'R_')..'Forearm')
+  local upperBone=ent:LookupBone('ValveBiped.Bip01_'..(side>0 and 'L_' or 'R_')..'UpperArm')
+  if hand and handBone and forearmBone and upperBone then
+   local h={model=hand,side=side,hand=handBone,forearm=forearmBone,upper=upperBone,fingers={},posed=false}
+   for n,f in ipairs(hand.fingers) do
+    local bones={} for k,c in ipairs(f.chain) do bones[k]=ent:LookupBone(c.bone) end
+    local finger={model=f,bones=bones,theta={0,0,0},omega={0,0,0},targets={},seg={},set={}}
+    for k,b in ipairs(bones) do
+     -- Posed by something else (the Finger Poser, another add-on): this hand stays as it is.
+     if not b or not anglesClose(ent:GetManipulateBoneAngles(b),0,0,0,.01) then h.posed=true end
+    end
+    h.fingers[n]=finger
+   end
+   st.hands[side]=h
+  end
+ end
+ fingered[ent]=st
+ return true
+end
+local trace,lineTrace={mask=MASK_SOLID},{mask=MASK_SOLID}
+local function stepHand(ent,st,h,dt,contact)
+ local hq,hp=boneQuat(ent,h.hand) local fq=boneQuat(ent,h.forearm) local uq=boneQuat(ent,h.upper)
+ if not (hq and fq and uq) then return end
+ -- A hand that has not moved for A.REST seconds, with its fingers settled, is left as it is until it moves.
+ if h.lastPos and h.lastQ then
+  local d=(hp[1]-h.lastPos[1])^2+(hp[2]-h.lastPos[2])^2+(hp[3]-h.lastPos[3])^2
+  local c=math.abs(hq[1]*h.lastQ[1]+hq[2]*h.lastQ[2]+hq[3]*h.lastQ[3]+hq[4]*h.lastQ[4])
+  local settled=true
+  for _,f in ipairs(h.fingers) do for k=1,3 do if math.abs(f.omega[k])>1 then settled=false end end end
+  if d<1e-6 and c>.99999 and settled then h.still=(h.still or 0)+dt else h.still=0 end
+  h.lastQ=hq
+  if h.still>A.REST then h.lastPos=hp h.lastVel={0,0,0} return false end
+ else h.lastQ=hq end
+ local extension=-(A.JointAngle(st.plan,h.side>0 and 7 or 11,fq,hq,'flex') or 0)
+ local supination=A.JointAngle(st.plan,h.side>0 and 6 or 10,uq,fq,'sup') or 0
+ -- What the fingers feel: gravity less the hand's own acceleration (m/s2, world), smoothed.
+ local g=gravityScale()*9.81
+ local ax,ay,az=0,0,0
+ if h.lastPos and h.lastVel and dt>0 then
+  local vx,vy,vz=(hp[1]-h.lastPos[1])/dt,(hp[2]-h.lastPos[2])/dt,(hp[3]-h.lastPos[3])/dt
+  ax,ay,az=(vx-h.lastVel[1])/dt,(vy-h.lastVel[2])/dt,(vz-h.lastVel[3])/dt
+  local l=math.sqrt(ax*ax+ay*ay+az*az) if l>A.MAX_ACCELERATION then ax,ay,az=ax/l*A.MAX_ACCELERATION,ay/l*A.MAX_ACCELERATION,az/l*A.MAX_ACCELERATION end
+  h.lastVel={vx,vy,vz}
+ elseif h.lastPos and dt>0 then h.lastVel={(hp[1]-h.lastPos[1])/dt,(hp[2]-h.lastPos[2])/dt,(hp[3]-h.lastPos[3])/dt} end
+ h.lastPos=hp
+ local s=h.accel or {0,0,0} local k=math.min(1,dt*20)
+ s[1],s[2],s[3]=s[1]+(ax-s[1])*k,s[2]+(ay-s[2])*k,s[3]+(az-s[3])*k h.accel=s
+ local gx,gy,gz=-s[1],-s[2],-g-s[3]
+ local stiffnessScale=gravityScale()*(st.plan.stature/1.75)^4
+ local steps=math.max(1,math.ceil(dt/A.SUBSTEP)) local sub=dt/steps
+ -- Something solid within the hand's reach (one box test), every other frame, before any finger is traced.
+ local near=false
+ h.contactTurn=not h.contactTurn
+ if contact and h.contactTurn then
+  local r=6 local c=Vector(hp[1]/IN,hp[2]/IN,hp[3]/IN)
+  trace.start=c trace.endpos=c trace.mins=Vector(-r,-r,-r) trace.maxs=Vector(r,r,r) trace.filter=ent
+  local result=util.TraceHull(trace) near=result.Hit or result.StartSolid
+ end
+ for _,f in ipairs(h.fingers) do
+  A.FingerTargets(f.model,extension,supination,f.targets)
+  for _=1,steps do A.FingerStep(f.model,hp,hq,f.theta,f.omega,f.targets,gx,gy,gz,stiffnessScale,sub,f.seg) end
+  -- A finger's segments are traced only when a line from its base to its tip meets something.
+  local seg=near and A.FingerPose(f.model,hp,hq,f.theta,f.seg)
+  if seg then
+   local a,b=seg[1],seg[#seg]
+   lineTrace.start=Vector(a[1]/IN,a[2]/IN,a[3]/IN) lineTrace.endpos=Vector(b[8]/IN,b[9]/IN,b[10]/IN) lineTrace.filter=ent
+   if not util.TraceLine(lineTrace).Hit then seg=nil end
+  end
+  if seg then
+   for i=1,#f.model.chain do
+    local t=seg[i]
+    lineTrace.start=Vector(t[1]/IN,t[2]/IN,t[3]/IN) lineTrace.endpos=Vector(t[8]/IN,t[9]/IN,t[10]/IN) lineTrace.filter=ent
+    local tr=util.TraceLine(lineTrace)
+    if tr.Hit and not tr.StartSolid then
+     local n=tr.HitNormal
+     local turn=A.ContactCorrection(seg,f.model,i,tr.Fraction,n.x,n.y,n.z)
+     if turn~=0 then
+      f.theta[i]=f.theta[i]+turn
+      if (turn>0 and f.omega[i]<0) or (turn<0 and f.omega[i]>0) then f.omega[i]=0 end
+      seg=A.FingerPose(f.model,hp,hq,f.theta,f.seg)
+     end
+    end
+   end
+  end
+ end
+end
+local function applyHand(ent,h)
+ for _,f in ipairs(h.fingers) do
+  for k,c in ipairs(f.model.chain) do
+   local b=f.bones[k] local set=f.set[k]
+   if b then
+    -- Changed by something else since this set it (the Finger Poser sets a whole hand: each finger's first bone
+    -- tells): the hand is someone else's now.
+    if set and k==1 and not anglesClose(ent:GetManipulateBoneAngles(b),set[1],set[2],set[3],.5) then h.posed=true return end
+    local a=c.axis local x,y,z,ww=A.QAxis(a[1],a[2],a[3],f.theta[k]*RAD)
+    local p,yw,r=A.QuatAngles(x,y,z,ww)
+    if not set or math.abs(p-set[1])+math.abs(yw-set[2])+math.abs(r-set[3])>A.CHANGE then
+     ent:ManipulateBoneAngles(b,Angle(p,yw,r)) f.set[k]={p,yw,r}
+    end
+   end
+  end
+ end
+end
+local lastFrame
+local function fingers()
+ local now=RealTime() local dt=math.Clamp(now-(lastFrame or now),0,.1) lastFrame=now
+ if dt<=0 then return end
+ local eye=EyePos()
+ for _,ent in ipairs(mmdhl.Entities()) do
+  if ent:IsRagdoll() and not mmdhl.PresentationSuppressed(ent) then
+   local d=eye:DistToSqr(ent:GetPos())
+   if d<A.FINGER_RANGE*A.FINGER_RANGE then
+    local st=fingered[ent]
+    if st==nil and setupHands(ent) then st=fingered[ent] end
+    if st then
+     local contact=d<A.CONTACT_RANGE*A.CONTACT_RANGE
+     for _,h in pairs(st.hands) do
+      if not h.posed then
+       local ok,moved=pcall(stepHand,ent,st,h,dt,contact)
+       if not ok then failed('fingers',moved) h.posed=true
+       elseif moved~=false then local applied,err=pcall(applyHand,ent,h) if not applied then failed('fingers',err) h.posed=true end end
+      end
+     end
+    end
+   end
+  end
+ end
+end
+
+-- The switch ------------------------------------------------------------------------------------------------------
+function A.SetActive(on)
+ on=on==true
+ if on==A.active then return end
+ A.active=on
+ if on then
+  hook.Add('Tick','MMDHL.Anatomy',tick)
+  if SERVER then hook.Add('OnEntityCreated','MMDHL.Anatomy',created) end
+  timer.Create('MMDHL.AnatomySweep',1,0,sweep) sweep()
+  if CLIENT then hook.Add('Think','MMDHL.AnatomyFingers',fingers) lastFrame=nil end
+ else
+  hook.Remove('Tick','MMDHL.Anatomy') hook.Remove('OnEntityCreated','MMDHL.Anatomy') timer.Remove('MMDHL.AnatomySweep')
+  for ent in pairs(tracked) do tracked[ent]=nil end
+  if CLIENT then hook.Remove('Think','MMDHL.AnatomyFingers') releaseAll() end
+ end
+end
+if SERVER then
+ util.AddNetworkString('mmdhl_anatomy')
+ cvars.AddChangeCallback('mmdhl_realistic_ragdoll',function(_,_,value)
+  local on=(tonumber(value) or 0)~=0
+  A.SetActive(on)
+  net.Start('mmdhl_anatomy') net.WriteBool(on) net.Broadcast()
+ end,'MMDHL.Anatomy')
+ A.SetActive(switch:GetBool())
+else
+ -- A replicated value runs no change callback on a client: the server says so, and the value is read once the
+ -- client has it (the first entity).
+ net.Receive('mmdhl_anatomy',function() A.SetActive(net.ReadBool()) end)
+ hook.Add('InitPostEntity','MMDHL.Anatomy',function() hook.Remove('InitPostEntity','MMDHL.Anatomy') A.SetActive(switch:GetBool()) end)
+ if IsValid(LocalPlayer()) then A.SetActive(switch:GetBool()) end
+end

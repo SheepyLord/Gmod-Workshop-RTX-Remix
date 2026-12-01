@@ -1,0 +1,44 @@
+# anatomy_model.lua
+
+The data and math of the realistic ragdoll joints ([ADR 0295](../../../../../docs/decisions/0295-realistic-ragdoll-joints.md)):
+experimental, off by default, Model Hotloader ragdolls only. It uses no game API, so
+[`tools/tests/hotloader_anatomy_harness.lua`](../../../../../tools/tests/hotloader_anatomy_harness.lua.md) runs it under
+LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.anatomy` and returns it.
+
+- **Conventions:** body `i` (0..17) is the carrier's `PhysObj` `i` (`physics_profile.lua`). Vectors and quaternions
+  are plain numbers (`x,y,z,w`); a body's quaternion maps its own frame to the world. Angles are degrees; moments are
+  newton metres for a 70 kg, 1.75 m adult in Earth's gravity.
+- **The frame:** `A.Frame(rig)` gives the character's forward, left and up in model space from the bind pose in
+  `rig.json`: up is the model's Z (pelvis to head when that is not near Z), left runs from the right shoulder to the
+  left, forward is left x up. `A.Palm(rig, side)` gives the palm's normal and the thumb's (radial) side from where the
+  fingers start.
+- **The plan:** `A.Setup(rig, mass, own, com)` makes a ragdoll's plan from its rig and, when known, its bodies' masses,
+  mean principal inertias and centres of mass. The neutral pose is the bind pose with each upper arm turned to hang
+  down; for each joint it keeps the neutral relative rotation, each degree of freedom's axis in the parent's frame (a
+  swing's axis turns the bone's far end towards a named direction: forward, back, up, down, left, right, lateral,
+  medial, palm, radial) or a twist's sign, and the inertia of each side about the joint. It also gives the plan's
+  stature and moment scale (mass / 70 times stature / 1.75).
+- **Angles:** `A.Angles(plan, q)` reads every joint's angles from world quaternions: the child relative to its parent,
+  relative to the neutral pose, split into swing (a rotation vector, projected on the joint's axes) and twist about the
+  bone. `A.JointAngle` reads one.
+- **Moments:** `A.Moment(e, t)` is one degree of freedom's passive moment and slope: two exponential ends (`mlo` at
+  `lo` rising `blo` a degree past it, `mhi` at `hi`) and, where measured, a linear stiffness (`kl`, `kh` about `c`).
+  `A.Moments(plan)` adds `A.COUPLED` (Riener & Edrich 1999's hip, knee and ankle equations, each term depending on
+  its neighbours' angles: the two-joint muscles).
+- **The step:** `A.Step(plan, q, w, frozen, dt, scale, out)` gives each body's angular impulse (N m s, world) for one
+  tick: for each degree of freedom an implicit spring and damper (damping a share `A.DAMPING_RATIO` of critical near
+  the ends, plus the joint's own viscous damping) on the relative angular speed about its axis, times `A.RELAX`, on
+  the child and, equal and opposite, on the parent's side: the torso (`A.TORSO`: pelvis, both spine bodies, clavicles)
+  shares a reaction by its bodies' inertia, since a carrier's pelvis weighs about 1 kg. Each side's inertia is the
+  impulsive one: the child about the joint with a quarter of the mass hanging from it, the parent or the torso. A
+  frozen side takes nothing. No body is spun faster than `A.MAX_BODY_SPIN` rad/s by one tick; capped exponents and
+  speed changes keep a broken input finite.
+- **Fingers:** `A.SetupHand(rig, side, stature)` makes a hand's five chains (each bone's bind transform relative to its
+  parent, flexion axis in its own frame from the palm's side, bind flexion, length, mass); `A.FingerPose` places a
+  finger from the hand bone's world transform and its angles; `A.FingerTargets` gives the resting angles for a wrist
+  extension and a forearm supination (tenodesis); `A.FingerStep` steps the angles under gravity and the hand's
+  acceleration with an implicit spring and a damper a share `A.FINGER_DAMPING_RATIO` of critical, within the limits;
+  `A.ContactCorrection` gives the turn that puts a segment found entering a surface on it.
+- **The data** (end of the file): `A.JOINTS` (spine, neck, shoulders, elbows, wrists, hips, knees, ankles; the
+  clavicles are left to their hard limits), `A.COUPLED` and `A.FINGER_DATA`, each with its source in a comment and in
+  [RESEARCH.md](../../../../../docs/RESEARCH.md), "Realistic ragdoll joints (ADR 0295)".

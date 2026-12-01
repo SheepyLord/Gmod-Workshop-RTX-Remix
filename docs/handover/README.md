@@ -2,6 +2,12 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-01 · Claude · Realistic ragdoll joints (experimental, off by default)**, the user's request of 2026-12-01,
+  committed on `main` and shipped in the package switched off, as the user asked, for them to test; its changelog line
+  waits for their validation. The [report](realistic-ragdoll-report.md): the research (Riener & Edrich's coupled hip,
+  knee and ankle, the hip's adduction, the elbow, wrist and fingers, with sources), Model Hotloader ragdolls' passive
+  joint moments as internal impulses each tick, relaxed fingers on the client, the PoC runs with the switch off and
+  on, and how to try it (`mmdhl_realistic_ragdoll 1`, or the ragdoll editor's Feel tab). ADR 0295.
 - **2026-12-01 · Claude · Performance round 3 and the player model selector's crash** on `perf-round-3`, merged to
   `main` as the user asked ("Update to workshop when you finish") as `7cf07034` and published as
   `0.0.0-dev.20261201165924+33e113f0`. The [report](perf-round-3-report.md): the field

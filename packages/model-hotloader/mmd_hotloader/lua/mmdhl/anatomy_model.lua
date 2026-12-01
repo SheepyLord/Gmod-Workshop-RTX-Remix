@@ -1,0 +1,667 @@
+-- Realistic ragdoll joints (experimental, off by default; ADR 0295): the data and the math, free of the game's API,
+-- so tools/tests/hotloader_anatomy_harness.lua runs it under LuaJIT. anatomy.lua applies it in the game.
+--
+-- A Model Hotloader carrier is an 18-body ValveBiped ragdoll whose joints Source holds with hard limits (the .phy).
+-- On top of them this adds what a body's muscles and ligaments do when nobody moves them:
+--  * passive joint moments: next to nothing in the middle of a joint's range, rising exponentially towards its end
+--    (Riener & Edrich 1999 and the other measurements in docs/RESEARCH.md), with damping, so a limb pushed past its
+--    range is pulled back instead of resting against a hard stop;
+--  * two-joint muscles (hamstrings, rectus femoris, gastrocnemius, in Riener & Edrich's measured equations): how far the hip
+--    flexes depends on the knee, how far the knee flexes on the hip, and the ankle's dorsiflexion on the knee;
+--  * relaxed fingers (client side, drawn only): a resting curl that follows the wrist (tenodesis), sags under gravity
+--    and the hand's own motion, and gives way against the world and comes back.
+-- Angles are degrees, moments newton metres for a 70 kg, 1.75 m adult in Earth's gravity; anatomy.lua scales them to
+-- the ragdoll's mass, size and the server's gravity. Body i (0..17) is PhysObj i, as in physics_profile.lua.
+mmdhl=mmdhl or {}
+local A={} mmdhl.anatomy=A
+A.VERSION=1
+local sqrt,exp,atan2,abs,max,min,sin,cos,floor=math.sqrt,math.exp,math.atan2,math.abs,math.max,math.min,math.sin,math.cos,math.floor
+local RAD,DEG=math.pi/180,180/math.pi
+A.RAD,A.DEG=RAD,DEG
+
+A.BODIES={[0]='Pelvis','Spine1','Spine4','Head1','L_Clavicle','L_UpperArm','L_Forearm','L_Hand','R_Clavicle','R_UpperArm','R_Forearm','R_Hand','L_Thigh','L_Calf','L_Foot','R_Thigh','R_Calf','R_Foot'}
+A.PARENT={[0]=-1,0,1,2,2,4,5,6,2,8,9,10,0,12,13,0,15,16}
+A.SIDE={[0]=0,0,0,0,1,1,1,1,-1,-1,-1,-1,1,1,1,-1,-1,-1}
+
+-- Vectors and quaternions as plain numbers (x,y,z[,w]): nothing here allocates per call.
+local function dot(ax,ay,az,bx,by,bz) return ax*bx+ay*by+az*bz end
+local function cross(ax,ay,az,bx,by,bz) return ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx end
+local function norm(x,y,z) local l=sqrt(x*x+y*y+z*z) if l<1e-12 then return 0,0,0,0 end return x/l,y/l,z/l,l end
+local function qmul(ax,ay,az,aw,bx,by,bz,bw)
+ return aw*bx+ax*bw+ay*bz-az*by,aw*by-ax*bz+ay*bw+az*bx,aw*bz+ax*by-ay*bx+az*bw,aw*bw-ax*bx-ay*by-az*bz
+end
+-- v' = q v q*: a vector of the frame q maps from, in the frame it maps to.
+local function qrot(qx,qy,qz,qw,vx,vy,vz)
+ local tx,ty,tz=2*(qy*vz-qz*vy),2*(qz*vx-qx*vz),2*(qx*vy-qy*vx)
+ return vx+qw*tx+(qy*tz-qz*ty),vy+qw*ty+(qz*tx-qx*tz),vz+qw*tz+(qx*ty-qy*tx)
+end
+local function qnorm(x,y,z,w) local l=sqrt(x*x+y*y+z*z+w*w) if l<1e-12 then return 0,0,0,1 end return x/l,y/l,z/l,w/l end
+local function qaxis(ax,ay,az,angle) local s=sin(angle*.5) return ax*s,ay*s,az*s,cos(angle*.5) end
+-- The shortest rotation taking unit vector u to unit vector v.
+local function qarc(ux,uy,uz,vx,vy,vz)
+ local d=dot(ux,uy,uz,vx,vy,vz)
+ if d<-0.999999 then
+  local px,py,pz=cross(ux,uy,uz,1,0,0) if px*px+py*py+pz*pz<1e-6 then px,py,pz=cross(ux,uy,uz,0,1,0) end
+  px,py,pz=norm(px,py,pz) return px,py,pz,0
+ end
+ local cx,cy,cz=cross(ux,uy,uz,vx,vy,vz)
+ return qnorm(cx,cy,cz,1+d)
+end
+A.Dot,A.Cross,A.Norm,A.QMul,A.QRot,A.QNorm,A.QAxis,A.QArc=dot,cross,norm,qmul,qrot,qnorm,qaxis,qarc
+
+-- Source's QAngle (pitch, yaw, roll in degrees) as a quaternion: AngleQuaternion of the SDK's mathlib, the rotation
+-- Rz(yaw) Ry(pitch) Rx(roll) whose columns are an entity's forward, left and up.
+function A.AngleQuat(p,y,r)
+ local sp,cp=sin(p*RAD*.5),cos(p*RAD*.5) local sy,cy=sin(y*RAD*.5),cos(y*RAD*.5) local sr,cr=sin(r*RAD*.5),cos(r*RAD*.5)
+ return sr*cp*cy-cr*sp*sy,cr*sp*cy+sr*cp*sy,cr*cp*sy-sr*sp*cy,cr*cp*cy+sr*sp*sy
+end
+-- And back (MatrixAngles of the SDK's mathlib): pitch, yaw, roll in degrees.
+function A.QuatAngles(x,y,z,w)
+ local m00,m10,m20=1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w)
+ local m01,m11,m21=2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w)
+ local m22=1-2*(x*x+y*y)
+ local xy=sqrt(m00*m00+m10*m10)
+ if xy>0.001 then return atan2(-m20,xy)*DEG,atan2(m10,m00)*DEG,atan2(m21,m22)*DEG end
+ return atan2(-m20,xy)*DEG,atan2(-m01,m11)*DEG,0
+end
+
+-- Swing and twist of a rotation about its frame's +X (a bone's long axis): the twist angle (radians, right hand about
+-- +X) and the swing as a rotation vector (radians), which lies in the frame's YZ plane.
+function A.SwingTwist(x,y,z,w)
+ if w<0 then x,y,z,w=-x,-y,-z,-w end
+ local tw=0 if x*x+w*w>1e-12 then tw=2*atan2(x,w) end
+ local hx,hw=sin(tw*.5),cos(tw*.5)
+ -- S = D * T^-1, T = (hx,0,0,hw)
+ local sx,sy,sz,sw=qmul(x,y,z,w,-hx,0,0,hw)
+ local l=sqrt(sx*sx+sy*sy+sz*sz)
+ if l<1e-9 then return tw,0,0,0 end
+ if sw<0 then sx,sy,sz,sw=-sx,-sy,-sz,-sw end
+ local k=2*atan2(l,sw)/l
+ return tw,sx*k,sy*k,sz*k
+end
+
+-- The joints. dof: id; kind 'swing' (an axis across the bone: the rotation that moves the bone's far end towards
+-- `dir`, a direction at the neutral pose) or 'twist' (about the bone: positive turns `from` towards `to`).
+-- Directions: F forward, B back, U up, D down, L/R the character's left/right, LAT/MED away from/towards the
+-- midline, PALM the palm's side, RAD the thumb's side. lo/hi (degrees): where the passive moment reaches mlo (pushing
+-- the angle up) and mhi (pushing it down), N m; blo/bhi: how fast it rises past them, per degree.
+-- Values and their sources: docs/RESEARCH.md "Realistic ragdoll joints" (filled from the research, ADR 0295).
+A.JOINTS={}
+-- Measured equations whose terms each depend on several joints' angles (Riener & Edrich 1999 for the hip, knee and
+-- ankle in the sagittal plane): the moment on (child, dof) is const + sum of sign*exp(c0 + sum of c*angle), with
+-- every angle in this file's own sense (the paper's signs converted where it measures the other way).
+A.COUPLED={}
+local function swing(id,dir,lo,hi,mlo,mhi,blo,bhi) return {id=id,kind='swing',dir=dir,lo=lo,hi=hi,mlo=mlo,mhi=mhi,blo=blo,bhi=bhi or blo} end
+local function twist(id,from,to,lo,hi,mlo,mhi,blo,bhi) return {id=id,kind='twist',from=from,to=to,lo=lo,hi=hi,mlo=mlo,mhi=mhi,blo=blo,bhi=bhi or blo} end
+A.Swing,A.Twist=swing,twist
+-- Viscous damping in the middle of the range (N m s/rad) and the share of critical damping near the ends.
+A.DAMPING_RATIO=.6
+A.RELAX=.8
+-- Exponents are capped (exp(8) is about 3000 times the end-of-range moment) and so is a tick's change of a joint's
+-- speed: the implicit step already bounds both, this keeps a broken input finite.
+A.MAX_EXPONENT=8
+A.MAX_COUPLED_EXPONENT=7
+A.MAX_SPEED_CHANGE=10
+A.MAX_BODY_SPIN=15
+
+local function directionVector(frame,name,side,extra)
+ local F,L,U=frame.F,frame.L,frame.U
+ if name=='F' then return F[1],F[2],F[3] elseif name=='B' then return -F[1],-F[2],-F[3]
+ elseif name=='U' then return U[1],U[2],U[3] elseif name=='D' then return -U[1],-U[2],-U[3]
+ elseif name=='L' then return L[1],L[2],L[3] elseif name=='R' then return -L[1],-L[2],-L[3]
+ elseif name=='LAT' then local s=side~=0 and side or 1 return L[1]*s,L[2]*s,L[3]*s
+ elseif name=='MED' then local s=side~=0 and -side or -1 return L[1]*s,L[2]*s,L[3]*s
+ elseif extra and extra[name] then local v=extra[name] return v[1],v[2],v[3] end
+ error('unknown direction '..tostring(name))
+end
+A.DirectionVector=directionVector
+
+local function boneByName(rig,name)
+ for k,b in ipairs(rig.bones or {}) do if b.name==name then return k,b end end
+end
+local function vec3(t) return {tonumber(t and t[1]) or 0,tonumber(t and t[2]) or 0,tonumber(t and t[3]) or 0} end
+
+-- The character's own forward, left and up (model space), from its bind pose: up from the pelvis to the head, left
+-- from the right shoulder to the left one (the thighs if the shoulders coincide).
+function A.Frame(rig)
+ local function pos(name) local _,b=boneByName(rig,'ValveBiped.Bip01_'..name) return b and vec3(b.position) end
+ local pelvis,head=pos('Pelvis'),pos('Head1')
+ if not (pelvis and head) then return nil,'the rig has no pelvis or head' end
+ local ux,uy,uz,ul=norm(head[1]-pelvis[1],head[2]-pelvis[2],head[3]-pelvis[3])
+ if ul<1e-6 then return nil,'the head is at the pelvis' end
+ -- A carrier's model space is the engine's, Z up: a head a little behind or before the pelvis is posture, not up.
+ if uz>.9 then ux,uy,uz=0,0,1 end
+ local function side(a,b)
+  local l,r=pos(a),pos(b) if not (l and r) then return 0,0,0 end
+  local x,y,z=l[1]-r[1],l[2]-r[2],l[3]-r[3] local d=dot(x,y,z,ux,uy,uz)
+  return x-ux*d,y-uy*d,z-uz*d
+ end
+ local lx,ly,lz,ll=norm(side('L_UpperArm','R_UpperArm'))
+ if ll<1e-6 then lx,ly,lz,ll=norm(side('L_Thigh','R_Thigh')) end
+ if ll<1e-6 then return nil,'the left side cannot be told from the right' end
+ local fx,fy,fz=cross(lx,ly,lz,ux,uy,uz)
+ return {F={fx,fy,fz},L={lx,ly,lz},U={ux,uy,uz}}
+end
+
+-- The palm's side and the thumb's (radial) side of a hand in the bind pose, from where its fingers start: across
+-- the knuckles from the little finger to the index, along the hand to the middle finger; the left hand's palm is
+-- along x across, the right hand's against it.
+function A.Palm(rig,side)
+ local s=side>0 and 'L_' or 'R_'
+ local function pos(name) local _,b=boneByName(rig,'ValveBiped.Bip01_'..s..name) return b and vec3(b.position) end
+ local hand,index,middle,little=pos('Hand'),pos('Finger1'),pos('Finger2'),pos('Finger4')
+ if not (hand and index and middle and little) then return nil end
+ local ax,ay,az,al=norm(index[1]-little[1],index[2]-little[2],index[3]-little[3])
+ local dx,dy,dz,dl=norm(middle[1]-hand[1],middle[2]-hand[2],middle[3]-hand[3])
+ if al<1e-6 or dl<1e-6 then return nil end
+ local nx,ny,nz,nl=norm(cross(dx,dy,dz,ax,ay,az))
+ if nl<1e-6 then return nil end
+ if side<0 then nx,ny,nz=-nx,-ny,-nz end
+ -- The radial direction made square to the hand's axis.
+ local k=dot(ax,ay,az,dx,dy,dz) local rx,ry,rz=norm(ax-dx*k,ay-dy*k,az-dz*k)
+ return {nx,ny,nz},{rx,ry,rz},{dx,dy,dz}
+end
+
+-- Bodies below a body (itself included).
+local function subtree(i)
+ local set={[i]=true} local grew=true
+ while grew do grew=false for b=0,17 do if not set[b] and set[A.PARENT[b]] then set[b]=true grew=true end end end
+ return set
+end
+A.Subtree=subtree
+
+-- How the bodies answer a joint's moment. The moment goes in as equal and opposite angular impulses on the two sides,
+-- and each body pushed turns at first about its own centre of mass; the ball joints then carry the rest. So each
+-- side's inertia is that of the bodies it pushes, about the joint, with a quarter of the mass hanging from them (a
+-- body hanging from a ball joint answers a push at its pivot with about a quarter of its mass). The reaction on a
+-- torso body is shared by the whole torso, whose tight spine limits hold it together: a carrier's pelvis is light
+-- (mass bias 1 of 74, about 1 kg), and the hips' reaction alone spun it apart in the first PoC run.
+local IN=0.0254
+A.TORSO={[0]=true,[1]=true,[2]=true,[4]=true,[8]=true}
+-- Squared distance (m2) of point p from the line through o along unit a (points in inches).
+local function offLine(p,o,ax,ay,az)
+ local x,y,z=(p[1]-o[1])*IN,(p[2]-o[2])*IN,(p[3]-o[3])*IN
+ local along=dot(x,y,z,ax,ay,az)
+ return max(x*x+y*y+z*z-along*along,0)
+end
+
+-- A ragdoll's plan from its rig (rig.json: bones with name, physics body, model-space position and rotation x,y,z,w),
+-- body masses (kg, index 0..17), optional own inertias (kg m2, the mean of GetInertia) and centres of mass (model
+-- space, inches; the bone's midpoint towards its child body when absent). Returns plan or nil, reason.
+function A.Setup(rig,mass,own,com)
+ if type(rig)~='table' or type(rig.bones)~='table' then return nil,'no rig' end
+ local frame,why=A.Frame(rig) if not frame then return nil,why end
+ local bone={} local q0,p0={}, {}
+ for k,b in ipairs(rig.bones) do
+  local i=tonumber(b.physics)
+  if i and i>=0 and i<=17 then
+   if b.name~='ValveBiped.Bip01_'..A.BODIES[i] then return nil,'body '..i..' is '..tostring(b.name) end
+   bone[i]=k local r=b.rotation
+   if type(r)~='table' then return nil,'body '..i..' has no rotation' end
+   q0[i]={qnorm(tonumber(r[1]) or 0,tonumber(r[2]) or 0,tonumber(r[3]) or 0,tonumber(r[4]) or 1)} p0[i]=vec3(b.position)
+  end
+ end
+ for i=0,17 do if not bone[i] then return nil,'the rig has no body '..i end end
+ mass=mass or {} local m={} local total=0
+ for i=0,17 do m[i]=tonumber(mass[i]) or 70/18 total=total+m[i] end
+ -- Neutral pose: the bind pose with each upper arm hanging down instead of the model's A or T pose (shortest arc
+ -- about the shoulder, carried by the forearm and hand).
+ local qn,pn={},{}
+ for i=0,17 do qn[i]={q0[i][1],q0[i][2],q0[i][3],q0[i][4]} pn[i]={p0[i][1],p0[i][2],p0[i][3]} end
+ local corrections={}
+ for _,arm in ipairs({5,9}) do
+  local q=q0[arm] local ax,ay,az=qrot(q[1],q[2],q[3],q[4],1,0,0)
+  local U=frame.U local rx,ry,rz,rw=qarc(ax,ay,az,-U[1],-U[2],-U[3])
+  corrections[arm]={rx,ry,rz,rw}
+  local pivot=p0[arm]
+  for b in pairs(subtree(arm)) do
+   local t=q0[b] qn[b]={qnorm(qmul(rx,ry,rz,rw,t[1],t[2],t[3],t[4]))}
+   local v=p0[b] local x,y,z=qrot(rx,ry,rz,rw,v[1]-pivot[1],v[2]-pivot[2],v[3]-pivot[3])
+   pn[b]={pivot[1]+x,pivot[2]+y,pivot[3]+z}
+  end
+ end
+ -- Centres of mass at the neutral pose.
+ local c={}
+ for i=0,17 do
+  if com and com[i] then local v=com[i] local q=qn[i] local x,y,z=qrot(q[1],q[2],q[3],q[4],v[1],v[2],v[3]) c[i]={pn[i][1]+x,pn[i][2]+y,pn[i][3]+z}
+  else
+   local child for b=0,17 do if A.PARENT[b]==i and (not child or b==i+1) then child=b end end
+   if child and A.SIDE[child]==A.SIDE[i] then c[i]={(pn[i][1]+pn[child][1])*.5,(pn[i][2]+pn[child][2])*.5,(pn[i][3]+pn[child][3])*.5}
+   else c[i]={pn[i][1],pn[i][2],pn[i][3]} end
+  end
+ end
+ -- Size: the stature from the head bone to the lower foot, plus the head above its bone (about 12 %).
+ local footZ=math.huge for _,f in ipairs({14,17}) do footZ=min(footZ,dot(pn[f][1],pn[f][2],pn[f][3],frame.U[1],frame.U[2],frame.U[3])) end
+ local headZ=dot(pn[3][1],pn[3][2],pn[3][3],frame.U[1],frame.U[2],frame.U[3])
+ local stature=(headZ-footZ)*IN*1.12
+ if not (stature>.3 and stature<5) then stature=1.75 end
+ local palms={}
+ for _,side in ipairs({1,-1}) do
+  local n,r=A.Palm(rig,side)
+  if n then
+   -- Carried to the neutral pose with the arm.
+   local q=corrections[side>0 and 5 or 9]
+   local nx,ny,nz=qrot(q[1],q[2],q[3],q[4],n[1],n[2],n[3]) local rx,ry,rz=qrot(q[1],q[2],q[3],q[4],r[1],r[2],r[3])
+   palms[side]={PALM={nx,ny,nz},RAD={rx,ry,rz},DORSUM={-nx,-ny,-nz},ULN={-rx,-ry,-rz}}
+  end
+ end
+ -- Each body's own inertia about its centre (kg m2): the mean principal moment the game gives, else a guess from
+ -- its mass (radius of gyration 8 cm).
+ local ownI={}
+ for i=0,17 do ownI[i]=tonumber(own and own[i]) or m[i]*.0064 if ownI[i]<=0 then ownI[i]=m[i]*.0064 end end
+ -- The torso's centre and each torso body's share of a reaction (its inertia about that centre).
+ local tm,gx,gy,gz=0,0,0,0
+ for b in pairs(A.TORSO) do tm=tm+m[b] gx,gy,gz=gx+m[b]*c[b][1],gy+m[b]*c[b][2],gz+m[b]*c[b][3] end
+ local g={gx/tm,gy/tm,gz/tm}
+ local torso,torsoI={},0
+ for b=0,17 do
+  if A.TORSO[b] then
+   local x,y,z=(c[b][1]-g[1])*IN,(c[b][2]-g[2])*IN,(c[b][3]-g[3])*IN
+   local share=ownI[b]+m[b]*(x*x+y*y+z*z) torso[#torso+1]={body=b,share=share} torsoI=torsoI+share
+  end
+ end
+ local plan={frame=frame,q0=q0,qn=qn,p0=p0,pn=pn,mass=m,own=ownI,totalMass=total,stature=stature,scale=(total/70)*(stature/1.75),
+  joints={},corrections=corrections,palms=palms,bone=bone,torso=torso,torsoInertia=torsoI}
+ for child,def in pairs(A.JOINTS) do
+  local parent=A.PARENT[child] local side=A.SIDE[child]
+  local qp,qc=qn[parent],qn[child]
+  local cx,cy,cz,cw=qp[1],qp[2],qp[3],qp[4]
+  local Qx,Qy,Qz,Qw=qmul(-cx,-cy,-cz,cw,qc[1],qc[2],qc[3],qc[4])
+  local xx,xy,xz=qrot(qc[1],qc[2],qc[3],qc[4],1,0,0)
+  local o=pn[child]
+  local j={child=child,parent=parent,name=def.name,Qn={qnorm(Qx,Qy,Qz,Qw)},dofs={},byId={},c0=def.damping or 0}
+  -- The parent's side: the torso for a limb, the head or a shoulder on it; the parent body alone otherwise.
+  j.group=(A.TORSO[parent] and not A.TORSO[child]) and torso or {{body=parent,share=1}}
+  local below={} for b in pairs(subtree(child)) do if b~=child then below[#below+1]=b end end
+  -- A side's inertia about the axis (ax,ay,az) through the joint.
+  local function sides(ax,ay,az,twist)
+   local ic=twist and ownI[child]*.5 or ownI[child]+m[child]*offLine(c[child],o,ax,ay,az)
+   for _,b in ipairs(below) do
+    -- What hangs from the child: across the bone, at the joint it hangs from (the child's far end on its way);
+    -- about the bone, where its centre is.
+    local at
+    if twist then at=c[b] else local k=b while A.PARENT[k]~=child do k=A.PARENT[k] end at=pn[k] end
+    ic=ic+.25*m[b]*offLine(at,o,ax,ay,az)
+   end
+   local ip
+   if #j.group>1 then ip=torsoI
+   else ip=twist and ownI[parent]*.5 or ownI[parent]+m[parent]*offLine(c[parent],pn[parent],ax,ay,az) end
+   return ic,ip
+  end
+  for n,d in ipairs(def.dofs) do
+   local e={id=d.id,kind=d.kind,lo=d.lo,hi=d.hi,mlo=d.mlo,mhi=d.mhi,blo=d.blo,bhi=d.bhi,kl=d.kl,kh=d.kh,c=d.c,index=n}
+   local extra=palms[side]
+   if d.kind=='swing' then
+    local vx,vy,vz=directionVector(frame,d.dir,side,extra)
+    local ax,ay,az,al=norm(cross(xx,xy,xz,vx,vy,vz))
+    if al<1e-3 then return nil,def.name..' '..d.id..': the direction runs along the bone' end
+    e.axis={qrot(-cx,-cy,-cz,cw,ax,ay,az)}
+    e.ic,e.ip=sides(ax,ay,az,false)
+   else
+    local fx,fy,fz=directionVector(frame,d.from,side,extra) local tx,ty,tz=directionVector(frame,d.to,side,extra)
+    local kx,ky,kz=cross(xx,xy,xz,fx,fy,fz)
+    local sgn=dot(kx,ky,kz,tx,ty,tz)
+    if abs(sgn)<1e-3 then return nil,def.name..' '..d.id..': the twist directions are not across the bone' end
+    e.sign=sgn>0 and 1 or -1
+    e.ic,e.ip=sides(xx,xy,xz,true)
+   end
+   j.dofs[n]=e j.byId[d.id]=e
+  end
+  plan.joints[#plan.joints+1]=j
+ end
+ table.sort(plan.joints,function(a,b) return a.child<b.child end)
+ plan.jointOf={} for _,j in ipairs(plan.joints) do plan.jointOf[j.child]=j end
+ plan.coupled={}
+ for _,c in ipairs(A.COUPLED) do
+  local j=plan.jointOf[c.child] local e=j and j.byId[c.dof]
+  if e then
+   local entry={joint=j,dof=e,const=c.const or 0,terms={},name=c.name}
+   for _,t in ipairs(c.terms) do
+    local term={sign=t[1],c0=t[2],refs={},self=0} local ok=true
+    for _,r in ipairs(t[3]) do
+     local rj=plan.jointOf[r[1]] local re=rj and rj.byId[r[2]]
+     if not re then ok=false break end
+     term.refs[#term.refs+1]={joint=rj,index=re.index,c=r[3]}
+     if rj==j and re==e then term.self=term.self+r[3] end
+    end
+    if ok then entry.terms[#entry.terms+1]=term end
+   end
+   plan.coupled[#plan.coupled+1]=entry
+  end
+ end
+ return plan
+end
+
+local function capped(x) if x>A.MAX_EXPONENT then return A.MAX_EXPONENT end return x end
+-- The one-joint passive moment of a degree of freedom at angle t (degrees) and its slope (N m per degree): the two
+-- exponential ends, and where measured a linear stiffness about the middle (kl below c, kh above, N m per degree).
+function A.Moment(e,t)
+ local m,k=0,0
+ if e.mlo and e.mlo>0 then local v=e.mlo*exp(capped(e.blo*(e.lo-t))) m=m+v k=k-e.blo*v end
+ if e.mhi and e.mhi>0 then local v=e.mhi*exp(capped(e.bhi*(t-e.hi))) m=m-v k=k-e.bhi*v end
+ if e.kl or e.kh then local c=e.c or 0 local s=(t<c and e.kl or e.kh) or 0 m=m-s*(t-c) k=k-s end
+ return m,k
+end
+
+-- Every joint's angles (degrees) for body orientations q[i]={x,y,z,w} (world): fills j.angle[n] and returns plan.
+function A.Angles(plan,q)
+ for _,j in ipairs(plan.joints) do
+  local a,b=q[j.parent],q[j.child]
+  local Qx,Qy,Qz,Qw=qmul(-a[1],-a[2],-a[3],a[4],b[1],b[2],b[3],b[4])
+  local n=j.Qn local Dx,Dy,Dz,Dw=qmul(-n[1],-n[2],-n[3],n[4],Qx,Qy,Qz,Qw)
+  local tw,sx,sy,sz=A.SwingTwist(Dx,Dy,Dz,Dw)
+  -- The swing in the parent's frame, where the neutral axes are kept.
+  local px,py,pz=qrot(n[1],n[2],n[3],n[4],sx,sy,sz)
+  j.angle=j.angle or {}
+  for k,e in ipairs(j.dofs) do
+   if e.kind=='swing' then local x=e.axis j.angle[k]=dot(px,py,pz,x[1],x[2],x[3])*DEG
+   else j.angle[k]=tw*e.sign*DEG end
+  end
+ end
+ return plan
+end
+
+-- Moments (N m, unscaled) and slopes (N m per degree) of every degree of freedom at the angles A.Angles left.
+function A.Moments(plan)
+ for _,j in ipairs(plan.joints) do
+  j.moment=j.moment or {} j.slope=j.slope or {}
+  for k,e in ipairs(j.dofs) do j.moment[k],j.slope[k]=A.Moment(e,j.angle[k]) end
+ end
+ local cap=A.MAX_COUPLED_EXPONENT
+ for _,c in ipairs(plan.coupled) do
+  local m,k=c.const,0
+  for _,t in ipairs(c.terms) do
+   local x=t.c0 for _,r in ipairs(t.refs) do x=x+r.c*r.joint.angle[r.index] end
+   if x>cap then x=cap end
+   local v=t.sign*exp(x) m=m+v k=k+t.self*v
+  end
+  local i=c.dof.index c.joint.moment[i]=c.joint.moment[i]+m c.joint.slope[i]=c.joint.slope[i]+k
+  c.value=m
+ end
+ return plan
+end
+
+-- One tick's angular impulses (N m s, world) on the bodies. q[i]={x,y,z,w} world orientations, w[i]={x,y,z} world
+-- angular velocities (rad/s), frozen[i] true for a body that does not move, dt seconds, scale the moment scale
+-- (size, mass and gravity). out[i]={x,y,z} receives the sums. Returns out, plan.
+function A.Step(plan,q,w,frozen,dt,scale,out)
+ A.Angles(plan,q) A.Moments(plan)
+ out=out or {} for i=0,17 do local o=out[i] if o then o[1],o[2],o[3]=0,0,0 else out[i]={0,0,0} end end
+ local zeta,relax,cap=A.DAMPING_RATIO,A.RELAX,A.MAX_SPEED_CHANGE
+ for _,j in ipairs(plan.joints) do
+  local cf=frozen and frozen[j.child]
+  -- The parent's side that can move, and its share of the side's inertia.
+  local all,free=0,0
+  for _,s in ipairs(j.group) do all=all+s.share if not (frozen and frozen[s.body]) then free=free+s.share end end
+  local pf=free<=0
+  if not (pf and cf) then
+   local a,b=q[j.parent],q[j.child] local wa,wb=w[j.parent],w[j.child]
+   local rx,ry,rz=wb[1]-wa[1],wb[2]-wa[2],wb[3]-wa[3]
+   for k,e in ipairs(j.dofs) do
+    local ax,ay,az
+    if e.kind=='swing' then local x=e.axis ax,ay,az=qrot(a[1],a[2],a[3],a[4],x[1],x[2],x[3])
+    else ax,ay,az=qrot(b[1],b[2],b[3],b[4],e.sign,0,0) end
+    local ip=e.ip*free/all
+    local inertia
+    if pf then inertia=e.ic elseif cf then inertia=ip else inertia=1/(1/e.ic+1/ip) end
+    if inertia>1e-6 then
+     local m=j.moment[k]*scale local stiff=-j.slope[k]*scale*DEG
+     if stiff<0 then stiff=0 end
+     local damping=j.c0*scale+2*zeta*sqrt(stiff*inertia)
+     local speed=dot(rx,ry,rz,ax,ay,az)
+     local after=(speed+dt*m/inertia)/(1+dt*(damping+dt*stiff)/inertia)
+     local change=after-speed
+     if change>cap then change=cap elseif change<-cap then change=-cap end
+     local impulse=inertia*change*relax
+     if not cf then local o=out[j.child] o[1],o[2],o[3]=o[1]+ax*impulse,o[2]+ay*impulse,o[3]+az*impulse end
+     if not pf then
+      for _,s in ipairs(j.group) do
+       if not (frozen and frozen[s.body]) then
+        local part=impulse*s.share/free local o=out[s.body] o[1],o[2],o[3]=o[1]-ax*part,o[2]-ay*part,o[3]-az*part
+       end
+      end
+     end
+    end
+   end
+  end
+ end
+ -- No body is spun faster than A.MAX_BODY_SPIN rad/s by one tick's impulses (about its own centre).
+ local spin=A.MAX_BODY_SPIN plan.capped=0
+ for i=0,17 do
+  local o=out[i] local l=sqrt(o[1]*o[1]+o[2]*o[2]+o[3]*o[3]) local limit=plan.own[i]*spin
+  if l>limit then local f=limit/l o[1],o[2],o[3]=o[1]*f,o[2]*f,o[3]*f plan.capped=plan.capped+1 end
+ end
+ return out,plan
+end
+
+-- One degree of freedom's angle (degrees) between a parent and a child orientation (world quaternions {x,y,z,w}).
+function A.JointAngle(plan,child,a,b,id)
+ local j=plan.jointOf[child] local e=j and j.byId[id] if not e then return nil end
+ local Qx,Qy,Qz,Qw=qmul(-a[1],-a[2],-a[3],a[4],b[1],b[2],b[3],b[4])
+ local n=j.Qn local tw,sx,sy,sz=A.SwingTwist(qmul(-n[1],-n[2],-n[3],n[4],Qx,Qy,Qz,Qw))
+ if e.kind=='twist' then return tw*e.sign*DEG end
+ local px,py,pz=qrot(n[1],n[2],n[3],n[4],sx,sy,sz) local x=e.axis
+ return dot(px,py,pz,x[1],x[2],x[3])*DEG
+end
+
+-- Fingers. Each finger is three bones (thumb 0: Finger0, 01, 02, its metacarpal, proximal and distal phalanx;
+-- index 1 .. little 4: FingerN, N1, N2, the three phalanges), each turned about its own flexion axis by one angle, as
+-- the engine's bone manipulation turns a bone in its own frame. A joint's anatomical flexion is its bind flexion plus
+-- that angle. FINGER_DATA, per finger (thumb first) and joint (the thumb's CMC, MCP, IP; a finger's MCP, PIP, DIP):
+-- rest, the relaxed flexion with the wrist and forearm neutral; tenodesis, degrees of flexion per degree of wrist
+-- extension; supination, per degree of forearm supination; stiffness N m/rad about the resting angle; mass kg of the
+-- segment the joint turns; lo and hi, the anatomical limits (degrees).
+A.FINGER_DATA={}
+A.FINGER_DAMPING_RATIO=.7
+A.DISTAL_SHARE={.8,.75,.75,.75,.75} -- the last phalanx's length per the one before (no bone marks its tip)
+A.THUMB_TOWARDS={palm=.6,ulnar=.8} -- the thumb flexes towards the palm and across it
+
+local function fingerBones(side,f)
+ local s=side>0 and 'L_' or 'R_' local base='ValveBiped.Bip01_'..s..'Finger'..f
+ return {base,base..'1',base..'2'}
+end
+A.FingerBones=fingerBones
+
+-- A hand's finger chains from the rig: for each bone its bind transform relative to its parent bone (hand for the
+-- first), its flexion axis in its own frame, its bind flexion, length (m) and mass (kg). nil when a bone is missing.
+function A.SetupHand(rig,side,stature)
+ local s=side>0 and 'L_' or 'R_'
+ local hk,hand=boneByName(rig,'ValveBiped.Bip01_'..s..'Hand') if not hand then return nil,'no hand' end
+ local palmN,radial,along=A.Palm(rig,side) if not palmN then return nil,'no palm' end
+ local size=(stature or 1.75)/1.75
+ local function bind(b) local r=b.rotation return {qnorm(tonumber(r[1]) or 0,tonumber(r[2]) or 0,tonumber(r[3]) or 0,tonumber(r[4]) or 1)},vec3(b.position) end
+ local hq,hp=bind(hand)
+ local out={side=side,handBone=hand.name,fingers={}}
+ for f=0,4 do
+  local names=fingerBones(side,f) local chain={} local ok=true
+  local qs,ps={},{}
+  for k=1,3 do local _,b=boneByName(rig,names[k]) if not b then ok=false break end qs[k],ps[k]=bind(b) end
+  if ok then
+   -- Where each segment points at bind, and how long it is.
+   local dir,len={},{}
+   for k=1,3 do
+    local x,y,z,l
+    if k<3 then x,y,z,l=norm(ps[k+1][1]-ps[k][1],ps[k+1][2]-ps[k][2],ps[k+1][3]-ps[k][3])
+    else local q=qs[3] x,y,z=qrot(q[1],q[2],q[3],q[4],1,0,0) l=len[2]*A.DISTAL_SHARE[f+1] end
+    if l<1e-6 then ok=false break end
+    dir[k]={x,y,z} len[k]=l
+   end
+   if ok then
+    -- Flexion moves each segment towards the palm (the thumb towards the palm and across it).
+    local tx,ty,tz=palmN[1],palmN[2],palmN[3]
+    if f==0 then tx,ty,tz=norm(palmN[1]*A.THUMB_TOWARDS.palm-radial[1]*A.THUMB_TOWARDS.ulnar,palmN[2]*A.THUMB_TOWARDS.palm-radial[2]*A.THUMB_TOWARDS.ulnar,palmN[3]*A.THUMB_TOWARDS.palm-radial[3]*A.THUMB_TOWARDS.ulnar) end
+    local prev={norm(ps[1][1]-hp[1],ps[1][2]-hp[2],ps[1][3]-hp[3])}
+    local data=A.FINGER_DATA[f+1] or {}
+    for k=1,3 do
+     local d=dir[k]
+     local ax,ay,az,al=norm(cross(d[1],d[2],d[3],tx,ty,tz))
+     if al<1e-3 then ax,ay,az=norm(cross(d[1],d[2],d[3],radial[1],radial[2],radial[3])) end
+     local q=qs[k] local lx,ly,lz=qrot(-q[1],-q[2],-q[3],q[4],ax,ay,az)
+     local cx,cy,cz=cross(prev[1],prev[2],prev[3],d[1],d[2],d[3])
+     local bindFlex=atan2(dot(cx,cy,cz,ax,ay,az),dot(prev[1],prev[2],prev[3],d[1],d[2],d[3]))*DEG
+     -- The bind transform relative to the parent bone (the hand for the first segment).
+     local pq,pp=k==1 and hq or qs[k-1],k==1 and hp or ps[k-1]
+     local rx,ry,rz,rw=qmul(-pq[1],-pq[2],-pq[3],pq[4],q[1],q[2],q[3],q[4])
+     local ox,oy,oz=qrot(-pq[1],-pq[2],-pq[3],pq[4],ps[k][1]-pp[1],ps[k][2]-pp[2],ps[k][3]-pp[3])
+     local lm=len[k]*IN
+     local function value(field,default) local t=data[field] return t and t[k] or default end
+     chain[k]={bone=names[k],axis={lx,ly,lz},bindFlex=bindFlex,length=lm,mass=value('mass',.01)*size^3,
+      rel={rx,ry,rz,rw},offset={ox*IN,oy*IN,oz*IN},
+      rest=value('rest',0),tenodesis=value('tenodesis',0),supination=value('supination',0),
+      stiffness=value('stiffness',.03),lo=value('lo',-20),hi=value('hi',90)}
+     prev=d
+    end
+    out.fingers[#out.fingers+1]={index=f,chain=chain}
+   end
+  end
+ end
+ if #out.fingers==0 then return nil,'no fingers' end
+ return out
+end
+
+-- Forward kinematics of a finger from the hand bone's world transform (position in metres, quaternion) and its
+-- angles: fills seg[k] = {px,py,pz (joint), qx,qy,qz,qw (bone), ex,ey,ez (segment end)} in world metres.
+function A.FingerPose(finger,hp,hq,theta,seg)
+ seg=seg or {}
+ local px,py,pz=hp[1],hp[2],hp[3] local qx,qy,qz,qw=hq[1],hq[2],hq[3],hq[4]
+ for k,c in ipairs(finger.chain) do
+  local o=c.offset local x,y,z=qrot(qx,qy,qz,qw,o[1],o[2],o[3])
+  px,py,pz=px+x,py+y,pz+z
+  local r=c.rel qx,qy,qz,qw=qmul(qx,qy,qz,qw,r[1],r[2],r[3],r[4])
+  local a=c.axis local mx,my,mz,mw=qaxis(a[1],a[2],a[3],(theta[k] or 0)*RAD)
+  qx,qy,qz,qw=qmul(qx,qy,qz,qw,mx,my,mz,mw)
+  local dx,dy,dz=qrot(qx,qy,qz,qw,c.length,0,0)
+  local s=seg[k] or {} seg[k]=s
+  s[1],s[2],s[3],s[4],s[5],s[6],s[7],s[8],s[9],s[10]=px,py,pz,qx,qy,qz,qw,px+dx,py+dy,pz+dz
+ end
+ return seg
+end
+
+-- The resting angle (manipulation degrees) of each joint for a wrist extension and a forearm supination (degrees;
+-- wrist flexion and pronation are negative).
+function A.FingerTargets(finger,extension,supination,out)
+ out=out or {}
+ for k,c in ipairs(finger.chain) do
+  local t=c.rest+c.tenodesis*extension+c.supination*(supination or 0)
+  if t<c.lo then t=c.lo elseif t>c.hi then t=c.hi end
+  out[k]=t-c.bindFlex
+ end
+ return out
+end
+
+-- One step of a finger: angles theta (manipulation degrees) and speeds omega (degrees/s), gravity and the hand's
+-- acceleration together as gx,gy,gz (m/s2, world: what pulls the finger), targets from FingerTargets, stiffness
+-- scale k, dt seconds. Semi-implicit per joint, distal joints last, then the anatomical limits.
+function A.FingerStep(finger,hp,hq,theta,omega,targets,gx,gy,gz,k,dt,seg)
+ seg=A.FingerPose(finger,hp,hq,theta,seg)
+ local n=#finger.chain
+ for i=1,n do
+  local c=finger.chain[i] local s=seg[i]
+  local ax,ay,az=qrot(s[4],s[5],s[6],s[7],c.axis[1],c.axis[2],c.axis[3])
+  -- Gravity's moment about this joint from it and every segment beyond it, and their inertia about it.
+  local tg,inertia=0,0
+  for j=i,n do
+   local t=seg[j] local m=finger.chain[j].mass
+   local cx,cy,cz=(t[1]+t[8])*.5-s[1],(t[2]+t[9])*.5-s[2],(t[3]+t[10])*.5-s[3]
+   local mx,my,mz=cross(cx,cy,cz,gx*m,gy*m,gz*m)
+   tg=tg+dot(mx,my,mz,ax,ay,az)
+   inertia=inertia+m*(cx*cx+cy*cy+cz*cz)+m*finger.chain[j].length^2/12
+  end
+  inertia=max(inertia,1e-8)
+  local stiffness=c.stiffness*k local damping=2*A.FINGER_DAMPING_RATIO*sqrt(stiffness*inertia)
+  -- Implicit in the spring and damper, explicit in gravity (radians inside).
+  local th,om=(theta[i] or 0)*RAD,(omega[i] or 0)*RAD
+  local spring=-stiffness*(th-(targets[i] or 0)*RAD)
+  local after=(om+dt*(spring+tg)/inertia)/(1+dt*(damping+dt*stiffness)/inertia)
+  local angle=(th+dt*after)*DEG
+  local lo,hi=c.lo-c.bindFlex,c.hi-c.bindFlex
+  if angle<lo then angle=lo if after<0 then after=0 end elseif angle>hi then angle=hi if after>0 then after=0 end end
+  theta[i]=angle omega[i]=after*DEG
+ end
+ return theta,omega
+end
+
+-- How far (degrees) to turn joint i of a finger so that its segment, which a trace found entering a surface at
+-- fraction t with normal n, lies on it instead: positive flexes. Gives way in the direction the surface pushes.
+function A.ContactCorrection(seg,finger,i,t,nx,ny,nz)
+ local s=seg[i] local c=finger.chain[i]
+ local ax,ay,az=qrot(s[4],s[5],s[6],s[7],c.axis[1],c.axis[2],c.axis[3])
+ local dx,dy,dz=s[8]-s[1],s[9]-s[2],s[10]-s[3]
+ -- Where flexing moves the segment's end, and how deep the end is past the surface.
+ local vx,vy,vz=cross(ax,ay,az,dx,dy,dz)
+ local push=dot(vx,vy,vz,nx,ny,nz)
+ local depth=(1-t)*-dot(dx,dy,dz,nx,ny,nz)
+ if depth<=0 then return 0 end
+ local l=sqrt(vx*vx+vy*vy+vz*vz) if l<1e-9 then return 0 end
+ local along=push/l
+ if abs(along)<.05 then along=along<0 and -.05 or .05 end
+ local turn=depth/(l*abs(along))*DEG
+ if turn>45 then turn=45 end
+ return along>0 and turn or -turn
+end
+
+-- The data ---------------------------------------------------------------------------------------------------------
+-- Every value's source, and which are estimates: docs/RESEARCH.md "Realistic ragdoll joints (ADR 0295)". Moments are
+-- N m for a 70 kg, 1.75 m adult; angles degrees from the neutral pose (anatomical position, arms at the sides).
+A.JOINTS={
+ -- Spine and neck: ranges of 38 CFR 4.71a and the AAOS shared between the carrier's two spine joints, lumbar flexion
+ -- ending near the flexion-relaxation angle (Toosizadeh 2012), the neck's tolerated passive moment (McGill 1994);
+ -- the end moments and rates are estimates.
+ [1]={name='lumbar',damping=1,dofs={swing('flex','F',-15,30,25,40,.06),swing('side','L',-20,20,20,20,.07),twist('turn','F','L',-8,8,15,15,.1)}},
+ [2]={name='thoracic',damping=1,dofs={swing('flex','F',-10,25,25,35,.06),swing('side','L',-15,15,20,20,.07),twist('turn','F','L',-30,30,15,15,.08)}},
+ [3]={name='neck',damping=.15,dofs={swing('flex','F',-45,45,10,10,.08),swing('side','L',-40,40,8,8,.08),twist('turn','F','L',-70,70,5,5,.08)}},
+ -- Shoulder: AAOS ranges; no in-vivo passive model exists (estimates).
+ [5]={name='shoulder',damping=.2,dofs={swing('flex','F',-55,165,10,10,.06),swing('abd','LAT',-35,165,10,10,.06),twist('rot','F','LAT',-65,85,5,5,.06)}},
+ [9]={name='shoulder',damping=.2,dofs={swing('flex','F',-55,165,10,10,.06),swing('abd','LAT',-35,165,10,10,.06),twist('rot','F','LAT',-65,85,5,5,.06)}},
+ -- Elbow: Engin & Chen 1987 (2.846 N m at full extension rising 0.152 per degree, 1 N m at 132.85 degrees of
+ -- flexion rising 0.1647 per degree); forearm rotation: AAOS range, central stiffness Formica 2012.
+ [6]={name='elbow',damping=.1,dofs={swing('flex','F',0,132.85,2.846,1,.152,.1647),twist('sup','PALM','F',-75,80,1.5,1.5,.07)}},
+ [10]={name='elbow',damping=.1,dofs={swing('flex','F',0,132.85,2.846,1,.152,.1647),twist('sup','PALM','F',-75,80,1.5,1.5,.07)}},
+ -- Wrist: AAOS range, central stiffness Formica 2012 (N m/rad: towards flexion 0.554, extension 1.021, radial 1.710,
+ -- ulnar 1.245); no axial turn of its own.
+ [7]={name='wrist',damping=.02,dofs={swing('flex','PALM',-65,75,3,3,.08),swing('dev','RAD',-30,20,3,3,.12),twist('twist','PALM','F',-10,10,2,2,.15)}},
+ [11]={name='wrist',damping=.02,dofs={swing('flex','PALM',-65,75,3,3,.08),swing('dev','RAD',-30,20,3,3,.12),twist('twist','PALM','F',-10,10,2,2,.15)}},
+ -- Hip: flexion is Riener & Edrich's (A.COUPLED); adduction resisted by 1.276 exp(-0.137 abduction) N m
+ -- (Mirshams Shahshahani & Ashton-Miller 2020); abduction end estimated from the AAOS range; rotation's slack region
+ -- and 0.8 N m per degree beyond it (van Arkel 2015).
+ [12]={name='hip',damping=.4,dofs={swing('flex','F'),swing('abd','LAT',-20,45,19.8,20,.137,.1),twist('rot','F','LAT',-40,45,10,10,.08)}},
+ [15]={name='hip',damping=.4,dofs={swing('flex','F'),swing('abd','LAT',-20,45,19.8,20,.137,.1),twist('rot','F','LAT',-40,45,10,10,.08)}},
+ -- Knee and ankle flexion: Riener & Edrich (A.COUPLED); the rest estimated from their ranges.
+ [13]={name='knee',damping=.25,dofs={swing('flex','B'),twist('rot','F','LAT',-20,20,5,5,.1)}},
+ [16]={name='knee',damping=.25,dofs={swing('flex','B'),twist('rot','F','LAT',-20,20,5,5,.1)}},
+ [14]={name='ankle',damping=.1,dofs={swing('flex','U'),swing('abd','LAT',-20,20,5,5,.1),twist('inv','D','MED',-15,35,10,10,.1)}},
+ [17]={name='ankle',damping=.1,dofs={swing('flex','U'),swing('abd','LAT',-20,20,5,5,.1),twist('inv','D','MED',-15,35,10,10,.1)}},
+}
+-- Formica 2012's central stiffness (N m per degree), below and above the neutral angle.
+for _,c in ipairs({7,11}) do
+ local d=A.JOINTS[c].dofs
+ d[1].kl,d[1].kh=1.021*RAD,.554*RAD d[2].kl,d[2].kh=1.245*RAD,1.710*RAD d[3].kl,d[3].kh=.05,.05
+end
+for _,c in ipairs({6,10}) do local d=A.JOINTS[c].dofs d[2].kl,d[2].kh=.240*RAD,.186*RAD end
+-- Riener & Edrich 1999, J Biomech 32:539-544: the hip, knee and ankle's passive moments, each depending on its
+-- neighbours (hamstrings and rectus femoris between hip and knee, gastrocnemius between knee and ankle). The paper
+-- measures the ankle's angle as plantarflexion and its moment the same way: here dorsiflexion, signs turned.
+local function riener(hip,knee,ankle)
+ return {
+  {child=hip,dof='flex',name='hip',const=8.072,terms={{1,1.4655,{{knee,'flex',-.0034},{hip,'flex',-.0750}}},{-1,1.3403,{{knee,'flex',-.0226},{hip,'flex',.0305}}}}},
+  {child=knee,dof='flex',name='knee',const=-4.820,terms={{1,1.800,{{ankle,'flex',.0460},{knee,'flex',-.0352},{hip,'flex',.0217}}},
+   {-1,-3.971,{{ankle,'flex',.0004},{knee,'flex',.0495},{hip,'flex',-.0128}}},{1,2.220,{{knee,'flex',-.150}}}}},
+  {child=ankle,dof='flex',name='ankle',const=1.792,terms={{-1,2.1016,{{ankle,'flex',.0843},{knee,'flex',-.0176}}},{1,-7.9763,{{ankle,'flex',-.1949},{knee,'flex',.0008}}}}},
+ }
+end
+A.COUPLED={}
+for _,leg in ipairs({{12,13,14},{15,16,17}}) do for _,c in ipairs(riener(leg[1],leg[2],leg[3])) do A.COUPLED[#A.COUPLED+1]=c end end
+-- Fingers: rest Lee 2008 (relaxed, arm hanging, forearm neutral); tenodesis Su 2005 (MCP 0.30, PIP 0.43, DIP 0.16
+-- degrees per degree of wrist extension); supination from Lee 2008's palm up against palm down; MCP stiffness Shi
+-- 2020 (0.03-0.05 N m/rad), PIP and DIP estimated; segment masses Binder-Markey & Murray 2017; limits AAOS and Eaton.
+-- The thumb's CMC rest, tenodesis and stiffness are estimates.
+local fingerLo,fingerHi={-30,0,-10},{90,100,80}
+A.FINGER_DATA={
+ {rest={10,46,9},tenodesis={.05,.15,.15},supination={0,.1,.09},stiffness={.08,.04,.015},mass={.0160,.0079,.0031},lo={-20,-10,-15},hi={50,55,80}},
+ {rest={28,26,13},tenodesis={.30,.43,.16},supination={.025,.17,.05},stiffness={.04,.02,.01},mass={.0158,.0049,.0018},lo=fingerLo,hi=fingerHi},
+ {rest={33,30,13},tenodesis={.30,.43,.16},supination={.03,.17,.094},stiffness={.04,.02,.01},mass={.0193,.0064,.0025},lo=fingerLo,hi=fingerHi},
+ {rest={25,35,12},tenodesis={.30,.43,.16},supination={.05,.17,.08},stiffness={.04,.02,.01},mass={.0137,.0057,.0029},lo=fingerLo,hi=fingerHi},
+ {rest={17,32,16},tenodesis={.30,.43,.16},supination={.15,.2,.08},stiffness={.04,.02,.01},mass={.0111,.0037,.0022},lo=fingerLo,hi=fingerHi},
+}
+
+return A

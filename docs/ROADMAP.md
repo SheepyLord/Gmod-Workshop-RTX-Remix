@@ -5,7 +5,7 @@ runtime patches only: the engine guard refuses a render matrix pop that would em
 EnsureCapacity ran out of memory!" at the selector; ADR 0292), round 1's candidate 3, less runtime work per draw
 (runtime patch 0132, ADR 0293: 0.39 ms a frame on gm_csgoagency at the 8 GB settings), and candidate 4, merged
 acceleration structures reused while unchanged (runtime patch 0133, ADR 0294: 0.4-0.6 ms a frame at 3840x2160). The
-options with a trade-off were measured and left as they are for the user's decision. Codex's two workers were stopped
+options with a trade-off were measured, and the user chose to keep them as they are (2026-12-01). Codex's two workers were stopped
 at the user's word and Claude finished their work. [Report](handover/perf-round-3-report.md)
 
 **Performance round 2** (the user's request of 2026-11-30) is done, package and runtime patches only: the Model

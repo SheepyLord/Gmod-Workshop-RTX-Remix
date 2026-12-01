@@ -146,7 +146,8 @@ switched off and on twice in one launch, a picture of each state:
 
 A still picture cannot show what the three sampling options cost: noise in motion and slower convergence. Their
 savings were measured one at a time; together they would save about 1.5 ms (inferred, not measured). None is built
-as a default: each needs the user's decision and a look in motion. The two left from round 1, characters' textures
+as a default. **The user's decision (2026-12-01): keep them as they are.** Do not propose them again unless the user
+asks; a later look would need them in motion. The two left from round 1, characters' textures
 compressed on the GPU and a smaller Enhanced sky for the low tier, were not measured in this round.
 
 ## Other things found and fixed in this run

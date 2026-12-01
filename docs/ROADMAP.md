@@ -1,5 +1,13 @@
 # Roadmap
 
+**Performance round 3 and the player model selector's crash** (the user's request of 2026-12-01) is done, package and
+runtime patches only: the engine guard refuses a render matrix pop that would empty its stack (the field's "CUtlStack::
+EnsureCapacity ran out of memory!" at the selector; ADR 0292), round 1's candidate 3, less runtime work per draw
+(runtime patch 0132, ADR 0293: 0.39 ms a frame on gm_csgoagency at the 8 GB settings), and candidate 4, merged
+acceleration structures reused while unchanged (runtime patch 0133, ADR 0294: about 0.6 ms a frame at 3840x2160). The
+options with a trade-off were measured and left as they are for the user's decision. Codex's two workers were stopped
+at the user's word and Claude finished their work. [Report](handover/perf-round-3-report.md)
+
 **Performance round 2** (the user's request of 2026-11-30) is done, package and runtime patches only: the Model
 Hotloader's bone capture, the light updater's one-triangle helper, the outline scan's revisits, the game's render
 targets' memory at their first real use and the release of the sky not shown, each with a switch back and measured
@@ -61,6 +69,7 @@ package need.
 | Enhanced sky in the Remix menu | Merged with the sky on 2026-11-26 (runtime patch 0114, seven languages); Graphics Settings' sky sections checked in the PoC in English. [Task M report](handover/sky-enhanced-M-report.md) |
 | Next loader release: the main and prerelease branches | Postponed (the user, 2026-11-25) |
 | Performance round 1: higher FPS and less VRAM, the same picture | Done 2026-11-30 (the user's request of 2026-11-29; merged and published at their word): the five picked changes, runtime patches 0125-0127, the fixes' eighteenth native patch, ADRs 0280-0284; eleven candidates recorded as open. Published as `0.0.0-dev.20261130085109+96c83ac9` from `0c29c550`. [Section below](#performance-round-1-2026-11-29), [report](handover/perf-round-1-report.md) |
+| Performance round 3: candidates 3 and 4, the trade-off options, the selector's crash | Done 2026-12-01 (the user's request of 2026-12-01): the matrix stack guard (ADR 0292), runtime patches 0132 and 0133 (ADRs 0293, 0294), the trade-off options measured and not changed. [Report](handover/perf-round-3-report.md) |
 | The fixes' client module built with optimisation | Done 2026-12-01 (the user's "Yes, build it" of 2026-11-30, merged at their word "Merge and publish"). The first optimised build was 3 ms a frame slower: a detour of the fixes sat five bytes inside its engine function. With the fixes' nineteenth native patch (`hook-entry`, Codex) gm_csgoagency at the 8 GB settings goes from 14.7 to 13.5 ms a frame. ADR 0291. Published as `0.0.0-dev.20261201060934+53e0a2ff` from `6776b6ef`. [Report](handover/perf-fixes-optimised-report.md) |
 | Performance round 2: the recommended measurements and candidates 6, 7, 8, B, D | Done 2026-11-30 (the user's request of 2026-11-30, merged at their word "After the 4K run"): runtime patches 0128-0131, the Hotloader's bone capture, the one-triangle light helper, the outline revisits; ADRs 0286-0290; benchmark rounds of at most 20 minutes. Published as `0.0.0-dev.20261201035555+9dca0789` from `4d779386`. [Report](handover/perf-round-2-report.md) |
 | Enhanced sky, rounds 1 and 2 | Merged on 2026-11-26 (the user), the default sky. Known problems for a later round: [round 2 report](handover/sky-enhanced-round2-report.md) |

@@ -23,14 +23,14 @@
    "imported": "2026-10-30T00:42:29+00:00"
   },
   "files/d3d9.dll": {
-   "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/d3d9/d3d9.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r17\\out\\runtime-src\\_CompRelease_x64\\src\\d3d9\\d3d9.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/r17/out/runtime-src",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "11b2196bd25b33e27b9c0f6833d5d2182e5a881d",
+    "commit": "989e72ad87f6d1658aa03005569565616fc5b5ab",
     "dirty": false
    },
-   "imported": "2026-12-01T00:17:50+00:00"
+   "imported": "2026-12-01T11:15:31+00:00"
   },
   "layers/classic_remix_defaults.conf": {
    "source": "<repo>/out/worktrees/fx/out/layers/classic_remix_defaults.conf",
@@ -863,12 +863,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 592852992,
-   "sha256": "05cabab396bdd702fc630c7ac9333667777fd43a53bf987705981eeeca9ea8ed",
-   "mtime_ns": 1796083692329679000,
+   "size": 592879616,
+   "sha256": "9a8a61c451025f0828705ef4b1984b7e38a6780f1f646c9e1267f83f7adc5c39",
+   "mtime_ns": 1796123524741011700,
    "stored": "xz",
-   "stored_size": 86425292,
-   "stored_sha256": "86ed114070333c43ca9b645092c32a681056bd980d62d6de1656a75c79b3fc51"
+   "stored_size": 86401468,
+   "stored_sha256": "3f0dca5c97762af2ebb7a739da185f442d236220652adfb0f325d4e7b80e56f4"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,

@@ -64,6 +64,10 @@ The cleanup's own drain (2026-11-23,
 patch [cleanup-drain](../packages/fixes/licenses/oversized-skinning/cleanup-drain/README.md) (the texture cleanup asks
 the engine guard's exported flush before it uncaches, whoever calls it) and under `tools/qa` the driver's `midgame` and
 `midgame-console` kinds with their [client Lua](../tools/qa/queue_midgame_client.lua.md).
+The matrix stack guard (2026-12-01,
+[ADR 0292](decisions/0292-a-render-matrix-pop-that-would-empty-its-stack-is-refused.md)) adds `engine_guard/matrix_guard.*`
+(a render matrix pop that would empty its stack refused, the field crash at the player model selector) and
+`tests/test_matrix_guard.cpp`.
 A re-import looks at the model's folder again (2026-11-24,
 [ADR 0263](decisions/0263-a-re-import-looks-at-the-models-folder-again.md)): the fixes' seventeenth native patch
 [game-rescan](../packages/fixes/licenses/oversized-skinning/game-rescan/README.md) (`ToPBR.RescanGameSource`, called by

@@ -176,16 +176,16 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "df930c44394d79789449ceccd34a4a875e010cc69b612059d3f5733b39278fda",
+        "sha256": "0d942ab524aa8cde2eb261550d35d6457cea21e2cf476428b2c38a3141534fd5",
         "sources": {
           "CMakeLists.txt": "0efaf851b5722791522c4895063af1b8aea184762382260e31f7040ee3e93ab0",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "677bab0abbfb331b2cea052c76055ed8d017259d11577efaa5ac55c9f98b78a5",
+          "engine_guard": "8139d97398ab44f2e1529f86b68fa7e5205230d388fc48f603067b89527a1625",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "611968007ffee9c512914936c1ff14ad104f18e1 (with uncommitted changes)",
+        "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "kept: a build of these sources is the same image"
+        "how": "imported: built from these sources"
       }
     },
     {
@@ -203,16 +203,16 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "784c8f9e9a394ccb77881c1af39c900e9b1cd53ea7e09017b60a1de13cc18ffe",
+        "sha256": "8a21fb7acddcee459505fc06ca93463b9024ec3f535e90b812448bff38e9386e",
         "sources": {
           "CMakeLists.txt": "0efaf851b5722791522c4895063af1b8aea184762382260e31f7040ee3e93ab0",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "677bab0abbfb331b2cea052c76055ed8d017259d11577efaa5ac55c9f98b78a5",
+          "engine_guard": "8139d97398ab44f2e1529f86b68fa7e5205230d388fc48f603067b89527a1625",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "611968007ffee9c512914936c1ff14ad104f18e1 (with uncommitted changes)",
+        "commit": "0bc9c17d66b0ec924a9e161e5c3eb2f6e9b38bb8 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "kept: a build of these sources is the same image"
+        "how": "imported: built from these sources"
       }
     },
     {

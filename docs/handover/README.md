@@ -2,6 +2,15 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-01 · Claude · Performance round 3 and the player model selector's crash** on `perf-round-3`, merged to
+  `main` as the user asked ("Update to workshop when you finish"). The [report](perf-round-3-report.md): the field
+  crash's dump read (the view matrix stack empty at `BeginQueue`), the engine guard's matrix stack guard with a test
+  switch that reproduces the field's window when passive and holds when active (ADR 0292); runtime patch 0132, less
+  work per draw (Codex task R5, finished by Claude; ADR 0293) and 0133, merged acceleration structures reused (Codex
+  task R6, finished by Claude; ADR 0294), measured in two rounds; the trade-off options measured, not changed. Codex
+  was stopped at the user's word (no Codex in any session); its packed work is in the main checkout's
+  `out/perf1/codex`. Open: the selector crash's culprit (the guard's log in the field will name it), the trade-off
+  options (the user's decision), round 1's two unmeasured options.
 - **2026-12-01 · Claude · The fixes' client module built with optimisation** on `perf-fixes-opt`, merged to `main` at
   the user's word ("Merge and publish"; their "Yes, build it" of 2026-11-30 was for building it) as `6776b6ef` and
   published as `0.0.0-dev.20261201060934+53e0a2ff`. The [report](perf-fixes-optimised-report.md):

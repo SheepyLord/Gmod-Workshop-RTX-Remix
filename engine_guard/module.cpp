@@ -32,10 +32,14 @@
 // check installed (every realm); QueueCheck() also returns the flushes done and the calls skipped because their
 // material variable was gone; in the client and server realms nlengineguard.RunQueuedRenderCalls() -> ok, calls, why
 // runs the calls this thread has queued (the RTX fixes call it before their map-exit cleanup).
+// ADR 0292: every realm's load also refuses a render matrix pop that would empty its stack (matrix_guard.h, Remix
+// starts only); nlengineguard.matrix_guard says how that went and nlengineguard.MatrixGuard() -> refused, queued counts
+// the pops refused (read only). A refusal names the client's and the menu's running Lua, from lua_shared's interface.
 #include "colour_cap.h"
 #include "crash_report.h"
 #include "guard.h"
 #include "load_overlay.h"
+#include "matrix_guard.h"
 #include "poster.h"
 #include "queue_check.h"
 #include "watchdog.h"
@@ -50,6 +54,28 @@
 #endif
 
 namespace {
+// lua_shared's interface: the engine's Lua states (set at the module's open, on the main thread).
+GarrysMod::Lua::ILuaShared* g_shared = nullptr;
+
+GarrysMod::Lua::ILuaShared* find_lua_shared() {
+  const auto library = GetModuleHandleW(L"lua_shared.dll");
+  using Factory = void*(__cdecl*)(const char*, int*);
+  const auto factory = library ? reinterpret_cast<Factory>(GetProcAddress(library, "CreateInterface")) : nullptr;
+  return factory ? static_cast<GarrysMod::Lua::ILuaShared*>(factory(GMOD_LUASHARED_INTERFACE, nullptr)) : nullptr;
+}
+
+// The matrix stack guard's Lua states (ADR 0292): the client's and the menu's as lua_shared has them now. Main thread.
+std::size_t lua_states(void* states[], std::size_t room) {
+  std::size_t count = 0;
+  if (!g_shared) return 0;
+  for (const int which : {GarrysMod::Lua::State::CLIENT, GarrysMod::Lua::State::MENU}) {
+    if (count >= room) break;
+    if (auto* state = g_shared->GetLuaInterface(static_cast<unsigned char>(which)))
+      states[count++] = static_cast<GarrysMod::Lua::ILuaBase*>(state)->GetState();
+  }
+  return count;
+}
+
 void push_status(GarrysMod::Lua::ILuaBase* LUA, const nl::engine_guard::Status& status) {
   LUA->CreateTable();
   LUA->PushBool(status.installed);
@@ -113,6 +139,23 @@ LUA_FUNCTION_STATIC(QueueCheck) {
   LUA->PushNumber(static_cast<double>(status.flushes));
   LUA->PushNumber(static_cast<double>(status.gone));
   return 8;
+}
+
+// nlengineguard.MatrixGuard() -> refused, queued: the render matrix pops refused because they would have emptied their
+// stack, and of them those in the main thread's queued context (ADR 0292). Read only, every realm.
+LUA_FUNCTION_STATIC(MatrixGuard) {
+  const auto status = nl::engine_guard::matrix_guard::status();
+  LUA->PushNumber(static_cast<double>(status.refused));
+  LUA->PushNumber(static_cast<double>(status.queued));
+  return 2;
+}
+
+// nlengineguard.MatrixGuardTest(n) -> ok (only with the launch option -nl_matrix_guard_test; ADR 0292): the main
+// thread's next n pops of the view stack happen twice, as a native caller with one pop too many would.
+LUA_FUNCTION_STATIC(MatrixGuardTest) {
+  const double pops = LUA->IsType(1, GarrysMod::Lua::Type::Number) ? LUA->GetNumber(1) : 1.0;
+  LUA->PushBool(pops >= 0 && pops <= 16 && nl::engine_guard::matrix_guard::test(static_cast<int>(pops)));
+  return 1;
 }
 
 // nlengineguard.RunQueuedRenderCalls() -> ok, calls, why (client and server realms; ADR 0261): runs the render calls
@@ -261,10 +304,7 @@ LUA_FUNCTION_STATIC(LoadEnd) {
 
 // The engine's own menu state, from lua_shared's interface: a client or server realm cannot pass for it.
 bool menu_realm(GarrysMod::Lua::ILuaBase* LUA) {
-  const auto library = GetModuleHandleW(L"lua_shared.dll");
-  using Factory = void*(__cdecl*)(const char*, int*);
-  const auto factory = library ? reinterpret_cast<Factory>(GetProcAddress(library, "CreateInterface")) : nullptr;
-  auto* shared = factory ? static_cast<GarrysMod::Lua::ILuaShared*>(factory(GMOD_LUASHARED_INTERFACE, nullptr)) : nullptr;
+  auto* shared = find_lua_shared();
   auto* state = shared ? shared->GetLuaInterface(GarrysMod::Lua::State::MENU) : nullptr;
   return state && static_cast<GarrysMod::Lua::ILuaBase*>(state) == LUA;
 }
@@ -336,6 +376,9 @@ GMOD_MODULE_OPEN() {
   const auto snapshots = nl::engine_guard::crash_report::disable_snapshots();
   const auto colours = nl::engine_guard::colour_cap::install();
   const auto queue = nl::engine_guard::queue_check::install();
+  g_shared = find_lua_shared();
+  nl::engine_guard::matrix_guard::set_lua_states(&lua_states);
+  const auto matrices = nl::engine_guard::matrix_guard::install();
   const bool menu = menu_realm(LUA);
   if (!menu) nl::engine_guard::watchdog::start(NL_ENGINE_GUARD_REALM);
 #if !NL_ENGINE_GUARD_MENU
@@ -367,6 +410,14 @@ GMOD_MODULE_OPEN() {
   LUA->SetField(-2, "target_check");
   LUA->PushCFunction(QueueCheck);
   LUA->SetField(-2, "QueueCheck");
+  LUA->PushString(matrices.reason.c_str());
+  LUA->SetField(-2, "matrix_guard");
+  LUA->PushCFunction(MatrixGuard);
+  LUA->SetField(-2, "MatrixGuard");
+  if (nl::engine_guard::matrix_guard::test_enabled()) {
+    LUA->PushCFunction(MatrixGuardTest);
+    LUA->SetField(-2, "MatrixGuardTest");
+  }
   if (menu) {
 #if NL_ENGINE_GUARD_MENU
     LUA->PushCFunction(LoadStart);

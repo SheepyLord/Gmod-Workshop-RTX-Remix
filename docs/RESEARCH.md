@@ -11138,3 +11138,32 @@ behind them. Game build: PatchVersion 2026.04.29, the PoC's and the field's `stu
 - **The harness's sampled window.** In `perf_run.py`'s timing mode each scene ends with a 12 s window under the CPU
   sampler; the launch's JSON does not keep its frame count, the launch's own `console.log` does
   (`NLP_SAMPLE_START`/`NLP_SAMPLE_END` with `frame` and `clock`). Hold mode has no unsampled windows.
+
+## The player model selector's crash: one render matrix pop too many (2026-12-01, Claude)
+
+Field game of 2026-12-01, GMod's "Engine Error" `CUtlStack::EnsureCapacity ran out of memory!` when Sandbox's player
+model selector opened; the first field session with the optimised fixes' module (ADR 0291). The game's
+`materialsystem.dll` (the build of 2026-11; the PoC's is the same) read from the minidump, unwound with `.pdata`:
+
+| Where | What |
+|---|---|
+| `tier0.dll` +0x6eb9 | `Error` |
+| `materialsystem.dll` +0x374f0 (call at +0x37582) | `CUtlStack<MatrixStackItem_t>` copy: purge, `EnsureCapacity(count)`, `Error` when no memory came of it; text at +0xbcd90 |
+| +0x3a190, loop at +0x3a2b1 | `CMatRenderContextBase::InitializeFrom`: `lea rbx,[r15+0x98]`, `mov edi,0xb`: eleven stacks of 0x20 bytes from +0x98, count at +0x10 in each (+0xa8 for the first) |
+| +0x30bc0 (call at +0x30be4) | `CMatQueuedRenderContext::BeginQueue`, from +0x1bd76, from `engine.dll` +0x1c61c1 |
+| registers at the copy | count 0 (rbx), the queued context's stack (rsi), the hardware context's (r15): the first stack, `MATERIAL_VIEW`, empty |
+
+- `CMatRenderContext`'s vtable +0xbc170, `CMatQueuedRenderContext`'s +0xb71a0 (RTTI). Slot 18 `MatrixMode` (+0x3a770,
+  `cmp ebx,0xa`), 19 `PushMatrix` (+0x3baa0), 20 `PopMatrix`: +0x3b750 for the hardware context, +0x343d0 for the
+  queued one, which calls the base class's pop +0x3b810 for its own stacks and then queues the call (`jmp` +0x15e20).
+- Both pops: `mov r8,rcx; movsxd rcx,[rcx+0x88]; shl rcx,5; mov eax,[rcx+r8+0xa8]; cmp eax,1; jge` pop, else
+  `Warning("CMatRenderContextBase::PopMatrix: Underflow!\n")` (+0xbca68). A stack at one entry is popped to none.
+- `client.dll` refuses unmatched Lua closers with its own counters: "cam.End3D underflow", "cam.End underflow",
+  "cam.End2D underflow", "cam.End3D2D underflow", "cam.EndOrthoView underflow", "cam.PopModelMatrix: Matrix stack is
+  empty!", "render.PopRenderTarget underflow" and others (+0x669310..+0x669bf8). The PoC printed the first three for
+  unmatched closers in a `HUDPaint` hook; no pop reached the material system.
+- During the player model window's model panel, the view stack holds 3-4 entries (the trace: `view 4 -> 3` and
+  `3 -> 2` at `engine.dll` +0xe62ad, the engine's pop of a view, from the panel's `cam.End3D`).
+- PoC, the guard's test switch (two view pops doubled, three times, the window open): passive, the Engine Error window
+  came with the first doubled pops and after its OK the game ended with 0xC0000409, as the field's did; active, six refusals, all at `engine.dll` +0xe62ad with no Lua running (the
+  frame's own view pop after the panel's), the game went on. Evidence: `out/perf1/matrix2-20261201`.

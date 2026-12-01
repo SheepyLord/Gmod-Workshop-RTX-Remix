@@ -6,6 +6,34 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Performance round 3, and no crash at the player model selector (2026-12-01)
+
+- **The game no longer ends with "CUtlStack::EnsureCapacity ran out of memory!" when a render matrix is popped once
+  too many.** A field game ended so when the player model selector opened. Native code had taken the last entry off
+  the view matrix stack, and the engine stops at the next frame when it copies an empty stack. The engine guard now
+  refuses a pop that would empty its stack, as the engine itself does below one entry, and every other pop runs as
+  before. The first time per caller the console says so, and `garrysmod/data/native-loader/matrix-stack-guard.log`
+  names the caller and the running Lua, so the add-on or module behind it can be found and fixed. In the test game,
+  one pop too many brought the same window and the same exit code as the field's game; with the guard the game went on
+  ([ADR 0292](docs/decisions/0292-a-render-matrix-pop-that-would-empty-its-stack-is-refused.md)).
+- **Large maps run a little faster where the processor limits the frame.** The runtime does less work for each draw
+  the game sends: it remembers each texture's categories instead of looking it up in thirty-odd lists, hands each
+  draw's record on to the renderer instead of copying it, and queues its geometry jobs with one check. On
+  gm_csgoagency at 1920x1080 on the 8 GB settings a frame took 13.26 ms and takes 12.87 ms in the test game (74.6 to
+  76.7 FPS); the picture is unchanged. Each part has a switch back (`rtx.memoizeDrawTextureCategories`,
+  `rtx.moveDrawCallState`, `rtx.streamlineGeometryJobSubmission`), and `rtx.logDrawPreparation` writes the cost per
+  draw into the runtime's log ([ADR 0293](docs/decisions/0293-less-runtime-work-per-draw-on-the-render-thread.md),
+  runtime patch 0132).
+- **About 0.6 ms a frame less where the graphics card limits the frame.** The static parts of a map are kept in
+  acceleration structures that the runtime built again every frame although nothing in them moved; it now keeps them
+  while their content is the same, and builds only what changes. At 3840x2160 a frame took 17.26 ms and takes
+  16.63 ms in Modern House's courtyard (57.7 to 60.2 FPS), 17.00 and 16.41 ms on gm_csgoagency, with fewer long
+  frames; the picture is unchanged. `rtx.reuseMergedBlas` switches it back, `rtx.logMergedBlasStats` writes what was
+  built and reused into the runtime's log
+  ([ADR 0294](docs/decisions/0294-merged-acceleration-structures-are-reused-when-unchanged.md), runtime patch 0133).
+- Measured, not changed: fewer light samples, fewer spatial samples or less radiance cache training would each save
+  about 0.5-0.6 ms a frame at 3840x2160, with more noise in motion; opacity micromaps off would save 0.37 GB of VRAM
+  and cost 0.6 ms. These are left as they are until a decision.
 ### Skills: cloth that reads as cloth on a game's own maps, outfits switched by UV morphs (2026-12-01)
 
 - **The `mmd-remix-pbr` skill's `rpai` adds a cloth surface over a game's own maps** (the user's request of

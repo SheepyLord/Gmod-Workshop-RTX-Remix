@@ -153,9 +153,22 @@ if ($Only -contains 'fixes') {
     try {
         Invoke-Native 'premake (fixes)' { & $Premake --os=windows "--gmcommon=$GmodCommon" vs2022 }
         $project = Find-One $fixes 'gmcl_RTXFixesBinary.vcxproj'
-        Invoke-Native 'msbuild gmcl_RTXFixesBinary' { msbuild $project /nologo /m:2 /v:minimal /p:Configuration=ReleaseWithSymbols @msbuildProps }
+        # The client module is built optimised (ADR 0291): garrysmod_common's Release configuration (full
+        # optimisation, link-time code generation) with a property sheet that adds a full PDB. The sheet is a
+        # global property, so the static libraries the module links are compiled the same way.
+        $client = $pins.fixes.client_build
+        $clientProps = Join-Path $repo $client.props
+        if (-not (Test-Path -LiteralPath $clientProps)) { throw "the client module's property sheet is missing: $clientProps" }
+        Invoke-Native 'msbuild gmcl_RTXFixesBinary' { msbuild $project /nologo /m:2 /v:minimal "/p:Configuration=$($client.configuration)" "/p:ForceImportAfterCppTargets=$clientProps" @msbuildProps }
         $dll = Find-One $fixes 'gmcl_RTXFixesBinary_win64.dll'
-        Add-Built $dll 'fixes' 'modules\gmcl_RTXFixesBinary_win64.dll' ($fixesSource + @{ how = "compiled: premake $($pins.premake.version) + MSBuild ReleaseWithSymbols x64 (as recorded in packages/fixes/licenses/oversized-skinning/build-pins.json)" })
+        Add-Built $dll 'fixes' 'modules\gmcl_RTXFixesBinary_win64.dll' ($fixesSource + @{ how = "compiled: premake $($pins.premake.version) + MSBuild $($client.configuration) x64 with $($client.props) (full optimisation, link-time code generation, a full PDB)" })
+        # The linker's PDB is not part of the package: it is kept beside the build, for reading a crash dump.
+        $pdb = [IO.Path]::ChangeExtension($dll, '.pdb')
+        if (-not (Test-Path -LiteralPath $pdb)) { throw "no PDB beside $dll" }
+        $symbols = Join-Path $Work 'symbols'
+        New-Item -ItemType Directory -Force $symbols | Out-Null
+        Copy-Item -LiteralPath $pdb -Destination $symbols -Force
+        "symbols: $(Join-Path $symbols (Split-Path -Leaf $pdb)) ($((Get-Item -LiteralPath $pdb).Length) bytes, SHA-256 $(Get-Sha256 $pdb))"
     } finally { Pop-Location }
 }
 if ($Only -contains 'rtxwater') {

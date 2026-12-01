@@ -31,21 +31,26 @@ exit $LASTEXITCODE
 '''
 
 
+def run_regression(source: Path) -> subprocess.CompletedProcess:
+    """Compile one standalone C++17 test with assertions and run it, retaining the caller's CL switches."""
+    scratch = REPO / 'out/tmp'
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f'{source.stem}-', dir=scratch) as directory:
+        root = Path(directory)
+        script = root / 'run.ps1'
+        script.write_text(SCRIPT, encoding='utf-8')
+        return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
+                               '-Repo', str(REPO), '-Source', str(source), '-Name', source.stem, '-Scratch', str(root)],
+                              capture_output=True, text=True, timeout=180)
+
+
 class FixesNativeInputTests(unittest.TestCase):
     def compile_and_run(self, name: str) -> None:
         source, expected = TESTS[name]
         self.assertTrue(source.is_file(), source)
-        scratch = REPO / 'out/tmp'
-        scratch.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=f'{name}-', dir=scratch) as directory:
-            root = Path(directory)
-            script = root / 'run.ps1'
-            script.write_text(SCRIPT, encoding='utf-8')
-            result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
-                                     '-Repo', str(REPO), '-Source', str(source), '-Name', name, '-Scratch', str(root)],
-                                    capture_output=True, text=True, timeout=180)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn(expected, result.stdout)
+        result = run_regression(source)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(expected, result.stdout)
 
     @unittest.skipUnless(os.name == 'nt' and VS.is_dir(), 'MSVC x64 Build Tools unavailable')
     def test_lua_path_policy(self):
@@ -84,8 +89,7 @@ class FixesNativeInputTests(unittest.TestCase):
         patches = pins['patches']
         self.assertTrue(patches[16].endswith('/game-rescan/game-rescan.patch'))
         self.assertEqual(patches[17], patch.relative_to(REPO).as_posix())
-        if len(patches) == 18:
-            self.assertEqual(pins['patched_tree']['source'], '20a723043ba050ec75ff73268869721ca35da128')
+        self.assertTrue(patches[18].endswith('/hook-entry/hook-entry.patch'))
         # Git's full blob IDs bind even unchanged lines in a complete GPL source copy.
         files = set()
         for block in patch.read_text(encoding='utf-8').split('diff --git a/')[1:]:

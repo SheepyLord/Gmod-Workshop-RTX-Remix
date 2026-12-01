@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GPL-2.0, part of how gmcl_RTXFixesBinary_win64.dll is built: see README.md beside this file.
+     MSBuild imports it after the C++ targets (/p:ForceImportAfterCppTargets=<this file>) into garrysmod_common's
+     Release configuration of the client module and of the static libraries it links. That configuration already
+     sets full optimisation and link-time code generation; this adds a program database, so that a full PDB exists,
+     and keeps the build path out of the module (the PDB is recorded by its file name only). -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
+    <ClCompile>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ProcessorNumber>4</ProcessorNumber>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      <AdditionalOptions>%(AdditionalOptions) /CGTHREADS:4 /PDBALTPATH:%_PDB%</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

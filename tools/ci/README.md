@@ -109,9 +109,18 @@ ADR 0263 adds the seventeenth `fixes.patches` entry, `game-rescan/game-rescan.pa
 a Model Hotloader character imported again has its game maps looked for again), and updates
 `fixes.patched_tree.source` (`41dc27fc...`); the pins' shape and build procedure are unchanged.
 
-F1 adds the eighteenth entry, [bind-cache](../../packages/fixes/licenses/oversized-skinning/bind-cache/README.md).
-It reuses material filtering and previously verified texture associations on repeat binds. The eighteen patches
-give `fixes.patched_tree.source` `20a72304...` with F1c's GMod-managed console switches. The client still builds with `ReleaseWithSymbols`.
+F1 added the eighteenth entry, [bind-cache](../../packages/fixes/licenses/oversized-skinning/bind-cache/README.md).
+It reuses material filtering and previously verified texture associations on repeat binds. The first eighteen patches
+gave `fixes.patched_tree.source` `20a72304...` with F1c's GMod-managed console switches.
+
+ADR 0291 adds `fixes.client_build`: the configuration (`Release`) and the property sheet
+([release-symbols.props](../../packages/fixes/licenses/oversized-skinning/optimised-build/release-symbols.props))
+that `build_modules.ps1` builds the client module with, so that it is compiled with optimisation and still has a PDB.
+The sheet is part of the modules' cache key. [Build record](../../packages/fixes/licenses/oversized-skinning/optimised-build/README.md)
+
+F3 adds `hook-entry` immediately after `bind-cache`. The nineteen patches give `fixes.patched_tree.source`
+`aacbae120bdb5207050bad7e4214f91b38ae8394`. Signature detours check x64 function entries, and the studio
+lighting signature includes the engine's first register save. [Patch and tests](../../packages/fixes/licenses/oversized-skinning/hook-entry/README.md)
 
 Every script runs on this machine too, without network where local copies are given:
 

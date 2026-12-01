@@ -11068,4 +11068,73 @@ The round's [report](handover/perf-round-2-report.md) has the measurements; thes
   0.16 ms is the wait for the deform step.
 - **The fixes' module built with optimisation** (`/Ox /GL`, link-time code generation, against the shipped `/Od`): its
   own CPU on Source's render thread under the sampler 2.80 against 2.09 ms a frame on gm_csgoagency and 1.29 against
-  0.86 ms in Modern House's courtyard at 1920x1080.
+  0.86 ms in Modern House's courtyard at 1920x1080. (The same launches show `studiorender.dll` at 5.91 against 9.27 ms
+  a frame: that test build made the engine do more. See the next section.)
+
+## The fixes' client module optimised: a detour five bytes into its function (2026-12-01, Claude)
+
+The [report](handover/perf-fixes-optimised-report.md) has the measurements and
+[ADR 0291](decisions/0291-the-fixes-client-module-is-built-with-optimisation.md) the decision; these are the facts
+behind them. Game build: PatchVersion 2026.04.29, the PoC's and the field's `studiorender.dll` identical.
+
+- **Where `R_StudioSetupSkinAndLighting` really starts.** In `bin\win64\studiorender.dll` the function is at RVA
+  0x40A0 and begins `48 89 5C 24 18` (`mov [rsp+18h],rbx`), then `mov [rsp+10h],rdx`, `mov [rsp+8],rcx`, `push rbp`,
+  `push rsi`. The fixes' x64 signature since 2025-03-27, `48 89 54 24 ? 48 89 4C 24 ? 55 56`
+  (`source/prop_fixes.cpp`), matches once, at 0x40A5: the second instruction. The exception table (`.pdata`) lists
+  0x40A0 as a function's begin and nothing at 0x40A5. `48 89 5C 24 ? 48 89 54 24 ? 48 89 4C 24 ? 55 56` matches once,
+  at 0x40A0.
+- **What a detour at 0x40A5 does.** A caller's `call 0x40A0` runs the first instruction, which saves RBX in the
+  caller's shadow space, and then enters the detour. The trampoline starts at 0x40A5, so when the detour calls the
+  original, RBX is not saved; the original's epilogue (`mov rbx,[rsp+0B0h]`, the same slot seen from inside) loads RBX
+  from the R8 home slot of the detour's outgoing arguments, which nobody wrote. After the trampoline call RBX is
+  whatever was there.
+- **Why unoptimised code got away with it.** MSVC's `/Od` code keeps nothing in RBX: the detour reloaded `_this` from
+  its home slot. It did not save RBX either, so the wrong value went back to the engine. Of the three callers of
+  0x40A0, the one inside `R_StudioRenderFinal` (0x12398) writes RBX right after the call; the ones at 0x14192 and
+  0x5CE75 read it (`shl rbx,6`; `mov rax,[rbx]`, `mov rcx,rbx`). Whether those two paths ran in a game was not
+  established.
+- **Why optimised code did not.** The `/Ox` detour holds `_this` in RBX across the trampoline call (`mov rbx,rcx` ...
+  `call r10` ... `mov rcx,rbx`, `call StudioDrawPolicy::BoneCount`) and restores the caller's RBX itself. `BoneCount`
+  then read a studio header through a garbage pointer: its guarded read faulted, or found no header, and it answered
+  -1 (unknown), so `ChooseLighting` kept the engine's lighting choice for every model instead of putting one-bone
+  models on hardware lighting. Measured on gm_csgoagency at 1920x1080 (low tier), Source's render thread, ms a
+  rendered frame in a 12 s sampled window:
+
+  | Module on the render thread | Published (`/Od`), two launches | Optimised, detour at 0x40A5 | Optimised, detour at 0x40A0 |
+  |---|---:|---:|---:|
+  | `gmcl_RTXFixesBinary` (own) | 1.97, 1.86 | 1.13 | 0.80 |
+  | `studiorender.dll` | 5.01, 5.00 | 7.73 | 5.98 |
+  | `ntdll!KiUserExceptionDispatcher` | 0, 0 | 0.57 | 0 |
+  | `d3d9.dll` (the runtime) | 4.91, 5.30 | 4.09 | 6.69 |
+  | The thread in all | 16.48, 16.98 | 17.80 | 20.26 |
+
+  The last column's window ran while another session's job loaded the computer (every module's time is higher there;
+  `studiorender.dll` is 0.89 of `d3d9.dll`, as in the published launches' 0.94-1.02, against 1.89 with the detour at
+  0x40A5).
+- **Every other signature detour starts at an entry** in this game build (`tools/qa/hook_signature_audit.py` against
+  `.pdata`): `R_StudioDrawDynamicMesh` 0xFA20, `R_StudioCreateSingleMesh` 0x65160, `R_StudioDrawGroupHWSkin` 0x12610,
+  `R_StudioRenderFinal` 0x12230, `R_StudioProcessFlexedMesh` 0x13380, `R_StudioDrawEyeball` 0xFFF0 (studiorender);
+  `R_CullBox` 0x29DD10 and `CM_BoxVisible` 0x17C410 (engine); `R_CullBox` 0x41F790 (client);
+  `CQueuedLoader::AddJob` 0x31F00 (filesystem_stdio). `CViewRender::ShouldForceNoVis` (client 0x2E5C30) is a leaf
+  without unwind data, 16-byte aligned after padding. `R_RecursiveWorldNode`'s signature matches nothing in
+  `engine.dll` (that detour is not installed in this build).
+- **The engine's callers do not count on a detour leaving registers alone.** None of the direct callers of those ten
+  functions reads RCX, RDX, R8-R11 or XMM2-XMM5 after the call before writing it (a straight-line scan of the
+  disassembly, up to the next call or jump): an optimised detour that uses R10, as this one does, breaks nothing there.
+- **The optimised build repeats, at one path.** `Release` with the property sheet gives `/Ox /Ob2 /Oi /GL /Gy /GF /Zi`
+  and `/LTCG /OPT:REF /OPT:ICF /DEBUG:FULL /CGTHREADS:4 /PDBALTPATH:%_PDB%` (read from the build's command records).
+  Two builds in one folder differ in three to six bytes of `.rdata` (time stamps), the header's time stamp and the
+  PDB's identity. Builds in folders with other paths keep `.pdata` byte for byte (every function's address and length)
+  and order about a third of `.rdata` differently, with about 9,000 bytes of `.text` (the offsets pointing there).
+  One code-generation thread instead of four changes neither. `repo_builds.py` already treats anonymous-namespace names
+  as something every link changes, which is the likely mechanism here. The linker marks such an image: a debug
+  directory entry of type 13 whose data begins `LTCG`; the `/Od` module has none.
+- **Compiling every native regression with the module's switches** needs no change to the tests: MSVC prepends the
+  `CL` environment variable to each command line, and the tests' developer environment keeps it
+  (`CL=/Ox /Ob2 /Oi /GL /Gy /GF`; the compiler prints "Generating code").
+- **`r_forcehwskin` cannot be switched in a session.** The companion's RTX guard answers a change with "kept session
+  value 0" (`cl_rtx.lua:139` is the fixes' own persistence call): the hardware-skinning path for ordinary models is
+  not reachable from Lua in an RTX session.
+- **The harness's sampled window.** In `perf_run.py`'s timing mode each scene ends with a 12 s window under the CPU
+  sampler; the launch's JSON does not keep its frame count, the launch's own `console.log` does
+  (`NLP_SAMPLE_START`/`NLP_SAMPLE_END` with `frame` and `clock`). Hold mode has no unsampled windows.

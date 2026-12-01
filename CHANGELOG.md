@@ -6,6 +6,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The RTX fixes' module built with optimisation (2026-12-01)
+
+- Higher frame rates on large maps where the processor limits the frame. The RTX fixes' client module, whose hooks run for every draw, was compiled without optimisation; it is now compiled with it. On gm_csgoagency at 1920x1080 a frame took 14.7 ms and takes 13.5 ms in the test game (68 to 74 FPS). Where the graphics card limits the frame, the frame stays as it was. The picture is unchanged ([ADR 0291](docs/decisions/0291-the-fixes-client-module-is-built-with-optimisation.md)).
+- One of the fixes' hooks sat five bytes inside the engine function it replaces and handed the engine a wrong register value on its way back. No crash is known to come from it. The hook now starts at the function's first instruction, and every hook that is found by a byte signature is installed only where the game's own function table says a function begins; one that would land elsewhere, after a game update for example, is left out with a console line (the fixes' nineteenth native patch).
+- For developers: `tools/qa/hook_signature_audit.py` checks the fixes' signatures against a game build's DLLs from the sources.
+
 ### Performance round 2: frame time and VRAM, the same picture (2026-11-30)
 
 - Fewer long frames with imported characters. The Model Hotloader reads each character's pose in one native call instead of one Lua call and one new matrix per bone: with four characters at 1920x1080 the slowest 1 % of frames are 0.8 ms shorter in the test game, and the pose is the same bone for bone. `mmdhl_native_bone_capture 0` restores the earlier path ([ADR 0286](docs/decisions/0286-a-carriers-current-bone-palette-in-one-native-call.md)).

@@ -212,6 +212,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0288](0288-the-outline-scan-looks-again-within-a-quarter-second.md) | The outline scan looks at the entities it follows again within `nativeloader_model_layers_revisit` seconds (0.25), new ones at once. | Accepted 2026-11-30 (performance round 2; measured in the PoC) |
 | [0289](0289-the-games-render-targets-get-their-memory-at-first-use.md) | The game's render targets get their memory at their first use; their uses can be logged (runtime patches 0128, 0129). | Accepted 2026-11-30 (performance round 2; measured in the PoC) |
 | [0290](0290-the-sky-not-shown-gives-its-memory-back.md) | The sky not shown releases its resources 10 s after a switch; neither RTX sky creates the raster sky probe (runtime patch 0130). | Accepted 2026-11-30 (performance round 2; measured in the PoC) |
+| [0291](0291-the-fixes-client-module-is-built-with-optimisation.md) | The RTX fixes' client module is compiled with full optimisation and link-time code generation, with a PDB kept outside the package; its detours are installed only at function entries (the fixes' nineteenth native patch moves the one that was not). | Accepted 2026-12-01 (the user's "Merge and publish"; measured in the PoC) |
 
 ## Template
 

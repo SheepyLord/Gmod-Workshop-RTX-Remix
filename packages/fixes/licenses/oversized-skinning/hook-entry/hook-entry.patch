@@ -1,0 +1,270 @@
+diff --git a/source/HardwareSkinningHooks.cpp b/source/HardwareSkinningHooks.cpp
+index 1b02124d92761906e0e038fbf1ae9085716b5518..4db29214cd882658805fc25e08b459908146929b 100644
+--- a/source/HardwareSkinningHooks.cpp
++++ b/source/HardwareSkinningHooks.cpp
+@@ -3886,21 +3886,19 @@ void HardwareSkinningHooks::Initialize() {
+         uintptr_t moduleBase = (uintptr_t)studiorenderdll;
+ 
+         // Scan for function addresses
+-        auto CreateSingleMesh_addr = ScanSign(studiorenderdll, CreateSingleMesh_sign, sizeof(CreateSingleMesh_sign) - 1);
++        auto CreateSingleMesh_addr = ScanFunctionEntry(studiorenderdll, CreateSingleMesh_sign, "R_StudioCreateSingleMesh");
+         uintptr_t CreateSingleMesh_offset = CreateSingleMesh_addr ? ((uintptr_t)CreateSingleMesh_addr - moduleBase) : 0;
+         HWSKIN_DBG("[Hardware Skinning] R_StudioCreateSingleMesh: %p (offset: 0x%llX)\n", CreateSingleMesh_addr, CreateSingleMesh_offset);
+ 
+-        auto DrawGroupHWSkin_addr = ScanSign(studiorenderdll, DrawGroupHWSkin_sign, sizeof(DrawGroupHWSkin_sign) - 1);
++        auto DrawGroupHWSkin_addr = ScanFunctionEntry(studiorenderdll, DrawGroupHWSkin_sign, "R_StudioDrawGroupHWSkin");
+         uintptr_t DrawGroupHWSkin_offset = DrawGroupHWSkin_addr ? ((uintptr_t)DrawGroupHWSkin_addr - moduleBase) : 0;
+         HWSKIN_DBG("[Hardware Skinning] R_StudioDrawGroupHWSkin: %p (offset: 0x%llX)\n", DrawGroupHWSkin_addr, DrawGroupHWSkin_offset);
+         
+-        auto RenderFinal_addr = ScanSign(studiorenderdll, RenderFinal_sign, sizeof(RenderFinal_sign) - 1);
++        auto RenderFinal_addr = ScanFunctionEntry(studiorenderdll, RenderFinal_sign, "R_StudioRenderFinal");
+         uintptr_t RenderFinal_offset = RenderFinal_addr ? ((uintptr_t)RenderFinal_addr - moduleBase) : 0;
+         HWSKIN_DBG("[Hardware Skinning] R_StudioRenderFinal: %p (offset: 0x%llX)\n", RenderFinal_addr, RenderFinal_offset);
+ 
+-        auto ProcessFlexedMesh_addr = ScanSign(
+-            studiorenderdll, ProcessFlexedMesh_sign,
+-            sizeof(ProcessFlexedMesh_sign) - 1);
++        auto ProcessFlexedMesh_addr = ScanFunctionEntry(studiorenderdll, ProcessFlexedMesh_sign, "R_StudioProcessFlexedMesh");
+         uintptr_t ProcessFlexedMesh_offset = ProcessFlexedMesh_addr
+             ? ((uintptr_t)ProcessFlexedMesh_addr - moduleBase)
+             : 0;
+@@ -3931,7 +3929,7 @@ void HardwareSkinningHooks::Initialize() {
+ #endif
+         void* DrawEyeball_addr = nullptr;
+         if (sizeof(DrawEyeball_sign) > 1) {
+-            DrawEyeball_addr = ScanSign(studiorenderdll, DrawEyeball_sign, sizeof(DrawEyeball_sign) - 1);
++            DrawEyeball_addr = ScanFunctionEntry(studiorenderdll, DrawEyeball_sign, "R_StudioDrawEyeball");
+         }
+         uintptr_t DrawEyeball_offset = DrawEyeball_addr ? ((uintptr_t)DrawEyeball_addr - moduleBase) : 0;
+         HWSKIN_DBG("[Hardware Skinning] R_StudioDrawEyeball: %p (offset: 0x%llX)\n", DrawEyeball_addr, DrawEyeball_offset);
+diff --git a/source/culling_fixes.cpp b/source/culling_fixes.cpp
+index 9e4060a5354686e64bba8f16d5d1d9f977787989..031fdb7b16329c09433872079a3f37b299e18579 100644
+--- a/source/culling_fixes.cpp
++++ b/source/culling_fixes.cpp
+@@ -129,7 +129,7 @@ void SetupWorldNodeHook() {
+         // Find R_RecursiveWorldNode using signature
+         // 32 bit sig: "55 8B EC 83 EC 08 56 8B 75 ?? 8B 0E"
+         static const char recursiveWorldNodeSig[] = "48 8B C4 56 41 55";
+-        auto worldNodeFunc = ScanSign(engine, recursiveWorldNodeSig, sizeof(recursiveWorldNodeSig) - 1);
++        auto worldNodeFunc = ScanFunctionEntry(engine, recursiveWorldNodeSig, "R_RecursiveWorldNode");
+ 
+         if (!worldNodeFunc) {
+             Warning("[Culling Fixes] Failed to find R_RecursiveWorldNode\n");
+@@ -139,7 +139,7 @@ void SetupWorldNodeHook() {
+         // Find R_RecursiveWorldNodeNoCull using signature
+         // 32 bit sig: "55 8B EC 83 EC 08 53 8B 5D ?? 8B 0B"
+         static const char recursiveWorldNodeNoCullSig[] = "48 89 5C 24 ? 55 48 83 EC 40 48 8B DA 48 8B E9 8B 12";
+-        auto worldNodeNoCullFunc = ScanSign(engine, recursiveWorldNodeNoCullSig, sizeof(recursiveWorldNodeNoCullSig) - 1);
++        auto worldNodeNoCullFunc = ScanFunctionEntry(engine, recursiveWorldNodeNoCullSig, "R_RecursiveWorldNodeNoCull");
+ 
+         if (!worldNodeNoCullFunc) {
+             Warning("[Culling Fixes] Failed to find R_RecursiveWorldNodeNoCull\n");
+@@ -184,7 +184,7 @@ void CullingHooks::Initialize() {
+ 		// EDIT: its the 2nd/4th one, 2nd doesn't work, 4th works but will change with updates :(
+ 
+ 		static const char sign2[] = "0F B6 81 54";
+-		auto CViewRenderShouldForceNoVis = ScanSign(client, sign2, sizeof(sign2) - 1);
++		auto CViewRenderShouldForceNoVis = ScanFunctionEntry(client, sign2, "CViewRender::ShouldForceNoVis");
+ 		if (!CViewRenderShouldForceNoVis) { Msg("[Culling Fixes] CViewRender::ShouldForceNoVis == NULL\n"); }
+ 		else {
+ 			Msg("[Culling Fixes] Hooked CViewRender::ShouldForceNoVis\n");
+@@ -200,11 +200,11 @@ void CullingHooks::Initialize() {
+ 		//R_CullBoxSkipNear doesn't exist on chromium/x86-64, see https://commits.facepunch.com/202379
+ 		//static const char R_CullBoxSkipNear_sign[] = "48 83 EC 48 0F 10 22 33 C0"; 
+ 
+-		auto CLIENT_R_CullBox = ScanSign(client, R_CullBox_sign, sizeof(R_CullBox_sign) - 1);
+-		auto ENGINE_R_CullBox = ScanSign(engine, R_CullBox_sign, sizeof(R_CullBox_sign) - 1);
++		auto CLIENT_R_CullBox = ScanFunctionEntry(client, R_CullBox_sign, "R_CullBox (client)");
++		auto ENGINE_R_CullBox = ScanFunctionEntry(engine, R_CullBox_sign, "R_CullBox (engine)");
+ 		auto ENGINE_R_CullNode = ScanSign(engine, R_CullBox_sign, sizeof(R_CullBox_sign) - 1);
+ 
+-		auto ENGINE_CM_BoxVisible = ScanSign(engine, CM_BoxVisible_sign, sizeof(CM_BoxVisible_sign) - 1);
++		auto ENGINE_CM_BoxVisible = ScanFunctionEntry(engine, CM_BoxVisible_sign, "CM_BoxVisible");
+ 
+ 		if (!CLIENT_R_CullBox) { Msg("[Culling Fixes] MathLib (CLIENT) R_CullBox == NULL\n"); }
+ 		else { Msg("[Culling Fixes] Hooked MathLib (CLIENT) R_CullBox\n"); Setup_Hook(MathLibR_CullBox_CLIENT, CLIENT_R_CullBox) }
+diff --git a/source/e_utils.cpp b/source/e_utils.cpp
+index e7b5100d1b8331a8ae5ffca1a2f2e17a259baf5e..6db906843bc7045257ce1d25bd71f4c92c09b9e5 100644
+--- a/source/e_utils.cpp
++++ b/source/e_utils.cpp
+@@ -7,6 +7,7 @@
+ #include <scanning/symbolfinder.hpp>
+ #include <detouring/hook.hpp>
+ #include <tier0/dbg.h>
++#include <cstring>
+ 
+ bool GetLibraryInfo(const void* handle, DynLibInfo& lib)
+ {
+@@ -85,6 +86,27 @@ void* ScanSign(const void* handle, const char* sig, size_t len, const void* star
+ 	return nullptr;
+ }
+ 
++void* ScanFunctionEntry(const void* handle, const char* sig, const char* name, HookEntry::Unwind unwind)
++{
++    void* match = ScanSign(handle, sig, std::strlen(sig));
++    if (!match)
++        return nullptr;
++
++    const auto address = reinterpret_cast<std::uintptr_t>(match);
++    std::uintptr_t begin = 0;
++#ifdef _WIN64
++    DWORD64 imageBase = 0;
++    if (const auto entry = RtlLookupFunctionEntry(address, &imageBase, nullptr))
++        begin = imageBase + entry->BeginAddress;
++#endif
++    if (HookEntry::Allows(address, begin, unwind))
++        return match;
++
++    Warning("[gmRTX] %s signature at %p %s\n", name, match,
++            begin ? "is inside a function" : "has no unwind entry");
++    return nullptr;
++}
++
+ #ifdef _WIN64
+ // Find the D3D9 device used by Source engine
+ void* FindD3D9Device() {
+diff --git a/source/e_utils.h b/source/e_utils.h
+index 2d1b28912648c3ea63d14420602645a836eabd9b..c2d9b22e23f7a4ffdd0f9b5200c946ce479dba59 100644
+--- a/source/e_utils.h
++++ b/source/e_utils.h
+@@ -6,6 +6,7 @@
+ #include <Windows.h>
+ #include <scanning/symbolfinder.hpp>
+ #include <detouring/hook.hpp>
++#include "hook_entry.h"
+ 
+ struct DynLibInfo
+ {
+@@ -15,6 +16,8 @@ struct DynLibInfo
+ 
+ bool GetLibraryInfo(const void* handle, DynLibInfo& lib);
+ void* ScanSign(const void* handle, const char* sig, size_t len, const void* start = NULL);
++void* ScanFunctionEntry(const void* handle, const char* sig, const char* name,
++                        HookEntry::Unwind unwind = HookEntry::Unwind::Optional);
+ 
+ #define GetVTable(ptr) ((void***)ptr)[0]
+ 
+diff --git a/source/hook_entry.h b/source/hook_entry.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b13287e9b51ba5e946557e9675ef7d5eb4d8a062
+--- /dev/null
++++ b/source/hook_entry.h
+@@ -0,0 +1,20 @@
++#pragma once
++
++#include <cstdint>
++
++namespace HookEntry {
++
++inline constexpr char SkinAndLightingX64[] = "48 89 5C 24 ? 48 89 54 24 ? 48 89 4C 24 ? 55 56";
++inline constexpr char EarlierSkinAndLightingX64[] = "48 89 54 24 ? 48 89 4C 24 ? 55 56";
++
++enum class Unwind { Optional, Required };
++
++// A zero begin means there is no unwind record covering the match, as for an x64 leaf.
++constexpr bool Allows(std::uintptr_t address, std::uintptr_t begin, Unwind unwind = Unwind::Optional)
++{
++    if (address == 0)
++        return false;
++    return begin ? address == begin : unwind == Unwind::Optional;
++}
++
++} // namespace HookEntry
+diff --git a/source/modelload_fixes.cpp b/source/modelload_fixes.cpp
+index 9013b5a9f62102466462e490f4b5f91e2dadecc1..c53a1ae49a849061a4f96be30de685b68675a820 100644
+--- a/source/modelload_fixes.cpp
++++ b/source/modelload_fixes.cpp
+@@ -1219,8 +1219,7 @@ void ModelLoadHooks::Initialize() {
+                 "48 89 7C 24 20 41 56 48 83 EC 20 0F B7 59 50 "
+                 "8B F2 48 8B F9 41 BE FF FF 00 00";
+             g_pMDLCacheFlushAll = reinterpret_cast<CMDLCacheFlushAllFn>(
+-                ScanSign(datacacheModule, mdlCacheFlushAllSignature,
+-                    sizeof(mdlCacheFlushAllSignature) - 1));
++                ScanFunctionEntry(datacacheModule, mdlCacheFlushAllSignature, "CMDLCache::Flush"));
+ 
+             if (!datacacheCreateInterface || !g_pReloadMDLCache || !g_pMDLCacheFlushAll) {
+                 Warning("[gmRTX - Model Load Fixes] - Could not resolve validated %s hardware-cache flush (CreateInterface=%p, cache=%p, flush=%p, return code=%d)\n",
+@@ -1324,10 +1323,7 @@ void ModelLoadHooks::Initialize() {
+             "40 56 57 48 81 EC A8 02 00 00 48 8B 05 ? ? ? ? "
+             "48 33 C4 48 89 84 24 80 02 00 00 80 79 09 00 "
+             "48 8B FA 48 8B F1";
+-        void* queuedLoaderAddJobFunc = ScanSign(
+-            fsModule,
+-            queuedLoaderAddJobSignature,
+-            sizeof(queuedLoaderAddJobSignature) - 1);
++        void* queuedLoaderAddJobFunc = ScanFunctionEntry(fsModule, queuedLoaderAddJobSignature, "CQueuedLoader::AddJob");
+ #endif
+ 
+         if (!openFunc || !asyncReadMultipleCreditAllocFunc) {
+diff --git a/source/prop_fixes.cpp b/source/prop_fixes.cpp
+index 0935bad15cd79d5621ce567962e76c29b32789bd..2449e3e26323d4c6c081a751bf93137d5569036c 100644
+--- a/source/prop_fixes.cpp
++++ b/source/prop_fixes.cpp
+@@ -450,7 +450,7 @@ void ModelRenderHooks::Initialize() {
+ 		Msg("[PropFixes] studiorender.dll module at %p\n", studiorenderdll);
+ 
+ #ifdef _WIN64
+-		static const char R_StudioSetupSkinAndLighting_sign[] = "48 89 54 24 ? 48 89 4C 24 ? 55 56";
++		constexpr auto& R_StudioSetupSkinAndLighting_sign = HookEntry::SkinAndLightingX64;
+ 		Msg("[PropFixes] Using 64-bit signature for R_StudioSetupSkinAndLighting\n");
+ #else
+ 		static const char R_StudioSetupSkinAndLighting_sign[] = "55 8B EC 83 EC 18 8B C1";
+@@ -464,11 +464,18 @@ void ModelRenderHooks::Initialize() {
+ 		Msg("[PropFixes] Using 32-bit signature for R_StudioDrawDynamicMesh\n");
+ #endif
+ 		Msg("[PropFixes] Scanning for R_StudioSetupSkinAndLighting...\n");
+-		auto R_StudioSetupSkinAndLighting = ScanSign(studiorenderdll, R_StudioSetupSkinAndLighting_sign, sizeof(R_StudioSetupSkinAndLighting_sign) - 1);
++		auto R_StudioSetupSkinAndLighting = ScanFunctionEntry(studiorenderdll,
++			R_StudioSetupSkinAndLighting_sign, "R_StudioSetupSkinAndLighting");
++#ifdef _WIN64
++		// The earlier prologue is also the current one's second instruction.
++		if (!R_StudioSetupSkinAndLighting)
++			R_StudioSetupSkinAndLighting = ScanFunctionEntry(studiorenderdll,
++				HookEntry::EarlierSkinAndLightingX64, "R_StudioSetupSkinAndLighting", HookEntry::Unwind::Required);
++#endif
+ 		Msg("[PropFixes] R_StudioSetupSkinAndLighting found at: %p\n", R_StudioSetupSkinAndLighting);
+ 		
+ 		Msg("[PropFixes] Scanning for R_StudioDrawDynamicMesh...\n");
+-		auto R_StudioDrawDynamicMesh = ScanSign(studiorenderdll, R_StudioDrawDynamicMesh_sign, sizeof(R_StudioDrawDynamicMesh_sign) - 1);
++		auto R_StudioDrawDynamicMesh = ScanFunctionEntry(studiorenderdll, R_StudioDrawDynamicMesh_sign, "R_StudioDrawDynamicMesh");
+ 		Msg("[PropFixes] R_StudioDrawDynamicMesh found at: %p\n", R_StudioDrawDynamicMesh);
+ 
+ 		if (!R_StudioSetupSkinAndLighting) {
+diff --git a/tests/hook_entry_test.cpp b/tests/hook_entry_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..8849a3dbfb024b9e5e6fe4d002590e0445ff94aa
+--- /dev/null
++++ b/tests/hook_entry_test.cpp
+@@ -0,0 +1,32 @@
++#include "../source/hook_entry.h"
++
++#include <cassert>
++#include <cstdio>
++#include <string_view>
++
++#ifdef NDEBUG
++#error The hook entry regression requires assertions.
++#endif
++
++int main()
++{
++    constexpr std::uintptr_t begin = 0x40A0;
++    assert(HookEntry::Allows(begin, begin));
++    assert(!HookEntry::Allows(begin + 5, begin));
++    assert(HookEntry::Allows(begin, 0));
++    assert(!HookEntry::Allows(0, 0));
++
++    constexpr auto required = HookEntry::Unwind::Required;
++    assert(HookEntry::Allows(begin, begin, required));
++    assert(!HookEntry::Allows(begin + 5, begin, required));
++    assert(!HookEntry::Allows(begin, 0, required));
++
++    constexpr std::string_view full = HookEntry::SkinAndLightingX64;
++    constexpr std::string_view earlier = HookEntry::EarlierSkinAndLightingX64;
++    constexpr std::string_view saveRbx = "48 89 5C 24 ? ";
++    assert(earlier == "48 89 54 24 ? 48 89 4C 24 ? 55 56");
++    assert(full.substr(0, saveRbx.size()) == saveRbx);
++    assert(full.substr(saveRbx.size()) == earlier);
++
++    std::puts("PASS hook entry: unwind records, leaves and both skin-and-lighting signatures");
++}

@@ -41,7 +41,8 @@
       "packages/fixes/licenses/oversized-skinning/lua-guards/lua-guards.patch",
       "packages/fixes/licenses/oversized-skinning/cleanup-drain/cleanup-drain.patch",
       "packages/fixes/licenses/oversized-skinning/game-rescan/game-rescan.patch",
-      "packages/fixes/licenses/oversized-skinning/bind-cache/bind-cache.patch"
+      "packages/fixes/licenses/oversized-skinning/bind-cache/bind-cache.patch",
+      "packages/fixes/licenses/oversized-skinning/hook-entry/hook-entry.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -49,11 +50,16 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "20a723043ba050ec75ff73268869721ca35da128",
+      "source": "aacbae120bdb5207050bad7e4214f91b38ae8394",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "b308ed2f6b0b31aa7b69f0ee576c0bcf5f666cd1"
     },
     "patched_tree_why": "the object ids of the patched index (git write-tree, then rev-parse <tree>:<path>), so build_modules.ps1 checks the native tree with no pushed commit; the first four patches alone give the ids of 913bb6b",
+    "client_build": {
+      "configuration": "Release",
+      "props": "packages/fixes/licenses/oversized-skinning/optimised-build/release-symbols.props",
+      "why": "gmcl_RTXFixesBinary is built optimised (ADR 0291): garrysmod_common's Release configuration (full optimisation, link-time code generation) with a property sheet that adds a full PDB; until then it was ReleaseWithSymbols, which that generator compiles with /Od"
+    },
     "rtxwater_commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
     "rtxwater_why": "native RTX Water Version 4 as shipped; the base's source/rtx_water is Version 5 (SetCameraInWater), a behaviour change",
     "rtxwater_patches": [

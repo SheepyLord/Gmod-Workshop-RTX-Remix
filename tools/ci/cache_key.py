@@ -4,7 +4,8 @@ sources that build reads, so a cached build is reused only for the same sources.
   python tools/ci/cache_key.py runtime     # runtime/ (patches, base.json, the build script), the NUMOS pin, the collector,
                                            # and which files the runtime part ships
   python tools/ci/cache_key.py modules     # tools/ci/build_modules.ps1, its pins, the fixes' and RTX Water's
-                                           # patches, and the debug module's and the bridge's sources in packages/
+                                           # patches, the client module's property sheet, and the debug module's
+                                           # and the bridge's sources in packages/
   python tools/ci/cache_key.py hotloader   # the Model Hotloader's source copy, its build script and policy
 
 Prints the key (64 hex digits). Exit codes: 0 printed; 1 a NUMOS pin mismatch; 2 an unknown build name."""
@@ -58,6 +59,7 @@ def modules() -> str:
     used = {key: pins[key] for key in ('garrysmod_common', 'premake', 'fixes', 'rtxdebug', 'advmat_bridge')}
     sources = ['tools/ci/build_modules.ps1', 'tools/lib/VsDevEnv.psm1', *pins['fixes']['patches'],
                *pins['fixes'].get('rtxwater_patches', []),  # R19: RTX Water's own patches
+               pins['fixes']['client_build']['props'],  # ADR 0291: the client module's compiler settings
                pins['rtxdebug']['source'], pins['advmat_bridge']['source']]
     return digest(files_under(*sources), used)
 

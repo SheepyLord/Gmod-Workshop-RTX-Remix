@@ -16,7 +16,8 @@ Compiles and runs the RTX fixes' F1 bind cache and R19 input checks from their G
 - [F1's regression](../../packages/fixes/licenses/oversized-skinning/bind-cache/tests/bind_decision_cache_test.cpp)
   checks retained object lifetimes, reuse of the exact object and name addresses, two readers, map invalidation,
   shared-atlas and stage keys, mutable sampler values, replacement variables, cold shader lookup, a missing variable, live dimensions and
-  every detail-stage routing combination. A compiler-independent check verifies patch 18's position and native tree
+  every detail-stage routing combination. A compiler-independent check verifies patch 18's position between
+  `game-rescan` and patch 19, `hook-entry`,
   and compares every complete source and test file with the Git blob ID in the patch.
 - [The console lifecycle regression](../../packages/fixes/licenses/oversized-skinning/bind-cache/tests/bind_console_controls_test.cpp)
   runs the module's registration code with a fake managed factory and console. It checks both factory registration
@@ -28,3 +29,5 @@ Compiles and runs the RTX fixes' F1 bind cache and R19 input checks from their G
 `tools/lib/VsDevEnv.psm1` (`/std:c++17 /W4 /WX`, assertions on); compiler output goes to a scratch folder
 under `out\tmp`, removed afterwards. No game or network. Without the Build Tools the four compiled checks
 are reported skips. Exit 0 when all pass, 1 otherwise.
+
+The [hook-entry regression](test_hook_entry.py.md) uses the same compiler runner, including the caller's `CL` switches.

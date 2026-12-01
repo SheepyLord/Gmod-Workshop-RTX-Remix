@@ -23,7 +23,9 @@ touch only `source/rtx_water`, and `build_modules.ps1` uses `write-tree` and the
 or `garrys-mod-rtx-remixed` beside this checkout or beside the main checkout of a worktree), the test
 replays the script's index steps in a `git clone --shared` scratch clone (the fixes clone is only read,
 though git may refresh the time of a pack file there when `write-tree` finds an object it already has):
-the base and the patches give `patched_tree`, RTX Water's commit and its patches give `rtxwater_tree`.
+the first eighteen patches give the recorded `bind-cache` source tree before the nineteenth,
+`hook-entry`, is applied. The full series gives `patched_tree`, and RTX Water's commit and its
+patches give `rtxwater_tree`.
 Otherwise that test is a reported skip.
 
 No network: downloads are replaced or read from a local folder. Scratch under `out\tmp`, removed

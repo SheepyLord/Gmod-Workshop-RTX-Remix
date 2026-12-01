@@ -588,14 +588,14 @@
    "imported": "2026-11-14T04:10:58+00:00"
   },
   "modules/gmcl_RTXFixesBinary_win64.dll": {
-   "source": "<repo>\\out\\perf-symbols\\fixes-f1\\built\\fixes\\modules\\gmcl_RTXFixesBinary_win64.dll",
+   "source": "<repo>\\out\\fixes-build\\built\\fixes\\modules\\gmcl_RTXFixesBinary_win64.dll",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "a31acfb4960ad3db284127b1839575726313e04f",
+    "commit": "fec6ee7e3853da41b02796faa8379196ca87d1f4",
     "dirty": false
    },
-   "imported": "2026-11-30T02:34:43+00:00"
+   "imported": "2026-12-01T05:00:57+00:00"
   },
   "garrysmod/garrysmod/addons/Glass-Rewrite-Remix/lua/autorun/server/glass_debris.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r5-glass\\out\\tmp\\glass-stage\\Glass-Rewrite-Remix\\lua\\autorun\\server\\glass_debris.lua",
@@ -4066,12 +4066,12 @@
    "stored_sha256": "26acfcd8e9ad3a412be89de8e77911970ec03234fea35df042ed71f46ea004c8"
   },
   "modules/gmcl_RTXFixesBinary_win64.dll": {
-   "size": 5865984,
-   "sha256": "789dbddb47ae598d16a596df063ae1cdd2ce55e18c2a817b386b50dc124ab12b",
-   "mtime_ns": 1796006082429254400,
+   "size": 1843712,
+   "sha256": "b29fe79b293d60f40ddec19cf83205ecc255eca7aeee70fd0dec3dbe58a2dee6",
+   "mtime_ns": 1796101181871132000,
    "stored": "xz",
-   "stored_size": 1117556,
-   "stored_sha256": "071d020a83af2f32a10915f0077a9e0a623b7df0c7534f621e96108113518c26"
+   "stored_size": 628372,
+   "stored_sha256": "ebe826f431dc159e6a6b06f7e21afe805c2f3774a13315de73f5cee6ce715d3c"
   },
   "modules/gmcl_rtxwater_win64.dll": {
    "size": 281088,

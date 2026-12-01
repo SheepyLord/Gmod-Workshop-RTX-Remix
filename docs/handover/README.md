@@ -2,12 +2,21 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-01 · Claude · The fixes' client module built with optimisation** on `perf-fixes-opt`, merged to `main` at
+  the user's word ("Merge and publish"; their "Yes, build it" of 2026-11-30 was for building it). The
+  [report](perf-fixes-optimised-report.md):
+  the first optimised build was slower, because the fixes' detour of `R_StudioSetupSkinAndLighting` sat five bytes
+  inside the function and optimised code kept its `this` pointer in the register that goes wrong there; Codex's
+  nineteenth native patch `hook-entry` (task F3) hooks the entry and checks every signature detour; then
+  gm_csgoagency at the 8 GB settings 14.7 to 13.5 ms a frame. ADR 0291. Open: a 4K run, the
+  `r_forcehwskin` path, the release build on GitHub (same code, another file). After a game update run
+  [`tools/qa/hook_signature_audit.py`](../../tools/qa/hook_signature_audit.py.md).
 - **2026-11-30 · Claude · Performance round 2** on `perf-round-2`, merged to `main` at the user's word ("After the 4K
   run") as `4d779386` and published as `0.0.0-dev.20261201035555+9dca0789`. Built by Codex (tasks H1, F2, R3, R3b, R4
   and the integrations RI2, RI3) and Claude (the outline revisits, the light helper's file-check fix), measured by
   Claude in rounds of at most 20 minutes of launches (the user's limit of 2026-11-30): the
   [report](perf-round-2-report.md). Runtime patches 0128-0131, ADRs 0286-0290. Open: the fixes' module
-  built with optimisation (about 0.3-0.5 ms a frame where Source's render thread limits; the user's decision), round
+  built with optimisation (built since: the entry above), round
   1's candidates 3 and 4 and the options with a trade-off, a 4K run with the window in front. The release gate's
   parallel native run fails `nl_client_catalog_tests` at random (`test_leftovers.cpp:292` beside
   `nlctl_uninstall_loader`); it passes alone and serially. ADR number 0285 is left free for the uncommitted record on

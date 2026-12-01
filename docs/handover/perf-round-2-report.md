@@ -65,6 +65,14 @@ Without the sampler's slowdown about 0.3-0.5 ms a frame where Source's render th
 sampled share). Not built into the package: it changes every function of a GPL module at once and is a decision of
 its own.
 
+**Correction, 2026-12-01.** That inference was wrong for the build measured here. The table gives the module's own
+time only. The same two launches also show `studiorender.dll` on that thread at 5.91 ms a frame with the published
+module and 9.27 ms with the optimised one on gm_csgoagency: the optimised test build made the engine do more, and the
+frame as a whole was no shorter. The cause is a detour of the fixes that sits five bytes inside its engine function,
+which unoptimised code happened to tolerate. It was found when the optimised module was built for shipping and
+compared in the PoC without the sampler (14.3 against 17.3 ms a frame):
+[the report on the optimised module](perf-fixes-optimised-report.md).
+
 ### Frame time at the 8 GB settings (measured, `s3-l1080`)
 
 Old minus new, by round (positive: the change makes the frame shorter):
@@ -147,7 +155,9 @@ busy in both states: the GPU set the frame, as in round 1's 4K launches.
 
 - **The fixes' module built with optimisation**: about 0.3-0.5 ms a frame where Source's render thread limits
   (inferred from the sampled measurement above); a build-configuration change of the GPL module, for the user to
-  decide, with a correctness pass (the bind cache's self-check and a PoC session) before it ships.
+  decide, with a correctness pass (the bind cache's self-check and a PoC session) before it ships. (That figure does
+  not hold for the test build: see the correction above. The user said to build it on 2026-11-30; what the correctness
+  pass found and what was built is in [its report](perf-fixes-optimised-report.md).)
 - From round 1's list: 3 (the runtime's per-draw work on the render thread, 0.4-0.9 ms on large maps, medium risk) and
   4 (the static acceleration structure rebuilt every frame, up to 0.5 ms of GPU at 4K, medium to high risk), and the
   options with a trade-off ([ROADMAP](../ROADMAP.md#performance-round-1-2026-11-29)).

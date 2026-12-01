@@ -27,14 +27,19 @@ tools\ci\build_modules.ps1 -Only advmat -Out out\ci\built-advmat
 
 1. Checks premake's version and that garrysmod_common and each of its submodules is at its pin.
 2. **The fixes:** a sparse checkout (`/.gitattributes`, `/premake5.lua`, `/public/`, `/source/`) of the
-   public base commit; the patches (`fixes.patches`, eighteen since the bind-cache patch) are applied to the index
+   public base commit; the patches (`fixes.patches`, nineteen through `hook-entry`) are applied to the index
    (`git apply --cached`, limited to `source/*`, `premake5.lua` and `public/*`), and the files are written
    from it. The patched native tree must be the recorded one, everywhere: `git write-tree` stores the
    index as a tree (in that checkout only) and the object id of each path in `fixes.patched_tree`
    (`source`, `public`, `premake5.lua`) must match; no pushed commit is needed (R19; the first four
    patches give the tree of the unpushed `913bb6b`). premake (`--os=windows --gmcommon=<gmc> vs2022`), then
-   MSBuild `gmcl_RTXFixesBinary.vcxproj` `ReleaseWithSymbols`/x64, the configuration the shipped module
-   was built with.
+   MSBuild `gmcl_RTXFixesBinary.vcxproj` in the configuration and with the property sheet that
+   `fixes.client_build` in the pins names: `Release`/x64 with
+   [release-symbols.props](../../packages/fixes/licenses/oversized-skinning/optimised-build/release-symbols.props)
+   (`/p:ForceImportAfterCppTargets`), that is full optimisation and link-time code generation with a full PDB
+   ([ADR 0291](../../docs/decisions/0291-the-fixes-client-module-is-built-with-optimisation.md); until then
+   `ReleaseWithSymbols`, which is `/Od`). The property is global: the static libraries the module links are
+   compiled the same way. The linker's PDB is copied to `<Work>\symbols`; it is not part of the package.
 3. **RTX Water:** `source/rtx_water` restored from its pinned commit (native Version 4; the base has
    Version 5), then its own patches (`fixes.rtxwater_patches`, index first, limited to
    `source/rtx_water/*`); `source/rtx_water` must have the object id in `fixes.rtxwater_tree`. premake
@@ -83,3 +88,16 @@ inlining but disables general optimization. The generator's separate `Release` c
 the Release optimization settings with program-database debug information (`/Zi` and linker `/DEBUG`).
 F1 uses the original code-generation settings. The package's [source and test notes](../../packages/fixes/licenses/oversized-skinning/bind-cache/README.md)
 describe its two console switches and counters.
+
+Checked 2026-12-01 (ADR 0291, `-Only fixes` and `-Only fixes,rtxwater`, the local fixes clone, a copy of
+garrysmod_common and premake, under a drive alias): the recorded trees matched; `gmcl_RTXFixesBinary_win64.dll`
+1,842,688 bytes with 1,405,440 of code, SHA-256 `2adab77f...b207f7`, its compiler and linker command records showing
+`/Ox /Ob2 /Oi /GL /Gy /GF /Zi` and `/LTCG /OPT:REF /OPT:ICF /DEBUG:FULL /CGTHREADS:4 /PDBALTPATH:%_PDB%`; 18-24 s a
+build. Two builds in one folder differ only in time stamps and the PDB's identity; builds in folders with other
+paths keep every function's address and length and order the read-only data differently
+([build record](../../packages/fixes/licenses/oversized-skinning/optimised-build/README.md)). RTX Water, built after
+the client module in the same run, has the size, the code size and the function table of the packaged one.
+
+F3 built the client module alone with the local inputs and the same drive alias. The source tree
+matched `aacbae120bdb5207050bad7e4214f91b38ae8394`. The module is 1,843,712 bytes and the linker
+PDB is 24,236,032 bytes. [F3 hashes, symbols and disassembly](../../packages/fixes/licenses/oversized-skinning/hook-entry/README.md)

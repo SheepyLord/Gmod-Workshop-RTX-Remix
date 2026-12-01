@@ -377,7 +377,15 @@ New tests, each failing against the code before its fix:
 - **RTX fixes:**
   - [test_fixes_native_inputs.py](../tools/tests/test_fixes_native_inputs.py.md) (MSVC);
   - [test_flashlight.py](../tools/tests/test_flashlight.py.md) (LuaJIT);
-  - `test_ci_tools.py`'s tree replay, which needs a local fixes clone and is skipped otherwise.
+  - `test_ci_tools.py`'s tree replay, which needs a local fixes clone and is skipped otherwise;
+  - [test_fixes_optimised_build.py](../tools/tests/test_fixes_optimised_build.py.md): the client module's build
+    recipe, and that the packaged module is an optimised build that names no build folder (ADR 0291);
+  - [test_hook_entry.py](../tools/tests/test_hook_entry.py.md) (MSVC): the nineteenth patch, its entry check and
+    its scan sites;
+  - [test_hook_signature_audit.py](../tools/tests/test_hook_signature_audit.py.md): the signature audit tool, on a
+    PE file it builds itself. Against a real game: `tools\qa\hook_signature_audit.py`, by hand after a game update.
+  - Any of the fixes' native regressions can be compiled with the module's switches by setting
+    `CL=/Ox /Ob2 /Oi /GL /Gy /GF` before the test run.
 - **Tooling:** the release guard in both directions in
   [test_publish_workshop.py](../tools/tests/test_publish_workshop.py.md), the path aliases in
   `test_inputs.py`, the LZMA cap in `test_gmapack.py`, unhashed depot files in `test_install_tools.py`.

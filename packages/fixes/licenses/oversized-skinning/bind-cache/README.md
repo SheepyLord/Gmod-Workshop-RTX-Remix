@@ -3,7 +3,8 @@
 [bind-cache.patch](bind-cache.patch) is the eighteenth native patch to the GPL-2.0 RTX fixes. It follows
 [game-rescan](../game-rescan/README.md) in [the CI pins](../../../../../tools/ci/pins.json). Its input
 `source` tree is `41dc27fc1717a5e3d7b35197f76a1bfdf999d358`. The eighteen patches produce
-`20a723043ba050ec75ff73268869721ca35da128` with the F1c registration fix. The [licence](../COPYING) covers the patch and complete files.
+`20a723043ba050ec75ff73268869721ca35da128` with the F1c registration fix. This is the input tree for
+the nineteenth patch, [hook-entry](../hook-entry/README.md). The [licence](../COPYING) covers the patch and complete files.
 
 ## What each hook decides
 

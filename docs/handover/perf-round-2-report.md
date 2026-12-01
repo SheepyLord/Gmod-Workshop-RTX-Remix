@@ -9,6 +9,19 @@ built with optimisation, and a 3840x2160 launch with the game window in front) a
 **Measured** means read in a game session of this round. **Inferred** means worked out from measured numbers and the
 code, and not shown by an A/B.
 
+## State
+
+Merged as `4d779386` (one commit on `8319f306`; the history is on `perf-round-2`) after `tools\test.ps1 -Config
+Release` passed (35 of 35 native tests, 2,331 Python tests), and uploaded to item 3829070317 as
+`0.0.0-dev.20261201035555+9dca0789` (content digest `bdc9ba2e8435c5f0`), its change note the CHANGELOG entry. Its
+package fingerprint and size are those of the package the 3840x2160 launch and B's last count measured (`s5-h4k`,
+`b5-l1080`); the earlier launches ran builds from before the light helper's file-check fix and runtime patch 0131. Not
+yet tried in the user's own game.
+
+A power cut ended the first run of that gate on 2026-11-30. Before the merge the repository's objects (`git fsck`),
+every tracked file against the commit by content, the round's eleven Git LFS objects by SHA-256 and the PoC against
+the last launch's restore receipts were checked: nothing was damaged; one empty `index.lock` was removed.
+
 ## What was built
 
 | # | Change | Where | Switch (default) | Record |

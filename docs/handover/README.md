@@ -3,9 +3,10 @@
 ## Claude and Codex handoffs
 
 - **2026-11-30 · Claude · Performance round 2** on `perf-round-2`, merged to `main` at the user's word ("After the 4K
-  run"). Built by Codex (tasks H1, F2, R3, R3b, R4 and the integrations RI2, RI3) and Claude (the outline revisits, the
-  light helper's file-check fix), measured by Claude in rounds of at most 20 minutes of launches (the user's limit of
-  2026-11-30): the [report](perf-round-2-report.md). Runtime patches 0128-0131, ADRs 0286-0290. Open: the fixes' module
+  run") as `4d779386` and published as `0.0.0-dev.20261201035555+9dca0789`. Built by Codex (tasks H1, F2, R3, R3b, R4
+  and the integrations RI2, RI3) and Claude (the outline revisits, the light helper's file-check fix), measured by
+  Claude in rounds of at most 20 minutes of launches (the user's limit of 2026-11-30): the
+  [report](perf-round-2-report.md). Runtime patches 0128-0131, ADRs 0286-0290. Open: the fixes' module
   built with optimisation (about 0.3-0.5 ms a frame where Source's render thread limits; the user's decision), round
   1's candidates 3 and 4 and the options with a trade-off, a 4K run with the window in front. The release gate's
   parallel native run fails `nl_client_catalog_tests` at random (`test_leftovers.cpp:292` beside

@@ -3,7 +3,8 @@
 ## Claude and Codex handoffs
 
 - **2026-12-01 · Claude · Performance round 3 and the player model selector's crash** on `perf-round-3`, merged to
-  `main` as the user asked ("Update to workshop when you finish"). The [report](perf-round-3-report.md): the field
+  `main` as the user asked ("Update to workshop when you finish") as `7cf07034` and published as
+  `0.0.0-dev.20261201165924+33e113f0`. The [report](perf-round-3-report.md): the field
   crash's dump read (the view matrix stack empty at `BeginQueue`), the engine guard's matrix stack guard with a test
   switch that reproduces the field's window when passive and holds when active (ADR 0292); runtime patch 0132, less
   work per draw (Codex task R5, finished by Claude; ADR 0293) and 0133, merged acceleration structures reused (Codex

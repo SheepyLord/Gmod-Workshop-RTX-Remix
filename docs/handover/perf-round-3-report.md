@@ -12,10 +12,12 @@ and the code, and not shown by an A/B.
 
 ## State
 
-Built on `perf-round-3`, gated with `tools\test.ps1 -Config Release` (the repository's conventions, 35 of 35 native
-tests, 2,364 Python tests) and merged to `main` as one commit, whose push publishes the package to item 3829070317, as
-the user asked ("Update to workshop when you finish"). The commit and the uploaded version are recorded in the next
-commit. Not yet tried in the user's own game; the guard's field test is opening the player model selector there.
+Merged to `main` as `7cf07034` (one commit on `0bc9c17d`; the history is on `perf-round-3`) after `tools\test.ps1
+-Config Release` passed (the repository's conventions, 35 of 35 native tests, 2,364 Python tests; the conventions and
+Python tests again on the final tree), and uploaded to item 3829070317 as `0.0.0-dev.20261201165924+33e113f0`, as the
+user asked ("Update to workshop when you finish"). Its content digest, `a36c552177294a71`, is the package's that rounds
+A and B and the guard's last launch tested; its change note is the CHANGELOG entry. Not yet tried in the user's own
+game; the guard's field test is opening the player model selector there.
 
 ## What was built
 

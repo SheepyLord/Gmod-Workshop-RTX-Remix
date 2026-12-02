@@ -6,6 +6,19 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The land below the horizon takes a colour near the sky's, and a setting for it (2026-12-01)
+
+- **The land below the horizon is no longer a grey sheet.** With the Enhanced sky, the plain you see past a map's
+  edge, through the windows of a house with no land around it and in mirrors is now a pale blue-grey close to the sky
+  near the horizon, so it meets the horizon softly instead of as a white or slate blue sheet. Its light, shadows and
+  haze are as before ([ADR 0302](docs/decisions/0302-the-enhanced-ground-has-its-own-colour.md),
+  [report](docs/handover/sky-glass-report.md#the-grounds-colour)).
+- **Ground colour** in the Enhanced sky editor (RTX Remix tab, Sky and weather, Enhanced sky editor, Light and mist)
+  chooses another colour for it: a green field, dry grass, bare earth or anything else. It applies to every look and weather.
+- Runtime patch 0136: the option `rtx.atmosphere.numos.groundColor` (linear albedo per channel, 0.16, 0.21, 0.28 by
+  default) colours that plain; the library's grey `groundAlbedo` still sets the light the ground returns to the sky
+  and clouds.
+
 ### Dynamic Ragdoll Collision Joint: ragdolls hold still (2026-12-01)
 
 - **Ragdolls no longer move by themselves.** With the Dynamic Ragdoll Collision Joint on, a ragdoll could keep

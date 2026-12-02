@@ -27,10 +27,10 @@
    "git": {
     "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "51d278fbd92103388de442523c273fd7bb2ca063",
+    "commit": "1ccf67d50130d13bf90d7181625a3afbd21d4125",
     "dirty": false
    },
-   "imported": "2026-12-02T02:42:45+00:00"
+   "imported": "2026-12-02T05:44:39+00:00"
   },
   "layers/classic_remix_defaults.conf": {
    "source": "<repo>/out/worktrees/fx/out/layers/classic_remix_defaults.conf",
@@ -863,12 +863,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 593120256,
-   "sha256": "5a0b46470a8b15c5a2f33f61ddd12ad71e1d6d4d8d6070a5900531eb73d0a199",
-   "mtime_ns": 1796179183527352700,
+   "size": 593150464,
+   "sha256": "691cdce6b5c199169555f549f68b5435ac600ed5921c444e37ba92c2825a7be3",
+   "mtime_ns": 1796190087121371300,
    "stored": "xz",
-   "stored_size": 86430848,
-   "stored_sha256": "81223ebaeff4b8b025e695f4b3f40c3364f97e3d31501a50d2b0d1042a115c8d"
+   "stored_size": 86475048,
+   "stored_sha256": "2b0f4c7c7117796aa62509cbeaabf305f067461cca34a79f75ed268ad0692bcf"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,

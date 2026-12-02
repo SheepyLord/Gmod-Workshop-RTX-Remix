@@ -4590,3 +4590,18 @@ collect with the probe removed.
   5th-95th percentile spread tell the blotches from the even ground.
 - Not covered: a camera above a cloud deck looking down through glass (the rule's other side, covered by the unit
   test only), the field install.
+
+## The Enhanced ground's colour (runtime patch 0136, ADR 0302)
+
+- [`tools/tests/test_runtime_ground_colour.py`](../tools/tests/test_runtime_ground_colour.py.md): the option
+  `rtx.atmosphere.numos.groundColor` and its near-sky default in the patch, `RtxOptions.md` and `docs/RemixNumosAPI.md`,
+  `NumosNightArgs::groundAlbedo` and the host filling it, and `numosBareGround` taking the colour from both callers
+  in the shaders the series leaves.
+- [`tools/tests/test_companion_sky.py`](../tools/tests/test_companion_sky.py.md)
+  `test_ground_colour_is_a_saved_style_sent_to_the_runtime`: the editor's **Ground colour** default reaches the runtime,
+  a player's colour replaces it and survives a weather change, an invalid one falls back.
+- In the fork: `test_enhanced_sky` (the block's layout, the default, the clamp) and `test_documentation` (the options
+  table) in `_CompRelease_x64`.
+- In the PoC ([report](handover/sky-glass-report.md#the-grounds-colour)): the candidates set live through
+  `rtx.atmosphere.numos.groundColor` over gm_flatgrass from 510 m above its edge and through Atmospheric House's
+  window; with the final package, the setting set to a red and back.

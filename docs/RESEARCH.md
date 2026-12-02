@@ -10907,6 +10907,19 @@ worktrees under `out/worktrees`. Times are local.
   (202, 197, 189), 203-204. The dome switched off also takes the clouds out of the sky seen through the glass.
 - **The Standard sky** shows another lower half through glass than open (glass (65, 71, 75), dark; open
   (158, 175, 177)): its PSR misses read its dome's horizon row smeared downward (`atmosphere_sky.slangh`, by design).
+- **The ground level does not change the view from a window** ([ADR 0302](decisions/0302-the-enhanced-ground-has-its-own-colour.md)):
+  the open window with the library's level (the roof, the plain at the eye) and with one under the floor (2.5 m below
+  the eye) differ by a mean absolute 1.0 to 1.5 levels of 255 (PoC, two launches, two views; the 99th percentile 6 to
+  13, the clouds' drift in the sky). From eye height nearly all the visible plain lies within a few hundred metres:
+  ground 1 km away is 0.07 to 0.14 degrees below the horizon for an eye 1.2 to 2.5 m up. Its cloud shadow is the one
+  under the eye (`numosBareGround` also holds the far ground's key light to it once a pixel spans more than half a
+  shadow texel), so the plain is one colour that follows the shadow over the player. The library's ground smoothing
+  default is `groundSmoothingMeters` 4000, cells of 2 km.
+- **The near-sky ground colour** (0.16, 0.21, 0.28, ADR 0302): over gm_flatgrass from 510 m at 13:00 partly cloudy
+  (`out/sky-glass/colour-edge`, the grey 0.3 plain), the sky just above the horizon read sRGB (110, 123, 134) and the
+  sunlit plain below (147, 143, 137). Linearised, the plain's light per channel is (0.97, 0.92, 0.83) times its albedo;
+  the albedo that gives the horizon sky's colour is (0.16, 0.22, 0.29), rounded down a little. Its luminance is 0.20,
+  two thirds of the library's grey, which still lights the air and cloud bases.
 
 ## The Model Hotloader's frame with no character (2026-11-27, Claude; [ADR 0273](decisions/0273-the-hotloaders-frames-cost-nothing-without-a-character.md))
 

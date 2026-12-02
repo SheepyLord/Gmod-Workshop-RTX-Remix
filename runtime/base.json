@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "5a0b46470a8b15c5a2f33f61ddd12ad71e1d6d4d8d6070a5900531eb73d0a199",
-  "built_from": "HEAD -> claude/sky-glass 51d278fbd (with what the rest of this record names)",
+  "d3d9.dll": "691cdce6b5c199169555f549f68b5435ac600ed5921c444e37ba92c2825a7be3",
+  "built_from": "HEAD -> claude/sky-glass 1ccf67d50 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -195,6 +195,7 @@
    "patches/0133-Reuse-merged-acceleration-structures-whose-content-d.patch": "190df7ad0a9b1ef6f0caf10f7f83ca1ae97e3b53b9b87b6190e6ab1e4fc7f334",
    "patches/0134-Release-geometry-job-holds-that-are-never-scheduled-.patch": "fb41f4df566a4a029562409f80028068eb021cd5a2cf5786391a29e6e2f5e2fc",
    "patches/0135-Clip-the-reflection-cloud-dome-at-the-Enhanced-groun.patch": "afd44018e9b8e1da55717b7c6b77b5a4c8df9cde2175f6285effee411b3ffe0b",
+   "patches/0136-Colour-the-Enhanced-ground-below-the-horizon.patch": "d282191a0569582a0011792f893a55df2ab71db5def773d4aab0ecb63552671d",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

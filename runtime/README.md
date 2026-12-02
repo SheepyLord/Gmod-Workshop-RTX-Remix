@@ -1,5 +1,22 @@
 # runtime/
 
+## The Enhanced ground's colour (0136)
+
+The user's choices of 2026-12-01 ([ADR 0302](../docs/decisions/0302-the-enhanced-ground-has-its-own-colour.md)).
+**0136** (`1ccf67d50` on the fork's `claude/sky-glass`, after 0135):
+
+- `rtx.atmosphere.numos.groundColor` (float3, linear albedo per channel, 0.16, 0.21, 0.28 by default, a pale
+  blue-grey close to the sky near the horizon) colours the plain the Enhanced sky draws below the horizon:
+  `numosBareGround` takes it in place of the library's grey `groundAlbedo` in the composite and on PSR misses.
+  `NumosNightArgs` carries it as `groundAlbedo` (112 bytes), each channel held to 0 to 1. `RtxOptions.md` and
+  `docs/RemixNumosAPI.md` list the option. The companion's Enhanced sky editor sets it (**Ground colour**).
+- `test_enhanced_sky` checks the block's layout, the option's default and the clamp; `test_documentation` the
+  options table. [Gate test](../tools/tests/test_runtime_ground_colour.py.md)
+
+`build_runtime.ps1` verified the patch files through 0136 and imported **`d3d9.dll` (593,150,464 bytes, SHA-256
+`691cdce6b5c199169555f549f68b5435ac600ed5921c444e37ba92c2825a7be3`)**. The fork's `test_enhanced_sky`,
+`test_numos_ground_clouds` and `test_documentation` pass in `_CompRelease_x64`.
+
 ## The reflection cloud dome over the Enhanced ground (0135)
 
 The user's report of 2026-12-01 ([ADR 0300](../docs/decisions/0300-the-enhanced-ground-seen-through-glass.md)).

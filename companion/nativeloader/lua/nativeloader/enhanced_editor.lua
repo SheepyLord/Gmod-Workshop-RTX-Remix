@@ -83,6 +83,7 @@ local style = {
     field("starGainStops", -8, 8, 1, N("Starlight"), N("Adds or removes stops of light from the stars and the Milky Way.")),
     field("starScintillation", 0, 4, 2, N("Star twinkle"), N("Stars near the horizon twinkle most. At 0 they stay steady.")),
     field("cloudShadowStrength", 0, 1, 2, N("Cloud shadows"), N("At 1 clouds shade the ground and air fully. At 0 their shadows disappear.")),
+    field("groundColor", 0, 1, 3, N("Ground colour"), N("Colours the land the sky draws below the horizon, past a map's edge and through windows. The default is close to the sky near the horizon."), "colour"),
     field("volumetrics", 0, 2, 0, N("Mist on the map"), N("Choose Enhanced mist, Remix fog near you, or Off to clear mist from the map while keeping haze in the sky."), "mist"),
     field("aerialPerspectiveLocalLights", 0, 1, 0, N("Lamp glow in mist"), N("Lets lamps light Enhanced mist. Expect longer frame times near many lamps or with the flashlight on."), "bool"),
 }
@@ -168,7 +169,7 @@ return function(weather)
     end
     local styleDefaults = {mistStrength = 1, ["rays.strength"] = 1, ["rainbow.strength"] = 1, nightGainStops = weather.mode.common.nightGainStops,
         moonlightGainStops = 0, starGainStops = 0, starScintillation = 1, cloudShadowStrength = 1, volumetrics = 0,
-        aerialPerspectiveLocalLights = false}
+        aerialPerspectiveLocalLights = false, groundColor = {0.16, 0.21, 0.28}}
     for _, f in ipairs(style) do register(f, styleDefaults[f.key], true) ed.styles[f.key] = f end
     cvars.AddChangeCallback("nativeloader_sky_own_look", function()
         if not writing then notify("toggle") end

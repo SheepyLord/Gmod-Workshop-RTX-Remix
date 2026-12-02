@@ -76,6 +76,10 @@ same generated Lua file. Long RTX slider and combo labels receive a full-width l
 
 ## Enhanced sky
 
+The ground colour round (ADR 0302) adds **Ground colour** and its help line in the Enhanced sky editor's Light and
+mist section. Claude translated both for the six languages with the catalogs' terms for the horizon and for colour
+("Cloud colour"). Human review is pending.
+
 Task NC revises the Sky page, Night sky editor and guide for the shared image, lunar glow, shooting stars,
 solar eclipse and the **Real stars** choice. Codex translated the fourteen new or revised messages for all
 six languages using the catalogs' existing star, moonlight and airglow terminology. Human review is pending.

@@ -1316,6 +1316,18 @@ cmd("nativeloader_sky_style_star_gain_stops","2") cmd("nativeloader_sky_look_clo
 assert(#calls==writes and volumeWrites()==0)
 ''')
 
+    def test_ground_colour_is_a_saved_style_sent_to_the_runtime(self):
+        # ADR 0302: the plain below the horizon takes the editor's Ground colour, near the sky by default.
+        self.enhanced_session(r'''
+assert(numos("groundColor") == "0.16, 0.21, 0.28", numos("groundColor"))
+assert(convars.nativeloader_sky_style_ground_color:GetString() == "0.16,0.21,0.28")
+cmd("nativeloader_sky_style_ground_color","0.14,0.16,0.08")
+assert(numos("groundColor") == "0.14, 0.16, 0.08", numos("groundColor"))
+assert(not convars.nativeloader_sky_own_look:GetBool())
+cmd("nativeloader_weather","overcast") tick(31) assert(numos("groundColor") == "0.14, 0.16, 0.08")
+cmd("nativeloader_sky_style_ground_color","2,0,0") assert(numos("groundColor") == "0.16, 0.21, 0.28")
+''')
+
     def test_lamp_glow_is_a_saved_style_that_overrides_every_tier_and_preserves_its_limits(self):
         # Exercise both directions of the override, even if every shipped tier starts with lamps off.
         self.enhanced_session(r'''

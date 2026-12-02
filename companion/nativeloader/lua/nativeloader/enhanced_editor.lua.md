@@ -14,6 +14,11 @@ look on output. Saved looks keep their original aerosol and visibility values. *
 (`nativeloader_sky_style_volumetrics`) stores 0 for Enhanced mist, 1 for Remix fog near you and 2 for Off.
 The [controller](enhanced_sky.lua.md) maps these choices onto the runtime.
 
+**Ground colour** (`nativeloader_sky_style_ground_color`) follows Cloud shadows in Light and mist: a colour,
+three linear values from 0 to 1, sent as the runtime's `rtx.atmosphere.numos.groundColor`, the plain the sky draws
+below the horizon past a map's edge and through windows. It defaults to 0.16, 0.21, 0.28, close to the sky near
+the horizon ([ADR 0302](../../../../docs/decisions/0302-the-enhanced-ground-has-its-own-colour.md)).
+
 **Haze darkness** (`nativeloader_sky_look_mie_absorption`) sits after Haze density in Air. The slider runs from
 0 to 3 in multiples of NUMOS's absorption. The convar and look hold the three equal coefficients per kilometre.
 At 0.1 the coefficients are each 0.00044, at 1 they are 0.0044, and at 3 they are 0.0132.

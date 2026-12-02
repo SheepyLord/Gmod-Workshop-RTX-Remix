@@ -103,14 +103,54 @@ The diagnosis set (`out/sky-glass/diag1`) and the first look round the corridor 
 with the field's package. Scripts: `out/sky-glass/setup_poc.py` (the PoC install, `--config <gma>`, `--undo`, under
 the shared lock), `out/sky-glass/capture` (the harness copy), `pair.json`, `diag.json`, `compose_pair.py`.
 
+## The ground's colour
+
+After the glass fix the user asked to fix the flat ground seen through the windows. Measured first: the open window
+with the library's ground level (the roof, the plain at the eye) and with a level under the floor differ by a mean
+absolute 1.0 to 1.5 levels of 255 (`before` and `after` sets, two views each), so the level was not the cause: from
+eye height the visible plain lies within a few hundred metres and takes the cloud shadow under the eye, one colour.
+Asked what the windows should show instead, the user chose a natural ground colour; shown five candidates, they asked
+for a colour near the sky's with a setting to adjust it, then "Merge and publish".
+
+- **Runtime patch 0136** (`1ccf67d50` on the fork's `claude/sky-glass`): `rtx.atmosphere.numos.groundColor` (three
+  channels, linear albedo, each held to 0 to 1) colours the plain in the composite and on PSR misses through
+  `NumosNightArgs::groundAlbedo` (112 bytes) in place of the library's grey `groundAlbedo`, which still lights the air
+  and cloud bases. Default 0.16, 0.21, 0.28: the grey plain's light over gm_flatgrass scaled to the colour of the sky
+  just above the horizon in the same picture. `RtxOptions.md` and `docs/RemixNumosAPI.md` list it; the fork's
+  `test_enhanced_sky` checks the layout, the default and the clamp, `test_documentation` the options table, and this
+  repository's `tools/tests/test_runtime_ground_colour.py` the patch and the shaders the series leaves.
+- **The setting:** **Ground colour** in the Enhanced sky editor's Light and mist section (RTX Remix tab, Sky and
+  weather, Enhanced sky editor), the editor's colour picker and RGB box, saved as `nativeloader_sky_style_ground_color`
+  and sent with the other Light and mist settings; its label and help in the six languages
+  (`python tools\companion_i18n.py check` passes). `tools/tests/test_companion_sky.py` checks that the default reaches
+  the runtime, that a player's colour replaces it and survives a weather change, and that an invalid one falls back.
+- **The candidates** (PoC, the runtime option set live): `out/sky-glass/colour-edge-sheet.jpg` (gm_flatgrass from
+  510 m above its edge, noon and a low sun) and `colour-house-sheet.jpg` (the corridor window): grey 0.3, grassland
+  0.14, 0.16, 0.08 (built first as the default), meadow 0.08, 0.13, 0.045, dry field 0.24, 0.21, 0.13, earth 0.17,
+  0.13, 0.09. Then `nearsky-edge-sheet.jpg`: 0.16, 0.21, 0.28 and a lighter and a darker variant; the plain meets the
+  horizon in the sky's own colour and the horizon line softens.
+- **PoC notes:** another session's driver (realistic ragdoll joints) took the PoC between these launches and
+  uninstalled the loader when it finished; the capture harness copy now re-applies its own install inside the lock
+  (`--setup <gma>`, `out/sky-glass/setup_poc.py`). The first launch after a new runtime build drew its first scene
+  black (shaders compiling); that set was taken again (`colour-house2`).
+
+- **The final check** (PoC, the branch's package `0.0.0-dev.20261202054455+6d5ac513`, runtime `691cdce6`): over
+  gm_flatgrass the setting's default, a red set through `nativeloader_sky_style_ground_color` and the default again
+  (the plain's lower third (116, 129, 139), (178, 96, 95), (113, 126, 136); `out/sky-glass/final-edge-sheet.jpg`);
+  Atmospheric House's window through the glass (165, 178, 186) and open (170, 182, 190), beside the reported view's
+  blotches (161, 157, 149) with a spread of 99 (`final-house-headline.jpg`). The PoC was put back as it was found.
+- **Build:** `build_runtime.ps1` verified patches 0001-0136 and imported `d3d9.dll` 593,150,464 bytes, SHA-256
+  `691cdce6b5c199169555f549f68b5435ac600ed5921c444e37ba92c2825a7be3`; the fork's `test_enhanced_sky`,
+  `test_numos_ground_clouds` and `test_documentation` pass. The package build here ran without its `nlctl` check:
+  from this worktree one Half-Life 2 texture's work path passes 260 characters, which this checkout's `nlctl` cannot
+  read (it reports "a link or reparse point"); the publish builds from the main checkout's shorter path.
+
 ## Open
 
-- **The ground level under a roof.** On maps like this one the camera indoors stays below the library's ground
-  level, so in both views the ground below the horizon lies at the eye: one flat colour, the light under the player,
-  white in sun and slate blue under a cloud's shadow, with a hard line at the horizon. With the level under the floor
-  (d3, d4) the windows show a ground plane. Possible ways: the host takes a measured level that is above the camera
-  as a roof and keeps the ground under the camera (runtime), or the map's add-on sets a ground level for its map
-  (Atmospheric House RTX, the user's item). A decision for the user.
+- **The ground level under a roof** (resolved below, "The ground's colour"). On maps like this one the camera
+  indoors stays below the library's ground level, so the plain below the horizon lies at the eye. Measured
+  afterwards, that changes nothing visible: with the level under the floor (d3, d4; a3, a4) the windows show the
+  same flat colour (mean absolute difference 1.0 to 1.5 levels of 255). The flat colour is the plain itself.
 - Indirect light from below the horizon still takes the dome over the library's own ground (`evalSkyRadiance` for
   diffuse rays): light, not a picture, left as it is.
 - **One start-up crash** in the "before" series: 0xC0000005, a read of address 0 in `d3d9.dll` at `+0x459b74` (the

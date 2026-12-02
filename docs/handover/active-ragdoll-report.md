@@ -7,7 +7,9 @@ with the bundled add-ons, shipped for their in-game test, with nothing said of i
 changelog or in the README until they decide whether to keep it.
 
 **Where it stands:** built, tested outside the game and in the PoC install, off by default. With its switch off
-nothing of it runs and the engine's module is not loaded.
+nothing of it runs and the engine's module is not loaded. On `main` as `012ea7c1`; on the Workshop item as
+`0.0.0-dev.20261202095721+d1244e63`, the same content (digest `8b340156`) as the package of PoC run 9. Its change note is the
+version line alone.
 
 **How to switch it on:** spawn menu, Model Hotloader library, Physics & Performance, the third sub-tab (Dynamic
 Active Ragdoll), "Use active ragdolls (experimental)"; or the console, `mmdhl_active_ragdoll 1`. Single player, or

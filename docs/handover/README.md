@@ -5,7 +5,8 @@
 - **2026-12-02 · Claude · The Dynamic Active Ragdoll, a second ragdoll sub-menu (experimental, off by default)**, the
   user's request of 2026-12-01 for the method of Delirium Physics on living NPCs and ragdolls, with their four design
   choices and their instruction of 2026-12-02 (nothing on the Workshop page, in the changelog or the README until they
-  decide; off by default; inert while off), on `delirium-physics`. The [report](active-ragdoll-report.md): the engine
+  decide; off by default; inert while off), on `delirium-physics`; committed on `main` as `012ea7c1` and published as
+  `0.0.0-dev.20261202095721+d1244e63`. The [report](active-ragdoll-report.md): the engine
   as a GPL-3.0-only server module in a part of its own, built from a pinned commit; what a carrier needed (the hips
   seated from the hip joints, the soles from the foot hulls, the arms hanging as the neutral pose), why a shot at the
   takeover threw a character at up to 49 m/s and how a takeover is made clean, why a fallen body needs a fresh agent

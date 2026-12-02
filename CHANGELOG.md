@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The ground below the horizon through window glass (2026-12-01)
+
+- **No more dark blotches through windows.** With the Enhanced sky, looking through window glass or into a mirror at
+  the ground below the horizon could show a dark, blotchy surface, the clouds of the far side of the planet, on maps
+  where the house stands with no land around it (Atmospheric House RTX was the report). Glass and mirrors now show the
+  ground as the open view does. Clouds still show below you when you fly above them
+  ([ADR 0300](docs/decisions/0300-the-enhanced-ground-seen-through-glass.md),
+  [report](docs/handover/sky-glass-report.md)).
+- Runtime patch 0135: the glass and mirror path lays the reflection cloud dome over the ground only where a cloud
+  layer lies between the ray's origin and the ground.
+
 ### Dynamic Ragdoll Collision Joint: ragdolls that move like a relaxed body (2026-12-01)
 
 Model Hotloader ragdolls can now move like a real, relaxed body. It starts off: switch it on in the Model Hotloader

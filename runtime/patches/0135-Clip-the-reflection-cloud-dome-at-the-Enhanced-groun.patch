@@ -1,0 +1,213 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 19:27:27 -0700
+Subject: [PATCH] Clip the reflection cloud dome at the Enhanced ground
+
+A reflected or transmitted ray that leaves below the planet's limb ends on
+the Enhanced ground (0118, 0120), and the PSR resolver laid the main cloud
+dome over that ground. The dome is baked from the camera and has no depth:
+in a downward direction it holds whatever the library's march met there.
+Where the measured ground level lies above the camera (the probes hit the
+roof of a house on a map with no land around it), the camera is under the
+cloud frame's planet surface, the march does not stop at the planet, and
+the dome's lower half holds the far side's deck. Window glass showed it as
+dark blotches over the ground; the camera's composite never did, because it
+clips its screen clouds at the ground's distance.
+
+numos_ground_clouds.h gives the dome's share over the ground: a layer counts
+where its base lies below the ray's origin and its top above the ground,
+faded across 50 m, and nothing counts while the ground lies at the origin.
+test_numos_ground_clouds checks the share, including the eye under the
+planet surface, a ground fog sheet and a sheet below the ground.
+---
+ docs/fork-touchpoints.md                      |  5 +++
+ documentation/NumosSky.md                     |  8 +++-
+ .../rtx/pass/numos/numos_ground_clouds.h      | 44 +++++++++++++++++++
+ .../rtx/pass/numos/numos_psr_sky.slangh       | 11 ++++-
+ tests/rtx/unit/meson.build                    |  5 +++
+ tests/rtx/unit/test_numos_ground_clouds.cpp   | 43 ++++++++++++++++++
+ 6 files changed, 113 insertions(+), 3 deletions(-)
+ create mode 100644 src/dxvk/shaders/rtx/pass/numos/numos_ground_clouds.h
+ create mode 100644 tests/rtx/unit/test_numos_ground_clouds.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index c899270aa..30d5c4955 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4261,6 +4261,11 @@ The emitted lights and the standalone library shaders keep their physical illumi
+   far-air volumes. `rtx_numos.cpp` binds their sampled views for the G-buffer. Both
+   reflection and transmission use their usual path radiance. The resource manager
+   and composite no longer allocate, clear or read reflected-ground records.
++- `pass/numos/numos_ground_clouds.h` limits the reflection cloud dome over that ground
++  to a layer between the ray's origin and the ground, as the composite's depth test
++  limits the screen clouds. `test_numos_ground_clouds.cpp`, registered in
++  `tests/rtx/unit/meson.build`, checks the share, including an eye under the cloud
++  frame's planet surface.
+ 
+ ### Enhanced No Horizon
+ 
+diff --git a/documentation/NumosSky.md b/documentation/NumosSky.md
+index 8f7a1ec29..88493d6f5 100644
+--- a/documentation/NumosSky.md
++++ b/documentation/NumosSky.md
+@@ -200,7 +200,13 @@ finite path length and one-pixel limb coverage keep their ordinary values.
+ The camera samples the regular finite-surface haze and screen clouds. A reflected or
+ transmitted sky miss shades its final segment in PSR. It samples the existing far-air
+ tables for its direction and ground distance, integrates height fog from the ray's
+-own altitude, and composites the main premultiplied cloud dome. The ordinary PSR
++own altitude, and composites the main premultiplied cloud dome where a cloud layer
++lies between the ray's origin and the ground: its base below the origin, its top
++above the ground, faded across 50 m. The dome has no depth. From below every base
++it holds clouds past the ground, and an eye under the cloud frame's planet surface
++(a ground level measured on a roof over the player) sees the far side's deck through
++the planet there; the camera's composite clips its screen clouds at the ground for
++the same reason (`numos_ground_clouds.h`). The ordinary PSR
+ throughput carries this light back to the first surface. The composite applies the
+ camera-to-surface air there. The outgoing segment uses the atmosphere table baked
+ at camera height and omits the post-depth near field's local lamps and scene shadows.
+diff --git a/src/dxvk/shaders/rtx/pass/numos/numos_ground_clouds.h b/src/dxvk/shaders/rtx/pass/numos/numos_ground_clouds.h
+new file mode 100644
+index 000000000..ca46a0317
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/pass/numos/numos_ground_clouds.h
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++// Plain floats and bools, the same in Slang and C++: test_numos_ground_clouds.cpp compiles it alone.
++//
++// How much of the reflection cloud dome (Fast Cloud Reflections) a reflected or transmitted ray that
++// leaves below the planet's limb lays over the Enhanced ground. The dome is baked from the camera and
++// has no depth: in a downward direction it holds whatever the library's march met there. Clouds can lie
++// between the ray's origin and the ground only where a layer's base is below the origin and its top
++// above the ground. Elsewhere what the dome holds lies past the ground. An eye under the cloud frame's
++// planet surface (a measured ground level on the roof over the player) sees the far side's deck through
++// the planet there, which window glass showed as dark blotches. The camera's composite clips its own
++// screen clouds at the ground in the same way.
++//
++// Heights are kilometres in the cloud frame (AtmosphereArgs::cameraWorldPosYUpKm, cloudAltitude).
++static const float kNumosGroundCloudFadeKm = .05f;
++
++// 0 to 1 across 50 m around zero, so flying through a base or a top does not switch clouds at once.
++inline float numosGroundCloudFade(float km) {
++  const float share = .5f + km / kNumosGroundCloudFadeKm;
++  return share < 0.f ? 0.f : (share > 1.f ? 1.f : share);
++}
++
++// One layer from `baseKm` to `topKm`, between an origin and the ground below it.
++inline float numosLayerOverGround(float originKm, float groundKm, float baseKm, float topKm) {
++  return numosGroundCloudFade(originKm - baseKm) * numosGroundCloudFade(topKm - groundKm);
++}
++
++// The dome's share over the ground. `originHeightKm` is the origin's height above the sky's ground
++// (NumosGroundHit::originHeightKm): at 0 the ground lies at the origin and nothing is in front of it.
++inline float numosGroundCloudShare(float originKm, float originHeightKm, float layer1BaseKm, float layer1TopKm,
++                                   bool layer2, float layer2BaseKm, float layer2TopKm) {
++  if (!(originHeightKm > 0.f)) return 0.f;
++  const float groundKm = originKm - originHeightKm;
++  const float first = numosLayerOverGround(originKm, groundKm, layer1BaseKm, layer1TopKm);
++  const float second = layer2 ? numosLayerOverGround(originKm, groundKm, layer2BaseKm, layer2TopKm) : 0.f;
++  return first > second ? first : second;
++}
++
++// The ground's transmittance under that share of a premultiplied dome texel whose own transmittance is
++// `domeTransmittance`. The dome's radiance is added scaled by the share.
++inline float numosGroundCloudTransmittance(float share, float domeTransmittance) {
++  return 1.f - share * (1.f - domeTransmittance);
++}
+diff --git a/src/dxvk/shaders/rtx/pass/numos/numos_psr_sky.slangh b/src/dxvk/shaders/rtx/pass/numos/numos_psr_sky.slangh
+index f67c42e97..8873c3b99 100644
+--- a/src/dxvk/shaders/rtx/pass/numos/numos_psr_sky.slangh
++++ b/src/dxvk/shaders/rtx/pass/numos/numos_psr_sky.slangh
+@@ -2,6 +2,7 @@
+ #pragma once
+ 
+ #include "rtx/pass/numos/numos_ground.slangh"
++#include "rtx/pass/numos/numos_ground_clouds.h"
+ 
+ // Shade the last reflected or transmitted segment while its actual ray is still
+ // available. Both split paths then carry this radiance through their ordinary
+@@ -31,10 +32,16 @@ float3 numosPsrSky(Ray ray) {
+   const float3 scatter = numosAerialPerspectiveAlongRay(air, ray.direction, distance, NumosFarScatter,
+     NumosFarTransmittance, enhanced_AtmosphereSkyViewSampler, airT);
+   float3 ground = scatter + airT * numosBareGround(originKm, hit, skyArgs);
+-  if (skyArgs.cloudSecondaryLutEnable != 0u) {
++  // The dome has no depth: only a layer between the origin and the ground lies in front of it.
++  const float originCloudKm = skyArgs.cameraWorldPosYUpKm.y + originKm.y;
++  const float cloudShare = skyArgs.cloudSecondaryLutEnable == 0u ? 0.f : numosGroundCloudShare(
++    originCloudKm, hit.originHeightKm, skyArgs.cloudAltitude, skyArgs.cloudAltitude + skyArgs.cloudThickness,
++    skyArgs.cloudLayer2Enable != 0u, skyArgs.cloudLayer2Altitude,
++    skyArgs.cloudLayer2Altitude + max(skyArgs.cloudLayer2Thickness, 1e-3f));
++  if (cloudShare > 0.f) {
+     const float4 cloud = enhanced_sampleCloudDomeLutSmooth(enhanced_AtmosphereCloudSecondaryLut,
+       enhanced_AtmosphereSkyViewSampler, enhanced_cloudDomeDirToUv(view), 0.f);
+-    ground = cloud.rgb + cloud.a * ground;
++    ground = cloudShare * cloud.rgb + numosGroundCloudTransmittance(cloudShare, cloud.a) * ground;
+   }
+   ground *= cb.skyRadianceUnscale;
+   ground *= calcVolumetricAttenuation(cb.volumeArgs, none, false, distance, ray.origin, ray.direction);
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index d0d32e2ef..d43a74d8e 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -396,6 +396,11 @@ exe = executable('test_sky_residency', files('test_sky_residency.cpp'),
+ test('test_sky_residency', exe)
+ tests += exe
+ 
++exe = executable('test_numos_ground_clouds', files('test_numos_ground_clouds.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_numos_ground_clouds', exe)
++tests += exe
++
+ exe = executable('test_dlfg_hudless', files('test_dlfg_hudless.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+ test('test_dlfg_hudless', exe)
+diff --git a/tests/rtx/unit/test_numos_ground_clouds.cpp b/tests/rtx/unit/test_numos_ground_clouds.cpp
+new file mode 100644
+index 000000000..a9d78c343
+--- /dev/null
++++ b/tests/rtx/unit/test_numos_ground_clouds.cpp
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: MIT
++// The reflection cloud dome over the Enhanced ground that glass and mirrors show below the horizon
++// (numos_ground_clouds.h). Heights are km in the cloud frame: the ray's origin, its height above the
++// sky's ground, then the layers' bases and tops.
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++
++#include "../../../src/dxvk/shaders/rtx/pass/numos/numos_ground_clouds.h"
++
++namespace {
++  int failures = 0;
++
++  void check(bool condition, const char* message) {
++    if (!condition) {
++      std::fprintf(stderr, "FAILED: %s\n", message);
++      ++failures;
++    }
++  }
++
++  float share(float origin, float height, bool layer2 = false, float base2 = 0.f, float top2 = 0.f) {
++    return numosGroundCloudShare(origin, height, 1.5f, 2.5f, layer2, base2, top2);
++  }
++}
++
++int main() {
++  check(share(.0017f, .0017f) == 0.f, "An eye under the deck sees no dome clouds over the ground");
++  check(share(-.004f, 0.f) == 0.f,
++        "An eye under a ground level measured on the roof sees no clouds through the planet");
++  check(share(-.004f, 0.f, true, -.1f, .1f) == 0.f, "Nor through a sheet around it while the ground lies at the eye");
++  check(share(3.f, 3.f) == 1.f, "Above the deck the dome lies in front of the ground");
++  check(std::abs(share(1.5f, 1.5f) - .5f) < 1e-6f && share(1.474f, 1.474f) == 0.f && share(1.526f, 1.526f) == 1.f,
++        "The deck's base fades the dome in across 50 m");
++  check(share(.1f, .1f, true, 0.f, .2f) == 1.f, "A ground fog sheet below the eye lies in front of the ground");
++  check(share(.1f, .1f, true, -.15f, -.1f) == 0.f, "A sheet below the ground does not");
++  check(numosGroundCloudTransmittance(0.f, .2f) == 1.f && std::abs(numosGroundCloudTransmittance(1.f, .2f) - .2f) < 1e-6f &&
++        std::abs(numosGroundCloudTransmittance(.5f, .2f) - .6f) < 1e-6f,
++        "The ground keeps what the share of the dome lets through");
++  if (failures == 0) {
++    std::printf("numos ground clouds: all checks passed\n");
++  }
++  return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
++}

@@ -4565,3 +4565,19 @@ collect with the probe removed.
 - Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
   other than Linlong (heels only offline: no heeled character in the PoC), a ragdoll held with the real physgun
   (simulated by freezing it and setting the Hotloader's held flag).
+
+## The Enhanced ground through window glass (runtime patch 0135, ADR 0300)
+
+- [`tools/tests/test_runtime_ground_clouds.py`](../tools/tests/test_runtime_ground_clouds.py.md): the fork's
+  `test_numos_ground_clouds.cpp` compiled from the patch with MSVC (an eye under the deck, under a ground level
+  measured on a roof with and without a sheet round it, above the deck and at its base, in a ground fog sheet, over a
+  sheet below the ground), the patch removing the line that laid the reflection cloud dome over the ground whole, and
+  `numos_psr_sky.slangh` as the series leaves it: the dome sampled only where the share counts, with the origin's
+  cloud-frame height, its height above the sky's ground and both layers.
+- In the PoC ([report](handover/sky-glass-report.md)): Atmospheric House RTX with the field's package, the remaster's
+  `.gma` and the map as a folder add-on, the Enhanced sky's capture harness from the ground floor's corridor at
+  (1160, 560, 132) looking at its window, each scene through the glass and open (`ahrtx_window_glass`), with the
+  library's ground level and one fixed under the floor, No horizon and Standard. The lower pane's mean colour and its
+  5th-95th percentile spread tell the blotches from the even ground.
+- Not covered: a camera above a cloud deck looking down through glass (the rule's other side, covered by the unit
+  test only), the field install.

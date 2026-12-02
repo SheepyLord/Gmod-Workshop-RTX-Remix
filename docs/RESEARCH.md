@@ -10882,6 +10882,32 @@ worktrees under `out/worktrees`. Times are local.
 - **The capture harness's floor place** `(15500, 0)` on gm_flatgrass finds no floor under it (`placed=false`); the
   camera falls back to the spawn, about 11 m above the broad grass plane, looking over its far edge.
 
+### The Enhanced ground through window glass (2026-12-01, Claude; [ADR 0300](decisions/0300-the-enhanced-ground-seen-through-glass.md))
+
+- **The library's ground level in a house with no land round it.** `updateGroundLevel` (`submodules/numos/src/
+  renderer.cpp`) casts 64 probes a frame straight down from 4 km above the camera to 4 km below it and keeps a low
+  quantile (25th percentile) of each cell's hits. On Atmospheric House (map 2842137749, the remaster 3849340171)
+  every hit is the roof, so on both floors the camera is below the ground level. The sky clamps its camera altitude
+  at zero (`numosSkyGround`, `max(cameraAltitudeKm, 0)`), so the ground lies at the eye: `hit.km` is 0 and every pixel
+  below the horizon is the same point, lit under the eye. In the PoC through an open window it read (234, 230, 223)
+  in sun and, in a later session, (103, 113, 129) under a cloud's shadow.
+- **The dome below the horizon.** The cloud frame's camera height is `cloudFrameCameraKm().y` = camera minus ground
+  level minus the cloud vertical offset (`renderer.cpp`), negative there. `cloudSlabSpan` (`cloud_march_common.slangh`)
+  cuts a span at the planet only where the planet hit is ahead (`tPlanet0 > 0`), so from inside the planet a
+  downward ray runs on to the deck on its far side, and the reflection dome (`cloud_secondary_lut.comp.slang`) stores
+  that in its lower half. Readers below the horizon: `numosPsrSky` (glass and mirrors; before patch 0135 over the
+  ground whole), the library's `evalSkyRadiance` for diffuse rays (over its own ground), `numosVisibleSky` with No
+  horizon (at the antipode, upward). The camera's composite clips its screen clouds at the ground
+  (`numosCloudDepthVisibility`), so it never showed them.
+- **Measured** (PoC, the field's package `0.0.0-dev.20261202015459+5d5b27a2`, runtime 0134, the corridor window at
+  13:00 partly cloudy, 1920x1080, the left lower pane's mean and 5th-95th percentiles; evidence in the `sky-glass`
+  worktree's `out/sky-glass/diag1`): glass (162, 158, 151), 102-201 (the blotches); glass with
+  `rtx.atmosphere.numos.cloudSecondaryLutEnable` off (194, 191, 184), 195-197; glass with the ground level fixed under
+  the floor (`groundLevelAuto` off, `groundLevelWorldUnits` 0) (195, 191, 183), 196-198; open with that level
+  (202, 197, 189), 203-204. The dome switched off also takes the clouds out of the sky seen through the glass.
+- **The Standard sky** shows another lower half through glass than open (glass (65, 71, 75), dark; open
+  (158, 175, 177)): its PSR misses read its dome's horizon row smeared downward (`atmosphere_sky.slangh`, by design).
+
 ## The Model Hotloader's frame with no character (2026-11-27, Claude; [ADR 0273](decisions/0273-the-hotloaders-frames-cost-nothing-without-a-character.md))
 
 - **Where the pre-render callback's time went.** PoC, RTX on, 1600x900, the published package of 2026-11-27, no

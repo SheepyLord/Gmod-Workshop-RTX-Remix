@@ -1,5 +1,26 @@
 # runtime/
 
+## The reflection cloud dome over the Enhanced ground (0135)
+
+The user's report of 2026-12-01 ([ADR 0300](../docs/decisions/0300-the-enhanced-ground-seen-through-glass.md)).
+**0135** (`51d278fbd` on the fork's `claude/sky-glass`, after 0134):
+
+- A reflected or transmitted ray that leaves below the planet's limb ends on the Enhanced ground in the G-buffer
+  (`numosPsrSky`, 0120), which laid the reflection cloud dome over that ground whole. The dome has no depth. Where
+  the measured ground level is above the camera (the roof of a house on a map with no land round it), the camera is
+  under the cloud frame's planet surface and the dome's lower half holds the far side's deck seen through the planet:
+  window glass showed it as dark blotches below the horizon. The camera's composite clips its screen clouds at the
+  ground and never showed them.
+- `numos_ground_clouds.h` gives the dome's share over the ground: a layer counts where its base lies below the ray's
+  origin and its top above the ground, faded across 50 m; nothing counts while the ground lies at the origin.
+  The fork's `test_numos_ground_clouds` checks it (an eye under the deck, under a roof's ground level with and
+  without a sheet round it, above the deck and at its base, in a ground fog sheet, over a sheet below the ground);
+  this repository's gate builds and runs it alone. [Gate test](../tools/tests/test_runtime_ground_clouds.py.md)
+
+`build_runtime.ps1` verified the patch files through 0135 and imported **`d3d9.dll` (593,120,256 bytes, SHA-256
+`5a0b46470a8b15c5a2f33f61ddd12ad71e1d6d4d8d6070a5900531eb73d0a199`)**. The fork's `test_numos_ground_clouds` and
+`test_enhanced_sky` pass in `_CompRelease_x64`. [The report, with the PoC's before and after](../docs/handover/sky-glass-report.md)
+
 ## Geometry job holds and task slots (0134)
 
 The code validation of 2026-12-01 ([ADR 0297](../docs/decisions/0297-the-code-validation-of-2026-12-01-fixed.md)).

@@ -2,6 +2,15 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-01 · Claude · The Enhanced ground through window glass**, the user's report of 2026-12-01 on Atmospheric
+  House RTX (Workshop 3849340171) relayed by the main session, on `sky-glass` (worktree `out/worktrees/skyglass`),
+  merged on `main` at the user's "Merge and publish". The [report](sky-glass-report.md): reproduced in the PoC with the field's
+  own package; the blotches below the horizon were the reflection cloud dome, which the glass and mirror path laid over
+  the ground whole; on a house in a void the library's ground level is the roof, so the camera is under the cloud
+  frame's planet and the dome's lower half holds the deck seen through the planet. Runtime patch 0135 (fork
+  `51d278fbd` on `claude/sky-glass`) lays the dome over the ground only where a cloud layer lies between the ray's
+  origin and the ground; `tools/tests/test_runtime_ground_clouds.py`. ADR 0300. Open: the ground level under a roof
+  itself (the ground below the horizon at the eye in both views on such maps), a decision for the user.
 - **2026-12-01 · Claude · Anatomical joint ranges for Model Hotloader ragdolls (off by default)**, the user's "Do this
   task here" for the follow-up of ADR 0298, on `realistic-ragdoll`; committed on `main` as `96d80be9` and published as
   `0.0.0-dev.20261202015459+5d5b27a2` (the [report](realistic-ragdoll-report.md#anatomical-joint-ranges)), off by default

@@ -388,7 +388,8 @@ class CpuSamplerTests(unittest.TestCase):
             pdb.write_bytes(b"incomplete PDB")
             command = [sys.executable, "-B", str(Path(cpu.__file__)), "--pid", str(process.pid), "--threads",
                        "python$", "--seconds", ".15", "--symbols", str(pdb), "--out", str(result)]
-            output = subprocess.run(command, capture_output=True, text=True, timeout=20, check=True)
+            output = subprocess.run(command, capture_output=True, text=True, timeout=20)
+            self.assertEqual(output.returncode, 0, output.stdout + output.stderr)  # say why, where it fails
             report = json.loads(result.read_bytes())
         self.assertIn("PDB unreadable", output.stdout)
         record = next(m for m in report["modules"] if m["module"].lower() == Path(sys.executable).name.lower())

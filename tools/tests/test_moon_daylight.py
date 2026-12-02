@@ -3,6 +3,7 @@
 Compiles and runs the phase laws' unit test from the committed patch (MSVC, as the runtime builds it), checks the
 sky composite the patch makes (light added, only what lies beyond hidden, the horizon, the night's look kept), and
 checks tools/sky/moon_daylight.py, the offline estimate the decision's numbers come from."""
+import importlib.util
 import math
 import os
 from pathlib import Path
@@ -15,7 +16,11 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools' / 'sky'))
 
-import moon_daylight  # noqa: E402
+# The offline estimate needs numpy, which the GitHub build does not install: its tests are skipped there, the
+# checks of the runtime patch run everywhere (as test_remix_hash_prediction.py treats rpai's requirements).
+NUMERIC = importlib.util.find_spec('numpy') is not None
+if NUMERIC:
+    import moon_daylight  # noqa: E402
 
 PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0090-*.patch'))
 VS = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Microsoft Visual Studio/2022/BuildTools'
@@ -130,6 +135,7 @@ class RuntimePatchTests(unittest.TestCase):
             self.assertNotIn('msgstr ""', catalog, language)
 
 
+@unittest.skipUnless(NUMERIC, 'numpy is not installed: tools/sky/moon_daylight.py needs it')
 class EstimateTests(unittest.TestCase):
     def test_the_day_scale_matches_the_runtime(self):
         # The same numbers test_moon_daylight.cpp holds the runtime to.

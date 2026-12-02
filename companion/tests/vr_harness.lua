@@ -106,7 +106,7 @@ local moduleState, detail, startOptions = "off", "", nil
 qualitySteps = {}
 local probe = {runtime_api = 4, steamvr_installed = true, steamvr_running = false, openvr_dll = "openvr_api.dll"}
 local info = {model = "Valve Index", refresh = 90, eye_width = 2016, eye_height = 2240, overlayUpdates = 1,
-    devices = {left = true, right = false}, compositor_gpu_ms = 11.25, compositor_cpu_ms = 1.5,
+    devices = {left = true, right = false}, compositor_gpu_ms = 11.26, compositor_cpu_ms = 1.5,  -- no tie: 11.25 prints as 11.2 or 11.3 by the Lua build
     presents = 200, reprojected = 80, dropped = 2, gpuMsTotal = 12.3, gpuMsPathTrace = 10,
     gpuMsUpscale = 1.3, gpuMsWarp = 0.5, gpuMsOther = 0.5, centreWidth = 2200, centreHeight = 2240,
     renderWidth = 1100, renderHeight = 1120, eyeWidth = 2016, eyeHeight = 2240,

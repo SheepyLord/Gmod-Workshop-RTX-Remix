@@ -20,7 +20,8 @@ front of it, as bright as the real Moon at its phase, and the night is drawn as 
   `AtmosphereArgs`, the `RtxOptions.md` row and a translated description in all six catalogs.
 - `EstimateTests`: [`moon_daylight.py`](../sky/moon_daylight.py.md)'s day scale gives the runtime's numbers; for a
   summer day under partly cloudy skies its sky stands where the decision says (0.23 around a first-quarter Moon at
-  16:00) and the Moon shows within 20 % of a real Moon's contrast, well below the night's look.
+  16:00) and the Moon shows within 20 % of a real Moon's contrast, well below the night's look. Skipped where numpy
+  is not installed (the GitHub build installs only what the gate needs); the three checks of the patch still run.
 
 ```powershell
 cd tools; python -m unittest tests.test_moon_daylight -v

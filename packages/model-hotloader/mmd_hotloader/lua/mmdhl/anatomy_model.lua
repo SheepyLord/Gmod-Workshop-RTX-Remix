@@ -860,6 +860,71 @@ function A.Segments(rig,stature)
  end
  return out
 end
+-- Anatomical hard joint ranges (ADR 0299; off by default: the server's mmdhl_realistic_ragdoll_limits, and only while
+-- the joints are on). For each carrier body, its constraint's ranges in degrees, on the constraint's own x, y and z (the
+-- child bone's axes), widened to the normal range of motion and about 5 degrees more, never narrower than SCMI's
+-- (physics_profile.lua P.DEFAULTS); an axis left out keeps SCMI's. The joints' soft ends (A.JOINTS) then come first and
+-- the hard stop stays behind them. The axes and their signs are those of the carriers' current frames: the rig frames
+-- of 707 of 750 rigs (the PoC's and the field library's; the other 43 are legacy imports, and a build with these ranges
+-- is always a new fit) and PoC run 21, which drove each joint into its stops. Lumbar and thoracic z+ is flexion, the
+-- neck's z+ extension; the elbow's z- flexion, x+ pronation on the left and supination on the right; the wrist's z+
+-- extension, y+ ulnar deviation on the left and radial on the right; the hip's z- flexion, y+ adduction and x+ internal
+-- rotation on the left (abduction and external rotation on the right); the knee's z+ flexion; the ankle's z+
+-- plantarflexion, x+ eversion on the left and inversion on the right. Normal ranges: AAOS, 38 CFR 4.71a, Roaas &
+-- Andersson 1982, Soucie 2011 (RESEARCH.md "Round three"). The shoulders and clavicles keep SCMI's: their bind pose is
+-- the A pose, whose ranges these axes do not describe simply.
+A.HARD_LIMITS={
+ ['ValveBiped.Bip01_Spine1']={y={-25,25},z={-20,40}},            -- lumbar: flexion 40, extension 20, side 25
+ ['ValveBiped.Bip01_Spine4']={x={-35,35},y={-20,20},z={-20,35}},  -- thoracic: flexion 35, side 20, turn 35
+ ['ValveBiped.Bip01_Head1']={x={-80,80},y={-45,45},z={-50,50}},   -- neck: turn 80, side 45, flexion and extension 50
+ ['ValveBiped.Bip01_L_Forearm']={x={-90,85},z={-150,10}},         -- elbow: flexion 150; supination 90, pronation 85
+ ['ValveBiped.Bip01_R_Forearm']={x={-85,90},z={-150,10}},
+ ['ValveBiped.Bip01_L_Hand']={y={-35,45},z={-85,75}},             -- wrist: flexion 85, extension 75; ulnar 45
+ ['ValveBiped.Bip01_R_Hand']={y={-45,35},z={-85,75}},
+ ['ValveBiped.Bip01_L_Thigh']={x={-50,45},y={-50,60},z={-130,30}}, -- hip: flexion 130; abduction 50; rotation 45/50
+ ['ValveBiped.Bip01_R_Thigh']={x={-45,50},y={-60,50},z={-130,30}},
+ ['ValveBiped.Bip01_L_Calf']={z={-10,150}},                        -- knee: flexion 150
+ ['ValveBiped.Bip01_R_Calf']={z={-10,150}},
+ ['ValveBiped.Bip01_L_Foot']={x={-40,25},y={-25,25},z={-25,55}},   -- ankle: plantarflexion 55, dorsiflexion 25; inversion 40, eversion 25
+ ['ValveBiped.Bip01_R_Foot']={x={-25,40},y={-25,25},z={-25,55}},
+}
+local function deepCopy(t) if type(t)~='table' then return t end local c={} for k,v in pairs(t) do c[k]=deepCopy(v) end return c end
+-- A spawn's physics profile (schema 1, the options' physicsOverrides) with the anatomical hard ranges in every axis it
+-- does not set itself, friction 0: the profile's own values win and nothing else changes. A new table.
+function A.WithHardLimits(profile)
+ local out=type(profile)=='table' and deepCopy(profile) or {}
+ out.schema=out.schema or 1
+ if type(out.bodies)~='table' then out.bodies={} end
+ for name,axes in pairs(A.HARD_LIMITS) do
+  local b=out.bodies[name] if type(b)~='table' then b={} out.bodies[name]=b end
+  if type(b.limits)~='table' then b.limits={} end
+  for axis,r in pairs(axes) do if b.limits[axis]==nil then b.limits[axis]={r[1],r[2],0} end end
+ end
+ return out
+end
+-- The profile less what A.WithHardLimits added (an axis exactly at its anatomical range, friction 0): what the ragdoll
+-- editor shows and a saved default keeps, so the ranges stay the setting's and never become a model's. {} when nothing
+-- of the player's own is left.
+function A.WithoutHardLimits(profile)
+ if type(profile)~='table' then return profile end
+ local out=deepCopy(profile)
+ if type(out.bodies)=='table' then
+  for name,axes in pairs(A.HARD_LIMITS) do
+   local b=out.bodies[name]
+   if type(b)=='table' and type(b.limits)=='table' then
+    for axis,r in pairs(axes) do
+     local l=b.limits[axis]
+     if type(l)=='table' and tonumber(l[1])==r[1] and tonumber(l[2])==r[2] and (tonumber(l[3]) or 0)==0 then b.limits[axis]=nil end
+    end
+    if next(b.limits)==nil then b.limits=nil end
+    if next(b)==nil then out.bodies[name]=nil end
+   end
+  end
+  if next(out.bodies)==nil then out.bodies=nil end
+ end
+ for k in pairs(out) do if k~='schema' then return out end end
+ return {}
+end
 -- Fingers: rest is the relaxed angle without gravity (FingerStep adds gravity's sag): Lee 2008's pattern finger by
 -- finger, scaled to Su 2005's relaxed means at a neutral wrist (MCP 45, PIP 44.5, DIP 21.5 degrees), near Neff & Seidel
 -- 2006's relaxed hand with gravity taken out (MCP 40, PIP 50) and the fingers of NASA's neutral body posture (about

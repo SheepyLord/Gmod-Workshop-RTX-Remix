@@ -15,7 +15,7 @@ includes this file in both realms after `physics_editor.lua`.
   entity. The console variables keep their `mmdhl_realistic_ragdoll` names, so players' saved settings carry over.
 - **Settings:** `A.SETTINGS`, the server's (replicated, archived): `mmdhl_realistic_ragdoll_limpness` (percent,
   default 100 since ADR 0298, 50 before), `_stiffness` (100), `_damping` (100), `_coupling` (100), `_legs`, `_arms`,
-  `_trunk` (100 each), `_sleep` (1) and `_weights` (0, ADR 0298); `A.CLIENT_SETTINGS`, each player's own: `_fingers`
+  `_trunk` (100 each), `_sleep` (1), `_weights` (0, ADR 0298) and `_limits` (0, ADR 0299); `A.CLIENT_SETTINGS`, each player's own: `_fingers`
   (1), `_finger_curl` (100) and `_finger_contact` (1). `A.Options` reads the server's once a tick into the factors
   `A.Step` takes. [anatomy_ui.lua](anatomy_ui.lua.md) shows them all.
 - **Joint moments (server, and a client for its own client-side corpses):** `A.Eligible` takes a Model Hotloader
@@ -44,6 +44,14 @@ includes this file in both realms after `physics_editor.lua`.
   frozen (a ragdoll hanging from it) it takes `A.STILL_WINDOWS_HANGING` (6) windows. A ragdoll a player holds
   (`IsPlayerHolding`, the Hotloader's `MMDHLPhysgunHeld`) is not watched at all, so it needs the full count after it is
   let go; with `mmdhl_realistic_ragdoll_sleep` at 0 no ragdoll is put to sleep.
+- **Anatomical joint ranges ([ADR 0299](../../../../../docs/decisions/0299-anatomical-joint-ranges.md)), off by
+  default:** `A.SpawnPhysics(options)`, which `server.lua`'s `mmdhl.Spawn` calls after it has read the model's saved
+  default, returns the options' physics profile as it is (the same table) unless the switch and
+  `mmdhl_realistic_ragdoll_limits` are both on; then, for a ragdoll (no role, or `ragdoll`; players' and NPCs' models keep
+  theirs), the profile with `A.HARD_LIMITS` in every axis the player did not set (`A.WithHardLimits`). The profile is
+  part of the carrier's build key, so each character is built once more with those ranges and then cached. Ragdolls
+  already in the map keep their build. `physics_editor.lua` shows and saves a ragdoll's profile without them
+  (`A.WithoutHardLimits`), so they stay the setting's and never become a model's saved default.
 - **The report (ADR 0298):** the server's console command `mmdhl_realistic_ragdoll_report` (its host, or an admin)
   prints one line for each ragdoll the joints move: its entity index and model, the heel read from its feet (or why its
   feet were read as flat, `plan.heelWhy`) and whether its bodies carry real segments' weights. It only reads.

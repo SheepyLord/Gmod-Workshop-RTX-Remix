@@ -106,6 +106,12 @@ class AnatomyTests(unittest.TestCase):
     def test_round_two_default_limpness_moves_once(self):
         self.run_lua('defaults_migration')
 
+    def test_anatomical_hard_ranges_widen_scmi_and_step_aside(self):
+        self.run_lua('hard_limits')
+
+    def test_a_spawn_profile_is_untouched_unless_both_are_on(self):
+        self.run_lua('spawn_physics')
+
 
 if __name__ == '__main__':
     unittest.main()

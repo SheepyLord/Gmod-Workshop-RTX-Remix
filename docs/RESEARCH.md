@@ -11443,6 +11443,29 @@ coefficients were not obtained.
   (index), 48/34/17 (middle), 37/42/16 (ring), 24/39/22 (little), the thumb 11/43/6 (round one: MCP 19-27, PIP 15-28,
   DIP 7-11).
 
+**Anatomical joint ranges (2026-12-01, Claude; [ADR 0299](decisions/0299-anatomical-joint-ranges.md)).**
+- A ragdoll constraint's limits are on the child bone's own axes, "upper" for the positive turn (C, PoC run 21: the
+  joints off, a ragdoll frozen in the air but for one joint's subtree, gravity off for it, the child spun about each of
+  its axes both ways for 0.45 s at 360 degrees a second; every stop on the build's own limit within 1-6 degrees of give).
+- The motion of each axis in the carriers' current frames (C, the rig frames of the PoC's 8 and the field's 699 of 742
+  rigs; the other 19, generator 8 and older, swap y and z at the spine, neck, wrists, hips and ankles; the same signs in
+  the game): lumbar and thoracic x turn, y side bend, z+ flexion; neck x turn, y side bend, z+ extension; elbow z-
+  flexion, x+ pronation on the left and supination on the right, y fixed; wrist z+ extension, y+ ulnar deviation on the
+  left and radial on the right, x a twist the anatomy does not have; hip z- flexion, y+ adduction on the left and
+  abduction on the right, x+ internal rotation on the left and external on the right; knee z+ flexion; ankle z+
+  plantarflexion, x+ eversion on the left and inversion on the right, y+ adduction on the left and abduction on the
+  right. The shoulders' axes, from the A pose, do not separate into flexion, abduction and rotation (every axis read as
+  abduction).
+- SCMI's limits by those meanings (C): the hips allow 60 of adduction and 30 of abduction; the forearm's twist 40 of
+  supination and 15 of pronation on the left, the other way round on the right (`P.DEFAULTS` is not mirrored there).
+- A carrier built with a changed profile is a new fit, keyed by the profile: in the PoC the first ragdoll with the
+  anatomical ranges was ready 0.2 s after the spawn command, the second came from the cache.
+- In the game, with the ranges and the joints off, the hip stopped at 96 degrees of flexion where the thigh met the
+  trunk and the elbow at 134 where the hand met the body, before their new limits of 130 and 150 (C, run 22).
+- One drop with the ranges (run 22) left a hand vibrating, its fastest instant 600-960 degrees a second, for the ten
+  seconds measured; in run 23 no drop did, with either build (three each: with the ranges one rested within 10 s and
+  two were one still window short, with SCMI's two of three rested).
+
 ## The code validation of 2026-12-01: facts the fixes rest on (Claude; [ADR 0297](decisions/0297-the-code-validation-of-2026-12-01-fixed.md))
 
 - materialsystem.dll's queued context flush (slot 195, `+0x32770`): inside a render block (depth `[ctx+0x10002e0]` > 0)

@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-01 · Claude · Anatomical joint ranges for Model Hotloader ragdolls (off by default)**, the user's "Do this
+  task here" for the follow-up of ADR 0298, on `realistic-ragdoll`; committed on `main` (recorded in the
+  [report](realistic-ragdoll-report.md#anatomical-joint-ranges)), off by default and out of `CHANGELOG.md` until the
+  user's in-game verdict. A setting of the Dynamic Ragdoll Collision Joint builds ragdolls spawned while it and the
+  joints are on with SCMI's hard ranges widened to a body's (ankle 55, knee 150, wrist, neck, hip, elbow, spine; never
+  narrowed; the editor's own limits win and are never mixed with them). The constraint axes' motions were measured on
+  750 rigs and in the game. ADR 0299. Open: the user's test; corpses of player models and NPCs; the shoulders.
 - **2026-12-01 · Claude · The Dynamic Ragdoll Collision Joint (the realistic ragdoll joints, round three)**, the user's
   report of 2026-12-01 relayed by the main session, on `realistic-ragdoll`; committed on `main` as `59689d15` and
   published as `0.0.0-dev.20261202010452+95444ed5`. The [report](realistic-ragdoll-report.md#round-three). Out of experimental,

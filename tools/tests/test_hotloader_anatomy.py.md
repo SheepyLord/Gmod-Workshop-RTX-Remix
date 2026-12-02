@@ -31,4 +31,6 @@ rest by body group and the rest setting, and the finger curl.
 
 Round three ([ADR 0298](../../docs/decisions/0298-dynamic-ragdoll-collision-joints.md)): high heels read from the
 foot's own shape whatever the toe bone's place, misplaced bones not read; body weights applied and put back; a
-hanging ragdoll's later rest; the report command; the relaxed fingers' means.
+hanging ragdoll's later rest; the report command; the relaxed fingers' means. Anatomical joint ranges
+([ADR 0299](../../docs/decisions/0299-anatomical-joint-ranges.md)): the table against SCMI's, the profile layer and its
+removal, the axes on the synthetic legs, and a spawn's profile left alone unless the switch and the setting are on.

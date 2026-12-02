@@ -31,6 +31,7 @@ A.SETTINGS={
  {'mmdhl_realistic_ragdoll_arms','100',0,200,'Dynamic ragdoll collision joints: the arms\' stiffness on top of the overall one, percent'},
  {'mmdhl_realistic_ragdoll_trunk','100',0,200,'Dynamic ragdoll collision joints: the spine\'s and neck\'s stiffness on top of the overall one, percent'},
  {'mmdhl_realistic_ragdoll_sleep','1',0,1,'Dynamic ragdoll collision joints: 1 puts a ragdoll that has come to rest to sleep in its pose until something touches it'},
+ {'mmdhl_realistic_ragdoll_limits','0',0,1,'Dynamic ragdoll collision joints: 1 builds Model Hotloader ragdolls spawned from then on with joint ranges as wide as a real body\'s (each character is built again once); 0 changes nothing'},
  {'mmdhl_realistic_ragdoll_weights','0',0,1,'Dynamic ragdoll collision joints: 1 gives the ragdoll\'s bodies the masses and inertias of real body segments while the joints are on'},
 }
 A.CLIENT_SETTINGS={
@@ -247,6 +248,16 @@ function A.Track(ent)
  tracked[ent]=st
 end
 function A.Tracked() return tracked end
+-- Anatomical joint ranges (ADR 0299): the physics profile a Model Hotloader ragdoll's spawn builds with (mmdhl.Spawn
+-- asks). While the joints and mmdhl_realistic_ragdoll_limits are both on, the ragdoll's profile with A.HARD_LIMITS in
+-- every axis the player did not set (a new build of that character, once, then cached); otherwise the options' own
+-- profile, the same table, untouched. Ragdolls only: players' and NPCs' models keep theirs.
+function A.SpawnPhysics(options)
+ local profile=istable(options) and options.physicsOverrides or nil
+ if not (SERVER and A.active and setting('mmdhl_realistic_ragdoll_limits',0)~=0) then return profile end
+ if options.role~=nil and options.role~='ragdoll' then return profile end
+ return A.WithHardLimits(profile)
+end
 -- mmdhl_realistic_ragdoll_report (the server's console, its host or an admin): each ragdoll the joints move, the heel
 -- read from its feet (or why its feet were read as flat) and whether its bodies carry real segments' weights. It only
 -- reads.

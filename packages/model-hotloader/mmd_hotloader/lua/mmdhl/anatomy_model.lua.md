@@ -58,6 +58,12 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   too far, a hull marked for review) is not read. Where both feet are read the smaller heel counts, where one is, that
   one. `A.FLAT_TIP_PITCH` (36) is a flat-footed character's angle, `A.HEEL_GAIN` (0.75) how much of a plantarflexion
   the angle shows, `A.HEEL_MIN` (3) the dead band, `A.HEEL_MAX` (35) the cap.
+- **Anatomical joint ranges (ADR 0299):** `A.HARD_LIMITS`, for each carrier body with a joint (the shoulders and
+  clavicles excepted), the constraint ranges on its own x, y and z widened to the normal range of motion and about 5
+  degrees more, never narrower than SCMI's; the comment above it names each axis's motion and sign, measured on the rig
+  frames and in the game. `A.WithHardLimits(profile)` adds them to a physics profile (schema 1) in every axis the profile
+  does not set (friction 0), the profile's own values winning; `A.WithoutHardLimits(profile)` takes off exactly those
+  (`{}` when nothing of the player's own is left).
 - **Body segments (ADR 0298):** `A.SEGMENTS` holds de Leva 1996's female segment parameters for each body (mass share,
   radii of gyration about the sagittal, transverse and longitudinal axes); `A.Segments(rig, stature)` turns them into
   each body's share of the mass and its principal moments of inertia per kilogram about the body's own axes (each axis

@@ -13,7 +13,8 @@ sends it to clients and includes it after [anatomy.lua](anatomy.lua.md).
   and names the sub-tab.
 - **Rows:** a status line (on or off, and whether this player may change the body settings); the switch
   `mmdhl_realistic_ragdoll`; the body settings, which are the server's (`anatomy.lua` `A.SETTINGS`, replicated):
-  limpness, joint stiffness, joint damping, two-joint muscles, real body weights, letting resting ragdolls sleep, and
+  limpness, joint stiffness, joint damping, two-joint muscles, real body weights, anatomical joint ranges (ADR 0299,
+  for ragdolls spawned after it is turned on), letting resting ragdolls sleep, and
   per body part (legs, arms, spine and neck) in a collapsed section; this player's finger settings
   (`A.CLIENT_SETTINGS`): relaxed fingers, finger curl, fingers resting on surfaces; Restore Defaults.
 - **Who changes what:** only the game's host (single player, or the listen server's host) can set a server console

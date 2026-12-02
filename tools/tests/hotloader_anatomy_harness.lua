@@ -867,6 +867,77 @@ function scenarios.defaults_migration()
  check(w.values.mmdhl_realistic_ragdoll_limpness=='50','a client changes no server setting')
 end
 
+-- Anatomical hard joint ranges (ADR 0299): every range holds SCMI's, the layered profile is one the build accepts, the
+-- player's own limits win, taking the layer off gives the profile back, and the axes mean what the table says on the
+-- synthetic rig's legs (built with the importer's frames: x along the limb, z to the character's left).
+function scenarios.hard_limits()
+ local P=mmdhl.physics or dofile(folder..'/physics_profile.lua')
+ P=mmdhl.physics
+ local index={} for i=0,17 do index['ValveBiped.Bip01_'..A.BODIES[i]]=i end
+ local count=0
+ for name,axes in pairs(A.HARD_LIMITS) do
+  local i=index[name] check(i and i>0,'a carrier body with a joint: '..name)
+  for axis,r in pairs(axes) do
+   local d=P.DEFAULTS[i].limits[axis]
+   check(r[1]<r[2] and r[1]>=-180 and r[2]<=180,name..' '..axis..': a range within the schema')
+   check(r[1]<=d[1] and r[2]>=d[2],name..' '..axis..': holds SCMI\'s '..d[1]..'..'..d[2])
+   check(r[1]<d[1] or r[2]>d[2],name..' '..axis..': wider than SCMI\'s, or it would be left out')
+   count=count+1
+  end
+ end
+ check(count>=25,'the table covers the legs, arms, neck and spine ('..count..' axes)')
+ local layered=A.WithHardLimits(nil)
+ check(layered.schema==1 and layered.bodies['ValveBiped.Bip01_L_Foot'].limits.z[2]==55,'a profile from nothing')
+ check(#P.CheckPhysics(layered)==0,'the build accepts it (P.CheckPhysics mirrors native canonicalPhysics)')
+ local own={schema=1,surfaceprop='rubber',bodies={['ValveBiped.Bip01_L_Foot']={limits={z={-10,10,0}},massBias=2}}}
+ local both=A.WithHardLimits(own)
+ local foot=both.bodies['ValveBiped.Bip01_L_Foot']
+ check(foot.limits.z[1]==-10 and foot.limits.z[2]==10,'the player\'s own limit wins')
+ check(foot.limits.x[1]==-40 and foot.massBias==2 and both.surfaceprop=='rubber','the rest added, the player\'s other values kept')
+ check(own.bodies['ValveBiped.Bip01_L_Foot'].limits.x==nil,'the player\'s table is not changed')
+ check(#P.CheckPhysics(both)==0,'and the build accepts that too')
+ local back=A.WithoutHardLimits(both)
+ check(back.surfaceprop=='rubber' and back.bodies['ValveBiped.Bip01_L_Foot'].limits.z[2]==10 and back.bodies['ValveBiped.Bip01_L_Foot'].limits.x==nil,'taking the layer off keeps the player\'s own')
+ check(back.bodies['ValveBiped.Bip01_L_Thigh']==nil,'and leaves no body the player did not set')
+ check(next(A.WithoutHardLimits(A.WithHardLimits(nil)))==nil,'nothing of the player\'s own: an empty profile')
+ check(next(A.WithoutHardLimits({}))==nil and A.WithoutHardLimits(nil)==nil,'empty stays empty')
+ -- The axes: each body turned 10 degrees about its own +axis, the plan's reading of its joint.
+ local rig=makeRig() local p=plan(rig)
+ local function moved(child,k,id)
+  local q=bindQ(rig) local qc=q[child] local loc={0,0,0,math.cos(math.rad(5))} loc[k]=math.sin(math.rad(5))
+  local wx,wy,wz,ww=A.QMul(qc[1],qc[2],qc[3],qc[4],loc[1],loc[2],loc[3],loc[4])
+  local R={A.QMul(wx,wy,wz,ww,-qc[1],-qc[2],-qc[3],qc[4])}
+  for b in pairs(A.Subtree(child)) do local o=q[b] q[b]={A.QNorm(A.QMul(R[1],R[2],R[3],R[4],o[1],o[2],o[3],o[4]))} end
+  return angleOf(p,q,child,id)
+ end
+ check(moved(13,3,'flex')>8 and moved(16,3,'flex')>8,'the knee\'s z+ is flexion')
+ check(moved(14,3,'flex')<-8 and moved(17,3,'flex')<-8,'the ankle\'s z+ is plantarflexion')
+ check(moved(12,3,'flex')<-8 and moved(15,3,'flex')<-8,'the hip\'s z+ is extension')
+ check(moved(12,2,'abd')<-8 and moved(15,2,'abd')>8,'the hip\'s y+ is adduction on the left, abduction on the right')
+end
+
+-- The spawn's profile: untouched (the same table) unless the joints and the setting are both on; then the layer, for
+-- ragdolls only.
+function scenarios.spawn_physics()
+ local w=game('server')
+ local own={schema=1,bodies={['ValveBiped.Bip01_L_Foot']={limits={z={-10,10,0}}}}}
+ local A2=w.A
+ check(A2.SpawnPhysics({physicsOverrides=own,role='ragdoll'})==own,'switched off: the same table')
+ w.setting('mmdhl_realistic_ragdoll_limits',1)
+ check(A2.SpawnPhysics({physicsOverrides=own,role='ragdoll'})==own,'the setting on, the joints off: the same table')
+ w.setting('mmdhl_realistic_ragdoll_limits',0) w.set('1')
+ check(A2.SpawnPhysics({physicsOverrides=own,role='ragdoll'})==own,'the joints on, the setting off: the same table')
+ check(A2.SpawnPhysics({role='ragdoll'})==nil,'and no profile stays none')
+ w.setting('mmdhl_realistic_ragdoll_limits',1)
+ local got=A2.SpawnPhysics({physicsOverrides=own,role='ragdoll'})
+ check(got~=own and got.bodies['ValveBiped.Bip01_L_Foot'].limits.z[2]==10 and got.bodies['ValveBiped.Bip01_L_Calf'].limits.z[2]==150,'both on: the layer, the player\'s limit kept')
+ local none=A2.SpawnPhysics({})
+ check(none and none.bodies['ValveBiped.Bip01_L_Thigh'].limits.z[1]==-130,'a spawn without a role is a ragdoll')
+ check(A2.SpawnPhysics({physicsOverrides=own,role='npc'})==own and A2.SpawnPhysics({physicsOverrides=own,role='player'})==own,'NPCs and players keep theirs')
+ w.set('0')
+ check(A2.SpawnPhysics({physicsOverrides=own,role='ragdoll'})==own,'switched off again: the same table')
+end
+
 -- Rest while a body is frozen (a ragdoll hanging from it): six still windows, not four.
 function scenarios.rest_hanging()
  local w=game('server') local ent=ragdoll(w,makeRig()) w.entities={ent}

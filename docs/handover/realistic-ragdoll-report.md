@@ -384,3 +384,36 @@ sub-tab, **Use dynamic ragdoll joints**. Lay a character on its back on a table 
 calves hang straight down. Drop one: it lands limp and rests after about two seconds of stillness. Hold one up by the
 chest with the physgun and freeze it: the arms hang, the fingers curl, and it rests after three still seconds. Type
 `mmdhl_realistic_ragdoll_report` in the console to see each ragdoll's heel reading and body weights.
+
+## Anatomical joint ranges
+
+The user chose "Do this task here" for the proposal "Anatomical hard joint limits for Hotloader ragdolls", then: "Good,
+note this feature should be off by default, it won't do anything when off. After you ship, I will do in-game test for
+verdicts." Decision: [ADR 0299](../decisions/0299-anatomical-joint-ranges.md). Committed on `main`; the commit and the
+published version are recorded below once pushed. Off by default and left out of `CHANGELOG.md` until the user's
+verdict.
+
+**What it does.** A new setting on the Dynamic Ragdoll Collision Joint sub-tab, **Anatomical joint ranges** (the
+server's `mmdhl_realistic_ragdoll_limits`, 0). With it and the joints both on, a Model Hotloader ragdoll spawned from
+then on is built with hard joint ranges as wide as a body's: plantarflexion to 55 and dorsiflexion to 25, inversion 40,
+the knee to 150, hip flexion 130, abduction 50 and rotation 45-50, the elbow to 150, the forearm's twist 85-90, the
+wrist 85 of flexion and 75 of extension, the neck 50 each way and 80 of turn, more of the spine; nothing is narrowed and
+the shoulders keep SCMI's. Each character is built once more (0.2 s in the PoC) and then cached; ragdolls already in the
+map keep their build. Limits set in the ragdoll editor win, and the editor never saves the anatomical ranges into a
+model's default. Off, or with the joints off, a spawn's options are not touched.
+
+**How it was found to be right.** The ranges are written on the constraint's own axes. Out of the rig frames, 707 of 750
+rigs give each axis the same motion and sign (the other 43 are legacy imports); in the game (run 21) each joint driven
+both ways about each axis stopped on its build's limit with that motion. On the anatomical build (run 22) the same
+drive reached the new limits: the ankle 55 and 25, the wrist 74 and 84, the neck 50 and 80, the forearm 90; the hip
+and elbow stopped earlier where body parts meet (96 and 134).
+
+**What it changes** (run 22; Linlong, limpness 100 %, body weights off): on her back with the box's edge at her knees the
+feet rest at 37-38 degrees of plantarflexion instead of on the 25-degree stop, the legs together, the calves hanging
+straight down; she rests after 6.0 s instead of 3.5. Drops are stable (run 23); they come to rest a little later.
+
+**For the user's test** (single player): the library's Physics & Performance tab, Dynamic Ragdoll Collision Joint
+sub-tab, turn on **Use dynamic ragdoll joints** and **Anatomical joint ranges**, then spawn a character (one spawned
+before keeps its build). Things to look at: feet and wrists at rest, a knee or hip bent far with the physgun, the head
+turned; whether anything shakes. In one drop of run 22 a hand kept vibrating for ten seconds; three more drops did not.
+`mmdhl_realistic_ragdoll_limits 0` (or the checkbox) puts later spawns back on the standard build.

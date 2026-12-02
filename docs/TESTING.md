@@ -4558,6 +4558,10 @@ collect with the probe removed.
   weights' stability variants (inertia factor, damping) and the legs' drift with rest off, the report command, the
   limpness migration from a stored 50, the library's tabs and sub-tab. The driver now also backs up and restores the
   PoC's `cfg/server.vdf`, where the game keeps every archived server setting.
+- Anatomical joint ranges (ADR 0299): the harness's `hard_limits` and `spawn_physics`; offline,
+  `out/rag/axis_map.py` read each constraint axis's motion from the rig frames of 750 rigs; PoC run 21 drove every joint
+  of a standard build into its stops (the QA add-on's `nl_rag_stops`), run 22 the anatomical build's, with what the
+  ragdoll editor sees (`nl_rag_profile`), the knee edge and a drop, run 23 three drops with each build.
 - Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
   other than Linlong (heels only offline: no heeled character in the PoC), a ragdoll held with the real physgun
   (simulated by freezing it and setting the Hotloader's held flag).

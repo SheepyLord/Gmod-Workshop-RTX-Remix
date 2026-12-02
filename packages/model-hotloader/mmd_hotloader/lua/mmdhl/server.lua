@@ -80,6 +80,8 @@ function mmdhl.Spawn(p,id,options,done,progress,flags)
    if options.mass==nil and saved.mass then options.mass=saved.mass end
   end
  end
+ -- Anatomical joint ranges (anatomy.lua, ADR 0299): the profile as it is while they are off.
+ if mmdhl.anatomy and mmdhl.anatomy.SpawnPhysics then options.physicsOverrides=mmdhl.anatomy.SpawnPhysics(options) end
  -- Bones assigned in the bone window (fitter pins; natives without them ignore the option),
  -- always the current ones: a respawn's copied options may carry older pins.
  options.boneMap=mmdhl.SavedBoneMap(id)

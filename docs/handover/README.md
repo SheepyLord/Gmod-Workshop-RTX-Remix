@@ -3,8 +3,9 @@
 ## Claude and Codex handoffs
 
 - **2026-12-01 · Claude · The Enhanced ground through window glass**, the user's report of 2026-12-01 on Atmospheric
-  House RTX (Workshop 3849340171) relayed by the main session, on `sky-glass` (worktree `out/worktrees/skyglass`),
-  merged on `main` at the user's "Merge and publish". The [report](sky-glass-report.md): reproduced in the PoC with the field's
+  House RTX (Workshop 3849340171) relayed by the main session, on `sky-glass` (worktree `out/worktrees/skyglass`);
+  committed on `main` as `31aa6277` at the user's "Merge and publish" and published as
+  `0.0.0-dev.20261202031300+684a6c72`. The [report](sky-glass-report.md): reproduced in the PoC with the field's
   own package; the blotches below the horizon were the reflection cloud dome, which the glass and mirror path laid over
   the ground whole; on a house in a void the library's ground level is the roof, so the camera is under the cloud
   frame's planet and the dome's lower half holds the deck seen through the planet. Runtime patch 0135 (fork

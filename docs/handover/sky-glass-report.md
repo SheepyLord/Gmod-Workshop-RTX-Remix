@@ -7,8 +7,9 @@ window; above the horizon the sky, clouds and the Moon look right through the gl
 panes, the ground is a dark grey and black blotchy surface under a hard line at the horizon.
 
 Branch `sky-glass` (worktree `out/worktrees/skyglass`), runtime patch 0135 (`51d278fbd` on the fork's
-`claude/sky-glass`), [ADR 0300](../decisions/0300-the-enhanced-ground-seen-through-glass.md). Merged on `main` at the
-user's word "Merge and publish" (2026-12-01).
+`claude/sky-glass`), [ADR 0300](../decisions/0300-the-enhanced-ground-seen-through-glass.md). Committed on `main` as
+`31aa6277` at the user's word "Merge and publish" (2026-12-01) and published as
+`0.0.0-dev.20261202031300+684a6c72` (Workshop item 3829070317).
 
 ## The map
 

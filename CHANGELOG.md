@@ -6,6 +6,37 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Dynamic Ragdoll Collision Joint: ragdolls that move like a relaxed body (2026-12-01)
+
+Model Hotloader ragdolls can now move like a real, relaxed body. It starts off: switch it on in the Model Hotloader
+library, on the **Dynamic Ragdoll Collision Joint** sub-tab of **Physics & Performance**, or on the ragdoll editor's
+Feel tab. Other ragdolls are not affected ([ADR 0295](docs/decisions/0295-realistic-ragdoll-joints.md),
+[ADR 0296](docs/decisions/0296-realistic-ragdoll-settings-and-rest.md),
+[ADR 0298](docs/decisions/0298-dynamic-ragdoll-collision-joints.md),
+[report](docs/handover/realistic-ragdoll-report.md)).
+
+- **Joints give way, then resist.** A joint moves freely in the middle of its range and pushes back harder and harder
+  near its end, as muscles and ligaments do. Knees and elbows no longer bend backwards against a hard stop. The values
+  come from measurements of relaxed people.
+- **Hip, knee and ankle depend on each other.** Some muscles cross two joints. A straight leg raised high bends at
+  the knee, and with the thighs flat on an edge the calves hang down at about 90 degrees.
+- **Real body weights, if you want them.** A setting gives each part of the body the weight and the turning resistance
+  of a real body segment, so arms and legs swing and fall at a real pace. The ragdoll's total weight stays the same.
+  It starts off: in our tests a body with real weights let its legs drift apart over an edge.
+- **High heels.** A character made standing in heels has its ankles relax from the right angle. The heel is read from
+  the shape of the foot, and bones placed in unusual spots are ignored. The console command
+  `mmdhl_realistic_ragdoll_report` lists what was read for each ragdoll.
+- **Rest.** A ragdoll that has come to rest is put to sleep in its pose until something touches it: after two seconds
+  of stillness, or three while it hangs from a frozen part, so its joints settle first. A ragdoll you hold is never
+  put to sleep.
+- **Relaxed fingers.** The fingers rest in a natural curl. They curl further when the wrist bends back, open when it
+  bends forward, sag with gravity and rest on surfaces instead of going through them.
+- **Settings.** Limpness, joint stiffness, damping, two-joint muscles, body weights, rest, the stiffness of each body
+  part, and your own finger settings. If you tried the joints before, limpness moves once to the new default of 100%,
+  a fully relaxed body. They are on the sub-tab and on the Character Models page of the Utilities menu.
+  Only the game's host can change the server's settings.
+- **The library's Character Models and Static Props tabs have their own colours**, violet and green.
+
 ### The code validation's fixes (2026-12-01)
 
 An independent review of every change since 2026-11-16 found five ways the game could hang or crash and several

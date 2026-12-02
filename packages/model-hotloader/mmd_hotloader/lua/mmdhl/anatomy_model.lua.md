@@ -1,7 +1,10 @@
 # anatomy_model.lua
 
-The data and math of the realistic ragdoll joints ([ADR 0295](../../../../../docs/decisions/0295-realistic-ragdoll-joints.md)):
-experimental, off by default, Model Hotloader ragdolls only. It uses no game API, so
+The data and math of the dynamic ragdoll collision joints (the realistic ragdoll joints of
+[ADR 0295](../../../../../docs/decisions/0295-realistic-ragdoll-joints.md),
+[ADR 0296](../../../../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md) and
+[ADR 0298](../../../../../docs/decisions/0298-dynamic-ragdoll-collision-joints.md)): off by default, Model Hotloader
+ragdolls only. It uses no game API, so
 [`tools/tests/hotloader_anatomy_harness.lua`](../../../../../tools/tests/hotloader_anatomy_harness.lua.md) runs it under
 LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.anatomy` and returns it.
 
@@ -45,8 +48,24 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   extension and a forearm supination (tenodesis), the anatomical flexion scaled by the finger curl setting; `A.FingerStep` steps the angles under gravity and the hand's
   acceleration with an implicit spring and a damper a share `A.FINGER_DAMPING_RATIO` of critical, within the limits;
   `A.ContactCorrection` gives the turn that puts a segment found entering a surface on it.
+- **High heels (ADR 0298):** `A.Heel(rig, frame)` gives how far the bind pose holds the feet plantarflexed, the same for
+  both feet; `A.Setup` stores it in `plan.heel` (bodies 14 and 17), with `plan.heelWhy` when a foot was not read, and
+  sets the ankle's flexion `offset` to minus that, so its angles are read from the anatomical neutral. It reads the
+  foot's own shape, not the toe bone: `A.FootHull` puts the foot body's hull from `rig.json` (bone space) into model
+  space, the ground is the lowest point of both feet's hulls, and `A.FootShape` measures the angle from the ankle down
+  to the foot's front tip. The toe bone only checks the foot (ahead of the ankle, near the ground, within the foot's
+  length, not beside it); a foot whose bones or hull fail a check (an ankle at no ankle's height, a tip too close or
+  too far, a hull marked for review) is not read. Where both feet are read the smaller heel counts, where one is, that
+  one. `A.FLAT_TIP_PITCH` (36) is a flat-footed character's angle, `A.HEEL_GAIN` (0.75) how much of a plantarflexion
+  the angle shows, `A.HEEL_MIN` (3) the dead band, `A.HEEL_MAX` (35) the cap.
+- **Body segments (ADR 0298):** `A.SEGMENTS` holds de Leva 1996's female segment parameters for each body (mass share,
+  radii of gyration about the sagittal, transverse and longitudinal axes); `A.Segments(rig, stature)` turns them into
+  each body's share of the mass and its principal moments of inertia per kilogram about the body's own axes (each axis
+  takes the radius of the anatomical axis it lies closest to in the bind pose), from the rig's segment lengths
+  (`anatomy.lua`'s body weights setting uses them).
 - **The data** (end of the file): `A.JOINTS` (spine, neck, shoulders, elbows, wrists, hips, knees, ankles; the
-  clavicles are left to their hard limits), `A.COUPLED` and `A.FINGER_DATA`, each with its source in a comment and in
+  clavicles are left to their hard limits), `A.COUPLED`, `A.SEGMENTS` and `A.FINGER_DATA` (the relaxed fingers: Lee
+  2008's pattern scaled to Su 2005's relaxed means since ADR 0298), each with its source in a comment and in
   [RESEARCH.md](../../../../../docs/RESEARCH.md), "Realistic ragdoll joints (ADR 0295)".
 
 A hand whose finger bones sit on one point, or that has none, gives no palm (`A.Palm` returns nil). `A.DirectionVector`

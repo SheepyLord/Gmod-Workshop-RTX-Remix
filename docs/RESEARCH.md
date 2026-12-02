@@ -11342,6 +11342,107 @@ coefficients were not obtained.
   out straight past an edge).
 - `DNumSlider:SetConVar` keeps the name in `m_strConVar`; Derma's console-variable panels have no `GetConVar`.
 
+**Round three: body weights, heels, rest, the fingers and the texts (2026-12-01, Claude; [ADR 0298](decisions/0298-dynamic-ragdoll-collision-joints.md)).**
+- The carrier's own body values (SCMI, `physics_profile.lua` `P.DEFAULTS`, `P.INERTIA`, `P.DAMPING`, `P.STIFF`), written
+  into each model's `.phy` when it is built: masses by `massBias` (pelvis 1, the two spine bodies 8 and 9, head 4,
+  clavicles 4, upper arms 5, forearms 4, hands 1, thighs 7, calves 4, feet 1, of 74: a 70 kg carrier's pelvis weighs
+  0.95 kg), every shape's inertia times 12, linear damping 0.8, rotational damping 3 (pelvis, head, upper arms) to 9
+  (feet), joint friction 0 at the default ("normal") stiffness. Against real segments of the same masses (de Leva,
+  below; Linlong, C) the carrier's inertias about each body's centre are about 3 times a thigh's, 8 times a calf's or
+  foot's, 17 times a hand's and 25 to 30 times an upper arm's or forearm's. Valve's own human ragdolls carry
+  `$inertia 10` in their `$collisionjoints` (HL2's citizens; E: recalled, not re-read here): Source's solver wants
+  inertia to spare.
+- Hard limits (x, y, z of the constraint, degrees): hip -30..30, -30..60, -100..30; knee -15..15, -5..5, -10..125;
+  ankle -15..15, -15..15, -18..25; shoulder -15..20, -40..32, -80..25; elbow -40..15, 0, -120..10; wrist +-25, +-35,
+  +-50; neck +-50, +-20, -26..30. Narrower than the normal ranges (below) at the ankle (25 of plantarflexion against
+  45-50), the wrist (50 against 70-80), hip flexion (100 against 120-134), knee flexion (125 against 135-144) and elbow
+  flexion (120 against 145-150). In PoC run 16, with the joints off, both feet of a ragdoll lying on a box rested at
+  -24.9, the ankle's stop. A ragdoll's own constraints are the engine's, made from the `.phy` at spawn: Lua reaches none
+  of them, and a constraint added between two of its bodies (`constraint.AdvBallsocket`) acts beside them, so it can
+  only narrow a range. Masses, inertias and damping are the bodies' (`PhysObj:SetMass`, `SetInertia`, `SetDamping`).
+- de Leva 1996 (J Biomech 29:1223-1230), Table 4 (P: the full text, its scrambled table read row by row, every mass,
+  centre and radius cross-checked against BMClab's data files `BSPfemale_ZdeLeva.txt` and `BSPmale_ZdeLeva.txt`):
+  female, 61.9 kg, 1.735 m (the caption prints "173.5 m"); length mm, mass %, radii of gyration sagittal / transverse /
+  longitudinal % of the length: head, vertex to the gonions' midpoint, 200.2, 6.68, 33.0/35.9/31.8; upper trunk,
+  jugular notch to xiphoid, 142.5, 15.45, 74.6/50.2/71.8; middle trunk, xiphoid to navel, 205.3, 14.65,
+  43.3/35.4/41.5; lower trunk, navel to the hip joints' midpoint, 181.5, 12.47, 43.3/40.2/44.4; upper arm 275.1, 2.55,
+  27.8/26.0/14.8; forearm 264.3, 1.38, 26.1/25.7/9.4; hand, wrist to the third knuckle, 78.0, 0.56, 53.1/45.4/33.5;
+  thigh 368.5, 14.78, 36.9/36.4/16.2; shank, knee to the lateral malleolus, 432.3, 4.81, 27.1/26.7/9.3; foot, heel to
+  toe tip, 228.3, 1.29, 29.9/27.9/13.9. The masses are Zatsiorsky's, not adjusted. The sagittal radius is about the
+  front-to-back axis, the transverse about the left-to-right one (the table does not say; only so do the trunk's
+  values fit a box). de Leva has no clavicle segment: the shoulder girdle is in the upper trunk.
+- The carrier's spine bones are none of de Leva's trunk landmarks: in Linlong's rig the Pelvis and Spine1 bones sit
+  about a unit apart. Taking the lower trunk's length from them (PoC run 16) gave the heaviest body, 8.7 kg, an
+  inertia near 0.001 kg m2, 45 times too small: the ragdoll's pelvis spun up to 5,600 degrees a second within a second
+  and the ragdoll flew apart. The trunk's lengths come from the stature now (Linlong: lower trunk 0.15 m, 0.032-0.039
+  kg m2).
+- The foot survey (C; the field's 742 Model Hotloader rigs and the PoC's 8, 2026-12-01, `rig.json` only): each foot
+  body's `hull` (8-64 points) is in its bone's own space: bone position plus the bone's rotation applied to the point,
+  with no `center` added; its lowest point lies 1.17 units under the toe bone in every rig, whose model space puts the
+  ground at 0 or, for many, 2.5 units up. The toe bone (`Toe0`) sits at the foot's front tip in some sources and at
+  the ball of the foot, a third of the way back, in others; the ankle-to-toe-bone angle below horizontal falls into
+  groups (124 rigs at 32-34 degrees, 230 at 50-55) that the ankle's height does not follow (0.26-0.28 of the shin's
+  length in both). The ankle-to-front-tip angle, from the hull, gathers them: 34-42 degrees for most rigs (median
+  about 38), a tail to 53, a few at 20-30. The PoC's flat-footed test character reads 36.1, the two the toe-bone angle
+  took for heels (42 and 44) 33.2. Four rigs (one character imported four times) put the toe bone 0.18 of the shin past
+  the foot's tip; five foot bodies carry `needsReview`. With the reading of ADR 0298 (flat 36 degrees, gain 0.75,
+  dead band 3, cap 35): 403 rigs flat, 65 at 3-5 degrees, 194 at 5-10, 56 at 10-15, 23 at 15-20, one above 20, six not
+  read (four misplaced toe bones, two hulls for review); the Lua and the Python prototype agree within 0.1 degree on
+  all 742.
+- High heels (P): standing in an 8 cm stiletto raises the tibiotarsal angle 27.5 degrees over barefoot, in a 6.5 cm
+  platform 17.7 (Iunes 2008, Rev Bras Fisioter 12:454, 40 women); 9 cm heels plantarflex the standing ankle 38.7 +- 3.4
+  (Weitkunat 2016, Eur Spine J 25:3658, radiographs, abstract); habitual wearers have shorter medial gastrocnemius
+  fascicles (49.6 against 56.0 mm) and stiffer Achilles tendons (Csapo 2010, J Exp Biol 213:2582).
+- The relaxed hand (P): hanging at the side, Lee & Jung 2010 (J Ergon Soc Korea 29:727, 40 students, neutral forearm)
+  index MCP 27.2, PIP 26.4, DIP 9.6; middle 31.8, 27.3, 9.9; ring 23.8, 32.1, 8.2; little 28.5, 33.9, 11.6; seated,
+  forearm supinated, wrist 15-20 extended, Varghese 2020 (J Clin Diagn Res 14:YC01, 250 non-power-grip workers) index
+  27.1, 38.7, 13.8 to little 26.2, 43.1, 16.1. With gravity taken out of the plane of flexion, Neff & Seidel 2006 (AMDO,
+  one subject) index 40, 50, 35, middle and ring 42, 50, 38, little 29, 42, 40; a hand hanging straight down extends
+  by MCP 21 (little 14), PIP 24-30, DIP 28-35 under gravity. NASA's microgravity neutral posture: fingers flexed about
+  42 (Mount 2003). So a hand measured hanging already holds gravity's sag: as the rest of a model that adds gravity it
+  counts it twice. The flexion cascade is at PIP and DIP; at MCP the middle finger flexes most.
+- A freely hanging shank (P, secondary): the seated pendulum test settles at 75-90 degrees of knee flexion (Valle 2025
+  citing Wartenberg and Oatis); a simulated healthy leg 88 (De Groote 2018). Riener & Edrich's knee equation balances,
+  with no gravity and the ankle at 0, at 13.9 degrees with the hip at 0, 34.2 at 45 and 61.2 at 90 (C); a female
+  shank and foot hanging from a flat thigh rest at 61 with its measured moments (C), at about 89 with all the pull
+  inside the range let go (limpness 100%, ADR 0296's computation).
+- Normal ranges (P): AAOS (1965, as reprinted by Botman 2020) hip flexion 120, extension 20, abduction 40, adduction
+  20; knee flexion 135; ankle dorsiflexion 20, plantarflexion 50; shoulder flexion and abduction 180, extension 60;
+  elbow flexion 150; wrist flexion 80, extension 70; neck flexion, extension 45, lateral flexion 45, rotation 60. 38
+  CFR 4.71a (VA): hip flexion 125, abduction 45; knee 140; ankle 20 and 45; elbow 145; forearm pronation 80,
+  supination 85; wrist 80/70, radial and ulnar deviation 20 and 45; neck 45/45, lateral 45, rotation 80;
+  thoracolumbar flexion 90, extension 30, lateral flexion and rotation 30. Measured: Roaas & Andersson 1982 (Acta
+  Orthop Scand 53:205, men 30-40, passive) hip flexion 120.3 +- 8.3, extension 9.4 +- 5.3, abduction 38.8, adduction
+  30.5, rotation 32.6 and 33.6; knee flexion 143.8 +- 6.4; ankle dorsiflexion 15.3, plantarflexion 39.7 +- 7.5. Soucie
+  2011 (CDC, ages 20-44, female / male) hip flexion 133.8 / 130.4, knee flexion 141.9 / 137.7, ankle plantarflexion
+  62.1 / 54.6, elbow flexion 150.0 / 144.6.
+- Why AI-written text is hard to read: Clark, Martin & Mahowald 2026 (arXiv 2610.29162; P, the abstract and the
+  paper's list of features) found readers slowed and misread by reduced object relative clauses, nouns made into verbs,
+  inanimate subjects doing what only people do, stacked noun phrases, long distances between a word and what it
+  depends on, and rare word sequences. The settings' texts were rewritten against that list: people or the setting as
+  the subject of an action, one idea a sentence, the effect first.
+- The game keeps every archived console variable, changed or not, in `garrysmod/cfg/server.vdf` (server variables, Lua
+  `CreateConVar` with `FCVAR_ARCHIVE`) and `cfg/client.vdf` (client ones), and sets each to the kept value when Lua
+  creates it: the PoC's `server.vdf` held all ten of the feature's server variables, the ones never touched included,
+  with round two's limpness 50 (C, 2026-12-01). A changed default therefore reaches no game that ran the old one;
+  `poc_session.py` restores neither file, so test values stay for the next session unless removed.
+- PoC runs 16-19 (C; Linlong, gm_construct, the 48-unit cube; each case 10 s): on her back with the box's edge at her
+  knees, limpness 100 %, the carrier's body values: thighs together (1-2 degrees of sideways lean), calves 9 degrees
+  from vertical, knees 72 (the thighs droop about 15 degrees over the edge), asleep at 3.5 s. With de Leva's masses and
+  inertias (factor 3) the thighs swing apart within 1-2 s (48 and 21 degrees toward her left, the hip's soft ends of 45
+  of abduction and 20 of adduction), the calves 2-11 degrees from vertical, asleep at 9.5 s; the bodies' angular damping
+  at 1, 2 or 3, or the carrier's own put back, gave the same angles within a degree; the pelvis rolled 2-6 degrees. With
+  the hips' moments doubled both thighs went out (43 and -41); at limpness 80 % they stayed together but the calves
+  stopped 21-24 degrees short of vertical. The joints' impulses for a mirrored pose are mirror-symmetric to rounding with
+  and without the weights (offline, the synthetic rig). The hip abduction degree of freedom's two end terms (19.8 N m at
+  20 of adduction rising 0.137 a degree, 20 at 45 of abduction rising 0.1) balance at about 7 degrees of abduction (C):
+  in the middle of its range a hip pushes the thigh slightly outward.
+- In the same runs every relaxed foot, switched off and at limpness 100 %, rested on the build's ankle stop (-24.4 to
+  -24.9 degrees of plantarflexion; 15-16 at limpness 80 %).
+- With the fingers' new rest angles, a hand hanging from a ragdoll held up by the chest rests at MCP/PIP/DIP 42/30/18
+  (index), 48/34/17 (middle), 37/42/16 (ring), 24/39/22 (little), the thumb 11/43/6 (round one: MCP 19-27, PIP 15-28,
+  DIP 7-11).
+
 ## The code validation of 2026-12-01: facts the fixes rest on (Claude; [ADR 0297](decisions/0297-the-code-validation-of-2026-12-01-fixed.md))
 
 - materialsystem.dll's queued context flush (slot 195, `+0x32770`): inside a render block (depth `[ctx+0x10002e0]` > 0)

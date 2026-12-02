@@ -1,7 +1,7 @@
 # test_hotloader_anatomy.py
 
-Unit tests of the Model Hotloader's realistic ragdoll joints
-([ADR 0295](../../docs/decisions/0295-realistic-ragdoll-joints.md)): each test runs one scenario of
+Unit tests of the Model Hotloader's dynamic ragdoll collision joints, the realistic ragdoll joints of
+[ADR 0295](../../docs/decisions/0295-realistic-ragdoll-joints.md): each test runs one scenario of
 [hotloader_anatomy_harness.lua](hotloader_anatomy_harness.lua.md) under LuaJIT against
 `packages/model-hotloader/mmd_hotloader/lua/mmdhl/anatomy_model.lua` and `anatomy.lua`.
 
@@ -21,10 +21,14 @@ back into its range that comes to rest; a light pelvis that shares a hip's react
 limits, their sag under gravity and their give against a surface; the server's switch (nothing hooked or pushed while
 off; a mass changed in place planned again) and the client's (fingers posed while on and put back when off, a hand the
 Finger Poser posed left alone); rest (a still ragdoll put to sleep, nothing applied while it sleeps, pushed again once woken;
-a turning or held one never put to sleep; a held one needs two still windows after it is let go); round two
+a turning or held one never put to sleep; a held one needs the full count of still windows after it is let go); round two
 ([ADR 0296](../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md)): limpness, the two-joint muscles'
 coupling, a calf over an edge resting as in the modified Thomas test, stiffness, body parts and damping in the step,
 rest by body group and the rest setting, and the finger curl.
 
 `no_palm`: a hand without a palm refuses the plan with its reason instead of raising an error (the code validation of
 2026-12-01, H1).
+
+Round three ([ADR 0298](../../docs/decisions/0298-dynamic-ragdoll-collision-joints.md)): high heels read from the
+foot's own shape whatever the toe bone's place, misplaced bones not read; body weights applied and put back; a
+hanging ragdoll's later rest; the report command; the relaxed fingers' means.

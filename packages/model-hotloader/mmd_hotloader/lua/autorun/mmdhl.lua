@@ -143,8 +143,8 @@ include('mmdhl/native_tools.lua')
 include('mmdhl/persistence.lua')
 include('mmdhl/collision_editor.lua')
 include('mmdhl/physics_editor.lua')
--- Realistic ragdoll joints (ADR 0295, ADR 0296): experimental, nothing runs while mmdhl_realistic_ragdoll is 0; its
--- settings tab is always there.
+-- Dynamic ragdoll collision joints (ADR 0295-0297): nothing runs while mmdhl_realistic_ragdoll is 0; its settings
+-- (a sub-tab of the library's Physics & Performance tab) are always there.
 include('mmdhl/anatomy.lua')
 if CLIENT then include('mmdhl/anatomy_ui.lua') end
 if CLIENT then include('mmdhl/names.lua') include('mmdhl/terms.lua') end

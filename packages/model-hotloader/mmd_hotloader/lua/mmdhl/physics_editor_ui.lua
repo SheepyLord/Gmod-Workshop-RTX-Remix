@@ -361,7 +361,7 @@ function Tabs.feel(e,page,s,f)
  local mlabel=UI.label(page,L'physics_editor.material',f.Body,s(20)) mlabel:Dock(TOP) mlabel:DockMargin(0,s(8),0,0)
  local material=materialCombo(e,page,s,f,function() return e.draft.model.surfaceprop end,function(id) e:Edit(function(d) d.model.surfaceprop=id end) end,function() return e:PhysicsEnabled() end)
  material:Dock(TOP)
- -- Realistic joints (ADR 0295, experimental): the server's switch for every Model Hotloader ragdoll, live, not part
+ -- Dynamic ragdoll collision joints (ADR 0295-0297): the server's switch for every Model Hotloader ragdoll, live, not part
  -- of this ragdoll's build. Only the host of the game can set a server's console variable.
  if GetConVar('mmdhl_realistic_ragdoll') then
   local anatomy=UI.checkbox(page,L'physics_editor.anatomy','mmdhl_realistic_ragdoll',f.Body,s(24)) anatomy:Dock(TOP) anatomy:DockMargin(0,s(12),0,0)

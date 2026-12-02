@@ -4524,7 +4524,7 @@ compares the entire live palette and the native frame and timestamp.
 The [H1 handover](handover/perf-r2-hotloader-report.md) gives the timings to
 collect with the probe removed.
 
-## Realistic ragdoll joints (ADR 0295, experimental, off by default)
+## Realistic ragdoll joints, the Dynamic Ragdoll Collision Joint (ADR 0295, ADR 0296, ADR 0298; off by default)
 
 - **LuaJIT**: [`test_hotloader_anatomy.py`](../tools/tests/test_hotloader_anatomy.py.md) (new) runs sixteen scenarios of
   [`hotloader_anatomy_harness.lua`](../tools/tests/hotloader_anatomy_harness.lua.md) on a synthetic ValveBiped rig built in
@@ -4548,6 +4548,16 @@ collect with the probe removed.
   views; the library's Realistic Ragdoll tab (its rows, the limpness slider moving its console variable) and the
   Utilities page's rows built on a form of their own. The QA add-on's `nl_rag_edge`, `nl_rag_hold`, `nl_rag_state` and
   the probes are in the worktree's `out/rag`.
+- Round three (ADR 0298): the harness's twenty-eight scenarios add heels (`heel`: flat with the toe bone at the tip
+  or the ball, a 25-degree heel either way, the dead band, the cap, misplaced toe bones, no hulls, one foot or two), body
+  weights (`weights`), rest while hanging (`rest_hanging`), the report command (`report`), the limpness migration
+  (`defaults_migration`) and the relaxed fingers' means (`fingers_rest`). Offline, `out/rag/heel_crosscheck.py` ran the
+  Lua heel reading over the field's 742 rigs against a Python prototype (agreement within 0.1 degree). PoC runs 16-19 of
+  the branch's package, with the new joint code as a scratch add-on where named in the report: the edge at the knees
+  (thighs flat) and under the thighs, drops, hanging by the chest with the hand's finger angles and a close-up, body
+  weights' stability variants (inertia factor, damping) and the legs' drift with rest off, the report command, the
+  limpness migration from a stored 50, the library's tabs and sub-tab. The driver now also backs up and restores the
+  PoC's `cfg/server.vdf`, where the game keeps every archived server setting.
 - Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
-  other than Linlong, a ragdoll held with the real physgun (simulated by freezing it and setting the Hotloader's held
-  flag).
+  other than Linlong (heels only offline: no heeled character in the PoC), a ragdoll held with the real physgun
+  (simulated by freezing it and setting the Hotloader's held flag).

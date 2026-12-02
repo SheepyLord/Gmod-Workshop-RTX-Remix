@@ -2,6 +2,17 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-01 · Claude · The Dynamic Ragdoll Collision Joint (the realistic ragdoll joints, round three)**, the user's
+  report of 2026-12-01 relayed by the main session, on `realistic-ragdoll`; committed on `main` (the commit and the
+  published version are recorded in the [report](realistic-ragdoll-report.md#round-three)). Out of experimental,
+  still off by default, its changelog line in: a sub-tab of the library's Physics & Performance tab, coloured
+  Character Models and Static Props tabs, rewritten texts; limpness 100 % with round two's stored 50 moved once; real
+  body weights as an option, off by default (their first trunk lengths blew a ragdoll apart, fixed; with them a
+  ragdoll's thighs drift apart over an edge); high heels read from the foot's own shape over the field's 742 rigs,
+  the toe bone only a check; rest after four still windows, six while hanging; relaxed fingers no longer straightened
+  by gravity counted twice; `mmdhl_realistic_ragdoll_report`. ADR 0298. Open: the build's hard limits (the ankle stops
+  plantarflexion at 25 degrees) need an anatomical physics build; heels untested in a game (no heeled character in the
+  PoC); the field.
 - **2026-12-01 · Claude · The code validation of 2026-12-01, every finding fixed** on `validation-fixes`, the user's
   "All of them"; committed on `main` as `ad27c738` and published as `0.0.0-dev.20261201223146+cb08a649`. The
   [report](validation-fixes-report.md): the review (eight independent reviewers, each finding

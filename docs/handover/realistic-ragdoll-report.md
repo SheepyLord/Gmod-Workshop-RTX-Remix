@@ -3,11 +3,14 @@
 Claude, 2026-12-01, a side session started from another session for the user's request, on the branch
 `realistic-ragdoll` (worktree `out/worktrees/rag`) from `origin/main` at `0bc9c17d`. Package only: the Model
 Hotloader's Lua; no natives, loader (`winmm.dll`) or runtime change. Decisions:
-[ADR 0295](../decisions/0295-realistic-ragdoll-joints.md) and, for round two (the settings tab, limpness, no rest
-while held), [ADR 0296](../decisions/0296-realistic-ragdoll-settings-and-rest.md). Facts and sources: [RESEARCH.md](../RESEARCH.md),
+[ADR 0295](../decisions/0295-realistic-ragdoll-joints.md); for round two (the settings tab, limpness, no rest
+while held), [ADR 0296](../decisions/0296-realistic-ragdoll-settings-and-rest.md); for round three (out of
+experimental as the Dynamic Ragdoll Collision Joint, body weights, heels, later rest, the fingers; [below](#round-three)),
+[ADR 0298](../decisions/0298-dynamic-ragdoll-collision-joints.md). Facts and sources: [RESEARCH.md](../RESEARCH.md),
 "Realistic ragdoll joints: passive joint moments, couplings and the relaxed hand".
 
-**Experimental and off by default.** As the user asked, it is committed on `main` and ships in the Workshop package
+**Rounds one and two: experimental and off by default** (round three took it out of experimental, still off by default,
+and gave it its changelog line). As the user asked, it is committed on `main` and ships in the Workshop package
 switched off, for them to try. It is left out of the Workshop change notes: there is no `CHANGELOG.md` line for it
 until the user has validated it (ADR 0222 posts every new changelog entry; nothing in `publish_workshop.py` holds one
 back).
@@ -33,7 +36,9 @@ try to make it works well with a realistic feeling ragdoll in your first deliver
 
 ## How to try it
 
-Single player (or as the host of a game):
+Round one's steps; round three moved the settings to the library's Physics & Performance tab, **Dynamic Ragdoll
+Collision Joint** sub-tab, and changed some defaults ([round three](#round-three) has its own steps). Single player (or
+as the host of a game):
 
 1. Turn it on: the External Models library's **Realistic Ragdoll** tab (also Utilities, User, **Realistic Ragdoll
    (experimental)**), or tick **Realistic joints (experimental)** at the bottom of the ragdoll editor's Feel tab (hold
@@ -280,3 +285,102 @@ body cannot fold that far either.
 `out/rag/evidence/run12/shot-06-ui_tab.png`); the limpness slider, found by its console variable, is enabled for the
 host and moving it to 70 set `mmdhl_realistic_ragdoll_limpness` 70; the Utilities page's rows built on a form of their
 own (18 rows) without an error; no Lua error in any run.
+
+## Round three
+
+The user's report of 2026-12-01 after round two, relayed by the main session: "A few QoL and feature update. We can
+move this out of experimental feature. 1. Merge the menu to physics and performance tab. This should be a subtab.
+Rename it to "Dynamic Ragdoll Collision Joint" 2. Give the Character models and Prop models tab some color. 3. Refine
+the writing of explanation, the current text is hard to read. Refer to https://arxiv.org/abs/2610.29162 Also, a few
+improvements: 1. The ragdoll collision joint (inertia, rotation limit, friction etc...) with the dynamic ragdoll
+collision joint on should to be updated to better ensemble anatomy. The current value was old and filled in without
+fine reasoning by human. For characters wearing high heel, the rotation of feet should be adaptive for realism. 1.
+This might be related to the last one at 50 limpness as default, a relaxed person with thigh flat should have the calf
+joint rotate freely when hanging rest ~90 degree down instead of having something holding it at 70 degree (Image 2).
+This idea applies to relevant joints. 2. Two-joint muscles' behaviour might be a bit off due to the bad collision joint
+definition. 2. Server freezes the ragdoll too fast for the joints to settle and in case of hanging. 3. The relaxed
+finger function does not seem to function or the effect is too weak." Later, on the heels: "Heel could be inferred by
+the relative angle between feet and toe bone, but be aware of some bad assignment or placements."
+
+Decision: [ADR 0298](../decisions/0298-dynamic-ragdoll-collision-joints.md). Committed on `main`; the commit and the published version are recorded below once pushed.
+
+**Out of experimental, still off by default.** The changelog now carries the feature (it posts to the Workshop with the
+next upload). The switch stays off: the user did not ask for it on; one line in `anatomy.lua` (`'0'` in the
+`mmdhl_realistic_ragdoll` console variable) turns that around.
+
+**What changed** (package only, the Model Hotloader's Lua and catalogs):
+
+- **Where it is:** the Model Hotloader library's **Physics & Performance** tab has two sub-tabs, **Hair and Clothing**
+  (the earlier contents) and **Dynamic Ragdoll Collision Joint** (round two's tab); the Utilities menu's **Character
+  Models** page has the same rows in a section of that name; the ragdoll editor's Feel tab names the sub-tab. The
+  **Character Models** tab is violet and the **Static Props** tab green. The texts are rewritten in short sentences
+  against the paper's list of what makes text hard to read; the seven catalogs follow.
+- **Limpness 100 % by default**, and a server that ran round two (whose `cfg/server.vdf` keeps limpness 50, as the game
+  keeps every archived setting) moves to 100 once.
+- **Real body weights** (`mmdhl_realistic_ragdoll_weights`, off by default): de Leva's segment masses and inertias
+  (times 3) with light body damping, put back when off.
+- **High heels** read from the foot's own shape, the toe bone only as a check; the report command
+  `mmdhl_realistic_ragdoll_report`.
+- **Rest after four still windows** (2 s), six while a body is frozen.
+- **Relaxed fingers** curled as a hand without gravity is: MCP 45, PIP 44.5, DIP 21.5 on average (were 26, 31, 14).
+- **Not changed:** the hard rotation limits and joint friction, which are each model's build (the default build's
+  friction is 0); the ankle's 25 degrees of plantarflexion is the one that shows (below).
+
+**What it took.** The first build's body weights blew a ragdoll apart in the PoC (run 16: the pelvis at 5,600 degrees a
+second within a second, the ragdoll gone by the third case): the lower trunk's length came from the Pelvis and Spine1
+bones, a unit apart in the carrier, which gave the heaviest body a 45 times too small inertia. The trunk's lengths now
+come from the stature (de Leva's landmarks are no bones of the carrier), the shoulder girdle has a share of its own (it
+was a 0.5 kg link between a 10 kg chest and an arm). Run 17 tried the inertia factor and the bodies' damping: real
+inertias (factor 1) let the feet spin against the ankle's stop at 1,000 degrees a second; factors 3 and 8 were stable in
+drops, hangs and the edge; factor 3 is the default. The run also found the limpness of 50 stored by the game from
+round two, which the migration fixes (it read 100 at the next start). Run 18 looked at the legs' drift (below).
+
+**Measured** (PoC runs 16-19, Linlong on gm_construct, the 48-unit cube; run 19 the package
+`0.0.0-dev.20261202003950+51658dfd`, this code with body weights still on by default, so its first row is the default
+now):
+
+| Case (10 s, rest on) | Thighs (lean left / right) | Calves (from vertical) | Knees | Rest |
+|---|---|---|---|---|
+| Edge at the knees, the defaults (limpness 100 %, weights off) | 1 / 2, together | 9 / 9 | 72 / 72 | asleep at 3.5 s |
+| The same, switched off | -3 / -1 | 13 / 8 | 68 / 74 | VPhysics' own, later |
+| The same, body weights on | 48 / 21, drifted apart | 2 / 11 | 83 / 74 | asleep at 9.5 s |
+| Edge under the thighs (round two's), weights on | 49 / 20 | 2 / 6 | 81 / 74 | not within 10 s |
+| Edge at the knees, weights on, limpness 80 % | 3 / 2 | 24 / 21 | 59 / 63 | asleep at 3.5 s |
+| The same, weights on, the hips' moments doubled | 43 / -41, both out | 19 / 20 | 65 / 65 | not within 10 s |
+| Hanging by the chest, weights on (six windows) | | | | asleep at 9.0 s |
+| Run 17: drop from 60 units, the carrier's values / weights x3 | | | | asleep at 7.0 s / not within 8 s |
+
+The knees read 72 with the calves hanging straight down because the thighs droop about 15 degrees over the edge (hip
+extension 16-17). Switched off and at limpness 100 % every relaxed foot rests on the build's ankle stop (-24.4 to -24.9).
+The hanging hand's fingers, MCP/PIP/DIP (index, middle, ring, little): 42/30/18, 48/34/17, 37/42/16, 24/39/22 (the thumb
+11/43/6); round one measured MCP 19-27, PIP 15-28, DIP 7-11 there. The library: the window opened on Character Models,
+Static Props and Physics & Performance switched, both sub-tabs built, the Dynamic Ragdoll Collision Joint rows found
+(the switch, body weights), the Utilities section built with 19 rows; no Lua error in run 19. The report command printed
+`[88] models/mmd/<id>/linlong.mdl: flat feet; body weights on`. The PoC's `server.vdf` held round two's limpness 50
+from earlier runs: the game started at 100. Switched off at the end: no hook, no timer.
+
+**The legs over the knee edge drift to one side with body weights.** With the edge at the knees, the thighs flat and
+the calves hanging, a weighed ragdoll's thighs swing sideways on the box within a second or two, the left one out to
+about 45 degrees of abduction and the right one in to about 20 of adduction (the ends of the hip's soft range); the
+calves still hang straight down (2-13 degrees from vertical) and the pelvis hardly rolls (2-6 degrees). The carrier's own
+values drift the same way, ten times slower (rest freezes them first). It is not the joints' impulses, which are
+mirror-symmetric to rounding with and without the weights (checked offline), nor the bodies' damping (1, 2, 3 and the
+carrier's own gave the same angles); with limpness at 100 % nothing in the middle of the hip's range holds the thighs,
+and the carrier's knee hinges, which point the same way in both legs, may give the falling calves a sideways push.
+Body weights therefore start off (ADR 0298): the user can turn them on and judge. Limpness 80 % keeps the legs
+together with weights on, but the calves then stop 21-24 degrees short of vertical, which is what the user asked to
+lose.
+
+**Hard limits.** With the joints off, and on, a relaxed foot rests on the build's ankle stop at 25 degrees of
+plantarflexion (real: 45-50), in every edge case. Lua cannot widen a ragdoll's own constraints; an anatomical physics
+build for each character (its `.phy`) can, which is the user's call.
+
+**Heels in the field library.** Read offline over the field's 742 rigs: 403 flat, 339 with a heel of 3-22 degrees, six not
+read (four misplaced toe bones, two hulls marked for review). No character in the PoC wears heels; the harness covers
+the reading, and `mmdhl_realistic_ragdoll_report` shows it for any ragdoll in a game.
+
+**How to try it** (round three): the library's **Physics & Performance** tab, **Dynamic Ragdoll Collision Joint**
+sub-tab, **Use dynamic ragdoll joints**. Lay a character on its back on a table or box with the knees at the edge: the
+calves hang straight down. Drop one: it lands limp and rests after about two seconds of stillness. Hold one up by the
+chest with the physgun and freeze it: the arms hang, the fingers curl, and it rests after three still seconds. Type
+`mmdhl_realistic_ragdoll_report` in the console to see each ragdoll's heel reading and body weights.

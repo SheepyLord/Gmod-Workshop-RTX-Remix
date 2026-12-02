@@ -1,7 +1,9 @@
 # hotloader_anatomy_harness.lua
 
-A LuaJIT harness for the Model Hotloader's realistic ragdoll joints
-([ADR 0295](../../docs/decisions/0295-realistic-ragdoll-joints.md)), run by
+A LuaJIT harness for the Model Hotloader's dynamic ragdoll collision joints, the realistic ragdoll joints of
+[ADR 0295](../../docs/decisions/0295-realistic-ragdoll-joints.md),
+[ADR 0296](../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md) and
+[ADR 0298](../../docs/decisions/0298-dynamic-ragdoll-collision-joints.md), run by
 [test_hotloader_anatomy.py](test_hotloader_anatomy.py.md).
 
 ```powershell
@@ -10,8 +12,13 @@ luajit tools\tests\hotloader_anatomy_harness.lua <scenario> packages\model-hotlo
 
 It loads `anatomy_model.lua` (no game API needed) and builds a synthetic carrier rig in memory: a 1.6 m ValveBiped
 skeleton in an A pose with the importer's conventions (model space left +X, up +Z, the character facing -Y; each limb
-bone's X along the limb), its 18 physics bodies and five three-bone fingers a hand. Poses are made by turning a body and
-everything below it about a model-space axis. Assertions never depend on the order of `pairs()`.
+bone's X along the limb), its 18 physics bodies, five three-bone fingers a hand and each foot body's hull (in the
+foot bone's space, as `rig.json` has it). `makeRig(pose)` takes `heel` (degrees of plantarflexion in the bind pose,
+for both feet or by side: the ankle raised and the foot's front tip brought closer, so `A.Heel` reads that heel),
+`ankle` (the heeled ankle's height), `toe` (the toe bone near the `tip`, the default, at the `ball`, `behind` the ankle
+or `past` the foot's tip, for both feet or by side), `review` (a side's hull marked for review) and `nohull`. Poses are
+made by turning a body and everything below it about a model-space axis. The stubbed bodies keep their mass, inertia,
+damping and frozen state. Assertions never depend on the order of `pairs()`.
 
 One scenario per run; it prints `PASS <scenario>` or fails with `FAIL <scenario>: <why>`:
 
@@ -27,12 +34,12 @@ One scenario per run; it prints `PASS <scenario>` or fails with `FAIL <scenario>
 | `step_returns` | a leg spread to 70 degrees (a toy: the leg as one body about a held pelvis) is back near its range within a second, does not swing past the other end and comes to rest; one inside its range stays nearly put |
 | `step_light_pelvis` | with the carrier's light pelvis (about 1 kg) a hip's reaction goes to the whole torso: the pelvis turns no faster than three times the spine bodies in one tick and takes under a fifth of a reaction; no body is spun past the per-tick cap |
 | `fingers_bind` | five fingers of three bones a hand; at angle 0 the chain is the bind pose exactly; flexing moves the fingertips towards the palm |
-| `fingers_rest` | without gravity the fingers settle on their resting angles; wrist extension curls them by Su 2005's slopes; the limits hold |
+| `fingers_rest` | the four fingers' relaxed angles average Su 2005's at a neutral wrist (MCP 45, PIP 44.5, DIP 21.5); without gravity the fingers settle on their resting angles; wrist extension curls them by Su 2005's slopes; the limits hold |
 | `fingers_gravity` | palm down they sag into flexion, palm up into extension, a few degrees |
 | `fingers_contact` | a surface across a segment turns it out of the surface by about the right angle, either way |
 | `switch_server` | `anatomy.lua` in the server realm with the game's API stubbed: while `mmdhl_realistic_ragdoll` is 0 there is no hook or timer and no impulse; at 1 the tick, the creation hook and the sweep, the clients told, the ragdoll pushed; a body's mass changed in place and the ragdoll planned again at the next sweep; back at 0 all gone |
 | `switch_client` | the client realm: off, only the one-off start hook, which removes itself; on, fingers posed each frame, a hand the Finger Poser posed left alone, server ragdolls left to the server; off again, the hooks gone and every finger put back; this player's fingers setting off puts every finger back, on poses them again |
-| `rest` | a still ragdoll is watched and pushed for a window, then every body put to sleep after two still windows; nothing applied while it sleeps; pushed again once woken; one with a body still turning, or one a player holds, never put to sleep; just let go, not put to sleep where it was held; still for two windows after, put to sleep |
+| `rest` | a still ragdoll is watched and pushed for three windows, then every body put to sleep after four still windows; nothing applied while it sleeps; pushed again once woken; one with a body still turning, or one a player holds, never put to sleep; just let go, not put to sleep where it was held; still for four windows after, put to sleep |
 | `limpness` | the neck's flexion let go inside its range at limpness 50% and 100%, as measured at 0%, whole beyond its end; slopes match the moments at every limpness; Riener & Edrich's knee let go at 60 degrees and still pushing back from 8 of hyperextension |
 | `coupling` | a hip raised 70 degrees is pulled back much harder with the knee straight than bent 90 (the hamstrings); with the coupling at 0 the knee no longer matters |
 | `edge_calf` | a calf over an edge (Linlong's calf and foot under GMod's gravity, the moments scaled to match) rests at 55-75 degrees of knee flexion with the thigh flat and 40-64 with the hip extended 15 at limpness 0, the modified Thomas test's 50 +- 12; limper hangs lower |
@@ -40,3 +47,7 @@ One scenario per run; it prints `PASS <scenario>` or fails with `FAIL <scenario>
 | `rest_groups` | a hand still turning 12 degrees a half second does not keep a ragdoll awake, a calf sagging as slowly does; the rest setting off never puts it to sleep, on again does |
 | `finger_curl` | curl 0 makes every joint straight within its limits; curl 150% curls at least as far as 100% |
 | `no_palm` | a hand whose finger bones sit on one point, and one with no finger bones, give no palm: `A.Setup` returns nil with the reason, never an error; an intact rig still plans (the code validation of 2026-12-01, H1) |
+| `heel` | a flat foot reads no heel, with its toe bone near the tip or at the ball (where the foot bone points 11 degrees further down); a heel of 25 reads 25 either way; within three degrees of flat reads flat; past the cap is held at it; a foot too steep to be one is not read; a toe bone behind the ankle or past the foot's tip, and a rig without foot hulls, are not read (with the reason); one foot misplaced or marked for review: the other foot's heel for both; two readings: the smaller; the plan's ankles read the heel as plantarflexion at the bind pose (ADR 0298) |
+| `weights` | body weights on: every body gets its de Leva share of the ragdoll's own total mass, which stays the same, an inertia (a thigh turns far more easily about its length than across it) and the low body damping; the setting off puts each body's own mass and damping back; on again weighs again; the switch off puts them back (ADR 0298) |
+| `rest_hanging` | with a body frozen (a ragdoll hanging from it) five still windows are not enough; six put it to sleep (ADR 0298) |
+| `report` | `mmdhl_realistic_ragdoll_report` prints one line a ragdoll: the heel read from its feet, why a misplaced toe bone's feet read as flat, and the body weights; with the switch off, that no ragdoll is moved (ADR 0298) |

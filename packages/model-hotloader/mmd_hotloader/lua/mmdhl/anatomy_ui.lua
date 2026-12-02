@@ -1,6 +1,6 @@
--- The realistic ragdoll joints' settings (experimental; ADR 0296): the Model Hotloader library's Realistic Ragdoll tab
--- and the Utilities page of the same name, the same rows on both through physics_settings.lua's mmdhl.SettingsTab and
--- mmdhl.SettingsForm. The body settings are the server's (anatomy.lua A.SETTINGS, replicated): only the game's host
+-- The Dynamic Ragdoll Collision Joint settings (ADR 0296, ADR 0297): a sub-tab of the Model Hotloader library's
+-- Physics & Performance tab and a section of the Utilities Characters page, the same rows on both through
+-- physics_settings.lua's mmdhl.SettingsTab and mmdhl.SettingsForm. The body settings are the server's (anatomy.lua A.SETTINGS, replicated): only the game's host
 -- changes them, everyone else sees them greyed. The finger settings (A.CLIENT_SETTINGS) are each player's own.
 local L=mmdhl.L
 local A=mmdhl.anatomy
@@ -37,13 +37,14 @@ local function rows(ui)
   p:SetText((on and L'anatomy.status.on' or L'anatomy.status.off')..(host() and '' or '  ·  '..L'physics_editor.anatomy.host_only'))
   p:SetTextColor(on and Color(36,120,64) or ui.muted)
  end
- serverRow(ui.check('mmdhl_realistic_ragdoll',L'physics_editor.anatomy',L'physics_editor.anatomy.help'))
+ serverRow(ui.check('mmdhl_realistic_ragdoll',L'anatomy.enable',L'anatomy.enable.tooltip'))
  ui.text(L'anatomy.body',true)
  serverRow(slider(ui,'mmdhl_realistic_ragdoll_limpness',L'anatomy.limpness',0,100,L'anatomy.limpness.tooltip'))
  ui.text(L'anatomy.limpness.help')
  serverRow(slider(ui,'mmdhl_realistic_ragdoll_stiffness',L'anatomy.stiffness',0,200,L'anatomy.stiffness.tooltip'))
  serverRow(slider(ui,'mmdhl_realistic_ragdoll_damping',L'anatomy.damping',0,300,L'anatomy.damping.tooltip'))
  serverRow(slider(ui,'mmdhl_realistic_ragdoll_coupling',L'anatomy.coupling',0,100,L'anatomy.coupling.tooltip'))
+ serverRow(ui.check('mmdhl_realistic_ragdoll_weights',L'anatomy.weights',L'anatomy.weights.tooltip'))
  serverRow(ui.check('mmdhl_realistic_ragdoll_sleep',L'anatomy.sleep',L'anatomy.sleep.tooltip'))
  ui.advanced(L'anatomy.parts')
  serverRow(slider(ui,'mmdhl_realistic_ragdoll_legs',L'anatomy.legs',0,200,L'anatomy.parts.tooltip'))
@@ -60,11 +61,11 @@ local function rows(ui)
  end)
  ui.text(L'anatomy.restore.help')
 end
--- The library's tab (ui.lua builds it when the tab is first shown).
+-- The library's Physics & Performance sub-tab (ui.lua builds it when it is first shown).
 function mmdhl.BuildAnatomySettings(parent,s,fonts,styleChoices)
  local ui=mmdhl.SettingsTab(parent,s,fonts,styleChoices)
  rows(ui)
  return ui.root
 end
--- The Utilities page (ui.lua's PopulateToolMenu).
+-- The section of the Utilities Characters page (ui.lua's PopulateToolMenu).
 function mmdhl.BuildAnatomySettingsForm(form) rows(mmdhl.SettingsForm(form)) end

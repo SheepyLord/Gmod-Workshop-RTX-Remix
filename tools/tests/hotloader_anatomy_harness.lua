@@ -36,7 +36,7 @@ local function rotate(q,a) return {A.QRot(q[1],q[2],q[3],q[4],a[1],a[2],a[3])} e
 local LEFT,UP,FWD=v(1,0,0),v(0,0,1),v(0,-1,0)
 local function makeRig(pose)
  pose=pose or {}
- local bones,index={},{}
+ local bones,index,feet={},{},{}
  local function add_(name,parent,pos,xdir,zhint,physics)
   bones[#bones+1]={name='ValveBiped.Bip01_'..name,parent=parent and index[parent]-1 or -1,position=pos,rotation=basis(xdir,zhint),physics=physics or -1}
   index[name]=#bones
@@ -77,10 +77,33 @@ local function makeRig(pose)
   finger(4,add(add(wrist,mul(d,1.8)),mul(r,-1.05)),d,{.8,.5,.4})
   add_(s..'_Thigh','Pelvis',m(3.5,0,37),v(0,0,-1),LEFT,legs[s][1])
   add_(s..'_Calf',s..'_Thigh',m(3.6,0,20),v(0,.03,-1),LEFT,legs[s][2])
-  add_(s..'_Foot',s..'_Calf',m(3.7,.5,3),sub(m(3.8,-4,.6),m(3.7,.5,3)),LEFT,legs[s][3])
-  add_(s..'_Toe0',s..'_Foot',m(3.8,-4,.6),FWD,LEFT)
+  -- The foot: its hull (model space here, the foot bone's space in the rig) on the ground at z 0. A flat foot's ankle is
+  -- 3 up and its front tip 5.1 ahead; pose.heel (degrees of plantarflexion, for both feet or by side) raises the ankle
+  -- (pose.ankle, 4.5 by default) and brings the tip closer, as a foot turned about its ball does, so A.Heel reads that
+  -- heel. pose.toe puts the toe bone near the 'tip' (the default), at the 'ball', 'behind' the ankle or 'past' the
+  -- foot's tip, for both feet or by side.
+  local heel if type(pose.heel)=='table' then heel=pose.heel[s] else heel=pose.heel end
+  local up,tip=3,5.1
+  if heel then up=pose.ankle or 4.5 tip=up/math.tan(math.rad(A.FLAT_TIP_PITCH+A.HEEL_GAIN*heel)) end
+  local ankle,front=m(3.7,.5,up),.5-tip
+  local where if type(pose.toe)=='table' then where=pose.toe[s] or 'tip' else where=pose.toe or 'tip' end
+  local toe=({tip=m(3.8,front+.6,.6),ball=m(3.8,front+.3*(tip+1.1),.6),behind=m(3.8,2,.6),past=m(3.8,front-3.5,.3)})[where]
+  add_(s..'_Foot',s..'_Calf',ankle,sub(toe,ankle),LEFT,legs[s][3])
+  add_(s..'_Toe0',s..'_Foot',toe,FWD,LEFT)
+  local hull={m(3,1.6,0),m(4.4,1.6,0),m(3,1.6,1.2),m(4.4,1.6,1.2),m(3.2,front,0),m(4.3,front,0),m(3.4,front+.2,.8),
+   m(4.2,front+.2,.8),m(3.3,.6,up+.4),m(4.1,.6,up+.4),m(3.3,(.5+front)/2,up*.73),m(4.1,(.5+front)/2,up*.73)}
+  feet[s]={bone=index[s..'_Foot']-1,hull=hull,review=type(pose.review)=='table' and pose.review[s]}
  end
- return {key='synthetic',bones=bones}
+ -- The foot bodies' hulls into each foot bone's own space, as the importer writes them.
+ local bodies={}
+ if not pose.nohull then
+  for _,s in ipairs({'L','R'}) do
+   local f=feet[s] local b=bones[f.bone+1] local q=b.rotation local o=b.position
+   local loc={} for k,p in ipairs(f.hull) do loc[k]={A.QRot(-q[1],-q[2],-q[3],q[4],p[1]-o[1],p[2]-o[2],p[3]-o[3])} end
+   bodies[#bodies+1]={name=b.name,bone=f.bone,hull=loc,needsReview=f.review or false,coverage=1}
+  end
+ end
+ return {key='synthetic',bones=bones,bodies=bodies}
 end
 local MASS={[0]=12.5,9,10,5,1.5,2,1.3,.5,1.5,2,1.3,.5,7.5,3.5,1,7.5,3.5,1}
 
@@ -369,6 +392,11 @@ local function settle(f,hp,hq,ext,sup,g,seconds)
  return theta,targets
 end
 function scenarios.fingers_rest()
+ -- The four fingers' relaxed angles average Su 2005's at a neutral wrist (MCP 45, PIP 44.5, DIP 21.5).
+ for k,su in ipairs({45,44.5,21.5}) do
+  local sum=0 for f=2,5 do sum=sum+A.FINGER_DATA[f].rest[k] end
+  near(sum/4,su,.5,'relaxed joint '..k..' averages Su 2005\'s')
+ end
  local rig=makeRig()
  local h,hp,hq=handOf(rig,1)
  for _,f in ipairs(h.fingers) do
@@ -424,7 +452,7 @@ end
 
 -- The switch (anatomy.lua with the game's API stubbed) ---------------------------------------------------------------
 -- Loads anatomy.lua in one realm with mmdhl_realistic_ragdoll at 0 and returns the stubbed world.
-local function game(realm)
+local function game(realm,seed)
  local w={hooks={},timers={},callbacks={},sent={},torques={},manipulated={},net={}}
  SERVER,CLIENT=realm=='server',realm=='client'
  FCVAR_ARCHIVE,FCVAR_REPLICATED,MASK_SOLID=128,8192,1
@@ -444,6 +472,9 @@ local function game(realm)
  function LocalPlayer() return {valid=false} end
  engine={TickInterval=function() return 1/66 end}
  local values={mmdhl_realistic_ragdoll='0',sv_gravity='600'}
+ for k,v in pairs(seed or {}) do values[k]=v end
+ function RunConsoleCommand(name,value) values[name]=tostring(value) end
+ w.values=values
  local function convar(name) return {GetBool=function() return (tonumber(values[name]) or 0)~=0 end,GetFloat=function() return tonumber(values[name]) or 0 end,GetString=function() return tostring(values[name] or '') end} end
  function CreateConVar(name,default) values[name]=values[name] or default return convar(name) end
  function CreateClientConVar(name,default) values[name]=values[name] or default return convar(name) end
@@ -451,6 +482,7 @@ local function game(realm)
  function GetConVar(name) return values[name] and convar(name) or nil end
  function w.set(value) local old=values.mmdhl_realistic_ragdoll values.mmdhl_realistic_ragdoll=value for _,f in pairs(w.callbacks) do f('mmdhl_realistic_ragdoll',old,value) end end
  cvars={AddChangeCallback=function(name,f,id) w.callbacks[id]=f end}
+ w.commands={} concommand={Add=function(n,f) w.commands[n]=f end}
  hook={Add=function(e,id,f) w.hooks[e]=w.hooks[e] or {} w.hooks[e][id]=f end,Remove=function(e,id) if w.hooks[e] then w.hooks[e][id]=nil end end}
  timer={Create=function(id,_,_,f) w.timers[id]=f end,Remove=function(id) w.timers[id]=nil end,Simple=function(_,f) w.simple=w.simple or {} w.simple[#w.simple+1]=f end}
  util={AddNetworkString=function(n) w.pooled=n end,TraceHull=function() return {Hit=false} end,TraceLine=function() return {Hit=false} end}
@@ -470,15 +502,17 @@ local function hookCount(w) local n=0 for _,t in pairs(w.hooks) do for id in pai
 local function timerCount(w) local n=0 for id in pairs(w.timers) do if id:find('Anatomy') then n=n+1 end end return n end
 -- A Model Hotloader ragdoll of the synthetic rig at its bind pose, whose bodies record their impulses.
 local function ragdoll(w,rig,index)
- local q=bindQ(rig) local e={mmd=true,rig=rig,index=index or 5,manip={},masses={},angles={},asleep={},slept=0}
+ local q=bindQ(rig) local e={mmd=true,rig=rig,index=index or 5,manip={},masses={},angles={},asleep={},slept=0,inertia={},damping={},frozen={}}
  local bodies={}
  for i=0,17 do
   local qq=q[i] local p,y,r=A.QuatAngles(qq[1],qq[2],qq[3],qq[4])
-  e.masses[i]=MASS[i] e.angles[i]=Angle(p,y,r)
+  e.masses[i]=MASS[i] e.angles[i]=Angle(p,y,r) e.damping[i]={.8,5}
   -- A body's inertia follows its mass, as SetMass does in the game.
-  bodies[i]={GetMass=function() return e.masses[i] end,GetInertia=function() local s=.01*e.masses[i]/MASS[i] return Vector(s,s,s) end,GetMassCenter=function() return Vector(0,0,0) end,
+  bodies[i]={GetMass=function() return e.masses[i] end,GetInertia=function() if e.inertia[i] then return e.inertia[i] end local s=.01*e.masses[i]/MASS[i] return Vector(s,s,s) end,
+   SetMass=function(_,m) e.masses[i]=m end,SetInertia=function(_,v) e.inertia[i]=v end,
+   GetDamping=function() return e.damping[i][1],e.damping[i][2] end,SetDamping=function(_,l,a) e.damping[i]={l,a} end,GetMassCenter=function() return Vector(0,0,0) end,
    IsAsleep=function() return e.asleep[i]==true end,Sleep=function() e.asleep[i]=true e.slept=e.slept+1 end,
-   IsMotionEnabled=function() return true end,GetAngles=function() return e.angles[i] end,GetPos=function() return Vector(0,0,0) end,
+   IsMotionEnabled=function() return e.frozen[i]~=true end,GetAngles=function() return e.angles[i] end,GetPos=function() return Vector(0,0,0) end,
    GetAngleVelocity=function() return Vector(0,0,0) end,ApplyTorqueCenter=function(_,v) w.torques[#w.torques+1]={i,v} end}
  end
  function e:GetNW2Bool(_,default) return default end
@@ -487,6 +521,7 @@ local function ragdoll(w,rig,index)
  function e:GetPhysicsObjectCount() return 18 end
  function e:GetPhysicsObjectNum(i) return bodies[i] end
  function e:GetClass() return 'prop_ragdoll' end
+ function e:GetModel() return 'models/mmd/synthetic/'..tostring(rig.key)..'.mdl' end
  function e:GetPos() return Vector(0,0,0) end
  local ids={} for k,b in ipairs(rig.bones) do ids[b.name]=k-1 end
  function e:LookupBone(name) return ids[name] end
@@ -646,7 +681,7 @@ function scenarios.rest_groups()
  local tick=w.hooks.Tick['MMDHL.Anatomy']
  local function ticks(n,each) for _=1,n do if each then each() end tick() end end
  local hand=ent.angles[7]
- ticks(100,function() hand.y=hand.y+.36 end) -- 12 degrees a half second
+ ticks(150,function() hand.y=hand.y+.36 end) -- 12 degrees a half second
  check(ent.slept==18,'a hand still turning a little: put to sleep all the same')
  for i=0,17 do ent.asleep[i]=nil end
  local calf=ent.angles[13]
@@ -656,7 +691,7 @@ function scenarios.rest_groups()
  ticks(150)
  check(ent.slept==18,'the sleep setting off: never put to sleep')
  w.setting('mmdhl_realistic_ragdoll_sleep',1)
- ticks(80)
+ ticks(150)
  check(ent.slept==36,'the sleep setting on again: put to sleep')
 end
 
@@ -698,10 +733,10 @@ function scenarios.rest()
  w.set('1')
  local tick=w.hooks.Tick['MMDHL.Anatomy']
  local function ticks(n,each) for _=1,n do if each then each() end tick() end end
+ ticks(100)
+ check(ent.slept==0 and #w.torques>0,'three still windows: watched and pushed, not asleep yet')
  ticks(40)
- check(ent.slept==0 and #w.torques>0,'one still window: watched and pushed, not asleep yet')
- ticks(40)
- check(ent.slept==18,'two still windows: every body put to sleep ('..ent.slept..')')
+ check(ent.slept==18,'four still windows: every body put to sleep ('..ent.slept..')')
  local pushed=#w.torques
  ticks(30)
  check(#w.torques==pushed,'asleep: nothing applied')
@@ -720,8 +755,128 @@ function scenarios.rest()
  ent.IsPlayerHolding=nil
  ticks(30)
  check(ent.slept==18,'just let go: not put to sleep where it was held')
- ticks(50)
- check(ent.slept==36,'let go and still for two windows: put to sleep')
+ ticks(110)
+ check(ent.slept==36,'let go and still for four windows: put to sleep')
+end
+
+-- High heels: the foot's own shape (its hull) gives the bind pose's plantarflexion, wherever the toe bone sits.
+function scenarios.heel()
+ local function heelOf(pose) local r=makeRig(pose) return A.Heel(r,A.Frame(r)) end
+ near(heelOf(),0,1e-9,'a flat foot has no heel')
+ near(heelOf({toe='ball'}),0,1e-9,'a flat foot with its toe bone at the ball has none either (its foot bone points 11 degrees further down)')
+ near(heelOf({heel=25}),25,.01,'a heel of 25 degrees')
+ near(heelOf({heel=25,toe='ball'}),25,.01,'the same with the toe bone at the ball')
+ near(heelOf({heel=2}),0,1e-9,'a heel within three degrees of flat reads flat')
+ near(heelOf({heel=45,ankle=7}),A.HEEL_MAX,1e-9,'a heel past the limit is held at it')
+ local h,why=heelOf({heel=70})
+ check(h==0 and why,'a foot too steep to be one is not read ('..tostring(why)..')')
+ -- Misplaced bones: the foot is not read, and nothing changes.
+ h,why=heelOf({heel=25,toe='behind'})
+ check(h==0 and why=='the toe bone is not on the foot','a toe bone behind the ankle: not read ('..tostring(why)..')')
+ h,why=heelOf({heel=25,toe='past'})
+ check(h==0 and why=='the toe bone is not on the foot','a toe bone past the foot\'s tip: not read ('..tostring(why)..')')
+ h,why=heelOf({heel=25,nohull=true})
+ check(h==0 and why=='the foot has no body','no foot hulls: not read ('..tostring(why)..')')
+ -- One foot misplaced or marked for review: the other foot's reading for both; two readings: the smaller.
+ near(heelOf({heel=25,toe={L='behind'}}),25,.01,'the right foot read for both')
+ near(heelOf({heel=25,review={R=true}}),25,.01,'the left foot read for both')
+ near(heelOf({heel={L=25,R=10}}),10,.01,'two readings: the smaller')
+ -- The plan reads the bind pose as that plantarflexion.
+ local heel=makeRig({heel=25})
+ local p=plan(heel)
+ near(p.heel[14],25,.01,'the plan keeps the heel')
+ near(angleOf(p,bindQ(heel),14,'flex'),-25,.6,'the left foot at its bind pose reads 25 degrees of plantarflexion')
+ near(angleOf(p,bindQ(heel),17,'flex'),-25,.6,'and the right')
+ local flat=makeRig()
+ near(angleOf(plan(flat),bindQ(flat),14,'flex'),0,.6,'a flat foot at its bind pose reads 0')
+end
+
+-- Body weights: de Leva's segment shares of the ragdoll's own total mass, inertias and next to no damping while on;
+-- the bodies' own values back when the setting or the switch goes off.
+function scenarios.weights()
+ local w=game('server') local ent=ragdoll(w,makeRig()) w.entities={ent}
+ local total,shares=0,0 for i=0,17 do total=total+MASS[i] shares=shares+A.SEGMENTS[i].mass end
+ local wA=w.A
+ -- Off by default (ADR 0298): the joints alone leave the bodies as they are.
+ w.set('1')
+ check(not w.A.Tracked()[ent].weights,'off by default: not weighed')
+ for i=0,17 do near(ent.masses[i],MASS[i],1e-9,'off by default: body '..i..' keeps its mass') end
+ w.setting('mmdhl_realistic_ragdoll_weights',1) w.timers['MMDHL.AnatomySweep']()
+ check(w.A.Tracked()[ent] and w.A.Tracked()[ent].weights,'on: weighed')
+ local sum=0 for i=0,17 do sum=sum+ent.masses[i] end
+ near(sum,total,1e-6,'the total mass is kept')
+ near(ent.masses[12]/total,A.SEGMENTS[12].mass/shares,1e-6,'a thigh gets its share')
+ near(ent.masses[0]/total,A.SEGMENTS[0].mass/shares,1e-6,'the pelvis gets the lower trunk\'s share')
+ for i=0,17 do
+  local I=ent.inertia[i] check(I and I.x>0,'an inertia on body '..i)
+  near(ent.damping[i][1],wA.WEIGHT_LINEAR_DAMPING,1e-9,'the body damping on body '..i) near(ent.damping[i][2],wA.WEIGHT_ANGULAR_DAMPING,1e-9,'and angular')
+  -- Every body turns like a real segment of its size: at least a centimetre's radius of gyration, and the trunk's
+  -- from its length in the stature, not from the spine bones a unit apart (PoC run 16: the pelvis spun up and blew
+  -- the ragdoll apart).
+  local m=ent.masses[i]*wA.WEIGHT_INERTIA
+  for _,c in ipairs({'x','y','z'}) do check(I[c]>=m*1e-4,'body '..i..' turns like a segment ('..c..' '..I[c]..')') end
+ end
+ local pelvis=ent.inertia[0]
+ for _,c in ipairs({'x','y','z'}) do check(pelvis[c]>=ent.masses[0]*wA.WEIGHT_INERTIA*.003,'the pelvis turns like a lower trunk ('..c..' '..pelvis[c]..')') end
+ near(ent.masses[4]/total,A.SEGMENTS[4].mass/shares,1e-6,'the shoulder girdle gets its share')
+ check(ent.masses[4]>ent.masses[2]/5,'the shoulder girdle is not far lighter than the chest')
+ local I=ent.inertia[12] local small=math.min(I.x,I.y,I.z) local large=math.max(I.x,I.y,I.z)
+ check(small<large*.4,'a thigh turns far more easily about its length than across it')
+ w.setting('mmdhl_realistic_ragdoll_weights',0) w.timers['MMDHL.AnatomySweep']()
+ for i=0,17 do near(ent.masses[i],MASS[i],1e-9,'off: body '..i..' has its own mass again') near(ent.damping[i][1],.8,1e-9,'and its own damping') end
+ w.setting('mmdhl_realistic_ragdoll_weights',1) w.timers['MMDHL.AnatomySweep']()
+ near(ent.masses[12]/total,A.SEGMENTS[12].mass/shares,1e-6,'on again: weighed again')
+ w.set('0')
+ for i=0,17 do near(ent.masses[i],MASS[i],1e-9,'the switch off: body '..i..' has its own mass again') end
+end
+
+-- The report command: each ragdoll moved, its heel or why its feet read as flat, and its body weights.
+function scenarios.report()
+ local w=game('server')
+ local heeled,misplaced=makeRig({heel=20}),makeRig({heel=20,toe='behind'}) misplaced.key='synthetic-b'
+ w.entities={ragdoll(w,heeled),ragdoll(w,misplaced,6)}
+ w.setting('mmdhl_realistic_ragdoll_weights',1)
+ w.set('1')
+ local out={} local old=print print=function(s) out[#out+1]=s end
+ local ok,err=pcall(w.commands.mmdhl_realistic_ragdoll_report,nil)
+ print=old check(ok,tostring(err))
+ local text=table.concat(out,'\n')
+ check(#out==2,'one line a ragdoll: '..text)
+ check(text:find('point 20 degrees down',1,true),'the heel is reported: '..text)
+ check(text:find('feet read as flat: the toe bone is not on the foot',1,true),'and why feet were read as flat: '..text)
+ check(select(2,text:gsub('body weights on',''))==2,'and the weights: '..text)
+ w.set('0')
+ out={} print=function(s) out[#out+1]=s end
+ ok,err=pcall(w.commands.mmdhl_realistic_ragdoll_report,nil)
+ print=old check(ok and #out==1 and out[1]:find('no ragdoll',1,true),'off: nothing moved ('..tostring(out[1])..')')
+end
+
+-- The defaults' migration: a server that ran round two's default limpness (50) moves to round three's (100) once; a
+-- value set otherwise, or after the move, stays.
+function scenarios.defaults_migration()
+ local w=game('server',{mmdhl_realistic_ragdoll_limpness='50'})
+ check(w.values.mmdhl_realistic_ragdoll_limpness=='100','round two\'s default moved: '..tostring(w.values.mmdhl_realistic_ragdoll_limpness))
+ check(w.values.mmdhl_realistic_ragdoll_defaults==tostring(w.A.DEFAULTS_VERSION),'and the move recorded')
+ w=game('server',{mmdhl_realistic_ragdoll_limpness='70'})
+ check(w.values.mmdhl_realistic_ragdoll_limpness=='70','a value of the player\'s own stays')
+ w=game('server',{mmdhl_realistic_ragdoll_limpness='50',mmdhl_realistic_ragdoll_defaults='2'})
+ check(w.values.mmdhl_realistic_ragdoll_limpness=='50','50 chosen after the move stays')
+ w=game('server')
+ check(w.values.mmdhl_realistic_ragdoll_limpness=='100','a new server starts at 100')
+ w=game('client',{mmdhl_realistic_ragdoll_limpness='50'})
+ check(w.values.mmdhl_realistic_ragdoll_limpness=='50','a client changes no server setting')
+end
+
+-- Rest while a body is frozen (a ragdoll hanging from it): six still windows, not four.
+function scenarios.rest_hanging()
+ local w=game('server') local ent=ragdoll(w,makeRig()) w.entities={ent}
+ ent.frozen[2]=true
+ w.set('1')
+ local tick=w.hooks.Tick['MMDHL.Anatomy']
+ for _=1,170 do tick() end
+ check(ent.slept==0,'hanging, five still windows: not asleep yet')
+ for _=1,40 do tick() end
+ check(ent.slept==18,'hanging, six still windows: put to sleep')
 end
 
 return (function()

@@ -1,11 +1,12 @@
--- Realistic ragdoll joints in the game (experimental, off by default; ADR 0295). The model and its data are
--- anatomy_model.lua; this applies it to Model Hotloader ragdolls only.
+-- Dynamic ragdoll collision joints (realistic ragdoll joints) in the game: off by default; ADR 0295, ADR 0296,
+-- ADR 0297. The model and its data are anatomy_model.lua; this applies it to Model Hotloader ragdolls only.
 --
 -- One switch, the server's mmdhl_realistic_ragdoll (0 by default, replicated; the ragdoll editor's Feel tab shows
 -- it). While it is 0 nothing here runs: no hook (but a client's one-off read of the value at its first entity), timer
 -- or net message, and no ragdoll or bone is touched. On:
 --  * the server gives every Model Hotloader prop_ragdoll the passive joint moments each tick, as angular impulses
---    (PhysObj:ApplyTorqueCenter: world frame, kg m2 deg/s); a client does the same for its own client-side corpses;
+--    (PhysObj:ApplyTorqueCenter: world frame, kg m2 deg/s), and while the body weights setting is on gives its bodies
+--    the masses and inertias of real body segments (A.Weigh); a client does the same for its own client-side corpses;
 --  * each client poses the fingers of the Model Hotloader ragdolls near it with bone manipulation (drawn only):
 --    a relaxed curl that follows the wrist, sags under gravity and the hand's motion, and gives way against the
 --    world. A hand whose fingers something else posed (the Finger Poser) is left alone.
@@ -14,35 +15,49 @@ include('mmdhl/anatomy_model.lua')
 local A=mmdhl.anatomy if not A then return end
 local DEG,RAD=A.DEG,A.RAD
 local IN=0.0254
-local switch=CreateConVar('mmdhl_realistic_ragdoll','0',FCVAR_ARCHIVE+FCVAR_REPLICATED,'Experimental, Model Hotloader ragdolls: muscle-like joint limits, joints that depend on each other and relaxed fingers (1 on, 0 off)',0,1)
+local switch=CreateConVar('mmdhl_realistic_ragdoll','0',FCVAR_ARCHIVE+FCVAR_REPLICATED,'Dynamic ragdoll collision joints, Model Hotloader ragdolls: joints that move freely in the middle of their range and resist near its ends, hip, knee and ankle that depend on each other, real body weights and relaxed fingers (1 on, 0 off)',0,1)
 local gravity=GetConVar('sv_gravity')
 A.active=false
--- The settings (anatomy_ui.lua shows them in the library's Realistic ragdoll tab and on a Utilities page): the
+-- The settings (anatomy_ui.lua shows them in the library's Physics & Performance tab, its Dynamic Ragdoll Collision
+-- Joint sub-tab, and on the Utilities Characters page): the
 -- server's for the bodies, replicated, which its host changes; each player's own for the fingers they see.
 -- {console variable, default, min, max, help}; percentages.
 A.SETTINGS={
- {'mmdhl_realistic_ragdoll_limpness','50',0,100,'Realistic ragdoll joints: how much of the pull inside each joint\'s range is let go, percent (0: as measured in relaxed people; 100: only the pull near the ends)'},
- {'mmdhl_realistic_ragdoll_stiffness','100',0,200,'Realistic ragdoll joints: all joint moments, percent of the measured ones'},
- {'mmdhl_realistic_ragdoll_damping','100',0,300,'Realistic ragdoll joints: joint damping, percent'},
- {'mmdhl_realistic_ragdoll_coupling','100',0,100,'Realistic ragdoll joints: how much hip, knee and ankle limit each other (two-joint muscles), percent'},
- {'mmdhl_realistic_ragdoll_legs','100',0,200,'Realistic ragdoll joints: the legs\' stiffness on top of the overall one, percent'},
- {'mmdhl_realistic_ragdoll_arms','100',0,200,'Realistic ragdoll joints: the arms\' stiffness on top of the overall one, percent'},
- {'mmdhl_realistic_ragdoll_trunk','100',0,200,'Realistic ragdoll joints: the spine\'s and neck\'s stiffness on top of the overall one, percent'},
- {'mmdhl_realistic_ragdoll_sleep','1',0,1,'Realistic ragdoll joints: 1 puts a ragdoll that has come to rest to sleep in its pose until something touches it'},
+ {'mmdhl_realistic_ragdoll_limpness','100',0,100,'Dynamic ragdoll collision joints: how much of the pull inside each joint\'s range is let go, percent (0: as measured in relaxed people; 100: only the pull near the ends)'},
+ {'mmdhl_realistic_ragdoll_stiffness','100',0,200,'Dynamic ragdoll collision joints: all joint moments, percent of the measured ones'},
+ {'mmdhl_realistic_ragdoll_damping','100',0,300,'Dynamic ragdoll collision joints: joint damping, percent'},
+ {'mmdhl_realistic_ragdoll_coupling','100',0,100,'Dynamic ragdoll collision joints: how much hip, knee and ankle limit each other (two-joint muscles), percent'},
+ {'mmdhl_realistic_ragdoll_legs','100',0,200,'Dynamic ragdoll collision joints: the legs\' stiffness on top of the overall one, percent'},
+ {'mmdhl_realistic_ragdoll_arms','100',0,200,'Dynamic ragdoll collision joints: the arms\' stiffness on top of the overall one, percent'},
+ {'mmdhl_realistic_ragdoll_trunk','100',0,200,'Dynamic ragdoll collision joints: the spine\'s and neck\'s stiffness on top of the overall one, percent'},
+ {'mmdhl_realistic_ragdoll_sleep','1',0,1,'Dynamic ragdoll collision joints: 1 puts a ragdoll that has come to rest to sleep in its pose until something touches it'},
+ {'mmdhl_realistic_ragdoll_weights','0',0,1,'Dynamic ragdoll collision joints: 1 gives the ragdoll\'s bodies the masses and inertias of real body segments while the joints are on'},
 }
 A.CLIENT_SETTINGS={
- {'mmdhl_realistic_ragdoll_fingers','1',0,1,'Realistic ragdoll joints: 1 shows relaxed fingers that follow the wrist and gravity'},
- {'mmdhl_realistic_ragdoll_finger_curl','100',0,150,'Realistic ragdoll joints: how far relaxed fingers curl, percent of the measured relaxed hand'},
- {'mmdhl_realistic_ragdoll_finger_contact','1',0,1,'Realistic ragdoll joints: 1 lets fingers rest on surfaces instead of going through them'},
+ {'mmdhl_realistic_ragdoll_fingers','1',0,1,'Dynamic ragdoll collision joints: 1 shows relaxed fingers that follow the wrist and gravity'},
+ {'mmdhl_realistic_ragdoll_finger_curl','100',0,150,'Dynamic ragdoll collision joints: how far relaxed fingers curl, percent of the measured relaxed hand'},
+ {'mmdhl_realistic_ragdoll_finger_contact','1',0,1,'Dynamic ragdoll collision joints: 1 lets fingers rest on surfaces instead of going through them'},
 }
 local settingVars={}
 for _,d in ipairs(A.SETTINGS) do settingVars[d[1]]=CreateConVar(d[1],d[2],FCVAR_ARCHIVE+FCVAR_REPLICATED,d[5],d[3],d[4]) end
+-- The game keeps every archived console variable's value (cfg/server.vdf), changed or not, so a new default never
+-- reaches a server that ran the old one. Once per server (mmdhl_realistic_ragdoll_defaults, archived), a setting still
+-- at the old default moves to the new one: limpness 50 (ADR 0296) to 100 (ADR 0298). A value set after that stays.
+A.DEFAULTS_VERSION=2
+A.OLD_DEFAULTS={{'mmdhl_realistic_ragdoll_limpness','50','100'}}
+if SERVER then
+ local version=CreateConVar('mmdhl_realistic_ragdoll_defaults','0',FCVAR_ARCHIVE,'Dynamic ragdoll collision joints: the version of the defaults the settings were moved to (set by the game)',0,100)
+ if (tonumber(version:GetString()) or 0)<A.DEFAULTS_VERSION then
+  for _,d in ipairs(A.OLD_DEFAULTS) do local c=settingVars[d[1]] if c and c:GetString()==d[2] then RunConsoleCommand(d[1],d[3]) end end
+  RunConsoleCommand('mmdhl_realistic_ragdoll_defaults',tostring(A.DEFAULTS_VERSION))
+ end
+end
 if CLIENT then for _,d in ipairs(A.CLIENT_SETTINGS) do settingVars[d[1]]=CreateClientConVar(d[1],d[2],true,false,d[5],d[3],d[4]) end end
 local function setting(name,default) local c=settingVars[name] local v=c and tonumber(c:GetString()) return v or default end
 -- The settings as the model takes them (factors, 1 as measured), read once a tick.
 local opts={}
 function A.Options()
- opts.limpness=math.Clamp(setting('mmdhl_realistic_ragdoll_limpness',50)/100,0,1)
+ opts.limpness=math.Clamp(setting('mmdhl_realistic_ragdoll_limpness',100)/100,0,1)
  opts.stiffness=math.Clamp(setting('mmdhl_realistic_ragdoll_stiffness',100)/100,0,2)
  opts.damping=math.Clamp(setting('mmdhl_realistic_ragdoll_damping',100)/100,0,3)
  opts.coupling=math.Clamp(setting('mmdhl_realistic_ragdoll_coupling',100)/100,0,1)
@@ -50,6 +65,7 @@ function A.Options()
  opts.arms=math.Clamp(setting('mmdhl_realistic_ragdoll_arms',100)/100,0,2)
  opts.trunk=math.Clamp(setting('mmdhl_realistic_ragdoll_trunk',100)/100,0,2)
  opts.sleep=setting('mmdhl_realistic_ragdoll_sleep',1)~=0
+ opts.weights=setting('mmdhl_realistic_ragdoll_weights',0)~=0
  return opts
 end
 -- Earth's gravity in the units a ragdoll's physics uses (inches): the moments follow the server's gravity.
@@ -71,7 +87,7 @@ function A.PlanFor(ent)
  for i=0,17 do
   local p=ent:GetPhysicsObjectNum(i) if not IsValid(p) then return nil end
   mass[i]=p:GetMass() local I=p:GetInertia() own[i]=(I.x+I.y+I.z)/3 local c=p:GetMassCenter() com[i]={c.x,c.y,c.z}
-  sig[#sig+1]=string.format('%.3f',mass[i])
+  sig[#sig+1]=string.format('%.3f/%.4f',mass[i],own[i])
  end
  local key=table.concat(sig,'|')
  local plan=plans[key]
@@ -95,7 +111,9 @@ end
 -- player holds is not watched at all: it needs two still windows after it is let go (it was put to sleep at once
 -- where it was let go, legs out over an edge; the user's report of 2026-12-01). The server's
 -- mmdhl_realistic_ragdoll_sleep at 0 never puts a ragdoll to sleep.
-A.STILL_WINDOW,A.STILL_WINDOWS,A.STILL_TURN,A.STILL_TURN_LIGHT,A.STILL_MOVE=.5,2,8,20,1.5
+-- The user's report of 2026-12-01 (round three): rest came too soon for the joints to settle and for a hanging ragdoll;
+-- now four still windows (2 s), six while any body is frozen (a ragdoll hanging from it), heavy bodies within 5 degrees.
+A.STILL_WINDOW,A.STILL_WINDOWS,A.STILL_WINDOWS_HANGING,A.STILL_TURN,A.STILL_TURN_LIGHT,A.STILL_MOVE=.5,4,6,5,15,1
 A.LIGHT={[3]=true,[7]=true,[11]=true,[14]=true,[17]=true}
 local tracked={}
 local q,w,frozen,impulses={},{},{},nil
@@ -141,7 +159,9 @@ local function watch(st,pos,dt)
   for i=0,17 do local m,c=mark.q[i],q[i] m[1],m[2],m[3],m[4]=c[1],c[2],c[3],c[4] end
   mark.pos=pos mark.t=0 mark.turn=0 mark.light=0 mark.move=0
  end
- return st.windows>=A.STILL_WINDOWS,moving
+ local needed=A.STILL_WINDOWS
+ for i=0,17 do if frozen[i] then needed=A.STILL_WINDOWS_HANGING break end end
+ return st.windows>=needed,moving
 end
 local function held(ent) return (ent.IsPlayerHolding and ent:IsPlayerHolding()) or ent:GetNW2Bool('MMDHLPhysgunHeld',false) end
 function A.Simulate(ent,st,dt,scale,options)
@@ -178,13 +198,76 @@ function A.Simulate(ent,st,dt,scale,options)
  end
  return true
 end
+-- Body weights (ADR 0298): while on, a tracked ragdoll's bodies get de Leva's segment masses (the ragdoll's total mass
+-- kept), the inertias of real segments (A.Segments) times A.WEIGHT_INERTIA and damping of their own of
+-- A.WEIGHT_LINEAR_DAMPING and A.WEIGHT_ANGULAR_DAMPING, since the joints damp now; the carrier's own (SCMI's mass bias,
+-- twelve times the shapes' inertia, rotational damping of 3 to 9) made limbs swing slowly and stop short. Source's
+-- solver wants some inertia to spare (Valve's own human ragdolls carry $inertia 10): A.WEIGHT_INERTIA is the smallest
+-- factor its PoC drops and edges stayed stable with. What the bodies had is kept and put back when the setting or the
+-- joints go off. Off by default: in the PoC (runs 17-19) a weighed ragdoll's thighs swung apart over an edge within
+-- seconds, its heavier pelvis no longer taking the hips' small internal moments, while the carrier's values kept
+-- the legs together; the calves hang straight down either way.
+A.WEIGHT_INERTIA,A.WEIGHT_LINEAR_DAMPING,A.WEIGHT_ANGULAR_DAMPING=3,.1,1
+function A.Weigh(ent,st)
+ if st.weights then return true end
+ local rig=mmdhl.GetRig(ent) if not istable(rig) then return false end
+ local plan=st.plan
+ local seg=A.Segments(rig,plan and plan.stature) if not seg then return false end
+ local saved,total,shares={},0,0
+ for i=0,17 do shares=shares+seg[i].fraction end
+ for i=0,17 do
+  local p=st.bodies[i] if not IsValid(p) then return false end
+  local lin,ang=p:GetDamping()
+  saved[i]={mass=p:GetMass(),inertia=p:GetInertia(),linear=lin,angular=ang} total=total+saved[i].mass
+ end
+ for i=0,17 do
+  local p,s=st.bodies[i],seg[i] local m=math.max(total*s.fraction/shares,.05)
+  local k=m*A.WEIGHT_INERTIA
+  p:SetMass(m) p:SetInertia(Vector(s.perKg[1]*k,s.perKg[2]*k,s.perKg[3]*k)) p:SetDamping(A.WEIGHT_LINEAR_DAMPING,A.WEIGHT_ANGULAR_DAMPING)
+ end
+ st.weights=saved
+ return true
+end
+function A.Unweigh(ent,st)
+ local saved=st.weights if not saved then return end
+ st.weights=nil
+ for i=0,17 do
+  local p,s=st.bodies[i],saved[i]
+  if IsValid(p) and s then p:SetMass(s.mass) p:SetInertia(s.inertia) p:SetDamping(s.linear,s.angular) end
+ end
+end
 function A.Track(ent)
  if tracked[ent] or ent.MMDHLAnatomyFailed or not A.Eligible(ent) then return end
- local plan=A.PlanFor(ent) if not plan then return end
  local bodies={} for i=0,17 do bodies[i]=ent:GetPhysicsObjectNum(i) end
- tracked[ent]={plan=plan,scale=plan.scale,bodies=bodies}
+ local st={bodies=bodies}
+ -- The plan from the ragdoll's own bodies first (its stature), then the weights, then the plan they give.
+ st.plan=A.PlanFor(ent) if not st.plan then return end
+ if A.Options().weights and A.Weigh(ent,st) then st.plan=A.PlanFor(ent) if not st.plan then A.Unweigh(ent,st) return end end
+ st.scale=st.plan.scale
+ tracked[ent]=st
 end
 function A.Tracked() return tracked end
+-- mmdhl_realistic_ragdoll_report (the server's console, its host or an admin): each ragdoll the joints move, the heel
+-- read from its feet (or why its feet were read as flat) and whether its bodies carry real segments' weights. It only
+-- reads.
+if SERVER then
+ concommand.Add('mmdhl_realistic_ragdoll_report',function(ply)
+  if IsValid(ply) and not (ply:IsListenServerHost() or ply:IsAdmin()) then return end
+  local lines={}
+  for ent,st in pairs(tracked) do
+   if IsValid(ent) then
+    local plan=st.plan local heel=plan and plan.heel and plan.heel[14] or 0
+    local feet
+    if heel>0 then feet=string.format('heels: the feet point %.0f degrees down in the bind pose',heel)
+    elseif plan and plan.heelWhy then feet='feet read as flat: '..plan.heelWhy
+    else feet='flat feet' end
+    lines[#lines+1]=string.format('[%d] %s: %s; body weights %s',ent:EntIndex(),tostring(ent:GetModel()),feet,st.weights and 'on' or 'off')
+   end
+  end
+  if #lines==0 then lines[1]='Dynamic ragdoll collision joints: no ragdoll is moved now.' end
+  for _,l in ipairs(lines) do if IsValid(ply) and not ply:IsListenServerHost() then ply:PrintMessage(HUD_PRINTCONSOLE,l..'\n') else print(l) end end
+ end)
+end
 -- A ragdoll whose step fails is dropped with one message, not one a tick.
 local function failed(what,err) ErrorNoHalt('[Model Hotloader anatomy] '..what..': '..tostring(err)..'\n') end
 local function tick()
@@ -193,16 +276,19 @@ local function tick()
   if not IsValid(ent) then tracked[ent]=nil
   else
    local ok,kept=pcall(A.Simulate,ent,st,dt,scale,options)
-   if not ok then failed('joints',kept) tracked[ent]=nil ent.MMDHLAnatomyFailed=true elseif not kept then tracked[ent]=nil end
+   if not ok then failed('joints',kept) A.Unweigh(ent,st) tracked[ent]=nil ent.MMDHLAnatomyFailed=true elseif not kept then A.Unweigh(ent,st) tracked[ent]=nil end
   end
  end
 end
 local function sweep()
  -- A ragdoll that is no longer a Model Hotloader one is let go. A body's mass changed in place (the Weight tool): the
  -- step's inertias follow it.
+ local weights=A.Options().weights
  for ent,st in pairs(tracked) do
-  if not (IsValid(ent) and mmdhl.IsMMD(ent)) then tracked[ent]=nil
+  if not (IsValid(ent) and mmdhl.IsMMD(ent)) then if IsValid(ent) then A.Unweigh(ent,st) end tracked[ent]=nil
   else
+   -- The body weights setting changed: weigh or put the bodies' own values back.
+   if weights and not st.weights then A.Weigh(ent,st) elseif not weights and st.weights then A.Unweigh(ent,st) end
    local plan=A.PlanFor(ent)
    if not plan then tracked[ent]=nil elseif plan~=st.plan then st.plan=plan st.scale=plan.scale st.settled=false st.mark=nil end
   end
@@ -399,7 +485,7 @@ function A.SetActive(on)
   if CLIENT then hook.Add('Think','MMDHL.AnatomyFingers',fingers) lastFrame=nil end
  else
   hook.Remove('Tick','MMDHL.Anatomy') hook.Remove('OnEntityCreated','MMDHL.Anatomy') timer.Remove('MMDHL.AnatomySweep')
-  for ent in pairs(tracked) do tracked[ent]=nil end
+  for ent,st in pairs(tracked) do if IsValid(ent) then A.Unweigh(ent,st) end tracked[ent]=nil end
   if CLIENT then hook.Remove('Think','MMDHL.AnatomyFingers') releaseAll() end
  end
 end

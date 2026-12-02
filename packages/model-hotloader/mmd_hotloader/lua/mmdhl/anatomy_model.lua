@@ -1,5 +1,6 @@
--- Realistic ragdoll joints (experimental, off by default; ADR 0295): the data and the math, free of the game's API,
--- so tools/tests/hotloader_anatomy_harness.lua runs it under LuaJIT. anatomy.lua applies it in the game.
+-- Dynamic ragdoll collision joints (realistic ragdoll joints; ADR 0295, ADR 0296, ADR 0297): the data and the math,
+-- free of the game's API, so tools/tests/hotloader_anatomy_harness.lua runs it under LuaJIT. anatomy.lua applies it in
+-- the game.
 --
 -- A Model Hotloader carrier is an 18-body ValveBiped ragdoll whose joints Source holds with hard limits (the .phy).
 -- On top of them this adds what a body's muscles and ligaments do when nobody moves them:
@@ -9,7 +10,11 @@
 --  * two-joint muscles (hamstrings, rectus femoris, gastrocnemius, in Riener & Edrich's measured equations): how far the hip
 --    flexes depends on the knee, how far the knee flexes on the hip, and the ankle's dorsiflexion on the knee;
 --  * relaxed fingers (client side, drawn only): a resting curl that follows the wrist (tenodesis), sags under gravity
---    and the hand's own motion, and gives way against the world and comes back.
+--    and the hand's own motion, and gives way against the world and comes back;
+--  * real body segments (A.SEGMENTS, de Leva 1996): each body's share of the mass and its inertia, for the body weights
+--    setting;
+--  * high heels: a bind pose whose feet point down (A.Heel, read from the foot's own shape) has the ankle's angles read
+--    from the anatomical neutral.
 -- Angles are degrees, moments newton metres for a 70 kg, 1.75 m adult in Earth's gravity; anatomy.lua scales them to
 -- the ragdoll's mass, size and the server's gravity. Body i (0..17) is PhysObj i, as in physics_profile.lua.
 mmdhl=mmdhl or {}
@@ -336,7 +341,94 @@ function A.Setup(rig,mass,own,com)
    plan.coupled[#plan.coupled+1]=entry
   end
  end
+ -- High heels: a foot the bind pose holds plantarflexed (A.Heel) has its ankle's angles read from the anatomical
+ -- neutral (the foot square to the shin), so its passive moments, Riener & Edrich's included, are the foot's own.
+ local heel,why=A.Heel(rig,frame)
+ plan.heel={[14]=heel,[17]=heel} plan.heelWhy=why
+ for _,c in ipairs({14,17}) do
+  local j=plan.jointOf[c] local e=j and j.byId.flex
+  if e and heel>0 then e.offset=-heel end
+ end
  return plan
+end
+
+-- High heels (ADR 0297): how far the bind pose holds the feet plantarflexed, read from the foot's own shape. The ankle's
+-- height above the ground and its distance to the foot's front tip come from the foot body's hull (the importer's
+-- convex hull of the mesh the foot moves; the ground is the lowest point of both feet), not from the toe bone: MMD
+-- models put that bone at the toe tip or at the ball of the foot, which alone moves the ankle-to-toe angle by 10 to 20
+-- degrees. The toe bone is a check: one the importer placed behind the ankle, past the foot's tip, above it or beside
+-- it means the leg's bones may not be what they say, and that foot is not read. A.FLAT_TIP_PITCH is a flat-footed
+-- character's angle; the angle rises by about three quarters of the plantarflexion (A.HEEL_GAIN: the foot turns about
+-- its ball and the toes stay flat). Readings within A.HEEL_MIN of flat count as flat; A.HEEL_MAX keeps the ankle's
+-- neutral clear of its plantarflexion limit.
+A.FLAT_TIP_PITCH,A.HEEL_GAIN,A.HEEL_MIN,A.HEEL_MAX=36,.75,3,35
+local function rigBone(rig,name) local _,b=boneByName(rig,'ValveBiped.Bip01_'..name) return b and vec3(b.position) end
+-- A foot body's hull in model space, or nil and why.
+function A.FootHull(rig,side)
+ for _,body in ipairs(rig.bodies or {}) do
+  if body.name=='ValveBiped.Bip01_'..side..'_Foot' then
+   local bone=rig.bones and rig.bones[(tonumber(body.bone) or -2)+1]
+   if not (bone and bone.name==body.name) then local _,b=boneByName(rig,body.name) bone=b end
+   local hull=body.hull
+   if not (bone and type(bone.rotation)=='table' and type(hull)=='table' and #hull>=4) then return nil,'the foot has no hull' end
+   if body.needsReview==true then return nil,'the foot\'s hull is marked for review' end
+   if tonumber(body.coverage) and tonumber(body.coverage)<.3 then return nil,'the foot\'s hull covers too little of it' end
+   local r=bone.rotation local qx,qy,qz,qw=qnorm(tonumber(r[1]) or 0,tonumber(r[2]) or 0,tonumber(r[3]) or 0,tonumber(r[4]) or 1)
+   local o,pts=vec3(bone.position),{}
+   for _,h in ipairs(hull) do
+    local x,y,z=qrot(qx,qy,qz,qw,tonumber(h[1]) or 0,tonumber(h[2]) or 0,tonumber(h[3]) or 0)
+    pts[#pts+1]={o[1]+x,o[2]+y,o[3]+z}
+   end
+   return pts
+  end
+ end
+ return nil,'the foot has no body'
+end
+-- One foot's shape above the ground: the angle (degrees) from the ankle down to the foot's front tip, with the
+-- ankle's height, the tip's distance (both against the shin's length) and how far back along the foot the ankle sits;
+-- or nil and why the bones and the hull do not describe a foot.
+function A.FootShape(rig,side,frame,ground,hull)
+ local foot,calf,toe=rigBone(rig,side..'_Foot'),rigBone(rig,side..'_Calf'),rigBone(rig,side..'_Toe0')
+ if not (foot and calf) then return nil,'no foot or calf bone' end
+ local _,_,_,S=norm(foot[1]-calf[1],foot[2]-calf[2],foot[3]-calf[3])
+ if S<1e-6 then return nil,'the calf and foot bones coincide' end
+ local F,L,U=frame.F,frame.L,frame.U
+ local a=dot(foot[1],foot[2],foot[3],U[1],U[2],U[3])-ground
+ local af,front,back=dot(foot[1],foot[2],foot[3],F[1],F[2],F[3]),-math.huge,math.huge
+ for _,p in ipairs(hull) do local f=dot(p[1],p[2],p[3],F[1],F[2],F[3]) if f>front then front=f end if f<back then back=f end end
+ local tip,behind=front-af,af-back
+ if a<.08*S or a>.7*S then return nil,'the foot bone is not at an ankle\'s height' end
+ if tip<.15*S or tip>.9*S then return nil,'the foot does not reach ahead of the ankle as a foot does' end
+ local along=behind/(tip+behind)
+ if along<.05 or along>.6 then return nil,'the foot bone is not over the back of the foot' end
+ if toe then
+  local dx,dy,dz=toe[1]-foot[1],toe[2]-foot[2],toe[3]-foot[3]
+  local ahead,height,aside=dot(dx,dy,dz,F[1],F[2],F[3]),dot(toe[1],toe[2],toe[3],U[1],U[2],U[3])-ground,math.abs(dot(dx,dy,dz,L[1],L[2],L[3]))
+  if ahead<.1*S or ahead>tip+.15*S or height>.35*S or aside>.3*S then return nil,'the toe bone is not on the foot' end
+ end
+ return {pitch=math.atan2(a,tip)*DEG,ankle=a/S,tip=tip/S,along=along}
+end
+-- The bind pose's plantarflexion (degrees), the same for both feet: the smaller reading where both feet are read, the
+-- one foot's where only one is (a character stands on both shoes); 0 and why when neither foot is read, and 0 within
+-- A.HEEL_MIN of flat.
+function A.Heel(rig,frame)
+ if not frame then return 0,'the rig has no frame' end
+ local hulls,why={},nil
+ for _,s in ipairs({'L','R'}) do local h,w=A.FootHull(rig,s) hulls[s]=h why=why or w end
+ local U,ground=frame.U,math.huge
+ for _,h in pairs(hulls) do for _,p in ipairs(h) do local z=dot(p[1],p[2],p[3],U[1],U[2],U[3]) if z<ground then ground=z end end end
+ if ground==math.huge then return 0,why end
+ local pitch
+ for _,s in ipairs({'L','R'}) do
+  if hulls[s] then
+   local m,w=A.FootShape(rig,s,frame,ground,hulls[s])
+   if m then pitch=math.min(pitch or m.pitch,m.pitch) else why=why or w end
+  end
+ end
+ if not pitch then return 0,why end
+ local h=(pitch-A.FLAT_TIP_PITCH)/A.HEEL_GAIN
+ if h<A.HEEL_MIN then return 0 end
+ return math.min(h,A.HEEL_MAX)
 end
 
 local function capped(x) if x>A.MAX_EXPONENT then return A.MAX_EXPONENT end return x end
@@ -374,7 +466,7 @@ function A.Angles(plan,q)
   local px,py,pz=qrot(n[1],n[2],n[3],n[4],sx,sy,sz)
   j.angle=j.angle or {}
   for k,e in ipairs(j.dofs) do
-   if e.kind=='swing' then local x=e.axis j.angle[k]=dot(px,py,pz,x[1],x[2],x[3])*DEG
+   if e.kind=='swing' then local x=e.axis j.angle[k]=dot(px,py,pz,x[1],x[2],x[3])*DEG+(e.offset or 0)
    else j.angle[k]=tw*e.sign*DEG end
   end
  end
@@ -690,17 +782,100 @@ local function riener(hip,knee,ankle)
 end
 A.COUPLED={}
 for _,leg in ipairs({{12,13,14},{15,16,17}}) do for _,c in ipairs(riener(leg[1],leg[2],leg[3])) do A.COUPLED[#A.COUPLED+1]=c end end
--- Fingers: rest Lee 2008 (relaxed, arm hanging, forearm neutral); tenodesis Su 2005 (MCP 0.30, PIP 0.43, DIP 0.16
--- degrees per degree of wrist extension); supination from Lee 2008's palm up against palm down; MCP stiffness Shi
--- 2020 (0.03-0.05 N m/rad), PIP and DIP estimated; segment masses Binder-Markey & Murray 2017; limits AAOS and Eaton.
--- The thumb's CMC rest, tenodesis and stiffness are estimates.
+-- Body segments (the body weights setting, ADR 0298): de Leva 1996 (J Biomech 29:1223-1230), female, Table 4 (read in
+-- the full text): mass (fraction of the body), radii of gyration (fraction of the segment's length) about the sagittal
+-- (front-to-back), transverse (left-to-right) and longitudinal axes, and the segment's length as a fraction of the
+-- stature (1.735 m: head vertex to gonion 200.2 mm, upper trunk jugular notch to xiphoid 142.5, middle trunk to the
+-- navel 205.3, lower trunk to the hip joints 181.5, upper arm 275.1, forearm 264.3, hand to the third knuckle 78.0,
+-- thigh 368.5, shank to the lateral malleolus 432.3, foot heel to toe tip 228.3). A limb's length comes from its joint
+-- centres in the rig (from, to) when within half and twice the stature's; the trunk's landmarks are no bones of the
+-- carrier (its Pelvis and Spine1 sit about a unit apart), so the trunk's, head's and foot's come from the stature. The
+-- clavicle bodies are the shoulder girdle (scapula, clavicle and the muscles that move with them): 2.5 % each, taken
+-- from the upper trunk, an estimate that also keeps the link between the chest and an arm from being far lighter than
+-- both (0.7 % made PoC run 16's ragdoll unstable), a compact mass rather than a rod (its radii estimates too).
+A.SEGMENTS={
+ [0]={mass=.1247,r={.433,.402,.444},length=.1046,from='Pelvis',to='Spine1',fixed=true}, -- lower trunk
+ [1]={mass=.1465,r={.433,.354,.415},length=.1183,from='Spine1',to='Spine4',fixed=true}, -- middle trunk
+ [2]={mass=.1045,r={.746,.502,.718},length=.0821,from='Spine4',to='Neck1',fixed=true},  -- upper trunk less the shoulder girdles
+ [3]={mass=.0668,r={.330,.359,.318},length=.1154,axis='U'},                            -- head and neck
+ [4]={mass=.025,r={.35,.35,.30},length=.085,from='L_Clavicle',to='L_UpperArm'},        -- shoulder girdle (estimate)
+ [5]={mass=.0255,r={.278,.260,.148},length=.1586,from='L_UpperArm',to='L_Forearm'},
+ [6]={mass=.0138,r={.261,.257,.094},length=.1523,from='L_Forearm',to='L_Hand'},
+ [7]={mass=.0056,r={.531,.454,.335},length=.0450,from='L_Hand',to='L_Finger2'},
+ [8]={mass=.025,r={.35,.35,.30},length=.085,from='R_Clavicle',to='R_UpperArm'},
+ [9]={mass=.0255,r={.278,.260,.148},length=.1586,from='R_UpperArm',to='R_Forearm'},
+ [10]={mass=.0138,r={.261,.257,.094},length=.1523,from='R_Forearm',to='R_Hand'},
+ [11]={mass=.0056,r={.531,.454,.335},length=.0450,from='R_Hand',to='R_Finger2'},
+ [12]={mass=.1478,r={.369,.364,.162},length=.2124,from='L_Thigh',to='L_Calf'},
+ [13]={mass=.0481,r={.271,.267,.093},length=.2492,from='L_Calf',to='L_Foot'},
+ [14]={mass=.0129,r={.299,.279,.139},length=.1316,axis='F'},                           -- foot, heel to toe tip
+ [15]={mass=.1478,r={.369,.364,.162},length=.2124,from='R_Thigh',to='R_Calf'},
+ [16]={mass=.0481,r={.271,.267,.093},length=.2492,from='R_Calf',to='R_Foot'},
+ [17]={mass=.0129,r={.299,.279,.139},length=.1316,axis='F'},
+}
+-- Each body's share of the mass and its principal moments of inertia per kilogram (kg m2 / kg) about the body's own
+-- axes: the segment's longitudinal axis gets the longitudinal radius, the front-to-back axis the sagittal and the
+-- left-to-right axis the transverse one, each matched to the body's nearest local axis in the bind pose. Returns
+-- {[i]={fraction,perKg={x,y,z}}} or nil, reason.
+function A.Segments(rig,stature)
+ local frame,why=A.Frame(rig) if not frame then return nil,why end
+ local byName,rot={}, {}
+ for _,b in ipairs(rig.bones or {}) do byName[b.name]=b end
+ local function bonePos(short) local b=byName['ValveBiped.Bip01_'..short] return b and vec3(b.position) end
+ local out={}
+ for i=0,17 do
+  local s=A.SEGMENTS[i] local b=byName['ValveBiped.Bip01_'..A.BODIES[i]]
+  if not (s and b and type(b.rotation)=='table') then return nil,'no segment for body '..i end
+  local r=b.rotation local qx,qy,qz,qw=qnorm(tonumber(r[1]) or 0,tonumber(r[2]) or 0,tonumber(r[3]) or 0,tonumber(r[4]) or 1)
+  -- The segment's length (metres): its joint centres' distance in the rig when that is within half and twice the
+  -- stature's, else (and always for the trunk) the stature's; its longitudinal direction in model space: from its
+  -- first joint to the next where the rig has both, else the frame's up (head) or forward (foot).
+  local expected=s.length*(stature or 1.6)
+  local length,lx,ly,lz=expected,nil,nil,nil
+  local a,c=s.from and bonePos(s.from),s.to and bonePos(s.to)
+  if a and c then
+   local dx,dy,dz=c[1]-a[1],c[2]-a[2],c[3]-a[3] local l=sqrt(dx*dx+dy*dy+dz*dz)
+   if l>1e-6 then
+    lx,ly,lz=dx/l,dy/l,dz/l
+    if not s.fixed and l*.0254>=expected*.5 and l*.0254<=expected*2 then length=l*.0254 end
+   end
+  end
+  if not lx then local v=s.axis=='F' and frame.F or frame.U lx,ly,lz=v[1],v[2],v[3] end
+  -- The front-to-back axis square to it, and the left-to-right axis completing the set.
+  local F=frame.F local along=dot(F[1],F[2],F[3],lx,ly,lz)
+  local ax,ay,az=F[1]-along*lx,F[2]-along*ly,F[3]-along*lz local al=sqrt(ax*ax+ay*ay+az*az)
+  if al<1e-6 then local L=frame.L ax,ay,az=L[1],L[2],L[3] al=1 end
+  ax,ay,az=ax/al,ay/al,az/al
+  local mx,my,mz=cross(lx,ly,lz,ax,ay,az)
+  local axes={{ax,ay,az,s.r[1]},{mx,my,mz,s.r[2]},{lx,ly,lz,s.r[3]}}
+  -- The body's own axes in model space; each takes the radius of the anatomical axis it lies closest to.
+  local perKg={}
+  for k,unit in ipairs({{1,0,0},{0,1,0},{0,0,1}}) do
+   local bx,by,bz=qrot(qx,qy,qz,qw,unit[1],unit[2],unit[3])
+   local best,radius=-1,s.r[3]
+   for _,x in ipairs(axes) do local d=math.abs(dot(bx,by,bz,x[1],x[2],x[3])) if d>best then best,radius=d,x[4] end end
+   perKg[k]=(radius*length)^2
+  end
+  out[i]={fraction=s.mass,perKg=perKg,length=length}
+ end
+ return out
+end
+-- Fingers: rest is the relaxed angle without gravity (FingerStep adds gravity's sag): Lee 2008's pattern finger by
+-- finger, scaled to Su 2005's relaxed means at a neutral wrist (MCP 45, PIP 44.5, DIP 21.5 degrees), near Neff & Seidel
+-- 2006's relaxed hand with gravity taken out (MCP 40, PIP 50) and the fingers of NASA's neutral body posture (about
+-- 42). Lee measured hands hanging at the side, whose fingers gravity already extends by 20 to 35 degrees a joint (Neff
+-- & Seidel); its own average (26, 31, 14) with gravity applied again left the fingers nearly straight (the user's
+-- report of 2026-12-01). Tenodesis Su 2005 (MCP 0.30, PIP 0.43, DIP 0.16 degrees per degree of wrist extension);
+-- supination from Lee 2008's palm up against palm down; MCP stiffness Shi 2020 (0.03-0.05 N m/rad), PIP and DIP
+-- estimated; segment masses Binder-Markey & Murray 2017; limits AAOS and Eaton. The thumb's rest, tenodesis and
+-- stiffness are estimates.
 local fingerLo,fingerHi={-30,0,-10},{90,100,80}
 A.FINGER_DATA={
  {rest={10,46,9},tenodesis={.05,.15,.15},supination={0,.1,.09},stiffness={.08,.04,.015},mass={.0160,.0079,.0031},lo={-20,-10,-15},hi={50,55,80}},
- {rest={28,26,13},tenodesis={.30,.43,.16},supination={.025,.17,.05},stiffness={.04,.02,.01},mass={.0158,.0049,.0018},lo=fingerLo,hi=fingerHi},
- {rest={33,30,13},tenodesis={.30,.43,.16},supination={.03,.17,.094},stiffness={.04,.02,.01},mass={.0193,.0064,.0025},lo=fingerLo,hi=fingerHi},
- {rest={25,35,12},tenodesis={.30,.43,.16},supination={.05,.17,.08},stiffness={.04,.02,.01},mass={.0137,.0057,.0029},lo=fingerLo,hi=fingerHi},
- {rest={17,32,16},tenodesis={.30,.43,.16},supination={.15,.2,.08},stiffness={.04,.02,.01},mass={.0111,.0037,.0022},lo=fingerLo,hi=fingerHi},
+ {rest={49,38,21},tenodesis={.30,.43,.16},supination={.025,.17,.05},stiffness={.04,.02,.01},mass={.0158,.0049,.0018},lo=fingerLo,hi=fingerHi},
+ {rest={58,43,21},tenodesis={.30,.43,.16},supination={.03,.17,.094},stiffness={.04,.02,.01},mass={.0193,.0064,.0025},lo=fingerLo,hi=fingerHi},
+ {rest={44,51,19},tenodesis={.30,.43,.16},supination={.05,.17,.08},stiffness={.04,.02,.01},mass={.0137,.0057,.0029},lo=fingerLo,hi=fingerHi},
+ {rest={30,46,25},tenodesis={.30,.43,.16},supination={.15,.2,.08},stiffness={.04,.02,.01},mass={.0111,.0037,.0022},lo=fingerLo,hi=fingerHi},
 }
 
 return A

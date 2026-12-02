@@ -91,6 +91,21 @@ class AnatomyTests(unittest.TestCase):
     def test_the_finger_curl_setting(self):
         self.run_lua('finger_curl')
 
+    def test_high_heels_read_from_the_anatomical_neutral(self):
+        self.run_lua('heel')
+
+    def test_body_weights_on_and_off(self):
+        self.run_lua('weights')
+
+    def test_a_hanging_ragdoll_rests_later(self):
+        self.run_lua('rest_hanging')
+
+    def test_the_report_names_heels_and_weights(self):
+        self.run_lua('report')
+
+    def test_round_two_default_limpness_moves_once(self):
+        self.run_lua('defaults_migration')
+
 
 if __name__ == '__main__':
     unittest.main()

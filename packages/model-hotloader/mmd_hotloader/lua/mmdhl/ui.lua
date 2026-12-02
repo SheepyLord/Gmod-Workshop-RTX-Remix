@@ -31,6 +31,9 @@ local styles={
  danger={Color(249,228,228),Color(244,211,211),Color(166,38,38)},
  secondary={Color(232,237,242),Color(218,229,240),ink},
  tab={Color(232,237,242),Color(218,229,240),ink},
+ -- The two content tabs have colours of their own: violet for characters, green for static props.
+ tab_characters={Color(234,230,250),Color(222,214,246),Color(74,52,150),Color(98,72,200)},
+ tab_props={Color(224,243,236),Color(208,236,225),Color(22,108,80),Color(26,140,102)},
 }
 local function button(parent,text,callback,height,font,style)
  local p=parent:Add('DButton') p:SetText(text) p:SetFont(font) p:SetTall(height) p.DoClick=callback p.BaseFont=font
@@ -46,7 +49,7 @@ local function button(parent,text,callback,height,font,style)
  p.Style=style==true and 'primary' or style or 'secondary'
  p.Paint=function(self,w,h)
   local st=styles[self.Style] or styles.secondary
-  if self.Selected then draw.RoundedBox(4,0,0,w,h,accent) self:SetTextColor(color_white) return end
+  if self.Selected then draw.RoundedBox(4,0,0,w,h,st[4] or accent) self:SetTextColor(color_white) return end
   if not self:IsEnabled() then draw.RoundedBox(4,0,0,w,h,Color(226,230,235)) self:SetTextColor(muted) return end
   draw.RoundedBox(4,0,0,w,h,self:IsHovered() and st[2] or st[1]) self:SetTextColor(st[3])
  end
@@ -193,8 +196,8 @@ function PANEL:Init()
  language:SetImage('icon16/world.png') language:SetTooltip(L('ui.language.tooltip',{language=mmdhl.I18n.LanguageName(mmdhl.I18n.Language())}))
  language.PerformLayout=function(p,w,h) if IsValid(p.m_Image) then p.m_Image:SetPos(math.floor((w-p.m_Image:GetWide())/2),math.floor((h-p.m_Image:GetTall())/2)) end end
  self.Tabs={} local tabs={}
- for _,tab in ipairs({{'library',L'ui.tab.characters',165},{'static',L'ui.tab.static_props',135},{'scene',L'ui.tab.scene',120},{'physics',L'ui.tab.physics',200},{'anatomy',L'ui.tab.anatomy',180}}) do
-  local b=button(top,tab[2],function() if self.mode~=tab[1] then self:SetMode(tab[1]) end end,s(36),f.Strong,'tab') b:Dock(LEFT) b:SetWide(s(tab[3])) b:DockMargin(0,0,s(6),0) self.Tabs[tab[1]]=b
+ for _,tab in ipairs({{'library',L'ui.tab.characters',165,'tab_characters'},{'static',L'ui.tab.static_props',135,'tab_props'},{'scene',L'ui.tab.scene',120},{'physics',L'ui.tab.physics',200}}) do
+  local b=button(top,tab[2],function() if self.mode~=tab[1] then self:SetMode(tab[1]) end end,s(36),f.Strong,tab[4] or 'tab') b:Dock(LEFT) b:SetWide(s(tab[3])) b:DockMargin(0,0,s(6),0) self.Tabs[tab[1]]=b
   b.MinWide=s(tab[3]) tabs[#tabs+1]=b
  end
  local function natural(font,text) surface.SetFont(font) return surface.GetTextSize(text)+s(28) end
@@ -523,7 +526,7 @@ function PANEL:SetMode(mode)
  -- Workshop packages and deleted models differ per tab.
  if special(self.folder) then self.folder=nil end
  self.mode=mode self.selected=nil self.entity=nil releasePreview(self) self.Search:SetText('') self:Refresh()
- self:SetStatus(mode=='physics' and L'ui.status.physics_tab' or mode=='anatomy' and L'ui.status.anatomy_tab' or mode=='scene' and L'ui.status.scene_tab'
+ self:SetStatus(mode=='physics' and L'ui.status.physics_tab' or mode=='scene' and L'ui.status.scene_tab'
   or mode=='static' and L'ui.status.static_tab'
   or L'ui.status.library_tab')
 end
@@ -706,26 +709,41 @@ function PANEL:AddRows(ids)
  -- The chosen entry listed again: its details as a rebuild shows them.
  if chosen then self:Choose(chosen) elseif not self.selected then self.Details:SetText(self:NothingChosenText(built.total)) end
 end
+-- The Physics & Performance tab: two sub-tabs, Hair and Clothing (physics_settings.lua) and Dynamic Ragdoll Collision
+-- Joint (anatomy_ui.lua), each built the first time it is shown. PANEL:ShowPhysicsSub switches between them.
+function PANEL:BuildPhysicsPage()
+ local s,f=self.S,self.Fonts
+ local page=self:Add('DPanel') page:Dock(FILL) page:SetPaintBackground(false) self.PhysicsSettings=page
+ local bar=page:Add('DPanel') bar:Dock(TOP) bar:SetTall(s(34)) bar:SetPaintBackground(false) bar:DockMargin(0,0,0,s(6))
+ page.Subtabs={}
+ for _,sub in ipairs({{'secondary',L'physics.subtab.secondary'},{'ragdoll',L'physics.subtab.ragdoll'}}) do
+  local b=button(bar,sub[2],function() self:ShowPhysicsSub(sub[1]) end,s(32),f.Body,'tab')
+  surface.SetFont(f.Body) b:SetWide(surface.GetTextSize(sub[2])+s(36)) b:Dock(LEFT) b:DockMargin(0,0,s(6),0)
+  page.Subtabs[sub[1]]=b
+ end
+ ownScale(page)
+ self:ShowPhysicsSub(self.physicsSub or 'secondary')
+end
+function PANEL:ShowPhysicsSub(id)
+ local page=self.PhysicsSettings if not IsValid(page) then return end
+ self.physicsSub=id
+ if id=='secondary' and not IsValid(page.Secondary) then page.Secondary=mmdhl.BuildPhysicsSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Secondary) end
+ if id=='ragdoll' and not IsValid(page.Ragdoll) and mmdhl.BuildAnatomySettings then page.Ragdoll=mmdhl.BuildAnatomySettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Ragdoll) end
+ for k,b in pairs(page.Subtabs) do b.Selected=k==id end
+ if IsValid(page.Secondary) then page.Secondary:SetVisible(id=='secondary') end
+ if IsValid(page.Ragdoll) then page.Ragdoll:SetVisible(id=='ragdoll') end
+ page:InvalidateLayout(true)
+end
 function PANEL:Refresh()
  local physics=self.mode=='physics' local static=self.mode=='static' local listed=self.mode=='library' or static
- -- The realistic ragdoll joints' settings (anatomy_ui.lua): a settings tab like Physics & Performance.
- local anatomy=self.mode=='anatomy'
  self.namesRevision=mmdhl.names and mmdhl.names.revision
- self.Body:SetVisible(not (physics or anatomy))
- if physics and not IsValid(self.PhysicsSettings) then
-  self.PhysicsSettings=mmdhl.BuildPhysicsSettings(self,self.S,self.Fonts,styleChoices)
-  ownScale(self.PhysicsSettings)
- end
+ self.Body:SetVisible(not physics)
+ if physics and not IsValid(self.PhysicsSettings) then self:BuildPhysicsPage() end
  if IsValid(self.PhysicsSettings) then self.PhysicsSettings:SetVisible(physics) end
- if anatomy and not IsValid(self.AnatomySettings) and mmdhl.BuildAnatomySettings then
-  self.AnatomySettings=mmdhl.BuildAnatomySettings(self,self.S,self.Fonts,styleChoices)
-  ownScale(self.AnatomySettings)
- end
- if IsValid(self.AnatomySettings) then self.AnatomySettings:SetVisible(anatomy) end
  for name,b in pairs(self.Tabs) do b.Selected=name==self.mode end
  self.Import:SetText(static and L'ui.import_props' or L'ui.import_characters')
  self.Import:SetTooltip(static and L'ui.tooltip.import_props' or L'ui.tooltip.import_characters')
- if physics or anatomy then self.revision=library.revision self.built=nil return end
+ if physics then self.revision=library.revision self.built=nil return end
  local lib=self:Lib()
  local deletedView=listed and self.folder==DELETED
  self.FolderPanel:SetVisible(listed) self.Move:SetVisible(listed and not deletedView) self.Export:SetVisible(listed and not deletedView)
@@ -972,7 +990,7 @@ function PANEL:Think()
  if not self.wasVisible then self.wasVisible=true self:Refresh() end
  local notice=mmdhl.names and mmdhl.names.NeedsNotice() or false
  if self.NamesNotice:IsVisible()~=notice then self.NamesNotice:SetVisible(notice) self:InvalidateLayout() end
- if self.mode~='physics' and self.mode~='anatomy' and (self.revision~=self:Lib().revision or self.namesRevision~=(mmdhl.names and mmdhl.names.revision)) then
+ if self.mode~='physics' and (self.revision~=self:Lib().revision or self.namesRevision~=(mmdhl.names and mmdhl.names.revision)) then
   local added=self:AddedSince() if added then self:AddRows(added) else self:Refresh() end
  end
  if self.mode=='scene' and (self.nextScene or 0)<RealTime() then
@@ -995,7 +1013,7 @@ function PANEL:Think()
  if info then local head,foot for _,b in ipairs(info.boneList or {}) do if b.name=='頭' or (b.english or ''):lower()=='head' then head=b.position[2] end if b.name=='左足首' or (b.english or ''):lower()=='leftfoot' then foot=b.position[2] end end
   local ratio=3.23656*self.ScaleMultiplier:GetValue() self.SizeInfo:SetText(L('ui.character.size_percent',{percent=math.Round(self.ScaleMultiplier:GetValue()*100)})..(head and foot and '  ·  '..L('ui.character.height',{height=string.format('%.0f',(head-foot)*ratio*1.2)}) or ''))
  else self.SizeInfo:SetText('') end
- if self.mode=='physics' or self.mode=='anatomy' then return end
+ if self.mode=='physics' then return end
  if self.selected and (mmdhl.previewOwner~=self or self.previewAsset~=self.selected) and not self.previewError then
   local available,renderError=mmdhl.RenderAvailable()
   if not available then self.previewError=renderError self:SetStatus(renderError,true) return end
@@ -1153,14 +1171,15 @@ hook.Add('MMDHL.LanguageChanged','MMDHL.Library',function(language)
  local changed=language~=shownLanguage shownLanguage=language
  timer.Simple(0,function() rebuildLibraries(changed) end)
 end)
-function mmdhl.Open(mode)
- if IsValid(mmdhl.window) then mmdhl.window:MakePopup() if mode then mmdhl.window.Library:SetMode(mode) end return end
+function mmdhl.Open(mode,sub)
+ if IsValid(mmdhl.window) then mmdhl.window:MakePopup() if mode then mmdhl.window.Library:SetMode(mode) end if sub then mmdhl.window.Library:ShowPhysicsSub(sub) end return end
  if IsValid(g_SpawnMenu) then g_SpawnMenu:Close() end
  local scale=math.Clamp(ScrH()/1080,1,2)
  local frame=vgui.Create('DFrame') mmdhl.window=frame frame:SetTitle(L'common.external_models') frame:SetSize(math.min(ScrW()*.9,1100*scale),math.min(ScrH()*.9,820*scale)) frame:Center() frame:MakePopup()
  if mmdhl.AddInstallationBanner then mmdhl.AddInstallationBanner(frame) end
  frame.Library=mmdhl.CreateLibrary(frame) frame.Library:Dock(FILL) frame.MMDHLLibrary=frame.Library.Models
  if mode then frame.Library:SetMode(mode) end
+ if sub then frame.Library:ShowPhysicsSub(sub) end
 end
 concommand.Add('mmdhl_open',function() mmdhl.Open() end)
 concommand.Add('mmdhl_open_props',function() mmdhl.Open('static') end)
@@ -1187,15 +1206,16 @@ hook.Add('PopulateToolMenu','MMDHL.Menu',function()
    local physics=vgui.Create('DForm',panel) physics:SetName(L'physics.title') panel:AddItem(physics)
    mmdhl.BuildPhysicsSettingsForm(physics)
   end
+  -- The Dynamic Ragdoll Collision Joint settings, the library sub-tab's rows (anatomy_ui.lua).
+  if mmdhl.BuildAnatomySettingsForm then
+   local ragdoll=vgui.Create('DForm',panel) ragdoll:SetName(L'physics.subtab.ragdoll') panel:AddItem(ragdoll)
+   mmdhl.BuildAnatomySettingsForm(ragdoll)
+  end
  end)
  -- The server's settings (server_settings.lua), in the category where Sandbox keeps its own.
  spawnmenu.AddToolMenuOption('Utilities','Admin','MMDHLServer',L'common.external_models','','',function(panel)
   if mmdhl.serverSettings and mmdhl.SettingsForm then mmdhl.serverSettings.Rows(mmdhl.SettingsForm(panel)) end
  end)
- -- The realistic ragdoll joints' settings, the library tab's rows (anatomy_ui.lua).
- if mmdhl.BuildAnatomySettingsForm then
-  spawnmenu.AddToolMenuOption('Utilities','User','MMDHLAnatomy',L'anatomy.menu','','',function(panel) mmdhl.BuildAnatomySettingsForm(panel) end)
- end
  spawnmenu.AddToolMenuOption('Utilities','User','MMDHLProps',L'ui.toolmenu.static_props','','',function(panel)
   panel:Help(L'ui.toolmenu.static_props_help')
   panel:Button(L'ui.toolmenu.open_props','mmdhl_open_props')

@@ -4,7 +4,8 @@
 
 - **2026-12-02 · Claude · The ragdoll joints inside the physics step (the Dynamic Ragdoll Collision Joint)**, the
   user's "Yes, try it" to stopping a lying ragdoll's last creep with "Freeze ragdolls that have stopped" off, on
-  `realistic-ragdoll`; committed on `main`. The [report](realistic-ragdoll-report.md#joints-inside-the-physics-step):
+  `realistic-ragdoll`; committed on `main` as `683c5e9c` and published as `0.0.0-dev.20261202181504+9bd69394`. The
+  [report](realistic-ragdoll-report.md#joints-inside-the-physics-step):
   no native module was needed, a hidden scripted entity's motion controller takes a ragdoll's 18 bodies and is called
   in each physics step (a controller on the ragdoll itself never is); a steady twist walked two crates 7-19 units in
   12 s as pushes before each tick and 0.01-0.03 inside the step; the server's joints now push inside the step through

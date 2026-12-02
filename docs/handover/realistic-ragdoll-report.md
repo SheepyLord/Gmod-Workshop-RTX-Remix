@@ -557,7 +557,8 @@ stops when it is on.
 
 The follow-up the passive joints left, put to the user as "Try the native force path to stop the lying ragdoll's
 creep?"; their answer: "Yes, try it". Decision: [ADR 0306](../decisions/0306-ragdoll-joints-inside-the-physics-step.md).
-Committed on `main`; the commit and its upload are recorded here after the publish.
+Committed on `main` as `683c5e9c` and published as `0.0.0-dev.20261202181504+9bd69394`; that upload's change note is
+the changelog's new section.
 
 **No native code was needed.** The native path would have been a motion controller of our own, made through VPhysics
 by the Hotloader's server natives. Lua already reaches the same engine path: a scripted entity's motion controller.

@@ -5,7 +5,7 @@
 - **2026-12-02 · Claude · Passive ragdoll joints (the Dynamic Ragdoll Collision Joint)**, the user's report of
   2026-12-02 (ragdolls shifting by themselves with "Freeze ragdolls that have stopped" off and when two lie on each
   other; their hint: the axes or the joints' dependence; their principle: everything passive), on `realistic-ragdoll`;
-  committed on `main`. The [report](realistic-ragdoll-report.md#passive-joints): the axes checked right (angular
+  committed on `main` as `395f1ed8` and published as `0.0.0-dev.20261202123831+d8ed6345`. The [report](realistic-ragdoll-report.md#passive-joints): the axes checked right (angular
   velocities against each body's turn, 0.996); the dependence did work (Riener & Edrich's cross terms disagree: up to
   4.6 J round a loop), as did moments along fixed axes (up to 14 J), and the joints applied at once shook the pelvis
   three of them share. Now elastic elements on every joint they cross, each moment along its angle's gradient, the

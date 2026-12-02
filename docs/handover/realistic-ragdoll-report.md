@@ -492,7 +492,8 @@ she will stop in a few seconds, but this is a problem when: 1. Freeze ragdoll is
 each other. Also, freezing ragdolls in action is very unnatural [...]. I suspect a bad joint rotation limit axis setting
 (might got global / local axis wrong?), or maybe a bad joint limit dependence setting? Note that a ragdoll itself should
 be unconscious [...] the force from joint rotation limit are all passive. Ragdoll should not shift itself on the
-ground." Decision: [ADR 0304](../decisions/0304-passive-ragdoll-joints.md). Committed on `main`.
+ground." Decision: [ADR 0304](../decisions/0304-passive-ragdoll-joints.md). Committed on `main` as `395f1ed8` and
+published as `0.0.0-dev.20261202123831+d8ed6345`; that upload's change note is the changelog's new section.
 
 **The test the user set.** Passive tissue stores and loses energy and never makes any, so a ragdoll left alone must
 come to rest. The step was checked against that in three ways: a LuaJIT loop test (the joints driven round closed

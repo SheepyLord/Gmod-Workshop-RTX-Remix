@@ -6,7 +6,8 @@
   of 2026-12-02 on the first round ("a very good proof of concept round [...] Please continue to improve it": a real
   layer between Source's physics and the engine, a downed character that is the game's ragdoll, no teleport back to
   the animation; "only newly spawned models") and their choices "Body shape, always" and "Running into it shoves it";
-  still not on the Workshop page, in the changelog or the README. The
+  still not on the Workshop page, in the changelog or the README; on `delirium-physics`, committed on `main` as
+  `08b81f71` and published as `0.0.0-dev.20261202130458+44824d82`. The
   [report](active-ragdoll-round2-report.md): 18 colliders of the body's own hulls in the game's physics, sent after
   the engine's pose and read back as pushes; a living NPC's on its bones, with a prop's push, a hit or a run into
   it handing it to the engine; the physics gun's pull; down as the game's own ragdoll; the get-up by the engine's

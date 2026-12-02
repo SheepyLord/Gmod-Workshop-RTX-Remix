@@ -12,7 +12,9 @@ work: "the goal is to keep working until fails a resolved, like the get-up."
 
 **Where it stands:** built, tested outside the game and in the PoC install (five runs with the development build,
 two with the package as built), off by default, inert while off. Nothing is said of it on the Workshop page, in
-the changelog or in the README, as the user's instruction of 2026-12-02 asks.
+the changelog or in the README, as the user's instruction of 2026-12-02 asks. On `main` as `08b81f71`; on the
+Workshop item as `0.0.0-dev.20261202130458+44824d82`, the same content (digest `d28f932f`) as the package of PoC run r2q. Its change note
+is the version line alone.
 
 **How to switch it on:** as before: spawn menu, Model Hotloader library, Physics & Performance, the third sub-tab
 (Dynamic Active Ragdoll), "Use active ragdolls (experimental)"; or the console, `mmdhl_active_ragdoll 1`. Single

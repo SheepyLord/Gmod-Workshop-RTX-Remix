@@ -417,3 +417,69 @@ sub-tab, turn on **Use dynamic ragdoll joints** and **Anatomical joint ranges**,
 before keeps its build). Things to look at: feet and wrists at rest, a knee or hip bent far with the physgun, the head
 turned; whether anything shakes. In one drop of run 22 a hand kept vibrating for ten seconds; three more drops did not.
 `mmdhl_realistic_ragdoll_limits 0` (or the checkbox) puts later spawns back on the standard build.
+
+## Ragdolls that move by themselves
+
+The user's report on the build of ADR 0299, against the build before round three (`0.0.0-dev.20261201223146+cb08a649`):
+"The updated version [...] has instability problem where ragdoll moves their entire body themselves, they bodies could
+shift on the ground, and it is especially severe when real body weight and anatomical joint range is on." And: "when
+interacting with the ragdoll, it feels like the joints are being pulled into a wrong direction and is always strained".
+Decision: [ADR 0301](../decisions/0301-a-ragdoll-joint-pulls-only-its-own-bodies.md). Committed on `main`; its
+changelog section is the feature's, its anatomical ranges still out of it.
+
+**What was wrong**, found with test switches in the branch's code over ADR 0299's package (Linlong on gm_construct,
+limpness 100 %, PoC runs 24-29):
+
+- **A joint pulled bodies that are not its own.** Since round one the hips', the shoulders' and the neck's reactions
+  went to the whole torso, shared by its bodies' inertia. A hip at its end turned the shoulders; and while the torso
+  bent, the springs pushed bodies whose angles they do not measure, which can put energy in: the ragdoll crept. With
+  the joints' stiffness at 0 a ragdoll on its back did not move; with body weights its pelvis moved 34.5 units in the
+  last 8 of 16 s, with rest off (run 24). With the reaction on the parent alone the thighs over the box's edge stayed
+  together (1.7 and 0.9 degrees apart against 10.7 and 5.7; with body weights 17.6 and 14.7 against 47.4 and 20.8; run
+  25), but a weighed clavicle alone shook the arm (run 26), so it shares the chest's side.
+- **Rest waited too long.** Round three's limits (5 and 15 degrees, 1 unit a window) kept a creeping ragdoll awake;
+  round two's 8, 20 and 1.5 are back.
+- **A wrist turned about its own length.** The model held the hand's axial turn, which a wrist does not have, within
+  10 degrees each way; the build allows 25. A hand lying on the floor past 10 degrees was pushed back every tick and
+  could not move. A hook on the step (run 28) counted 1,345 large pushes on the neck, wrists and ankles in 12 s of one
+  weighed drop, 1,189 of them on the wrists' axial turn; on the box's edge one wrist sat at -10.1 to -10.6 degrees for
+  the whole case, pushed every tick. Weighed hands (0.4 kg against the carrier's 0.95) shook under them. ADR 0299's
+  ranges let the ankle's eversion and the wrist's deviation rest past their soft ends the same way.
+
+**What changed** (package only, `anatomy_model.lua` and `anatomy.lua`):
+
+- each joint's moment acts on its own two bodies, a clavicle's with the chest (`A.MOVES_WITH`);
+- rest within 8 and 20 degrees and 1.5 units a window, four windows (six while hanging);
+- with body weights the head, hands and feet keep the carrier's damping and at least its inertia per kilogram;
+- no axial turn at the wrist (its hard limit, 25 degrees each way, is all there is);
+- the anatomical ranges (still off by default) keep SCMI's 35 degrees for the wrist's deviation and 15 for the ankle's
+  eversion, and stop its inversion at 35.
+
+Tried and dropped: more damping on the light joints (five times: no change in the game, run 28), and three changes to
+the step (damping in proportion to the stiffness, a cap on the speed a joint's own moment gives it, a cap by the depth
+past an end), each of which let a steady load push a joint through its end in a LuaJIT model of one wrist.
+
+**Measured** (run 29, the committed code; 12 s a case; rest on):
+
+| Case | Shipped (run 26) | Committed (run 29) |
+|---|---|---|
+| Dropped from 60 units | asleep at 9.0 s | 5.0 s |
+| Dropped, body weights | 9.0 s | 11.5 s |
+| Dropped, body weights and the anatomical ranges | never | 8.5 s (from 75 units: 8.5 s) |
+| On her back, body weights | 5.0 s | 3.5 s |
+| The box's edge at the knees | 3.5 s, thighs 1.5 and 2.1 degrees apart | 3.5 s, -0.2 and 1.8 |
+| The edge, body weights | 9.5 s, 47.9 and 21.0 apart | 4.5 s, 7.9 and 9.8 |
+
+Drops vary from launch to launch (one drop with body weights rested at 9.0 s in run 27, never in run 28's first half
+and at 9.5 s in its second), so the 11.5 s is one sample. The large pushes on the light joints: lying with body weights
+3 (192 before), the edge 1 (247), the weighed drop 200 (1,345), with the anatomical ranges 172 and 521 (551 and 956);
+most of what is left is a foot's inversion while it lands on its side.
+
+The launches: six (runs 24-29), about 45 minutes of PoC time, more than a measuring round's usual twenty, for a fix
+whose cause was not where the first runs pointed. The probes and the QA add-on's step hook are scratch, in the
+worktree's `out/rag`.
+
+**For the user's test** (single player): spawn and drop a character with **Use dynamic ragdoll joints** on, with **Real
+body weights** on and off, and with **Anatomical joint ranges**; drag a limb with the physgun and let go; lay one with its knees over
+an edge. Things to look at: whether a ragdoll comes to rest within a few seconds and stays where it lies, hands and feet
+that shake, and how a dragged limb feels.

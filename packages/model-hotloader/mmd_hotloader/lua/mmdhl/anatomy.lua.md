@@ -30,7 +30,8 @@ includes this file in both realms after `physics_editor.lua`.
   bodies have (the ragdoll editor replaces the ragdoll instead). Frozen bodies are never pushed.
 - **Body weights (ADR 0298):** while `_weights` is 1 (0 by default), `A.Weigh` gives a tracked ragdoll's bodies de
   Leva's segment masses (`A.Segments`: each body's share of the ragdoll's own total, which stays the same), the
-  inertias of real segments times `A.WEIGHT_INERTIA` (3; at 1 the feet spun against the ankle's stop in the PoC) and
+  inertias of real segments times `A.WEIGHT_INERTIA` (3; at 1 the feet spun against the ankle's stop in the PoC; the
+  head, hands and feet keep at least the carrier's inertia per kilogram and its damping, ADR 0301) and
   damping of their own (`A.WEIGHT_LINEAR_DAMPING` 0.1, `A.WEIGHT_ANGULAR_DAMPING` 1; the joints damp the rest). It
   starts off because in the PoC a weighed ragdoll's thighs swung apart over an edge within seconds, where the
   carrier's values kept the legs together. `A.Track` plans the ragdoll, weighs it, then plans it again with the new masses. What the bodies had is
@@ -38,8 +39,9 @@ includes this file in both realms after `physics_editor.lua`.
   tracked or its step fails.
 - **Rest:** told by how far the bodies go, since the impulses keep the physics awake and a light body resting against
   the world with a moment on it trembles a little. When for `A.STILL_WINDOWS` (4) windows of `A.STILL_WINDOW` (0.5)
-  seconds in a row no heavy body turns more than `A.STILL_TURN` (5) degrees, no light one (`A.LIGHT`: head, hands,
-  feet) more than `A.STILL_TURN_LIGHT` (15), and the root moves less than `A.STILL_MOVE` (1) unit, every body is put to
+  seconds in a row no heavy body turns more than `A.STILL_TURN` (8) degrees, no light one (`A.LIGHT`: head, hands,
+  feet) more than `A.STILL_TURN_LIGHT` (20), and the root moves less than `A.STILL_MOVE` (1.5) units (round two's
+  limits again since ADR 0301: round three's 5, 15 and 1 let a ragdoll's last creep keep it awake), every body is put to
   sleep (`PhysObj:Sleep`), which keeps the pose, and nothing is applied until something wakes it. While any body is
   frozen (a ragdoll hanging from it) it takes `A.STILL_WINDOWS_HANGING` (6) windows. A ragdoll a player holds
   (`IsPlayerHolding`, the Hotloader's `MMDHLPhysgunHeld`) is not watched at all, so it needs the full count after it is

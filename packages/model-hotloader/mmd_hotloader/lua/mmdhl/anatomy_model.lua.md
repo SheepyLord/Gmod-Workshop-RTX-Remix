@@ -37,9 +37,12 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   for one tick (`opts`, nil as measured: `limpness` and `coupling` as above, `stiffness` on every moment and slope,
   `legs`, `arms`, `trunk` on top of it by `A.REGION`, `damping` on the joints' damping): for each degree of freedom an implicit spring and damper (damping a share `A.DAMPING_RATIO` of critical near
   the ends, plus the joint's own viscous damping) on the relative angular speed about its axis, times `A.RELAX`, on
-  the child and, equal and opposite, on the parent's side: the torso (`A.TORSO`: pelvis, both spine bodies, clavicles)
-  shares a reaction by its bodies' inertia, since a carrier's pelvis weighs about 1 kg. Each side's inertia is the
-  impulsive one: the child about the joint with a quarter of the mass hanging from it, the parent or the torso. A
+  the child and, equal and opposite, on the parent: the joint's own two bodies; a clavicle shares a shoulder's
+  reaction with the chest it is held to (`A.MOVES_WITH`, by their inertia; ADR 0301; until then the whole torso shared
+  the hips', the shoulders' and the neck's reactions, so a hip pulled the shoulders and the bending torso fed the joints
+  energy). Each side's
+  inertia is the impulsive one: the child about the joint with a quarter of the mass hanging from it, the parent (with
+  the chest for a clavicle). A
   frozen side takes nothing. No body is spun faster than `A.MAX_BODY_SPIN` rad/s by one tick; capped exponents and
   speed changes keep a broken input finite.
 - **Fingers:** `A.SetupHand(rig, side, stature)` makes a hand's five chains (each bone's bind transform relative to its
@@ -60,8 +63,9 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   the angle shows, `A.HEEL_MIN` (3) the dead band, `A.HEEL_MAX` (35) the cap.
 - **Anatomical joint ranges (ADR 0299):** `A.HARD_LIMITS`, for each carrier body with a joint (the shoulders and
   clavicles excepted), the constraint ranges on its own x, y and z widened to the normal range of motion and about 5
-  degrees more, never narrower than SCMI's; the comment above it names each axis's motion and sign, measured on the rig
-  frames and in the game. `A.WithHardLimits(profile)` adds them to a physics profile (schema 1) in every axis the profile
+  degrees more, never narrower than SCMI's, and at the light joints never past a soft end (ADR 0301: the wrist's
+  deviation keeps SCMI's, the ankle's eversion SCMI's 15 and its inversion ends at its soft end, 35); the comment above
+  it names each axis's motion and sign, measured on the rig frames and in the game. `A.WithHardLimits(profile)` adds them to a physics profile (schema 1) in every axis the profile
   does not set (friction 0), the profile's own values winning; `A.WithoutHardLimits(profile)` takes off exactly those
   (`{}` when nothing of the player's own is left).
 - **Body segments (ADR 0298):** `A.SEGMENTS` holds de Leva 1996's female segment parameters for each body (mass share,
@@ -70,7 +74,7 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   takes the radius of the anatomical axis it lies closest to in the bind pose), from the rig's segment lengths
   (`anatomy.lua`'s body weights setting uses them).
 - **The data** (end of the file): `A.JOINTS` (spine, neck, shoulders, elbows, wrists, hips, knees, ankles; the
-  clavicles are left to their hard limits), `A.COUPLED`, `A.SEGMENTS` and `A.FINGER_DATA` (the relaxed fingers: Lee
+  clavicles, and since ADR 0301 the wrist's axial turn, are left to their hard limits), `A.COUPLED`, `A.SEGMENTS` and `A.FINGER_DATA` (the relaxed fingers: Lee
   2008's pattern scaled to Su 2005's relaxed means since ADR 0298), each with its source in a comment and in
   [RESEARCH.md](../../../../../docs/RESEARCH.md), "Realistic ragdoll joints (ADR 0295)".
 

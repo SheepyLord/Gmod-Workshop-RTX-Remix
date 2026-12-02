@@ -2,6 +2,19 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-01 · Claude · Ragdolls that moved by themselves with the Dynamic Ragdoll Collision Joint**, the user's report
+  on the build of ADR 0299 (ragdolls moving their whole body and shifting on the ground by themselves, worst with body
+  weights and the anatomical ranges; the joints felt pulled the wrong way and strained), relayed by the main session, on
+  `realistic-ragdoll`; committed on `main`. The [report](realistic-ragdoll-report.md#ragdolls-that-move-by-themselves):
+  PoC runs 24-29 with test switches found the joints' own moments driving the creep, and the whole torso taking the
+  hips', the shoulders' and the neck's reactions since round one; each joint's moment now acts on its own two bodies, a
+  clavicle's with the chest (alone it shook a weighed arm); rest within round two's limits again; with body weights the
+  head, hands and feet keep the carrier's damping and inertia. A hook on the step (run 28) found the rest: the wrist's
+  axial turn, which the anatomy does not have, pushed a hand the floor held past 10 degrees every tick (1,189 of a
+  weighed drop's 1,345 large pushes); it is gone, and ADR 0299's ranges stop the wrist's deviation and the ankle's
+  inversion and eversion at their soft ends. Run 29: every case at rest within 12 s, the weighed drops with the
+  anatomical ranges too. The harness's `step_reactions` and `light_joints`. ADR 0301. Open: the user's test, the
+  anatomical ranges' verdict (ADR 0299), a foot's inversion while it lands.
 - **2026-12-01 · Claude · The Enhanced ground through window glass**, the user's report of 2026-12-01 on Atmospheric
   House RTX (Workshop 3849340171) relayed by the main session, on `sky-glass` (worktree `out/worktrees/skyglass`);
   committed on `main` as `31aa6277` at the user's "Merge and publish" and published as

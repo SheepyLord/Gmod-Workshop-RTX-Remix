@@ -4562,6 +4562,15 @@ collect with the probe removed.
   `out/rag/axis_map.py` read each constraint axis's motion from the rig frames of 750 rigs; PoC run 21 drove every joint
   of a standard build into its stops (the QA add-on's `nl_rag_stops`), run 22 the anatomical build's, with what the
   ragdoll editor sees (`nl_rag_profile`), the knee edge and a drop, run 23 three drops with each build.
+- Ragdolls that move by themselves (ADR 0301): the harness's `step_reactions` (it replaced `step_light_pelvis`) and
+  `light_joints` (it fails on the model before the decision), `weights`' light bodies and `hard_limits`' new inversion;
+  PoC runs 24-29 of the branch's code as a scratch add-on over ADR 0299's package, with test switches set by the QA
+  add-on's `nl_rag_set`: a ragdoll on its back and dropped with rest off and the joints' parts switched off one by one
+  (`nl_rag_drift`, run 24), the shared reaction against the parent alone at the knee edge (run 25), with rest on the
+  shipped build against candidates (runs 26, 27), the step's large pushes on the light joints logged by a hook
+  (`nl_rag_kicks`, run 28, with five times their damping), and the committed code (run 29): drops with body weights
+  off, on, and on with the anatomical ranges from 60 and 75 units, lying with body weights, the edge with body weights
+  off and on. A LuaJIT model of one wrist (scratch) tried three changes to the step against a steady load.
 - Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
   other than Linlong (heels only offline: no heeled character in the PoC), a ragdoll held with the real physgun
   (simulated by freezing it and setting the Hotloader's held flag).

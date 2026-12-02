@@ -6,6 +6,19 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Dynamic Ragdoll Collision Joint: ragdolls hold still (2026-12-01)
+
+- **Ragdolls no longer move by themselves.** With the Dynamic Ragdoll Collision Joint on, a ragdoll could keep
+  creeping after it fell, shift over the ground, or let its legs drift apart over an edge, worst with real body
+  weights. Each joint now pushes only the two body parts it connects, so a hip no longer pulls at the shoulders and a
+  limb you drag no longer strains the rest of the body. Ragdolls also settle into rest more readily
+  ([ADR 0301](docs/decisions/0301-a-ragdoll-joint-pulls-only-its-own-bodies.md),
+  [report](docs/handover/realistic-ragdoll-report.md#ragdolls-that-move-by-themselves)).
+- **Hands and feet settle.** A hand resting on the floor could keep shaking, most of all with real body weights: the
+  joint kept pushing it to turn about its own length against the floor's hold. The wrist now leaves that turn to its
+  normal limit, and with real body weights the head, hands and feet keep the ragdoll's own turning resistance and
+  damping.
+
 ### The ground below the horizon through window glass (2026-12-01)
 
 - **No more dark blotches through windows.** With the Enhanced sky, looking through window glass or into a mirror at

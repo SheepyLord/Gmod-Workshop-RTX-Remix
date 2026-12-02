@@ -177,14 +177,20 @@ local function subtree(i)
 end
 A.Subtree=subtree
 
--- How the bodies answer a joint's moment. The moment goes in as equal and opposite angular impulses on the two sides,
--- and each body pushed turns at first about its own centre of mass; the ball joints then carry the rest. So each
--- side's inertia is that of the bodies it pushes, about the joint, with a quarter of the mass hanging from them (a
--- body hanging from a ball joint answers a push at its pivot with about a quarter of its mass). The reaction on a
--- torso body is shared by the whole torso, whose tight spine limits hold it together: a carrier's pelvis is light
--- (mass bias 1 of 74, about 1 kg), and the hips' reaction alone spun it apart in the first PoC run.
+-- How the bodies answer a joint's moment (ADR 0301). The moment goes in as equal and opposite angular impulses on the
+-- joint's own two bodies, the child and its parent, and each body pushed turns at first about its own centre of mass;
+-- the ball joints then carry the rest. So each side's inertia is that of the bodies it pushes, about the joint, with a
+-- quarter of the mass hanging from them (a body hanging from a ball joint answers a push at its pivot with about a
+-- quarter of its mass). A clavicle, which its own joint holds within a few degrees of the chest, takes a shoulder's
+-- reaction together with the chest (A.MOVES_WITH, shared by their inertia about their centre): alone, a weighed
+-- clavicle (2.5 % of the body) spun against those narrow limits and shook the arm (PoC run 26). Until ADR 0301 the
+-- hips', the shoulders' and the neck's reactions were shared by the whole torso (pelvis, both spine bodies, both
+-- clavicles): a hip then pulled at the shoulders and the spine, and whenever the torso bent the spring's push went to
+-- bodies other than the ones whose angle it measures, which fed the joints energy. Ragdolls crept over the floor by
+-- themselves, their thighs drifted apart over an edge, and the joints felt strained (the user's report of 2026-12-01;
+-- runs 24-26).
 local IN=0.0254
-A.TORSO={[0]=true,[1]=true,[2]=true,[4]=true,[8]=true}
+A.MOVES_WITH={[4]=2,[8]=2}
 -- Squared distance (m2) of point p from the line through o along unit a (points in inches).
 local function offLine(p,o,ax,ay,az)
  local x,y,z=(p[1]-o[1])*IN,(p[2]-o[2])*IN,(p[3]-o[3])*IN
@@ -256,19 +262,22 @@ function A.Setup(rig,mass,own,com)
  -- its mass (radius of gyration 8 cm).
  local ownI={}
  for i=0,17 do ownI[i]=tonumber(own and own[i]) or m[i]*.0064 if ownI[i]<=0 then ownI[i]=m[i]*.0064 end end
- -- The torso's centre and each torso body's share of a reaction (its inertia about that centre).
- local tm,gx,gy,gz=0,0,0,0
- for b in pairs(A.TORSO) do tm=tm+m[b] gx,gy,gz=gx+m[b]*c[b][1],gy+m[b]*c[b][2],gz+m[b]*c[b][3] end
- local g={gx/tm,gy/tm,gz/tm}
- local torso,torsoI={},0
- for b=0,17 do
-  if A.TORSO[b] then
+ -- The bodies that take a joint's reaction: its parent, and what the parent moves with; their shares are their
+ -- inertias about their common centre, and their sum the side's inertia.
+ local function parentSide(parent)
+  local list={parent} if A.MOVES_WITH[parent] then list[2]=A.MOVES_WITH[parent] end
+  if #list==1 then return {{body=parent,share=1}},nil end
+  local tm,gx,gy,gz=0,0,0,0
+  for _,b in ipairs(list) do tm=tm+m[b] gx,gy,gz=gx+m[b]*c[b][1],gy+m[b]*c[b][2],gz+m[b]*c[b][3] end
+  local g={gx/tm,gy/tm,gz/tm} local out,total={},0
+  for _,b in ipairs(list) do
    local x,y,z=(c[b][1]-g[1])*IN,(c[b][2]-g[2])*IN,(c[b][3]-g[3])*IN
-   local share=ownI[b]+m[b]*(x*x+y*y+z*z) torso[#torso+1]={body=b,share=share} torsoI=torsoI+share
+   local share=ownI[b]+m[b]*(x*x+y*y+z*z) out[#out+1]={body=b,share=share} total=total+share
   end
+  return out,total
  end
  local plan={frame=frame,q0=q0,qn=qn,p0=p0,pn=pn,mass=m,own=ownI,totalMass=total,stature=stature,scale=(total/70)*(stature/1.75),
-  joints={},corrections=corrections,palms=palms,bone=bone,torso=torso,torsoInertia=torsoI}
+  joints={},corrections=corrections,palms=palms,bone=bone}
  for child,def in pairs(A.JOINTS) do
   local parent=A.PARENT[child] local side=A.SIDE[child]
   local qp,qc=qn[parent],qn[child]
@@ -277,8 +286,8 @@ function A.Setup(rig,mass,own,com)
   local xx,xy,xz=qrot(qc[1],qc[2],qc[3],qc[4],1,0,0)
   local o=pn[child]
   local j={child=child,parent=parent,name=def.name,region=A.REGION[child],Qn={qnorm(Qx,Qy,Qz,Qw)},dofs={},byId={},c0=def.damping or 0}
-  -- The parent's side: the torso for a limb, the head or a shoulder on it; the parent body alone otherwise.
-  j.group=(A.TORSO[parent] and not A.TORSO[child]) and torso or {{body=parent,share=1}}
+  -- The parent's side: the parent body, with the chest for a clavicle (A.MOVES_WITH).
+  local groupI j.group,groupI=parentSide(parent)
   local below={} for b in pairs(subtree(child)) do if b~=child then below[#below+1]=b end end
   -- A side's inertia about the axis (ax,ay,az) through the joint.
   local function sides(ax,ay,az,twist)
@@ -290,9 +299,7 @@ function A.Setup(rig,mass,own,com)
     if twist then at=c[b] else local k=b while A.PARENT[k]~=child do k=A.PARENT[k] end at=pn[k] end
     ic=ic+.25*m[b]*offLine(at,o,ax,ay,az)
    end
-   local ip
-   if #j.group>1 then ip=torsoI
-   else ip=twist and ownI[parent]*.5 or ownI[parent]+m[parent]*offLine(c[parent],pn[parent],ax,ay,az) end
+   local ip=groupI or (twist and ownI[parent]*.5 or ownI[parent]+m[parent]*offLine(c[parent],pn[parent],ax,ay,az))
    return ic,ip
   end
   for n,d in ipairs(def.dofs) do
@@ -514,8 +521,9 @@ function A.Step(plan,q,w,frozen,dt,scale,out,opts)
  for _,j in ipairs(plan.joints) do
   local cf=frozen and frozen[j.child]
   -- The parent's side that can move, and its share of the side's inertia.
+  local group=j.group
   local all,free=0,0
-  for _,s in ipairs(j.group) do all=all+s.share if not (frozen and frozen[s.body]) then free=free+s.share end end
+  for _,s in ipairs(group) do all=all+s.share if not (frozen and frozen[s.body]) then free=free+s.share end end
   local pf=free<=0
   local tone=stiffness*(opts and opts[j.region] or 1)
   if not (pf and cf) then
@@ -539,7 +547,7 @@ function A.Step(plan,q,w,frozen,dt,scale,out,opts)
      local impulse=inertia*change*relax
      if not cf then local o=out[j.child] o[1],o[2],o[3]=o[1]+ax*impulse,o[2]+ay*impulse,o[3]+az*impulse end
      if not pf then
-      for _,s in ipairs(j.group) do
+      for _,s in ipairs(group) do
        if not (frozen and frozen[s.body]) then
         local part=impulse*s.share/free local o=out[s.body] o[1],o[2],o[3]=o[1]-ax*part,o[2]-ay*part,o[3]-az*part
        end
@@ -742,9 +750,12 @@ A.JOINTS={
  [6]={name='elbow',damping=.1,dofs={swing('flex','F',0,132.85,2.846,1,.152,.1647),twist('sup','PALM','F',-75,80,1.5,1.5,.07)}},
  [10]={name='elbow',damping=.1,dofs={swing('flex','F',0,132.85,2.846,1,.152,.1647),twist('sup','PALM','F',-75,80,1.5,1.5,.07)}},
  -- Wrist: AAOS range, central stiffness Formica 2012 (N m/rad: towards flexion 0.554, extension 1.021, radial 1.710,
- -- ulnar 1.245); no axial turn of its own.
- [7]={name='wrist',damping=.02,dofs={swing('flex','PALM',-65,75,3,3,.08),swing('dev','RAD',-30,20,3,3,.12),twist('twist','PALM','F',-10,10,2,2,.15)}},
- [11]={name='wrist',damping=.02,dofs={swing('flex','PALM',-65,75,3,3,.08),swing('dev','RAD',-30,20,3,3,.12),twist('twist','PALM','F',-10,10,2,2,.15)}},
+ -- ulnar 1.245). No axial turn of its own, so none is modelled: its build's hard limit (25 degrees each way) is all
+ -- there is. Until ADR 0301 a soft end at 10 degrees each way held it; a hand lying on the floor sat past it, and the
+ -- step pushed it back every tick against the floor's hold, which kept a weighed ragdoll's hands shaking (PoC run 28:
+ -- 1,189 of a drop's 1,345 large pushes on the light joints).
+ [7]={name='wrist',damping=.02,dofs={swing('flex','PALM',-65,75,3,3,.08),swing('dev','RAD',-30,20,3,3,.12)}},
+ [11]={name='wrist',damping=.02,dofs={swing('flex','PALM',-65,75,3,3,.08),swing('dev','RAD',-30,20,3,3,.12)}},
  -- Hip: flexion is Riener & Edrich's (A.COUPLED); adduction resisted by 1.276 exp(-0.137 abduction) N m
  -- (Mirshams Shahshahani & Ashton-Miller 2020); abduction end estimated from the AAOS range; rotation's slack region
  -- and 0.8 N m per degree beyond it (van Arkel 2015).
@@ -762,7 +773,7 @@ A.REGION={[1]='trunk',[2]='trunk',[3]='trunk',[5]='arms',[6]='arms',[7]='arms',[
 -- Formica 2012's central stiffness (N m per degree), below and above the neutral angle.
 for _,c in ipairs({7,11}) do
  local d=A.JOINTS[c].dofs
- d[1].kl,d[1].kh=1.021*RAD,.554*RAD d[2].kl,d[2].kh=1.245*RAD,1.710*RAD d[3].kl,d[3].kh=.05,.05
+ d[1].kl,d[1].kh=1.021*RAD,.554*RAD d[2].kl,d[2].kh=1.245*RAD,1.710*RAD
 end
 for _,c in ipairs({6,10}) do local d=A.JOINTS[c].dofs d[2].kl,d[2].kh=.240*RAD,.186*RAD end
 -- Riener & Edrich 1999, J Biomech 32:539-544: the hip, knee and ankle's passive moments, each depending on its
@@ -864,29 +875,31 @@ end
 -- the joints are on). For each carrier body, its constraint's ranges in degrees, on the constraint's own x, y and z (the
 -- child bone's axes), widened to the normal range of motion and about 5 degrees more, never narrower than SCMI's
 -- (physics_profile.lua P.DEFAULTS); an axis left out keeps SCMI's. The joints' soft ends (A.JOINTS) then come first and
--- the hard stop stays behind them. The axes and their signs are those of the carriers' current frames: the rig frames
--- of 707 of 750 rigs (the PoC's and the field library's; the other 43 are legacy imports, and a build with these ranges
--- is always a new fit) and PoC run 21, which drove each joint into its stops. Lumbar and thoracic z+ is flexion, the
--- neck's z+ extension; the elbow's z- flexion, x+ pronation on the left and supination on the right; the wrist's z+
--- extension, y+ ulnar deviation on the left and radial on the right; the hip's z- flexion, y+ adduction and x+ internal
--- rotation on the left (abduction and external rotation on the right); the knee's z+ flexion; the ankle's z+
--- plantarflexion, x+ eversion on the left and inversion on the right. Normal ranges: AAOS, 38 CFR 4.71a, Roaas &
--- Andersson 1982, Soucie 2011 (RESEARCH.md "Round three"). The shoulders and clavicles keep SCMI's: their bind pose is
--- the A pose, whose ranges these axes do not describe simply.
+-- the hard stop stays behind them. Not past a soft end at the light joints (ADR 0301): there a hand or foot held by the
+-- floor beyond its soft end is pushed back every tick, so the wrist's deviation keeps SCMI's 35 each way and the
+-- ankle's eversion SCMI's 15, its inversion ending with its soft end at 35. The axes and their signs are those of the
+-- carriers' current frames: the rig frames of 707 of 750 rigs (the PoC's and the field library's; the other 43 are
+-- legacy imports, and a build with these ranges is always a new fit) and PoC run 21, which drove each joint into its
+-- stops. Lumbar and thoracic z+ is flexion, the neck's z+ extension; the elbow's z- flexion, x+ pronation on the left
+-- and supination on the right; the wrist's z+ extension, y+ ulnar deviation on the left and radial on the right; the
+-- hip's z- flexion, y+ adduction and x+ internal rotation on the left (abduction and external rotation on the right);
+-- the knee's z+ flexion; the ankle's z+ plantarflexion, x+ eversion on the left and inversion on the right. Normal
+-- ranges: AAOS, 38 CFR 4.71a, Roaas & Andersson 1982, Soucie 2011 (RESEARCH.md "Round three"). The shoulders and
+-- clavicles keep SCMI's: their bind pose is the A pose, whose ranges these axes do not describe simply.
 A.HARD_LIMITS={
  ['ValveBiped.Bip01_Spine1']={y={-25,25},z={-20,40}},            -- lumbar: flexion 40, extension 20, side 25
  ['ValveBiped.Bip01_Spine4']={x={-35,35},y={-20,20},z={-20,35}},  -- thoracic: flexion 35, side 20, turn 35
  ['ValveBiped.Bip01_Head1']={x={-80,80},y={-45,45},z={-50,50}},   -- neck: turn 80, side 45, flexion and extension 50
  ['ValveBiped.Bip01_L_Forearm']={x={-90,85},z={-150,10}},         -- elbow: flexion 150; supination 90, pronation 85
  ['ValveBiped.Bip01_R_Forearm']={x={-85,90},z={-150,10}},
- ['ValveBiped.Bip01_L_Hand']={y={-35,45},z={-85,75}},             -- wrist: flexion 85, extension 75; ulnar 45
- ['ValveBiped.Bip01_R_Hand']={y={-45,35},z={-85,75}},
+ ['ValveBiped.Bip01_L_Hand']={z={-85,75}},                         -- wrist: flexion 85, extension 75
+ ['ValveBiped.Bip01_R_Hand']={z={-85,75}},
  ['ValveBiped.Bip01_L_Thigh']={x={-50,45},y={-50,60},z={-130,30}}, -- hip: flexion 130; abduction 50; rotation 45/50
  ['ValveBiped.Bip01_R_Thigh']={x={-45,50},y={-60,50},z={-130,30}},
  ['ValveBiped.Bip01_L_Calf']={z={-10,150}},                        -- knee: flexion 150
  ['ValveBiped.Bip01_R_Calf']={z={-10,150}},
- ['ValveBiped.Bip01_L_Foot']={x={-40,25},y={-25,25},z={-25,55}},   -- ankle: plantarflexion 55, dorsiflexion 25; inversion 40, eversion 25
- ['ValveBiped.Bip01_R_Foot']={x={-25,40},y={-25,25},z={-25,55}},
+ ['ValveBiped.Bip01_L_Foot']={x={-35,15},y={-25,25},z={-25,55}},   -- ankle: plantarflexion 55, dorsiflexion 25; inversion 35
+ ['ValveBiped.Bip01_R_Foot']={x={-15,35},y={-25,25},z={-25,55}},
 }
 local function deepCopy(t) if type(t)~='table' then return t end local c={} for k,v in pairs(t) do c[k]=deepCopy(v) end return c end
 -- A spawn's physics profile (schema 1, the options' physicsOverrides) with the anatomical hard ranges in every axis it

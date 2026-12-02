@@ -113,8 +113,10 @@ end
 -- where it was let go, legs out over an edge; the user's report of 2026-12-01). The server's
 -- mmdhl_realistic_ragdoll_sleep at 0 never puts a ragdoll to sleep.
 -- The user's report of 2026-12-01 (round three): rest came too soon for the joints to settle and for a hanging ragdoll;
--- now four still windows (2 s), six while any body is frozen (a ragdoll hanging from it), heavy bodies within 5 degrees.
-A.STILL_WINDOW,A.STILL_WINDOWS,A.STILL_WINDOWS_HANGING,A.STILL_TURN,A.STILL_TURN_LIGHT,A.STILL_MOVE=.5,4,6,5,15,1
+-- now four still windows (2 s), six while any body is frozen (a ragdoll hanging from it). Round three also tightened a
+-- window's limits to 5 and 15 degrees and 1 unit, which let a ragdoll's last creep keep it awake: it moved over the
+-- floor by itself (the user's next report, ADR 0301); round two's 8 and 20 degrees and 1.5 units again.
+A.STILL_WINDOW,A.STILL_WINDOWS,A.STILL_WINDOWS_HANGING,A.STILL_TURN,A.STILL_TURN_LIGHT,A.STILL_MOVE=.5,4,6,8,20,1.5
 A.LIGHT={[3]=true,[7]=true,[11]=true,[14]=true,[17]=true}
 local tracked={}
 local q,w,frozen,impulses={},{},{},nil
@@ -224,7 +226,15 @@ function A.Weigh(ent,st)
  for i=0,17 do
   local p,s=st.bodies[i],seg[i] local m=math.max(total*s.fraction/shares,.05)
   local k=m*A.WEIGHT_INERTIA
-  p:SetMass(m) p:SetInertia(Vector(s.perKg[1]*k,s.perKg[2]*k,s.perKg[3]*k)) p:SetDamping(A.WEIGHT_LINEAR_DAMPING,A.WEIGHT_ANGULAR_DAMPING)
+  local I=Vector(s.perKg[1]*k,s.perKg[2]*k,s.perKg[3]*k) local lin,ang=A.WEIGHT_LINEAR_DAMPING,A.WEIGHT_ANGULAR_DAMPING
+  -- The head, hands and feet keep at least the carrier's inertia (per kilogram) and damping: light enough with
+  -- real segments' inertias, they shook against the floor and moved the whole body (PoC runs 24-26, ADR 0301).
+  if A.LIGHT[i] then
+   local c=saved[i] local f=m/math.max(c.mass,1e-6)
+   I=Vector(math.max(I.x,c.inertia.x*f),math.max(I.y,c.inertia.y*f),math.max(I.z,c.inertia.z*f))
+   lin,ang=math.max(lin,c.linear or 0),math.max(ang,c.angular or 0)
+  end
+  p:SetMass(m) p:SetInertia(I) p:SetDamping(lin,ang)
  end
  st.weights=saved
  return true

@@ -17,7 +17,9 @@ python tools\tests\test_hotloader_anatomy.py
 The tests: Source's angle convention both ways; swing and twist; the character's frame and palms; the angles of known
 poses on both sides of the body; one-joint moments that rise only at the ends of a range; Riener & Edrich's published
 moments at known postures and the hamstring and gastrocnemius couplings; internal, finite impulses; a spread leg pulled
-back into its range that comes to rest; a light pelvis that shares a hip's reaction with the torso; the fingers' bind pose and flexion towards the palm, their rest, tenodesis and
+back into its range that comes to rest; a joint's reaction kept on its own bodies (ADR 0301; it was a light pelvis
+sharing a hip's reaction with the torso); no push on a hand turned about its own long axis, and the light joints'
+anatomical ranges within their soft ends (ADR 0301); the fingers' bind pose and flexion towards the palm, their rest, tenodesis and
 limits, their sag under gravity and their give against a surface; the server's switch (nothing hooked or pushed while
 off; a mass changed in place planned again) and the client's (fingers posed while on and put back when off, a hand the
 Finger Poser posed left alone); rest (a still ragdoll put to sleep, nothing applied while it sleeps, pushed again once woken;

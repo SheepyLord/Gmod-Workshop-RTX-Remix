@@ -708,21 +708,62 @@ function scenarios.finger_curl()
  end
 end
 
--- A carrier's pelvis is light (about 1 kg): the hips' reaction goes to the whole torso, so no torso body is spun much
--- faster than the others, and no body faster than the cap, in one tick.
-function scenarios.step_light_pelvis()
+-- A joint's reaction stays on its own two bodies (ADR 0301): legs pushed past their range change the impulses on the
+-- legs and the pelvis only, a shoulder's on the arm, its clavicle and the chest only; the impulses add up to nothing;
+-- no body is spun past the per-tick cap. (Until ADR 0301 the whole torso shared a hip's reaction, so a hip pulled the
+-- shoulders.)
+-- The light joints (ADR 0301): the wrist has no axial turn of its own, so a hand turned 20 degrees about its long axis
+-- gets no push about that axis from the step (its build's hard limit holds it; a soft end at 10 degrees pushed a hand
+-- the floor held every tick); and the anatomical ranges stop the wrist's deviation and the ankle's inversion and
+-- eversion at their soft ends at most.
+function scenarios.light_joints()
+ local rig=makeRig() local p=plan(rig)
+ local still={} for b=0,17 do still[b]={0,0,0} end
+ for _,c in ipairs({7,11}) do
+  check(p.jointOf[c].byId.twist==nil,'wrist '..c..': no axial turn modelled')
+  local q=bindQ(rig) local qc=q[c] local ax={A.QRot(qc[1],qc[2],qc[3],qc[4],1,0,0)}
+  q=turn(q,c,ax,20)
+  local out=A.Step(p,q,still,{},1/66,1.5)
+  local o=out[c] local along=o[1]*ax[1]+o[2]*ax[2]+o[3]*ax[3]
+  check(math.abs(along)<1e-9,'wrist '..c..": no push about the hand's long axis ("..along..')')
+ end
+ check(A.HARD_LIMITS['ValveBiped.Bip01_L_Hand'].y==nil and A.HARD_LIMITS['ValveBiped.Bip01_R_Hand'].y==nil,"the wrist's deviation keeps the build's range")
+ -- The ankle's x is eversion on the left and inversion on the right (the table's note); 'inv' is inversion.
+ for _,s in ipairs({{'L',14,-1},{'R',17,1}}) do
+  local inv=A.JOINTS[s[2]].dofs[3] check(inv.id=='inv',"the ankle's inversion")
+  local x=A.HARD_LIMITS['ValveBiped.Bip01_'..s[1]..'_Foot'].x
+  local inversion,eversion
+  if s[3]<0 then inversion,eversion=-x[1],x[2] else inversion,eversion=x[2],-x[1] end
+  check(inversion<=inv.hi and eversion<=-inv.lo,s[1]..' ankle: inversion '..inversion..' and eversion '..eversion..' within the soft ends '..inv.hi..' and '..(-inv.lo))
+ end
+end
+
+function scenarios.step_reactions()
  local rig=makeRig()
  local mass={} for i=0,17 do mass[i]=MASS[i] end mass[0]=.95
  local p=A.Setup(rig,mass) check(p,'setup')
- local q=bindQ(rig) local w={} for b=0,17 do w[b]={0,0,0} end
- q=turn(q,12,FWD,58) q=turn(q,15,FWD,-58) q=turn(q,13,LEFT,-8)
- local out=A.Step(p,q,w,{},1/66,1.5)
- local function spin(b) local o=out[b] return math.sqrt(o[1]^2+o[2]^2+o[3]^2)/p.own[b] end
- check(spin(0)<3*math.max(spin(1),spin(2)),'the pelvis turns with the torso: '..spin(0)..' against '..spin(1)..', '..spin(2))
- for b=0,17 do check(spin(b)<=A.MAX_BODY_SPIN+1e-9,'body '..b..' within the cap') end
- local t=0 for _,s in ipairs(p.torso) do t=t+s.share end
- local pelvisShare=0 for _,s in ipairs(p.torso) do if s.body==0 then pelvisShare=s.share/t end end
- check(pelvisShare<.2,'the light pelvis takes a small share of a reaction: '..pelvisShare)
+ local still={} for b=0,17 do still[b]={0,0,0} end
+ local function copy(out) local c={} for b=0,17 do c[b]={out[b][1],out[b][2],out[b][3]} end return c end
+ local base=copy(A.Step(p,bindQ(rig),still,{},1/66,1.5))
+ local function changed(q,what)
+  local out=copy(A.Step(p,q,still,{},1/66,1.5))
+  local d={} local sx,sy,sz=0,0,0
+  for b=0,17 do
+   d[b]=math.sqrt((out[b][1]-base[b][1])^2+(out[b][2]-base[b][2])^2+(out[b][3]-base[b][3])^2)
+   sx,sy,sz=sx+out[b][1],sy+out[b][2],sz+out[b][3]
+   check(math.sqrt(out[b][1]^2+out[b][2]^2+out[b][3]^2)/p.own[b]<=A.MAX_BODY_SPIN+1e-9,what..': body '..b..' within the cap')
+  end
+  check(math.abs(sx)+math.abs(sy)+math.abs(sz)<1e-9,what..': the impulses add up to nothing')
+  return d
+ end
+ local q=bindQ(rig) q=turn(q,12,FWD,58) q=turn(q,15,FWD,-58) q=turn(q,13,LEFT,-8)
+ local d=changed(q,'legs')
+ for _,b in ipairs({0,12,13,15}) do check(d[b]>1e-6,'legs: body '..b..' takes its joints\' impulses') end
+ for _,b in ipairs({1,2,3,4,5,6,7,8,9,10,11}) do check(d[b]<1e-12,'legs: body '..b..' takes none of the hips\' or the knee\'s reaction ('..d[b]..')') end
+ local q2=bindQ(rig) q2=turn(q2,5,FWD,-100)
+ d=changed(q2,'shoulder')
+ for _,b in ipairs({5,4,2}) do check(d[b]>1e-6,'shoulder: body '..b..' takes the reaction') end
+ for _,b in ipairs({0,1,3,8,9,12,15}) do check(d[b]<1e-12,'shoulder: body '..b..' takes none of it ('..d[b]..')') end
 end
 
 -- A ragdoll that stays where it is: put to sleep after two still half-second windows, nothing applied while it
@@ -809,7 +850,10 @@ function scenarios.weights()
  near(ent.masses[0]/total,A.SEGMENTS[0].mass/shares,1e-6,'the pelvis gets the lower trunk\'s share')
  for i=0,17 do
   local I=ent.inertia[i] check(I and I.x>0,'an inertia on body '..i)
-  near(ent.damping[i][1],wA.WEIGHT_LINEAR_DAMPING,1e-9,'the body damping on body '..i) near(ent.damping[i][2],wA.WEIGHT_ANGULAR_DAMPING,1e-9,'and angular')
+  -- The head, hands and feet keep the carrier's damping (the stub's 0.8 and 5) when it is the larger (ADR 0301).
+  local light=wA.LIGHT[i]
+  near(ent.damping[i][1],light and .8 or wA.WEIGHT_LINEAR_DAMPING,1e-9,'the body damping on body '..i) near(ent.damping[i][2],light and 5 or wA.WEIGHT_ANGULAR_DAMPING,1e-9,'and angular')
+  if light then for _,c in ipairs({'x','y','z'}) do check(I[c]>=.01*ent.masses[i]/MASS[i]-1e-12,'light body '..i..' keeps at least the carrier\'s inertia per kilogram') end end
   -- Every body turns like a real segment of its size: at least a centimetre's radius of gyration, and the trunk's
   -- from its length in the stature, not from the spine bones a unit apart (PoC run 16: the pelvis spun up and blew
   -- the ragdoll apart).
@@ -893,7 +937,7 @@ function scenarios.hard_limits()
  local both=A.WithHardLimits(own)
  local foot=both.bodies['ValveBiped.Bip01_L_Foot']
  check(foot.limits.z[1]==-10 and foot.limits.z[2]==10,'the player\'s own limit wins')
- check(foot.limits.x[1]==-40 and foot.massBias==2 and both.surfaceprop=='rubber','the rest added, the player\'s other values kept')
+ check(foot.limits.x[1]==-35 and foot.massBias==2 and both.surfaceprop=='rubber','the rest added, the player\'s other values kept')
  check(own.bodies['ValveBiped.Bip01_L_Foot'].limits.x==nil,'the player\'s table is not changed')
  check(#P.CheckPhysics(both)==0,'and the build accepts that too')
  local back=A.WithoutHardLimits(both)

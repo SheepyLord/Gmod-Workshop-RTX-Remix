@@ -49,8 +49,11 @@ class AnatomyTests(unittest.TestCase):
     def test_a_spread_leg_is_pulled_back_and_settles(self):
         self.run_lua('step_returns')
 
-    def test_a_light_pelvis_shares_the_reaction_with_the_torso(self):
-        self.run_lua('step_light_pelvis')
+    def test_a_joints_reaction_stays_on_its_own_bodies(self):
+        self.run_lua('step_reactions')
+
+    def test_the_light_joints_push_no_hand_or_foot_held_past_a_soft_end(self):
+        self.run_lua('light_joints')
 
     def test_fingers_at_the_bind_pose_flex_towards_the_palm(self):
         self.run_lua('fingers_bind')

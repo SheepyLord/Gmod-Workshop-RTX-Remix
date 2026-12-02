@@ -11492,6 +11492,53 @@ coefficients were not obtained.
   seconds measured; in run 23 no drop did, with either build (three each: with the ranges one rested within 10 s and
   two were one still window short, with SCMI's two of three rested).
 
+**Ragdolls that move by themselves (2026-12-01, Claude; [ADR 0301](decisions/0301-a-ragdoll-joint-pulls-only-its-own-bodies.md)).**
+- An internal moment τ that a joint puts on its child and, equal and opposite, on its parent works at the rate
+  τ·(ω_child - ω_parent): a spring's work is the energy it stores, a damper's is never positive. Shared out over other
+  bodies by fixed shares s_i, the rate is τ·(ω_child - Σ s_i ω_i), which differs whenever those bodies turn against
+  the parent: then the spring and the damper can put energy in. The sum of the impulses stays zero, so the ragdoll
+  gains no spin of its own, but friction with the floor turns the bodies' working against each other into creep.
+- What drives the creep (C, PoC run 24: Linlong on gm_construct, limpness 100 %, rest off, on her back 16 s, the
+  pelvis's path in the last 8 s): the joints off 0.0 units, their stiffness 0 0.0, as shipped 2.1, limpness 50 2.2,
+  the two-joint coupling off 9.3, the damping off 2.6, the head's, hands' and feet's moments off 2.5, body weights 34.5,
+  body weights with the anatomical ranges 11.2. Dropped from 60 units, 16 s: the joints off 0.0, as shipped 11.6, body
+  weights 3.5, with the anatomical ranges 7.1 (a foot at up to 1,310 degrees a second).
+- The shared reaction against the parent alone (C, run 25, rest off, the box's edge at the knees 10 s): the thighs'
+  lean 10.7 and 5.7 degrees against 1.7 and 0.9; with body weights 47.4 and 20.8 against 17.6 and 14.7. The spine's
+  measured stiffness in place of limpness: 7.2 and 6.0, 30.2 and 15.1; with the parent alone 1.3 and 1.9, 7.3 and -25.9.
+- Rest on (C, run 26, 12 s each): the shipped build fell asleep at 9.0 s (drop), 9.0 (drop, body weights), never (drop,
+  body weights and the ranges), 5.0 (lying, body weights), 3.5 (edge), 9.5 (edge, body weights, thighs 47.9 and 21.0
+  degrees apart); the parent alone with round two's limits and the light bodies' floor at 7.0, never, never, 3.5, 3.5
+  and 4.5 (thighs 5.2 and 7.7). Its weighed drops never settled: the clavicle (2.5 % of the body) alone took a
+  shoulder's reaction and spun against its own joint's limits of a few degrees; the pelvis moved 42.4 units in the last
+  6 s, and with the ranges the hand and forearm turned at 482 and 465 degrees a second.
+- The clavicle sharing the chest's side (C, run 27, the same cases): asleep at 5.0 s (drop), 9.0 (drop, body
+  weights), never (drop, body weights and the ranges: a hand at up to 972 degrees a second in bursts, near the step's
+  per-tick cap of 15 rad/s), 4.0 (lying), 3.5 (edge, thighs -0.4 and 1.7), 4.5 (edge, body weights, 9.8 and 11.0).
+- The step's pushes on the light joints (C, run 28: a server hook on the step for 12 s after each release, every
+  degree of freedom of the neck, wrists and ankles whose speed it changed by 4 rad/s or more in a tick): a drop with
+  body weights 1,345 (the wrists' axial turn 628 and 561; 1,223 with the joint past a soft end), with the anatomical
+  ranges 551 and 956 (the feet's inversion 214 and 579), without body weights 129; lying with body weights 192, on the
+  box's edge 247 (one wrist's axial turn 244). On the edge that wrist sat at -10.1 to -10.6 degrees, just past its soft
+  end at -10, for the whole case: end moment 2.6-2.8 N m, step stiffness 22-24 N m/rad, the step's inertia 0.0010 kg
+  m2, the hand's speed -0.5 to 0.3 rad/s, the step's target 4.2-4.4 rad/s every tick. The pushes point back into the
+  range (no sign error); the floor held the hand. The implicit step against such a hold delivers relax x m / D of the
+  end's moment, D = 1 + dt (c + dt k) / I: about 0.23 of 2.7 N m here.
+- Five times the neck's, wrists' and ankles' viscous damping (C, run 28's second half) changed none of it: 1,214 pushes
+  in the weighed drop, 236 on the edge; asleep at 7.5, never, 9.5, 5.0, 4.0 and 4.5 s against 6.0, 7.5, never, 4.5,
+  4.5 and 4.5.
+- A LuaJIT model of one wrist (the forearm held, no gravity, limpness 100 %): released 25 degrees past an end the step
+  sends the hand back at 7-9 rad/s and it coasts to rest without reaching the other end. A load of 1 N m pressing it
+  into the end holds it 13 degrees past it with the shipped step. Damping in proportion to the stiffness (0.1 s) or a
+  cap of 2 rad/s on the speed the moment gives takes the kick out (1.3 and 2.0 rad/s) but lets the same load turn the
+  hand all the way round; a cap by the depth past the end (0.1-0.2 s) keeps a kick of 4.5-4.8 rad/s and lets the load
+  sink it 34-68 degrees past the end. The step must give a joint at rest about 6 rad/s outward each tick to cancel 1 N
+  m on a 0.0032 kg m2 hand.
+- No axial turn at the wrist and the light joints' anatomical ranges within their soft ends (C, run 29, the committed
+  code): asleep at 8.5 (drop, body weights and the ranges; from 75 units also 8.5), 11.5 (drop, body weights), 5.0
+  (drop), 3.5 (lying, body weights), 3.5 (edge, thighs -0.2 and 1.8), 4.5 (edge, body weights, 7.9 and 9.8); the
+  pushes: 172, 521, 200, 328 (the right foot's inversion 241 while it landed), 3, 1 and 1.
+
 ## The code validation of 2026-12-01: facts the fixes rest on (Claude; [ADR 0297](decisions/0297-the-code-validation-of-2026-12-01-fixed.md))
 
 - materialsystem.dll's queued context flush (slot 195, `+0x32770`): inside a render block (depth `[ctx+0x10002e0]` > 0)

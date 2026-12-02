@@ -22,8 +22,11 @@ class LeftoversPopupSourceTests(unittest.TestCase):
         code = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('--')]
         self.assertEqual(code[0], 'if not CLIENT or MENU_DLL or NativeLoaderLeftoversPopupAutorun then return end')
         self.assertEqual(code[2], 'if NativeLoaderRTXStart and NativeLoaderRTXStart() then return end')
-        self.assertLess(text.find('"bin/win64/winmm.dll", "BASE_PATH"'), text.find('hook.Add('))
-        self.assertLess(text.find('"bin/win64/winmm.dll", "BASE_PATH"'), text.find('include('))
+        # either loader file there means the loader is installed (ADR 0308)
+        for loader in ('"bin/win64/winmm.dll"', '"bin/win64/wsock32.dll"', 'pcall(file.Exists, name, "BASE_PATH")'):
+            self.assertIn(loader, text)
+            self.assertLess(text.find(loader), text.find('hook.Add('), loader)
+            self.assertLess(text.find(loader), text.find('include('), loader)
 
     def test_the_window_needs_nothing_else_of_the_add_on(self):
         # The server sends this source to a client whose copy of the add-on it has just removed.
@@ -53,6 +56,9 @@ class LeftoversPopupTests(unittest.TestCase):
 
     def test_nothing_while_the_loader_is_installed(self):
         self.run_case('loader')
+
+    def test_nothing_while_only_the_loaders_second_file_is_installed(self):
+        self.run_case('loader-wsock32')
 
     def test_nothing_on_another_machines_server(self):
         self.run_case('remote')

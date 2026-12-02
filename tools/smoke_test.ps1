@@ -11,13 +11,21 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $resolvedRoot = (Resolve-Path -LiteralPath $GameRoot).ProviderPath.TrimEnd('\', '/')
+# The 64-bit game and where the loader's start-up runs in it (ADR 0308): bin\win64\gmod.exe on the x86-64 branch,
+# started by winmm.dll at the executable's entry point; gmod_win64.exe in the game folder on the main, prerelease
+# and dev branches, started by wsock32.dll at launcher.dll's LauncherMain.
 $gameExe = Join-Path $resolvedRoot 'bin\win64\gmod.exe'
+$expectedPhase = 'exe_entry_point'
+if (-not (Test-Path -LiteralPath $gameExe -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $resolvedRoot 'gmod_win64.exe') -PathType Leaf)) {
+    $gameExe = Join-Path $resolvedRoot 'gmod_win64.exe'
+    $expectedPhase = 'launcher_main'
+}
 $consolePath = Join-Path $resolvedRoot 'garrysmod\console.log'
 $loaderLog = Join-Path $resolvedRoot 'native-loader\logs\loader.log'
 $disablePath = Join-Path $resolvedRoot 'native-loader\disable'
 $install = Join-Path $PSScriptRoot 'install-loader.ps1'
 if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Steam must be running and logged in before the PoC smoke test.' }
-if (Get-Process gmod -ErrorAction SilentlyContinue) { throw 'Close existing GMod processes before running the smoke test.' }
+if (Get-Process gmod, gmod_win64 -ErrorAction SilentlyContinue) { throw 'Close existing GMod processes before running the smoke test.' }
 if (-not (Test-Path -LiteralPath $gameExe -PathType Leaf)) { throw "Missing x64 GMod executable: $gameExe" }
 # Both preflights perform every installer check, with no writes. Do not enter a
 # restoring finally block after a refusal involving somebody else's DLL/install.
@@ -31,7 +39,7 @@ $before = Join-Path $evidence 'before'
 New-Item -ItemType Directory -Path $before -Force | Out-Null
 $hadState = Test-Path -LiteralPath (Join-Path $resolvedRoot 'native-loader')
 $hadData = Test-Path -LiteralPath (Join-Path $resolvedRoot 'garrysmod\data')
-$paths = @('bin\win64\winmm.dll', 'bin\win64\winmm.pdb', 'native-loader\bootstrap-install.json',
+$paths = @('bin\win64\winmm.dll', 'bin\win64\winmm.pdb', 'bin\win64\wsock32.dll', 'bin\win64\wsock32.pdb', 'native-loader\bootstrap-install.json',
     'native-loader\logs', 'native-loader\disable', 'garrysmod\data\native-loader', 'garrysmod\console.log')
 $saved = @{}
 $process = $null
@@ -55,6 +63,10 @@ function Normalise-Console([string] $Text) {
     $lines = foreach ($line in ($Text -split '\r?\n')) {
         $trimmed = $line.TrimEnd()
         if ($trimmed -match '^Thumbs: \d+ => \d+$') { 'Thumbs: <variable allocation counts>' }
+        # The main, prerelease and dev branches' game says how much its heap compaction freed. The loader's own
+        # allocations are in that heap: with it the count was 8,192 bytes higher (1,400,832 against 1,392,640,
+        # build 25375506, 2026-12-02), and nothing else in the log differed.
+        elseif ($trimmed -match '^Compact freed \d+ bytes$') { 'Compact freed <variable byte count>' }
         elseif ($trimmed.Length) { $trimmed }
     }
     return $lines -join "`n"
@@ -118,12 +130,12 @@ function Invoke-GameRun([string] $Name, [string] $Extra = '', [bool] $Environmen
         if ($log -notmatch '(?m)^process_id=(\d+)\r?$' -or [int]$Matches[1] -ne $launchedProcessId) {
             throw "The enabled loader log does not belong to the launched game process ($launchedProcessId)."
         }
-        foreach ($proof in @('phase=exe_entry_point', 'entry_point_restored=1', 'module.engine.dll=0', 'module.shaderapidx9.dll=0', 'module.d3d9.dll=0', 'startup.complete=1')) {
+        foreach ($proof in @("phase=$expectedPhase", 'entry_point_restored=1', 'module.engine.dll=0', 'module.shaderapidx9.dll=0', 'module.d3d9.dll=0', 'startup.complete=1')) {
             if (($log -split '\r?\n') -cnotcontains $proof) { throw "Missing loader proof: $proof" }
         }
         if ($log -notmatch '(?m)^exports.resolved=(\d+)\r?$') { throw 'No forwarding count in loader log.' }
         $resolvedCount = $Matches[1]
-        if ($log -notmatch '(?m)^exports.total=(\d+)\r?$' -or $resolvedCount -ne $Matches[1]) { throw 'Not all winmm exports resolved.' }
+        if ($log -notmatch '(?m)^exports.total=(\d+)\r?$' -or $resolvedCount -ne $Matches[1]) { throw 'Not all of the system DLL''s exports resolved.' }
     }
     $normal = Normalise-Console (Read-SharedText $consolePath)
     [IO.File]::WriteAllText((Join-Path $evidence "$Name.normalised.log"), $normal, [Text.UTF8Encoding]::new($false))

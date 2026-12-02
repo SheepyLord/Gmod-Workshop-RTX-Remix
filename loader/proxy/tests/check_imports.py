@@ -1,4 +1,4 @@
-"""Check that the built x64 bootstrap imports only KERNEL32, using only the standard library."""
+"""Check that each built x64 bootstrap (winmm.dll, wsock32.dll) imports only KERNEL32, using only the standard library."""
 import struct
 import sys
 from pathlib import Path
@@ -60,7 +60,10 @@ def imports(path):
 
 
 if __name__ == '__main__':
-    actual = imports(sys.argv[1])
-    if actual != {'kernel32.dll'}:
-        sys.exit('unexpected bootstrap imports: ' + ', '.join(sorted(actual)))
-    print('winmm imports only KERNEL32.dll (static and delay-load directories checked)')
+    if len(sys.argv) < 2:
+        sys.exit('usage: check_imports.py <bootstrap dll> [...]')
+    for path in sys.argv[1:]:
+        actual = imports(path)
+        if actual != {'kernel32.dll'}:
+            sys.exit(f'unexpected bootstrap imports in {Path(path).name}: ' + ', '.join(sorted(actual)))
+        print(f'{Path(path).name} imports only KERNEL32.dll (static and delay-load directories checked)')

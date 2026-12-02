@@ -10,24 +10,86 @@ target_include_directories(nl_proxy_tests PRIVATE ../../tests)
 target_link_libraries(nl_proxy_tests PRIVATE nl_proxy_logic nl_proxy_presentation nl_proxy_window nl_build_options)
 target_compile_definitions(nl_proxy_tests PRIVATE
   NL_PROXY_DLL_PATH="$<TARGET_FILE:nl_winmm>"
+  NL_PROXY_WSOCK32_PATH="$<TARGET_FILE:nl_wsock32>"
+  NL_PROXY_BEFORE_CLAIM_PATH="$<TARGET_FILE:nl_winmm_before_claim>"
+  NL_OTHER_WINMM_PATH="$<TARGET_FILE:nl_other_winmm>"
+  NL_NO_NOTIFICATION_PATH="$<TARGET_FILE:nl_wsock32_no_notification>"
   NL_PROXY_HOST_PATH="$<TARGET_FILE:nl_proxy_host>"
+  NL_FALLBACK_HOST_PATH="$<TARGET_FILE:nl_fallback_host>"
+  NL_MAIN_HOST_PATH="$<TARGET_FILE:nl_main_host>"
+  NL_MAIN_LAUNCHER_PATH="$<TARGET_FILE:nl_main_launcher>"
+  NL_MAIN_LAUNCHER_E9_PATH="$<TARGET_FILE:nl_main_launcher_e9>"
+  NL_MAIN_LAUNCHER_FF25_PATH="$<TARGET_FILE:nl_main_launcher_ff25>"
+  NL_MAIN_LAUNCHER_CHAIN_PATH="$<TARGET_FILE:nl_main_launcher_chain>"
+  NL_MAIN_LAUNCHER_SHORT_PATH="$<TARGET_FILE:nl_main_launcher_short>"
+  NL_MAIN_LAUNCHER_MISSING_PATH="$<TARGET_FILE:nl_main_launcher_missing>"
+  NL_LATE_LAUNCHER_PATH="$<TARGET_FILE:nl_late_launcher>"
+  NL_MAIN_LAUNCHER_EXTERNAL_PATH="$<TARGET_FILE:nl_main_launcher_external>"
   NL_PROXY_SCRATCH_ROOT="${CMAKE_CURRENT_BINARY_DIR}/scratch")
 
-# The SDK import library gives this fixture a real static WINMM.dll import.
-add_executable(nl_proxy_host host.cpp activation_probe.cpp session_probe.cpp)
-target_link_libraries(nl_proxy_host PRIVATE nl_build_options nl_core winmm)
-add_dependencies(nl_proxy_tests nl_winmm nl_proxy_host)
-add_test(NAME nl_proxy_tests COMMAND nl_proxy_tests)
-set_tests_properties(nl_proxy_tests PROPERTIES TIMEOUT 120)
+# What the synthetic game does once it runs (the probes, the marker): one copy for both stand-ins.
+# The SDK import library gives whatever links it a real static WINMM.dll import.
+add_library(nl_proxy_host_logic STATIC host_logic.cpp activation_probe.cpp session_probe.cpp)
+target_include_directories(nl_proxy_host_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(nl_proxy_host_logic PUBLIC nl_core winmm PRIVATE nl_build_options)
+# The x86-64 branch's bin\win64\gmod.exe: the loader's winmm.dll loads with it.
+add_executable(nl_proxy_host host.cpp)
+target_link_libraries(nl_proxy_host PRIVATE nl_proxy_host_logic nl_build_options)
+add_executable(nl_fallback_host fallback_host.cpp)
+target_link_libraries(nl_fallback_host PRIVATE nl_proxy_host_logic nl_build_options)
+# A different mod's winmm: just the forwarder the host imports, with no loader product name.
+add_library(nl_other_winmm SHARED fixture_other_winmm.def)
+set_target_properties(nl_other_winmm PROPERTIES LINKER_LANGUAGE CXX)
+target_link_options(nl_other_winmm PRIVATE /NOENTRY)
+# Exercise the missing Windows notification API without changing the system or the shipped proxy.
+set(wsock_exports "${CMAKE_CURRENT_SOURCE_DIR}/../generated/wsock32")
+add_library(nl_wsock32_no_notification SHARED fixture_no_notification.cpp "${wsock_exports}/thunks.asm" "${wsock_exports}/wsock32.def")
+target_include_directories(nl_wsock32_no_notification PRIVATE "${wsock_exports}")
+target_link_libraries(nl_wsock32_no_notification PRIVATE nl_proxy_common nl_build_options)
+set_target_properties(nl_wsock32_no_notification PROPERTIES OUTPUT_NAME wsock32
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/no-notification"
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/no-notification")
+# The main branches' pair (ADR 0308): <root>\gmod_win64.exe, which takes winmm.dll from System32, and the
+# bin\win64\launcher.dll it loads, whose WSOCK32.dll import is the loader's wsock32.dll.
+add_executable(nl_main_host WIN32 main_host.cpp)
+target_link_libraries(nl_main_host PRIVATE nl_build_options winmm)
+function(nl_launcher_fixture target entry)
+  add_library(${target} SHARED fixture_launcher.cpp ${ARGN})
+  target_link_libraries(${target} PRIVATE nl_proxy_host_logic nl_build_options wsock32 shell32)
+  # Each export has exactly the form its test asks for, even in a Debug build.
+  target_link_options(${target} PRIVATE /INCREMENTAL:NO "/EXPORT:${entry}")
+endfunction()
+nl_launcher_fixture(nl_main_launcher LauncherMain=FixtureLauncherMain)
+set_target_properties(nl_main_launcher PROPERTIES OUTPUT_NAME launcher
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/main")
+nl_launcher_fixture(nl_main_launcher_e9 LauncherMain=FixtureDirectJump fixture_launcher_exports.asm)
+nl_launcher_fixture(nl_main_launcher_ff25 LauncherMain=FixtureIndirectJump fixture_launcher_exports.asm)
+nl_launcher_fixture(nl_main_launcher_chain LauncherMain=FixtureChainedJump fixture_launcher_exports.asm)
+nl_launcher_fixture(nl_main_launcher_short LauncherMain=FixtureShortMain fixture_launcher_exports.asm)
+nl_launcher_fixture(nl_main_launcher_missing FixtureVanillaMain=FixtureLauncherMain)
+add_library(nl_late_launcher SHARED fixture_late_launcher.cpp)
+target_link_libraries(nl_late_launcher PRIVATE nl_proxy_host_logic nl_build_options shell32)
+target_link_options(nl_late_launcher PRIVATE /INCREMENTAL:NO)
+nl_launcher_fixture(nl_main_launcher_external LauncherMain=FixtureExternalJump fixture_launcher_exports.asm)
+# The missing-export fixture doubles as a callable destination outside the external-jump launcher.
+target_compile_definitions(nl_main_launcher_external PRIVATE NL_TEST_EXTERNAL_JUMP)
+target_link_libraries(nl_main_launcher_external PRIVATE nl_main_launcher_missing)
+add_dependencies(nl_proxy_tests nl_winmm nl_wsock32 nl_winmm_before_claim nl_proxy_host nl_main_host nl_main_launcher
+  nl_main_launcher_e9 nl_main_launcher_ff25 nl_main_launcher_chain nl_main_launcher_short
+  nl_main_launcher_missing nl_main_launcher_external nl_late_launcher nl_other_winmm nl_fallback_host nl_wsock32_no_notification)
+add_test(NAME nl_proxy_tests COMMAND nl_proxy_tests "--skip=bootstrap fallback:")
+add_test(NAME nl_proxy_fallbacks COMMAND nl_proxy_tests "bootstrap fallback:")
+set_tests_properties(nl_proxy_tests nl_proxy_fallbacks PROPERTIES TIMEOUT 120)
 add_test(NAME nl_proxy_generated_exports
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../generate_exports.py" --check)
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../generate_exports.py" --name all --check)
 find_program(NL_POWERSHELL NAMES pwsh powershell REQUIRED)
 add_test(NAME nl_proxy_installer
   COMMAND "${NL_POWERSHELL}" -NoProfile -File "${CMAKE_CURRENT_SOURCE_DIR}/install_tests.ps1"
     -Repo "${PROJECT_SOURCE_DIR}" -Config "$<CONFIG>")
 set_tests_properties(nl_proxy_installer PROPERTIES TIMEOUT 60)
 add_test(NAME nl_proxy_kernel32_imports
-  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/check_imports.py" "$<TARGET_FILE:nl_winmm>")
+  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/check_imports.py" "$<TARGET_FILE:nl_winmm>"
+    "$<TARGET_FILE:nl_wsock32>")
 add_test(NAME nl_telemetry_integration
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/telemetry_integration.py"
     --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm>" --nlctl "$<TARGET_FILE:nlctl>"
@@ -38,6 +100,13 @@ add_test(NAME nl_exit_observer_integration
     --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/observer-$<CONFIG>")
 set_tests_properties(nl_exit_observer_integration PROPERTIES TIMEOUT 180)
+# The main branches' layout (ADR 0308): the observer runs from the loader's wsock32.dll and watches gmod_win64.exe.
+add_test(NAME nl_exit_observer_integration_main
+  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/observer_integration.py"
+    --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32>"
+    --launcher "$<TARGET_FILE:nl_main_launcher>" --layout game_root --check-image-folders
+    --scratch "${PROJECT_SOURCE_DIR}/out/tmp/observer-main-$<CONFIG>")
+set_tests_properties(nl_exit_observer_integration_main PROPERTIES TIMEOUT 180)
 
 add_library(nl_m4_static SHARED fixture_static.cpp)
 add_library(nl_m4_delay SHARED fixture_delay.cpp)
@@ -57,6 +126,15 @@ add_test(NAME nl_activation_integration
     --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --nlctl "$<TARGET_FILE:nlctl>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m4-activation-$<CONFIG>" --config "$<CONFIG>")
 set_tests_properties(nl_activation_integration PROPERTIES TIMEOUT 240)
+# The same runs in the main branches' layout (ADR 0308): gmod_win64.exe in the game folder, launcher.dll and
+# the loader's wsock32.dll in bin\win64, start-up at LauncherMain.
+add_test(NAME nl_activation_integration_main
+  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/activation_integration.py"
+    --repo "${PROJECT_SOURCE_DIR}" --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32>"
+    --launcher "$<TARGET_FILE:nl_main_launcher>" --layout game_root
+    --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --nlctl "$<TARGET_FILE:nlctl>"
+    --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m4-activation-main-$<CONFIG>" --config "$<CONFIG>")
+set_tests_properties(nl_activation_integration_main PROPERTIES TIMEOUT 240)
 
 # M5: a fake engine.dll whose marker a patch set rewrites, a stdshader_dx6.dll to override, and a
 # filesystem_stdio.dll that lists folders the way GMod mounts add-ons (ADR 0013).
@@ -71,7 +149,8 @@ set_target_properties(nl_m5_engine PROPERTIES OUTPUT_NAME engine)
 set_target_properties(nl_m5_shader PROPERTIES OUTPUT_NAME stdshader_dx6)
 set_target_properties(nl_m5_filesystem PROPERTIES OUTPUT_NAME filesystem_stdio)
 target_compile_definitions(nl_proxy_tests PRIVATE NL_PRESENTATION_FIXTURE_PATH="$<TARGET_FILE:nl_m5_filesystem>")
-add_dependencies(nl_proxy_tests nl_m5_filesystem)
+target_compile_definitions(nl_proxy_tests PRIVATE NL_ENGINE_FIXTURE_PATH="$<TARGET_FILE:nl_m5_engine>")
+add_dependencies(nl_proxy_tests nl_m5_filesystem nl_m5_engine)
 # ADR 0024: a lua_shared.dll that loads binary modules as GMod's does, and a module whose static import
 # (its runtime) lives only in garrysmod\lua\bin.
 add_library(nl_dep_runtime SHARED fixture_dep_runtime.cpp)
@@ -91,8 +170,17 @@ add_test(NAME nl_session_integration
     --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m5-session-$<CONFIG>" --config "$<CONFIG>")
 set_tests_properties(nl_session_integration PROPERTIES TIMEOUT 240)
+# The main branches' layout (ADR 0308): the same session work started from LauncherMain.
+add_test(NAME nl_session_integration_main
+  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/session_integration.py"
+    --repo "${PROJECT_SOURCE_DIR}" --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32>"
+    --launcher "$<TARGET_FILE:nl_main_launcher>" --layout game_root
+    --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
+    --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m5-session-main-$<CONFIG>" --config "$<CONFIG>")
+set_tests_properties(nl_session_integration_main PROPERTIES TIMEOUT 240)
 
 # Legacy synthetic hosts test unrelated startup/deployment behavior and deliberately terminate.
 # The dedicated observer integration opts into quiet JSON reporting instead.
-set_tests_properties(nl_proxy_tests nl_telemetry_integration nl_activation_integration nl_session_integration
+set_tests_properties(nl_proxy_tests nl_proxy_fallbacks nl_telemetry_integration nl_activation_integration nl_activation_integration_main
+  nl_session_integration nl_session_integration_main
   PROPERTIES ENVIRONMENT "NATIVE_LOADER_EXIT_REPORT=off")

@@ -74,9 +74,11 @@ env.IsValid = function(v) return type(v) == "table" and v.valid ~= false end
 env.game = { IsDedicated = function() return scenario == "dedicated" end, SinglePlayer = function() return true end }
 env.NativeLoaderRTXStart = function() return scenario == "rtx-start" end
 env.file = { Exists = function(path, where)
-    if path == "bin/win64/winmm.dll" then
+    -- The loader is one or both of two files (ADR 0308); either one counts as installed.
+    if path == "bin/win64/winmm.dll" or path == "bin/win64/wsock32.dll" then
         eq(where, "BASE_PATH", "the loader's search path")
-        return scenario == "loader-installed"
+        if path == "bin/win64/winmm.dll" then return scenario == "loader-installed" end
+        return scenario == "loader-installed-wsock32"
     end
     if path == "nativeloader/i18n_data.lua" then return where == "LUA" end
     error("unexpected file.Exists " .. tostring(path))
@@ -184,7 +186,7 @@ local function arrive()
     end
 end
 
-if scenario == "rtx-start" or scenario == "dedicated" or scenario == "loader-installed" then
+if scenario == "rtx-start" or scenario == "dedicated" or scenario == "loader-installed" or scenario == "loader-installed-wsock32" then
     eq(hooks.Initialize, nil, "the Initialize hook")
     eq(#required, 0, "modules loaded")
     eq(next(written), nil, "files written")

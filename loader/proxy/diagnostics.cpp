@@ -1,6 +1,7 @@
 #include "diagnostics.h"
 #include "../client/catalog.h"
 #include "nl/fs.h"
+#include "nl/game.h"
 #include "nl/json.h"
 #include "nl/memory.h"
 #include "nl/sha256.h"
@@ -126,7 +127,20 @@ std::string collect(const std::filesystem::path& root, const journal::Generation
     }
   } catch (...) { }
   try {
-    constexpr std::string_view binary = "bin/win64/winmm.dll";
+    // The bootstrap file this code runs from: winmm.dll or wsock32.dll (ADR 0308). In a process that is neither
+    // (the tests), winmm.dll, or wsock32.dll when that is the only one in the folder.
+    std::string_view binary = game::kWinmm;
+    HMODULE self = nullptr;
+    wchar_t module[32768]{};
+    const bool located = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                            reinterpret_cast<LPCWSTR>(&collect), &self) != FALSE;
+    const DWORD length = located ? GetModuleFileNameW(self, module, 32768) : 0;
+    const auto name = std::filesystem::path(std::wstring_view(module, length < 32768 ? length : 0)).filename().wstring();
+    if (CompareStringOrdinal(name.c_str(), -1, L"wsock32.dll", -1, TRUE) == CSTR_EQUAL ||
+        (CompareStringOrdinal(name.c_str(), -1, L"winmm.dll", -1, TRUE) != CSTR_EQUAL &&
+         !fs::stat(fs::join(root, game::kWinmm)).exists && fs::stat(fs::join(root, game::kWsock32)).exists)) {
+      binary = game::kWsock32;
+    }
     fs::refuse_links(root, binary);
     hash = sha256::of(fs::read_file(fs::join(root, binary), std::size_t{8} << 20));
   } catch (...) { }

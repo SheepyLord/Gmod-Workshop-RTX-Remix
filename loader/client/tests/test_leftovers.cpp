@@ -121,11 +121,11 @@ void make_game(const fs::path& root) {
   fs::create_directories(root / "bin/win64");
   fs::copy_file(fs::path(system) / L"PING.EXE", root / "bin/win64/gmod.exe", fs::copy_options::overwrite_existing);
 }
-bool start(std::wstring command, PROCESS_INFORMATION& process) {
+bool start(std::wstring command, PROCESS_INFORMATION& process, const wchar_t* cwd = nullptr) {
   STARTUPINFOW startup{};
   startup.cb = sizeof(startup);
   process = {};
-  return CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup,
+  return CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, cwd, &startup,
                         &process) != FALSE;
 }
 void stop(PROCESS_INFORMATION& process) {
@@ -185,6 +185,42 @@ TEST_CASE("leftovers: this game's own helpers are not another game; an unrelated
   CHECK(seen);
   stop_all(exe);
   CHECK(!nl::client::another_game(root));
+  fs::remove_all(dir);
+}
+
+TEST_CASE("client running games: both checks distinguish a root game from the asker's parent") {
+  const auto dir = nl::test::scratch_dir("client_process_families");
+  const auto root = dir / "game";
+  const auto parent = root / "gmod.exe";
+  const auto entry = root / "bin/win64/gmod.exe";
+  const auto other = dir / "game2/gmod.exe";
+  for (const auto& exe : {parent, entry, other}) {
+    fs::create_directories(exe.parent_path());
+    fs::copy_file(NL_CLIENT_PROCESS_HOST, exe);
+  }
+  struct Process {
+    PROCESS_INFORMATION info{};
+    ~Process() { stop(info); }
+  };
+  const auto ask = [&](const fs::path& exe, const wchar_t* arguments) {
+    Process query;
+    REQUIRE(start(L"\"" + exe.wstring() + L"\" " + arguments, query.info, root.c_str()));
+    REQUIRE(WaitForSingleObject(query.info.hProcess, 12000) == WAIT_OBJECT_0);
+    DWORD code{};
+    REQUIRE(GetExitCodeProcess(query.info.hProcess, &code));
+    return code;  // bit 0: another_game; bit 1: another_game_running
+  };
+  const auto with_sibling = [&](const fs::path& held, const fs::path& asker) {
+    Process sibling;
+    REQUIRE(start(L"\"" + held.wstring() + L"\" --hold", sibling.info, root.c_str()));
+    const DWORD result = ask(asker, L"");
+    REQUIRE(WaitForSingleObject(sibling.info.hProcess, 0) == WAIT_TIMEOUT);
+    return result;
+  };
+  CHECK(with_sibling(parent, entry) == 3);  // the main branches' 32-bit game
+  CHECK(ask(parent, L"--parent") == 0);     // the same executable now started the asker itself
+  CHECK(with_sibling(other, entry) == 0);   // another install with a similar name
+  CHECK(with_sibling(entry, fs::path(NL_CLIENT_PROCESS_HOST)) == 3);
   fs::remove_all(dir);
 }
 

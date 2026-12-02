@@ -10,6 +10,7 @@ add_executable(nl_tests
   test_discovery.cpp
   test_evidence.cpp
   test_fs.cpp
+  test_game.cpp
   test_gma.cpp
   test_gpu_diagnostics.cpp
   test_journal.cpp

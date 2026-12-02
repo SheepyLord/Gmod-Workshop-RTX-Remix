@@ -41,14 +41,21 @@ def main():
     for name in ('repo', 'host', 'proxy', 'runtime', 'nlctl', 'scratch'):
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--config', required=True)
+    # ADR 0308: bin_win64 is the x86-64 branch's game (bin\win64\gmod.exe, started by the loader's winmm.dll);
+    # game_root is the main branches' (gmod_win64.exe in the game folder, which loads bin\win64\launcher.dll,
+    # whose WSOCK32.dll import is the loader's wsock32.dll). --host and --proxy are that layout's.
+    parser.add_argument('--layout', choices=['bin_win64', 'game_root'], default='bin_win64')
+    parser.add_argument('--launcher', type=Path, help='the launcher.dll stand-in (game_root)')
     args = parser.parse_args()
+    check(args.layout == 'bin_win64' or args.launcher, '--layout game_root needs --launcher')
     repo = args.repo.resolve()
     base = args.scratch.resolve()
     check(base.is_relative_to(repo / 'out' / 'tmp'), 'scratch must be below this repo/out/tmp')
     scratch = base / str(os.getpid())
     check(not scratch.exists(), 'scratch PID directory already exists')
     scratch.mkdir(parents=True)
-    evidence = repo / 'out' / 'm4-synthetic' / (args.config.lower() + '-' + str(os.getpid()) + time.strftime('-%Y%m%dT%H%M%S'))
+    evidence = repo / 'out' / 'm4-synthetic' / (args.config.lower() + ('-main' if args.layout == 'game_root' else '') + '-' +
+                                                 str(os.getpid()) + time.strftime('-%Y%m%dT%H%M%S'))
     evidence.mkdir(parents=True, exist_ok=True)  # a reused PID must not fail the run
     results = []
     package_a, package_b, broken = (scratch / name for name in ('a.gma', 'b.gma', 'missing-dependency.gma'))
@@ -94,10 +101,16 @@ def main():
             self.name = name
             self.case = scratch / name
             self.root = self.case / 'steamapps/common/game' if workshop else self.case / 'game'
-            self.exe = self.root / 'bin/win64/gmod.exe'
-            self.exe.parent.mkdir(parents=True)
+            bin_folder = self.root / 'bin/win64'
+            bin_folder.mkdir(parents=True)
+            if args.layout == 'game_root':
+                self.exe = self.root / 'gmod_win64.exe'
+                shutil.copy2(args.launcher, bin_folder / 'launcher.dll')
+                shutil.copy2(args.proxy, bin_folder / 'wsock32.dll')
+            else:
+                self.exe = bin_folder / 'gmod.exe'
+                shutil.copy2(args.proxy, bin_folder / 'winmm.dll')
             shutil.copy2(args.host, self.exe)
-            shutil.copy2(args.proxy, self.exe.parent / 'winmm.dll')
             self.source = self.case / 'steamapps/workshop/content/4000/123/runtime.gma' if workshop else self.case / 'runtime.gma'
             self.source.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(package, self.source)
@@ -138,6 +151,11 @@ def main():
             log = self.root / 'native-loader/logs/loader.log'
             if log.exists():
                 shutil.copy2(log, evidence / f'{self.name}-{self.run_number}.loader.log')
+                if status and status['process_id'] == probe['process_id']:
+                    # This run's log: where start-up ran, and which file of the bootstrap ran it.
+                    phase, proxy = ('launcher_main', 'wsock32.dll') if args.layout == 'game_root' else ('exe_entry_point', 'winmm.dll')
+                    text = log.read_text(encoding='utf-8', errors='replace')
+                    check(f'\nphase={phase}\n' in text and f'\nproxy={proxy}\n' in text, f'{self.name}: the log is not a {phase} start')
             return probe, status, original_command
 
         def cli(self, command, env=None):
@@ -160,6 +178,12 @@ def main():
         check(probe['dll_directory'] == '', f'{game.name}: the DLL directory must stay the default (the runtime folder goes on PATH)')
         added = activation['launch_arguments']['added']
         check(probe['command_line_w'] == original + (' ' + ' '.join(added) if added else ''), f'{game.name}: appended arguments differ')
+        if args.layout == 'game_root':
+            # The executable read WinMain's command line before start-up ran: LauncherMain must be given the
+            # command line as it is now, with what the loader added.
+            check(probe['winmain_arguments_current'], f'{game.name}: LauncherMain was given a stale command line')
+            for argument in added:
+                check(argument in probe['winmain_arguments'], f'{game.name}: LauncherMain did not get {argument}')
         for variable in activation['environment']['set']:
             check(probe['environment'][variable['name']] == variable['value'], f'{game.name}: environment differs')
         for layer in activation['layer_copies']:  # ADR 0036: the runtime reads copies, byte for byte the package's files

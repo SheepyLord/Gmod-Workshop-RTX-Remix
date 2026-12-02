@@ -6,7 +6,9 @@ are in [decisions/](decisions/README.md).
 
 ## Goals and limits
 
-- One file installed by the user: `GarrysMod\bin\win64\winmm.dll`. Everything else arrives in packages.
+- One bootstrap installed by the user, as two files: `GarrysMod\bin\win64\winmm.dll` and
+  `GarrysMod\bin\win64\wsock32.dll`. Which of them the game loads first depends on the branch
+  ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md)). Everything else arrives in packages.
 - Steam's files stay byte-identical on disk, so updates and "verify integrity" never fight us.
 - With RTX off, or anything going wrong, the game runs exactly as vanilla.
 - Native code only from allowlisted packages until signed packages exist
@@ -18,15 +20,28 @@ are in [decisions/](decisions/README.md).
 ## Boot sequence
 
 ```
+x86-64 branch (the entry route):
 Steam ─► GarrysMod\gmod.exe (launcher) ─► bin\win64\gmod.exe   (working dir = game root)
                                               │ static import WINMM.dll, searched in bin\win64 first
                                               ▼
 1. winmm.dll (ours) DllMain ── loader lock held: do almost nothing
      • resolve the real %SystemRoot%\System32\winmm.dll for the forwarded exports
-     • host must be bin\win64\gmod.exe; off switches: -nonativeloader, NATIVE_LOADER_DISABLE=1,
-       native-loader\disable  → stay a pure pass-through
-     • patch the EXE entry point to jump to our start-up step
-2. Start-up step (EXE entry point, loader lock free, before WinMain and before any engine DLL)
+     • the executable must be beside the file and be gmod.exe or gmod_win64.exe; off switches:
+       -nonativeloader, NATIVE_LOADER_DISABLE=1, native-loader\disable  → stay a pure pass-through
+     • claim the process, patch the EXE entry point to jump to our start-up step
+
+default, prerelease and dev branches (the launcher route, ADR 0308):
+Steam ─► GarrysMod\gmod_win64.exe ─► LoadLibraryEx(bin\win64\launcher.dll) ─► LauncherMain
+                                              │ launcher.dll's static import WSOCK32.dll, searched in bin\win64 first
+                                              ▼
+1. wsock32.dll (ours) DllMain ── loader lock held: do almost nothing
+     • resolve the real %SystemRoot%\System32\wsock32.dll for the forwarded exports
+     • the executable must be in the game root or beside the file, whatever its name; the same off
+       switches; never in a Chromium helper (--type=), never when the other file claimed the process
+     • claim the process, patch the export LauncherMain of the launcher.dll beside the file
+
+Both routes: the game root is the folder two levels above the proxy file.
+2. Start-up step (EXE entry point or LauncherMain, loader lock free, before any engine DLL)
      preflight valid enabled config and valid journal; missing/disabled/invalid means stay vanilla
      discover  allowlisted Workshop items + local .gma + dev folders; distinguish explicit addon disable;
                then the subscribed items whose .gma holds a package, as content-only candidates
@@ -47,7 +62,8 @@ Steam ─► GarrysMod\gmod.exe (launcher) ─► bin\win64\gmod.exe   (working 
                then the runtime's late bare-name DLLs (FSR, NRC's CUDA) by absolute path: by the
                time the runtime asks for them, PATH has been rewritten (ADR 0030)
      report    native-loader\logs\loader.log, atomic garrysmod\data\native-loader\status.json
-   then jump to the original entry point
+   then jump to the original entry point, or call LauncherMain with the arguments of the
+   process's current command line
 3. Engine start-up. When shaderapidx9.dll loads, its import of "d3d9.dll" binds to the
    module already loaded under that name: the Remix runtime. No preload → normal search
    → whatever d3d9.dll the install has (vanilla system DLL, the user's DXVK, or a ReShade
@@ -65,7 +81,9 @@ continues vanilla. A broken deployment is rolled back from the journal on the ne
 | Mechanism | Reason |
 |---|---|
 | `winmm.dll` proxy | `bin\win64\gmod.exe` imports `WINMM.dll` and `dbghelp.dll`, neither a KnownDLL, so a copy in `bin\win64` loads first and earlier than any engine DLL ([ADR 0001](decisions/0001-bootstrap-winmm-proxy.md)) |
+| `wsock32.dll` proxy | On the default, prerelease and dev branches the executable is `<root>\gmod_win64.exe` and takes System32's `winmm.dll`; it loads `bin\win64\launcher.dll` with an altered search path, and the launcher imports `WSOCK32.dll`, not a KnownDLL and loaded by nothing earlier, so a copy in `bin\win64` loads with the launcher and earlier than any engine DLL ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md)) |
 | Entry-point hook | Real work (file I/O, `LoadLibrary`) is unsafe under the loader lock in `DllMain`; at the EXE entry point all static imports are loaded and the lock is free |
+| `LauncherMain` hook | When `wsock32.dll` loads, the entry point has already run. The launcher's export `LauncherMain` is the next call the executable makes: found by name in the export table, checked against the exception table, patched and restored like the entry point |
 | Preloading `d3d9.dll` | Windows binds an import to an already-loaded module of the same name, wherever it came from, so the runtime lives in a versioned folder and `bin\win64` stays clean ([ADR 0004](decisions/0004-runtime-in-versioned-folder.md)) |
 | Config layers through env vars | The runtime accepts comma-separated lists in `DXVK_CONFIG_FILE` and `DXVK_RTX_CONFIG_FILE`; package defaults go below the user's own `rtx.conf` instead of overwriting it |
 | ReShade as a Vulkan layer | The runtime renders through Vulkan, so a Direct3D 9 ReShade has nothing to draw on in an RTX session (and never loads there). The Vulkan loader takes a layer from environment variables at instance creation, and ReShade its base folder from one, so the layer and its own settings apply to the RTX session only ([ADR 0028](decisions/0028-reshade-in-rtx-sessions.md)) |
@@ -101,7 +119,7 @@ runtime M4.
 from M4 the start-up step does. Each run goes through these steps:
 
 ```
-lock      exclusive native-loader\lock; refuse while this folder's gmod.exe runs (outside the game)
+lock      exclusive native-loader\lock; refuse while this folder's game runs, bin\win64\gmod.exe or gmod_win64.exe (outside the game)
 recover   undo a transaction an earlier run left unfinished (journal "pending"), finish clean-up
 plan      M2's plan; then for every root file: keep, replace, add, remove, adopt, or block its package
 stage     extract into native-loader\staging\<transaction>\ in one pass per archive, checking size,

@@ -13,8 +13,11 @@ if NativeLoaderRTXStart and NativeLoaderRTXStart() then return end
 -- The loader is still installed (a start through an off switch): it removes what it deployed itself, and a start
 -- through an off switch loads none of the package's native code, so the module is not loaded at all. It checks again.
 do
-    local ok, found = pcall(file.Exists, "bin/win64/winmm.dll", "BASE_PATH")
-    if not ok or found then return end
+    -- The loader is one or both of two files in bin/win64 (ADR 0308): either one there means it is installed.
+    for _, name in ipairs({ "bin/win64/winmm.dll", "bin/win64/wsock32.dll" }) do
+        local ok, found = pcall(file.Exists, name, "BASE_PATH")
+        if not ok or found then return end
+    end
 end
 
 local function N(text) return text end

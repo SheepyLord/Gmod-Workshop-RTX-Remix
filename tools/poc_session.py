@@ -185,11 +185,21 @@ def process_entries() -> list[tuple[int, int, str]]:
     return entries
 
 
+def game_executable(root: Path) -> Path:
+    """The 64-bit game of this folder: bin\\win64\\gmod.exe on the x86-64 branch, gmod_win64.exe in the game
+    folder on the main, prerelease and dev branches (ADR 0308). Without either, the x86-64 one, so that the
+    launch names what is missing."""
+    bin_win64 = root / "bin" / "win64" / "gmod.exe"
+    in_root = root / "gmod_win64.exe"
+    return in_root if in_root.is_file() and not bin_win64.is_file() else bin_win64
+
+
 def game_processes(root: Path) -> list[int]:
-    """PIDs of every gmod.exe running from this game folder (the game and its Chromium helpers)."""
-    target = os.path.normcase(str(root / "bin" / "win64" / "gmod.exe"))
+    """PIDs of every process of this folder's 64-bit game (the game and its Chromium helpers)."""
+    executable = game_executable(root)
+    target = os.path.normcase(str(executable))
     return [pid for pid, _, name in process_entries()
-            if name.lower() == "gmod.exe" and os.path.normcase(process_path(pid) or "") == target]
+            if name.lower() == executable.name.lower() and os.path.normcase(process_path(pid) or "") == target]
 
 
 def process_parents() -> dict[int, int]:
@@ -1079,7 +1089,9 @@ def step_run(args) -> dict:
 
     began = time.monotonic()
     launched_at = filetime_now()
-    process = subprocess.Popen([str(root / "bin" / "win64" / "gmod.exe"), *arguments], cwd=str(root), env=environment,
+    executable = game_executable(root)
+    record["executable"] = str(executable.relative_to(root)).replace("\\", "/")
+    process = subprocess.Popen([str(executable), *arguments], cwd=str(root), env=environment,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     record["pid"] = process.pid
     health = RunHealth(process, remix_log, remix_before, record, args.hang_grace)
@@ -1321,8 +1333,12 @@ def step_uninstall(args) -> dict:
     result = powershell(REPO / "tools" / "uninstall-loader.ps1", "-GameRoot", str(root), "-Config", args.config, "-RemoveConfig",
                         *(["-AllowSteamManaged"] if args.allow_steam_managed else []))
     record = {"step": "uninstall", "exit": result.returncode, "output": (result.stdout + result.stderr)[-3000:]}
-    verify = subprocess.run([sys.executable, str(REPO / "tools" / "steam" / "verify_install.py"), str(root),
-                             "--manifests-from", str(FIELD_ROOT)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    # A copy of another branch's build (ADR 0308) is checked against the manifests it was made from; the PoC
+    # against the field install's, as long as both are the same branch's build.
+    manifests = list(getattr(args, "manifest", None) or [])
+    which = [part for manifest in manifests for part in ("--manifest", manifest)] or ["--manifests-from", str(FIELD_ROOT)]
+    verify = subprocess.run([sys.executable, str(REPO / "tools" / "steam" / "verify_install.py"), str(root), *which],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
     record["verify_exit"] = verify.returncode
     record["verify"] = verify.stdout[-1500:]
     return record
@@ -1411,7 +1427,10 @@ def main(argv=None) -> int:
                      help="a reference install: never move its console.log or read the loader's files")
     nl = sub.add_parser("nlctl", help="run nlctl; '{root}' in the arguments becomes the game root")
     nl.add_argument("rest", nargs=argparse.REMAINDER)
-    sub.add_parser("uninstall")
+    uninstall = sub.add_parser("uninstall")
+    uninstall.add_argument("--manifest", action="append", default=[],
+                           help="a depot manifest file the install is checked against afterwards (repeatable: one for "
+                                "each depot); default: the field install's manifests")
     args = parser.parse_args(argv)
     if args.action == "run" and args.menu_shot and not (args.workshop and args.map):
         parser.error("--menu-shot needs --workshop and --map: only then does the run wait at the menu")

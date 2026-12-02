@@ -1,7 +1,7 @@
 # observer_integration.py
 
 CTest integration for the real embedded observer through System32 `rundll32.exe`.
-Uses copied `nl_proxy_host.exe` binaries, never Garry's Mod or a runtime. Scratch must
+Uses synthetic game executables and the proxy for the selected layout. Scratch must
 resolve below this worktree's `out/`; each generated root is checked before removal.
 Failed cases remain for diagnosis. No network, downloads, install writes or consent changes.
 
@@ -9,14 +9,24 @@ Failed cases remain for diagnosis. No network, downloads, install writes or cons
 python loader/proxy/tests/observer_integration.py --host out/build/win64-release/loader/proxy/tests/nl_proxy_host.exe --proxy out/build/win64-release/loader/proxy/winmm.dll --scratch out/tmp/observer-manual
 ```
 
-Inputs are the built synthetic host, proxy and scratch directory. Output is PASS lines and
-on failure the generated root. Checks waiting before exit, exact NTSTATUS/Win32 values,
+`nl_exit_observer_integration` uses the default `--layout bin_win64` with `nl_proxy_host.exe`
+as `bin\win64\gmod.exe` beside `winmm.dll`. `nl_exit_observer_integration_main` uses
+`--layout game_root --host <nl_main_host.exe> --proxy <wsock32.dll> --launcher <launcher.dll> --check-image-folders`.
+It copies the host to `gmod_win64.exe` in the root and both DLLs to `bin\win64`. The observer
+runs from the selected proxy in both layouts.
+
+Prints a PASS line for each completed case. Checks waiting before exit, exact NTSTATUS/Win32 values,
 all log/dump/commit sources, zero-exit fatal Remix paths, clean silence, quiet JSON persistence,
-observer exit, manual-invocation refusal, all loader off switches and non-game/Chromium hosts.
+observer exit, manual-invocation refusal, all loader off switches and Chromium helpers.
+The entry layout tests an unrelated executable name. With `--check-image-folders`, the main layout
+also runs `garrysmod64.exe` in the game root and requires the observer's ready note and clean exit
+record. The negative case passes rundll32 the inherited query handle for its actual parent, the Python
+interpreter outside both game folders, a matching PID and creation time, and an inherited ready event.
+It must return `0x4E4C0000 + 7` (image path), leave the event unsignalled and write nothing.
+The entry CTest runs 24 cases and the main-layout CTest runs 25.
 The chosen exit codes simulate failures; no actual memory exhaustion or driver reset occurs.
 The manual export call is refused for its process id (exit code `0x4E4C0000 + 2`). A case without an
 `exit observer ready` note fails, with the loader log, which names a refusal's reason.
-First (R19, proxy F-06), rundll32 calls the proxy's forwarded `timeGetTime` export, as any module in the
-observer's process that imports `winmm.dll` by name would: it must return (exit 0), not jump through an
-empty forwarding slot, and the observer host still writes no loader files.
+First (R19, proxy F-06), rundll32 calls the proxy's forwarded `timeGetTime` (winmm) or
+`WSAGetLastError` (wsock32). It must exit 0 with no loader files written.
 Exit 0 on success; nonzero on an assertion, timeout or OS error. Run via CTest normally.

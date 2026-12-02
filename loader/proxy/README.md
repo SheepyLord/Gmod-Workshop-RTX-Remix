@@ -1,5 +1,48 @@
 # loader/proxy
 
+**Two files, two routes** ([ADR 0308](../../docs/decisions/0308-the-loader-on-the-main-branches.md), not yet
+released). The bootstrap is built twice from the same sources, each a proxy of the system DLL it is named after,
+and both files go into `bin\win64`:
+
+| File | How it gets into the game | Where start-up runs |
+|---|---|---|
+| `winmm.dll` | The x86-64 branch's `bin\win64\gmod.exe` imports `WINMM.dll`, so it loads with the executable | The entry route: the executable's entry point (`phase=exe_entry_point`), as since M1 |
+| `wsock32.dll` | The main, prerelease and dev branches' `gmod_win64.exe`, in the game folder, takes `winmm.dll` from System32. It loads `bin\win64\launcher.dll`, which imports `WSOCK32.dll` by name | The launcher route: `launcher.dll`'s export `LauncherMain` (`phase=launcher_main`), the first thing the executable calls in it and where the engine reads its command line |
+
+- **Update resistance** (the user's requirement of 2026-12-02): the game root is where the bootstrap's own file is
+  (`<root>\bin\win64`), never the executable's name. On the launcher route what marks the game is the call of
+  `LauncherMain` in that folder's `launcher.dll`, so an executable that a game update renames or moves within the
+  game folder still starts the loader. The entry route needs a name, since the tools of `bin\win64` import
+  `WINMM.dll` too and nothing of the game has run when the choice is made: `gmod.exe` or `gmod_win64.exe`.
+- **One start for each process.** On the x86-64 branch both files load. A file marks the process before it puts
+  its hook in, with a variable of the process's own environment (`NATIVE_LOADER_CLAIM=<process id>`: nothing outside
+  the process can set it, and a child that inherits it has another id), and takes the mark off again when the hook
+  cannot go in. Each file asks before it takes a route, and `wsock32.dll` asks again when a `launcher.dll` it
+  waited for arrives, so the other stays a plain proxy; a file that only waits marks nothing. A loader up to
+  0.16.0 makes no mark: `wsock32.dll` knows such a `winmm.dll` by the product name in its version resource without
+  the word a marking build adds there (`NATIVE_LOADER_CLAIM`, in the resource's comments), and leaves
+  `bin\win64\gmod.exe` to it. Without a loader's `winmm.dll` there, `wsock32.dll` starts the x86-64 branch's game
+  too.
+- **Never unmapped.** A file that takes or waits for a route pins itself first: the loader notification, the jump
+  in a patched function and the thread that writes a refusal may all be reached after whatever imported the file
+  has been freed.
+- **The launcher hook** restores `LauncherMain`'s first 14 bytes, runs the same start-up as the entry hook, then
+  calls `LauncherMain` with the command line as it is now (the executable read its own pointer before start-up
+  could add arguments). `launcher.dll`'s export is read by hand under the loader lock (`GetProcAddress`
+  could run pending `DllMain`s); the function table must show 14 bytes of one function there; a jump at the
+  export (an incremental link's thunk, a jump through a pointer) is followed while it stays inside `launcher.dll`. If a later game build loads `WSOCK32.dll` before
+  `launcher.dll`, a DLL notification hooks `LauncherMain` when `launcher.dll` is mapped.
+- **A route that cannot be taken** (no export `LauncherMain`, a jump that leaves `launcher.dll`, fewer than 14
+  bytes of one function, memory that cannot be written; the same for the executable's entry point; a `wsock32.dll`
+  that came into the process when the launcher and the engine were already there; an engine loaded without a
+  launcher in a program of the game's root) leaves the game as Steam ships it. The reason goes to a debugger at once and, as `refusal=`, `refusal.proxy=`, `refusal.pid=`
+  and `refusal.utc=` lines, to the end of `native-loader\logs\loader.log`: written by a thread, which Windows
+  starts only once the loader lock is free (`refusal_log` in `startup.cpp`), and never past a megabyte.
+- **Chromium's helpers**: `gmod_win64.exe --type=...` never loads `launcher.dll`, so `wsock32.dll` is not in them
+  at all; the `--type` check stays for a host that would.
+- `loader.log` names the file and the route (`proxy=`, `phase=`), and the system DLL's lines carry its name
+  (`system_winmm=`, `system_wsock32=`).
+
 Loader 0.16.0 (R22): `loading.h`, `loading_text.cpp` and `loading_window.cpp` show the loading window
 while start-up unpacks a package (the first start after installing or updating it took a minute with
 nothing on screen). `startup.cpp` starts it before deployment with the deployer's `deploy::Progress`
@@ -53,15 +96,16 @@ in seven languages. Status, menu data and memory snapshots share a PID/creation-
 stale starts, including PID reuse. The warning is acknowledged in menu Lua, once before a map;
 no page-file or game setting is changed. The only displayed path is the relative evidence folder.
 
-X64 bootstrap, output `winmm.dll`: M1 forwarding/entry hook plus M4 startup deployment and activation.
-All 181 System32 export ordinals are forwarded by leaf
+X64 bootstrap, outputs `winmm.dll` and `wsock32.dll`: M1 forwarding/entry hook plus M4 startup deployment and
+activation; the launcher hook since ADR 0308. All of System32's export ordinals (181 of `winmm.dll`, 75 of
+`wsock32.dll`) are forwarded by leaf
 MASM jumps through a table populated from the full System32 path. Named exports resolve by name;
 ordinal-only exports by ordinal. Missing functions use a zero-return stub and appear in the active
 startup log. The system module is retained for the process lifetime.
 
-`DllMain` uses fixed buffers and allocation-free activation logic. Only a `bin/win64/gmod.exe`
-beside this `winmm.dll`, with none of the three off switches, receives a 14-byte absolute jump at
-its PE entry point. Chromium helper roles (`--type=...` or `--type ...`) using the same executable
+`DllMain` uses fixed buffers and allocation-free activation logic. Only the game (the section at the top says
+which process that is for each file), with none of the three off switches, receives a 14-byte absolute jump: at
+its PE entry point from `winmm.dll`, at `LauncherMain` from `wsock32.dll`. Chromium helper roles (`--type=...` or `--type ...`) using the same executable
 stay pure pass-through, so they cannot overwrite the game log or bypass a parent launch switch.
 The hook restores those bytes first, then runs the log, startup deployment policy, activation and
 atomic status report behind separate C++/SEH guards before calling the original entry point.
@@ -77,24 +121,26 @@ See [ADR 0008](../../docs/decisions/0008-activation-at-startup.md) and
 | `loader_release.h`, `loader_release.cpp` | R20-A: bounded release-record JSON/URL validation and exact active runtime-owner, allowlist, journal size/hash verification; unavailable records produce no update reminder |
 | `telemetry.h`, `telemetry.cpp` | R6 process-lifetime background worker, outside loader lock after evidence collection; flushes memory history every ten seconds and supplies the latest system-commit snapshot. Holds a bootstrap reference while running; no shutdown join under loader lock. History off queries only system commit; disabled loader starts no worker |
 | `presentation.h`, `presentation.cpp` | Loader 0.7.0: validate current Workshop package identities, build inert display GMAs and a targeted addon-menu overlay under `native-loader/presentation`; exact read redirects give GMod blue native-package cards and normal Workshop descriptions without changing depot or Workshop files ([ADR 0039](../../docs/decisions/0039-native-package-addon-presentation.md)). Loader 0.10.1: when the stock main menu controller changed, the main menu view still carries the multiplayer bootstrap trigger alone ([ADR 0056](../../docs/decisions/0056-guard-and-startup-fallbacks.md)) |
-| `CMakeLists.txt` | MASM/RC, `nl_proxy_logic`, DLL, export consistency check and tests |
-| `activation.h`, `activation.cpp` | Pure path/root, quoted argument and off-switch decisions |
+| `CMakeLists.txt` | MASM/RC, `nl_proxy_logic`, `nl_proxy_common` (everything the bootstrap does once its hook runs, compiled once), the two DLLs through `nl_add_proxy` (`nl_winmm`, `nl_wsock32`; `nl_winmm_before_claim` is a test stand-in for a loader up to 0.16.0, never shipped), the export consistency check and tests |
+| `activation.h`, `activation.cpp` | Pure decisions, allocation-free: the game root from the bootstrap file's own place (`module_root`), which proxy takes which route in which process (`should_activate`: the entry route, the launcher route, the claim and the older loader beside it), quoted arguments and the off switches |
 | `backend.h`, `backend.cpp` | RTX-only stock D3D9 process selection: rewrite every explicit `-shaderapi` choice, including duplicate/case/quoted-path forms, while preserving unrelated raw arguments. RTX-off launches stay unchanged. `runtime.cpp` uses the reversible W/A/PEB swap and reports the compatibility choice only after successful activation; Steam launch options and graphics DLL files are never edited |
-| `bootstrap.h` | Fixed process state shared by the hook and logger |
-| `bootstrap.cpp` | System forwarding table, `DllMain`, PE entry patch/restore and hook. R19: the table is filled in every host, the observer's rundll32 too, where any module that imports `winmm.dll` by name binds to this proxy (proxy F-06). Loading System32's `winmm.dll` under the loader lock stays, with the reason no lock cycle can form beside the call (its static imports are ntdll and API sets; the rest is delay-loaded; proxy F-08) |
+| `bootstrap.h` | Fixed process state shared by the hook and logger, the same for both proxies: the export table and the system DLL's name are reached through pointers `bootstrap.cpp` sets |
+| `export_spec.h` | One export of a system DLL (name, ordinal): what each proxy's generated `exports.h` lists |
+| `bootstrap.cpp` | Compiled once per proxy, with that proxy's `exports.h`: the system forwarding table, `DllMain`, the patch and its restore, the entry hook and (ADR 0308) the launcher hook with its reads of `launcher.dll`, the DLL notification for a launcher that loads later, the claim and the check for an older loader's `winmm.dll`. R19: the table is filled in every host, the observer's rundll32 too, where any module that imports `winmm.dll` by name binds to this proxy (proxy F-06). Loading System32's `winmm.dll` under the loader lock stays, with the reason no lock cycle can form beside the call (its static imports are ntdll and API sets; the rest is delay-loaded; proxy F-08) |
 | `startup.cpp` | Entry log/proof/rotation, config→discovery→deployment→activation orchestration, atomic status and final logging, C++/SEH containment. Loader 0.10.1: an early render guard view that cannot be prepared is a note, never a refusal; the rendering-recipe opt-out without `-insecure` stays vanilla with its reason (ADR 0056). R19: an RTX start holds the session marker `garrysmod/data/native-loader/rtx-session.txt` until the process ends (a session note says so, or why not), and any other start removes one a power loss left (proxy F-02) |
 | `modules.h`, `modules.cpp` | M5 module hooks: the `LdrRegisterDllNotification` watcher that applies patch sets as engine DLLs are mapped, and the `LoadLibrary*` import hooks that load an overridden module's replacement ([ADR 0010](../../docs/decisions/0010-rtx-session-extras.md)); in sessions without a runtime, the `FindFirstFile*`/`FindNextFile*` import hooks on `filesystem_stdio.dll` that leave `requires_remix` packages' add-on folders out of searches of `garrysmod\addons` ([ADR 0013](../../docs/decisions/0013-rtx-only-addons-hidden-without-rtx.md)); in every session (loader 0.3.0), the same `LoadLibrary*` hooks load the files a package's binary module needs (its runtime DLL in `garrysmod\lua\bin`) by absolute path just before the game loads it ([ADR 0024](../../docs/decisions/0024-bundled-addons-and-module-dependencies.md)); results in `session.json` (never written through a link). Since R1: the hooks' state is published once and never freed, and `uninstall()` turns every hook into a pass-through, so a hook running on another thread stays safe; slots are recorded before they change; import descriptors without a name table are matched by bound address; every RVA is checked against the image. R19: a file loaded first counts as done only once it loaded, so a failed one is tried again at the module's next load (its first failure and its success reported once each; proxy F-04); a caller's `LOAD_LIBRARY_SEARCH_*` flags stay as they are and never meet `LOAD_WITH_ALTERED_SEARCH_PATH`, which Windows refuses with them (proxy F-05) |
 | `runtime.h`, `runtime.cpp` | M4 activation preconditions, reversible environment/command-line/Vulkan/DLL-search steps (the runtime folder on `PATH` and, from loader 0.5.0, an `AddDllDirectory` folder), the copies of the package's Remix layers the runtime reads (ADR 0036), the non-NVIDIA Remix layer (ADR 0030), ReShade's layer and settings (ADR 0028), absolute runtime preload, then the runtime's late bare-name DLLs by absolute path (ADR 0030); state remains outside the SEH frame until reporting succeeds |
 | `version.rc.in` | CMake version and installer identity resource |
-| `generate_exports.py` | Standard-library PE export parser and generator; [usage](generate_exports.py.md) |
-| `generated/exports.json` | Checked-in ordinal/name inventory |
-| `generated/exports.h` | Generated ordinal/name lookup metadata and count |
-| `generated/winmm.def` | Generated public names/ordinals, including `NONAME` |
-| `generated/thunks.asm` | One register-preserving indirect jump per exported ordinal |
+| `generate_exports.py` | Standard-library PE export parser and generator for both proxies (`--name winmm`, `wsock32` or `all`); [usage](generate_exports.py.md) |
+| `generated/exports.json` | `winmm.dll`: checked-in ordinal/name inventory |
+| `generated/exports.h` | `winmm.dll`: generated ordinal/name lookup metadata, count and the system DLL's name |
+| `generated/winmm.def` | `winmm.dll`: generated public names/ordinals, including `NONAME` |
+| `generated/thunks.asm` | `winmm.dll`: one register-preserving indirect jump per exported ordinal |
+| `generated/wsock32/exports.json`, `generated/wsock32/exports.h`, `generated/wsock32/wsock32.def`, `generated/wsock32/thunks.asm` | The same four files for `wsock32.dll`: System32's 75 exports, all named (ordinals 1-24, 51-57, 101-116, 151, 500 and 1000-1142); 71 of them are forwarders there (45 to `ws2_32.dll`, 26 to `mswsock.dll`), which `GetProcAddress` follows when the proxy fills its table |
 | [`tests/`](tests/README.md) | Pure logic, forwarding, hook integration, installer, import-table and packaged fake-runtime integration tests |
 
-Regenerate on a Windows export-set change with `python loader/proxy/generate_exports.py`; the
-build checks that the committed set covers the current machine and the generated files agree.
+Regenerate on a Windows export-set change with `python loader/proxy/generate_exports.py --name all`; the
+build checks that each committed set covers the current machine and the generated files agree.
 An older system may lack a committed export: that slot stays a logged zero-return fallback.
 
 Failure limits: logging errors leave the game running and emit a debugger diagnostic. Hook

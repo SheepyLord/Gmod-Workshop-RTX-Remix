@@ -51,7 +51,8 @@ std::string utc_now() {
 
 // True if no folder between the game root and loader.log, nor the file, is a link or junction
 // (R1-001): every append checks this, as write_log does through fs::refuse_links. No allocation, so
-// the emergency log can use it; the buffer is static because only the start-up thread logs.
+// the emergency log can use it; the buffer is static because one thread logs: the start-up thread, or the
+// thread that writes a refusal in a process where no start-up runs from this DLL.
 bool log_path_ordinary() noexcept {
   static wchar_t prefix[kPathCapacity];
   const wchar_t* path = g_bootstrap.log_path;
@@ -91,10 +92,16 @@ void write_log(const status::Report& report) {
   }
   wchar_t working_directory[kPathCapacity]{};
   const DWORD cwd_length = GetCurrentDirectoryW(kPathCapacity, working_directory);
+  // The proxy this is (ADR 0308): winmm.dll starts at the executable's entry point, wsock32.dll at
+  // launcher.dll's LauncherMain. "entry_point_restored" is the patched entry of either phase; the system
+  // DLL's lines are named after it (system_winmm, system_wsock32).
+  const std::string proxy = utf8(g_bootstrap.system_name);
+  const std::string system = "system_" + proxy.substr(0, proxy.find('.'));
   std::ostringstream log;
   log << "native_loader_version=" NL_VERSION_STRING "\nutc=" << report.utc
       << "\nprocess_id=" << GetCurrentProcessId()
-      << "\nphase=exe_entry_point\nentry_point_restored=1\nstartup_filetime=" << startup_time
+      << "\nphase=" << g_bootstrap.phase << "\nentry_point_restored=1\nstartup_filetime=" << startup_time
+      << "\nproxy=" << proxy
       << "\nexe_path=" << utf8(g_bootstrap.exe) << "\ngame_root=" << utf8(g_bootstrap.root)
       << "\nworking_directory=" << (cwd_length && cwd_length < kPathCapacity ? utf8(working_directory) : "<unavailable>")
       << "\ncommand_line=" << utf8(GetCommandLineW())
@@ -102,13 +109,14 @@ void write_log(const status::Report& report) {
       << "\noff_switch.command_line=" << g_bootstrap.activation.command_line_disabled
       << "\noff_switch.environment=" << g_bootstrap.activation.environment_disabled
       << "\noff_switch.disable_file=" << g_bootstrap.activation.file_disabled
-      << "\nsystem_winmm=" << utf8(g_bootstrap.system_winmm)
-      << "\nsystem_winmm.load_error=" << g_bootstrap.system_load_error
-      << "\nexports.resolved=" << g_bootstrap.resolved_exports << "\nexports.total=" << kExportCount
+      << '\n' << system << '=' << utf8(g_bootstrap.system_dll)
+      << '\n' << system << ".load_error=" << g_bootstrap.system_load_error
+      << "\nexports.resolved=" << g_bootstrap.resolved_exports << "\nexports.total=" << g_bootstrap.export_count
       << "\nmodule.engine.dll=" << engine << "\nmodule.shaderapidx9.dll=" << shaderapi << "\nmodule.d3d9.dll=" << d3d9 << '\n';
-  for (std::size_t i = 0; i < kExportCount; ++i) {
-    if (g_bootstrap.missing_exports[i]) log << "missing_export=" << (kExports[i].name ? kExports[i].name : "<ordinal-only>")
-                                          << " @" << kExports[i].ordinal << " (zero-return stub)\n";
+  for (std::size_t i = 0; i < g_bootstrap.export_count; ++i) {
+    const auto& spec = g_bootstrap.exports[i];
+    if (g_bootstrap.missing_exports[i]) log << "missing_export=" << (spec.name ? spec.name : "<ordinal-only>")
+                                          << " @" << spec.ordinal << " (zero-return stub)\n";
   }
   LARGE_INTEGER end{};
   QueryPerformanceCounter(&end);
@@ -463,6 +471,46 @@ void emergency_log(const char* message, DWORD error) noexcept {
   if (file == INVALID_HANDLE_VALUE) return;
   DWORD written{};
   WriteFile(file, buffer, static_cast<DWORD>(length), &written, nullptr);
+  CloseHandle(file);
+}
+
+void refusal_log(const char* why) noexcept {
+  // A refused start has no session of its own to describe: these lines go behind the last session's log,
+  // with their own time, so that whoever reads loader.log after "RTX no longer starts" finds the reason.
+  char buffer[512]{};
+  SYSTEMTIME now{};
+  GetSystemTime(&now);
+  const int length = std::snprintf(buffer, sizeof(buffer),
+      "refusal=\"%s\"\nrefusal.proxy=%ls\nrefusal.pid=%lu\nrefusal.utc=%04u-%02u-%02uT%02u:%02u:%02uZ\n",
+      why ? why : "", g_bootstrap.system_name ? g_bootstrap.system_name : L"", GetCurrentProcessId(),
+      now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+  if (!g_bootstrap.log_path[0] || length <= 0 || static_cast<std::size_t>(length) >= sizeof(buffer)) return;
+  // No session may have run here yet: make <root>\native-loader and its logs folder, as a start's own log
+  // does. Each is made only if missing, and a link anywhere on the way stops the write below.
+  static wchar_t folder[kPathCapacity];
+  const std::size_t path_length = wcsnlen(g_bootstrap.log_path, kPathCapacity);
+  const std::size_t root_length = wcsnlen(g_bootstrap.root, kPathCapacity);
+  if (!path_length || path_length >= kPathCapacity || root_length >= path_length) return;
+  for (std::size_t end = root_length + 1; end < path_length; ++end) {
+    if (g_bootstrap.log_path[end] != L'\\' && g_bootstrap.log_path[end] != L'/') continue;
+    wmemcpy(folder, g_bootstrap.log_path, end);
+    folder[end] = L'\0';
+    const DWORD attributes = GetFileAttributesW(folder);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+      if (!CreateDirectoryW(folder, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return;
+    } else if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+      return;  // nothing is made or written behind a link (R1-001)
+    }
+  }
+  if (!log_path_ordinary()) return;  // never through a link (R1-001)
+  const HANDLE file = CreateFileW(g_bootstrap.log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+  LARGE_INTEGER size{};
+  // A route refused at every start adds four lines each time: stop at a megabyte.
+  if (GetFileSizeEx(file, &size) && size.QuadPart < 1024 * 1024) {
+    DWORD written{};
+    WriteFile(file, buffer, static_cast<DWORD>(length), &written, nullptr);
+  }
   CloseHandle(file);
 }
 

@@ -1,7 +1,8 @@
 """Builds the end-user bundle of the loader (ADR 0017): a zip to extract into the Garry's Mod folder,
-holding the built bin\\win64\\winmm.dll, the default native-loader\\config.json (which allows the
-project's Workshop item) and a short README, plus a second zip with winmm.pdb. The GitHub workflow
-runs it after the build; it also runs locally. See package_loader.py.md.
+holding the built bin\\win64\\winmm.dll and bin\\win64\\wsock32.dll (ADR 0308), the default
+native-loader\\config.json (which allows the project's Workshop item) and a short README, plus a second
+zip with their .pdb files. The GitHub workflow runs it after the build; it also runs locally. See
+package_loader.py.md.
 """
 from __future__ import annotations
 
@@ -72,36 +73,48 @@ def write_zip(path: Path, members: dict[str, bytes]) -> None:
     os.replace(temporary, path)
 
 
+# The loader's files, both in bin\win64 (ADR 0308): winmm.dll starts it on Garry's Mod's x86-64 branch,
+# wsock32.dll on the main, prerelease and dev branches. Each is a plain proxy where the other one starts.
+BOOTSTRAPS = ('winmm', 'wsock32')
+
+
 def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = DIST) -> dict:
-    dll, pdb = build_dir / 'winmm.dll', build_dir / 'winmm.pdb'
-    if not dll.is_file():
-        raise BundleError(f'{dll} does not exist: build first (tools\\build.ps1 -Config Release)')
-    image = dll.read_bytes()
-    if image[:2] != b'MZ':
-        raise BundleError(f'{dll} is not a Windows image')
+    images = {}
+    for name in BOOTSTRAPS:
+        dll = build_dir / f'{name}.dll'
+        if not dll.is_file():
+            raise BundleError(f'{dll} does not exist: build first (tools\\build.ps1 -Config Release)')
+        images[name] = dll.read_bytes()
+        if images[name][:2] != b'MZ':
+            raise BundleError(f'{dll} is not a Windows image')
     config = (dist / 'native-loader' / 'config.json').read_text(encoding='utf-8')
     check_config(config)
     readme = (dist / 'README-native-loader.txt').read_text(encoding='utf-8')
     stem = f'{NAME}-{version}+{commit}'
     main_zip = out / f'{stem}.zip'
-    write_zip(main_zip, {
-        'bin/win64/winmm.dll': image,
-        'native-loader/config.json': config.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8'),
-        'README-native-loader.txt': readme.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8'),
-    })
-    summary = {'version': version, 'commit': commit, 'winmm_sha256': sha256(image), 'winmm_bytes': len(image),
-               'bundle': str(main_zip), 'bundle_sha256': sha256(main_zip.read_bytes()), 'symbols': None}
-    if pdb.is_file():
-        symbols = out / f'{stem}-symbols.zip'
-        write_zip(symbols, {'winmm.pdb': pdb.read_bytes()})
-        summary['symbols'] = str(symbols)
+    members = {f'bin/win64/{name}.dll': image for name, image in images.items()}
+    members['native-loader/config.json'] = config.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8')
+    members['README-native-loader.txt'] = readme.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8')
+    write_zip(main_zip, members)
+    summary = {'version': version, 'commit': commit}
+    for name, image in images.items():
+        summary[f'{name}_sha256'] = sha256(image)
+        summary[f'{name}_bytes'] = len(image)
+    summary.update({'bundle': str(main_zip), 'bundle_sha256': sha256(main_zip.read_bytes()), 'symbols': None})
+    # The symbols zip holds a .pdb for every file whose build wrote one; a build without any has none.
+    symbols = {f'{name}.pdb': (build_dir / f'{name}.pdb').read_bytes() for name in BOOTSTRAPS if (build_dir / f'{name}.pdb').is_file()}
+    if symbols:
+        symbols_zip = out / f'{stem}-symbols.zip'
+        write_zip(symbols_zip, symbols)
+        summary['symbols'] = str(symbols_zip)
     return summary
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--config', default='Release', choices=['Debug', 'Release'], help='which build to bundle (default Release)')
-    parser.add_argument('--build-dir', type=Path, help='folder holding winmm.dll and winmm.pdb (default: the --config build)')
+    parser.add_argument('--build-dir', type=Path,
+                        help='folder holding winmm.dll, wsock32.dll and their .pdb files (default: the --config build)')
     parser.add_argument('--out', type=Path, default=REPO / 'out' / 'dist', help='where the zips go (default out\\dist)')
     parser.add_argument('--json', action='store_true', help='print the summary as JSON')
     args = parser.parse_args(argv)
@@ -114,7 +127,7 @@ def main(argv=None) -> int:
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
-        print(f"{summary['bundle']} (winmm.dll {summary['winmm_sha256'][:16]})")
+        print(f"{summary['bundle']} (" + ', '.join(f"{name}.dll {summary[name + '_sha256'][:16]}" for name in BOOTSTRAPS) + ')')
         if summary['symbols']:
             print(summary['symbols'])
     return 0

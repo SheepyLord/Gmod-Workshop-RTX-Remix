@@ -1,5 +1,19 @@
 # runtime/
 
+## Garry's Mod executable names (0137)
+
+[**0137**](patches/0137-Treat-gmod_win64.exe-as-Garry-s-Mod.patch) (`828680b11` on the fork's
+`claude/sky-glass`, after 0136) applies the Garry's Mod defaults to both `gmod.exe` on the x86-64
+branch and `gmod_win64.exe` on the default, prerelease and dev branches. [ADR 0308](../docs/decisions/0308-the-loader-on-the-main-branches.md)
+
+- `env::isGarrysMod()` checks the executable name once per process, ignoring case. It accepts
+  `gmod.exe`, `gmod_<suffix>.exe` (including an empty suffix) and `gmod` followed by digits and
+  `.exe`, such as `gmod64.exe`. The fork's `test_gmod_exe_name` covers those forms and other executables.
+- The initializer waits for embedded Chromium before loading mods, and D3D9 uses the game's defaults
+  for `d3d9.deferManagedTextures`, `d3d9.managedTextureBudgetMiB`, `d3d9.releaseManagedHostCopies` and
+  `d3d9.managedTextureLongIdleSeconds`. A configuration section such as `[gmod.exe]` applies to that
+  executable name only.
+
 ## The Enhanced ground's colour (0136)
 
 The user's choices of 2026-12-01 ([ADR 0302](../docs/decisions/0302-the-enhanced-ground-has-its-own-colour.md)).
@@ -1126,7 +1140,7 @@ build's `_output` folder with `tools\inputs.py import runtime --root "<_output>=
   to the existing inputs and were not imported again; only the changed DLL consumes new LFS storage
   (58,336,968 bytes compressed).
 - No downloads: the already prepared clone has the recorded submodules/clones. SDK junctions point
-  only to the declared versions in `H:/packman-repo/chk`. A process-local
+  only to the declared versions in the Packman cache's `chk` folder. A process-local
   `PM_MODULE_DIR_EXT=out/tmp/offline-packman` resolver validates every package/link instead of
   invoking Packman's network/bootstrap code. Its Python and the compiler were already installed.
 - The dedicated `_CompUnitTest_x64` build passes all 27 tests, including `test_memory_diagnostics`
@@ -1189,7 +1203,7 @@ eye-white tuning remain with Claude; no game or install was touched.
 Exact runtime import, invoked by `build_runtime.ps1` from this worktree:
 
 ```powershell
-python tools/inputs.py import runtime --file 'H:\BACKUP_20260815\Modding\!NVIDIA-RTX-Remix\out\worktrees\c16-runtime\out\runtime-src\_CompRelease_x64\src\d3d9\d3d9.dll=files/d3d9.dll'
+python tools/inputs.py import runtime --file 'out/runtime-src/_CompRelease_x64/src/d3d9/d3d9.dll=files/d3d9.dll'
 ```
 
 The MDL declaration is the only other imported input (plain text):

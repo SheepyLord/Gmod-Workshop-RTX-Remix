@@ -12,6 +12,7 @@ R6 evidence cases continue to cover bounded copying and original-source preserva
 
 | File | Purpose |
 |---|---|
+| `test_game.cpp` | In `nl_tests`, identifies both 64-bit image paths, candidate process names and the 32-bit root game with mixed case, separators and a drive root. Rejects lookalike folders and checks installed-layout selection with neither, either or both executables present. |
 | `test_performance.cpp` | R6 tiers: required RTX models, laptops, exact byte thresholds, unknown names, multi-adapter selection, overrides and interface I2 JSON |
 | `test_gpu_diagnostics.cpp` | R6 diagnostics preparation/no-op repeat, next_start once and re-arm without config edits, interrupted markers, concurrent claims and blocked parent paths |
 

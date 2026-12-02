@@ -1279,6 +1279,35 @@ class PowerShellTests(unittest.TestCase):
             self.assertEqual([name for name in kwargs['env'] if name.upper() == 'PSMODULEPATH'], [])
             self.assertEqual(kwargs['env'].get('PATH'), os.environ.get('PATH'))
 
+class UninstallVerifyTests(unittest.TestCase):
+    """ADR 0308: a copy of another branch's build is checked against the manifests it was made from."""
+
+    def verify_command(self, **extra):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append(command)
+            return SimpleNamespace(returncode=0, stdout='ok', stderr='')
+
+        root = scratch(self, 'poc-session-verify-')
+        args = SimpleNamespace(root=str(root), evidence=str(root / 'evidence'), config='Release', allow_steam_managed=False, **extra)
+        with mock.patch.object(ps.subprocess, 'run', side_effect=run), mock.patch.object(ps, 'game_processes', return_value=[]):
+            record = ps.step_uninstall(args)
+        self.assertEqual(record['verify_exit'], 0)
+        verify = [command for command in calls if any(str(part).endswith('verify_install.py') for part in command)]
+        self.assertEqual(len(verify), 1)
+        return [str(part) for part in verify[0]]
+
+    def test_the_field_installs_manifests_by_default(self):
+        command = self.verify_command()
+        self.assertEqual(command[-2:], ['--manifests-from', str(ps.FIELD_ROOT)])
+        self.assertNotIn('--manifest', command)
+
+    def test_given_manifest_files_replace_them(self):
+        command = self.verify_command(manifest=['a.manifest', 'b.manifest'])
+        self.assertEqual(command[-4:], ['--manifest', 'a.manifest', '--manifest', 'b.manifest'])
+        self.assertNotIn('--manifests-from', command)
+
     def test_relative_local_packages_that_exist_here_become_absolute(self):
         """R10: the loader reads a relative entry against the game root, so out\\pkg.gma deployed nothing."""
         folder = scratch(self, 'poc-session-local-')

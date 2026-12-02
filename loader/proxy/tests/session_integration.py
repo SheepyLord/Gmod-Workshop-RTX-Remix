@@ -62,7 +62,13 @@ def main():
     for name in ('repo', 'host', 'proxy', 'runtime', 'fixtures', 'scratch'):
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--config', required=True)
+    # ADR 0308: bin_win64 is the x86-64 branch's game (bin\win64\gmod.exe, started by the loader's winmm.dll);
+    # game_root is the main branches' (gmod_win64.exe in the game folder, which loads bin\win64\launcher.dll,
+    # whose WSOCK32.dll import is the loader's wsock32.dll). --host and --proxy are that layout's.
+    parser.add_argument('--layout', choices=['bin_win64', 'game_root'], default='bin_win64')
+    parser.add_argument('--launcher', type=Path, help='the launcher.dll stand-in (game_root)')
     args = parser.parse_args()
+    check(args.layout == 'bin_win64' or args.launcher, '--layout game_root needs --launcher')
     repo = args.repo.resolve()
     base = args.scratch.resolve()
     check(base.is_relative_to(repo / 'out' / 'tmp'), 'scratch must be below this repo/out/tmp')
@@ -107,8 +113,14 @@ def main():
     root = scratch / 'game'
     bin_folder = root / 'bin/win64'
     bin_folder.mkdir(parents=True)
-    shutil.copy2(args.host, bin_folder / 'gmod.exe')
-    shutil.copy2(args.proxy, bin_folder / 'winmm.dll')
+    if args.layout == 'game_root':
+        game_exe = root / 'gmod_win64.exe'
+        shutil.copy2(args.launcher, bin_folder / 'launcher.dll')
+        shutil.copy2(args.proxy, bin_folder / 'wsock32.dll')
+    else:
+        game_exe = bin_folder / 'gmod.exe'
+        shutil.copy2(args.proxy, bin_folder / 'winmm.dll')
+    shutil.copy2(args.host, game_exe)
     shutil.copy2(args.fixtures / 'engine.dll', bin_folder / 'engine.dll')
     shutil.copy2(args.fixtures / 'stdshader_dx6.dll', bin_folder / 'stdshader_dx6.dll')
     shutil.copy2(args.fixtures / 'filesystem_stdio.dll', bin_folder / 'filesystem_stdio.dll')
@@ -122,7 +134,8 @@ def main():
     record = root / 'native-loader/session_cvars.json'
     session_cfg = root / 'garrysmod/cfg/nativeloader_session.cfg'
     restore_cfg = root / 'garrysmod/cfg/nativeloader_restore.cfg'
-    evidence = repo / 'out' / 'm5-synthetic' / (args.config.lower() + '-' + str(os.getpid()) + time.strftime('-%Y%m%dT%H%M%S'))
+    evidence = repo / 'out' / 'm5-synthetic' / (args.config.lower() + ('-main' if args.layout == 'game_root' else '') + '-' +
+                                                 str(os.getpid()) + time.strftime('-%Y%m%dT%H%M%S'))
     evidence.mkdir(parents=True, exist_ok=True)  # a reused PID must not fail the run
     runs = []
 
@@ -131,7 +144,7 @@ def main():
         probe_file.unlink(missing_ok=True)
         env = {k: v for k, v in os.environ.items() if k not in ('NATIVE_LOADER_DISABLE', 'DXVK_RTX_CONFIG_FILE', 'DXVK_CONFIG_FILE')}
         env.update(env_extra or {})
-        argv = [str(bin_folder / 'gmod.exe'), '--m5-probe', str(probe_file), str(bin_folder), *extra]
+        argv = [str(game_exe), '--m5-probe', str(probe_file), str(bin_folder), *extra]
         done = subprocess.run(argv, cwd=root, env=env, timeout=60, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         check(done.returncode == 0, f'{name}: host exit {done.returncode:#x}')
         probe = json.loads(probe_file.read_text(encoding='utf-8'))
@@ -250,7 +263,7 @@ def main():
                'the RTX-only add-on hidden (still on disk), the module\'s runtime still loaded first')
 
         # The loader off: Windows looks for the module's runtime next to gmod.exe and finds none.
-        done = subprocess.run([str(bin_folder / 'gmod.exe'), '--m5-probe', str(root / 'probe.json'), str(bin_folder)], cwd=root,
+        done = subprocess.run([str(game_exe), '--m5-probe', str(root / 'probe.json'), str(bin_folder)], cwd=root,
                               env={**os.environ, 'NATIVE_LOADER_DISABLE': '1'}, timeout=60, capture_output=True,
                               creationflags=subprocess.CREATE_NO_WINDOW)
         check(done.returncode == 0, f'loader off: host exit {done.returncode:#x}')
@@ -291,7 +304,7 @@ def main():
         victim_data.mkdir()
         (victim_data / 'session.json').write_bytes(b'USER DATA')
         junction(data_folder, victim_data)
-        done = subprocess.run([str(bin_folder / 'gmod.exe'), '--m5-probe', str(root / 'probe.json'), str(bin_folder)], cwd=root,
+        done = subprocess.run([str(game_exe), '--m5-probe', str(root / 'probe.json'), str(bin_folder)], cwd=root,
                               env={k: v for k, v in os.environ.items() if k != 'NATIVE_LOADER_DISABLE'}, timeout=60,
                               capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         check(done.returncode == 0, f'linked data folder: host exit {done.returncode:#x}')

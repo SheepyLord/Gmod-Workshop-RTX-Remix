@@ -5,6 +5,14 @@ CTest M4 synthetic acceptance. Requires `--repo`, `--host`, `--proxy`, `--runtim
 child. Packages test-built DLLs with `tools/package_runtime.py`. Never launches the real game,
 reads a real runtime or changes Steam settings. Windows/Python standard library only.
 
+CTest `nl_activation_integration` uses the default `--layout bin_win64`. It copies `--host`
+(`nl_proxy_host.exe`) to `bin\win64\gmod.exe` beside `--proxy` (`winmm.dll`).
+`nl_activation_integration_main` runs the same cases with `--layout game_root`, `--host nl_main_host.exe`
+as the root's `gmod_win64.exe`, `--proxy wsock32.dll` and the required `--launcher` fixture as
+`bin\win64\launcher.dll`. The script checks the current start's log for `phase=exe_entry_point`
+and `proxy=winmm.dll` or `phase=launcher_main` and `proxy=wsock32.dll`. On the launcher route it
+also checks that `LauncherMain` receives the current command line arguments, including each one the loader adds.
+
 Exercises startup deploy/no-op, static and delay dependencies, the borderless window at the display's
 size and a window mode the user chose (ADR 0018), all off switches, RTX off, preserved
 user config lists and arguments, source removal versus outage, Workshop disable, a Workshop update in
@@ -37,7 +45,8 @@ R19 adds two scenarios:
   (`unchanged`). The item's file is never touched.
 
 Writes JSON probes, loader logs, status snapshots and a ten-sample unchanged-startup timing summary
-under `out/m4-synthetic/<configuration>-<PID>/`. Successful scratch is removed, retrying momentary
+under `out/m4-synthetic/<config>-<PID>-<timestamp>/`, with `-main` after the configuration for
+`game_root`. Successful scratch is removed, retrying momentary
 Windows image-file locks. Failed scratch is retained and printed. Exit 0 when all checks pass;
 nonzero with traceback/evidence on a mismatch or timeout. Only test-created processes are stopped.
 

@@ -3,13 +3,14 @@
 [ADR 0235](../../../../../docs/decisions/0235-a-window-when-rtx-is-left-without-its-loader.md): a window that tells
 the player RTX Remix is still in the game while its loader is gone, and what to do.
 
-- **Why.** A player who deletes `bin\win64\winmm.dll`, often while unsubscribing from the RTX package, keeps every file
+- **Why.** A player who removes the loader from `bin\win64`, often while unsubscribing from the RTX package, keeps every file
   the loader deployed: Garry's Mod mounts the add-on folders by itself, but without the loader RTX Remix neither starts
   nor removes itself (the loader removes the package only in a start it runs, ADR 0025).
 - **When.** Garry's Mod runs no add-on code in its main menu: the menu state loads a fixed list of its own files, and
   only the loader adds the companion's menu scripts there. So the first moment is a map. This file runs in the client
-  realm and stops at once in a start where this machine's loader started RTX (`NativeLoaderRTXStart()`) or while
-  `bin/win64/winmm.dll` is in the game folder (an off switch: the loader removes what it deployed itself). Otherwise,
+  realm and stops at once in a start where this machine's loader started RTX (`NativeLoaderRTXStart()`).
+  It checks `bin/win64/winmm.dll` and `bin/win64/wsock32.dll` with `file.Exists` in `BASE_PATH`.
+  Either file present, or an error checking a path, ends the autorun before it installs a hook. Otherwise,
   four seconds after `InitPostEntity`, in a single-player game or for a listen server's host (on another machine's
   server the companion's client autoruns do not run), it shows the window unless the player chose
   **Don't show this again** (`data/nativeloader_companion/leftovers_popup.txt`).
@@ -18,7 +19,8 @@ the player RTX Remix is still in the game while its loader is gone, and what to 
   `data/nativeloader_companion/leftovers_state.json` (`outcome`, `error`, `at`). When it removed the package
   (`removed`, `partly removed`), it shows the short window itself and this file does nothing (it may not even be there
   any more). A state written more than ten minutes ago belongs to another game and is ignored.
-- **The window** ([`nativeloader/leftovers_window.lua`](../../nativeloader/leftovers_window.lua.md), long form):
+- **The window** ([`nativeloader/leftovers_window.lua`](../../nativeloader/leftovers_window.lua.md), long form).
+  Its instructions name `winmm.dll`.
   - the title "RTX Remix is still in this game, but its loader is gone", what happened, and the server's reason when
     it gave one ("It could not remove itself now: ...");
   - **Recommended: put the native loader back**: download `winmm.dll` from the latest release into

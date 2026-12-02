@@ -57,11 +57,17 @@ library's own Remix menu translated and its credit line
 [ADR 0268](decisions/0268-the-enhanced-sky-gets-sun-rays-an-editor-and-mist-choices.md)). What is still wrong:
 [round 2 report](handover/sky-enhanced-round2-report.md), after the [round 1 report](handover/sky-enhanced-report.md).
 
-Garry's Mod's main branch (the user's report of 2026-11-25: RTX does not load there) is **postponed to the next
-loader release**. That release collects the loader changes the user postpones. The main branch's 64-bit game,
-`gmod_win64.exe` in the game folder, never loads `bin\win64\winmm.dll`. A second loader file, `bin\win64\wsock32.dll`,
-would start there instead. [The plan](handover/main-branch-plan.md) lists what that release, the runtime and the
-package need.
+Garry's Mod's main branches (the user's report of 2026-11-25: RTX does not load on the default branch; postponed
+then to the next loader release, and approved for it on 2026-12-02, the day the x86-64 branch began to say it will
+be removed). **The loader's part is built and on `main`, unreleased and unannounced**
+([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md), [report](handover/main-branch-report.md)): the
+bootstrap is two files, `bin\win64\winmm.dll` and `bin\win64\wsock32.dll`; the second starts the loader from
+`launcher.dll`'s `LauncherMain` in the game whose executable is `<root>\gmod_win64.exe`, whatever that executable is
+called (the user: the loader must still work after a game update). The x86-64 branch behaves as before with the new
+files, with the released 0.16.0 and with a mix of both. The package's native modules meet another engine build on
+those branches and are being ported in the same round; the report says how far that is. The release itself (the
+version, the texts players read, the notice for a player who has only the older file) waits for the user, who plans
+more loader features for it: [the plan](handover/main-branch-plan.md) and the report list what is left.
 
 | Item | State |
 |---|---|

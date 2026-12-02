@@ -9,13 +9,15 @@ luajit leftovers_harness.lua <repo> gate <file> yes|no
 ```
 
 - **trigger**: runs the companion's real `autorun/server/nativeloader_leftovers.lua` in a mocked server realm (hooks,
-  `file.Exists`, `include` of the translations, convars, `require`, `RunConsoleCommand`, `MsgN`) with a mocked RTX
-  client module whose `NativeLoaderLeftovers.Remove()` answers per scenario: `rtx-start`, `dedicated`,
-  `loader-installed` (no hook, no module), `no-module`, `not-needed`, `module-error` (nothing visible), `refused`
+  `file.Exists`, `include` of the translations, convars, `require`, `RunConsoleCommand`, `MsgN`).
+  In `rtx-start`, `dedicated`, `loader-installed` (only `bin/win64/winmm.dll`) and
+  `loader-installed-wsock32` (only `bin/win64/wsock32.dll`), the harness checks that no hook, module load
+  or state write occurs. The other cases mock the module load or its `NativeLoaderLeftovers.Remove()` result.
+  They cover `no-module`, `not-needed`, `module-error` (nothing visible), `refused`
   (a console line only), `removed` and `french` (the settings set back, console lines, the chat notice after the
   player's first own move, in French), `partly` (what stayed listed). Since ADR 0235 each also checks the state the
   server writes for the client's window (`data/nativeloader_companion/leftovers_state.json`: the outcome, the reason,
-  the time; nothing in the first three), and after a removal the short window it sends: every `SendLua` line is at
+  the time), and after a removal the short window it sends: every `SendLua` line is at
   most 254 bytes, they run in a mocked client realm (JSON and a VGUI stand-in from
   [`leftovers_test_lib.lua`](leftovers_test_lib.lua.md)), the source the client compiles is the window file exactly,
   and the window shows the title (French in `french`), the text for a full or partial removal, the way back and OK.

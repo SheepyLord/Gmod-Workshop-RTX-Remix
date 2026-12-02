@@ -1,10 +1,12 @@
 #include "activation_probe.h"
+#include "host_logic.h"
 #include "nl/activate.h"
 #include "nl/cmdline.h"
 #include "nl/json.h"
 #include "nl/fs.h"
 #include <winternl.h>
 #include <intrin.h>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -16,6 +18,14 @@ std::string module_path(HMODULE module) {
   wchar_t buffer[32768]{};
   const auto length = GetModuleFileNameW(module, buffer, 32768);
   return length && length < 32768 ? utf8({buffer, length}) : std::string{};
+}
+std::wstring from_ansi(const char* text) {
+  const int size = MultiByteToWideChar(CP_ACP, 0, text, -1, nullptr, 0);
+  if (size <= 1) return {};
+  std::wstring wide(static_cast<std::size_t>(size), L'\0');
+  MultiByteToWideChar(CP_ACP, 0, text, -1, wide.data(), size);
+  wide.resize(static_cast<std::size_t>(size) - 1);
+  return wide;
 }
 DWORD probe_call(FARPROC address, int* value) noexcept {
   __try { *value = reinterpret_cast<int (*)()>(address)(); return 0; }
@@ -76,6 +86,12 @@ int activation_probe(const wchar_t* output, const FILETIME& entered_main) {
       ",\"dll_directory\":" + nl::json::quote(utf8(dll_directory)) +
       ",\"command_line_w\":" + nl::json::quote(utf8(command_w)) +
       ",\"command_line_peb\":" + nl::json::quote(utf8(command_peb)) +
+      // The main branches' stand-in only (ADR 0308): what LauncherMain was given, and whether that is the
+      // end of the ANSI command line as it is now, the loader's added arguments included.
+      ",\"winmain_arguments\":" + (g_host_winmain_arguments ? nl::json::quote(utf8(from_ansi(g_host_winmain_arguments))) : "null") +
+      ",\"winmain_arguments_current\":" + (g_host_winmain_arguments && command_a.size() >= std::strlen(g_host_winmain_arguments) &&
+          command_a.compare(command_a.size() - std::strlen(g_host_winmain_arguments), std::string::npos, g_host_winmain_arguments) == 0
+          ? "true" : "false") +
       ",\"ansi_matches_wide\":" + (command_a == expected_a ? "true" : "false") + ",\"environment\":{";
   bool first = true;
   for (const char* name : {"DXVK_RTX_CONFIG_FILE", "DXVK_CONFIG_FILE", "RTX_TEST", "DXVK_LOG_LEVEL", "DXVK_AFTERMATH_DUMP_PATH"}) {

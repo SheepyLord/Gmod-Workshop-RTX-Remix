@@ -11,6 +11,7 @@ add_library(nl_core STATIC
   src/discovery.cpp
   src/evidence.cpp
   src/fs.cpp
+  src/game.cpp
   src/gma.cpp
   src/gpu_diagnostics.cpp
   src/journal.cpp

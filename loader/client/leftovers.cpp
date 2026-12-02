@@ -3,6 +3,7 @@
 #include "former_rtx.h"
 #include "nl/deploy.h"
 #include "nl/fs.h"
+#include "nl/game.h"
 #include "nl/journal.h"
 #include "nl/session.h"
 #include <windows.h>
@@ -23,7 +24,6 @@ std::uint64_t created(HANDLE process) {
 }  // namespace
 
 bool another_game(const std::filesystem::path& root) {
-  const auto exe = std::filesystem::absolute(root / L"bin" / L"win64" / L"gmod.exe").lexically_normal().wstring();
   const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
   if (snapshot == INVALID_HANDLE_VALUE) return true;  // cannot tell: assume one does
   std::map<DWORD, DWORD> parents;
@@ -32,14 +32,14 @@ bool another_game(const std::filesystem::path& root) {
   entry.dwSize = sizeof(entry);
   for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
     parents[entry.th32ProcessID] = entry.th32ParentProcessID;
-    if (lstrcmpiW(entry.szExeFile, L"gmod.exe") == 0) games.push_back(entry.th32ProcessID);
+    if (game::is_game_process_name(entry.szExeFile)) games.push_back(entry.th32ProcessID);
   }
   CloseHandle(snapshot);
   const DWORD self = GetCurrentProcessId();
   const std::uint64_t since = created(GetCurrentProcess());
   for (const DWORD pid : games) {
     if (pid == self) continue;
-    // This game's own helpers (Chromium's processes are gmod.exe of the same folder): their parents lead here, and
+    // This game's own helpers (Chromium's processes are the game's executable of the same folder): their parents lead here, and
     // none was created before this game (a parent id Windows gave to this game after the real parent ended).
     bool below = false;
     DWORD at = pid;
@@ -53,27 +53,29 @@ bool another_game(const std::filesystem::path& root) {
       at = found->second;
     }
     const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return true;  // a gmod.exe whose folder cannot be read may be this folder's
+    if (!process) return true;  // a game whose folder cannot be read may be this folder's
     if (below && since && created(process) >= since) {
       CloseHandle(process);
       continue;
     }
     wchar_t path[32768];
     DWORD size = static_cast<DWORD>(std::size(path));
-    const bool same = QueryFullProcessImageNameW(process, 0, path, &size) &&
-                      CompareStringOrdinal(path, static_cast<int>(size), exe.c_str(), static_cast<int>(exe.size()), TRUE) == CSTR_EQUAL;
+    // In either layout (ADR 0308): bin\win64\gmod.exe, or gmod_win64.exe in the game folder. The 32-bit
+    // gmod.exe of the game folder counts too, as the main branches' 32-bit game: not when it is this game's
+    // own parent, the x86-64 branch's launcher.
+    const bool read = QueryFullProcessImageNameW(process, 0, path, &size) != FALSE;
     CloseHandle(process);
-    if (same) return true;
+    if (!read) continue;
+    const std::wstring_view image(path, size);
+    if (game::layout_of_image(root, image) != game::Layout::none) return true;
+    const auto parent = parents.find(self);
+    if (game::is_root_gmod(root, image) && !(parent != parents.end() && parent->second == pid)) return true;
   }
   return false;
 }
 
 namespace {
 
-bool same_path(const std::wstring& a, const std::filesystem::path& b) {
-  const auto x = std::filesystem::path(a).lexically_normal().wstring(), y = b.lexically_normal().wstring();
-  return CompareStringOrdinal(x.c_str(), static_cast<int>(x.size()), y.c_str(), static_cast<int>(y.size()), TRUE) == CSTR_EQUAL;
-}
 
 void note(Removed& out, std::string text) {
   if (out.notes.size() < kMaxNotes) out.notes.push_back(std::move(text));
@@ -139,14 +141,11 @@ void finish_restore(const std::filesystem::path& root, const Restore& restore, R
 
 bool loader_installed(const std::filesystem::path& root) {
   try {
-    const auto bootstrap = fs::join(root, kBootstrapFile);
-    if (fs::stat(bootstrap).exists) return true;
-    if (const HMODULE winmm = GetModuleHandleW(L"winmm.dll")) {
-      std::wstring path(32768, L'\0');
-      const DWORD size = GetModuleFileNameW(winmm, path.data(), static_cast<DWORD>(path.size()));
-      if (!size || size >= path.size()) return true;
-      path.resize(size);
-      if (same_path(path, std::filesystem::absolute(bootstrap))) return true;  // deleted while this game runs
+    for (const auto file : game::kBootstraps) {
+      const auto bootstrap = fs::join(root, file);
+      if (fs::stat(bootstrap).exists) return true;
+      // By its full path: System32's DLL of the same name is in the process too.
+      if (GetModuleHandleW(std::filesystem::absolute(bootstrap).lexically_normal().c_str())) return true;  // deleted while this game runs
     }
     return false;
   } catch (...) {
@@ -156,7 +155,7 @@ bool loader_installed(const std::filesystem::path& root) {
 
 std::string leftovers_refusal(const std::filesystem::path& root) {
   try {
-    if (loader_installed(root)) return "the native loader is installed (" + std::string(kBootstrapFile) + ")";
+    if (loader_installed(root)) return "the native loader is installed (" + std::string(game::kWinmm) + " or " + std::string(game::kWsock32) + ")";
     const auto journal = journal::load(root);
     if (!journal) return "the loader has deployed nothing here (no " + std::string(journal::kPath) + ")";
     const bool rtx = journal->current && std::any_of(journal->current->packages.begin(), journal->current->packages.end(),

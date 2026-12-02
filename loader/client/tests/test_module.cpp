@@ -140,7 +140,8 @@ TEST_CASE("client module: a server realm gets only the clean-up of RTX a removed
   const auto root = body(text, "std::optional<std::filesystem::path> client_root(std::string& why)");
   REQUIRE(!root.empty());
   CHECK(root.find("nl::client::kModule") != std::string::npos);
-  CHECK(root.find("\"bin/win64/gmod.exe\"") != std::string::npos);
+  // The process must be this folder's 64-bit game, in either of its layouts (nl/game.h, ADR 0308).
+  CHECK(root.find("nl::game::layout_of_image(root, module_path(nullptr).wstring()) == nl::game::Layout::none") != std::string::npos);
   const auto close = body(text, "GMOD_MODULE_CLOSE()");
   CHECK(close.find("if (server == LUA) server = nullptr;") != std::string::npos);
 }

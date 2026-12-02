@@ -8,6 +8,7 @@
 #include "poll.h"
 #include "prelude.h"
 #include "nl/fs.h"
+#include "nl/game.h"
 #include <GarrysMod/Lua/Interface.h>
 #include <GarrysMod/Lua/LuaInterface.h>
 #include <GarrysMod/Lua/LuaShared.h>
@@ -385,7 +386,9 @@ std::optional<std::filesystem::path> client_root(std::string& why) {
     auto root = file;
     for (unsigned i = 0; i < 4; ++i) root = root.parent_path();
     if (!same_path(file, nl::fs::join(root, nl::client::kModule))) throw std::runtime_error("the RTX client module is outside its deployed path");
-    if (!same_path(module_path(nullptr), nl::fs::join(root, "bin/win64/gmod.exe"))) throw std::runtime_error("this is not the Garry's Mod of the module's folder");
+    // The 64-bit game of either layout (ADR 0308): bin/win64/gmod.exe, or gmod_win64.exe in the game folder.
+    if (nl::game::layout_of_image(root, module_path(nullptr).wstring()) == nl::game::Layout::none)
+      throw std::runtime_error("this is not the Garry's Mod of the module's folder");
     return root;
   } catch (const std::exception& error) {
     why = error.what();

@@ -26,17 +26,49 @@ target_link_libraries(nl_proxy_presentation PUBLIC nl_core nl_client_catalog PRI
 add_library(nl_proxy_window STATIC loading_window.cpp)
 target_link_libraries(nl_proxy_window PUBLIC nl_proxy_presentation PRIVATE nl_build_options)
 
-configure_file(version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
-add_library(nl_winmm SHARED bootstrap.cpp startup.cpp runtime.cpp modules.cpp telemetry.cpp observer.cpp generated/thunks.asm
-  generated/winmm.def "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
-set_target_properties(nl_winmm PROPERTIES OUTPUT_NAME winmm)
-target_link_libraries(nl_winmm PRIVATE nl_proxy_logic nl_proxy_presentation nl_proxy_window nl_core nl_build_options)
-# C++ switches from nl_build_options do not apply to ml64.exe or rc.exe.
-set_source_files_properties(generated/thunks.asm PROPERTIES COMPILE_OPTIONS "/nologo")
+# Everything the bootstrap does once its hook runs, the same for every proxy and compiled once: what a proxy
+# adds is its own export table and the hook that fits its game layout (bootstrap.cpp, ADR 0308).
+add_library(nl_proxy_common STATIC startup.cpp runtime.cpp modules.cpp telemetry.cpp observer.cpp)
+target_link_libraries(nl_proxy_common PUBLIC nl_proxy_logic nl_proxy_presentation nl_proxy_window nl_core PRIVATE nl_build_options)
 
-add_custom_target(nl_check_winmm_exports
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_exports.py" --check
+add_custom_target(nl_check_proxy_exports
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_exports.py" --name all --check
   VERBATIM)
-add_dependencies(nl_winmm nl_check_winmm_exports)
+
+# One bootstrap DLL: a proxy of System32's <name>.dll, built from the generated files in `generated_dir`.
+#   nl_winmm    bin\win64\winmm.dll    starts the loader in <root>\bin\win64\gmod.exe (the x86-64 branch)
+#   nl_wsock32  bin\win64\wsock32.dll  starts it in <root>\gmod_win64.exe (the main, prerelease and dev branches)
+function(nl_add_proxy target name generated_dir)
+  # The installer knows the loader's files by this name in their version resource (nl_winmm.dll, nl_wsock32.dll).
+  set(NL_PROXY_TARGET "nl_${name}")
+  # A bootstrap that marks the process it starts (bootstrap.cpp, "One start for each process") says so in its
+  # version resource: the other file reads that from the mapped image to tell it from a loader up to 0.16.0.
+  # ARGV3 "before-claim" leaves it out, for the tests' stand-in of such a loader.
+  if(ARGC GREATER 3 AND "${ARGV3}" STREQUAL "before-claim")
+    set(NL_PROXY_CLAIM_VALUE "")
+  else()
+    set(NL_PROXY_CLAIM_VALUE "\n      VALUE \"Comments\", \"One start per process: NATIVE_LOADER_CLAIM\\0\"")
+  endif()
+  configure_file(version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/${target}/version.rc" @ONLY)
+  add_library(${target} SHARED bootstrap.cpp "${generated_dir}/thunks.asm" "${generated_dir}/${name}.def"
+    "${CMAKE_CURRENT_BINARY_DIR}/${target}/version.rc")
+  set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
+  # bootstrap.cpp includes "exports.h": this proxy's.
+  target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${generated_dir}")
+  target_link_libraries(${target} PRIVATE nl_proxy_common nl_build_options)
+  # C++ switches from nl_build_options do not apply to ml64.exe or rc.exe.
+  set_source_files_properties("${generated_dir}/thunks.asm" PROPERTIES COMPILE_OPTIONS "/nologo")
+  add_dependencies(${target} nl_check_proxy_exports)
+endfunction()
+nl_add_proxy(nl_winmm winmm generated)
+nl_add_proxy(nl_wsock32 wsock32 generated/wsock32)
+# For the tests only, never shipped: a winmm.dll that takes the start without saying so, as every loader up
+# to 0.16.0 does. wsock32.dll must still leave such a process alone (bootstrap.cpp, "One start for each process").
+nl_add_proxy(nl_winmm_before_claim winmm generated before-claim)
+set_target_properties(nl_winmm_before_claim PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/before-claim"
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/before-claim"
+  PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/before-claim")
+target_compile_definitions(nl_winmm_before_claim PRIVATE NL_TEST_NO_CLAIM)
 
 add_subdirectory(tests)

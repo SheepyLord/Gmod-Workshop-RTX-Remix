@@ -2,6 +2,20 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · The loader on Garry's Mod's main branches (unreleased, unannounced)**, the user's request of
+  2026-12-02 for the next loader release ("make the loader adapt to the main branch 64 bit version [...] don't make the
+  release yet", and "our loader should be update resistance"), a side session's work with Codex workers for research,
+  tests, review and documentation; on `main` with a neutral commit subject, no changelog line, the loader's version and
+  the release record unchanged. The [report](main-branch-report.md): the bootstrap as two files (`winmm.dll` by the
+  executable's entry point, `wsock32.dll` by `launcher.dll`'s `LauncherMain`, whatever the executable is called), the
+  game's root from the file's own place, one start per process, refusals that say why; the tests of both layouts, the
+  smoke test and a first RTX session on a copy of the public build, three sessions on the x86-64 PoC (the new files,
+  the released 0.16.0, a mix); an independent review's six findings in the fallback paths and their fixes; what the
+  research found about the package's native modules on those branches' other engine build, and how far their port
+  is; what was not tested; what is left for the release. ADR 0308. With it,
+  [five designs for the next loader](loader-next-designs.md) (self-update, faster starts, subscriptions per Steam
+  account, a bundle of small fixes, render recipes that survive a game update). Open: the user's decisions on the
+  designs, and the release.
 - **2026-12-02 · Claude · The Dynamic Active Ragdoll, round three (experimental, off by default)**, the user's
   report of 2026-12-02 on the second round ("Nice work, let's continue improving the experience, also propose your
   own improvements": the body too far back of the character and its accuracy, more varied reactions, transition

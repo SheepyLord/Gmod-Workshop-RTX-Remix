@@ -14,8 +14,11 @@ NativeLoaderLeftoversPopupAutorun = true
 -- loader removes what it deployed itself, and the player chose to start without it).
 if NativeLoaderRTXStart and NativeLoaderRTXStart() then return end
 do
-    local ok, found = pcall(file.Exists, "bin/win64/winmm.dll", "BASE_PATH")
-    if not ok or found then return end
+    -- The loader is one or both of two files in bin/win64 (ADR 0308): either one there means it is installed.
+    for _, name in ipairs({ "bin/win64/winmm.dll", "bin/win64/wsock32.dll" }) do
+        local ok, found = pcall(file.Exists, name, "BASE_PATH")
+        if not ok or found then return end
+    end
 end
 
 local STATE = "nativeloader_companion/leftovers_state.json"   -- what this game's server did (nativeloader_leftovers.lua)

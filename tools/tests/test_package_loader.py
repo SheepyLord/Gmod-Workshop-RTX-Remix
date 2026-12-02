@@ -24,8 +24,11 @@ class BundleTests(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(prefix='test-package-loader-', dir=SCRATCH))
         self.build = self.root / 'build'
         self.build.mkdir()
+        # The loader's two files (ADR 0308): winmm.dll for the x86-64 branch, wsock32.dll for the others.
         (self.build / 'winmm.dll').write_bytes(b'MZ' + b'\0' * 62 + b'fake loader')
         (self.build / 'winmm.pdb').write_bytes(b'Microsoft C/C++ MSF 7.00 fake')
+        (self.build / 'wsock32.dll').write_bytes(b'MZ' + b'\0' * 62 + b'fake loader, the other file')
+        (self.build / 'wsock32.pdb').write_bytes(b'Microsoft C/C++ MSF 7.00 fake, the other file')
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -35,13 +38,18 @@ class BundleTests(unittest.TestCase):
         self.assertTrue(summary['bundle'].endswith('gmod-native-loader-1.2.3+abcdef12.zip'))
         with zipfile.ZipFile(summary['bundle']) as archive:
             self.assertEqual(sorted(archive.namelist()),
-                             ['README-native-loader.txt', 'bin/win64/winmm.dll', 'native-loader/config.json'])
+                             ['README-native-loader.txt', 'bin/win64/winmm.dll', 'bin/win64/wsock32.dll', 'native-loader/config.json'])
             self.assertEqual(archive.read('bin/win64/winmm.dll'), (self.build / 'winmm.dll').read_bytes())
+            self.assertEqual(archive.read('bin/win64/wsock32.dll'), (self.build / 'wsock32.dll').read_bytes())
             config = json.loads(archive.read('native-loader/config.json'))
         self.assertEqual(config, json.loads((REPO / 'dist/native-loader/config.json').read_text(encoding='utf-8')))
         self.assertEqual(config['allow']['workshop'], ['3829070317'])
         with zipfile.ZipFile(summary['symbols']) as archive:
-            self.assertEqual(archive.namelist(), ['winmm.pdb'])
+            self.assertEqual(archive.namelist(), ['winmm.pdb', 'wsock32.pdb'])
+        # The summary names each file's hash and size: the release notes and the handover report quote them.
+        for name in ('winmm', 'wsock32'):
+            self.assertEqual(summary[name + '_sha256'], pl.sha256((self.build / (name + '.dll')).read_bytes()))
+            self.assertEqual(summary[name + '_bytes'], (self.build / (name + '.dll')).stat().st_size)
 
     def test_two_bundles_of_the_same_files_are_the_same_bytes(self):
         first = pl.bundle(self.build, self.root / 'a', '1.2.3', 'abcdef12')
@@ -55,6 +63,18 @@ class BundleTests(unittest.TestCase):
         (self.build / 'winmm.dll').unlink()
         with self.assertRaisesRegex(pl.BundleError, 'build first'):
             pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12')
+
+    def test_a_bundle_without_the_second_file_is_refused(self):
+        (self.build / 'wsock32.dll').unlink()
+        with self.assertRaisesRegex(pl.BundleError, r'wsock32\.dll does not exist'):
+            pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12')
+
+    def test_symbols_hold_what_the_build_wrote(self):
+        (self.build / 'wsock32.pdb').unlink()
+        with zipfile.ZipFile(pl.bundle(self.build, self.root / 'one', '1.2.3', 'abcdef12')['symbols']) as archive:
+            self.assertEqual(archive.namelist(), ['winmm.pdb'])
+        (self.build / 'winmm.pdb').unlink()
+        self.assertIsNone(pl.bundle(self.build, self.root / 'none', '1.2.3', 'abcdef12')['symbols'])
 
     def test_a_config_the_loader_would_refuse_is_refused(self):
         for text, message in (('{"schema": 2, "allow": {}}', 'schema 1'), ('{"schema": 1, "allow": {}, "extra": 1}', 'extra'),

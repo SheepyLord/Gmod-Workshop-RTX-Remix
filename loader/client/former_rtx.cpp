@@ -1,6 +1,7 @@
 #include "former_rtx.h"
 #include "catalog.h"
 #include "nl/fs.h"
+#include "nl/game.h"
 #include "nl/json.h"
 #include "nl/paths.h"
 #include <windows.h>
@@ -193,27 +194,33 @@ Archived set_aside_in_use(const std::filesystem::path& root, const std::vector<j
 }
 
 bool another_game_running(const std::filesystem::path& root) {
-  const auto exe = std::filesystem::absolute(root / L"bin" / L"win64" / L"gmod.exe").lexically_normal().wstring();
   const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
   if (snapshot == INVALID_HANDLE_VALUE) return true;  // cannot tell: assume one does
-  bool found = false;
+  const DWORD self = GetCurrentProcessId();
+  DWORD parent = 0;
+  std::vector<DWORD> games;
   PROCESSENTRY32W entry{};
   entry.dwSize = sizeof(entry);
-  for (BOOL more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry)) {
-    if (entry.th32ProcessID == GetCurrentProcessId() || lstrcmpiW(entry.szExeFile, L"gmod.exe") != 0) continue;
-    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
-    if (!process) {
-      found = true;  // a gmod.exe whose folder cannot be read may be this one
-      continue;
-    }
-    wchar_t path[32768];
-    DWORD size = static_cast<DWORD>(std::size(path));
-    if (QueryFullProcessImageNameW(process, 0, path, &size)) {
-      found = CompareStringOrdinal(path, static_cast<int>(size), exe.c_str(), static_cast<int>(exe.size()), TRUE) == CSTR_EQUAL;
-    }
-    CloseHandle(process);
+  for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+    if (entry.th32ProcessID == self) parent = entry.th32ParentProcessID;
+    else if (game::is_game_process_name(entry.szExeFile)) games.push_back(entry.th32ProcessID);
   }
   CloseHandle(snapshot);
-  return found;
+  for (const DWORD pid : games) {
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return true;  // a game whose folder cannot be read may be this one
+    wchar_t path[32768];
+    DWORD size = static_cast<DWORD>(std::size(path));
+    const bool read = QueryFullProcessImageNameW(process, 0, path, &size) != FALSE;
+    CloseHandle(process);
+    if (!read) continue;
+    const std::wstring_view image(path, size);
+    // In either layout (ADR 0308): bin\win64\gmod.exe, or gmod_win64.exe in the game folder. The 32-bit
+    // gmod.exe of the game folder counts too, as the main branches' 32-bit game: not when it is this game's
+    // own parent, the x86-64 branch's launcher.
+    if (game::layout_of_image(root, image) != game::Layout::none) return true;
+    if (game::is_root_gmod(root, image) && pid != parent) return true;
+  }
+  return false;
 }
 }  // namespace nl::client

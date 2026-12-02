@@ -38,7 +38,8 @@ python tools\poc_session.py --evidence $e config --allow-local out\packages\runt
 python tools\poc_session.py --evidence $e run --name 03-off
 python tools\poc_session.py --evidence $e uninstall
 # A reference install (only launched and read; nothing of the loader there):
-python tools\poc_session.py --root H:\BACKUP_20260815\Modding\!NVIDIA-RTX-Remix\out\legacy-reference --evidence $e run --name ref --reference --addons
+$reference = (Resolve-Path -LiteralPath 'out\legacy-reference').Path
+python tools\poc_session.py --root $reference --evidence $e run --name ref --reference --addons
 ```
 
 Prepare legacy-reference as a separate pinned legacy copy before that example. The user replaced
@@ -102,7 +103,11 @@ copy. The record's `settings_back` is `restored`, `not sent` (a command was not 
   with everything in it. The step's record then has `config_backup` with the copy's `path` and
   `sha256`. A config that changes while the installer runs is kept, and the step fails.
 - `config`: rewrites `config.json` the same way, between runs (no check: replacing it is its job).
-- `run --name <step>`: launches `bin\win64\gmod.exe` from the game root with
+- `run --name <step>` selects the install's 64-bit game. It uses `bin\win64\gmod.exe` on the
+  x86-64 branch and the root's `gmod_win64.exe` on the default, prerelease and dev branches.
+  If both files exist, `bin\win64\gmod.exe` takes precedence. If neither exists, the launch error
+  names that path. Supply a full path for `--root` so process and helper checks can match the image
+  path Windows reports. The run record's `executable` is relative to the game root. It launches from that root with
   `-game garrysmod -multirun -console -windowed -w 1280 -h 720 -condebug -noworkshop -noaddons`
   (`-multirun`: the user may be playing another install meanwhile, and Source ends a second
   instance at once otherwise, with exit -1 and an empty log; a game of the same install is still
@@ -209,13 +214,13 @@ copy. The record's `settings_back` is `restored`, `not sent` (a command was not 
   health check. Only the caller saves the returned image, so a timed-out worker cannot write a late
   screenshot. A capture error/timeout uses the same bounded failure cleanup. The run lists the modules,
   sends `quit` and waits for the exit (`--quit-timeout`); if that fails the game and its helpers are
-  terminated and the record says so (`normal_quit: false`). Only what this run started is ended: the
-  `gmod.exe` it launched (through its own process handle) and every `gmod.exe` from the same install
-  whose parent chain leads to it (the game starts its Chromium helpers as children). Parents come from
-  a Toolhelp32 snapshot. Every process on the chain must have been created at or after the launch and
+  terminated and the record says so (`normal_quit: false`). The run ends its game through the handle
+  it launched and finds Chromium helpers by the selected executable's full path and a parent chain
+  leading to that game. Parents come from a Toolhelp32 snapshot. Every process on the chain must
+  have been created at or after the launch and
   no later than its child, so a recycled PID is never taken for the game's. Each helper's creation
-  time is checked again on the handle that terminates it. Other `gmod.exe` processes from the same
-  install are left running and listed in the record as `not_ours`; helpers ended after the game
+  time is checked again on the handle that terminates it. Other processes of that executable are
+  left running and listed in the record as `not_ours`. Helpers ended after the game
   exited are listed as `terminated_helpers`. It then keeps the session's
   `console.log` text and, unless `--reference`, `loader.log`, `status.json` and `session.json`, and
   the Remix log when this run wrote one; the record names the map, `mat_dxlevel`, the `d3d9.dll` and
@@ -228,7 +233,10 @@ copy. The record's `settings_back` is `restored`, `not sent` (a command was not 
   for. The game itself still writes what it always writes (its logs, `config.cfg` when it quits).
 - `nlctl <arguments>`: runs `nlctl.exe` of the selected build; `{root}` stands for the game root.
 - `uninstall`: [`uninstall-loader.ps1`](uninstall-loader.ps1.md) `-RemoveConfig`, then
-  [`steam\verify_install.py`](steam/verify_install.py.md) against the field install's manifests.
+  [`steam\verify_install.py`](steam/verify_install.py.md) against the field install's manifests, or against the
+  depot manifest files given with `--manifest` (repeatable, one for each depot): a copy of another branch's build is
+  checked against the manifests it was made from. The check's result is recorded (`verify_exit`, `verify`), it does
+  not fail the step.
 
 The two installer scripts run in Windows PowerShell (`powershell`), always started without
 `PSModulePath` in its environment, so it builds its own module path. A `PSModulePath` inherited
@@ -247,7 +255,7 @@ PowerShell then cannot find `Get-FileHash`, which `install-loader.ps1` needs.
 - GMod writes its video settings to `HKCU\Software\Valve\Source\garrysmod\Settings`, which every
   GMod install of the user shares ([RESEARCH.md](../docs/RESEARCH.md) section 11); this script does
   not save or restore them.
-- Refuses to launch while a game from the same install runs. Other installs may run. Ends only
+- Refuses to launch while the selected game executable or one of its helpers runs from that install. Other installs may run. Ends only
   the game it launched and that game's helpers (see `run`).
 
 ## Requirements and exit codes

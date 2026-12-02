@@ -2,18 +2,20 @@
 
 [ADR 0206](../../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md): removes RTX a removed loader
 left in the game. The loader removes the RTX package at the first start after an unsubscribe, but only a start that
-runs the loader does: when the player deletes `bin\win64\winmm.dll` first, or instead of unsubscribing, everything the
+runs the loader does: when the player removes the loader from `bin\win64` first, or instead of unsubscribing, everything the
 loader deployed stays and Garry's Mod runs the package's add-ons without the runtime (the RTX Remix tab, the fixes'
 "RTX Remix" menus, the painted sky replaced).
 
 - **When.** Server realm (`autorun/server`), never sent to clients. Only in a local game (not a dedicated server), not
   in an RTX start of this machine's loader (`NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`),
-  and only when `bin/win64/winmm.dll` is not in the game folder (`file.Exists(..., "BASE_PATH")`): with the loader
-  installed, a start through an off switch loads no native code, and the loader removes what it deployed itself.
+  and only after `file.Exists` in `BASE_PATH` reports both `bin/win64/winmm.dll` and `bin/win64/wsock32.dll`
+  absent. Either file counts as an installed loader. An error checking a path also ends the autorun before
+  it registers the clean-up hook.
 - **What.** At `Initialize`, after the server's autoruns (none loses its file half-way) and before the player's client
   realm starts, it loads the RTX client module (`require("nlrtxclient")`, `gmsv_nlrtxclient_win64.dll`) and calls
-  `NativeLoaderLeftovers.Remove()`. The module checks again (its own path, this folder's `gmod.exe`, the loader
-  absent, no other game of the folder, the RTX package in the loader's journal) and runs the loader's own uninstall;
+  `NativeLoaderLeftovers.Remove()`. The module checks again (its own path, this folder's `bin/win64/gmod.exe` or
+  root `gmod_win64.exe`, the loader absent, no other game of the folder, the RTX package in the loader's journal)
+  and runs the loader's own uninstall;
   see [loader/client/README.md](../../../../../loader/client/README.md). Without the module, or when it answers
   "not needed", nothing happens.
 - **After a removal** ("removed", or "partly removed" when something stayed): the console settings RTX sessions

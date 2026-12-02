@@ -1,0 +1,258 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 13:47:24 -0700
+Subject: [PATCH] Treat gmod_win64.exe as Garry's Mod
+
+The runtime's Garry's Mod behaviour was keyed on the executable's name being
+gmod.exe: the wait for embedded Chromium before mods load (a crash fix) and
+the defaults of d3d9.deferManagedTextures, d3d9.managedTextureBudgetMiB,
+d3d9.releaseManagedHostCopies and d3d9.managedTextureLongIdleSeconds. That is
+the x86-64 branch's game. The main, prerelease and dev branches keep their
+64-bit game in the game folder as gmod_win64.exe, where all of it was off.
+
+env::isGarrysMod() now decides, by the rule in util_gmod_exe.h: gmod, gmod_
+and anything, or gmod and a number, with .exe, in any case. A configuration
+file's [gmod.exe] section still names one executable.
+
+ADR 0308 of the GMod native loader project.
+---
+ docs/fork-touchpoints.md                |  7 ++++
+ src/d3d9/d3d9_options.cpp               |  9 ++---
+ src/dxvk/rtx_render/rtx_initializer.cpp |  4 +-
+ src/util/util_env.cpp                   | 10 +++++
+ src/util/util_env.h                     | 11 +++++
+ src/util/util_gmod_exe.h                | 39 ++++++++++++++++++
+ tests/rtx/unit/meson.build              |  5 +++
+ tests/rtx/unit/test_gmod_exe_name.cpp   | 53 +++++++++++++++++++++++++
+ 8 files changed, 131 insertions(+), 7 deletions(-)
+ create mode 100644 src/util/util_gmod_exe.h
+ create mode 100644 tests/rtx/unit/test_gmod_exe_name.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 95b03ca49..ea8bac4d9 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4397,3 +4397,10 @@ The emitted lights and the standalone library shaders keep their physical illumi
+ - A cached bucket is restored only when `canRestoreBucket` finds every member live (its instance table slot, not collected, not hidden, a mask), with the same key, routing, opacity micromap binding (`OpacityMicromapManager::matchesBinding`) and inputs. Removing an instance invalidates its own bucket only. With the option on, the opacity micromap frame start runs before these checks.
+ - `rtx.logMergedBlasStats` defaults to False. It logs `[RTX Merged BLAS]` per bucket kind every ten seconds: builds, updates and reuses with their triangles.
+ - False is the earlier path. `test_merged_blas.cpp` checks the identity: each field that must invalidate a match does.
++
++## Garry's Mod under either executable name
++
++- `src/util/util_gmod_exe.h` (fork-owned) holds the rule: `gmod`, `gmod_` and anything, or `gmod` and a number, with `.exe`, in any case. The x86-64 branch's 64-bit game is `gmod.exe`; the main, prerelease and dev branches' is `gmod_win64.exe`. `env::isGarrysMod()` in `src/util/util_env.{h,cpp}` applies it to this process once.
++- `src/d3d9/d3d9_options.cpp` takes the Garry's Mod defaults of `d3d9.deferManagedTextures`, `d3d9.managedTextureBudgetMiB`, `d3d9.releaseManagedHostCopies` and `d3d9.managedTextureLongIdleSeconds` from it, and `waitForEmbeddedChromium` in `src/dxvk/rtx_render/rtx_initializer.cpp` waits for Chromium under either name. Until then all of these were keyed on `gmod.exe` alone and were off on the other branches.
++- A configuration file's `[gmod.exe]` section still names one executable: `config.cpp` is unchanged. The GMod package ships no such section.
++- `test_gmod_exe_name.cpp` checks the rule.
+diff --git a/src/d3d9/d3d9_options.cpp b/src/d3d9/d3d9_options.cpp
+index b04df9ef8..032093030 100644
+--- a/src/d3d9/d3d9_options.cpp
++++ b/src/d3d9/d3d9_options.cpp
+@@ -82,15 +82,12 @@ namespace dxvk {
+     // NV-DXVK end
+     this->evictManagedOnUnlock          = config.getOption<bool>        ("d3d9.evictManagedOnUnlock",          false);
+     // NV-DXVK start: a server model precache is not a GPU texture use
+-    auto appName = env::getExeName();
+-    for (char& c : appName) {
+-      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+-    }
++    // Garry's Mod's game under either executable name (gmod.exe, gmod_win64.exe): util_gmod_exe.h
++    const bool isGmod = env::isGarrysMod();
+     this->deferManagedTextures = config.getOption<bool>("d3d9.deferManagedTextures",
+-      appName == "gmod.exe", "DXVK_DEFER_MANAGED_TEXTURES");
++      isGmod, "DXVK_DEFER_MANAGED_TEXTURES");
+     // NV-DXVK end
+     // NV-DXVK start: R13 managed texture memory; automatic for GMod, off for other games
+-    const bool isGmod = appName == "gmod.exe";
+     this->managedTextureBudgetMiB = config.getOption<int32_t>("d3d9.managedTextureBudgetMiB",
+       isGmod ? -1 : 0, "DXVK_MANAGED_TEXTURE_BUDGET_MIB");
+     this->releaseManagedHostCopies = int32_t(managed_memory::parseMode(
+diff --git a/src/dxvk/rtx_render/rtx_initializer.cpp b/src/dxvk/rtx_render/rtx_initializer.cpp
+index 0fe2ee71b..04630080e 100644
+--- a/src/dxvk/rtx_render/rtx_initializer.cpp
++++ b/src/dxvk/rtx_render/rtx_initializer.cpp
+@@ -55,9 +55,11 @@ namespace dxvk {
+     // so a launch without Chromium only waits once, and given up when the device goes away).
+     template<typename Cancelled>
+     void waitForEmbeddedChromium(const Cancelled& cancelled) {
+-      if (env::getExeName() != "gmod.exe") {
++      // NV-DXVK start: Garry's Mod's game under either executable name (gmod.exe, gmod_win64.exe)
++      if (!env::isGarrysMod()) {
+         return;
+       }
++      // NV-DXVK end
+       using clock = std::chrono::steady_clock;
+       const auto deadline = clock::now() + std::chrono::seconds(20);
+       while (!GetModuleHandleW(L"libcef.dll") && clock::now() < deadline && !cancelled()) {
+diff --git a/src/util/util_env.cpp b/src/util/util_env.cpp
+index 76775975e..280ab7e66 100644
+--- a/src/util/util_env.cpp
++++ b/src/util/util_env.cpp
+@@ -22,6 +22,9 @@
+ #include <numeric>
+ 
+ #include "util_env.h"
++// NV-DXVK start: Garry's Mod's game under either executable name
++#include "util_gmod_exe.h"
++// NV-DXVK end
+ // NV-DXVK start: get environment variable with a fallback
+ #include "util_string.h"
+ #include "config/config.h"
+@@ -137,6 +140,13 @@ namespace dxvk::env {
+     return currentProcessName;
+   }
+ 
++  // NV-DXVK start: Garry's Mod's game under either executable name
++  bool isGarrysMod() {
++    static const bool s_isGarrysMod = isGarrysModExeName(getExeName());
++    return s_isGarrysMod;
++  }
++  // NV-DXVK end
++
+   std::string getExeNameNoSuffix() {
+     std::string exeName = env::getExeName();
+     auto extp = exeName.find_last_of('.');
+diff --git a/src/util/util_env.h b/src/util/util_env.h
+index 9b310f4e4..d62eeefed 100644
+--- a/src/util/util_env.h
++++ b/src/util/util_env.h
+@@ -99,6 +99,17 @@ namespace dxvk::env {
+    */
+   std::string getExeName();
+ 
++  // NV-DXVK start: Garry's Mod's game under either executable name
++  /**
++   * \brief Whether this process is Garry's Mod's game
++   *
++   * gmod.exe on the x86-64 branch, gmod_win64.exe on the
++   * main, prerelease and dev branches: the rule is in
++   * util_gmod_exe.h.
++   * \returns \c true for Garry's Mod's game
++   */
++  bool isGarrysMod();
++  // NV-DXVK end
+ 
+   /**
+    * \brief Gets the executable name without the .exe
+diff --git a/src/util/util_gmod_exe.h b/src/util/util_gmod_exe.h
+new file mode 100644
+index 000000000..a36f52c32
+--- /dev/null
++++ b/src/util/util_gmod_exe.h
+@@ -0,0 +1,39 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++#pragma once
++
++// Which executable names are Garry's Mod's game (ADR 0308 of the GMod native loader project).
++//
++// The x86-64 branch's 64-bit game is bin\win64\gmod.exe. The main, prerelease and dev branches keep theirs in
++// the game folder as gmod_win64.exe, beside a 32-bit gmod.exe. The runtime's Garry's Mod behaviour (the wait for
++// embedded Chromium, the managed texture defaults) was keyed on the first name alone, so on the other branches
++// it was silently off. A later game update may rename the executable again: "gmod", or "gmod_" and anything,
++// or "gmod" and a number, with ".exe", in any case, is the game.
++
++#include <cctype>
++#include <string>
++#include <string_view>
++
++namespace dxvk::env {
++
++  inline bool isGarrysModExeName(std::string_view exeName) {
++    std::string name(exeName);
++    for (char& c : name)
++      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++    constexpr std::string_view suffix = ".exe";
++    if (name.size() <= suffix.size() || name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0)
++      return false;
++    name.resize(name.size() - suffix.size());
++    if (name.rfind("gmod", 0) != 0)
++      return false;
++    // "gmod", "gmod_<anything>", or "gmod" and a number ("gmod64")
++    if (name.size() == 4 || name[4] == '_')
++      return true;
++    for (std::size_t i = 4; i < name.size(); ++i)
++      if (!std::isdigit(static_cast<unsigned char>(name[i])))
++        return false;
++    return true;
++  }
++
++}
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index d43a74d8e..962cbaf83 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -386,6 +386,11 @@ exe = executable('test_moon_daylight', files('test_moon_daylight.cpp'),
+ test('test_moon_daylight', exe)
+ tests += exe
+ 
++exe = executable('test_gmod_exe_name', files('test_gmod_exe_name.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_gmod_exe_name', exe)
++tests += exe
++
+ exe = executable('test_night_sky_layers', files('test_night_sky_layers.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+ test('test_night_sky_layers', exe)
+diff --git a/tests/rtx/unit/test_gmod_exe_name.cpp b/tests/rtx/unit/test_gmod_exe_name.cpp
+new file mode 100644
+index 000000000..f7a701cff
+--- /dev/null
++++ b/tests/rtx/unit/test_gmod_exe_name.cpp
+@@ -0,0 +1,53 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++// Which executable names are Garry's Mod's game (ADR 0308 of the GMod native loader project).
++// Standalone: cl /EHsc /std:c++17 /W4 /WX test_gmod_exe_name.cpp
++
++#include "../../../src/util/util_gmod_exe.h"
++
++#include <cstdio>
++
++using dxvk::env::isGarrysModExeName;
++
++namespace {
++  int g_checks = 0;
++  int g_failures = 0;
++
++  void check(bool condition, const char* what, int line) {
++    ++g_checks;
++    if (!condition) {
++      ++g_failures;
++      std::printf("FAIL line %d: %s\n", line, what);
++    }
++  }
++#define CHECK(condition) check((condition), #condition, __LINE__)
++}
++
++int main() {
++  // The x86-64 branch's game, and the main, prerelease and dev branches' 64-bit game.
++  CHECK(isGarrysModExeName("gmod.exe"));
++  CHECK(isGarrysModExeName("gmod_win64.exe"));
++  // Windows compares names without case.
++  CHECK(isGarrysModExeName("GMod.exe"));
++  CHECK(isGarrysModExeName("GMOD_WIN64.EXE"));
++  // A later rename of the same kind.
++  CHECK(isGarrysModExeName("gmod_x64.exe"));
++  CHECK(isGarrysModExeName("gmod_.exe"));
++  CHECK(isGarrysModExeName("gmod64.exe"));
++  // Other programs, among them the game's own tools and other Source games.
++  CHECK(!isGarrysModExeName("hl2.exe"));
++  CHECK(!isGarrysModExeName("hlmv.exe"));
++  CHECK(!isGarrysModExeName("gmodx.exe"));
++  CHECK(!isGarrysModExeName("gmpublish.exe"));
++  CHECK(!isGarrysModExeName("srcds_win64.exe"));
++  CHECK(!isGarrysModExeName("mygmod.exe"));
++  CHECK(!isGarrysModExeName("gmod"));
++  CHECK(!isGarrysModExeName("gmod.exe.bak"));
++  CHECK(!isGarrysModExeName("gmod.dll"));
++  CHECK(!isGarrysModExeName(".exe"));
++  CHECK(!isGarrysModExeName(""));
++
++  std::printf("%d checks, %d failures\n", g_checks, g_failures);
++  return g_failures ? 1 : 0;
++}
+-- 
+2.56.0.windows.1
+

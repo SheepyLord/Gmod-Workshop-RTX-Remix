@@ -1,69 +1,85 @@
 # install-loader.ps1
 
-Copies the built, identified bootstrap and its PDB to an x64 GMod install. Defaults to the PoC,
-Release. Does not build. Uses the version resource (`OriginalFilename` and `InternalName` =
-`nl_winmm.dll`, `ProductName` = `GMod Native Loader`) to tell the loader's DLL from a foreign one.
-Records SHA-256 in `native-loader/bootstrap-install.json`; replacement/removal requires the installed
-files to match that receipt, or the selected build if manually installed. User-edited files are
-refused.
-
-A foreign `winmm.dll` (another mod's DLL loader, say) is not overwritten: the install moves it to
-`native-loader\original\`, with the `winmm.pdb` beside it unless that is the loader's own, and records
-their SHA-256 in the receipt's `original`; later installs keep that record while the files are kept.
-`-Uninstall` removes the loader's files, then puts the kept ones back when they still match the record
-and their place is free; otherwise it warns and leaves them in `original\`. Only one is kept, the one
-that was there first: a different foreign DLL found while one is kept is refused, and so is
-`-Uninstall` when the DLL in place is foreign (the loader is not installed there)
-([ADR 0035](../docs/decisions/0035-restore-automatically.md)).
+Installs the loader's `winmm.dll`, `wsock32.dll` and their PDBs in `bin\win64`. The game root
+must contain `bin\win64\gmod.exe` (x86-64 branch) or `gmod_win64.exe` (default, prerelease and
+dev branches). The defaults are the Release build and the PoC install. [ADR 0308](../docs/decisions/0308-the-loader-on-the-main-branches.md)
 
 ```powershell
 tools\build.ps1 -Config Release
 tools\install-loader.ps1
-tools\install-loader.ps1 -Config Debug -GameRoot H:\Games\MyPoC
+tools\install-loader.ps1 -Config Debug -GameRoot '<PoC install>'
+tools\install-loader.ps1 -GameRoot '<install>' -AllowSteamManaged -DefaultConfig
+tools\install-loader.ps1 -GameRoot '<install>' -AllowSteamManaged -ReplaceUntracked
 tools\install-loader.ps1 -Uninstall
 tools\install-loader.ps1 -Uninstall -RemoveState
-tools\install-loader.ps1 -GameRoot <install> -AllowSteamManaged -DefaultConfig   # also the default settings
-tools\install-loader.ps1 -GameRoot <install> -AllowSteamManaged -ReplaceUntracked # over a bundle extracted by hand
 ```
 
-Inputs: `-GameRoot`, `-Config Debug|Release`, built DLL/PDB in `out/build/win64-<config>/loader/proxy`.
+`-GameRoot` selects the install. `-Config Debug|Release` selects the build under
+`out/build/win64-<config>/loader/proxy`. Installation requires both built DLLs and both PDBs.
+Each loader DLL identifies itself by its `ProductName` of `GMod Native Loader` and matching
+`OriginalFilename` and `InternalName` of `nl_winmm.dll` or `nl_wsock32.dll`, respectively.
 
-`-DefaultConfig` (install only) also writes the release bundle's settings,
-[`dist/native-loader/config.json`](../dist/native-loader/config.json), which allow the project's
-Workshop item 3829070317 ([ADR 0017](../docs/decisions/0017-release-bundle-and-ci.md)). It writes
-them only when the install has no `native-loader\config.json`; an existing one is kept as it is. The
-shipped file is checked (present, JSON) before anything is written, and copied as part of the
-install: a failed copy rolls back the DLL, PDB and receipt with it and removes the partial
-`config.json` (R3-012), so a failed `-DefaultConfig` install leaves the install as it was.
+## Installation and ownership
 
-`-ReplaceUntracked` (install only) replaces a `winmm.dll` and `winmm.pdb` that no receipt records,
-such as a release bundle extracted by hand, when the DLL identifies as the loader. Their bytes are
-copied to `native-loader\replaced\` first. Files a receipt records are still refused when they changed,
-and a foreign DLL is kept as the original, as without the switch. [`workflow.ps1`](workflow.ps1.md)
-`-Install` passes it on. When the refused DLL is a loader build the receipt does not record (a bundle
-extracted over an installed loader, as the field install had on 2026-10-31), the refusal says so and
-names the way out: move `bootstrap-install.json` aside, then install with `-ReplaceUntracked`.
+The schema 1 receipt in `native-loader\bootstrap-install.json` records `dll_sha256` and
+`pdb_sha256` for winmm at the top level and for wsock32 under `wsock32`. An upgrade from a
+winmm-only receipt adds the wsock32 pair. Before replacing an installed loader file, the installer
+checks its SHA-256 against the receipt, or against the selected build when the hash is unrecorded.
 
-`-Uninstall` removes only verified DLL/PDB; state stays by default. `-RemoveState` (requires
-`-Uninstall`) deletes the loader's own control and log files in `native-loader` (`config.json`,
-`bootstrap-install.json`, `disable`, `session_cvars.json`, `replaced\winmm.dll` and `.pdb`,
-`remix\non-nvidia.conf` (ADR 0030), the copies of the package's Remix layers `remix\dxvk-<n>.conf` and
-`remix\rtx-<n>.conf` ([ADR 0036](../docs/decisions/0036-remix-layers-as-short-copies.md)),
-`logs\loader.log` and its rotations),
-then every folder left empty, then `native-loader` itself if empty. Any other file stays and is
-listed in a warning: a payload file the user changed (`nlctl uninstall` leaves those in place), a
-journal `nlctl uninstall` had to keep, an original in `original\` that could not be put back, or the
-RTX sessions' ReShade settings in `reshade\` (ADR 0028). Reparse points in affected paths or the removal tree are
-refused, and the absolute target must equal the game's own `native-loader` directory.
+A foreign DLL moves to `native-loader\original\` with its PDB if that PDB belongs to the other
+mod. The receipt records the saved files' hashes under `original` using the same layout as the
+installed pairs. This applies to either DLL, including a foreign wsock32 pair beside a winmm-only
+receipt. The installer refuses a second foreign DLL of the same name while it holds the first.
+[ADR 0035](../docs/decisions/0035-restore-automatically.md)
 
-A game whose folder matches `installdir` in an `appmanifest_*.acf` in its library's `steamapps`
-requires `-AllowSteamManaged` for either install or uninstall. That flag is explicit authorization
-for this script; repository agents still follow AGENTS.md concerning the field install. Steam
-manifests/settings are never written. A foreign `winmm.dll` is kept and put back the same way there.
+`-ReplaceUntracked` keeps a hand-installed loader pair in `native-loader\replaced\` before
+replacing it. It applies separately to each pair without a recorded DLL hash. A recorded loader
+file with a changed hash is refused. For a different loader build extracted over a recorded one,
+the diagnostic explains how to move the receipt aside and use this switch. The workflow's
+`-Install` option passes the switch through. [workflow.ps1](workflow.ps1.md)
 
-Outputs: DLL/PDB and install receipt. Copy/receipt failures attempt restoration of their original
-bytes. No game depot files are replaced. Console reports the result. Exit 0 on success; a
-terminating error (nonzero when run in a separate PowerShell process) on invalid input, ownership,
-hash mismatch, Steam-managed refusal or I/O failure.
+`-DefaultConfig` writes the release bundle's settings when `native-loader\config.json` is
+absent. Existing settings stay in place. The installer validates the shipped JSON before copying
+it. The default allows Workshop item 3829070317. [Default settings](../dist/native-loader/config.json)
+and [ADR 0017](../docs/decisions/0017-release-bundle-and-ci.md).
 
-Standard PowerShell `-WhatIf` performs all preflight checks and writes nothing.
+## Uninstall
+
+`-Uninstall` removes the verified DLLs, PDBs and the bootstrap receipt. Other state stays by
+default. With a winmm-only receipt, uninstall leaves a foreign `wsock32.dll` and its PDB in place.
+A lone `wsock32.pdb` also stays. If `wsock32.dll` identifies as the loader, uninstall checks its
+files against the selected build before removing them. If another mod has replaced either
+**recorded** DLL, the installer refuses the whole uninstall before moving any files. Without a
+receipt, it also refuses uninstall when a foreign DLL is in place.
+
+The installer puts each recorded original back in `bin\win64`. A missing, changed or locked
+recorded original stops the uninstall and preserves the receipt for retry. A file in `original\`
+without a recorded original hash stays there.
+
+`-RemoveState` also removes the loader's own `config.json`, `disable`, `session_cvars.json`,
+the two proxies' archived files under `replaced\` for the pairs being removed,
+`logs\loader.log` and its five rotations, `remix\non-nvidia.conf` and the Remix layer copies
+`remix\dxvk-<n>.conf` and `remix\rtx-<n>.conf`. It prunes empty directories and lists files
+left in `native-loader`, including user edits, a deployment journal still needed by `nlctl`,
+unrecorded originals and ReShade settings. The removal target must resolve to the game's own
+`native-loader` directory. [ADR 0036](../docs/decisions/0036-remix-layers-as-short-copies.md)
+
+## File access and failure handling
+
+Both operations check delete access and Windows delete sharing on every file they must remove,
+replace or move, including the receipt, saved originals and selected state files. They also check
+the directories needed to place files or put them back. `-WhatIf` runs preflight without changing
+the game. A lock refusal names the affected path. Close the handle and retry.
+
+The installer holds files being replaced or removed in a temporary `.native-loader-<GUID>`
+directory under the game root. It copies each new file there before moving it into place and holds
+delete access on files it has moved so a new reader cannot block their return. If a copy, rename
+or receipt write fails, it reverses the completed moves, including restored originals
+and changes to `replaced\`. This preserves the previous receipt byte for byte. If another process
+also blocks recovery, the error identifies the affected paths and the directory holding the files.
+
+Reparse points in the affected paths or state removal tree are refused. A game whose folder matches
+`installdir` in an `appmanifest_*.acf` in its library's `steamapps` requires
+`-AllowSteamManaged`. Steam manifests and settings stay in place. The script reports success with
+exit 0. Invalid input, ownership or hash mismatches, Steam-managed refusal and I/O errors raise a
+terminating error and give a nonzero exit when run as a separate PowerShell process.

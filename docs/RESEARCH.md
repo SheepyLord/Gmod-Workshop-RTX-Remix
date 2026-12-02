@@ -11861,3 +11861,60 @@ engine at the pin of the sections above. The [report](handover/active-ragdoll-ro
 - Shot at twice within its dive's gap, a body that dives has its hips 0.13 m up two seconds later, one that does
   not 0.96 m. An armed attacker has the right forearm within 5.1 degrees of its chest and the gun ready 11 times in
   four seconds.
+## The loader on the main branches (2026-12-02, Claude; [ADR 0308](decisions/0308-the-loader-on-the-main-branches.md), [report](handover/main-branch-report.md))
+
+Facts found while building the plan of 2026-11-25 (the section "Garry's Mod's main branch" above). Addresses are RVAs.
+
+- **Builds on 2026-12-02** (Steam's app info for app 4000):
+
+  | Branch | Build | Depot 4001 manifest | Depot 4002 manifest |
+  |---|---|---|---|
+  | `public`, `prerelease` | 25375506, unchanged since 2026-09-15 | 2904029089870460835 | 8456439456790142762 |
+  | `dev` | 27072695 | 2778894733808170608 | 9000239144122972045 |
+  | `x86-64` | 27093271 | 7240403006660226909 | 5235649947015963534 |
+
+  The x86-64 branch got two updates that day; with them the game says "The x86-64 beta is obsolete for Windows users.
+  It will eventually be removed."
+- **The dev branch has the default branch's layout**: `<root>\gmod_win64.exe` (1,040,208 bytes in both builds), the
+  engine in `<root>\bin\win64`, `client.dll`, `server.dll`, `menusystem.dll` and `lua_shared.dll` in
+  `<root>\garrysmod\bin\win64`, and a `launcher.dll` that imports `WSAStartup` and `WSACleanup` from `WSOCK32.dll`.
+- **`gmod_win64.exe`'s `WinMain`** (0x56a30 in build 25375506), in order: `_putenv("PATH=<root>\bin\win64\;...")`;
+  `strstr(lpCmdLine, "--type=")`, and a Chromium helper returns without loading the launcher;
+  `LoadLibraryExA("<root>\bin\win64\launcher.dll", NULL, 8)` at 0x56c73; `GetProcAddress(module, "LauncherMain")`; the
+  call `LauncherMain(hInstance, hPrevInstance, lpCmdLine, nCmdShow)`.
+- **`LauncherMain` does not read its `lpCmdLine`.** At 0x4E00 of the public build's `launcher.dll` and 0x4D60 of the
+  dev build's, it takes the command line from `g_pVCR->Hook_GetCommandLine()`, which is tier0's wrapper of
+  `GetCommandLineA()`. So a command line changed before `LauncherMain` runs is the one the engine parses. The
+  loader's hook still passes the current arguments as `lpCmdLine`.
+- **`bin\win64` on the default branch holds other executables**: `hammer.exe`, `hlmv.exe`, `gmad.exe`,
+  `gmpublish.exe`, `studiomdl.exe`, `vbsp.exe`, `vvis.exe`, `vrad.exe`, `vtex.exe`, `vpk.exe`, `bspzip.exe` and
+  `dmxconvert.exe` (the x86-64 branch has most of them there too). A proxy in that folder is loaded by whichever of
+  them imports its name. None of them loads `launcher.dll`.
+- **System32's `wsock32.dll`** (Windows 11 26300): of its 75 exports, 45 forward to `ws2_32` and 26 to `mswsock`;
+  its own four are `getsockopt` (ordinal 7), `recv` (16), `recvfrom` (17) and `setsockopt` (21).
+- **`LdrRegisterDllNotification`'s callback** runs under the loader lock, after the new module is mapped and before
+  its `DllMain`; its `LDR_DLL_NOTIFICATION_DATA` gives the full path and the base. The proxy uses it only when
+  `launcher.dll` is not yet loaded as `wsock32.dll` attaches (an executable that loads `wsock32.dll` first).
+- **Incremental linking puts a jump at an export.** A test launcher built with `/INCREMENTAL` exports `LauncherMain`
+  as a 5-byte `E9` thunk in the ILT, with no exception-table entry of its own. The proxy follows a leading `E9` or
+  `FF 25` jump to the real function before it checks the exception table. Garry's Mod's launcher is no such link, and the
+  test launcher is linked with `/INCREMENTAL:NO` to be like it.
+- **Steam's console can fetch a public branch's depots without changing the installed game**:
+  `steam.exe +download_depot 4000 <depot> <manifest>` writes to `<Steam>\steamapps\content\app_4000\depot_<depot>`.
+  For a manifest of a branch the account's game is not on, Steam answers "Failed to get manifest request code,
+  'Access Denied'" (the dev manifest, until the user switched their game to dev).
+- **A first session on the default branch** (the copy, build 25375506, the published package, a local `.gma`): the
+  loader's log shows `proxy=wsock32.dll` and `phase=launcher_main`; the first deployment made 2057 changes in 22.8 s;
+  the game reached the map in 31.3 s. Three of the loader's seven render recipes applied (`mod_loadlighting_hdr`,
+  `dx80_vtx_to_dx90_vtx`, `shader_constants_return_0`); the other four did not occur ("another build?").
+- **The fixes' client module then crashed** at `gmcl_rtxfixesbinary_win64.dll+0x663e2`, a null read after "Failed to
+  get ILuaConVars interface": garrysmod_common's `ModuleLoader` looks for a DLL in `bin/win64/` only, and
+  `lua_shared.dll` is in `garrysmod/bin/win64/` there. Upstream fixed the same on 2026-11-22 (garrysmod_common
+  `b462ab4`, "helper: fix moduleloader failing on Windows 64x").
+- **The engine guard's `$fallbackmaterial` call site** exists in both code lines with other registers: the material
+  is in `r14` on the x86-64 branch and in `r15` on the default and dev branches, where the stack offsets are also
+  32-bit: the guard's recogniser needs a second shape for that line (the site is at 0xf8f2 in build 25375506's
+  `materialsystem.dll`).
+- **`tools\smoke_test.ps1` compared one line that is not stable**: the engine's `Compact freed <n> bytes` differs by a
+  page or two between a start with and without the loader (1,400,832 against 1,392,640 bytes on the default branch's
+  copy), since the loader's own allocations move the heap. The test now compares that line without its number.

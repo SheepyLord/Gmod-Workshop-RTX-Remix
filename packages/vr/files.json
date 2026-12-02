@@ -3,14 +3,14 @@
  "part": "vr",
  "origins": {
   "bin/gmcl_nlvr_win64.dll": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-sm\\out\\build\\win64-release\\vr\\native\\gmcl_nlvr_win64.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\mb1\\out\\build\\win64-release\\vr\\native\\gmcl_nlvr_win64.dll",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-sm",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/mb1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "a267b1066bbb8e2f842d835406c7fb16626a9212",
+    "commit": "9745f474ee7eb4b756339ae9158d13f167160ec4",
     "dirty": false
    },
-   "imported": "2026-11-16T12:54:09+00:00"
+   "imported": "2026-12-02T22:40:55+00:00"
   },
   "bin/openvr_api.dll": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\vr-q\\out\\vr\\verified\\vr\\bin\\openvr_api.dll",
@@ -26,11 +26,11 @@
  "files": {
   "bin/gmcl_nlvr_win64.dll": {
    "size": 548864,
-   "sha256": "25d44d6701bbeabbae76096245c3bfd7a349f5d0c8e2eb854fb6d3f3cdf53034",
-   "mtime_ns": 1794833309019106400,
+   "sha256": "bdaaa866cac44295fc1eea20edd87e01a645ab1549ccce796c7b3ded42a4263e",
+   "mtime_ns": 1796251249686110400,
    "stored": "xz",
-   "stored_size": 219760,
-   "stored_sha256": "7a663d97ba5ea298e912ea703e2712cc033c3830cbdf2e5a1c68d73bb0fd7c45"
+   "stored_size": 219832,
+   "stored_sha256": "dfe61c63809699947562c010b6eb2c257de98a1da609a5c28b38c6f7f56f60a4"
   },
   "bin/openvr_api.dll": {
    "size": 837272,

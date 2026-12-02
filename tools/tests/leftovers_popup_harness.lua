@@ -47,8 +47,10 @@ env.timer = { Simple = function(_, fn) fn() end }
 env.file = {
     Exists = function(path, where)
         if where == "BASE_PATH" then
-            eq(path, "bin/win64/winmm.dll", "the game folder file asked")
-            return scenario == "loader"
+            -- The loader is one or both of two files (ADR 0308); either one counts as installed.
+            assert(path == "bin/win64/winmm.dll" or path == "bin/win64/wsock32.dll", "the game folder file asked: " .. tostring(path))
+            if path == "bin/win64/winmm.dll" then return scenario == "loader" end
+            return scenario == "loader-wsock32"
         end
         if where == "LUA" then return path == "nativeloader/i18n_data.lua" end
         if where == "DATA" then return data[path] ~= nil end
@@ -124,7 +126,7 @@ local function has(texts, text)
     return false
 end
 
-if scenario == "rtx" or scenario == "loader" then
+if scenario == "rtx" or scenario == "loader" or scenario == "loader-wsock32" then
     eq(hooks.InitPostEntity, nil, "the hook")
 elseif scenario == "remote" or scenario == "removed" or scenario == "partly" or scenario == "dismissed" then
     arrive()

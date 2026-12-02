@@ -15,6 +15,10 @@ import time
 kernel = ctypes.WinDLL('kernel32', use_last_error=True)
 kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 kernel.OpenProcess.restype = wintypes.HANDLE
+kernel.CreateEventW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+kernel.CreateEventW.restype = wintypes.HANDLE
+kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+kernel.GetProcessTimes.restype = wintypes.BOOL
 kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
 kernel.TerminateProcess.restype = wintypes.BOOL
 kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
@@ -43,12 +47,60 @@ def write(root, path, text):
     target.write_text(text, encoding='utf-8')
 
 
+def check_outside_image(root, dll, rundll, env):
+    """Give the observer valid handles to its actual parent, the interpreter outside both game folders."""
+    game = kernel.OpenProcess(0x100000 | 0x1000, True, os.getpid())  # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+    assert game, ctypes.get_last_error()
+    ready = kernel.CreateEventW(None, True, False, None)
+    try:
+        assert ready, ctypes.get_last_error()
+        os.set_handle_inheritable(ready, True)
+        times = [wintypes.FILETIME() for _ in range(4)]
+        assert kernel.GetProcessTimes(game, *(ctypes.byref(stamp) for stamp in times)), ctypes.get_last_error()
+        created = (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+        startup = subprocess.STARTUPINFO(lpAttributeList={'handle_list': [game, ready]})
+        outside = subprocess.run([str(rundll), str(dll) + ',NativeLoaderObserve', str(game), str(ready),
+                                  str(os.getpid()), str(created), str(created), '-'], env=env, cwd=root,
+                                 startupinfo=startup, close_fds=True, timeout=10)
+        assert outside.returncode == REFUSED + 7, f'expected image path refusal, got {outside.returncode:#x}'
+        assert kernel.WaitForSingleObject(ready, 0) == 258  # WAIT_TIMEOUT: never signalled ready
+        assert not (root / 'native-loader').exists()
+    finally:
+        if ready:
+            kernel.CloseHandle(ready)
+        kernel.CloseHandle(game)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', type=Path, required=True)
     parser.add_argument('--proxy', type=Path, required=True)
     parser.add_argument('--scratch', type=Path, required=True)
+    # ADR 0308: bin_win64 is the x86-64 branch's game (bin\win64\gmod.exe, started by the loader's winmm.dll);
+    # game_root is the main branches' (gmod_win64.exe in the game folder, which loads bin\win64\launcher.dll,
+    # whose WSOCK32.dll import is the loader's wsock32.dll). --host and --proxy are that layout's.
+    parser.add_argument('--layout', choices=['bin_win64', 'game_root'], default='bin_win64')
+    parser.add_argument('--launcher', type=Path, help='the launcher.dll stand-in (game_root)')
+    parser.add_argument('--check-image-folders', action='store_true',
+                        help='also check a renamed root executable and an observer parent outside the game')
     args = parser.parse_args()
+    assert args.layout == 'bin_win64' or args.launcher, '--layout game_root needs --launcher'
+    main_layout = args.layout == 'game_root'
+    assert not args.check_image_folders or main_layout, '--check-image-folders needs --layout game_root'
+    proxy_name = 'wsock32.dll' if main_layout else 'winmm.dll'
+
+    def install(root, other=False):
+        """The game's executable and the loader's file of this layout in a new game folder: (host, dll)."""
+        (root / 'bin/win64').mkdir(parents=True)
+        dll = root / 'bin/win64' / proxy_name
+        if main_layout:
+            host = root / 'gmod_win64.exe'
+            shutil.copy2(args.launcher, root / 'bin/win64/launcher.dll')
+        else:
+            host = root / ('bin/win64/other.exe' if other else 'bin/win64/gmod.exe')
+        shutil.copy2(args.host, host)
+        shutil.copy2(args.proxy, dll)
+        return host, dll
     repo = Path(__file__).resolve().parents[3]
     scratch = args.scratch.resolve()
     assert scratch.is_relative_to(repo / 'out') and scratch != repo / 'out', scratch
@@ -63,13 +115,18 @@ def main():
     # the forwarded timeGetTime; an empty forwarding slot would crash it.
     root = scratch / ('forwarding-' + str(time.time_ns()))
     (root / 'bin/win64').mkdir(parents=True)
-    shutil.copy2(args.proxy, root / 'bin/win64/winmm.dll')
-    forwarded = subprocess.run([str(rundll), str(root / 'bin/win64/winmm.dll') + ',timeGetTime'], env=env, timeout=20)
+    shutil.copy2(args.proxy, root / 'bin/win64' / proxy_name)
+    # A forwarded export that takes no argument: winmm's timeGetTime, wsock32's WSAGetLastError.
+    forwarded = subprocess.run([str(rundll), str(root / 'bin/win64' / proxy_name) + (',WSAGetLastError' if main_layout else ',timeGetTime')],
+                               env=env, timeout=20)
     assert forwarded.returncode == 0, 'forwarded export in rundll32: exit %#x' % (forwarded.returncode & 0xFFFFFFFF)
     assert not (root / 'native-loader').exists()  # the observer host still runs no loader work
+    if args.check_image_folders:
+        check_outside_image(root, root / 'bin/win64' / proxy_name, rundll, env)
+        print('PASS observer refuses outside image path', flush=True)
     assert root.resolve().is_relative_to(scratch) and root.resolve() != scratch
     shutil.rmtree(root)
-    print('PASS observer host forwards winmm exports', flush=True)
+    print(f'PASS observer host forwards {proxy_name} exports', flush=True)
     cases = [
         ('clean', 0, '', 'clean'),
         ('clean-noise', 0, 'VK_ERROR_DEVICE_LOST (nonfatal)', 'clean'),
@@ -88,13 +145,13 @@ def main():
         ('oom-dump', 1, '', 'out_of_memory'),
         ('commit-sample', 1, '', 'likely_out_of_memory'),
     ]
+    if args.check_image_folders:
+        cases.append(('renamed-root', 0, '', 'clean'))
     for name, code, log, expected in cases:
         root = scratch / (name + '-测试-' + str(time.time_ns()))
-        (root / 'bin/win64').mkdir(parents=True)
-        host = root / 'bin/win64/gmod.exe'
-        dll = root / 'bin/win64/winmm.dll'
-        shutil.copy2(args.host, host)
-        shutil.copy2(args.proxy, dll)
+        host, dll = install(root)
+        if name == 'renamed-root':
+            host = host.rename(root / 'garrysmod64.exe')
         write(root, 'native-loader/config.json', '{"schema":1,"diagnostics":{"memory_telemetry":"off"}}')
         # An export invoked manually has no inherited, identity-checked game handle: it is refused
         # (exit code 0x4E4C0000 + 2, "process id"). DllMain's rundll32 guard must leave the root
@@ -155,12 +212,12 @@ def main():
         assert root.resolve().is_relative_to(scratch) and root.resolve() != scratch
         shutil.rmtree(root)
 
+    ran = len(cases) + 1 + int(args.check_image_folders)  # exit cases, forwarding and the outside image
     for policy in ('config', 'environment', 'disable-file', 'command', 'off', 'non-game', 'chromium'):
+        if main_layout and policy == 'non-game':
+            continue  # there, whatever calls this folder's LauncherMain is the game: its name does not decide
         root = scratch / (policy + '-' + str(time.time_ns()))
-        (root / 'bin/win64').mkdir(parents=True)
-        host = root / ('bin/win64/other.exe' if policy == 'non-game' else 'bin/win64/gmod.exe')
-        shutil.copy2(args.host, host)
-        shutil.copy2(args.proxy, host.with_name('winmm.dll'))
+        host, _ = install(root, other=policy == 'non-game')
         write(root, 'native-loader/config.json', json.dumps({'schema': 1, 'enabled': policy != 'config'}))
         child_env = dict(env)
         if policy == 'environment':
@@ -186,7 +243,8 @@ def main():
         assert root.resolve().is_relative_to(scratch) and root.resolve() != scratch
         shutil.rmtree(root)
         print('PASS observer disabled:', policy, flush=True)
-    print(f'PASS observer integration: {len(cases) + 8} synthetic cases')
+        ran += 1
+    print(f'PASS observer integration: {ran} synthetic cases')
     return 0
 
 

@@ -14,10 +14,10 @@ BEGIN
       VALUE "CompanyName", "Native Loader Project\0"
       VALUE "FileDescription", "GMod native loader bootstrap\0"
       VALUE "FileVersion", "@PROJECT_VERSION@\0"
-      VALUE "InternalName", "nl_winmm.dll\0"
-      VALUE "OriginalFilename", "nl_winmm.dll\0"
+      VALUE "InternalName", "@NL_PROXY_TARGET@.dll\0"
+      VALUE "OriginalFilename", "@NL_PROXY_TARGET@.dll\0"
       VALUE "ProductName", "GMod Native Loader\0"
-      VALUE "ProductVersion", "@PROJECT_VERSION@\0"
+      VALUE "ProductVersion", "@PROJECT_VERSION@\0"@NL_PROXY_CLAIM_VALUE@
     END
   END
   BLOCK "VarFileInfo"

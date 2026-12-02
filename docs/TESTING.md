@@ -136,6 +136,40 @@ mesh cost. Paired final quiet frames measure cached versus forced-uncached resol
 game-thread CPU/cycles. C's natural controller frames and the Index remain a separate required gate.
 See [ADR 0183](decisions/0183-vr-review-resource-and-physics-corrections.md).
 
+## The loader on the main branches: both layouts, both files ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md))
+
+What proves the two-file bootstrap, from the cheapest check to a game session.
+
+- **Synthetic games (CTest, no game needed).** `nl_proxy_tests` builds a temporary game folder for each case: the
+  x86-64 layout (`bin\win64\gmod.exe` with `winmm.dll` beside it) and the main layout (`gmod_win64.exe` in the root,
+  a stand-in `bin\win64\launcher.dll` that imports `WSOCK32.dll` and exports `LauncherMain`, `wsock32.dll` beside
+  it). The cases cover the two hooks, the off switches on both routes, a renamed and a moved executable, a
+  launcher that loads after `wsock32.dll`, one start with both files in either layout, an older loader's
+  `winmm.dll` beside the new `wsock32.dll`, a `LauncherMain` behind an `E9` or `FF 25` jump, and the refusals (no
+  export, a function too short for the patch, a jump out of the launcher), each of which must leave the game
+  vanilla with a `refusal=` line in the log. `nl_activation_integration_main`, `nl_session_integration_main` and
+  `nl_exit_observer_integration_main` run the deployment, session and observer scenarios through the launcher
+  route, beside their x86-64 twins. `nl_proxy_installer` installs, upgrades (from a one-file receipt) and removes
+  both files in both layouts.
+- **Without starting a game:** `python tools\qa\loader_route_audit.py --game <game root>` says whether an install
+  still has what each route relies on ([what it checks](../tools/qa/loader_route_audit.py.md)). Run it on a
+  branch's new build before anything else.
+- **The smoke test on a main-branch copy:** `tools\smoke_test.ps1 -GameRoot <main copy> -Config Release` starts the
+  game five times (baseline, enabled, the three off switches) and compares the console logs; the enabled start's
+  log must say `phase=launcher_main` and `proxy=wsock32.dll`. Hold the shared game lock for it
+  (`<main checkout>\out\r10\poc.lock`).
+- **Sessions:** `python tools\poc_session.py --root <copy> --evidence <folder> install --allow-local <package.gma>
+  --remix on`, then `run --name <step> --addons`. The tool takes the copy's 64-bit executable by its layout.
+- **The x86-64 branch must not change.** Three sessions on the x86-64 PoC with the package under test: the new
+  bundle (both files), the released loader alone (`winmm.dll` of the newest release, from its GitHub release
+  bundle), and the released `winmm.dll` with the new `wsock32.dll` beside it. Each must start RTX, apply the seven
+  render recipes and path-trace the map; the first one's log says `proxy=winmm.dll` and `phase=exe_entry_point`,
+  and the module list shows `bin\win64\WSOCK32.dll` loaded as a plain proxy in the first and the third.
+- **Steam's files stay Steam's:** `python tools\steam\verify_install.py --manifest <4001 manifest> --manifest <4002
+  manifest> <copy>` after the sessions, with the manifests of the build the copy was made from (the copies are in
+  [ENVIRONMENT.md](ENVIRONMENT.md); a main-branch copy checked against the x86-64 branch's cached manifests reports
+  every changed file of the other build).
+
 ## R22: the loading window and the hint's top-right notice
 
 `nl_proxy_tests` covers the loading window's decisions and text (`test_loading.cpp`) and runs the real

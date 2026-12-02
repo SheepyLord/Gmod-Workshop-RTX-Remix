@@ -142,15 +142,28 @@ Refusal observe(std::wstring_view command) {
   const auto root = module_path().parent_path().parent_path().parent_path();
   DWORD flags = 0;
   wchar_t image[kPathCapacity]{}; DWORD size = kPathCapacity;
-  const auto expected = (root / L"bin" / L"win64" / L"gmod.exe").wstring();
+  // The game this DLL belongs to, whatever a game update calls its executable (ADR 0308): this DLL sits in
+  // <root>\bin\win64, and the executable that started the loader is in that folder or in <root>, the same rule
+  // as the bootstrap's (activation.h).
+  std::wstring folders[] = {(root / L"bin" / L"win64").wstring(), root.wstring()};
+  for (auto& folder : folders) {  // a drive's root is spelt with its separator
+    while (!folder.empty() && (folder.back() == L'\\' || folder.back() == L'/')) folder.pop_back();
+  }
   if (pid > MAXDWORD || GetProcessId(game.value) != pid) return kProcessId;
   if (!parent_is(static_cast<DWORD>(pid))) return kParent;
   if (!created || creation(game.value) != created) return kCreation;
   if (!exit_report::session_after_creation(start, created)) return kStartBeforeCreation;
   if (!GetHandleInformation(game.value, &flags) || !(flags & HANDLE_FLAG_INHERIT)) return kInheritance;
-  if (!QueryFullProcessImageNameW(game.value, 0, image, &size) ||
-      CompareStringOrdinal(image, static_cast<int>(size), expected.c_str(), static_cast<int>(expected.size()), TRUE) != CSTR_EQUAL)
-    return kImagePath;
+  if (!QueryFullProcessImageNameW(game.value, 0, image, &size)) return kImagePath;
+  bool game_image = false;
+  DWORD name = size;
+  while (name && image[name - 1] != L'\\' && image[name - 1] != L'/') --name;
+  for (const auto& folder : folders) {
+    // <folder>\<a file name>: the separator before the name is the only one after the folder.
+    game_image = game_image || (name > 1 && name < size && name - 1 == folder.size() &&
+        CompareStringOrdinal(image, static_cast<int>(name - 1), folder.c_str(), static_cast<int>(folder.size()), TRUE) == CSTR_EQUAL);
+  }
+  if (!game_image) return kImagePath;
   if (!SetEvent(ready.value)) return kReadyEvent;
   CloseHandle(ready.value); ready.value = nullptr;
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);

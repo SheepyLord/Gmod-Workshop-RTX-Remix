@@ -1,6 +1,6 @@
 #pragma once
 // RTX a removed loader left in the game (ADR 0206). The loader removes the RTX package at the first start after it
-// goes (an unsubscribe), but only a start that runs the loader does: when the player deletes bin\win64\winmm.dll before
+// goes (an unsubscribe), but only a start that runs the loader does: when the player deletes the loader's files (bin\win64\winmm.dll, bin\win64\wsock32.dll) before
 // that start, or instead of unsubscribing, everything the loader deployed stays, and Garry's Mod mounts the package's
 // add-on folders as ordinary add-ons: the RTX Remix tab and the RTX fixes' Lua run in a game without the runtime (the
 // user's report of 2026-11-13). The RTX package's own client module is still in garrysmod/lua/bin then, and the
@@ -15,16 +15,15 @@
 #include <vector>
 
 namespace nl::client {
-// The loader's bootstrap, relative to the game root.
-inline constexpr std::string_view kBootstrapFile = "bin/win64/winmm.dll";
-
-// Whether the native loader is installed in this game folder: bin\win64\winmm.dll is there (a start through an off
-// switch still has it), or this process loaded its winmm.dll from there. True when it cannot tell.
+// Whether the native loader is installed in this game folder: one of its files, bin\win64\winmm.dll or
+// bin\win64\wsock32.dll (nl/game.h, ADR 0308), is there (a start through an off switch still has it), or this process
+// loaded one from there. True when it cannot tell. A loader file that cannot start on this branch of the game (a
+// winmm.dll alone on the main branches) still counts: nothing was removed, and nothing here is to be removed.
 bool loader_installed(const std::filesystem::path& root);
 
-// Whether a Garry's Mod of this folder (bin\win64\gmod.exe) other than this game runs. This game's own Chromium
-// helpers are gmod.exe processes of the same folder too; they do not count: their parents lead to this process and
-// none was created before it. True when it cannot tell.
+// Whether a Garry's Mod of this folder (bin\win64\gmod.exe, or gmod_win64.exe in the game folder) other than this game
+// runs. This game's own Chromium helpers are processes of the same executable too; they do not count: their parents
+// lead to this process and none was created before it. True when it cannot tell.
 bool another_game(const std::filesystem::path& root);
 
 // Why remove_leftovers does not apply to this game folder, or empty when it does: the loader is not installed, and

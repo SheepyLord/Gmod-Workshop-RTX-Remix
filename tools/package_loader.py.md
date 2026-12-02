@@ -13,8 +13,9 @@ python tools\package_loader.py --json
 
 ## Inputs
 
-- The built `winmm.dll` and `winmm.pdb`, from `out\build\win64-<config>\loader\proxy`. Choose the
-  build with `--config Debug|Release` (Release by default), or point `--build-dir` at another folder.
+- Both built proxies, `winmm.dll` and `wsock32.dll`, from `out\build\win64-<config>\loader\proxy`.
+  Their PDBs are optional. Choose the build with `--config Debug|Release` (Release by default), or
+  point `--build-dir` at another folder.
 - [`dist/native-loader/config.json`](../dist/native-loader/config.json): the default settings, which
   allow the project's Workshop item 3829070317. They are checked before packing: strict JSON,
   schema 1, an `allow` object, and no key the loader would refuse.
@@ -26,18 +27,22 @@ python tools\package_loader.py --json
 
 ## Outputs (`--out`, default `out\dist`)
 
-- **`gmod-native-loader-<version>+<commit>.zip`**, laid out to be extracted into the Garry's Mod folder:
-  - `bin/win64/winmm.dll`;
-  - `native-loader/config.json`;
-  - `README-native-loader.txt`.
+- **`gmod-native-loader-<version>+<commit>.zip`** extracts into the Garry's Mod folder and contains four files.
+
+  - `bin/win64/winmm.dll`
+  - `bin/win64/wsock32.dll`
+  - `native-loader/config.json`
+  - `README-native-loader.txt`
 
   The text files get CRLF line endings. Every member has a fixed time, so two bundles of the same
   files are the same bytes.
-- **`gmod-native-loader-<version>+<commit>-symbols.zip`**: `winmm.pdb`, for crash reports. It is left
-  out when there is no PDB.
-- **A summary:** version, commit, the DLL's size and SHA-256, and the bundle's SHA-256.
+- **`gmod-native-loader-<version>+<commit>-symbols.zip`** holds whichever of `winmm.pdb` and
+  `wsock32.pdb` the build provides. The script writes this zip when at least one PDB exists.
+- The console lists the bundle path and each DLL's hash prefix, then the symbols path if present.
+  `--json` gives the version, commit, `winmm_bytes`, `winmm_sha256`, `wsock32_bytes`, `wsock32_sha256`,
+  bundle path and SHA-256, and the symbols path (`null` without PDBs).
 
-Exit 0 on success, and 1 when the DLL is missing or not a Windows image, the config would be refused,
+Exit 0 on success, and 1 when either DLL is missing or lacks the `MZ` header, the config would be refused,
 or the commit cannot be told.
 
 Tests: [`tests/test_package_loader.py`](tests/test_package_loader.py.md).

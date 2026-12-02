@@ -1,5 +1,13 @@
 # loader/client/tests
 
+`nl_client_running_game` runs the process-family case in `test_leftovers.cpp`. It exercises both
+`another_game` and `another_game_running` against live copies of `running_game_host.cpp` under scratch
+game names. A root `gmod.exe` counts when it is the asker's sibling and is excluded when it launches the
+asker in `bin\win64`. A sibling in `bin\win64` counts and one in another installation is excluded.
+The host reports the two results in its exit code. The test holds the fixture processes' handles and
+bounds each wait. CTest runs it separately so a fixture ending in another test cannot disappear during
+its process snapshot.
+
 `test_module.cpp` checks the `poll.h` throttle and attempt bound, and reads `module.cpp` (its path is
 a compile definition) for the contracts a unit test cannot reach without a game: no field access
 on the client realm, the temporary API raw-set inside the protected initializing step, Poll only

@@ -1,8 +1,8 @@
 # loader/core/ (`nl_core`)
 
-Static library holding the loader logic that does not depend on running inside `gmod.exe`, so the
-bootstrap DLL, the `nlctl` CLI and the unit tests all use the same code. M2 built archives,
-manifests, discovery and planning; M3 added deployment; M4 added activation. Loader 0.16.0 (R22):
+Static library holding the loader logic that can run outside the game. Both bootstrap DLLs, the
+`nlctl` CLI and the unit tests share it. M2 built archives, manifests, discovery and planning;
+M3 added deployment; M4 added activation. Loader 0.16.0 (R22):
 `deploy::Options::progress` receives the run's phase and the bytes it unpacks, for the bootstrap's
 loading window ([ADR 0128](../../docs/decisions/0128-a-loading-window-while-start-up-unpacks.md)).
 
@@ -24,6 +24,7 @@ exact start-marker bytes reject changed or different sessions. This code has no 
 | `include/nl/evidence.h`, `src/evidence.cpp` | R6: classify the previous session, archive local logs/dumps with full source sharing before runtime log truncation, and retain five intact archives within 200 MiB; never modify original evidence or prune user-edited copies ([ADR 0063](../../docs/decisions/0063-local-session-evidence-and-memory-telemetry.md)) |
 | `CMakeLists.txt` | Defines `nl_core` (links the LZMA SDK decoder `nl_lzma` privately); generates `nl/version.h` |
 | `include/nl/core.h` | `nl::version()` |
+| `include/nl/game.h`, `src/game.cpp` | `nl::game` names the two 64-bit layouts (`bin/win64/gmod.exe` and the root's `gmod_win64.exe`) and the bootstrap paths (`bin/win64/winmm.dll` and `bin/win64/wsock32.dll`). It checks game process names, matches a full executable path to a root, and detects the installed layout, checking `bin/win64/gmod.exe` first. [ADR 0308](../../docs/decisions/0308-the-loader-on-the-main-branches.md) |
 | `include/nl/version.h.in` | Template for the generated `nl/version.h` (`NL_VERSION_*` macros from the CMake project version) |
 | `include/nl/crc32.h`, `src/crc32.cpp` | CRC-32 (zlib / PKZIP / GMA polynomial), one-shot and incremental |
 | `include/nl/gma.h`, `src/gma.cpp` | GMA reader: `Source` streams (`MemorySource`, `FileSource` opened with full sharing so Steam can still update the file; `skip` seeks), `detect_container`, `read_index`, `verify` (one pass over all contents: file CRCs, optional archive CRC, trailing data), `open_archive` (plain or LZMA-wrapped), `read_entry` (one file, CRC-checked), `extract` (the wanted files of an archive in one pass to an `EntrySink`, CRC-checked, skipping the rest), `path_key` |
@@ -44,7 +45,7 @@ exact start-marker bytes reject changed or different sessions. This code has no 
 | `include/nl/sha256.h`, `src/sha256.cpp` | SHA-256 from Windows CNG; `bcrypt.dll` is loaded from System32 by full path on first use, so the bootstrap's import table stays KERNEL32-only |
 | `include/nl/fs.h`, `src/fs.cpp` | The deployer's file-system layer: `FileSystem` (every change; `win32()` with flushes, write-through renames and retries while a scanner has a file open; `Counting` for fault injection), `write_atomic`, `remove_tree`, and reads that never follow links (`stat`, `hash_file`, `list`, `read_file`, `refuse_links`); extended-length paths throughout |
 | `include/nl/journal.h`, `src/journal.cpp` | `native-loader\state.json` schema 1: `parse` (strict; paths checked against the folders the loader manages), `serialize`, `load`, atomic `save` ([docs/ON_DISK_LAYOUT.md](../../docs/ON_DISK_LAYOUT.md)) |
-| `include/nl/deploy.h`, `src/deploy.cpp` | The deployer: `apply`, `rollback`, `uninstall`, `recover` (each one transaction, with lock, recovery and clean-up) and read-only `status` ([ADR 0007](../../docs/decisions/0007-transactional-deployment.md)) |
+| `include/nl/deploy.h`, `src/deploy.cpp` | The deployer: `apply`, `rollback`, `uninstall`, `recover` (each one transaction, with lock, recovery and clean-up) and read-only `status`. `game_running` checks `bin/win64/gmod.exe` and the root's `gmod.exe` and `gmod_win64.exe`. From inside the game it also checks for other processes of the same executable, including after a rename. [ADR 0007](../../docs/decisions/0007-transactional-deployment.md) |
 | `include/nl/activate.h`, `src/activate.cpp` | `activate::plan`: a pure function turning the deployed generation + config + environment + command line into what start-up loads (d3d9.dll, DLL-search folder, vulkan preload), sets (config-file layer lists, naming short copies of the package's layers in `native-loader/remix` ([ADR 0036](../../docs/decisions/0036-remix-layers-as-short-copies.md)), and package env, the user winning) and adds (launch arguments the user did not pass); `activate::use_sources` for copies the bootstrap could not write; [ADR 0008](../../docs/decisions/0008-activation-at-startup.md) |
 | `include/nl/patch.h`, `src/patch.cpp` | M5 patch sets: wildcard pattern search (`find`), the sections of a mapped PE32+ module, and `apply`, which writes a patch only where its pattern occurs exactly once across the module ([ADR 0010](../../docs/decisions/0010-rtx-session-extras.md)) |
 | `include/nl/session.h`, `src/session.cpp` | M5 session console variables: `config.cfg` values, the restore record (`native-loader/session_cvars.json`), the generated cfg text, and `plan`, which decides per start what to record, run (`+exec`) and restore; `hidden_addons`, the add-on folders of `requires_remix` packages that a start without a runtime hides ([ADR 0013](../../docs/decisions/0013-rtx-only-addons-hidden-without-rtx.md)) |

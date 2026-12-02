@@ -23,28 +23,43 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   stature and moment scale (mass / 70 times stature / 1.75).
 - **Angles:** `A.Angles(plan, q)` reads every joint's angles from world quaternions: the child relative to its parent,
   relative to the neutral pose, split into swing (a rotation vector, projected on the joint's axes) and twist about the
-  bone. `A.JointAngle` reads one.
+  bone. `A.JointAngle` reads one. `A.JointGradients(j, a, b)` gives how each of a joint's angles changes with a small
+  turn of its child about the world's axes (radians per radian, central differences of `A.GRAD_STEP`), into `j.grad`
+  ([ADR 0304](../../../../../docs/decisions/0304-passive-ragdoll-joints.md)); at the neutral pose each is its degree
+  of freedom's own axis.
 - **Moments:** `A.Moment(e, t, r)` is one degree of freedom's passive moment and slope: two exponential ends (`mlo`
   at `lo` rising `blo` a degree past it, `mhi` at `hi`) and, where measured, a linear stiffness (`kl`, `kh` about `c`).
-  `A.Moments(plan, opts)` adds `A.COUPLED` (Riener & Edrich 1999's hip, knee and ankle equations, each term depending
-  on its neighbours' angles: the two-joint muscles). Limpness `r` (`opts.limpness`, 0-1;
+  `A.Moments(plan, opts)` adds `A.COUPLED`: Riener & Edrich 1999's hip, knee and ankle constants and, since ADR 0304,
+  their terms as elastic elements (`plan.elements`): each an exponential of the angles of the joints its tissue
+  crosses, pushing its own joint with the published term and each other joint with the moment that makes the pair the
+  gradient of one potential, less its value with its own joint at 0, so each joint's moment with its neighbours at
+  neutral is the published one (the hip flexors and hamstrings on hip and knee, the quadriceps on knee and hip, the
+  triceps surae on ankle and knee; the knee's own extension term on the knee only). The paper's equations, fitted one
+  joint at a time, did work round closed loops of the leg. Limpness `r` (`opts.limpness`, 0-1;
   [ADR 0296](../../../../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md)) lets go of the pull inside a
   joint's normal range: an exponential term `v` whose value at the end of the range is `ends` (`mlo`, `mhi`, or each
   Riener term's fourth value) becomes `v (1 - r + r min(1, v / ends))` (`A.Relaxed`), whole from the end on; the
   central stiffness and Riener's constants are scaled by `1 - r`. `opts.coupling` (0-1) scales how much a coupled
-  term follows the neighbouring joints' angles.
+  element follows the neighbouring joints' angles and pushes them.
 - **The step:** `A.Step(plan, q, w, frozen, dt, scale, out, opts)` gives each body's angular impulse (N m s, world)
   for one tick (`opts`, nil as measured: `limpness` and `coupling` as above, `stiffness` on every moment and slope,
-  `legs`, `arms`, `trunk` on top of it by `A.REGION`, `damping` on the joints' damping): for each degree of freedom an implicit spring and damper (damping a share `A.DAMPING_RATIO` of critical near
-  the ends, plus the joint's own viscous damping) on the relative angular speed about its axis, times `A.RELAX`, on
-  the child and, equal and opposite, on the parent: the joint's own two bodies; a clavicle shares a shoulder's
+  `legs`, `arms`, `trunk` on top of it by `A.REGION`, `damping` on the joints' damping): for each degree of freedom an
+  implicit spring and damper (damping a share `A.DAMPING_RATIO` of critical near the ends, plus the joint's own viscous
+  damping) on the angle's own rate, times `A.RELAX`, pushed along the angle's gradient (`A.JointGradients`; ADR 0304:
+  along the degree of freedom's fixed axis, a thigh circling near the end of its rotation took 14 J a circle), on
+  the child and, equal and opposite, on the parent: the joint's own two bodies. The joints are applied in turn (ADR
+  0304): each reads its rate from the angular velocities the ones before it this tick left, each body turned by its
+  impulse about its own centre, so a body several joints share (the pelvis: the lumbar spine and both hips) is not
+  corrected once by each; a clavicle shares a shoulder's
   reaction with the chest it is held to (`A.MOVES_WITH`, by their inertia; ADR 0301; until then the whole torso shared
   the hips', the shoulders' and the neck's reactions, so a hip pulled the shoulders and the bending torso fed the joints
   energy). Each side's
   inertia is the impulsive one: the child about the joint with a quarter of the mass hanging from it, the parent (with
   the chest for a clavicle). A
-  frozen side takes nothing. No body is spun faster than `A.MAX_BODY_SPIN` rad/s by one tick; capped exponents and
-  speed changes keep a broken input finite.
+  frozen side takes nothing. No body is spun faster than `A.MAX_BODY_SPIN` rad/s by one tick: past it every impulse
+  of the tick is scaled by one factor, so each joint's pair still adds up to nothing (ADR 0304); capped exponents and
+  speed changes keep a broken input finite. The moments are the gradient of the joints' potentials and the dampers
+  only take energy out, so a ragdoll left alone comes to rest by itself.
 - **Fingers:** `A.SetupHand(rig, side, stature)` makes a hand's five chains (each bone's bind transform relative to its
   parent, flexion axis in its own frame from the palm's side, bind flexion, length, mass); `A.FingerPose` places a
   finger from the hand bone's world transform and its angles; `A.FingerTargets` gives the resting angles for a wrist

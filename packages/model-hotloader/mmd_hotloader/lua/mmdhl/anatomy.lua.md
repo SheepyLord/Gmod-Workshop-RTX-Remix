@@ -24,7 +24,9 @@ includes this file in both realms after `physics_editor.lua`.
   `MMDHL.Anatomy`) `A.Simulate` reads the bodies (`GetAngles`, `GetAngleVelocity`, local degrees/s turned to world
   radians/s, `IsMotionEnabled`), runs `A.Step` with the plan's scale times the server's gravity in Earth's
   (`sv_gravity` in inches against 9.81 m/s2) and applies the impulses with `ApplyTorqueCenter` (world frame,
-  kg m2 deg/s). A ragdoll whose root body sleeps is skipped. New ragdolls are found at their creation
+  kg m2 deg/s; the angular velocities read so agree with each body's turn between ticks to 0.996, PoC run 31 of
+  [ADR 0304](../../../../../docs/decisions/0304-passive-ragdoll-joints.md)). A ragdoll whose root body sleeps is
+  skipped. New ragdolls are found at their creation
   (`OnEntityCreated`, the next tick) and by a sweep each second (`MMDHL.AnatomySweep`), which also plans a tracked
   ragdoll again when a body's mass changed in place (the Weight tool), so the impulses always use the inertias the
   bodies have (the ragdoll editor replaces the ragdoll instead). Frozen bodies are never pushed.

@@ -4571,6 +4571,16 @@ collect with the probe removed.
   (`nl_rag_kicks`, run 28, with five times their damping), and the committed code (run 29): drops with body weights
   off, on, and on with the anatomical ranges from 60 and 75 units, lying with body weights, the edge with body weights
   off and on. A LuaJIT model of one wrist (scratch) tried three changes to the step against a steady load.
+- Passive joints (ADR 0304): the harness's `passive` (the left leg driven round closed loops: the moments do no work;
+  each angle's gradient is its axis at the neutral pose) and `step_in_turn` (a spinning pelvis pushed back no harder
+  than it takes to stop it), both failing on the model before the decision; offline, `out/rag/loopwork.py` measured
+  the loops' work before and after, and `out/rag/fit_coupling.py` and `fit_muscles.py` the coupled elements against
+  Riener & Edrich's published moments. PoC runs 30-37 with "Freeze ragdolls that have stopped" off: on its back,
+  dropped, two stacked, with body weights, the knee edge, floating in zero gravity with random spins (the QA add-on's
+  `nl_rag_float`, the joints' relative spin `nl_rag_relspin`), the angular velocities against each body's turn
+  between ticks (`nl_rag_frames`), what makes a lying ragdoll slide (`nl_rag_wake`, `nl_rag_noise`), and the published
+  package against the final code in the same probe, the root's net move in the last 10 s (`nl_rag_drift`'s
+  `net_2nd_half`; its path also counts jitter).
 - Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
   other than Linlong (heels only offline: no heeled character in the PoC), a ragdoll held with the real physgun
   (simulated by freezing it and setting the Hotloader's held flag).

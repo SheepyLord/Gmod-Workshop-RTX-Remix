@@ -55,6 +55,12 @@ class AnatomyTests(unittest.TestCase):
     def test_the_light_joints_push_no_hand_or_foot_held_past_a_soft_end(self):
         self.run_lua('light_joints')
 
+    def test_the_joints_do_no_work_round_a_closed_loop(self):
+        self.run_lua('passive')
+
+    def test_a_body_several_joints_share_is_not_corrected_once_by_each(self):
+        self.run_lua('step_in_turn')
+
     def test_fingers_at_the_bind_pose_flex_towards_the_palm(self):
         self.run_lua('fingers_bind')
 

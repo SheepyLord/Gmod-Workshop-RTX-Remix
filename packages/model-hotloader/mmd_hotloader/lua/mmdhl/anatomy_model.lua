@@ -93,8 +93,8 @@ end
 -- Values and their sources: docs/RESEARCH.md "Realistic ragdoll joints" (filled from the research, ADR 0295).
 A.JOINTS={}
 -- Measured equations whose terms each depend on several joints' angles (Riener & Edrich 1999 for the hip, knee and
--- ankle in the sagittal plane): the moment on (child, dof) is const + sum of sign*exp(c0 + sum of c*angle), with
--- every angle in this file's own sense (the paper's signs converted where it measures the other way).
+-- ankle in the sagittal plane), as elastic elements (ADR 0304): see riener() below. Every angle is in this file's own
+-- sense (the paper's signs converted where it measures the other way).
 A.COUPLED={}
 local function swing(id,dir,lo,hi,mlo,mhi,blo,bhi) return {id=id,kind='swing',dir=dir,lo=lo,hi=hi,mlo=mlo,mhi=mhi,blo=blo,bhi=bhi or blo} end
 local function twist(id,from,to,lo,hi,mlo,mhi,blo,bhi) return {id=id,kind='twist',from=from,to=to,lo=lo,hi=hi,mlo=mlo,mhi=mhi,blo=blo,bhi=bhi or blo} end
@@ -330,22 +330,20 @@ function A.Setup(rig,mass,own,com)
  end
  table.sort(plan.joints,function(a,b) return a.child<b.child end)
  plan.jointOf={} for _,j in ipairs(plan.joints) do plan.jointOf[j.child]=j end
- plan.coupled={}
+ -- The coupled data's constants and elements (A.COUPLED), each degree of freedom found in the plan.
+ plan.coupled={} plan.elements={}
+ local function dofOf(child,id) local j=plan.jointOf[child] local e=j and j.byId[id or 'flex'] return j,e end
  for _,c in ipairs(A.COUPLED) do
-  local j=plan.jointOf[c.child] local e=j and j.byId[c.dof]
-  if e then
-   local entry={joint=j,dof=e,const=c.const or 0,terms={},name=c.name}
-   for _,t in ipairs(c.terms) do
-    local term={sign=t[1],c0=t[2],refs={},self=0,ends=t[4]} local ok=true
-    for _,r in ipairs(t[3]) do
-     local rj=plan.jointOf[r[1]] local re=rj and rj.byId[r[2]]
-     if not re then ok=false break end
-     term.refs[#term.refs+1]={joint=rj,index=re.index,c=r[3]}
-     if rj==j and re==e then term.self=term.self+r[3] end
-    end
-    if ok then entry.terms[#entry.terms+1]=term end
+  if c.const then
+   local j,e=dofOf(c.child,c.dof) if e then plan.coupled[#plan.coupled+1]={joint=j,dof=e,const=c.const,name=c.name} end
+  else
+   local el={name=c.name,sign=c.sign,c0=c.c0,ends=c.ends,refs={}} local ok=true
+   for _,r in ipairs(c.refs) do
+    local j,e=dofOf(r[1],r[3]) if not e then ok=false break end
+    local own=r[1]==c.own el.refs[#el.refs+1]={joint=j,index=e.index,c=r[2],own=own}
+    if own then el.cOwn=r[2] end
    end
-   plan.coupled[#plan.coupled+1]=entry
+   if ok and el.cOwn and el.cOwn~=0 then plan.elements[#plan.elements+1]=el end
   end
  end
  -- High heels: a foot the bind pose holds plantarflexed (A.Heel) has its ankle's angles read from the anatomical
@@ -462,28 +460,67 @@ function A.Moment(e,t,r)
  return m,k
 end
 
+-- One joint's angles (degrees) for its parent's orientation a={x,y,z,w} and its child's (bx,by,bz,bw), world: into
+-- out[n], which it returns.
+local function jointAngles(j,a,bx,by,bz,bw,out)
+ local Qx,Qy,Qz,Qw=qmul(-a[1],-a[2],-a[3],a[4],bx,by,bz,bw)
+ local n=j.Qn local Dx,Dy,Dz,Dw=qmul(-n[1],-n[2],-n[3],n[4],Qx,Qy,Qz,Qw)
+ local tw,sx,sy,sz=A.SwingTwist(Dx,Dy,Dz,Dw)
+ -- The swing in the parent's frame, where the neutral axes are kept.
+ local px,py,pz=qrot(n[1],n[2],n[3],n[4],sx,sy,sz)
+ for k,e in ipairs(j.dofs) do
+  if e.kind=='swing' then local x=e.axis out[k]=dot(px,py,pz,x[1],x[2],x[3])*DEG+(e.offset or 0)
+  else out[k]=tw*e.sign*DEG end
+ end
+ return out
+end
 -- Every joint's angles (degrees) for body orientations q[i]={x,y,z,w} (world): fills j.angle[n] and returns plan.
 function A.Angles(plan,q)
  for _,j in ipairs(plan.joints) do
-  local a,b=q[j.parent],q[j.child]
-  local Qx,Qy,Qz,Qw=qmul(-a[1],-a[2],-a[3],a[4],b[1],b[2],b[3],b[4])
-  local n=j.Qn local Dx,Dy,Dz,Dw=qmul(-n[1],-n[2],-n[3],n[4],Qx,Qy,Qz,Qw)
-  local tw,sx,sy,sz=A.SwingTwist(Dx,Dy,Dz,Dw)
-  -- The swing in the parent's frame, where the neutral axes are kept.
-  local px,py,pz=qrot(n[1],n[2],n[3],n[4],sx,sy,sz)
-  j.angle=j.angle or {}
-  for k,e in ipairs(j.dofs) do
-   if e.kind=='swing' then local x=e.axis j.angle[k]=dot(px,py,pz,x[1],x[2],x[3])*DEG+(e.offset or 0)
-   else j.angle[k]=tw*e.sign*DEG end
-  end
+  local b=q[j.child] j.angle=jointAngles(j,q[j.parent],b[1],b[2],b[3],b[4],j.angle or {})
  end
  return plan
 end
+-- How each of a joint's angles changes with a small turn of its child (ADR 0304): j.grad[n]={x,y,z}, radians per
+-- radian of a turn about the world's x, y and z, by central differences of A.GRAD_STEP radians. A moment on an angle is
+-- pushed along it and the step reads the angle's own rate from it, so the moments are the gradient of the joints'
+-- potentials however the angles are measured: along the degree of freedom's fixed axis instead, they did up to 14 J
+-- of work round one circle of a thigh held near the end of its rotation (the harness's loop test). Returns j.grad.
+A.GRAD_STEP=1e-3
+local turns={}
+for axis=1,3 do
+ for s=1,2 do
+  local h=(s==1 and 1 or -1)*A.GRAD_STEP*.5
+  local t={0,0,0,math.cos(h)} t[axis]=math.sin(h) turns[#turns+1]=t
+ end
+end
+local plusAngles,minusAngles={},{}
+function A.JointGradients(j,a,b)
+ local g=j.grad
+ if not g then g={} for k=1,#j.dofs do g[k]={0,0,0} end j.grad=g end
+ for axis=1,3 do
+  local p,m=turns[2*axis-1],turns[2*axis]
+  local x,y,z,w=qmul(p[1],p[2],p[3],p[4],b[1],b[2],b[3],b[4]) jointAngles(j,a,x,y,z,w,plusAngles)
+  x,y,z,w=qmul(m[1],m[2],m[3],m[4],b[1],b[2],b[3],b[4]) jointAngles(j,a,x,y,z,w,minusAngles)
+  for k=1,#j.dofs do
+   local d=plusAngles[k]-minusAngles[k]
+   if d>180 then d=d-360 elseif d<-180 then d=d+360 end
+   g[k][axis]=d*RAD/(2*A.GRAD_STEP)
+  end
+ end
+ return g
+end
 
 -- Moments (N m, unscaled) and slopes (N m per degree) of every degree of freedom at the angles A.Angles left. opts
--- (nil: as measured): limpness (0-1, see relaxed above; a coupled term is whole from its end value on, the constant
--- is scaled by 1 - limpness) and coupling (0-1: how much a two-joint muscle's term follows the neighbouring joints'
--- angles; 0 reads them as neutral).
+-- (nil: as measured): limpness (0-1, see relaxed above; a coupled element is whole from its end value on, a constant
+-- is scaled by 1 - limpness) and coupling (0-1: how much a two-joint element follows the neighbouring joints'
+-- angles and pushes them; 0 reads them as neutral and leaves them alone).
+-- A coupled element (ADR 0304) is one elastic tissue: exp(x), x = c0 + the sum of c * angle over the joints it crosses.
+-- On its own joint it pushes with sign * exp(x), the published term; on another joint j with
+-- (sign / c_own) * c_j * (exp(x) - exp(x0)), x0 being x with its own joint's angle at 0. Both are the gradient of one
+-- potential, -(sign / c_own) * (E(x) - E(x0)) with E' = exp (with limpness, the relaxed exp), so the element cannot do
+-- work around a closed loop of the joints; and with its own joint at 0 it adds nothing to the others, so each joint's
+-- moment with its neighbours at neutral is the published one.
 function A.Moments(plan,opts)
  local r=opts and opts.limpness or 0
  local coupling=opts and opts.coupling or 1
@@ -491,18 +528,26 @@ function A.Moments(plan,opts)
   j.moment=j.moment or {} j.slope=j.slope or {}
   for k,e in ipairs(j.dofs) do j.moment[k],j.slope[k]=A.Moment(e,j.angle[k],r) end
  end
+ for _,c in ipairs(plan.coupled) do local i=c.dof.index c.joint.moment[i]=c.joint.moment[i]+c.const*(1-r) end
  local cap=A.MAX_COUPLED_EXPONENT
- for _,c in ipairs(plan.coupled) do
-  local m,k=c.const*(1-r),0
-  for _,t in ipairs(c.terms) do
-   local x=t.c0
-   for _,ref in ipairs(t.refs) do local a=ref.joint.angle[ref.index] if ref.joint~=c.joint then a=a*coupling end x=x+ref.c*a end
-   if x>cap then x=cap end
-   local v=exp(x) local f,g=relaxed(v,t.ends,r)
-   m=m+t.sign*v*f k=k+t.self*t.sign*v*g
+ for _,el in ipairs(plan.elements) do
+  local x,x0=el.c0,el.c0
+  for _,ref in ipairs(el.refs) do
+   local a=ref.joint.angle[ref.index]
+   if ref.own then x=x+ref.c*a else local d=ref.c*coupling*a x,x0=x+d,x0+d end
   end
-  local i=c.dof.index c.joint.moment[i]=c.joint.moment[i]+m c.joint.slope[i]=c.joint.slope[i]+k
-  c.value=m
+  if x>cap then x=cap end if x0>cap then x0=cap end
+  local v,v0=exp(x),exp(x0) local f,g=relaxed(v,el.ends,r) local f0,g0=relaxed(v0,el.ends,r)
+  local amp=el.sign/el.cOwn
+  for _,ref in ipairs(el.refs) do
+   local j,i=ref.joint,ref.index
+   if ref.own then
+    j.moment[i]=j.moment[i]+el.sign*v*f j.slope[i]=j.slope[i]+el.sign*ref.c*v*g
+   elseif coupling~=0 then
+    local c=ref.c*coupling
+    j.moment[i]=j.moment[i]+amp*c*(v*f-v0*f0) j.slope[i]=j.slope[i]+amp*c*c*(v*g-v0*g0)
+   end
+  end
  end
  return plan
 end
@@ -512,11 +557,19 @@ end
 -- (size, mass and gravity). out[i]={x,y,z} receives the sums. opts (nil: as measured): limpness and coupling (see
 -- A.Moments), stiffness (all moments and slopes), legs, arms and trunk (on top of it, per body part) and damping
 -- (the joints' damping), factors with 1 as measured. Returns out, plan.
+-- The joints are applied in turn (ADR 0304): each degree of freedom reads its rate from the angular velocities the
+-- ones before it this tick left (a working copy, each body turned by its impulse about its own centre, as a pure
+-- angular impulse first turns it), so the bodies several joints share are not corrected once by each of them. Applied all at once from the tick's velocities, the hips' and
+-- the lumbar spine's corrections landed on the light pelvis together, more than twice what it needed, and it shook at
+-- the speed cap (hundreds of degrees a second) and slid the ragdoll over the floor.
+local working={} for i=0,17 do working[i]={0,0,0} end
 function A.Step(plan,q,w,frozen,dt,scale,out,opts)
  A.Angles(plan,q) A.Moments(plan,opts)
  local stiffness=opts and opts.stiffness or 1
  local dampingScale=opts and opts.damping or 1
  out=out or {} for i=0,17 do local o=out[i] if o then o[1],o[2],o[3]=0,0,0 else out[i]={0,0,0} end end
+ for i=0,17 do local v,s=working[i],w[i] v[1],v[2],v[3]=s[1],s[2],s[3] end
+ w=working
  local zeta,relax,cap=A.DAMPING_RATIO,A.RELAX,A.MAX_SPEED_CHANGE
  for _,j in ipairs(plan.joints) do
   local cf=frozen and frozen[j.child]
@@ -528,28 +581,33 @@ function A.Step(plan,q,w,frozen,dt,scale,out,opts)
   local tone=stiffness*(opts and opts[j.region] or 1)
   if not (pf and cf) then
    local a,b=q[j.parent],q[j.child] local wa,wb=w[j.parent],w[j.child]
-   local rx,ry,rz=wb[1]-wa[1],wb[2]-wa[2],wb[3]-wa[3]
+   local grad=A.JointGradients(j,a,b)
    for k,e in ipairs(j.dofs) do
-    local ax,ay,az
-    if e.kind=='swing' then local x=e.axis ax,ay,az=qrot(a[1],a[2],a[3],a[4],x[1],x[2],x[3])
-    else ax,ay,az=qrot(b[1],b[2],b[3],b[4],e.sign,0,0) end
+    -- Along the angle's gradient (ADR 0304): its rate is the gradient's dot with the relative spin, and an impulse J
+    -- along it changes that rate by J |g|^2 / (the side's inertia).
+    local gk=grad[k] local ax,ay,az=gk[1],gk[2],gk[3] local gg=ax*ax+ay*ay+az*az
     local ip=e.ip*free/all
     local inertia
     if pf then inertia=e.ic elseif cf then inertia=ip else inertia=1/(1/e.ic+1/ip) end
+    if gg>1e-4 then inertia=inertia/gg else inertia=0 end
     if inertia>1e-6 then
      local m=j.moment[k]*scale*tone local stiff=-j.slope[k]*scale*tone*DEG
      if stiff<0 then stiff=0 end
      local damping=(j.c0*scale+2*zeta*sqrt(stiff*inertia))*dampingScale
-     local speed=dot(rx,ry,rz,ax,ay,az)
+     local speed=dot(wb[1]-wa[1],wb[2]-wa[2],wb[3]-wa[3],ax,ay,az)
      local after=(speed+dt*m/inertia)/(1+dt*(damping+dt*stiff)/inertia)
      local change=after-speed
      if change>cap then change=cap elseif change<-cap then change=-cap end
      local impulse=inertia*change*relax
-     if not cf then local o=out[j.child] o[1],o[2],o[3]=o[1]+ax*impulse,o[2]+ay*impulse,o[3]+az*impulse end
+     if not cf then
+      local o=out[j.child] o[1],o[2],o[3]=o[1]+ax*impulse,o[2]+ay*impulse,o[3]+az*impulse
+      local d=impulse/plan.own[j.child] wb[1],wb[2],wb[3]=wb[1]+ax*d,wb[2]+ay*d,wb[3]+az*d
+     end
      if not pf then
       for _,s in ipairs(group) do
        if not (frozen and frozen[s.body]) then
         local part=impulse*s.share/free local o=out[s.body] o[1],o[2],o[3]=o[1]-ax*part,o[2]-ay*part,o[3]-az*part
+        local d=part/plan.own[s.body] local v=w[s.body] v[1],v[2],v[3]=v[1]-ax*d,v[2]-ay*d,v[3]-az*d
        end
       end
      end
@@ -557,12 +615,15 @@ function A.Step(plan,q,w,frozen,dt,scale,out,opts)
    end
   end
  end
- -- No body is spun faster than A.MAX_BODY_SPIN rad/s by one tick's impulses (about its own centre).
- local spin=A.MAX_BODY_SPIN plan.capped=0
+ -- No body is spun faster than A.MAX_BODY_SPIN rad/s by one tick's impulses (about its own centre): every impulse of
+ -- the tick is scaled by the same factor, so each joint's pair still adds up to nothing (ADR 0304; scaling one body's
+ -- sum alone gave the ragdoll a turn of its own).
+ local spin=A.MAX_BODY_SPIN plan.capped=0 local factor=1
  for i=0,17 do
   local o=out[i] local l=sqrt(o[1]*o[1]+o[2]*o[2]+o[3]*o[3]) local limit=plan.own[i]*spin
-  if l>limit then local f=limit/l o[1],o[2],o[3]=o[1]*f,o[2]*f,o[3]*f plan.capped=plan.capped+1 end
+  if l>limit then plan.capped=plan.capped+1 if limit/l<factor then factor=limit/l end end
  end
+ if factor<1 then for i=0,17 do local o=out[i] o[1],o[2],o[3]=o[1]*factor,o[2]*factor,o[3]*factor end end
  return out,plan
 end
 
@@ -783,12 +844,29 @@ for _,c in ipairs({6,10}) do local d=A.JOINTS[c].dofs d[2].kl,d[2].kh=.240*RAD,.
 -- from there on): the hip's extension term at 15 degrees of extension and its hamstring term at 60 of straight-leg
 -- raise (the first sensation, 57 +- 17), the knee's two extension terms at full extension and its flexion term at
 -- 130, the ankle's dorsiflexion term at 10 degrees (knee straight) and its plantarflexion term at 45 (AAOS ranges).
+-- As elastic elements (ADR 0304; A.Moments): each published term on the joints its tissue crosses, in the ratio its
+-- exponent gives, so the hip, knee and ankle together are the gradient of one potential. The paper fitted each joint's
+-- equation on its own, and their cross terms disagree (at neutral the hip's moment changes with the knee at 0.072 N m
+-- a degree, the knee's with the hip at 0.132): a leg moved round a loop gained up to 4.6 J from its own tissues (the
+-- harness's loop test). Kept: the hip's two terms (the hip flexors with a little rectus femoris; the hamstrings) on hip
+-- and knee, the ankle's dorsiflexion term (triceps surae with the gastrocnemius) on ankle and knee, the knee's flexion
+-- end (quadriceps with the rectus femoris) on knee and hip. Left out: the knee's own extension term's dependence on hip
+-- and ankle, which lumps the hamstrings and the gastrocnemius already in the hip's and ankle's elements, and two
+-- coefficients under 0.001 a degree. Each joint's moment with its neighbours at neutral is the published one; a
+-- straight leg raised to 90 degrees pushes the knee with 51.5 N m (published 47.0), a foot dorsiflexed 20 with 17.9
+-- (19.6).
 local function riener(hip,knee,ankle)
  return {
-  {child=hip,dof='flex',name='hip',const=8.072,terms={{1,1.4655,{{knee,'flex',-.0034},{hip,'flex',-.0750}},13.3},{-1,1.3403,{{knee,'flex',-.0226},{hip,'flex',.0305}},23.8}}},
-  {child=knee,dof='flex',name='knee',const=-4.820,terms={{1,1.800,{{ankle,'flex',.0460},{knee,'flex',-.0352},{hip,'flex',.0217}},6.05},
-   {-1,-3.971,{{ankle,'flex',.0004},{knee,'flex',.0495},{hip,'flex',-.0128}},11.75},{1,2.220,{{knee,'flex',-.150}},9.21}}},
-  {child=ankle,dof='flex',name='ankle',const=1.792,terms={{-1,2.1016,{{ankle,'flex',.0843},{knee,'flex',-.0176}},19.0},{1,-7.9763,{{ankle,'flex',-.1949},{knee,'flex',.0008}},2.21}}},
+  {child=hip,dof='flex',name='hip',const=8.072},
+  {child=knee,dof='flex',name='knee',const=-4.820},
+  {child=ankle,dof='flex',name='ankle',const=1.792},
+  {name='hip flexors',own=hip,sign=1,c0=1.4655,refs={{hip,-.0750},{knee,-.0034}},ends=13.3},
+  {name='hamstrings',own=hip,sign=-1,c0=1.3403,refs={{hip,.0305},{knee,-.0226}},ends=23.8},
+  {name='knee extension',own=knee,sign=1,c0=1.800,refs={{knee,-.0352}},ends=6.05},
+  {name='quadriceps',own=knee,sign=-1,c0=-3.971,refs={{knee,.0495},{hip,-.0128}},ends=11.75},
+  {name='knee hyperextension',own=knee,sign=1,c0=2.220,refs={{knee,-.150}},ends=9.21},
+  {name='triceps surae',own=ankle,sign=-1,c0=2.1016,refs={{ankle,.0843},{knee,-.0176}},ends=19.0},
+  {name='dorsiflexors',own=ankle,sign=1,c0=-7.9763,refs={{ankle,-.1949}},ends=2.21},
  }
 end
 A.COUPLED={}

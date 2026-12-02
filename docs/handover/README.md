@@ -2,6 +2,16 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · Passive ragdoll joints (the Dynamic Ragdoll Collision Joint)**, the user's report of
+  2026-12-02 (ragdolls shifting by themselves with "Freeze ragdolls that have stopped" off and when two lie on each
+  other; their hint: the axes or the joints' dependence; their principle: everything passive), on `realistic-ragdoll`;
+  committed on `main`. The [report](realistic-ragdoll-report.md#passive-joints): the axes checked right (angular
+  velocities against each body's turn, 0.996); the dependence did work (Riener & Edrich's cross terms disagree: up to
+  4.6 J round a loop), as did moments along fixed axes (up to 14 J), and the joints applied at once shook the pelvis
+  three of them share. Now elastic elements on every joint they cross, each moment along its angle's gradient, the
+  joints in turn, the spin cap over the whole tick; the harness's `passive` and `step_in_turn`. Left: a lying ragdoll
+  pressed into the floor still creeps a little (the per-tick impulses against it); slack tissue and quiet ticks were
+  tried and dropped. ADR 0304. Open: the user's test.
 - **2026-12-02 · Claude · The Dynamic Active Ragdoll, a second ragdoll sub-menu (experimental, off by default)**, the
   user's request of 2026-12-01 for the method of Delirium Physics on living NPCs and ragdolls, with their four design
   choices and their instruction of 2026-12-02 (nothing on the Workshop page, in the changelog or the README until they

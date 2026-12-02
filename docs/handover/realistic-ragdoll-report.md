@@ -484,3 +484,70 @@ worktree's `out/rag`.
 body weights** on and off, and with **Anatomical joint ranges**; drag a limb with the physgun and let go; lay one with its knees over
 an edge. Things to look at: whether a ragdoll comes to rest within a few seconds and stays where it lies, hands and feet
 that shake, and how a dragged limb feels.
+
+## Passive joints
+
+The user's report on the build of ADR 0301: "Ragdoll still shifts herself on the ground. Even when "Freeze ragdoll" on
+she will stop in a few seconds, but this is a problem when: 1. Freeze ragdoll is off. 2. Two ragdolls stacking onto
+each other. Also, freezing ragdolls in action is very unnatural [...]. I suspect a bad joint rotation limit axis setting
+(might got global / local axis wrong?), or maybe a bad joint limit dependence setting? Note that a ragdoll itself should
+be unconscious [...] the force from joint rotation limit are all passive. Ragdoll should not shift itself on the
+ground." Decision: [ADR 0304](../decisions/0304-passive-ragdoll-joints.md). Committed on `main`.
+
+**The test the user set.** Passive tissue stores and loses energy and never makes any, so a ragdoll left alone must
+come to rest. The step was checked against that in three ways: a LuaJIT loop test (the joints driven round closed
+loops: a passive field does no work round any), a floating ragdoll in zero gravity (relative spin must die out), and
+the game's own floor with "Freeze ragdolls that have stopped" off.
+
+**The axes.** The angular velocities the feature reads (each body's local degrees a second, turned to the world by
+its orientation) agree with each body's turn between ticks to 0.996 in zero gravity with the joints off (errors of
+about 5 degrees a second on 45). The hard ranges' axes were measured in ADR 0299's runs 21 and 22. Neither is wrong.
+
+**The dependence was the first leak.** Riener & Edrich's hip, knee and ankle equations were fitted one joint at a
+time, and their cross terms disagree. Round 30-degree loops in the harness the moments did 2.4 J (hip and knee) and
+4.6 J (knee and ankle) of work, none with the coupling off. Each published term is now an elastic element on every
+joint its tissue crosses, so the three joints share one potential: the hamstrings and the hip flexors on hip and knee,
+the quadriceps on knee and hip, the triceps surae on ankle and knee. Each joint's moment with its neighbours at
+neutral stays the published one; a raised straight leg still bends at the knee (40 N m at 80 degrees against -1.4
+with the knee bent, in the harness).
+
+**The axes of the moments were the second.** A moment pushed along its degree of freedom's axis at the neutral pose,
+while far from neutral its angle changes along another direction: 11.6 J round the hip flexed 90 and abducted 30, 14.1
+J round one circle of a thigh held near the end of its rotation. Each moment now pushes along its angle's gradient,
+measured each tick; at neutral that is the old axis.
+
+**The third was the order.** All joints were worked out from the same velocities and applied together, so the pelvis
+(the lumbar spine's and both hips' parent since ADR 0301) got each of their corrections: in the harness a pelvis
+spinning at 6 rad/s was pushed back at 9.8; in the game the dropped ragdoll's pelvis shook at 113-460 degrees a second
+on average. The joints now act in turn, each seeing what the ones before it left.
+
+**What is left: the floor.** With the joints off and every body woken each tick a lying ragdoll does not move; with
+the joints' stiffness at 0 it does not move; with small zero-sum random turns each tick it slides (run 33). The step
+reaches the game as one impulse per body before each tick, and a lying ragdoll presses some joints into the floor (a
+straight knee, the heel), which takes the push every tick. Slack tissue at full limpness and ticks that apply nothing
+when negligible were tried to take that away and made lying worse (run 35), so they were dropped. Lua has no force for
+a `prop_ragdoll` that acts within the engine's step (below).
+
+**Measured** (the published package and this change through the same probe, one launch each, every case twice; run 35
+adds one more sample of each):
+
+| Last 10 s of 20, "Freeze ragdolls that have stopped" off | Published package (run 36) | This decision (runs 35, 37) |
+|---|---|---|
+| On its back: the pelvis's net move | 3.9, 5.0 units | 1.4, 6.2, 3.9 |
+| Dropped from 60 units | 4.4, 3.9 | 0.5, 2.2, 3.3 |
+| Two stacked (each body): median, range | 2.9, 0.7-13.2 (8) | 2.2, 0.3-6.1 (12) |
+| Two stacked: the joints' relative spin at 20 s | 22-1,147 degrees a second | 18-312 |
+
+The stacked pairs' worst cases are gone, drops come to rest nearer where they land, and a ragdoll on its back creeps
+about as before. A motion controller, which would push inside the engine's step, does not run for a `prop_ragdoll`:
+it starts and takes the 18 bodies, and its `PhysicsSimulate` is never called (run 38).
+
+The launches: nine (runs 30-38), about 50 minutes of PoC time, beyond a round's usual twenty: the cause had four parts,
+and each needed its own measurement. The probes and the QA add-on's commands (`nl_rag_float`, `nl_rag_relspin`,
+`nl_rag_frames`, `nl_rag_wake`, `nl_rag_noise`, the drift's net move in the last 10 s) are scratch, in the worktree's
+`out/rag`.
+
+**For the user's test**: with "Freeze ragdolls that have stopped" off, drop a character, lay one on its back, and
+drop one onto another; drag a limb and let go. A dropped ragdoll and a stacked pair should settle without rolling or
+shaking; one lying on its back may still creep a few units every ten seconds (the floor, above), which the freeze
+stops when it is on.

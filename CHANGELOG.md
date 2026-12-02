@@ -6,6 +6,21 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Dynamic Ragdoll Collision Joint: passive joints (2026-12-02)
+
+- **Ragdolls shake and roll much less on their own.** With the Dynamic Ragdoll Collision Joint on, two ragdolls
+  lying on each other could keep rolling, and a dropped ragdoll kept shifting when "Freeze ragdolls that have
+  stopped" was off. The joints now act like the tissues of an unconscious body: they store energy when stretched and
+  give it back or lose it, but never add any. Stacked ragdolls no longer roll about, and a dropped one settles nearer
+  where it lands ([ADR 0304](docs/decisions/0304-passive-ragdoll-joints.md),
+  [report](docs/handover/realistic-ragdoll-report.md#passive-joints)).
+- **What changed inside.** The two-joint muscles between hip, knee and ankle now pull on both joints they cross, in
+  step with each other; each joint pushes in the direction its own angle changes; and the joints act one after
+  another, so the pelvis, which three joints share, no longer shakes. A joint near the middle of its range moves as
+  before.
+- **Still to come.** A ragdoll lying on the floor with the freeze off can still slide slowly: the joints' pushes reach
+  the game once a tick, and the floor takes them. Keep "Freeze ragdolls that have stopped" on to hold it still.
+
 ### The land below the horizon takes a colour near the sky's, and a setting for it (2026-12-01)
 
 - **The land below the horizon is no longer a grey sheet.** With the Enhanced sky, the plain you see past a map's

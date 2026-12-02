@@ -11552,6 +11552,42 @@ coefficients were not obtained.
   (drop), 3.5 (lying, body weights), 3.5 (edge, thighs -0.2 and 1.8), 4.5 (edge, body weights, 7.9 and 9.8); the
   pushes: 172, 521, 200, 328 (the right foot's inversion 241 while it landed), 3, 1 and 1.
 
+**Passive joints (2026-12-02, Claude; [ADR 0304](decisions/0304-passive-ragdoll-joints.md)).**
+- Riener & Edrich 1999's three equations are not the gradient of one potential (C): at hip, knee and ankle 0 the hip's
+  moment changes with the knee at 0.072 N m a degree and the knee's with the hip at 0.132; the knee's with the ankle at
+  0.278 and the ankle's with the knee at 0.144. Elastic tissue has each pair equal. The knee equation's first term
+  carries the hip and the ankle together (0.0217 and 0.0460 a degree), the hamstrings' and the gastrocnemius' stretch
+  in one exponential, which no single tissue element reproduces.
+- The work of the passive moments round closed loops of the synthetic rig's left leg, 30 by 30 degrees, limpness 100 %
+  (C, `out/rag/loopwork.py`): hip and knee at neutral 2.4 J, knee and ankle round 60 and 20 4.6 J, none with the
+  coupling off; with each moment along its fixed axis, hip flexion and abduction round 90 and 30 -11.6 J and one circle
+  of the thigh at 60 degrees with its rotation at 35, 14.1 J, with the coupling off too. With the elements and the
+  gradients every loop is 0.000 J.
+- A least-squares fit of the seven published terms' amplitudes to all three joints' moments (C,
+  `out/rag/fit_coupling.py`) cannot hold the hamstrings: a straight leg at 90 degrees then gave the hip -18.8 N m
+  against the published -51.4. Kept on the joints their tissues cross and corrected by their value with their own joint
+  at 0, the elements reproduce each joint's published moment with its neighbours at neutral exactly; a straight leg at
+  90 degrees pushes the knee with 51.5 N m (published 47.0), a foot dorsiflexed 20 with 17.9 (19.6).
+- The angular velocities `PhysObj:GetAngleVelocity` gives (local, degrees a second), turned to the world by the body's
+  `GetAngles`, against the body's turn between ticks (C, run 31): agreement 0.996, errors 4.5-5.5 degrees a second on
+  40-48, a ragdoll floating in zero gravity with the joints off; 0.990 with them on; 0.92-0.94 for a drop, where the
+  impulses and the landing change the spin within a tick.
+- What makes a ragdoll lying on gm_construct's floor slide, 20 s each, the root's sampled speed (C, run 33): the joints
+  off and every body woken each tick 0.0 units a second; the joints at stiffness 0 (damping only) 0.0; small random
+  zero-sum torque impulses each tick, 10 degrees a second on each body, about 1 (60 degrees a second: 2-11); the joints
+  as built 0.4-0.7. Per-tick impulses against the floor's contacts walk a ragdoll over it.
+- A `prop_ragdoll` takes `Entity:StartMotionController()` and `AddToMotionController` for its 18 bodies without an
+  error, and `ENTITY:PhysicsSimulate` set on it is never called (C, run 38: 0 calls in 2 s, a torque returned for the
+  pelvis had no effect). Lua cannot push a ragdoll inside the engine's step.
+- The pelvis spinning at 6 rad/s against still neighbours (the harness, limpness 0, thighs flexed 100 degrees): the
+  joints applied all at once pushed it back at 9.8 rad/s; applied in turn, under 1.2 times what stops it.
+- Published package against ADR 0304 through the same probe, the root's net move in the last 10 s of 20 with the
+  freeze off (C, runs 35-37): on its back 3.9 and 5.0 units against 1.4, 6.2 and 3.9; dropped from 60 units 4.4 and
+  3.9 against 0.5, 2.2 and 3.3; two stacked, each body, median 2.9 (0.7-13.2) against 2.2 (0.3-6.1), the joints'
+  relative spin at 20 s 22-1,147 degrees a second against 18-312. Slack tissue at full limpness with quiet ticks, in
+  the same launch as without (run 35): on its back 3.74 against 1.35, dropped 0.25 against 0.49, the stacks 0.60-2.14
+  against 0.26-3.71.
+
 ## The code validation of 2026-12-01: facts the fixes rest on (Claude; [ADR 0297](decisions/0297-the-code-validation-of-2026-12-01-fixed.md))
 
 - materialsystem.dll's queued context flush (slot 195, `+0x32770`): inside a render block (depth `[ctx+0x10002e0]` > 0)

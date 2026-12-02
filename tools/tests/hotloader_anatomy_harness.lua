@@ -664,10 +664,13 @@ function scenarios.settings_step()
  check(mag(base[13])>0 and mag(base[6])>0,'as measured: the knee and the elbow push at the bind pose')
  local none=A.Step(p,q,still,{},1/66,1.5,nil,{stiffness=0})
  for b=0,17 do check(mag(none[b])<1e-12,'stiffness 0 and still: nothing on body '..b) end
- local legs=copy(A.Step(p,q,still,{},1/66,1.5,nil,{legs=0}))
+ -- (The joints are applied in turn, ADR 0304: the hips' dampers answer what the lumbar spine did to the pelvis this
+ -- tick, so the legs' own pushes are seen with the damping off.)
+ local base0=copy(A.Step(p,q,still,{},1/66,1.5,nil,{damping=0}))
+ local legs=copy(A.Step(p,q,still,{},1/66,1.5,nil,{legs=0,damping=0}))
  for b=12,17 do check(mag(legs[b])<1e-12,'legs 0: nothing on body '..b) end
- -- (the clavicles, 4 and 8, belong to the torso, which shares the hips' reactions)
- for _,b in ipairs({5,6,7,9,10,11}) do near(mag(legs[b]),mag(base[b]),1e-9,'legs 0: the arms as before, body '..b) end
+ -- (the arms come before the legs in the step's order)
+ for _,b in ipairs({5,6,7,9,10,11}) do near(mag(legs[b]),mag(base0[b]),1e-9,'legs 0: the arms as before, body '..b) end
  local spin={} for b=0,17 do spin[b]={0,0,0} end spin[13]={3,0,0}
  local d1=copy(A.Step(p,q,spin,{},1/66,1.5,nil,{damping=1}))
  local d3=copy(A.Step(p,q,spin,{},1/66,1.5,nil,{damping=3}))
@@ -708,10 +711,87 @@ function scenarios.finger_curl()
  end
 end
 
--- A joint's reaction stays on its own two bodies (ADR 0301): legs pushed past their range change the impulses on the
--- legs and the pelvis only, a shoulder's on the arm, its clavicle and the chest only; the impulses add up to nothing;
--- no body is spun past the per-tick cap. (Until ADR 0301 the whole torso shared a hip's reaction, so a hip pulled the
--- shoulders.)
+-- The joints are passive (ADR 0304): driven round closed loops of the left leg's joints, the moments A.Step pushes
+-- with (each along its angle's gradient, A.JointGradients) do no work, with limpness 0 and 100 and the coupling on and
+-- off. Before, the same loops took 1-14 J: hip and knee, knee and ankle (Riener & Edrich's cross terms), hip flexion
+-- with abduction near 90 and 30, a circle of the thigh held near the end of its rotation (moments along fixed axes).
+-- And at the neutral pose each angle's gradient is its degree of freedom's own axis, so a joint near neutral moves as
+-- before.
+local function rotvec(qx,qy,qz,qw)
+ if qw<0 then qx,qy,qz,qw=-qx,-qy,-qz,-qw end
+ local s=math.sqrt(qx*qx+qy*qy+qz*qz) if s<1e-12 then return 0,0,0 end
+ local a=2*math.atan2(s,qw) return qx/s*a,qy/s*a,qz/s*a
+end
+local function passiveTorques(p,q,opts)
+ A.Angles(p,q) A.Moments(p,opts)
+ local out={}
+ for _,j in ipairs(p.joints) do
+  local g=A.JointGradients(j,q[j.parent],q[j.child]) local tx,ty,tz=0,0,0
+  for k=1,#j.dofs do local m=j.moment[k] tx,ty,tz=tx+m*g[k][1],ty+m*g[k][2],tz+m*g[k][3] end
+  out[j]={tx,ty,tz}
+ end
+ return out
+end
+local function loopWork(p,path,opts)
+ local W=0 local prev=path(0) local tp=passiveTorques(p,prev,opts)
+ for i=1,720 do
+  local q=path(i/720) local tq=passiveTorques(p,q,opts)
+  for _,j in ipairs(p.joints) do
+   local c0,c1,p0,p1=prev[j.child],q[j.child],prev[j.parent],q[j.parent]
+   local cx,cy,cz=rotvec(A.QMul(c1[1],c1[2],c1[3],c1[4],-c0[1],-c0[2],-c0[3],c0[4]))
+   local px,py,pz=rotvec(A.QMul(p1[1],p1[2],p1[3],p1[4],-p0[1],-p0[2],-p0[3],p0[4]))
+   local t0,t1=tp[j],tq[j]
+   W=W+.5*((t0[1]+t1[1])*(cx-px)+(t0[2]+t1[2])*(cy-py)+(t0[3]+t1[3])*(cz-pz))
+  end
+  prev,tp=q,tq
+ end
+ return W
+end
+local function rectangle(f,a0,b0,da,db)
+ return function(t)
+  local a,b
+  if t<.25 then a,b=a0-da+8*da*t,b0-db
+  elseif t<.5 then a,b=a0+da,b0-db+8*db*(t-.25)
+  elseif t<.75 then a,b=a0+da-8*da*(t-.5),b0+db
+  else a,b=a0-da,b0+db-8*db*(t-.75) end
+  return f(a,b)
+ end
+end
+function scenarios.passive()
+ local rig=makeRig() local p=plan(rig)
+ local function hk(H,K) return turn(turn(bindQ(rig),12,LEFT,-H),13,LEFT,K) end
+ local function ka(K,Aa) return turn(turn(bindQ(rig),13,LEFT,K),14,LEFT,-Aa) end
+ local function flexabd(H,B) return turn(turn(bindQ(rig),12,LEFT,-H),12,FWD,B) end
+ local function circle(t)
+  local q=bindQ(rig) local qc=q[12] q=turn(q,12,{A.QRot(qc[1],qc[2],qc[3],qc[4],1,0,0)},35)
+  local c,s=math.cos(2*math.pi*t),math.sin(2*math.pi*t)
+  return turn(q,12,{c*LEFT[1]+s*FWD[1],c*LEFT[2]+s*FWD[2],c*LEFT[3]+s*FWD[3]},-60)
+ end
+ for _,opts in ipairs({{limpness=0,coupling=1},{limpness=1,coupling=1},{limpness=1,coupling=0}}) do
+  local what=' (limpness '..opts.limpness..', coupling '..opts.coupling..')'
+  for _,c in ipairs({{0,0},{60,60},{90,90}}) do
+   local W=loopWork(p,rectangle(hk,c[1],c[2],15,15),opts) check(math.abs(W)<.02,'hip and knee round '..c[1]..', '..c[2]..': '..W..' J'..what)
+  end
+  for _,c in ipairs({{0,0},{60,20}}) do
+   local W=loopWork(p,rectangle(ka,c[1],c[2],15,15),opts) check(math.abs(W)<.02,'knee and ankle round '..c[1]..', '..c[2]..': '..W..' J'..what)
+  end
+  local W=loopWork(p,rectangle(flexabd,90,30,15,15),opts) check(math.abs(W)<.02,'hip flexion and abduction round 90, 30: '..W..' J'..what)
+  W=loopWork(p,circle,opts) check(math.abs(W)<.02,'a circle of the thigh, its rotation at 35: '..W..' J'..what)
+ end
+ local q=p.qn -- the neutral pose: the bind pose with the arms hanging down (the A pose's shoulders are 53 degrees out)
+ for _,j in ipairs(p.joints) do
+  local a,b=q[j.parent],q[j.child] local g=A.JointGradients(j,a,b)
+  for k,e in ipairs(j.dofs) do
+   local ax,ay,az
+   if e.kind=='swing' then local x=e.axis ax,ay,az=A.QRot(a[1],a[2],a[3],a[4],x[1],x[2],x[3])
+   else ax,ay,az=A.QRot(b[1],b[2],b[3],b[4],e.sign,0,0) end
+   local gk=g[k]
+   near(gk[1]*ax+gk[2]*ay+gk[3]*az,1,1e-4,j.name..' '..e.id..' at the neutral pose: the gradient is the axis')
+   near(gk[1]*gk[1]+gk[2]*gk[2]+gk[3]*gk[3],1,1e-4,j.name..' '..e.id..': of length 1')
+  end
+ end
+end
+
 -- The light joints (ADR 0301): the wrist has no axial turn of its own, so a hand turned 20 degrees about its long axis
 -- gets no push about that axis from the step (its build's hard limit holds it; a soft end at 10 degrees pushed a hand
 -- the floor held every tick); and the anatomical ranges stop the wrist's deviation and the ankle's inversion and
@@ -738,6 +818,30 @@ function scenarios.light_joints()
  end
 end
 
+-- The joints are applied in turn (ADR 0304): a light pelvis spinning against its still neighbours (the lumbar spine and
+-- both hips, in their stiff regime at limpness 0 with the thighs flexed 100 degrees) is pushed back no harder than it
+-- takes to stop it, about each axis. Applied all at once, the three joints each corrected the whole spin.
+function scenarios.step_in_turn()
+ local rig=makeRig()
+ local mass={} for i=0,17 do mass[i]=MASS[i] end mass[0]=.95
+ local p=A.Setup(rig,mass) check(p,'setup')
+ local q=bindQ(rig) q=turn(q,12,LEFT,-100) q=turn(q,15,LEFT,-100)
+ local still={} for b=0,17 do still[b]={0,0,0} end
+ local held=A.Step(p,q,still,{},1/66,1.5,nil,{limpness=0}) held={held[0][1],held[0][2],held[0][3]}
+ for _,u in ipairs({LEFT,FWD,UP}) do
+  local w={} for b=0,17 do w[b]={0,0,0} end
+  local spin=6 w[0]={u[1]*spin,u[2]*spin,u[3]*spin}
+  local out=A.Step(p,q,w,{},1/66,1.5,nil,{limpness=0})
+  -- what the spin adds to the pelvis's impulse (the springs push it the same either way), as a turn of the pelvis
+  local back=-((out[0][1]-held[1])*u[1]+(out[0][2]-held[2])*u[2]+(out[0][3]-held[3])*u[3])/p.own[0]
+  check(back<=spin*1.2,'about '..table.concat(u,',')..': the pelvis is stopped at most ('..back..' rad/s of '..spin..')')
+ end
+end
+
+-- A joint's reaction stays on its own two bodies (ADR 0301): legs pushed past their range change the impulses on the
+-- legs and the pelvis only, a shoulder's on the arm, its clavicle and the chest only; the impulses add up to nothing;
+-- no body is spun past the per-tick cap. (Until ADR 0301 the whole torso shared a hip's reaction, so a hip pulled the
+-- shoulders.)
 function scenarios.step_reactions()
  local rig=makeRig()
  local mass={} for i=0,17 do mass[i]=MASS[i] end mass[0]=.95

@@ -888,8 +888,12 @@ dependencies = [
 
 [[package]]
 name = "nldelirium"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "bevy_math",
+ "bevy_transform",
+ "delirium",
+ "delirium-data",
  "delirium-sdk",
  "rayon",
 ]

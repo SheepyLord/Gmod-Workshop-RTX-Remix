@@ -378,40 +378,137 @@ function M.Facing(bind,pitch,yaw,roll)
  return atan2(fy,fx)*DEG
 end
 
+-- Body shapes (ADR 0305) -------------------------------------------------------------------------------------------
+-- A character's 18 bodies have colliders of their own shape in the game's physics (active_body.lua): props, players
+-- and other characters meet those, and what they do to them is what the engine's body gets.
+--
+-- Which living characters carry them while nothing has touched them yet: the `most` nearest to a player within
+-- `range`. list: {{key, distance, has}} (has: it carries them now); returns a set {[key]=true}. One that has them
+-- keeps them until another is nearer by M.SHAPE_KEEP, so two about as far away do not swap every half second.
+M.SHAPE_KEEP=150
+function M.PickShapes(list,most,range)
+ local near={}
+ for _,c in ipairs(list) do
+  local bonus=c[3] and M.SHAPE_KEEP or 0
+  if c[2]<=range+bonus then near[#near+1]={c[1],c[2]-bonus} end
+ end
+ table.sort(near,function(a,b) return a[2]<b[2] end)
+ local out={}
+ for k=1,min(#near,max(floor(most),0)) do out[near[k][1]]=true end
+ return out
+end
+-- A touch that starts a reaction. What a prop loses to a character's shapes along its own way (its mass in kilograms
+-- times how much slower it goes the way it went, inches a second, as newton seconds) adds up and fades by half every
+-- M.TOUCH_FADE seconds: a tap is nothing, a crate pushed into a character or thrown at it is. A prop that stood still
+-- (slower than M.TOUCH_REST) lost nothing: the character walked into it, which is its animation's affair; so did one
+-- the character's own limb sent on its way faster.
+M.TOUCH_FADE,M.TOUCH_REST=.12,20
+function M.TouchImpulse(mass,wx,wy,wz,nx,ny,nz)
+ local speed=sqrt(wx*wx+wy*wy+wz*wz)
+ if speed<M.TOUCH_REST then return 0 end
+ local lost=((wx-nx)*wx+(wy-ny)*wy+(wz-nz)*wz)/speed
+ return max(lost,0)*(tonumber(mass) or 0)*INCH
+end
+function M.Touch(felt,since,impulse) return (tonumber(felt) or 0)*.5^(max(tonumber(since) or 0,0)/M.TOUCH_FADE)+(tonumber(impulse) or 0) end
+-- What a thing hitting a character costs it in health, from the energy of the meeting: speed, how fast the two
+-- closed (inches a second); mass, the thing's (kg); weight, the character's (kg). The first M.IMPACT_FREE joules are
+-- free, then a point of health every M.IMPACT_JOULES. A 30 kg crate tossed at 300 (7.6 m/s) against 47 kg: 12, at
+-- 411: 24 (at half these numbers it killed a citizen outright in the PoC, which a tossed crate should not); a melon
+-- of 10 kg at 600: 23; a car at 600 (55 km/h): a kill. (With its box out of the physics, the game itself no longer
+-- says what a prop does to a character that carries shapes.)
+M.IMPACT_FREE,M.IMPACT_JOULES=40,40
+function M.ImpactDamage(speed,mass,weight,scale)
+ speed,mass,weight=(tonumber(speed) or 0)*INCH,tonumber(mass) or 0,tonumber(weight) or 0
+ if mass<=0 or weight<=0 then return 0 end
+ local energy=.5*mass*weight/(mass+weight)*speed*speed
+ return max(energy-M.IMPACT_FREE,0)/M.IMPACT_JOULES*(tonumber(scale) or 1)
+end
+-- A player running into a living character. Whether they meet: their boxes (half widths hp and hc) within `gap` of
+-- each other and their feet within `tall`; returns how fast the player closes on it (inches a second, along the
+-- flat), or nil when they do not touch.
+function M.Meets(px,py,pz,vx,vy,cx,cy,cz,hp,hc,gap,tall)
+ local dx,dy=cx-px,cy-py
+ if abs(dx)>hp+hc+gap or abs(dy)>hp+hc+gap or abs(cz-pz)>tall then return nil end
+ local d=sqrt(dx*dx+dy*dy) if d<1e-3 then return nil end
+ return (vx*dx+vy*dy)/d
+end
+-- The push (N s) of a player who ran into it at `speed`, or nil under `least` (0: never). A person keeps its feet
+-- through about 60: at 250 the push is 48, at 400 (a sprint) 76.
+M.SHOVE_GAIN=.19
+function M.Shove(speed,least,scale)
+ speed,least=tonumber(speed) or 0,tonumber(least) or 0
+ if least<=0 or speed<least then return nil end
+ return speed*M.SHOVE_GAIN*(tonumber(scale) or 1)
+end
+-- The body (0..17) whose place is nearest a point, in a pose of 108 numbers (Pose's).
+function M.NearestBody(pose,x,y,z)
+ local best,which=math.huge,0
+ for i=0,17 do
+  local k=i*6 local dx,dy,dz=pose[k+1]-x,pose[k+2]-y,pose[k+3]-z
+  local d=dx*dx+dy*dy+dz*dz
+  if d<best then best,which=d,i end
+ end
+ return which
+end
+
 -- Decisions -------------------------------------------------------------------------------------------------------
 -- The module's State numbers by name.
 M.S={balancing=1,fallen=2,settled=3,relaxing=4,catching=5,rolled=6,awake=7,dead=8,task=9,lying=10,faceUp=11,
  headX=12,headY=13,headZ=14,comX=15,comY=16,comZ=17,velX=18,velY=19,velZ=20,mass=21,energy=22,burning=23,water=24,
- hasStance=25,stanceX=26,stanceY=27,stanceZ=28,resting=29,shocked=30,jumping=31,broken=32,steps=33,getUp=34}
+ hasStance=25,stanceX=26,stanceY=27,stanceZ=28,resting=29,shocked=30,jumping=31,broken=32,steps=33,getUp=34,rising=35}
 local S=M.S
--- What to do with a driven body now. st: kind ('npc' a living character, 'dummy' a ragdoll brought to life, 'corpse'),
--- phase ('react', 'rise' helped up, 'limp'), born, hitAt (the last hit), phaseAt, quietAt (since when it has been
--- slow), upright (how high the hips are, as a share of standing).
+-- What to do with a body the engine moves now. st: kind ('npc' a living character, 'dummy' a ragdoll brought to
+-- life, 'corpse'), phase ('react'; 'rise' helped up; 'limp' dying or put down; 'return' its picture on the way back
+-- to its animation), born, hitAt (the last hit), phaseAt, quietAt (since when it has been slow), upright (how high
+-- the hips are, as a share of standing), held (a player pulls at it, or it is tied).
 -- s: the module's State. o: settle (seconds on its feet and steady before a character is handed back), least (the
--- least seconds a takeover lasts), rise (the most a get-up takes), limp (the most a limp body is driven), quiet
--- (seconds a limp body lies slow before it is let go).
--- Returns nil (carry on) or 'fault', 'release', 'handback', 'rise', 'risen', 'rise_failed'.
+-- least seconds a takeover lasts), rise (the most a get-up takes), limp (the most a limp body is the engine's),
+-- quiet (seconds a limp body lies slow before it is let go), down (seconds a fallen body lies slow before it is the
+-- game's own ragdoll).
+-- Returns nil (carry on) or 'fault', 'release' (the game's ragdoll for good), 'down' (the game's ragdoll until it
+-- gets up), 'handback', 'risen', 'rise_failed'.
+--
+-- ADR 0305: a body that has gone down is the game's own ragdoll from the moment it lies slow. The engine's body is
+-- 21 capsules the size of a person's; lying, a model's own shape (its head, its chest) sat in the floor, and its
+-- joints rested where the engine's limits let them, not where the model's do (the user's report of 2026-12-02).
 M.RISEN=.82
 M.SLOW=12
+M.DOWN_UPRIGHT=.6
 function M.Decide(st,s,now,o)
  if s[S.broken]~=0 then return 'fault' end
  local speed=sqrt(s[S.velX]^2+s[S.velY]^2+s[S.velZ]^2)
  if speed>M.SLOW then st.quietAt=nil elseif not st.quietAt then st.quietAt=now end
  local quiet=st.quietAt and now-st.quietAt or 0
  if st.phase=='limp' then
+  if st.held then return nil end
   if s[S.resting]~=0 or quiet>=o.quiet or now-st.phaseAt>=o.limp then return 'release' end
   return nil
  end
  if st.phase=='rise' then
+  if st.clip then
+   -- Getting up by the engine's clip (st.riseFor seconds): the module says when it is over.
+   if s[S.rising]==2 then return 'risen' end
+   if s[S.rising]~=1 or now-st.phaseAt>=(st.riseFor or 0)+o.rise then return 'rise_failed' end
+   return nil
+  end
   if (st.upright or 0)>=M.RISEN then return 'risen' end
   if now-st.phaseAt>=o.rise then return 'rise_failed' end
   return nil
  end
- if s[S.getUp]~=0 then return 'rise' end
- if st.kind=='npc' and s[S.balancing]~=0 and s[S.fallen]==0 and (st.upright or 0)>=.82
+ if st.phase=='return' then return nil end
+ if not st.held and s[S.balancing]==0 and (s[S.fallen]~=0 or (st.upright or 0)<M.DOWN_UPRIGHT) and quiet>=o.down then return 'down' end
+ if st.kind=='npc' and not st.held and s[S.balancing]~=0 and s[S.fallen]==0 and (st.upright or 0)>=.82
   and now-st.born>=o.least and now-(st.hitAt or st.born)>=o.settle and (s[S.settled]~=0 or quiet>=o.settle) then
   return 'handback'
  end
+ return nil
+end
+-- A body that lies as the game's own ragdoll and lives (phase 'down'). speed: how fast its hips move (inches a
+-- second); held: a player holds it; getup: the seconds it lies slow before it gets up. Returns 'rise' or nil.
+M.DOWN_SLOW=30
+function M.DecideDown(st,speed,now,getup,held)
+ if held or speed>M.DOWN_SLOW then st.quietAt=nil elseif not st.quietAt then st.quietAt=now end
+ if st.quietAt and now-st.quietAt>=getup then return 'rise' end
  return nil
 end
 return M

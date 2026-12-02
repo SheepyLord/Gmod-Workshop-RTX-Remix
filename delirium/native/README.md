@@ -1,9 +1,11 @@
 # delirium/native
 
 `gmsv_nldelirium_win64.dll`: the Garry's Mod server module that runs Delirium Physics for the Model Hotloader's
-Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)). A Rust
-crate, `nldelirium`, linked with the engine's own crates (`delirium`, `delirium-data`, `delirium-sdk`) at the commit
-[`tools/ci/pins.json`](../../tools/ci/pins.json) names.
+Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md); its second
+round, [ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)). A Rust crate, `nldelirium`
+(version 0.2.0 from the second round on), linked with the engine's own crates (`delirium`, `delirium-data`,
+`delirium-sdk`) at the commit [`tools/ci/pins.json`](../../tools/ci/pins.json) names, and with the get-up motions of
+the engine's playroom, which the build cuts out of the same commit.
 
 `require('nldelirium')` on the game's server gives the global table `nldelirium`. Its functions take and give
 Source's units (inches, degrees, QAngles) and return `false, text` for a problem instead of raising a Lua error. The
@@ -14,12 +16,13 @@ otherwise.
 
 | File | What |
 |---|---|
-| `Cargo.toml`, `Cargo.lock` | The crate. The engine is a path dependency at `../upstream`, which exists only in the build script's work folder: `cargo` run here as it is stops. The lock started from the engine's own, so its crates stay at the versions the engine was made with; `rayon`, which the engine uses itself, is named for the module's own thread pool |
-| `src/lib.rs` | The module's entry points (`gmod13_open`, `gmod13_close`) and the 44 functions of the `nldelirium` table: unit conversion, argument checks, and the catch that turns a fault inside the engine (a Rust panic) into `false, text` |
-| `src/bridge.rs` | The engine's side: a body fitted to a carrier skeleton (`Engine::create_body`, with `seat` and the ankles' `drop`), actors (`spawn`, `renew`, `step`, `pose`, `state`), their world (a patch of ground heights, moving boxes), the engine's reactions (a shot, a blow, a blast, fire, going limp, a leash) and the pool several bodies are stepped on |
+| `Cargo.toml`, `Cargo.lock` | The crate. The engine is a path dependency at `../upstream`, which exists only in the build script's work folder: `cargo` run here as it is stops. The lock started from the engine's own, so its crates stay at the versions the engine was made with; `rayon`, which the engine uses itself, is named for the module's own thread pool, and `bevy_math` and `bevy_transform`, at the engine's versions, for the types the playroom's get-up code is written with |
+| `src/lib.rs` | The module's entry points (`gmod13_open`, `gmod13_close`) and the 53 functions of the `nldelirium` table: unit conversion, argument checks, and the catch that turns a fault inside the engine (a Rust panic) into `false, text` |
+| `src/bridge.rs` | The engine's side: a body fitted to a carrier skeleton (`Engine::create_body`, with `seat` and the ankles' `drop`), actors (`spawn`, `renew`, `step`, `pose`, `state`), their world (a patch of ground heights, moving boxes), the engine's reactions (a shot, a blow, a blast, fire, going limp, a leash), what the game's physics did to a body's shapes (`feel`, `drive`, `masses`), a pull at a part (`drag`), a get-up (`get_up`), a takeover's ease, and the pool several bodies are stepped on |
+| `src/getup.rs` | The engine's get-up motions for one of our bodies: it includes the file the build cuts out of the playroom's `getup.rs` (`../upstream/getup_own.rs`: the stand-in motions, their key poses and four methods), gives it the few names it expects, lays a carrier's body into the motions' space (`Clips::new`), starts a motion from the pose a body lies in (`start`) and gives the 21 parts' places at a time into it, blended from where each part lay (`frames`) |
 | `src/lua.rs` | The part of Lua's C API the module uses, taken from the game's `lua_shared.dll` when the module opens; only calls that cannot raise a Lua error |
 | `src/math.rs` | Vectors and quaternions as arrays, and Source's angles |
-| `tests/body.rs` | The bridge against the real engine with no game: a made-up carrier skeleton comes back in the pose it was taken over in, is not pulled about in its first steps, has its soles where asked, stands, is shot and falls, lands on a patch of ground, is shoved by a moving box; a small character runs on its own clock; a hit in the tick of a takeover, far from the world's origin, pushes as the same hit a second later; five bodies are stepped side by side |
+| `tests/body.rs` | The bridge against the real engine with no game: a made-up carrier skeleton comes back in exactly the pose it was taken over in and eases into the engine's own, is not pulled about in its first steps, has its soles where asked, stands, is shot and falls, lands on a patch of ground, is shoved by a moving box; a small character runs on its own clock; a hit in the tick of a takeover, far from the world's origin, pushes as the same hit a second later; its 18 colliders weigh what the body weighs, follow it within 2 mm at the game's tick with no false push, hand a push on to the body, and push nothing once they are gone; a pull brings a hand to its target; a body gets up from its front and from its back with no jump at the start, nothing under where it lay, and stands afterwards; five bodies are stepped side by side |
 | `notice/nldelirium-NOTICE.txt` | The notice shipped beside the module: its licence, that it is a modified build, what was changed and where the source is |
 
 ## How the body is fitted and shown
@@ -65,9 +68,58 @@ After the warm-up a hit in the tick of the takeover pushes as the same hit a sec
 `Engine::renew` gives an actor a fresh agent in its world, in a pose given or in the one it has: the engine's
 balance does not hold a body it has already lost, so a character helped back up gets one standing where it hangs.
 
+The engine's joints cannot hold every pose a game hands it: its elbow is a hinge, and a game's animation turns a
+forearm about its own length; a wrist or a neck may be past the engine's range; a body that lay as the game's
+ragdoll lies as the game's joints let it. The engine pulls such a pose into its own in its first step (up to 14 cm
+and 80 degrees at a hand, measured at an NPC's takeover), which showed as a jump. So the pose handed out begins
+exactly as the pose taken (`Ease`): each physical body's turn against the engine's at the takeover, and the hips'
+place against the engine's, are kept and fade out over 0.3 s.
+
+### What the game's physics does to a body (the second round)
+
+In the game a character has 18 colliders, one for each body of its carrier's ragdoll, of that body's own shape
+(the Hotloader's `active_body.lua`). They are ordinary bodies of the game's physics without gravity, and the game's
+physics is the only thing that says what a crate does to an arm. The module keeps the two physics together without
+either holding the other:
+
+- `drive` says, for each collider, the velocity and the spin that take it from where it was seen to where the
+  engine's body is at the end of the tick (the centre of mass moves on a straight line, the turn is about its own
+  axes), or that it is to be put in place (never seen yet, or farther off than the caller allows). With nothing in
+  the way such a collider ends the tick exactly there (measured in the game: no error in place or velocity);
+- `feel` compares, a tick later, the velocity and spin each collider has with the ones it was given. The
+  difference is what the game's physics did to it, and goes to the engine's body as impulses: each of the engine's
+  parts that rides with that collider gets its own mass times the change of velocity at its centre, and a couple
+  for the change of spin. Changes under a gate are noise and are left out; a collider that is not where it was sent
+  by more than 0.6 m (removed, parked) pushes nothing;
+- `masses` gives what each collider weighs: the engine's parts that ride with it, scaled to the body's weight.
+
+### A pull
+
+`drag` pulls a part toward a point with a capped, damped spring applied each engine step, as the engine's own
+playroom drags a character with its pointer (there 1500 N/m and 1500 N; the caller says how stiff and how strong).
+The part is the one nearest a point given, and stays the same while the target moves. `undrag` ends it.
+
+### Getting up
+
+The engine's learned get-up (`getup.net`) brought none of 48 lying bodies of ours to its feet, and being drawn up
+by the chest (the first round's way) looks like a puppet lifted. The engine's playroom has stand-in get-up motions
+of its own, from the front and from the back, with hands and feet planted; `get_up` plays them on a body:
+
+1. the agent takes the pose the body lies in as the game has it (`nm_rig_take`), is held on its motion with every
+   part keyframed, and runs four steps on the lying pose so that its joints have had their say (held on a pose, the
+   engine's parts still give to its joints: 8 cm at a hand);
+2. the pose handed out is eased from exactly where the body was seen (the takeover's ease);
+3. each step the 21 parts are given their places in the motion, blended from where each lay over the first 0.6 s;
+   no joint of the carrier goes lower than its lowest joint lay (the skeleton is lifted by what one would);
+4. when the motion is over the body is held in its last pose and `state` says so (slot 35: 0 none, 1 under way,
+   2 over). The caller then gives the actor a fresh agent standing there (`renew`), which is what makes it stay up.
+
+`get_up_stop` ends a get-up where it is (a hit, a pull): the body is its physics' again.
+
 ### Several bodies
 
-Each actor has a world of its own, so bodies do not meet, and a step can run them side by side: with two or more
+Each actor has a world of its own, so the engine's bodies do not meet (in the game they meet through their
+colliders), and a step can run them side by side: with two or more
 due, `Engine::step` hands each to a thread of a small pool of the engine's own `rayon` (half the computer's
 threads, at most six; none on a computer with fewer than four). The module pins itself in the process when the
 pool is made, since the game unloads a module with its Lua state and a parked thread must not wake in code that is
@@ -82,8 +134,9 @@ tools\ci\build_delirium.ps1 -Source <a clone at the pin> -RustRoot <folder with 
 
 [`tools/ci/build_delirium.ps1`](../../tools/ci/build_delirium.ps1.md) lays the crate out beside the engine's source,
 makes the one change to the engine (its C entry points unwind instead of aborting, so a fault ends one body and
-not the game), builds with the pinned toolchain and the C runtime linked in, runs the tests, and checks the module
-exports `gmod13_open` and `gmod13_close`, needs no redistributable and holds no folder of the machine that built it.
+not the game), cuts the playroom's get-up motions out of its `getup.rs` into `upstream/getup_own.rs`, builds with the
+pinned toolchain and the C runtime linked in, runs the tests, and checks the module exports `gmod13_open` and
+`gmod13_close`, needs no redistributable and holds no folder of the machine that built it.
 
 ## Licence
 

@@ -111,7 +111,10 @@
       "crates/delirium-data",
       "crates/delirium-sdk",
       "crates/delirium-room/src/homer-own.json",
-      "crates/delirium-room/src/taskparams-own.txt"
+      "crates/delirium-room/src/taskparams-own.txt",
+      "crates/delirium-room/src/getup.rs",
+      "crates/delirium-room/src/getup-front-kimodo.txt",
+      "crates/delirium-room/src/getup-back-kimodo.txt"
     ],
     "unwind": {
       "folder": "crates/delirium-sdk/src",
@@ -119,9 +122,23 @@
       "to": "extern \"C-unwind\" fn",
       "least": 191
     },
+    "getup": {
+      "file": "crates/delirium-room/src/getup.rs",
+      "out": "getup_own.rs",
+      "clips_from": "// MODIFIED (not in the original): stand-in clips for running with NO game",
+      "clips_to": "impl Clips {",
+      "keys_from": "        let z = Key::default();",
+      "keys_to": "        // a recorded get-up where there is one",
+      "methods": [
+        "pose",
+        "place",
+        "start",
+        "end"
+      ]
+    },
     "packaged": {
-      "sha256": "7cf3244a2788bad71cccdc48b1100537b086e6281dbf31db22c465b6856ba709",
-      "built_from": "98035283bbc6b00c89203144f93a32ae860c1e63ee05ee05d9ad155a8ed11c59"
+      "sha256": "8366faac905754a502dc98efd5806ade2027ddf96193066fe2a312f07ed254c5",
+      "built_from": "cccb9653b67a0d7054f6d671db5f025247bb74cecfd67636d095bfc2ab37ca48"
     },
     "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the one change to the engine's source is that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game. The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },

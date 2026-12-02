@@ -1,4 +1,4 @@
-"""ADR 0303: active ragdolls for Model Hotloader characters (experimental, off by default). Runs
+"""ADR 0303, ADR 0305: active ragdolls for Model Hotloader characters (experimental, off by default). Runs
 hotloader_active_harness.lua under LuaJIT, and checks the pieces round it. See test_hotloader_active.py.md."""
 import importlib.util
 import json
@@ -44,8 +44,11 @@ class ActiveTests(unittest.TestCase):
     def test_the_patch_of_ground(self):
         self.run_lua('ground')
 
-    def test_when_a_body_is_handed_back_helped_up_or_let_go(self):
+    def test_when_a_body_is_handed_back_lies_down_gets_up_or_is_let_go(self):
         self.run_lua('decide')
+
+    def test_who_carries_shapes_touches_impacts_and_shoves(self):
+        self.run_lua('shapes_model')
 
     def test_off_nothing_runs_and_the_module_is_not_loaded(self):
         self.run_lua('off_is_inert')
@@ -53,14 +56,35 @@ class ActiveTests(unittest.TestCase):
     def test_the_switch_with_and_without_the_module(self):
         self.run_lua('switch')
 
-    def test_a_ragdoll_brought_to_life_hit_killed_and_put_down(self):
+    def test_the_body_shapes_built_moved_read_and_removed(self):
+        self.run_lua('body_shapes')
+
+    def test_a_ragdoll_brought_to_life_hit_down_up_killed_and_put_down(self):
         self.run_lua('ragdoll')
 
-    def test_a_living_npc_taken_handed_back_and_killed(self):
+    def test_a_ragdoll_brought_to_life_where_it_lies_gets_up_at_once(self):
+        self.run_lua('wake_lying')
+
+    def test_a_living_npc_taken_blended_back_and_killed(self):
         self.run_lua('npc')
 
-    def test_a_refusal_and_a_fault_leave_the_game_as_it_was(self):
+    def test_a_living_npcs_shapes_what_touches_them_and_who_runs_into_it(self):
+        self.run_lua('npc_shapes')
+
+    def test_a_living_npc_that_goes_down_and_gets_up(self):
+        self.run_lua('npc_down')
+
+    def test_the_physics_gun_pulls_a_character(self):
+        self.run_lua('physgun')
+
+    def test_a_refusal_a_fault_and_an_error_leave_the_game_as_it_was(self):
         self.run_lua('faults')
+
+    def test_every_scenario_of_the_harness_is_run_here(self):
+        harness = Path(__file__).with_name('hotloader_active_harness.lua').read_text(encoding='utf-8')
+        scenarios = set(re.findall(r'^function scenarios\.(\w+)\(', harness, re.M))
+        run = set(re.findall(r"self\.run_lua\('(\w+)'\)", Path(__file__).read_text(encoding='utf-8')))
+        self.assertEqual(scenarios, run)
 
 
 class ActivePiecesTests(unittest.TestCase):
@@ -72,30 +96,37 @@ class ActivePiecesTests(unittest.TestCase):
         doc = lib[lib.index('/// State(id, out, get_up_after)'):lib.index('fn f_state')]
         model = (LUA / 'active_model.lua').read_text(encoding='utf-8')
         slots = dict((name, int(number)) for name, number in re.findall(r'(\w+)=(\d+)', model[model.index('M.S={'):model.index('local S=M.S')]))
-        self.assertEqual(len(slots), 34)
-        self.assertEqual(sorted(slots.values()), list(range(1, 35)))
+        self.assertEqual(len(slots), 35)
+        self.assertEqual(sorted(slots.values()), list(range(1, 36)))
+        self.assertIn('out[1..35]', doc)
         for name, words in {'balancing': '1 balancing', 'fallen': '2 fallen', 'settled': '3 settled', 'dead': '8 dead',
                             'lying': '10 seconds lying still', 'comX': '15-17 centre of mass', 'velX': '18-20 its velocity',
                             'resting': '29 a dead body at rest', 'broken': '32 stopped by a fault', 'steps': '33 steps run',
-                            'getUp': '34 due to get up'}.items():
+                            'getUp': '34 due to get up', 'rising': '35 its get-up'}.items():
             self.assertIn(words, doc, name)
             self.assertEqual(slots[name], int(re.match(r'\d+', words).group()), name)
         bridge = (REPO / 'delirium/native/src/bridge.rs').read_text(encoding='utf-8')
-        self.assertIn('pub const STATE: usize = 34;', bridge)
+        self.assertIn('pub const STATE: usize = 35;', bridge)
 
     def test_every_function_the_lua_calls_is_one_the_module_has(self):
         lib = (REPO / 'delirium/native/src/lib.rs').read_text(encoding='utf-8')
         exported = set(re.findall(r'c"(\w+)" => l_\w+ => f_\w+', lib))
-        self.assertEqual(len(exported), 44)
+        self.assertEqual(len(exported), 53)
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
         called = set(re.findall(r'\bN\.(\w+)\(', active))
         self.assertTrue(called)
         self.assertLessEqual(called, exported, sorted(called - exported))
+        # What the second round's Lua cannot do without is what it asks for before it switches on (a game that was not
+        # started again after an update still has the first round's module loaded).
+        needed = set(re.search(r"if not \(N\.(\w+) and N\.(\w+) and N\.(\w+) and N\.(\w+)\) then return false,'the engine\\'s module is an older one", active).groups())
+        self.assertEqual(needed, {'Feel', 'Drive', 'Drag', 'Masses'})
+        self.assertLessEqual(needed, exported)
         # The harness's stand-in for the module answers every one of them too.
         harness = Path(__file__).with_name('hotloader_active_harness.lua').read_text(encoding='utf-8')
         simple = set(re.search(r"local simple=\{([^}]*)\}", harness).group(1).replace("'", '').split(','))
         stubbed = simple | set(re.findall(r'\bN\.(\w+)=function', harness))
         self.assertLessEqual(called, stubbed, sorted(called - stubbed))
+        self.assertLessEqual(stubbed - {'Info', 'Events'}, exported, sorted(stubbed - exported))
 
     def test_the_bone_map_gives_every_part_one_bone(self):
         model = (LUA / 'active_model.lua').read_text(encoding='utf-8')
@@ -129,7 +160,9 @@ class ActivePiecesTests(unittest.TestCase):
         # The notice a player gets names the licence, that the build is modified, and where the source is, at the pin.
         self.assertEqual(notice, (REPO / 'delirium/native/notice/nldelirium-NOTICE.txt').read_text(encoding='utf-8'))
         for words in ('GNU General Public License, version 3 only', 'MODIFIED build', pins['repository'], pins['commit'],
-                      'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix', 'tools/ci/build_delirium.ps1', 'no\nwarranty'):
+                      'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix', 'tools/ci/build_delirium.ps1', 'no\nwarranty',
+                      # The second round's module also holds a part of the engine's playroom: its get-up motions.
+                      'getup.rs'):
             self.assertIn(words, notice)
         licence = (folder / 'bin/nldelirium-LICENSE.txt').read_bytes()
         self.assertEqual(licence, (folder / 'LICENSE').read_bytes())
@@ -168,6 +201,32 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertIn('path = "../upstream/crates/delirium-sdk"', cargo)
         self.assertFalse((REPO / 'delirium/upstream').exists(), 'the engine\'s source is fetched at build time, not kept here')
 
+    def test_the_get_up_motions_are_the_engines_own_cut_out_at_build_time(self):
+        # The engine's playroom has stand-in get-up motions (its game's own are not in the repository). The build cuts
+        # them out of the pinned file into a file of their own, which the crate includes: none of it is kept here.
+        pins = json.loads((REPO / 'tools/ci/pins.json').read_text(encoding='utf-8'))['delirium']
+        cut = pins['getup']
+        self.assertEqual(cut['file'], 'crates/delirium-room/src/getup.rs')
+        self.assertEqual(cut['out'], 'getup_own.rs')
+        self.assertEqual(cut['methods'], ['pose', 'place', 'start', 'end'])
+        for name in ('getup.rs', 'getup-front-kimodo.txt', 'getup-back-kimodo.txt'):
+            self.assertIn('crates/delirium-room/src/' + name, pins['paths'])
+        script = (REPO / 'tools/ci/build_delirium.ps1').read_text(encoding='utf-8')
+        for words in ('$g = $pins.getup', 'Join-Path $upstream $g.out', 'fn own_keys()', 'as they are'):
+            self.assertIn(words, script)
+        source = (REPO / 'delirium/native/src/getup.rs').read_text(encoding='utf-8')
+        self.assertIn('include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../upstream/getup_own.rs"));', source)
+        cargo = (REPO / 'delirium/native/Cargo.toml').read_text(encoding='utf-8')
+        for words in ('path = "../upstream/crates/delirium"', 'bevy_math = { version = "=0.20.0"', 'bevy_transform = { version = "=0.20.0"'):
+            self.assertIn(words, cargo)
+        self.assertFalse(list((REPO / 'delirium').rglob('getup_own.rs')), 'the cut is made at build time, not kept here')
+        self.assertFalse(list((REPO / 'delirium').rglob('*kimodo*')))
+        # The module's own tests get a body up from its front and from its back.
+        tests = (REPO / 'delirium/native/tests/body.rs').read_text(encoding='utf-8')
+        for words in ('fn it_gets_up(engine: &mut Engine)', 'fn colliders_follow_and_feel(engine: &mut Engine)', 'it_gets_up(&mut engine);',
+                      'colliders_follow_and_feel(&mut engine);'):
+            self.assertIn(words, tests)
+
     def test_the_bundled_addons_that_meet_a_driven_body(self):
         # The Advanced MMD Animation Player has a waiting NPC put back before it dances, and the Hotloader does not take
         # a dancer; an entity that gets its drawn model back is no longer one that gave it away.
@@ -179,31 +238,60 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertLess(start, player.index(call))
         self.assertLess(player.index(call), player.index('force_reference_pose(playbackEnt)', start))
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
-        for words in ("function M.HandBack(npc,why)", "MMDVMDNPC.Playbacks[npc]", "npc:GetNW2Bool('MMDVMDNPCDancing',false)", 'e.MMDVMDNPCCollider',
-                      "rag:SetNW2Entity('MMDHLFormerActor',NULL)"):
+        for words in ("function M.HandBack(npc,why)", "MMDVMDNPC.Playbacks[npc]", "npc:GetNW2Bool('MMDVMDNPCDancing',false)",
+                      "rag:SetNW2Entity('MMDHLFormerActor',NULL)",
+                      # A dancer has the Animation Player's own colliders: HandBack takes the Hotloader's shapes off it.
+                      "if c and c.set then dropShapes(c) end"):
             self.assertIn(words, active)
         instances = (LUA / 'instances.lua').read_text(encoding='utf-8')
         self.assertIn('corpse.MMDHLTransferredGeneration=nil', instances)
-        # The Dynamic Ragdoll Collision Joint leaves a driven body alone and lets go of one it had.
+        # The Dynamic Ragdoll Collision Joint leaves a driven body alone, lets go of one it had, and may have one that
+        # lies as the game's own ragdoll.
         anatomy = (LUA / 'anatomy.lua').read_text(encoding='utf-8')
         self.assertIn('MMDHLActive', anatomy)
         self.assertIn('function A.Untrack(ent)', anatomy)
+        self.assertRegex(anatomy, r'function A\.Track\(')
+        self.assertIn('if A and A.active and A.Track then A.Track(st.ent) end', active)
+        # The shapes are left out of the Hotloader's scene capture and of every trace.
+        body = (LUA / 'active_body.lua').read_text(encoding='utf-8')
+        for words in ('MMDHLSceneExcluded=true', 'function ENT:TestCollision() end', 'function ENT:UpdateTransmitState() return TRANSMIT_NEVER end',
+                      'DoNotDuplicate=true', 'PhysgunDisabled=true'):
+            self.assertIn(words, body)
 
     def test_the_addon_loads_the_new_files_in_order(self):
         autorun = (ADDON / 'lua/autorun/mmdhl.lua').read_text(encoding='utf-8')
         for name in ('active_model', 'active', 'active_ui'):
             self.assertIn(f"AddCSLuaFile('mmdhl/{name}.lua')", autorun)
+        # The body shapes are the server's alone: never sent to a client, read by active.lua past its client part.
+        self.assertNotIn('active_body', autorun)
+        active = (LUA / 'active.lua').read_text(encoding='utf-8')
+        self.assertLess(active.index('if CLIENT then'), active.index("include('mmdhl/active_body.lua')"))
+        self.assertLess(active.index(' return\nend\n\n-- The server'.replace('\n', '\r\n') if '\r\n' in active else ' return\nend\n\n-- The server'),
+                        active.index("include('mmdhl/active_body.lua')"))
+        body = (LUA / 'active_body.lua').read_text(encoding='utf-8')
+        self.assertIn('local M=mmdhl.active if not (M and SERVER) then return end', body)
+        # While the switch is off the game does not even know the shapes' class.
+        self.assertEqual(body.count('scripted_ents.Register('), 1)
+        self.assertLess(body.index('function B.Register()'), body.index('scripted_ents.Register('))
+        self.assertEqual(active.count('B.Register()'), 1)
+        self.assertLess(active.index('function M.SetActive(on)', active.index('-- The switch')), active.index('B.Register()'))
         self.assertLess(autorun.index("include('mmdhl/anatomy.lua')"), autorun.index("include('mmdhl/active.lua')"))
         self.assertIn("if CLIENT then include('mmdhl/active_ui.lua') end", autorun)
         ui = (LUA / 'ui.lua').read_text(encoding='utf-8')
         self.assertIn("subs[#subs+1]={'active',L'physics.subtab.active'}", ui)
         self.assertIn('mmdhl.BuildActiveSettingsForm(active)', ui)
-        # Every setting the page shows is one active.lua makes.
-        active = (LUA / 'active.lua').read_text(encoding='utf-8')
+        # Every setting the page shows is one active.lua makes, and every one it makes is shown.
         made = set(re.findall(r"\{'(mmdhl_active_ragdoll_\w+)'", active)) | {'mmdhl_active_ragdoll'}
         shown = set(re.findall(r"'(mmdhl_active_ragdoll\w*)'", (LUA / 'active_ui.lua').read_text(encoding='utf-8')))
         self.assertLessEqual(shown, made, sorted(shown - made))
+        # (But for the one that is for trials: the engine's extra reactions.)
+        self.assertEqual(made - shown, {'mmdhl_active_ragdoll_reactions'}, sorted(made - shown))
+        self.assertEqual(len(made), 22)
         self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
+        # The companion's render guard knows every Lua file of the package (ADR 0086).
+        guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')
+        for name in ('active', 'active_body', 'active_model', 'active_ui'):
+            self.assertIn(f'\nlua/mmdhl/{name}.lua\n', guard)
 
 
 if __name__ == '__main__':

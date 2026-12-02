@@ -1,7 +1,8 @@
 # active_model.lua
 
 The data and the arithmetic of the Dynamic Active Ragdoll
-([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)), free of the game's API so
+([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md),
+[ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)), free of the game's API so
 that [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md) runs it
 under LuaJIT. [active.lua](active.lua.md) includes it and applies it in the game. Lengths are inches and angles
 degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy_model.lua`.
@@ -36,7 +37,27 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
   `M.Blast`.
 - **Ground:** `M.PatchOrigin` (the patch's corner on the cell grid) and `M.PatchStale` (whether a patch still
   serves hips that have moved or risen, and how old it may be).
-- **Decisions:** `M.S` names the module's 34 state numbers. `M.Decide(st, s, now, o)` says what to do with a driven
-  body: nothing, `fault`, `release` (a limp body at rest, slow for a while, or driven too long), `handback` (a
-  living NPC balancing, upright, steady and past the least time), `rise` (lying still long enough), `risen` (helped
-  up to `M.RISEN` of its standing height) or `rise_failed`.
+- **Body shapes (ADR 0305):**
+  - `M.PickShapes(list, most, range)`: which living characters carry shapes while nothing has touched them: the
+    `most` nearest to a player within `range`; one that has them keeps them until another is nearer by
+    `M.SHAPE_KEEP` (150 units), so two about as far away do not swap every half second;
+  - `M.TouchImpulse(mass, was, now)`: what a prop lost to a character's shapes along its own way, in newton
+    seconds; nothing for a prop that stood still (under `M.TOUCH_REST`, 20 units a second: the character walked
+    into it) or was sent on faster. `M.Touch(felt, since, impulse)` adds it up, fading by half every
+    `M.TOUCH_FADE` (0.12 s);
+  - `M.ImpactDamage(speed, mass, weight, scale)`: what a thing that hits a character costs it in health, from the
+    energy of the meeting: the first `M.IMPACT_FREE` (40) joules are free, then a point every `M.IMPACT_JOULES`
+    (40). A 30 kg crate tossed at 300 units a second against 47 kg: 12; a 10 kg melon at 600: 23; a car at 600: a
+    kill;
+  - `M.Meets(...)`: whether a player and a character touch (their boxes, their feet) and how fast the player
+    closes on it; `M.Shove(speed, least, scale)`: the push of a player who ran into it (48 N s at 250 units a
+    second, 76 at a sprint), nil under the least speed;
+  - `M.NearestBody(pose, x, y, z)`: the body nearest a point, for where a hit landed.
+- **Decisions:** `M.S` names the module's 35 state numbers. `M.Decide(st, s, now, o)` says what to do with a body
+  the engine moves: nothing, `fault`, `release` (a limp body at rest, slow for a while, or driven too long, and not
+  pulled at), `down` (not balancing, fallen or lower than `M.DOWN_UPRIGHT` of its standing height, slow for the
+  down time and not pulled at: it is the game's own ragdoll from then on), `handback` (a living NPC balancing,
+  upright, steady, past the least time and not pulled at), `risen` (its get-up motion is over, or, helped up by the
+  chest, its hips are at `M.RISEN` of its standing height) or `rise_failed`; nothing while its picture goes back to
+  its animation. `M.DecideDown(st, speed, now, getup, held)` says when a body that lies as the game's ragdoll gets
+  up: slow (under `M.DOWN_SLOW`) and unheld for the get-up time.

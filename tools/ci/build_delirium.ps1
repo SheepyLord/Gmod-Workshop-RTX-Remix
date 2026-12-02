@@ -108,6 +108,30 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $upstream $pins.unwind.f
 }
 if ($changed -lt $pins.unwind.least) { throw "only $changed entry points were made to unwind, at least $($pins.unwind.least) expected" }
 "engine: $($pins.repository) at $($pins.commit); $changed entry points unwind"
+# The playroom's stand-in get-up clips and the way it plays them (ADR 0305), cut out of its getup.rs as they are into
+# one file the module includes (delirium/native/src/getup.rs says what it puts round them). Nothing else of the
+# playroom is built: the rest of that file reads a game's archives and draws a window.
+$g = $pins.getup
+$room = [IO.File]::ReadAllText((Join-Path $upstream $g.file)).Replace("`r`n", "`n")
+function Get-Between([string] $Text, [string] $From, [string] $To, [string] $What) {
+    $a = $Text.IndexOf($From, [StringComparison]::Ordinal)
+    if ($a -lt 0 -or $Text.IndexOf($From, $a + 1, [StringComparison]::Ordinal) -ge 0) { throw "the engine's get-up source has not exactly one start of its $What" }
+    $b = $Text.IndexOf($To, $a, [StringComparison]::Ordinal)
+    if ($b -lt 0) { throw "the engine's get-up source has no end of its $What" }
+    $Text.Substring($a, $b - $a)
+}
+$clips = Get-Between $room $g.clips_from ("`n" + $g.clips_to) 'clips'
+$keys = Get-Between $room $g.keys_from ("`n" + $g.keys_to) 'key poses'
+$methods = foreach ($name in $g.methods) {
+    $found = [regex]::Matches($room, "(?ms)^    pub fn $([regex]::Escape($name))\(&self.*?^    }\n")
+    if ($found.Count -ne 1) { throw "the engine's get-up source has $($found.Count) methods named $name" }
+    $found[0].Value
+}
+$getup = "// Written by tools/ci/build_delirium.ps1 from $($g.file) of $($pins.repository) at $($pins.commit)`n" +
+    "// (GPL-3.0-only): its stand-in get-up clips and its playroom's way of playing them, as they are there.`n`n" +
+    $clips + "`n`nfn own_keys() -> (Vec<Key>, Vec<Key>) {`n" + $keys + "`n    (front.to_vec(), back.to_vec())`n}`n`nimpl Clips {`n" + ($methods -join "`n") + "}`n"
+[IO.File]::WriteAllText((Join-Path $upstream $g.out), $getup, [Text.UTF8Encoding]::new($false))
+"engine: its get-up clips and $(@($g.methods).Count) of its playroom's methods for them ($(($getup -split "`n").Count) lines)"
 
 # --- this repository's crate beside it -----------------------------------------------------------
 $native = Join-Path $Work 'native'
@@ -172,7 +196,7 @@ New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
 Copy-Item -LiteralPath $built -Destination $target -Force
 $provenance[(Get-Sha256 $target)] = [ordered]@{
     part = $pins.part; path = $pins.file; repository = $pins.repository; commit = $pins.commit
-    patches = "$($pins.crate) of this repository (the module's own source), and the engine's C entry points made to unwind ($changed of them)"
+    patches = "$($pins.crate) of this repository (the module's own source), the engine's C entry points made to unwind ($changed of them), and its playroom's stand-in get-up clips with the methods that play them, cut out of $($g.file) as they are"
     how = "compiled: cargo build --release --locked with $have, the C runtime linked in"; run = $RunUrl }
 "built $($pins.part)/$($pins.file) ($((Get-Item $target).Length) bytes); depends on $($dependents -join ', ')"
 $path = Join-Path $Out 'provenance-delirium.json'

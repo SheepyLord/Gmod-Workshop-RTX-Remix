@@ -10,22 +10,26 @@ It is a MODIFIED build of Delirium Physics, the "no game" fork, version 0.7.0:
     commit 7d291653a478a7730caa2648997ac5417813a2cc
 which is itself a modified fork of Delirium Physics by its original authors:
     https://github.com/PVCPC/delirium-physics
-Only the engine, its data readers and its C interface are built, on the fork's own stand-in numbers and
-character. No game file is read, and none is shipped.
+Only the engine, its data readers, its C interface and, of its playroom, the stand-in get-up motions (see
+below) are built, on the fork's own stand-in numbers and character. No game file is read, and none is shipped.
 
 Changed here (2026-12-02, the RTX Remix for Garry's Mod package):
   - the C interface's entry points unwind instead of aborting the process, so that a fault inside the engine
     ends one body and not the game;
+  - of the playroom (crates/delirium-room, which is not built) one part is taken as it is: from its getup.rs,
+    the stand-in get-up motions, their key poses, and the four methods that lay a motion onto a body, with the
+    two recorded motions beside that file (getup-front-kimodo.txt, getup-back-kimodo.txt);
   - a Garry's Mod module (nldelirium) is linked in front of it: it fits the engine's body to a Model Hotloader
-    carrier's skeleton, steps it and hands its pose to the game's Lua.
+    carrier's skeleton, steps it, hands the engine what the game's physics did to the character's body shapes,
+    pulls it by a part, plays the get-up motions on a body that lies, and hands its pose to the game's Lua.
 
 Source code:
-  - the engine: the repository and commit above;
+  - the engine and its playroom: the repository and commit above;
   - the module's own source (delirium/native), the script that builds this file (tools/ci/build_delirium.ps1)
     and the pin it reads (tools/ci/pins.json, "delirium"):
         https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix
     at the commit the package's version names. The script fetches the engine at the pinned commit, makes the
-    change above and builds exactly this file.
+    changes above and builds exactly this file.
 
 Neither this module nor the engine is affiliated with or endorsed by Rockstar Games, Take-Two Interactive or
 NaturalMotion.

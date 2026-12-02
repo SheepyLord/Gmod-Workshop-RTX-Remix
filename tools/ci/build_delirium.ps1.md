@@ -1,7 +1,8 @@
 # build_delirium.ps1
 
 Builds `gmsv_nldelirium_win64.dll`, the engine of the Model Hotloader's Dynamic Active Ragdoll
-([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)): this repository's module
+([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md),
+[ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)): this repository's module
 [`delirium/native`](../../delirium/native/README.md) linked with Delirium Physics at the commit `pins.json` names.
 GitHub's package workflow runs it in its `delirium` job; for development it is run here and the result stored in
 [`packages/delirium-physics`](../../packages/delirium-physics/README.md).
@@ -19,7 +20,7 @@ tools\ci\build_delirium.ps1 -UpdateLock        # after a change of the crate's d
 | `-Source` | A clone of the engine already at the pinned commit, with no change in the pinned paths, instead of fetching it |
 | `-RustRoot` | A folder holding a Rust install as `rustup\` and `cargo\` (`RUSTUP_HOME`, `CARGO_HOME`), instead of the one on `PATH` |
 | `-RunUrl` | Recorded with the file |
-| `-Test` | Also runs the crate's tests: the engine with no game (a made-up carrier stands, is shot, falls, is stepped beside others) |
+| `-Test` | Also runs the crate's tests: the engine with no game (a made-up carrier stands, is shot, falls, is pushed through its colliders, pulled, gets up from its front and its back, is stepped beside others) |
 | `-UpdateLock` | Resolves the crates again and writes the new `Cargo.lock` back into `delirium\native`; without it the lock file is used as it is (`--locked`) |
 | `-Jobs` | Parallel compiler jobs (default 4) |
 
@@ -30,13 +31,19 @@ Relative `-Out`, `-Work`, `-Source` and `-RustRoot` folders are taken from where
 1. **The engine at the pin** (`pins.json`, `delirium`: repository, commit, paths): fetches that one commit with git
    (which checks every object against the commit's hash) into `<Work>\clone`, or checks that `-Source` is at it
    and clean. Only the pinned paths are copied to `<Work>\upstream`: the engine, its data readers, its C
-   interface, and the two stand-in data files the interface embeds. The playroom, its assets and the plugins stay
-   out. A workspace file is written beside them with just those crates and the engine's own
-   `[workspace.package]` values.
+   interface, the two stand-in data files the interface embeds, and of the playroom its `getup.rs` with the two
+   recorded get-up motions beside it. The rest of the playroom, its assets and the plugins stay out. A workspace
+   file is written beside them with just those crates and the engine's own `[workspace.package]` values.
 2. **The one change to the engine's source:** in the C interface's files, `extern "C" fn` becomes
    `extern "C-unwind" fn` (`pins.delirium.unwind`; at least 191 entry points, or the build stops). A fault inside
    the engine then unwinds into the module, which catches it and ends that one body, instead of aborting the
    game. The shipped notice says so.
+   **And one cut from its playroom** (`pins.delirium.getup`, ADR 0305): the stand-in get-up motions (from the
+   comment that opens them to `impl Clips {`), their key poses (wrapped as `fn own_keys()`), and the four methods
+   of `Clips` that lay a motion onto a body (`pose`, `place`, `start`, `end`) are taken out of the playroom's
+   `getup.rs`, as they are, into `<Work>\upstream\getup_own.rs`, which the crate's `src/getup.rs` includes. The
+   playroom itself is not built: the rest of that file reads a game's archives and draws a window. A start or an
+   end that is not found exactly once, or a method that is, stops the build. The shipped notice says this too.
 3. **This repository's crate** is copied to `<Work>\native` (its `target` folder left out), beside `upstream`,
    where its `Cargo.toml` expects the engine.
 4. **The toolchain:** the Rust release `pins.delirium.toolchain` names (installed with rustup when another is

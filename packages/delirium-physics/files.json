@@ -3,14 +3,14 @@
  "part": "delirium-physics",
  "origins": {
   "bin/gmsv_nldelirium_win64.dll": {
-   "source": "<repo>\\out\\dlr\\built\\delirium-physics\\bin\\gmsv_nldelirium_win64.dll",
+   "source": "<repo>\\out\\dlr\\stage\\store2\\delirium-physics\\bin\\gmsv_nldelirium_win64.dll",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "84fb449d57ca9dd81efb44b3c9e3c4a30d4a0a97",
+    "commit": "536605f512a761c0b32c6499495074a5086ed6bc",
     "dirty": false
    },
-   "imported": "2026-12-02T08:58:05+00:00"
+   "imported": "2026-12-02T12:52:00+00:00"
   },
   "bin/nldelirium-LICENSE.txt": {
    "source": "<repo>\\out\\dlr\\stage\\nldelirium-LICENSE.txt",
@@ -23,24 +23,24 @@
    "imported": "2026-12-02T08:53:37+00:00"
   },
   "bin/nldelirium-NOTICE.txt": {
-   "source": "<repo>\\out\\dlr\\stage\\nldelirium-NOTICE.txt",
+   "source": "<repo>\\out\\dlr\\stage\\store2\\delirium-physics\\bin\\nldelirium-NOTICE.txt",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "84fb449d57ca9dd81efb44b3c9e3c4a30d4a0a97",
+    "commit": "536605f512a761c0b32c6499495074a5086ed6bc",
     "dirty": false
    },
-   "imported": "2026-12-02T08:53:37+00:00"
+   "imported": "2026-12-02T12:52:00+00:00"
   }
  },
  "files": {
   "bin/gmsv_nldelirium_win64.dll": {
-   "size": 4001280,
-   "sha256": "7cf3244a2788bad71cccdc48b1100537b086e6281dbf31db22c465b6856ba709",
-   "mtime_ns": 1796201874796950800,
+   "size": 4301824,
+   "sha256": "8366faac905754a502dc98efd5806ade2027ddf96193066fe2a312f07ed254c5",
+   "mtime_ns": 1796215919487350600,
    "stored": "xz",
-   "stored_size": 1334540,
-   "stored_sha256": "ce13aabea353860b53ba60aa0f61111590048b8b1b6567fec7c00e2f57327f48"
+   "stored_size": 1416840,
+   "stored_sha256": "42c49ad7b30b25149f943b8fe077daab708cba1cae96e74e6f4817b9190b8dc2"
   },
   "bin/nldelirium-LICENSE.txt": {
    "size": 36233,
@@ -49,9 +49,9 @@
    "stored": "plain"
   },
   "bin/nldelirium-NOTICE.txt": {
-   "size": 1758,
-   "sha256": "440df1efc283ee9222e084eaa3137bb9c8bd3fac541f767e86cea0aafd4ef12c",
-   "mtime_ns": 1796201414592514000,
+   "size": 2295,
+   "sha256": "f22a9e27af65cf8cd894567754d990127c60e557e61ade63d9e996b1d5e12311",
+   "mtime_ns": 1796215088201183900,
    "stored": "plain"
   }
  }

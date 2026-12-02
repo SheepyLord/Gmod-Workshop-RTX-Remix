@@ -2,6 +2,17 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · The Dynamic Active Ragdoll, round two (experimental, off by default)**, the user's report
+  of 2026-12-02 on the first round ("a very good proof of concept round [...] Please continue to improve it": a real
+  layer between Source's physics and the engine, a downed character that is the game's ragdoll, no teleport back to
+  the animation; "only newly spawned models") and their choices "Body shape, always" and "Running into it shoves it";
+  still not on the Workshop page, in the changelog or the README. The
+  [report](active-ragdoll-round2-report.md): 18 colliders of the body's own hulls in the game's physics, sent after
+  the engine's pose and read back as pushes; a living NPC's on its bones, with a prop's push, a hit or a run into
+  it handing it to the engine; the physics gun's pull; down as the game's own ragdoll; the get-up by the engine's
+  playroom's stand-in motion (its learned get-up stood up 0 of 48 bodies); the blend back to the animation; what
+  the PoC runs found (a sleeping ragdoll's pose is not sent on, a crate counted twice, the first touch is a hand);
+  the cost a tick; what was not tested and the limits. ADR 0305.
 - **2026-12-02 · Claude · Passive ragdoll joints (the Dynamic Ragdoll Collision Joint)**, the user's report of
   2026-12-02 (ragdolls shifting by themselves with "Freeze ragdolls that have stopped" off and when two lie on each
   other; their hint: the axes or the joints' dependence; their principle: everything passive), on `realistic-ragdoll`;

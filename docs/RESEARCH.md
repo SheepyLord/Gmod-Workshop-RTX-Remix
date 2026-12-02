@@ -11689,3 +11689,61 @@ side by side on six threads; a ground patch of 625 traces 0.1 to 0.2 ms; a tick 
 checked against the `.sha256` its publisher serves beside it, it carries no Authenticode signature). A Rust
 `cdylib` for Garry's Mod needs `+crt-static` to load without a redistributable, and `--remap-path-prefix` to keep
 the build folder's path out of its messages. Two links of the same sources differ in their bytes.
+
+## A layer between Source's physics and an engine that moves a body itself (2026-12-02, Claude; [ADR 0305](decisions/0305-active-ragdolls-body-shapes-and-get-up.md))
+
+Measured in the PoC (`gm_construct`, 66 ticks a second) and read from the engine's source at the pin of the section
+above. The [report](handover/active-ragdoll-round2-report.md) has the runs.
+
+**Garry's Mod and Source.**
+- A plain physics body with gravity and drag off, given `SetVelocityInstantaneous` and
+  `SetAngleVelocityInstantaneous` in the `Tick` hook, ends the next tick exactly where that velocity takes it: no
+  error in place or in velocity when nothing is in the way. What it has a tick later, against what it was given,
+  is what the physics did to it. `PhysicsCollide`'s `TheirOldVelocity`/`TheirNewVelocity` report the same from the
+  other side, and `Speed` is the speed the two closed at.
+- A physics shadow (`MakePhysicsObjectAShadow(true, true)`, `UpdateShadow` each tick) on an animated bone lags it by
+  up to 19 units on a fast bone. Two shadows never collide: a shadow collider does not meet a player or an NPC's
+  box. With an NPC's own physics object's collisions off (`EnableCollisions(false)`) the NPC still answers traces,
+  blocks players and moves, but the game deals it no crush damage any more.
+- A scripted entity whose `ENT:TestCollision` answers nothing, with `EnableCustomCollisions(true)`, is found by no
+  trace and still collides in the physics. `SetCustomCollisionCheck(true)` has `ShouldCollide` asked for its pairs
+  only.
+- `PhysicsInitConvex` and `MakePhysicsObjectAShadow` cost 1.4 ms a collider; a shadow cannot be made a plain body
+  again without making its physics again.
+- **The game sends a ragdoll's pose to the clients only while one of its physics bodies is awake.** A ragdoll that
+  has gone to sleep, then has its bodies' motion switched off and is placed with `SetPos` each tick, moves on the
+  server and stays as it lay in every client's picture. `Wake()` on the bodies (once when they are taken, and
+  again whenever `IsAsleep()`) keeps the pose going out; with the motion off they do not move by themselves.
+  Proven by sending 18 of 18 bodies to sleep by force before a placed motion: with the wake the client's hips
+  followed the server's within 0.8 units all the way.
+- A ragdoll that lies gets a `DMG_CRUSH` hit from the map for every bump (the inflictor is the world or not valid).
+- `EnableCollisions(false)` on a ragdoll's bodies leaves it findable by traces (bullets, the physics gun's beam).
+- `PhysgunPickup` is asked every frame while the trigger is held on an entity (107 times in 1.6 s); returning
+  `false` each time keeps the gun from holding it, and the hook is where a pull of one's own starts.
+- The server has no `Entity:SetupBones`; `GetBoneMatrix` of a frozen (`COND_NPC_FREEZE`), hidden NPC gives the pose
+  it was frozen in at its new place after `SetPos` (with `InvalidateBoneCache` where it exists).
+- `PhysObj:SetVelocity` right after `Spawn` gave a thrown test prop 411 to 476 units a second for 300 asked;
+  `SetVelocityInstantaneous` gives the speed asked.
+- `RunConsoleCommand('+attack')`, `'+forward'` and `'+speed'` hold a key for an automated test.
+
+**The engine.**
+- Its guide (`docs/`) names two ways for a host, LEAD and FOLLOW, and advises against FOLLOW: a host's joints lack
+  the armature its muscles are tuned for. For a host with its own physics it recommends kinematic host bodies and
+  "movers".
+- `nm_agent_keyframe(agent, mask, on)` holds parts on incoming transforms; masks go by group ("fb" is all 21
+  parts), and a keyframed part still gives to its joints (8 cm at a hand on a pose the joints cannot hold).
+  `nm_rig_take` takes a pose into an agent without the pull of its first steps. `nm_agent_get_part_body` gives a
+  part's mass, inertia and box; `nm_agent_get_joint` a joint's pivot.
+- Its playroom drags a character with a capped, damped spring on a part, applied each step: 1500 N/m, at most
+  1500 N, damping the lesser of the critical one and 30 times the part's mass.
+- Its learned get-up (`getup.net`, the task `GetUp`) brought 0 of 48 lying bodies of ours to their feet (12 for
+  each of two rigs, from the front and from the back).
+- Its playroom's stand-in get-ups (`crates/delirium-room/src/getup.rs`, with `getup-front-kimodo.txt` and
+  `getup-back-kimodo.txt`): two recorded motions and key poses laid onto a body with hands and feet planted.
+  Played on a carrier's body they bring it up in 3.0 to 3.3 s. Its own way of fading from the lying pose into the
+  motion is additive and put a knee 14 cm under the floor from a pose the engine had not made itself.
+- The engine's crates use `bevy_math` and `bevy_transform` 0.20.0; `delirium::ragdoll::sample` and `root` are public.
+
+**Numbers.** A 30 kg crate at 285 units a second (7.2 m/s) carries 217 N s and floors a 47 kg character that
+stands; at 205 it staggers and keeps its feet. A player at a sprint (400 units a second) who runs into one gives
+it 76 N s by the rule used here (0.19 N s for each unit a second), which it steps out of.

@@ -6,6 +6,7 @@
 //! never the game. The Lua that calls it is the Model Hotloader's `mmdhl/active.lua`.
 
 pub mod bridge;
+pub mod getup;
 pub mod lua;
 pub mod math;
 
@@ -237,12 +238,12 @@ fn f_motion(s: &Stack, e: &mut Option<Engine>) -> Reply {
     yes()
 }
 
-/// State(id, out, get_up_after): out[1..34]:
+/// State(id, out, get_up_after): out[1..35]:
 ///  1 balancing, 2 fallen, 3 settled, 4 relaxing, 5 catching its fall, 6 rolled up, 7 awake, 8 dead, 9 a task runs,
 ///  10 seconds lying still, 11 lying face up, 12-14 the way from hips to head on the ground, 15-17 centre of mass
 ///  (in), 18-20 its velocity (in/s), 21 mass (kg), 22 kinetic energy, 23 burning, 24 in water, 25 has a stance,
 ///  26-28 the stance (in), 29 a dead body at rest, 30 shocked, 31 jumping, 32 stopped by a fault, 33 steps run,
-///  34 due to get up.
+///  34 due to get up, 35 its get-up (0 none, 1 under way, 2 over: it stands held in the clip's last pose).
 fn f_state(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let after = s.float_or(3, 0.0)?;
     let Some(mut state) = open(e)?.state(s.id(1)?, after) else { return Err("no such actor".into()) };
@@ -411,6 +412,107 @@ fn f_diagnose(s: &Stack, e: &mut Option<Engine>) -> Reply {
     Ok(vec![Value::Text(open(e)?.diagnose(s.id(1)?)?)])
 }
 
+/// Masses(body, out): out[1..18], the kilograms of each of the body's 18 colliders.
+fn f_masses(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let Some(masses) = open(e)?.masses(s.id(1)?) else { return Err("no such body".into()) };
+    s.fill(2, &masses)?;
+    yes()
+}
+
+/// Centres(id, flat): 54 numbers, each collider's centre of mass in its own frame (in).
+fn f_centres(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let flat = s.numbers(2, BODIES * 3)?;
+    if flat.len() != BODIES * 3 {
+        return Err("3 numbers for each of 18 colliders".into());
+    }
+    let mut centres = [[0.0f32; 3]; BODIES];
+    for (i, c) in flat.chunks(3).enumerate() {
+        centres[i] = metres([c[0], c[1], c[2]]);
+    }
+    open(e)?.set_centres(s.id(1)?, centres)?;
+    yes()
+}
+
+/// Feel(id, flat, gate, turn gate) -> the impulses' sum (N s), the collider that got the most (0..17, or -1).
+/// flat: 12 numbers a collider: x, y, z (in), pitch, yaw, roll (deg), its velocity (in/s) and its spin in its own axes
+/// (deg/s), as PhysObj's GetPos, GetAngles, GetVelocity and GetAngleVelocity give them after the game's step. The
+/// gates: the least change of velocity (in/s, 2 when left out) and of spin (deg/s, 20) that counts.
+fn f_feel(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let flat = s.numbers(2, BODIES * 12)?;
+    if flat.len() != BODIES * 12 {
+        return Err("12 numbers for each of 18 colliders".into());
+    }
+    let rad = std::f32::consts::PI / 180.0;
+    let seen = flat
+        .chunks(12)
+        .map(|c| {
+            let rot = angles_quat(c[3], c[4], c[5]);
+            bridge::Seen { pos: metres([c[0], c[1], c[2]]), rot, vel: metres([c[6], c[7], c[8]]), spin: qrot(rot, [c[9] * rad, c[10] * rad, c[11] * rad]) }
+        })
+        .collect();
+    let (total, which) = open(e)?.feel(id, seen, s.float_or(3, 2.0)?.max(0.0) * INCH, s.float_or(4, 20.0)?.max(0.0) * rad)?;
+    Ok(vec![Value::Number(total as f64), Value::Number(which as f64)])
+}
+
+/// Drive(id, out, dt, target or nil, most speed, far): out[1..126], 7 numbers a collider: the velocity to give its
+/// centre of mass (in/s), the spin in its own axes (deg/s), and 1 when it is to be put at its place instead (then
+/// the six are 0). target: 108 numbers as Pose gives them (a pose the caller blends), or nil for the actor's own.
+/// most speed in/s (800 when left out), far in inches (10).
+fn f_drive(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let dt = s.float(3)?;
+    let target = if s.given(4) { Some(frames(&s.numbers(4, BODIES * 6)?)?) } else { None };
+    let sent = open(e)?.drive(id, dt, target.as_deref(), s.float_or(5, 800.0)? * INCH, s.float_or(6, 10.0)? * INCH)?;
+    let deg = 180.0 / std::f32::consts::PI;
+    let mut out = [0.0f32; BODIES * 7];
+    for (i, c) in sent.iter().enumerate() {
+        out[i * 7..i * 7 + 3].copy_from_slice(&inches([c[0], c[1], c[2]]));
+        out[i * 7 + 3..i * 7 + 6].copy_from_slice(&[c[3] * deg, c[4] * deg, c[5] * deg]);
+        out[i * 7 + 6] = c[6];
+    }
+    s.fill(2, &out)?;
+    yes()
+}
+
+/// Drag(id, tx, ty, tz, part or nil, ax, ay, az or nil, stiffness, most) -> the part pulled. Pulls a part toward
+/// the target (in) from now on: the part given, or the one nearest the point a (in), or the one already pulled; the
+/// point pulled is a, or the part's middle. stiffness N/m (1500 when left out) and most N (1500), for a body of the
+/// engine's own weight.
+fn f_drag(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let target = metres(s.vector(2)?);
+    let part = if s.given(5) { Some(s.int(5)?) } else { None };
+    let at = if s.given(6) { Some(metres(s.vector(6)?)) } else { None };
+    let part = open(e)?.drag(id, target, part, at, s.float_or(9, 1500.0)?, s.float_or(10, 1500.0)?)?;
+    Ok(vec![Value::Number(part as f64)])
+}
+
+fn f_undrag(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.undrag(s.id(1)?))])
+}
+
+/// GetUp(id, lying or nil) -> the get-up's seconds, 0 from its front or 1 from its back. The body gets up by the
+/// engine's playroom's clip for how it lies (lying: the 18 bodies as the game has them now, 108 numbers as Spawn's;
+/// nil: as the agent has them); State's 35th number says when it is over. Renew then gives it a fresh agent.
+fn f_get_up(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let lying = if s.given(2) { Some(frames(&s.numbers(2, BODIES * 6)?)?) } else { None };
+    let (seconds, clip) = open(e)?.get_up(id, lying.as_deref())?;
+    Ok(vec![Value::Number(seconds as f64), Value::Number(clip as f64)])
+}
+
+/// GetUpStop(id) -> whether a get-up was under way: the body is its physics' again where it is.
+fn f_get_up_stop(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.get_up_stop(s.id(1)?))])
+}
+
+/// Thrown(id, ax, ay, az, vx, vy, vz, look, avoid): something coming at it from a (in) at v (in/s).
+fn f_thrown(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.thrown_at(s.id(1)?, metres(s.vector(2)?), metres(s.vector(5)?), s.flag(8), s.flag(9))?;
+    yes()
+}
+
 macro_rules! exported {
     ($($lua:literal => $shim:ident => $f:ident),* $(,)?) => {
         $(unsafe extern "C-unwind" fn $shim(l: State) -> c_int { call(l, $f) })*
@@ -433,7 +535,10 @@ exported! {
     c"Reactions" => l_reactions => f_reactions, c"Override" => l_override => f_override, c"Hold" => l_hold => f_hold,
     c"Follow" => l_follow => f_follow, c"Incoming" => l_incoming => f_incoming, c"Rise" => l_rise => f_rise,
     c"Leash" => l_leash => f_leash, c"Unleash" => l_unleash => f_unleash, c"NearestPart" => l_nearest_part => f_nearest_part,
-    c"Water" => l_water => f_water, c"Diagnose" => l_diagnose => f_diagnose,
+    c"Water" => l_water => f_water, c"Diagnose" => l_diagnose => f_diagnose, c"Masses" => l_masses => f_masses,
+    c"Centres" => l_centres => f_centres, c"Feel" => l_feel => f_feel, c"Drive" => l_drive => f_drive,
+    c"Drag" => l_drag => f_drag, c"Undrag" => l_undrag => f_undrag, c"Thrown" => l_thrown => f_thrown,
+    c"GetUp" => l_get_up => f_get_up, c"GetUpStop" => l_get_up_stop => f_get_up_stop,
 }
 
 /// The module's version, for the Lua side's check.

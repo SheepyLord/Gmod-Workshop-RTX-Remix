@@ -100,13 +100,21 @@ fn a_carrier_stands_is_shot_and_falls() {
     for i in 0..BODIES {
         let moved = length(sub(pose[i].0, start[i].0));
         let turned = angle_between(pose[i].1, start[i].1);
-        // Every bone is put at its own joint: the engine's body is fitted to the joints, so the places agree
-        // closely; the hips are exact.
-        assert!(moved < 0.03, "body {i} came back {moved} m from where it was taken");
-        assert!(turned < 3.0, "body {i} came back turned {turned} degrees");
+        // A takeover begins in the pose taken over: what the engine's joints make of it comes in over a third of a
+        // second (the bridge's Ease), not as a jump.
+        assert!(moved < 1e-3, "body {i} came back {moved} m from where it was taken");
+        assert!(turned < 0.1, "body {i} came back turned {turned} degrees");
     }
-    // The hips are exact but for the one step a fresh body runs before it is handed out (1.4 mm of fall).
-    assert!(length(sub(pose[0].0, start[0].0)) < 3e-3, "the hips came back {} m off", length(sub(pose[0].0, start[0].0)));
+    // Once that ease is over, the pose is the engine's own: every bone at its own joint, the body fitted to the
+    // joints, so the places still agree closely (a body nothing holds up has fallen meanwhile: the hips' own drop
+    // is taken out).
+    run(&mut engine, 0.35);
+    let own = engine.pose(actor).expect("the engine's own pose");
+    let fell = sub(own[0].0, start[0].0);
+    for i in 0..BODIES {
+        let moved = length(sub(sub(own[i].0, fell), start[i].0));
+        assert!(moved < 0.2, "body {i} is {moved} m from where it was taken, the fall apart, once the engine has it");
+    }
     assert!(engine.destroy(actor));
     assert!(!engine.destroy(actor), "an actor is destroyed once");
 
@@ -257,6 +265,232 @@ fn a_carrier_stands_is_shot_and_falls() {
     assert!(engine.destroy_body(body));
 
     bodies_step_side_by_side(&mut engine);
+    colliders_follow_and_feel(&mut engine);
+    it_gets_up(&mut engine);
+}
+
+/// A body that lies gets up by the engine's playroom's clip for how it lies, without a jump at its start, without
+/// going under the floor, and ends standing where a fresh agent keeps its balance.
+/// (Called at the end of the one ordered test.)
+fn it_gets_up(engine: &mut Engine) {
+    let bones = skeleton(1.0);
+    let (body, _, _, low) = engine.create_body(bones.clone(), BodyOptions::default()).expect("the body");
+    let floor = [4.0f32, 9.0, 1.5];
+    let hips_standing = bones[0].pos[2] - low;
+    let mut clips = vec![];
+    for (push, how) in [([130.0f32, 0.0, 0.0], "pushed from behind"), ([-130.0, 0.0, 0.0], "pushed from the front")] {
+        let actor = engine.spawn(body, &standing(&bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("the actor");
+        engine.set_world(actor, Some([floor[0], floor[1], floor[2], 40.0]), None).unwrap();
+        engine.balance(actor, None).unwrap();
+        run(engine, 0.5);
+        let chest = engine.pose(actor).unwrap()[2].0;
+        engine.push(actor, chest, push).unwrap();
+        run(engine, 0.4);
+        engine.stop_task(actor).ok();
+        engine.send(actor, "stopAllBehaviours").ok();
+        engine.relax(actor, -1.0, -1.0).unwrap();
+        run(engine, 4.0);
+        let lying = engine.pose(actor).unwrap();
+        assert!(lying[0].0[2] - floor[2] < 0.5 * hips_standing, "{how}: it lies (its hips {} m over the floor)", lying[0].0[2] - floor[2]);
+        // As the game has it: the body was the game's own ragdoll while it lay, a fresh agent takes it as it lies (and
+        // its first steps pull the pose into the engine's joints), and the get-up is given the pose it lay in.
+        engine.renew(actor, 0.5, Some(&lying.to_vec())).expect("a fresh agent as it lies");
+        assert_eq!(engine.state(actor, 1.0).unwrap()[34], 0.0, "no get-up yet");
+        assert!(engine.get_up(actor, Some(&lying[..5])).is_err(), "five frames are not a body");
+        let (seconds, clip) = engine.get_up(actor, Some(&lying.to_vec())).expect("the get-up");
+        assert!((1.5..6.0).contains(&seconds) && clip < 2, "{how}: a get-up of {seconds} s, clip {clip}");
+        assert_eq!(engine.state(actor, 1.0).unwrap()[34], 1.0, "under way");
+        clips.push(clip);
+        // The first steps: no body leaves where it lay at more than a limb's own pace (the clip carries the pose it
+        // lay in along and lets it fade over its first moments).
+        engine.step(STEP);
+        engine.step(STEP * 0.999);
+        let first = engine.pose(actor).unwrap();
+        let (jump, which) = (0..BODIES).map(|i| (length(sub(first[i].0, lying[i].0)), i)).fold((0.0, 0), |a, b| if b.0 > a.0 { b } else { a });
+        assert!(jump < 0.03, "{how}: the get-up began with a jump of {jump} m (body {which})");
+        let (mut lowest, mut t, mut when, mut which) = (f32::MAX, 0.0f32, 0.0f32, 0usize);
+        while t < seconds + 0.3 {
+            engine.step(STEP);
+            t += STEP;
+            for (i, f) in engine.pose(actor).unwrap().iter().enumerate() {
+                if f.0[2] - floor[2] < lowest {
+                    (lowest, when, which) = (f.0[2] - floor[2], t, i);
+                }
+            }
+        }
+        println!("{how}: lowest body {which} at {lowest:.3} m, {when:.2} s into the get-up; it lay with its lowest at {:.3} m", lying.iter().map(|f| f.0[2] - floor[2]).fold(f32::MAX, f32::min));
+        assert_eq!(engine.state(actor, 1.0).unwrap()[34], 2.0, "{how}: the get-up is over after its {seconds} s");
+        assert!(engine.broken(actor).is_none(), "{:?}", engine.broken(actor));
+        let up = engine.pose(actor).unwrap();
+        let (hips, head) = (up[0].0[2] - floor[2], up[3].0[2] - floor[2]);
+        assert!(hips > 0.85 * hips_standing && head > hips + 0.35, "{how}: after the get-up its hips are {hips} m and its head {head} m over the floor");
+        assert!(lowest > -0.08, "{how}: a body went {lowest} m under the floor during the get-up");
+        let went = (up[0].0[0] - lying[0].0[0]).hypot(up[0].0[1] - lying[0].0[1]);
+        assert!(went < 1.2, "{how}: the get-up carried the hips {went} m away");
+        println!("{how}: clip {clip}, {seconds:.2} s, up with its hips at {hips:.2} m, {went:.2} m from where it lay, lowest {lowest:.3} m");
+        // A fresh agent in the pose the clip ends in keeps its balance.
+        engine.renew(actor, 0.4, Some(&up.to_vec())).expect("a fresh agent as it stands");
+        assert_eq!(engine.state(actor, 1.0).unwrap()[34], 0.0, "a fresh agent has no get-up");
+        assert!(!engine.get_up_stop(actor), "nothing to stop");
+        engine.balance(actor, None).unwrap();
+        run(engine, 3.0);
+        let state = engine.state(actor, 1.0).unwrap();
+        let hips = engine.pose(actor).unwrap()[0].0[2] - floor[2];
+        assert!(state[1] == 0.0 && hips > 0.8 * hips_standing, "{how}: three seconds after the get-up its hips are {hips} m over the floor (fallen: {})", state[1]);
+        assert!(engine.destroy(actor));
+    }
+    assert_ne!(clips[0], clips[1], "one fell on its front and one on its back: each has its own clip");
+
+    // Stopped half way, the body is its physics' again and falls.
+    let actor = engine.spawn(body, &standing(&bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("the actor");
+    engine.set_world(actor, Some([floor[0], floor[1], floor[2], 40.0]), None).unwrap();
+    engine.relax(actor, -1.0, -1.0).unwrap();
+    run(engine, 4.0);
+    let (seconds, _) = engine.get_up(actor, None).expect("the get-up");
+    run(engine, seconds * 0.6);
+    let half = engine.pose(actor).unwrap()[3].0[2] - floor[2];
+    assert!(engine.get_up_stop(actor), "a get-up under way is stopped");
+    run(engine, 2.5);
+    let after = engine.pose(actor).unwrap()[3].0[2] - floor[2];
+    assert!(after < half - 0.2 || after < 0.5, "stopped with its head at {half} m, the body's head is at {after} m 2.5 s later: it should have fallen");
+    assert!(engine.broken(actor).is_none());
+    assert!(engine.destroy(actor));
+    assert!(engine.destroy_body(body));
+}
+
+/// A rotation by `w` (rad/s, world axes) for `dt` seconds.
+fn turned(w: V3, dt: f32) -> Q {
+    let angle = length(w) * dt;
+    if angle < 1e-9 {
+        return IDENTITY;
+    }
+    let axis = scale(w, 1.0 / length(w));
+    let (s, c) = (angle * 0.5).sin_cos();
+    [axis[0] * s, axis[1] * s, axis[2] * s, c]
+}
+
+/// The game's colliders, played by this test: each does in a step exactly what it was told (`drive`), unless the
+/// test pushes it, and the engine's body gets what they were pushed by (`feel`).
+/// (Called at the end of the one ordered test.)
+fn colliders_follow_and_feel(engine: &mut Engine) {
+    use nldelirium::bridge::Seen;
+    let bones = skeleton(1.0);
+    let (body, _, weight, low) = engine.create_body(bones.clone(), BodyOptions::default()).expect("the body");
+    let masses = engine.masses(body).expect("the colliders' masses");
+    assert!(masses.iter().all(|m| *m > 0.05), "every collider weighs something: {masses:?}");
+    let sum: f32 = masses.iter().sum();
+    assert!((sum - weight).abs() < 0.01 * weight, "the colliders weigh {sum} kg, the body {weight}");
+    assert!(masses[0] > masses[7] * 3.0, "the hips' collider ({}) is heavier than a hand's ({})", masses[0], masses[7]);
+
+    // A tick as the game runs it: 66 a second, not the engine's 60.
+    let dt = 0.015f32;
+    let start = standing(&bones, [10.0, 5.0, 2.0 - low], 20.0);
+    let actor = engine.spawn(body, &start, None, 0.3).expect("the actor");
+    engine.set_world(actor, Some([10.0, 5.0, 2.0, 40.0]), None).unwrap();
+    engine.balance(actor, None).unwrap();
+    // Centres of mass off their frames' origins, as a limb's collider has it.
+    let centres = [[0.06f32, 0.02, -0.03]; BODIES];
+    engine.set_centres(actor, centres).expect("the centres");
+    // Never seen: every collider is put in place.
+    let first = engine.drive(actor, dt, None, 20.0, 0.25).expect("the first commands");
+    assert!(first.iter().all(|c| c[6] == 1.0 && c[..6] == [0.0; 6]), "colliders never seen are put in place");
+    let mut seen: Vec<Seen> = engine.pose(actor).unwrap().iter().map(|f| Seen { pos: f.0, rot: f.1, vel: [0.0; 3], spin: [0.0; 3] }).collect();
+    // Followed for two seconds while the body balances, then with a shot's stagger: no collider is pushed, so the
+    // engine's body gets nothing, and each collider ends every tick where the body was.
+    let mut worst = (0.0f32, 0.0f32);
+    for tick in 0..200 {
+        let (total, which) = engine.feel(actor, seen.clone(), 0.05, 0.35).expect("feeling");
+        assert!(total == 0.0 && which == -1, "tick {tick}: colliders nobody touched pushed the body by {total} N s (collider {which})");
+        if tick == 100 {
+            let chest = engine.pose(actor).unwrap()[2].0;
+            engine.shot(actor, add(chest, [-3.0, 0.0, 0.0]), [1.0, 0.0, 0.0], 181.0, 25.0, "*", 0.0).expect("a shot");
+        }
+        engine.step(dt);
+        let pose = engine.pose(actor).unwrap();
+        let sent = engine.drive(actor, dt, None, 20.0, 0.25).expect("the commands");
+        for i in 0..BODIES {
+            let c = sent[i];
+            assert_eq!(c[6], 0.0, "tick {tick}: collider {i} was put in place again");
+            let (v, w) = ([c[0], c[1], c[2]], qrot(seen[i].rot, [c[3], c[4], c[5]]));
+            let rot = qnorm(qmul(turned(w, dt), seen[i].rot));
+            let com = add(add(seen[i].pos, qrot(seen[i].rot, centres[i])), scale(v, dt));
+            seen[i] = Seen { pos: sub(com, qrot(rot, centres[i])), rot, vel: v, spin: w };
+            worst.0 = worst.0.max(length(sub(seen[i].pos, pose[i].0)));
+            worst.1 = worst.1.max(angle_between(seen[i].rot, pose[i].1));
+        }
+    }
+    assert!(worst.0 < 2e-3 && worst.1 < 0.2, "a collider ended a tick {} m and {} degrees from the body", worst.0, worst.1);
+    assert!(engine.destroy(actor));
+
+    // A body in the air with nothing under it: every collider pushed by 0.5 m/s is the whole body pushed by 0.5 m/s.
+    let actor = engine.spawn(body, &standing(&bones, [0.0, 0.0, 50.0], 0.0), None, 0.4).expect("an actor in the air");
+    engine.set_centres(actor, centres).unwrap();
+    engine.drive(actor, dt, None, 20.0, 0.25).unwrap();
+    let mut seen: Vec<Seen> = engine.pose(actor).unwrap().iter().map(|f| Seen { pos: f.0, rot: f.1, vel: [0.0; 3], spin: [0.0; 3] }).collect();
+    engine.feel(actor, seen.clone(), 0.05, 0.35).unwrap();
+    engine.step(STEP);
+    let sent = engine.drive(actor, STEP, None, 20.0, 0.25).unwrap();
+    let before = engine.state(actor, 1.0).unwrap();
+    for i in 0..BODIES {
+        let c = sent[i];
+        let w = qrot(seen[i].rot, [c[3], c[4], c[5]]);
+        // Told to go at v; something made it go 0.5 m/s faster along x.
+        seen[i] = Seen { pos: seen[i].pos, rot: seen[i].rot, vel: add([c[0], c[1], c[2]], [0.5, 0.0, 0.0]), spin: w };
+    }
+    let (total, which) = engine.feel(actor, seen.clone(), 0.05, 0.35).expect("feeling a push");
+    assert!((total - 0.5 * weight).abs() < 0.02 * weight, "0.5 m/s on every collider is {} N s for a body of {weight} kg, not {total}", 0.5 * weight);
+    let heaviest = (0..BODIES).max_by(|a, b| masses[*a].total_cmp(&masses[*b])).unwrap() as i32;
+    assert_eq!(which, heaviest, "the heaviest collider got the most");
+    engine.step(STEP);
+    engine.step(STEP);
+    let after = engine.state(actor, 1.0).unwrap();
+    let gained = after[17] - before[17];
+    assert!((gained - 0.5).abs() < 0.08, "the body's speed along x changed by {gained} m/s for colliders pushed by 0.5");
+    assert!(engine.broken(actor).is_none());
+    // A change under the gate is no push.
+    engine.drive(actor, STEP, None, 20.0, 0.25).unwrap();
+    for s in &mut seen {
+        s.vel = [0.0, 0.01, 0.0];
+        s.spin = [0.0; 3];
+    }
+    let slow: Vec<Seen> = seen.iter().map(|s| Seen { vel: [0.0; 3], ..*s }).collect();
+    engine.feel(actor, slow, 0.05, 0.35).unwrap();
+    engine.drive(actor, STEP, Some(&seen.iter().map(|s| (s.pos, s.rot)).collect::<Vec<_>>()), 20.0, 0.25).unwrap();
+    let (total, which) = engine.feel(actor, seen.clone(), 0.05, 0.35).unwrap();
+    assert!(total == 0.0 && which == -1, "a change of 0.01 m/s is under the gate ({total} N s)");
+    // Colliders that are gone (the game removed them: they read as nothing, at the world's origin) are no push
+    // either, however they were told to move.
+    let poses: Vec<Frame> = seen.iter().map(|s| (add(s.pos, [0.0, 0.0, 0.05]), s.rot)).collect();
+    engine.drive(actor, STEP, Some(&poses), 20.0, 0.25).unwrap();
+    let gone: Vec<Seen> = (0..BODIES).map(|_| Seen { pos: [0.0; 3], rot: IDENTITY, vel: [0.0; 3], spin: [0.0; 3] }).collect();
+    let (total, which) = engine.feel(actor, gone, 0.05, 0.35).unwrap();
+    assert!(total == 0.0 && which == -1, "colliders that are gone pushed the body by {total} N s");
+    assert!(engine.destroy(actor));
+
+    // A pull: a standing body's hand goes to where it is pulled, and the pull ends when told.
+    let at = [-20.0f32, 8.0, 1.0];
+    let actor = engine.spawn(body, &standing(&bones, [at[0], at[1], at[2] - low], 0.0), None, 0.5).expect("the actor");
+    engine.set_world(actor, Some([at[0], at[1], at[2], 40.0]), None).unwrap();
+    engine.balance(actor, None).unwrap();
+    run(engine, 1.0);
+    let hand = engine.pose(actor).unwrap()[11].0;
+    let target = add(hand, [0.25, -0.1, 0.3]);
+    assert!(engine.drag(actor, target, None, None, 1500.0, 1500.0).is_err(), "a pull with no part and no point");
+    let part = engine.drag(actor, target, None, Some(hand), 1500.0, 1500.0).expect("the pull");
+    assert!((17..=20).contains(&part), "the part nearest the right hand is {part}");
+    for _ in 0..90 {
+        // The target is given again every tick, as the game does while a player holds on.
+        assert_eq!(engine.drag(actor, target, None, None, 1500.0, 1500.0).unwrap(), part);
+        engine.step(STEP);
+    }
+    let pulled = engine.pose(actor).unwrap()[11].0;
+    assert!(length(sub(pulled, target)) < 0.2, "the hand is {} m from where it is pulled after 1.5 s (it started {} m away)", length(sub(pulled, target)), length(sub(hand, target)));
+    assert!(engine.undrag(actor) && !engine.undrag(actor), "a pull ends once");
+    engine.thrown_at(actor, add(pulled, [3.0, 0.0, 0.5]), [-8.0, 0.0, 0.0], true, true).expect("something thrown at it");
+    run(engine, 0.5);
+    assert!(engine.broken(actor).is_none(), "{:?}", engine.broken(actor));
+    assert!(engine.destroy(actor));
+    assert!(engine.destroy_body(body));
 }
 
 /// Several bodies due a step are stepped on the pool's threads: each still stands and steps as often as alone.

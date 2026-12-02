@@ -1,4 +1,4 @@
--- The Dynamic Active Ragdoll settings (ADR 0303): a sub-tab of the Model Hotloader library's Physics & Performance
+-- The Dynamic Active Ragdoll settings (ADR 0303, ADR 0305): a sub-tab of the Model Hotloader library's Physics & Performance
 -- tab and a section of the Utilities Characters page, the same rows on both through physics_settings.lua's
 -- mmdhl.SettingsTab and mmdhl.SettingsForm. Every setting is the server's (active.lua M.SETTINGS, replicated): only
 -- the game's host changes them, everyone else sees them greyed.
@@ -64,6 +64,7 @@ local function rows(ui)
  serverRow(slider(ui,'mmdhl_active_ragdoll_min_damage',L'active.min_damage',0,100,0,L'active.min_damage.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_knockdown',L'active.knockdown',0,95,0,L'active.knockdown.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_getup',L'active.getup',.5,30,1,L'active.getup.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_blend',L'active.blend',0,2,2,L'active.blend.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_corpse_time',L'active.corpse_time',0,600,0,L'active.corpse_time.tooltip'))
  ui.text(L'active.ragdolls',true)
  ui.text(L'active.ragdolls.help')
@@ -73,6 +74,15 @@ local function rows(ui)
  serverRow(slider(ui,'mmdhl_active_ragdoll_force',L'active.force',0,300,0,L'active.force.tooltip'))
  serverRow(ui.check('mmdhl_active_ragdoll_headshots',L'active.headshots',L'active.headshots.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_max',L'active.max',1,16,0,L'active.max.tooltip'))
+ -- What touches a character: its body shapes, a player's run into it, the physics gun (ADR 0305).
+ ui.text(L'active.contact',true)
+ serverRow(slider(ui,'mmdhl_active_ragdoll_shapes',L'active.shapes',0,32,0,L'active.shapes.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_shape_range',L'active.shape_range',100,10000,0,L'active.shape_range.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_touch',L'active.touch',0,200,0,L'active.touch.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_shove',L'active.shove',0,1000,0,L'active.shove.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_impact',L'active.impact',0,500,0,L'active.impact.tooltip'))
+ serverRow(ui.check('mmdhl_active_ragdoll_physgun',L'active.physgun',L'active.physgun.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_pull',L'active.pull',10,500,0,L'active.pull.tooltip'))
  ui.advanced(L'active.more')
  serverRow(ui.check('mmdhl_active_ragdoll_step_limit',L'active.step_limit',L'active.step_limit.tooltip'))
  serverRow(ui.check('mmdhl_active_ragdoll_debug',L'active.debug',L'active.debug.tooltip'))

@@ -47,7 +47,8 @@ the add-on, real on-disk input JSON and both DLLs without a loader or workflow c
 2. Job `modules` (cached by `cache_key.py modules`): `build_modules.ps1`. Job `hotloader` (cached by
    `cache_key.py hotloader`): `build_hotloader.ps1` in a short folder on the runner. Job `delirium` (cached by
    `cache_key.py delirium`): `build_delirium.ps1 -Test`, which fetches the engine's pinned commit and the crates
-   its lock file names, and runs the crate's tests (ADR 0303).
+   its lock file names, and runs the crate's tests (ADR 0303). From ADR 0305 it also cuts the engine's playroom's
+   stand-in get-up motions out of the pinned commit into a file the crate includes (`pins.json`, `delirium.getup`).
 3. Job `package`: Git LFS content except the native binaries and NUMOS supplied by the run, the four jobs' caches,
    `tools\build.ps1 -Config Release`, `collect_repo_build.py`, `fetch_prebuilt.py`, then
    [`tools/build_package.py`](../build_package.py.md) `--built out/ci/built` and

@@ -5,7 +5,7 @@
 - **2026-12-01 · Claude · Ragdolls that moved by themselves with the Dynamic Ragdoll Collision Joint**, the user's report
   on the build of ADR 0299 (ragdolls moving their whole body and shifting on the ground by themselves, worst with body
   weights and the anatomical ranges; the joints felt pulled the wrong way and strained), relayed by the main session, on
-  `realistic-ragdoll`; committed on `main`. The [report](realistic-ragdoll-report.md#ragdolls-that-move-by-themselves):
+  `realistic-ragdoll`; committed on `main` as `dd6110f6` and published as `0.0.0-dev.20261202054615+db4626d2`. The [report](realistic-ragdoll-report.md#ragdolls-that-move-by-themselves):
   PoC runs 24-29 with test switches found the joints' own moments driving the creep, and the whole torso taking the
   hips', the shoulders' and the neck's reactions since round one; each joint's moment now acts on its own two bodies, a
   clavicle's with the chest (alone it shook a weighed arm); rest within round two's limits again; with body weights the

@@ -424,8 +424,9 @@ The user's report on the build of ADR 0299, against the build before round three
 "The updated version [...] has instability problem where ragdoll moves their entire body themselves, they bodies could
 shift on the ground, and it is especially severe when real body weight and anatomical joint range is on." And: "when
 interacting with the ragdoll, it feels like the joints are being pulled into a wrong direction and is always strained".
-Decision: [ADR 0301](../decisions/0301-a-ragdoll-joint-pulls-only-its-own-bodies.md). Committed on `main`; its
-changelog section is the feature's, its anatomical ranges still out of it.
+Decision: [ADR 0301](../decisions/0301-a-ragdoll-joint-pulls-only-its-own-bodies.md). Committed on `main` as `dd6110f6`
+and published as `0.0.0-dev.20261202054615+db4626d2`; that upload's change note is the new changelog section, which
+leaves the anatomical ranges out as before.
 
 **What was wrong**, found with test switches in the branch's code over ADR 0299's package (Linlong on gm_construct,
 limpness 100 %, PoC runs 24-29):

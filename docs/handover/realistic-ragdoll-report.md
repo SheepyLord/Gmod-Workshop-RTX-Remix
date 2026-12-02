@@ -389,9 +389,9 @@ chest with the physgun and freeze it: the arms hang, the fingers curl, and it re
 
 The user chose "Do this task here" for the proposal "Anatomical hard joint limits for Hotloader ragdolls", then: "Good,
 note this feature should be off by default, it won't do anything when off. After you ship, I will do in-game test for
-verdicts." Decision: [ADR 0299](../decisions/0299-anatomical-joint-ranges.md). Committed on `main`; the commit and the
-published version are recorded below once pushed. Off by default and left out of `CHANGELOG.md` until the user's
-verdict.
+verdicts." Decision: [ADR 0299](../decisions/0299-anatomical-joint-ranges.md). Committed on `main` as `96d80be9` and
+published as `0.0.0-dev.20261202015459+5d5b27a2`, whose change note is its version line with the commit's subject,
+which names no feature. Off by default and left out of `CHANGELOG.md` until the user's verdict.
 
 **What it does.** A new setting on the Dynamic Ragdoll Collision Joint sub-tab, **Anatomical joint ranges** (the
 server's `mmdhl_realistic_ragdoll_limits`, 0). With it and the joints both on, a Model Hotloader ragdoll spawned from

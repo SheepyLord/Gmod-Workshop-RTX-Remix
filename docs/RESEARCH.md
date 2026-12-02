@@ -11568,3 +11568,88 @@ coefficients were not obtained.
   a junction's target in place (`FSCTL_SET_REPARSE_POINT` on the open link) needs no administrator.
 - GMod's VGUI texture dictionary names its generated materials `__vgui_texture_<n>`; with the materials of HTML panels
   and avatar images their owners release them while the game runs, so a reference held elsewhere keeps them.
+
+## Delirium Physics in Garry's Mod: what the engine expects of a host, and what a carrier gives it (2026-12-02, Claude; [ADR 0303](decisions/0303-active-ragdolls-with-delirium-physics.md))
+
+Read from the engine's source at commit `7d291653a478a7730caa2648997ac5417813a2cc` of
+https://github.com/ronokopl/delirium-physics-no-game (version 0.7.0) and measured with the PoC's carriers, outside
+the game (the crate's tests and scratch trials with the real rigs) and in it (six PoC runs). The
+[report](handover/active-ragdoll-report.md) has the runs.
+
+**The engine.**
+- GPL-3.0-only with one additional permission (Unreal Engine, free of charge). A Rust workspace: `delirium` (the
+  engine, 24k lines), `delirium-data` (file readers), `delirium-sdk` (the C interface: 191 exported `nm_*` functions
+  in `lib.rs`, `character.rs`, `rig.rs`), `delirium-room` (a Bevy playroom, not needed). Its numbers are not in the
+  source: `nm_unlock_own(null)` loads the fork's own stand-in table (157 slots that only a parsed game file fills
+  stay empty), `nm_own_character` gives the stand-in character.
+- A body is 21 parts and 20 joints: the hips; thigh, shin and foot a leg; four spine parts; neck; head; collarbone,
+  upper arm, forearm and hand an arm. Its step is 1/60 s. A character whose legs are outside 0.9 to 1.1 of the
+  stand-in's is run at a person's size with its clock scaled by the square root (`nm_build_fit_sized`,
+  `NM_SIZE_AUTO`).
+- A function marked `extern "C"` aborts the process when a Rust panic reaches it; as `extern "C-unwind"` the panic
+  can be caught on the other side. The module's build makes that one change.
+- Health figure of a hit, 0 to 200: 100 and over staggers and stays up, under 100 goes down, under 50 is a kill.
+- `nm_agent_task_relax` alone leaves a balancing body on its feet for about 2.5 s; `stopAllBehaviours` first makes
+  it limp at once. A leash (`nm_agent_leash`) needs a length over 0.
+- The engine's balance does not hold a body it has already lost: after a fall, `nm_agent_task_balance` on a body
+  brought back to standing height held in 3 of 24 trials. Its playroom makes a fresh agent after its learned
+  get-up (`fresh_agent`), and so does the module (`Engine::renew`): 22 or 23 of 24 with a fresh agent in a standing
+  pose. Its own muscle get-up (`nm_agent_muscle_rise`) pulls the hips with a spring of 40 s^-2 capped at a share of
+  the weight; under the body's weight it sags g/40 = 24.5 cm, and the body stalls at 63 % of standing height.
+- The agent's first `nm_agent_step` after it is made does not move it. The engine carries what it knew of an
+  agent's place over its next two steps: a shot applied before them reads the distance from where the agent was
+  made as motion (46.9 m/s for an agent made at the origin and placed 28 m away, 77.6 m/s at 75 m), and an impulse
+  applied in the step right after a placing (`doll.set_body`) arrives at 0.08 to 0.21 m/s where 0.38 was due.
+- The pose a build is fitted in is its neutral pose: the pose its balance returns the arms to.
+- `nm_world_step_agents` steps a world's agents on rayon threads, so agents are stepped side by side by the engine
+  itself; each agent keeps its own copy of its build.
+
+**The fit (`Build::fit_capped`, `crates/delirium/src/ragdoll.rs`).** A part with one child is turned and sized by
+the line from its own joint to the child's. A part with a left, a right and a middle child (the hips: both thighs
+and the first spine part; the chest: both collarbones and the neck) is turned by the basis of the line between the
+left and right joints and the line from their middle to the middle child's joint, and sized by the sum of the
+three distances. The hips' frame origin is put at joint 0 and every other part hangs from its parent's anchors,
+scaled. So the legs hang from wherever "joint 0" is, not from the hip joints given.
+- The stand-in body: hips' place (0, -0.01, 0.944) m, hip joints (+-0.129, 0, 0.961), first spine joint
+  (0, -0.03, 1.034), ankles at 0.126 over the ground, collarbone joints (+-0.04, 0.065, 1.473), lower neck joint
+  (0, 0.099, 1.532); forward is +y, left is -x.
+- A Model Hotloader carrier (the bundled character, ragdoll carrier, metres): Pelvis (-0.027, 0, 0.981), Spine
+  and Spine1 within 5 mm of it, thighs (0.004, +-0.078, 0.899), feet at 0.108, clavicles (0.021, +-0.017, 1.290),
+  Neck1 (0.016, 0, 1.315); forward is -x. The Pelvis lies 8.2 cm over the hip joints and 3.1 cm ahead of them.
+- Fitted to those bones as they are: hips pitched 42 degrees against the stand-in's, soles 6.6 cm over the
+  model's, and in the first real step the hips moved 4 cm and the lower spine turned 20 degrees.
+
+**A carrier.**
+- Its 18 physical bodies, in PhysObj order: Pelvis, Spine1, Spine4, Head1, then clavicle, upper arm, forearm and
+  hand of each arm (left first), then thigh, calf and foot of each leg.
+- Its rig file (`data/mmd_hotloader/rigs/<key>/rig.json`): `bones` (name, parent, physics body, position in
+  inches in model space, rotation x, y, z, w) and `bodies` (name, `hull`: points in the bone's frame).
+- A ragdoll carrier's and an NPC carrier's rig spaces are a quarter turn about z apart (ragdoll: forward -x, left
+  -y; citizen, Combine, player: forward -y, left +x), and the NPC carrier's bind pose is raised 2.4 inches: its
+  sole lies at z 2.52, the ragdoll carrier's at 0.12 (the lowest point of the foot hulls). The ankle is 4.1
+  inches over the sole in both. Read from 11 rigs of 3 characters in the PoC's library.
+- A body's motion switched off, placed with `SetPos` and `SetAngles`: the bones and the clients follow; 0.05 ms a
+  body (18 PhysObjs). With `EnableMotion(true)` before and `EnableMotion(false)` after: 0.99 ms.
+- The physics gun switches the motion of what it grabs back on.
+
+**The drawn model's hand-over (`instances.lua`).** A client entity with no world of its own takes the world of the
+entity it names as `MMDHLFormerActor`. Two entities that name each other hand it to and fro each frame; when one of
+them is removed, the one that had it last decides. An entity that gave its world away is marked
+(`MMDHLTransferredGeneration`) and makes no new one for the same generation.
+
+**Garry's Mod.**
+- `util.IsBinaryModuleInstalled('name')` answers without loading; `require` of a missing module is a Lua error.
+- The game unloads a binary module when its Lua state closes (a map change). A module with threads of its own pins
+  itself (`GetModuleHandleExW`, `GET_MODULE_HANDLE_EX_FLAG_PIN`).
+- An NPC's death is told to `OnNPCKilled` before `PostEntityTakeDamage` for the hit that killed it.
+- `DMG_REMOVENORAGDOLL` on the damage that kills an NPC leaves no body of its own.
+- NPC conditions 67 and 68 (`COND_NPC_FREEZE`, `COND_NPC_UNFREEZE`) stop and start an NPC's thinking.
+- VR's hands and the use key ask `AllowPlayerPickup` before they hold something.
+
+**Cost** (the PoC, 66 ticks a second, four standing bodies): the engine's step 0.58 ms a body, 0.78 ms for four
+side by side on six threads; a ground patch of 625 traces 0.1 to 0.2 ms; a tick 1.1 ms.
+
+**Tools.** Rust 1.100.1 through rustup (installed under `<main>\out\rust` on this machine; rustup's installer is
+checked against the `.sha256` its publisher serves beside it, it carries no Authenticode signature). A Rust
+`cdylib` for Garry's Mod needs `+crt-static` to load without a redistributable, and `--remap-path-prefix` to keep
+the build folder's path out of its messages. Two links of the same sources differ in their bytes.

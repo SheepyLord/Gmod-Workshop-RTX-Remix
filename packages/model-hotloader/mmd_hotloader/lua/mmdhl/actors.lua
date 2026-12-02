@@ -490,6 +490,8 @@ if SERVER then
   corpse:SetNW2Int('MMDHLFormerGeneration',source:GetNW2Int('MMDHLGeneration',0))
  end
  hook.Add('CreateEntityRagdoll','MMDHL.NativeCorpse',inherit)
+ -- A body that stands in for a living NPC is bound the same way (active.lua, ADR 0303).
+ mmdhl.InheritCorpse=inherit
  -- EEER deliberately replaces a player's native corpse with an independent
  -- prop_ragdoll. It publishes the source after Spawn and does not re-emit
  -- CreateEntityRagdoll. Attach to that exact replacement after creation;

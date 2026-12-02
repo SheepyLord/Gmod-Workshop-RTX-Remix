@@ -7,6 +7,8 @@ sources that build reads, so a cached build is reused only for the same sources.
                                            # patches, the client module's property sheet, and the debug module's
                                            # and the bridge's sources in packages/
   python tools/ci/cache_key.py hotloader   # the Model Hotloader's source copy, its build script and policy
+  python tools/ci/cache_key.py delirium    # the active ragdolls' module: this repository's crate, its build script,
+                                           # and the engine's pin (repository, commit, toolchain)
 
 Prints the key (64 hex digits). Exit codes: 0 printed; 1 a NUMOS pin mismatch; 2 an unknown build name."""
 import hashlib
@@ -73,11 +75,22 @@ def hotloader() -> str:
     return digest(files_under(*sources), pins['hotloader'])
 
 
+def delirium() -> str:
+    """The active ragdolls' module (ADR 0303): this repository's crate with its lock file, the build script, and
+    pins.json's delirium entry, which names the engine's repository and commit, what is built of it and the toolchain."""
+    pins = json.loads(PINS.read_text(encoding='utf-8'))
+    sources = ['tools/ci/build_delirium.ps1', 'tools/lib/VsDevEnv.psm1', pins['delirium']['crate']]
+    # "packaged" records what the module stored in packages/ was built from (this very key): it is no input.
+    pin = {key: value for key, value in pins['delirium'].items() if key != 'packaged'}
+    # The crate's Markdown documents it; the build does not read it.
+    return digest([p for p in files_under(*sources) if p.suffix.lower() != '.md'], pin)
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    builds = {'runtime': runtime, 'modules': modules, 'hotloader': hotloader}
+    builds = {'runtime': runtime, 'modules': modules, 'hotloader': hotloader, 'delirium': delirium}
     if len(argv) != 1 or argv[0] not in builds:
-        print('usage: cache_key.py runtime|modules|hotloader', file=sys.stderr)
+        print('usage: cache_key.py runtime|modules|hotloader|delirium', file=sys.stderr)
         return 2
     print(builds[argv[0]]())
     return 0

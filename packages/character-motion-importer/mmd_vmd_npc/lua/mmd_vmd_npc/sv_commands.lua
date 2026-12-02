@@ -3825,6 +3825,10 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
         MMDVMDNPC.StopPlayback(playbackEnt, true, keepFlexes)
     end
 
+    -- The Model Hotloader's Dynamic Active Ragdoll may hold this NPC hidden while a body stands in for it (hit a
+    -- moment ago, or lying where it fell): the NPC is put back where its body is before it dances.
+    if mmdhl and mmdhl.active and mmdhl.active.HandBack then mmdhl.active.HandBack(playbackEnt, "dance") end
+
     force_reference_pose(playbackEnt)
     clear_all_bone_manipulations(playbackEnt)
     -- Optional: kill the model's jigglebones for the duration of this dance so

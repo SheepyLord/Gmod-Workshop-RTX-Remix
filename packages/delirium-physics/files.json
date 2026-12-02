@@ -1,0 +1,58 @@
+{
+ "schema": 1,
+ "part": "delirium-physics",
+ "origins": {
+  "bin/gmsv_nldelirium_win64.dll": {
+   "source": "<repo>\\out\\dlr\\built\\delirium-physics\\bin\\gmsv_nldelirium_win64.dll",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "84fb449d57ca9dd81efb44b3c9e3c4a30d4a0a97",
+    "dirty": false
+   },
+   "imported": "2026-12-02T08:58:05+00:00"
+  },
+  "bin/nldelirium-LICENSE.txt": {
+   "source": "<repo>\\out\\dlr\\stage\\nldelirium-LICENSE.txt",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "84fb449d57ca9dd81efb44b3c9e3c4a30d4a0a97",
+    "dirty": false
+   },
+   "imported": "2026-12-02T08:53:37+00:00"
+  },
+  "bin/nldelirium-NOTICE.txt": {
+   "source": "<repo>\\out\\dlr\\stage\\nldelirium-NOTICE.txt",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "84fb449d57ca9dd81efb44b3c9e3c4a30d4a0a97",
+    "dirty": false
+   },
+   "imported": "2026-12-02T08:53:37+00:00"
+  }
+ },
+ "files": {
+  "bin/gmsv_nldelirium_win64.dll": {
+   "size": 4001280,
+   "sha256": "7cf3244a2788bad71cccdc48b1100537b086e6281dbf31db22c465b6856ba709",
+   "mtime_ns": 1796201874796950800,
+   "stored": "xz",
+   "stored_size": 1334540,
+   "stored_sha256": "ce13aabea353860b53ba60aa0f61111590048b8b1b6567fec7c00e2f57327f48"
+  },
+  "bin/nldelirium-LICENSE.txt": {
+   "size": 36233,
+   "sha256": "cb772c5961524670c88cc331988be5dee2a2eb5bef91262f815d92157590a067",
+   "mtime_ns": 1796201414453854000,
+   "stored": "plain"
+  },
+  "bin/nldelirium-NOTICE.txt": {
+   "size": 1758,
+   "sha256": "440df1efc283ee9222e084eaa3137bb9c8bd3fac541f767e86cea0aafd4ef12c",
+   "mtime_ns": 1796201414592514000,
+   "stored": "plain"
+  }
+ }
+}

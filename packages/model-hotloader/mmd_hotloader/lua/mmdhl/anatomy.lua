@@ -77,6 +77,8 @@ A.GravityScale=gravityScale
 function A.Eligible(ent)
  if not (IsValid(ent) and ent:IsRagdoll() and mmdhl.IsMMD(ent)) then return false end
  if CLIENT and ent:EntIndex()>=0 then return false end
+ -- A body the active ragdolls' engine drives is that engine's alone (active.lua, ADR 0303).
+ if ent.MMDHLActive then return false end
  return ent:GetPhysicsObjectCount()==18
 end
 
@@ -258,6 +260,8 @@ function A.Track(ent)
  tracked[ent]=st
 end
 function A.Tracked() return tracked end
+-- Lets go of a ragdoll at once, its bodies' own weights back (active.lua takes it over).
+function A.Untrack(ent) local st=tracked[ent] if not st then return end if IsValid(ent) then A.Unweigh(ent,st) end tracked[ent]=nil end
 -- Anatomical joint ranges (ADR 0299): the physics profile a Model Hotloader ragdoll's spawn builds with (mmdhl.Spawn
 -- asks). While the joints and mmdhl_realistic_ragdoll_limits are both on, the ragdoll's profile with A.HARD_LIMITS in
 -- every axis the player did not set (a new build of that character, once, then cached); otherwise the options' own

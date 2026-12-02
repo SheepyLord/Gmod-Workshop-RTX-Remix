@@ -51,6 +51,9 @@ if SERVER then
     AddCSLuaFile('mmdhl/anatomy_model.lua')
     AddCSLuaFile('mmdhl/anatomy.lua')
     AddCSLuaFile('mmdhl/anatomy_ui.lua')
+    AddCSLuaFile('mmdhl/active_model.lua')
+    AddCSLuaFile('mmdhl/active.lua')
+    AddCSLuaFile('mmdhl/active_ui.lua')
     AddCSLuaFile('mmdhl/bone_mapper.lua')
     AddCSLuaFile('mmdhl/bone_mapper_rules.lua')
     AddCSLuaFile('mmdhl/bone_mapper_ui.lua')
@@ -147,6 +150,8 @@ include('mmdhl/physics_editor.lua')
 -- (a sub-tab of the library's Physics & Performance tab) are always there.
 include('mmdhl/anatomy.lua')
 if CLIENT then include('mmdhl/anatomy_ui.lua') end
+include('mmdhl/active.lua')
+if CLIENT then include('mmdhl/active_ui.lua') end
 if CLIENT then include('mmdhl/names.lua') include('mmdhl/terms.lua') end
 include('mmdhl/workshop.lua')
 if CLIENT then include('mmdhl/workshop_export.lua') end

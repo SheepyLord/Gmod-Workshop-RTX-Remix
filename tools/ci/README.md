@@ -20,11 +20,12 @@ source copy in `packages/model-hotloader/source` ([ADR 0107](../../docs/decision
 | [`pins.json`](pins.json) | The sources and tools: garrysmod_common and its submodules, premake 5.0.0-beta2 (archive SHA-256), the RTX fixes' public base commit with the GPL patches from `packages/fixes/licenses` and the object ids of the patched native tree they give (`patched_tree`; R19), RTX Water's commit (native Version 4) with its own GPL patch and recorded tree (`rtxwater_patches`, `rtxwater_tree`), the debug module's and the bridge's source copies in `packages/`, this repository's own modules (`repository_builds`: their sources and the record of what the copies in `packages/` were built from, `packaged`), and the files that are fetched (`fetched`: URL, size, SHA-256, a member of an archive, files a packager takes out of them) |
 | [`repo_builds.py`](repo_builds.py.md) | The record of what this repository's own modules in `packages/` were built from, which [`check_repo.py`](../check_repo.py.md) checks; `refresh` builds a module, checks what the build read, and imports it only when it is another image ([ADR 0126](../../docs/decisions/0126-a-record-of-what-this-repositorys-modules-were-built-from.md)) |
 | [`build_hotloader.ps1`](build_hotloader.ps1.md) | Builds the Model Hotloader's four natives from its source copy in `packages/` with the add-on's own recipe, and regenerates its hash records (`native_policy.lua`, `mmdhl-native-release.json`), with `provenance-hotloader.json` |
+| [`build_delirium.ps1`](build_delirium.ps1.md) | Builds `gmsv_nldelirium_win64.dll`, the engine of the Model Hotloader's Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)): Delirium Physics at the commit `pins.json` names (`delirium`: repository, commit, the paths built, the Rust release), its C entry points made to unwind, with this repository's crate [`delirium/native`](../../delirium/native/README.md) linked in front; with `provenance-delirium.json`. GPL-3.0-only |
 | [`build_modules.ps1`](build_modules.ps1.md) | Builds `gmcl_RTXFixesBinary`, `gmcl_rtxwater`, `gmcl_rtxdebug` and the material editor's bridge from those pins into `out\ci\built\<part>\<path>`, with `provenance-modules.json` |
 | [`collect_runtime.py`](collect_runtime.py.md) | Lays out the runtime build's install folder (`runtime\build_runtime.ps1 -Install`) as the runtime part's files, with `provenance-runtime.json` |
 | [`collect_repo_build.py`](collect_repo_build.py.md) | Takes this repository's client and glass modules from its Release build, with `provenance-repository.json` |
 | [`fetch_prebuilt.py`](fetch_prebuilt.py.md) | Downloads ReShade's setup, the fixes' `stdshader_dx6.dll` and CoACD's `lib_coacd.dll` and checks their pins, with `provenance-fetched.json` |
-| [`cache_key.py`](cache_key.py.md) | The cache keys of the runtime, module and Hotloader builds: a SHA-256 of exactly the sources each reads |
+| [`cache_key.py`](cache_key.py.md) | The cache keys of the runtime, module, Hotloader and Delirium builds: a SHA-256 of exactly the sources each reads |
 
 VR-Q ships Valve's OpenVR SDK v2.15.6 in `fetched`: the default checked downloads include it for
 the `vr` part. Local VR tasks can obtain just the DLL with
@@ -44,8 +45,10 @@ the add-on, real on-disk input JSON and both DLLs without a loader or workflow c
    `submodules/numos` at that commit. `collect_runtime.py` takes the DLL and the full tagged
    `numos/` tree, including the 41 shaders, night data, credits and licences.
 2. Job `modules` (cached by `cache_key.py modules`): `build_modules.ps1`. Job `hotloader` (cached by
-   `cache_key.py hotloader`): `build_hotloader.ps1` in a short folder on the runner.
-3. Job `package`: Git LFS content except the native binaries and NUMOS supplied by the run, the three jobs' caches,
+   `cache_key.py hotloader`): `build_hotloader.ps1` in a short folder on the runner. Job `delirium` (cached by
+   `cache_key.py delirium`): `build_delirium.ps1 -Test`, which fetches the engine's pinned commit and the crates
+   its lock file names, and runs the crate's tests (ADR 0303).
+3. Job `package`: Git LFS content except the native binaries and NUMOS supplied by the run, the four jobs' caches,
    `tools\build.ps1 -Config Release`, `collect_repo_build.py`, `fetch_prebuilt.py`, then
    [`tools/build_package.py`](../build_package.py.md) `--built out/ci/built` and
    [`tools/package_report.py`](../package_report.py.md) into the run's summary. `rtx-package-report`
@@ -60,8 +63,8 @@ the add-on, real on-disk input JSON and both DLLs without a loader or workflow c
    Without a successful run of that commit, or once its artifacts are gone, it uploads nothing and exits 1.
 
 **Permissions** (review R19, F-04): the workflow's token can only read the repository. Only the
-`package` job, which deletes the older artifacts, may also write to Actions; the `runtime`, `modules`
-and `hotloader` jobs, which run other people's build scripts and downloads, cannot. Values a run gets
+`package` job, which deletes the older artifacts, may also write to Actions; the `runtime`, `modules`,
+`hotloader` and `delirium` jobs, which run other people's build scripts and downloads, cannot. Values a run gets
 from GitHub (the run's URL) reach the scripts as environment variables, never pasted into them.
 
 Only a person starts the workflow, for a release

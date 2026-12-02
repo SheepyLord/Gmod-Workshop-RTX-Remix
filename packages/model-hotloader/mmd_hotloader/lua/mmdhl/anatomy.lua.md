@@ -66,3 +66,6 @@ includes this file in both realms after `physics_editor.lua`.
   `A.CHANGE` degrees. This player's finger settings switch the fingers off (every finger put back), scale their
   curl and switch contact off. A hand any of whose finger bones something else posed (the Finger Poser) is left alone,
   and so is a hand whose bones change under it. Off again, every finger this posed is put back.
+- **Bodies the Dynamic Active Ragdoll drives ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)):** one system at a time per body.
+  `A.Eligible` refuses a ragdoll marked `MMDHLActive`, and `A.Untrack(ent)` lets go of one the joints had at the tick
+  it is taken ([active.lua](active.lua.md)); let go by the engine, it is a ragdoll the joints find again.

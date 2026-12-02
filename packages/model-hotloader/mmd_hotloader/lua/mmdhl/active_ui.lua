@@ -1,0 +1,94 @@
+-- The Dynamic Active Ragdoll settings (ADR 0303): a sub-tab of the Model Hotloader library's Physics & Performance
+-- tab and a section of the Utilities Characters page, the same rows on both through physics_settings.lua's
+-- mmdhl.SettingsTab and mmdhl.SettingsForm. Every setting is the server's (active.lua M.SETTINGS, replicated): only
+-- the game's host changes them, everyone else sees them greyed.
+local L=mmdhl.L
+local M=mmdhl.active
+if not (M and M.SETTINGS) then return end
+local function host() return game.SinglePlayer() or (IsValid(LocalPlayer()) and LocalPlayer():IsListenServerHost()) end
+local defaults={}
+for _,d in ipairs(M.SETTINGS) do defaults[d[1]]=d[2] end
+-- A slider's knob and text box take input whatever the slider's own state: (dis)able them all.
+local function enable(p,on)
+ p:SetEnabled(on)
+ for _,child in ipairs(p.GetChildren and p:GetChildren() or {}) do enable(child,on) end
+end
+-- A server setting's row: only the host changes it.
+local function serverRow(p)
+ local think=p.Think
+ p.Think=function(self)
+  if think then think(self) end
+  local on=host()
+  if self.MMDHLHost~=on then self.MMDHLHost=on enable(self,on) self:SetAlpha(on and 255 or 120) end
+ end
+ return p
+end
+local function slider(ui,cvar,label,min,max,decimals,hint)
+ local p=ui.number(label,min,max,decimals,hint) p:SetConVar(cvar) p:SetDefaultValue(tonumber(defaults[cvar])) return p
+end
+-- What the server says of the engine (active.lua's status): on, off, no module, or why it did not start.
+local function statusText()
+ local c=GetConVar('mmdhl_active_ragdoll') local wanted=c and c:GetBool() or false
+ local said=GetGlobal2String('MMDHLActiveStatus','')
+ if not wanted then return L'active.status.off',false end
+ if said=='on' then return L'active.status.on',true end
+ if said=='no_module' then return L'active.status.no_module',false end
+ if said=='' or said=='off' then return L'active.status.starting',false end
+ return L('active.status.error',{reason=said}),false
+end
+local function rows(ui)
+ if not ui.form then ui.text(L'active.title',true) end
+ ui.text(L'active.intro')
+ local status=ui.status()
+ status.Think=function(p)
+  if (p.nextUpdate or 0)>RealTime() then return end p.nextUpdate=RealTime()+.5
+  local text,on=statusText()
+  p:SetText(text..(host() and '' or '  ·  '..L'physics_editor.anatomy.host_only'))
+  p:SetTextColor(on and Color(36,120,64) or ui.muted)
+ end
+ serverRow(ui.check('mmdhl_active_ragdoll',L'active.enable',L'active.enable.tooltip'))
+ ui.text(L'active.living',true)
+ local npcs=serverRow(ui.combo(L'active.npcs',L'active.npcs.tooltip'))
+ local choices={{L'active.npcs.every',2},{L'active.npcs.kill',1},{L'active.npcs.none',0}}
+ for _,c in ipairs(choices) do npcs:AddChoice(c[1],c[2]) end
+ npcs.OnSelect=function(_,_,_,value) if host() then RunConsoleCommand('mmdhl_active_ragdoll_npcs',tostring(value)) end end
+ local think=npcs.Think
+ npcs.Think=function(p)
+  if think then think(p) end
+  local c=GetConVar('mmdhl_active_ragdoll_npcs') local value=c and c:GetInt() or 2
+  if p.MMDHLShown~=value and not p:IsMenuOpen() then
+   p.MMDHLShown=value
+   for _,choice in ipairs(choices) do if choice[2]==value then p:SetValue(choice[1]) end end
+  end
+ end
+ serverRow(slider(ui,'mmdhl_active_ragdoll_min_damage',L'active.min_damage',0,100,0,L'active.min_damage.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_knockdown',L'active.knockdown',0,95,0,L'active.knockdown.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_getup',L'active.getup',.5,30,1,L'active.getup.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_corpse_time',L'active.corpse_time',0,600,0,L'active.corpse_time.tooltip'))
+ ui.text(L'active.ragdolls',true)
+ ui.text(L'active.ragdolls.help')
+ serverRow(slider(ui,'mmdhl_active_ragdoll_health',L'active.health',0,1000,0,L'active.health.tooltip'))
+ ui.text(L'active.body',true)
+ serverRow(slider(ui,'mmdhl_active_ragdoll_strength',L'active.strength',10,300,0,L'active.strength.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_force',L'active.force',0,300,0,L'active.force.tooltip'))
+ serverRow(ui.check('mmdhl_active_ragdoll_headshots',L'active.headshots',L'active.headshots.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_max',L'active.max',1,16,0,L'active.max.tooltip'))
+ ui.advanced(L'active.more')
+ serverRow(ui.check('mmdhl_active_ragdoll_step_limit',L'active.step_limit',L'active.step_limit.tooltip'))
+ serverRow(ui.check('mmdhl_active_ragdoll_debug',L'active.debug',L'active.debug.tooltip'))
+ ui.main()
+ ui.action(L'active.restore',function()
+  if not host() then return end
+  for _,d in ipairs(M.SETTINGS) do RunConsoleCommand(d[1],d[2]) end
+ end)
+ ui.text(L'active.restore.help')
+ ui.text(L'active.credit')
+end
+-- The library's Physics & Performance sub-tab (ui.lua builds it when it is first shown).
+function mmdhl.BuildActiveSettings(parent,s,fonts,styleChoices)
+ local ui=mmdhl.SettingsTab(parent,s,fonts,styleChoices)
+ rows(ui)
+ return ui.root
+end
+-- The section of the Utilities Characters page (ui.lua's PopulateToolMenu).
+function mmdhl.BuildActiveSettingsForm(form) rows(mmdhl.SettingsForm(form)) end

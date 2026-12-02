@@ -1,0 +1,472 @@
+//! gmsv_nldelirium_win64.dll: Delirium Physics for the Model Hotloader's active ragdolls (ADR 0303).
+//!
+//! `require('nldelirium')` gives the global table `nldelirium`. Its functions take and give Source's units (inches,
+//! degrees, QAngles in pitch, yaw, roll) and return `false, text` for a problem instead of raising a Lua error. A
+//! fault inside the engine (a Rust panic) is caught here: it ends the call, or the one body being stepped, and
+//! never the game. The Lua that calls it is the Model Hotloader's `mmdhl/active.lua`.
+
+pub mod bridge;
+pub mod lua;
+pub mod math;
+
+use bridge::{BODIES, BodyOptions, Bone, Engine, Frame, Ground, STATE};
+use lua::{Stack, State, Value};
+use math::*;
+use std::ffi::c_int;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
+static FAULTS: AtomicU32 = AtomicU32::new(0);
+
+type Reply = Result<Vec<Value>, String>;
+
+fn fault_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "no message".into())
+}
+
+fn call(l: State, f: fn(&Stack, &mut Option<Engine>) -> Reply) -> c_int {
+    let Some(api) = lua::api() else { return 0 };
+    let stack = Stack { lua: l, api, top: unsafe { (api.gettop)(l) } };
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut guard = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        f(&stack, &mut guard)
+    }));
+    let reply = result.unwrap_or_else(|p| {
+        FAULTS.fetch_add(1, Ordering::Relaxed);
+        Err(format!("a fault inside the engine: {}", fault_text(p.as_ref())))
+    });
+    match reply {
+        Ok(values) => stack.push(&values),
+        Err(why) => stack.push(&[Value::Bool(false), Value::Text(why)]),
+    }
+}
+
+fn open(e: &mut Option<Engine>) -> Result<&mut Engine, String> {
+    e.as_mut().ok_or_else(|| "the engine is not open".to_string())
+}
+
+fn yes() -> Reply {
+    Ok(vec![Value::Bool(true)])
+}
+
+fn metres(v: [f32; 3]) -> [f32; 3] {
+    scale(v, INCH)
+}
+
+fn inches(v: [f32; 3]) -> [f32; 3] {
+    scale(v, 1.0 / INCH)
+}
+
+/// 18 bodies as Lua gives them: x, y, z in inches and pitch, yaw, roll in degrees each.
+fn frames(values: &[f32]) -> Result<Vec<Frame>, String> {
+    if values.len() != BODIES * 6 {
+        return Err(format!("{} numbers for 18 bodies, 6 each", values.len()));
+    }
+    Ok(values.chunks(6).map(|c| (metres([c[0], c[1], c[2]]), angles_quat(c[3], c[4], c[5]))).collect())
+}
+
+fn whole(values: &[f32], what: &str) -> Result<Vec<i32>, String> {
+    values.iter().map(|v| if v.fract() == 0.0 && v.abs() < 1e6 { Ok(*v as i32) } else { Err(format!("{what} must be whole numbers")) }).collect()
+}
+
+fn f_open(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    if e.is_none() {
+        let dir = if s.given(1) { Some(s.text(1)?) } else { None };
+        *e = Some(Engine::open(dir.as_deref())?);
+    }
+    let engine = open(e)?;
+    Ok(vec![Value::Bool(true), Value::Number(engine.missing as f64), Value::Number(Engine::version() as f64)])
+}
+
+fn f_close(_: &Stack, e: &mut Option<Engine>) -> Reply {
+    *e = None;
+    yes()
+}
+
+/// Info() -> open, actors, bodies, faults caught, threads (0 before two bodies were ever due a step at once, 1 when
+/// bodies are stepped one after another).
+fn f_info(_: &Stack, e: &mut Option<Engine>) -> Reply {
+    let (actors, bodies) = e.as_ref().map_or((0, 0), |e| (e.actor_count(), e.body_count()));
+    Ok(vec![Value::Bool(e.is_some()), Value::Number(actors as f64), Value::Number(bodies as f64), Value::Number(FAULTS.load(Ordering::Relaxed) as f64),
+            Value::Number(bridge::threads() as f64)])
+}
+
+/// Switches(step limit, head shots kill, fire reaction, side by side): the engine's own three, and whether two or
+/// more bodies due a step are stepped on threads of their own (given only to turn it off or on again).
+fn f_switches(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Engine::set_switches(s.flag(1), s.flag(2), s.flag(3));
+    if let (Some(e), true) = (e.as_mut(), s.given(4)) {
+        e.side_by_side = s.flag(4);
+    }
+    yes()
+}
+
+/// Body(parents, positions, rotations, parts, joints, physics, size, weight, neck, head_raise, head_grow)
+fn f_body(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let parents = whole(&s.numbers(1, 512)?, "parents")?;
+    let n = parents.len();
+    let positions = s.numbers(2, 512 * 3)?;
+    let rotations = s.numbers(3, 512 * 4)?;
+    let parts = whole(&s.numbers(4, 512)?, "parts")?;
+    let joints = whole(&s.numbers(5, 512)?, "joints")?;
+    let physics = whole(&s.numbers(6, 512)?, "bodies")?;
+    if positions.len() != n * 3 || rotations.len() != n * 4 || parts.len() != n || joints.len() != n || physics.len() != n {
+        return Err("the skeleton's tables differ in length".into());
+    }
+    let bones = (0..n)
+        .map(|b| Bone {
+            parent: parents[b],
+            pos: metres([positions[b * 3], positions[b * 3 + 1], positions[b * 3 + 2]]),
+            rot: qnorm([rotations[b * 4], rotations[b * 4 + 1], rotations[b * 4 + 2], rotations[b * 4 + 3]]),
+            part: parts[b],
+            joint: joints[b],
+            physics: physics[b],
+        })
+        .collect();
+    let options = BodyOptions {
+        size_mode: if s.given(7) { s.int(7)?.clamp(0, 2) } else { 2 },
+        weight: s.float_or(8, 0.0)?,
+        neck: s.float_or(9, 1.0)?,
+        head_raise: s.float_or(10, 0.0)? * INCH,
+        head_grow: s.float_or(11, 1.0)?,
+        drop: s.float_or(12, 0.0)? * INCH,
+    };
+    let (id, scale, weight, low) = open(e)?.create_body(bones, options)?;
+    Ok(vec![Value::Number(id as f64), Value::Number(scale as f64), Value::Number(weight as f64), Value::Number((low / INCH) as f64)])
+}
+
+fn f_free_body(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.destroy_body(s.id(1)?))])
+}
+
+/// Spawn(body, now, before or nil, dt, seed)
+fn f_spawn(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let body = s.id(1)?;
+    let now = frames(&s.numbers(2, BODIES * 6)?)?;
+    let before = if s.given(3) { Some((frames(&s.numbers(3, BODIES * 6)?)?, s.float(4)?)) } else { None };
+    let seed = s.float_or(5, 0.3)?;
+    let id = open(e)?.spawn(body, &now, before.as_ref().map(|(f, dt)| (f.as_slice(), *dt)), seed)?;
+    Ok(vec![Value::Number(id as f64)])
+}
+
+fn f_free(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.destroy(s.id(1)?))])
+}
+
+/// Renew(id, pose or nil, seed): a fresh agent for the actor, in its world: at rest in `pose` (the 18 bodies, as
+/// Spawn's `now`), or with none in the pose and the motion the body has now. Its tasks, leashes and health end.
+fn f_renew(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let pose = if s.given(2) { Some(frames(&s.numbers(2, BODIES * 6)?)?) } else { None };
+    open(e)?.renew(id, s.float_or(3, 0.4)?, pose.as_deref())?;
+    yes()
+}
+
+/// World(id, fx, fy, fz, fhalf, x0, y0, cell, nx, ny, heights): a floor (fhalf over 0) and a patch of ground
+/// (nx over 0), in inches.
+fn f_world(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let half = s.float_or(5, 0.0)?;
+    let floor = if half > 0.0 { Some([s.float(2)? * INCH, s.float(3)? * INCH, s.float(4)? * INCH, half * INCH]) } else { None };
+    let nx = if s.given(9) { s.int(9)?.max(0) as usize } else { 0 };
+    let heights: Vec<f32>;
+    let ground = if nx > 0 {
+        let ny = s.int(10)?.max(0) as usize;
+        heights = s.numbers(11, 256 * 256)?.iter().map(|h| h * INCH).collect();
+        Some(Ground { x0: s.float(6)? * INCH, y0: s.float(7)? * INCH, cell: s.float(8)? * INCH, nx, ny, heights: &heights })
+    } else {
+        None
+    };
+    let triangles = open(e)?.set_world(id, floor, ground)?;
+    Ok(vec![Value::Number(triangles as f64)])
+}
+
+/// Boxes(id, flat): 16 numbers a box: centre (in), angles (deg), half size (in), velocity (in/s), spin (deg/s,
+/// world axes), kind (0 a vehicle, 1 an object, +16 a player's).
+fn f_boxes(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let flat = if s.given(2) { s.numbers(2, 64 * 16)? } else { vec![] };
+    if flat.len() % 16 != 0 {
+        return Err("16 numbers a box".into());
+    }
+    let count = flat.len() / 16;
+    let (mut boxes, mut kinds, mut spins) = (Vec::with_capacity(count * 13), Vec::with_capacity(count), Vec::with_capacity(count * 3));
+    let rad = std::f32::consts::PI / 180.0;
+    for b in flat.chunks(16) {
+        let q = angles_quat(b[3], b[4], b[5]);
+        boxes.extend_from_slice(&metres([b[0], b[1], b[2]]));
+        boxes.extend_from_slice(&q);
+        boxes.extend_from_slice(&metres([b[6].abs(), b[7].abs(), b[8].abs()]));
+        boxes.extend_from_slice(&metres([b[9], b[10], b[11]]));
+        spins.extend_from_slice(&[b[12] * rad, b[13] * rad, b[14] * rad]);
+        let kind = b[15] as i32;
+        kinds.push(if matches!(kind & !16, 0 | 1 | 3) { kind } else { 1 });
+    }
+    open(e)?.set_boxes(id, &boxes, &kinds, &spins)?;
+    yes()
+}
+
+fn f_step(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let dt = s.float(1)?;
+    Ok(vec![Value::Number(open(e)?.step(dt) as f64)])
+}
+
+/// Pose(id, out): out[1..108], x, y, z (in) and pitch, yaw, roll (deg) of each body.
+fn f_pose(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let Some(pose) = open(e)?.pose(s.id(1)?) else { return Err("no such actor".into()) };
+    let mut out = [0.0f32; BODIES * 6];
+    for (i, f) in pose.iter().enumerate() {
+        out[i * 6..i * 6 + 3].copy_from_slice(&inches(f.0));
+        out[i * 6 + 3..i * 6 + 6].copy_from_slice(&quat_angles(f.1));
+    }
+    s.fill(2, &out)?;
+    yes()
+}
+
+/// Motion(id, out): out[1..108], velocity (in/s) and spin (deg/s, world axes) of each body.
+fn f_motion(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let Some(motion) = open(e)?.motion(s.id(1)?) else { return Err("no such actor".into()) };
+    let mut out = [0.0f32; BODIES * 6];
+    let deg = 180.0 / std::f32::consts::PI;
+    for (i, m) in motion.iter().enumerate() {
+        out[i * 6..i * 6 + 3].copy_from_slice(&inches(m.0));
+        out[i * 6 + 3..i * 6 + 6].copy_from_slice(&scale(m.1, deg));
+    }
+    s.fill(2, &out)?;
+    yes()
+}
+
+/// State(id, out, get_up_after): out[1..34]:
+///  1 balancing, 2 fallen, 3 settled, 4 relaxing, 5 catching its fall, 6 rolled up, 7 awake, 8 dead, 9 a task runs,
+///  10 seconds lying still, 11 lying face up, 12-14 the way from hips to head on the ground, 15-17 centre of mass
+///  (in), 18-20 its velocity (in/s), 21 mass (kg), 22 kinetic energy, 23 burning, 24 in water, 25 has a stance,
+///  26-28 the stance (in), 29 a dead body at rest, 30 shocked, 31 jumping, 32 stopped by a fault, 33 steps run,
+///  34 due to get up.
+fn f_state(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let after = s.float_or(3, 0.0)?;
+    let Some(mut state) = open(e)?.state(s.id(1)?, after) else { return Err("no such actor".into()) };
+    for range in [14..17, 17..20, 25..28] {
+        for v in &mut state[range] {
+            *v /= INCH;
+        }
+    }
+    debug_assert_eq!(state.len(), STATE);
+    s.fill(2, &state)?;
+    yes()
+}
+
+fn f_events(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Texts(open(e)?.events(s.id(1)?))])
+}
+
+fn f_broken(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![open(e)?.broken(s.id(1)?).map_or(Value::Nil, Value::Text)])
+}
+
+fn f_send(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let n = open(e)?.send(s.id(1)?, &s.text(2)?)?;
+    Ok(vec![Value::Number(n as f64)])
+}
+
+/// Shot(id, fx, fy, fz, dx, dy, dz, health, push, set, force) -> the part hit
+fn f_shot(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let set = if s.given(10) { s.text(10)? } else { "*".to_string() };
+    let part = open(e)?.shot(s.id(1)?, metres(s.vector(2)?), s.vector(5)?, s.float(8)?, s.float_or(9, 0.0)?, &set, s.float_or(11, 0.0)?)?;
+    Ok(vec![Value::Number(part as f64)])
+}
+
+fn f_push(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.push(s.id(1)?, metres(s.vector(2)?), s.vector(5)?)?;
+    yes()
+}
+
+fn f_velocity(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.add_velocity(s.id(1)?, metres(s.vector(2)?))?;
+    yes()
+}
+
+fn f_explosion(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.explosion(s.id(1)?, metres(s.vector(2)?), s.float(5)? * INCH, s.float(6)? * INCH)?;
+    yes()
+}
+
+fn f_melee(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.melee(s.id(1)?, metres(s.vector(2)?), s.vector(5)?, metres(s.vector(8)?), s.flag(11))?;
+    yes()
+}
+
+fn f_flinch(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.flinch(s.id(1)?, metres(s.vector(2)?))?;
+    yes()
+}
+
+fn f_fire(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.fire(s.id(1)?, s.flag(2), s.float_or(3, 100.0)?)?;
+    yes()
+}
+
+fn f_tase(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.tase(s.id(1)?, s.float(2)?)?;
+    yes()
+}
+
+fn f_balance(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let look = if s.given(2) { Some(metres(s.vector(2)?)) } else { None };
+    open(e)?.balance(s.id(1)?, look)?;
+    yes()
+}
+
+fn f_catch_fall(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.catch_fall(s.id(1)?)?;
+    yes()
+}
+
+fn f_high_fall(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.high_fall(s.id(1)?)?;
+    yes()
+}
+
+fn f_relax(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.relax(s.id(1)?, s.float_or(2, -1.0)?, s.float_or(3, -1.0)?)?;
+    yes()
+}
+
+fn f_dead(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.set_dead(s.id(1)?, s.flag(2))?;
+    yes()
+}
+
+fn f_stop_task(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.stop_task(s.id(1)?)?;
+    yes()
+}
+
+fn f_strength(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.set_strength(s.id(1)?, s.float(2)?)?;
+    yes()
+}
+
+fn f_reactions(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.set_reactions(s.id(1)?, s.int(2)?)?;
+    yes()
+}
+
+fn f_override(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.set_override(s.id(1)?, &s.text(2)?, &s.text(3)?, s.float(4)?)?;
+    yes()
+}
+
+fn f_hold(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.hold(s.id(1)?, &s.text(2)?, s.float(3)?, s.float_or(4, 1.0)?, s.float_or(5, 0.0)?)?;
+    yes()
+}
+
+fn f_follow(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.follow(s.id(1)?, &s.text(2)?, s.float(3)?)?;
+    yes()
+}
+
+fn f_incoming(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    if s.given(2) {
+        let f = frames(&s.numbers(2, BODIES * 6)?)?;
+        open(e)?.incoming(id, Some(&f))?;
+    } else {
+        open(e)?.incoming(id, None)?;
+    }
+    yes()
+}
+
+fn f_rise(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.muscle_rise(s.id(1)?, s.flag(2), s.float_or(3, -1.0)?)?;
+    yes()
+}
+
+/// Leash(id, part, ax, ay, az, bx, by, bz, length): the point a (on the part) kept within `length` of b.
+fn f_leash(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let at = if s.given(3) { Some(metres(s.vector(3)?)) } else { None };
+    let anchor = if s.given(6) { Some(metres(s.vector(6)?)) } else { None };
+    open(e)?.leash(s.id(1)?, s.int(2)?, at, anchor, s.float_or(9, 0.0)? * INCH)?;
+    yes()
+}
+
+fn f_unleash(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.unleash(s.id(1)?, if s.given(2) { s.int(2)? } else { -1 })?;
+    yes()
+}
+
+fn f_nearest_part(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let part = open(e)?.nearest_part(s.id(1)?, metres(s.vector(2)?))?;
+    Ok(vec![Value::Number(part as f64)])
+}
+
+fn f_water(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let level = if s.given(2) { Some(s.float(2)? * INCH) } else { None };
+    open(e)?.set_water(s.id(1)?, level)?;
+    yes()
+}
+
+fn f_diagnose(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Text(open(e)?.diagnose(s.id(1)?)?)])
+}
+
+macro_rules! exported {
+    ($($lua:literal => $shim:ident => $f:ident),* $(,)?) => {
+        $(unsafe extern "C-unwind" fn $shim(l: State) -> c_int { call(l, $f) })*
+        const FUNCTIONS: &[(&std::ffi::CStr, lua::Function)] = &[$(($lua, $shim)),*];
+    };
+}
+
+exported! {
+    c"Open" => l_open => f_open, c"Close" => l_close => f_close, c"Info" => l_info => f_info,
+    c"Switches" => l_switches => f_switches, c"Body" => l_body => f_body, c"FreeBody" => l_free_body => f_free_body,
+    c"Spawn" => l_spawn => f_spawn, c"Free" => l_free => f_free, c"Renew" => l_renew => f_renew, c"World" => l_world => f_world,
+    c"Boxes" => l_boxes => f_boxes, c"Step" => l_step => f_step, c"Pose" => l_pose => f_pose,
+    c"Motion" => l_motion => f_motion, c"State" => l_state => f_state, c"Events" => l_events => f_events,
+    c"Broken" => l_broken => f_broken, c"Send" => l_send => f_send, c"Shot" => l_shot => f_shot,
+    c"Push" => l_push => f_push, c"Velocity" => l_velocity => f_velocity, c"Explosion" => l_explosion => f_explosion,
+    c"Melee" => l_melee => f_melee, c"Flinch" => l_flinch => f_flinch, c"Fire" => l_fire => f_fire,
+    c"Tase" => l_tase => f_tase, c"Balance" => l_balance => f_balance, c"CatchFall" => l_catch_fall => f_catch_fall,
+    c"HighFall" => l_high_fall => f_high_fall, c"Relax" => l_relax => f_relax, c"Dead" => l_dead => f_dead,
+    c"StopTask" => l_stop_task => f_stop_task, c"Strength" => l_strength => f_strength,
+    c"Reactions" => l_reactions => f_reactions, c"Override" => l_override => f_override, c"Hold" => l_hold => f_hold,
+    c"Follow" => l_follow => f_follow, c"Incoming" => l_incoming => f_incoming, c"Rise" => l_rise => f_rise,
+    c"Leash" => l_leash => f_leash, c"Unleash" => l_unleash => f_unleash, c"NearestPart" => l_nearest_part => f_nearest_part,
+    c"Water" => l_water => f_water, c"Diagnose" => l_diagnose => f_diagnose,
+}
+
+/// The module's version, for the Lua side's check.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Garry's Mod calls this when Lua requires the module: it sets the global table `nldelirium`.
+///
+/// # Safety
+/// `l` must be the Lua state the game hands a binary module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn gmod13_open(l: State) -> c_int {
+    let Some(api) = lua::api() else { return 0 };
+    unsafe {
+        (api.createtable)(l, 0, FUNCTIONS.len() as c_int + 1);
+        for (name, f) in FUNCTIONS {
+            (api.pushcclosure)(l, *f, 0);
+            (api.setfield)(l, -2, name.as_ptr());
+        }
+        (api.pushlstring)(l, VERSION.as_ptr() as *const std::ffi::c_char, VERSION.len());
+        (api.setfield)(l, -2, c"VERSION".as_ptr());
+        (api.setfield)(l, lua::GLOBALS, c"nldelirium".as_ptr());
+    }
+    0
+}
+
+/// Garry's Mod calls this when the Lua state closes: every body and actor goes with it.
+///
+/// # Safety
+/// As `gmod13_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn gmod13_close(_l: State) -> c_int {
+    let _ = std::panic::catch_unwind(|| {
+        *ENGINE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    });
+    0
+}

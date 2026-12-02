@@ -709,14 +709,17 @@ function PANEL:AddRows(ids)
  -- The chosen entry listed again: its details as a rebuild shows them.
  if chosen then self:Choose(chosen) elseif not self.selected then self.Details:SetText(self:NothingChosenText(built.total)) end
 end
--- The Physics & Performance tab: two sub-tabs, Hair and Clothing (physics_settings.lua) and Dynamic Ragdoll Collision
--- Joint (anatomy_ui.lua), each built the first time it is shown. PANEL:ShowPhysicsSub switches between them.
+-- The Physics & Performance tab: three sub-tabs, Hair and Clothing (physics_settings.lua), Dynamic Ragdoll Collision
+-- Joint (anatomy_ui.lua) and Dynamic Active Ragdoll (active_ui.lua), each built the first time it is shown.
+-- PANEL:ShowPhysicsSub switches between them.
 function PANEL:BuildPhysicsPage()
  local s,f=self.S,self.Fonts
  local page=self:Add('DPanel') page:Dock(FILL) page:SetPaintBackground(false) self.PhysicsSettings=page
  local bar=page:Add('DPanel') bar:Dock(TOP) bar:SetTall(s(34)) bar:SetPaintBackground(false) bar:DockMargin(0,0,0,s(6))
  page.Subtabs={}
- for _,sub in ipairs({{'secondary',L'physics.subtab.secondary'},{'ragdoll',L'physics.subtab.ragdoll'}}) do
+ local subs={{'secondary',L'physics.subtab.secondary'},{'ragdoll',L'physics.subtab.ragdoll'}}
+ if mmdhl.BuildActiveSettings then subs[#subs+1]={'active',L'physics.subtab.active'} end
+ for _,sub in ipairs(subs) do
   local b=button(bar,sub[2],function() self:ShowPhysicsSub(sub[1]) end,s(32),f.Body,'tab')
   surface.SetFont(f.Body) b:SetWide(surface.GetTextSize(sub[2])+s(36)) b:Dock(LEFT) b:DockMargin(0,0,s(6),0)
   page.Subtabs[sub[1]]=b
@@ -729,9 +732,11 @@ function PANEL:ShowPhysicsSub(id)
  self.physicsSub=id
  if id=='secondary' and not IsValid(page.Secondary) then page.Secondary=mmdhl.BuildPhysicsSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Secondary) end
  if id=='ragdoll' and not IsValid(page.Ragdoll) and mmdhl.BuildAnatomySettings then page.Ragdoll=mmdhl.BuildAnatomySettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Ragdoll) end
+ if id=='active' and not IsValid(page.Active) and mmdhl.BuildActiveSettings then page.Active=mmdhl.BuildActiveSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Active) end
  for k,b in pairs(page.Subtabs) do b.Selected=k==id end
  if IsValid(page.Secondary) then page.Secondary:SetVisible(id=='secondary') end
  if IsValid(page.Ragdoll) then page.Ragdoll:SetVisible(id=='ragdoll') end
+ if IsValid(page.Active) then page.Active:SetVisible(id=='active') end
  page:InvalidateLayout(true)
 end
 function PANEL:Refresh()
@@ -1210,6 +1215,11 @@ hook.Add('PopulateToolMenu','MMDHL.Menu',function()
   if mmdhl.BuildAnatomySettingsForm then
    local ragdoll=vgui.Create('DForm',panel) ragdoll:SetName(L'physics.subtab.ragdoll') panel:AddItem(ragdoll)
    mmdhl.BuildAnatomySettingsForm(ragdoll)
+  end
+  -- The Dynamic Active Ragdoll settings, the library sub-tab's rows (active_ui.lua).
+  if mmdhl.BuildActiveSettingsForm then
+   local active=vgui.Create('DForm',panel) active:SetName(L'physics.subtab.active') active:SetExpanded(false) panel:AddItem(active)
+   mmdhl.BuildActiveSettingsForm(active)
   end
  end)
  -- The server's settings (server_settings.lua), in the category where Sandbox keeps its own.

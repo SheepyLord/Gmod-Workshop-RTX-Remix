@@ -1,0 +1,181 @@
+<#
+.SYNOPSIS
+Builds gmsv_nldelirium_win64.dll: this repository's module (delirium/native) linked with Delirium Physics at the
+commit pins.json names (ADR 0303). See build_delirium.ps1.md.
+
+.EXAMPLE
+tools\ci\build_delirium.ps1 -RunUrl <run>
+tools\ci\build_delirium.ps1 -Source out\ref\delirium-physics-no-game -RustRoot <main checkout>\out\rust -Test
+#>
+param(
+    # Where the built file goes, as <part>\<path in the part> (default out\ci\built).
+    [string] $Out,
+    # Scratch for the engine's source, the crate's copy and the build (default out\ci\work-delirium).
+    [string] $Work,
+    # A clone of the engine at the pinned commit, instead of fetching it.
+    [string] $Source,
+    # A folder holding a Rust install as rustup\ and cargo\ (RUSTUP_HOME, CARGO_HOME), instead of the one on PATH.
+    [string] $RustRoot,
+    # The workflow run that builds it (recorded with the file).
+    [string] $RunUrl,
+    # Also run the crate's tests (the engine with no game: a body stands, is shot, falls).
+    [switch] $Test,
+    # Resolve the crates again and put the new Cargo.lock back into delirium\native (a dependency changed).
+    [switch] $UpdateLock,
+    [ValidateRange(1, 64)] [int] $Jobs = 4
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+Import-Module (Join-Path $repo 'tools\lib\VsDevEnv.psm1') -Force
+$pins = (Get-Content (Join-Path $PSScriptRoot 'pins.json') -Raw | ConvertFrom-Json).delirium
+if (-not $Out) { $Out = Join-Path $repo 'out\ci\built' }
+if (-not $Work) { $Work = Join-Path $repo 'out\ci\work-delirium' }
+$here = (Get-Location).ProviderPath
+$Out = [IO.Path]::GetFullPath([IO.Path]::Combine($here, $Out))
+$Work = [IO.Path]::GetFullPath([IO.Path]::Combine($here, $Work))
+if ($Source) { $Source = [IO.Path]::GetFullPath([IO.Path]::Combine($here, $Source)) }
+if ($RustRoot) { $RustRoot = [IO.Path]::GetFullPath([IO.Path]::Combine($here, $RustRoot)) }
+New-Item -ItemType Directory -Force $Out, $Work, (Join-Path $Work 'tmp') | Out-Null
+# Compiler and tool scratch stays inside the work folder (AGENTS.md rule 9).
+$env:TEMP = $env:TMP = Join-Path $Work 'tmp'
+
+function Invoke-Native([string] $What, [scriptblock] $Body) {
+    # The exit code decides; a tool's stderr is passed on as text (Windows PowerShell would stop at it).
+    $ErrorActionPreference = 'Continue'
+    & $Body 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE) { throw "$What failed (exit $LASTEXITCODE)" }
+}
+function Get-Sha256([string] $Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower() }
+function Copy-Tree([string] $From, [string] $To, [string[]] $ExcludeDirs = @()) {
+    $extra = @(); if ($ExcludeDirs.Count) { $extra = @('/XD') + $ExcludeDirs }
+    robocopy $From $To /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 @extra | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "copying $From failed (robocopy exit $LASTEXITCODE)" }
+    $global:LASTEXITCODE = 0
+}
+
+# --- the engine's source at the pinned commit ----------------------------------------------------
+if ($Source) {
+    $head = (git -C $Source rev-parse HEAD).Trim()
+    if ($head -ne $pins.commit) { throw "the clone at -Source is at $head, the pin is $($pins.commit)" }
+    $dirty = @(git -C $Source status --porcelain -- $pins.paths)
+    if ($dirty.Count) { throw "the clone at -Source has changes in the pinned paths: $($dirty -join '; ')" }
+    $clone = $Source
+} else {
+    $clone = Join-Path $Work 'clone'
+    if (-not (Test-Path (Join-Path $clone '.git'))) {
+        New-Item -ItemType Directory -Force $clone | Out-Null
+        Invoke-Native 'git init' { git -C $clone init --quiet }
+        Invoke-Native 'git remote' { git -C $clone remote add origin $pins.repository }
+    }
+    Invoke-Native 'fetch the pinned commit' { git -C $clone fetch --quiet --depth 1 origin $pins.commit }
+    Invoke-Native 'check it out' { git -C $clone checkout --quiet --detach --force FETCH_HEAD }
+    $head = (git -C $clone rev-parse HEAD).Trim()
+    if ($head -ne $pins.commit) { throw "fetched $head, the pin is $($pins.commit)" }
+}
+# Only what the module is built from: the engine, its data readers, its C interface, and the two stand-in data
+# files the interface embeds. The playroom, its assets and the plugins stay out.
+$upstream = Join-Path $Work 'upstream'
+if (Test-Path $upstream) { Remove-Item -Recurse -Force $upstream }
+foreach ($rel in $pins.paths) {
+    $from = Join-Path $clone $rel
+    $to = Join-Path $upstream $rel
+    if (Test-Path -LiteralPath $from -PathType Container) { Copy-Tree $from $to }
+    elseif (Test-Path -LiteralPath $from -PathType Leaf) {
+        New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+        Copy-Item -LiteralPath $from -Destination $to -Force
+    } else { throw "the pinned commit has no $rel" }
+}
+# The engine's crates take their version, edition and licence from their workspace: the same values, with only the
+# crates copied here as its members (the playroom's dependencies and its patched renderer crates are not needed).
+$rootToml = [IO.File]::ReadAllText((Join-Path $clone 'Cargo.toml'))
+$package = [regex]::Match($rootToml, '(?ms)^\[workspace\.package\]\r?\n.*?(?=^\[|\z)').Value.Trim()
+if (-not $package) { throw 'the engine''s Cargo.toml has no [workspace.package]' }
+$members = @($pins.paths | Where-Object { $_ -match '^crates/[^/]+$' } | ForEach-Object { '"' + $_ + '"' }) -join ', '
+[IO.File]::WriteAllText((Join-Path $upstream 'Cargo.toml'),
+    "# Written by tools/ci/build_delirium.ps1: the engine's workspace, cut to the crates the module is built from.`n[workspace]`nmembers = [$members]`nresolver = `"3`"`n`n$package`n",
+    [Text.UTF8Encoding]::new($false))
+# This build's one change to the engine's source (GPL-3.0 section 5: a modified version, said so in the part's
+# NOTICE): its C entry points unwind instead of aborting the process, so that a fault inside the engine ends one
+# body and not the game. The module catches it (delirium/native/src/lib.rs, bridge.rs).
+$changed = 0
+foreach ($file in Get-ChildItem -LiteralPath (Join-Path $upstream $pins.unwind.folder) -Filter *.rs -File) {
+    $text = [IO.File]::ReadAllText($file.FullName)
+    $count = ([regex]::Matches($text, [regex]::Escape($pins.unwind.from))).Count
+    if ($count) {
+        [IO.File]::WriteAllText($file.FullName, $text.Replace($pins.unwind.from, $pins.unwind.to), [Text.UTF8Encoding]::new($false))
+        $changed += $count
+    }
+}
+if ($changed -lt $pins.unwind.least) { throw "only $changed entry points were made to unwind, at least $($pins.unwind.least) expected" }
+"engine: $($pins.repository) at $($pins.commit); $changed entry points unwind"
+
+# --- this repository's crate beside it -----------------------------------------------------------
+$native = Join-Path $Work 'native'
+Copy-Tree (Join-Path $repo $pins.crate) $native @('target')
+$lock = Join-Path $repo "$($pins.crate)\Cargo.lock"
+if (-not (Test-Path -LiteralPath $lock)) {
+    if (-not $UpdateLock) { throw "$($pins.crate)\Cargo.lock is missing: run once with -UpdateLock" }
+    # The first lock starts from the engine's own: its crates stay at the versions the engine was made with, and
+    # cargo drops the entries of what is not built here.
+    Copy-Item -LiteralPath (Join-Path $clone 'Cargo.lock') -Destination (Join-Path $native 'Cargo.lock') -Force
+}
+
+# --- the toolchain -------------------------------------------------------------------------------
+if ($RustRoot) {
+    $env:RUSTUP_HOME = Join-Path $RustRoot 'rustup'
+    $env:CARGO_HOME = Join-Path $RustRoot 'cargo'
+    $env:PATH = (Join-Path $env:CARGO_HOME 'bin') + ';' + $env:PATH
+}
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'no cargo on PATH (install Rust, or give -RustRoot)' }
+$have = (& rustc --version) -join ' '
+if ($have -notmatch [regex]::Escape(" $($pins.toolchain) ")) {
+    if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { throw "rustc is '$have', the pin is $($pins.toolchain), and there is no rustup to install it" }
+    Invoke-Native 'install the pinned toolchain' { rustup toolchain install $pins.toolchain --profile minimal --no-self-update }
+    $env:RUSTUP_TOOLCHAIN = $pins.toolchain
+    $have = (& rustc --version) -join ' '
+    if ($have -notmatch [regex]::Escape(" $($pins.toolchain) ")) { throw "rustc is '$have' after installing $($pins.toolchain)" }
+}
+"toolchain: $have"
+Enter-VsDevEnv | Out-Null
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$rustupHome = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE '.rustup' }
+# No folder of this machine in the module: source paths in its messages start at the work folder and the homes.
+# The C runtime is linked in, so the module needs no redistributable; no instruction set beyond x86-64's own, so
+# it runs on every processor the game does.
+$flags = @('-Ctarget-feature=+crt-static', "--remap-path-prefix=$Work=.", "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$rustupHome=rustup")
+$env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
+$env:CARGO_TARGET_DIR = Join-Path $Work 'target'
+# (An array even with one entry: a lone text would be splatted letter by letter.)
+[string[]] $locked = @(if (-not $UpdateLock) { '--locked' })
+$manifest = Join-Path $native 'Cargo.toml'
+
+Invoke-Native 'cargo build' { cargo build --release @locked --manifest-path $manifest -j $Jobs }
+if ($UpdateLock) {
+    Copy-Item -LiteralPath (Join-Path $native 'Cargo.lock') -Destination $lock -Force
+    "wrote $($pins.crate)\Cargo.lock"
+}
+if ($Test) { Invoke-Native 'cargo test' { cargo test --release @locked --manifest-path $manifest -j $Jobs } }
+
+# --- what was built ------------------------------------------------------------------------------
+$built = Join-Path $env:CARGO_TARGET_DIR 'release\nldelirium.dll'
+$exports = (& dumpbin /nologo /exports $built) -join "`n"
+foreach ($name in 'gmod13_open', 'gmod13_close') { if ($exports -notmatch "\b$name\b") { throw "the module does not export $name" } }
+$dependents = @((& dumpbin /nologo /dependents $built) | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim().ToLower() })
+$runtime = @($dependents | Where-Object { $_ -match '^(vcruntime|msvcp|ucrtbase)' })
+if ($runtime.Count) { throw "the module needs a C runtime redistributable: $($runtime -join ', ')" }
+$leak = Select-String -LiteralPath $built -Pattern ([regex]::Escape($Work)), ([regex]::Escape($cargoHome)) -Encoding Default -List
+if ($leak) { throw 'the module holds a folder of this machine' }
+
+$provenance = [ordered]@{}
+$target = Join-Path $Out "$($pins.part)\$($pins.file -replace '/', '\')"
+New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+Copy-Item -LiteralPath $built -Destination $target -Force
+$provenance[(Get-Sha256 $target)] = [ordered]@{
+    part = $pins.part; path = $pins.file; repository = $pins.repository; commit = $pins.commit
+    patches = "$($pins.crate) of this repository (the module's own source), and the engine's C entry points made to unwind ($changed of them)"
+    how = "compiled: cargo build --release --locked with $have, the C runtime linked in"; run = $RunUrl }
+"built $($pins.part)/$($pins.file) ($((Get-Item $target).Length) bytes); depends on $($dependents -join ', ')"
+$path = Join-Path $Out 'provenance-delirium.json'
+[IO.File]::WriteAllText($path, ([ordered]@{ binaries = $provenance; toolchain = $have; engine = $pins.commit } | ConvertTo-Json -Depth 6),
+    [Text.UTF8Encoding]::new($false))
+"delirium: 1 file built; $path"

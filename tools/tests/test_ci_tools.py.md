@@ -9,7 +9,7 @@ matches; the `contains` hashes recorded; another hash refused), a file taken out
 archive's hash checked first), the runtime's install folder laid out as the runtime part (every shipped
 file, `d3d9.dll` recorded as compiled from `runtime/base.json`'s commit, a missing binary or a folder
 without `d3d9.dll` refused), this repository's modules collected with their source, and the cache keys
-(stable, different per build, line-ending independent, exit 2 for an unknown build).
+(stable, different per build, line-ending independent, exit 2 for an unknown build); the keys are the runtime's, the modules', the Hotloader's and, for the active ragdolls' module of ADR 0303, `delirium`).
 
 The runtime fixture checks all 41 NUMOS compute passes and the complete list of night data and notices
 against the package index. It checks the collected bytes and exercises missing passes, data and notices,

@@ -97,6 +97,34 @@
     "policy_in_part": "mmd_hotloader/lua/mmdhl/native_policy.lua",
     "why": "the shipped 2.3.1 natives were built from that commit with staged, uncommitted changes (buoyancy, secondary water); this repository keeps that source (ADR 0107), with its own changes on top, each recorded in source/Source.md with its patch: R19's review fixes (r19-changes.patch), the import progress of 2026-11-10 (import-progress.patch, ADR 0152), the back-face copies of 2026-11-16 (backface-twins.patch, ADR 0228), the mesh separator of 2026-11-16 (separator.patch, ADR 0232) the repository review's fixes of 2026-11-16 (review-fixes.patch, ADR 0234), the background install work of 2026-11-21 (install-priority.patch, ADR 0255) and the bodies without a bone of 2026-11-25 (boneless-bodies.patch, ADR 0266) and the bulk carrier pose capture of 2026-11-30 (carrier-bones.patch) and the code validation's fixes of 2026-12-01 (validation-fixes.patch, ADR 0297)"
   },
+  "delirium": {
+    "repository": "https://github.com/ronokopl/delirium-physics-no-game",
+    "commit": "7d291653a478a7730caa2648997ac5417813a2cc",
+    "licence": "GPL-3.0-only",
+    "part": "delirium-physics",
+    "file": "bin/gmsv_nldelirium_win64.dll",
+    "crate": "delirium/native",
+    "toolchain": "1.100.1",
+    "paths": [
+      "LICENSE",
+      "crates/delirium",
+      "crates/delirium-data",
+      "crates/delirium-sdk",
+      "crates/delirium-room/src/homer-own.json",
+      "crates/delirium-room/src/taskparams-own.txt"
+    ],
+    "unwind": {
+      "folder": "crates/delirium-sdk/src",
+      "from": "extern \"C\" fn",
+      "to": "extern \"C-unwind\" fn",
+      "least": 191
+    },
+    "packaged": {
+      "sha256": "7cf3244a2788bad71cccdc48b1100537b086e6281dbf31db22c465b6856ba709",
+      "built_from": "98035283bbc6b00c89203144f93a32ae860c1e63ee05ee05d9ad155a8ed11c59"
+    },
+    "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the one change to the engine's source is that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game. The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
+  },
   "repository_builds": [
     {
       "part": "fixes",

@@ -2,6 +2,15 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · The Dynamic Active Ragdoll, a second ragdoll sub-menu (experimental, off by default)**, the
+  user's request of 2026-12-01 for the method of Delirium Physics on living NPCs and ragdolls, with their four design
+  choices and their instruction of 2026-12-02 (nothing on the Workshop page, in the changelog or the README until they
+  decide; off by default; inert while off), on `delirium-physics`. The [report](active-ragdoll-report.md): the engine
+  as a GPL-3.0-only server module in a part of its own, built from a pinned commit; what a carrier needed (the hips
+  seated from the hip joints, the soles from the foot hulls, the arms hanging as the neutral pose), why a shot at the
+  takeover threw a character at up to 49 m/s and how a takeover is made clean, why a fallen body needs a fresh agent
+  to stand again; six PoC runs; four bodies cost 1.1 ms a tick side by side; what was not tested and the choices for
+  the next round. ADR 0303.
 - **2026-12-01 · Claude · The Enhanced ground's colour, near the sky's, with a Ground colour setting**, the user's
   "Yes, fix it here" for the flat ground seen through windows, then "Natural ground colour", "Make a near-sky color
   for me, with a new setting to adjust" and "Merge and publish", on `sky-glass`; committed on `main` as `e1ba7737` and

@@ -1,7 +1,8 @@
 # Builds the combined RTX package (what Workshop item 3829070317 carries) on GitHub for a release, with every native
 # binary in it built or fetched here (R16, ADR 0106): the Remix runtime from the fork with runtime/patches,
 # the RTX fixes' modules, the debug module and the material editor's bridge from their pinned sources
-# (tools/ci/pins.json), the Model Hotloader's natives from its source copy in packages/ (ADR 0107), this
+# (tools/ci/pins.json), the Model Hotloader's natives from its source copy in packages/ (ADR 0107), the
+# active ragdolls' module from this repository's crate and the engine at its pinned commit (ADR 0303), this
 # repository's own modules, and the files no workflow can compile downloaded from their publishers and
 # checked against pinned SHA-256 hashes. No native binary comes from packages/.
 #
@@ -20,7 +21,7 @@
 # no push, pull request, tag or schedule does. During development the Workshop item gets packages built
 # on the developer's machine by tools/publish_workshop.py's git hooks.
 #
-# The runtime, the modules and the Hotloader's natives are cached by their sources (tools/ci/cache_key.py):
+# The runtime, the modules, the Hotloader's natives and the active ragdolls' module are cached by their sources (tools/ci/cache_key.py):
 # a run rebuilds them only when those change, or when BUILD_SALT does. Git LFS objects are cached as well; the binaries this
 # workflow makes are never downloaded from Git LFS.
 name: Build the RTX package
@@ -227,9 +228,55 @@ jobs:
             out/ci/built/provenance-hotloader.json
           key: ${{ steps.key.outputs.key }}
 
+  delirium:
+    name: Active ragdolls' module (this repository's crate with the engine at its pinned commit)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Cache key (the crate, its build script and the engine's pin)
+        id: key
+        shell: pwsh
+        run: |
+          $hash = python -I tools/ci/cache_key.py delirium
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "key=delirium-$env:BUILD_SALT-$hash" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
+      - name: A module built from these sources already
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            out/ci/built/delirium-physics
+            out/ci/built/provenance-delirium.json
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
+      - name: Build it (tools/ci/build_delirium.ps1 with the pinned toolchain, the engine fetched at its commit, the crate's tests)
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./tools/ci/build_delirium.ps1 -Work "$env:RUNNER_TEMP\dl" -Test -RunUrl "$env:RUN_URL"
+
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            out/ci/built/delirium-physics
+            out/ci/built/provenance-delirium.json
+          key: ${{ steps.key.outputs.key }}
+
   package:
     name: The RTX package and its hash report
-    needs: [runtime, modules, hotloader]
+    needs: [runtime, modules, hotloader, delirium]
     runs-on: windows-2022
     timeout-minutes: 120
     permissions:
@@ -289,6 +336,15 @@ jobs:
             out/ci/built/model-hotloader
             out/ci/built/provenance-hotloader.json
           key: ${{ needs.hotloader.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: The active ragdolls' module this run's delirium job built or found
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            out/ci/built/delirium-physics
+            out/ci/built/provenance-delirium.json
+          key: ${{ needs.delirium.outputs.key }}
           fail-on-cache-miss: true
 
       - name: Release build of this repository (nlctl.exe, the RTX client module, the glass module)

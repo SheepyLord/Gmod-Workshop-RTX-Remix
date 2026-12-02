@@ -607,6 +607,9 @@ lua/mmd_vmd_npc/sh_core.lua
 lua/mmd_vmd_npc/sv_cache.lua
 lua/mmd_vmd_npc/sv_commands.lua
 lua/mmd_vmd_npc/sv_skeletons.lua
+lua/mmdhl/active.lua
+lua/mmdhl/active_model.lua
+lua/mmdhl/active_ui.lua
 lua/mmdhl/actors.lua
 lua/mmdhl/anatomy.lua
 lua/mmdhl/anatomy_model.lua

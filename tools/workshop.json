@@ -332,6 +332,23 @@
         "--mod",
         "out/inputs/hl2-pbr-rtx/!hl2_pbr_rtx_shipped_2k"
       ]
+    },
+    {
+      "name": "delirium-physics",
+      "build": "package_content",
+      "args": [
+        "--id",
+        "delirium-physics",
+        "--name",
+        "Delirium Physics (Model Hotloader)",
+        "--requires-remix",
+        "--lua-bin",
+        "out/inputs/delirium-physics/bin/gmsv_nldelirium_win64.dll",
+        "--lua-bin",
+        "out/inputs/delirium-physics/bin/nldelirium-LICENSE.txt",
+        "--lua-bin",
+        "out/inputs/delirium-physics/bin/nldelirium-NOTICE.txt"
+      ]
     }
   ],
   "gmpublish": "H:\\SteamLibrary\\steamapps\\common\\GarrysMod_PoC\\bin\\win64\\gmpublish.exe"

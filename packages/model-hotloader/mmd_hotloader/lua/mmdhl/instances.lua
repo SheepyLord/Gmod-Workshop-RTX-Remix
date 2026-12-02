@@ -111,6 +111,9 @@ function mmdhl.TransferPresentation(source,corpse)
  corpse.MMDHLClientInstance=handle corpse.MMDHLAttachmentKey=rig.key..':'..corpse:GetNW2Int('MMDHLGeneration',0)
  corpse.MMDHLClientMorphs={} corpse.MMDHLShadowIndex=mmdhl.ShadowKey(corpse,handle) attached[corpse]=true
  corpse.MMDHLClientCollisionFlags=collisionFlags
+ -- An entity that gave its world away and gets one back (a living NPC whose body stood in for it, active.lua) is
+ -- no longer one that gave it away: should it lose this one, it may make its own again.
+ corpse.MMDHLTransferredGeneration=nil
  if IsValid(proxy) then
   corpse.MMDHLVisual=proxy proxy.MMDOwner=corpse corpse.MMDHLBoundsSequence=nil
   corpse:CallOnRemove('MMDHL.NativeVisualRemove',function(owner) if IsValid(proxy) and proxy.MMDOwner==owner then proxy:Remove() end end)

@@ -153,14 +153,14 @@
    "imported": "2026-11-22T23:02:34+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_commands.lua": {
-   "source": "<repo>\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sv_commands.lua",
+   "source": "<repo>\\out\\dlr\\stage\\reimport\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sv_commands.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "36b64fb8a1838a075e923b1a47719cd9cc87fe9d",
+    "commit": "84fb449d57ca9dd81efb44b3c9e3c4a30d4a0a97",
     "dirty": false
    },
-   "imported": "2026-11-22T23:02:34+00:00"
+   "imported": "2026-12-02T09:44:18+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\q-light\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_flashlight.lua",
@@ -293,9 +293,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_commands.lua": {
-   "size": 251269,
-   "sha256": "aaec00ad36cf6cb7e230635bd8f39973903fb955aa29aefb05ee207d46d62cac",
-   "mtime_ns": 1795387016631319500,
+   "size": 251597,
+   "sha256": "4593a1200063b705d6b96a1c7f875c5cab8bf1601756a1f20e862b358945c3fb",
+   "mtime_ns": 1796201818300307000,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_skeletons.lua": {

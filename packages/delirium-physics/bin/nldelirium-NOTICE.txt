@@ -1,0 +1,31 @@
+gmsv_nldelirium_win64.dll
+Delirium Physics for the Model Hotloader's Dynamic Active Ragdoll
+
+This module is free software under the GNU General Public License, version 3 only: you may use it, pass it on
+and change it under that licence, whose text is nldelirium-LICENSE.txt beside this file. It comes with no
+warranty.
+
+It is a MODIFIED build of Delirium Physics, the "no game" fork, version 0.7.0:
+    https://github.com/ronokopl/delirium-physics-no-game
+    commit 7d291653a478a7730caa2648997ac5417813a2cc
+which is itself a modified fork of Delirium Physics by its original authors:
+    https://github.com/PVCPC/delirium-physics
+Only the engine, its data readers and its C interface are built, on the fork's own stand-in numbers and
+character. No game file is read, and none is shipped.
+
+Changed here (2026-12-02, the RTX Remix for Garry's Mod package):
+  - the C interface's entry points unwind instead of aborting the process, so that a fault inside the engine
+    ends one body and not the game;
+  - a Garry's Mod module (nldelirium) is linked in front of it: it fits the engine's body to a Model Hotloader
+    carrier's skeleton, steps it and hands its pose to the game's Lua.
+
+Source code:
+  - the engine: the repository and commit above;
+  - the module's own source (delirium/native), the script that builds this file (tools/ci/build_delirium.ps1)
+    and the pin it reads (tools/ci/pins.json, "delirium"):
+        https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix
+    at the commit the package's version names. The script fetches the engine at the pinned commit, makes the
+    change above and builds exactly this file.
+
+Neither this module nor the engine is affiliated with or endorsed by Rockstar Games, Take-Two Interactive or
+NaturalMotion.

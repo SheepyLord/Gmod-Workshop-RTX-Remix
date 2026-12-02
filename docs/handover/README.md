@@ -6,7 +6,8 @@
   report of 2026-12-02 on the second round ("Nice work, let's continue improving the experience, also propose your
   own improvements": the body too far back of the character and its accuracy, more varied reactions, transition
   times that follow the animation, a held weapon with finger motion, collision with glass); still not on the
-  Workshop page, in the changelog or the README; on `delirium-physics`. The
+  Workshop page, in the changelog or the README; on `delirium-physics`, committed on `main` as `dbb35494` and
+  published as `0.0.0-dev.20261202213928+1fa591fa`. The
   [report](active-ragdoll-round3-report.md): "too backward" was four things (a carrier's animation stands 2.2 units
   over the ground, the engine stands with its hips 2.6 units less far ahead of its ankles, the NPC was put back by
   its hips, a standing body's feet crept) and each has its answer (the engine's ground raised, its lean, the NPC

@@ -12,7 +12,8 @@ other than just flat hand"); and "collision to objects like glass plates".
 
 **Where it stands:** built, tested outside the game and in the PoC install (five runs with the development build,
 three with the package as built), off by default, inert while off. Nothing is said of it on the Workshop page, in the
-changelog or in the README, as the user's instruction of 2026-12-02 asks.
+changelog or in the README, as the user's instruction of 2026-12-02 asks. On `main` as `dbb35494`; on the Workshop
+item as `0.0.0-dev.20261202213928+1fa591fa`, the same content (digest `1189c365`) as the package of PoC run r3h. Its change note is the version line alone.
 
 **How to switch it on:** as before: spawn menu, Model Hotloader library, Physics & Performance, the third sub-tab
 (Dynamic Active Ragdoll), "Use active ragdolls (experimental)"; or the console, `mmdhl_active_ragdoll 1`. Single

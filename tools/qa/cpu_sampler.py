@@ -501,11 +501,30 @@ def symbol_overrides(specs):
     return result
 
 
+MSF7 = b"Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0"
+
+
+def msf_container(path):
+    """Whether the file has an MSF 7 container's header and every block it declares. DbgHelp is asked for a
+    file's identity only then: Windows Server 2022's DbgHelp faults (an access violation) on a file that is no
+    PDB, where Windows 11's answers that it cannot read it."""
+    try:
+        with Path(path).open("rb") as f:
+            header = f.read(56)
+            if len(header) < 56 or not header.startswith(MSF7):
+                return False
+            block, _, blocks = struct.unpack_from("<3I", header, 32)
+            return (block in (512, 1024, 2048, 4096, 8192, 16384, 32768, 65536) and blocks > 0
+                    and blocks * block <= os.fstat(f.fileno()).st_size)
+    except OSError:
+        return False
+
+
 def pdb_section_headers(path):
     """Read the linker's final PE section headers in MSF 7 DBI, or None if omitted."""
     with path.open("rb") as f:
         header = f.read(56)
-        if not header.startswith(b"Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0"):
+        if not header.startswith(MSF7):
             return None
         block, _, blocks, directory_size, _, block_map = struct.unpack_from("<6I", header, 32)
         if block not in (512, 1024, 2048, 4096, 8192, 16384, 32768, 65536):
@@ -616,7 +635,7 @@ class Symbols:
     def file_id(self, path):
         if path not in self.identities:
             index = FileIndex(size=ct.sizeof(FileIndex))
-            ok = self.dbg.SymSrvGetFileIndexInfoW(str(path), ct.byref(index), 0)
+            ok = msf_container(path) and self.dbg.SymSrvGetFileIndexInfoW(str(path), ct.byref(index), 0)
             self.identities[path] = pdb_id(index.guid, index.age) if ok else None
         return self.identities[path]
 

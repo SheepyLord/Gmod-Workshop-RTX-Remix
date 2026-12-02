@@ -2,27 +2,28 @@
 
 `gmsv_nldelirium_win64.dll`: the Garry's Mod server module that runs Delirium Physics for the Model Hotloader's
 Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md); its second
-round, [ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)). A Rust crate, `nldelirium`
-(version 0.2.0 from the second round on), linked with the engine's own crates (`delirium`, `delirium-data`,
+round, [ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md); its third,
+[ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)). A Rust crate,
+`nldelirium` (version 0.3.0 from the third round on), linked with the engine's own crates (`delirium`, `delirium-data`,
 `delirium-sdk`) at the commit [`tools/ci/pins.json`](../../tools/ci/pins.json) names, and with the get-up motions of
 the engine's playroom, which the build cuts out of the same commit.
 
 `require('nldelirium')` on the game's server gives the global table `nldelirium`. Its functions take and give
 Source's units (inches, degrees, QAngles) and return `false, text` for a problem instead of raising a Lua error. The
-caller is the Model Hotloader's `mmdhl/active.lua`, and only while its switch is on: nothing loads the module
-otherwise.
+caller is the Model Hotloader's `mmdhl/active.lua` (with `active_world.lua` and `active_weapon.lua`), and only
+while its switch is on: nothing loads the module otherwise.
 
 ## Files
 
 | File | What |
 |---|---|
 | `Cargo.toml`, `Cargo.lock` | The crate. The engine is a path dependency at `../upstream`, which exists only in the build script's work folder: `cargo` run here as it is stops. The lock started from the engine's own, so its crates stay at the versions the engine was made with; `rayon`, which the engine uses itself, is named for the module's own thread pool, and `bevy_math` and `bevy_transform`, at the engine's versions, for the types the playroom's get-up code is written with |
-| `src/lib.rs` | The module's entry points (`gmod13_open`, `gmod13_close`) and the 53 functions of the `nldelirium` table: unit conversion, argument checks, and the catch that turns a fault inside the engine (a Rust panic) into `false, text` |
-| `src/bridge.rs` | The engine's side: a body fitted to a carrier skeleton (`Engine::create_body`, with `seat` and the ankles' `drop`), actors (`spawn`, `renew`, `step`, `pose`, `state`), their world (a patch of ground heights, moving boxes), the engine's reactions (a shot, a blow, a blast, fire, going limp, a leash), what the game's physics did to a body's shapes (`feel`, `drive`, `masses`), a pull at a part (`drag`), a get-up (`get_up`), a takeover's ease, and the pool several bodies are stepped on |
+| `src/lib.rs` | The module's entry points (`gmod13_open`, `gmod13_close`) and the 59 functions of the `nldelirium` table: unit conversion, argument checks, and the catch that turns a fault inside the engine (a Rust panic) into `false, text` |
+| `src/bridge.rs` | The engine's side: a body fitted to a carrier skeleton (`Engine::create_body`, with `seat` and the ankles' `drop`), actors (`spawn`, `renew`, `step`, `pose`, `state`), their world (a patch of ground heights; boxes, which stay through a world made again), the engine's reactions (a shot, a blow, a blast, fire, going limp, a leash; from the third round a shot that passes by, a dive, a staged fall, an attacker to look at and point a gun at, a thing thrown), what the game's physics did to a body's shapes (`feel`, `drive`, `masses`), a pull at a part (`drag`), a get-up (`get_up`), a takeover's ease, a standing body's planted feet (`plant`), and the pool several bodies are stepped on |
 | `src/getup.rs` | The engine's get-up motions for one of our bodies: it includes the file the build cuts out of the playroom's `getup.rs` (`../upstream/getup_own.rs`: the stand-in motions, their key poses and four methods), gives it the few names it expects, lays a carrier's body into the motions' space (`Clips::new`), starts a motion from the pose a body lies in (`start`) and gives the 21 parts' places at a time into it, blended from where each part lay (`frames`) |
 | `src/lua.rs` | The part of Lua's C API the module uses, taken from the game's `lua_shared.dll` when the module opens; only calls that cannot raise a Lua error |
 | `src/math.rs` | Vectors and quaternions as arrays, and Source's angles |
-| `tests/body.rs` | The bridge against the real engine with no game: a made-up carrier skeleton comes back in exactly the pose it was taken over in and eases into the engine's own, is not pulled about in its first steps, has its soles where asked, stands, is shot and falls, lands on a patch of ground, is shoved by a moving box; a small character runs on its own clock; a hit in the tick of a takeover, far from the world's origin, pushes as the same hit a second later; its 18 colliders weigh what the body weighs, follow it within 2 mm at the game's tick with no false push, hand a push on to the body, and push nothing once they are gone; a pull brings a hand to its target; a body gets up from its front and from its back with no jump at the start, nothing under where it lay, and stands afterwards; five bodies are stepped side by side |
+| `tests/body.rs` | The bridge against the real engine with no game: a made-up carrier skeleton comes back in exactly the pose it was taken over in and eases into the engine's own, is not pulled about in its first steps, has its soles where asked, stands, is shot and falls, lands on a patch of ground, is shoved by a moving box; a small character runs on its own clock; a hit in the tick of a takeover, far from the world's origin, pushes as the same hit a second later; its 18 colliders weigh what the body weighs, follow it within 2 mm at the game's tick with no false push, hand a push on to the body, and push nothing once they are gone; a pull brings a hand to its target; a body gets up from its front and from its back with no jump at the start, nothing under where it lay, and stands afterwards; five bodies are stepped side by side; from the third round: a standing body's feet do not creep and a pushed one still steps, a box is a wall (a thin one as a thick one, and in a world made again) and a shot that passes close is felt, the ease lasts as the poses differ, a gun is pointed at an attacker and timed, one that dives goes down at a second near miss, and the staged fall begins only toward an edge, in the world's own axes |
 | `notice/nldelirium-NOTICE.txt` | The notice shipped beside the module: its licence, that it is a modified build, what was changed and where the source is |
 
 ## How the body is fitted and shown
@@ -73,7 +74,35 @@ forearm about its own length; a wrist or a neck may be past the engine's range; 
 ragdoll lies as the game's joints let it. The engine pulls such a pose into its own in its first step (up to 14 cm
 and 80 degrees at a hand, measured at an NPC's takeover), which showed as a jump. So the pose handed out begins
 exactly as the pose taken (`Ease`): each physical body's turn against the engine's at the takeover, and the hips'
-place against the engine's, are kept and fade out over 0.3 s.
+place against the engine's, are kept and fade out. For as long as the poses differ (the third round): 0.16 s for a
+pose the fit holds, up to 0.5 s for one it cannot follow (a forearm turned a right angle about its own length), never
+over 0.6 s; `Ease(id)` says how long in all and how much is left.
+
+### A standing body's feet (the third round)
+
+A body the engine keeps on its feet slides away under itself: a centimetre a second at first, every body tried,
+every floor, every friction (backward, with the carriers measured: the user's "too backward" of 2026-12-02). While
+both feet are planted and the body balances without stepping, `Engine::plant` takes that creep back out of every
+part's place after each step; a body that is pushed steps as it will. Seven seconds standing: 2.6 cm before, 0.2 cm
+with it. On by default; `Switches`' fifth argument turns it off or on again (its fourth is whether bodies are
+stepped side by side; both are left as they are when not given).
+
+### Walls, shots that pass, an attacker, a fall (the third round)
+
+- `Boxes(id, flat)` gives an actor's world its boxes (16 numbers each: centre, angles, half size, velocity, spin,
+  kind), at most 64; they stay when the ground is given again (`World`), which the game does every couple of
+  seconds. The game lays them on the walls round a body.
+- `Near(id, from, direction)` tells of a shot that passed the actor by: within 1.5 m of its head or chest it
+  flinches and looks, and answers true. `Dive(id, gap)`: shot at again within `gap` seconds (and more than half a
+  second after the first), it dives out of the line; 0, the engine's default, never.
+- `Attacker(id, places, armed)`: the attacker's hips, spine, chest and head; the actor looks at the head, and,
+  armed, points the gun in its right hand there. `GunReady(id)` is true once for each shot the engine times.
+  A fresh agent (`Renew`) has forgotten its attacker, its dive, its tasks and its leashes.
+- `FallDown(id, heading)` starts the engine's staged fall over an edge and says whether it began. Its heading is 0
+  to 1 of a turn in the world's own axes, whichever way the actor faces: 0 is -y, a quarter +x, a half +y. (The
+  crate's test asks every way of bodies turned three ways: a first trial, on a body that faced -y, had read it as
+  the body's own.)
+- `Thrown(id, at, velocity, look, avoid)`: a thing coming at the actor, to look at or to duck.
 
 ### What the game's physics does to a body (the second round)
 

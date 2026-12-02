@@ -2,6 +2,20 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · The Dynamic Active Ragdoll, round three (experimental, off by default)**, the user's
+  report of 2026-12-02 on the second round ("Nice work, let's continue improving the experience, also propose your
+  own improvements": the body too far back of the character and its accuracy, more varied reactions, transition
+  times that follow the animation, a held weapon with finger motion, collision with glass); still not on the
+  Workshop page, in the changelog or the README; on `delirium-physics`. The
+  [report](active-ragdoll-round3-report.md): "too backward" was four things (a carrier's animation stands 2.2 units
+  over the ground, the engine stands with its hips 2.6 units less far ahead of its ankles, the NPC was put back by
+  its hips, a standing body's feet crept) and each has its answer (the engine's ground raised, its lean, the NPC
+  seated by its feet, planted feet); walls as the engine's boxes from 48 sweeps (the brush-only trace mask had never
+  seen a frozen prop); glass broken by the body's weight; the engine's reactions by weapon, character and moment;
+  times that follow the poses; the weapon on the body's hand, dropped by its size, fetched, pointed; fingers on
+  living NPCs and bodies; what the PoC runs found (the first of the package as built: the server keeps an NPC's
+  bones for a tenth of a second after it is moved, and the way back went to a pose 4 units off); the cost a tick;
+  what was not tested, the limits and proposals for a next round. ADR 0307.
 - **2026-12-02 · Claude · The ragdoll joints inside the physics step (the Dynamic Ragdoll Collision Joint)**, the
   user's "Yes, try it" to stopping a lying ragdoll's last creep with "Freeze ragdolls that have stopped" off, on
   `realistic-ragdoll`; committed on `main` as `683c5e9c` and published as `0.0.0-dev.20261202181504+9bd69394`. The

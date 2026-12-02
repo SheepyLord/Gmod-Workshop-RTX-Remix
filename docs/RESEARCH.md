@@ -11784,3 +11784,80 @@ above. The [report](handover/active-ragdoll-round2-report.md) has the runs.
 **Numbers.** A 30 kg crate at 285 units a second (7.2 m/s) carries 217 N s and floors a 47 kg character that
 stands; at 205 it staggers and keeps its feet. A player at a sprint (400 units a second) who runs into one gives
 it 76 N s by the rule used here (0.19 N s for each unit a second), which it steps out of.
+
+## A body where its character stood: the server's kept bones and foot IK, trace masks, weapons on a stand-in (2026-12-02, Claude; [ADR 0307](decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md))
+
+Measured in the PoC (`gm_construct`, 66 ticks a second) and with the module's tests and scratch runs against the
+engine at the pin of the sections above. The [report](handover/active-ragdoll-round3-report.md) has the runs.
+
+**Garry's Mod and Source, on the server.**
+- **An animating entity's bones are kept for a tenth of a second, in the world's frame, and are not made again
+  when the entity is moved.** `GetBoneMatrix` after `SetPos` or `SetAngles` gives the bones of where the entity was
+  until that time is over (the Source SDK's bone cache: valid for 0.1 s, never told of a move). Measured on a
+  standing citizen whose pelvis was read every tick: made again every seventh tick (0.105 s); lifted 50 units in a
+  tick in which they had just been made again, its bones followed six ticks later (0.09 s) in one run and in the
+  next tick in two others (a living NPC lifted off the ground does more than wait; the frozen, hidden one of a
+  takeover showed the whole delay). The server has no
+  `Entity:InvalidateBoneCache` and no `Entity:SetupBones` (both are the client's). What it cost here: a hidden NPC
+  put somewhere and asked for its pose in the same tick gave the pose of where it had waited, 4 units off (2 up,
+  3.5 aside). Asking before the move and working in the NPC's own frame is right for the bones; the feet need
+  more (the next two points).
+- **The server sets an NPC's feet on what is under them** (the model's foot IK, in the server's bone setup too):
+  traces down with `MASK_SOLID` that pass NPCs, the entity itself and what it owns. A frozen, hidden NPC left
+  standing inside the ragdoll that stood in for it had its left foot 16.6 units up in the pose the server gave: on
+  that ragdoll. With the ragdoll's owner set to the NPC (`SetOwner`) the NPC's traces pass it and its feet stay
+  on the floor. (Moved every tick, as in the rounds before, its feet had stayed down.)
+- **And it holds a planted foot to its place in the world for a while after the NPC is moved.** A frozen NPC moved
+  3.3 units and asked for its pose 0.135 s later had one foot 2.9 units from where its animation has it, toward
+  where it had stood (the other foot had come along); 0.7 s after the move the foot was where the animation has
+  it. So a pose asked for soon after a move is the pose of neither place. What works: ask where the NPC has stood
+  undisturbed for 0.6 s or more, work in its own frame (`WorldToLocal`, `LocalToWorld`), and move it afterwards:
+  the pose so placed and the pose the NPC then shows there agreed within 0.4 units at every bone looked at.
+- **A trace whose mask has no `CONTENTS_MONSTER` never meets an entity whose model is no brush**, whatever its
+  filter: the engine's own rule for traces drops such an entity before a filter function is asked (the Source
+  SDK's `StandardFilterRules`). With `MASK_SOLID_BRUSHONLY`, 48 sweeps round a body met nothing of a frozen
+  `prop_physics` 40 units behind it, nor of a pane of the glass add-on; a line down goes through a frozen plate the
+  same way. With `MASK_SOLID` and a filter function that leaves out what moves, both are met.
+- **What traces cost** beside a frozen plate, with a body's own 18 colliders and its ragdoll in every trace's way
+  (29 entities within 130 units): a 6 by 6 by 18 box swept 60 units takes 3.7 µs with `MASK_SOLID` and a filter
+  function, 3.9 µs with a list of 20 entities as the filter, 2.2 µs with `MASK_SOLID_BRUSHONLY` and no filter, 9.0 µs
+  with `MASK_SOLID` and no filter (every sweep then meets the body itself); a line 320 units down takes 2.0, 3.3,
+  1.8 and 1.9 µs. A filter function is no slower than a list. 48 sweeps with the tiles made of them and given to
+  the module: 0.23 ms; a 25 by 25 patch of ground lines: 2.2 ms. `ents.FindInSphere` over those 29: 2.1 µs.
+- A Model Hotloader carrier NPC plays a citizen's animations with its soles over the ground: the lowest point of
+  its feet's hulls was 1.6 to 2.4 units over the ground traced under it (its rig's actor origin is 2.4 units up); a
+  Combine soldier's stand on the ground (no gap). By the ankle alone a foot pitched in its animation reads up to 1.3
+  units higher than its hull's lowest point. A citizen's standing animation has the hips 4 units ahead of the
+  middle of the ankles.
+- A weapon stays its NPC's (`GetOwner`, `GetActiveWeapon`) while it is parented to another entity with
+  `EF_BONEMERGE`: put on the ragdoll that stands in for a hidden, frozen NPC it is drawn in that ragdoll's hand,
+  and parented to the NPC again with the same effect it is back in the NPC's.
+- `NPC:DropWeapon` on a hidden NPC puts the weapon at the NPC's own hand, not where anything is seen; its place and
+  its physics object's velocity can be set in the same tick. `npc:SetTarget(weapon)` with
+  `npc:SetSchedule(SCHED_NEW_WEAPON)` sends a citizen for a weapon on the ground: a few seconds later it was its
+  active weapon again.
+- A physics shadow that follows a walking NPC's foot kicks a weapon lying on the ground (785 units a second).
+- The glass add-on reads a crushing hit as 12000 of its energy units a point
+  (`glass/addon/lua/nlglass/damage.lua:54`), an energy being half the mass times the speed squared, in kilograms
+  and inches a second: 14 kg at 404 units a second is 94 points.
+- A character's 18 colliders made again as plain bodies at a takeover cost 25 ms over five ticks (1.4 ms each, four
+  a tick): a profile that begins with the takeover has them in it, 0.25 ms a tick over a hundred ticks.
+
+**The engine.**
+- It stands a body with its hips 1.4 units ahead of its ankles, whatever pose it was taken in. Its lean message
+  (`leanInDirection leanAmount=<a> applyAsForce=false dir=<x>,<y>,0`) moves the hips forward and holds them: 5.5 cm
+  at 0.05, about 10.5 cm at 0.1 (with one small step); from 0.15 on the body walks, and 0.1 backward walks too;
+  `applyAsForce=true` at 0.1 gives about 6 cm. A push and a new balance message keep the lean; a shot's reaction
+  drops it. Told again every half second, the hips are back within two seconds and the balance holds (three
+  strengths of shot).
+- A body it keeps on its feet slides away under itself: 0.37 units a second, backward with the carriers measured
+  (2.6 cm in seven seconds), on every floor and friction tried.
+- Its staged fall's heading (`FallDown`) is in the world's axes whichever way the body faces: 0 is -y, a quarter
+  +x, a half +y. A drop at +x begins the fall for headings of 1/8, 2/8 and 3/8 for bodies turned 0, 90 and 180
+  degrees.
+- Six bodies with 48 boxes each cost 393 µs a step, 328 with none. A body pushed back with 90 N s goes 1.56 m in
+  the open and 0.51 m with a box behind it, 5 cm thick as well as 20.
+- Told of shallow water, a body that stood in it went down and floated: only deep water is told to it.
+- Shot at twice within its dive's gap, a body that dives has its hips 0.13 m up two seconds later, one that does
+  not 0.96 m. An armed attacker has the right forearm within 5.1 degrees of its chest and the gun ready 11 times in
+  four seconds.

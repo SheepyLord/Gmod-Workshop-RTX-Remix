@@ -3,14 +3,14 @@
  "part": "delirium-physics",
  "origins": {
   "bin/gmsv_nldelirium_win64.dll": {
-   "source": "<repo>\\out\\dlr\\stage\\store2\\delirium-physics\\bin\\gmsv_nldelirium_win64.dll",
+   "source": "<repo>\\out\\dlr\\stage\\store3\\delirium-physics\\bin\\gmsv_nldelirium_win64.dll",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "536605f512a761c0b32c6499495074a5086ed6bc",
+    "commit": "16d743af5faf2dd36ef24024dab40869b515a2b0",
     "dirty": false
    },
-   "imported": "2026-12-02T12:52:00+00:00"
+   "imported": "2026-12-02T21:23:43+00:00"
   },
   "bin/nldelirium-LICENSE.txt": {
    "source": "<repo>\\out\\dlr\\stage\\nldelirium-LICENSE.txt",
@@ -23,24 +23,24 @@
    "imported": "2026-12-02T08:53:37+00:00"
   },
   "bin/nldelirium-NOTICE.txt": {
-   "source": "<repo>\\out\\dlr\\stage\\store2\\delirium-physics\\bin\\nldelirium-NOTICE.txt",
+   "source": "<repo>\\out\\dlr\\stage\\store3\\delirium-physics\\bin\\nldelirium-NOTICE.txt",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "536605f512a761c0b32c6499495074a5086ed6bc",
+    "commit": "16d743af5faf2dd36ef24024dab40869b515a2b0",
     "dirty": false
    },
-   "imported": "2026-12-02T12:52:00+00:00"
+   "imported": "2026-12-02T21:23:43+00:00"
   }
  },
  "files": {
   "bin/gmsv_nldelirium_win64.dll": {
-   "size": 4301824,
-   "sha256": "8366faac905754a502dc98efd5806ade2027ddf96193066fe2a312f07ed254c5",
-   "mtime_ns": 1796215919487350600,
+   "size": 4316160,
+   "sha256": "63ce67842f03922ca30c36edec7c8db5a9c80c7f24f769ffb399ad385768c766",
+   "mtime_ns": 1796243846209481000,
    "stored": "xz",
-   "stored_size": 1416840,
-   "stored_sha256": "42c49ad7b30b25149f943b8fe077daab708cba1cae96e74e6f4817b9190b8dc2"
+   "stored_size": 1421260,
+   "stored_sha256": "62856a27c1b75e29463c78d48a3e036d3147c45180bbcd55c6d746f39b3704f6"
   },
   "bin/nldelirium-LICENSE.txt": {
    "size": 36233,

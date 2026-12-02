@@ -20,8 +20,14 @@ an NPC collides as one box, and the ragdoll that shows an engine-driven body is 
 - **`B.ShouldCollide(a, b)`** (the `ShouldCollide` hook while the switch is on; the game asks it only for pairs with
   a shape in them): the map and brush entities that do not move by physics never meet a shape (they are the
   engine's own ground); a set's shapes pass each other (they overlap at every joint); two sets meet only when one
-  of them is the engine's. Everything else is left to the game.
-- **`B.Shapes(rig)`:** a rig's 18 hulls as the physics takes them (points and bounds), once per rig; nil and the
+  of them is the engine's. A pane of the glass add-on is the engine's too
+  ([ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
+  a wall of its world until the body breaks it ([active_world.lua](active_world.lua.md)); a shape that met the pane
+  itself would crack it part by part, by the glass add-on's rule for props. Nor does a shape meet a weapon: one
+  that lies on the ground is kicked about by a walking character's shapes (an NPC that went for the pistol it had
+  dropped kicked it away with its own foot). Everything else is left to the game.
+- **`B.Shapes(rig)`:** a rig's 18 hulls as the physics takes them (points, bounds, the middle of the bounds and the
+  middle one of their three half sizes, a part's reach toward what it meets side on), once per rig; nil and the
   reason when a body has no hull of four points or more. `B.Forget()` drops what is remembered.
 - **`B.Make(owner, rig, masses, place)`:** a set of 18 shapes for `owner` (the NPC, or the ragdoll brought to
   life: they go when it goes), each where `place(i)` says body `i` is, weighing `masses[i+1]` kilograms (the

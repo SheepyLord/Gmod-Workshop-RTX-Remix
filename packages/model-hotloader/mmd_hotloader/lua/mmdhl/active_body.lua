@@ -56,7 +56,9 @@ end
 
 -- Which pairs collide (the ShouldCollide hook, on while the switch is; only pairs with a shape in them are asked).
 -- The map and the brushes that do not move by physics are the engine's own ground; a set's shapes pass each other
--- (they overlap at every joint); two sets meet only when one of them is the engine's.
+-- (they overlap at every joint); two sets meet only when one of them is the engine's. A pane of the glass add-on is
+-- the engine's too (ADR 0307): a wall of its world until the body breaks it (active_world.lua), and a shape that met
+-- the pane itself would crack it by the glass add-on's rule for props, part by part, whatever the body does.
 function B.ShouldCollide(a,b)
  local ap,bp=a.MMDHLActivePart==true,b.MMDHLActivePart==true
  if not (ap or bp) then return nil end
@@ -67,10 +69,16 @@ function B.ShouldCollide(a,b)
  local other=ap and b or a
  if other:IsWorld() then return false end
  if other:GetSolid()==SOLID_BSP and other:GetMoveType()~=MOVETYPE_VPHYSICS then return false end
+ if other.NLGlassDefinition then return false end
+ -- Nor a weapon: one that lies on the ground is kicked about by a walking character's shapes (an NPC that went for
+ -- the pistol it had dropped kicked it away with its own foot, the first PoC run of the third round).
+ if other:IsWeapon() then return false end
  return nil
 end
 
--- A rig's 18 hulls as the physics takes them: {points, mins, maxs} for each body, once per rig.
+-- A rig's 18 hulls as the physics takes them: {points, mins, maxs, centre, radius} for each body, once per rig
+-- (centre: the middle of its box, in the body's own frame; radius: the middle one of the box's three half sizes, how
+-- far the part reaches toward a thing it meets side on).
 local shapes={}
 function B.Shapes(rig)
  local key=rig.key
@@ -87,7 +95,9 @@ function B.Shapes(rig)
      mins.x,mins.y,mins.z=math.min(mins.x,v.x),math.min(mins.y,v.y),math.min(mins.z,v.z)
      maxs.x,maxs.y,maxs.z=math.max(maxs.x,v.x),math.max(maxs.y,v.y),math.max(maxs.z,v.z)
     end
-    out[i]={points=points,mins=mins,maxs=maxs}
+    local half={(maxs.x-mins.x)*.5,(maxs.y-mins.y)*.5,(maxs.z-mins.z)*.5}
+    table.sort(half)
+    out[i]={points=points,mins=mins,maxs=maxs,centre=(mins+maxs)*.5,radius=half[2]}
    end
   end
  end

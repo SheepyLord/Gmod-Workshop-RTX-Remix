@@ -267,6 +267,260 @@ fn a_carrier_stands_is_shot_and_falls() {
     bodies_step_side_by_side(&mut engine);
     colliders_follow_and_feel(&mut engine);
     it_gets_up(&mut engine);
+    standing_feet_do_not_creep(&mut engine);
+    a_box_is_a_wall(&mut engine);
+    the_ease_lasts_as_the_poses_differ(&mut engine);
+    it_points_its_gun_dives_and_goes_over_an_edge(&mut engine);
+}
+
+/// How far the middle of the two ankles is from `from`, along the ground, metres.
+fn feet_moved(engine: &Engine, actor: u32, from: V3) -> f32 {
+    let pose = engine.pose(actor).unwrap();
+    let mid = scale(add(pose[14].0, pose[17].0), 0.5);
+    (mid[0] - from[0]).hypot(mid[1] - from[1])
+}
+
+/// A body the engine keeps on its feet slides away under itself, a centimetre a second at first (the third round's
+/// measurements: every body tried, every floor, every friction). The bridge takes that creep back out of every step,
+/// and leaves a body that is pushed to step as it will.
+/// (Called at the end of the one ordered test.)
+fn standing_feet_do_not_creep(engine: &mut Engine) {
+    let bones = skeleton(1.0);
+    let (body, _, _, low) = engine.create_body(bones.clone(), BodyOptions::default()).expect("the body");
+    let floor = [40.0f32, 12.0, 3.0];
+    let mut slid = [0.0f32; 2];
+    for (k, planted) in [false, true].into_iter().enumerate() {
+        Engine::set_plant(planted);
+        let actor = engine.spawn(body, &standing(&bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("an actor");
+        engine.set_world(actor, Some([floor[0], floor[1], floor[2], 30.0]), None).unwrap();
+        engine.balance(actor, None).unwrap();
+        // The first second is the engine finding its stance: the creep is what comes after.
+        run(engine, 1.0);
+        let pose = engine.pose(actor).unwrap();
+        let from = scale(add(pose[14].0, pose[17].0), 0.5);
+        run(engine, 7.0);
+        slid[k] = feet_moved(engine, actor, from);
+        let st = engine.state(actor, 2.0).unwrap();
+        assert!(st[0] != 0.0 && st[1] == 0.0, "the body stands (planted: {planted})");
+        if planted {
+            // Pushed hard, it still steps away and keeps its feet under it.
+            let chest = engine.pose(actor).unwrap()[2].0;
+            engine.push(actor, chest, [-60.0, 0.0, 0.0]).unwrap();
+            run(engine, 3.0);
+            let stepped = feet_moved(engine, actor, from);
+            let st = engine.state(actor, 2.0).unwrap();
+            assert!(stepped > 0.2, "a 60 N s push moved its planted feet {stepped} m");
+            assert!(st[0] != 0.0 && st[1] == 0.0, "it kept its balance by stepping");
+        }
+        assert!(engine.destroy(actor));
+    }
+    println!("standing seven seconds, the feet went {:.1} cm as the engine has them and {:.1} cm planted", slid[0] * 100.0, slid[1] * 100.0);
+    assert!(slid[0] > 0.012, "the engine's creep is gone ({} m): the correction may go too", slid[0]);
+    assert!(slid[1] < 0.004, "planted feet went {} m in seven seconds", slid[1]);
+    Engine::set_plant(true);
+    assert!(engine.destroy_body(body));
+}
+
+/// A box of an actor's world is a wall to its body: a pushed body stops at it, a thin one as a thick one, and the
+/// box is still there in a world made again (the game gives the ground again every couple of seconds). And a shot
+/// that passes close by is felt, one that passes far off is not.
+/// (Called at the end of the one ordered test.)
+fn a_box_is_a_wall(engine: &mut Engine) {
+    let bones = skeleton(1.0);
+    let (body, _, _, low) = engine.create_body(bones.clone(), BodyOptions::default()).expect("the body");
+    let floor = [-30.0f32, 9.0, 1.0];
+    // (the wall's thickness or 0 for none, the world made again after the boxes) -> how far back the hips went
+    let mut went = vec![];
+    for (thick, again) in [(0.0f32, false), (0.2, false), (0.05, false), (0.2, true)] {
+        let actor = engine.spawn(body, &standing(&bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("an actor");
+        engine.set_world(actor, Some([floor[0], floor[1], floor[2], 30.0]), None).unwrap();
+        if thick > 0.0 {
+            // Half a metre behind it (it faces +x), two metres wide and high.
+            let b = [floor[0] - 0.5 - thick * 0.5, floor[1], floor[2] + 1.0, 0.0, 0.0, 0.0, 1.0, thick * 0.5, 1.0, 1.0, 0.0, 0.0, 0.0];
+            engine.set_boxes(actor, &b, &[1], &[0.0, 0.0, 0.0]).expect("the box");
+        }
+        if again {
+            engine.set_world(actor, Some([floor[0], floor[1], floor[2], 30.0]), None).unwrap();
+        }
+        engine.balance(actor, None).unwrap();
+        run(engine, 1.0);
+        let chest = engine.pose(actor).unwrap()[2].0;
+        engine.push(actor, chest, [-90.0, 0.0, 0.0]).unwrap();
+        let mut most = 0.0f32;
+        for _ in 0..240 {
+            engine.step(STEP);
+            for f in engine.pose(actor).unwrap().iter() {
+                most = most.max(floor[0] - f.0[0]);
+            }
+        }
+        assert!(engine.broken(actor).is_none());
+        went.push(most);
+        assert!(engine.destroy(actor));
+    }
+    println!("pushed back with 90 N s, the furthest body went {:.2} m with no wall, {:.2} m with one of 20 cm, {:.2} m with one of 5 cm, {:.2} m in a world made again", went[0], went[1], went[2], went[3]);
+    assert!(went[0] > 0.9, "with no wall the push carried it only {} m", went[0]);
+    for (k, w) in went.iter().enumerate().skip(1) {
+        // A body's frame is a bone's: its shape reaches a few centimetres further, never the bone past the wall's face.
+        assert!(*w < 0.62, "wall {k}: a body went {w} m back, the wall's face is at 0.5 m");
+    }
+
+    let actor = engine.spawn(body, &standing(&bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("an actor");
+    engine.set_world(actor, Some([floor[0], floor[1], floor[2], 30.0]), None).unwrap();
+    engine.balance(actor, None).unwrap();
+    run(engine, 1.0);
+    let head = engine.pose(actor).unwrap()[3].0;
+    assert_eq!(engine.near_miss(actor, add(head, [0.3, 6.0, 0.0]), [0.0, -1.0, 0.0]), Ok(true), "a shot 30 cm past the head");
+    assert_eq!(engine.near_miss(actor, add(head, [3.0, 6.0, 0.0]), [0.0, -1.0, 0.0]), Ok(false), "a shot 3 m past the head");
+    assert!(engine.near_miss(actor, head, [0.0, 0.0, 0.0]).is_err(), "a shot with no direction");
+    run(engine, 2.0);
+    let st = engine.state(actor, 2.0).unwrap();
+    assert!(st[0] != 0.0 && st[1] == 0.0 && engine.broken(actor).is_none(), "it stands after the near miss");
+    // The staged fall needs somewhere to fall to; on a plain floor the engine starts none, and says so.
+    assert_eq!(engine.fall_down(actor, -1.0), Ok(false));
+    assert!(engine.fall_down(actor, f32::NAN).is_err());
+    assert!(engine.destroy(actor));
+    assert!(engine.destroy_body(body));
+}
+
+/// A takeover's ease lasts as long as the pose taken is far from the pose the engine can hold: taken in the pose
+/// its body was fitted in, a moment; taken with an arm turned a right angle about its own length (which the engine's
+/// elbow cannot follow), longer; never past six tenths of a second.
+/// (Called at the end of the one ordered test.)
+fn the_ease_lasts_as_the_poses_differ(engine: &mut Engine) {
+    let bones = skeleton(1.0);
+    let (body, _, _, low) = engine.create_body(bones.clone(), BodyOptions::default()).expect("the body");
+    let at = [70.0f32, -20.0, 2.0 - low];
+    let plain = standing(&bones, at, 0.0);
+    let actor = engine.spawn(body, &plain, None, 0.3).expect("an actor");
+    let (short, left) = engine.ease(actor);
+    assert!(short >= 0.15 && short <= 0.6 && left == short, "the ease of the fitted pose: {short} s, {left} s left");
+    assert!(engine.destroy(actor));
+    // The left forearm and hand turned 90 degrees about the forearm's own length.
+    let mut twisted = plain.clone();
+    let along = scale(sub(plain[7].0, plain[6].0), 1.0 / length(sub(plain[7].0, plain[6].0)));
+    let h = std::f32::consts::FRAC_PI_4;
+    let turn = [along[0] * h.sin(), along[1] * h.sin(), along[2] * h.sin(), h.cos()];
+    for i in [6, 7] {
+        twisted[i].1 = qnorm(qmul(turn, plain[i].1));
+    }
+    let actor = engine.spawn(body, &twisted, None, 0.3).expect("an actor");
+    let (long, _) = engine.ease(actor);
+    println!("a takeover's ease: {short:.2} s in the fitted pose, {long:.2} s with a forearm turned a right angle");
+    assert!(long > short + 0.1 && long <= 0.6, "the ease of a twisted pose: {long} s after {short} s");
+    // It runs out, and the pose handed out is the engine's own from then on.
+    engine.set_world(actor, Some([at[0], at[1], 2.0, 30.0]), None).unwrap();
+    engine.balance(actor, None).unwrap();
+    run(engine, long + STEP * 2.0);
+    assert_eq!(engine.ease(actor), (0.0, 0.0));
+    assert!(engine.destroy(actor));
+    assert!(engine.destroy_body(body));
+}
+
+/// A character the engine moves knows who it is up against: it points the gun in its hand there, and the engine
+/// says when the gun would fire; with no one, no shot is timed. Shot at twice, a moment apart, one that dives goes
+/// down out of the line and one that does not keeps its feet. And the staged fall begins only at an edge, the way
+/// its heading looks (0 ahead, a half behind).
+/// (Called at the end of the one ordered test.)
+fn it_points_its_gun_dives_and_goes_over_an_edge(engine: &mut Engine) {
+    let bones = skeleton(1.0);
+    let (body, _, _, low) = engine.create_body(bones.clone(), BodyOptions::default()).expect("the body");
+    let floor = [-70.0f32, 40.0, 2.0];
+    let at = [floor[0], floor[1], floor[2] - low];
+    // The attacker: three metres ahead of it (+x) and two to its left (+y).
+    let feet = [floor[0] + 3.0, floor[1] + 2.0, floor[2]];
+    let them = [add(feet, [0.0, 0.0, 0.95]), add(feet, [0.0, 0.0, 1.1]), add(feet, [0.0, 0.0, 1.3]), add(feet, [0.0, 0.0, 1.6])];
+    let actor = engine.spawn(body, &standing(&bones, at, 0.0), None, 0.3).expect("an actor");
+    engine.set_world(actor, Some([floor[0], floor[1], floor[2], 60.0]), None).unwrap();
+    engine.balance(actor, None).unwrap();
+    run(engine, 1.0);
+    assert!(!engine.gun_ready(actor).unwrap(), "a gun is ready before there is anyone to point it at");
+    engine.set_attacker(actor, Some(them), true).unwrap();
+    let (mut shots, mut nearest) = (0, 180.0f32);
+    for step in 0..(4.0 / STEP).round() as usize {
+        engine.step(STEP);
+        if engine.gun_ready(actor).unwrap() {
+            shots += 1;
+        }
+        if step as f32 * STEP > 0.5 {
+            let pose = engine.pose(actor).unwrap();
+            let (arm, to) = (sub(pose[11].0, pose[10].0), sub(them[2], pose[10].0));
+            nearest = nearest.min((dot(arm, to) / (length(arm) * length(to))).clamp(-1.0, 1.0).acos().to_degrees());
+        }
+    }
+    println!("an attacker and a gun: the right forearm came within {nearest:.1} degrees of the attacker's chest, and the gun was ready {shots} times in four seconds");
+    assert!(nearest < 20.0, "the gun was never pointed: {nearest} degrees off at best");
+    assert!((3..=40).contains(&shots), "the gun was ready {shots} times in four seconds");
+    let st = engine.state(actor, 2.0).unwrap();
+    assert!(st[0] != 0.0 && st[1] == 0.0 && engine.broken(actor).is_none(), "it stands while it points");
+    // No one any more: no shot is timed.
+    engine.set_attacker(actor, None, false).unwrap();
+    run(engine, 1.0);
+    let mut after = 0;
+    for _ in 0..(2.0 / STEP).round() as usize {
+        engine.step(STEP);
+        if engine.gun_ready(actor).unwrap() {
+            after += 1;
+        }
+    }
+    assert_eq!(after, 0, "the gun is ready with no one to point it at");
+    assert!(engine.set_attacker(actor, Some([[f32::NAN, 0.0, 0.0], them[1], them[2], them[3]]), true).is_err());
+    assert!(engine.set_dive(actor, f32::NAN).is_err() && engine.set_dive(actor, -1.0).is_err());
+    assert!(engine.destroy(actor));
+
+    // Shot at twice, seven tenths of a second apart, from three metres ahead and half a metre past its chest.
+    let mut hips = [0.0f32; 2];
+    for (k, gap) in [0.0f32, 1.2].into_iter().enumerate() {
+        let actor = engine.spawn(body, &standing(&bones, at, 0.0), None, 0.3).expect("an actor");
+        engine.set_world(actor, Some([floor[0], floor[1], floor[2], 60.0]), None).unwrap();
+        engine.balance(actor, None).unwrap();
+        run(engine, 1.0);
+        engine.set_dive(actor, gap).unwrap();
+        let chest = engine.pose(actor).unwrap()[2].0;
+        let from = [chest[0] + 3.0, chest[1] + 0.5, chest[2]];
+        assert!(engine.near_miss(actor, from, [-1.0, 0.0, 0.0]).unwrap(), "a shot half a metre off is not felt");
+        run(engine, 0.7);
+        engine.near_miss(actor, from, [-1.0, 0.0, 0.0]).unwrap();
+        run(engine, 2.0);
+        hips[k] = engine.pose(actor).unwrap()[0].0[2] - floor[2];
+        assert!(engine.broken(actor).is_none());
+        assert!(engine.destroy(actor));
+    }
+    println!("shot at twice: two seconds on, the hips of one that does not dive are {:.2} m up, of one that dives {:.2} m", hips[0], hips[1]);
+    assert!(hips[0] > 0.7, "one that does not dive went down ({} m)", hips[0]);
+    assert!(hips[1] < hips[0] - 0.25, "one that dives stayed up ({} m against {} m)", hips[1], hips[0]);
+
+    // A plateau that ends seven tenths of a metre ahead of it.
+    let (nx, ny, cell) = (41usize, 41usize, 0.25f32);
+    let (x0, y0) = (floor[0] - 5.0, floor[1] - 5.0);
+    let mut heights = vec![floor[2]; nx * ny];
+    for iy in 0..ny {
+        for ix in 0..nx {
+            if x0 + ix as f32 * cell - floor[0] > 0.7 {
+                heights[iy * nx + ix] = floor[2] - 2.5;
+            }
+        }
+    }
+    // The heading is the world's, not the body's: a quarter is +x whichever way the body faces (0 is -y, a half +y,
+    // three quarters -x; the bridge's first trial, on a body that faced -y, could not tell the two apart).
+    for yaw in [0.0f32, 90.0, 180.0] {
+        let mut found = String::new();
+        let mut began = [false; 8];
+        for (k, b) in began.iter_mut().enumerate() {
+            let actor = engine.spawn(body, &standing(&bones, at, yaw), None, 0.3).expect("an actor");
+            engine.set_world(actor, None, Some(Ground { x0, y0, cell, nx, ny, heights: &heights })).unwrap();
+            engine.balance(actor, None).unwrap();
+            run(engine, 1.0);
+            *b = engine.fall_down(actor, k as f32 / 8.0).unwrap();
+            run(engine, 0.5);
+            assert!(engine.broken(actor).is_none());
+            assert!(engine.destroy(actor));
+            found += if *b { "Y" } else { "-" };
+        }
+        println!("a drop at +x, the body turned {yaw:3.0} degrees: the staged fall begins for the headings {found} (eighths of a turn)");
+        assert!(began[2], "the staged fall did not begin toward the edge (turned {yaw})");
+        assert!(!began[0] && !began[4] && !began[6], "the staged fall began away from the edge (turned {yaw}): {found}");
+    }
+    assert!(engine.destroy_body(body));
 }
 
 /// A body that lies gets up by the engine's playroom's clip for how it lies, without a jump at its start, without

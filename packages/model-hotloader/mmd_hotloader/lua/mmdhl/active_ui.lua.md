@@ -2,7 +2,8 @@
 
 The Dynamic Active Ragdoll's settings page
 ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md),
-[ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)), client only, included by
+[ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md),
+[ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)), client only, included by
 the add-on's autorun after [active.lua](active.lua.md), whose `M.SETTINGS` it shows. The rows are built once
 (`rows`) through `physics_settings.lua`'s `mmdhl.SettingsTab` and `mmdhl.SettingsForm`, so both places show the same.
 
@@ -12,14 +13,20 @@ the add-on's autorun after [active.lua](active.lua.md), whose `M.SETTINGS` it sh
 - **The rows:** a status line that follows the server's word twice a second (the global string `MMDHLActiveStatus`:
   off, on, waiting for the engine, on but the engine is not installed, on but it did not start and why); the on/off
   switch; under Living characters, which hits hand a living character over (every hit, only the hit that kills,
-  nothing), the smallest hit that counts, the knock-down health, the get-up time, the time its picture takes back
-  to its animation and the corpse time; under Ragdolls, a line on the right-click entries and the health of a
+  nothing), the smallest hit that counts, varied reactions, what a shot that passes close does (a staggering
+  character flinches, living characters flinch too, nothing), the knock-down health, the get-up time, the time its
+  picture takes back to its animation and the corpse time; under Weapons and hands, what becomes of a held weapon
+  (by its size, always kept, always dropped), what a staggering character does about whoever hit it (points its
+  gun, points and fires, only looks) and finger motion; under Ragdolls, a line on the right-click entries and the
+  health of a
   ragdoll brought to life; under Body, muscle strength, hit force, head shots and the most bodies at once; under
   Touch and pull, how many characters carry body shapes and within what range, how hard a prop's push must be to
   start a reaction, how fast a player must run into a character to shove it, impact damage, whether the physics
-  gun pulls a character and how hard; under More, whether a hard push takes a character down and the console
+  gun pulls a character and how hard, whether walls stop a body and how hard a body hits glass; under More, whether
+  a hard push takes a character down and the console
   output; Restore Defaults (every setting, the switch left as it is); and a line that names the engine and its
-  licence. One setting has no row: the engine's extra reactions (`_reactions`, for trials).
+  licence. One setting has no row: the engine's extra reactions (`_reactions`, for trials). A setting with a few
+  named values is one combo box (`choice`), shown as the server has it.
 - **Whose settings:** the server's console variables. Only the game's host changes them (single player, or the host
   of a listen server): for everyone else each row is greyed and takes no input (`serverRow`), and the status line
   says so.

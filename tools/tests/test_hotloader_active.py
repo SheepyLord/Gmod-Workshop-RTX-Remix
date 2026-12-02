@@ -1,4 +1,4 @@
-"""ADR 0303, ADR 0305: active ragdolls for Model Hotloader characters (experimental, off by default). Runs
+"""ADR 0303, ADR 0305, ADR 0307: active ragdolls for Model Hotloader characters (experimental, off by default). Runs
 hotloader_active_harness.lua under LuaJIT, and checks the pieces round it. See test_hotloader_active.py.md."""
 import importlib.util
 import json
@@ -80,6 +80,42 @@ class ActiveTests(unittest.TestCase):
     def test_a_refusal_a_fault_and_an_error_leave_the_game_as_it_was(self):
         self.run_lua('faults')
 
+    def test_the_ground_under_a_living_character_and_the_samples_inside_things(self):
+        self.run_lua('lift_model')
+
+    def test_walls_as_tiles_and_what_a_part_brings_to_glass(self):
+        self.run_lua('walls_model')
+
+    def test_reactions_by_weapon_character_and_moment(self):
+        self.run_lua('variety_model')
+
+    def test_times_that_follow_the_poses_and_the_hit(self):
+        self.run_lua('transitions_model')
+
+    def test_which_weapon_is_kept_and_which_falls(self):
+        self.run_lua('weapons_model')
+
+    def test_what_each_hand_does(self):
+        self.run_lua('hands_model')
+
+    def test_a_living_character_stands_where_its_animation_had_it(self):
+        self.run_lua('lift')
+
+    def test_walls_round_a_body_are_the_engines_boxes(self):
+        self.run_lua('walls')
+
+    def test_a_body_breaks_what_it_is_thrown_against(self):
+        self.run_lua('glass')
+
+    def test_varied_reactions_near_misses_things_thrown_water_and_edges(self):
+        self.run_lua('variety')
+
+    def test_a_held_weapon_kept_dropped_pointed_and_fetched(self):
+        self.run_lua('weapons')
+
+    def test_the_hands_the_server_names_and_the_fingers_a_client_moves(self):
+        self.run_lua('hands')
+
     def test_every_scenario_of_the_harness_is_run_here(self):
         harness = Path(__file__).with_name('hotloader_active_harness.lua').read_text(encoding='utf-8')
         scenarios = set(re.findall(r'^function scenarios\.(\w+)\(', harness, re.M))
@@ -111,16 +147,27 @@ class ActivePiecesTests(unittest.TestCase):
     def test_every_function_the_lua_calls_is_one_the_module_has(self):
         lib = (REPO / 'delirium/native/src/lib.rs').read_text(encoding='utf-8')
         exported = set(re.findall(r'c"(\w+)" => l_\w+ => f_\w+', lib))
-        self.assertEqual(len(exported), 53)
+        self.assertEqual(len(exported), 59)
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
-        called = set(re.findall(r'\bN\.(\w+)\(', active))
-        self.assertTrue(called)
+        # The server's files: active.lua and the two it shares the module with (as K.N).
+        called = set()
+        for name in ('active.lua', 'active_world.lua', 'active_weapon.lua'):
+            source = (LUA / name).read_text(encoding='utf-8')
+            found = set(re.findall(r'\bN\.(\w+)\(', source))
+            self.assertTrue(found, name)
+            called |= found
         self.assertLessEqual(called, exported, sorted(called - exported))
-        # What the second round's Lua cannot do without is what it asks for before it switches on (a game that was not
-        # started again after an update still has the first round's module loaded).
-        needed = set(re.search(r"if not \(N\.(\w+) and N\.(\w+) and N\.(\w+) and N\.(\w+)\) then return false,'the engine\\'s module is an older one", active).groups())
-        self.assertEqual(needed, {'Feel', 'Drive', 'Drag', 'Masses'})
+        for name in ('Boxes', 'Near', 'Attacker', 'GunReady', 'Dive', 'FallDown', 'Thrown', 'Water', 'HighFall', 'Ease', 'Motion'):
+            self.assertIn(name, called)
+        # What the Lua cannot do without is what it asks for before it switches on (a game that was not started again
+        # after an update still has the module of the round before loaded): the second round's shapes, the third's
+        # walls, near misses and pointed gun.
+        check = re.search(r"if not \(((?:N\.\w+ and )+N\.\w+)\) then return false,'the engine\\'s module is an older one", active)
+        needed = set(re.findall(r'N\.(\w+)', check.group(1)))
+        self.assertEqual(needed, {'Feel', 'Drive', 'Drag', 'Masses', 'Boxes', 'Near', 'Ease', 'Attacker', 'Dive'})
         self.assertLessEqual(needed, exported)
+        # The client's fingers never touch the module.
+        self.assertNotRegex((LUA / 'active_hands.lua').read_text(encoding='utf-8'), r'\bN\.\w+\(|nldelirium')
         # The harness's stand-in for the module answers every one of them too.
         harness = Path(__file__).with_name('hotloader_active_harness.lua').read_text(encoding='utf-8')
         simple = set(re.search(r"local simple=\{([^}]*)\}", harness).group(1).replace("'", '').split(','))
@@ -260,11 +307,24 @@ class ActivePiecesTests(unittest.TestCase):
 
     def test_the_addon_loads_the_new_files_in_order(self):
         autorun = (ADDON / 'lua/autorun/mmdhl.lua').read_text(encoding='utf-8')
-        for name in ('active_model', 'active', 'active_ui'):
+        for name in ('active_model', 'active', 'active_ui', 'active_hands'):
             self.assertIn(f"AddCSLuaFile('mmdhl/{name}.lua')", autorun)
-        # The body shapes are the server's alone: never sent to a client, read by active.lua past its client part.
-        self.assertNotIn('active_body', autorun)
+        # The body shapes, the world and the weapons are the server's alone: never sent to a client, read by active.lua
+        # past its client part. The fingers are each client's: read in its client part, never by the server.
+        for name in ('active_body', 'active_world', 'active_weapon'):
+            self.assertNotIn(name, autorun)
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
+        server = active.index('-- The server ---')
+        self.assertLess(active.index("include('mmdhl/active_hands.lua')"), server)
+        self.assertLess(server, active.index("include('mmdhl/active_world.lua')"))
+        self.assertLess(active.index("include('mmdhl/active_world.lua')"), active.index("include('mmdhl/active_weapon.lua')"))
+        for name, guard in (('active_world', 'if not (M and SERVER) then return end'), ('active_weapon', 'if not (M and SERVER) then return end'),
+                            ('active_hands', 'if not (M and CLIENT) then return end')):
+            self.assertIn('local M=mmdhl.active ' + guard, (LUA / f'{name}.lua').read_text(encoding='utf-8'), name)
+        # While the switch is off no finger is moved: the frame hook is the switch's.
+        hands = (LUA / 'active_hands.lua').read_text(encoding='utf-8')
+        self.assertEqual(hands.count("hook.Add('Think','MMDHL.ActiveHands',think)"), 1)
+        self.assertLess(hands.index('function H.SetActive(on)'), hands.index("hook.Add('Think','MMDHL.ActiveHands',think)"))
         self.assertLess(active.index('if CLIENT then'), active.index("include('mmdhl/active_body.lua')"))
         self.assertLess(active.index(' return\nend\n\n-- The server'.replace('\n', '\r\n') if '\r\n' in active else ' return\nend\n\n-- The server'),
                         active.index("include('mmdhl/active_body.lua')"))
@@ -286,11 +346,11 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertLessEqual(shown, made, sorted(shown - made))
         # (But for the one that is for trials: the engine's extra reactions.)
         self.assertEqual(made - shown, {'mmdhl_active_ragdoll_reactions'}, sorted(made - shown))
-        self.assertEqual(len(made), 22)
+        self.assertEqual(len(made), 29)
         self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
         # The companion's render guard knows every Lua file of the package (ADR 0086).
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')
-        for name in ('active', 'active_body', 'active_model', 'active_ui'):
+        for name in ('active', 'active_body', 'active_hands', 'active_model', 'active_ui', 'active_weapon', 'active_world'):
             self.assertIn(f'\nlua/mmdhl/{name}.lua\n', guard)
 
 

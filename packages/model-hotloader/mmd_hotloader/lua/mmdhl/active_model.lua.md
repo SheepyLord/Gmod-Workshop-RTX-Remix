@@ -2,7 +2,8 @@
 
 The data and the arithmetic of the Dynamic Active Ragdoll
 ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md),
-[ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)), free of the game's API so
+[ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md),
+[ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)), free of the game's API so
 that [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md) runs it
 under LuaJIT. [active.lua](active.lua.md) includes it and applies it in the game. Lengths are inches and angles
 degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy_model.lua`.
@@ -59,5 +60,45 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
   down time and not pulled at: it is the game's own ragdoll from then on), `handback` (a living NPC balancing,
   upright, steady, past the least time and not pulled at), `risen` (its get-up motion is over, or, helped up by the
   chest, its hips are at `M.RISEN` of its standing height) or `rise_failed`; nothing while its picture goes back to
-  its animation. `M.DecideDown(st, speed, now, getup, held)` says when a body that lies as the game's ragdoll gets
-  up: slow (under `M.DOWN_SLOW`) and unheld for the get-up time.
+  its animation. A state's own `settle` stands for the usual seconds before a hand-back (`M.SettleTime`).
+  `M.DecideDown(st, speed, now, getup, held)` says when a body that lies as the game's ragdoll gets up: slow (under
+  `M.DOWN_SLOW`) and unheld for the get-up time.
+- **The third round (ADR 0307):**
+  - where a living character stands: `M.Lift(gap, sole)` (how far the engine's ground is raised under it: the gap
+    its animation leaves under its lower sole and `M.LIFT_SINK`, the 0.4 units the engine's feet settle into its
+    ground under the body's weight; never over its sole's height and one more, nor over `M.LIFT_MOST`),
+    `M.LiftShare(upright)` (all of it upright, none of it lying), `M.LiftNext(has, want)` (a step of
+    `M.LIFT_STEP` at a time), `M.STAND_OVER` (how far over the ground an NPC's own box rests) and
+    `M.StanceLean(ahead)` (the amount of the engine's lean message for a character whose hips are `ahead` units
+    ahead of its ankles: the engine's own stance has them `M.STANCE_AHEAD`, 1.4; never backward, never over
+    `M.LEAN_MOST`, 0.08: from 0.15 on the body walks);
+  - the ground: `M.FillGround(heights, unknown, cells, wall, passes)`: samples that began inside something take the
+    highest of their four neighbours, a ring of cells a pass (`M.FILL_PASSES`, 3); what lies deeper stays a wall;
+  - walls: `M.RingBand(ring, h)` (the heights each of the three rings of sweeps takes, the lowest from over a
+    step of `M.TILE_STEP`, 19) and `M.WallTiles(hits, base, h, out, which)`: a box of the module's `Boxes` for each
+    surface met, behind it and its face `M.TILE_SKIN` (2) proud of it, as wide as its neighbours in the ring show
+    the wall to be, the lowest ring's down past the ground and the highest one's further up on an upright wall; a
+    surface that faces up or down more than `M.TILE_FLAT` is no wall;
+  - what breaks: `M.TileMeets(...)` (whether a part is about to meet a tile, and how fast: at `M.GLASS_GATE`, 90
+    units a second, or more), `M.GlassMass(i, own, weight)` (the part's own mass and a share of the rest of the
+    body: 70 % behind the trunk, 10 % behind a hand) and `M.GlassDamage(mass, closing, scale)` (the meeting as
+    crushing damage, which the glass add-on reads as 12000 of its energy a point: a chest thrown at a window at 150
+    breaks a pane of its usual strength, a hand does not);
+  - variety: `M.ShotSet(bits, damage, ammo, weak)` (the engine's set of reactions for a shot), `M.ReactionBits(base,
+    rolls)` (the extra reactions of one takeover, each by its chance in `M.REACTION_CHANCE`), `M.ShockSeconds`,
+    `M.GetUpWait(base, share, roll)` (longer the less health is left, a quarter either way by chance),
+    `M.PassBy(...)` (how near a shot passes a point; `M.NEAR_MISS`, 75), `M.FallHeading(dx, dy)` (the staged fall's
+    heading for a push: 0 to 1 of a turn in the world's own axes, 0 being -y and a quarter +x, as the module's test
+    found it) and `M.LedgeAhead(...)` (whether the sampled ground drops 60 units or more within 80 that way), and
+    the constants for traits, a long fall and things thrown;
+  - transitions: `M.PoseApart(from, to)` (the furthest any body moves and the most any turns) and
+    `M.BlendTime(far, turn, base)` (the seconds a picture takes: `base` for poses `M.BLEND_FAR` units or
+    `M.BLEND_TURN` degrees apart, between 0.4 and 2.5 times it), `M.SettleTime(base, damage, share)`;
+  - weapons: `M.WeaponSize(class, hold, length)` (`small` or `big`, by the weapon's class, else how it is held,
+    else its length), `M.ArmHit(pose, x, y, z)` (whether a point is on the right arm: within `M.ARM_NEAR`, 4, of the
+    line from shoulder to elbow, from elbow to wrist, or of the hand) and `M.WeaponFate(mode, size, event, hits,
+    arm)` (`keep` or `drop`);
+  - hands: `M.HAND` (six states), `M.HandCode(left, right)` and `M.HandOf(code, side)` (both in one number),
+    `M.HandStates(o)` (the two hands' states for a character's phase, what it holds and what happens to it),
+    `M.HAND_CURL` and `M.HandTarget(state, joint, rest, lo, hi, bindFlex)` (a joint's angle for a state: its angle
+    in a relaxed hand scaled, within its limits), `M.HAND_RATE` and `M.HandEase`.

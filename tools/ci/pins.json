@@ -137,8 +137,8 @@
       ]
     },
     "packaged": {
-      "sha256": "8366faac905754a502dc98efd5806ade2027ddf96193066fe2a312f07ed254c5",
-      "built_from": "cccb9653b67a0d7054f6d671db5f025247bb74cecfd67636d095bfc2ab37ca48"
+      "sha256": "63ce67842f03922ca30c36edec7c8db5a9c80c7f24f769ffb399ad385768c766",
+      "built_from": "984e920f88892194a06d21d6de575ab8d86a26c15efd75f9429ee96bedf4b3bd"
     },
     "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the one change to the engine's source is that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game. The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },

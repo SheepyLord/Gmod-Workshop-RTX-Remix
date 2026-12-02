@@ -2,7 +2,8 @@
 
 The engine of the Model Hotloader's second ragdoll sub-menu, the Dynamic Active Ragdoll
 ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md); its second round,
-[ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)): experimental and off by default.
+[ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md); its third,
+[ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)): experimental and off by default.
 While its switch (`mmdhl_active_ragdoll`) is off the module is not loaded.
 
 | File | What |

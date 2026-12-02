@@ -1,0 +1,35 @@
+# active_weapon.lua
+
+A character's weapon and what its hands do, for the Dynamic Active Ragdoll
+([ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
+experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part and
+calls it, and nothing here runs by itself (no hook; one timer per weapon dropped). It is never sent to a client.
+
+- **The weapon goes with the body** (`G.Take`, `G.Back`): at a takeover the NPC's active weapon is put on the hand
+  of the ragdoll that stands in for it, as the game puts a weapon on its owner (parent, `EF_BONEMERGE`), and is
+  seen; the NPC stays its owner. At the hand-back it is the NPC's again. In the second round it was hidden with the
+  NPC, and the body staggered empty-handed.
+- **Or it is let go** (`G.Event`, `G.Drop`): by [active_model.lua](active_model.lua.md)'s `M.WeaponFate` and the
+  setting `mmdhl_active_ragdoll_weapons` (0 always kept, 1 by its size, 2 always dropped): a big weapon at the first
+  hit, a small one at the third, at a hit in the arm that holds it (`M.ArmHit`: on that arm's line, not merely
+  nearer its joint than any other), at a shock, at a blast or when the body goes down; any at death. The game drops
+  it (`NPC:DropWeapon`), which puts it at the hidden NPC's hand; it is moved by
+  as much as the body's hand is from the NPC's, not into the ground, and set moving as the hand moved (the module's
+  `Motion`). An NPC with the map's "do not drop weapons" flag (8192) keeps its own, unseen. Add-ons hear
+  `MMDHLActiveWeaponDropped(npc, weapon, body)`. Handed back without it, the NPC goes for a weapon that lies within
+  400 units (`SCHED_NEW_WEAPON`, 1.2 s after it stands).
+- **Who hit it** (`G.Aim`): each tick for a body in the engine's hands: while whoever hit it last (or shot past it)
+  is alive, hated by the NPC and the hit is under four seconds old, the engine is told where its hips, spine, chest
+  and head are (the module's `Attacker`): the body looks there, and one that kept a gun one hand can point (a
+  pistol, a submachine gun: `G.FIRE`) points it. With `mmdhl_active_ragdoll_aim` at 2 it fires when the engine says
+  the gun is on its mark (`GunReady`) and the forearm is within 12 degrees of the target: a bullet of the NPC's own,
+  with the game's damage for its NPCs, its sound and its flash. 0: it looks at no one.
+- **Hands** (`G.OwnHands`, `G.BodyHands`): what each hand does is one number on the entity, the networked integer
+  `MMDHLActiveHands` (`M.HandCode`): a living NPC that plays its own animation has a grip on what it holds (both
+  hands on a big weapon; nothing said of a dancer of the Advanced MMD Animation Player), a body has what its phase
+  and the engine's state say (`M.HandStates`). 0 with `mmdhl_active_ragdoll_fingers` off, and for a body that is the
+  game's own ragdoll where the Dynamic Ragdoll Collision Joint is on (its fingers are that feature's). Each client
+  moves the fingers: [active_hands.lua](active_hands.lua.md).
+
+Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
+(scenarios `weapons`, `hands`).

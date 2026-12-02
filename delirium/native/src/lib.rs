@@ -93,12 +93,16 @@ fn f_info(_: &Stack, e: &mut Option<Engine>) -> Reply {
             Value::Number(bridge::threads() as f64)])
 }
 
-/// Switches(step limit, head shots kill, fire reaction, side by side): the engine's own three, and whether two or
-/// more bodies due a step are stepped on threads of their own (given only to turn it off or on again).
+/// Switches(step limit, head shots kill, fire reaction, side by side, planted feet): the engine's own three, whether
+/// two or more bodies due a step are stepped on threads of their own, and whether a standing body's feet are kept
+/// from creeping (the last two given only to turn them off or on again).
 fn f_switches(s: &Stack, e: &mut Option<Engine>) -> Reply {
     Engine::set_switches(s.flag(1), s.flag(2), s.flag(3));
     if let (Some(e), true) = (e.as_mut(), s.given(4)) {
         e.side_by_side = s.flag(4);
+    }
+    if s.given(5) {
+        Engine::set_plant(s.flag(5));
     }
     yes()
 }
@@ -513,6 +517,53 @@ fn f_thrown(s: &Stack, e: &mut Option<Engine>) -> Reply {
     yes()
 }
 
+/// Near(id, fx, fy, fz, dx, dy, dz) -> whether it was near enough to react: a shot from f (in) along d that passed
+/// the actor by.
+fn f_near(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.near_miss(s.id(1)?, metres(s.vector(2)?), s.vector(5)?)?)])
+}
+
+/// FallDown(id, heading) -> whether it began: the engine's staged fall, the way `heading` picks: 0 to 1 of a turn
+/// in the world's own axes, whichever way the actor faces (0 is -y, a quarter +x, a half +y); left out or negative,
+/// any way.
+fn f_fall_down(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.fall_down(s.id(1)?, s.float_or(2, -1.0)?)?)])
+}
+
+/// Ease(id) -> the seconds the actor's takeover ease lasts in all, and has left (0, 0 with none).
+fn f_ease(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let (span, left) = open(e)?.ease(s.id(1)?);
+    Ok(vec![Value::Number(span as f64), Value::Number(left as f64)])
+}
+
+/// Attacker(id, places or nil, armed): who the actor is up against: 12 numbers, the attacker's hips, spine, chest
+/// and head (in), or nil for no one. It looks at the head; armed, it points the gun in its hand there.
+fn f_attacker(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let bones = if s.given(2) {
+        let v = s.numbers(2, 12)?;
+        if v.len() != 12 {
+            return Err("an attacker is 12 numbers".into());
+        }
+        Some(std::array::from_fn(|k| metres([v[k * 3], v[k * 3 + 1], v[k * 3 + 2]])))
+    } else {
+        None
+    };
+    open(e)?.set_attacker(id, bones, s.flag(3))?;
+    yes()
+}
+
+/// GunReady(id) -> whether the gun the actor points at its attacker would fire now (true once a shot).
+fn f_gun_ready(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.gun_ready(s.id(1)?)?)])
+}
+
+/// Dive(id, gap): shot at again within `gap` seconds of a shot that passed it by, it dives aside (0: never).
+fn f_dive(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.set_dive(s.id(1)?, s.float_or(2, 0.0)?)?;
+    yes()
+}
+
 macro_rules! exported {
     ($($lua:literal => $shim:ident => $f:ident),* $(,)?) => {
         $(unsafe extern "C-unwind" fn $shim(l: State) -> c_int { call(l, $f) })*
@@ -539,6 +590,9 @@ exported! {
     c"Centres" => l_centres => f_centres, c"Feel" => l_feel => f_feel, c"Drive" => l_drive => f_drive,
     c"Drag" => l_drag => f_drag, c"Undrag" => l_undrag => f_undrag, c"Thrown" => l_thrown => f_thrown,
     c"GetUp" => l_get_up => f_get_up, c"GetUpStop" => l_get_up_stop => f_get_up_stop,
+    c"Near" => l_near => f_near, c"FallDown" => l_fall_down => f_fall_down, c"Ease" => l_ease => f_ease,
+    c"Attacker" => l_attacker => f_attacker, c"GunReady" => l_gun_ready => f_gun_ready,
+    c"Dive" => l_dive => f_dive,
 }
 
 /// The module's version, for the Lua side's check.

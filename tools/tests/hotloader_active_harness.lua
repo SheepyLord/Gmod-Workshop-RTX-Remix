@@ -1,5 +1,6 @@
--- The Model Hotloader's active ragdolls (ADR 0303) outside the game: active_model.lua's arithmetic on a made-up
--- carrier, and active.lua on a made-up game (stubs of the API it uses and of the engine's module).
+-- The Model Hotloader's active ragdolls (ADR 0303, ADR 0305, ADR 0307) outside the game: active_model.lua's
+-- arithmetic on a made-up carrier, and active.lua with the files it includes on a made-up game (stubs of the API they
+-- use and of the engine's module).
 -- Usage: luajit hotloader_active_harness.lua <scenario> <the add-on's lua/mmdhl folder>
 -- Prints "PASS <scenario>"; any failure is an error (exit code 1). test_hotloader_active.py runs every scenario.
 local scenario,folder=arg[1],arg[2]
@@ -374,6 +375,7 @@ local function game(realm,installed,options)
  COLLISION_GROUP_DEBRIS,DMG_REMOVENORAGDOLL,DMG_CRUSH,DMG_VEHICLE=1,4194304,1,16
  IN_ATTACK,IN_ATTACK2,TRANSMIT_NEVER=1,2048,0
  HITGROUP_HEAD,HITGROUP_CHEST,HITGROUP_STOMACH,HITGROUP_LEFTARM,HITGROUP_RIGHTARM,HITGROUP_LEFTLEG,HITGROUP_RIGHTLEG=1,2,3,4,5,6,7
+ MASK_SOLID,MASK_WATER,CONTENTS_WATER,CONTENTS_SLIME,MOVETYPE_PUSH,EF_BONEMERGE,D_HT,SCHED_NEW_WEAPON=33570827,16432,32,16,7,1,1,63
  NULL={IsValid=function() return false end}
  bit=bit or require('bit')
  local vmeta={}
@@ -384,6 +386,8 @@ local function game(realm,installed,options)
  vmeta.__mul=function(a,b) if type(b)=='number' then return Vector(a.x*b,a.y*b,a.z*b) end return Vector(a*b.x,a*b.y,a*b.z) end
  vmeta.__unm=function(a) return Vector(-a.x,-a.y,-a.z) end
  function vmeta:SetUnpacked(x,y,z) self.x,self.y,self.z=x,y,z end
+ function vmeta:Set(o) self.x,self.y,self.z=o.x,o.y,o.z end
+ function vmeta:Dot(o) return self.x*o.x+self.y*o.y+self.z*o.z end
  function vmeta:Add(o) self.x,self.y,self.z=self.x+o.x,self.y+o.y,self.z+o.z end
  function vmeta:Length() return math.sqrt(self.x^2+self.y^2+self.z^2) end
  function vmeta:LengthSqr() return self.x^2+self.y^2+self.z^2 end
@@ -397,6 +401,17 @@ local function game(realm,installed,options)
  function Angle(p,y,r) return setmetatable({p=p or 0,y=y or 0,r=r or 0},ameta) end
  function ameta:SetUnpacked(p,y,r) self.p,self.y,self.r=p,y,r end
  angle_zero=Angle()
+ vector_origin=Vector()
+ function VectorRand() return Vector(.5,-.5,.25) end
+ -- (A frame turned about the upright only: what the scenarios need.)
+ local function turned(v,yaw) local c,s=math.cos(math.rad(yaw)),math.sin(math.rad(yaw)) return Vector(v.x*c-v.y*s,v.x*s+v.y*c,v.z) end
+ function LocalToWorld(lpos,lang,pos,ang) return pos+turned(lpos,ang.y),Angle(lang.p,lang.y+ang.y,lang.r) end
+ function WorldToLocal(wpos,wang,pos,ang) return turned(wpos-pos,-ang.y),Angle(wang.p,wang.y-ang.y,wang.r) end
+ function RealTime() return w.now end
+ function EyePos() return w.eye or Vector() end
+ math.AngleDifference=function(a,b) local d=(a-b)%360 if d>180 then d=d-360 end return d end
+ -- (The game's table: `game` here is this function.)
+ _G.game={GetAmmoName=function(id) return w.ammo and w.ammo[id] or nil end}
  function IsValid(e) return type(e)=='table' and e~=NULL and e.valid==true end
  function istable(t) return type(t)=='table' end
  math.Clamp=function(v,a,b) return math.max(a,math.min(b,v)) end
@@ -427,7 +442,35 @@ local function game(realm,installed,options)
   Receive=function(name,f) w.receive=w.receive or {} w.receive[name]=f end,ReadBool=function() return w.incoming end,WriteEntity=function() end,ReadEntity=function() end}
  util={AddNetworkString=function(name) w.strings=w.strings or {} w.strings[name]=true end,
   IsBinaryModuleInstalled=function(name) w.asked=name return installed==true end,
-  TraceLine=function(t) w.traces=(w.traces or 0)+1 local r=t.output r.StartSolid=false r.Hit=true r.HitPos=Vector(t.start.x,t.start.y,w.ground or 0) return r end}
+  -- The ground is at w.ground (or where w.groundAt says), of the thing w.groundEntity; a sample begins inside
+  -- something where w.inside says so; water has its surface at w.water.
+  TraceLine=function(t)
+   w.traces=(w.traces or 0)+1
+   local r=t.output
+   if t.mask==MASK_WATER then
+    local top=w.water
+    r.StartSolid=top~=nil and t.start.z<=top r.Hit=top~=nil r.Fraction=r.StartSolid and 0 or .5 r.HitPos=Vector(t.start.x,t.start.y,top or t.endpos.z) r.Entity=NULL
+    return r
+   end
+   r.StartSolid=w.inside~=nil and w.inside(t.start.x,t.start.y)==true r.Hit=true r.Fraction=.5
+   r.HitPos=Vector(t.start.x,t.start.y,w.groundAt and w.groundAt(t.start.x,t.start.y) or w.ground or 0) r.Entity=w.groundEntity or NULL
+   return r
+  end,
+  -- A sweep meets w.wall when there is one: an upright wall at x = w.wall.x that faces -x, of the thing w.wall.ent.
+  TraceHull=function(t)
+   w.sweeps=(w.sweeps or 0)+1
+   local r=t.output
+   r.StartSolid=w.sweepInside==true r.Hit=false r.Entity=NULL
+   local wall=w.wall
+   -- (What the sweep's filter leaves out is no wall.)
+   if wall and wall.ent and type(t.filter)=='function' and t.filter(wall.ent)==false then wall=nil end
+   if wall and not r.StartSolid and t.start.x+t.maxs.x<wall.x and t.endpos.x+t.maxs.x>=wall.x then
+    local k=(wall.x-t.maxs.x-t.start.x)/(t.endpos.x-t.start.x)
+    r.Hit=true r.HitPos=Vector(wall.x-t.maxs.x,t.start.y+(t.endpos.y-t.start.y)*k,t.start.z) r.HitNormal=Vector(-1,0,0) r.Entity=wall.ent or NULL
+   end
+   return r
+  end,
+  PointContents=function() return w.contents or 0 end}
  function SetGlobal2String(name,value) w.globals[name]=value end
  function GetGlobal2String(name,default) return w.globals[name] or default end
  function SafeRemoveEntityDelayed(e,delay) timer.Simple(delay,function() if e.valid then e:Remove() end end) end
@@ -454,6 +497,7 @@ local function game(realm,installed,options)
   function p:IsAsleep() return self.asleep end
   function p:SetVelocityInstantaneous(v) self.vel=Vector(v) end
   function p:SetAngleVelocityInstantaneous(v) self.spin=Vector(v) end
+  function p:AddAngleVelocity(v) self.spin=self.spin+v end
   function p:WorldToLocalVector(v) return v end
   function p:EnableGravity(on) self.gravity=on end
   function p:EnableDrag(on) self.drag=on end
@@ -476,7 +520,27 @@ local function game(realm,installed,options)
   function e:IsNPC() return self.class:sub(1,4)=='npc_' end
   function e:IsPlayer() return self.class=='player' end
   function e:IsWorld() return self.world==true end
-  function e:IsWeapon() return false end
+  function e:IsWeapon() return self.class:sub(1,7)=='weapon_' end
+  function e:IsOnFire() return self.onFire==true end
+  function e:HasSpawnFlags(f) return self.spawnflags==f end
+  function e:GetModelBounds() return Vector(-2,-1,-1),Vector(2,1,1) end
+  function e:SetParent(p) self.parent=p end
+  function e:AddEffects(v) self.effects=v end
+  function e:SetLocalPos(v) self.localPos=v end function e:SetLocalAngles(a) self.localAng=a end
+  function e:GetOwner() return self.owner or NULL end
+  -- As the game drops an NPC's weapon: at its hand, with physics of its own, no longer its owner's.
+  function e:DropWeapon(x)
+   w.drops=(w.drops or 0)+1
+   if self.weapon==x then self.weapon=nil end
+   x.owner=nil x.parent=nil x.pos=Vector(self.pos.x+1,self.pos.y,self.pos.z+40) x.phys=x.phys or physical(x.pos.x,x.pos.y,x.pos.z)
+  end
+  function e:Disposition(t) return self.hates==t and D_HT or 3 end
+  function e:SetTarget(t) self.target=t end function e:SetSchedule(s) self.schedule=s end
+  function e:FireBullets(b) w.bullets=w.bullets or {} w.bullets[#w.bullets+1]=b for _,f in pairs(w.hooks.EntityFireBullets or {}) do f(self,b) end end
+  function e:EmitSound(s) self.sound=s end function e:MuzzleFlash() self.flashes=(self.flashes or 0)+1 end
+  function e:GetNW2Entity(k,d) local v=self.nw[k] if v==nil then return d or NULL end return v end
+  function e:GetManipulateBoneAngles(b) return self.manipulated and self.manipulated[b] or Angle(0,0,0) end
+  function e:ManipulateBoneAngles(b,a) self.manipulated=self.manipulated or {} self.manipulated[b]=Angle(a.p,a.y,a.r) end
   function e:IsVehicle() return false end
   function e:GetNW2Bool(k,d) local v=self.nw[k] if v==nil then return d end return v end
   function e:GetNW2String(k,d) return self.nw[k] or d end
@@ -488,8 +552,19 @@ local function game(realm,installed,options)
   function e:TranslatePhysBoneToBone(i) return i end
   function e:LookupBone(name) if w.noBone==name then return nil end return w.boneIndex[name] end
   function e:GetBoneMatrix(i)
+   -- (w.keptBones: as the game's server has them, kept for a tenth of a second where the entity was when they were
+   -- made, wherever it has been put since.)
+   local at,yaw=self.pos,self.ang.y
+   if w.keptBones then
+    local kept=self.bonesKept
+    if not kept or w.now-kept.at>.1 then kept={at=w.now,pos=Vector(self.pos),yaw=self.ang.y} self.bonesKept=kept end
+    at,yaw=kept.pos,kept.yaw
+   end
    local off=self.boneOffset
-   return {GetTranslation=function() return Vector(self.pos.x+(off and off.x or 0),self.pos.y+(off and off.y or 0),self.pos.z+38-i) end,GetAngles=function() return Angle(0,i,0) end}
+   -- (hipsAhead: its hips that far along +x from its other bones, as an animation that leans has them.)
+   local ahead=i==0 and self.hipsAhead or 0
+   local p=at+turned(Vector((off and off.x or 0)+ahead,off and off.y or 0,38-i),yaw)
+   return {GetTranslation=function() return Vector(p) end,GetAngles=function() return Angle(0,i+yaw,0) end}
   end
   function e:GetPos() return Vector(self.pos) end function e:SetPos(v) self.pos=Vector(v) end
   function e:GetAngles() return self.ang end function e:SetAngles(a) self.ang=a end
@@ -588,6 +663,7 @@ local function game(realm,installed,options)
   function d:GetDamagePosition() return self.position end function d:SetDamagePosition(v) self.position=v end
   function d:GetAttacker() return self.attacker end function d:SetAttacker(e) self.attacker=e end
   function d:GetInflictor() return self.inflictor end function d:SetInflictor(e) self.inflictor=e end
+  function d:GetAmmoType() return self.ammoType or -1 end
   return d
  end
  function DamageInfo() local d=w.damage(0,0,Vector()) d.position=Vector() w.dealt=w.dealt or {} w.dealt[#w.dealt+1]=d return d end
@@ -601,9 +677,31 @@ local function game(realm,installed,options)
  w.rig=rig
  mmdhl={IsMMD=function(e) return e.asset~=nil end,GetRig=function(e) return e.asset and rig or nil end,L=function(k) return k end,
   InheritCorpse=function(source,corpse) corpse.asset=source.asset corpse.inherited=source end,
-  anatomy={active=false,Untrack=function(e) w.untracked=e end,Track=function(e) w.tracked=e end}}
+  -- What a client draws (w.shown), and what it does not.
+  Entities=function() return w.shown or {} end,PresentationSuppressed=function(e) return not e.valid or e.nodraw==true end,
+  anatomy={active=false,Untrack=function(e) w.untracked=e end,Track=function(e) w.tracked=e end,
+   -- A hand of two fingers, three joints each, that bend about their bones' third axis: 5 bent in the bind pose, 40 in
+   -- a relaxed hand, between -30 and 90.
+   SetupHand=function(_,side)
+    if w.noFingers then return nil,'no fingers' end
+    local s=side>0 and 'L' or 'R'
+    local fingers={}
+    for f=0,1 do
+     local chain={}
+     for k=1,3 do
+      local bone='ValveBiped.Bip01_'..s..'_Finger'..f..(k>1 and tostring(k-1) or '')
+      w.boneIndex[bone]=w.boneIndex[bone] or 100+(side>0 and 0 or 10)+f*3+k
+      chain[k]={bone=bone,axis={0,0,1},bindFlex=5,rest=40,lo=-30,hi=90}
+     end
+     fingers[#fingers+1]={index=f,chain=chain}
+    end
+    return {side=side,handBone='ValveBiped.Bip01_'..s..'_Hand',fingers=fingers}
+   end,
+   QAxis=function(x,y,z,a) local s=math.sin(a*.5) return x*s,y*s,z*s,math.cos(a*.5) end,
+   QuatAngles=function(x,y,z,q) return M.QuatAngles(x,y,z,q) end,
+   LetFingers=function(e) w.letFingers=e end}}
  -- The engine's module: every call recorded (its tables as they were at the call), a pose that lifts the body an inch a step.
- local N={VERSION='0.2.0'}
+ local N={VERSION='0.3.0'}
  local function snap(v)
   if type(v)~='table' or getmetatable(v)~=nil then return v end
   local c={} for k,x in pairs(v) do c[k]=x end return c
@@ -613,7 +711,7 @@ local function game(realm,installed,options)
  function w.last(name) for i=#w.calls,1,-1 do if w.calls[i][1]==name then return w.calls[i] end end end
  -- The last call of a name for one body (the bodies of a tick are served in no fixed order).
  function w.lastOf(name,id) for i=#w.calls,1,-1 do if w.calls[i][1]==name and w.calls[i][2]==id then return w.calls[i] end end end
- local simple={'Close','Switches','FreeBody','Free','Renew','World','Send','Push','Velocity','Explosion','Melee','Flinch','Fire','Tase','Balance','CatchFall','HighFall','Relax','Dead','StopTask','Strength','Reactions','Override','Hold','Follow','Incoming','Rise','Leash','Unleash','Water','Centres','Undrag','Thrown','GetUpStop'}
+ local simple={'Close','Switches','FreeBody','Free','Renew','World','Send','Push','Velocity','Explosion','Melee','Flinch','Fire','Tase','Balance','CatchFall','HighFall','Relax','Dead','StopTask','Strength','Reactions','Override','Hold','Follow','Incoming','Rise','Leash','Unleash','Water','Centres','Undrag','Thrown','GetUpStop','Boxes','Attacker','Dive'}
  for _,name in ipairs(simple) do N[name]=function(...) record(name,...) return true end end
  N.Open=function(...) record('Open',...) w.open=true return true,157,100 end
  N.Info=function() return w.open,0,0,0 end
@@ -626,8 +724,13 @@ local function game(realm,installed,options)
  N.Masses=function(id,out) record('Masses',id) for i=1,18 do out[i]=1+i end return true end
  N.Spawn=function(...) record('Spawn',...) if w.refuseSpawn then return false,w.refuseSpawn end w.spawned=(w.spawned or 0)+1 return 100+w.spawned end
  N.Step=function(dt) record('Step',dt) w.steps=(w.steps or 0)+1 return 1 end
- N.Pose=function(id,out) if w.poseError then error(w.poseError) end for i=0,17 do local k=i*6 out[k+1],out[k+2],out[k+3],out[k+4],out[k+5],out[k+6]=5+i,6,100+(w.steps or 0)-i,1,2,3 end return true end
- N.Motion=function(id,out) for k=1,108 do out[k]=k end return true end
+ -- (w.poseAt and w.motion, when a scenario sets them: the pose and the motion of every body, as they are.)
+ N.Pose=function(id,out)
+  if w.poseError then error(w.poseError) end
+  if w.poseAt then for k=1,108 do out[k]=w.poseAt[k] end return true end
+  for i=0,17 do local k=i*6 out[k+1],out[k+2],out[k+3],out[k+4],out[k+5],out[k+6]=5+i,6,100+(w.steps or 0)-i,1,2,3 end return true
+ end
+ N.Motion=function(id,out) for k=1,108 do out[k]=w.motion and w.motion[k] or k end return true end
  N.State=function(id,out,after) w.getUpAfter=after local s=w.states[id] or w.state or {} for i=1,35 do out[i]=s[i] or 0 end return true end
  N.Shot=function(...) record('Shot',...) return 10 end
  N.Feel=function(...) record('Feel',...) return w.feel or 0,0 end
@@ -637,7 +740,13 @@ local function game(realm,installed,options)
  N.GetUp=function(...) record('GetUp',...) if w.getUp then return w.getUp[1],w.getUp[2] end return nil,'no motion' end
  N.Broken=function() return 'a made-up fault' end
  N.Events=function() return {} end
+ N.Near=function(...) record('Near',...) return w.near~=false end
+ N.Ease=function() return .2,.1 end
+ N.GunReady=function(id) record('GunReady',id) return w.gunReady==true end
+ N.FallDown=function(...) record('FallDown',...) return w.fallDown==true end
+ -- The first round's module, and the second's.
  if options.old then N.Feel,N.Drive,N.Drag,N.Masses=nil,nil,nil,nil end
+ if options.old or options.second then N.Boxes,N.Near,N.Ease,N.Attacker,N.Dive,N.GunReady,N.FallDown=nil,nil,nil,nil,nil,nil,nil end
  package.loaded.nldelirium=nil
  function require(name) w.required=w.required+1 check(name=='nldelirium','require '..tostring(name)) if not installed then error('module not found') end nldelirium=N return N end
  nldelirium=nil
@@ -646,6 +755,13 @@ local function game(realm,installed,options)
  w.M=dofile(folder..'/active.lua')
  w.M=mmdhl.active
  if realm=='server' and w.M.Bodies then w.tick=function() return w.hooks.Tick['MMDHL.Active']() end end
+ -- A steady body's picture goes back when its NPC has stood where it waits for long enough (active.lua's goBack):
+ -- the game's ticks until then. Returns how many.
+ function w.steady(st)
+  local n=0
+  while st.phase=='react' and n<80 do w.advance(.015) w.tick() n=n+1 end
+  return n
+ end
  -- A character spawned while the switch is on, a moment later (the Hotloader has made it its own by then).
  function w.char(fields,class) local e=w.spawn(class or 'npc_citizen',fields) w.advance(.31) return e end
  return w
@@ -689,7 +805,10 @@ function scenarios.off_is_inert()
   check(next(w.sents)==nil and #w.parts==0,'no entity class, no entity')
   check(w.M.active==false,'inactive')
   for _,d in ipairs(w.M.SETTINGS) do check(w.cvars[d[1]]==d[2],d[1]) check(d[1]:find('^mmdhl_active_ragdoll_'),d[1]) end
-  check(#w.M.SETTINGS==21,'21 settings, got '..#w.M.SETTINGS)
+  check(#w.M.SETTINGS==28,'28 settings, got '..#w.M.SETTINGS)
+  check(w.cvars.mmdhl_active_ragdoll_walls=='1' and w.cvars.mmdhl_active_ragdoll_glass=='100' and w.cvars.mmdhl_active_ragdoll_variety=='1' and w.cvars.mmdhl_active_ragdoll_near_miss=='1'
+   and w.cvars.mmdhl_active_ragdoll_weapons=='1' and w.cvars.mmdhl_active_ragdoll_aim=='1' and w.cvars.mmdhl_active_ragdoll_fingers=='1','the third round\'s defaults')
+  check(w.hooks.Think==nil or w.hooks.Think['MMDHL.ActiveHands']==nil,'no frame hook for the fingers')
   check(w.cvars.mmdhl_active_ragdoll_npcs=='2','every hit by default, as the user chose')
   check(w.cvars.mmdhl_active_ragdoll_shapes=='8' and w.cvars.mmdhl_active_ragdoll_shove=='250' and w.cvars.mmdhl_active_ragdoll_physgun=='1','body shapes always, running into it shoves it, the physics gun pulls: as the user chose')
   -- Nothing of it answers the game while it is off: a character made, hurt, removed.
@@ -717,18 +836,23 @@ function scenarios.switch()
  w.set('mmdhl_active_ragdoll',1)
  check(w.M.active==false and w.hookCount('MMDHL.Active')==0 and w.called('Open')==0 and tostring(w.globals.MMDHLActiveStatus):find('older one'),'an older module: '..tostring(w.globals.MMDHLActiveStatus))
  check(w.errors and w.errors:find('older one') and next(w.sents)==nil,'said once, nothing made')
+ -- So with the second round's (no walls, no near misses, no pointed gun).
+ w=game('server',true,{second=true})
+ w.set('mmdhl_active_ragdoll',1)
+ check(w.M.active==false and w.hookCount('MMDHL.Active')==0 and w.called('Open')==0 and tostring(w.globals.MMDHLActiveStatus):find('older one'),'the second round\'s module: '..tostring(w.globals.MMDHLActiveStatus))
  -- With it: opened, the hooks on, the shapes' class known, the clients told; off: everything let go and closed.
  w=game('server',true)
  w.set('mmdhl_active_ragdoll',1)
  check(w.M.active==true and w.required==1 and w.called('Open')==1 and w.globals.MMDHLActiveStatus=='on','on')
- check(w.hookCount('MMDHL.Active')==15,'15 hooks, got '..w.hookCount('MMDHL.Active'))
+ check(w.hookCount('MMDHL.Active')==16,'16 hooks, got '..w.hookCount('MMDHL.Active'))
  for _,event in ipairs({'Tick','EntityTakeDamage','PostEntityTakeDamage','OnNPCKilled','EntityRemoved','OnEntityCreated','ShouldCollide','PhysgunPickup','OnPhysgunReload',
-  'StartCommand','GravGunPunt','GravGunPickupAllowed','AllowPlayerPickup','PreCleanupMap','ShutDown'}) do check(w.hooks[event] and w.hooks[event]['MMDHL.Active'],event) end
+  'StartCommand','GravGunPunt','GravGunPickupAllowed','AllowPlayerPickup','PreCleanupMap','ShutDown','EntityFireBullets'}) do check(w.hooks[event] and w.hooks[event]['MMDHL.Active'],event) end
  check(w.hooks.Think==nil or w.hooks.Think['MMDHL.Active']==nil,'no frame hook')
  check(w.sents.mmdhl_active_part and w.registered==1,'the shapes\' class')
  check(w.net[1][1]=='mmdhl_active' and w.net[1][2]==true,'the clients are told')
  check(w.properties.mmdhl_active_wake and w.properties.mmdhl_active_rest,'the right-click entries')
  local switches=w.last('Switches') check(switches[2]==true and switches[3]==false and switches[4]==true,'the step limit on, the engine\'s head shot rule off')
+ check(switches[5]==nil and switches[6]==true,'bodies side by side as the module has it, a standing body\'s feet kept where they stand')
  w.set('mmdhl_active_ragdoll_step_limit',0) check(w.last('Switches')[2]==false,'a switch follows its setting')
  w.set('mmdhl_active_ragdoll',0)
  check(w.M.active==false and w.hookCount('MMDHL.Active')==0 and w.called('Close')==1 and w.globals.MMDHLActiveStatus=='off','off')
@@ -740,6 +864,7 @@ function scenarios.switch()
  local c=game('client',true)
  c.incoming=true c.receive.mmdhl_active()
  check(c.M.active and c.properties.mmdhl_active_wake,'the client\'s entries')
+ check(c.M.Hands and c.hooks.Think['MMDHL.ActiveHands'],'and its frame hook for the fingers, while it is on')
  local rag=c.ragdoll() rag.nw.MMDHLNativeBodyCount=18
  local wake=c.properties.mmdhl_active_wake
  check(wake.Filter(wake,rag,NULL)==false,'not while the engine is not running')
@@ -757,6 +882,7 @@ function scenarios.switch()
  check(bind(me,'invnext')==true and bind(me,'invprev')==true and bind(me,'+attack')==nil,'the wheel is the pull\'s while pulling')
  c.incoming=false c.receive.mmdhl_active()
  check(c.M.active==false and (c.hooks.PlayerBindPress==nil or c.hooks.PlayerBindPress['MMDHL.Active']==nil),'off: the client\'s hook goes')
+ check(c.hooks.Think['MMDHL.ActiveHands']==nil,'and the fingers\' frame hook')
 end
 
 function scenarios.body_shapes()
@@ -991,22 +1117,28 @@ function scenarios.ragdoll()
  near(hold[6],7+45,1e-3,'at the chest\'s standing height') near(hold[9],7+45,1e-3)
  local unleashed=w.called('Unleash')
  local placedBefore=other.bodies[0].placed
- w.advance(A.BLEND_TIME/2) tick()
+ -- For as long as the two poses are apart (ADR 0307): far here (the made-up engine has it 60 over where it stands).
+ near(o.blendFor,A.BLEND_TIME*M.BLEND_MOST,1e-6,'the fade takes as long as the poses are apart')
+ w.advance(A.STEADY_TIME*.75) tick()
  check(other.bodies[0].placed==placedBefore+1,'placed')
  local z=other.bodies[0].pos.z
  check(z>100 and z<100+w.steps,'the picture is between the pose it had and the engine\'s: '..z)
  check(type(w.lastOf('Drive',o.id)[5])=='table' and #w.lastOf('Drive',o.id)[5]==108,'its shapes go where the picture is')
  near(w.lastOf('Drive',o.id)[5][3],z)
- w.advance(A.BLEND_TIME) tick()
- near(other.bodies[0].pos.z,100+w.steps,1e-6,'then the engine\'s')
- check(w.lastOf('Drive',o.id)[5]==nil and w.called('Unleash')==unleashed,'still held')
- w.advance(A.STEADY_TIME) tick()
+ check(w.called('Unleash')==unleashed,'still held')
+ w.advance(A.STEADY_TIME*.3) tick()
  check(w.called('Unleash')>unleashed,'let go once it has had its moment')
+ w.advance(o.blendFor) tick()
+ near(other.bodies[0].pos.z,100+w.steps,1e-6,'then the engine\'s')
+ check(w.lastOf('Drive',o.id)[5]==nil,'and its shapes go after the engine\'s own pose')
  -- A body the engine has no get-up motion for is helped up by its chest, and stood up when its hips are up.
  w.getUp=nil
  w.states[r.id]={[S.fallen]=1}
  tick() w.advance(A.DOWN_TIME+.01) tick() check(r.phase=='down','down')
- tick() w.advance(2.01) tick()
+ -- (It has 60 of its 100 left: it lies longer than one unhurt, ADR 0307.)
+ near(r.getup,2*(1+.4),1e-6,'a hurt one lies longer')
+ tick() w.advance(2.01) tick() check(r.phase=='down','not yet')
+ w.advance(r.getup-2) tick()
  check(r.phase=='rise' and r.clip==nil and r.id,'helped up')
  local leash=w.lastOf('Leash',r.id)
  check(leash and leash[3]==10,'a leash on the chest')
@@ -1018,14 +1150,14 @@ function scenarios.ragdoll()
  -- Hit while it gets up by the motion: the motion ends, it reacts, and gets up again later.
  w.getUp={2.5,0}
  w.states[r.id]={[S.fallen]=1}
- tick() w.advance(A.DOWN_TIME+.01) tick() tick() w.advance(2.01) tick()
+ tick() w.advance(A.DOWN_TIME+.01) tick() tick() w.advance(r.getup+.01) tick()
  check(r.phase=='rise' and r.clip==true,'getting up from its front')
  w.states[r.id]={[S.rising]=1}
  w.hooks.EntityTakeDamage['MMDHL.Active'](rag,w.damage(5))
  check(w.called('GetUpStop')==1 and w.last('GetUpStop')[2]==r.id and r.phase=='react' and r.clip==nil,'the motion ends at a hit')
  -- A get-up that does not come to its end: it lies on as the game's ragdoll, and tries again.
  w.states[r.id]={[S.fallen]=1}
- tick() w.advance(A.DOWN_TIME+.01) tick() tick() w.advance(2.01) tick()
+ tick() w.advance(A.DOWN_TIME+.01) tick() tick() w.advance(r.getup+.01) tick()
  check(r.phase=='rise' and r.clip==true,'getting up again')
  w.states[r.id]={}
  tick() check(r.phase=='down' and r.id==nil and w.called('GetUpStop')==2,'it stays down: '..tostring(r.phase))
@@ -1156,35 +1288,74 @@ function scenarios.npc()
  npc.boneOffset=Vector(3,0,0)
  w.states[st.id]={[S.balancing]=1,[S.settled]=1}
  w.ground=50
- w.advance(2) tick()
+ -- (The game's server keeps an entity's bones for a tenth of a second, where it was when they were made, wherever it
+ -- is put since. From here on the made-up game does too, and something has just asked for the NPC's, as its own
+ -- thinking does ten times a second.)
+ w.keptBones=true
+ w.advance(2) npc:GetBoneMatrix(0)
+ local waited=Vector(npc.pos)
+ tick()
+ -- It has waited where it is for long: its pose is read there, it is stood where it will stand, and its picture is
+ -- on its way to the pose it has there.
  check(st.phase=='return' and A.Waiting(npc) and rag.nw.MMDHLActiveDriven==true,'its picture on the way back: '..tostring(st.phase))
- near(npc.pos.x,5-3,1e-6,'the hips of its animation where the body\'s are') near(npc.pos.z,51,1e-6,'on the ground')
+ check(rag.owner==npc,'(its body is its own to the game\'s traces: its feet do not step onto it)')
+ -- (The made-up engine has the body's feet at 19 and 22, 6 aside: the NPC's animation has both at its place and 3
+ -- ahead, the way it faces.)
+ local facing=math.rad(npc.ang.y)
+ near(npc.pos.x,(19+22)/2-3*math.cos(facing),1e-6,'the feet of its animation where the body\'s are') near(npc.pos.y,6-3*math.sin(facing),1e-6,'aside too')
+ near(npc.pos.z,50+M.STAND_OVER,1e-6,'on the ground, as its own box rests there')
+ check(npc.pos:DistToSqr(waited)>100,'moved there from where it waited')
+ -- The pose is read once, where it waited, and placed from that: its bones, asked for again after the move, are
+ -- still those of where it waited (the first run of the package as built: its picture went to a pose 4 units off).
+ local stale=npc:GetBoneMatrix(0):GetTranslation()
+ near(stale.z,waited.z+38,1e-6,'(the made-up game keeps its bones: still those of where it waited)')
+ w.keptBones=nil
+ for i=0,17 do
+  local m=npc:GetBoneMatrix(i) local p,a=m:GetTranslation(),m:GetAngles() local k=i*6
+  near(st.returnTo[k+1],p.x,1e-6,'the pose it has where it will stand, x of '..i) near(st.returnTo[k+2],p.y,1e-6,'y of '..i) near(st.returnTo[k+3],p.z,1e-6,'z of '..i)
+  near(st.returnTo[k+5],a.y,1e-6,'turned as it will face, '..i)
+ end
+ w.keptBones=true
  check(npc.nodraw==true and npc.solid==false,'still waiting')
+ -- For as long as the two poses are apart (ADR 0307): far here, so the most the setting allows.
+ near(st.returnFor,.35*M.BLEND_MOST,1e-6,'as long as the poses are apart')
  local from=rag.bodies[0].pos.z
- w.advance(.35/2) tick()
+ w.advance(st.returnFor/2) tick()
  local z=rag.bodies[0].pos.z
- check(z<from-1 and z>51+38+1,'the picture between the engine\'s pose and the animation\'s: '..z)
- near(rag.bodies[0].pos.x,5,1e-6,'the hips stay where they are')
+ check(z<from-1 and z>50+M.STAND_OVER+38+1,'the picture between the engine\'s pose and the animation\'s: '..z)
+ near((rag.bodies[14].pos.x+rag.bodies[17].pos.x)/2,(19+22)/2,1e-6,'the feet stay where they are')
  check(type(w.lastOf('Drive',st.id)[5])=='table','its shapes with the picture')
- near(npc.pos.z,51,1e-6,'the NPC stays where it will stand')
+ near(npc.pos.z,50+M.STAND_OVER,1e-6,'the NPC stays where it will stand')
  -- Hit on its way back: the engine has it again, from where its picture is.
  local renews=w.called('Renew')
  rag:TakeDamageInfo(w.damage(1))
  check(st.phase=='react' and w.called('Renew')==renews+1 and w.last('Renew')[2]==st.id,'the engine again: '..tostring(st.phase))
  near(w.last('Renew')[3][3],z,1e-6,'from where its picture was')
- -- Steady again: back, and this time to the end: the NPC is itself again, the body goes a moment later.
- w.advance(2) tick() check(st.phase=='return','on its way back again')
- w.advance(.36) tick()
+ -- Steady again. Its NPC has just been moved after its body (the hit took the body on): it does not have the pose
+ -- of where it is yet (the server's kept bones, a planted foot the server lets go of slowly), so it is held still,
+ -- and its way back begins when it has stood for M.NPC_SETTLED seconds.
+ w.advance(2) tick()
+ check(st.phase=='react' and st.holdNPC==w.now and st.npcAt==w.now,'moved a moment ago: held still, not yet on its way: '..tostring(st.phase))
+ local held,ticks=Vector(npc.pos),0
+ while st.phase=='react' and ticks<80 do
+  check(npc.pos:DistToSqr(held)==0,'not moved while it is waited for')
+  w.advance(.015) tick() ticks=ticks+1
+ end
+ local least=math.floor(A.NPC_SETTLED/.015)
+ check(st.phase=='return' and ticks>=least and ticks<=least+2,'on its way back again when it has stood long enough: '..ticks..' ticks')
+ near(npc.pos.z,50+M.STAND_OVER,1e-6,'seated again')
+ -- This time to the end: the NPC is itself again, the body goes a moment later.
+ w.advance(st.returnFor+.01) tick()
  check(A.Waiting(npc)==false and next(A.Driven())==nil,'handed back')
  check(npc.solid==true and npc.move==MOVETYPE_STEP and npc.nodraw==false and npc.conditions[2]==68 and npc.nw.MMDHLActiveTaken==false,'the NPC is itself again')
  check(npc.nw.MMDHLFormerActor==rag,'its drawn model comes back from the body')
  check(rag.nw.MMDHLFormerActor==NULL and rag.nodraw==true and rag.shadow==false,'and the body no longer asks for it back')
- near(npc.pos.z,51,1e-6,'where its picture went')
+ near(npc.pos.z,50+M.STAND_OVER,1e-6,'where its picture went')
  check(rag.valid and rag.solid==false,'the body is not solid at once') w.advance(.4) check(not rag.valid,'and gone a moment later')
  local returned for _,x in ipairs(w.ran) do if x[1]=='MMDHLActiveReturned' then returned=x end end
  check(returned and returned[2]==npc and returned[3]=='steady','add-ons are told')
  check(c.set and c.set.want=='shadow' and not c.set.parked and npc.phys.collide==false and c.set.bodies[0].ent.valid,'its shapes follow its animation again')
- w.ground=nil npc.boneOffset=nil
+ w.ground=nil npc.boneOffset=nil w.keptBones=nil
  -- With no time for it (the setting at 0) the NPC is put back at once.
  w.set('mmdhl_active_ragdoll_blend',0)
  npc:TakeDamageInfo(w.damage(1))
@@ -1192,7 +1363,7 @@ function scenarios.npc()
  w.states[again.id]={[S.balancing]=1,[S.settled]=1}
  w.advance(2) tick()
  check(A.Waiting(npc)==false and npc.solid==true,'at once')
- near(npc.pos.z,0+1,1e-6,'on the ground under the body')
+ near(npc.pos.z,M.STAND_OVER,1e-6,'on the ground under the body')
  w.set('mmdhl_active_ragdoll_blend',.35)
  w.advance(.4)
  -- Killed in one hit: the body is its corpse, the NPC leaves none of its own and goes; its shapes go on with the body.
@@ -1408,15 +1579,16 @@ function scenarios.npc_down()
  -- The map's bumps are no hits.
  rag:TakeDamageInfo(w.damage(30,M.DMG.CRUSH)) check(npc.health==30,'the floor does not hurt')
  -- It gets up: the engine takes the body again, the motion plays, a fresh agent balances, and it goes back.
- tick() w.advance(2.01) tick()
+ near(st.getup,2*(1+5/40),1e-6,'its wait, by what it had left when it went down')
+ tick() w.advance(st.getup+.01) tick()
  check(st.phase=='rise' and st.clip==true and st.id and st.set.parked==false,'getting up: '..tostring(st.phase))
  w.states[st.id]={[S.rising]=1} tick()
  near(npc.pos.z,100+w.steps-38,1e-6,'the NPC under the body again')
  w.states[st.id]={[S.rising]=2} w.advance(3.3) tick()
  check(st.phase=='react' and w.called('Renew')==1,'on its feet')
  w.states[st.id]={[S.balancing]=1,[S.settled]=1}
- w.advance(2) tick() check(st.phase=='return','its picture on the way back')
- w.advance(.36) tick()
+ w.advance(2) tick() w.steady(st) check(st.phase=='return','its picture on the way back')
+ w.advance(st.returnFor+.01) tick()
  check(A.Waiting(npc)==false and npc.solid==true and npc.health==30,'itself again')
  w.advance(.4)
  -- No place among the driven bodies when it is due to get up: it lies on and tries again a second later.
@@ -1426,7 +1598,7 @@ function scenarios.npc_down()
  w.states[st2.id]={[S.fallen]=1}
  tick() w.advance(A.DOWN_TIME+.01) tick() check(st2.phase=='down','down again')
  local dummy=w.ragdoll({pos=Vector(900,0,0)}) check(A.Wake(dummy,NULL)==true,'the one place is taken')
- tick() w.advance(2.01) tick()
+ tick() w.advance(st2.getup+.01) tick()
  check(st2.phase=='down' and st2.id==nil,'no place: it lies on')
  A.Release(dummy,'test')
  w.advance(.5) tick() check(st2.phase=='down','not at once') w.advance(.6) tick()
@@ -1459,7 +1631,7 @@ function scenarios.npc_down()
  near(n4.pos.z,6-38) check(n4.solid==false,'waiting below the floor')
  rag4:Remove()
  check(not A.Waiting(n4) and A.Driven()[rag4]==nil and n4.solid==true and n4.nodraw==false,'its body removed: itself again')
- near(n4.pos.z,0+1,1e-6,'on the ground')
+ near(n4.pos.z,M.STAND_OVER,1e-6,'on the ground')
  check(w.errors==nil,w.errors)
 end
 
@@ -1517,7 +1689,7 @@ function scenarios.physgun()
  -- Pulled on its way back to its animation: the engine has it again.
  w.states[st.id]={[S.balancing]=1,[S.settled]=1}
  ply.keys[IN_ATTACK]=false
- w.advance(3) tick() check(st.phase=='return','on its way back')
+ w.advance(3) tick() w.steady(st) check(st.phase=='return','on its way back')
  w.advance(.1) tick()
  ply.keys[IN_ATTACK]=true
  check(pickup(ply,rag)==false and st.phase=='react' and st.drag and w.called('Renew')==1,'pulled back out of it')
@@ -1606,6 +1778,713 @@ function scenarios.faults()
  check(w.M.Characters()[n].noShapes==true and n.phys.collide==true,'and a living character keeps its box')
  n:TakeDamageInfo(w.damage(5))
  check(w.M.Waiting(n) and w.errors==nil,'and is taken by a hit as before')
+end
+
+-- The third round (ADR 0307) ----------------------------------------------------------------------------------------
+function scenarios.lift_model()
+ -- Where a living character stands: the engine's ground raised by the gap its animation leaves under its soles.
+ -- (And what the engine's feet settle into its ground, M.LIFT_SINK.)
+ near(M.Lift(2.2,2.52),2.2+M.LIFT_SINK) near(M.Lift(nil,2.52),2.52) near(M.Lift(9,2.52),3.52) near(M.Lift(-1,.12),M.LIFT_SINK) near(M.Lift(40,30),M.LIFT_MOST)
+ near(M.Lift(0,0),M.LIFT_SINK) near(M.Lift(.9,0),1,1e-9,'never over the sole\'s height and one more')
+ check(M.LiftShare(1)==1 and M.LiftShare(nil)==1 and M.LiftShare(.5)==0 and M.LiftShare(.2)==0,'all of it upright, none of it lying') near(M.LiftShare(.65),.5)
+ check(M.LiftNext(2.2,2.2)==nil,'it has it') near(M.LiftNext(0,2.2),1) near(M.LiftNext(2,2.2),2.2) near(M.LiftNext(2.2,0),1.2) near(M.LiftNext(.4,0),0)
+ check(M.STAND_OVER>0 and M.STAND_OVER<.5,'an NPC\'s box rests a hair over the ground')
+ -- The lean that brings the engine's stance to an animation's: none for hips no further ahead of the ankles than the
+ -- engine's own, never backward, never so much that it walks.
+ check(M.StanceLean(M.STANCE_AHEAD)==0 and M.StanceLean(0)==0 and M.StanceLean(-5)==0 and M.StanceLean(nil)==0,'none')
+ near(M.StanceLean(4),(4-M.STANCE_AHEAD)*M.LEAN_GAIN) check(M.StanceLean(40)==M.LEAN_MOST and M.LEAN_MOST<.15,'never so much that it walks')
+ -- Samples that began inside something take their neighbours' height, a ring a pass; what lies deeper stays a wall.
+ local heights,unknown={},{}
+ for k=1,25 do heights[k]=k<=5 and 3 or 99 if k>5 then unknown[k]=true end end
+ check(M.FillGround(heights,unknown,5,500,2)==10,'two rows filled, two left walls')
+ check(heights[6]==3 and heights[15]==3 and heights[16]==500 and heights[25]==500 and next(unknown)==nil,'filled from the side that is known')
+ heights={1,4,7, 2,99,6, 0,3,0} unknown={[5]=true}
+ check(M.FillGround(heights,unknown,3,500)==0 and heights[5]==6,'the highest of its four neighbours')
+ heights={9,0,9, 0,99,0, 9,0,9} unknown={[5]=true} M.FillGround(heights,unknown,3,500) check(heights[5]==0,'not the corners')
+ -- No pass (walls off): every such sample is the wall itself.
+ heights={0,99,0,0} unknown={[2]=true}
+ check(M.FillGround(heights,unknown,2,500,0)==1 and heights[2]==500,'no pass: the wall')
+end
+
+function scenarios.walls_model()
+ -- The bands the sweeps take: the lowest begins over what a character steps over, and they leave no gap up to the head.
+ local z0,h0=M.RingBand(0,38) local z1,h1=M.RingBand(1,38) local z2,h2=M.RingBand(2,38)
+ near(z0-h0,M.TILE_STEP,1e-6,'the lowest band begins over a step') check(z1-h1<=z0+h0 and z2-h2<=z1+h1,'the bands leave no gap') check(z2+h2>38*1.7,'up to the head')
+ local low,thin=M.RingBand(0,10) check(low-thin>=M.TILE_STEP and thin>=2,'a small character\'s lowest band is still over a step')
+ -- A flat wall at x=50 that faces the body, met by five sweeps of each ring.
+ local dirs=M.TILE_DIRS
+ local hits={}
+ for ring=0,2 do local z=M.RingBand(ring,38) for d=-2,2 do hits[ring*dirs+d%dirs+1]={50,math.tan(d/dirs*math.pi*2)*50,z,-1,0,0} end end
+ local out,which={},{}
+ local n=M.WallTiles(hits,0,38,out,which)
+ check(n==15 and #out==15*16,'a tile a hit')
+ near(out[1],50+M.TILE_THICK-M.TILE_SKIN) near(out[2],0) near(out[4],0) near(math.abs(out[5]),180,1e-6,'facing the body') near(out[7],M.TILE_THICK)
+ check(out[16]==1 and which[1]==1 and out[10]==0 and out[15]==0,'a thing that stands still')
+ near(out[1]-out[7],50-M.TILE_SKIN,1e-6,'its face a skin proud of the wall')
+ near(out[8],math.tan(2*math.pi/dirs)*50*.5+1,1e-6,'as wide as half way to each neighbour, and a little')
+ near(out[3]-out[9],-M.TILE_FOOT,1e-6,'the lowest reaches down past the ground')
+ near(out[10*16+3]+out[10*16+9],z2+h2+M.TILE_TOP,1e-6,'the highest further up')
+ near(out[5*16+3]-out[5*16+9],z1-h1,1e-6,'the middle one is its band')
+ -- A wall that ends (no hit beside it) is M.TILE_SIDE wide that way; a floor, a ceiling and a slope are no walls.
+ local alone={[1]={50,0,25,-1,0,0}}
+ check(M.WallTiles(alone,0,38,out,which)==1 and #out==16,'the table is cut to what it holds') near(out[8],M.TILE_SIDE)
+ check(M.WallTiles({[1]={50,0,25,0,0,1},[2]={50,0,25,0,0,-1},[3]={50,0,25,-.6,0,.8}},0,38,out)==0 and #out==0,'the ground, a ceiling and a slope are none')
+ check(M.WallTiles({},0,38,out)==0 and M.WallTiles({[1]=false,[2]=false},0,38,out)==0,'nothing met')
+ -- A leaning wall leans its tile; a neighbour on another plane (a corner) does not widen it.
+ M.WallTiles({[1]={50,0,25,-.8,0,.6}},0,38,out) near(out[4],math.deg(math.atan2(-.6,.8)),1e-6,'pitched as the wall leans')
+ M.WallTiles({[1]={50,0,25,-1,0,0},[2]={50,20,25,0,-1,0}},0,38,out) near(out[8],M.TILE_SIDE,1e-6,'a corner')
+ M.WallTiles({[1]={50,0,25,-1,0,0},[2]={70,20,25,-1,0,0}},0,38,out) near(out[8],M.TILE_SIDE,1e-6,'a wall further back')
+ -- Whether a part is about to meet a tile hard.
+ M.WallTiles(alone,0,38,out)
+ local face=50-M.TILE_SKIN
+ check(M.TileMeets(out,0,face-6-3,0,25,150,0,0,6,.015,M.GLASS_GATE)==150,'about to meet it')
+ check(M.TileMeets(out,0,face-6-30,0,25,150,0,0,6,.015,M.GLASS_GATE)==nil,'not yet')
+ check(M.TileMeets(out,0,face-6-3,0,25,50,0,0,6,.015,M.GLASS_GATE)==nil,'too slow to count')
+ check(M.TileMeets(out,0,face-6-3,0,25,-150,0,0,6,.015,M.GLASS_GATE)==nil,'going away')
+ check(M.TileMeets(out,0,face-6-3,40,25,150,0,0,6,.015,M.GLASS_GATE)==nil,'past its side')
+ check(M.TileMeets(out,0,face-6-3,0,90,150,0,0,6,.015,M.GLASS_GATE)==nil,'over its top')
+ check(M.TileMeets(out,0,face+20,0,25,150,0,0,6,.015,M.GLASS_GATE)==nil,'behind its face')
+ near(M.TileMeets(out,0,face-6-3,0,25,150,200,0,6,.015,M.GLASS_GATE),150,1e-6,'only the speed toward it counts')
+ -- What a part brings with it, and what that is to the glass.
+ near(M.GlassMass(2,15,60),15+.7*45) near(M.GlassMass(7,.5,60),.5+.1*59.5) check(M.GlassMass(2,15,10)==15 and M.GlassMass(2,nil,nil)==0,'never less than its own')
+ near(M.GlassDamage(46.5,150,1),.5*46.5*150*150/M.GLASS_UNIT) check(M.GlassDamage(46.5,150,0)==0,'never with the setting at 0')
+ check(M.GlassDamage(M.GlassMass(2,15,60),150,1)*M.GLASS_UNIT>450000 and M.GlassDamage(M.GlassMass(7,.5,60),150,1)*M.GLASS_UNIT<100000,
+  'a chest thrown at a window breaks a pane of the glass add-on\'s usual strength, a hand does not')
+end
+
+function scenarios.variety_model()
+ local D=M.DMG
+ check(M.ShotSet(D.BULLET,10,'Pistol')=='*' and M.ShotSet(D.BULLET,10,'Buckshot')=='SHOTGUN' and M.ShotSet(D.BUCKSHOT,8)=='SHOTGUN','by the weapon')
+ check(M.ShotSet(D.BULLET,40,'357')=='POWERFUL_WEAPON' and M.ShotSet(D.BULLET,11,'AR2')=='POWERFUL_WEAPON' and M.ShotSet(D.BULLET,35)=='POWERFUL_WEAPON','a rifle or a hand cannon')
+ check(M.ShotSet(D.SNIPER,20)=='SNIPER_RIFLE' and M.ShotSet(D.BULLET,100,'XBowBolt')=='SNIPER_RIFLE' and M.ShotSet(D.BULLET,80)=='SNIPER_RIFLE','a sniper\'s')
+ check(M.ShotSet(D.BULLET,10,nil,true)=='WEAK' and M.ShotSet(D.BULLET,10,'Buckshot',true)=='WEAK_SHOTGUN' and M.ShotSet(D.BULLET,40,nil,true)=='WEAK_POWERFUL_WEAPON','a weak character')
+ check(M.ShotSet(nil,nil,nil)=='*','nothing known')
+ -- The extra reactions of one takeover: the setting's, and each of the others by its own chance.
+ check(M.ReactionBits(0,{1,1,1,1,1,1,1,1,1})==0 and M.ReactionBits(0,{0,0,0,0,0,0,0,0,0})==511 and M.ReactionBits(3,{1,1,1,1,1,1,1,1,1})==3,'by chance, on top of the setting')
+ check(M.ReactionBits(0,{.5,.5,.5,.5,.5,.5,.5,.5,.5})==8+16,'each by its own chance') check(M.ReactionBits(511,nil)==511 and M.ReactionBits(0,nil)==0,'no rolls, no more')
+ check(M.ReactionBits(8,{.5,.5,.5,.5,.5,.5,.5,.5,.5})==8+16,'one it has already is not added twice')
+ near(M.ShockSeconds(0),.6) near(M.ShockSeconds(30),1.8) near(M.ShockSeconds(500),3)
+ near(M.GetUpWait(2,1,.5),2) near(M.GetUpWait(2,.5,.5),3) near(M.GetUpWait(2,0,1),5) near(M.GetUpWait(2,1,0),1.5)
+ local d,along=M.PassBy(0,0,0,1,0,0,100,30,40) near(d,50) near(along,100) check(M.PassBy(0,0,0,1,0,0,-100,30,0)==nil,'behind the shot')
+ -- The staged fall's heading is the world's: 0 is -y, a quarter +x, a half +y, three quarters -x.
+ near(M.FallHeading(0,-1),0) near(M.FallHeading(1,0),.25) near(M.FallHeading(0,1),.5) near(M.FallHeading(-1,0),.75) near(M.FallHeading(5,5),.375) check(M.FallHeading(0,0)==nil,'no direction')
+ -- A drop beside it: 60 units from where it stands, the way +x.
+ local heights={} for iy=0,24 do for ix=0,24 do heights[iy*25+ix+1]=ix>=18 and -200 or 0 end end
+ local patch={x0=-120,y0=-120,cell=10,cells=25}
+ check(M.LedgeAhead(heights,patch,0,0,0,1,0)==true and M.LedgeAhead(heights,patch,0,0,0,-1,0)==false and M.LedgeAhead(heights,patch,0,0,0,0,1)==false,'only the way it drops')
+ check(M.LedgeAhead(heights,patch,-60,0,0,1,0)==false,'too far off') check(M.LedgeAhead(heights,patch,0,0,-150,1,0)==false,'a step down is no drop')
+ check(M.LedgeAhead(heights,patch,100,0,-200,1,0)==false,'off the patch')
+end
+
+function scenarios.transitions_model()
+ local a,b={},{} for k=1,108 do a[k]=0 b[k]=0 end
+ local far,turn=M.PoseApart(a,b) check(far==0 and turn<1e-3,'the same pose')
+ b[1]=3 b[2]=4 b[6*5+5]=30
+ far,turn=M.PoseApart(a,b) near(far,5) near(turn,30,1e-3)
+ -- The time follows the poses: the setting for poses a usual step apart, less for nearer ones, more for further.
+ near(M.BlendTime(M.BLEND_FAR,0,.35),.35) near(M.BlendTime(0,M.BLEND_TURN,.35),.35) near(M.BlendTime(0,0,.35),.35*M.BLEND_LEAST) near(M.BlendTime(80,170,.35),.35*M.BLEND_MOST)
+ near(M.BlendTime(4,30,.3),.3*30/45) check(M.BlendTime(80,0,0)==0,'no time is no time')
+ near(M.SettleTime(.7,0,1),.7*M.SETTLE_LEAST) near(M.SettleTime(.7,30,1),.7) near(M.SettleTime(.7,500,0),.7*M.SETTLE_MOST)
+ -- M.Decide takes a character's own settle time, where it has one.
+ local S=M.S
+ local s={} for i=1,35 do s[i]=0 end s[S.balancing]=1 s[S.settled]=1
+ local o={settle=.7,least=.8,rise=6,limp=12,quiet=.4,down=.3}
+ local st={kind='npc',phase='react',born=0,hitAt=10,upright=1}
+ check(M.Decide(st,s,10.6,o)==nil and M.Decide(st,s,10.8,o)=='handback','the usual wait')
+ st.settle=1.1
+ check(M.Decide(st,s,10.8,o)==nil and M.Decide(st,s,11.2,o)=='handback','its own after a hard hit')
+end
+
+function scenarios.weapons_model()
+ check(M.WeaponSize('weapon_pistol')=='small' and M.WeaponSize('weapon_smg1')=='small' and M.WeaponSize('weapon_stunstick')=='small','small ones')
+ check(M.WeaponSize('weapon_ar2')=='big' and M.WeaponSize('weapon_shotgun')=='big' and M.WeaponSize('weapon_rpg')=='big','big ones')
+ check(M.WeaponSize('arc9_x','pistol')=='small' and M.WeaponSize('arc9_x','ar2')=='big' and M.WeaponSize('arc9_x','','')=='small','by how it is held')
+ check(M.WeaponSize('x',nil,10)=='small' and M.WeaponSize('x',nil,40)=='big' and M.WeaponSize(nil)=='small','by its length')
+ check(M.WeaponFate(1,'big','hit',1)=='drop' and M.WeaponFate(1,'small','hit',1)=='keep' and M.WeaponFate(1,'small','hit',2)=='keep' and M.WeaponFate(1,'small','hit',3)=='drop',
+  'a big one at the first hit, a small one at the third')
+ check(M.WeaponFate(1,'small','hit',1,true)=='drop','or at a hit in its arm')
+ check(M.WeaponFate(1,'small','shock',0)=='drop' and M.WeaponFate(1,'small','down',0)=='drop' and M.WeaponFate(1,'big','gentle',0)=='keep','a shock, a fall; not a touch')
+ check(M.WeaponFate(0,'big','hit',9,true)=='keep' and M.WeaponFate(0,'big','down')=='keep' and M.WeaponFate(0,'small','dead')=='drop','always kept, but by the dead')
+ check(M.WeaponFate(2,'small','gentle')=='drop' and M.WeaponFate(2,'small','hit',1)=='drop','always dropped')
+ check(M.WeaponFate(nil,'small','hit',1)=='keep' and M.WeaponFate(nil,'big','hit',1)=='drop','by its size when nothing is said')
+ -- A hit in the arm that holds it: on the line of that arm, not merely nearer its joint than any other.
+ local pose={} for i=0,17 do local k=i*6 pose[k+1],pose[k+2],pose[k+3],pose[k+4],pose[k+5],pose[k+6]=0,i*20,50,0,0,0 end
+ pose[9*6+1],pose[9*6+2],pose[9*6+3]=0,-8,50 pose[10*6+1],pose[10*6+2],pose[10*6+3]=10,-8,50 pose[11*6+1],pose[11*6+2],pose[11*6+3]=20,-8,50
+ check(M.ArmHit(pose,5,-8,52)==true and M.ArmHit(pose,15,-6,50)==true and M.ArmHit(pose,24,-8,50)==true,'the upper arm, the forearm, the hand')
+ check(M.ArmHit(pose,15,-8,50+M.ARM_NEAR+.5)==false and M.ArmHit(pose,30,-8,50)==false and M.ArmHit(pose,15,2,50)==false,'not beside it, past the hand, or the chest behind it')
+end
+
+function scenarios.hands_model()
+ local H=M.HAND
+ local code=M.HandCode(H.grip,H.clench)
+ check(code>=M.HAND_DRIVEN and M.HandOf(code,1)==H.grip and M.HandOf(code,-1)==H.clench and M.HandOf(0,1)==nil and M.HandOf(nil,-1)==nil,'two states in one number')
+ for _,left in pairs(H) do for _,right in pairs(H) do local c=M.HandCode(left,right) check(M.HandOf(c,1)==left and M.HandOf(c,-1)==right,'every pair') end end
+ local l,r=M.HandStates({phase='own'}) check(l==H.relaxed and r==H.relaxed,'empty hands')
+ l,r=M.HandStates({phase='own',holding=true}) check(l==H.relaxed and r==H.grip,'a grip on what it holds')
+ l,r=M.HandStates({phase='own',holding=true,two=true}) check(l==H.grip and r==H.grip,'both hands on a big weapon')
+ l,r=M.HandStates({phase='react',hit=9}) check(l==H.relaxed and r==H.relaxed,'staggering')
+ l,r=M.HandStates({phase='react',hit=.1}) check(l==H.splay and r==H.splay,'just hit')
+ l,r=M.HandStates({phase='react',hit=.1,holding=true}) check(l==H.splay and r==H.grip,'the hand that holds keeps its grip')
+ l,r=M.HandStates({phase='react',shocked=true,holding=true}) check(l==H.clench and r==H.clench,'a shock')
+ l,r=M.HandStates({phase='react',burning=true}) check(l==H.claw and r==H.claw,'burning')
+ l,r=M.HandStates({phase='react',catching=true}) check(l==H.splay and r==H.splay,'breaking a fall')
+ l,r=M.HandStates({phase='rise'}) check(l==H.splay and r==H.splay,'getting up')
+ l,r=M.HandStates({phase='down',holding=true}) check(l==H.limp and r==H.grip,'down, with the weapon it kept')
+ l,r=M.HandStates({phase='limp',holding=true}) check(l==H.limp and r==H.limp,'limp')
+ l,r=M.HandStates({phase='react',dead=true,holding=true}) check(l==H.limp and r==H.limp,'dead')
+ l,r=M.HandStates({phase='return',holding=true,two=true}) check(l==H.grip and r==H.grip,'on its way back: as its own animation has them')
+ -- A joint's angle for a state: its angle in a relaxed hand scaled, within its limits, less what the bind pose has.
+ near(M.HandTarget(H.grip,1,49,-30,90,5),49*1.5-5) near(M.HandTarget(H.clench,2,38,0,100,0),100) near(M.HandTarget(H.splay,1,49,-30,90,0),-49*.25) near(M.HandTarget(H.splay,1,49,0,90,0),0)
+ near(M.HandTarget(99,1,40,-30,90,0),40*.7,1e-6,'an unknown state is a relaxed hand')
+ near(M.HandEase(0,10,10,.1),10*(1-math.exp(-1))) check(M.HandEase(3,3,10,.1)==3,'there already')
+ for state=0,5 do check(M.HAND_CURL[state] and #M.HAND_CURL[state]==3 and M.HAND_RATE[state]>0,'state '..state) end
+end
+
+function scenarios.lift()
+ -- A living character's soles are a little over the ground in its animation (0.3 here): the engine's ground is
+ -- raised by that under it (and by what its feet settle into it), so nothing drops at the takeover; lying, it is on
+ -- the ground itself; and it is put back on the ground as its own box rests there.
+ local w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local S=M.S local tick=w.tick
+ -- (The lower foot's bone is 21 over the NPC's place here, and its hull's lowest point 3 under the bone.)
+ local lift=.3+M.LIFT_SINK
+ w.ground=30+21-3-.3
+ local npc=w.char({asset='asset',health=40,full=40,pos=Vector(10,20,30)})
+ npc:TakeDamageInfo(w.damage(5))
+ local rag=w.created[1] local st=A.Driven()[rag]
+ near(st.lift,lift,1e-6,'the gap under its soles') near(st.raised,lift,1e-6,'raised from the start')
+ near(w.last('World')[12][1],w.ground+lift,1e-6,'the engine\'s ground is that much higher') near(st.heights[1],w.ground,1e-6,'the heights sampled are kept as they are')
+ -- Upright it keeps it.
+ w.states[st.id]={[S.balancing]=1}
+ tick() w.advance(.2) tick() near(st.raised,lift)
+ -- Its hips low over the ground (it lies): the lift goes; up again, it comes back.
+ w.ground=100+w.steps-5 w.advance(.2) tick() w.advance(.1) tick()
+ near(st.raised,0,1e-6,'lying, it is on the ground itself') near(w.last('World')[12][1],st.heights[1],1e-6,'the ground as it was sampled')
+ w.ground=40 w.advance(.2) tick() w.advance(.1) tick()
+ near(st.raised,lift,1e-6,'upright again: raised again')
+ -- Steady: put back where its own box rests on the ground.
+ w.states[st.id]={[S.balancing]=1,[S.settled]=1}
+ w.advance(2) tick() w.steady(st) check(st.phase=='return','on its way back: '..tostring(st.phase))
+ near(npc.pos.z,40+M.STAND_OVER,1e-6,'where its own box rests on the ground')
+ w.advance(st.returnFor+.01) tick() check(not A.Waiting(npc),'handed back') w.advance(.4)
+ -- A character that goes down gets up from the ground itself, and stands raised again.
+ w.ground=30+21-3-.3
+ local n2=w.char({asset='asset',health=40,full=40,pos=Vector(300,20,30)})
+ n2:TakeDamageInfo(w.damage(1))
+ local st2=A.Driven()[w.created[2]]
+ near(st2.lift,lift)
+ w.getUp={3,1}
+ w.states[st2.id]={[S.fallen]=1}
+ tick() w.advance(A.DOWN_TIME+.01) tick() check(st2.phase=='down','down')
+ tick() w.advance(st2.getup+.01) tick()
+ check(st2.phase=='rise' and st2.raised==0,'it gets up from the ground itself')
+ w.states[st2.id]={[S.rising]=2}
+ w.ground=7 w.advance(3) tick()
+ check(st2.phase=='react','on its feet') near(st2.raised,lift,1e-6,'and stands raised again')
+ near(w.last('Renew')[3][3],7+lift+38,1e-3,'as high over the ground as its animation has it')
+ -- A rig without hulls: the ankle less its height over the sole.
+ w.rig.bodies={} A.Bodies.Forget()
+ w.ground=30+21-3-.2
+ local n3=w.char({asset='asset',health=40,full=40,pos=Vector(600,20,30)})
+ n3:TakeDamageInfo(w.damage(1))
+ near(A.Driven()[w.created[3]].lift,.2+M.LIFT_SINK,1e-6,'by the ankle where there is no hull')
+ -- A character whose animation has its hips 4 ahead of its feet: the engine is told to lean as much, again every
+ -- half second while it reacts; one that stands as the engine does is told nothing.
+ local function leans(id) local n=0 for _,c in ipairs(w.calls) do if c[1]=='Send' and c[2]==id and tostring(c[3]):find('^leanInDirection') then n=n+1 end end return n end
+ check(leans(st2.id)==0,'no lean for one that stands as the engine does')
+ w.ground=0
+ local n4=w.char({asset='asset',health=40,full=40,pos=Vector(900,20,30),hipsAhead=4})
+ n4:TakeDamageInfo(w.damage(1))
+ local st4=A.Driven()[w.created[#w.created]]
+ local told=w.lastOf('Send',st4.id)
+ check(leans(st4.id)==1 and told[3]:find('^leanInDirection leanAmount=0%.061 applyAsForce=false dir='),'told to lean as much: '..tostring(told and told[3]))
+ tick() check(leans(st4.id)==1,'not every tick')
+ w.advance(M.LEAN_EVERY+.01) tick() check(leans(st4.id)==2,'again every half second')
+ -- A ragdoll brought to life has no lift: it stands on the ground.
+ local dummy=w.ragdoll({pos=Vector(600,0,0)}) check(A.Wake(dummy,NULL) and A.Driven()[dummy].lift==nil and A.Driven()[dummy].raised==0,'none for a ragdoll')
+ check(w.errors==nil,w.errors)
+end
+
+function scenarios.walls()
+ local w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local tick=w.tick
+ local W=A.World
+ -- A wall 40 from where it stands (and where the made-up engine keeps it), facing it.
+ w.wall={x=45}
+ local rag=w.ragdoll({pos=Vector(5,6,62)})
+ check(A.Wake(rag,NULL)==true,'brought to life')
+ local st=A.Driven()[rag]
+ check(w.sweeps==M.TILE_DIRS*M.TILE_RINGS,'a sweep each way at each height: '..tostring(w.sweeps))
+ local boxes=w.last('Boxes')
+ check(boxes and boxes[2]==st.id and st.tileCount==15 and #boxes[3]==15*16,'its walls are the engine\'s boxes before its first step: '..tostring(st.tileCount))
+ near(boxes[3][1]-boxes[3][7],45-M.TILE_SKIN,1e-6,'their faces a skin proud of the wall') near(math.abs(boxes[3][5]),180,1e-6,'facing it')
+ check(st.glass==nil and st.tileEnt[1]==false,'nothing of it breaks')
+ -- Taken again after a while, sooner while it moves; the engine is told what there is.
+ local sweeps,told=w.sweeps,w.called('Boxes')
+ tick() check(w.sweeps==sweeps,'not every tick')
+ w.advance(W.EVERY_STILL+.01) tick() check(w.sweeps==sweeps*2 and w.called('Boxes')==told+1,'again after a while')
+ w.state={} w.state[M.S.velX]=100 w.state[M.S.balancing]=1
+ tick() w.advance(W.EVERY+.01) tick() check(w.sweeps==sweeps*3,'sooner while it moves')
+ w.state=nil
+ -- Most sweeps begin inside something (its hips are in a wall): the tiles it has stay.
+ w.sweepInside=true told=w.called('Boxes') w.advance(1) tick()
+ check(st.tileCount==15 and w.called('Boxes')==told,'kept')
+ w.sweepInside=nil
+ -- The wall gone: no boxes, told once.
+ w.wall=nil w.advance(1) tick() check(st.tileCount==0 and w.last('Boxes')[3]==nil,'no wall, no boxes')
+ told=w.called('Boxes') w.advance(1) tick() check(w.called('Boxes')==told,'and told once')
+ -- What does not stand still is no wall (a loose prop, another character: they meet the body's shapes instead):
+ -- every sweep's filter leaves it out. Frozen, the same prop is a wall itself.
+ local crate=w.prop(20,{pos=Vector(40,6,100)})
+ w.wall={x=45,ent=crate}
+ sweeps=w.sweeps w.advance(1) tick()
+ check(w.sweeps-sweeps==M.TILE_DIRS*M.TILE_RINGS and st.tileCount==0,'a loose prop is no wall: '..tostring(st.tileCount))
+ crate.phys.motion=false w.advance(1) tick()
+ check(st.tileCount==15,'a frozen prop is a wall itself')
+ w.wall=nil w.advance(1) tick()
+ -- With walls as tiles a sample of the ground that begins inside something is ground as high as its neighbours, three
+ -- cells in; with walls off (the setting) there are no sweeps, and such a sample is the wall itself, as before.
+ w.inside=function(x) return x>=80 end
+ st.patch.at=-1e9 w.advance(1) tick()
+ local heights=w.last('World')[12]
+ check(heights[19]==0 and heights[20]==0 and heights[22]==0 and heights[23]>100 and heights[25]>100,'the ground goes on three cells into a wall')
+ w.set('mmdhl_active_ragdoll_walls',0)
+ w.wall={x=45} sweeps=w.sweeps
+ st.patch.at=-1e9 w.advance(1) tick()
+ check(w.sweeps==sweeps and st.tileCount==0,'no walls asked for')
+ heights=w.last('World')[12]
+ check(heights[19]==0 and heights[20]>100 and heights[25]>100,'a sample inside something is the wall itself')
+ w.set('mmdhl_active_ragdoll_walls',1) w.inside=nil
+ w.advance(1) tick() check(st.tileCount==15,'on again')
+ -- What stands still is the world's: the map's brushes, a frozen prop, a pane, a door; not what moves, nor a
+ -- character, nor a shape.
+ local function thing(class,solid,move,moving)
+  local e=w.entity(class,{solidType=solid,move=move})
+  if moving~=nil then e.phys=w.prop(1).phys e.phys.motion=moving end
+  return e
+ end
+ check(W.Still(thing('func_brush',SOLID_BSP,MOVETYPE_NONE))==true and W.Still(thing('func_physbox',SOLID_BSP,MOVETYPE_VPHYSICS))==false,'brushes')
+ check(W.Still(thing('prop_physics',SOLID_VPHYSICS,MOVETYPE_VPHYSICS,false))==true and W.Still(thing('prop_physics',SOLID_VPHYSICS,MOVETYPE_VPHYSICS,true))==false,'a frozen prop, not a loose one')
+ check(W.Still(thing('nlglass_pane',SOLID_VPHYSICS,MOVETYPE_NONE))==true and W.Still(thing('prop_door_rotating',SOLID_VPHYSICS,MOVETYPE_PUSH))==true,'a pane, a door')
+ check(W.Still(thing('npc_citizen',SOLID_VPHYSICS,MOVETYPE_NONE))==false and W.Still(thing('prop_ragdoll',SOLID_VPHYSICS,MOVETYPE_NONE))==false and W.Still(thing('weapon_pistol',SOLID_VPHYSICS,MOVETYPE_NONE))==false,'no character, no ragdoll, no weapon')
+ check(W.Still(st.set.bodies[0].ent)==false and W.Still(thing('trigger_multiple',SOLID_BBOX,MOVETYPE_NONE))==false,'no shape, no box')
+ check(w.errors==nil,w.errors)
+end
+
+function scenarios.glass()
+ local w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local tick=w.tick
+ local W=A.World
+ local pane=w.entity('nlglass_pane',{NLGlassDefinition={},pos=Vector(45,6,100),solidType=SOLID_VPHYSICS,move=MOVETYPE_NONE})
+ check(W.Breaks(pane) and W.Breaks(w.entity('func_breakable')) and W.Breaks(w.entity('func_breakable_surf')) and not W.Breaks(w.entity('prop_physics')) and not W.Breaks(NULL),'what breaks')
+ w.wall={x=45,ent=pane}
+ local rag=w.ragdoll({pos=Vector(5,6,62)})
+ check(A.Wake(rag,NULL)==true,'brought to life')
+ local st=A.Driven()[rag]
+ check(st.glass==true and st.tileEnt[1]==pane,'a wall that breaks')
+ check(A.Bodies.ShouldCollide(st.set.bodies[0].ent,pane)==false and A.Bodies.ShouldCollide(pane,st.set.bodies[0].ent)==false,'its shapes pass the pane: the engine has it as a wall')
+ check(A.Bodies.ShouldCollide(st.set.bodies[0].ent,w.entity('weapon_pistol'))==false and A.Bodies.ShouldCollide(st.set.bodies[0].ent,w.prop(5))==nil,'and a weapon that lies about; not a prop')
+ -- Standing by it: nothing. Its chest thrown at it: the pane is hit, by the chest's share of the body's weight.
+ local pose,motion={},{}
+ for i=0,17 do local k=i*6 pose[k+1],pose[k+2],pose[k+3],pose[k+4],pose[k+5],pose[k+6]=5,6,100,0,0,0 end
+ for k=1,108 do motion[k]=0 end
+ w.poseAt,w.motion=pose,motion
+ tick() check(w.dealt==nil,'nothing while it stands')
+ pose[2*6+1]=45-M.TILE_SKIN-1-2 motion[2*6+1]=200
+ tick()
+ local mass=M.GlassMass(2,4,40)
+ check(w.dealt and #w.dealt==1 and w.dealt[1].inflictor==rag and w.dealt[1].attacker==rag and bit.band(w.dealt[1].kind,DMG_CRUSH)~=0,'the pane is hit')
+ near(w.dealt[1].amount,M.GlassDamage(mass,200,1),1e-6,'by the chest\'s weight and speed') near(w.dealt[1].force.x,200*mass,1e-6,'the way it came')
+ near(w.dealt[1].position.x,pose[2*6+1],1e-6,'where the chest is')
+ near(pane.health,-M.GlassDamage(mass,200,1),1e-6,'and takes it')
+ tick() check(#w.dealt==1,'once a meeting')
+ w.advance(M.GLASS_AGAIN+.01) tick() check(#w.dealt==2,'again later')
+ -- A lean is no hit; nor anything with the setting at 0; and a harder setting hits harder.
+ motion[2*6+1]=50 w.advance(1) tick() check(#w.dealt==2,'a lean is no hit')
+ motion[2*6+1]=200 w.set('mmdhl_active_ragdoll_glass',0) w.advance(1) tick() check(#w.dealt==2,'never with the setting at 0')
+ w.set('mmdhl_active_ragdoll_glass',200) w.advance(1) tick() near(w.dealt[3].amount,M.GlassDamage(mass,200,2),1e-6,'twice as hard')
+ w.set('mmdhl_active_ragdoll_glass',100)
+ -- What would do under a point of damage is not told at all (a hand's tap, with the setting low).
+ pose[2*6+1]=5 motion[2*6+1]=0 pose[7*6+1]=45-M.TILE_SKIN-1-2 motion[7*6+1]=95
+ w.set('mmdhl_active_ragdoll_glass',10)
+ check(M.GlassDamage(M.GlassMass(7,9,40),95,.1)<1,'under a point')
+ w.advance(1) tick() check(#w.dealt==3,'a hand\'s tap')
+ w.set('mmdhl_active_ragdoll_glass',100)
+ pose[7*6+1]=5 motion[7*6+1]=0
+ -- A thing that breaks under it (a glass roof): what comes down on it hard goes through, and the ground is sampled again.
+ w.wall=nil
+ local roof=w.entity('func_breakable_surf',{pos=Vector(5,6,60),solidType=SOLID_BSP,move=MOVETYPE_NONE})
+ w.groundEntity=roof w.ground=60
+ w.advance(1) tick()
+ check(st.under==roof and st.underZ==60 and st.glass==nil,'what it stands over')
+ pose[14*6+3]=64 motion[14*6+3]=-300
+ local worlds=w.called('World')
+ tick()
+ local foot=M.GlassMass(14,16,40)
+ check(#w.dealt==4 and w.dealt[4].position.z==60,'the roof is hit where the foot comes down')
+ near(w.dealt[4].amount,M.GlassDamage(foot,300,1),1e-6) near(roof.health,-M.GlassDamage(foot,300,1),1e-6)
+ w.advance(.01) tick() check(w.called('World')==worlds+1,'the ground under it is sampled again at once')
+ -- A body that lies as the game's own ragdoll is the game's: nothing here.
+ check(w.errors==nil,w.errors)
+end
+
+function scenarios.variety()
+ local w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local S=M.S local D=M.DMG local tick=w.tick
+ -- (The made-up game's dice always roll one half: no weak character, no diver, two of the extra reactions.)
+ local ply=w.player({pos=Vector(-300,6,100)})
+ local npc=w.char({asset='asset',health=1000,full=1000,pos=Vector(5,6,62)})
+ local c=A.Characters()[npc]
+ check(c.timid==true and c.weak==false and c.dodges==false,'a citizen\'s traits')
+ local soldier=w.char({asset='asset',health=1000,full=1000,pos=Vector(900,6,62)},'npc_combine_s')
+ check(A.Characters()[soldier].timid==false,'a soldier is no timid one')
+ -- A shot is answered by its weapon, and a weak character's by the weak set of the same.
+ w.ammo={[3]='Buckshot',[5]='357'}
+ local function hit(amount,ammo,kind) local d=w.damage(amount,kind) d.ammoType=ammo d.attacker=ply return d end
+ npc:TakeDamageInfo(hit(8,3))
+ local rag=w.created[1] local st=A.Driven()[rag]
+ -- (Held, as if a player had tied it: it is neither handed back nor gone down while things are tried on it.)
+ st.held=true
+ check(w.last('Shot')[11]=='SHOTGUN','a shotgun\'s')
+ rag:TakeDamageInfo(hit(8,5)) check(w.last('Shot')[11]=='POWERFUL_WEAPON','a hand cannon\'s')
+ rag:TakeDamageInfo(hit(8)) check(w.last('Shot')[11]=='*','any other')
+ st.weak=true rag:TakeDamageInfo(hit(8,3)) check(w.last('Shot')[11]=='WEAK_SHOTGUN','a weak character\'s') st.weak=nil
+ check(w.last('Reactions')[2]==st.id and w.last('Reactions')[3]==8+16,'two of the extra reactions this time')
+ check(w.called('Dive')==0,'no diver')
+ -- The seconds it stands steady before it is handed back follow the hit.
+ near(st.settle,M.SettleTime(A.SETTLE_TIME,8,w.last('Shot')[9]/200),1e-6,'its own settle time')
+ -- A blow: a citizen cowers. A shock lasts as long as it was strong.
+ rag:TakeDamageInfo(hit(5,nil,D.CLUB)) check(w.last('Melee')[12]==true,'timid')
+ rag:TakeDamageInfo(hit(30,nil,D.SHOCK)) near(w.last('Tase')[3],M.ShockSeconds(30),1e-6,'as long as it was strong')
+ -- Fire: told once, and its end when nothing burns any more.
+ npc.onFire=true
+ rag:TakeDamageInfo(hit(1,nil,D.BURN)) check(w.called('Fire')==1 and w.last('Fire')[3]==true,'lit')
+ rag:TakeDamageInfo(hit(1,nil,D.BURN)) check(w.called('Fire')==1,'not told again at once')
+ tick() check(w.called('Fire')==1 and st.burning,'burning on')
+ npc.onFire=false tick() check(w.called('Fire')==1,'not out the moment the flames go')
+ w.advance(A.BURN_LEAST+.01) tick()
+ check(w.called('Fire')==2 and w.last('Fire')[3]==false and st.burning==nil,'out')
+ -- With the setting off every hit of a kind gets the same answer.
+ w.set('mmdhl_active_ragdoll_variety',0)
+ rag:TakeDamageInfo(hit(8,3)) check(w.last('Shot')[11]=='*','the same answer to every shot')
+ rag:TakeDamageInfo(hit(30,nil,D.SHOCK)) check(w.last('Tase')[3]==1.5,'and to every shock')
+ rag:TakeDamageInfo(hit(5,nil,D.CLUB)) check(w.last('Melee')[12]==false,'and to every blow')
+ w.set('mmdhl_active_ragdoll_variety',1)
+ -- A long fall: the engine braces for the landing, once a fall.
+ w.states[st.id]={[S.velZ]=-300}
+ tick() check(w.called('HighFall')==1,'a long fall: it braces') tick() check(w.called('HighFall')==1,'once a fall')
+ w.states[st.id]={} tick()
+ w.states[st.id]={[S.velZ]=-300} tick() check(w.called('HighFall')==2,'the next fall')
+ w.states[st.id]={}
+ -- A shot that passes close by: it flinches and knows who (the module's Near); not at a shot far off, its own, or
+ -- the one that hit it; nor with the setting at 0.
+ local fire=w.hooks.EntityFireBullets['MMDHL.Active']
+ w.advance(1) tick()
+ st.threat=nil
+ check(fire(ply,{Src=Vector(-300,46,100),Dir=Vector(1,0,0),Attacker=ply})==nil,'the shot itself is left as it is')
+ tick()
+ check(w.called('Near')==1 and w.last('Near')[2]==st.id and w.last('Near')[3]==-300 and w.last('Near')[6]==1,'a near miss')
+ check(st.hitAt==w.now and st.threat==ply,'it is not steady, and knows who')
+ fire(ply,{Src=Vector(-300,406,100),Dir=Vector(1,0,0)}) w.advance(.1) tick() check(w.called('Near')==1,'too far off')
+ fire(npc,{Src=Vector(-300,46,100),Dir=Vector(1,0,0)}) w.advance(.1) tick() check(w.called('Near')==1,'not its own shot')
+ fire(ply,{Src=Vector(-300,46,100),Dir=Vector(1,0,0)}) rag:TakeDamageInfo(hit(1)) tick() check(w.called('Near')==1,'not the shot that hit it')
+ w.set('mmdhl_active_ragdoll_near_miss',0) fire(ply,{Src=Vector(-300,46,100),Dir=Vector(1,0,0)}) w.advance(.1) tick() check(w.called('Near')==1,'nor with the setting at 0')
+ w.set('mmdhl_active_ragdoll_near_miss',1)
+ for _=1,60 do fire(ply,{Src=Vector(-300,46,100),Dir=Vector(1,0,0)}) end w.advance(.1) tick() check(w.called('Near')==2,'a burst in one tick is one near miss')
+ -- With the setting at 2 a living character a player shoots past is handed to the engine for it.
+ fire(ply,{Src=Vector(600,26,92),Dir=Vector(1,0,0)}) w.advance(.1) tick() check(not A.Waiting(soldier),'not at 1')
+ w.set('mmdhl_active_ragdoll_near_miss',2)
+ fire(soldier,{Src=Vector(600,26,92),Dir=Vector(1,0,0)}) w.advance(.1) tick() check(not A.Waiting(soldier),'not for an NPC\'s shot')
+ fire(ply,{Src=Vector(600,26,92),Dir=Vector(1,0,0)}) w.advance(.1) tick()
+ check(A.Waiting(soldier) and w.last('Near')[2]==A.Driven()[w.created[2]].id,'taken, and flinching')
+ w.set('mmdhl_active_ragdoll_near_miss',1)
+ A.HandBack(soldier,'test') w.advance(.4)
+ -- A thing thrown at it: it looks, once; a nimble one ducks.
+ local crate=w.prop(20,{pos=Vector(-200,6,100)}) crate.phys.vel=Vector(400,0,0)
+ w.nearby={crate}
+ w.advance(1) tick()
+ local thrown=w.last('Thrown')
+ check(w.called('Thrown')==1 and thrown[2]==st.id and thrown[3]==-200 and thrown[6]==400 and thrown[9]==true and thrown[10]==false,'it looks at it')
+ tick() w.advance(.3) tick() check(w.called('Thrown')==1,'not again at once')
+ crate.phys.vel=Vector(-400,0,0) w.advance(M.THROWN_AGAIN) tick() check(w.called('Thrown')==1,'a thing that flies away is none')
+ crate.phys.vel=Vector(400,0,0) crate.phys.mass=.5 w.advance(M.THROWN_AGAIN) tick() check(w.called('Thrown')==1,'nor a light one')
+ crate.phys.mass=20 st.dodges=true w.advance(M.THROWN_AGAIN) tick() check(w.called('Thrown')==2 and w.last('Thrown')[10]==true,'a nimble one ducks') st.dodges=nil
+ w.nearby=nil
+ -- Deep water is the engine's to float it in; the shallows are not told.
+ w.contents=CONTENTS_WATER w.water=400 w.ground=0
+ w.advance(A.World.WATER_EVERY+.01) tick()
+ check(w.called('Water')==1 and w.last('Water')[3]==400,'in deep water')
+ w.advance(A.World.WATER_EVERY+.01) tick() check(w.called('Water')==1,'told once')
+ w.contents=0 w.advance(A.World.WATER_EVERY+.01) tick() check(w.called('Water')==2 and w.last('Water')[3]==nil,'out of it')
+ w.contents=CONTENTS_WATER w.ground=390 w.advance(A.World.WATER_EVERY+.01) tick() check(w.called('Water')==2,'the shallows are not told')
+ w.contents=0 w.water=nil w.ground=nil
+ w.advance(1) tick()
+ -- Hit hard beside a drop: over the edge, the way it was pushed; not away from the drop, not by a light hit.
+ w.fallDown=true
+ w.groundAt=function(x) return x>=65 and -300 or 0 end
+ st.patch.at=-1e9 w.advance(1) tick()
+ local away=hit(20) away.force=Vector(-700,0,0) rag:TakeDamageInfo(away) check(w.called('FallDown')==0,'not away from the drop')
+ local light=hit(5) rag:TakeDamageInfo(light) check(w.called('FallDown')==0,'not by a light hit')
+ rag:TakeDamageInfo(hit(20))
+ check(w.called('FallDown')==1 and w.last('FallDown')[2]==st.id and st.staged==true,'over the edge')
+ near(w.last('FallDown')[3],.25,1e-6,'the way it was pushed: +x, in the world\'s own axes')
+ rag:TakeDamageInfo(hit(20)) check(w.called('FallDown')==1,'once')
+ w.groundAt=nil w.fallDown=nil
+ -- It lies as long as it is hurt: its wait is drawn when it goes down.
+ st.held=nil
+ w.states[st.id]={[S.fallen]=1}
+ tick() w.advance(A.DOWN_TIME+.01) tick() check(st.phase=='down','down')
+ near(st.getup,M.GetUpWait(2,npc.health/1000,.5),1e-6,'by what it has left')
+ -- In deep water nobody gets up.
+ w.getUp={3,1}
+ w.contents=CONTENTS_WATER w.water=400
+ tick() w.advance(st.getup+.01) tick() check(st.phase=='down','it lies on in deep water')
+ w.contents=0 w.water=nil
+ w.advance(1.01) tick() check(st.phase=='rise','and gets up out of it')
+ -- A diver is told so with each fresh agent.
+ local n3=w.char({asset='asset',health=1000,full=1000,pos=Vector(5,300,62)})
+ A.Characters()[n3].dodges=true
+ n3:TakeDamageInfo(hit(1))
+ local st3=A.Driven()[w.created[3]]
+ check(w.called('Dive')==1 and w.last('Dive')[2]==st3.id and w.last('Dive')[3]==M.DIVE_GAP,'a diver')
+ check(w.errors==nil,w.errors)
+end
+
+function scenarios.weapons()
+ local w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local S=M.S local tick=w.tick
+ local G=A.Guns
+ local ply=w.player({pos=Vector(-300,6,100)})
+ local function armed(class,y,more)
+  local fields={asset='asset',health=1000,full=1000,pos=Vector(5,y,62)}
+  for k,v in pairs(more or {}) do fields[k]=v end
+  local npc=w.char(fields)
+  local gun=w.entity(class,{owner=npc,parent=npc}) npc.weapon=gun
+  return npc,gun
+ end
+ local function hit(target,amount) local d=w.damage(amount or 1) d.attacker=ply target:TakeDamageInfo(d) end
+ -- A pistol goes with the body: on its hand as it was on the NPC's, seen.
+ local npc,pistol=armed('weapon_pistol',6)
+ npc.hates=ply
+ hit(npc)
+ local rag=w.created[1] local st=A.Driven()[rag]
+ check(st.gun and st.gun.ent==pistol and st.gun.size=='small' and st.gun.kept and st.gun.hits==1,'the first hit: kept')
+ check(pistol.parent==rag and pistol.effects==EF_BONEMERGE and pistol.nodraw==false and npc.weapon==pistol,'on the body\'s hand, seen, still the NPC\'s')
+ w.advance(.2) check(npc.nodraw==true and pistol.nodraw==false,'the NPC is hidden, its weapon is not')
+ -- It looks at who hit it, and points the gun there.
+ tick()
+ local aim=w.last('Attacker')
+ check(aim and aim[2]==st.id and #aim[3]==12 and aim[4]==true and st.aiming,'it points its gun at who hit it')
+ near(aim[3][10],-300) near(aim[3][12],100+60,1e-6,'its head') near(aim[3][3],100+30,1e-6,'its middle')
+ check(w.bullets==nil and w.called('GunReady')==0,'and does not fire')
+ -- With the setting at 2 it fires when the engine says the gun is on its mark, and only when it is.
+ w.set('mmdhl_active_ragdoll_aim',2)
+ w.gunReady=true
+ tick() check(w.bullets==nil and w.called('GunReady')==1,'not off its mark')
+ ply.pos=Vector(216,6,100+w.steps-11-200-30)
+ tick()
+ check(w.bullets and #w.bullets==1 and w.bullets[1].Attacker==npc and w.bullets[1].Damage==3 and w.bullets[1].AmmoType=='Pistol' and w.bullets[1].IgnoreEntity==rag,'a shot of the NPC\'s own')
+ check(pistol.sound=='Weapon_Pistol.NPC_Single' and pistol.flashes==1,'heard and seen')
+ check(w.called('Near')==0,'its own shot is no near miss to it')
+ tick() check(#w.bullets==1,'no faster than the gun fires')
+ w.advance(1) w.gunReady=false tick() check(#w.bullets==1,'only when the engine says so')
+ w.gunReady=nil
+ -- With the setting at 0 it looks at no one; a friend is not looked at either; nor anyone for long.
+ w.set('mmdhl_active_ragdoll_aim',0) tick() check(w.last('Attacker')[3]==nil and st.aiming==nil,'the setting at 0')
+ w.set('mmdhl_active_ragdoll_aim',1) tick() check(w.last('Attacker')[3]~=nil,'again')
+ npc.hates=nil tick() check(w.last('Attacker')[3]==nil,'not a friend') npc.hates=ply
+ tick() w.advance(G.AIM_FOR+.01) tick() check(w.last('Attacker')[3]==nil,'not for ever')
+ -- A second hit: kept. The third: it falls, from the body's hand and moving as the hand moved.
+ hit(rag) check(st.gun.kept and st.gun.hits==2,'a second hit: kept')
+ tick() check(w.last('Attacker')[4]==true,'pointed again')
+ hit(rag)
+ check(st.gun.kept==false and st.gun.dropped and w.drops==1 and npc.weapon==nil and pistol.parent==nil,'the third: dropped')
+ near(pistol.pos.x,6+16-5,1e-6,'let go from the body\'s hand') near(pistol.pos.z,rag.bodies[11].pos.z+13,1e-6)
+ near(pistol.phys.vel.x,67+10,1e-6,'moving as the hand moved') near(pistol.phys.pos.x,pistol.pos.x)
+ local dropped for _,x in ipairs(w.ran) do if x[1]=='MMDHLActiveWeaponDropped' then dropped=x end end
+ check(dropped and dropped[2]==npc and dropped[3]==pistol and dropped[4]==rag,'add-ons are told')
+ tick() check(w.last('Attacker')[3]~=nil and w.last('Attacker')[4]==false,'it still looks, with no gun to point')
+ -- Back on its feet it goes for the weapon that lies near.
+ w.states[st.id]={[S.balancing]=1,[S.settled]=1}
+ w.advance(2.5) tick() w.steady(st) check(st.phase=='return','on its way back')
+ w.advance(st.returnFor+.01) tick() check(not A.Waiting(npc),'handed back')
+ check(npc.target==nil,'not at once')
+ w.advance(G.FETCH_AFTER+.01)
+ check(npc.target==pistol and npc.schedule==SCHED_NEW_WEAPON,'it goes for its weapon')
+ -- A weapon it kept is the NPC's own again at the hand-back.
+ local n2,p2=armed('weapon_pistol',300)
+ hit(n2)
+ check(p2.parent==w.created[2],'on the body')
+ A.HandBack(n2,'test')
+ check(p2.parent==n2 and p2.effects==EF_BONEMERGE and p2.nodraw==false and n2.weapon==p2 and n2.target==nil,'back on the NPC')
+ w.advance(.4)
+ -- A rifle stays for a touch and falls at the first hit.
+ local n3,rifle=armed('weapon_ar2',600)
+ check(A.TakeNPC(n3)==true,'taken with no hit')
+ local st3=A.Driven()[w.created[3]]
+ check(st3.gun.size=='big' and st3.gun.kept and rifle.parent==w.created[3],'a rifle stays for a touch')
+ hit(w.created[3])
+ check(st3.gun.kept==false and n3.weapon==nil and w.drops==2,'and falls at the first hit')
+ A.HandBack(n3,'test') w.advance(.4)
+ -- Always kept (the setting at 0): through hits and a fall, but not by the dead.
+ w.set('mmdhl_active_ragdoll_weapons',0)
+ local n4,g4=armed('weapon_shotgun',900)
+ hit(n4) local rag4=w.created[4] local st4=A.Driven()[rag4]
+ hit(rag4) hit(rag4) hit(rag4)
+ check(st4.gun.kept and g4.parent==rag4 and st4.gun.hits==4,'kept')
+ w.states[st4.id]={[S.fallen]=1} tick() w.advance(A.DOWN_TIME+.01) tick()
+ check(st4.phase=='down' and st4.gun.kept and g4.parent==rag4,'also lying')
+ hit(rag4,5000)
+ check(n4.dead and g4.parent==nil and n4.weapon==nil and st4.gun==nil and w.drops==3,'a killed character always drops it')
+ near(g4.pos.z-(rag4.bodies[11].pos.z+13),0,1e-6,'from the body\'s hand')
+ -- Always dropped (2): at the first thing that happens to it.
+ w.set('mmdhl_active_ragdoll_weapons',2)
+ local n5=armed('weapon_pistol',1200)
+ hit(n5) check(A.Driven()[w.created[5]].gun.kept==false and n5.weapon==nil,'always dropped')
+ A.HandBack(n5,'test') check(n5.target==nil,'handed back') w.advance(G.FETCH_AFTER+.5) check(n5.target~=nil,'and it goes for it')
+ w.set('mmdhl_active_ragdoll_weapons',1)
+ -- An NPC that is to leave no weapon keeps its own, unseen, and has it in its hand again.
+ local n6,g6=armed('weapon_ar2',1500,{spawnflags=8192})
+ hit(n6)
+ local st6=A.Driven()[w.created[6]]
+ check(st6.gun.kept==false and st6.gun.stowed and g6.parent==n6 and g6.nodraw==true and n6.weapon==g6 and w.drops==4,'stowed')
+ A.HandBack(n6,'test') check(g6.nodraw==false and g6.parent==n6,'seen again in its hand') w.advance(.4)
+ -- The body removed while it holds the weapon: the weapon is the NPC's again, not gone with the body.
+ local n7,g7=armed('weapon_pistol',1800)
+ hit(n7) local rag7=w.created[7] check(g7.parent==rag7,'on the body')
+ rag7:Remove()
+ check(g7.parent==n7 and g7.valid and not A.Waiting(n7),'back with the NPC')
+ -- A hit in the arm that holds it takes a small weapon at once (the body's arm is where the NPC's was: no tick yet).
+ local n10,g10=armed('weapon_pistol',2700)
+ hit(n10) local rag10=w.created[#w.created]
+ check(A.Driven()[rag10].gun.kept,'kept at a hit elsewhere')
+ local arm=w.damage(1) arm.attacker=ply arm.position=Vector(5,2700,62+38-10.5)
+ rag10:TakeDamageInfo(arm)
+ check(A.Driven()[rag10].gun.kept==false and n10.weapon==nil,'and let go at a hit in that arm')
+ A.HandBack(n10,'test') w.advance(.4)
+ -- No weapon, no record; and the switch off gives every weapon back.
+ local n8=w.char({asset='asset',health=1000,full=1000,pos=Vector(5,2100,62)}) hit(n8) check(A.Driven()[w.created[#w.created]].gun==nil,'no weapon, no record')
+ local n9,g9=armed('weapon_smg1',2400) hit(n9) check(g9.parent==w.created[#w.created],'on the body')
+ w.set('mmdhl_active_ragdoll',0)
+ check(g9.parent==n9 and next(A.Driven())==nil,'given back when switched off')
+ check(w.errors==nil,w.errors)
+end
+
+function scenarios.hands()
+ -- The server says what each hand of a character does: a living one that plays its own animation, and a body.
+ local w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local S=M.S local H=M.HAND local tick=w.tick
+ w.player({pos=Vector(100,6,62)})
+ local npc=w.char({asset='asset',health=1000,full=1000,pos=Vector(5,6,62)})
+ npc.weapon=w.entity('weapon_ar2',{owner=npc})
+ tick()
+ check(npc.nw.MMDHLActiveHands==M.HandCode(H.grip,H.grip),'both hands on its rifle')
+ npc.weapon=w.entity('weapon_pistol',{owner=npc}) w.advance(.6) tick()
+ check(npc.nw.MMDHLActiveHands==M.HandCode(H.relaxed,H.grip),'one on a pistol')
+ npc.weapon=nil w.advance(.6) tick() check(npc.nw.MMDHLActiveHands==M.HandCode(H.relaxed,H.relaxed),'empty hands')
+ npc.nw.MMDVMDNPCDancing=true w.advance(.6) tick() check(npc.nw.MMDHLActiveHands==0,'a dancer\'s fingers are its dance\'s') npc.nw.MMDVMDNPCDancing=nil
+ w.advance(.6) tick()
+ -- Taken: the body's hands follow what happens to it.
+ npc:TakeDamageInfo(w.damage(1))
+ local rag=w.created[1] local st=A.Driven()[rag]
+ tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.splay,H.splay),'just hit: spread')
+ w.advance(1) tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.relaxed,H.relaxed),'staggering on')
+ w.states[st.id]={[S.shocked]=1} tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.clench,H.clench),'a shock')
+ w.states[st.id]={[S.burning]=1} tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.claw,H.claw),'burning')
+ w.states[st.id]={[S.catching]=1} tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.splay,H.splay),'breaking a fall')
+ w.states[st.id]={[S.fallen]=1} tick() w.advance(A.DOWN_TIME+.01) tick()
+ check(st.phase=='down' and rag.nw.MMDHLActiveHands==M.HandCode(H.limp,H.limp),'down: limp')
+ A.HandBack(npc,'test')
+ check(npc.nw.MMDHLActiveHands==M.HandCode(H.relaxed,H.relaxed),'its own again')
+ w.advance(.4)
+ -- Where the Dynamic Ragdoll Collision Joint is on, a lying body's fingers are that feature's.
+ mmdhl.anatomy.active=true
+ npc:TakeDamageInfo(w.damage(1))
+ local rag2=w.created[2] local st2=A.Driven()[rag2]
+ w.states[st2.id]={[S.fallen]=1} tick() w.advance(A.DOWN_TIME+.01) tick()
+ check(st2.phase=='down' and rag2.nw.MMDHLActiveHands==0,'left to the collision joints\' fingers')
+ mmdhl.anatomy.active=false
+ A.HandBack(npc,'test') w.advance(.4)
+ -- With the setting off nothing is said; the switch off takes every word back.
+ w.set('mmdhl_active_ragdoll_fingers',0) w.advance(.6) tick() check(npc.nw.MMDHLActiveHands==0,'the setting off')
+ w.set('mmdhl_active_ragdoll_fingers',1) w.advance(.6) tick() check(npc.nw.MMDHLActiveHands==M.HandCode(H.relaxed,H.relaxed),'on again')
+ w.set('mmdhl_active_ragdoll',0) check(npc.nw.MMDHLActiveHands==0,'taken back with the switch')
+ check(w.errors==nil,w.errors)
+
+ -- Each client moves the fingers there (active_hands.lua).
+ local c=game('client',true)
+ check(c.M.Hands and (c.hooks.Think==nil or c.hooks.Think['MMDHL.ActiveHands']==nil),'no frame hook while off')
+ c.incoming=true c.receive.mmdhl_active()
+ local hands=c.M.Hands
+ local think=c.hooks.Think['MMDHL.ActiveHands']
+ local e=c.entity('npc_citizen',{asset='asset',pos=Vector(100,0,0)})
+ c.shown={e}
+ local function yaw(ent,side,f,k)
+  local b=c.boneIndex['ValveBiped.Bip01_'..side..'_Finger'..f..(k>1 and tostring(k-1) or '')]
+  return ent.manipulated and ent.manipulated[b] and ent.manipulated[b].y
+ end
+ think() check(not hands.Holds(e) and e.manipulated==nil,'nothing while the server says nothing of its hands')
+ e.nw.MMDHLActiveHands=M.HandCode(H.relaxed,H.grip)
+ c.advance(.3) think()
+ check(hands.Holds(e) and c.letFingers==e,'held; the collision joints\' fingers let go of it first')
+ c.advance(.05) think()
+ -- First seen: in its state at once. The right hand's grip, the left hand relaxed and never quite still.
+ near(yaw(e,'R',0,1),40*1.5-5,1e-3,'a grip at once') near(yaw(e,'R',0,2),90-5,1e-3,'within the joint\'s range') near(yaw(e,'R',1,3),90-5,1e-3)
+ near(yaw(e,'L',0,3),40*.7-5,1e-3,'a relaxed hand') check(math.abs(yaw(e,'L',0,1)-(40*.7-5))<=hands.IDLE+1e-6,'which never holds quite still')
+ -- Another state: each joint eases there at that state's speed.
+ e.nw.MMDHLActiveHands=M.HandCode(H.relaxed,H.splay)
+ c.advance(.05) think()
+ local a1=yaw(e,'R',0,3)
+ near(a1,85+(-5-85)*(1-math.exp(-M.HAND_RATE[H.splay]*.05)),1e-3,'it eases there at its state\'s speed')
+ -- The body that stands in for it starts where the NPC's fingers were (the NPC is hidden meanwhile, and not moved).
+ local body=c.ragdoll({pos=Vector(100,0,0)})
+ body.nw.MMDHLFormerActor=e body.nw.MMDHLActiveHands=M.HandCode(H.limp,H.limp)
+ c.shown={e,body}
+ e.nodraw=true
+ c.advance(.3) think()
+ local b1=yaw(body,'R',0,3)
+ near(b1,a1+(40*.8-5-a1)*(1-math.exp(-M.HAND_RATE[H.limp]*.1)),1e-3,'from where the NPC\'s fingers were')
+ near(yaw(e,'R',0,3),a1,1e-9,'the hidden NPC is left as it was')
+ -- And the NPC, seen again, where the body's were.
+ e.nodraw=false body.nodraw=true e.nw.MMDHLFormerActor=body
+ c.advance(.05) think()
+ near(yaw(e,'R',0,3),b1+(-5-b1)*(1-math.exp(-M.HAND_RATE[H.splay]*.05)),1e-3,'from where the body\'s fingers were')
+ -- Far from the eye nothing is moved.
+ local far=c.entity('npc_citizen',{asset='asset',pos=Vector(hands.RANGE+100,0,0)}) far.nw.MMDHLActiveHands=M.HandCode(H.grip,H.grip)
+ c.shown={e,body,far} c.advance(.3) think() check(not hands.Holds(far) and far.manipulated==nil,'not far from the eye')
+ -- The server takes its word back: the bones are put back as they were.
+ e.nw.MMDHLActiveHands=0 c.advance(.05) think()
+ check(not hands.Holds(e) and yaw(e,'R',0,3)==0 and yaw(e,'L',1,1)==0,'let go, its bones as they were')
+ -- A hand something else posed (the Finger Poser) is left alone; the other one is moved.
+ local posed=c.entity('npc_citizen',{asset='asset',pos=Vector(50,0,0)}) posed.nw.MMDHLActiveHands=M.HandCode(H.grip,H.grip)
+ local theirs=c.boneIndex['ValveBiped.Bip01_L_Finger0']
+ posed.manipulated={[theirs]=Angle(0,30,0)}
+ c.shown={posed} c.advance(.3) think() c.advance(.05) think()
+ check(posed.manipulated[theirs].y==30 and yaw(posed,'L',1,1)==nil and yaw(posed,'R',0,1)~=nil and yaw(posed,'R',0,1)>50,'a hand something else posed is left alone')
+ -- Changed by something else afterwards: that hand is theirs from then on.
+ local right=c.boneIndex['ValveBiped.Bip01_R_Finger0']
+ posed.manipulated[right]=Angle(0,-20,0)
+ posed.nw.MMDHLActiveHands=M.HandCode(H.grip,H.splay) c.advance(.05) think() c.advance(.05) think()
+ check(posed.manipulated[right].y==-20,'and one taken over afterwards')
+ -- A character with no fingers is remembered as one.
+ c.noFingers=true
+ local bare=c.entity('npc_citizen',{asset='other',pos=Vector(60,0,0)}) bare.nw.MMDHLActiveHands=M.HandCode(H.grip,H.grip)
+ mmdhl.GetRig=function(x) return x.asset=='other' and {key='no-fingers'} or x.asset and c.rig or nil end
+ c.shown={bare} c.advance(.3) think() check(not hands.Holds(bare) and bare.manipulated==nil,'no fingers')
+ c.noFingers=nil
+ -- Off: the hook goes and every finger it moved is put back.
+ local last=c.entity('npc_citizen',{asset='asset',pos=Vector(70,0,0)}) last.nw.MMDHLActiveHands=M.HandCode(H.clench,H.clench)
+ c.shown={last} c.advance(.3) think() c.advance(.05) think()
+ check(hands.Holds(last) and yaw(last,'L',0,1)>50,'a clench')
+ c.incoming=false c.receive.mmdhl_active()
+ check(c.hooks.Think['MMDHL.ActiveHands']==nil and not hands.Holds(last) and yaw(last,'L',0,1)==0 and yaw(last,'R',1,2)==0,'off: every finger put back')
+ check(c.errors==nil,c.errors)
 end
 
 local run=scenarios[scenario]

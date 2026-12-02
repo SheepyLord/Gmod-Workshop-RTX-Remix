@@ -1,4 +1,4 @@
--- The Dynamic Active Ragdoll settings (ADR 0303, ADR 0305): a sub-tab of the Model Hotloader library's Physics & Performance
+-- The Dynamic Active Ragdoll settings (ADR 0303, ADR 0305, ADR 0307): a sub-tab of the Model Hotloader library's Physics & Performance
 -- tab and a section of the Utilities Characters page, the same rows on both through physics_settings.lua's
 -- mmdhl.SettingsTab and mmdhl.SettingsForm. Every setting is the server's (active.lua M.SETTINGS, replicated): only
 -- the game's host changes them, everyone else sees them greyed.
@@ -26,6 +26,22 @@ end
 local function slider(ui,cvar,label,min,max,decimals,hint)
  local p=ui.number(label,min,max,decimals,hint) p:SetConVar(cvar) p:SetDefaultValue(tonumber(defaults[cvar])) return p
 end
+-- A server setting with a few named values: choices {{text, value}}, shown as the server has it.
+local function choice(ui,cvar,label,hint,choices)
+ local p=serverRow(ui.combo(label,hint))
+ for _,c in ipairs(choices) do p:AddChoice(c[1],c[2]) end
+ p.OnSelect=function(_,_,_,value) if host() then RunConsoleCommand(cvar,tostring(value)) end end
+ local think=p.Think
+ p.Think=function(self)
+  if think then think(self) end
+  local c=GetConVar(cvar) local value=c and c:GetInt() or tonumber(defaults[cvar])
+  if self.MMDHLShown~=value and not self:IsMenuOpen() then
+   self.MMDHLShown=value
+   for _,one in ipairs(choices) do if one[2]==value then self:SetValue(one[1]) end end
+  end
+ end
+ return p
+end
 -- What the server says of the engine (active.lua's status): on, off, no module, or why it did not start.
 local function statusText()
  local c=GetConVar('mmdhl_active_ragdoll') local wanted=c and c:GetBool() or false
@@ -48,24 +64,23 @@ local function rows(ui)
  end
  serverRow(ui.check('mmdhl_active_ragdoll',L'active.enable',L'active.enable.tooltip'))
  ui.text(L'active.living',true)
- local npcs=serverRow(ui.combo(L'active.npcs',L'active.npcs.tooltip'))
- local choices={{L'active.npcs.every',2},{L'active.npcs.kill',1},{L'active.npcs.none',0}}
- for _,c in ipairs(choices) do npcs:AddChoice(c[1],c[2]) end
- npcs.OnSelect=function(_,_,_,value) if host() then RunConsoleCommand('mmdhl_active_ragdoll_npcs',tostring(value)) end end
- local think=npcs.Think
- npcs.Think=function(p)
-  if think then think(p) end
-  local c=GetConVar('mmdhl_active_ragdoll_npcs') local value=c and c:GetInt() or 2
-  if p.MMDHLShown~=value and not p:IsMenuOpen() then
-   p.MMDHLShown=value
-   for _,choice in ipairs(choices) do if choice[2]==value then p:SetValue(choice[1]) end end
-  end
- end
+ choice(ui,'mmdhl_active_ragdoll_npcs',L'active.npcs',L'active.npcs.tooltip',{{L'active.npcs.every',2},{L'active.npcs.kill',1},{L'active.npcs.none',0}})
  serverRow(slider(ui,'mmdhl_active_ragdoll_min_damage',L'active.min_damage',0,100,0,L'active.min_damage.tooltip'))
+ -- How it reacts (ADR 0307): by the weapon, the character and the moment, and to shots that only pass.
+ serverRow(ui.check('mmdhl_active_ragdoll_variety',L'active.variety',L'active.variety.tooltip'))
+ choice(ui,'mmdhl_active_ragdoll_near_miss',L'active.near_miss',L'active.near_miss.tooltip',
+  {{L'active.near_miss.driven',1},{L'active.near_miss.all',2},{L'active.near_miss.none',0}})
  serverRow(slider(ui,'mmdhl_active_ragdoll_knockdown',L'active.knockdown',0,95,0,L'active.knockdown.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_getup',L'active.getup',.5,30,1,L'active.getup.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_blend',L'active.blend',0,2,2,L'active.blend.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_corpse_time',L'active.corpse_time',0,600,0,L'active.corpse_time.tooltip'))
+ -- The weapon it holds, whoever hit it, and its fingers (ADR 0307).
+ ui.text(L'active.hands',true)
+ choice(ui,'mmdhl_active_ragdoll_weapons',L'active.weapons',L'active.weapons.tooltip',
+  {{L'active.weapons.size',1},{L'active.weapons.keep',0},{L'active.weapons.drop',2}})
+ choice(ui,'mmdhl_active_ragdoll_aim',L'active.aim',L'active.aim.tooltip',
+  {{L'active.aim.point',1},{L'active.aim.fire',2},{L'active.aim.look',0}})
+ serverRow(ui.check('mmdhl_active_ragdoll_fingers',L'active.fingers',L'active.fingers.tooltip'))
  ui.text(L'active.ragdolls',true)
  ui.text(L'active.ragdolls.help')
  serverRow(slider(ui,'mmdhl_active_ragdoll_health',L'active.health',0,1000,0,L'active.health.tooltip'))
@@ -83,6 +98,9 @@ local function rows(ui)
  serverRow(slider(ui,'mmdhl_active_ragdoll_impact',L'active.impact',0,500,0,L'active.impact.tooltip'))
  serverRow(ui.check('mmdhl_active_ragdoll_physgun',L'active.physgun',L'active.physgun.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_pull',L'active.pull',10,500,0,L'active.pull.tooltip'))
+ -- The walls round a body, and the glass it may go through (ADR 0307).
+ serverRow(ui.check('mmdhl_active_ragdoll_walls',L'active.walls',L'active.walls.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_glass',L'active.glass',0,500,0,L'active.glass.tooltip'))
  ui.advanced(L'active.more')
  serverRow(ui.check('mmdhl_active_ragdoll_step_limit',L'active.step_limit',L'active.step_limit.tooltip'))
  serverRow(ui.check('mmdhl_active_ragdoll_debug',L'active.debug',L'active.debug.tooltip'))

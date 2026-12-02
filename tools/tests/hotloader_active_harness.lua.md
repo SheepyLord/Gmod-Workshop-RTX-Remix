@@ -2,21 +2,32 @@
 
 Runs the Model Hotloader's Dynamic Active Ragdoll outside the game
 ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md),
-[ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)), under LuaJIT:
+[ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md),
+[ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)), under LuaJIT:
 [`active_model.lua`](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/active_model.lua.md)'s arithmetic on a
-made-up carrier, and [`active.lua`](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/active.lua.md) with
-[`active_body.lua`](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/active_body.lua.md) on a made-up game:
-stubs of the API they use (console variables, hooks, timers, net messages, traces, scripted entity classes,
-entities with physical bodies that can be woken, parked, built as shadows or plain bodies and collided, players
-with a physics gun, damage as the game hands it round) and a recorder in place of the engine's module `nldelirium`.
+made-up carrier, and [`active.lua`](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/active.lua.md) with the files it
+includes ([`active_body.lua`](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/active_body.lua.md),
+[`active_world.lua`](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/active_world.lua.md),
+[`active_weapon.lua`](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/active_weapon.lua.md) and, as a client,
+[`active_hands.lua`](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/active_hands.lua.md)) on a made-up game:
+stubs of the API they use (console variables, hooks, timers, net messages, line traces and sweeps over a ground, a
+wall and water a scenario sets, scripted entity classes, entities with physical bodies that can be woken, parked,
+built as shadows or plain bodies and collided, weapons that are held, dropped and fired, finger bones that are
+posed, players with a physics gun, damage as the game hands it round), a made-up hand of the Dynamic Ragdoll
+Collision Joint's finger model, and a recorder in place of the engine's module `nldelirium`. The made-up game's dice
+always roll one half. Its frames turn about the upright (`LocalToWorld`, `WorldToLocal`), an entity's bones turn
+with it, and where a scenario says so (`w.keptBones`) they are kept for a tenth of a second where the entity was
+when they were made, wherever it is put since, as the game's server keeps them. A sweep's filter is asked about
+the wall a scenario sets; `w.steady(st)` runs the game's ticks until a steady body's picture is on its way back
+(its NPC must have stood where it waits for a while first).
 
 ```
 luajit tools/tests/hotloader_active_harness.lua <scenario> packages/model-hotloader/mmd_hotloader/lua/mmdhl
 ```
 
 Prints `PASS <scenario>`; any failed check is a Lua error (exit code 1).
-[`test_hotloader_active.py`](test_hotloader_active.py.md) runs every scenario. It reads the three Lua files and
-writes nothing.
+[`test_hotloader_active.py`](test_hotloader_active.py.md) runs every scenario. It reads the Lua files and writes
+nothing.
 
 The bodies of a tick are served in the order of Lua's `pairs`, which changes from run to run: a check that asks
 what the recorder was last told about one body asks for that body by its id (`w.lastOf`).
@@ -32,12 +43,24 @@ what the recorder was last told about one body asks for that body by its id (`w.
 | `decide` | When a body is handed back, lies down as the game's ragdoll, is on its feet after a get-up (by the engine's motion, or helped up by the chest), is let go, or stopped by a fault; nothing while it is pulled at or its picture goes back; and when a lying body gets up |
 | `shapes_model` | Who carries shapes (the nearest few, with a margin for one that has them), what a prop lost to them (nothing for a prop that stood), impact damage (the examples of its comment), a player's run into a character, the body nearest a point |
 | `off_is_inert` | With the switch off: no hook but the client's one-off read, no timer, message, call, menu entry, entity class or entity, the module not loaded; a character made, hurt and removed meets the game as it is without it; the defaults the user chose |
-| `switch` | On without the module (a word for the settings page, no error), on with the first round's module (refused, said), on with it (fifteen hooks, the shapes' class, the clients told, the right-click entries), off (everything let go and closed), on again (the class made once); the client's entries and its wheel hook during a pull |
+| `switch` | On without the module (a word for the settings page, no error), on with the first or the second round's module (refused, said), on with it (sixteen hooks, the shapes' class, the clients told, the right-click entries, a standing body's feet kept where they stand), off (everything let go and closed), on again (the class made once); the client's entries, its wheel hook during a pull and its frame hook for the fingers, gone when off |
 | `body_shapes` | `active_body.lua` by itself: the class, a rig's hulls, a set of 18 built four a tick as shadows and again as plain bodies, read, sent on or put in place, parked, what collides, what touches a shape (queued up to a cap), another owner, the end |
 | `ragdoll` | A ragdoll brought to life: taken with its shapes, placed each tick awake with its motion and collisions off, its shapes read and sent, shot, down as the game's own ragdoll (agent freed, shapes parked, the floor not hurting), up again by the engine's motion from the pose it lies in (a fresh agent, the picture faded, a steadying hold), helped up by the chest when there is no motion, a hit or a failure during a get-up, killed by a head shot, let go at rest, put down, killed as it lay, removed, its place freed, the switch off |
 | `wake_lying` | A ragdoll brought to life where it lies gets up at once (by the motion, or helped up); on a roof too; one in the air is the balance's |
-| `npc` | A living NPC: only one spawned while the switch is on; taken on a hit with a body in its pose and shapes of its own, the hit reacted to with the NPC's own health, hits on the body passed on, its picture blended back to its animation (the hips aligned, a hit on the way taking it out again), handed back with its drawn model and its shapes following its bones, at once with the blend at 0, killed (the body its corpse, its shapes the body's), put back for a dance without shapes, what is left alone, an add-on's refusal, removal, the switch off |
+| `npc` | A living NPC: only one spawned while the switch is on; taken on a hit with a body in its pose and shapes of its own, the hit reacted to with the NPC's own health, hits on the body passed on, its picture blended back to its animation (put back by its feet, for as long as the poses are apart, its body its own to the game's traces, to the pose it has where it will stand, read once where it waited though the made-up game keeps its bones, held still first when it was moved a moment ago, a hit on the way taking it out again), handed back with its drawn model and its shapes following its bones, at once with the blend at 0, killed (the body its corpse, its shapes the body's), put back for a dance without shapes, what is left alone, an add-on's refusal, removal, the switch off |
 | `npc_shapes` | A living NPC that plays its animation: shapes for the nearest to a player and none out of range or with the setting at 0, a character short of a bone, a tap, a crate it walked into, a push hard enough (the engine takes it with what the props lost), impact damage once per meeting by the hardest touch and by the thing's own speed, a player who runs into it by the speed of the tick before, and who does not shove it |
 | `npc_down` | A living NPC that goes down: its NPC kept under the body, hits on the lying body, the get-up by the motion and the way back to its animation, no place among the driven bodies (it tries again), a get-up that fails (stood where it lies), killed as it lay |
 | `physgun` | The physics gun: a living character or a driven body pulled by the part the beam hit, the beam's end followed, the wheel, tied and untied, let go (the trigger, another weapon, a dead player), pulled out of its way back and out of a get-up, a lying body left to the gun, the punt, the setting off, a refusal, no place, the switch off |
 | `faults` | The engine refusing an actor, a fault in a body, a step that fails, an error in a body's tick (that body let go, its NPC put back), a rig without hulls (driven without shapes, as in the first round) |
+| `lift_model` | The third round's arithmetic: how far the engine's ground is raised under a living character (the gap under its sole and what the engine's feet settle, within the sole's height and one more), all of it upright and none lying, a step at a time; the lean for a character whose hips are ahead of its ankles; samples of the ground that began inside something take their neighbours' height, a ring a pass |
+| `walls_model` | The bands the three rings of sweeps take; a wall as tiles (behind the surface, a skin proud of it, as wide as the neighbours show, down past the ground and up past the head), a wall that ends, a corner, a leaning wall, what is no wall; whether a part is about to meet a tile; a part's share of the body's weight and the damage of a meeting |
+| `variety_model` | The engine's set of reactions for a shot by its weapon and for a weak character, the extra reactions by chance, a shock's seconds, the get-up wait, how near a shot passes, the staged fall's heading (in the world's own axes) and a drop beside a body |
+| `transitions_model` | How far two poses are apart, the time a picture takes between them, the seconds a character stands steady after a hit, and `M.Decide` taking a character's own |
+| `weapons_model` | A weapon's size by its class, how it is held or its length; what becomes of it at each event for each setting; a hit on the arm's line |
+| `hands_model` | Two hand states in one number, the states for each phase and event, a joint's angle for a state, the ease |
+| `lift` | In the game: the ground raised by the gap under a living character's soles from the first step, the sampled heights kept, none of it once the body lies and all of it again upright, the NPC put back where its box rests, a get-up from the ground itself, by the ankle for a rig without hulls, the engine told to lean as an animation leans (again every half second), none for a ragdoll |
+| `walls` | Sweeps each way at each height, the tiles given to the engine before the first step, taken again after a while and sooner while it moves, kept when most sweeps begin inside something, cleared once; a loose prop no wall and the same prop frozen a wall; the ground three cells into a wall, and the wall itself with the setting off; what stands still |
+| `glass` | What breaks; the shapes pass a pane and a weapon; a chest thrown at a pane hits it once by its weight and speed, again later, not by a lean, not with the setting at 0, harder with a higher one, not under a point of damage; a foot through a glass roof, and the ground sampled again |
+| `variety` | A character's traits; shots answered by their weapon; a blow, a shock, fire and its end; the setting off; a long fall; shots that pass close (who is told, who is not, a burst, the setting's three values); a thing thrown; deep water and the shallows; over an edge the way it was pushed; a wait by its health, no get-up in deep water; a diver |
+| `weapons` | A pistol on the body's hand, pointed at who hit it, fired only on its mark with the setting at 2, not at a friend or for ever; dropped at the third hit from the body's hand, fetched after the hand-back; kept and given back; a rifle at the first hit; always kept but by the dead; always dropped; an NPC that is to leave none; the body removed; a hit in the arm; the switch off |
+| `hands` | The server's number for a living NPC (a rifle, a pistol, empty, a dancer) and for a body (just hit, a shock, burning, breaking a fall, down, where the collision joints have the fingers, the setting off); a client: in its state at once, eased to another, a body that starts where the NPC's fingers were and back, nothing far off, let go, a hand something else posed, no fingers, off |

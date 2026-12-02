@@ -81,7 +81,12 @@ includes this file in both realms after `physics_editor.lua`.
   angles go to the bones with `ManipulateBoneAngles` (drawn only, never networked), only when they change by more than
   `A.CHANGE` degrees. This player's finger settings switch the fingers off (every finger put back), scale their
   curl and switch contact off. A hand any of whose finger bones something else posed (the Finger Poser) is left alone,
-  and so is a hand whose bones change under it. Off again, every finger this posed is put back.
+  and so is a hand whose bones change under it. Off again, every finger this posed is put back. The fingers of a
+  character the Dynamic Active Ragdoll's own finger driver holds are that driver's
+  ([active_hands.lua](active_hands.lua.md),
+  [ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
+  the loop passes them by (`mmdhl.active.Hands.Holds`), and `A.LetFingers(ent)` puts back what this file set on one
+  entity and forgets it, so that it is set up afresh once it is this file's again.
 - **Bodies the Dynamic Active Ragdoll drives ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)):** one system at a time per body.
   `A.Eligible` refuses a ragdoll marked `MMDHLActive`, and `A.Untrack(ent)` lets go of one the joints had at the tick
   it is taken ([active.lua](active.lua.md)); let go by the engine, it is a ragdoll the joints find again.

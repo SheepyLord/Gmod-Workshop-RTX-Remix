@@ -464,7 +464,8 @@ local S=M.S
 -- s: the module's State. o: settle (seconds on its feet and steady before a character is handed back), least (the
 -- least seconds a takeover lasts), rise (the most a get-up takes), limp (the most a limp body is the engine's),
 -- quiet (seconds a limp body lies slow before it is let go), down (seconds a fallen body lies slow before it is the
--- game's own ragdoll).
+-- game's own ragdoll). st.settle, when it has one, stands for o.settle: this character's own seconds, from its last
+-- hit (M.SettleTime).
 -- Returns nil (carry on) or 'fault', 'release' (the game's ragdoll for good), 'down' (the game's ragdoll until it
 -- gets up), 'handback', 'risen', 'rise_failed'.
 --
@@ -497,8 +498,9 @@ function M.Decide(st,s,now,o)
  end
  if st.phase=='return' then return nil end
  if not st.held and s[S.balancing]==0 and (s[S.fallen]~=0 or (st.upright or 0)<M.DOWN_UPRIGHT) and quiet>=o.down then return 'down' end
+ local settle=st.settle or o.settle
  if st.kind=='npc' and not st.held and s[S.balancing]~=0 and s[S.fallen]==0 and (st.upright or 0)>=.82
-  and now-st.born>=o.least and now-(st.hitAt or st.born)>=o.settle and (s[S.settled]~=0 or quiet>=o.settle) then
+  and now-st.born>=o.least and now-(st.hitAt or st.born)>=settle and (s[S.settled]~=0 or quiet>=settle) then
   return 'handback'
  end
  return nil
@@ -511,4 +513,388 @@ function M.DecideDown(st,speed,now,getup,held)
  if st.quietAt and now-st.quietAt>=getup then return 'rise' end
  return nil
 end
+-- Round three (ADR 0307) ------------------------------------------------------------------------------------------
+-- Where a living character stands. A Model Hotloader NPC plays its animation with its soles a little over the ground
+-- it stands on (an NPC carrier's bind pose stands 2.4 inches over its own origin), and the engine stands a body on the
+-- ground itself: at every takeover the body dropped by that much, and at every hand-back the NPC stood up again by as
+-- much (the user's report of 2026-12-02: the body and the character were not in one place). So under a living
+-- character the engine's ground is raised by the gap its feet have. gap: how far the lower sole is over the ground at
+-- the takeover (nil when no ground was found); sole: the height of the model's sole in its own space. Never under 0,
+-- never over the sole's height and one more, nor over M.LIFT_MOST. And M.LIFT_SINK more: the engine's feet settle
+-- that far into its ground under the body's weight (the foot that stayed planted through a takeover in the PoC went
+-- from 5.9 over the ground to 5.5).
+M.LIFT_MOST,M.LIFT_SINK=6,.4
+function M.Lift(gap,sole)
+ sole=max(tonumber(sole) or 0,0)
+ local most=min(sole+1,M.LIFT_MOST)
+ gap=tonumber(gap)
+ if not gap then return min(sole,most) end
+ return min(max(gap,0)+M.LIFT_SINK,most)
+end
+-- A body that goes down lies on the ground itself (it is the game's own ragdoll there): the share of its lift a body
+-- has for how upright it is (its hips' height as a share of standing).
+M.LIFT_LOW,M.LIFT_SPAN=.5,.3
+function M.LiftShare(upright) return min(max(((tonumber(upright) or 1)-M.LIFT_LOW)/M.LIFT_SPAN,0),1) end
+-- The lift the engine's ground gets next: at most M.LIFT_STEP nearer what is wanted, no more often than every
+-- M.LIFT_EVERY seconds; nil when it has it.
+M.LIFT_STEP,M.LIFT_EVERY=1,.05
+function M.LiftNext(has,want)
+ local d=want-has
+ if abs(d)<1e-3 then return nil end
+ if abs(d)<=M.LIFT_STEP then return want end
+ return has+(d>0 and M.LIFT_STEP or -M.LIFT_STEP)
+end
+-- How far over the ground it stands on an NPC's own box comes to rest (measured in the PoC: under a tenth of an inch).
+M.STAND_OVER=.1
+-- The engine stands with its hips M.STANCE_AHEAD inches ahead of its ankles (3.6 cm, whatever pose it was taken in),
+-- and a living character's animation with them further ahead (4 inches, a citizen that holds a weapon): the trunk of
+-- every body went that much back in the first half second of a takeover (the user's report of 2026-12-02: "too
+-- backward of the character"). So the engine is told to lean: its own lean message's amount for hips `ahead`
+-- inches ahead of the ankles. Measured with the module: 0.05 moves the hips 5.5 cm forward and 0.1 about 10.5,
+-- standing still; from 0.15 on the body walks. Never backward (0.1 back walked too), never over M.LEAN_MOST.
+M.STANCE_AHEAD,M.LEAN_GAIN,M.LEAN_MOST,M.LEAN_EVERY=1.4,.0235,.08,.5
+function M.StanceLean(ahead)
+ return min(max(((tonumber(ahead) or 0)-M.STANCE_AHEAD)*M.LEAN_GAIN,0),M.LEAN_MOST)
+end
+
+-- The ground's samples that began inside something (a wall's foot, a beam overhead) were walls of their own in the
+-- second round: a spike in the ground a cell wide, with sloping sides, up to a cell before the wall or behind it.
+-- Walls are tiles now (M.WallTiles), so such a sample takes the height of the highest neighbour that is known, a ring
+-- of cells a pass for M.FILL_PASSES passes; what lies deeper in than that stays a wall (`wall`), so that nothing sinks
+-- far into the map. heights[1..cells*cells], row by row; unknown[k]=true for a sample that began inside something
+-- (emptied here). Returns how many stayed walls.
+M.FILL_PASSES=3
+function M.FillGround(heights,unknown,cells,wall,passes)
+ local n=cells*cells
+ local found={}
+ for _=1,passes or M.FILL_PASSES do
+  local any=false
+  for k=1,n do
+   if unknown[k] then
+    local ix=(k-1)%cells local best
+    if ix>0 and not unknown[k-1] then best=heights[k-1] end
+    if ix<cells-1 and not unknown[k+1] and (not best or heights[k+1]>best) then best=heights[k+1] end
+    if k>cells and not unknown[k-cells] and (not best or heights[k-cells]>best) then best=heights[k-cells] end
+    if k<=n-cells and not unknown[k+cells] and (not best or heights[k+cells]>best) then best=heights[k+cells] end
+    if best then found[k]=best any=true end
+   end
+  end
+  if not any then break end
+  for k,h in pairs(found) do heights[k]=h unknown[k]=nil found[k]=nil end
+ end
+ local left=0
+ for k=1,n do if unknown[k] then heights[k]=wall unknown[k]=nil left=left+1 end end
+ return left
+end
+
+-- Walls. The engine's world for a body is its patch of ground and tiles: boxes (the module's Boxes) laid on what
+-- stands round the body, a wall, a pillar, a frozen prop, a pane of glass. They are found by sweeps out from the
+-- upright through its hips, in M.TILE_DIRS directions at M.TILE_RINGS heights (M.RingBand over the body's base; the
+-- lowest begins over what a character steps over, so kerbs and stairs stay ground).
+-- hits[ring*M.TILE_DIRS+dir+1]: nil or false, or {x, y, z, nx, ny, nz}, a point of the surface that sweep met and the
+-- surface's normal there. base: the height of the ground the body stands over; h: how high its hips stand. Writes 16
+-- numbers a tile into out (centre, pitch, yaw, roll, half sizes, six zeros for a thing that stands still, kind 1)
+-- and, for each tile, the number of its hit into `which`; returns how many tiles. A tile lies behind the surface,
+-- M.TILE_THICK deep and its face M.TILE_SKIN proud of it (a model is a little thicker than the engine's body); it is
+-- as wide as its neighbours in the ring show the wall to be (half way to a neighbour's hit on the same plane,
+-- M.TILE_SIDE toward a side where the wall ends or turns) and as high as its ring's band; on an upright wall the
+-- lowest ring's reaches down past the ground and the highest one's M.TILE_TOP further up. A surface that faces up or
+-- down more than M.TILE_FLAT is the ground's or a ceiling's, not a wall's.
+M.TILE_DIRS,M.TILE_RINGS=16,3
+M.TILE_HEIGHTS={.55,1.05,1.55}
+M.TILE_HALF,M.TILE_THICK,M.TILE_SKIN,M.TILE_SIDE,M.TILE_WIDE,M.TILE_SAME,M.TILE_FLAT,M.TILE_STEP,M.TILE_FOOT,M.TILE_TOP=.27,8,2,5,26,3,.7,19,4,16
+-- The heights ring `ring` (0 the lowest) sweeps, over the body's base: the band's middle and half its height.
+function M.RingBand(ring,h)
+ local mid,half=M.TILE_HEIGHTS[ring+1]*h,M.TILE_HALF*h
+ local low=max(mid-half,M.TILE_STEP)
+ local high=max(mid+half,low+4)
+ return (low+high)*.5,(high-low)*.5
+end
+function M.WallTiles(hits,base,h,out,which)
+ local dirs,rings=M.TILE_DIRS,M.TILE_RINGS
+ local count=0
+ for ring=0,rings-1 do
+  local _,half=M.RingBand(ring,h)
+  for dir=0,dirs-1 do
+   local k=ring*dirs+dir+1
+   local hit=hits[k]
+   if hit and abs(hit[6])<=M.TILE_FLAT then
+    local px,py,pz,nx,ny,nz=hit[1],hit[2],hit[3],hit[4],hit[5],hit[6]
+    local flat=sqrt(nx*nx+ny*ny)
+    -- The tile's own axes: n out of the wall, l along it (level), u up it.
+    local lx,ly=-ny/flat,nx/flat
+    local ux,uy,uz=-nz*nx/flat,-nz*ny/flat,flat
+    local wl,wr=M.TILE_SIDE,M.TILE_SIDE
+    for step=-1,1,2 do
+     local other=hits[ring*dirs+(dir+step)%dirs+1]
+     if other and other[4]*nx+other[5]*ny+other[6]*nz>=.95 then
+      local dx,dy,dz=other[1]-px,other[2]-py,other[3]-pz
+      local off,along=dx*nx+dy*ny+dz*nz,dx*lx+dy*ly
+      if abs(off)<=M.TILE_SAME+abs(along)*.08 then
+       if along>0 then wl=max(wl,min(along*.5+1,M.TILE_WIDE)) else wr=max(wr,min(-along*.5+1,M.TILE_WIDE)) end
+      end
+     end
+    end
+    local lo,hi=-half,half
+    if abs(nz)<.35 then
+     if ring==0 then lo=min(base-M.TILE_FOOT-pz,-half)/uz end
+     if ring==rings-1 then hi=hi+M.TILE_TOP end
+    end
+    local side,up,deep=(wl-wr)*.5,(lo+hi)*.5,M.TILE_THICK-M.TILE_SKIN
+    local n=count*16
+    out[n+1],out[n+2],out[n+3]=px-nx*deep+lx*side+ux*up,py-ny*deep+ly*side+uy*up,pz-nz*deep+uz*up
+    out[n+4],out[n+5],out[n+6]=atan2(-nz,flat)*DEG,atan2(ny,nx)*DEG,0
+    out[n+7],out[n+8],out[n+9]=M.TILE_THICK,(wl+wr)*.5,(hi-lo)*.5
+    for i=10,15 do out[n+i]=0 end
+    out[n+16]=1
+    count=count+1
+    if which then which[count]=k end
+   end
+  end
+ end
+ for i=count*16+1,#out do out[i]=nil end
+ return count
+end
+
+-- Glass and what else breaks. A tile laid on a thing that breaks (a pane of the glass add-on, a breakable brush) is a
+-- wall to the engine until the thing breaks, and the body's shapes pass the glass add-on's panes: what a body does
+-- to glass is decided here, one part at a time. Whether a part is about to meet tile n (0-based, 16 numbers each in
+-- `tiles`) hard: the part's middle (c), its velocity (v, inches a second) and its reach (radius); dt, the step; gate,
+-- the least closing speed that counts. Returns the closing speed, or nil.
+M.GLASS_AHEAD,M.GLASS_NEAR,M.GLASS_GATE,M.GLASS_AGAIN=1.5,1.5,90,.4
+function M.TileMeets(tiles,n,cx,cy,cz,vx,vy,vz,radius,dt,gate)
+ n=n*16
+ local p,y=tiles[n+4]*RAD,tiles[n+5]*RAD
+ local cp,sp,cw,sw=cos(p),sin(p),cos(y),sin(y)
+ local nx,ny,nz=cp*cw,cp*sw,-sp
+ local closing=-(vx*nx+vy*ny+vz*nz)
+ if closing<gate then return nil end
+ -- From the middle of the tile's face.
+ local deep=tiles[n+7]
+ local dx,dy,dz=cx-(tiles[n+1]+nx*deep),cy-(tiles[n+2]+ny*deep),cz-(tiles[n+3]+nz*deep)
+ local off=dx*nx+dy*ny+dz*nz
+ if off<-radius or off-radius>closing*dt*M.GLASS_AHEAD+M.GLASS_NEAR then return nil end
+ if abs(dy*cw-dx*sw)>tiles[n+8]+radius then return nil end
+ if abs(dx*sp*cw+dy*sp*sw+dz*cp)>tiles[n+9]+radius then return nil end
+ return closing
+end
+-- How much of the body is behind a part that meets something: its own mass and a share of the rest (a hand brings
+-- little of the body with it, the trunk most of it).
+M.GLASS_SHARE={[0]=.7,.7,.7,.25,.25,.25,.15,.1,.25,.25,.15,.1,.35,.2,.12,.35,.2,.12}
+function M.GlassMass(i,own,weight)
+ own,weight=max(tonumber(own) or 0,0),max(tonumber(weight) or 0,0)
+ return min(max(weight,own),own+(M.GLASS_SHARE[i] or .2)*max(weight-own,0))
+end
+-- What the meeting is to the thing, as damage: the glass add-on reads a crushing hit as M.GLASS_UNIT of its energy a
+-- point, and its energy is half the mass (kg) times the speed (inches a second) squared, as it has a prop's. scale:
+-- the setting (1 as measured, 0 never).
+M.GLASS_UNIT=12000
+function M.GlassDamage(mass,closing,scale) return .5*mass*closing*closing/M.GLASS_UNIT*(tonumber(scale) or 1) end
+
+-- Variety -----------------------------------------------------------------------------------------------------------
+-- The engine's set of reactions for a shot, as the game it comes from picks one: by the weapon (a shotgun, a sniper's
+-- rifle, a rifle or a hand cannon, anything else), and for a weak character the weak set of the same. bits: the
+-- damage type; damage: the hit's; ammo: the game's name of the ammunition, when it has one.
+M.AMMO_SNIPER={xbowbolt=true,sniperround=true,sniperpenetratedround=true}
+M.AMMO_POWERFUL={ar2=true,['357']=true,airboatgun=true,combinecannon=true,striderminigun=true,helicoptergun=true,ar2altfire=true}
+function M.ShotSet(bits,damage,ammo,weak)
+ bits,damage=tonumber(bits) or 0,tonumber(damage) or 0
+ local name=type(ammo)=='string' and ammo:lower() or ''
+ local set='*'
+ if band(bits,D.BUCKSHOT)~=0 or name=='buckshot' then set='SHOTGUN'
+ elseif band(bits,D.SNIPER)~=0 or M.AMMO_SNIPER[name] or damage>=70 then set='SNIPER_RIFLE'
+ elseif M.AMMO_POWERFUL[name] or damage>=30 then set='POWERFUL_WEAPON' end
+ if weak then return set=='*' and 'WEAK' or 'WEAK_'..set end
+ return set
+end
+-- The engine's extra reactions a character has for one takeover: the ones always on (base, the setting) and each of
+-- the others when its roll (0 to 1) is under its chance. 1 arms windmill, 2 curls up, 4 curls up when shot at, 8 looks
+-- at the hit, 16 ledges, 32 falls on its side, 64 dodges, 128 braces against walls, 256 arms out.
+M.REACTION_CHANCE={.5,.25,.35,.6,.6,.5,.3,.5,.35}
+function M.ReactionBits(base,rolls)
+ local bits=max(floor(tonumber(base) or 0),0)
+ local value=1
+ for k=1,9 do
+  if floor(bits/value)%2==0 and (tonumber(rolls and rolls[k]) or 1)<M.REACTION_CHANCE[k] then bits=bits+value end
+  value=value*2
+ end
+ return bits
+end
+-- How long a shock holds a character, from its damage (seconds).
+function M.ShockSeconds(damage) return min(max(.6+(tonumber(damage) or 0)*.04,.6),3) end
+-- How long a character that has gone down lies still before it gets up: the setting, longer the less of its health it
+-- has left (share, 0 to 1), and not the same every time (roll, 0 to 1).
+M.GETUP_HURT,M.GETUP_SPREAD=1,.25
+function M.GetUpWait(base,share,roll)
+ share=min(max(tonumber(share) or 1,0),1)
+ return (tonumber(base) or 2)*(1+(1-share)*M.GETUP_HURT)*(1-M.GETUP_SPREAD+2*M.GETUP_SPREAD*(tonumber(roll) or .5))
+end
+-- How near a shot from s along the unit vector d passes a point p: the distance, and how far along the shot that is;
+-- nil when the point is behind the shot. The engine reacts to one that passes within 1.5 m of head or chest: shots
+-- within M.NEAR_MISS inches of the chest are told to it.
+M.NEAR_MISS=75
+function M.PassBy(sx,sy,sz,dx,dy,dz,px,py,pz)
+ local rx,ry,rz=px-sx,py-sy,pz-sz
+ local t=rx*dx+ry*dy+rz*dz
+ if t<=0 then return nil end
+ local cx,cy,cz=rx-dx*t,ry-dy*t,rz-dz*t
+ return sqrt(cx*cx+cy*cy+cz*cz),t
+end
+-- The heading the engine's staged fall takes for a push toward (dx, dy): 0 to 1 of a turn in the world's own axes,
+-- whichever way the body faces: 0 is -y, a quarter +x, a half +y, three quarters -x (the module's test asks every way
+-- of bodies turned three ways; its first trial, on a body that faced -y, read it as the body's own). nil for no
+-- direction.
+function M.FallHeading(dx,dy)
+ if dx*dx+dy*dy<1e-6 then return nil end
+ return (atan2(dx,-dy)/(2*math.pi))%1
+end
+-- Whether the ground drops away within `reach` along the unit vector (dx, dy) from (x, y): a height of the patch
+-- (heights; patch: x0, y0, cell, cells) that lies `drop` or more under `ground`. The engine's staged fall is asked
+-- for only at a real edge (a roof's, a balcony's): by itself it would take a kerb for one.
+M.LEDGE_REACH,M.LEDGE_DROP,M.LEDGE_HIT,M.LEDGE_CHANCE=80,60,15,.6
+function M.LedgeAhead(heights,patch,x,y,ground,dx,dy,reach,drop)
+ reach,drop=reach or M.LEDGE_REACH,drop or M.LEDGE_DROP
+ local cell,cells=patch.cell,patch.cells
+ for step=1,floor(reach/cell) do
+  local ix,iy=floor((x+dx*step*cell-patch.x0)/cell+.5),floor((y+dy*step*cell-patch.y0)/cell+.5)
+  if ix<0 or iy<0 or ix>=cells or iy>=cells then return false end
+  local h=heights[iy*cells+ix+1]
+  if h and ground-h>=drop then return true end
+ end
+ return false
+end
+-- A character's traits, drawn when it is first seen: how many are weak (they go down sooner), how many dive when
+-- shot at twice (a Combine soldier twice as often), and the engine's gap between the two shots (seconds).
+M.WEAK_SHARE,M.DIVE_SHARE,M.DIVE_GAP=.33,.25,1.2
+-- A fall the engine braces for: faster than this, inches a second (6 m/s).
+M.HIGH_FALL=236
+-- A thing thrown at a character (it looks, and a nimble one ducks): looked for every M.THROWN_EVERY seconds within
+-- M.THROWN_REACH, of M.THROWN_MASS kg or more, faster than M.THROWN_SPEED, on a line that passes within
+-- M.THROWN_NEAR of the chest inside M.THROWN_TIME seconds; then not again for M.THROWN_AGAIN.
+M.THROWN_EVERY,M.THROWN_REACH,M.THROWN_SPEED,M.THROWN_MASS,M.THROWN_NEAR,M.THROWN_TIME,M.THROWN_AGAIN=.2,360,220,2,40,1,1.5
+
+-- Transitions -------------------------------------------------------------------------------------------------------
+-- How far apart two poses are (108 numbers each): the furthest any body has to move (inches) and the most any has to
+-- turn (degrees).
+function M.PoseApart(from,to)
+ local far,turn=0,0
+ for i=0,17 do
+  local n=i*6
+  local dx,dy,dz=to[n+1]-from[n+1],to[n+2]-from[n+2],to[n+3]-from[n+3]
+  far=max(far,sqrt(dx*dx+dy*dy+dz*dz))
+  local ax,ay,az,aw=M.AngleQuat(from[n+4],from[n+5],from[n+6]) local bx,by,bz,bw=M.AngleQuat(to[n+4],to[n+5],to[n+6])
+  turn=max(turn,2*math.acos(min(abs(ax*bx+ay*by+az*bz+aw*bw),1))*DEG)
+ end
+ return far,turn
+end
+-- The seconds a picture takes from one pose to another that far off: `base` (the setting) for poses M.BLEND_FAR inches
+-- or M.BLEND_TURN degrees apart, less for nearer ones and more for further, within M.BLEND_LEAST and M.BLEND_MOST
+-- times it (the user's request of 2026-12-02: a time that follows the transition, not a set one).
+M.BLEND_FAR,M.BLEND_TURN,M.BLEND_LEAST,M.BLEND_MOST=8,45,.4,2.5
+function M.BlendTime(far,turn,base)
+ return (tonumber(base) or 0)*min(max(max((tonumber(far) or 0)/M.BLEND_FAR,(tonumber(turn) or 0)/M.BLEND_TURN),M.BLEND_LEAST),M.BLEND_MOST)
+end
+-- The seconds a character stands steady before it is handed back to its animation: `base` after a light touch at full
+-- health, longer after a hard hit (damage) and with little health left (share, 0 to 1).
+M.SETTLE_LEAST,M.SETTLE_MOST=.7,1.6
+function M.SettleTime(base,damage,share)
+ share=min(max(tonumber(share) or 1,0),1)
+ return (tonumber(base) or .7)*min(max(M.SETTLE_LEAST+(tonumber(damage) or 0)/50*.5+(1-share)*.4,M.SETTLE_LEAST),M.SETTLE_MOST)
+end
+
+-- Weapons -----------------------------------------------------------------------------------------------------------
+-- A character the engine moves keeps the weapon it holds in its hand, or lets it go. Small: one hand holds it through
+-- a stagger; big: it takes two, and the engine's body has only the one on it. By the weapon's class, else by how the
+-- game says it is held, else by its length (inches).
+M.WEAPON_SMALL={weapon_pistol=true,weapon_357=true,weapon_smg1=true,weapon_alyxgun=true,weapon_stunstick=true,weapon_crowbar=true}
+M.WEAPON_BIG={weapon_ar2=true,weapon_shotgun=true,weapon_rpg=true,weapon_annabelle=true,weapon_crossbow=true}
+M.WEAPON_HOLD_SMALL={pistol=true,revolver=true,melee=true,knife=true,grenade=true,slam=true,fist=true,normal=true,duel=true}
+M.WEAPON_LONG,M.WEAPON_HITS=24,3
+function M.WeaponSize(class,hold,length)
+ class=type(class)=='string' and class:lower() or ''
+ if M.WEAPON_SMALL[class] then return 'small' end
+ if M.WEAPON_BIG[class] then return 'big' end
+ hold=type(hold)=='string' and hold:lower() or ''
+ if hold~='' then return M.WEAPON_HOLD_SMALL[hold] and 'small' or 'big' end
+ length=tonumber(length)
+ if length then return length<M.WEAPON_LONG and 'small' or 'big' end
+ return 'small'
+end
+-- Whether a point is on the right arm of a pose (108 numbers; the bodies are at their joints): within M.ARM_NEAR of
+-- the line from the shoulder to the elbow, from the elbow to the wrist, or of the hand, half a forearm on. (Not
+-- "the arm's joint is the nearest of all": a pistol is held before the chest, and every shot to the chest was one in
+-- the arm by that rule, the first PoC run of the round.)
+M.ARM_NEAR=4
+local function toLine(px,py,pz,ax,ay,az,bx,by,bz)
+ local dx,dy,dz=bx-ax,by-ay,bz-az
+ local l=dx*dx+dy*dy+dz*dz
+ local t=l>1e-9 and min(max(((px-ax)*dx+(py-ay)*dy+(pz-az)*dz)/l,0),1) or 0
+ local cx,cy,cz=ax+dx*t-px,ay+dy*t-py,az+dz*t-pz
+ return sqrt(cx*cx+cy*cy+cz*cz)
+end
+function M.ArmHit(pose,x,y,z)
+ local s,e,w=9*6,10*6,11*6
+ local sx,sy,sz,ex,ey,ez,wx,wy,wz=pose[s+1],pose[s+2],pose[s+3],pose[e+1],pose[e+2],pose[e+3],pose[w+1],pose[w+2],pose[w+3]
+ if toLine(x,y,z,sx,sy,sz,ex,ey,ez)<=M.ARM_NEAR or toLine(x,y,z,ex,ey,ez,wx,wy,wz)<=M.ARM_NEAR then return true end
+ return toLine(x,y,z,wx,wy,wz,wx+(wx-ex)*.5,wy+(wy-ey)*.5,wz+(wz-ez)*.5)<=M.ARM_NEAR
+end
+-- What becomes of the weapon at an event: 'keep' or 'drop'. mode: the setting (0 always kept, 1 by its size, 2 always
+-- dropped). event: 'gentle' (taken over by a touch, a shove, a pull), 'hit' (hits: how many it has taken since the
+-- takeover, this one counted; arm: this one struck the arm that holds it), 'shock', 'down' (it lies), 'dead'. A big
+-- one goes at the first hit; a small one at M.WEAPON_HITS hits, a hit in the arm, a shock or a fall.
+function M.WeaponFate(mode,size,event,hits,arm)
+ if event=='dead' then return 'drop' end
+ mode=floor(tonumber(mode) or 1)
+ if mode<=0 then return 'keep' end
+ if mode>=2 then return 'drop' end
+ if event=='down' or event=='shock' then return 'drop' end
+ if event~='hit' then return 'keep' end
+ if size=='big' or arm or (tonumber(hits) or 0)>=M.WEAPON_HITS then return 'drop' end
+ return 'keep'
+end
+
+-- Hands -------------------------------------------------------------------------------------------------------------
+-- A character's fingers (active_hands.lua moves them on each client): each hand is in one of six states, which the
+-- server names in one number (M.HandCode: 64, the left hand's state, eight times the right's).
+M.HAND={relaxed=0,grip=1,clench=2,splay=3,limp=4,claw=5}
+M.HAND_DRIVEN=64
+-- A state's curl: what a joint's angle in a relaxed hand (anatomy_model.lua's rest, for the knuckle, the middle and the
+-- end joint) is multiplied by; and how fast the fingers go there (a share of the way e-fold, a second).
+M.HAND_CURL={[0]={.7,.7,.7},{1.5,2.3,2.4},{1.85,2.7,3.4},{-.25,.05,0},{.85,.8,.8},{.1,2.2,2.6}}
+M.HAND_RATE={[0]=7,16,22,20,5,12}
+M.HAND_FLINCH=.45
+function M.HandCode(left,right) return M.HAND_DRIVEN+left+right*8 end
+-- The state of a hand in a code (side 1 the left, -1 the right); nil when the code names no states.
+function M.HandOf(code,side)
+ code=floor(tonumber(code) or 0)
+ if code<M.HAND_DRIVEN then return nil end
+ code=code-M.HAND_DRIVEN
+ if side>0 then return code%8 end
+ return floor(code/8)%8
+end
+-- The two hands' states (left, right) for a character. o.phase: 'own' (its own animation), or the body's phase; o.two:
+-- its weapon takes both hands (its own animation only); o.holding: its right hand holds a weapon; o.dead, o.shocked,
+-- o.burning, o.catching (it breaks its fall); o.hit: seconds since the last hit.
+function M.HandStates(o)
+ local H=M.HAND
+ if o.phase=='own' or o.phase=='return' then return o.two and H.grip or H.relaxed,o.holding and H.grip or H.relaxed end
+ local s
+ if o.dead or o.phase=='limp' or o.phase=='down' then s=H.limp
+ elseif o.shocked then s=H.clench
+ elseif o.burning then s=H.claw
+ elseif o.phase=='rise' or o.catching then s=H.splay
+ elseif (tonumber(o.hit) or 9)<M.HAND_FLINCH then s=H.splay
+ else s=H.relaxed end
+ if o.holding and not o.dead and o.phase~='limp' then return s,o.shocked and H.clench or H.grip end
+ return s,s
+end
+-- A joint's angle for a state, as a turn from the bind pose (degrees): joint 1 to 3; rest, lo, hi and bindFlex as
+-- anatomy_model.lua's finger chains have them.
+function M.HandTarget(state,joint,rest,lo,hi,bindFlex)
+ local t=rest*((M.HAND_CURL[state] or M.HAND_CURL[0])[joint] or 1)
+ if t<lo then t=lo elseif t>hi then t=hi end
+ return t-bindFlex
+end
+-- An angle a step of dt nearer its target.
+function M.HandEase(theta,target,rate,dt) return theta+(target-theta)*(1-math.exp(-rate*dt)) end
 return M

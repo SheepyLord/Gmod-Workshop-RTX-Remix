@@ -444,6 +444,14 @@ local function releaseHand(ent,h)
 end
 local function releaseAll() for ent,st in pairs(fingered) do if st then for _,h in pairs(st.hands) do if not h.posed then releaseHand(ent,h) end end end fingered[ent]=nil end end
 A.ReleaseFingers=releaseAll
+-- Lets one entity's fingers go: another driver takes them (the Dynamic Active Ragdoll's active_hands.lua, for a body
+-- its engine moves). What this set is put back and the entity forgotten, so it is set up afresh once it is this
+-- file's again.
+function A.LetFingers(ent)
+ local st=fingered[ent]
+ if st then for _,h in pairs(st.hands) do if not h.posed then releaseHand(ent,h) end end end
+ fingered[ent]=nil
+end
 -- The fingers need the rig's wrist and size only, not the bodies (a server ragdoll has none on a client).
 local rigPlans={}
 local function rigPlan(rig)
@@ -573,8 +581,10 @@ local function fingers()
  local now=RealTime() local dt=math.Clamp(now-(lastFrame or now),0,.1) lastFrame=now
  if dt<=0 then return end
  local eye=EyePos()
+ -- (The fingers of a body the Dynamic Active Ragdoll's engine moves are that feature's: active_hands.lua.)
+ local theirs=mmdhl.active and mmdhl.active.Hands
  for _,ent in ipairs(mmdhl.Entities()) do
-  if ent:IsRagdoll() and not mmdhl.PresentationSuppressed(ent) then
+  if ent:IsRagdoll() and not mmdhl.PresentationSuppressed(ent) and not (theirs and theirs.Holds(ent)) then
    local d=eye:DistToSqr(ent:GetPos())
    if d<A.FINGER_RANGE*A.FINGER_RANGE then
     local st=fingered[ent]

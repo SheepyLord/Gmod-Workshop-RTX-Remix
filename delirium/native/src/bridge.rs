@@ -120,6 +120,11 @@ struct Actor {
     drag: Option<Drag>,
     getup: Option<Getup>,
     ease: Option<Ease>,
+    /// Where the feet stood after the last step, while both stood (see `Engine::plant`).
+    feet: Option<[V3; 2]>,
+    /// The boxes of its world (`Engine::set_boxes`: the 13 numbers each, the kinds, the spins): a world made again
+    /// for it gets them again.
+    boxes: (Vec<f32>, Vec<i32>, Vec<f32>),
 }
 
 /// A takeover's ease. The engine's joints cannot hold every pose a game hands it: its elbow is a hinge, and a
@@ -127,11 +132,15 @@ struct Actor {
 /// that lay as the game's ragdoll lies as the game's joints let it. The engine pulls such a pose into its own in its
 /// first step (up to 14 cm and 80 degrees at a hand, measured at an NPC's takeover), which showed as a jump. So the
 /// pose handed out begins as the pose taken: each physical body's turn against the engine's at the takeover, and the
-/// hips' place against the engine's, are kept and fade out over EASE seconds.
+/// hips' place against the engine's, are kept and fade out over `span` seconds. How long depends on how far the two
+/// poses are apart (the user's request of 2026-12-02 for the third round: no transition of a set length): a pose the
+/// engine can hold as it is fades in EASE_LEAST, one whose furthest body is a right angle off in a third of a second
+/// more, and none takes longer than EASE_MOST.
 struct Ease {
     local: [Q; BODIES],
     hips: V3,
     t: f32,
+    span: f32,
 }
 
 /// A get-up under way: the clip, the seconds into it, whether it is over (the body is held in its last pose), and
@@ -169,14 +178,22 @@ struct Drag {
 pub const PARTS: usize = 21;
 /// The weight (kg) the playroom's pull is tuned for.
 const PULL_WEIGHT: f32 = 77.0;
-/// How long a takeover's ease lasts, seconds.
-const EASE: f32 = 0.3;
+/// How long a takeover's ease lasts, seconds: the least, what each radian of the furthest body's turn and each metre
+/// of the hips' way add to it, and the most.
+const EASE_LEAST: f32 = 0.15;
+const EASE_TURN: f32 = 0.22;
+const EASE_WAY: f32 = 1.5;
+const EASE_MOST: f32 = 0.6;
 /// The steps a body held on the pose it lies in is given before its get-up begins.
 const SETTLE_STEPS: u32 = 4;
 /// How far from its part's middle the two pushes of a turn are put, metres.
 const COUPLE_ARM: f32 = 0.1;
 /// How far under the lowest joint of the pose it lay in a carrier's joint may go while it gets up, metres.
 const JOINT_SLACK: f32 = 0.005;
+/// The engine's foot parts (left, right), and how fast (m/s, along the ground) a foot that touches the ground may
+/// move and still be standing: see `Engine::plant`.
+const FEET: [i32; 2] = [3, 6];
+const CREEP_MOST: f32 = 0.06;
 /// A collider this far (metres) from where it was sent was not pushed there in one step of the game's physics: it
 /// was removed, built again or put somewhere, and how it moves says nothing about a push.
 const LOST: f32 = 0.6;
@@ -260,6 +277,8 @@ unsafe extern "system" {
 /// the process (the game unloads a module when its Lua state closes, a map change, and a parked thread would wake
 /// in code that is gone): it is pinned here, once.
 static POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
+/// Whether standing feet are kept from creeping (`Engine::plant`); off for the trials that measure the creep.
+static PLANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 fn pool() -> Option<&'static rayon::ThreadPool> {
     POOL.get_or_init(|| {
@@ -690,6 +709,8 @@ impl Engine {
                 drag: None,
                 getup: None,
                 ease: None,
+                feet: None,
+                boxes: (vec![], vec![], vec![]),
             };
             Self::ease_to(body, &mut actor, now);
             actor.cur = Self::read(body, &actor);
@@ -741,6 +762,8 @@ impl Engine {
             drag: None,
             getup: None,
             ease: None,
+            feet: None,
+            boxes: actor.boxes.clone(),
         };
         let mut fresh = fresh;
         // In the pose and the motion the body has: it begins as it was seen. (In a pose given, the caller fades.)
@@ -787,7 +810,7 @@ impl Engine {
         }
         // What is left of a takeover's ease (1 at the takeover, 0 once it is over), on each physical bone's turn.
         let ease = actor.ease.as_ref().map(|e| {
-            let k = (e.t / EASE).clamp(0.0, 1.0);
+            let k = (e.t / e.span).clamp(0.0, 1.0);
             (e, 1.0 - k * k * (3.0 - 2.0 * k))
         });
         let eased = |rot: Q, body_index: i32| match ease {
@@ -822,11 +845,19 @@ impl Engine {
         }
         let hips = sub(taken[0].0, plain[body.phys[0]].0);
         if finite(&hips) && local.iter().all(finite_q) {
-            actor.ease = Some(Ease { local, hips, t: 0.0 });
+            let turn = local.iter().map(|q| 2.0 * q[3].abs().min(1.0).acos()).fold(0.0f32, f32::max);
+            let span = (EASE_LEAST + EASE_TURN * turn + EASE_WAY * length(hips)).clamp(EASE_LEAST, EASE_MOST);
+            actor.ease = Some(Ease { local, hips, t: 0.0, span });
         }
     }
 
+    /// The seconds an actor's takeover ease lasts in all and has left (0, 0 with none).
+    pub fn ease(&self, id: u32) -> (f32, f32) {
+        self.actors.get(&id).and_then(|a| a.ease.as_ref()).map_or((0.0, 0.0), |e| (e.span, (e.span - e.t).max(0.0)))
+    }
+
     /// The world of an actor made again: a floor (x, y, z, half the side) and a patch of ground, either or both.
+    /// The boxes it had (`set_boxes`) are the new world's too.
     pub fn set_world(&mut self, id: u32, floor: Option<[f32; 4]>, ground: Option<Ground>) -> Result<i32, String> {
         let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
         let Some(body) = self.bodies.get(&actor.body) else { return Err("no such body".into()) };
@@ -855,6 +886,13 @@ impl Engine {
             }
             let old = std::mem::replace(&mut actor.world, world);
             nm::nm_world_destroy(old);
+            let (boxes, kinds, spins) = &actor.boxes;
+            if !kinds.is_empty() {
+                let count = kinds.len() as i32;
+                check(nm::nm_world_set_boxes(world, boxes.as_ptr(), count), "the boxes")?;
+                check(nm::nm_world_set_box_kinds(world, kinds.as_ptr(), count), "the boxes' kinds")?;
+                check(nm::nm_world_set_box_spins(world, spins.as_ptr(), count), "the boxes' spins")?;
+            }
             Ok(nm::nm_world_triangle_count(world))
         }
     }
@@ -874,6 +912,7 @@ impl Engine {
                 check(nm::nm_world_set_box_spins(actor.world, spins.as_ptr(), count as i32), "the boxes' spins")?;
             }
         }
+        actor.boxes = (boxes.to_vec(), kinds.to_vec(), spins.to_vec());
         Ok(())
     }
 
@@ -932,9 +971,10 @@ impl Engine {
             }
             actor.steps += 1;
             total += 1;
+            Self::plant(actor, tick);
             if let Some(e) = actor.ease.as_mut() {
                 e.t += tick;
-                if e.t >= EASE {
+                if e.t >= e.span {
                     actor.ease = None;
                 }
             }
@@ -959,6 +999,82 @@ impl Engine {
             Self::gather(actor);
         }
         total
+    }
+
+    /// A foot that stands does not creep.
+    ///
+    /// A body the engine keeps on its feet slides: both feet together, 1.2 cm a second at first and 0.3 cm a second
+    /// eight seconds on, backward, with every body tried (two carriers and a made-up skeleton with flat feet), on a
+    /// plane and on a mesh, and the same with the floor's friction at a half, at one and at three. It is not a slip
+    /// the friction could hold: each step moves the feet a fifth of a millimetre, evenly. A ragdoll brought to life
+    /// stood 5 cm behind its place after four seconds in the game and went on (the user's report: the body "too
+    /// backward of the character"). So while both feet touch the ground and neither moves faster along it than
+    /// CREEP_MOST (a step swings a foot at ten times that), what the feet moved together in a step is taken back from
+    /// every part: the body's pose and its motion stay as the engine has them, its feet stay where they stood. A
+    /// foot that steps, a body that has fallen, one that gets up or is pulled, is left alone.
+    fn plant(actor: &mut Actor, tick: f32) {
+        if !PLANT.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let before = actor.feet.take();
+        if actor.getup.is_some() || actor.drag.is_some() {
+            return;
+        }
+        unsafe {
+            if nm::nm_agent_is_balancing(actor.agent) <= 0 || nm::nm_agent_has_fallen(actor.agent) > 0 {
+                return;
+            }
+            let mut now = [[0.0f32; 3]; 2];
+            for (i, &part) in FEET.iter().enumerate() {
+                if nm::nm_agent_get_part_contact(actor.agent, part) <= 0 || nm::nm_agent_get_part_transform(actor.agent, part, now[i].as_mut_ptr(), std::ptr::null_mut()) < 0 {
+                    return;
+                }
+            }
+            if !finite(&now[0]) || !finite(&now[1]) {
+                return;
+            }
+            let Some(was) = before else {
+                actor.feet = Some(now);
+                return;
+            };
+            let moved = [sub(now[0], was[0]), sub(now[1], was[1])];
+            let along = |v: V3| (v[0] * v[0] + v[1] * v[1]).sqrt();
+            if moved.iter().any(|&m| along(m) > CREEP_MOST * tick) {
+                // A step, a skid: the feet are where they are, and stand from here if they stand.
+                actor.feet = Some(now);
+                return;
+            }
+            let back = [-(moved[0][0] + moved[1][0]) * 0.5, -(moved[0][1] + moved[1][1]) * 0.5, 0.0];
+            if back[0] == 0.0 && back[1] == 0.0 {
+                actor.feet = Some(now);
+                return;
+            }
+            let mut flat = [0.0f32; PARTS * 7];
+            if nm::nm_agent_get_part_transforms(actor.agent, flat.as_mut_ptr(), PARTS as i32) < PARTS as i32 {
+                actor.feet = Some(now);
+                return;
+            }
+            let mut states = [0.0f32; PARTS * 13];
+            for k in 0..PARTS {
+                let (mut v, mut w) = ([0.0f32; 3], [0.0f32; 3]);
+                if nm::nm_agent_get_part_velocity(actor.agent, k as i32, v.as_mut_ptr(), w.as_mut_ptr()) < 0 {
+                    actor.feet = Some(now);
+                    return;
+                }
+                let s = &mut states[k * 13..k * 13 + 13];
+                s[0] = flat[k * 7] + back[0];
+                s[1] = flat[k * 7 + 1] + back[1];
+                s[2] = flat[k * 7 + 2];
+                s[3..7].copy_from_slice(&flat[k * 7 + 3..k * 7 + 7]);
+                s[7..10].copy_from_slice(&v);
+                s[10..13].copy_from_slice(&w);
+            }
+            if !finite(&states) || nm::nm_agent_set_part_states(actor.agent, states.as_ptr(), PARTS as i32) < 0 {
+                actor.feet = Some(now);
+                return;
+            }
+            actor.feet = Some([add(now[0], back), add(now[1], back)]);
+        }
     }
 
     /// One step's share of a pull: a spring from the pulled point to its target, damped against the point's own
@@ -1289,6 +1405,59 @@ impl Engine {
         Ok(out)
     }
 
+    /// A shot that passed the actor by, from `from` along `dir`: within a metre and a half of its head or its chest
+    /// it flinches from where the shot passed and looks there (one that has fallen only curls up, with that reaction
+    /// on). Returns whether it was near enough.
+    pub fn near_miss(&mut self, id: u32, from: V3, dir: V3) -> Result<bool, String> {
+        let a = self.actor(id)?;
+        if !finite(&from) || !finite(&dir) || !(length(dir) > 1e-6) {
+            return Err("a shot needs a direction".into());
+        }
+        check(unsafe { nm::nm_agent_near_miss(a.agent, a.world, from.as_ptr(), dir.as_ptr()) }, "the near miss").map(|n| n > 0)
+    }
+
+    /// The engine's staged fall: the actor loses its footing the way `heading` picks: 0 to 1 of a turn in the world's
+    /// own axes, whichever way the actor faces (0 is -y, a quarter +x, a half +y, three quarters -x; negative: any
+    /// way). Returns whether it began (the engine finds no fall where it has no room for one).
+    pub fn fall_down(&mut self, id: u32, heading: f32) -> Result<bool, String> {
+        let a = self.actor(id)?;
+        if !heading.is_finite() {
+            return Err("a heading that is not a number".into());
+        }
+        check(unsafe { nm::nm_agent_task_fall_down(a.agent, a.world, heading) }, "the fall").map(|n| n > 0)
+    }
+
+    /// Who the actor is up against: the attacker's hips, spine, chest and head, or no one. It looks at the head while
+    /// it keeps its balance or reacts to a shot; `armed`, it points the gun in its hand at the attacker after a
+    /// moment, and `gun_ready` says when it would fire. A fresh agent (`renew`) has forgotten it.
+    pub fn set_attacker(&mut self, id: u32, bones: Option<[V3; 4]>, armed: bool) -> Result<(), String> {
+        let a = self.actor(id)?;
+        let Some(bones) = bones else {
+            return check(unsafe { nm::nm_agent_set_attacker(a.agent, std::ptr::null(), 0) }, "the attacker").map(|_| ());
+        };
+        if !bones.iter().all(|b| finite(b)) {
+            return Err("an attacker that is not a number".into());
+        }
+        let flat: Vec<f32> = bones.iter().flatten().copied().collect();
+        check(unsafe { nm::nm_agent_set_attacker(a.agent, flat.as_ptr(), armed as i32) }, "the attacker").map(|_| ())
+    }
+
+    /// Whether the gun the actor points would fire now: true once for each shot the engine times.
+    pub fn gun_ready(&mut self, id: u32) -> Result<bool, String> {
+        let a = self.actor(id)?;
+        check(unsafe { nm::nm_agent_gun_ready(a.agent) }, "the gun").map(|n| n > 0)
+    }
+
+    /// Shot at again within `gap` seconds of a shot that passed it by (`near_miss`), the actor dives out of the
+    /// bullet's line; 0: never (the engine's default). A fresh agent (`renew`) has forgotten it.
+    pub fn set_dive(&mut self, id: u32, gap: f32) -> Result<(), String> {
+        let a = self.actor(id)?;
+        if !(gap >= 0.0 && gap.is_finite()) {
+            return Err("a gap that is not a number".into());
+        }
+        check(unsafe { nm::nm_agent_set_dive(a.agent, gap) }, "the dive").map(|_| ())
+    }
+
     /// Something thrown or dropped at the actor from `at` moving at `vel`: it looks, or flinches from it.
     pub fn thrown_at(&mut self, id: u32, at: V3, vel: V3, look: bool, avoid: bool) -> Result<(), String> {
         let a = self.actor(id)?;
@@ -1597,6 +1766,11 @@ impl Engine {
         unsafe { nm::nm_agent_check(a.agent, buf.as_mut_ptr() as *mut c_char, buf.len() as i32) };
         let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
         Ok(String::from_utf8_lossy(&buf[..end]).into_owned())
+    }
+
+    /// Standing feet kept from creeping (`plant`), or left as the engine has them: for every actor.
+    pub fn set_plant(on: bool) {
+        PLANT.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// The engine's switches for every actor.

@@ -2,7 +2,8 @@
 
 The tests of the Model Hotloader's Dynamic Active Ragdoll
 ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md),
-[ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)) that need no game.
+[ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md),
+[ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)) that need no game.
 `tools\test.ps1` runs it with the other Python tests.
 
 ```powershell
@@ -13,9 +14,10 @@ python tools\tests\test_hotloader_active.py
   LuaJIT (`luajit` on `PATH`, or `%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe`); skipped when LuaJIT is not
   installed. One test checks that every scenario the harness has is run here.
 - **`ActivePiecesTests`** checks what the Lua, the module and the package must agree on:
-  - the state slots `active_model.lua` names are the ones the module's `State` writes (35), every function
-    `active.lua` calls is one the module has (53) and one the harness's recorder answers, and the four functions
-    `active.lua` asks for before it switches on are the second round's;
+  - the state slots `active_model.lua` names are the ones the module's `State` writes (35), every function the
+    server's Lua calls (`active.lua`, `active_world.lua`, `active_weapon.lua`) is one the module has (59) and one
+    the harness's recorder answers, the nine functions `active.lua` asks for before it switches on are the second
+    and the third round's, and the client's finger file never touches the module;
   - the bone map gives every one of the engine's 21 parts one bone, and the spine's first three bones give the fit
     no joint (the module seats those joints itself);
   - the package ships the module with its licence and notice: `tools/workshop.json`'s part, `pins.json`'s pin, the
@@ -34,9 +36,11 @@ python tools\tests\test_hotloader_active.py
     before a dance starts (without the Hotloader's shapes), the Hotloader takes no dancer, a body handed back
     stops asking for the drawn model, the Dynamic Ragdoll Collision Joint leaves a driven body alone and may have
     one that lies as the game's ragdoll, and the shapes are out of every trace and of the scene capture;
-  - the add-on's autorun sends and includes the files in order (the body shapes' file is the server's alone and
-    its class is made when the switch goes on), the library has the sub-tab, every setting the page shows is one
-    `active.lua` makes and every one it makes but the trial one is shown, the switch is off by default, and the
-    companion's render guard lists the four Lua files.
+  - the add-on's autorun sends and includes the files in order (the body shapes', the world's and the weapons'
+    files are the server's alone, read past `active.lua`'s client part; the fingers' file is sent and read in the
+    client part, and its frame hook is the switch's; the shapes' class is made when the switch goes on), the
+    library has the sub-tab, every setting the page shows is one `active.lua` makes and every one it makes but the
+    trial one is shown (29 with the switch), the switch is off by default, and the companion's render guard lists
+    the seven Lua files.
 
 Reads files of this repository only; writes nothing. Exit code 0 when every test passes, 1 otherwise.

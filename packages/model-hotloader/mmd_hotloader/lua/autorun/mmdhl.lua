@@ -54,6 +54,7 @@ if SERVER then
     AddCSLuaFile('mmdhl/active_model.lua')
     AddCSLuaFile('mmdhl/active.lua')
     AddCSLuaFile('mmdhl/active_ui.lua')
+    AddCSLuaFile('mmdhl/active_hands.lua')
     AddCSLuaFile('mmdhl/bone_mapper.lua')
     AddCSLuaFile('mmdhl/bone_mapper_rules.lua')
     AddCSLuaFile('mmdhl/bone_mapper_ui.lua')

@@ -11588,6 +11588,43 @@ coefficients were not obtained.
   the same launch as without (run 35): on its back 3.74 against 1.35, dropped 0.25 against 0.49, the stacks 0.60-2.14
   against 0.26-3.71.
 
+**The joints inside the physics step (2026-12-02, Claude; [ADR 0306](decisions/0306-ragdoll-joints-inside-the-physics-step.md)).**
+- A steady push walks things over the floor when it comes as a velocity change before each tick, and not when it acts
+  inside the engine's step (C, run 40): two wooden crates (`models/props_junk/wood_crate001a.mdl`) side by side on
+  gm_construct's floor, joined by a ball joint, each given the opposite steady angular acceleration of the other for
+  12 s. As `PhysObj:AddAngleVelocity` of the acceleration times the tick before each tick: 150 degrees a second squared
+  about the vertical 7.7 and 8.2 units of travel, 500 about it 19.3 and 19.0, 150 about a horizontal axis 7.3 and 7.6,
+  500 about it 10.6 and 10.1. Through a scripted crate's motion controller (`ENT:PhysicsSimulate` returning it as
+  `SIM_GLOBAL_ACCELERATION`), each crate woken by `PhysObj:Wake` each tick: 0.01-0.03 units and 0.0-0.3 degrees. Woken
+  each tick with no push: 0.00. Without the waking (run 39) the controller's crates slept from the drop on: 46-86 calls
+  in 13 s (66 a second awake, 846-864 in run 40). The engine calls no motion controller for a sleeping body.
+- Correction to run 38 above: Lua can push a `prop_ragdoll` inside the step. `PhysicsSimulate` is a scripted entity's
+  hook, so a controller the ragdoll itself starts calls nothing; a scripted entity's own controller takes another
+  entity's bodies (`Entity:AddToMotionController` with the ragdoll's `PhysObj`s), and the engine then calls that
+  entity's `PhysicsSimulate` with each of them (C, run 41: a hidden `anim` entity with no physics object of its own and
+  Linlong's 18 bodies, 4,608 calls in 256 steps, 18 a step, `dt` 0.015 s). The `PhysObj` it passes compares equal
+  (`==`) to the ragdoll's `GetPhysicsObjectNum(i)`.
+- `SIM_LOCAL_ACCELERATION` is degrees a second squared about the body's own axes, and gives the speed change
+  `ApplyTorqueCenter` does for the impulse it equals (C, run 41): a crate floating with gravity and damping off,
+  `ApplyTorqueCenter(LocalToWorldVector(inertia * (60, 40, 80)))` changed its local angular velocity by (59.3, 39.5,
+  79.0) degrees a second; a controller returning (60, 40, 80) / `dt` for one call, by (59.3, 39.5, 79.0).
+  `PhysObj:GetInertia` (3.594, 3.611, 3.621 for the crate) is in the units `ApplyTorqueCenter` divides by, about the
+  body's own axes.
+- The packaged step through such a controller against the published package's impulses, the root's net move in the
+  last 10 s of 20 with the freeze off (C, run 41): on its back 0.00 and 0.00 units against 2.75 and 1.29; dropped from
+  60 units 0.00 against 0.66; two stacked 0.00 and 0.00 against 0.41 and 3.25, the joints' relative spin at 20 s (the
+  sum over the 17 joints) 1.4 and 6.6 degrees a second against 113.2 and 34.2. Lying and dropped, the engine put every
+  body to sleep after 233-275 steps (about 4 s); the stacked pair stayed awake for the 20 s without moving.
+- The branch's own driver (C, runs 42 and 43, the freeze off): one step per physics step (134 in the first 2 s, 1,367
+  in 20.5 s), so the `PhysObj` `==` comparison finds every body. Five drops from 60 units against five with the
+  module's impulses before each tick, 14 s each, the root's net move in the last 7 s: 0.00, 0.04, 0.00, 0.00, 0.00
+  against 2.10, 2.08, 2.10, 1.70, 6.04 units; the joints' relative spin at 14 s 0.1, 98.5 (the right ankle, 70), 0.2,
+  0.0 (asleep), 0.2 against 106.7, 16.9, 118.0, 67.6, 18.2 degrees a second. Two stacks each: 0.00 and both pairs asleep
+  against 1.50-4.72 units and 47-226 degrees a second. Lying (run 42) asleep within 5 s; a drop and a stack, 20 s,
+  0.01 units with a foot fluttering at 34 and 27 degrees a second at 20 s. Three identical drops (C 1, 3, 5) landed the
+  same to a hundredth of a unit: a drop from the same place is repeatable, so a launch's cases are not independent
+  samples.
+
 ## The code validation of 2026-12-01: facts the fixes rest on (Claude; [ADR 0297](decisions/0297-the-code-validation-of-2026-12-01-fixed.md))
 
 - materialsystem.dll's queued context flush (slot 195, `+0x32770`): inside a render block (depth `[ctx+0x10002e0]` > 0)

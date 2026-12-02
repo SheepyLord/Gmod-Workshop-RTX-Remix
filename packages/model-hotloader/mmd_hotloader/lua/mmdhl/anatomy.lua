@@ -4,9 +4,10 @@
 -- One switch, the server's mmdhl_realistic_ragdoll (0 by default, replicated; the ragdoll editor's Feel tab shows
 -- it). While it is 0 nothing here runs: no hook (but a client's one-off read of the value at its first entity), timer
 -- or net message, and no ragdoll or bone is touched. On:
---  * the server gives every Model Hotloader prop_ragdoll the passive joint moments each tick, as angular impulses
---    (PhysObj:ApplyTorqueCenter: world frame, kg m2 deg/s), and while the body weights setting is on gives its bodies
---    the masses and inertias of real body segments (A.Weigh); a client does the same for its own client-side corpses;
+--  * the server gives every Model Hotloader prop_ragdoll the passive joint moments inside the engine's physics step,
+--    through a motion controller a hidden entity owns (ADR 0306), and while the body weights setting is on gives its
+--    bodies the masses and inertias of real body segments (A.Weigh); a client gives its own client-side corpses the
+--    moments as angular impulses each tick (PhysObj:ApplyTorqueCenter: world frame, kg m2 deg/s);
 --  * each client poses the fingers of the Model Hotloader ragdolls near it with bone manipulation (drawn only):
 --    a relaxed curl that follows the wrist, sags under gravity and the hand's motion, and gives way against the
 --    world. A hand whose fingers something else posed (the Finger Poser) is left alone.
@@ -169,8 +170,93 @@ local function watch(st,pos,dt)
  return st.windows>=needed,moving
 end
 local function held(ent) return (ent.IsPlayerHolding and ent:IsPlayerHolding()) or ent:GetNW2Bool('MMDHLPhysgunHeld',false) end
+-- The joints inside the engine's step (ADR 0306) ------------------------------------------------------------------
+-- On the server the step reaches a ragdoll through a motion controller instead of one angular impulse per body before
+-- each tick. A ragdoll lying on the floor took every tick's impulses against the floor's friction and walked over it
+-- with "Freeze ragdolls that have stopped" off: a steady twist between two crates walked them 7-19 units in 12 s as
+-- impulses before each tick and 0.01-0.03 units inside the step (PoC run 40). A hidden entity of A.DRIVER_CLASS, one
+-- per ragdoll (server only, never sent to a client, no collisions, never copied by the duplicator), owns the
+-- controller and takes the ragdoll's 18 bodies; the engine calls its PhysicsSimulate for each awake body in each physics step. The
+-- first call of a step works out the whole ragdoll's step (A.Step) from the bodies as they are then, and each body's
+-- call returns its part as an angular acceleration in its own frame (SIM_LOCAL_ACCELERATION: the impulse turned to
+-- the body's frame over its inertia, per second of the step: the speed change ApplyTorqueCenter's impulse gives). A
+-- body asleep gets no call, so a still ragdoll is left asleep. The tick still reads the bodies, watches for rest and
+-- says whether the step applies (st.apply). Where no such entity can be made, the impulses before each tick as before.
+A.DRIVER_CLASS='mmdhl_ragdoll_joints'
+A.DRIVER_MODEL='models/hunter/blocks/cube025x025x025.mdl'
+local ZERO=Vector(0,0,0)
+local function registerDriver()
+ if A.driverRegistered then return end
+ A.driverRegistered=true
+ local ENT={Type='anim',Base='base_anim',Spawnable=false,AdminOnly=true,DisableDuplicator=true,DoNotDuplicate=true,
+  PhysgunDisabled=true,m_tblToolsAllowed={},MMDHLSceneExcluded=true}
+ function ENT:Initialize()
+  self:SetModel(A.DRIVER_MODEL) self:SetNoDraw(true) self:SetNotSolid(true) self:SetMoveType(MOVETYPE_NONE) self:DrawShadow(false)
+ end
+ function ENT:UpdateTransmitState() return TRANSMIT_NEVER end
+ -- A step that fails is not repeated for every body and step: the tick drops the ragdoll with one message.
+ function ENT:PhysicsSimulate(phys,dt)
+  local st=self.MMDHLJoints
+  if st and st.apply and not st.failed then
+   local ok,accel=pcall(A.Drive,st,phys,dt)
+   if not ok then st.failed=tostring(accel) elseif accel then return accel,ZERO,SIM_LOCAL_ACCELERATION end
+  end
+  return ZERO,ZERO,SIM_NOTHING
+ end
+ scripted_ents.Register(ENT,A.DRIVER_CLASS)
+end
+-- One body's part of the step (nil: none). A body already served in this step means the next step has begun, and the
+-- whole ragdoll's step is worked out again.
+function A.Drive(st,phys,dt)
+ if not (dt and dt>0) then return nil end
+ local bodies=st.bodies local i
+ for k=0,17 do if bodies[k]==phys then i=k break end end
+ if not i then return nil end
+ local accel=st.accel
+ if not accel or st.served[i]==st.batch then
+  st.batch=st.batch+1
+  if not readBodies(st.ent,bodies) then st.apply=false return nil end
+  local out=A.Step(st.plan,q,w,frozen,dt,st.stepScale,st.out,st.options)
+  st.out=out accel=accel or {} st.accel=accel
+  for k=0,17 do
+   local o=out[k]
+   if frozen[k] or o[1]*o[1]+o[2]*o[2]+o[3]*o[3]<=1e-12 then accel[k]=false
+   else
+    local p=bodies[k] local L=p:WorldToLocalVector(Vector(o[1]*DEG,o[2]*DEG,o[3]*DEG)) local I=p:GetInertia()
+    accel[k]=Vector(L.x/math.max(I.x,1e-6)/dt,L.y/math.max(I.y,1e-6)/dt,L.z/math.max(I.z,1e-6)/dt)
+   end
+  end
+ end
+ st.served[i]=st.batch
+ return accel[i] or nil
+end
+-- The driver of a ragdoll being tracked (nil where none can be made: no entity left, or the game refused it).
+local function makeDriver(ent,st)
+ if not (SERVER and scripted_ents and ents and ents.Create) then return nil end
+ registerDriver()
+ local d=ents.Create(A.DRIVER_CLASS) if not IsValid(d) then return nil end
+ d:SetPos(ent:GetPos()) d:Spawn()
+ st.served,st.batch,st.apply=st.served or {},st.batch or 0,false
+ d.MMDHLJoints=st
+ local ok=pcall(function() d:StartMotionController() for i=0,17 do d:AddToMotionController(st.bodies[i]) end end)
+ if not ok then d.MMDHLJoints=nil d:Remove() return nil end
+ ent:DeleteOnRemove(d)
+ return d
+end
+local function dropDriver(ent,st)
+ local d=st.driver st.driver=nil st.apply=false
+ if d and IsValid(d) then d.MMDHLJoints=nil if IsValid(ent) then ent:DontDeleteOnRemove(d) end d:Remove() end
+end
+A.DropDriver=dropDriver
+-- Drivers no ragdoll here tracks (this file loaded again, Lua's refresh): they would push their ragdoll beside the new
+-- one's. Removed whenever the joints go on, before anything is tracked.
+local function dropOrphans()
+ if not (SERVER and ents and ents.FindByClass) then return end
+ for _,d in ipairs(ents.FindByClass(A.DRIVER_CLASS)) do if IsValid(d) then d.MMDHLJoints=nil d:Remove() end end
+end
 function A.Simulate(ent,st,dt,scale,options)
  options=options or opts
+ st.apply=false
  local bodies=st.bodies
  local root=bodies[0]
  if not IsValid(root) then return false end
@@ -192,6 +278,14 @@ function A.Simulate(ent,st,dt,scale,options)
    for i=0,17 do bodies[i]:Sleep() end
    return true
   end
+ end
+ if st.driver then
+  -- The driver applies the step inside the engine's step; a driver removed (a cleanup) lets the ragdoll go, and the
+  -- sweep takes it again with a new one.
+  if not IsValid(st.driver) then return false end
+  if st.failed then error(st.failed,0) end
+  st.stepScale,st.options,st.apply=st.scale*scale,options,true
+  return true
  end
  local out=A.Step(st.plan,q,w,frozen,dt,st.scale*scale,impulses,options)
  impulses=out
@@ -256,12 +350,13 @@ function A.Track(ent)
  -- The plan from the ragdoll's own bodies first (its stature), then the weights, then the plan they give.
  st.plan=A.PlanFor(ent) if not st.plan then return end
  if A.Options().weights and A.Weigh(ent,st) then st.plan=A.PlanFor(ent) if not st.plan then A.Unweigh(ent,st) return end end
- st.scale=st.plan.scale
+ st.scale=st.plan.scale st.ent=ent
+ st.driver=makeDriver(ent,st)
  tracked[ent]=st
 end
 function A.Tracked() return tracked end
--- Lets go of a ragdoll at once, its bodies' own weights back (active.lua takes it over).
-function A.Untrack(ent) local st=tracked[ent] if not st then return end if IsValid(ent) then A.Unweigh(ent,st) end tracked[ent]=nil end
+-- Lets go of a ragdoll at once, its bodies' own weights back and its driver gone (active.lua takes it over).
+function A.Untrack(ent) local st=tracked[ent] if not st then return end if IsValid(ent) then A.Unweigh(ent,st) end dropDriver(ent,st) tracked[ent]=nil end
 -- Anatomical joint ranges (ADR 0299): the physics profile a Model Hotloader ragdoll's spawn builds with (mmdhl.Spawn
 -- asks). While the joints and mmdhl_realistic_ragdoll_limits are both on, the ragdoll's profile with A.HARD_LIMITS in
 -- every axis the player did not set (a new build of that character, once, then cached); otherwise the options' own
@@ -298,10 +393,11 @@ local function failed(what,err) ErrorNoHalt('[Model Hotloader anatomy] '..what..
 local function tick()
  local dt=engine.TickInterval() local scale=gravityScale() local options=A.Options()
  for ent,st in pairs(tracked) do
-  if not IsValid(ent) then tracked[ent]=nil
+  if not IsValid(ent) then dropDriver(ent,st) tracked[ent]=nil
   else
    local ok,kept=pcall(A.Simulate,ent,st,dt,scale,options)
-   if not ok then failed('joints',kept) A.Unweigh(ent,st) tracked[ent]=nil ent.MMDHLAnatomyFailed=true elseif not kept then A.Unweigh(ent,st) tracked[ent]=nil end
+   if not ok then failed('joints',kept) A.Unweigh(ent,st) dropDriver(ent,st) tracked[ent]=nil ent.MMDHLAnatomyFailed=true
+   elseif not kept then A.Unweigh(ent,st) dropDriver(ent,st) tracked[ent]=nil end
   end
  end
 end
@@ -310,12 +406,12 @@ local function sweep()
  -- step's inertias follow it.
  local weights=A.Options().weights
  for ent,st in pairs(tracked) do
-  if not (IsValid(ent) and mmdhl.IsMMD(ent)) then if IsValid(ent) then A.Unweigh(ent,st) end tracked[ent]=nil
+  if not (IsValid(ent) and mmdhl.IsMMD(ent)) then if IsValid(ent) then A.Unweigh(ent,st) end dropDriver(ent,st) tracked[ent]=nil
   else
    -- The body weights setting changed: weigh or put the bodies' own values back.
    if weights and not st.weights then A.Weigh(ent,st) elseif not weights and st.weights then A.Unweigh(ent,st) end
    local plan=A.PlanFor(ent)
-   if not plan then tracked[ent]=nil elseif plan~=st.plan then st.plan=plan st.scale=plan.scale st.settled=false st.mark=nil end
+   if not plan then dropDriver(ent,st) tracked[ent]=nil elseif plan~=st.plan then st.plan=plan st.scale=plan.scale st.settled=false st.mark=nil end
   end
  end
  for _,ent in ipairs(mmdhl.Entities()) do if not tracked[ent] then A.Track(ent) end end
@@ -505,12 +601,12 @@ function A.SetActive(on)
  A.active=on
  if on then
   hook.Add('Tick','MMDHL.Anatomy',tick)
-  if SERVER then hook.Add('OnEntityCreated','MMDHL.Anatomy',created) end
+  if SERVER then hook.Add('OnEntityCreated','MMDHL.Anatomy',created) dropOrphans() end
   timer.Create('MMDHL.AnatomySweep',1,0,sweep) sweep()
   if CLIENT then hook.Add('Think','MMDHL.AnatomyFingers',fingers) lastFrame=nil end
  else
   hook.Remove('Tick','MMDHL.Anatomy') hook.Remove('OnEntityCreated','MMDHL.Anatomy') timer.Remove('MMDHL.AnatomySweep')
-  for ent,st in pairs(tracked) do if IsValid(ent) then A.Unweigh(ent,st) end tracked[ent]=nil end
+  for ent,st in pairs(tracked) do if IsValid(ent) then A.Unweigh(ent,st) end dropDriver(ent,st) tracked[ent]=nil end
   if CLIENT then hook.Remove('Think','MMDHL.AnatomyFingers') releaseAll() end
  end
 end

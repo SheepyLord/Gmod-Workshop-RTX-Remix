@@ -6,6 +6,20 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Dynamic Ragdoll Collision Joint: ragdolls rest on the floor (2026-12-02)
+
+- **A ragdoll on the floor no longer slides by itself.** With the Dynamic Ragdoll Collision Joint on and "Freeze
+  ragdolls that have stopped" off, a ragdoll lying on its back, a dropped one and two lying on each other could still
+  creep a few units every ten seconds, and kept trembling. Now they stay where they come to rest, and the game often
+  puts them to sleep a few seconds later, as it does an ordinary ragdoll, until something touches them
+  ([ADR 0306](docs/decisions/0306-ragdoll-joints-inside-the-physics-step.md),
+  [report](docs/handover/realistic-ragdoll-report.md#joints-inside-the-physics-step)).
+- **What changed inside.** The joints now push inside the game's physics step instead of once before each tick, so the
+  floor no longer takes a fresh push every tick. A hidden helper that only the server has does it for each ragdoll the
+  joints move; it goes with its ragdoll. The joints themselves are unchanged.
+- **Still to come.** Now and then a foot that came to rest against the floor keeps fluttering without moving the body.
+  Keep "Freeze ragdolls that have stopped" on to hold it still.
+
 ### Dynamic Ragdoll Collision Joint: passive joints (2026-12-02)
 
 - **Ragdolls shake and roll much less on their own.** With the Dynamic Ragdoll Collision Joint on, two ragdolls

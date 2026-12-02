@@ -552,3 +552,61 @@ and each needed its own measurement. The probes and the QA add-on's commands (`n
 drop one onto another; drag a limb and let go. A dropped ragdoll and a stacked pair should settle without rolling or
 shaking; one lying on its back may still creep a few units every ten seconds (the floor, above), which the freeze
 stops when it is on.
+
+## Joints inside the physics step
+
+The follow-up the passive joints left, put to the user as "Try the native force path to stop the lying ragdoll's
+creep?"; their answer: "Yes, try it". Decision: [ADR 0306](../decisions/0306-ragdoll-joints-inside-the-physics-step.md).
+Committed on `main`; the commit and its upload are recorded here after the publish.
+
+**No native code was needed.** The native path would have been a motion controller of our own, made through VPhysics
+by the Hotloader's server natives. Lua already reaches the same engine path: a scripted entity's motion controller.
+Run 38 had tried one on the ragdoll itself, which is not a scripted entity, so nothing was ever called. A hidden
+scripted entity's own controller, given the ragdoll's 18 bodies, is called for each of them in each physics step
+(run 41: 4,608 calls in 256 steps).
+
+**Does a push inside the step stop the creep?** Two crates side by side on the floor, a ball joint between them,
+twisted against each other with a steady acceleration for 12 s; each crate's travel (run 40):
+
+| Twist | Before each tick (as the joints pushed) | Inside the step | No twist, woken each tick |
+|---|---|---|---|
+| 150 degrees a second squared about the vertical | 7.7, 8.2 units | 0.01, 0.01 | 0.00, 0.00 |
+| 500 about the vertical | 19.3, 19.0 | 0.02, 0.01 | |
+| 150 about a horizontal axis | 7.3, 7.6 | 0.02, 0.02 | |
+| 500 about a horizontal axis | 10.6, 10.1 | 0.03, 0.01 | |
+
+Run 39 had the controller's crates asleep from the drop on: the engine calls no controller for a sleeping body.
+
+**The same push.** On a floating crate, asked for (60, 40, 80) degrees a second: `ApplyTorqueCenter` gave (59.3, 39.5,
+79.0), the controller's `SIM_LOCAL_ACCELERATION` (59.3, 39.5, 79.0) (run 41).
+
+**The ragdoll.** The packaged step through a scratch driver against the published package (run 41), then the branch's
+own driver (run 42), then the branch's driver against its own impulses before each tick in one launch (run 43, five
+drops and two stacks each way; the QA add-on's `nl_rag_nodriver` drops one ragdoll's driver). "Freeze ragdolls that
+have stopped" off unless said; the pelvis's net move in the last half of each case:
+
+| Case | Impulses before each tick | Inside the step |
+|---|---|---|
+| On its back, 20 s | 2.75, 1.29 units (run 41) | 0.00, 0.00 (run 41); 0.00, 0.00 (run 42); all four asleep within 5 s |
+| Dropped from 60 units, 14 s (run 43) | 2.10, 2.08, 2.10, 1.70, 6.04; the joints' relative spin at 14 s 17-118 degrees a second | 0.00, 0.04, 0.00, 0.00, 0.00; 0.0-0.2 degrees a second in four (one asleep), 98.5 in one: its right foot fluttering at 70 |
+| Two stacked, 14 s (run 43) | 1.50-4.72; 47-226 degrees a second | 0.00; both pairs asleep |
+| Dropped and stacked, 20 s (runs 41, 42) | 0.66; 0.41, 3.25 (run 41) | 0.00-0.01; in run 42 a foot fluttering at 27-34 degrees a second in each |
+
+With the freeze on (run 42) a drop and a ragdoll on its back were asleep within 6 s, and on the knee edge the calves
+hung 11.0 and 7.9 degrees from vertical with body weights off, 12.7 and 7.8 with them on (6-25 in earlier runs): the
+joints act as they did. The switch off removed the driver and left the ragdoll. No Lua error in any run.
+
+**What is left: a foot that keeps fluttering.** Now and then a foot that came to rest against the floor keeps turning
+back and forth, 30-70 degrees a second, without moving the body (one drop in five in run 43; a drop and a stack in run
+42). The impulses before each tick did the same in wrists and feet in every drop, and moved the body as well. The freeze
+holds it still when it is on. It is the next thing to look at: which of the ankle's degrees of freedom drives it, and
+whether the foot is pressed against the floor near the end of its range.
+
+**For the user's test**: with "Freeze ragdolls that have stopped" off, lay a ragdoll on its back, drop one, drop one
+onto another, and drag a limb and let go. They should come to rest where they land and stay there; most go to sleep a
+few seconds later, as an ordinary ragdoll does, and wake when touched, the joints acting again.
+
+The launches: runs 39-43, five, about 35 minutes of PoC time, beyond a round's usual twenty: the crate test had to be
+made fair (run 39's controller crates slept), and the driver's flutter needed its own A/B. The probes and the QA
+add-on's commands (`nl_rag_blocks`, `nl_rag_cal`, `nl_rag_ctl`, `nl_rag_drv`, `nl_rag_nodriver`) are scratch, in the
+worktree's `out/rag`.

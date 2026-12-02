@@ -22,11 +22,24 @@ includes this file in both realms after `physics_editor.lua`.
   ragdoll with the carrier's 18 bodies (a server's `prop_ragdoll`; a client's client-only ragdoll). `A.PlanFor` makes
   and keeps one plan per carrier and body masses (`GetMass`, `GetInertia`, `GetMassCenter`). Each tick (`Tick`,
   `MMDHL.Anatomy`) `A.Simulate` reads the bodies (`GetAngles`, `GetAngleVelocity`, local degrees/s turned to world
-  radians/s, `IsMotionEnabled`), runs `A.Step` with the plan's scale times the server's gravity in Earth's
-  (`sv_gravity` in inches against 9.81 m/s2) and applies the impulses with `ApplyTorqueCenter` (world frame,
-  kg m2 deg/s; the angular velocities read so agree with each body's turn between ticks to 0.996, PoC run 31 of
-  [ADR 0304](../../../../../docs/decisions/0304-passive-ragdoll-joints.md)). A ragdoll whose root body sleeps is
-  skipped. New ragdolls are found at their creation
+  radians/s, `IsMotionEnabled`; the angular velocities read so agree with each body's turn between ticks to 0.996, PoC
+  run 31 of [ADR 0304](../../../../../docs/decisions/0304-passive-ragdoll-joints.md)) and watches for rest. **On the
+  server the step acts inside the engine's physics step** ([ADR 0306](../../../../../docs/decisions/0306-ragdoll-joints-inside-the-physics-step.md)):
+  each tracked ragdoll gets a driver, a hidden entity of `A.DRIVER_CLASS` (`mmdhl_ragdoll_joints`, registered by the
+  first ragdoll taken, so the class does not exist while the switch is off; `TRANSMIT_NEVER`, not solid, no draw, not
+  spawnable, no tools or physics gun, `DoNotDuplicate`, `MMDHLSceneExcluded`, deleted with its ragdoll), whose motion
+  controller takes the ragdoll's 18 bodies. The engine calls its `PhysicsSimulate` for each awake body in each physics
+  step; the first call of a step (a body already served marks the next) reads the bodies and runs `A.Step` with the
+  plan's scale times the server's gravity in Earth's (`sv_gravity` in inches against 9.81 m/s2), and each body's call
+  returns its impulse turned to its own frame over its inertia per second of the step (`A.Drive`,
+  `SIM_LOCAL_ACCELERATION`: the speed change `ApplyTorqueCenter`'s impulse gives). The tick only says whether the step
+  applies (`st.apply`: not while the ragdoll sleeps or rests settled). A step that fails inside the engine's call returns
+  nothing for every body; the tick then drops the ragdoll with one message. A removed driver lets the ragdoll go and the
+  sweep takes it again; untracking (`A.Untrack`, `active.lua`'s takeover), the switch off and a ragdoll that is no longer
+  the Hotloader's remove the driver (`A.DropDriver`); drivers nothing tracks (this file loaded again by Lua's refresh)
+  are removed when the joints go on. Where no driver can be made (no entity left), and on a client for
+  its own corpses, `A.Simulate` runs `A.Step` itself and applies the impulses with `ApplyTorqueCenter` (world frame,
+  kg m2 deg/s) before each tick. A ragdoll whose root body sleeps is skipped. New ragdolls are found at their creation
   (`OnEntityCreated`, the next tick) and by a sweep each second (`MMDHL.AnatomySweep`), which also plans a tracked
   ragdoll again when a body's mass changed in place (the Weight tool), so the impulses always use the inertias the
   bodies have (the ragdoll editor replaces the ragdoll instead). Frozen bodies are never pushed.
@@ -39,8 +52,9 @@ includes this file in both realms after `physics_editor.lua`.
   carrier's values kept the legs together. `A.Track` plans the ragdoll, weighs it, then plans it again with the new masses. What the bodies had is
   kept; `A.Unweigh` puts it back when the setting goes to 0 (the sweep), the switch goes off, the ragdoll stops being
   tracked or its step fails.
-- **Rest:** told by how far the bodies go, since the impulses keep the physics awake and a light body resting against
-  the world with a moment on it trembles a little. When for `A.STILL_WINDOWS` (4) windows of `A.STILL_WINDOW` (0.5)
+- **Rest:** told by how far the bodies go, since a light body resting against the world with a moment on it trembles a
+  little (and the impulses before each tick, where they are used, keep the physics awake; inside the step the engine
+  also puts a still ragdoll to sleep by itself, about 4 s after it stops, ADR 0306). When for `A.STILL_WINDOWS` (4) windows of `A.STILL_WINDOW` (0.5)
   seconds in a row no heavy body turns more than `A.STILL_TURN` (8) degrees, no light one (`A.LIGHT`: head, hands,
   feet) more than `A.STILL_TURN_LIGHT` (20), and the root moves less than `A.STILL_MOVE` (1.5) units (round two's
   limits again since ADR 0301: round three's 5, 15 and 1 let a ragdoll's last creep keep it awake), every body is put to

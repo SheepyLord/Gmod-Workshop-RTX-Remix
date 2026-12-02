@@ -513,7 +513,8 @@ local function ragdoll(w,rig,index)
    GetDamping=function() return e.damping[i][1],e.damping[i][2] end,SetDamping=function(_,l,a) e.damping[i]={l,a} end,GetMassCenter=function() return Vector(0,0,0) end,
    IsAsleep=function() return e.asleep[i]==true end,Sleep=function() e.asleep[i]=true e.slept=e.slept+1 end,
    IsMotionEnabled=function() return e.frozen[i]~=true end,GetAngles=function() return e.angles[i] end,GetPos=function() return Vector(0,0,0) end,
-   GetAngleVelocity=function() return Vector(0,0,0) end,ApplyTorqueCenter=function(_,v) w.torques[#w.torques+1]={i,v} end}
+   GetAngleVelocity=function() return Vector(0,0,0) end,ApplyTorqueCenter=function(_,v) w.torques[#w.torques+1]={i,v} end,
+   WorldToLocalVector=function(_,v) local a=e.angles[i] local qx,qy,qz,qw=A.AngleQuat(a.p,a.y,a.r) return Vector(A.QRot(-qx,-qy,-qz,qw,v.x,v.y,v.z)) end}
  end
  function e:GetNW2Bool(_,default) return default end
  function e:IsRagdoll() return true end
@@ -523,6 +524,8 @@ local function ragdoll(w,rig,index)
  function e:GetClass() return 'prop_ragdoll' end
  function e:GetModel() return 'models/mmd/synthetic/'..tostring(rig.key)..'.mdl' end
  function e:GetPos() return Vector(0,0,0) end
+ function e:DeleteOnRemove(x) self.deletes=self.deletes or {} self.deletes[x]=true end
+ function e:DontDeleteOnRemove(x) if self.deletes then self.deletes[x]=nil end end
  local ids={} for k,b in ipairs(rig.bones) do ids[b.name]=k-1 end
  function e:LookupBone(name) return ids[name] end
  function e:GetBoneMatrix(b)
@@ -1096,6 +1099,133 @@ function scenarios.rest_hanging()
  check(ent.slept==0,'hanging, five still windows: not asleep yet')
  for _=1,40 do tick() end
  check(ent.slept==18,'hanging, six still windows: put to sleep')
+end
+
+-- ADR 0306: on the server the joints act inside the engine's physics step, through a motion controller that a hidden
+-- entity owns (one per ragdoll), and give each body the speed change the impulses before each tick gave it.
+local function driverGame(w)
+ local registered={} w.created,w.registered={},registered
+ SIM_NOTHING,SIM_LOCAL_ACCELERATION,MOVETYPE_NONE,TRANSMIT_NEVER=0,1,0,0
+ scripted_ents={Register=function(t,name) registered[name]=t end}
+ ents={Create=function(name)
+  local t=registered[name] if not t then return {valid=false} end
+  local e=setmetatable({valid=true,attached={},class=name},{__index=t})
+  function e:SetPos(p) self.pos=p end
+  function e:Spawn() self.spawned=true if self.Initialize then self:Initialize() end end
+  function e:SetModel(m) self.model=m end
+  function e:SetNoDraw(b) self.nodraw=b end
+  function e:SetNotSolid(b) self.notsolid=b end
+  function e:SetMoveType() end
+  function e:DrawShadow() end
+  function e:StartMotionController() self.controller=true end
+  function e:AddToMotionController(p) check(self.controller,'the controller is started before it takes bodies') self.attached[#self.attached+1]=p end
+  function e:Remove() self.valid=false end
+  w.created[#w.created+1]=e
+  return e
+ end,FindByClass=function(name) local r={} for _,e in ipairs(w.created) do if e.class==name and e.valid then r[#r+1]=e end end return r end}
+end
+function scenarios.driver()
+ -- The impulses before each tick for the same ragdoll in the same pose (no entity can be made in this game).
+ local w0=game('server') local e0=ragdoll(w0,makeRig()) w0.entities={e0}
+ w0.set('1')
+ check(w0.A.Tracked()[e0] and w0.A.Tracked()[e0].driver==nil,'no entity can be made: the impulses before each tick')
+ w0.hooks.Tick['MMDHL.Anatomy']()
+ local torque={} for _,t in ipairs(w0.torques) do torque[t[1]]=t[2] end
+ check(next(torque)~=nil,'the impulses before each tick push the ragdoll')
+ -- The server's game with its entities.
+ local w=game('server') driverGame(w)
+ local errors={} ErrorNoHalt=function(t) errors[#errors+1]=t end
+ local ent=ragdoll(w,makeRig()) w.entities={ent}
+ local wA=w.A
+ check(next(w.registered)==nil and #w.created==0,'off: no entity class and no entity')
+ w.set('1')
+ local st=wA.Tracked()[ent] local d=st and st.driver
+ check(d and d.valid and d.spawned and d.class==wA.DRIVER_CLASS and w.registered[wA.DRIVER_CLASS],'on: a driver for the ragdoll')
+ check(d.controller and #d.attached==18,'its controller takes the 18 bodies ('..#d.attached..')')
+ for i=0,17 do check(d.attached[i+1]==ent:GetPhysicsObjectNum(i),'body '..i..' taken in order') end
+ check(ent.deletes and ent.deletes[d],'the driver goes with the ragdoll')
+ local class=w.registered[wA.DRIVER_CLASS]
+ check(d.nodraw and d.notsolid and d:UpdateTransmitState()==TRANSMIT_NEVER and class.DoNotDuplicate and class.DisableDuplicator and not class.Spawnable,
+  'hidden, not solid, never sent to a client, copied or spawned from a menu')
+ local steps=0 local step=wA.Step wA.Step=function(...) steps=steps+1 return step(...) end
+ local dt=1/66
+ local function physicsStep()
+  local r={} for i=0,17 do local a,l,kind=d:PhysicsSimulate(ent:GetPhysicsObjectNum(i),dt) r[i]={a=a,l=l,kind=kind} end return r
+ end
+ local r=physicsStep()
+ for i=0,17 do check(r[i].kind==SIM_NOTHING,'before the first tick: nothing for body '..i) end
+ check(steps==0,'before the first tick: no step')
+ w.hooks.Tick['MMDHL.Anatomy']()
+ check(#w.torques==0,'the tick gives no impulse')
+ check(st.apply==true,'the tick lets the step apply')
+ r=physicsStep()
+ check(steps==1,'one step for the 18 bodies of a physics step ('..steps..')')
+ -- Each body gets the speed change the impulse gave it: the impulse in the body's frame over its inertia.
+ local pushed=0
+ for i=0,17 do
+  local L=torque[i]
+  if L then
+   pushed=pushed+1
+   check(r[i].kind==SIM_LOCAL_ACCELERATION,'body '..i..' is pushed')
+   local p=ent:GetPhysicsObjectNum(i) local I=p:GetInertia() local Ll=p:WorldToLocalVector(L) local a=r[i].a
+   for _,c in ipairs({'x','y','z'}) do near(a[c]*dt*I[c],Ll[c],1e-9*(1+math.abs(Ll[c])),'body '..i..' '..c) end
+   check(r[i].l.x==0 and r[i].l.y==0 and r[i].l.z==0,'no linear push on body '..i)
+  else check(r[i].kind==SIM_NOTHING,'body '..i..' is not pushed either way') end
+ end
+ check(pushed>0,'bodies pushed')
+ r=physicsStep()
+ check(steps==2,'the next physics step: the next step ('..steps..')')
+ -- A frozen body gets nothing.
+ ent.frozen[13]=true
+ w.hooks.Tick['MMDHL.Anatomy']() r=physicsStep()
+ check(r[13].kind==SIM_NOTHING,'a frozen body: nothing')
+ ent.frozen[13]=nil
+ -- A ragdoll asleep: the tick stops the step; woken, it steps again.
+ for i=0,17 do ent.asleep[i]=true end
+ w.hooks.Tick['MMDHL.Anatomy']()
+ local before=steps r=physicsStep()
+ check(steps==before,'asleep: no step')
+ for i=0,17 do check(r[i].kind==SIM_NOTHING,'asleep: nothing for body '..i) end
+ for i=0,17 do ent.asleep[i]=nil end
+ w.hooks.Tick['MMDHL.Anatomy']() r=physicsStep()
+ check(steps==before+1,'woken: stepped again')
+ -- A step that fails: nothing for any body and no error out of the engine's call; the tick lets the ragdoll go with
+ -- one message and removes its driver.
+ local body=ent:GetPhysicsObjectNum(5) local inertia=body.GetInertia body.GetInertia=function() error('broken') end
+ r=physicsStep()
+ for i=0,17 do check(r[i].kind==SIM_NOTHING,'failed: nothing for body '..i) end
+ check(st.failed,'failed: recorded')
+ w.hooks.Tick['MMDHL.Anatomy']()
+ check(#errors==1 and wA.Tracked()[ent]==nil and not d.valid and ent.MMDHLAnatomyFailed,'failed: one message, let go, the driver removed')
+ body.GetInertia=inertia
+ -- A driver removed by a cleanup: the ragdoll is let go, and the sweep takes it again with a new driver.
+ local ent2=ragdoll(w,makeRig(),7) w.entities={ent2}
+ w.timers['MMDHL.AnatomySweep']()
+ local d2=wA.Tracked()[ent2] and wA.Tracked()[ent2].driver
+ check(d2 and d2.valid and d2~=d,'another ragdoll: its own driver')
+ d2.valid=false
+ w.hooks.Tick['MMDHL.Anatomy']()
+ check(wA.Tracked()[ent2]==nil,'its driver removed: let go')
+ w.timers['MMDHL.AnatomySweep']()
+ local d3=wA.Tracked()[ent2] and wA.Tracked()[ent2].driver
+ check(d3 and d3.valid and d3~=d2,'taken again with a new driver')
+ -- Taken over (active.lua lets go with A.Untrack) and the switch off: the driver goes.
+ wA.Untrack(ent2)
+ check(not d3.valid and not ent2.deletes[d3],'let go: the driver removed')
+ w.timers['MMDHL.AnatomySweep']()
+ local d4=wA.Tracked()[ent2] and wA.Tracked()[ent2].driver
+ check(d4 and d4.valid,'taken again')
+ w.set('0')
+ check(not d4.valid and next(wA.Tracked())==nil,'the switch off: the driver removed')
+ check(#w.created==4,'one driver each time ('..#w.created..')')
+ -- A driver nothing tracks (the file loaded again by Lua's refresh): removed when the joints go on, before the ragdoll
+ -- gets its own.
+ local orphan=ents.Create(wA.DRIVER_CLASS) orphan:Spawn()
+ w.set('1')
+ local d5=wA.Tracked()[ent2] and wA.Tracked()[ent2].driver
+ check(not orphan.valid and d5 and d5.valid and d5~=orphan,'an orphaned driver removed, the ragdoll given its own')
+ check(#ents.FindByClass(wA.DRIVER_CLASS)==1,'one driver in the map')
+ w.set('0')
 end
 
 return (function()

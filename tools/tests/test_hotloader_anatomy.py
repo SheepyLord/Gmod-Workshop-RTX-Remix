@@ -121,6 +121,9 @@ class AnatomyTests(unittest.TestCase):
     def test_a_spawn_profile_is_untouched_unless_both_are_on(self):
         self.run_lua('spawn_physics')
 
+    def test_the_joints_act_inside_the_physics_step(self):
+        self.run_lua('driver')
+
 
 if __name__ == '__main__':
     unittest.main()

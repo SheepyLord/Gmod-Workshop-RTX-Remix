@@ -2,6 +2,15 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · The ragdoll joints inside the physics step (the Dynamic Ragdoll Collision Joint)**, the
+  user's "Yes, try it" to stopping a lying ragdoll's last creep with "Freeze ragdolls that have stopped" off, on
+  `realistic-ragdoll`; committed on `main`. The [report](realistic-ragdoll-report.md#joints-inside-the-physics-step):
+  no native module was needed, a hidden scripted entity's motion controller takes a ragdoll's 18 bodies and is called
+  in each physics step (a controller on the ragdoll itself never is); a steady twist walked two crates 7-19 units in
+  12 s as pushes before each tick and 0.01-0.03 inside the step; the server's joints now push inside the step through
+  one such driver per ragdoll, and lying, dropped and stacked ragdolls stay put (0.00-0.04 units against 1.3-6.0),
+  often asleep by themselves. Left: now and then a foot resting against the floor keeps fluttering without moving the
+  body; clients' own corpses keep the pushes before each tick. ADR 0306. Open: the user's test.
 - **2026-12-02 · Claude · The Dynamic Active Ragdoll, round two (experimental, off by default)**, the user's report
   of 2026-12-02 on the first round ("a very good proof of concept round [...] Please continue to improve it": a real
   layer between Source's physics and the engine, a downed character that is the game's ragdoll, no teleport back to

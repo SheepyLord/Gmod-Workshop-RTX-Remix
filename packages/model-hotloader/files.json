@@ -1155,20 +1155,20 @@
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "390b7a4d3241f9bfcadbbc9fc27f1aeb11b58d64",
+    "commit": "14ff02588c07470f9422be1a0a60a5002f3f970d",
     "dirty": false
    },
-   "imported": "2026-12-02T12:31:00+00:00"
+   "imported": "2026-12-02T18:07:12+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy.lua.md",
    "git": {
     "repository": "<repo>",
     "remote": "origin",
-    "commit": "390b7a4d3241f9bfcadbbc9fc27f1aeb11b58d64",
+    "commit": "14ff02588c07470f9422be1a0a60a5002f3f970d",
     "dirty": false
    },
-   "imported": "2026-12-02T12:31:00+00:00"
+   "imported": "2026-12-02T18:07:12+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua",
@@ -1669,15 +1669,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua": {
-   "size": 31519,
-   "sha256": "f0371fdfb4eb46ffb1627f09bc39ed07173555524112e7fb57d1b2510a4002ce",
-   "mtime_ns": 1796201780494440400,
+   "size": 37095,
+   "sha256": "b73c76ac55d74cd49ac126609065225b7d011b342fceafbf139055929cbfc541",
+   "mtime_ns": 1796234831881206300,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
-   "size": 7693,
-   "sha256": "658ee5dc2314b4ea99b77f14e460f4b471a9c3a9b1a8e40e92f10398c79f7024",
-   "mtime_ns": 1796213379774059700,
+   "size": 9484,
+   "sha256": "59ee6ff2b26a8043776825685507c46565b18922f08b455ae82d0b22d11d43b7",
+   "mtime_ns": 1796234831882206200,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {

@@ -37,3 +37,8 @@ foot's own shape whatever the toe bone's place, misplaced bones not read; body w
 hanging ragdoll's later rest; the report command; the relaxed fingers' means. Anatomical joint ranges
 ([ADR 0299](../../docs/decisions/0299-anatomical-joint-ranges.md)): the table against SCMI's, the profile layer and its
 removal, the axes on the synthetic legs, and a spawn's profile left alone unless the switch and the setting are on.
+
+The joints inside the physics step ([ADR 0306](../../docs/decisions/0306-ragdoll-joints-inside-the-physics-step.md)):
+one hidden driver per ragdoll on the server, its motion controller taking the 18 bodies, one step per physics step, and
+each body given the speed change the impulse before each tick gave it; nothing for frozen bodies or a sleeping ragdoll;
+a failing step dropped with one message; the driver replaced after a cleanup and removed with the switch.

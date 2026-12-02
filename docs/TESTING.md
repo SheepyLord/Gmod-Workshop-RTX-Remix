@@ -4581,6 +4581,17 @@ collect with the probe removed.
   between ticks (`nl_rag_frames`), what makes a lying ragdoll slide (`nl_rag_wake`, `nl_rag_noise`), and the published
   package against the final code in the same probe, the root's net move in the last 10 s (`nl_rag_drift`'s
   `net_2nd_half`; its path also counts jitter).
+- The joints inside the physics step (ADR 0306): the harness's `driver` (the game's `scripted_ents`, `ents.Create`
+  and motion controller stubbed: a hidden driver per ragdoll taking its 18 bodies, one step per physics step, each
+  body's acceleration equal to the impulse a game without entities gives before the tick, nothing for frozen or
+  sleeping bodies, a failing step dropped with one message, the driver replaced after a cleanup and removed with the
+  switch, an orphaned driver removed), failing on the module before the decision. PoC runs 39-43 (the QA add-on's `nl_rag_blocks`: two crates
+  under a steady internal twist, before each tick against inside the step; `nl_rag_cal`: the same speed change through
+  `ApplyTorqueCenter` and a controller's `SIM_LOCAL_ACCELERATION`; `nl_rag_ctl`: the packaged step through a scratch
+  driver against the published package, on its back, dropped and stacked with the freeze off; `nl_rag_drv`: the
+  branch's own driver, with the freeze off and on, the knee edge with body weights off and on, the switch off with a
+  ragdoll in the map; `nl_rag_nodriver`: the module's impulses before each tick for one ragdoll, five drops and two
+  stacks each way in one launch, run 43).
 - Not covered: the field install, multiplayer (the switch's net message is covered by the harness only), characters
   other than Linlong (heels only offline: no heeled character in the PoC), a ragdoll held with the real physgun
   (simulated by freezing it and setting the Hotloader's held flag).

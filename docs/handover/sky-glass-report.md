@@ -110,7 +110,8 @@ with the library's ground level (the roof, the plain at the eye) and with a leve
 absolute 1.0 to 1.5 levels of 255 (`before` and `after` sets, two views each), so the level was not the cause: from
 eye height the visible plain lies within a few hundred metres and takes the cloud shadow under the eye, one colour.
 Asked what the windows should show instead, the user chose a natural ground colour; shown five candidates, they asked
-for a colour near the sky's with a setting to adjust it, then "Merge and publish".
+for a colour near the sky's with a setting to adjust it, then "Merge and publish": committed on `main` as `e1ba7737`
+and published as `0.0.0-dev.20261202060449+892f977a` (Workshop item 3829070317).
 
 - **Runtime patch 0136** (`1ccf67d50` on the fork's `claude/sky-glass`): `rtx.atmosphere.numos.groundColor` (three
   channels, linear albedo, each held to 0 to 1) colours the plain in the composite and on PSR misses through

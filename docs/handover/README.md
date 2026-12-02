@@ -4,7 +4,8 @@
 
 - **2026-12-01 · Claude · The Enhanced ground's colour, near the sky's, with a Ground colour setting**, the user's
   "Yes, fix it here" for the flat ground seen through windows, then "Natural ground colour", "Make a near-sky color
-  for me, with a new setting to adjust" and "Merge and publish", on `sky-glass`. The [report](sky-glass-report.md#the-grounds-colour):
+  for me, with a new setting to adjust" and "Merge and publish", on `sky-glass`; committed on `main` as `e1ba7737` and
+  published as `0.0.0-dev.20261202060449+892f977a`. The [report](sky-glass-report.md#the-grounds-colour):
   the roof's ground level measured as no visible change; runtime patch 0136 (fork `1ccf67d50`) adds
   `rtx.atmosphere.numos.groundColor`, 0.16, 0.21, 0.28 by default, for the plain below the horizon; the companion's
   Enhanced sky editor gains **Ground colour** (six languages); candidates and the final check in the PoC. ADR 0302.

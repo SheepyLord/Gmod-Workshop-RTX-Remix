@@ -302,7 +302,7 @@ definition. 2. Server freezes the ragdoll too fast for the joints to settle and 
 finger function does not seem to function or the effect is too weak." Later, on the heels: "Heel could be inferred by
 the relative angle between feet and toe bone, but be aware of some bad assignment or placements."
 
-Decision: [ADR 0298](../decisions/0298-dynamic-ragdoll-collision-joints.md). Committed on `main`; the commit and the published version are recorded below once pushed.
+Decision: [ADR 0298](../decisions/0298-dynamic-ragdoll-collision-joints.md). Committed on `main` as `59689d15` and published as `0.0.0-dev.20261202010452+95444ed5`; that upload's change note carries the changelog's new section, the feature's first.
 
 **Out of experimental, still off by default.** The changelog now carries the feature (it posts to the Workshop with the
 next upload). The switch stays off: the user did not ask for it on; one line in `anatomy.lua` (`'0'` in the

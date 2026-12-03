@@ -1,5 +1,5 @@
 #pragma once
-// Detached signatures on project files (ADR 0310). Call only outside the Windows loader lock.
+// Detached signatures on project files (ADR 0320). Call only outside the Windows loader lock.
 #include "nl/sha256.h"
 #include "nl/secret.h"
 #include <cstddef>

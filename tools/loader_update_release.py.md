@@ -3,7 +3,7 @@
 Makes and signs `loader-update.json` (the record the loader's review reads at the project's latest GitHub
 release) through its whole life cycle, and for a release also the two DLL assets beside it. The record's format,
 and why each field exists, are in [ADR 0317](../docs/decisions/0317-the-loader-updates-itself.md); the signing
-format is [ADR 0310](../docs/decisions/0310-signed-project-files.md).
+format is [ADR 0320](../docs/decisions/0320-signed-project-files.md).
 
 ```powershell
 python tools/loader_update_release.py make --previous <folder> --bundle <bundle.zip> --tag v<version> --out <out> --nlctl <nlctl.exe> --require-release

@@ -47,6 +47,6 @@ or the commit cannot be told.
 
 Tests: [`tests/test_package_loader.py`](tests/test_package_loader.py.md).
 
-The JSON summary includes `build` (`release` or `development`) from the two compiled images. A test-hook resource mark in either image, or different trust tiers in the pair, exits 1 before creating a zip. [ADR 0310](../docs/decisions/0310-signed-project-files.md)
+The JSON summary includes `build` (`release` or `development`) from the two compiled images. A test-hook resource mark in either image, or different trust tiers in the pair, exits 1 before creating a zip. [ADR 0320](../docs/decisions/0320-signed-project-files.md)
 
 The bundler parses the PE `.nltrust` section emitted by the linked C++ table object. Both images must match the approved production rows and tier. The JSON includes `key_table_sha256`. For a nonempty table a matching nlctl must import its points successfully. The version-resource marks are checked for disagreement. `--require-release` refuses development identity and is enforced for pushed version tags.

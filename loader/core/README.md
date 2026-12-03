@@ -165,7 +165,7 @@ exception that must propagate, so avoid `catch (...)`. Every public function is 
 | `include/nl/game_claim.h`, `src/game_claim.cpp` | Publish and authenticate a live install claim and identify which running games defer deployment. |
 | `include/nl/processor_set.h`, `src/processor_set.cpp` | Read Windows cache and CPU-set records, rank the last-level caches and optionally set process-default CPU sets. |
 
-Signing and recipe authentication run in ordinary startup or CLI code. The module watcher consumes an immutable verified selection. [ADR 0310](../../docs/decisions/0310-signed-project-files.md) · [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)
+Signing and recipe authentication run in ordinary startup or CLI code. The module watcher consumes an immutable verified selection. [ADR 0320](../../docs/decisions/0320-signed-project-files.md) · [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)
 
 `include/nl/secret.h` owns wiping storage for narrow and wide key material. `src/base64.h` uses the same codec with public or wiping output storage. `src/fixture_points.inc` supplies the compile-time production exclusion check and the test-only public rows. `include/nl/pinned_file.h` and `src/pinned_file.cpp` open the game root following a junction at or above it, then each component below it relative to the handle of the one before, refusing a link there; every handle shares read, write and delete as an ordinary reader does, and the leaf's size and bytes come through one handle (ADR 0311). `src/patch.cpp` compiles patterns before notification and checks mapped pages, protection restoration and instruction cache flushing.
 

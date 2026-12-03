@@ -1,4 +1,4 @@
-# 0310: Signed project files
+# 0320: Signed project files
 
 - **Status** Accepted 2026-12-02. The user approved the designs with “With Codex, please built all items recorded in the loader-next-designs.md”.
 - **Scope** Project-file authenticity, signing tools and build identity. Render recipe consumption is recorded in [ADR 0311](0311-render-recipes-from-a-signed-file.md).

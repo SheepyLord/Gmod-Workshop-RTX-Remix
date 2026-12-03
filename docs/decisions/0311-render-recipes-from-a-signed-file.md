@@ -1,7 +1,7 @@
 # 0311: Render recipes from a signed file
 
 - **Status** Accepted 2026-12-02. The user approved the designs with “With Codex, please built all items recorded in the loader-next-designs.md”.
-- **Scope** RTX package data, activation, module-load results and client diagnostics. [Signing format and keys](0310-signed-project-files.md)
+- **Scope** RTX package data, activation, module-load results and client diagnostics. [Signing format and keys](0320-signed-project-files.md)
 
 ## Context
 

@@ -18,7 +18,7 @@ std::string forced_key;
 NTSTATUS forced_import{}, forced_check{};
 #endif
 // The provider as a whole: the system library and the two entry points. Their failure ends a verification;
-// a refusal of one candidate key does not (ADR 0310).
+// a refusal of one candidate key does not (ADR 0320).
 struct Cng {
   decltype(&BCryptImportKeyPair) import_key;
   decltype(&BCryptVerifySignature) check;

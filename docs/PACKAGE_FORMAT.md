@@ -255,7 +255,7 @@ file look like someone else's. Added on 2026-10-27, before any package used sche
 
 ## Project render recipes
 
-The distribution runtime may list `native/payload/recipes/render-recipes.json` and its adjacent `.sig` in the ordinary schema-1 `files` table. Loader 0.16.0 deploys them as opaque payload. A loader that supports signed recipes authenticates the exact bytes and uses their labelled sets in an active RTX session. The manifest still carries the seven reviewed compatibility recipes. [Signed file format](decisions/0310-signed-project-files.md) · [Recipe schema and activation](decisions/0311-render-recipes-from-a-signed-file.md)
+The distribution runtime may list `native/payload/recipes/render-recipes.json` and its adjacent `.sig` in the ordinary schema-1 `files` table. Loader 0.16.0 deploys them as opaque payload. A loader that supports signed recipes authenticates the exact bytes and uses their labelled sets in an active RTX session. The manifest still carries the seven reviewed compatibility recipes. [Signed file format](decisions/0320-signed-project-files.md) · [Recipe schema and activation](decisions/0311-render-recipes-from-a-signed-file.md)
 
 ### Engine conditions and recipe limits
 

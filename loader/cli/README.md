@@ -136,7 +136,7 @@ nlctl sign --purpose <purpose> (--key <private key file> | --key-env <NAME>) <fi
 nlctl verify --purpose <purpose> <file>
 ```
 
-Purposes are `render-recipes` and `loader-update`. Key generation requires a new file and prints the public point and a table row. The default protects the secret for the current Windows user with DPAPI. For a CI secret, base64-encode the entire unprotected JSON key file into the named variable. Signing preserves other IDs in the adjacent `.sig` file. Verification prints the trusted signer and exits 0, or exits 1 with the failure reason. The separate `nlctl_test` executable accepts a test-only key for synthetic runs. [ADR 0310](../../docs/decisions/0310-signed-project-files.md)
+Purposes are `render-recipes` and `loader-update`. Key generation requires a new file and prints the public point and a table row. The default protects the secret for the current Windows user with DPAPI. For a CI secret, base64-encode the entire unprotected JSON key file into the named variable. Signing preserves other IDs in the adjacent `.sig` file. Verification prints the trusted signer and exits 0, or exits 1 with the failure reason. The separate `nlctl_test` executable accepts a test-only key for synthetic runs. [ADR 0320](../../docs/decisions/0320-signed-project-files.md)
 
 The project signing integration checks the production and test CLIs and verifies their signatures independently through Windows .NET. [Signing command tests](tests/signatures.py.md)
 

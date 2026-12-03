@@ -147,16 +147,24 @@ def main():
         shared_record((item, content_id, server_id, other_id))
         presentation = game / 'native-loader/presentation'
 
-        def notices(since):
-            """The panel's account notices of the menus written since `since`."""
+        def menus():
+            """The generated menu files so far. They are named by their content's hash, and every start's
+            menu holds its own process id and session token, so a start's menu is always a new file."""
+            return set(presentation.rglob('*.js')) if presentation.exists() else set()
+
+        def notices(before):
+            """The panel's account notices of the menus written after `before = menus()`. No file times: on a
+            machine whose clock ticks every 15.6 ms (an idle Windows Server) a menu written just before `before`
+            was taken can carry the same time."""
             found = set()
-            for path in presentation.rglob('*.js') if presentation.exists() else ():
-                if path.stat().st_mtime >= since:
-                    found.update(m.decode() for m in re.findall(rb'"workshop_account_notice":"([^"]*)"', path.read_bytes()))
+            for path in menus() - before:
+                found.update(m.decode() for m in re.findall(rb'"workshop_account_notice":"([^"]*)"', path.read_bytes()))
             return found - {''}
 
-        def launch(account, *, active, capability, after=None, extra=None):
+        def launch(account, *, active, capability, after=None, extra=None, no_steam=False):
             env = dict(environment, NL_TEST_STEAM_ACCOUNT=account, **(extra or {}))
+            if no_steam:  # no Steam on the machine at all: no Steam folder for the reader (no SteamPath)
+                env.pop('NL_TEST_STEAM_FOLDER')
             if after is not None:
                 env['NL_TEST_STEAM_ACCOUNT_AFTER'] = after
             command([exe, '--m4-probe', probe], cwd=game, env=env)
@@ -191,20 +199,37 @@ def main():
         subscriptions(second, [(item, True), (other_id, False), (server_id, False)])
         # "required", Steam closed, the first ever start: nothing is installed and the panel says why.
         setting('required')
-        since = time.time()
+        before_menus = menus()
         fresh = launch('0', active=False, capability=False)
         shows(fresh, item, 'unknown')
         summary(fresh, 'unknown (Steam has no signed-in account')
         assert not (game / ordinary).exists() and not content.exists()
-        assert 'unknown' in notices(since), 'no first-install account notice'
+        assert 'unknown' in notices(before_menus), 'no first-install account notice'
         # "auto" (the default), Steam closed: exactly 0.16.0's decisions, no capability, no panel line (I3).
         setting(None)
-        since = time.time()
+        before_menus = menus()
         closed = launch('0', active=True, capability=False)
         shows(closed, item, 'unchecked')
         summary(closed, 'not used (Steam has no signed-in account')
         assert (game / ordinary).is_file() and content.is_file() and other.is_file()
-        assert not notices(since), notices(since)
+        assert not notices(before_menus), notices(before_menus)
+        # No Steam on the machine at all (no Steam folder, as on a build server): "auto" is still 0.16.0, says
+        # so in the report only, and the panel stays quiet; "required" leaves everything as it is and says why.
+        before_menus = menus()
+        bare = launch('0', active=True, capability=False, no_steam=True)
+        shows(bare, item, 'unchecked')
+        summary(bare, "not used (Steam's folder could not be read")
+        assert (game / ordinary).is_file() and content.is_file() and other.is_file()
+        assert not notices(before_menus), notices(before_menus)
+        setting('required')
+        before = journal.read_bytes()
+        before_menus = menus()
+        bare = launch('0', active=False, capability=False, no_steam=True)
+        shows(bare, item, 'unknown')
+        summary(bare, "unknown (Steam's folder could not be read")
+        assert journal.read_bytes() == before and (game / ordinary).is_file()
+        assert 'unknown' in notices(before_menus)
+        setting(None)
         # The account's list decides: the item no account here... 403 is not listed for the first account.
         on = launch(first, active=True, capability=True)
         shows(on, item, 'enabled')
@@ -281,12 +306,12 @@ def main():
         # "required": nothing is activated, installed, updated or removed; nothing is withdrawn on disk.
         setting('required')
         before = journal.read_bytes()
-        since = time.time()
+        before_menus = menus()
         held = launch(first, active=False, capability=False)
         shows(held, item, 'unknown')
         assert journal.read_bytes() == before and (game / ordinary).is_file() and content.is_file()
         assert held['session']['module_dependencies'] == []
-        assert 'unknown' in notices(since)
+        assert 'unknown' in notices(before_menus)
         # A new shared archive during such a start cannot replace the saved generation.
         archive(item).rename(saved)
         runtime_manifest['version'] = '2.0.0'

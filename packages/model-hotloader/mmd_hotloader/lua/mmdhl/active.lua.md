@@ -133,7 +133,7 @@ after `anatomy.lua`.
   Not taken: a dancer of the Advanced MMD Animation Player, a posed proxy, one an add-on refuses with the hook
   `MMDHLActiveCanTake`, and one past the most bodies at once. The hit's reaction comes in `PostEntityTakeDamage`,
   when the game has said how much health is left. A hit on the stand-in body is passed on to the NPC
-  (`ScaleNPCDamage` by the body nearest the hit, then `TakeDamageInfo`): its health is the NPC's. Killed
+  (`ScaleNPCDamage` by where the hit landed, then `TakeDamageInfo`; the fifth round below): its health is the NPC's. Killed
   (`OnNPCKilled`), the body is the corpse: the pending hit is reacted to as a kill, its shapes go on with the body,
   `CreateEntityRagdoll` is run for add-ons, and the NPC goes a tenth of a second later; at rest the corpse is
   Source's ragdoll again, removed after the corpse time when the game keeps no corpses. Add-ons hear
@@ -209,14 +209,15 @@ after `anatomy.lua`.
 - **Lingering** (`mmdhl_active_ragdoll_linger`): `react` sets `st.linger` (`M.Linger`: by the hit and by what the
   character has left) and gives the engine's shot reaction that long a hand on the wound (`M.WoundHold`);
   `M.Decide` hands a character back only when it has stood steady that long.
-- **Hurt limbs** (`mmdhl_active_ragdoll_limbs`): `injure` adds to the limb of the body nearest the hit
-  (`M.LIMB_OF_BODY`, `M.Injure`), kept in the character's own record for its life (`c.hurt`), and `tellHurt` tells
+- **Hurt limbs** (`mmdhl_active_ragdoll_limbs`): `injure` adds to the limb of the body part the hit met (the fifth
+  round below; until then the body nearest the hit) (`M.LIMB_OF_BODY`, `M.Injure`), kept in the character's own record for its life (`c.hurt`), and `tellHurt` tells
   the engine again every `M.HURT_EVERY` seconds (it forgets an injury when a behaviour starts).
 - **On the ground** (`floor`, the phase `floor`): a living driven body that goes down stays the engine's. One that
   went down hurt (`wentDownHurt`) or stays down (`staysDown`: less than `mmdhl_active_ragdoll_wounded` of its
   health left, or a leg that does not carry it, `M.LegsOut`) is told the engine's injured-on-the-ground with its
   wound and who hit it, for `M.FloorTime`; then it gets up, or, staying down, rests as the game's ragdoll for
-  `M.RestTime` and stirs again (`lying`). Hit again on the ground it is busy with that hit.
+  `M.RestTime` and stirs again (`lying`). Hit again on the ground it is busy with that hit. (From the fifth round it
+  stirs for `M.STIR` seconds at a time and lies still between stirs: below.)
 - **The physics gun** on a driven body ([ADR 0321](../../../../../docs/decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)): the game's physics
   holds the point aimed at on the beam's end (`st.drag.body`, the point in that body's frame, the beam's end;
   `D.After` does the holding), and what the character does in that hold goes by whether it is on its feet. The
@@ -271,6 +272,35 @@ after `anatomy.lua`.
   again each second): a driven body in its way (`M.CarHits`) braces at it (`braceForImpact`), and with every hit
   taking a character over (`mmdhl_active_ragdoll_npcs` 2) a living one is handed to the engine `M.CAR_TAKE` before
   the hit and braces. A brace nothing came of ends with the character finding its stance again.
+
+## The fifth round
+
+[ADR 0324](../../../../../docs/decisions/0324-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md):
+the user's report of 2026-12-03 (arms "always trying to keep straight", "the palm is always open", "too weak and quite
+easy to lose balance", damage "too less", "struggle too hard on the ground and keeps rolling") and their add-on EEER.
+The arms at rest are the engine's module's (`Engine::rest_arms`), the hands' states [active_model.lua](active_model.lua.md)'s.
+
+- **Where a hit lands** (`hitBody`, `hitGroup`): `takeDamage` puts a shot or a blow on a body in the body part its
+  line meets (a trace of `M.HIT_TRACE` inches each way along the hit's direction through where it landed, against
+  that body alone, `MASK_SHOT`), the nearest part where there is no line or it meets none; it is kept for the
+  reaction (`st.hitBody`, `st.hitBodyAt`), whose `injure` weakens that part's limb; the hit that takes a character
+  over lands on the NPC, and `react` traces its line through the body that now stands in the NPC's pose. The hit group passed to
+  `ScaleNPCDamage` is the one the model's own hitboxes give that part's bone (read once per model: as a shot on the
+  NPC itself has it; `HITGROUP_GENERIC` for a model with none, as the NPC's box is), or `M.HitGroup` where they give
+  that bone none (a collarbone is the chest). A ragdoll brought to life is killed by a shot whose line meets its head.
+- **On the ground** (`stir`, `lieStill`, `onFloor`): a hurt character stirs for `M.STIR` seconds at a time (the
+  engine's `injuredOnGround`: curled round its wound, a hand on it, looking at who did it); then that behaviour and
+  `pedalLegs` are stopped and it lies still in the pose it has (`bodyRelax`, `M.LIE_RELAX` percent relaxed, holding
+  the pose) for `M.StirGap` seconds, until the next stir.
+- **The face** (`face`, every tick of a driven body and of one that lies as the game's ragdoll): what changes on a
+  waiting NPC's face (its morphs, `mmdhl.GetMorphWeight`) by more than `M.FACE_CHANGE` is put on its body's
+  (`mmdhl.SetMorphWeight`), at most every `M.FACE_EVERY` seconds, against what the body was given at the takeover.
+  EEER's faces for a hit, a scene's or any other add-on's go to the body that is seen.
+- **Beside EEER** ([active_eeer.lua](active_eeer.lua.md)): the tick keeps its wrappers in place every two seconds,
+  `died` marks a corpse the engine moves as it dies (`E.Dying`) before it runs `CreateEntityRagdoll`, and switching
+  off takes them away (`E.Unwrap`). `M.EngineHas(ent)` says whether the engine moves a body now.
+- The impact record a meeting keeps is `keeper.met` (until this round `keeper.hurt`, the name a driven body keeps its
+  hurt limbs under).
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (a made-up game and a recorder in place of the module).

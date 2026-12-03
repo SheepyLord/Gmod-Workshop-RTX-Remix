@@ -9,7 +9,8 @@ A Model Hotloader carrier's animations do not move its fingers: a living NPC's h
 also round the weapon it holds, and so did the hands of a body the engine moved. The server names what each hand of
 a character is doing in the networked integer `MMDHLActiveHands`
 ([active_weapon.lua](active_weapon.lua.md), [active_model.lua](active_model.lua.md)'s `M.HandCode`: relaxed, a grip,
-a clench, spread, limp, a claw), and this file moves the fingers there.
+a clench, spread, limp, a claw, and from the fifth round tense, a loose fist: a relaxed hand is the resting curl
+itself, and a hand is open only where it meets the ground), and this file moves the fingers there.
 
 - **While on** (`H.SetActive`, called by the client's `M.SetActive`): one `Think` hook, `MMDHL.ActiveHands`. Every
   quarter second the Hotloader's entities are looked through for ones whose number names states, within 2500 units

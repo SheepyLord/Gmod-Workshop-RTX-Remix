@@ -134,6 +134,14 @@ class ActiveTests(unittest.TestCase):
         # that drops; a vehicle that comes at a character has it brace, and a living one is the engine's in time.
         self.run_lua('proposals')
 
+    def test_shots_by_the_part_they_meet_the_face_the_ground_and_eeer(self):
+        # ADR 0324: a shot is scaled by the part its line meets and the model's own hitboxes (a collarbone is the
+        # chest); a face that changes on a waiting NPC goes to its body; a hurt character on the ground stirs before the
+        # engine's first roll and lies still between stirs; beside EEER, its support for a body waits while the engine
+        # has the body, its death motion is not started for one the engine moves as it dies, and its own functions are
+        # back when the switch goes off.
+        self.run_lua('round5')
+
     def test_every_scenario_of_the_harness_is_run_here(self):
         harness = Path(__file__).with_name('hotloader_active_harness.lua').read_text(encoding='utf-8')
         scenarios = set(re.findall(r'^function scenarios\.(\w+)\(', harness, re.M))
@@ -165,7 +173,7 @@ class ActivePiecesTests(unittest.TestCase):
     def test_every_function_the_lua_calls_is_one_the_module_has(self):
         lib = (REPO / 'delirium/native/src/lib.rs').read_text(encoding='utf-8')
         exported = set(re.findall(r'c"(\w+)" => l_\w+ => f_\w+', lib))
-        self.assertEqual(len(exported), 64)
+        self.assertEqual(len(exported), 66)
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
         # The server's files: active.lua and the two it shares the module with (as K.N).
         called = set()
@@ -369,7 +377,7 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
         # The companion's render guard knows every Lua file of the package (ADR 0086).
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')
-        for name in ('active', 'active_body', 'active_drive', 'active_hands', 'active_model', 'active_ui', 'active_weapon', 'active_world'):
+        for name in ('active', 'active_body', 'active_drive', 'active_eeer', 'active_hands', 'active_model', 'active_ui', 'active_weapon', 'active_world'):
             self.assertIn(f'\nlua/mmdhl/{name}.lua\n', guard)
 
 

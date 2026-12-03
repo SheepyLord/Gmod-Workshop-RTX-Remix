@@ -32,9 +32,9 @@ runs on its own stand-in numbers and character, and so does this module. Nothing
 
 `tools/ci/pins.json`, `delirium`, names the engine's repository, the commit, the paths of it that are built and the
 Rust toolchain. [`tools/ci/build_delirium.ps1`](../../tools/ci/build_delirium.ps1.md) fetches that commit, makes the
-two changes to the engine's source (its C entry points unwind instead of aborting the process, so a fault inside it
-ends one body and not the game; its step sends the follow-up lines of its extra behaviours on, as its playroom
-does), cuts the stand-in get-up motions out of the playroom's `getup.rs` as they are
+three changes to the engine's source (its C interface gets two functions that read and set an agent's zero pose,
+ADR 0324; its C entry points unwind instead of aborting the process, so a fault inside it ends one body and not the
+game; its step sends the follow-up lines of its extra behaviours on, as its playroom does), cuts the stand-in get-up motions out of the playroom's `getup.rs` as they are
 (the playroom itself is not built), builds the module with the lock file as it is, and runs the crate's tests. The
 package workflow's `delirium` job runs it for a release; for development the module is built here and stored:
 

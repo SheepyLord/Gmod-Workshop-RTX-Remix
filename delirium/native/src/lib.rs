@@ -367,6 +367,23 @@ fn f_hold(s: &Stack, e: &mut Option<Engine>) -> Reply {
     yes()
 }
 
+/// Zero(id, out): the agent's zero pose (ADR 0324), three angles (radians) for each of its joints into out[1..];
+/// returns how many joints.
+fn f_zero(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let zero = open(e)?.zero_angles(s.id(1)?, &[])?;
+    let flat: Vec<f32> = zero.iter().flatten().copied().collect();
+    s.fill(2, &flat)?;
+    Ok(vec![Value::Number(zero.len() as f64)])
+}
+
+/// RestArms(id[, out, ahead, elbow]): the arms' zero pose made a person's at rest (degrees; the module's own by
+/// default, which every agent made upright already has); returns how many joints it set.
+fn f_rest_arms(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let n = open(e)?.rest_arms(id, s.float_or(2, bridge::REST_OUT)?, s.float_or(3, bridge::REST_AHEAD)?, s.float_or(4, bridge::REST_ELBOW)?)?;
+    Ok(vec![Value::Number(n as f64)])
+}
+
 fn f_follow(s: &Stack, e: &mut Option<Engine>) -> Reply {
     open(e)?.follow(s.id(1)?, &s.text(2)?, s.float(3)?)?;
     yes()
@@ -662,6 +679,7 @@ exported! {
     c"StopTask" => l_stop_task => f_stop_task, c"Strength" => l_strength => f_strength,
     c"Reactions" => l_reactions => f_reactions, c"Override" => l_override => f_override, c"Hold" => l_hold => f_hold,
     c"Follow" => l_follow => f_follow, c"Incoming" => l_incoming => f_incoming, c"Rise" => l_rise => f_rise,
+    c"Zero" => l_zero => f_zero, c"RestArms" => l_rest_arms => f_rest_arms,
     c"Leash" => l_leash => f_leash, c"Unleash" => l_unleash => f_unleash, c"NearestPart" => l_nearest_part => f_nearest_part,
     c"Water" => l_water => f_water, c"Diagnose" => l_diagnose => f_diagnose, c"Masses" => l_masses => f_masses,
     c"Centres" => l_centres => f_centres, c"Feel" => l_feel => f_feel, c"Drive" => l_drive => f_drive,

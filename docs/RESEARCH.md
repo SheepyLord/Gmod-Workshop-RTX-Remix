@@ -12284,3 +12284,93 @@ game's window fires it), and a view that was not where the probe had put it. The
 on name the body the gun took, which the probe's own aim does not reach. A probe keeps the mouse and every bound key
 out of the game with two client hooks, `InputMouseApply` and `PlayerBindPress` answering true; `RunConsoleCommand`
 with `+attack` still presses the trigger.
+
+## The engine's zero pose, its injured-on-the-ground behaviour, a hit's group, and EEER beside the engine (2026-12-03, Claude; [ADR 0324](decisions/0324-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md), [report](handover/active-ragdoll-round5-report.md))
+
+**The engine's zero pose is the pose its agent is made in.** Delirium's character (`nmrs.rs`, `Character::new`)
+gives every effector `zero = angle(joint, frames)` of the frames the agent's doll has when it is made
+(`Agent::new`), which are the build's: the fit's, a carrier's bind pose. Behaviours blend joints they do nothing else
+with back to it (`Effector::blend_to_zero`): the body balance blends the whole upper body (`Character::mask("ub")`)
+toward it every step by `k = (1 - f19) * 0.8 + 0.2` after it has set the arms' swing with the gait, and its
+collarbones fully; the shot, the catch-fall and others for their own joints. `nm_rig_take` only places the doll, so a
+takeover's pose never becomes the zero pose. The C interface has no way to set it (`set_zero`, `set_zero_rows` and
+`set_zero_angles` are the Rust agent's; `nm_agent_get_zero_pose` only reads part frames): the build puts two
+functions into it (`pins.delirium.zero`). Masks: `ua` both arms (collarbone, shoulder, elbow, wrist each side), `ul`
+and `ur` one arm, `us` the spine, `lb` the legs, `fb` everything (`Character::mask`). Effector indices for the
+default build: collarbones 12 and 16, shoulders 13 and 17, elbows 14 and 18, wrists 15 and 19.
+
+**A citizen's arms on the engine's balance**, standing three seconds (the module's trial, the citizen rig dumped
+from the game; elbow bend and the upper arm's angle out from the side and ahead of hanging, degrees):
+
+| Zero pose of the arms | Out | Ahead | Elbow | Hand out from the hips' middle |
+|---|---|---|---|---|
+| The bind pose's (as made) | 41 | -9 to 6 | 11 | 37 cm |
+| Rest, 0 out, 0 ahead, elbow 0 | 3 | 1 | 0 | 13 cm |
+| Rest, 11 out, 9 ahead, elbow 32 (the module's) | 9 | 3 to 5 | 17 | 13 cm |
+| Rest, 12 out, 10 ahead, elbow 35 | 10 | 3 to 6 | 18 | 13 cm |
+
+Pushed from behind with 30 N s the rested arms swing and the elbows bend to 31 to 41 degrees; a chest shot has both
+hands at the wound, the elbows at 130 to 143. Effector angle changes added to the bind pose's zero did not travel
+across rigs (0.2 rad more of the shoulder's second lean took the arm 9 degrees in, 0.5 rad more elbow 20 degrees
+more bend), so the rest is built from the rig's own bind pose: each upper arm turned by the shortest arc to hang,
+the forearm turned about the elbow toward the front, and the engine reading the joint angles from that pose as it
+reads an incoming pose (`Character::incoming_angle` over `incoming_rows(doll.links, incoming)`). Reading them through
+`active_pose` instead set them as the joints' aims for a step, and a lying body's hand moved 3 cm at the start of a
+get-up. Given to an agent made lying, the get-up's first two steps moved a hand 2.3 to 3.2 cm (1.5 and 0.7 without);
+given only to one made upright, the remaining 3.2 cm come from the pose a body with bent elbows falls into, and a body
+pushed from the front with 130 N s, still upright when it went limp 0.4 s later, folded forward onto its face
+(180 N s laid it on its back).
+
+**The engine alone keeps a citizen up** (47 kg; 1.5 s standing, then the hit; down: hips under 0.6 of standing
+height within 4 or 5 s):
+
+| Strength | Pushes from behind (N s) that took it down | Shots at health 105 to 180, a push of 17 or 35 N s |
+|---|---|---|
+| 1.0, 1.3, 1.6 | 140 and 170 with the game's step limit; none of 30 to 110 without it | none |
+| 2.0 | 170 with the step limit | none |
+
+The arms' reactions (windmill, arms out) changed none of these. The falls players saw came from the limb a hit was
+put in (the body part nearest the hit's place) and from how much one hit weakened it.
+
+**The engine's injured-on-the-ground** (`extras_fall.rs`, `Injured`; numbers from its table): it stops the balance,
+holds the whole body at stiffness 3 with damping 0.6, curls hips, knees and spine, reaches a hand to each wound by IK
+and turns the head to the attacker. From its first second it rolls the body: a torque along the spine on the hips
+and the chest of `w * 0.08` (0.16 with `strongRollForce`) times `sin(pi * u)` for the first 0.7 s of every 3.5 s,
+alternating in direction, its strength `g = 1 - 0.5 * min(t / 8, 1)` (half after 8 s, never less); and it kicks the
+legs (`pedalLegs`) for 2 s of every 3.5. `injuredOnGround start=false` ends it (the extras end on an explicit
+`start=false`); `pedalLegs start=false` ends the kicking. `bodyRelax relaxation=70 holdPose=true` holds the pose it
+has (each joint's aim set to its angle now) with every joint's strength relaxed by that share.
+
+**A hit's group on a body.** A shot that hits a living NPC goes through its hitboxes and the game's
+`ScaleNPCDamage`; the base gamemode's doubles a head hit and gives an arm or a leg (and `HITGROUP_GEAR`) a quarter. A
+shot on a `prop_ragdoll` meets its physics hulls: the trace's `PhysicsBone` names the body, its `HitGroup` is
+generic. A hit's group on a stand-in body therefore has to come from somewhere: the body part the shot's line meets
+(a trace with a filter that answers only for the body, along the hit's direction through `GetDamagePosition`) and the
+group of the model's own hitbox on that part's bone (`GetHitBoxCount`, `GetHitBoxBone`, `GetHitBoxHitGroup`, set 0).
+The game's humans have no collarbone hitbox; a Model Hotloader carrier has a collarbone body.
+
+**Enhanced Entity Animation and Expression Response (EEER, Workshop 3667904171)**, read for this round
+(`ragdoll_pain_expression_transition_sv.lua`, 16,898 lines; `_cl.lua`, 7,447; 497 settings `sv_rpe_*`):
+
+- It treats a ragdoll as its own only when its own `CreateEntityRagdoll` hook confirmed it this session
+  (`RPE_ConfirmRagdollOrigin`, the weak registry `RPE_CONFIRMED_RAGDOLL_ORIGINS`); with `sv_rpe_npc_only` 1 (the
+  default) every ragdoll feature asks that. A `prop_ragdoll` another add-on makes with `ents.Create` is left alone.
+- A living NPC needs only `IsNPC()`: faces (server `SetFlexWeight`, through the global `RPE_SetExpressionFlex`), a
+  lean of about 20 bones (a 4 Hz spring each, 12 to 24 degrees, settled in about 5 s), eye tracking (`SetEyeTarget`
+  and eye bones' `ManipulateBonePosition` every 0.01 s); nothing asks whether the NPC is drawn. Only the 8 nearest
+  NPCs, players and ragdolls within 1600 units of each player are served.
+- A ragdoll it confirms gets, from 0 to 0.35 s after its hook: masses, inertia and damping 0.85 and 2.40, its
+  collision group set to `COLLISION_GROUP_WEAPON`, a velocity clamp of 100 J and 720 degrees a second per body for
+  0.5 s (a hook of its own, `RPE_VelClamp_Register`, that asks only its setting), death stiffness (shadow control of
+  pelvis, spine and head for 7 s, the pelvis held where it is), an activity's continuation, twitches and spins, a
+  wound grab on each hit (a force on the hands), `constraint.RemoveAll` at 2.5 s, finger grips (HL2's yaw curls on
+  `ValveBiped` finger bones, server `ManipulateBoneAngles`) and its death faces. Its motion controllers run inside
+  the physics step and win over velocities set before it. It retries a ragdoll's support every 0.5 s
+  (`RPE_ReconcileRagdollSupport`), so support that was refused for a while starts when it is allowed.
+- It calls no hook of its own (`hook.Run` nowhere); its functions are globals its own code calls by name
+  (`RPE_RegisterSpawnedRagdollSupport`, `RPE_ApplyRagdollPhysTable`, `RPE_StartDeathStiffController`,
+  `RPE_RegisterRagdollCollisionFilter`, `RPE_WOUND_GRAB.trigger`), and it honours marks on a ragdoll
+  (`RPE_DeathStiffStarted`, `RPE_ActivityContinuationConsidered`, `RPE_DeathMotionConsidered`,
+  `RPE_PlayerCorpseSuperseded`).
+- Its flex names are ASCII aliases (`flex_mapping.json`); the Model Hotloader names a character's native flex
+  controllers from SCMI's table (`blink`, `eye_blink_left`, ...), which EEER's aliases match.

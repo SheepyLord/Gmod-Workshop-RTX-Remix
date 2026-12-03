@@ -27,7 +27,8 @@ calls it, and nothing here runs by itself (no hook; one timer per weapon dropped
 - **Hands** (`G.OwnHands`, `G.BodyHands`): what each hand does is one number on the entity, the networked integer
   `MMDHLActiveHands` (`M.HandCode`): a living NPC that plays its own animation has a grip on what it holds (both
   hands on a big weapon; nothing said of a dancer of the Advanced MMD Animation Player), a body has what its phase
-  and the engine's state say (`M.HandStates`). 0 with `mmdhl_active_ragdoll_fingers` off, and for a body that is the
+  and the engine's state say, and whether the physics gun carries it (`M.HandStates`; `st.carried`, from the fifth
+  round). 0 with `mmdhl_active_ragdoll_fingers` off, and for a body that is the
   game's own ragdoll where the Dynamic Ragdoll Collision Joint is on (its fingers are that feature's). Each client
   moves the fingers: [active_hands.lua](active_hands.lua.md).
 

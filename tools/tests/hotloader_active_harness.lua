@@ -341,9 +341,9 @@ function scenarios.shapes_model()
  near(M.Touch(10,M.TOUCH_FADE,0),5,1e-9,'half after the fade time') near(M.Touch(10,0,2.5),12.5,1e-9) near(M.Touch(nil,5,3),3,1e-9)
  near(M.Touch(8,2*M.TOUCH_FADE,1),3,1e-9)
  -- What a thing that hits a character costs it: the examples of its comment.
- check(math.abs(M.ImpactDamage(300,30,47,1)-12)<1,'a crate tossed: '..M.ImpactDamage(300,30,47,1))
- check(math.abs(M.ImpactDamage(411,30,47,1)-24)<1,'a crate thrown hard: '..M.ImpactDamage(411,30,47,1))
- check(math.abs(M.ImpactDamage(600,10,47,1)-23)<1,'a melon: '..M.ImpactDamage(600,10,47,1))
+ check(math.abs(M.ImpactDamage(300,30,47,1)-19.6)<1,'a crate tossed: '..M.ImpactDamage(300,30,47,1))
+ check(math.abs(M.ImpactDamage(411,30,47,1)-38.3)<1,'a crate thrown hard: '..M.ImpactDamage(411,30,47,1))
+ check(math.abs(M.ImpactDamage(600,10,47,1)-36.4)<1,'a melon: '..M.ImpactDamage(600,10,47,1))
  check(M.ImpactDamage(600,1200,47,1)>100,'a car')
  check(M.ImpactDamage(80,30,47,1)==0 and M.ImpactDamage(100,30,47,1)<1,'a push is free')
  check(M.ImpactDamage(300,0,47,1)==0 and M.ImpactDamage(300,30,0,1)==0,'nothing weighs nothing')
@@ -422,6 +422,7 @@ local function game(realm,installed,options)
  _G.game={GetAmmoName=function(id) return w.ammo and w.ammo[id] or nil end}
  function IsValid(e) return type(e)=='table' and e~=NULL and e.valid==true end
  function istable(t) return type(t)=='table' end
+ function isfunction(f) return type(f)=='function' end
  math.Clamp=function(v,a,b) return math.max(a,math.min(b,v)) end
  math.Rand=function(a,b) return (a+b)/2 end
  function CurTime() return w.now end
@@ -436,7 +437,7 @@ local function game(realm,installed,options)
  function GetConVar(name) if w.cvars[name]==nil then w.cvars[name]='0' end return convar(name,'0') end
  cvars={AddChangeCallback=function(name,f) w.callbacks[name]=f end}
  function w.set(name,value) local old=w.cvars[name] w.cvars[name]=tostring(value) if w.callbacks[name] then w.callbacks[name](name,old,tostring(value)) end end
- hook={Add=function(event,id,f) w.hooks[event]=w.hooks[event] or {} w.hooks[event][id]=f end,
+ hook={Add=function(event,id,f) w.hooks[event]=w.hooks[event] or {} w.hooks[event][id]=f end,GetTable=function() return w.hooks end,
   Remove=function(event,id) if w.hooks[event] then w.hooks[event][id]=nil end end,
   Run=function(event,...) w.ran=w.ran or {} w.ran[#w.ran+1]={event,...} for _,f in pairs(w.hooks[event] or {}) do local r=f(...) if r~=nil then return r end end end}
  function w.hookCount(id) local n=0 for _,t in pairs(w.hooks) do if t[id] then n=n+1 end end return n end
@@ -699,6 +700,9 @@ local function game(realm,installed,options)
  end)
  w.rig=rig
  mmdhl={IsMMD=function(e) return e.asset~=nil end,GetRig=function(e) return e.asset and rig or nil end,L=function(k) return k end,
+  -- A character's morphs: three, each a weight on the entity (e.morphs).
+  GetMorphs=function(e) return e.asset and {{},{},{}} or {} end,GetMorphWeight=function(e,i) return e.morphs and e.morphs[i+1] or 0 end,
+  SetMorphWeight=function(e,i,v) e.morphs=e.morphs or {} e.morphs[i+1]=v w.faced=(w.faced or 0)+1 return true end,
   InheritCorpse=function(source,corpse) corpse.asset=source.asset corpse.inherited=source end,
   -- What a client draws (w.shown), and what it does not.
   Entities=function() return w.shown or {} end,PresentationSuppressed=function(e) return not e.valid or e.nodraw==true end,
@@ -1906,8 +1910,8 @@ function scenarios.variety_model()
  check(M.ShotSet(nil,nil,nil)=='*','nothing known')
  -- The extra reactions of one takeover: the setting's, and each of the others by its own chance.
  check(M.ReactionBits(0,{1,1,1,1,1,1,1,1,1})==0 and M.ReactionBits(0,{0,0,0,0,0,0,0,0,0})==511 and M.ReactionBits(3,{1,1,1,1,1,1,1,1,1})==3,'by chance, on top of the setting')
- check(M.ReactionBits(0,{.5,.5,.5,.5,.5,.5,.5,.5,.5})==8+16,'each by its own chance') check(M.ReactionBits(511,nil)==511 and M.ReactionBits(0,nil)==0,'no rolls, no more')
- check(M.ReactionBits(8,{.5,.5,.5,.5,.5,.5,.5,.5,.5})==8+16,'one it has already is not added twice')
+ check(M.ReactionBits(0,{.5,.5,.5,.5,.5,.5,.5,.5,.5})==1+8+16+256,'each by its own chance: most characters move their arms') check(M.ReactionBits(511,nil)==511 and M.ReactionBits(0,nil)==0,'no rolls, no more')
+ check(M.ReactionBits(8,{.5,.5,.5,.5,.5,.5,.5,.5,.5})==1+8+16+256,'one it has already is not added twice')
  near(M.ShockSeconds(0),.6) near(M.ShockSeconds(30),1.8) near(M.ShockSeconds(500),3)
  near(M.GetUpWait(2,1,.5),2) near(M.GetUpWait(2,.5,.5),3) near(M.GetUpWait(2,0,1),5) near(M.GetUpWait(2,1,0),1.5)
  local d,along=M.PassBy(0,0,0,1,0,0,100,30,40) near(d,50) near(along,100) check(M.PassBy(0,0,0,1,0,0,-100,30,0)==nil,'behind the shot')
@@ -1968,8 +1972,11 @@ function scenarios.hands_model()
  l,r=M.HandStates({phase='own',holding=true}) check(l==H.relaxed and r==H.grip,'a grip on what it holds')
  l,r=M.HandStates({phase='own',holding=true,two=true}) check(l==H.grip and r==H.grip,'both hands on a big weapon')
  l,r=M.HandStates({phase='react',hit=9}) check(l==H.relaxed and r==H.relaxed,'staggering')
- l,r=M.HandStates({phase='react',hit=.1}) check(l==H.splay and r==H.splay,'just hit')
- l,r=M.HandStates({phase='react',hit=.1,holding=true}) check(l==H.splay and r==H.grip,'the hand that holds keeps its grip')
+ l,r=M.HandStates({phase='react',hit=.1}) check(l==H.tense and r==H.tense,'just hit: tense, not spread')
+ l,r=M.HandStates({phase='react',hit=M.HAND_TENSE-.1}) check(l==H.tense and r==H.tense,'still staggering from it')
+ l,r=M.HandStates({phase='react',hit=.1,holding=true}) check(l==H.tense and r==H.grip,'the hand that holds keeps its grip')
+ l,r=M.HandStates({phase='react',hit=9,carried=true}) check(l==H.tense and r==H.tense,'carried by the physics gun')
+ l,r=M.HandStates({phase='floor',hit=9}) check(l==H.tense and r==H.tense,'lying hurt')
  l,r=M.HandStates({phase='react',shocked=true,holding=true}) check(l==H.clench and r==H.clench,'a shock')
  l,r=M.HandStates({phase='react',burning=true}) check(l==H.claw and r==H.claw,'burning')
  l,r=M.HandStates({phase='react',catching=true}) check(l==H.splay and r==H.splay,'breaking a fall')
@@ -1980,9 +1987,12 @@ function scenarios.hands_model()
  l,r=M.HandStates({phase='return',holding=true,two=true}) check(l==H.grip and r==H.grip,'on its way back: as its own animation has them')
  -- A joint's angle for a state: its angle in a relaxed hand scaled, within its limits, less what the bind pose has.
  near(M.HandTarget(H.grip,1,49,-30,90,5),49*1.5-5) near(M.HandTarget(H.clench,2,38,0,100,0),100) near(M.HandTarget(H.splay,1,49,-30,90,0),-49*.25) near(M.HandTarget(H.splay,1,49,0,90,0),0)
- near(M.HandTarget(99,1,40,-30,90,0),40*.7,1e-6,'an unknown state is a relaxed hand')
+ near(M.HandTarget(99,1,40,-30,90,0),40,1e-6,'an unknown state is a relaxed hand: the rest itself')
+ check(M.HandTarget(H.relaxed,2,38,0,100,0)>0 and M.HandTarget(H.tense,2,38,0,100,0)>M.HandTarget(H.relaxed,2,38,0,100,0)
+  and M.HandTarget(H.grip,2,38,0,100,0)>M.HandTarget(H.tense,2,38,0,100,0),'relaxed, tense, a grip: each more curled')
  near(M.HandEase(0,10,10,.1),10*(1-math.exp(-1))) check(M.HandEase(3,3,10,.1)==3,'there already')
- for state=0,5 do check(M.HAND_CURL[state] and #M.HAND_CURL[state]==3 and M.HAND_RATE[state]>0,'state '..state) end
+ for state=0,6 do check(M.HAND_CURL[state] and #M.HAND_CURL[state]==3 and M.HAND_RATE[state]>0,'state '..state) end
+ for _,s in pairs(H) do check(s>=0 and s<8,'a state fits in three bits') end
 end
 
 function scenarios.lift()
@@ -2198,7 +2208,7 @@ function scenarios.variety()
  rag:TakeDamageInfo(hit(8,5)) check(w.last('Shot')[11]=='POWERFUL_WEAPON','a hand cannon\'s')
  rag:TakeDamageInfo(hit(8)) check(w.last('Shot')[11]=='*','any other')
  st.weak=true rag:TakeDamageInfo(hit(8,3)) check(w.last('Shot')[11]=='WEAK_SHOTGUN','a weak character\'s') st.weak=nil
- check(w.last('Reactions')[2]==st.id and w.last('Reactions')[3]==8+16,'two of the extra reactions this time')
+ check(w.last('Reactions')[2]==st.id and w.last('Reactions')[3]==1+8+16+256,'four of the extra reactions this time, two of them the arms\'')
  check(w.called('Dive')==0,'no diver')
  -- The seconds it stands steady before it is handed back follow the hit.
  near(st.settle,M.SettleTime(A.SETTLE_TIME,8,w.last('Shot')[9]/200),1e-6,'its own settle time')
@@ -2438,8 +2448,9 @@ function scenarios.hands()
  -- Taken: the body's hands follow what happens to it.
  npc:TakeDamageInfo(w.damage(1))
  local rag=w.created[1] local st=A.Driven()[rag]
- tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.splay,H.splay),'just hit: spread')
- w.advance(1) tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.relaxed,H.relaxed),'staggering on')
+ tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.tense,H.tense),'just hit: tense')
+ w.advance(1) tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.tense,H.tense),'staggering from it')
+ w.advance(M.HAND_TENSE) tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.relaxed,H.relaxed),'steady again: relaxed')
  w.states[st.id]={[S.shocked]=1} tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.clench,H.clench),'a shock')
  w.states[st.id]={[S.burning]=1} tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.claw,H.claw),'burning')
  w.states[st.id]={[S.catching]=1} tick() check(rag.nw.MMDHLActiveHands==M.HandCode(H.splay,H.splay),'breaking a fall')
@@ -2481,7 +2492,7 @@ function scenarios.hands()
  c.advance(.05) think()
  -- First seen: in its state at once. The right hand's grip, the left hand relaxed and never quite still.
  near(yaw(e,'R',0,1),40*1.5-5,1e-3,'a grip at once') near(yaw(e,'R',0,2),90-5,1e-3,'within the joint\'s range') near(yaw(e,'R',1,3),90-5,1e-3)
- near(yaw(e,'L',0,3),40*.7-5,1e-3,'a relaxed hand') check(math.abs(yaw(e,'L',0,1)-(40*.7-5))<=hands.IDLE+1e-6,'which never holds quite still')
+ near(yaw(e,'L',0,3),40-5,1e-3,'a relaxed hand: its rest') check(math.abs(yaw(e,'L',0,1)-(40-5))<=hands.IDLE+1e-6,'which never holds quite still')
  -- Another state: each joint eases there at that state's speed.
  e.nw.MMDHLActiveHands=M.HandCode(H.relaxed,H.splay)
  c.advance(.05) think()
@@ -2494,7 +2505,7 @@ function scenarios.hands()
  e.nodraw=true
  c.advance(.3) think()
  local b1=yaw(body,'R',0,3)
- near(b1,a1+(40*.8-5-a1)*(1-math.exp(-M.HAND_RATE[H.limp]*.1)),1e-3,'from where the NPC\'s fingers were')
+ near(b1,a1+(40*M.HAND_CURL[H.limp][3]-5-a1)*(1-math.exp(-M.HAND_RATE[H.limp]*.1)),1e-3,'from where the NPC\'s fingers were')
  near(yaw(e,'R',0,3),a1,1e-9,'the hidden NPC is left as it was')
  -- And the NPC, seen again, where the body's were.
  e.nodraw=false body.nodraw=true e.nw.MMDHLFormerActor=body
@@ -2578,10 +2589,10 @@ function scenarios.driven()
  local crate=w.prop(60,{pos=Vector(0,0,0)})
  local collide=rag.callbacks.PhysicsCollide
  w.advance(1) st.hitAt=nil
- collide(rag,{HitEntity=crate,HitObject=crate.phys,PhysObject=rag.bodies[2],TheirOldVelocity=Vector(400,0,0),TheirNewVelocity=Vector(150,0,0),Speed=400,HitPos=Vector(1,2,3)})
+ collide(rag,{HitEntity=crate,HitObject=crate.phys,PhysObject=rag.bodies[2],TheirOldVelocity=Vector(250,0,0),TheirNewVelocity=Vector(100,0,0),Speed=250,HitPos=Vector(1,2,3)})
  check(#D.touches==1 and D.touches[1].index==2 and D.touches[1].world==false,'the meeting is kept for the tick')
  tick()
- check(#D.touches==0 and st.hitAt==w.now and npc.health<35,'hurt by it, and the engine\'s a while longer: '..npc.health)
+ check(#D.touches==0 and st.hitAt==w.now and npc.health<35 and npc.health>0,'hurt by it, and the engine\'s a while longer: '..npc.health)
  local hit=w.dealt[#w.dealt] check(bit.band(hit.kind,DMG_CRUSH)~=0 and hit.inflictor==crate,'as a crushing hit of the crate')
  -- Its own bodies meet each other all the time: nothing.
  collide(rag,{HitEntity=rag,PhysObject=rag.bodies[2],Speed=900,HitPos=Vector()}) check(#D.touches==0,'not itself')
@@ -2592,12 +2603,12 @@ function scenarios.driven()
  collide(rag,{HitEntity=world,PhysObject=rag.bodies[2],Speed=300,OurOldVelocity=Vector(0,0,-300),HitPos=Vector()}) tick() check(npc.health==health,'a stumble is no fall')
  -- (A hand or a foot meets the ground at its own swing's speed: that is no fall either.)
  collide(rag,{HitEntity=world,PhysObject=rag.bodies[14],Speed=900,OurOldVelocity=Vector(0,0,-900),HitPos=Vector()}) tick() check(npc.health==health,'nor is a foot\'s swing')
- collide(rag,{HitEntity=world,PhysObject=rag.bodies[0],Speed=950,OurOldVelocity=Vector(0,0,-802),HitPos=Vector()})
- collide(rag,{HitEntity=world,PhysObject=rag.bodies[2],Speed=950,OurOldVelocity=Vector(0,0,-802),HitPos=Vector()})
+ collide(rag,{HitEntity=world,PhysObject=rag.bodies[0],Speed=950,OurOldVelocity=Vector(0,0,-660),HitPos=Vector()})
+ collide(rag,{HitEntity=world,PhysObject=rag.bodies[2],Speed=950,OurOldVelocity=Vector(0,0,-660),HitPos=Vector()})
  tick()
- near(npc.health,health-(802-580)/(1024-580)*40,1e-6,'a fall hurts once')
+ near(npc.health,health-(660-M.FALL_SPEED)/(M.FALL_FATAL-M.FALL_SPEED)*40,1e-6,'a fall hurts once')
  check(bit.band(w.dealt[#w.dealt].kind,DMG_FALL)~=0,'as a fall')
- near(M.FallDamage(580,40,1),0) near(M.FallDamage(1024,40,1),40) near(M.FallDamage(1024,40,.5),20,1e-6,'by the setting')
+ near(M.FallDamage(460,40,1),0) near(M.FallDamage(860,40,1),40) check(M.FallDamage(600,40,1)>10,'a body thrown at a wall at 600 is hurt') near(M.FallDamage(M.FALL_FATAL,40,.5),20,1e-6,'by the setting')
  -- Steady: its picture goes back to its animation. The engine no longer has its parts from the game's bodies, and
  -- the bodies are led to the blended pose.
  w.states[st.id]={[S.balancing]=1,[S.settled]=1}
@@ -2681,7 +2692,7 @@ function scenarios.lasting()
  -- physics gun holds a driven body by the body the game's physics moves; in deep water it swims.
  near(M.Linger(5,0,1),2.5) near(M.Linger(5,20,1),5) near(M.Linger(5,40,.2),13.5) near(M.Linger(5,80,0),15,1e-6,'no more than three times') near(M.Linger(0,40,.2),0)
  near(M.WoundHold(2.5),3) near(M.WoundHold(10),9.2) near(M.WoundHold(60),25,1e-6,'the hand on the wound')
- near(M.Injure(0,5,40),.25) near(M.Injure(0,1,40),.15) near(M.Injure(0,30,40),.5) near(M.Injure(.6,30,40),.8,1e-6,'a limb is never wholly dead')
+ near(M.Injure(0,5,40),.1875) near(M.Injure(0,1,40),.15) near(M.Injure(0,30,40),.35) check(M.Injure(0,12,40)<M.LEG_OUT and M.Injure(M.Injure(0,12,40),12,40)>=M.LEG_OUT,'a leg carries a citizen after one pistol shot, not after two') near(M.Injure(.6,30,40),.8,1e-6,'a limb is never wholly dead')
  check(M.LegsOut({ll=.7}) and M.LegsOut({lr=.8}) and not M.LegsOut({ll=.5,ul=.8}) and not M.LegsOut(nil),'a leg that does not carry')
  check(M.LIMB_OF_BODY[7]=='ul' and M.LIMB_OF_BODY[11]=='ur' and M.LIMB_OF_BODY[13]=='ll' and M.LIMB_OF_BODY[17]=='lr' and M.LIMB_OF_BODY[2]==nil,'the limbs')
  near(M.FloorTime(3,false,false,.5),3) near(M.FloorTime(3,true,false,.5),7.5) near(M.FloorTime(3,true,true,.5),10) near(M.RestTime(.5),7,1e-6,'the ground\'s times')
@@ -2708,9 +2719,9 @@ function scenarios.lasting()
  local over=w.lastOf('Override',st.id)
  check(over and over[3]=='shot' and over[4]=='grabHoldTime','its hand stays on the wound') near(over[5],M.WoundHold(st.linger))
  check(st.wound==10,'where it was hit')
- near(c.hurt.lr,.25,1e-6,'its right leg is hurt') check(st.hurt==c.hurt,'(a living character\'s limbs are its own record\'s)')
+ near(c.hurt.lr,M.Injure(0,5,40),1e-6,'its right leg is hurt') check(st.hurt==c.hurt,'(a living character\'s limbs are its own record\'s)')
  tick()
- check(sent(st.id,'injury mask=lr amount=0.25'),'the engine is told')
+ check(sent(st.id,string.format('injury mask=lr amount=%.2f',M.Injure(0,5,40))),'the engine is told')
  local told=#w.calls
  tick() check(not sent(st.id,'injury',told),'not every tick') w.advance(A.HURT_EVERY+.01) tick() check(sent(st.id,'injury mask=lr',told),'but again in a while')
  -- Steady on its feet: it stays the engine's until it has lingered, and goes back then.
@@ -2721,11 +2732,13 @@ function scenarios.lasting()
  check(st.phase=='return','then its picture goes back')
  w.advance(st.returnFor+.01) tick() check(not A.Waiting(npc),'handed back') w.advance(.4)
  -- Its leg stays hurt: the next takeover finds it so, and two more hits there are more than it carries.
- npc:TakeDamageInfo(w.damage(5))
+ local was=c.hurt.lr
+ npc:TakeDamageInfo(w.damage(8))
  local rag2=w.created[2] st=A.Driven()[rag2]
- near(st.hurt.lr,.5,1e-6,'hurt as it was left, and more')
- rag2:TakeDamageInfo(w.damage(5))
- near(c.hurt.lr,.75) tick() check(st.stay==true,'a leg that does not carry it')
+ near(st.hurt.lr,M.Injure(was,8,40),1e-6,'hurt as it was left, and more')
+ check(st.hurt.lr<M.LEG_OUT,'it still carries it')
+ rag2:TakeDamageInfo(w.damage(8))
+ near(c.hurt.lr,M.Injure(M.Injure(was,8,40),8,40)) tick() check(st.stay==true,'a leg that does not carry it')
  w.states[st.id]={[S.balancing]=1,[S.settled]=1}
  w.advance(60) tick() w.steady(st) check(st.phase=='react' and A.Waiting(npc),'it is not handed back to an animation that walks')
  -- It goes down, and stays down: busy with itself for a spell, its hand at the wound.
@@ -3112,6 +3125,130 @@ function scenarios.defaults()
  local npc=w.char({asset='asset',health=100,full=100,pos=Vector(10,20,30)})
  npc:TakeDamageInfo(w.damage(1))
  check(#w.created==1 and w.M.Waiting(npc),'and a light hit staggers its characters again')
+ w.set('mmdhl_active_ragdoll',0)
+end
+
+function scenarios.round5()
+ -- The fifth round (ADR 0324). A shot's group by the part its line meets and the model's own hitboxes; a face that
+ -- changes on a waiting NPC goes to its body; on the ground a hurt character stirs and lies still between stirs; and
+ -- beside Enhanced Entity Animation and Expression Response (EEER) its support for a body waits while the engine has
+ -- the body.
+ -- (The fourth round's body the game's physics moves, a character that lingers in the engine's hands, limbs that weaken.)
+ local w=game('server',true,{drive=true,linger=5,limbs=true})
+ local function sent(id,text,from) for k=(from or 0)+1,#w.calls do local call=w.calls[k] if call[1]=='Send' and call[2]==id and tostring(call[3]):find(text,1,true) then return call[3] end end end
+ check(M.HitGroup(3)==HITGROUP_HEAD and M.HitGroup(2)==HITGROUP_CHEST and M.HitGroup(0)==HITGROUP_STOMACH,'head, chest, stomach')
+ check(M.HitGroup(4)==HITGROUP_CHEST and M.HitGroup(8)==HITGROUP_CHEST,'a collarbone is the chest, not the arm')
+ check(M.HitGroup(6)==HITGROUP_LEFTARM and M.HitGroup(11)==HITGROUP_RIGHTARM and M.HitGroup(13)==HITGROUP_LEFTLEG and M.HitGroup(17)==HITGROUP_RIGHTLEG,'the limbs')
+ check(M.HitGroup(18)==0 and M.HitGroup(nil)==0,'no part, no group')
+ near(M.StirGap(0),M.STIR_LEAST) near(M.StirGap(1),M.STIR_MOST,1e-6,'between two stirs')
+ check(M.STIR<1,'a stir ends before the engine\'s first roll')
+
+ -- EEER, as its own functions are: each counts the bodies it was asked for.
+ local asked={} local function eeer(name) return function(rag) asked[name]=asked[name] or {} asked[name][#asked[name]+1]=rag return true end end
+ local originals={}
+ for _,name in ipairs({'RPE_RegisterSpawnedRagdollSupport','RPE_ApplyRagdollPhysTable','RPE_StartDeathStiffController','RPE_RegisterRagdollCollisionFilter'}) do
+  _G[name]=eeer(name) originals[name]=_G[name]
+ end
+ RPE_ConfirmRagdollOrigin=function() end
+ RPE_WOUND_GRAB={trigger=eeer('grab')} local grab=RPE_WOUND_GRAB.trigger
+ local clamped,mapped={},{}
+ hook.Add('CreateEntityRagdoll','RPE_VelClamp_Register',function(_,rag) clamped[#clamped+1]=rag end) local clamp=w.hooks.CreateEntityRagdoll.RPE_VelClamp_Register
+ hook.Add('CreateEntityRagdoll','RPE_MapRagdoll',function(_,rag) mapped[#mapped+1]={rag=rag,stiff=rag.RPE_DeathStiffStarted,motion=rag.RPE_ActivityContinuationConsidered} end)
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local S=M.S local tick=w.tick local E=A.EEER
+ tick()
+ check(E.Present() and E.Wrapped()==6,'EEER\'s four support functions, its wound grab and its clamp are wrapped: '..E.Wrapped())
+ local other=w.entity('prop_ragdoll')
+ RPE_RegisterSpawnedRagdollSupport(other) RPE_WOUND_GRAB.trigger(other) w.hooks.CreateEntityRagdoll.RPE_VelClamp_Register(NULL,other)
+ check(asked.RPE_RegisterSpawnedRagdollSupport[1]==other and asked.grab[1]==other and clamped[1]==other,'a ragdoll the engine does not have is EEER\'s as before')
+
+ -- A character is hit: the engine has its body, and EEER's support for that body waits.
+ local npc=w.char({asset='asset',health=40,full=40,pos=Vector(10,20,30)})
+ npc:TakeDamageInfo(w.damage(5))
+ local rag=w.created[1] local st=A.Driven()[rag]
+ check(A.EngineHas(rag) and not A.EngineHas(npc) and not A.EngineHas(other),'the engine has the body')
+ check(RPE_RegisterSpawnedRagdollSupport(rag)==false and RPE_ApplyRagdollPhysTable(rag)==false and RPE_StartDeathStiffController(rag)==false
+  and RPE_RegisterRagdollCollisionFilter(rag)==false and RPE_WOUND_GRAB.trigger(rag)==nil,'its support waits')
+ w.hooks.CreateEntityRagdoll.RPE_VelClamp_Register(npc,rag)
+ check(#asked.RPE_RegisterSpawnedRagdollSupport==1 and asked.RPE_ApplyRagdollPhysTable==nil and #asked.grab==1 and #clamped==1,'none of it reached EEER')
+
+ -- Its face: what changes on the waiting NPC goes to the body; a change too small to see does not.
+ npc.morphs={.6,0,.2} w.advance(M.FACE_EVERY+.01) tick()
+ check(rag.morphs and rag.morphs[1]==.6 and rag.morphs[3]==.2 and rag.morphs[2]==nil,'the NPC\'s new face is the body\'s')
+ local faced=w.faced
+ npc.morphs[1]=.6+M.FACE_CHANGE/2 w.advance(M.FACE_EVERY+.01) tick() check(w.faced==faced,'a change too small to see')
+ npc.morphs[2]=1 tick() check(w.faced==faced,'not every tick') w.advance(M.FACE_EVERY+.01) tick() check(rag.morphs[2]==1,'but soon')
+
+ -- A shot is scaled by the part its line meets, as the model's hitboxes have that part's bone.
+ local traceLine=util.TraceLine
+ local hitPart
+ -- (The line meets the body the trace is for, at the part hitPart names.)
+ local function target(t) for _,c in ipairs(w.created) do if t.filter(c) then return c end end return NULL end
+ util.TraceLine=function(t) if t.filter then local r=t.output r.Entity=hitPart and target(t) or NULL r.PhysicsBone=hitPart return r end return traceLine(t) end
+ local function group() local g for _,x in ipairs(w.ran) do if x[1]=='ScaleNPCDamage' then g=x[3] end end return g end
+ hitPart=4 rag:TakeDamageInfo(w.damage(1))
+ check(group()==HITGROUP_CHEST,'an entity that cannot be asked: by the part')
+ function rag:GetHitBoxCount() return 0 end function rag:GetModel() return 'models/carrier_without_hitboxes.mdl' end
+ hitPart=4 rag:TakeDamageInfo(w.damage(1))
+ check(group()==HITGROUP_GENERIC,'a model without hitboxes: generic, as the NPC\'s own box is')
+ local boxes={[0]={3,HITGROUP_HEAD},{9,10}}
+ function rag:GetHitBoxCount() return 2 end function rag:GetHitBoxBone(h) return boxes[h][1] end function rag:GetHitBoxHitGroup(h) return boxes[h][2] end
+ function rag:GetModel() return 'models/carrier_with_hitboxes.mdl' end
+ hitPart=4 rag:TakeDamageInfo(w.damage(1)) check(group()==HITGROUP_CHEST,'a collarbone without a hitbox: the chest')
+ hitPart=9 rag:TakeDamageInfo(w.damage(1)) check(group()==10,'a part with one: its own group')
+ hitPart=3 rag:TakeDamageInfo(w.damage(1)) check(group()==HITGROUP_HEAD,'the head')
+ -- The limb a shot weakens is the part it met, not the one nearest where it landed (a foot here).
+ local was=st.hurt and st.hurt.ur or 0
+ hitPart=10 rag:TakeDamageInfo(w.damage(2)) check(st.hurt.ur>was,'the right arm it met')
+ hitPart=nil rag:TakeDamageInfo(w.damage(1)) check(group()==HITGROUP_RIGHTLEG,'no line through a part: the part nearest the place')
+ -- The hit that takes a character over landed on the NPC; its body stands where the NPC stood, and the line is traced
+ -- through that: the arm it met is weakened, not the foot nearest the place.
+ local n2=w.char({asset='asset',health=40,full=40,pos=Vector(200,0,0)})
+ hitPart=10 n2:TakeDamageInfo(w.damage(2)) hitPart=nil
+ local st2=A.Driven()[w.created[#w.created]]
+ check(st2 and st2.npc==n2 and st2.hurt and (st2.hurt.ur or 0)>0 and st2.hurt.lr==nil,'the takeover\'s hit weakens the arm its line met')
+ n2:Remove()
+ util.TraceLine=traceLine
+
+ -- On the ground, badly hurt: a stir (the engine's injuredOnGround) ends before its first roll, and the body lies
+ -- still, relaxed in the pose it has, until the next stir.
+ local low={} for i=0,17 do local k=i*6 low[k+1],low[k+2],low[k+3],low[k+4],low[k+5],low[k+6]=5+i,6,2+i*.1,1,2,3 end
+ npc.health=6 w.poseAt=low
+ w.states[st.id]={[S.fallen]=1}
+ local before=#w.calls
+ tick() w.advance(A.DOWN_TIME+.01) tick()
+ check(st.phase=='floor' and sent(st.id,'injuredOnGround start=true',before),'it stirs on the ground: '..tostring(st.phase))
+ w.states[st.id]={[S.fallen]=1}
+ before=#w.calls w.advance(M.STIR/2) tick() check(not sent(st.id,'bodyRelax',before),'for a moment')
+ w.advance(M.STIR/2+.01) tick()
+ check(sent(st.id,'injuredOnGround start=false',before) and sent(st.id,'pedalLegs start=false',before)
+  and sent(st.id,'bodyRelax relaxation='..M.LIE_RELAX..' damping=1 holdPose=true',before),'then it lies still as it is')
+ check(st.phase=='floor','still on the ground')
+ before=#w.calls w.advance(M.StirGap(.5)-.1) tick() check(not sent(st.id,'injuredOnGround start=true',before),'lying still')
+ w.advance(.2) tick() check(sent(st.id,'injuredOnGround start=true',before),'and stirs again')
+
+ -- Killed as the engine has it: EEER's death motion, continuation and stiffness are marked done before add-ons are
+ -- told of the corpse, and its clamp passes it by while the engine moves it.
+ w.poseAt=nil
+ rag:TakeDamageInfo(w.damage(500))
+ check(npc.dead and st.kind=='corpse','killed')
+ local m=mapped[#mapped]
+ check(m and m.rag==rag and m.stiff==true and m.motion==true and rag.RPE_DeathMotionConsidered==true,'EEER\'s death motion and stiffness are not started')
+ check(#clamped==1,'nor its velocity clamp')
+ -- Let go at rest, the corpse is EEER's as any corpse is.
+ w.states[st.id]={[S.resting]=1} tick()
+ check(A.Driven()[rag]==nil and not A.EngineHas(rag),'let go')
+ check(RPE_RegisterSpawnedRagdollSupport(rag)==true and asked.RPE_RegisterSpawnedRagdollSupport[2]==rag,'and EEER\'s support for it goes ahead')
+
+ -- Off: EEER's own functions back.
+ w.set('mmdhl_active_ragdoll',0)
+ for name,f in pairs(originals) do check(_G[name]==f,name..' is EEER\'s own again') end
+ check(RPE_WOUND_GRAB.trigger==grab and w.hooks.CreateEntityRagdoll.RPE_VelClamp_Register==clamp and E.Wrapped()==0,'and so are its wound grab and its clamp')
+ for _,name in ipairs({'RPE_RegisterSpawnedRagdollSupport','RPE_ApplyRagdollPhysTable','RPE_StartDeathStiffController','RPE_RegisterRagdollCollisionFilter','RPE_ConfirmRagdollOrigin'}) do _G[name]=nil end
+ RPE_WOUND_GRAB=nil
+
+ -- Without EEER nothing is wrapped.
+ w.set('mmdhl_active_ragdoll',1) tick() check(E.Present()==false and E.Wrapped()==0,'no EEER, nothing wrapped')
  w.set('mmdhl_active_ragdoll',0)
 end
 

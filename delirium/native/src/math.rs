@@ -68,6 +68,27 @@ pub fn qrot(q: Q, v: V3) -> V3 {
 
 /// Between two rotations by the short way, normalised (the steps are a sixtieth of a second apart: a straight
 /// blend is as good as an arc there).
+/// The shortest turn that takes the unit vector `from` to the unit vector `to`.
+pub fn qarc(from: V3, to: V3) -> Q {
+    let d = dot(from, to);
+    if d < -0.999_999 {
+        let mut axis = cross(from, [1.0, 0.0, 0.0]);
+        if length(axis) < 1e-3 {
+            axis = cross(from, [0.0, 1.0, 0.0]);
+        }
+        let a = scale(axis, 1.0 / length(axis));
+        return [a[0], a[1], a[2], 0.0];
+    }
+    let c = cross(from, to);
+    qnorm([c[0], c[1], c[2], 1.0 + d])
+}
+
+/// `v` at length 1 (zero stays zero).
+pub fn unit(v: V3) -> V3 {
+    let l = length(v);
+    if l > 1e-9 { scale(v, 1.0 / l) } else { [0.0; 3] }
+}
+
 pub fn qnlerp(a: Q, b: Q, t: f32) -> Q {
     let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
     let s = if d < 0.0 { -1.0 } else { 1.0 };

@@ -204,6 +204,7 @@ function G.BodyHands(st,s,now,free)
   o.holding=st.gun~=nil and st.gun.kept==true
   o.two=o.holding and st.gun.size=='big'
   if s then o.shocked=s[S.shocked]~=0 o.burning=s[S.burning]~=0 o.catching=s[S.catching]~=0 end
+  o.carried=st.carried==true
   o.hit=now-(st.hitAt or -math.huge)
   code=M.HandCode(M.HandStates(o))
  end

@@ -271,6 +271,68 @@ fn a_carrier_stands_is_shot_and_falls() {
     a_box_is_a_wall(&mut engine);
     the_ease_lasts_as_the_poses_differ(&mut engine);
     it_points_its_gun_dives_and_goes_over_an_edge(&mut engine);
+    the_arms_rest_bent_by_the_sides(&mut engine);
+}
+
+/// Each arm of a body standing on the engine's balance: how far the upper arm is out from the side and ahead of
+/// hanging, and how far the elbow is bent (degrees). The skeleton faces +X with its left at +Y.
+fn arm_angles(engine: &Engine, actor: u32) -> [[f32; 3]; 2] {
+    let p = engine.pose(actor).unwrap();
+    let mut out = [[0.0f32; 3]; 2];
+    for (k, (ua, fa, hand, side)) in [(5usize, 6usize, 7usize, 1.0f32), (9, 10, 11, -1.0)].into_iter().enumerate() {
+        let u = sub(p[fa].0, p[ua].0);
+        let f = sub(p[hand].0, p[fa].0);
+        let cos = (dot(u, f) / (length(u) * length(f))).clamp(-1.0, 1.0);
+        out[k] = [(u[1] * side).atan2(-u[2]).to_degrees(), u[0].atan2(-u[2]).to_degrees(), cos.acos().to_degrees()];
+    }
+    out
+}
+
+/// The engine brings every joint its behaviours have nothing else for back to its zero pose, which it takes from the
+/// pose its agent is made in: the fit's, the carrier's bind pose. A carrier's arms are out from its sides there (this
+/// skeleton's 18 degrees, a citizen's 41) and straight, and the engine held them so whatever the body did (the
+/// user's report of 2026-12-03). Every agent is given arms at rest instead (Engine::rest_arms): standing, they hang
+/// by the sides with the elbows bent, a fresh agent's too; pushed, they swing.
+/// (Called at the end of the one ordered test.)
+fn the_arms_rest_bent_by_the_sides(engine: &mut Engine) {
+    let bones = skeleton(1.0);
+    let (body, _, _, low) = engine.create_body(bones.clone(), BodyOptions::default()).expect("the body");
+    let floor = [-20.0f32, 30.0, 1.0];
+    let actor = engine.spawn(body, &standing(&bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("an actor");
+    engine.set_world(actor, Some([floor[0], floor[1], floor[2], 30.0]), None).unwrap();
+    engine.balance(actor, None).unwrap();
+    assert!(engine.events(actor).iter().all(|e| !e.contains("the arms at rest")), "the arms were put at rest");
+    run(engine, 3.0);
+    let mut bent = 0.0f32;
+    for (side, [out, ahead, bend]) in arm_angles(engine, actor).into_iter().enumerate() {
+        println!("standing, arm {side}: {out:.1} deg out, {ahead:.1} ahead, the elbow bent {bend:.1}");
+        bent = bent.max(bend);
+        assert!((-2.0..15.0).contains(&out), "arm {side} is {out} degrees out from the side");
+        assert!((-10.0..20.0).contains(&ahead), "arm {side} is {ahead} degrees ahead of hanging");
+        assert!((6.0..40.0).contains(&bend), "arm {side}'s elbow is bent {bend} degrees");
+    }
+    // Pushed from behind, the arms swing: the elbows bend further.
+    let chest = engine.pose(actor).unwrap()[2].0;
+    engine.push(actor, chest, [30.0, 0.0, 0.0]).unwrap();
+    let mut most = 0.0f32;
+    for _ in 0..40 {
+        run(engine, 0.05);
+        most = arm_angles(engine, actor).iter().fold(most, |m, a| m.max(a[2]));
+    }
+    println!("pushed, the elbows bent as far as {most:.1} degrees");
+    assert!(most > bent + 4.0, "pushed, the elbows bent only {most} degrees (standing: {bent})");
+    // A fresh agent (the one a body that fell is given) rests its arms too.
+    run(engine, 2.0);
+    engine.renew(actor, 0.4, None).expect("a fresh agent");
+    engine.balance(actor, None).unwrap();
+    run(engine, 3.0);
+    for (side, [out, _, bend]) in arm_angles(engine, actor).into_iter().enumerate() {
+        assert!((-2.0..15.0).contains(&out) && (6.0..40.0).contains(&bend), "a fresh agent's arm {side}: {out} degrees out, the elbow bent {bend}");
+    }
+    let zero = engine.zero_angles(actor, &[]).expect("the zero pose");
+    assert!(zero.iter().all(|z| z.iter().all(|x| x.is_finite())));
+    assert!(engine.destroy(actor));
+    assert!(engine.destroy_body(body));
 }
 
 /// How far the middle of the two ankles is from `from`, along the ground, metres.
@@ -532,7 +594,9 @@ fn it_gets_up(engine: &mut Engine) {
     let floor = [4.0f32, 9.0, 1.5];
     let hips_standing = bones[0].pos[2] - low;
     let mut clips = vec![];
-    for (push, how) in [([130.0f32, 0.0, 0.0], "pushed from behind"), ([-130.0, 0.0, 0.0], "pushed from the front")] {
+    // (From the front 130 N s until the fifth round: with its arms at rest a body so pushed was still upright when it
+    // went limp, and folded forward onto its face.)
+    for (push, how) in [([130.0f32, 0.0, 0.0], "pushed from behind"), ([-180.0, 0.0, 0.0], "pushed from the front")] {
         let actor = engine.spawn(body, &standing(&bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("the actor");
         engine.set_world(actor, Some([floor[0], floor[1], floor[2], 40.0]), None).unwrap();
         engine.balance(actor, None).unwrap();
@@ -561,7 +625,9 @@ fn it_gets_up(engine: &mut Engine) {
         engine.step(STEP * 0.999);
         let first = engine.pose(actor).unwrap();
         let (jump, which) = (0..BODIES).map(|i| (length(sub(first[i].0, lying[i].0)), i)).fold((0.0, 0), |a, b| if b.0 > a.0 { b } else { a });
-        assert!(jump < 0.03, "{how}: the get-up began with a jump of {jump} m (body {which})");
+        // (3 cm until the fifth round. With its arms at rest a body falls with its elbows bent and lies so: a hand of
+        // it then moves up to 3.2 cm in the get-up's first two steps, a hand's own pace of a metre a second.)
+        assert!(jump < 0.04, "{how}: the get-up began with a jump of {jump} m (body {which})");
         let (mut lowest, mut t, mut when, mut which) = (f32::MAX, 0.0f32, 0.0f32, 0usize);
         while t < seconds + 0.3 {
             engine.step(STEP);

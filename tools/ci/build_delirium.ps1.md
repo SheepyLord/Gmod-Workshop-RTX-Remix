@@ -34,14 +34,20 @@ Relative `-Out`, `-Work`, `-Source` and `-RustRoot` folders are taken from where
    interface, the two stand-in data files the interface embeds, and of the playroom its `getup.rs` with the two
    recorded get-up motions beside it. The rest of the playroom, its assets and the plugins stay out. A workspace
    file is written beside them with just those crates and the engine's own `[workspace.package]` values.
-2. **The two changes to the engine's source.** In the C interface's files, `extern "C" fn` becomes
+2. **The three changes to the engine's source.** First (`pins.delirium.zero`, ADR 0324; one place, or the build
+   stops) two functions are put into the C interface before `nm_agent_keyframe`: `nm_agent_zero_angles`, which reads
+   and sets the zero pose of an agent's joints (the angles its behaviours bring a joint back to when they have
+   nothing else for it), and `nm_agent_zero_from_incoming`, which sets it for a mask of joints from the pose the
+   agent was given, read as the engine reads such a pose. The engine takes the zero pose from the pose its agent is
+   made in, a carrier's bind pose, and has no other way to set it. Then, in the C interface's files (the two new
+   functions among them), `extern "C" fn` becomes
    `extern "C-unwind" fn` (`pins.delirium.unwind`; at least 191 entry points, or the build stops). A fault inside
    the engine then unwinds into the module, which catches it and ends that one body, instead of aborting the
    game. And in the C interface's step (`pins.delirium.relay`, ADR 0310; one place, or the build stops) the
    engine's extra behaviours' follow-up lines are sent on at the next step, with the engine's own function for it
    (`delirium::learned::send_line`), as the engine's playroom does: its injured-on-the-ground, smart-fall and
    other extras write the lines that keep them going into a list (`agent.extras.outbox`) that only the playroom
-   read, so through the C interface each stopped after its first step. The shipped notice says both.
+   read, so through the C interface each stopped after its first step. The shipped notice says all three.
    **And one cut from its playroom** (`pins.delirium.getup`, ADR 0305): the stand-in get-up motions (from the
    comment that opens them to `impl Clips {`), their key poses (wrapped as `fn own_keys()`), and the four methods
    of `Clips` that lay a motion onto a body (`pose`, `place`, `start`, `end`) are taken out of the playroom's

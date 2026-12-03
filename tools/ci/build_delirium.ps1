@@ -94,9 +94,21 @@ $members = @($pins.paths | Where-Object { $_ -match '^crates/[^/]+$' } | ForEach
 [IO.File]::WriteAllText((Join-Path $upstream 'Cargo.toml'),
     "# Written by tools/ci/build_delirium.ps1: the engine's workspace, cut to the crates the module is built from.`n[workspace]`nmembers = [$members]`nresolver = `"3`"`n`n$package`n",
     [Text.UTF8Encoding]::new($false))
-# This build's one change to the engine's source (GPL-3.0 section 5: a modified version, said so in the part's
-# NOTICE): its C entry points unwind instead of aborting the process, so that a fault inside the engine ends one
-# body and not the game. The module catches it (delirium/native/src/lib.rs, bridge.rs).
+# A change to the engine's source first (ADR 0324; GPL-3.0 section 5: a modified version, said so in the part's
+# NOTICE): two functions put into its C interface, which read and set the zero pose of an agent's joints (the angles
+# its behaviours bring a joint back to when they have nothing else for it), the second from a pose the agent is
+# given. The engine takes the zero pose from the pose its agent is made in, which is a carrier's bind pose, and has
+# no other way to set it. Put before one function of the interface (pins.delirium.zero: one place, or the build
+# stops), and before the unwind below, which they get too.
+$zero = $pins.zero
+$zeroFile = Join-Path $upstream ($zero.file -replace '/', '\')
+$zeroText = [IO.File]::ReadAllText($zeroFile).Replace("`r`n", "`n")
+if (([regex]::Matches($zeroText, [regex]::Escape($zero.before))).Count -ne 1) { throw "the C interface has not the one place its zero pose's functions go ($($zero.file))" }
+[IO.File]::WriteAllText($zeroFile, $zeroText.Replace($zero.before, $zero.insert + $zero.before), [Text.UTF8Encoding]::new($false))
+"engine: its C interface reads and sets an agent's zero pose ($($zero.file))"
+# And the build's first change (GPL-3.0 section 5, as above): its C entry points unwind instead of aborting the
+# process, so that a fault inside the engine ends one body and not the game. The module catches it
+# (delirium/native/src/lib.rs, bridge.rs).
 $changed = 0
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $upstream $pins.unwind.folder) -Filter *.rs -File) {
     $text = [IO.File]::ReadAllText($file.FullName)
@@ -206,7 +218,7 @@ New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
 Copy-Item -LiteralPath $built -Destination $target -Force
 $provenance[(Get-Sha256 $target)] = [ordered]@{
     part = $pins.part; path = $pins.file; repository = $pins.repository; commit = $pins.commit
-    patches = "$($pins.crate) of this repository (the module's own source), the engine's C entry points made to unwind ($changed of them), its extras' follow-up lines sent on at the next step ($($relay.file)), and its playroom's stand-in get-up clips with the methods that play them, cut out of $($g.file) as they are"
+    patches = "$($pins.crate) of this repository (the module's own source), the engine's C entry points made to unwind ($changed of them), its extras' follow-up lines sent on at the next step ($($relay.file)), two functions that read and set an agent's zero pose put into its C interface ($($zero.file)), and its playroom's stand-in get-up clips with the methods that play them, cut out of $($g.file) as they are"
     how = "compiled: cargo build --release --locked with $have, the C runtime linked in"; run = $RunUrl }
 "built $($pins.part)/$($pins.file) ($((Get-Item $target).Length) bytes); depends on $($dependents -join ', ')"
 $path = Join-Path $Out 'provenance-delirium.json'

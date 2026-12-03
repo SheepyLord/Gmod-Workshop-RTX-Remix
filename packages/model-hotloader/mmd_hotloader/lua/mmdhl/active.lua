@@ -209,7 +209,8 @@ local K={setting=setting,say=say,fail=fail} M.server=K
 include('mmdhl/active_world.lua')
 include('mmdhl/active_weapon.lua')
 include('mmdhl/active_drive.lua')
-local W,G,D=M.World,M.Guns,M.Drive
+include('mmdhl/active_eeer.lua')
+local W,G,D,E=M.World,M.Guns,M.Drive,M.EEER
 
 local function load()
  if not N then
@@ -541,27 +542,45 @@ end
 -- (the engine's injuredOnGround), looking at who did it. Then it gets up; or, one that stays down, rests as the
 -- game's own ragdoll for a while (which frees its place among the driven bodies) and stirs again.
 local INCH=.0254
-local function floor(st,now)
+-- A stir on the ground (M.STIR): the engine's injuredOnGround, a hand at the wound, looking at who did it.
+local function stir(st,now)
  local id=st.id
+ N.StopTask(id) N.Send(id,'stopAllBehaviours')
+ -- (Places in a message are the engine's own metres: a body it runs at another size has them that much smaller.)
+ local k=INCH/(st.bind.scale or 1)
+ local line='injuredOnGround start=true'
+ if st.wound then line=line..string.format(' numInjuries=1 injury1Component=%d',st.wound) end
+ local threat=st.threat
+ if IsValid(threat) then local p=threat:EyePos() line=line..string.format(' attackerPos=%.3f,%.3f,%.3f',p.x*k,p.y*k,p.z*k) end
+ local ok,why=N.Send(id,line)
+ if ok==false then say(st,'injuredOnGround: %s',tostring(why)) end
+ st.stirUntil=now+M.STIR st.stillUntil=nil
+end
+-- And between two stirs it lies still as it is: before injuredOnGround's first roll it is stopped, and the body is
+-- held in the pose it has, relaxed (its head still turned where it looked).
+local function lieStill(st,now)
+ local id=st.id
+ N.Send(id,'injuredOnGround start=false') N.Send(id,'pedalLegs start=false')
+ N.Send(id,string.format('bodyRelax relaxation=%d damping=1 holdPose=true',M.LIE_RELAX))
+ st.stirUntil=nil st.stillUntil=now+M.StirGap(math.Rand(0,1))
+end
+local function floor(st,now)
  local stays,hurt=staysDown(st),wentDownHurt(st)
  st.phase='floor' st.phaseAt=now st.quietAt=nil st.blendAt=nil st.steadyUntil=nil st.hurtNext=nil
+ st.stirUntil=nil st.stillUntil=nil
  st.floorFor=M.FloorTime(st.getup or M.GetUpWait(setting('getup',2),healthShare(st),math.Rand(0,1)),hurt,stays,math.Rand(0,1))
  -- One that swam ashore and lies in the shallows does not lie there long: its head is under.
  if st.waded and now-st.waded<M.WADE_SOON and not stays then st.floorFor=math.min(st.floorFor,M.WADE_UP) end
  st.waded=nil
  G.Event(st,'down') G.Aim(st)
- if stays or hurt then
-  N.StopTask(id) N.Send(id,'stopAllBehaviours')
-  -- (Places in a message are the engine's own metres: a body it runs at another size has them that much smaller.)
-  local k=INCH/(st.bind.scale or 1)
-  local line='injuredOnGround start=true'
-  if st.wound then line=line..string.format(' numInjuries=1 injury1Component=%d',st.wound) end
-  local threat=st.threat
-  if IsValid(threat) then local p=threat:EyePos() line=line..string.format(' attackerPos=%.3f,%.3f,%.3f',p.x*k,p.y*k,p.z*k) end
-  local ok,why=N.Send(id,line)
-  if ok==false then say(st,'injuredOnGround: %s',tostring(why)) end
- end
+ if stays or hurt then stir(st,now) end
  say(st,'on the ground%s for %.1f s%s',(stays or hurt) and ', hurt,' or '',st.floorFor,stays and ': it stays down' or '')
+end
+-- Each tick on the ground: a stir ends in lying still, and lying still in the next stir.
+local function onFloor(st,now)
+ if st.phase~='floor' or not st.id then return end
+ if st.stirUntil and now>=st.stirUntil then lieStill(st,now)
+ elseif st.stillUntil and now>=st.stillUntil then stir(st,now) end
 end
 
 -- Hits ------------------------------------------------------------------------------------------------------------
@@ -583,6 +602,7 @@ end
 -- With varied reactions (the setting) a shot is answered by the engine's set for its weapon, and a weak character's
 -- by the weak set of the same (M.ShotSet); a blow is a timid character's or a fighter's; a shock lasts as long as it
 -- was strong; and hit hard beside a drop a character may go over the edge.
+local hitBody
 local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
  local id=st.id if not id then return end
  if st.phase=='return' then resume(st) end
@@ -598,7 +618,10 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
  if health>0 then st.linger=math.max(M.Linger(setting('linger',5),amount,healthShare(st)),st.lingerLeft and st.lingerLeft-now or 0) st.lingerLeft=now+st.linger end
  -- A hit in an arm or a leg weakens the limb.
  if health>0 and amount>0 and setting('limbs',1)~=0 and (kind=='shot' or kind=='blow' or kind=='crush') and readBodies(st,flatNow) then
-  local limb=M.LIMB_OF_BODY[M.NearestBody(flatNow,pos.x,pos.y,pos.z)]
+  -- (The hit that takes a character over landed on the NPC: its body stands where the NPC stood, and the shot's line
+  -- is traced through that.)
+  local body=(st.hitBodyAt==now and st.hitBody) or ((kind=='shot' or kind=='blow') and hitBody(st,pos,force:GetNormalized())) or M.NearestBody(flatNow,pos.x,pos.y,pos.z)
+  local limb=M.LIMB_OF_BODY[body]
   if limb then injure(st,limb,amount) end
  end
  -- Who did it: the character looks there, and points a gun it kept (active_weapon.lua).
@@ -1011,6 +1034,8 @@ local function died(st)
  if pending and st.id then react(st,pending.kind,pending.pos,pending.force,pending.amount,pending.attacker,0,pending.shaped,pending.bits,pending.ammo) end
  if IsValid(rag) then
   rag:SetNW2String('MMDHLActiveKind','corpse')
+  -- (Its dying is the engine's: EEER's own death motion and stiffness are not started for it.)
+  if st.id then E.Dying(rag) end
   -- What the game tells add-ons when an NPC leaves a body (the bodygroup destruction marks it, the Hotloader binds it).
   if IsValid(npc) then hook.Run('CreateEntityRagdoll',npc,rag) end
   rag:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
@@ -1440,7 +1465,8 @@ local function hurt(owner,c,st,t,scale,now,keeper)
  -- tick before the chest, and the character it hurts may change faces meanwhile (the NPC, then the body that stands
  -- in for it). The shapes are the same ones throughout.
  keeper=keeper or t.set
- local met=keeper.hurt if not met then met=setmetatable({},weak) keeper.hurt=met end
+ -- (Kept as `met`: until the fifth round it was kept as `hurt`, the name a driven body keeps its hurt limbs under.)
+ local met=keeper.met if not met then met=setmetatable({},weak) keeper.met=met end
  local m=met[t.other]
  if m and m.at+M.IMPACT_AGAIN>now then
   m.at=now
@@ -1781,9 +1807,28 @@ local function before(st,now)
   if total and total>2 then st.hitAt=now st.felt=total if st.phase=='return' then resume(st) end end
  end
 end
+-- The face. A living character's waiting NPC is the one the game, its scenes and other add-ons give expressions to
+-- (Enhanced Entity Animation and Expression Response among them: the pain of a hit), and the body that stands in for
+-- it is the one that is seen; it had the NPC's face at the takeover (InheritCorpse) and nothing after. What changes
+-- on the NPC's face goes to the body's now, M.FACE_EVERY seconds apart at most.
+local function face(st,now)
+ local npc,rag=st.npc,st.ent
+ if not (npc and IsValid(npc) and IsValid(rag)) or now<(st.faceNext or 0) or not mmdhl.GetMorphs then return end
+ st.faceNext=now+M.FACE_EVERY
+ local n=#mmdhl.GetMorphs(npc)
+ -- (What the body has is what it was given at the takeover.)
+ local was=st.faceWas
+ if not was then was={} st.faceWas=was for i=1,n do was[i]=mmdhl.GetMorphWeight(rag,i-1) or 0 end end
+ for i=1,n do
+  local v=mmdhl.GetMorphWeight(npc,i-1) or 0
+  if math.abs(v-(was[i] or 0))>M.FACE_CHANGE then was[i]=v mmdhl.SetMorphWeight(rag,i-1,v) end
+ end
+end
 local function after(st,now,o)
  local ent=st.ent
  local t0=prof and SysTime()
+ face(st,now)
+ onFloor(st,now)
  if not N.Pose(st.id,poseOut) then release(st,'no pose') return end
  local shown=poseOut
  if st.phase=='return' then
@@ -1925,6 +1970,7 @@ end
 local function lying(st,now)
  local hips=st.bodies[0]
  if not IsValid(hips) then forget(st) return end
+ face(st,now)
  local at=hips:GetPos()
  local npc=st.npc
  if npc then
@@ -2022,9 +2068,11 @@ local function flinching(now)
  end
 end
 
+local eeerNext=0
 local function tick()
  if not N then return end
  local now=CurTime() local o=options()
+ if now>=eeerNext then eeerNext=now+2 E.Wrap() end
  local t0=prof and SysTime()
  idle(now)
  met(now)
@@ -2048,18 +2096,46 @@ local function tick()
  end
 end
 
+-- Whether the engine moves a body now (active_eeer.lua: EEER's support for it waits until it has let it go).
+function M.EngineHas(ent) local st=actors[ent] return st~=nil and st.id~=nil end
+
 -- Hooks -----------------------------------------------------------------------------------------------------------
-local function hitgroup(part)
- if part==12 or part==11 then return HITGROUP_HEAD elseif part>=7 and part<=10 then return HITGROUP_CHEST elseif part==0 then return HITGROUP_STOMACH
- elseif part>=13 and part<=16 then return HITGROUP_LEFTARM elseif part>=17 then return HITGROUP_RIGHTARM
- elseif part>=1 and part<=3 then return HITGROUP_LEFTLEG end
- return HITGROUP_RIGHTLEG
+-- Where on a body a hit landed, for the game's scaling (ScaleNPCDamage) and for the limb it weakens: the body part a
+-- shot's line meets (a short trace along it through the place it hit, against this body alone); the part nearest
+-- that place where there is no line or it meets none. Until the fifth round it was always the nearest part: an arm
+-- that hung by the trunk took shots in the chest, and a thigh shots in the belly.
+local traced={}
+function hitBody(st,pos,dir)
+ local ent=st.ent
+ if dir and dir:LengthSqr()>.5 and IsValid(ent) then
+  local tr=util.TraceLine({start=pos-dir*M.HIT_TRACE,endpos=pos+dir*M.HIT_TRACE,mask=MASK_SHOT,ignoreworld=true,
+   filter=function(e) return e==ent end,output=traced})
+  if tr.Entity==ent and tr.PhysicsBone then
+   local p=ent:GetPhysicsObjectNum(tr.PhysicsBone)
+   if p then for i=0,17 do if st.bodies[i]==p then return i end end end
+  end
+ end
+ if not readBodies(st,flatNow) then return 2 end
+ return M.NearestBody(flatNow,pos.x,pos.y,pos.z)
 end
--- The engine's part a point on a body is nearest to: from the bodies' own places, so a body that lies as the game's
--- ragdoll answers too.
-local function partAt(st,pos)
- if not readBodies(st,flatNow) then return 10 end
- return M.PART_OF_BODY[M.NearestBody(flatNow,pos.x,pos.y,pos.z)]
+-- The hit group of a body part: the one the model's own hitboxes give its bone, as a shot on the NPC itself has it
+-- (a model with no hitboxes at all: generic, as the NPC's box is); M.HitGroup where they give that bone none.
+local groupsOf={}
+local function hitGroup(ent,body)
+ local model=ent:GetModel()
+ local g=groupsOf[model]
+ if g==nil then
+  -- (An entity that cannot be asked, as in the module's tests: by the part.)
+  if not ent.GetHitBoxCount then return M.HitGroup(body) end
+  g={n=ent:GetHitBoxCount(0) or 0}
+  for h=0,g.n-1 do
+   local bone,group=ent:GetHitBoxBone(h,0),ent:GetHitBoxHitGroup(h,0)
+   if bone and group and g[bone]==nil then g[bone]=group end
+  end
+  groupsOf[model]=g
+ end
+ if g.n==0 then return HITGROUP_GENERIC end
+ return g[ent:TranslatePhysBoneToBone(body)] or M.HitGroup(body)
 end
 -- The name of a hit's ammunition, where the game says one.
 local function ammoOf(dmg)
@@ -2084,8 +2160,10 @@ local function takeDamage(target,dmg)
   end
   local pos=damagePlace(st,dmg)
   local npc=st.npc
+  -- (The part a shot met is kept for its reaction: the limb it weakens.)
+  if kind=='shot' or kind=='blow' then st.hitBody=hitBody(st,pos,dmg:GetDamageForce():GetNormalized()) st.hitBodyAt=CurTime() end
   if npc and IsValid(npc) then
-   if kind=='shot' then hook.Run('ScaleNPCDamage',npc,hitgroup(partAt(st,pos)),dmg) end
+   if kind=='shot' then hook.Run('ScaleNPCDamage',npc,hitGroup(target,st.hitBody),dmg) end
    st.pending={kind=kind,pos=pos,force=dmg:GetDamageForce(),amount=dmg:GetDamage(),attacker=dmg:GetAttacker(),shaped=shaped,bits=dmg:GetDamageType(),ammo=ammoOf(dmg)}
    st.passing=true npc:TakeDamageInfo(dmg) st.passing=nil
    -- The NPC took it (PostEntityTakeDamage reacted) or refused it (god mode, a scripted NPC): then no reaction.
@@ -2096,8 +2174,7 @@ local function takeDamage(target,dmg)
    if st.full>0 then
     st.health=st.health-amount
     if kind=='shot' and setting('headshots',1)~=0 then
-     local part=partAt(st,pos)
-     if part==12 or part==11 then st.health=0 end
+     if st.hitBody==3 then st.health=0 end
     end
     health=M.EngineHealth(st.health,st.full,setting('knockdown',35)/100)
    end
@@ -2241,6 +2318,7 @@ function M.SetActive(on)
  else
   M.active=false
   releaseAll('switched off')
+  E.Unwrap()
   for _,h in ipairs(HOOKS) do hook.Remove(h[1],'MMDHL.Active') end
   for key,id in pairs(bodies) do if id and N then N.FreeBody(id) end bodies[key]=nil binds[key]=nil end
   B.Forget()

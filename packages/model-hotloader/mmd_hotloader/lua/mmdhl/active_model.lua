@@ -412,11 +412,12 @@ end
 function M.Touch(felt,since,impulse) return (tonumber(felt) or 0)*.5^(max(tonumber(since) or 0,0)/M.TOUCH_FADE)+(tonumber(impulse) or 0) end
 -- What a thing hitting a character costs it in health, from the energy of the meeting: speed, how fast the two
 -- closed (inches a second); mass, the thing's (kg); weight, the character's (kg). The first M.IMPACT_FREE joules are
--- free, then a point of health every M.IMPACT_JOULES. A 30 kg crate tossed at 300 (7.6 m/s) against 47 kg: 12, at
--- 411: 24 (at half these numbers it killed a citizen outright in the PoC, which a tossed crate should not); a melon
--- of 10 kg at 600: 23; a car at 600 (55 km/h): a kill. (With its box out of the physics, the game itself no longer
--- says what a prop does to a character that carries shapes.)
-M.IMPACT_FREE,M.IMPACT_JOULES=40,40
+-- free, then a point of health every M.IMPACT_JOULES. A 30 kg crate tossed at 300 (7.6 m/s) against 47 kg: 20, at
+-- 411: 38; a melon of 10 kg at 600: 36; a crate pushed at 100: nothing; a car at 600 (55 km/h): a kill. The game's own table for what hits an NPC
+-- has 10 at 300 and 50 at 350 to 500; at 40 and 40 (the fourth round: 12, 24 and 23) the user found what the
+-- character took too little (2026-12-03), and at half of that a tossed crate killed a citizen outright in the PoC.
+-- (With its box out of the physics, the game itself no longer says what a prop does to a character with shapes.)
+M.IMPACT_FREE,M.IMPACT_JOULES=40,25
 function M.ImpactDamage(speed,mass,weight,scale)
  speed,mass,weight=(tonumber(speed) or 0)*INCH,tonumber(mass) or 0,tonumber(weight) or 0
  if mass<=0 or weight<=0 then return 0 end
@@ -729,7 +730,9 @@ end
 -- The engine's extra reactions a character has for one takeover: the ones always on (base, the setting) and each of
 -- the others when its roll (0 to 1) is under its chance. 1 arms windmill, 2 curls up, 4 curls up when shot at, 8 looks
 -- at the hit, 16 ledges, 32 falls on its side, 64 dodges, 128 braces against walls, 256 arms out.
-M.REACTION_CHANCE={.5,.25,.35,.6,.6,.5,.3,.5,.35}
+-- (The arms windmilling and the arms out to a push: .5 and .35 until the fifth round, whose user saw arms that did
+-- nothing: now most characters have them.)
+M.REACTION_CHANCE={.75,.25,.35,.6,.6,.5,.3,.5,.7}
 function M.ReactionBits(base,rolls)
  local bits=max(floor(tonumber(base) or 0),0)
  local value=1
@@ -830,7 +833,9 @@ end
 -- (the speed the game begins to hurt a player at) nothing, at M.FALL_FATAL (the speed that kills one) all the health
 -- a character has when whole. speed: how fast the part met the ground; full: its health when whole; scale: the
 -- impact setting.
-M.FALL_SPEED,M.FALL_FATAL,M.FALL_AGAIN=580,1024,.5
+-- (580 and 1024 until the fifth round: a body thrown against a wall or dropped from a roof was hardly hurt. A
+-- player's own fall hurts from 526 and kills at 922.)
+M.FALL_SPEED,M.FALL_FATAL,M.FALL_AGAIN=460,860,.5
 -- The shapes of a living character that runs (active.lua's idle). The server makes an NPC's bones when the NPC
 -- thinks, ten times a second, and by the next time a running one is a tenth of a second further on: shapes put at
 -- its bones trailed it by up to a pace (the third round's report). M.ShapeLead: how far the NPC has moved since its
@@ -925,12 +930,15 @@ function M.WoundHold(linger) return min(max((tonumber(linger) or 0)-.8,M.HOLD_LE
 -- The limb a body of the carrier belongs to, by the engine's name for it: the arms and the legs.
 M.LIMB_OF_BODY={[4]='ul',[5]='ul',[6]='ul',[7]='ul',[8]='ur',[9]='ur',[10]='ur',[11]='ur',[12]='ll',[13]='ll',[14]='ll',[15]='lr',[16]='lr',[17]='lr'}
 M.LIMBS={'ul','ur','ll','lr'}
--- A hit in a limb weakens it, as the engine's own playroom has it: by the share of half its health the hit took, no
--- less than M.INJURY_LEAST and no more than M.INJURY_STEP a hit, and never past M.INJURY_MOST in all (a limb is
--- never wholly dead). has: how weak the limb is already (0 whole); returns how weak it is now.
-M.INJURY_LEAST,M.INJURY_STEP,M.INJURY_MOST=.15,.5,.8
+-- A hit in a limb weakens it, as the engine's own playroom has it: by M.INJURY_PER times the share of its health the
+-- hit took, no less than M.INJURY_LEAST and no more than M.INJURY_STEP a hit, and never past M.INJURY_MOST in all (a
+-- limb is never wholly dead). has: how weak the limb is already (0 whole); returns how weak it is now. (Twice the
+-- share and at most a half a hit until the fifth round: any one pistol shot in a leg left a citizen on one leg, and a
+-- second one down for good, while the hits were also put in the limb nearest the hit's place, a thigh for one in the
+-- belly. The user found them too easily off their feet.)
+M.INJURY_PER,M.INJURY_LEAST,M.INJURY_STEP,M.INJURY_MOST=1.5,.15,.35,.8
 function M.Injure(has,damage,full)
- local by=min(max(2*(tonumber(damage) or 0)/max(tonumber(full) or 0,1),M.INJURY_LEAST),M.INJURY_STEP)
+ local by=min(max(M.INJURY_PER*(tonumber(damage) or 0)/max(tonumber(full) or 0,1),M.INJURY_LEAST),M.INJURY_STEP)
  return min((tonumber(has) or 0)+by,M.INJURY_MOST)
 end
 -- A leg this weak does not carry a character: it stays down, and is not handed back to an animation that walks.
@@ -949,6 +957,25 @@ function M.FloorTime(wait,hurt,stays,roll)
  return (tonumber(wait) or 2)*(hurt and M.FLOOR_HURT or 1)
 end
 function M.RestTime(roll) return M.REST_LEAST+(M.REST_MOST-M.REST_LEAST)*(tonumber(roll) or .5) end
+-- On the ground, hurt, the engine's injuredOnGround curls a body round its wound with a hand on it and looks at who
+-- did it, and from its first second on it rolls the body over and back every 3.5 seconds and kicks the legs: for the
+-- whole time on the ground, and again at every stir (the user: "can struggle too hard on the ground and keeps
+-- rolling", 2026-12-03). So it runs M.STIR seconds at a time, before its first roll, and between two stirs the body
+-- lies still as it is (the engine's bodyRelax, M.LIE_RELAX percent relaxed, holding the pose), for M.STIR_LEAST to
+-- M.STIR_MOST seconds (M.StirGap; roll 0 to 1).
+M.STIR,M.STIR_LEAST,M.STIR_MOST,M.LIE_RELAX=.95,3,6,70
+function M.StirGap(roll) return M.STIR_LEAST+(M.STIR_MOST-M.STIR_LEAST)*(tonumber(roll) or .5) end
+-- A hit's group by the body part it hit, where the model's hitboxes say nothing of that part (active.lua's hitGroup):
+-- the head, the trunk's chest and stomach, the arms, the legs. A collarbone is the chest (the hitbox groups of the
+-- game's own humans have no collarbone; the fourth round gave it the arm, and a shot in the shoulder a quarter of its
+-- damage).
+M.HITGROUP_OF_BODY={[0]=3,3,2,1,2,4,4,4,2,5,5,5,6,6,6,7,7,7}
+function M.HitGroup(body) return M.HITGROUP_OF_BODY[tonumber(body) or -1] or 0 end
+-- How far along a shot's line its place on a body is looked for (inches each way).
+M.HIT_TRACE=8
+-- A waiting NPC's face goes to its body (active.lua's face): what changed by more than M.FACE_CHANGE, every
+-- M.FACE_EVERY seconds.
+M.FACE_EVERY,M.FACE_CHANGE=.05,.002
 
 -- A get-up's clip knows nothing of what stands round the body. A driven body is taken to where the clip has it by the
 -- game's physics, which does not go through a wall: a body part kept M.RISE_BLOCKED inches or more from its place in
@@ -1004,15 +1031,19 @@ function M.WeaponFate(mode,size,event,hits,arm)
 end
 
 -- Hands -------------------------------------------------------------------------------------------------------------
--- A character's fingers (active_hands.lua moves them on each client): each hand is in one of six states, which the
+-- A character's fingers (active_hands.lua moves them on each client): each hand is in one of seven states, which the
 -- server names in one number (M.HandCode: 64, the left hand's state, eight times the right's).
-M.HAND={relaxed=0,grip=1,clench=2,splay=3,limp=4,claw=5}
+M.HAND={relaxed=0,grip=1,clench=2,splay=3,limp=4,claw=5,tense=6}
 M.HAND_DRIVEN=64
 -- A state's curl: what a joint's angle in a relaxed hand (anatomy_model.lua's rest, for the knuckle, the middle and the
--- end joint) is multiplied by; and how fast the fingers go there (a share of the way e-fold, a second).
-M.HAND_CURL={[0]={.7,.7,.7},{1.5,2.3,2.4},{1.85,2.7,3.4},{-.25,.05,0},{.85,.8,.8},{.1,2.2,2.6}}
-M.HAND_RATE={[0]=7,16,22,20,5,12}
-M.HAND_FLINCH=.45
+-- end joint) is multiplied by; and how fast the fingers go there (a share of the way e-fold, a second). A relaxed
+-- hand is the rest itself, a limp one a little more curled, a tense one a loose fist: until the fifth round a relaxed
+-- hand was at 0.7 of the rest and a hit spread every hand for half a second, and the user saw the palms always open
+-- ("no gripping or so", 2026-12-03).
+M.HAND_CURL={[0]={1,1,1},{1.5,2.3,2.4},{1.85,2.7,3.4},{-.25,.05,0},{1.05,1,1},{.1,2.2,2.6},{1.3,1.75,1.7}}
+M.HAND_RATE={[0]=7,16,22,20,5,12,14}
+-- How long the hands of a character that was hit stay tense (seconds).
+M.HAND_TENSE=2.5
 function M.HandCode(left,right) return M.HAND_DRIVEN+left+right*8 end
 -- The state of a hand in a code (side 1 the left, -1 the right); nil when the code names no states.
 function M.HandOf(code,side)
@@ -1024,7 +1055,9 @@ function M.HandOf(code,side)
 end
 -- The two hands' states (left, right) for a character. o.phase: 'own' (its own animation), or the body's phase; o.two:
 -- its weapon takes both hands (its own animation only); o.holding: its right hand holds a weapon; o.dead, o.shocked,
--- o.burning, o.catching (it breaks its fall); o.hit: seconds since the last hit.
+-- o.burning, o.catching (it breaks its fall), o.carried (the physics gun carries it); o.hit: seconds since the last
+-- hit. Open only where a hand meets the ground (a fall broken, a get-up); tense while it is hit and staggers, is
+-- carried or lies hurt ('floor').
 function M.HandStates(o)
  local H=M.HAND
  if o.phase=='own' or o.phase=='return' then return o.two and H.grip or H.relaxed,o.holding and H.grip or H.relaxed end
@@ -1033,7 +1066,7 @@ function M.HandStates(o)
  elseif o.shocked then s=H.clench
  elseif o.burning then s=H.claw
  elseif o.phase=='rise' or o.catching then s=H.splay
- elseif (tonumber(o.hit) or 9)<M.HAND_FLINCH then s=H.splay
+ elseif o.carried or o.phase=='floor' or (tonumber(o.hit) or 99)<M.HAND_TENSE then s=H.tense
  else s=H.relaxed end
  if o.holding and not o.dead and o.phase~='limp' then return s,o.shocked and H.clench or H.grip end
  return s,s

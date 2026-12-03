@@ -41,9 +41,11 @@ python tools\tests\test_hotloader_active.py
     client part, and its frame hook is the switch's; the shapes' class is made when the switch goes on), the
     library has the sub-tab, every setting the page shows is one `active.lua` makes and every one it makes but the
     trial one is shown (35 with the switch), the switch is off by default, and the companion's render guard lists
-    the eight Lua files. The module has 64 functions, and the Lua asks for the fourth round's (`Host`, `Sync`,
+    the nine Lua files (`active_eeer.lua` from the fifth round). The module has 66 functions (64 before the fifth round), and the Lua asks for the fourth round's (`Host`, `Sync`,
     `Lead`) before it switches on.
 - The fourth round's scenarios: `driven`, `lasting`, `proposals` (the harness's page says what each covers); and
   `defaults` (ADR 0321): a setting the game kept at an old default is moved to the new one once per server.
+- The fifth round's scenario, `round5` (ADR 0324): hits by the part they meet and the model's hitboxes, a waiting
+  NPC's face on its body, stirs and stillness on the ground, and EEER's support waiting while the engine has a body.
 
 Reads files of this repository only; writes nothing. Exit code 0 when every test passes, 1 otherwise.

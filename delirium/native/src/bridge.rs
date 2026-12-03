@@ -27,6 +27,11 @@ use delirium_physics as nm;
 use std::collections::HashMap;
 use std::ffi::{CString, c_char};
 
+/// A body by its id, where the borrow checker needs it apart from the engine.
+fn body_of(bodies: &HashMap<u32, Body>, id: u32) -> Option<&Body> {
+    bodies.get(&id)
+}
+
 /// The engine's own step, in seconds.
 pub const STEP: f32 = 1.0 / 60.0;
 /// The steps a fresh agent runs before it is placed for good, and after (spawn says why).
@@ -34,6 +39,13 @@ const WARM_STEPS: u32 = 2;
 const AFTER_STEPS: u32 = 1;
 /// The most the fit's ankles are moved to meet a model's sole, metres.
 const MOST_DROP: f32 = 0.4;
+/// The arms at rest that every agent is given (`Engine::rest_arms`), degrees: each upper arm this far out from the
+/// side and ahead of it, the elbow bent this far. Gravity takes some of it: a citizen standing on the engine's
+/// balance then holds its arms 8 to 10 degrees out with the elbows bent 15 to 18 (the module's trial), where the bind
+/// pose had them 41 degrees out and straight.
+pub const REST_OUT: f32 = 11.0;
+pub const REST_AHEAD: f32 = 9.0;
+pub const REST_ELBOW: f32 = 32.0;
 /// The physical bodies of a carrier.
 pub const BODIES: usize = 18;
 /// How many numbers `Engine::state` writes.
@@ -333,6 +345,8 @@ pub struct Engine {
     seat: Seat,
     /// Whether two or more bodies due a step are stepped on the pool's threads (on unless a test or a setting says no).
     pub side_by_side: bool,
+    /// Whether a fresh agent's arms are put at rest (`rest_arms`); the tests compare.
+    pub arms_at_rest: bool,
     bodies: HashMap<u32, Body>,
     actors: HashMap<u32, Actor>,
     next: u32,
@@ -447,7 +461,7 @@ impl Engine {
             nm::nm_agent_destroy(agent);
             let (Some((lb, lm, lw)), Some((cb, cm, cw))) = (legs, collar) else { return Err("the engine's own character has no hips or no collarbones".into()) };
             let seat = Seat { hips: into(&lb, sub(hips, lm)), spine: into(&lb, sub(spine, lm)), hip_width: lw, neck: into(&cb, sub(neck, cm)), collar_width: cw };
-            Ok(Engine { base, seat, side_by_side: true, bodies: HashMap::new(), actors: HashMap::new(), next: 1, missing })
+            Ok(Engine { base, seat, side_by_side: true, arms_at_rest: true, bodies: HashMap::new(), actors: HashMap::new(), next: 1, missing })
         }
     }
 
@@ -835,6 +849,8 @@ impl Engine {
             let id = self.id();
             self.bodies.get_mut(&body_id).unwrap().users += 1;
             self.actors.insert(id, actor);
+            let up = Self::upright(body_of(&self.bodies, body_id), now);
+            self.rest(id, up);
             Ok(id)
         }
     }
@@ -903,7 +919,32 @@ impl Engine {
             nm::rig::nm_rig_destroy(old.rig);
             nm::nm_agent_destroy(old.agent);
         }
+        let up = Self::upright(body_of(&self.bodies, self.actors[&id].body), &now);
+        self.rest(id, up);
         Ok(())
+    }
+
+    /// Whether 18 frames have the body upright: its head over its hips by at least half as much as the bind pose has.
+    fn upright(body: Option<&Body>, frames: &[Frame]) -> bool {
+        let Some(body) = body else { return false };
+        let tall = body.bones[body.phys[3]].pos[2] - body.bones[body.phys[0]].pos[2];
+        frames.len() == BODIES && frames[3].0[2] - frames[0].0[2] > 0.5 * tall
+    }
+
+    /// A fresh agent's arms at rest (`rest_arms`), when it is made upright. Without it the agent keeps the bind
+    /// pose's arms as its own, which spoils how it looks and nothing else: a failure is kept among its events. One
+    /// made lying (a body that is to get up, or stirs where it lies) keeps them until a fresh agent stands: given its
+    /// arms' rest as it lay, it drew them there in the first steps of its get-up (twice as far as without, the
+    /// module's test).
+    fn rest(&mut self, id: u32, upright: bool) {
+        if !self.arms_at_rest || !upright {
+            return;
+        }
+        if let Err(why) = self.rest_arms(id, REST_OUT, REST_AHEAD, REST_ELBOW) {
+            if let Some(a) = self.actors.get_mut(&id) {
+                a.events.push(format!("the arms at rest: {why}"));
+            }
+        }
     }
 
     pub fn destroy(&mut self, id: u32) -> bool {
@@ -2279,6 +2320,76 @@ impl Engine {
         let a = self.actor(id)?;
         let mask = text(mask)?;
         check(unsafe { nm::nm_agent_follow(a.agent, mask.as_ptr(), weight) }, "the follow").map(|_| ())
+    }
+
+    /// The engine's zero pose: for each of its joints the angles its behaviours bring the joint back to when they have
+    /// nothing else for it (an effector's three, a hinge's first), as the agent has them; with `set`, those joints'
+    /// angles replaced first. The engine takes it from the pose its agent was made in, which is the fit's: the
+    /// carrier's bind pose, arms hanging straight (the build's own function, added by tools/ci/build_delirium.ps1).
+    pub fn zero_angles(&mut self, id: u32, set: &[(usize, [f32; 3])]) -> Result<Vec<[f32; 3]>, String> {
+        let a = self.actor(id)?;
+        let n = check(unsafe { nm::nm_agent_zero_angles(a.agent, std::ptr::null_mut(), std::ptr::null(), 0) }, "the zero pose")?;
+        let mut flat = vec![0.0f32; n as usize * 3];
+        check(unsafe { nm::nm_agent_zero_angles(a.agent, flat.as_mut_ptr(), std::ptr::null(), n) }, "the zero pose")?;
+        let mut out: Vec<[f32; 3]> = flat.chunks(3).map(|c| [c[0], c[1], c[2]]).collect();
+        if !set.is_empty() {
+            for &(i, v) in set {
+                if i >= out.len() || !finite(&v) {
+                    return Err(format!("joint {i} has no zero angles, or they are not numbers"));
+                }
+                out[i] = v;
+            }
+            let flat: Vec<f32> = out.iter().flatten().copied().collect();
+            check(unsafe { nm::nm_agent_zero_angles(a.agent, std::ptr::null_mut(), flat.as_ptr(), n) }, "the zero pose")?;
+        }
+        Ok(out)
+    }
+
+    /// The arms' zero pose made a person's at rest (`zero_angles` says why it matters): each upper arm hanging `out`
+    /// degrees from the side and `ahead` degrees forward, the elbow bent `elbow` degrees forward, the collarbone and
+    /// the hand on its forearm as the carrier's bind pose has them. From the carrier's own bind pose, so that an A-pose
+    /// rig and a T-pose rig rest alike: with the bind pose as its zero, the engine held a citizen's arms 41 degrees
+    /// out from its sides with the elbows straight, whatever its animation had (the user's report of 2026-12-03: "arms
+    /// always trying to keep straight"). Returns how many joints it set.
+    pub fn rest_arms(&mut self, id: u32, out: f32, ahead: f32, elbow: f32) -> Result<i32, String> {
+        if ![out, ahead, elbow].iter().all(|x| x.is_finite()) {
+            return Err("angles that are not numbers".into());
+        }
+        let a = self.actor(id)?;
+        let Some(body) = self.bodies.get(&a.body) else { return Err("no such body".into()) };
+        let mut frames: Vec<Frame> = body.phys.iter().map(|&b| (body.bones[b].pos, qnorm(body.bones[b].rot))).collect();
+        // The carrier's model space has z up; its left is from the right shoulder to the left one.
+        let up: V3 = [0.0, 0.0, 1.0];
+        let across = sub(frames[5].0, frames[9].0);
+        let left = unit([across[0], across[1], 0.0]);
+        if length(left) < 0.5 {
+            return Err("the shoulders are one above the other".into());
+        }
+        let fwd = cross(left, up);
+        let (o, f, e) = (out.to_radians(), ahead.to_radians(), elbow.to_radians());
+        for (ua, fa, hand, side) in [(5usize, 6usize, 7usize, 1.0f32), (9, 10, 11, -1.0)] {
+            let away = scale(left, side);
+            let shoulder = frames[ua].0;
+            let hang = unit(add(add(scale(up, -o.cos() * f.cos()), scale(away, o.sin())), scale(fwd, o.cos() * f.sin())));
+            let q = qarc(unit(sub(frames[fa].0, shoulder)), hang);
+            for k in [ua, fa, hand] {
+                frames[k] = (add(shoulder, qrot(q, sub(frames[k].0, shoulder))), qnorm(qmul(q, frames[k].1)));
+            }
+            let at = frames[fa].0;
+            let ahead_of = unit(sub(fwd, scale(hang, dot(fwd, hang))));
+            let fore = unit(add(scale(hang, e.cos()), scale(ahead_of, e.sin())));
+            let q = qarc(unit(sub(frames[hand].0, at)), fore);
+            for k in [fa, hand] {
+                frames[k] = (add(at, qrot(q, sub(frames[k].0, at))), qnorm(qmul(q, frames[k].1)));
+            }
+        }
+        self.incoming(id, Some(&frames))?;
+        let mask = text("ua")?;
+        let set = check(unsafe { nm::nm_agent_zero_from_incoming(self.actor(id)?.agent, mask.as_ptr()) }, "the arms' rest");
+        let cleared = self.incoming(id, None);
+        let n = set?;
+        cleared?;
+        Ok(n)
     }
 
     /// The pose an animation has the carrier's 18 bodies in (world, metres), or none.

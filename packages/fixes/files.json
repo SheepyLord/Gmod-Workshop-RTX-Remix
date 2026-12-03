@@ -532,10 +532,10 @@
    "git": {
     "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/mb1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "23497e0a79c6d14c97be40e2984ab9a7316762a1",
+    "commit": "31b0b2689ebdef6af1f7bf31d5a6ad79f7c33293",
     "dirty": false
    },
-   "imported": "2026-12-03T05:56:41+00:00"
+   "imported": "2026-12-03T07:56:07+00:00"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "source": "<repo>\\out\\next\\W\\built\\fixes\\modules\\gmcl_rtxdebug_win64.dll",
@@ -4246,12 +4246,12 @@
    "stored_sha256": "b62a7cdb84a155e631c3f693689bf59bf22b9cbb1d9210525b03d5eac800e431"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "size": 843776,
-   "sha256": "e518070d0be9a8e0fc0f4903480ddaf747696fb15c6b4f0e182d5aa14c4520d7",
-   "mtime_ns": 1796277396339638700,
+   "size": 844800,
+   "sha256": "dcc6407a6d84027eab3744eccec8f794c2a0cac0f44ea9ed80fc92f608befcd3",
+   "mtime_ns": 1796283157195565700,
    "stored": "xz",
-   "stored_size": 313676,
-   "stored_sha256": "f30696f258ede3937be447fef5fdbe74f479b555a677cb9b9302e8b422184bd8"
+   "stored_size": 314000,
+   "stored_sha256": "2f05d34d9ceaf9c368694b30611712a07e7fd3c90935ed84720d9eb5b5e36b6d"
   },
   "recipes/render-recipes.json": {
    "size": 4942,

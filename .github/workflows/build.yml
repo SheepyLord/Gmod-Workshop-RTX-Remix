@@ -136,6 +136,13 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+
+      # The build job's Python, not whichever version the runner's image has on its path: this job runs
+      # tools/loader_update_release.py and tools/release_notes_check.py, and the second needs Python 3.10 or newer.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
       - uses: actions/download-artifact@v7
         with:
           name: loader-release-signer

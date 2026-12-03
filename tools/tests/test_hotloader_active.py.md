@@ -43,6 +43,7 @@ python tools\tests\test_hotloader_active.py
     trial one is shown (35 with the switch), the switch is off by default, and the companion's render guard lists
     the eight Lua files. The module has 64 functions, and the Lua asks for the fourth round's (`Host`, `Sync`,
     `Lead`) before it switches on.
-- The fourth round's scenarios: `driven`, `lasting`, `proposals` (the harness's page says what each covers).
+- The fourth round's scenarios: `driven`, `lasting`, `proposals` (the harness's page says what each covers); and
+  `defaults` (ADR 0321): a setting the game kept at an old default is moved to the new one once per server.
 
 Reads files of this repository only; writes nothing. Exit code 0 when every test passes, 1 otherwise.

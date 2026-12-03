@@ -122,6 +122,12 @@ class ActiveTests(unittest.TestCase):
     def test_lingering_hurt_limbs_the_ground_the_guns_hold_and_deep_water(self):
         self.run_lua('lasting')
 
+    def test_an_old_default_kept_by_the_game_is_moved_once(self):
+        # ADR 0321: the game keeps an archived console variable's value whether or not it was changed, so the
+        # flinch's first default (12) stayed in every game that ran the fourth round; once per server it is moved to
+        # the new one (0), and a value set after that, or one of the player's own, stays.
+        self.run_lua('defaults')
+
     def test_a_flinch_shapes_ahead_stairs_and_vehicles(self):
         # The fourth round's proposals: a light hit is flinched off on the character's own animation and a burst
         # staggers it; a running character's shapes are ahead of its stale bones; a body that fell rolls down ground

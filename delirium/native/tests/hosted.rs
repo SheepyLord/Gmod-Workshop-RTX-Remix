@@ -6,6 +6,10 @@
 //! The first hosted `sync` and `lead` passed every trial against a game without joints and failed in the game: a
 //! body that had fallen never came to rest. Against this game the same code let a lying body's energy creep up, a
 //! standing body wander and a body lifted by its chest fly apart; these tests are what it has to pass now.
+//!
+//! And what the physics gun does with a hosted body (ADR 0321): the game holds the point aimed at on the beam's end
+//! (a `Beam`, as active_drive.lua's hold) while the engine keeps the body's balance, until the beam outruns it; a
+//! body the beam lifts; a carried body set down again.
 
 use nldelirium::bridge::{BODIES, BodyOptions, Bone, Engine, Frame, Seen};
 use nldelirium::math::*;
@@ -81,7 +85,22 @@ struct Game {
     floor: f32,
     wall: Option<f32>,
     held: Option<(usize, V3)>,
+    beam: Option<Beam>,
 }
+
+/// The physics gun's hold on one body, as active_drive.lua's D.After puts it on after the engine's word: the body is
+/// given the velocity that takes a point of it (`at`, in its own frame) to the beam's end (`to`), HOLD_RATE of the
+/// way a second and no faster than `most`, and keeps HOLD_SPIN of its spin. The body stays one of the game's: its
+/// joints draw the others along and are drawn on by them.
+#[derive(Clone, Copy)]
+struct Beam {
+    body: usize,
+    at: V3,
+    to: V3,
+    most: f32,
+}
+const HOLD_RATE: f32 = 14.0;
+const HOLD_SPIN: f32 = 0.5;
 
 impl Game {
     fn new(bones: &[Bone], frames: &[Frame], mass: [f32; BODIES]) -> Game {
@@ -127,6 +146,7 @@ impl Game {
             floor: 0.0,
             wall: None,
             held: None,
+            beam: None,
         };
         // Its floor: where the feet's spheres stand as the body was put.
         game.floor = game.com(14)[2] - game.radius[14];
@@ -155,7 +175,17 @@ impl Game {
     fn lowest(&self) -> f32 {
         (0..BODIES).map(|i| self.com(i)[2] - self.radius[i] - self.floor).fold(f32::MAX, f32::min)
     }
+    /// Where the point the beam has is now.
+    fn beamed(&self) -> V3 {
+        let b = self.beam.expect("a beam");
+        add(self.pos[b.body], qrot(self.rot[b.body], b.at))
+    }
     fn step(&mut self, dt: f32) {
+        if let Some(b) = self.beam {
+            let v = capped(scale(sub(b.to, self.beamed()), HOLD_RATE), b.most);
+            self.vel[b.body] = v;
+            self.spin[b.body] = scale(self.spin[b.body], HOLD_SPIN);
+        }
         if let Some((k, at)) = self.held {
             self.vel[k] = scale(sub(at, self.com(k)), 1.0 / dt);
             self.spin[k] = [0.0; 3];
@@ -416,4 +446,156 @@ fn a_hosted_body_that_fell_gets_up() {
     let (energy, apart) = run(&mut t.engine, actor, &mut game, 5.0);
     assert_eq!(t.state(actor), (true, false), "on its feet and it keeps its balance");
     assert!((game.pos[0][2] - start[2]).abs() < 0.08 && game.energy() < 1.5 && apart < 0.06, "standing: hips {}, {} J ({energy} at most), {apart} m", game.pos[0][2] - start[2], game.energy());
+}
+
+/// The pace a character on its feet is drawn at by the gun, and the hold's own (active.lua's M.GUN_STAND_MOST,
+/// active_drive.lua's D.HOLD_MOST: 200 and 1200 inches a second).
+const STAND_MOST: f32 = 200.0 * INCH;
+const HOLD_MOST: f32 = 1200.0 * INCH;
+
+/// The point of the chest a beam took, in the chest's own frame, and where it is now.
+fn grip_of(game: &Game) -> (V3, V3) {
+    let at = game.com(2);
+    (qrot(qconj(game.rot[2]), sub(at, game.pos[2])), at)
+}
+
+/// A standing hosted body the gun has by its chest, as active.lua's gunHold has it: the game holds the point on the
+/// beam's end and the engine keeps its balance. After two seconds held still the beam's end goes `far` metres along
+/// `dir` at `speed` metres a second (0: at once), the point after it at `most` at the fastest; five seconds of it.
+/// Returns whether it left its feet, the fastest its chest went (m/s), the highest its hips rose over where they
+/// stood (m), the furthest the point was behind the beam's end (m), and how far from the beam's end it is at last.
+fn beamed(t: &mut Trial, dir: V3, far: f32, speed: f32, most: f32) -> (bool, f32, f32, f32, f32) {
+    let (actor, mut game, start) = t.actor(0.0);
+    run(&mut t.engine, actor, &mut game, 1.0);
+    let (at, grip) = grip_of(&game);
+    game.beam = Some(Beam { body: 2, at, to: grip, most });
+    run(&mut t.engine, actor, &mut game, 2.0);
+    assert_eq!(t.state(actor), (true, false), "held still, it stands");
+    let (mut fell, mut fastest, mut highest, mut behind) = (false, 0.0f32, 0.0f32, 0.0f32);
+    let mut to = grip;
+    for n in 0..(5.0 / TICK) as usize {
+        let gone = if speed <= 0.0 { far } else { (n as f32 * TICK * speed).min(far) };
+        to = add(grip, scale(dir, gone));
+        game.beam = Some(Beam { body: 2, at, to, most });
+        tick(&mut t.engine, actor, &mut game);
+        let (balancing, fallen) = t.state(actor);
+        fell |= fallen || !balancing;
+        fastest = fastest.max(length(game.vel[2]));
+        highest = highest.max(game.pos[0][2] - start[2]);
+        behind = behind.max(length(sub(to, game.beamed())));
+    }
+    let left = length(sub(to, game.beamed()));
+    t.engine.destroy(actor);
+    (fell, fastest, highest, behind, left)
+}
+
+#[test]
+fn a_hosted_body_the_gun_holds_keeps_its_feet_until_the_beam_outruns_it() {
+    // The physics gun on a body that is on its feet (active.lua's gunHold): the game's physics holds the point aimed
+    // at on the beam's end, as it holds a carried body's, and nothing of the engine's is stopped. Held still, it
+    // stands where it stood.
+    let mut t = Trial::new();
+    let (actor, mut game, start) = t.actor(0.0);
+    run(&mut t.engine, actor, &mut game, 1.0);
+    let (at, grip) = grip_of(&game);
+    game.beam = Some(Beam { body: 2, at, to: grip, most: STAND_MOST });
+    let (energy, apart) = run(&mut t.engine, actor, &mut game, 4.0);
+    assert_eq!(t.state(actor), (true, false), "held still, it stands");
+    assert!(along(game.pos[0], start) < 0.1 && (game.pos[0][2] - start[2]).abs() < 0.06, "where it stood: {:?} from {start:?}", game.pos[0]);
+    assert!(energy < 1.0 && apart < 0.04 && length(sub(grip, game.beamed())) < 0.02, "at rest, its joints together, the point on the beam's end: {energy} J, {apart} m");
+    t.engine.destroy(actor);
+    for dir in [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]] {
+        // The beam's end drawn 2.5 m off at a brisk walk: the point stays with it and the body steps after it.
+        let (fell, fastest, highest, behind, left) = beamed(&mut t, dir, 2.5, 1.5, STAND_MOST);
+        assert!(!fell && behind < 0.25 && left < 0.1, "drawn along {dir:?} at 1.5 m/s it keeps its feet and the point the beam: fell {fell}, {behind} m behind at most, {left} m at last");
+        assert!(fastest < 2.5 && highest < 0.1, "at that pace, on the ground: its chest {fastest} m/s at most, its hips {highest} m up");
+        // Faster than it can step, and at once: the point still goes after the beam, and the body loses its feet. It
+        // is drawn, not thrown: no faster than the pace a character on its feet is drawn at.
+        for speed in [6.0, 0.0] {
+            let (fell, fastest, _, _, left) = beamed(&mut t, dir, 2.5, speed, STAND_MOST);
+            assert!(fell && left < 0.3, "the beam's end 2.5 m along {dir:?} at {speed} m/s (0: at once): it cannot keep up and loses its feet, and the point comes to the beam: fell {fell}, {left} m at last");
+            assert!(fastest < STAND_MOST + 1.0, "drawn at a pace it has a chance at: its chest {fastest} m/s at most");
+        }
+    }
+    // Why that pace: at the hold's own, a flick of the gun throws the body.
+    let (fell, fastest, highest, _, _) = beamed(&mut t, [0.0, 1.0, 0.0], 2.5, 0.0, HOLD_MOST);
+    assert!(fell && fastest > 10.0 && highest > 0.4, "at the hold's own pace: fell {fell}, its chest {fastest} m/s, its hips {highest} m up");
+}
+
+#[test]
+fn a_hosted_body_the_gun_lifts_is_off_its_feet_though_it_balances() {
+    // The beam's end raised 0.8 m: the body is lifted, feet and all, and the engine's balance does not say so.
+    // active.lua goes by how high the hips are (M.GUN_LIFTED) and has the character hang from there.
+    let mut t = Trial::new();
+    let (actor, mut game, start) = t.actor(0.0);
+    run(&mut t.engine, actor, &mut game, 1.0);
+    let (at, grip) = grip_of(&game);
+    let mut apart = 0.0f32;
+    for n in 0..(3.0 / TICK) as usize {
+        let up = (n as f32 * TICK * 0.5).min(0.8);
+        game.beam = Some(Beam { body: 2, at, to: [grip[0], grip[1], grip[2] + up], most: STAND_MOST });
+        tick(&mut t.engine, actor, &mut game);
+        apart = apart.max(game.apart());
+    }
+    let feet = game.pos[14][2].min(game.pos[17][2]) - game.floor;
+    assert!(game.pos[0][2] - start[2] > 0.5 && feet > 0.4, "lifted: its hips {} m up, its lower foot {feet} m over the floor", game.pos[0][2] - start[2]);
+    assert_eq!(t.state(actor), (true, false), "and the engine still has it balancing");
+    assert!(apart < 0.06, "in one piece: {apart} m");
+}
+
+/// A body the game's hand carries by its chest (active_drive.lua's D.Held) up `lift` metres and down again onto its
+/// feet in three seconds, held there a moment and let go to the balance, with a fresh agent (`fresh`) or the one it
+/// had; the gun has it by its chest the while. Returns whether it stands five seconds on, and how far its hips are
+/// from standing height.
+fn set_down(t: &mut Trial, lift: f32, fresh: bool) -> (bool, f32) {
+    let (actor, mut game, start) = t.actor(0.0);
+    run(&mut t.engine, actor, &mut game, 1.0);
+    let (at, grip) = grip_of(&game);
+    t.engine.stop_task(actor).unwrap();
+    t.engine.send(actor, "stopAllBehaviours").unwrap();
+    t.engine.send(actor, "carried start=true hold=false").unwrap();
+    for n in 0..(3.6 / TICK) as usize {
+        let time = n as f32 * TICK;
+        let up = if time < 1.0 { time } else if time < 2.0 { 1.0 } else { (3.0 - time).max(0.0) } * lift;
+        game.beam = Some(Beam { body: 2, at, to: [grip[0], grip[1], grip[2] + up], most: HOLD_MOST });
+        tick(&mut t.engine, actor, &mut game);
+    }
+    t.engine.send(actor, "carried start=false").unwrap();
+    t.engine.send(actor, "stopAllBehaviours").unwrap();
+    game.beam = Some(Beam { body: 2, at, to: grip, most: STAND_MOST });
+    if fresh {
+        // As a body that got up (active.lua's risen): a fresh agent standing where it hangs, the game's bodies led
+        // to its stance for a moment, then the game's again.
+        let hips = game.pos[0];
+        let stand = standing(&t.bones, [hips[0] - t.bones[0].pos[0], hips[1] - t.bones[0].pos[1], t.at[2]]);
+        t.engine.renew(actor, 0.4, Some(&stand)).unwrap();
+        t.engine.balance(actor, None).unwrap();
+        for _ in 0..(0.4 / TICK) as usize {
+            follow(&mut t.engine, actor, &mut game);
+        }
+        t.engine.host(actor, true).unwrap();
+    } else {
+        t.engine.balance(actor, None).unwrap();
+    }
+    run(&mut t.engine, actor, &mut game, 5.0);
+    let stands = t.state(actor) == (true, false);
+    let off = game.pos[0][2] - start[2];
+    t.engine.destroy(actor);
+    (stands, off)
+}
+
+#[test]
+fn a_carried_body_set_down_stands_again_with_a_fresh_agent() {
+    // Carried, a body's legs hang where they swung. Set down with the agent it had, the balance finds its feet in
+    // some trials and not in others (lifted 5 to 70 cm), and which of them goes by nothing one could tell beforehand:
+    // so that is not asserted here. With a fresh agent, as a body that got up gets one, it stands every time
+    // (active.lua's gunStand).
+    let mut t = Trial::new();
+    let mut alone = 0;
+    for lift in [0.05f32, 0.2, 0.3, 0.5, 0.7] {
+        let (stands, off) = set_down(&mut t, lift, true);
+        assert!(stands && off.abs() < 0.08, "carried {lift} m up and set down, with a fresh agent it stands: stands {stands}, hips {off} m");
+        alone += set_down(&mut t, lift, false).0 as i32;
+    }
+    println!("set down with the agent it had, it stood in {alone} of 5");
 }

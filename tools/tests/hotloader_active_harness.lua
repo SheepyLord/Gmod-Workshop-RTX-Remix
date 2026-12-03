@@ -370,6 +370,9 @@ local function game(realm,installed,options)
   removed={},players={},sents={},states={},index=0,builds=0}
  SERVER,CLIENT=realm=='server',realm=='client'
  FCVAR_ARCHIVE,FCVAR_REPLICATED=128,8192
+ -- What the game kept of an earlier run's console variables (options.stored), and a console command that sets one.
+ for name,value in pairs(options.stored or {}) do w.cvars[name]=tostring(value) end
+ function RunConsoleCommand(name,value) w.commands=w.commands or {} w.commands[#w.commands+1]={name,value} if value~=nil then w.set(name,value) end end
  MASK_SOLID_BRUSHONLY,SOLID_BSP,SOLID_NONE,SOLID_VPHYSICS,SOLID_BBOX=1,1,0,6,2
  MOVETYPE_VPHYSICS,MOVETYPE_NONE,MOVETYPE_STEP,MOVETYPE_NOCLIP,MOVETYPE_WALK,OBS_MODE_NONE=6,0,3,8,2,0
  COLLISION_GROUP_DEBRIS,DMG_REMOVENORAGDOLL,DMG_CRUSH,DMG_VEHICLE,DMG_FALL=1,4194304,1,16,32
@@ -784,6 +787,8 @@ local function game(realm,installed,options)
   w.cvars.mmdhl_active_ragdoll_linger=tostring(options.linger or 0)
   w.cvars.mmdhl_active_ragdoll_limbs=options.limbs and '1' or '0'
   w.cvars.mmdhl_active_ragdoll_flinch=tostring(options.flinch or 0)
+  -- (And their settings are their own: nothing of them is an old default to be moved.)
+  w.cvars.mmdhl_active_ragdoll_defaults='99'
  end
  package.loaded.nldelirium=nil
  function require(name) w.required=w.required+1 check(name=='nldelirium','require '..tostring(name)) if not installed then error('module not found') end nldelirium=N return N end
@@ -849,6 +854,7 @@ function scenarios.off_is_inert()
    and w.cvars.mmdhl_active_ragdoll_weapons=='1' and w.cvars.mmdhl_active_ragdoll_aim=='1' and w.cvars.mmdhl_active_ragdoll_fingers=='1','the third round\'s defaults')
   check(w.hooks.Think==nil or w.hooks.Think['MMDHL.ActiveHands']==nil,'no frame hook for the fingers')
   check(w.cvars.mmdhl_active_ragdoll_npcs=='2','every hit by default, as the user chose')
+  check(w.cvars.mmdhl_active_ragdoll_flinch=='0','and every hit is the engine\'s: the flinch is a choice')
   check(w.cvars.mmdhl_active_ragdoll_shapes=='8' and w.cvars.mmdhl_active_ragdoll_shove=='250' and w.cvars.mmdhl_active_ragdoll_physgun=='1','body shapes always, running into it shoves it, the physics gun pulls: as the user chose')
   -- Nothing of it answers the game while it is off: a character made, hurt, removed.
   if realm=='server' then
@@ -2772,39 +2778,267 @@ function scenarios.lasting()
  tick() check(st3.phase=='rise','with more of its health it gets up: '..tostring(st3.phase))
  rag3:Remove() w.poseAt=nil w.getUp=nil
 
- -- The physics gun holds a driven body by the body it is aimed at.
+ -- The physics gun and a driven body. The game's physics holds the point aimed at on the beam's end; a character
+ -- on its feet keeps its balance meanwhile.
+ near(M.GunRise(3,6),0) near(M.GunRise(-6,6),0) near(M.GunRise(10,6),4) near(M.GunRise(-10,6),-4,1e-6,'the beam\'s rise, less the band')
  local n4=w.char({asset='asset',health=40,full=40,pos=Vector(600,0,0)})
+ -- (The made-up pose rises an inch a step; what follows this part counts on where it was.)
+ local steps4=w.steps
  local gun=w.entity('weapon_physgun')
  local ply=w.player({pos=Vector(500,0,0),aim=Vector(1,0,0),weapon=gun})
  ply.trace={Entity=n4,HitPos=Vector(600,0,36)}
  check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,n4)==false,'the gun does not take the NPC itself')
  local rag4=w.created[4] local st4=A.Driven()[rag4]
- check(st4 and st4.held==true and st4.drag.body==2 and st4.drag.ply==ply,'it holds the body aimed at, by its chest')
- check(sent(st4.id,'carried start=true hold=false') and w.called('Drag')==0,'the character lets itself be carried; no spring')
- ply.keys[IN_ATTACK]=true ply.aim=Vector(0,0,1)
- w.states[st4.id]={[S.balancing]=1,[S.settled]=1}
- tick()
+ local d4=st4 and st4.drag
+ check(st4 and st4.held==true and d4.ply==ply and d4.grab==2 and d4.body==2 and d4.stand==true,'taken on its feet, it is held by the body aimed at, and stands')
+ check(d4.most==A.GUN_STAND_MOST,'at a pace it has a chance at')
+ -- (The made-up module's 18 weights are 2 to 19: 189 in all.)
+ near(rag4.bodies[2].mass,189*D.GRIP_SHARE,1e-6,'the body the gun has weighs a share of the character') check(st4.grip and st4.grip.body==2 and st4.grip.mass==4,'(and what it weighed is kept)')
+ check(not sent(st4.id,'carried start=true') and not sent(st4.id,'stopAllBehaviours') and w.called('Drag')==0 and st4.carried==nil,'it keeps its balance: nothing of the engine\'s is stopped, and there is no spring')
+ check(d4.free==true and d4.z0==nil,'up and down it is the engine\'s from the start')
+ -- A pose on its feet: the hips at standing height over the ground, the head over them.
+ local standing=st4.bind.hips+st4.bind.ankle
+ local function posed(share,lean)
+  local p={}
+  for i=0,17 do local k=i*6 p[k+1],p[k+2],p[k+3],p[k+4],p[k+5],p[k+6]=600,0,standing*share,0,0,0 end
+  p[3*6+1],p[3*6+3]=600+(lean or 0),standing*share+30
+  return p
+ end
+ w.poseAt=posed(1)
  local held=rag4.bodies[2]
- local to=ply:EyePos()+Vector(0,0,1)*st4.drag.reach
- local want=(to-Vector(600,0,36))*D.HOLD_RATE
- want:Mul(math.min(D.HOLD_MOST/want:Length(),1))
+ local eye=ply:EyePos()
+ local function aimAt(x,y,z) ply.aim=(Vector(x,y,z)-eye):GetNormalized() end
+ -- Held still: the first tick has the beam's height the point's rise is counted from. Along the ground the point
+ -- stays where it is; up and down it has the engine's word (the made-up module sends each body at 30 upward).
+ ply.keys[IN_ATTACK]=true
+ w.states[st4.id]={[S.balancing]=1,[S.settled]=1}
+ aimAt(600,0,36)
+ tick()
+ near(d4.z0,36,1e-6,'the beam\'s height when the gun took it')
+ near(st4.upright,1,.01,'(standing)') check(st4.trunk>.99,'(upright)')
+ local point=Vector(600,0,36)
+ tick()
+ near(held.vel.x,0,1e-6,'held still, the point stays where it is') near(held.vel.y,0,1e-6) near(held.vel.z,30,1e-6,'up and down as the engine has it')
+ near(rag4.bodies[5].vel.x,15,1e-6,'the other bodies have the engine\'s word')
+ -- Along the ground the point goes with the beam's end, at the hold's rate.
+ aimAt(600,3,36) tick()
+ local beam=eye+ply.aim*d4.reach
+ check(math.abs(beam.y-3)<.01 and math.abs(beam.x-600)<.1,'(the beam\'s end three inches aside)')
+ near(held.vel.y,beam.y*D.HOLD_RATE,1e-4,'the point goes with the beam\'s end') near(held.vel.x,(beam.x-600)*D.HOLD_RATE,1e-4) near(held.vel.z,30,1e-4,'up and down the engine\'s')
+ near(held.spin.y,2*D.HOLD_SPIN,1e-6,'and does not turn freely')
+ -- Up and down only by what the beam's end is raised or lowered beyond the band.
+ local band=math.max(A.GUN_BAND,d4.reach*A.GUN_BAND_REACH)
+ aimAt(600,0,36+band-1) tick() near(held.vel.z,30,1e-4,'a beam\'s end that rises a little does not lift it') check(d4.free==true,'(free)')
+ aimAt(600,0,36-band+1) tick() near(held.vel.z,30,1e-4,'nor does one that dips press it down')
+ aimAt(600,0,36+band+8) tick() beam=eye+ply.aim*d4.reach
+ check(d4.free==nil and d4.zAt==36,'beyond the band: from where the point is')
+ near(held.vel.z,(beam.z-36-band)*D.HOLD_RATE,1e-4,'raised beyond the band, the point goes up by what is over it') check(held.vel.z>6*D.HOLD_RATE,'(by some inches)')
+ aimAt(600,0,36-band-8) tick() beam=eye+ply.aim*d4.reach
+ near(held.vel.z,(beam.z-36+band)*D.HOLD_RATE,1e-4,'and lowered, down') check(held.vel.z<-6*D.HOLD_RATE,'(as far)')
+ aimAt(600,0,36) tick() check(d4.free==true and d4.zAt==nil,'back within the band: the engine\'s again') near(held.vel.z,30,1e-4)
+ -- Far off at once: no faster than a character on its feet is drawn.
+ -- (The beam turned a quarter about the player: its end as high as it was, 140 units from the point.)
+ ply.aim=Vector(0,100,-24):GetNormalized()
+ tick()
+ local to=eye+ply.aim*d4.reach
+ check(M.GunRise(to.z-36,band)==0,'(at the height it was taken at)')
+ local want=Vector(to.x-point.x,to.y-point.y,0)*D.HOLD_RATE
+ check(want:Length()>A.GUN_STAND_MOST*2,'(far)')
+ want:Mul(A.GUN_STAND_MOST/want:Length())
+ near(held.vel.y,want.y,1e-4,'after a beam that went far at once, no faster than it can be drawn on its feet') near(held.vel.x,want.x,1e-4) near(held.vel.z,30,1e-4)
+ -- (And a beam's end a little higher, within the band, takes nothing off that pace along the ground.)
+ ply.aim=Vector(0,100,-19):GetNormalized() tick()
+ to=eye+ply.aim*d4.reach
+ check(to.z>40 and M.GunRise(to.z-36,band)==0 and d4.free==true,'(higher, within the band)')
+ near(math.sqrt(held.vel.x^2+held.vel.y^2),A.GUN_STAND_MOST,1e-4,'the pace along the ground') near(held.vel.z,30,1e-4)
+ w.advance(30) tick() check(st4.phase=='react' and A.Waiting(n4) and st4.drag==d4 and d4.stand==true,'held for half a minute it stands, and is not handed back')
+ check(not sent(st4.id,'carried start=true') and w.called('Drag')==0,'still on its feet')
+ -- The gun's other button freezes the body it has; a reload lets it go, and it stands on.
+ ply.keys[IN_ATTACK2]=true tick()
+ check(st4.drag==nil and st4.tie~=nil and st4.held==true and st4.frozen==2 and held.motion==false,'tied: the body the gun had is frozen where it is')
+ -- (The beam is still on it and the trigger still held: that does not take it again, or a tie would last a tick.)
+ check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)==false and st4.tie~=nil and st4.drag==nil and st4.tiedBy==ply,'the trigger that is still held does not take it again')
+ tick() check(st4.tiedBy==ply,'for as long as it is held')
+ ply.keys[IN_ATTACK2]=nil ply.keys[IN_ATTACK]=nil held.vel=Vector() tick()
+ check(st4.tiedBy==nil and st4.tie~=nil and held.vel.x==0 and held.motion==false,'let go, the trigger may take it again; it stays tied meanwhile')
+ ply.trace={Entity=rag4,HitPos=Vector()}
+ w.hooks.OnPhysgunReload['MMDHL.Active'](gun,ply)
+ check(held.motion==true and st4.frozen==nil and st4.held==nil and st4.tie==nil and not sent(st4.id,'carried'),'a reload lets it go: it was never carried')
+ check(held.mass==4 and st4.grip==nil,'and it weighs what it did')
+ -- Taken by a point nearest its hips: the body over the hips has the point (a point held off the engine's root
+ -- turns the whole character).
+ ply.trace={Entity=rag4,HitPos=Vector(rag4.bodies[0].pos)} ply.aim=Vector(1,0,0)
+ ply.keys[IN_ATTACK]=true
+ check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)==false and st4.drag.grab==0 and st4.drag.body==1 and st4.drag.stand==true,'taken by its hips, on its feet: held by the body over them')
+ near((rag4.bodies[1].pos+st4.drag.at):Distance(rag4.bodies[0].pos),0,1e-6,'at the very point')
+ near(rag4.bodies[1].mass,189*D.GRIP_SHARE,1e-6,'that body weighs the share') check(rag4.bodies[0].mass==2,'the hips their own')
+ ply.keys[IN_ATTACK]=nil tick()
+ -- Taken by a hand: the hand is where the beam's end is, in height too, and the body stands under it.
+ ply.trace={Entity=rag4,HitPos=Vector(rag4.bodies[7].pos)} ply.keys[IN_ATTACK]=true
+ check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)==false and st4.drag.body==7 and st4.drag.stand==true and st4.drag.free==true,'taken by a hand, on its feet: by the hand itself')
+ near(rag4.bodies[7].mass,189*D.GRIP_SHARE,1e-6,'the hand weighs the share') check(rag4.bodies[1].mass==3,'and the body before it its own again')
+ ply.keys[IN_ATTACK]=nil tick()
+ -- Taken again and drawn off its feet: fallen for a moment, it is carried, and hangs from the body the gun has.
+ ply.trace={Entity=rag4,HitPos=Vector(600,0,36)} ply.aim=Vector(1,0,0)
+ held.pos=Vector(600,0,36)-d4.at
+ check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)==false and st4.drag and st4.drag.stand==true and st4.drag.body==2,'taken again on its feet')
+ d4=st4.drag
+ ply.keys[IN_ATTACK]=true ply.aim=Vector(0,0,1)
+ w.states[st4.id]={[S.fallen]=1}
+ tick() check(d4.stand==true and d4.offAt~=nil,'off its feet: not carried at once')
+ w.states[st4.id]={[S.balancing]=1} tick() check(d4.offAt==nil,'(on them again in time, it keeps its balance)')
+ w.states[st4.id]={[S.fallen]=1} tick()
+ local before4=#w.calls
+ w.advance(A.GUN_OFF+.01) tick()
+ check(d4.stand==nil and d4.body==2 and st4.drag==d4 and st4.held==true and st4.carried==true and d4.free==nil,'off its feet for a moment: carried, up and down too')
+ check(sent(st4.id,'stopAllBehaviours',before4) and sent(st4.id,'carried start=true hold=false',before4),'the character lets itself be carried')
+ -- (It hangs low, where it could not stand, for what follows.)
+ w.poseAt=posed(.3)
+ -- The point is drawn no faster than before until it has caught up with the beam's end: it is not whipped there as
+ -- the character goes limp. From then on the hold's own pace, and the beam's end as it is, up and down too.
+ tick() check(d4.most==A.GUN_STAND_MOST and d4.easeAt~=nil,'at first no faster than before')
+ to=eye+Vector(0,0,1)*d4.reach
+ want=(to-(held.pos+d4.at))*D.HOLD_RATE
+ check(want:Length()>D.HOLD_MOST,'(the beam\'s end is far)')
+ local slow=want*(A.GUN_STAND_MOST/want:Length())
+ near(held.vel:Length(),A.GUN_STAND_MOST,1e-6) near(held.vel.z,slow.z,1e-6,'straight to the beam\'s end, wherever the ground is') near(held.vel.x,slow.x,1e-6)
+ w.advance(A.GUN_EASE/2) tick() check(d4.most==A.GUN_STAND_MOST,'for as long as it is behind')
+ local far4=held.pos
+ held.pos=to-d4.at+Vector(0,0,A.GUN_CAUGHT-1) tick() check(d4.most==nil and d4.easeAt==nil,'caught up: the hold\'s own pace from here')
+ held.pos=far4 tick()
+ want:Mul(D.HOLD_MOST/want:Length())
  near(held.vel.z,want.z,1e-6,'that body goes with the beam\'s end') near(held.vel.x,want.x,1e-6,'all the way') near(held.spin.y,2*D.HOLD_SPIN,1e-6,'and does not turn freely')
  near(rag4.bodies[5].vel.x,15,1e-6,'the others have the engine\'s word')
- w.advance(30) tick() check(st4.phase=='react' and A.Waiting(n4),'held, it is not handed back')
- -- The gun's other button leaves that body where it is; a reload lets it go.
+ w.advance(30) tick() check(st4.phase=='react' and A.Waiting(n4) and st4.drag==d4 and d4.body==2 and d4.stand==nil and w.called('Renew')==0,'carried, it is neither handed back nor does it lie down, nor stand where it cannot')
+ -- Set down so that it could stand, and held there: a fresh agent on its feet, and it keeps its balance again.
+ w.poseAt=posed(1) tick()
+ check(st4.speed==0 and st4.upright<=A.GUN_STAND_HIGH and st4.upright>=A.GUN_STAND_LOW,'(where it could stand)')
+ local renews=w.called('Renew')
+ tick() check(d4.onAt~=nil and w.called('Renew')==renews,'not at once')
+ before4=#w.calls
+ w.advance(A.GUN_ON+.01) tick()
+ local again=st4.drag
+ check(w.called('Renew')==renews+1 and again and again~=d4 and again.stand==true and again.body==2 and again.grab==2 and st4.held==true,'it finds its feet, and the gun still has it')
+ check(again.most==A.GUN_STAND_MOST and again.at==d4.at and again.stoodAt~=nil and again.free==true and again.z0==nil,'by the same point, at the pace of one on its feet, the beam\'s height counted anew')
+ check(sent(st4.id,'carried start=false',before4) and w.lastOf('Balance',st4.id) and st4.carried==nil and w.called('Drag')==0,'no longer carried: it balances')
+ tick() near(again.z0,to.z,1e-6,'from where the beam\'s end is now')
+ -- It does not keep its feet (twice): carried until the gun lets go.
+ for try=1,A.GUN_TRIES do
+  w.states[st4.id]={[S.fallen]=1}
+  tick() w.advance(A.GUN_OFF+.01) tick()
+  check(st4.drag.stand==nil and st4.drag.failed==try,'it fell again at once: carried ('..try..')')
+  w.states[st4.id]={[S.balancing]=1}
+  w.advance(A.GUN_AGAIN+.01) tick() w.advance(A.GUN_ON+.01) tick()
+  check((st4.drag.stand==true)==(try<A.GUN_TRIES),try<A.GUN_TRIES and 'set on its feet once more' or 'and no more: it is carried')
+ end
+ -- (Behind the beam's end for too long, the hold's own pace all the same.)
+ check(st4.drag.most==A.GUN_STAND_MOST,'(still catching up)')
+ w.advance(A.GUN_EASE+.01) tick() check(st4.drag.most==nil,'after a while the hold\'s own pace, caught up or not')
+ -- Let go where it could stand: it finds its feet; where it could not: it breaks its fall.
+ renews=w.called('Renew')
+ ply.keys[IN_ATTACK]=nil tick()
+ check(st4.drag==nil and st4.held==nil and w.called('Renew')==renews+1 and st4.phase=='react','let go on its feet, it stands')
+ w.poseAt=posed(.3)
+ w.states[st4.id]={[S.fallen]=1}
+ st4.steadyUntil=nil
+ tick()
+ ply.keys[IN_ATTACK]=true
+ ply.trace={Entity=rag4,HitPos=Vector(600,0,36)}
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)
+ check(st4.drag and st4.drag.body==2 and st4.drag.stand==nil and st4.drag.most==nil and st4.carried==true,'one that is down is carried from the start, at the hold\'s own pace')
+ tick() renews,before4=w.called('Renew'),#w.calls
+ local falls=w.called('CatchFall')
+ ply.keys[IN_ATTACK]=nil tick()
+ check(st4.drag==nil and w.called('Renew')==renews and w.called('CatchFall')==falls+1 and sent(st4.id,'carried start=false',before4),'let go off its feet, it breaks its fall')
+ -- One that is down, taken by its hips, is carried by them.
+ ply.keys[IN_ATTACK]=true ply.trace={Entity=rag4,HitPos=Vector(rag4.bodies[0].pos)}
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)
+ check(st4.drag.grab==0 and st4.drag.body==1 and st4.drag.stand==nil and st4.carried==true,'down, taken by its hips: carried by the body over them')
+ near(rag4.bodies[1].mass,189*D.GRIP_SHARE,1e-6,'which weighs the share')
+ ply.keys[IN_ATTACK]=nil tick()
+ -- The gun's other button freezes a carried body's held body too; a reload lets it go.
+ ply.keys[IN_ATTACK]=true ply.trace={Entity=rag4,HitPos=Vector(600,0,36)}
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4) tick()
  ply.keys[IN_ATTACK2]=true tick()
- check(held.motion==false and st4.frozen==2 and st4.drag==nil and st4.tie~=nil and st4.held==true,'frozen where it is')
+ check(held.motion==false and st4.frozen==2 and st4.drag==nil and st4.tie~=nil and st4.held==true and st4.carried==true,'frozen where it is')
  ply.keys[IN_ATTACK2]=nil ply.keys[IN_ATTACK]=nil held.vel=Vector() tick()
  check(held.vel.x==0 and held.motion==false,'and left there')
  ply.trace={Entity=rag4,HitPos=Vector()}
- local before4=#w.calls
+ before4=#w.calls
  w.hooks.OnPhysgunReload['MMDHL.Active'](gun,ply)
  check(held.motion==true and st4.frozen==nil and st4.held==nil and sent(st4.id,'carried start=false',before4),'a reload lets it go')
+ -- Lifted: a character whose hips are over where its feet reach the ground is carried, though the engine has it
+ -- balancing.
+ w.poseAt=posed(1) w.states[st4.id]={[S.balancing]=1}
+ tick()
+ ply.trace={Entity=rag4,HitPos=Vector(600,0,36)} ply.keys[IN_ATTACK]=true
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)
+ check(st4.drag.stand==true,'on its feet again: it keeps its balance')
+ -- (A living character stands a little higher than its bind pose, by the lift of its ground and the engine's
+ -- stance: at 1.17 it is on its feet.)
+ w.poseAt=posed(1.17)
+ tick() w.advance(A.GUN_OFF+.01) tick()
+ check(st4.drag.stand==true and st4.carried==nil,'standing as a living character stands: on its feet')
+ w.poseAt=posed(A.GUN_LIFTED+.05)
+ tick() w.advance(A.GUN_OFF+.01) tick()
+ check(st4.drag.body==2 and st4.drag.stand==nil and st4.carried==true,'lifted off its feet: carried')
+ ply.keys[IN_ATTACK]=nil tick()
+ -- A body that dies in the gun's hold is let go as it is; and a limp one the gun takes is told nothing, held or let
+ -- go: a dead body does not look for its feet.
+ w.poseAt=posed(.3) w.states[st4.id]={[S.fallen]=1} tick()
+ ply.keys[IN_ATTACK]=true
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4) tick()
+ check(st4.drag and st4.drag.body==2 and st4.carried==true,'down, it is carried')
+ before4=#w.calls
+ local balances,breaks=w.called('Balance'),w.called('CatchFall')
+ rag4:TakeDamageInfo(w.damage(500))
+ check(n4.dead and st4.phase=='limp' and st4.drag==nil and st4.held==nil and st4.carried==nil,'killed in the gun\'s hold: let go')
+ check(not sent(st4.id,'carried start=false',before4) and w.called('Balance')==balances and w.called('CatchFall')==breaks,'and its dying is not stopped for a balance')
+ before4=#w.calls
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4) tick()
+ check(st4.drag and st4.drag.body==2 and st4.drag.stand==nil and st4.carried==nil,'the gun takes a limp body by the body aimed at')
+ check(not sent(st4.id,'carried',before4) and not sent(st4.id,'stopAllBehaviours',before4),'and the engine is told nothing: it hangs as it is')
+ check(held.vel.z~=30,'(the body aimed at goes with the beam)')
+ ply.keys[IN_ATTACK]=nil tick()
+ check(st4.drag==nil and st4.held==nil and w.called('Balance')==balances and w.called('CatchFall')==breaks and not sent(st4.id,'carried',before4),'let go, it is as limp as it was')
+ w.poseAt=nil
+ -- A grip on one body is let go before another is taken.
+ D.Grip(st4,5) D.Grip(st4,6)
+ check(rag4.bodies[5].mass==7 and rag4.bodies[6].mass>8 and st4.grip.body==6,'one body at a time weighs the share')
+ D.Ungrip(st4) check(rag4.bodies[6].mass==8,'(and none when it is let go)')
+ -- Let go by the engine with the gun on it: every body weighs what it did before the engine took it.
+ w.poseAt=posed(1) w.states[st4.id]={[S.balancing]=1}
+ ply.keys[IN_ATTACK]=true ply.trace={Entity=rag4,HitPos=Vector(600,0,36)}
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4) tick()
+ check(st4.grip~=nil,'(held)')
+ A.Release(rag4,'asked')
+ check(st4.grip==nil and rag4.bodies[2].mass==1,'let go with the gun on it: the game\'s own weight again')
+ ply.keys[IN_ATTACK]=nil
+ w.poseAt=nil
  -- With the setting at 0 the gun is the game's own: a driven body is a ragdoll it can take.
  w.set('mmdhl_active_ragdoll_physgun',0)
  check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)==nil,'the game\'s own gun')
  w.set('mmdhl_active_ragdoll_physgun',1)
+ w.steps=steps4
  rag4:Remove()
+ -- A character the gun takes as it crouches (an NPC that picks a weapon up) is not carried for that: it stands up
+ -- first.
+ local n7=w.char({asset='asset',health=40,full=40,pos=Vector(600,600,0)})
+ ply.trace={Entity=n7,HitPos=Vector(600,600,36)} ply.keys[IN_ATTACK]=true ply.aim=Vector(1,0,0)
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,n7)
+ local rag7=w.created[#w.created] local st7=A.Driven()[rag7]
+ check(st7 and st7.drag and st7.drag.stand==true,'taken by the gun')
+ w.poseAt=posed(.5) w.states[st7.id]={[S.balancing]=1}
+ tick() w.advance(A.GUN_OFF+.01) tick()
+ check(st7.drag.stand==true and st7.carried==nil,'low on its legs in its first moment: not carried for that')
+ w.advance(A.GUN_GRACE) tick() w.advance(A.GUN_OFF+.01) tick()
+ check(st7.drag.stand==nil and st7.carried==true,'still down there a moment later: carried')
+ ply.keys[IN_ATTACK]=nil tick()
+ w.poseAt=nil
+ w.steps=steps4
+ rag7:Remove()
+ -- (What follows counts the bodies made.)
+ w.created[#w.created]=nil
 
  -- Deep water: it floats, treads water and swims for the nearest place it can stand; there it finds its feet.
  local n5=w.char({asset='asset',health=40,full=40,pos=Vector(0,900,0)})
@@ -2854,6 +3088,33 @@ function scenarios.lasting()
  check(w.errors==nil,w.errors)
 end
 
+function scenarios.defaults()
+ -- The game keeps an archived console variable's value whether or not it was ever changed, so a new default does not
+ -- reach a game that ran the old one. Once per server a setting still at an old default is moved to the new one
+ -- (ADR 0321: the flinch's share, 12 in the fourth round, kept every light hit from the engine).
+ local w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='12'}})
+ check(w.cvars.mmdhl_active_ragdoll_flinch=='0' and w.cvars.mmdhl_active_ragdoll_defaults=='1','the flinch\'s first default, kept by the game, is moved to the new one')
+ check(#w.commands==2,'by two console commands, once')
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='12',mmdhl_active_ragdoll_defaults='1'}})
+ check(w.cvars.mmdhl_active_ragdoll_flinch=='12' and w.commands==nil,'set to 12 after that, it stays, and nothing is run')
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='20'}})
+ check(w.cvars.mmdhl_active_ragdoll_flinch=='20' and w.cvars.mmdhl_active_ragdoll_defaults=='1','a value of the player\'s own is left')
+ w=game('server',true,{defaults=true})
+ check(w.cvars.mmdhl_active_ragdoll_flinch=='0' and w.cvars.mmdhl_active_ragdoll_defaults=='1','a fresh game has the new default')
+ -- (Its own default, as a reset gives it: not only what the move leaves.)
+ local declared for _,d in ipairs(w.M.SETTINGS) do if d[1]=='mmdhl_active_ragdoll_flinch' then declared=d[2] end end
+ check(declared=='0' and w.commands and #w.commands==1,'declared so, and nothing but the version is set in a fresh game')
+ w=game('client',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='12'}})
+ check(w.cvars.mmdhl_active_ragdoll_defaults==nil and w.cvars.mmdhl_active_ragdoll_flinch=='12' and w.commands==nil,'a client moves nothing: the settings are the server\'s')
+ -- With the switch on, a game that kept 12 hands the lightest hit to the engine.
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='12'}})
+ w.set('mmdhl_active_ragdoll',1)
+ local npc=w.char({asset='asset',health=100,full=100,pos=Vector(10,20,30)})
+ npc:TakeDamageInfo(w.damage(1))
+ check(#w.created==1 and w.M.Waiting(npc),'and a light hit staggers its characters again')
+ w.set('mmdhl_active_ragdoll',0)
+end
+
 function scenarios.proposals()
  -- Round four's proposals (ADR 0310): a light hit is flinched off on the character's own animation; a running
  -- character's shapes are put ahead of its bones; a body rolls down stairs; a character braces before a vehicle.
@@ -2868,6 +3129,18 @@ function scenarios.proposals()
  a,b,c=M.ShapeLead(40,40,0) check(a==0 and b==0 and c==0,'not by a jump')
  near(M.CarHits(200,0,400,0,40),.5) check(M.CarHits(200,60,400,0,40)==nil and M.CarHits(-50,0,400,0,40)==nil,'in its way, not beside it or behind it')
  check(M.CarHits(200,0,100,0,40)==nil and M.CarHits(400,0,400,0,40)==nil,'not a slow one, not one still far off')
+
+ -- By default every hit that counts is the engine's (the user's report of 2026-12-02 on the flinch's first default,
+ -- 12: "I don't see the character does anything in game when hit, just a minor body lean"): the lightest hit on a
+ -- character with all of its health hands it over, and nothing of it is turned on its animation.
+ do
+  local w=game('server',true,{defaults=true})
+  w.set('mmdhl_active_ragdoll',1)
+  local light=w.char({asset='asset',health=100,full=100,pos=Vector(10,20,30)})
+  light:TakeDamageInfo(w.damage(1))
+  check(#w.created==1 and w.M.Waiting(light) and next(light.manipulated or {})==nil,'with the defaults a light hit staggers it')
+  w.set('mmdhl_active_ragdoll',0)
+ end
 
  local w=game('server',true,{drive=true,flinch=12})
  w.set('mmdhl_active_ragdoll',1)

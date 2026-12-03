@@ -173,3 +173,132 @@ by accident and is not looked into yet.
   head is out of the water about half the time. Where no place to stand is within 1400 units it treads water for
   good.
 - A flinch turns bones on the server; in a multiplayer game that is a few bone updates a tick for 0.6 s a flinch.
+
+## The user's report on the round, and the fix
+
+The user's report of 2026-12-02 on this round: "The round's result needs adjustment, currently it is very buggy.
+1. Where is the delirium-physics part? I don't see the character does anything in game when hit, just a minor body
+lean and return within a second. [...] 2. The physics grabbing is strange, by point the physics gun to the character
+and not moving it, the character can't stand and instantly dropped to the ground, off from the behavior of round 3.
+It is making the leans, steps and resists behavior completely gone." Both were things this round added, and both had
+passed its tests. [ADR 0321](../decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)
+has the decisions; this is what was found and what the runs showed.
+
+### The hit
+
+The lean is the round's flinch: a hit under 12 % of a character's full health left it on its animation and turned
+its spine for 0.62 s. A pistol takes 5, an SMG 4; a soldier has 50 health. The round's own test shot a citizen of 40
+health with 6. The flinch is now off by default.
+
+That alone would not have reached the user's game. The game keeps every archived console variable's value in
+`cfg/server.vdf`, changed or not: the PoC's own file still had `"mmdhl_active_ragdoll_flinch" "12"` from this round's
+runs, and the first run of the fix showed it (the probe printed 12, and a soldier hit in the leg by an SMG leant and
+ran on). So a setting that still holds an old default is moved once per server (`mmdhl_active_ragdoll_defaults`), as
+the collision joints did in ADR 0298. In the next run the same file came up as 0, and:
+
+| Hit, with the settings as they come | Before | After |
+|---|---|---|
+| Pistol (5) in a citizen's chest (40 health) | taken (5 is over 4.8) | taken: it staggers 25 to 31 units, a hand at the wound, and is back on its animation 4.5 s on |
+| SMG (4) in a soldier's leg (50 health) | a lean, and it ran on | taken: it staggers, its leg gives way at 2.5 s, it lies 2 s and gets up |
+| SMG (4) in a soldier's chest | a lean | taken: it steps back 20 to 40 units and is back 5 s on |
+
+### The physics gun
+
+The round's hold told every body the gun took to hang (`D.Held`: the engine's behaviours are stopped, the balance
+with them). A character on its feet now keeps its balance in the gun's hold, and is carried only once it is off its
+feet. Four versions of that were built and run:
+
+1. **The engine's spring, its far end led to the beam's end at a walk.** In the PoC a character held still stood (its
+   hips within 2 units for 6 s), stepped 68 units after a beam drawn aside, and never fell. The user, reading that:
+   "the character should more closely be grabbed by physics gun, which means that if the physics gun get moved too
+   fast, the character can not keep up and could lost balance. The character's physics gun active location should
+   be more attached to the physics gun."
+2. **The game's hold on the point, the engine balancing.** The point aimed at is held on the beam's end by the
+   game's physics, as a carried body's is, and nothing of the engine's is stopped. Against the made-up game with
+   joints: it stands while the beam is still, keeps its feet with the point within 20 cm of the beam's end while
+   the beam goes at up to 2.5 m/s, and loses them at 3 m/s and more. At the hold's own pace (1200 inches a second)
+   a flick of 2.5 m threw it, its chest at 16 m/s and its hips 0.9 m off the ground, so a character on its feet is
+   drawn at 200 at the most. In the PoC it stood, stepped 102 units after a beam drawn at 20 degrees a second with
+   the point 4 to 7 units from the beam's end, and lost its feet when the beam went at 60. Then two things went
+   wrong. The beam's end keeps its height and the ground does not: drawn over ground 5 units lower the character
+   hung with its feet off the ground and never found them, and one drawn up a slope hung by its head with its knees
+   on the ground. And a citizen that was crouching to pick a weapon up when the gun took it, by a point on its hips,
+   stood up, turned about that point and was upside down within a second: the hips are the engine's root.
+3. **The same, at the height its standing pose gives the point, and not by the hips.** Up and down a character on
+   its feet was held at the height its standing pose gives the point over the ground it is on, plus what the beam's
+   end has been raised or lowered since the gun took it, less a band; a character taken by its hips is held by the
+   body over them. With the development build it did all of the table below; with the package as built the
+   character stood with its feet 3 units off the ground (the pose is the model's: the body stands where the
+   engine's balance and the game's floor put it, and the lift the engine's ground gets under a living character was
+   on top), and as it walked after the beam its hips crossed the height at which it counts as lifted and it was
+   carried for two seconds.
+4. **Along the ground only, the body held a fifth of the character, never the hips.** The hold sets the point's
+   velocity along the ground, and up and down the point keeps the engine's word: the character stands and steps at
+   its own height. Only a beam's end raised or lowered beyond the band takes the point up or down, by what is over
+   it, from where it was. In the run of the package as built of the version before, a character carried by its hand
+   lay on the ground with the hand 16 to 32 units under the beam: the game's joints drew the light hand back to the
+   body. The body held now weighs a fifth of the character while the gun has it; a body carried by its hips swung
+   with twenty times the energy of one carried by its chest in the module's trials, so the body over the hips is
+   held instead, standing or carried. And a character set on its feet by the gun stood at up to 1.17 of the bind
+   pose's height (the lift of a living character's ground and the engine's stance) and was taken for lifted at
+   1.12, again and again, so lifted is now over 1.3. That is what is in the package.
+
+What the PoC run of the third version showed with the development build (gm_construct, a citizen taken by its chest
+at 200 units), the fourth's in [the run of the package as built](#the-run-of-the-package-as-built-after-the-fix):
+
+| What the gun does | What the character does |
+|---|---|
+| Held still, 3 s | stands: its hips within 1 unit, the point on the beam's end |
+| The beam drawn aside at 20 degrees a second (70 units a second), 105 units | walks after it, the point 2 to 5 units from the beam's end, and stands there |
+| The beam drawn back at 60 degrees a second (209 units a second) | leans to 0.76 of upright, loses its feet half a second on and is carried; the point catches the beam up; 3 s after the gun stopped it is on its feet again |
+| The beam raised 80 units in a second | carried, its hips 124 units over the ground |
+| Lowered again | hangs, its legs swinging, and stands 2.4 s after it came down |
+| Let go | stands, and its picture goes back to its animation |
+| A flick of 35 degrees with the gun on its upper arm | drawn 117 units by the arm in a second and a half, on its feet throughout |
+| The gun's other button, on its upper arm | the arm is frozen where it is and the character stands by it; the trigger held on does not take it again |
+
+The tie had lasted one tick in the first run of the fix: the game asks the gun's hook again at every tick the
+trigger is held over a thing the gun does not hold, and that took the body again and untied it.
+
+Two of these runs had something else in them: a character taken by the gun with no command of the probe's, and a
+view that was not where the probe had put it. The gun's own lines say what it was ("held by its L_UpperArm"): mouse
+clicks and movement reaching the game's window while someone used the computer. The run of the package as built
+shuts the mouse and the bound keys out of the game (`InputMouseApply`, `PlayerBindPress`).
+
+**Where it stands:** on `main` as `61902d25`, published to the project's item as `0.0.0-dev.20261203075716+a78d9bc9` (the change note is the
+version line with the commit's neutral subject); still off by default, inert while off, and not on the Workshop
+page, in the changelog or in the README.
+
+### The run of the package as built, after the fix
+
+The package built from the commit's tree, in the PoC (gm_construct), the mouse and the keys kept out of the game:
+
+| What | What it did |
+|---|---|
+| The settings as they come | the flinch read 0 at the start: the PoC's `server.vdf` had kept 12, and it was moved |
+| A pistol's bullet in a citizen's chest | the engine's: it staggered 16 to 27 units with a hand at the wound and was back on its animation 5 s on |
+| An SMG's bullet in a soldier's leg | its leg gave way 2.5 s on; it lay, got up 8 s on and stood |
+| The gun on a citizen's chest, held still, 3 s | it stood at its own height (hips 39.6 to 40.2 units over the ground, feet on it), the point on the beam's end |
+| The beam drawn aside at 20 degrees a second | it walked 86 units after the point and stood |
+| The beam drawn back at 60 degrees a second | it could not keep up: its trunk went to 0.69 of upright and it lost its feet; carried, it hung by its chest and was on its feet again 1.5 s on |
+| The beam raised, then lowered | carried, its hips 97 units over the ground; set down, on its feet at once |
+| Let go | it stood, and its picture went back to its animation |
+| The gun on a citizen's right hand, held still | it stood, the hand 5 units from the beam's end |
+| Drawn aside by the hand at 20 degrees a second | it leant after its arm, stumbled and went down; carried by the hand, the hand 1 to 4 units from the beam's end |
+| Lifted by the hand | it hung from its raised hand, its feet 50 to 75 units off the ground |
+| One knocked down, taken where it lay and lifted to standing height | carried by its chest, then on its feet within 1.5 s; let go, it stood and went back |
+| The gun's other button on a forearm | the forearm frozen in the air, the character standing by it with the trigger held and let go; a reload let it go |
+| The switch off | no hooks, no bodies, the engine closed |
+
+No Lua errors.
+
+### Tests
+
+- The module: three more tests against the made-up game (`delirium/native/tests/hosted.rs`): a body the gun holds
+  keeps its feet until the beam outruns it (still; drawn 2.5 m at 1.5 m/s to its side, forward and backward; at 6
+  m/s and at once it loses them, drawn and not thrown), a body the beam lifts is off the ground though the engine
+  says it balances, and a carried body set down stands with a fresh agent from 5 to 70 cm up (with the agent it had
+  it stood in about half the trials, which is why it gets a fresh one).
+- The Lua harness: the scenario `lasting`'s part on the gun, written again, and a new scenario `defaults`. 44 single
+  changes to the code (the gun always carrying or never, the pace, the catch-up, up and down held always or never,
+  the band, the hips, the tie, a limp body, the defaults' move, and so on) each fail a scenario.

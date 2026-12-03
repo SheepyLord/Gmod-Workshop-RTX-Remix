@@ -6,9 +6,7 @@ for players on the x86-64 beta, `companion/nativeloader/lua/nativeloader/menu/br
 - `BranchNoticeMenuTests` runs [`branch_notice_harness.lua`](branch_notice_harness.lua.md) under LuaJIT, one scenario
   per test (skipped without LuaJIT):
   - shown with the record at 1.0.4 on the x86-64 beta's layout, and with a newer record (1.2.0, 1.0.10, 10.0.0);
-  - shown with the record this repository ships (it names 1.0.4 since that loader's release on 2026-12-03; while it
-    named 0.16.0 the notice stayed off);
-  - never with an older record, on another branch or an unexpected `BRANCH` value, in the
+  - never with an older record (the shipped one included), on another branch or an unexpected `BRANCH` value, in the
     default version's 64-bit game (its `BRANCH` also says "x86-64"), with a missing or invalid record, or outside the
     menu realm;
   - the main button opens the latest release, and the Baidu button shows only with a Baidu link;
@@ -16,7 +14,7 @@ for players on the x86-64 beta, `companion/nativeloader/lua/nativeloader/menu/br
   - hidden until the next start, with the timer stopped;
   - nothing while a game runs, and a menu panel that comes later or has no `Call`;
   - a translation that `string.format` refuses falls back to English and is said once;
-  - the preview command shows it with an older record too, only in the x86-64 beta's game;
+  - the preview command shows it with the shipped record, only in the x86-64 beta's game;
   - nothing queued while the page loads, and translated.
 - `BranchNoticePageTests` runs [`branch_notice_page.js`](branch_notice_page.js.md) under Node (skipped without Node).
   It checks structure, not measured sizes: placed below the game's warning with the buttons before the steps, at the

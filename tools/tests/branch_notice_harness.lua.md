@@ -14,7 +14,7 @@ scenario's reset, so one can take it away), `util.TableToJSON` (which keeps each
 luajit tools\tests\branch_notice_harness.lua <repo> <scenario>
 ```
 
-Scenarios: `shown`, `newer-record`, `old-record`, `shipped-record`, `other-branches`, `layouts`, `bad-record`, `mirror`, `ready`, `hide`,
+Scenarios: `shown`, `newer-record`, `old-record`, `other-branches`, `layouts`, `bad-record`, `mirror`, `ready`, `hide`,
 `in-game`, `panel-late`, `format`, `preview`, `loading-page`, `translation`, `not-menu` (what each checks: [test_branch_notice.py](test_branch_notice.py.md)).
 Prints `PASS <scenario>`; a failed check raises, which exits non-zero with its message. Reads the script and the
 shipped record; writes nothing.

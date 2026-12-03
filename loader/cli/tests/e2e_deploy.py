@@ -137,7 +137,7 @@ def main():
                                                 'root_files': [{'path': 'garrysmod/lua/bin/gmcl_e2e_win64.dll'}]},
                                   {'native/root/garrysmod/lua/bin/gmcl_e2e_win64.dll': b'MZ-module'}),
          game / 'garrysmod' / 'addons' / 'lua.gma')
-    config = {'schema': 1, 'allow': {'workshop': ['2001'], 'local': ['garrysmod/addons/runtime.gma',
+    config = {'schema': 1, 'workshop': {'account': 'off'}, 'allow': {'workshop': ['2001'], 'local': ['garrysmod/addons/runtime.gma',
                                                                       'garrysmod/addons/lua.gma'],
                                      'dev_folders': [str(dev)]}}
     (game / 'native-loader').mkdir()

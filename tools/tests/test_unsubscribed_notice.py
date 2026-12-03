@@ -22,6 +22,9 @@ class UnsubscribedNoticeTests(unittest.TestCase):
     def test_a_subscribed_account_sees_nothing(self):
         self.run_case('subscribed')
 
+    def test_account_capability_retires_the_shared_switch_and_cards(self):
+        self.run_case('capable-loader')
+
     def test_an_account_that_does_not_subscribe_sees_the_card_once(self):
         self.run_case('not-subscribed')
 

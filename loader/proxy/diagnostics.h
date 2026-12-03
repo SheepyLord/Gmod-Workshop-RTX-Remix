@@ -25,6 +25,7 @@ struct System {
   std::vector<GraphicsAdapter> graphics;
   std::optional<performance::Selection> performance_tier;
   bool rtx_active = false;
+  std::string account_notice;  // this start's RTX item only, no account or Steam location
   std::optional<loader_release::Record> released_loader;
 
   std::uint32_t process_id = 0;
@@ -39,5 +40,5 @@ std::string serialize(const System& system, std::string_view version, std::strin
 // Best-effort hardware query and hash of the installed bootstrap; failures remain display-only.
 // With an effective plan, use the prepared session layers. Otherwise make a read-only preview.
 std::string collect(const std::filesystem::path& root, const journal::Generation& generation,
-                    const activate::Plan* effective = nullptr);
+                    const activate::Plan* effective = nullptr, std::string_view account_notice = {});
 }  // namespace nl::proxy::diagnostics

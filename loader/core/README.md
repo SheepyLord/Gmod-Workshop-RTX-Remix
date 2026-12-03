@@ -158,3 +158,5 @@ Signing and recipe authentication run in ordinary startup or CLI code. The modul
 `src/performance.cpp` classifies the adapter and formats its final effective low-memory choice. `src/startup.cpp` runs the proxy's enabled callback after validating the
 configuration and before discovery. Deployment space failures carry exact byte figures
 for the native first-install notice. [ADR 0314](../../docs/decisions/0314-small-fixes-of-the-next-loader.md)
+
+ADR 0313 adds `include/nl/account_subscriptions.h` and `src/account_subscriptions.cpp`. The reader validates the entire signed-in account list for app 4000. Discovery maps the result to the existing disable and unsubscribe decisions. Startup also checks the journal before activating a fallback.

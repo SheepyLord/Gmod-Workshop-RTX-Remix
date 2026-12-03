@@ -79,3 +79,5 @@ It also checks the WER note for RTX-on and RTX-off starts.
 The first-install acknowledgement checks the early WER line before the status report exists. A missing-window
 assertion and a communications timeout both kill and reap the child, close its pipes and surface the initiating
 error. The harness checks both paths on harmless child processes.
+
+The shared Workshop fixture sets `workshop.account` to `off`. The account-required path has its own two-route host test in [account_subscriptions.py](account_subscriptions.py.md).

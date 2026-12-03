@@ -223,9 +223,12 @@ void restore_session_cvars(StartupContext& context) noexcept {
 void hide_rtx_addons(StartupContext& context) noexcept {
   auto& report = context.report.session;
   try {
-    if (!context.prepared.journal || !context.prepared.journal->current) return;
-    auto names = session::hidden_addons(*context.prepared.journal->current);
-    const auto dependencies = session::module_dependencies(*context.prepared.journal->current);
+    const journal::Generation empty;
+    const auto& generation = context.prepared.journal && context.prepared.journal->current
+                                 ? *context.prepared.journal->current : empty;
+    if (!context.prepared.journal && !context.prepared.rtx_account_notice) return;
+    auto names = session::hidden_addons(generation);
+    const auto dependencies = session::module_dependencies(context.prepared.workshop_withheld ? empty : generation);
     if (names.empty() && dependencies.empty() && context.read_redirects.empty()) return;
     modules::Setup setup;
     setup.root = std::filesystem::absolute(context.root);
@@ -386,7 +389,7 @@ void startup_cxx(StartupContext& context) noexcept {
       }
       context.report.session.notes.push_back(observer::disable_window_ghosting());
     }
-    if (context.prepared.config.from_file && context.prepared.config.enabled && context.prepared.journal &&
+    if (!context.prepared.workshop_withheld && context.prepared.config.from_file && context.prepared.config.enabled && context.prepared.journal &&
         context.prepared.journal->current && !context.prepared.journal->pending) {
       try {
         auto display = presentation::prepare(context.root, *context.prepared.journal->current);
@@ -461,13 +464,19 @@ void startup_cxx(StartupContext& context) noexcept {
     // Without RTX, put back console variables an earlier RTX session changed (M5, ADR 0010), and keep
     // RTX-only add-ons out of the session (ADR 0013).
     if (context.report.activation.outcome != "active" && context.prepared.config.from_file && context.prepared.config.enabled) {
-      restore_session_cvars(context);
+      if (!context.prepared.workshop_withheld || context.prepared.deployment.blocked_by == deploy::Report::BlockedBy::none)
+        restore_session_cvars(context);
       // Runtime rollback removed its menu redirect. Vanilla gets a fresh view with no effective
       // tier, including deployment/recipe refusals and failures after layer preparation.
-      if (context.prepared.journal && context.prepared.journal->current && !context.prepared.journal->pending) {
+      if ((!context.prepared.journal || !context.prepared.journal->pending) &&
+          (context.prepared.rtx_account_notice || (context.prepared.journal && context.prepared.journal->current))) {
         auto inactive = context.report.activation.plan;
         inactive.activate = false;
-        auto menu = presentation::prepare_main_menu(context.root, *context.prepared.journal->current, &inactive);
+        const journal::Generation empty;
+        const auto& generation = !context.prepared.workshop_withheld && context.prepared.journal && context.prepared.journal->current
+                                     ? *context.prepared.journal->current : empty;
+        const auto notice = context.prepared.rtx_account_notice;
+        auto menu = presentation::prepare_main_menu(context.root, generation, &inactive, notice ? account::name(*notice) : "");
         for (auto& redirect : menu.redirects) context.read_redirects.emplace_back(std::move(redirect.source), std::move(redirect.replacement));
         for (auto& note : menu.notes) context.report.session.notes.push_back(std::move(note));
       }

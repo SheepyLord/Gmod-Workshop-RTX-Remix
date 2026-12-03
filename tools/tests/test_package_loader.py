@@ -1,5 +1,6 @@
 """Tests for package_loader.py: the end-user bundle, and the shipped default config.json."""
 import json
+import os
 import shutil
 import struct
 from unittest import mock
@@ -16,7 +17,7 @@ sys.path.insert(0, str(TOOLS))
 import package_loader as pl  # noqa: E402
 
 SCRATCH = REPO / 'out' / 'tmp'
-NLCTL = next((p for p in (REPO / 'out/build/win64-release/loader/cli/nlctl.exe', REPO / 'out/build/win64-debug/loader/cli/nlctl.exe')
+NLCTL = next((p for p in (REPO / 'out/build/win64-release/loader/cli/nlctl_test.exe', REPO / 'out/build/win64-debug/loader/cli/nlctl_test.exe')
               if p.is_file()), None)
 
 
@@ -149,17 +150,21 @@ class BundleTests(unittest.TestCase):
     def test_the_version_comes_from_cmake(self):
         self.assertRegex(pl.project_version(), r'^\d+\.\d+\.\d+$')
 
-    @unittest.skipUnless(NLCTL, 'nlctl.exe is not built')
+    @unittest.skipUnless(NLCTL, 'the fixture CLI is not built')
     def test_the_shipped_config_is_accepted_by_the_loader(self):
         game = self.root / 'game'
         (game / 'bin/win64').mkdir(parents=True)
         (game / 'native-loader').mkdir()
         shutil.copy2(REPO / 'dist/native-loader/config.json', game / 'native-loader/config.json')
-        (self.root / 'no-steam').mkdir()
-        done = subprocess.run([str(NLCTL), 'plan', str(game), '--steam-dir', str(self.root / 'no-steam'), '--json'],
-                              capture_output=True, text=True, encoding='utf-8')
+        steam = self.root / 'steam'
+        (steam / 'userdata/7').mkdir(parents=True)
+        env = dict(os.environ, NL_TEST_STEAM_FOLDER=str(steam), NL_TEST_STEAM_ACCOUNT='7', NL_TEST_STEAM_ACCOUNT_AFTER='7')
+        done = subprocess.run([str(NLCTL), 'plan', str(game), '--steam-dir', str(steam), '--json'],
+                              capture_output=True, text=True, encoding='utf-8', env=env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn('3829070317', done.stdout)
+        plan = json.loads(done.stdout)
+        self.assertEqual(plan['workshop_account']['state'], 'known')
+        self.assertTrue(any(item['label'] == '3829070317' and item['account_state'] == 'not listed' for item in plan['decisions']))
 
 
 if __name__ == '__main__':

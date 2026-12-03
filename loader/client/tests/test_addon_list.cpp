@@ -133,7 +133,7 @@ TEST_CASE("add-on list: the RTX item in the list removes the package at the next
   write(steamapps / "workshop" / "appworkshop_4000.acf",
         "\"AppWorkshop\" { \"appid\" \"4000\" \"WorkshopItemsInstalled\" { \"3829070317\" { \"size\" \"1\" } } "
         "\"WorkshopItemDetails\" { \"3829070317\" { \"subscribedby\" \"12345678\" } } }");
-  write(root / "native-loader" / "config.json", R"({"schema": 1, "allow": {"workshop": ["3829070317"], "subscribed_content": false}})");
+  write(root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["3829070317"], "subscribed_content": false}})");
   const auto start = [&] {
     nl::deploy::Options options;
     options.allow_running_game = true;

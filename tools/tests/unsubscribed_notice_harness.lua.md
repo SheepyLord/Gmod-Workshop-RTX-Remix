@@ -20,3 +20,5 @@ Scenarios: `subscribed`, `not-subscribed`, `waits-for-the-list`, `growing-list`,
 `addon-state`. Each prints
 `PASS <scenario>` and exits 0, or raises an error (exit 1) naming what differed. It reads the script and writes nothing.
 Run by [`test_unsubscribed_notice.py`](test_unsubscribed_notice.py.md).
+
+The `capable-loader` scenario sets the account capability while Steam reports the item disabled. It asserts zero calls to change GMod's shared list and zero cards, timers or forced notice commands.

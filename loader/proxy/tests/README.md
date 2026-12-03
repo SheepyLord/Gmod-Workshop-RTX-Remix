@@ -120,3 +120,5 @@ The signed recipe tests start both synthetic host layouts with proxy targets tha
 `test_fault_location.cpp` supplies named Windows event values and binary minidumps with process,
 image, time and module-range variations, receipt integrity, corroboration, conflicts and missing candidates. `test_loading.cpp` exercises disk-space decisions,
 the native button, the deadline and the process WER flag interface.
+
+`account_subscriptions.py` tests both bootstrap routes with generated archives and two fixture accounts, including a blocked withdrawal and CLI rollback. Its [usage](account_subscriptions.py.md) also covers comparing the shared-record escape with a locally built 0.16.0 CLI.

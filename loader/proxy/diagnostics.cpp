@@ -89,6 +89,7 @@ std::string serialize(const System& system, std::string_view version, std::strin
   out += "],\"performance_tier\":" + (system.performance_tier ? performance::serialize(*system.performance_tier) : "null");
   out += ",\"client_bootstrap\":" + std::string(client::native_bootstrap_present(generation) ? "true" : "false");
   out += ",\"rtx_active\":" + std::string(system.rtx_active ? "true" : "false");
+  out += ",\"workshop_account_notice\":" + json::quote(system.account_notice);
   out += ",\"released_loader\":" + loader_release::serialize(system.released_loader);
   out += ",\"process_id\":" + std::to_string(system.process_id) + ",\"session_token\":" + json::quote(system.session_token);
   return out + '}';
@@ -104,10 +105,11 @@ void set_performance_tier(System& system, const activate::Plan& plan, std::wstri
 }
 
 std::string collect(const std::filesystem::path& root, const journal::Generation& generation,
-                    const activate::Plan* effective) {
+                    const activate::Plan* effective, std::string_view account_notice) {
   System system;
   std::string hash;
   try { system = query_system(); } catch (...) { }
+  system.account_notice = account_notice;
   try {
     const auto config = config::load(root);
     const auto set_session = [&](const activate::Plan& plan) {

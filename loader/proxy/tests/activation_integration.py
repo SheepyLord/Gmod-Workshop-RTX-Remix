@@ -157,6 +157,8 @@ def main():
             self.source.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(package, self.source)
             self.config = {'schema': 1, 'allow': {'workshop': ['123']} if workshop else {'local': [str(self.source)]}}
+            if workshop:
+                self.config["workshop"] = {"account": "off"}  # shared-record fixture
             self.save()
             self.journal = self.root / 'native-loader/state.json'
             self.status = self.root / 'garrysmod/data/native-loader/status.json'

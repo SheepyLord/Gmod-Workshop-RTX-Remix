@@ -35,7 +35,8 @@ TEST_CASE("Steam switch: an item of the account's list is enabled, switched off 
   CHECK(steam_item(kList, "222") == SteamItem::enabled);  // no disabled_locally: on
   CHECK(steam_item(kList, "4000") == SteamItem::not_listed);  // "appid" is no item
   CHECK(steam_item(kList, "1") == SteamItem::not_listed);
-  CHECK(steam_item(R"("subscribedfiles" { })", "3829070317") == SteamItem::not_listed);
+  CHECK(steam_item(R"("subscribedfiles" { "appid" "4000" })", "3829070317") == SteamItem::not_listed);
+  CHECK(!steam_item(R"("subscribedfiles" { })", "3829070317").has_value());
   // Not Steam's list: no verdict.
   CHECK(!steam_item(R"("something" { "0" { "publishedfileid" "3829070317" } })", "3829070317").has_value());
   CHECK(!steam_item("\"subscribedfiles\" { broken", "3829070317").has_value());

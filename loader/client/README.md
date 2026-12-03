@@ -92,3 +92,5 @@ BSD-3-Clause notice. Build with the normal tools/build.ps1 flow. Development/bui
 belongs under the repository's out directory; no build step installs into a real game.
 
 The module's status table includes `signed_render_recipes`. The catalog reads the capable loader's signed selection from the active owner's status for this process. Missing or stale reports give false. Only the loader authenticates recipes. [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)
+
+`steam_switch.cpp` maps the core account reader's four states to the existing optional item-state API for the menu. [ADR 0313](../../docs/decisions/0313-workshop-packages-follow-the-signed-in-account.md)

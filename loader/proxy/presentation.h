@@ -41,6 +41,6 @@ Prepared prepare(const std::filesystem::path& root, const journal::Generation& g
 // Prepare only the main menu, using the effective session plan after tier writes (or an inactive
 // plan for vanilla fallback). With no plan, diagnostics makes its read-only preview.
 Prepared prepare_main_menu(const std::filesystem::path& root, const journal::Generation& generation,
-                           const activate::Plan* effective = nullptr);
+                           const activate::Plan* effective = nullptr, std::string_view account_notice = {});
 
 }  // namespace nl::proxy::presentation

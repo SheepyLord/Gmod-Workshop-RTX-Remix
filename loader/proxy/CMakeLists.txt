@@ -53,6 +53,7 @@ function(nl_add_proxy target name generated_dir)
   add_library(${target} SHARED bootstrap.cpp "${generated_dir}/thunks.asm" "${generated_dir}/${name}.def"
     "${CMAKE_CURRENT_BINARY_DIR}/${target}/version.rc")
   if(ARGV3 STREQUAL "test-hooks")
+    target_sources(${target} PRIVATE $<TARGET_OBJECTS:nl_test_account>)
     target_compile_definitions(${target} PRIVATE NL_TEST_HOOKS)
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:nl_test_keys>)
   elseif(NL_RELEASE_BUILD)

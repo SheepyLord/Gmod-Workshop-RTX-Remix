@@ -150,6 +150,8 @@ remain pure pass-through and do not update the status file; compare its PID/time
 
 ## config.json (schema 1)
 
+The optional `"workshop": {"account": "required"}` setting requires a Workshop item to be enabled for the signed-in Steam account. This is the default when the section or key is absent. Set `workshop.account` to `"off"` to use the shared Workshop record as in 0.16.0. Other values and unknown keys are errors. Local archives and development folders retain their explicit permissions. [ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)
+
 Implemented by `nl::config` (`loader/core/src/config.cpp`). Check what the loader would do with
 `nlctl plan <game root>`.
 
@@ -252,6 +254,8 @@ original once it changes or a new version differs, ADR 0035).
 | Delete `bin\win64\winmm.dll` | Loader gone; deployed files stay inert until `uninstall-loader.ps1` removes them |
 
 ## status.json (schema 1, M4)
+
+A loader with `account-subscriptions` records the account check and its reason in `deployment.notes` under `Workshop subscriptions:`. Each Workshop candidate gets a `Workshop item <id>:` line with the item's state and reason, including packages withdrawn this start. These lines carry the public item ID only. `nlctl status` shows the last start's lines and `nlctl plan` checks the current account. [ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)
 
 Written by `nl::status` after the active main-game startup step, including vanilla outcomes caused
 by missing/disabled/invalid config, no deployed runtime, RTX off, pending state or an activation

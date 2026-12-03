@@ -259,7 +259,7 @@ Prepared prepare(const std::filesystem::path& root, const journal::Generation& g
 }
 
 Prepared prepare_main_menu(const std::filesystem::path& root, const journal::Generation& generation,
-                           const activate::Plan* effective) {
+                           const activate::Plan* effective, std::string_view account_notice) {
   Prepared prepared;
   try {
     fs::refuse_links(root, kMainMenu);
@@ -270,7 +270,7 @@ Prepared prepare_main_menu(const std::filesystem::path& root, const journal::Gen
     const bool bootstrap = client::native_bootstrap_present(generation);
     std::string decorated;
     try {
-      decorated = decorate_main_menu(text, diagnostics::collect(root, generation, effective), bootstrap);
+      decorated = decorate_main_menu(text, diagnostics::collect(root, generation, effective, account_notice), bootstrap);
     } catch (const std::exception& error) {
       if (!bootstrap) throw;
       prepared.notes.push_back("native loader main menu: " + std::string(error.what()) +

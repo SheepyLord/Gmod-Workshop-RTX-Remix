@@ -371,11 +371,15 @@ nl::discovery::Environment environment(const fs::path& game_root, const std::opt
   // only the library the game sits in.
   auto env = !config.workshop.empty() || steam_dir ? nl::discovery::environment_for(game_root, steam_dir)
                                                    : nl::discovery::environment_in_library(game_root);
+  std::optional<nl::journal::Journal> journal;
   try {
-    env.deployed_workshop = nl::startup::deployed_workshop_items(nl::journal::load(game_root));
+    journal = nl::journal::load(game_root);
+    env.deployed_workshop = nl::startup::deployed_workshop_items(journal);
   } catch (const nl::journal::Error&) {
     // An invalid journal: plan still shows what discovery finds, and apply refuses on its own.
   }
+  const auto rollback_items = journal ? nl::startup::workshop_items(journal->previous) : std::set<std::string>{};
+  nl::discovery::read_account(config, env, rollback_items);  // --steam-dir locates archives only
   return env;
 }
 
@@ -386,6 +390,9 @@ int cmd_plan(const fs::path& game_root, const std::optional<fs::path>& steam_dir
   const auto plan = nl::planner::make_plan(nl::planner::consider(nl::discovery::discover(config, env)), config,
                                            *nl::manifest::parse_version(nl::version()));
   const auto* runtime = plan.runtime();
+  const std::string account_state = !config.workshop_account_required ? "off" :
+                                    !env.checked_account ? "not checked" : env.account.known ? "known" : "unknown";
+  const std::string account_reason = config.workshop_account_required ? env.account.reason : "using the shared Workshop record";
   if (json) {
     std::string out = "{\n  \"game_root\": " + nl::json::quote(utf8(game_root));
     out += ",\n  \"config\": {\"from_file\": " + std::string(config.from_file ? "true" : "false") +
@@ -395,13 +402,18 @@ int cmd_plan(const fs::path& game_root, const std::optional<fs::path>& steam_dir
            ", \"subscribed_content\": " + (config.subscribed_content ? "true" : "false") + "}";
     out += ",\n  \"workshop_content\": " + (env.workshop_content ? nl::json::quote(utf8(*env.workshop_content)) : "null");
     out += ",\n  \"disabled_workshop\": " + std::to_string(env.disabled_workshop.size());
+    out += ",\n  \"workshop_account\": {\"state\":" + nl::json::quote(account_state) +
+           ",\"reason\":" + nl::json::quote(account_reason) + "}";
     out += ",\n  \"runtime\": " + (runtime ? nl::json::quote(runtime->item.package->manifest.id) : "null");
     out += ",\n  \"decisions\": [";
     for (std::size_t i = 0; i < plan.decisions.size(); ++i) {
       const auto& d = plan.decisions[i];
       const auto& c = d.item.candidate;
       out += (i ? ",\n    " : "\n    ");
-      out += "{\"source\": \"" + std::string(nl::discovery::source_name(c.source)) + "\", \"label\": " +
+      if (c.source == nl::discovery::Source::workshop) {
+        out += "{\"account_state\":" + nl::json::quote(config.workshop_account_required ? nl::account::name(env.account.state(c.label)) : "unchecked") + ", ";
+      } else out += "{";
+      out += "\"source\": \"" + std::string(nl::discovery::source_name(c.source)) + "\", \"label\": " +
              nl::json::quote(c.label) + ", \"location\": " + (c.location.empty() ? "null" : nl::json::quote(utf8(c.location))) +
              ", \"content_only\": " + (c.content_only ? "true" : "false") +
              ", \"active\": " + (d.active ? "true" : "false") + ", \"activate_runtime\": " +
@@ -421,6 +433,7 @@ int cmd_plan(const fs::path& game_root, const std::optional<fs::path>& steam_dir
     print(out);
     return kOk;
   }
+  print("Workshop subscriptions: " + account_state + " (" + account_reason + ")\n");
   print("game root    " + utf8(game_root) + "\nconfig       " +
         (config.from_file ? std::string("native-loader/config.json") : std::string("none (defaults: nothing allowlisted)")) +
         (config.enabled ? "" : ", loader DISABLED") + "\nworkshop     " +
@@ -429,6 +442,8 @@ int cmd_plan(const fs::path& game_root, const std::optional<fs::path>& steam_dir
     const auto& c = d.item.candidate;
     std::string line = (d.active ? "ACTIVE  " : "skipped ") + std::string(nl::discovery::source_name(c.source)) + " " + c.label +
                        (c.content_only ? " (subscribed, content only)" : "");
+    if (c.source == nl::discovery::Source::workshop && config.workshop_account_required)
+      line += " [" + std::string(nl::account::name(env.account.state(c.label))) + "]";
     if (d.item.package) line += " -> " + d.item.package->manifest.id + " " + d.item.package->manifest.version.text;
     if (d.activate_runtime) line += " [runtime will be loaded]";
     if (!d.reason.empty()) line += ": " + d.reason;
@@ -460,6 +475,7 @@ int cmd_activation(const fs::path& game_root, bool json) {
   plan.notes = config.notes;
   if (!config.from_file) plan.reason = "native-loader/config.json is absent";
   else if (journal->pending) plan.reason = "journal has a pending transaction; activation is unsafe until recovery";
+  else if (const auto why = nl::startup::workshop_refusal(game_root, config, *journal->current)) plan.reason = *why;
   else plan = nl::activate::plan(*journal->current, config, nl::activate::environment_value, L"", nl::activate::primary_display,
                                  nl::activate::graphics_adapters, nl::gpu_diagnostics::probe(game_root),
                                  nl::activate::physical_memory);
@@ -619,9 +635,43 @@ int cmd_apply(const fs::path& game_root, const std::optional<fs::path>& steam_di
 }
 
 int cmd_rollback(const fs::path& game_root, bool json, bool dry_run) {
+  const auto refusal = [&]() -> std::optional<std::string> {
+    nl::fs::refuse_links(game_root, nl::journal::kPath);
+    const auto journal = nl::journal::load(game_root);
+    if (!journal || !journal->previous) return std::nullopt;
+    const auto& previous = *journal->previous;
+    if (std::none_of(previous.packages.begin(), previous.packages.end(),
+                     [](const auto& p) { return p.source == "workshop"; })) return std::nullopt;
+    nl::fs::refuse_links(game_root, nl::config::kConfigPath);
+    return nl::startup::workshop_refusal(game_root, nl::config::load(game_root), previous, true);
+  };
+  if (const auto why = refusal()) {
+    nl::deploy::Report refused;
+    refused.action = "rollback";
+    refused.outcome = "refused";
+    refused.error = *why;
+    return print_report(refused, json);
+  }
+  // Discovery precedes the deployer lock. Another command can replace the rollback target in
+  // between. Check the journal again under that lock, before the very first filesystem change.
+  bool checked = false;
+  std::optional<std::string> denied;
+  nl::fs::Counting writes(nl::fs::win32(), [&](std::uint64_t, std::string_view) {
+    if (!checked) {
+      denied = refusal();
+      checked = true;
+    }
+    if (denied) throw std::runtime_error(*denied);
+  });
   nl::deploy::Options options;
+  options.filesystem = &writes;
   options.dry_run = dry_run;
-  return print_report(nl::deploy::rollback(game_root, options), json);
+  auto report = nl::deploy::rollback(game_root, options);
+  if (denied) {
+    report.outcome = "refused";
+    report.error = *denied;
+  }
+  return print_report(report, json);
 }
 
 int cmd_uninstall(const fs::path& game_root, bool json, bool dry_run) {
@@ -636,10 +686,19 @@ int cmd_status(const fs::path& game_root, bool json, bool verify) {
   // Startup's previous-session summary is independent of the deployment journal, including when
   // there are no packages. Invalid/missing reports never make a read-only status command fail.
   std::string previous_json = "null", previous_text;
+  std::vector<std::string> subscription_notes;
   try {
     constexpr std::string_view path = "garrysmod/data/native-loader/status.json";
     nl::fs::refuse_links(game_root, path);
     const auto startup = nl::json::parse(nl::fs::read_file(nl::fs::join(game_root, path), 1u << 20));
+    if (const auto deployment = startup.find("deployment"); deployment && deployment->is_object()) {
+      if (const auto notes = deployment->find("notes"); notes && notes->is_array()) {
+        for (const auto& note : notes->as_array()) {
+          if (note.is_string() && (note.as_string().starts_with(nl::startup::kAccountNote) ||
+                                   note.as_string().starts_with(nl::startup::kItemNote))) subscription_notes.push_back(note.as_string());
+        }
+      }
+    }
     if (const auto previous = startup.find("previous_session"); previous && previous->is_object()) {
       nl::evidence::PreviousSession p;
       if (const auto reason = previous->find("reason"); reason && reason->is_string()) p.reason = reason->as_string();
@@ -655,6 +714,7 @@ int cmd_status(const fs::path& game_root, bool json, bool verify) {
   if (json) {
     std::string out = "{\n  \"game_root\": " + nl::json::quote(utf8(game_root)) + ",\n  \"ok\": " + (ok ? "true" : "false");
     out += ",\n  \"previous_session\": " + previous_json;
+    out += ",\n  \"workshop_subscriptions\": " + string_array_json(subscription_notes);
     out += ",\n  \"drift\": [";
     for (std::size_t i = 0; i < s.drift.size(); ++i) {
       out += (i ? ", " : "") + std::string("{\"path\": ") + nl::json::quote(s.drift[i].path) + ", \"problem\": \"" +
@@ -667,6 +727,7 @@ int cmd_status(const fs::path& game_root, bool json, bool verify) {
     return ok ? kOk : kCheckFailed;
   }
   if (!previous_text.empty()) print(previous_text);
+  for (const auto& note : subscription_notes) print(note + "\n");
   if (!s.journal) {
     print("nothing deployed (no native-loader/state.json)\n");
     return kOk;

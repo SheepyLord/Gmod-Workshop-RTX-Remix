@@ -4,6 +4,7 @@ configure_file(include/nl/version.h.in
   "${CMAKE_CURRENT_BINARY_DIR}/generated/include/nl/version.h" @ONLY)
 
 add_library(nl_core STATIC
+  src/account_subscriptions.cpp
   src/activate.cpp
   src/capabilities.cpp
   src/cmdline.cpp
@@ -52,6 +53,11 @@ target_include_directories(nl_core PUBLIC
 target_link_libraries(nl_core PRIVATE nl_lzma nl_build_options)
 # Packaged consumers of the core carry their PDB basename, never the builder's local folder.
 target_link_options(nl_core INTERFACE /PDBALTPATH:%_PDB%)
+
+# The fixture reader replaces the core archive member only in the unbundled hosts.
+add_library(nl_test_account OBJECT src/account_subscriptions.cpp)
+target_compile_definitions(nl_test_account PRIVATE NL_TEST_HOOKS)
+target_link_libraries(nl_test_account PRIVATE nl_core nl_build_options)
 
 # Direct object inclusion lets test executables resolve trusted_keys() without linking the shipped table.
 add_library(nl_test_keys OBJECT src/trusted_keys.cpp)

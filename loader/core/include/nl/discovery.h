@@ -5,6 +5,7 @@
 // Steam's record, not merely installed (ADR 0111).
 
 #include "nl/config.h"
+#include "nl/account_subscriptions.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -39,6 +40,8 @@ struct Candidate {
   // Workshop only: found among the subscribed items, not through the allowlist, so it may hold
   // content only (ADR 0027): the planner skips it if it holds native code.
   bool content_only = false;
+  bool account_withdrawal = false;  // an unrelated failed source must not keep this item exposed
+  std::optional<bool> shared_subscription;  // ADR 0111, for stored content returning through rollback
 };
 
 struct Environment {
@@ -50,7 +53,12 @@ struct Environment {
   // keeps a candidate while its folder is gone, so an update in progress keeps it and an unsubscribe
   // or a disable removes it, as for an allowlisted item.
   std::set<std::string> deployed_workshop;
+  account::Subscriptions account;
+  bool checked_account = false;
 };
+
+// Read one account list for this plan. Local-only games outside a library need no Steam access.
+void read_account(const config::Config& config, Environment& env, const std::set<std::string>& rollback_items = {});
 
 // Where Workshop items live: the library the game root sits in (<library>\steamapps\common\<dir>),
 // else the library Steam's libraryfolders.vdf lists for app 4000. `steam_root` replaces the

@@ -50,3 +50,5 @@ Steam removes the item, at the first start after no account on the computer subs
 
 Tested by [`tools/tests/test_unsubscribed_notice.py`](../../../../../tools/tests/test_unsubscribed_notice.py.md) (the menu
 realm under LuaJIT).
+
+If the start's status lists `account-subscriptions`, the script returns before registering the cards, timers, commands or handlers that mirror Steam's switch. With a missing capability, 0.16.0 retains the behavior above. A disable entry already in GMod's list stays until the player enables the item in Addons.

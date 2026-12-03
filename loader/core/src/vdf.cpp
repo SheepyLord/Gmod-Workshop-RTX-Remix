@@ -20,7 +20,7 @@ struct Token {
 
 class Tokenizer {
  public:
-  explicit Tokenizer(std::string_view text) : text_(text) {}
+  Tokenizer(std::string_view text, bool strict) : text_(text), strict_(strict) {}
 
   bool next(Token& token) {
     for (;;) {
@@ -61,7 +61,8 @@ class Tokenizer {
         }
         ++pos_;
       }
-      if (pos_ < text_.size()) ++pos_;  // closing quote; a missing one at the end is tolerated
+      if (pos_ < text_.size()) ++pos_;
+      else if (strict_) throw Error("KeyValues: unterminated quote");
       return true;
     }
     const std::size_t start = pos_;
@@ -73,6 +74,7 @@ class Tokenizer {
  private:
   static bool is_space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
   std::string_view text_;
+  bool strict_;
   std::size_t pos_ = 0;
 };
 
@@ -91,14 +93,14 @@ const Node* Node::find(std::string_view key) const noexcept {
   return match;
 }
 
-Node parse(std::string_view text) {
+static Node parse_document(std::string_view text, bool strict) {
   if (text.size() > kMaxBytes) throw Error("KeyValues text larger than " + std::to_string(kMaxBytes) + " bytes");
   Node root;
   root.block = true;
   std::vector<Node*> stack{&root};
   std::string key;
   bool have_key = false;
-  Tokenizer tokens(text);
+  Tokenizer tokens(text, strict);
   Token t;
   while (tokens.next(t)) {
     if (t.open) {
@@ -110,10 +112,12 @@ Node parse(std::string_view text) {
       stack.push_back(&stack.back()->children.back().second);
       have_key = false;
     } else if (t.close) {
+      if (strict && have_key) throw Error("KeyValues: key without a value");
       if (stack.size() == 1) throw Error("KeyValues: unbalanced '}'");
       stack.pop_back();
       have_key = false;
     } else if (conditional(t)) {
+      if (strict) throw Error("KeyValues: unexpected conditional");
       continue;
     } else if (!have_key) {
       key = std::move(t.text);
@@ -126,8 +130,12 @@ Node parse(std::string_view text) {
     }
   }
   if (stack.size() != 1) throw Error("KeyValues: unterminated '{' block");
+  if (strict && have_key) throw Error("KeyValues: key without a value");
   return root;
 }
+
+Node parse(std::string_view text) { return parse_document(text, false); }
+Node parse_strict(std::string_view text) { return parse_document(text, true); }
 
 Node load(const std::filesystem::path& file) {
   std::error_code ec;

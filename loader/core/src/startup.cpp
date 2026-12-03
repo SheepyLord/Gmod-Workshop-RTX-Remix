@@ -1,5 +1,6 @@
 #include "nl/startup.h"
 #include "nl/core.h"
+#include "nl/content.h"
 #include "nl/discovery.h"
 #include "nl/fs.h"
 #include <windows.h>
@@ -8,6 +9,10 @@
 
 namespace nl::startup {
 namespace {
+std::string workshop_id(const journal::Package& package) {
+  return fs::utf8(fs::join({}, package.location).lexically_normal().parent_path().filename());
+}
+
 bool same_source(const journal::Package& deployed, const discovery::Candidate& candidate) {
   if (deployed.source != discovery::source_name(candidate.source)) return false;
   auto original = fs::join({}, deployed.location).lexically_normal().make_preferred();
@@ -20,6 +25,11 @@ bool same_source(const journal::Package& deployed, const discovery::Candidate& c
 }  // namespace
 
 std::optional<std::string> keep_last_good_reason(const journal::Generation& current, const planner::Plan& proposed) {
+  for (const auto& decision : proposed.decisions) {
+    const auto& candidate = decision.item.candidate;
+    if (candidate.account_withdrawal && std::any_of(current.packages.begin(), current.packages.end(),
+        [&](const auto& package) { return same_source(package, candidate); })) return std::nullopt;
+  }
   for (const auto& deployed : current.packages) {
     const bool remains = std::any_of(proposed.decisions.begin(), proposed.decisions.end(), [&](const auto& decision) {
       return decision.active && decision.item.package && decision.item.package->manifest.id == deployed.id &&
@@ -44,14 +54,76 @@ std::optional<std::string> keep_last_good_reason(const journal::Generation& curr
 }
 
 std::set<std::string> deployed_workshop_items(const std::optional<journal::Journal>& journal) {
+  return journal ? workshop_items(journal->current) : std::set<std::string>{};
+}
+
+std::set<std::string> workshop_items(const std::optional<journal::Generation>& generation) {
   std::set<std::string> ids;
-  if (!journal || !journal->current) return ids;
-  for (const auto& package : journal->current->packages) {
+  if (!generation) return ids;
+  for (const auto& package : generation->packages) {
     if (package.source != discovery::source_name(discovery::Source::workshop)) continue;
     // The archive's folder is the item: .../workshop/content/4000/<id>/<name>.gma (as same_source reads it).
-    ids.insert(fs::utf8(fs::join({}, package.location).lexically_normal().parent_path().filename()));
+    ids.insert(workshop_id(package));
   }
   return ids;
+}
+
+namespace {
+std::optional<std::string> stored_workshop_refusal(const journal::Generation& generation, const config::Config& config,
+                                                   const discovery::Environment& env,
+                                                   const std::vector<discovery::Candidate>& candidates,
+                                                   bool restoring, bool verify_files) {
+  if (!config.workshop_account_required) return std::nullopt;
+  for (const auto& p : generation.packages) {
+    if (p.source != "workshop") continue;
+    const auto id = workshop_id(p);
+    const auto state = env.account.state(id);
+    const std::string prefix = "Workshop item " + id + ": ";
+    if (env.disabled_workshop.contains(id)) return prefix + "disabled in GMod's addon list";
+    if (state != account::State::enabled)
+      return prefix + account::explanation(state) + (state == account::State::unknown ? " (" + env.account.reason + ")" : "");
+    if (std::find(config.workshop.begin(), config.workshop.end(), id) != config.workshop.end()) continue;
+    if (!config.subscribed_content) return prefix + "subscription content is turned off";
+    const auto item = std::find_if(candidates.begin(), candidates.end(), [&](const auto& candidate) {
+      return candidate.source == discovery::Source::workshop && candidate.label == id;
+    });
+    if (item == candidates.end() || item->unsubscribed || (restoring && item->shared_subscription != true))
+      return prefix + "the shared Workshop record does not confirm a subscriber";
+    // A removed native allowlist entry cannot regain native permissions through an earlier journal.
+    if (!p.payload.empty() || p.remix || p.reshade || !p.module_dependencies.empty() || !p.session.empty())
+      return prefix + "the native package is no longer allowlisted";
+    if (!verify_files) continue;  // an ordinary deployment just validated its source archive
+    manifest::Manifest content;
+    for (const auto& file : generation.files) {
+      if (file.package == p.id) content.files.emplace_back("native/root/" + file.path, manifest::FileInfo{});
+    }
+    if (const auto why = content::problem(content); !why.empty()) return prefix + why;
+  }
+  return std::nullopt;
+}
+}  // namespace
+
+std::optional<std::string> workshop_refusal(const std::filesystem::path& root, const config::Config& config,
+                                            const journal::Generation& generation, bool restoring,
+                                            std::optional<account::State>* runtime_notice) {
+  if (!config.workshop_account_required) return std::nullopt;  // 0.16.0 recovery policy
+  std::set<std::string> ids;
+  for (const auto& p : generation.packages) if (p.source == "workshop") ids.insert(workshop_id(p));
+  if (ids.empty()) return std::nullopt;
+
+  auto env = config.workshop.empty() ? discovery::environment_in_library(root) : discovery::environment_for(root);
+  env.deployed_workshop = ids;
+  discovery::read_account(config, env);
+  if (runtime_notice && config.remix_enabled) {
+    for (const auto& p : generation.packages) {
+      if (!p.remix || p.source != "workshop") continue;
+      const auto id = workshop_id(p);
+      const auto state = env.account.state(id);
+      if (state != account::State::enabled && !env.disabled_workshop.contains(id)) *runtime_notice = state;
+    }
+  }
+  const auto candidates = discovery::discover(config, env);
+  return stored_workshop_refusal(generation, config, env, candidates, restoring, true);
 }
 
 std::set<std::string> unsubscribed_packages(const journal::Generation& current, const planner::Plan& proposed) {
@@ -102,11 +174,13 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
       discovery::Environment environment;
       if (!result.config.workshop.empty()) environment = discovery::environment_for(root);
       else if (result.config.subscribed_content) environment = discovery::environment_in_library(root);
+      else if (result.config.workshop_account_required && result.journal) environment = discovery::environment_in_library(root);
       else environment.game_root = root;
       environment.deployed_workshop = deployed_workshop_items(result.journal);
-      auto considered = planner::consider(discovery::discover(result.config, environment));
-      std::vector<discovery::Candidate> candidates;
-      for (const auto& item : considered) candidates.push_back(item.candidate);
+      const auto rollback_items = result.journal ? workshop_items(result.journal->previous) : std::set<std::string>{};
+      discovery::read_account(result.config, environment, rollback_items);
+      const auto candidates = discovery::discover(result.config, environment);
+      auto considered = planner::consider(candidates);
       deploy::Options options;
       options.exclude_process_id = process_id;
       options.keep_last_good = true;
@@ -115,10 +189,39 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
       if (!loader) throw std::runtime_error("loader version is invalid");
       result.deployment = deploy::apply(root, std::move(considered), result.config,
                                        *loader, options);
+      const auto& subscriptions = environment.account;
+      if (!result.config.workshop_account_required) {
+        result.deployment.notes.emplace_back(std::string(kAccountNote) + "off (workshop.account uses the shared Workshop record)");
+      } else if (environment.checked_account) {
+        result.deployment.notes.emplace_back(std::string(kAccountNote) + (subscriptions.known ? "known" : "unknown") + " (" + subscriptions.reason + ")");
+      } else {
+        result.deployment.notes.emplace_back(std::string(kAccountNote) + "not checked (no Workshop sources for this start)");
+      }
+      for (const auto& candidate : candidates) {
+        if (candidate.source != discovery::Source::workshop) continue;
+        const auto& id = candidate.label;
+        const auto state = subscriptions.state(id);
+        std::string note = std::string(kItemNote) + id + ": ";
+        if (result.config.workshop_account_required) {
+          note += std::string(account::name(state)) + " (" +
+                  (state == account::State::unknown ? subscriptions.reason : account::explanation(state)) + ")";
+        } else {
+          note += "unchecked (workshop.account is off)";
+        }
+        result.deployment.notes.push_back(std::move(note));
+        if (!result.config.remix_enabled || !candidate.account_withdrawal || environment.disabled_workshop.contains(id)) continue;
+        bool runtime = id == "3829070317" && !candidate.content_only;  // the bundled config, including a first install
+        if (result.journal && result.journal->current) {
+          for (const auto& p : result.journal->current->packages)
+            if (p.remix && same_source(p, candidate)) runtime = true;
+        }
+        if (runtime) result.rtx_account_notice = state;
+      }
       result.journal = journal::load(root);
       if (result.journal && result.journal->current) {
         for (const auto& package : result.journal->current->packages) {
           status::PackageSource entry{package.id, package.version, package.source, package.location, std::nullopt};
+          if (package.source == "workshop") entry.label = workshop_id(package);
           for (const auto& candidate : candidates) {
             if (!same_source(package, candidate)) continue;
             entry.label = candidate.label;
@@ -131,9 +234,30 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
       const auto next = after_deployment(result.deployment, result.journal && result.journal->pending);
       result.may_activate = next.may_activate;
       result.reason = next.reason;
+      if (result.journal && result.journal->current) {
+        const auto& current = *result.journal->current;
+        const bool fallback = (result.deployment.outcome != "deployed" && result.deployment.outcome != "unchanged") ||
+                              current.number != result.deployment.generation;
+        // A deferred start needs both the start's permission and a fresh check of the actual
+        // committed generation. A concurrent deployment may have changed it since discovery.
+        auto why = stored_workshop_refusal(current, result.config, environment, candidates, false, fallback);
+        if (!why && fallback) why = workshop_refusal(root, result.config, current, false, &result.rtx_account_notice);
+        if (why) {
+          result.reason = result.may_activate ? *why : result.reason + " (" + *why + ")";
+          result.may_activate = false;
+          result.workshop_withheld = true;
+          if (!result.deployment.error.empty()) result.reason += " (" + result.deployment.error + ")";
+        } else if (std::any_of(current.packages.begin(), current.packages.end(), [](const auto& p) { return p.remix.has_value(); })) {
+          result.rtx_account_notice.reset();  // an eligible runtime is present; account filtering did not turn it off
+        }
+      }
     }
   } catch (const std::exception& error) {
     result.may_activate = false;
+    if (result.config.workshop_account_required && result.journal && result.journal->current) {
+      const auto& packages = result.journal->current->packages;
+      result.workshop_withheld = std::any_of(packages.begin(), packages.end(), [](const auto& p) { return p.source == "workshop"; });
+    }
     result.reason = error.what();
     result.deployment.outcome = "failed";
     result.deployment.error = error.what();

@@ -1,5 +1,6 @@
 add_executable(nl_tests
   ../core/src/package.cpp
+  test_account_subscriptions.cpp
   test_main.cpp
   test_activate.cpp
   test_cmdline.cpp
@@ -38,6 +39,7 @@ add_executable(nl_tests
   test_version.cpp)
 target_link_libraries(nl_tests PRIVATE nl_core nl_build_options)
 target_sources(nl_tests PRIVATE ../core/src/pinned_file.cpp ../core/src/patch.cpp $<TARGET_OBJECTS:nl_test_keys>)
+target_sources(nl_tests PRIVATE $<TARGET_OBJECTS:nl_test_account>)
 # Only this copy of the package reader accepts small traversal limits for the directory fixtures.
 target_compile_definitions(nl_tests PRIVATE NL_TEST_HOOKS NL_TEST_KEY_FILE="${CMAKE_CURRENT_SOURCE_DIR}/keys/test-only.json"
   NL_PACKAGE_RECIPES="${PROJECT_SOURCE_DIR}/packages/fixes/recipes/render-recipes.json")

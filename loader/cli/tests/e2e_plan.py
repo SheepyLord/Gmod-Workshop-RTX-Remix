@@ -128,7 +128,7 @@ def main():
                                   {'native/root/rtx-remix/mods/d/mod.usda': b'x'}),
          content / '2002' / 'disabled.gma')
 
-    config = {'schema': 1, 'allow': {
+    config = {'schema': 1, 'workshop': {'account': 'off'}, 'allow': {
         'workshop': ['1001', '1003', '1004', '1005', '1006', '2002', '3003'],
         'local': ['garrysmod/addons/runtime-b.gma'],
         'dev_folders': [str(dev)]}}

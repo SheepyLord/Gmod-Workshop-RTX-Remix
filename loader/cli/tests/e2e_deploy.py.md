@@ -34,3 +34,5 @@ python -I -B loader\cli\tests\e2e_deploy.py --nlctl out\build\win64-debug\loader
 - Writes only below `--scratch` and removes it on success. The stand-in `gmod.exe` process is
   stopped again even if a check fails.
 - Exit 0 when every check passes; otherwise it exits with a message naming the step.
+
+The shared-library fixture sets `workshop.account` to `off` so these deployment and rollback cases continue to exercise the 0.16.0 policy.

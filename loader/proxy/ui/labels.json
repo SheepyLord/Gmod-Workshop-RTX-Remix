@@ -1,5 +1,8 @@
 {
   "en": {
+    "account_disabled": "RTX Remix is switched off for this Steam account.",
+    "account_not_listed": "This Steam account is not subscribed to RTX Remix.",
+    "account_unknown": "RTX Remix is off because this Steam account’s subscriptions could not be read. Set workshop.account to \"off\" to use the shared Workshop record.",
     "heading": "RTX Remix diagnostics",
     "os": "System",
     "cpu": "Processor",
@@ -76,6 +79,9 @@
     "disk_selection_size": "The selected packages and reserve exceed this drive\u2019s capacity. Use a larger drive, increase the quota or select fewer packages, then restart."
   },
   "zh-CN": {
+    "account_disabled": "此 Steam 帐户已关闭 RTX Remix。",
+    "account_not_listed": "此 Steam 帐户未订阅 RTX Remix。",
+    "account_unknown": "无法读取此 Steam 帐户的订阅，RTX Remix 已关闭。将 workshop.account 设为 \"off\" 可使用共享的创意工坊记录。",
     "heading": "RTX Remix \u8bca\u65ad\u4fe1\u606f",
     "os": "\u7cfb\u7edf",
     "cpu": "\u5904\u7406\u5668",
@@ -152,6 +158,9 @@
     "disk_selection_size": "\u6240\u9009\u5305\u548c\u9884\u7559\u7a7a\u95f4\u8d85\u51fa\u4e86\u6b64\u9a71\u52a8\u5668\u7684\u5bb9\u91cf\u3002\u8bf7\u4f7f\u7528\u66f4\u5927\u7684\u9a71\u52a8\u5668\u3001\u63d0\u9ad8\u914d\u989d\u6216\u51cf\u5c11\u6240\u9009\u5305\uff0c\u7136\u540e\u91cd\u65b0\u542f\u52a8\u6e38\u620f\u3002"
   },
   "zh-TW": {
+    "account_disabled": "此 Steam 帳戶已關閉 RTX Remix。",
+    "account_not_listed": "此 Steam 帳戶未訂閱 RTX Remix。",
+    "account_unknown": "無法讀取此 Steam 帳戶的訂閱，RTX Remix 已關閉。將 workshop.account 設為 \"off\" 可使用共用的工作坊紀錄。",
     "heading": "RTX Remix \u8a3a\u65b7\u8cc7\u8a0a",
     "os": "\u7cfb\u7d71",
     "cpu": "\u8655\u7406\u5668",
@@ -228,6 +237,9 @@
     "disk_selection_size": "\u6240\u9078\u5957\u4ef6\u8207\u4fdd\u7559\u7a7a\u9593\u8d85\u904e\u6b64\u78c1\u789f\u6a5f\u7684\u5bb9\u91cf\u3002\u8acb\u6539\u7528\u5bb9\u91cf\u66f4\u5927\u7684\u78c1\u789f\u6a5f\u3001\u63d0\u9ad8\u914d\u984d\u6216\u6e1b\u5c11\u6240\u9078\u5957\u4ef6\uff0c\u518d\u91cd\u65b0\u555f\u52d5\u904a\u6232\u3002"
   },
   "ja": {
+    "account_disabled": "この Steam アカウントでは RTX Remix が無効になっています。",
+    "account_not_listed": "この Steam アカウントは RTX Remix をサブスクライブしていません。",
+    "account_unknown": "この Steam アカウントのサブスクリプションを読み取れないため、RTX Remix は無効です。workshop.account を \"off\" にすると、共有のワークショップ記録を使用できます。",
     "heading": "RTX Remix \u8a3a\u65ad\u60c5\u5831",
     "os": "\u30b7\u30b9\u30c6\u30e0",
     "cpu": "\u30d7\u30ed\u30bb\u30c3\u30b5\u30fc",
@@ -304,6 +316,9 @@
     "disk_selection_size": "\u9078\u629e\u3057\u305f\u30d1\u30c3\u30b1\u30fc\u30b8\u3068\u4e88\u7d04\u9818\u57df\u306e\u5408\u8a08\u304c\u30c9\u30e9\u30a4\u30d6\u5bb9\u91cf\u3092\u8d85\u3048\u3066\u3044\u307e\u3059\u3002\u3088\u308a\u5927\u304d\u306a\u30c9\u30e9\u30a4\u30d6\u3092\u4f7f\u3046\u304b\u3001\u30af\u30a9\u30fc\u30bf\u3092\u5897\u3084\u3059\u304b\u3001\u30d1\u30c3\u30b1\u30fc\u30b8\u3092\u6e1b\u3089\u3057\u3066\u304b\u3089\u518d\u8d77\u52d5\u3057\u3066\u304f\u3060\u3055\u3044\u3002"
   },
   "ko": {
+    "account_disabled": "이 Steam 계정에서 RTX Remix가 꺼져 있습니다.",
+    "account_not_listed": "이 Steam 계정은 RTX Remix를 구독하지 않았습니다.",
+    "account_unknown": "이 Steam 계정의 구독 목록을 읽을 수 없어 RTX Remix가 꺼졌습니다. 공유 창작마당 기록을 사용하려면 workshop.account를 \"off\"로 설정하세요.",
     "heading": "RTX Remix \uc9c4\ub2e8 \uc815\ubcf4",
     "os": "\uc2dc\uc2a4\ud15c",
     "cpu": "\ud504\ub85c\uc138\uc11c",
@@ -380,6 +395,9 @@
     "disk_selection_size": "\uc120\ud0dd\ud55c \ud328\ud0a4\uc9c0\uc640 \uc608\uc57d \uacf5\uac04\uc758 \ud569\uc774 \ub4dc\ub77c\uc774\ube0c \uc6a9\ub7c9\uc744 \ucd08\uacfc\ud569\ub2c8\ub2e4. \ub354 \ud070 \ub4dc\ub77c\uc774\ube0c\ub97c \uc0ac\uc6a9\ud558\uac70\ub098 \ud560\ub2f9\ub7c9\uc744 \ub298\ub9ac\uac70\ub098 \ud328\ud0a4\uc9c0\ub97c \uc904\uc778 \ub4a4 \ub2e4\uc2dc \uc2dc\uc791\ud558\uc138\uc694."
   },
   "fr": {
+    "account_disabled": "RTX Remix est désactivé pour ce compte Steam.",
+    "account_not_listed": "Ce compte Steam n’est pas abonné à RTX Remix.",
+    "account_unknown": "RTX Remix est désactivé car les abonnements de ce compte Steam sont illisibles. Réglez workshop.account sur \"off\" pour utiliser le registre partagé du Workshop.",
     "heading": "Diagnostic RTX Remix",
     "os": "Syst\u00e8me",
     "cpu": "Processeur",
@@ -456,6 +474,9 @@
     "disk_selection_size": "Les paquets s\u00e9lectionn\u00e9s et la r\u00e9serve d\u00e9passent la capacit\u00e9 du disque. Utilisez un disque plus grand, augmentez le quota ou s\u00e9lectionnez moins de paquets, puis red\u00e9marrez."
   },
   "ru": {
+    "account_disabled": "Для этой учётной записи Steam RTX Remix отключён.",
+    "account_not_listed": "Эта учётная запись Steam не подписана на RTX Remix.",
+    "account_unknown": "RTX Remix отключён, так как не удалось прочитать подписки этой учётной записи Steam. Установите для workshop.account значение \"off\", чтобы использовать общий список Мастерской.",
     "heading": "\u0414\u0438\u0430\u0433\u043d\u043e\u0441\u0442\u0438\u043a\u0430 RTX Remix",
     "os": "\u0421\u0438\u0441\u0442\u0435\u043c\u0430",
     "cpu": "\u041f\u0440\u043e\u0446\u0435\u0441\u0441\u043e\u0440",

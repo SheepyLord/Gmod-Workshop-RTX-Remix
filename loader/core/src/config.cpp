@@ -49,12 +49,20 @@ Config parse(std::string_view json_text) {
   }
   try {
     if (!root.is_object()) fail("the document must be a JSON object");
-    only_keys(root, "the config", {"schema", "enabled", "allow", "remix", "patch_sets", "diagnostics"});
+    only_keys(root, "the config", {"schema", "enabled", "allow", "remix", "patch_sets", "diagnostics", "workshop"});
     const Value* schema = root.find("schema");
     if (!schema) fail("missing \"schema\"");
     if (schema->as_int("schema") != kSchema) fail("schema " + std::to_string(schema->as_int()) + " is not supported (expected 1)");
 
     Config c;
+    if (const Value* workshop = root.find("workshop")) {
+      only_keys(*workshop, "workshop", {"account"});
+      if (const Value* account = workshop->find("account")) {
+        const auto& mode = account->as_string("workshop.account");
+        if (mode != "required" && mode != "off") fail("workshop.account must be \"required\" or \"off\"");
+        c.workshop_account_required = mode == "required";
+      }
+    }
     c.from_file = true;
     if (const Value* enabled = root.find("enabled")) c.enabled = enabled->as_bool("enabled");
     if (const Value* allow = root.find("allow")) {

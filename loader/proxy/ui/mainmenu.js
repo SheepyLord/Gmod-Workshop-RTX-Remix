@@ -193,6 +193,13 @@
     while (body.firstChild) body.removeChild(body.firstChild);
     var title = element('strong', body); title.textContent = labels.heading;
     var lines = [labels.heading];
+    var accountLabels = {disabled: 'account_disabled', 'not listed': 'account_not_listed', unknown: 'account_unknown'};
+    if (!data.rtx_active && Object.prototype.hasOwnProperty.call(accountLabels, data.workshop_account_notice)) {
+      var accountLine = element('div', body);
+      accountLine.className = 'nl-debug-warning';
+      accountLine.textContent = labels[accountLabels[data.workshop_account_notice]];
+      lines.push(accountLine.textContent);
+    }
     function notice(label, text) {
       var line = element('div', body); line.className = 'nl-debug-warning'; line.textContent = label + ': ' + text;
       lines.push(label + ': ' + text);

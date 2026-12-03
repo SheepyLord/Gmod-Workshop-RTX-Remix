@@ -32,26 +32,6 @@ fs::path from_utf8(const std::string& text) {
   return fs::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size()));
 }
 
-std::optional<fs::path> steam_from_registry() {
-  // The bootstrap links this code in M4 and must retain a KERNEL32-only import table.
-  wchar_t system[32768]{};
-  const UINT length = GetSystemDirectoryW(system, 32768);
-  if (!length || length >= 32768) return std::nullopt;
-  const auto path = fs::path(system) / L"advapi32.dll";
-  const HMODULE library = LoadLibraryW(path.c_str());
-  if (!library) return std::nullopt;
-  const auto get_value = reinterpret_cast<decltype(&RegGetValueW)>(GetProcAddress(library, "RegGetValueW"));
-  wchar_t buffer[1024];
-  DWORD size = sizeof(buffer);
-  const auto result = get_value ? get_value(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", RRF_RT_REG_SZ,
-                                           nullptr, buffer, &size) : ERROR_PROC_NOT_FOUND;
-  FreeLibrary(library);
-  if (result != ERROR_SUCCESS) {
-    return std::nullopt;
-  }
-  return fs::path(buffer);
-}
-
 // The library from libraryfolders.vdf that lists app 4000, else any library with GMod's Workshop folder.
 std::optional<fs::path> library_from_steam(const fs::path& steam_root) {
   const fs::path list = steam_root / "steamapps" / "libraryfolders.vdf";
@@ -163,7 +143,7 @@ Environment environment(const fs::path& game_root, bool ask_steam, const std::op
   if (paths::fold(utf8(root.parent_path().filename())) == "common" &&
       paths::fold(utf8(root.parent_path().parent_path().filename())) == "steamapps") {
     steamapps = root.parent_path().parent_path();
-  } else if (const auto steam = !ask_steam ? std::nullopt : steam_root ? steam_root : steam_from_registry()) {
+  } else if (const auto steam = !ask_steam ? std::nullopt : steam_root ? steam_root : account::steam_folder()) {
     steamapps = library_from_steam(*steam);
   }
   if (steamapps) {
@@ -181,6 +161,19 @@ Environment environment_for(const fs::path& game_root, const std::optional<fs::p
 
 Environment environment_in_library(const fs::path& game_root) {
   return environment(game_root, false, std::nullopt);
+}
+
+void read_account(const config::Config& config, Environment& env, const std::set<std::string>& rollback_items) {
+  if (!config.workshop_account_required) return;
+  if (!env.deployed_workshop.empty() || !rollback_items.empty() || !config.workshop.empty() ||
+      (config.subscribed_content && env.workshop_content && is_dir(*env.workshop_content))) {
+    env.account = account::signed_in();
+    env.checked_account = true;
+    // Only confirmed removals from the previous generation enter discovery this way.
+    // Such a candidate can retire a backup, but can never become a new content source.
+    for (const auto& id : rollback_items)
+      if (env.account.state(id) == account::State::not_listed) env.deployed_workshop.insert(id);
+  }
 }
 
 std::vector<Candidate> discover(const config::Config& config, const Environment& env) {
@@ -248,6 +241,8 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
   const auto workshop = [&](const std::string& id, bool content_only) {
     Candidate c{Source::workshop, id, {}, {}, {}, {}};
     c.content_only = content_only;
+    if (content_only) c.shared_subscription = subscription(id);
+    c.account_withdrawal = config.workshop_account_required && env.account.state(id) != account::State::enabled;
     if (installed) {
       if (const vdf::Node* item = installed->find(id)) {
         if (const vdf::Node* t = item->find("timeupdated")) {
@@ -262,6 +257,11 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
       if (env.disabled_workshop.count(id)) {
         c.disabled_by_user = true;
         c.problem = "disabled in GMod's addon list (garrysmod/cfg/addonnomount.txt)";
+      } else if (c.account_withdrawal) {
+        const auto state = env.account.state(id);
+        c.unsubscribed = state == account::State::not_listed;
+        c.disabled_by_user = !c.unsubscribed;  // disabled or unknown: keep the rollback copy
+        c.problem = state == account::State::unknown ? env.account.reason : account::explanation(state);
       } else if (!env.workshop_content) {
         c.problem = "the Steam library holding GMod's Workshop folder was not found";
       } else {
@@ -277,13 +277,15 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
           }
         }
         const bool recorded = (installed && installed->find(id)) || (details && details->find(id));
-        if (content_only && subscription(id) == false) {
+        if (content_only && c.shared_subscription == false) {
           // Content without the allowlist comes only from a subscription (ADR 0111). Steam's record
           // names no subscriber here: a server or the game downloaded the item, or the user
           // unsubscribed. Removed like an unsubscribed item (ADR 0025); the allowlist is unaffected.
           c.unsubscribed = true;
           c.problem = std::string(!recorded && !present ? kGone : kNotSubscribed);
-        } else if (!present && app && !recorded) {
+        } else if (content_only && config.workshop_account_required && !c.shared_subscription.has_value()) {
+          c.problem = "the shared Workshop record cannot confirm a subscriber; waiting for Steam";
+        } else if (!config.workshop_account_required && !present && app && !recorded) {
           // Steam lists it nowhere and its files are gone: the user unsubscribed (ADR 0025).
           c.unsubscribed = true;
           c.problem = std::string(kGone);
@@ -301,7 +303,18 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
     return c;
   };
   for (const std::string& id : config.workshop) out.push_back(workshop(id, false));
-  if (!subscribed) return out;
+  if (!subscribed) {
+    // Even if the library disappeared (or the content switch was turned off), a confirmed
+    // account removal has its own recovery policy for a previously deployed item.
+    if (config.workshop_account_required) {
+      for (const auto& id : env.deployed_workshop) {
+        if (std::find(config.workshop.begin(), config.workshop.end(), id) != config.workshop.end()) continue;
+        if (config.subscribed_content || env.account.state(id) != account::State::enabled)
+          out.push_back(workshop(id, true));
+      }
+    }
+    return out;
+  }
 
   // Every other subscribed item whose single .gma is a package, and every other deployed one, by id.
   const std::set<std::string> listed(config.workshop.begin(), config.workshop.end());

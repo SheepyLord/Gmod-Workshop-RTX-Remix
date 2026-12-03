@@ -30,3 +30,5 @@ game code or copies real diagnostics.
 
 The reminder tests also pass the Lua card's state through the bridge and check that server
 navigation installs no loader listener in the home or pause menu.
+
+Every catalog is exercised with the three Workshop account reasons on an inactive and an active RTX session. The inactive panel must contain exactly one matching line.

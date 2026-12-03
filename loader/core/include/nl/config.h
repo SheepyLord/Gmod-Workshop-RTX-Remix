@@ -39,6 +39,7 @@ struct Config {
   // Content-only packages from every subscribed Workshop item, without listing them (ADR 0027). Native
   // code still needs the allowlist: such a package may only hold Remix mods and Lua add-ons.
   bool subscribed_content = true;
+  bool workshop_account_required = true;  // workshop.account: required or off (ADR 0313)
   bool remix_enabled = true;             // false: runtime packages are planned but not activated
   Reshade reshade = Reshade::automatic;
   PerformanceTier performance_tier = PerformanceTier::automatic;

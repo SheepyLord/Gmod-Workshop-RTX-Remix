@@ -205,6 +205,13 @@ foreach(layout IN ITEMS bin main)
       --repo "${PROJECT_SOURCE_DIR}" --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
       --nlctl "$<TARGET_FILE:nlctl>" --early-runtime "$<TARGET_FILE:nl_m4_early_runtime>" --scratch "${PROJECT_SOURCE_DIR}/out/tmp/signed-${layout}")
   set_tests_properties(nl_signed_recipes_${layout} PROPERTIES TIMEOUT 180)
+  add_test(NAME nl_account_subscriptions_${layout}
+    COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/account_subscriptions.py" ${route}
+      --repo "${PROJECT_SOURCE_DIR}" --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --nlctl "$<TARGET_FILE:nlctl_test>"
+      --shipped-cli "$<TARGET_FILE:nlctl>" --shipped-winmm "$<TARGET_FILE:nl_winmm>" --shipped-wsock32 "$<TARGET_FILE:nl_wsock32>"
+      --scratch "${PROJECT_SOURCE_DIR}/out/tmp/account-${layout}")
+  # Each test deliberately holds a game open while the second host inspects running processes.
+  set_tests_properties(nl_account_subscriptions_${layout} PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
 endforeach()
 
 # Legacy synthetic hosts test unrelated startup/deployment behavior and deliberately terminate.

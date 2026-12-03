@@ -70,3 +70,5 @@ The signing and recipe tests are `test_signatures.cpp` and `test_render_recipes.
 The test runner compiles its own copy of `../core/src/package.cpp` with `NL_TEST_HOOKS` so
 `test_package.cpp` can exercise entry-count and depth limits on small directories. The
 production reader uses fixed bounds.
+
+`test_account_subscriptions.cpp` covers strict app and item identity, conflicting or malformed VDF, missing and oversized files, unreadable files, links and the schema-1 `workshop.account` switch. The older shared-record discovery cases exercise the explicit off setting.

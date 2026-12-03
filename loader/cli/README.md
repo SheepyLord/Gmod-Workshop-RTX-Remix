@@ -145,3 +145,5 @@ The separate runtime activation limit still applies in a game.
 
 `tests/relocated_packages.py` compares the allowlisted Workshop item, Workshop content folder and local archive
 parent using ordinary directories and NTFS junctions, and directory symlinks when available.
+
+`nlctl plan` reports the current Workshop account check and individual item states. `nlctl status` displays the last start's account decisions. `nlctl rollback` checks the previous Workshop generation before a dry run or a restore, and checks again under the deployment lock before the first write. The optional `--steam-dir` argument to plan and apply selects the shared archive library only. [ADR 0313](../../docs/decisions/0313-workshop-packages-follow-the-signed-in-account.md)

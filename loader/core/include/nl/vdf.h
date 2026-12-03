@@ -30,6 +30,9 @@ inline constexpr std::size_t kMaxBytes = std::size_t{16} << 20;
 // Quoted and unquoted tokens, \n \t \\ \" escapes, // comments; platform conditionals such as
 // [$WIN32] are skipped, not evaluated. Throws Error for unbalanced braces or nesting over 64.
 Node parse(std::string_view text);
+// Account subscription decisions require a complete document: reject dangling keys, quotes and
+// platform conditionals. Other Steam and game readers retain the tolerant parse above.
+Node parse_strict(std::string_view text);
 
 // Reads and parses a file of at most kMaxBytes. Throws Error, or filesystem_error if unreadable.
 Node load(const std::filesystem::path& file);

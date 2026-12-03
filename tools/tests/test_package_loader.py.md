@@ -16,7 +16,7 @@ cd tools; python -m unittest tests.test_package_loader
 | symbols hold what the build wrote | with only `winmm.pdb` the symbols zip holds that file alone. With neither PDB the summary's `symbols` is `None` |
 | a config the loader would refuse is refused | the wrong schema, an unknown key, invalid JSON |
 | the version comes from CMake | |
-| the shipped config is accepted by the loader | runs only when `nlctl.exe` is built: `nlctl plan` of a synthetic game folder holding the shipped `config.json` succeeds and plans for item 3829070317 |
+| the shipped config is accepted by the loader | The test CLI plans the unmodified shipped config using a synthetic account folder with no subscriptions file. It reports a known account result and item 3829070317 as not listed. |
 
 Exit 0 when every test passes.
 

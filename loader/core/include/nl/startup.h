@@ -22,6 +22,16 @@ std::optional<std::string> keep_last_good_reason(const journal::Generation& curr
 // The Workshop items the journal's current generation deployed packages from (discovery's
 // deployed_workshop, ADR 0027). Empty without a journal or a current generation.
 std::set<std::string> deployed_workshop_items(const std::optional<journal::Journal>& journal);
+std::set<std::string> workshop_items(const std::optional<journal::Generation>& generation);
+
+// Check a stored generation against this account, the current allowlist, GMod's own switch and
+// the shared content subscription record before activating a fallback or restoring a rollback.
+std::optional<std::string> workshop_refusal(const std::filesystem::path& root, const config::Config& config,
+                                            const journal::Generation& generation, bool restoring = false,
+                                            std::optional<account::State>* runtime_notice = nullptr);
+
+inline constexpr std::string_view kAccountNote = "Workshop subscriptions: ";
+inline constexpr std::string_view kItemNote = "Workshop item ";
 
 // Pure: the current packages the proposed plan removes because the user unsubscribed from their
 // Workshop item. The deployer keeps no rollback copy of them, so all their files go (ADR 0025).
@@ -44,6 +54,8 @@ struct Prepared {
   std::string reason;
   double elapsed_ms = 0;
   std::vector<status::PackageSource> sources;  // the committed generation's packages and their sources
+  std::optional<account::State> rtx_account_notice;
+  bool workshop_withheld = false;  // another game, a hold or a failure left ineligible roots in place
 };
 
 // Missing/disabled/invalid config or invalid journal never reaches the deployer. Successful

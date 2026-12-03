@@ -49,6 +49,15 @@ assert(calls[0][1].includes(labels.en.content_addons + ': ' + labels.en.content_
 assert(!calls[0][1].includes('content-') && !calls[0][1].includes('9.8.7') && !calls[0][1].includes('c'.repeat(64)));
 assert(all(panel).some(item => item.textContent === labels.en.content_enabled.replace('{count}', '4')));
 for (const [code, catalog] of Object.entries(labels)) {
+  for (const [state, key] of [['disabled', 'account_disabled'], ['not listed', 'account_not_listed'], ['unknown', 'account_unknown']]) {
+    for (const active of [false, true]) {
+      const doc = makeDocument();
+      const win = {NativeLoaderDiagnostics: {...data, rtx_active: active, workshop_account_notice: state},
+        NativeLoaderDiagnosticLabels: labels, location: {hash: '#/'}, setInterval() {}};
+      vm.runInNewContext(source, {window: win, document: doc, gScope: {...gScope, Language: code}});
+      assert.equal(all(doc.body).filter(node => node.textContent === catalog[key]).length, active ? 0 : 1);
+    }
+  }
   for (const count of [0, 1, 4]) {
     const doc = makeDocument(), copied = [];
     const packages = [data.packages[0], ...data.packages.slice(1, 1 + count)];

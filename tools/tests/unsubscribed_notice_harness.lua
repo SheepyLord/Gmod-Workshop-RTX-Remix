@@ -160,7 +160,16 @@ local function list(...)
     return out
 end
 
-if scenario == "subscribed" then
+if scenario == "capable-loader" then
+    status.capabilities = { "account-subscriptions" }
+    steamAnswer = "disabled"
+    addons = list("111", "222")
+    run()
+    tick(5)
+    eq(#listCalls, 0, "the shared disable list stays with GMod")
+    assert(not card() and not timers.NativeLoaderUnsubscribedNotice, "loader handles both notices")
+    assert(not commands.nativeloader_unsubscribed_notice, "the obsolete card cannot be forced")
+elseif scenario == "subscribed" then
     addons = list("111", "3829070317", "222")
     run()
     assert(timers.NativeLoaderUnsubscribedNotice, "checks are scheduled")

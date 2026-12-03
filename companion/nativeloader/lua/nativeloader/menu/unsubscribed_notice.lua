@@ -43,6 +43,11 @@ local function sourceItem()
     local ok, text = pcall(file.Read, "native-loader/status.json", "DATA")
     if not ok or not isstring(text) or #text > 8 * 1024 * 1024 then return nil end
     local status = util.JSONToTable(text)
+    if istable(status) and istable(status.capabilities) then
+        for _, capability in ipairs(status.capabilities) do
+            if capability == "account-subscriptions" then return nil, true end
+        end
+    end
     local packages = istable(status) and status.packages
     if not istable(packages) then return nil end
     for _, package in ipairs(packages) do
@@ -100,7 +105,8 @@ local function L(text)
     return isstring(translated) and translated ~= "" and translated or text
 end
 
-local item = sourceItem()
+local item, handledByLoader = sourceItem()
+if handledByLoader then return end
 local state = cookie.GetString(COOKIE, "") == "dismissed" and "dismissed" or "watching"
 local lastCount -- the subscription list's size at the previous check
 local verdict -- "subscribed" or "not subscribed", once the list is known

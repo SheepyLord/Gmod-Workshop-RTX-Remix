@@ -12060,3 +12060,5 @@ zero-based places in a class's first virtual table; addresses are RVAs.
   signature audit, no problem; `R_StudioSetupSkinAndLighting` moved from 0x40A0 to 0x40C0), the loader's seven recipes
   once each, none of the guard's classic forms, `lua_shared.dll`'s 151 exports, and a `launcher.dll` whose
   `LauncherMain` is 167 bytes at 0x50B0.
+
+In the two synthetic Steam-account starts for ADR 0313, the same shared archives produced different committed package sets on the two accounts. The local v0.16.0 loader and the new loader with `workshop.account` off selected the same packages. A separate transaction check found that a matching rollback hold can retain a disabled item's root, an unsubscribe after a disable can retain the older backup, and a simultaneous withdrawal can remove an enabled package whose download is incomplete. The held generation failed the new activation check. These observations come from generated roots and private list fixtures. [ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)

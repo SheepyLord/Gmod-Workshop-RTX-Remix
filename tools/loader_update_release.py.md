@@ -49,9 +49,12 @@ environment `loader-release` (secret `NL_LOADER_UPDATE_KEY`) for releases, and t
 modes; never in this repository.
 
 1. **A release.** Pushing a `v<version>` tag runs `.github/workflows/build.yml`. Its release job (environment
-   `loader-release`) downloads the record now at GitHub's latest release, runs `make --previous` (or `make --first`
-   when no record has been published yet) and creates the release with the zip, the two DLL assets, the record and
-   its signature. A tag with a prerelease part (`v1.2.3-rc.1`) becomes a GitHub prerelease, never "latest", and gets
+   `loader-release`) reads the latest release's list of files; when it holds a record the job downloads it and runs
+   `make --previous`, and when it holds none (no record has been published yet) the job runs `make --first`. Then it
+   creates the release with the zip, the two DLL assets, the record and its signature. A latest release that cannot
+   be read, or a record that cannot be downloaded, stops the job with nothing released: a failed download must not
+   look like "no record yet", since a record made as the first one drops the published history (`known`,
+   `revoked`). A tag with a prerelease part (`v1.2.3-rc.1`) becomes a GitHub prerelease, never "latest", and gets
    no record, so players are offered full releases only.
 2. **Renew.** With every release (automatic) and whenever the latest record has fewer than 30 days left: download
    the two record files from the latest release (`gh release download <tag> --pattern "loader-update.json*"`), run

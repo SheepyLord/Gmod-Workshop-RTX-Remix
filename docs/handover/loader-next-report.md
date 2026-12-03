@@ -417,8 +417,15 @@ The tests below run on synthetic hosts and fixtures under `out`; the game sessio
   trust locally, built a release-tier bundle and an update record signed by `project-release-update-1`, and showed three
   bundler tests failing under release trust. The dry run of `build.yml` on GitHub's runner (run 47054267647, on `main`
   at `8a8b13ad`) failed three other tests that pass on the development machine: the runner is an elevated
-  administrator account on Windows Server, with no Steam. These are being fixed. The lesson: rehearse the tagged build
-  and run the workflow by hand before a tag. LEAD: the fixes' commits and the green run.
+  administrator account on Windows Server, with no Steam. The fixes are in the tests, not in the loader: the bundler
+  tests run on fixtures of both trust tiers and no longer depend on the tier the checkout was built with; the
+  running-game test switches the debug privilege off in its own token first, so it holds on an elevated account that
+  has it enabled; the account test compares the sets of menu files before and after a launch instead of their write
+  times (the runner's clock advances every 15.6 ms) and also runs as a machine without Steam; the key file's privacy
+  check reads the file's owner and access entries through the Windows API, not through a Windows PowerShell child
+  that a PowerShell 7 step can leave unable to load `Get-Acl`. `tools\test.ps1 -Config Release -ReleaseTrust` now
+  rehearses the tag's gate on the development machine ([Testing](../TESTING.md#the-release-trust-gate)). The lesson:
+  rehearse the tagged build, and push a tag only after the workflow, started by hand on `main`, is green.
 
 - **A defect only a game showed.** The early switch of Windows Error Reporting's snapshots (ADR 0314) passed every
   synthetic test and never applied in a real game. The switch read the process's flags before adding its two bits and
@@ -626,7 +633,8 @@ still unanswered and not added.
 `packages/fixes/loader/` with `tools/loader_update_release.py import`, the package's record
 `companion/nativeloader/resource/loader-release.json` is set to 1.0.4 (it stays 0.16.0 until the release exists, so
 neither loader 0.16.0's reminder nor the notice points at a page that does not exist yet), and the package is published.
-LEAD: that commit and the package version that carries 1.0.4.
+The changelog's entry for loader 1.0.4 goes in with that commit, so the Workshop's change note announces the loader
+when players can download it.
 
 Loader 0.16.0 cannot update itself: its players install 1.0.4 by hand once. It keeps working on the x86-64 beta with
 the current package.

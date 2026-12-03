@@ -148,6 +148,9 @@ jobs:
       # A tag with a prerelease part (v1.2.3-rc.1) is published as a prerelease, never as "latest", and carries no
       # update record: players are offered only full releases. A full release's record is made from the record
       # now published at "latest" (verified before it is believed), or as the first one when none exists yet.
+      # Whether one exists is read from the latest release's list of files, never from a download that failed:
+      # a record made as the first one drops the published history (the known releases and the revoked files),
+      # so when the latest release cannot be read, or its record cannot be downloaded, nothing is released.
       - name: Sign the loader update for this tag
         shell: pwsh
         env:
@@ -161,9 +164,13 @@ jobs:
           $bundle = @(Get-ChildItem dist -Filter '*.zip' | Where-Object Name -NotLike '*-symbols.zip')
           if ($bundle.Count -ne 1) { throw 'Expected one end-user bundle.' }
           $history = @('--first')
-          gh release download --repo $env:REPOSITORY --pattern 'loader-update.json*' --dir out/previous
-          if ($LASTEXITCODE -eq 0) { $history = @('--previous', 'out/previous') }
-          else { 'No published loader-update record: this is the first release that can update itself.' }
+          $published = @(gh release view --repo $env:REPOSITORY --json assets --jq '.assets[].name')
+          if ($LASTEXITCODE) { throw 'The latest release could not be read. Nothing was released.' }
+          if ($published -contains 'loader-update.json') {
+            gh release download --repo $env:REPOSITORY --pattern 'loader-update.json*' --dir out/previous
+            if ($LASTEXITCODE) { throw 'The published loader-update record could not be downloaded. Nothing was released.' }
+            $history = @('--previous', 'out/previous')
+          } else { 'No published loader-update record: this is the first release that can update itself.' }
           python tools/loader_update_release.py make @history --bundle ($bundle[0].FullName) --out dist --tag $env:RELEASE_TAG --nlctl out/release-tools/nlctl.exe --require-release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 

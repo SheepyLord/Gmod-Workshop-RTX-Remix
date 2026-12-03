@@ -559,33 +559,33 @@ msgstr "夜空编辑器"
 msgid "Enhanced sky editor"
 msgstr "增强天空编辑器"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:222
+#: nativeloader/lua/autorun/client/nativeloader.lua:234
 #, c-format
 msgid "RTX package %s was updated: restart Garry's Mod to use it"
 msgstr "RTX 包 %s 已更新：重启 Garry's Mod 即可使用新版本"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:363
+#: nativeloader/lua/autorun/client/nativeloader.lua:375
 msgid "A loader update is available"
 msgstr "加载器有新版本可用"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:381
+#: nativeloader/lua/autorun/client/nativeloader.lua:393
 #, c-format
 msgid "You are running loader %s. The latest release is %s."
 msgstr "你正在运行加载器 %s，最新发布版本为 %s。"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:382
+#: nativeloader/lua/autorun/client/nativeloader.lua:394
 msgid "Download winmm.dll from the release page, replace bin\\win64\\winmm.dll in your game folder, then restart Garry's Mod. The Workshop package updates automatically; only this file needs a manual update."
 msgstr "从发布页面下载 winmm.dll，替换游戏文件夹中的 bin\\win64\\winmm.dll，然后重新启动 Garry's Mod。创意工坊包会自动更新，只有这个文件需要手动更新。"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:400
+#: nativeloader/lua/autorun/client/nativeloader.lua:412
 msgid "Open the download page"
 msgstr "打开下载页面"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:401
+#: nativeloader/lua/autorun/client/nativeloader.lua:413
 msgid "Later"
 msgstr "稍后提醒"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:402
+#: nativeloader/lua/autorun/client/nativeloader.lua:414
 #, c-format
 msgid "Don't remind me about %s"
 msgstr "不再提醒我更新到 %s"
@@ -819,92 +819,92 @@ msgstr "目录"
 msgid "RTX Remix guide"
 msgstr "RTX Remix 指南"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:31
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:34
 msgid "RTX Remix is still in this game, but its loader is gone"
 msgstr "RTX Remix 仍在此游戏中，但其加载器已不存在"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:32
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:35
 msgid "The native loader (bin\\win64\\winmm.dll) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
 msgstr "原生加载器 (bin\\win64\\winmm.dll) 已被删除，但 RTX Remix 的文件仍留在此游戏中。没有加载器，RTX Remix 既无法启动，也无法自行移除，因此它的部分内容可能仍会显示或显示异常。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:33
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:36
 #, c-format
 msgid "It could not remove itself now: %s."
 msgstr "这次未能自行移除：%s。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:34
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:37
 msgid "Recommended: put the native loader back"
 msgstr "推荐：放回原生加载器"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:35
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:38
 msgid "1. Download winmm.dll from the latest release (Open the release page) and put it in GarrysMod\\bin\\win64."
 msgstr "1. 从最新版本下载 winmm.dll（打开发布页面），并放入 GarrysMod\\bin\\win64。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:36
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:39
 msgid "2. To keep RTX Remix: stay subscribed to it on the Workshop and start Garry's Mod. RTX works again."
 msgstr "2. 若要保留 RTX Remix：在 Workshop 上保持订阅并启动 Garry's Mod，RTX 即可恢复工作。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:37
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:40
 msgid "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete GarrysMod\\bin\\win64\\winmm.dll."
 msgstr "3. 若要移除 RTX Remix：取消订阅，启动一次 Garry's Mod 后退出。加载器会删除它安装的所有内容，并放回你自己的文件。然后删除 GarrysMod\\bin\\win64\\winmm.dll。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:38
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:41
 msgid "Or remove it by hand, with Garry's Mod closed"
 msgstr "或在关闭 Garry's Mod 后手动移除"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:39
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:42
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\addons: %s"
 msgstr "从 GarrysMod\\garrysmod\\addons 删除这些文件夹：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:40
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:43
 #, c-format
 msgid "Delete these files from GarrysMod\\garrysmod\\lua\\bin: %s"
 msgstr "从 GarrysMod\\garrysmod\\lua\\bin 删除这些文件：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:41
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:44
 #, c-format
 msgid "Delete these folders from GarrysMod\\rtx-remix\\mods: %s"
 msgstr "从 GarrysMod\\rtx-remix\\mods 删除这些文件夹：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:42
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:45
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\data: %s"
 msgstr "从 GarrysMod\\garrysmod\\data 删除这些文件夹：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:43
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:46
 #, c-format
 msgid "The loader's record of what it installed is gone. Delete the RTX Remix folders from GarrysMod\\garrysmod\\addons (nativeloader, remixbinary and the others it added), its files from GarrysMod\\garrysmod\\lua\\bin and its mods from GarrysMod\\rtx-remix\\mods; the uninstall steps on GitHub list them: %s"
 msgstr "加载器记录其安装内容的文件已不存在。请删除 GarrysMod\\garrysmod\\addons 中的 RTX Remix 文件夹（nativeloader、remixbinary 及它添加的其他文件夹）、GarrysMod\\garrysmod\\lua\\bin 中它的文件，以及 GarrysMod\\rtx-remix\\mods 中它的 mod；GitHub 上的卸载步骤列出了它们：%s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:44
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:47
 msgid "Last, delete GarrysMod\\native-loader. Your own files the loader had moved aside are in its backup folder: take back what you need first."
 msgstr "最后，删除 GarrysMod\\native-loader。加载器移到一旁的你自己的文件在它的 backup 文件夹中：请先取回需要的文件。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:45
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
 msgid "If something still looks different after a restart (no 3D skybox, flat lighting), run r_3dsky 1 and mat_specular 1 in the console."
 msgstr "如果重启后仍有异样（没有 3D 天空盒、光照平淡），请在控制台中运行 r_3dsky 1 和 mat_specular 1。"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:46
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
 msgid "Open the release page"
 msgstr "打开发布页面"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:47
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:50
 msgid "Copy these steps"
 msgstr "复制这些步骤"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:51
 msgid "Copied"
 msgstr "已复制"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:52
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:34
 #: nativeloader/lua/nativeloader/menu/multiplayer_notice.lua:16
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:34
 msgid "Don't show this again"
 msgstr "不再显示此提示"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:50
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:53
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:271
 msgid "Close"
 msgstr "关闭"
@@ -1938,31 +1938,31 @@ msgstr "在控制台中使用 nl_vr_start 和 nl_vr_exit。VR 仅适用于单人
 msgid "VR may be slow on this GPU: less than 12 GB VRAM or a low performance tier. You can still start VR; Auto starts at its lowest step."
 msgstr "此 GPU 的 VR 可能较慢：显存低于 12 GB 或性能档为低。仍可启动 VR，自动会从最低档位开始。"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:22
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
 msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
 msgstr "由于 RTX Remix 的加载器（bin/win64/winmm.dll）已不存在，RTX Remix 已从此游戏中移除。请重新启动 Garry's Mod 以完成移除。"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:23
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:26
 msgid "RTX Remix was partly removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod; the console lists what stayed."
 msgstr "由于 RTX Remix 的加载器（bin/win64/winmm.dll）已不存在，RTX Remix 已从此游戏中部分移除。请重新启动 Garry's Mod；控制台列出了保留下来的内容。"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:28
 msgid "RTX Remix was removed from this game"
 msgstr "RTX Remix 已从此游戏中移除"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:26
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
 msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish."
 msgstr "原生加载器 (bin\\win64\\winmm.dll) 已不存在，因此 RTX Remix 已从此游戏中自行移除。请重新启动 Garry's Mod 以完成移除。"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:27
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:30
 msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod."
 msgstr "原生加载器 (bin\\win64\\winmm.dll) 已不存在，因此 RTX Remix 已从此游戏中自行移除，但有些文件仍留下；控制台列出了它们。请重新启动 Garry's Mod。"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:28
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:31
 msgid "To use RTX Remix again, put winmm.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop."
 msgstr "若要再次使用 RTX Remix，请将 winmm.dll 放回 GarrysMod\\bin\\win64，并在 Workshop 上订阅 RTX Remix。"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:32
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
 msgid "OK"
@@ -3881,6 +3881,47 @@ msgstr "它没有可切换的自带天空。时间和天气：生成菜单中的
 #, c-format
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "它的 3D 天空盒（比例 %d）目前还无法在 RTX 下显示。"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:28
+msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
+msgstr "RTX Remix for Garry's Mod：迁移到 Default Public Version（默认公开版本）"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:29
+msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
+msgstr "Garry's Mod 将停用 x86-64 测试版。RTX Remix for Garry's Mod 现在配合新的加载器，可以在 Default Public Version 的 64 位游戏中运行。迁移步骤："
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:30
+msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
+msgstr "从发布页面下载新的加载器，并按页面说明把它的文件放进 Garry's Mod 文件夹中的 bin\\win64。"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
+msgstr "在 Steam 中打开 Garry's Mod 的属性，进入“测试版”，把测试版参与设为“无”（即 Default Public Version）。"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
+msgstr "启动 64 位游戏（Garry's Mod 文件夹中的 gmod_win64.exe）。RTX Remix 不能在 32 位游戏中运行。"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#, c-format
+msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
+msgstr "你的加载器（%s）已经可以在 Default Public Version 上运行：无需下载。"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
+msgid "Until then, your installed loader keeps working on the x86-64 beta, until Garry's Mod removes it. Your settings, add-ons and saves stay as they are."
+msgstr "在那之前，已安装的加载器在 x86-64 测试版上照常工作，直到 Garry's Mod 移除该测试版。你的设置、插件和存档都会保留。"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+msgid "Download the new loader (GitHub)"
+msgstr "下载新的加载器（GitHub）"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+msgid "Download in China (Baidu)"
+msgstr "中国大陆下载（百度网盘）"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+msgid "Hide until the next start"
+msgstr "隐藏到下次启动"
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:21
 msgid "Not enough disk space to install updates"

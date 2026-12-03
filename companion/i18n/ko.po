@@ -559,33 +559,33 @@ msgstr "밤하늘 편집기"
 msgid "Enhanced sky editor"
 msgstr "향상 하늘 편집기"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:222
+#: nativeloader/lua/autorun/client/nativeloader.lua:234
 #, c-format
 msgid "RTX package %s was updated: restart Garry's Mod to use it"
 msgstr "RTX 패키지 %s이(가) 업데이트되었습니다. 사용하려면 Garry's Mod를 재시작하세요."
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:363
+#: nativeloader/lua/autorun/client/nativeloader.lua:375
 msgid "A loader update is available"
 msgstr "로더 업데이트가 있습니다"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:381
+#: nativeloader/lua/autorun/client/nativeloader.lua:393
 #, c-format
 msgid "You are running loader %s. The latest release is %s."
 msgstr "현재 로더는 %s이며, 최신 릴리스는 %s입니다."
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:382
+#: nativeloader/lua/autorun/client/nativeloader.lua:394
 msgid "Download winmm.dll from the release page, replace bin\\win64\\winmm.dll in your game folder, then restart Garry's Mod. The Workshop package updates automatically; only this file needs a manual update."
 msgstr "릴리스 페이지에서 winmm.dll을 다운로드하여 게임 폴더의 bin\\win64\\winmm.dll을 교체한 후 Garry's Mod를 다시 시작하세요. 창작마당 패키지는 자동으로 업데이트되며, 이 파일만 수동으로 업데이트하면 됩니다."
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:400
+#: nativeloader/lua/autorun/client/nativeloader.lua:412
 msgid "Open the download page"
 msgstr "다운로드 페이지 열기"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:401
+#: nativeloader/lua/autorun/client/nativeloader.lua:413
 msgid "Later"
 msgstr "나중에"
 
-#: nativeloader/lua/autorun/client/nativeloader.lua:402
+#: nativeloader/lua/autorun/client/nativeloader.lua:414
 #, c-format
 msgid "Don't remind me about %s"
 msgstr "%s 업데이트 알림 끄기"
@@ -819,92 +819,92 @@ msgstr "목차"
 msgid "RTX Remix guide"
 msgstr "RTX Remix 가이드"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:31
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:34
 msgid "RTX Remix is still in this game, but its loader is gone"
 msgstr "RTX Remix가 아직 이 게임에 있지만 로더가 없습니다"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:32
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:35
 msgid "The native loader (bin\\win64\\winmm.dll) was removed while RTX Remix's files stayed in this game. Without the loader, RTX Remix can neither start nor remove itself, so parts of it may still show or look wrong."
 msgstr "RTX Remix 파일이 이 게임에 남아 있는 상태에서 네이티브 로더(bin\\win64\\winmm.dll)가 제거되었습니다. 로더가 없으면 RTX Remix는 시작할 수도, 스스로 제거될 수도 없으므로 일부가 계속 보이거나 잘못 보일 수 있습니다."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:33
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:36
 #, c-format
 msgid "It could not remove itself now: %s."
 msgstr "이번에는 스스로 제거하지 못했습니다: %s."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:34
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:37
 msgid "Recommended: put the native loader back"
 msgstr "권장: 네이티브 로더를 다시 넣으세요"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:35
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:38
 msgid "1. Download winmm.dll from the latest release (Open the release page) and put it in GarrysMod\\bin\\win64."
 msgstr "1. 최신 릴리스에서 winmm.dll을 내려받아(릴리스 페이지 열기) GarrysMod\\bin\\win64에 넣으세요."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:36
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:39
 msgid "2. To keep RTX Remix: stay subscribed to it on the Workshop and start Garry's Mod. RTX works again."
 msgstr "2. RTX Remix를 계속 쓰려면: Workshop에서 구독을 유지한 채 Garry's Mod를 시작하세요. RTX가 다시 작동합니다."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:37
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:40
 msgid "3. To remove RTX Remix: unsubscribe from it, start Garry's Mod once and quit. The loader removes everything it installed and puts your own files back. Then delete GarrysMod\\bin\\win64\\winmm.dll."
 msgstr "3. RTX Remix를 제거하려면: 구독을 취소하고 Garry's Mod를 한 번 시작한 뒤 종료하세요. 로더가 설치한 모든 것을 제거하고 사용자 파일을 되돌려 놓습니다. 그런 다음 GarrysMod\\bin\\win64\\winmm.dll을 삭제하세요."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:38
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:41
 msgid "Or remove it by hand, with Garry's Mod closed"
 msgstr "또는 Garry's Mod를 닫은 상태에서 직접 제거하세요"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:39
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:42
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\addons: %s"
 msgstr "GarrysMod\\garrysmod\\addons에서 다음 폴더를 삭제하세요: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:40
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:43
 #, c-format
 msgid "Delete these files from GarrysMod\\garrysmod\\lua\\bin: %s"
 msgstr "GarrysMod\\garrysmod\\lua\\bin에서 다음 파일을 삭제하세요: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:41
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:44
 #, c-format
 msgid "Delete these folders from GarrysMod\\rtx-remix\\mods: %s"
 msgstr "GarrysMod\\rtx-remix\\mods에서 다음 폴더를 삭제하세요: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:42
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:45
 #, c-format
 msgid "Delete these folders from GarrysMod\\garrysmod\\data: %s"
 msgstr "GarrysMod\\garrysmod\\data에서 다음 폴더를 삭제하세요: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:43
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:46
 #, c-format
 msgid "The loader's record of what it installed is gone. Delete the RTX Remix folders from GarrysMod\\garrysmod\\addons (nativeloader, remixbinary and the others it added), its files from GarrysMod\\garrysmod\\lua\\bin and its mods from GarrysMod\\rtx-remix\\mods; the uninstall steps on GitHub list them: %s"
 msgstr "로더가 설치한 항목의 기록이 없습니다. GarrysMod\\garrysmod\\addons에서 RTX Remix 폴더(nativeloader, remixbinary 및 추가된 다른 폴더), GarrysMod\\garrysmod\\lua\\bin에서 해당 파일, GarrysMod\\rtx-remix\\mods에서 해당 모드를 삭제하세요. GitHub의 제거 단계에 목록이 있습니다: %s"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:44
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:47
 msgid "Last, delete GarrysMod\\native-loader. Your own files the loader had moved aside are in its backup folder: take back what you need first."
 msgstr "마지막으로 GarrysMod\\native-loader를 삭제하세요. 로더가 옆으로 옮겨 둔 사용자 파일은 그 backup 폴더에 있으니 필요한 것을 먼저 꺼내세요."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:45
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
 msgid "If something still looks different after a restart (no 3D skybox, flat lighting), run r_3dsky 1 and mat_specular 1 in the console."
 msgstr "다시 시작한 뒤에도 무언가 다르게 보이면(3D 스카이박스 없음, 밋밋한 조명) 콘솔에서 r_3dsky 1과 mat_specular 1을 실행하세요."
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:46
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
 msgid "Open the release page"
 msgstr "릴리스 페이지 열기"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:47
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:50
 msgid "Copy these steps"
 msgstr "이 단계 복사"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:48
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:51
 msgid "Copied"
 msgstr "복사됨"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:49
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:52
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:34
 #: nativeloader/lua/nativeloader/menu/multiplayer_notice.lua:16
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:34
 msgid "Don't show this again"
 msgstr "다시 표시하지 않기"
 
-#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:50
+#: nativeloader/lua/autorun/client/nativeloader_leftovers_popup.lua:53
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:271
 msgid "Close"
 msgstr "닫기"
@@ -1938,31 +1938,31 @@ msgstr "콘솔에서는 nl_vr_start와 nl_vr_exit를 사용합니다. VR은 싱�
 msgid "VR may be slow on this GPU: less than 12 GB VRAM or a low performance tier. You can still start VR; Auto starts at its lowest step."
 msgstr "이 GPU에서는 VR이 느릴 수 있습니다. VRAM이 12 GB 미만이거나 성능 등급이 낮습니다. VR 시작은 가능하며 자동은 가장 낮은 단계에서 시작합니다."
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:22
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
 msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
 msgstr "로더(bin/win64/winmm.dll)가 없어서 이 게임에서 RTX Remix를 제거했습니다. 제거를 마치려면 Garry's Mod를 다시 시작하세요."
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:23
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:26
 msgid "RTX Remix was partly removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod; the console lists what stayed."
 msgstr "로더(bin/win64/winmm.dll)가 없어서 이 게임에서 RTX Remix를 일부 제거했습니다. Garry's Mod를 다시 시작하세요. 남은 항목은 콘솔에 표시됩니다."
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:28
 msgid "RTX Remix was removed from this game"
 msgstr "이 게임에서 RTX Remix를 제거했습니다"
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:26
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
 msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game. Restart Garry's Mod to finish."
 msgstr "네이티브 로더(bin\\win64\\winmm.dll)가 없어서 RTX Remix가 이 게임에서 스스로 제거되었습니다. 마치려면 Garry's Mod를 다시 시작하세요."
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:27
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:30
 msgid "The native loader (bin\\win64\\winmm.dll) is gone, so RTX Remix removed itself from this game, but some files stayed; the console lists them. Restart Garry's Mod."
 msgstr "네이티브 로더(bin\\win64\\winmm.dll)가 없어서 RTX Remix가 이 게임에서 스스로 제거되었지만 일부 파일이 남았습니다. 콘솔에 목록이 있습니다. Garry's Mod를 다시 시작하세요."
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:28
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:31
 msgid "To use RTX Remix again, put winmm.dll back into GarrysMod\\bin\\win64 and subscribe to RTX Remix on the Workshop."
 msgstr "RTX Remix를 다시 쓰려면 winmm.dll을 GarrysMod\\bin\\win64에 다시 넣고 Workshop에서 RTX Remix를 구독하세요."
 
-#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:29
+#: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:32
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
 msgid "OK"
@@ -3881,6 +3881,47 @@ msgstr "전환할 고유한 하늘이 없습니다. 시각과 날씨: 생성 메
 #, c-format
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "이 맵의 3D 스카이박스(배율 %d)는 아직 RTX에서 표시할 수 없습니다."
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:28
+msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
+msgstr "RTX Remix for Garry's Mod: Default Public Version으로 옮기기"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:29
+msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
+msgstr "Garry's Mod가 x86-64 베타를 종료합니다. RTX Remix for Garry's Mod는 이제 새 로더로 Default Public Version의 64비트 게임에서 실행됩니다. 옮기는 방법:"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:30
+msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
+msgstr "릴리스 페이지에서 새 로더를 다운로드하고, 페이지의 안내대로 그 파일들을 Garry's Mod 폴더의 bin\\win64에 넣으세요."
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
+msgstr "Steam에서 Garry's Mod의 속성을 열고 베타에서 베타 참여를 '없음'(Default Public Version)으로 설정하세요."
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
+msgstr "64비트 게임(Garry's Mod 폴더의 gmod_win64.exe)을 실행하세요. RTX Remix는 32비트 게임에서는 실행되지 않습니다."
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#, c-format
+msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
+msgstr "사용 중인 로더(%s)는 이미 Default Public Version에서 실행됩니다. 다운로드할 것이 없습니다."
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
+msgid "Until then, your installed loader keeps working on the x86-64 beta, until Garry's Mod removes it. Your settings, add-ons and saves stay as they are."
+msgstr "그때까지 설치된 로더는 Garry's Mod가 x86-64 베타를 없앨 때까지 그 베타에서 계속 작동합니다. 설정, 애드온, 저장 파일은 그대로 남습니다."
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+msgid "Download the new loader (GitHub)"
+msgstr "새 로더 다운로드(GitHub)"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+msgid "Download in China (Baidu)"
+msgstr "중국에서 다운로드(Baidu)"
+
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+msgid "Hide until the next start"
+msgstr "다음 시작까지 숨기기"
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:21
 msgid "Not enough disk space to install updates"

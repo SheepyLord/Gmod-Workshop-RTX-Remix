@@ -1,0 +1,265 @@
+-- Runs the companion's real nativeloader/menu/branch_notice.lua (ADR 0322) in a mocked menu realm: BRANCH, the game's
+-- files on disk (BASE_PATH), the deployed release record, the loader's status.json, the module's read API, timers, the
+-- menu page's Call and gui.OpenURL. Usage: luajit <this> <repo> <scenario>. See the adjacent .md.
+local root, scenario = ...
+local SCRIPT = root .. "/companion/nativeloader/lua/nativeloader/menu/branch_notice.lua"
+local URL = "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v"
+local RECORD = "garrysmod/addons/nativeloader/resource/loader-release.json"
+local OLD_LAYOUT = "bin/win64/lua_shared.dll"
+local NEW_LAYOUT = "garrysmod/bin/win64/lua_shared.dll"
+
+local function eq(a, b, what) if a ~= b then error((what or "value") .. ": expected " .. tostring(b) .. ", got " .. tostring(a), 2) end end
+local function check(value, what) if not value then error(what or "check failed", 2) end end
+
+function istable(v) return type(v) == "table" end
+function isstring(v) return type(v) == "string" end
+function isfunction(v) return type(v) == "function" end
+function IsValid(v) return v ~= nil end
+function CompileString(source, name) return loadstring(source, name) end
+
+-- A JSON encoder for what the script hands the page (strings, booleans, numbers, lists and records).
+local function encode(value)
+    local kind = type(value)
+    if kind == "string" then
+        return '"' .. value:gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"'
+    elseif kind == "boolean" or kind == "number" then
+        return tostring(value)
+    elseif kind == "table" then
+        if #value > 0 or next(value) == nil then
+            local parts = {}
+            for _, item in ipairs(value) do parts[#parts + 1] = encode(item) end
+            return "[" .. table.concat(parts, ",") .. "]"
+        end
+        local keys = {}
+        for key in pairs(value) do keys[#keys + 1] = key end
+        table.sort(keys)
+        local parts = {}
+        for _, key in ipairs(keys) do parts[#parts + 1] = encode(tostring(key)) .. ":" .. encode(value[key]) end
+        return "{" .. table.concat(parts, ",") .. "}"
+    end
+    error("cannot encode " .. kind)
+end
+
+local state
+local function reset()
+    state = { disk = {}, data = {}, tables = {}, calls = {}, opened = {}, timers = {}, commands = {}, logs = {},
+              convars = { gmod_language = "en" }, loading = false, configs = {}, existsFails = false }
+    state.disk[OLD_LAYOUT] = true
+    MENU_DLL = true
+    BRANCH = "x86-64"
+    NativeLoaderBranchNotice = nil
+end
+local function record(value, url, extra)
+    local bytes = extra or ('{\n  "version": "' .. value .. '",\n  "url": "' .. (url or URL .. value) .. '"\n}\n')
+    state.disk[RECORD] = bytes
+end
+local function loader(value)
+    state.data["native-loader/status.json"] = "STATUS"
+    state.tables.STATUS = { schema = 1, loader_version = value }
+end
+
+function MsgN(text) state.logs[#state.logs + 1] = text end
+function GetConVar(name)
+    if state.convars[name] == nil then return nil end
+    return { GetString = function() return state.convars[name] end }
+end
+file = {
+    Exists = function(path, realm)
+        if state.existsFails then error("file.Exists is unavailable") end
+        eq(realm, "BASE_PATH", "realm")
+        return state.disk[path] == true
+    end,
+    Open = function(path, mode, realm)
+        eq(mode, "rb", "mode")
+        eq(realm, "BASE_PATH", "realm")
+        local bytes = state.disk[path]
+        if type(bytes) ~= "string" then return nil end
+        return { Size = function() return #bytes end, Close = function() end, Read = function(_, n) eq(n, #bytes, "read size") return bytes end }
+    end,
+    Read = function(path, realm)
+        if realm == "DATA" then return state.data[path] end
+        return nil
+    end,
+}
+util = {
+    JSONToTable = function(text) return state.tables[text] end,
+    TableToJSON = function(value) state.configs[#state.configs + 1] = value return encode(value) end,
+}
+timer = { Create = function(name, delay, reps, fn) state.timers[name] = fn end }
+concommand = { Add = function(name, fn) state.commands[name] = fn end }
+gui = { OpenURL = function(url) state.opened[#state.opened + 1] = url end }
+pnlMainMenu = {
+    Call = function(_, js) state.calls[#state.calls + 1] = js end,
+    HTML = { IsLoading = function() return state.loading end },
+}
+
+local function run(mirror)
+    local source = assert(io.open(SCRIPT, "rb")):read("*a")
+    if mirror then
+        local replaced, count = source:gsub('local MIRROR_CN = ""', 'local MIRROR_CN = "' .. mirror .. '"')
+        eq(count, 1, "MIRROR_CN constant")
+        source = replaced
+    end
+    __NATIVELOADER_MENU_API = { read = function(name)
+        if name == "nativeloader/nativeloader/i18n_data.lua" then
+            return 'return { ja = { ["RTX Remix for Garry\'s Mod: moving to the Default Public Version"] = "JA-TITLE" } }'
+        end
+    end }
+    local chunk = assert(loadstring(source, "@branch_notice.lua"))
+    chunk()
+    __NATIVELOADER_MENU_API = nil
+end
+local function config() return state.configs[#state.configs] end
+local function silent(what)
+    eq(#state.calls, 0, what .. ": calls to the page")
+    eq(state.timers.NativeLoaderBranchNotice, nil, what .. ": timer")
+    check(NativeLoaderBranchNotice and not NativeLoaderBranchNotice.Status(), what .. ": status")
+end
+
+local scenarios = {}
+
+scenarios["shown"] = function()
+    reset(); record("1.0.4"); loader("0.16.0"); run()
+    eq(#state.calls, 1, "the page's half is installed at once")
+    check(state.calls[1]:find("native-loader-branch-notice", 1, true), "the page's half is the notice's")
+    check(state.timers.NativeLoaderBranchNotice, "installed again every two seconds")
+    local c = config()
+    eq(c.off, false, "off")
+    eq(#c.steps, 3, "three steps")
+    check(c.steps[1]:find("bin\\win64", 1, true), "the download step names bin\\win64")
+    check(c.steps[2]:find("Beta Participation", 1, true), "the branch step uses Steam's words")
+    check(c.steps[3]:find("64-bit", 1, true), "the start step")
+    eq(c.ready, "", "no ready line")
+    eq(#c.buttons, 1, "only the GitHub button without a Baidu link")
+    eq(c.buttons[1].id, "release", "button id")
+    eq(c.buttons[1].primary, true, "primary")
+    NativeLoaderBranchNotice.Open("release")
+    eq(state.opened[1], URL .. "1.0.4", "the release page from the record")
+    NativeLoaderBranchNotice.Open("mirror")
+    NativeLoaderBranchNotice.Open("https://evil.test/")
+    eq(#state.opened, 1, "nothing else opens")
+    state.timers.NativeLoaderBranchNotice()
+    eq(#state.calls, 2, "the timer installs again")
+    state.commands.nativeloader_branch_notice_status()
+    check(state.logs[#state.logs]:find("shown", 1, true), "status line: " .. state.logs[#state.logs])
+end
+
+scenarios["newer-record"] = function()
+    reset(); record("1.2.0"); run()
+    eq(#state.calls, 1, "a newer release shows it too")
+    reset(); record("1.0.4-rc.1"); run()
+    silent("a prerelease of the first loader is before it")
+    reset(); record("10.0.0"); run()
+    eq(#state.calls, 1, "versions compare as numbers")
+end
+
+scenarios["old-record"] = function()
+    for _, value in ipairs({ "0.16.0", "0.17.0", "1.0.3", "0.99.99" }) do
+        reset(); record(value); loader("0.16.0"); run()
+        silent("record " .. value)
+    end
+    -- The record this tree ships: nothing new until the release changes it.
+    reset()
+    state.disk[RECORD] = assert(io.open(root .. "/companion/nativeloader/resource/loader-release.json", "rb")):read("*a")
+    run()
+    silent("the shipped record")
+end
+
+scenarios["other-branches"] = function()
+    for _, branch in ipairs({ "unknown", "dev", "prerelease", "chromium", "main", "X86-64", "", 42, false }) do
+        reset(); record("1.0.4"); BRANCH = branch; run()
+        silent("branch " .. tostring(branch))
+    end
+    reset(); record("1.0.4"); BRANCH = nil; run()
+    silent("no BRANCH")
+end
+
+scenarios["layouts"] = function()
+    -- The Default Public Version's 64-bit game says "x86-64" too: its layout keeps it out.
+    reset(); record("1.0.4"); state.disk[OLD_LAYOUT] = nil; state.disk[NEW_LAYOUT] = true; run()
+    silent("the default branch's 64-bit game")
+    reset(); record("1.0.4"); state.disk[NEW_LAYOUT] = true; run()
+    silent("both layouts")
+    reset(); record("1.0.4"); state.disk[OLD_LAYOUT] = nil; run()
+    silent("neither layout")
+    reset(); record("1.0.4"); state.existsFails = true; run()
+    silent("file.Exists raising")
+end
+
+scenarios["bad-record"] = function()
+    reset(); run(); silent("no record")
+    reset(); record("1.0.4", "https://evil.test/v1.0.4"); run(); silent("a foreign URL")
+    reset(); record("1.0.4", URL .. "1.0.5"); run(); silent("another release's URL")
+    reset(); record(nil, nil, '{"version":"1.0.4","url":"' .. URL .. '1.0.4","mirror_cn":"https://pan.baidu.com/s/1x"}'); run()
+    silent("three fields (the loader's own reader refuses them)")
+    reset(); record(nil, nil, '{"version":"1.0.4","version":"1.0.4"}'); run(); silent("duplicate keys")
+    reset(); record(nil, nil, string.rep(" ", 1025)); run(); silent("too large")
+    reset(); record(nil, nil, "not json"); run(); silent("not JSON")
+    reset(); record("01.0.4"); run(); silent("leading zero")
+    reset(); record("1.0.4+build"); run(); silent("build metadata")
+end
+
+scenarios["mirror"] = function()
+    local link = "https://pan.baidu.com/s/1AbC-d_E?pwd=x1y2"
+    reset(); record("1.0.4"); loader("0.16.0"); run(link)
+    local c = config()
+    eq(#c.buttons, 2, "the Baidu button with a link")
+    eq(c.buttons[1].id, "release", "GitHub first, the main one")
+    eq(c.buttons[2].id, "mirror", "then Baidu")
+    eq(c.buttons[2].primary, false, "Baidu is the second")
+    NativeLoaderBranchNotice.Open("mirror")
+    eq(state.opened[1], link, "the Baidu link")
+    for _, bad in ipairs({ "http://pan.baidu.com/s/1x", "https://pan.baidu.com.evil.test/s/1x", "https://evil.test/",
+                           "https://pan.baidu.com/s/1x\" onload=\"x", "https://pan.baidu.com/" .. string.rep("a", 600) }) do
+        reset(); record("1.0.4"); loader("0.16.0"); run(bad:gsub('"', '\\"'))
+        eq(#config().buttons, 1, "no Baidu button for " .. bad)
+        NativeLoaderBranchNotice.Open("mirror")
+        eq(#state.opened, 0, "nothing opens for " .. bad)
+    end
+end
+
+scenarios["ready"] = function()
+    reset(); record("1.0.4"); loader("1.0.4"); run()
+    local c = config()
+    eq(#c.steps, 2, "no download step with a loader that already runs there")
+    eq(#c.buttons, 0, "no download buttons")
+    check(c.ready:find("1.0.4", 1, true), "the ready line names the loader")
+    NativeLoaderBranchNotice.Open("release")
+    eq(#state.opened, 0, "no button, nothing to open")
+    reset(); record("1.0.4"); state.data["native-loader/status.json"] = "BROKEN"; run()
+    eq(#config().steps, 3, "an unreadable status shows the download step")
+end
+
+scenarios["hide"] = function()
+    reset(); record("1.0.4"); run()
+    NativeLoaderBranchNotice.Open("hide")
+    state.timers.NativeLoaderBranchNotice()
+    eq(config().off, true, "hidden for the rest of this start")
+    eq(#state.opened, 0, "hide opens nothing")
+end
+
+scenarios["loading-page"] = function()
+    reset(); record("1.0.4"); state.loading = true; run()
+    eq(#state.calls, 0, "nothing queued while the page loads")
+    state.loading = false
+    state.timers.NativeLoaderBranchNotice()
+    eq(#state.calls, 1, "installed once the page has loaded")
+end
+
+scenarios["translation"] = function()
+    reset(); record("1.0.4"); state.convars.gmod_language = "ja"; run()
+    eq(config().title, "JA-TITLE", "translated title")
+    reset(); record("1.0.4"); state.data["nativeloader_companion/language.txt"] = "ja"; run()
+    eq(config().title, "JA-TITLE", "the companion's saved language")
+end
+
+scenarios["not-menu"] = function()
+    reset(); record("1.0.4"); MENU_DLL = nil; run()
+    eq(#state.calls, 0, "outside the menu realm nothing")
+    eq(NativeLoaderBranchNotice, nil, "no global")
+end
+
+local fn = scenarios[scenario]
+if not fn then error("unknown scenario " .. tostring(scenario)) end
+fn()
+print("PASS " .. scenario)

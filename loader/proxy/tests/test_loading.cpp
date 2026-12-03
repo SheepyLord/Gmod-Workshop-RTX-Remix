@@ -375,6 +375,18 @@ TEST_CASE("WER snapshots: absent or unreadable flags skip, unrelated flags survi
   CHECK(std::string(w::apply({get_flags, nullptr})).find("unavailable") != std::string::npos);
   CHECK(std::string(w::apply({get_flags, set_flags})).find("unreadable") != std::string::npos);
   CHECK(writes.empty());
+  // A process that never set a flag: Windows answers "not found", an empty word. This is every game before the
+  // loader runs, and the switch must then be the first write (it skipped it before: found in the first game
+  // session of the round, where every start said "process flags unreadable").
+  read_flags = 0xDEAD; read_result = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+  CHECK(std::string(w::apply({get_flags, set_flags})).find("switched off") != std::string::npos);
+  REQUIRE(writes.size() == 1);
+  CHECK(writes.front() == (hang | crash));
+  writes.clear(); refusals = 1;  // the hang flag refused, the word still not there: the crash flag alone
+  CHECK(std::string(w::apply({get_flags, set_flags})).find("crash snapshots switched off") != std::string::npos);
+  REQUIRE(writes.size() == 2);
+  CHECK(writes.back() == crash);
+  writes.clear(); refusals = 0; read_flags = foreign;
   read_result = S_OK;
   for (refusals = 0; refusals <= 2; ++refusals) {
     writes.clear();

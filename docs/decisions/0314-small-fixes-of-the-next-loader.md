@@ -33,8 +33,11 @@ a 30-second deadline. The window uses the loading window's runtime bindings, per
 The common safe callback validates the loader configuration, then resolves `WerGetFlags` and `WerSetFlags` from the
 loaded kernel32 before package discovery. This covers enabled starts with RTX on or off. It adds only the crash
 and hang snapshot-disable bits to successfully read flags. If Windows refuses both, it reads the flags again and
-tries the crash bit alone where that would change anything. Missing entry points or an unreadable flag word skip
-the write. The callback immediately appends the outcome through the handle that wrote this process’s log header,
+tries the crash bit alone where that would change anything. A process that never set a flag has no flag word, and
+Windows answers "not found" (`0x80070490`) for it: that is every game before the loader runs, so it counts as an
+empty word and the switch is its first write (the first build skipped it as unreadable, and no real start was
+switched; found in the round's first game session, fixed the same day). Missing entry points or a flag word that
+cannot be read for any other reason skip the write. The callback immediately appends the outcome through the handle that wrote this process’s log header,
 and also keeps it in the completed report. A failed log write leaves startup free to proceed. The setting applies to the current process. WER reports, local
 dump configuration and the user's other reporting flags keep their normal roles.
 [Menu-time measurement and guard](0142-no-crash-snapshot-of-the-game.md)

@@ -38,6 +38,11 @@ Exit 0 on success; nonzero on an assertion, timeout or OS error. Run via CTest n
 The main-route synthetic executable can seed an unrelated WER flag before loading its launcher.
 The parent reads the held process's flags to check an enabled start, disabled configuration
 and all three off switches. The fixture-only switch is compiled with `NL_TEST_HOOKS`.
+On both routes the first exit case and two of the switch cases run without the seed, as a game does: no flag
+was ever set for the process, Windows answers "not found" for its flag word, and an enabled start must then
+read back the crash and hang bits (384, or the crash bit alone) while a loader that is switched off leaves the
+word unwritten. Until 2026-12-02 the switch took "not found" for an unreadable word and skipped every real
+start; only the seeded host passed.
 
 A held evidence mutex lets the test terminate one synthetic process and start a second in the same root before
 the first observer can finish. The old stop location goes to the rotated log and the new header survives. A

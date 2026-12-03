@@ -154,17 +154,27 @@ def main():
     scratch.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, NATIVE_LOADER_EXIT_REPORT='quiet')
     env.pop('NATIVE_LOADER_DISABLE', None)
-    wer = getattr(kernel, 'WerGetFlags', None) if main_layout and hasattr(kernel, 'WerSetFlags') else None
+    wer = getattr(kernel, 'WerGetFlags', None) if hasattr(kernel, 'WerSetFlags') else None
     if wer:
         wer.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
         wer.restype = ctypes.c_long
-        env['NL_TEST_SEED_WER'] = '1'  # understood only by the synthetic main host
+    # A host that set an unrelated flag before the loader ran (understood only by the synthetic main host): the
+    # loader must keep it. Without the seed the host is as a game is: no flag was ever set for the process.
+    seeded_env = dict(env, NL_TEST_SEED_WER='1') if wer and main_layout else None
 
-    def check_flags(process, enabled):
-        if wer:
-            flags = wintypes.DWORD()
-            assert wer(wintypes.HANDLE(int(process._handle)), ctypes.byref(flags)) >= 0
-            assert flags.value in ((0x190, 0x90) if enabled else (0x10,)), hex(flags.value)
+    def check_flags(process, enabled, seeded):
+        if not wer:
+            return
+        flags = wintypes.DWORD()
+        result = wer(wintypes.HANDLE(int(process._handle)), ctypes.byref(flags)) & 0xFFFFFFFF
+        if seeded:
+            assert result == 0 and flags.value in ((0x190, 0x90) if enabled else (0x10,)), (hex(result), hex(flags.value))
+        elif enabled:
+            # The loader's switch was the first write of the process's flag word (Windows answers "not found" for
+            # a word nobody wrote; the switch treated that as unreadable and skipped every real start).
+            assert result == 0 and flags.value in (0x180, 0x80), (hex(result), hex(flags.value))
+        else:
+            assert result != 0 or not flags.value & 0x180, (hex(result), hex(flags.value))  # left as it was
     # No Remix automation/consent variable is set; this host has no runtime at all.
     rundll = Path(os.environ['SystemRoot']) / 'System32/rundll32.exe'
 
@@ -241,11 +251,14 @@ def main():
                                  str(os.getpid()), '123', '124', '-'], env=env, timeout=10)
         assert manual.returncode == REFUSED + 2, hex(manual.returncode)
         assert not (root / 'native-loader/logs').exists()
-        process = subprocess.Popen([str(host), '--m4-hold', str(root / 'ready')], cwd=root, env=env)
+        # The first case runs as a game does, with no flag set before the loader; the others with the seed.
+        seeded = seeded_env is not None and name != 'clean'
+        process = subprocess.Popen([str(host), '--m4-hold', str(root / 'ready')], cwd=root,
+                                   env=seeded_env if seeded else env)
         observer = None
         try:
             wait_for(lambda: (root / 'ready').exists())
-            check_flags(process, True)
+            check_flags(process, True, seeded)
             notes = (root / 'native-loader/logs/loader.log').read_text(encoding='utf-8')
             started = re.search(r'exit observer ready: pid=(\d+)', notes)
             assert started, notes  # a refused observer names its reason in this log
@@ -340,7 +353,10 @@ def main():
         root = scratch / (policy + '-' + str(time.time_ns()))
         host, _ = install(root, other=policy == 'non-game')
         write(root, 'native-loader/config.json', json.dumps({'schema': 1, 'enabled': policy != 'config'}))
-        child_env = dict(env)
+        # 'config' (a loader switched off) and 'off' (an enabled start without the observer) run unseeded, as a
+        # game does: the first leaves the flag word unwritten, the second writes it.
+        seeded = seeded_env is not None and policy not in ('config', 'off')
+        child_env = dict(seeded_env if seeded else env)
         if policy == 'environment':
             child_env['NATIVE_LOADER_DISABLE'] = '1'
         if policy == 'off':
@@ -355,7 +371,7 @@ def main():
         process = subprocess.Popen([str(host), *arguments], cwd=root, env=child_env)
         try:
             wait_for(lambda: (root / 'ready').exists())
-            check_flags(process, policy == 'off')  # observer off still permits the bootstrap
+            check_flags(process, policy == 'off', seeded)  # observer off still permits the bootstrap
         finally:
             process.terminate()
             process.wait(timeout=10)

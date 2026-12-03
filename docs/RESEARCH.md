@@ -7004,7 +7004,12 @@ said, an RTX 5090. Driver `out/r28/lab.py` in the `r28` worktree; report [handov
 - **`WerGetFlags` from outside** (`kernel32`, a handle with `PROCESS_QUERY_INFORMATION | PROCESS_VM_READ`): a game
   with the published package answers `0x80070490` (not found: the process never set a flag); with R28's package
   `S_OK` and 384 (`WER_FAULT_REPORTING_DISABLE_SNAPSHOT_CRASH | _HANG`) from about 25 s after the process started
-  (the menu's Lua loads the engine guard), for the rest of the session.
+  (the menu's Lua loads the engine guard), for the rest of the session. The same answer from inside (2026-12-02, a
+  fresh process: `WerGetFlags(GetCurrentProcess())` is `0x80070490` until the first `WerSetFlags`, then `S_OK`
+  with the word written). A reader that wants to add bits must take "not found" for an empty word: the next
+  loader's early switch ([ADR 0314](decisions/0314-small-fixes-of-the-next-loader.md)) first took it for an
+  unreadable one and skipped every real start (`WER snapshots unchanged: process flags unreadable` in the first
+  PoC session of that round), while its synthetic host, which seeds a flag, passed.
 - **The engine's fail-fast in issue 2 is GMod's crash handler failing.** The Windows Error Reporting dumps of the
   issue 2 lab (`out/issue2/wer-dumps`, read with `out/r28/crash_stack.py`, which takes a thread's stack from the
   dump's Memory64 list) show the failing thread inside the C runtime's `_write` (`engine.dll+0x36f588`): the file

@@ -25,8 +25,10 @@ always open. Its title names RTX Remix for Garry's Mod, so it cannot be taken fo
 - that the installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta, and that settings,
   add-ons and saves stay.
 
-When the start's own loader is already that release or newer (`status.json`'s `loader_version`), the download step and
-buttons are left out and one line says there is nothing to download.
+When the start's own loader is already that release or newer (`status.json`'s `loader_version`) and its second file,
+`bin\win64\wsock32.dll`, is in place, the download step and buttons are left out and one line says there is nothing to
+download. Windows Defender removed loader 1.0.4's `wsock32.dll` from many games; without it that loader runs on the
+x86-64 beta only, so the box shows it the download step ([ADR 0324](../../../../../docs/decisions/0324-wsock32-forwards-and-winmm-starts-the-loader.md)).
 
 Where the game's warning is not there (another build, a news list that did not load) the box goes to the end of the
 game's news column (`.news`), and where that column is not shown either, to a fixed place at the top right where the
@@ -49,12 +51,26 @@ All of these, decided once when the script runs:
   a mounted add-on's alias, at most 1024 bytes) and checked as the update reminder checks it: exactly the two fields
   `version` and `url`, a semantic version without build metadata, and the URL of that very release. A missing,
   unreadable or invalid record, or a version before `FIRST_DEFAULT_BRANCH_LOADER` (a prerelease of it included): no
-  notice. The record shipped today names 0.16.0, so nothing shows until the release changes it.
+  notice. The record names the latest release once it is out (1.0.4 from 2026-12-03, then 1.0.5); before, it named
+0.16.0 and nothing showed.
 - **An RTX start's menu.** The RTX client module (`gmsv_nlrtxclient`) runs the companion's menu scripts once in the
   menu realm of an RTX start ([ADR 0133](../../../../../docs/decisions/0133-the-multiplayer-notice-in-the-companion.md)),
   with any installed loader, the released 0.16.0 included. Nothing here needs a newer loader's `status.json` fields.
 
 Without all three the script registers no timer and calls nothing on the page; only its two console commands exist.
+
+## Loader 1.0.4's reminder of 1.0.5 (ADR 0324)
+
+Loader 1.0.5 changed only how `wsock32.dll` starts the loader, after Windows Defender took 1.0.4's for a trojan: the
+user decided that a player of 1.0.4 need not take it. Loader 1.0.4's own main-menu reminder (its `mainmenu.js`, which
+the package cannot change) shows whenever the package's record names a newer release. This script runs in every RTX
+start's menu realm, on every branch, before that reminder reads its state (the RTX client module runs the menu scripts
+while it loads, and the page asks for the module before it asks for the reminder's state). `NOT_NEEDED` names, for a
+running loader, the releases it need not take: for `FIRST_DEFAULT_BRANCH_LOADER` (1.0.4), 1.0.5. When the record
+names one of them for the running loader and `bin\win64\wsock32.dll` is in place, the script makes the choice the
+reminder's **Don't remind me about 1.0.5** makes: it sets that reminder's cookie `nativeloader.loader-update-ignored`
+to the record's version. A 1.0.4 without its `wsock32.dll` is reminded, as is loader 0.16.0; **Check for a loader
+update** still offers 1.0.5 to whoever asks. The status command's last field says what the script did (`reminder ...`).
 
 ## How it runs
 

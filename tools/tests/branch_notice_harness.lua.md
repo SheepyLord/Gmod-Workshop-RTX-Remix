@@ -14,9 +14,11 @@ scenario's reset, so one can take it away), `util.TableToJSON` (which keeps each
 luajit tools\tests\branch_notice_harness.lua <repo> <scenario>
 ```
 
-Scenarios: `shown`, `newer-record`, `old-record`, `shipped-record`, `other-branches`, `layouts`, `bad-record`, `mirror`, `ready`, `hide`,
+Scenarios: `shown`, `newer-record`, `old-record`, `shipped-record`, `other-branches`, `layouts`, `bad-record`, `mirror`, `ready`, `not-needed`, `hide`,
 `in-game`, `panel-late`, `format`, `preview`, `loading-page`, `translation`, `not-menu` (what each checks: [test_branch_notice.py](test_branch_notice.py.md)).
 Prints `PASS <scenario>`; a failed check raises, which exits non-zero with its message. Reads the script and the
 shipped record; writes nothing.
 
 Run by [`test_branch_notice.py`](test_branch_notice.py.md).
+
+`ready` also checks that a loader of 1.0.4 whose `bin/win64/wsock32.dll` is missing (Windows Defender removed it) gets the download step; `not-needed` (ADR 0324) checks that a whole 1.0.4 with the record at 1.0.5 has its reminder's "Don't remind me about 1.0.5" cookie set, on either branch, while a 1.0.4 without `wsock32.dll`, loader 0.16.0, another release or no record leave it alone, and that a missing cookie library changes nothing. The mocked menu realm has `cookie.GetString` and `cookie.Set`.

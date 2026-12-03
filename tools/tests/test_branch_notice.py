@@ -84,6 +84,9 @@ class BranchNoticeMenuTests(unittest.TestCase):
     def test_a_loader_that_already_runs_there_has_nothing_to_download(self):
         self.run_case('ready')
 
+    def test_a_whole_1_0_4_is_not_reminded_of_1_0_5(self):
+        self.run_case('not-needed')
+
     def test_hidden_until_the_next_start_and_the_periodic_work_stops(self):
         self.run_case('hide')
 

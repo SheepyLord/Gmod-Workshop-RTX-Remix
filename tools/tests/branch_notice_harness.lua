@@ -6,6 +6,7 @@ local SCRIPT = root .. "/companion/nativeloader/lua/nativeloader/menu/branch_not
 local URL = "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v"
 local RECORD = "garrysmod/addons/nativeloader/resource/loader-release.json"
 local OLD_LAYOUT = "bin/win64/lua_shared.dll"
+local WSOCK32 = "bin/win64/wsock32.dll" -- the loader's second file (ADR 0308)
 local NEW_LAYOUT = "garrysmod/bin/win64/lua_shared.dll"
 
 local function eq(a, b, what) if a ~= b then error((what or "value") .. ": expected " .. tostring(b) .. ", got " .. tostring(a), 2) end end
@@ -43,7 +44,7 @@ end
 local state
 local function reset()
     state = { disk = {}, data = {}, tables = {}, calls = {}, opened = {}, timers = {}, commands = {}, logs = {},
-              convars = { gmod_language = "en" }, loading = false, configs = {}, existsFails = false }
+              convars = { gmod_language = "en" }, loading = false, configs = {}, existsFails = false, cookies = {} }
     state.disk[OLD_LAYOUT] = true
     MENU_DLL = true
     BRANCH = "x86-64"
@@ -89,6 +90,8 @@ util = {
     JSONToTable = function(text) return state.tables[text] end,
     TableToJSON = function(value) state.configs[#state.configs + 1] = value return encode(value) end,
 }
+cookie = { GetString = function(key, default) local v = state.cookies[key] if v == nil then return default end return v end,
+           Set = function(key, value) state.cookies[key] = value end }
 timer = { Create = function(name, delay, reps, fn) state.timers[name] = fn end,
           Remove = function(name) state.timers[name] = nil end }
 function IsInGame() return state.inGame == true end
@@ -234,7 +237,7 @@ scenarios["mirror"] = function()
 end
 
 scenarios["ready"] = function()
-    reset(); record("1.0.4"); loader("1.0.4"); run()
+    reset(); record("1.0.4"); loader("1.0.4"); state.disk[WSOCK32] = true; run()
     local c = config()
     eq(#c.steps, 2, "no download step with a loader that already runs there")
     eq(#c.buttons, 0, "no download buttons")
@@ -243,6 +246,40 @@ scenarios["ready"] = function()
     eq(#state.opened, 0, "no button, nothing to open")
     reset(); record("1.0.4"); state.data["native-loader/status.json"] = "BROKEN"; run()
     eq(#config().steps, 3, "an unreadable status shows the download step")
+    -- Windows Defender removed loader 1.0.4's wsock32.dll: that loader runs on the x86-64 beta only (ADR 0324).
+    reset(); record("1.0.4"); loader("1.0.4"); run()
+    eq(#config().steps, 3, "without wsock32.dll the download step")
+    eq(#config().buttons, 1, "and the download button")
+    eq(config().ready, "", "no ready line")
+end
+
+-- ADR 0324: a whole 1.0.4 need not take 1.0.5. Its own reminder's "Don't remind me about 1.0.5" choice is made for it.
+scenarios["not-needed"] = function()
+    local IGNORED = "nativeloader.loader-update-ignored"
+    reset(); record("1.0.5"); loader("1.0.4"); state.disk[WSOCK32] = true; run()
+    eq(state.cookies[IGNORED], "1.0.5", "the reminder's own choice, made")
+    eq(#config().steps, 2, "the notice: nothing to download")
+    state.commands.nativeloader_branch_notice_status()
+    check(state.logs[#state.logs]:find("1.0.4 is not reminded of 1.0.5", 1, true), "status line: " .. state.logs[#state.logs])
+    -- On the default branch's game too: the reminder shows on both.
+    reset(); record("1.0.5"); loader("1.0.4"); state.disk[WSOCK32] = true; state.disk[OLD_LAYOUT] = nil
+    state.disk[NEW_LAYOUT] = true; run()
+    eq(state.cookies[IGNORED], "1.0.5", "made on the default branch")
+    silent("no notice there")
+    -- A choice already made stays; an older one is replaced.
+    reset(); state.cookies[IGNORED] = "1.0.4"; record("1.0.5"); loader("1.0.4"); state.disk[WSOCK32] = true; run()
+    eq(state.cookies[IGNORED], "1.0.5", "replaced")
+    -- Not for a 1.0.4 without its wsock32.dll, not for 0.16.0, not for a release after 1.0.5, not without a record.
+    for _, case in ipairs({ { "1.0.4", "1.0.5", false }, { "0.16.0", "1.0.5", true }, { "1.0.4", "1.0.6", true },
+                            { "1.0.5", "1.0.5", true }, { "1.0.4", nil, true } }) do
+        reset(); if case[2] then record(case[2]) end; loader(case[1]); state.disk[WSOCK32] = case[3]; run()
+        eq(state.cookies[IGNORED], nil, "no choice for " .. case[1] .. " and " .. tostring(case[2]))
+    end
+    -- Without the cookie library: nothing, no error.
+    local saved = cookie; cookie = nil
+    reset(); record("1.0.5"); loader("1.0.4"); state.disk[WSOCK32] = true; run()
+    cookie = saved
+    eq(#config().steps, 2, "the notice as ever")
 end
 
 scenarios["hide"] = function()
@@ -282,7 +319,7 @@ scenarios["panel-late"] = function()
 end
 
 scenarios["format"] = function()
-    reset(); record("1.0.4"); loader("1.0.4"); state.convars.gmod_language = "ja"; run()
+    reset(); record("1.0.4"); loader("1.0.4"); state.disk[WSOCK32] = true; state.convars.gmod_language = "ja"; run()
     eq(config().ready, string.format(READY_EN, "1.0.4"), "a translation format refuses falls back to English")
     eq(config().title, "JA-TITLE", "the other lines stay translated")
     for _ = 1, 3 do state.timers.NativeLoaderBranchNotice() end

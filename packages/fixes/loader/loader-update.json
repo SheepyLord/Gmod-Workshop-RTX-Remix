@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "sequence": 1796305141,
+  "issued": "2026-12-03T13:39:01Z",
+  "expires": "2027-06-01T13:39:01Z",
+  "disabled": false,
+  "release": {
+    "version": "1.0.5",
+    "url": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.0.5",
+    "zip": {
+      "asset": "gmod-native-loader-1.0.5+9b681893.zip",
+      "size": 1139581,
+      "sha256": "18a84c7d2e30b7338cfc2c38eb5e127d29cf05e0535a17b3e99e79439d303faa"
+    },
+    "files": {
+      "bin/win64/winmm.dll": {
+        "asset": "gmod-native-loader-1.0.5-winmm.dll",
+        "size": 2702336,
+        "sha256": "34a74cf391955ee643156fbde5f60d37a046ad11865db3c6b04b6e0107e2538e"
+      },
+      "bin/win64/wsock32.dll": {
+        "asset": "gmod-native-loader-1.0.5-wsock32.dll",
+        "size": 125952,
+        "sha256": "fb5a547e6d228e90ca6b15a20f49f362ce3c7c740646550795e4ee49c8c2002b"
+      }
+    }
+  },
+  "revoked": [],
+  "known": []
+}

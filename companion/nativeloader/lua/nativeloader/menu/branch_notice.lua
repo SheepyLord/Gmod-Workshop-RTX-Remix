@@ -21,6 +21,15 @@ local FIRST_DEFAULT_BRANCH_LOADER = "1.0.4"
 -- and the client reminder accept that record only with exactly its two fields, and a third would turn their reminder off.
 local MIRROR_CN = ""
 
+-- Releases that a player of an earlier one need not take (ADR 0324). Loader 1.0.5 changed only how wsock32.dll starts the
+-- loader, after Windows Defender took 1.0.4's wsock32.dll for a trojan: a 1.0.4 whose wsock32.dll is still in bin\win64
+-- works on both branches. Loader 1.0.4's own main-menu reminder shows whenever the record names a newer release, so
+-- this script, which the RTX client module runs before that reminder reads its state, makes for such a player the
+-- choice the reminder's "Don't remind me about 1.0.5" makes: its cookie. Check for a loader update still offers it.
+-- A 1.0.4 without its wsock32.dll is reminded, and the notice below shows it the download step.
+local NOT_NEEDED = { [FIRST_DEFAULT_BRANCH_LOADER] = { ["1.0.5"] = true } }
+local IGNORED_COOKIE = "nativeloader.loader-update-ignored" -- the loader's own reminder reads it (menu_choices.lua)
+
 local RECORD_PATH = "garrysmod/addons/nativeloader/resource/loader-release.json"
 local RELEASE_URL = "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v"
 -- The main button: the project's latest release on GitHub, as the user asked ("GitHub latest release link (as the main
@@ -173,20 +182,47 @@ local function mirror()
     return MIRROR_CN
 end
 
+-- The loader's second file in this game (ADR 0308): the default branch's 64-bit game starts the loader through it.
+-- Windows Defender removed loader 1.0.4's; without it a loader from 1.0.4 on runs on the x86-64 beta only.
+local function wsock32InPlace()
+    if not (file and isfunction(file.Exists)) then return false end
+    local ok, present = pcall(file.Exists, "bin/win64/wsock32.dll", "BASE_PATH")
+    return ok and present == true
+end
+-- A loader that runs on the Default Public Version: from FIRST_DEFAULT_BRANCH_LOADER on, with its wsock32.dll in place.
+local function runsThere(value)
+    return value ~= nil and compare(version(value), THRESHOLD) >= 0 and wsock32InPlace()
+end
+
+-- See NOT_NEEDED: what this start did about the loader's own reminder, for the status command.
+local function settleNotNeeded(record, running)
+    local skip = record and running and NOT_NEEDED[running] and NOT_NEEDED[running][record.version]
+    if not skip then return "not needed for this loader and record: no" end
+    if not wsock32InPlace() then return "no: bin/win64/wsock32.dll is missing" end
+    if not (cookie and isfunction(cookie.GetString) and isfunction(cookie.Set)) then return "no cookie library" end
+    if cookie.GetString(IGNORED_COOKIE, "") ~= record.version then cookie.Set(IGNORED_COOKIE, record.version) end
+    return "not needed: " .. running .. " is not reminded of " .. record.version
+end
+
+-- On every branch: loader 1.0.4's reminder shows on both.
+local record, recordWhy = releaseRecord()
+local running = record and installedLoader() or nil
+local reminder = settleNotNeeded(record, running)
+
 -- Whether the notice applies, and why not.
 local release, why
 local branch = branchState()
 if branch ~= "x86-64" then
     why = branch
 else
-    release, why = releaseRecord()
+    release, why = record, recordWhy
     if release and compare(version(release.version), THRESHOLD) < 0 then
         why = "the record names " .. release.version .. ", before " .. FIRST_DEFAULT_BRANCH_LOADER
         release = nil
     end
 end
-local installed = release and installedLoader() or nil
-local ready = installed and compare(version(installed), THRESHOLD) >= 0 or false
+local installed = release and running or nil
+local ready = runsThere(installed)
 local hidden = false
 local previewing = false -- nativeloader_branch_notice_preview: shown in this start whatever the record says
 
@@ -426,11 +462,11 @@ end
 
 if concommand and concommand.Add then
     concommand.Add("nativeloader_branch_notice_status", function()
-        MsgN(string.format("[nativeloader] branch notice: %s; branch %s; record %s; first loader for the default version %s; installed loader %s; Baidu link %s",
+        MsgN(string.format("[nativeloader] branch notice: %s; branch %s; record %s; first loader for the default version %s; installed loader %s; Baidu link %s; reminder %s",
             active() and (hidden and "hidden until the next start" or previewing and "shown (preview)" or "shown") or
                 ("not shown (" .. tostring(why) .. ")"),
             tostring(rawget(_G, "BRANCH")), release and release.version or "-", FIRST_DEFAULT_BRANCH_LOADER,
-            tostring(installed), mirror() and "set" or "none"))
+            tostring(installed), mirror() and "set" or "none", reminder))
     end, nil, "Print whether the notice for the x86-64 beta is shown, and why")
     -- For screenshots and tests before the release: shows the notice in this start whatever the record says. Still only
     -- in the x86-64 beta's own game; the buttons open the same addresses as ever.
@@ -441,7 +477,7 @@ if concommand and concommand.Add then
         end
         previewing = true
         installed = installedLoader()
-        ready = installed and compare(version(installed), THRESHOLD) >= 0 or false
+        ready = runsThere(installed)
         MsgN("[nativeloader] branch notice preview: shown for this start")
         start()
     end, nil, "Show the notice for the x86-64 beta in this start, whatever the release record says (for screenshots)")

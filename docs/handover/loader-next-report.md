@@ -674,3 +674,54 @@ package that carries it, when players can download it.
 
 Loader 0.16.0 cannot update itself: its players install 1.0.4 by hand once. It keeps working on the x86-64 beta with
 the current package.
+
+## Loader 1.0.5: a wsock32.dll without the loader (2026-12-03)
+
+The user's answer after 1.0.4's Defender detection: they reported the file to Microsoft themselves, and "A 1.0.5 with a
+small forwarding wsock32.dll that holds none of the loader's code and starts the loader from winmm.dll. This sound
+good, go ahead." With it: "You are allowed to test candidates against Defender here. Do the releases and AV trial
+before you mark 1.0.5 the latest release, do the usual update workflow after. Note current 1.0.4 user does not need to
+update to 1.0.5" and "In the future, we should make the loader pass local AV test."
+([ADR 0324](../decisions/0324-wsock32-forwards-and-winmm-starts-the-loader.md))
+
+**What changed.** `bin\win64\wsock32.dll` is built from `loader/proxy/forwarder.cpp` alone (126 KB, KERNEL32 imports
+only, the loader's version resource as `nl_wsock32.dll`): it resolves Winsock's 75 exports from System32's file, reads
+the export table of the `winmm.dll` beside it from an image-resource mapping, loads it by its full path when it offers
+`NativeLoaderLauncherRoute`, and calls that export with a small versioned struct (`handover.h`). `winmm.dll` takes the
+launcher route with the decisions the route had in its own file (`bootstrap.cpp`: `take`, `launcher_route`); a route
+that is not for the process leaves the other's state alone. The loader is one file: the updater's helper, the observer
+and the diagnostics are `winmm.dll`'s. `loader.log` keeps `proxy=wsock32.dll` on that route, its system lines are
+`winmm.dll`'s, and the forwarder's own lines follow. `tools/package_loader.py` takes the signing table from
+`winmm.dll` and requires the forwarder to carry none. The workflow publishes a full release without marking it latest.
+
+**Tests.** Main-layout games get both files; the forwarder exports none of the loader's functions and stays small; a
+`winmm.dll` without the route (another program's, a loader up to 1.0.4, none) starts nothing on the main layout while
+Winsock still works; the fallback host checks that `winmm.dll` stays pinned when the forwarder is freed; the update
+probe and the observer test reach `winmm.dll` by its full path (by its bare name the main layout's process answers
+with System32's, loaded first). The gate: CTest 63/63, Python 2,598 + 29 + 29. The leftovers test that failed the
+first tag build on GitHub's runner (`test_leftovers.cpp(187)`: a just-ended stand-in still in the process list) waits
+up to five seconds for "no other game" now; the tag's build was run again without moving the tag.
+
+**Sessions before the tag** (the locally built pair, marked as a browser download, the published package): the
+default branch's copy started through the forwarder (`phase=launcher_main`, `proxy=wsock32.dll`, `winmm.dll` 181 of
+181 exports, the forwarder 75 of 75), deployed, applied 7 of 7 render recipes, ran RTX Water's native module, quit
+normally with no Lua error; the x86-64 copy started once at the entry point (`proxy=winmm.dll`). Both copies verified
+vanilla after the uninstall.
+
+**The release.** `9b681893` passed the workflow by hand (run 47109503043); the tag `v1.0.5` on it built and released
+in run 47112045798 (its second attempt; the first stopped at the flaky test above), not marked latest. Assets:
+the bundle `gmod-native-loader-1.0.5+9b681893.zip` (1,139,581 bytes), its symbols (7,252,290), `gmod-native-loader-1.0.5-winmm.dll` (2,702,336 bytes, SHA-256 `34a74cf3...`), `gmod-native-loader-1.0.5-wsock32.dll` (125,952 bytes, SHA-256 `fb5a547e...`), the update record continued from 1.0.4's (917 bytes) and its signature by `project-release-update-1`.
+
+**The antivirus trial.** The six published files, downloaded with `gh release download` into a new folder, were copied to a folder on a scanned drive with the mark a browser leaves (`Zone.Identifier`, Internet zone, the assets' own addresses), read, and scanned after ten minutes with `tools/av_check.py`: every file clean, no detection. The released pair, marked the same way, then ran in both test games: on the x86-64 copy after loader 0.16.0 (entry route, one start), on the default branch's copy through the forwarder (`phase=launcher_main`, `proxy=wsock32.dll`, the forwarder 75 of 75, the render recipes verified by `project-release-recipes-1`), each with a normal quit and no Lua error, both copies vanilla again after the uninstall. Defender recorded nothing new on this computer from 06:00 on (its last entries are 1.0.4's, 04:09-04:23). Only then was the release marked latest (`gh release edit v1.0.5 --latest`). The candidate built here had passed the same check before the tag.
+
+**The package.** After the release was marked latest, its four files went into `packages/fixes/loader/` with `tools/loader_update_release.py import` (the record verified by a release-tier `nlctl`), and the package's record `loader-release.json` names 1.0.5. With that package, built here: loader 0.16.0 on the x86-64 copy deployed it, the 1.0.5 files in the payload included, and started RTX (1.0.4's `wsock32.dll` in that payload had made 0.16.0's activation fail); the released 1.0.5 started on both copies and offered no update (the record names the running version); loader 1.0.4's `winmm.dll` with a `wsock32.dll` in place ran, and the menu script's status said `reminder not needed: 1.0.4 is not reminded of 1.0.5`. Normal quits, no Lua error, both copies vanilla after the uninstalls. In these copies Garry's Mod's `BRANCH` reads `unknown`, so the notice for the x86-64 beta itself is covered by its harness (18 scenarios). The gate: CTest 63/63 and the Python suites; one ReShade packaging test failed once while the trials ran (a rebuild with `--force`) and passed alone and in the rerun.
+
+**Loader 1.0.4's players.** The package's menu script sets loader 1.0.4's own "Don't remind me about 1.0.5" for a 1.0.4
+whose `wsock32.dll` is in place (its reminder, compiled into 1.0.4, shows whenever the record names a newer release);
+a 1.0.4 without it is reminded on the x86-64 beta, where it still runs, and the notice shows it the download step.
+Not tested in a game: a loader 1.0.4 installing 1.0.5 through its own updater (ADR 0317's path, tested with this
+release's code on both sides in `loader_update.py`, not with 1.0.4's binary).
+
+**What went wrong.** The push of `9b681893` uploaded the package (the RTX client module embeds the loader's version and
+was rebuilt), so that upload's Workshop change note names the commit "Loader 1.0.5: ..." about an hour before the
+release existed; it carries no download instruction. The changelog's entry waited for the package commit.

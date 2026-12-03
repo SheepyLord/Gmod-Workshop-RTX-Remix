@@ -137,6 +137,15 @@ void stop(PROCESS_INFORMATION& process) {
   if (process.hThread) CloseHandle(process.hThread);
   process = {};
 }
+// True once no other game of `root` is running, waiting up to five seconds: a process that was just ended can stay in
+// the process list while another program (a virus scanner, the runner's own tools) still holds it open.
+bool no_other_game(const fs::path& root) {
+  for (unsigned i = 0; i < 50; ++i) {
+    if (!nl::client::another_game(root)) return true;
+    Sleep(100);
+  }
+  return false;
+}
 // Ends every process whose image is `exe` (the orphaned one, which this test holds no handle to).
 void stop_all(const fs::path& exe) {
   const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -167,7 +176,7 @@ TEST_CASE("leftovers: this game's own helpers are not another game; an unrelated
   const auto root = dir / "game";
   make_game(root);
   const auto exe = root / "bin/win64/gmod.exe";
-  CHECK(!nl::client::another_game(root));
+  CHECK(no_other_game(root));
   PROCESS_INFORMATION helper{};
   REQUIRE(start(L"\"" + exe.wstring() + L"\" -n 30 127.0.0.1", helper));
   CHECK(!nl::client::another_game(root));  // started by this process: a helper of this game
@@ -184,7 +193,7 @@ TEST_CASE("leftovers: this game's own helpers are not another game; an unrelated
   }
   CHECK(seen);
   stop_all(exe);
-  CHECK(!nl::client::another_game(root));
+  CHECK(no_other_game(root));
   fs::remove_all(dir);
 }
 

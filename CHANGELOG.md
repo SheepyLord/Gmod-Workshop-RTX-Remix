@@ -6,6 +6,24 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Loader 1.0.5: a wsock32.dll that Windows Defender leaves alone (2026-12-03)
+
+- **The package asks you to move to loader 1.0.5, and carries it.** Loader 0.16.0's reminder and the notice on the
+  x86-64 beta now point at the 1.0.5 release, and the package delivers 1.0.5's two files and its signed update record,
+  as it was meant to deliver 1.0.4's. If you run loader 1.0.4 and its `wsock32.dll` is still in `bin\win64`, nothing
+  asks you to update: 1.0.4 keeps working on both branches. If Windows Defender removed it, loader 1.0.4 still runs
+  on the x86-64 beta, and there its reminder offers 1.0.5 and the notice shows the download step again.
+- **Loader 1.0.5's `wsock32.dll` no longer holds the loader.** Windows Defender reported loader 1.0.4's `wsock32.dll`
+  as `Trojan:Win32/Tecabans.ST!cl` and removed it, a false positive that has been reported to Microsoft. In 1.0.5
+  `wsock32.dll` is a small file that passes Windows' own Winsock functions through and hands the start to
+  `winmm.dll`, which holds the whole loader on both branches. If you run loader 1.0.4 and both of its files are still
+  in `bin\win64`, you do not need 1.0.5. Otherwise copy both files of the 1.0.5 release into `bin\win64`: the new
+  `wsock32.dll` needs the new `winmm.dll` beside it.
+  ([ADR 0324](docs/decisions/0324-wsock32-forwards-and-winmm-starts-the-loader.md))
+- **Each loader release is checked with Windows Defender before it is announced.** `tools/av_check.py` scans the
+  release's files with Defender's command-line scanner, nothing removed, after they were marked as a browser download
+  and given time for a cloud verdict; a release is marked latest and goes into the RTX package only once it passes.
+
 ### A smooth first minute on a map (2026-12-03)
 
 - **No more freezes every few seconds after a map starts.** In single-player and on a server you host, the Model

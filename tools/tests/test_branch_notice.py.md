@@ -12,7 +12,8 @@ for players on the x86-64 beta, `companion/nativeloader/lua/nativeloader/menu/br
     default version's 64-bit game (its `BRANCH` also says "x86-64"), with a missing or invalid record, or outside the
     menu realm;
   - the main button opens the latest release, and the Baidu button shows only with a Baidu link;
-  - no download step for a loader that already runs there;
+  - no download step for a loader that already runs there, with its `wsock32.dll` in place (without it, the step);
+  - a whole loader 1.0.4 is not reminded of 1.0.5: its reminder's own cookie is set (ADR 0324);
   - hidden until the next start, with the timer stopped;
   - nothing while a game runs, and a menu panel that comes later or has no `Call`;
   - a translation that `string.format` refuses falls back to English and is said once;

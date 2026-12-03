@@ -364,3 +364,14 @@ TEST_CASE("loader update: a game reached through a junction updates; a link insi
   fs::remove(real / "native-loader/updates/inner");
   fs::remove_all(scratch);
 }
+
+TEST_CASE("loader update: the journal records where the approved files came from") {
+  Fixture f;
+  CHECK(f.j.source == "github");  // the default
+  f.j.source = std::string(u::package_source);
+  u::save(f.s, f.j);
+  CHECK(u::load_journal(f.s)->source == "package");
+  auto text = u::encode(f.j);
+  text.replace(text.find("\"package\""), 9, "\"network\"");
+  CHECK_THROWS_AS(u::journal(text), std::exception);
+}

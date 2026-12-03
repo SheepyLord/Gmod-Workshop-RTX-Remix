@@ -84,6 +84,10 @@ std::string offer(const Record&, const History&, std::string_view now, std::stri
                   bool deliberate = false);
 enum class Decision { proceed, cancel, defer };
 Decision online(const std::optional<Record>&, const History&, const Consent&, std::string_view now);
+// ADR 0321: the records the RTX package delivers and GitHub serves pass the same checks. When both offer an update,
+// the newer release wins and the package wins a tie.
+inline constexpr std::string_view package_source = "package", github_source = "github";
+bool github_preferred(const Record& package, const Record& github);
 enum class Phase { pending, swapping, trial, restoring, committed, rolled_back, cancelled };
 struct Journal {
   Phase phase{Phase::pending};
@@ -93,6 +97,7 @@ struct Journal {
   std::string old_receipt, new_receipt, helper;  // digests; missing receipt is empty
   unsigned attempts{};  // counted startup trials of the new pair
   unsigned tries{};     // helper runs that ended without installing (pending); max_tries cancels
+  std::string source{"github"};  // where the approved files came from: "package" (the RTX package) or "github"
 };
 // What a game start does with a journal it finds. Only `plain` and `rollback` make the start do no loader work.
 enum class Start {

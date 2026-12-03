@@ -221,7 +221,7 @@ foreach(layout IN ITEMS bin main)
     set(update_route --host "$<TARGET_FILE:nl_proxy_host>")
   endif()
   add_test(NAME nl_loader_update_${layout} COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/loader_update.py"
-    ${update_route} --repo "${PROJECT_SOURCE_DIR}" --old "$<TARGET_FILE_DIR:nl_winmm_signed_test>"
+    ${update_route} --repo "${PROJECT_SOURCE_DIR}" --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --old "$<TARGET_FILE_DIR:nl_winmm_signed_test>"
     --new "$<TARGET_FILE_DIR:nl_winmm_update_fixture>" --nlctl "$<TARGET_FILE:nlctl_test>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/update-${layout}")
   set_tests_properties(nl_loader_update_${layout} PROPERTIES TIMEOUT 480)

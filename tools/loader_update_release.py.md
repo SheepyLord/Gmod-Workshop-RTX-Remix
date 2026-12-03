@@ -11,6 +11,7 @@ python tools/loader_update_release.py make --first ...      # the first release 
 python tools/loader_update_release.py renew   --previous <folder> --out <out> --nlctl <nlctl.exe>
 python tools/loader_update_release.py disable --previous <folder> --out <out> --nlctl <nlctl.exe>
 python tools/loader_update_release.py revoke  --previous <folder> --digest <sha256> [--digest ...] --out <out> --nlctl <nlctl.exe>
+python tools/loader_update_release.py import  --release <folder> --nlctl <release build's nlctl.exe>
 ```
 
 ## What each mode makes
@@ -21,6 +22,7 @@ python tools/loader_update_release.py revoke  --previous <folder> --digest <sha2
 | `renew` | The previous record with new `issued` and `expires`: same release, history and switches |
 | `disable` | The previous record with the kill switch set: no player is offered it, and a waiting approval is cancelled at its final check |
 | `revoke` | The previous record with the given DLL digests added to `revoked`: a client never installs or keeps them as an update target |
+| `import` | Signs nothing: takes a folder holding a published release's record, signature and two DLLs, verifies the signature with the given `nlctl` (a release build's, which trusts the release key), checks that the folder holds exactly those four files, that each DLL is the record's (size and SHA-256) and a release build, and that the version has no prerelease part, then imports exactly those bytes into the fixes part's `loader/` folder with `tools/inputs.py`, replacing the previous release's files. The RTX package carries them as its delivered update ([ADR 0321](../docs/decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)); prints the import's JSON summary |
 
 Every mode signs a record with a newer `sequence`: the signing time in whole seconds (UTC), or one more than the
 previous record's when the clock is behind it, so nobody keeps a counter. Clients refuse a record older than one
@@ -61,3 +63,16 @@ modes; never in this repository.
 
 Upload the record and its `.sig` together, always onto the release GitHub calls latest; a record whose signature
 does not match is refused by every client.
+
+5. **Into the RTX package** (ADR 0321), after the release is published: download its four files and import them,
+   then publish the package as usual (Git LFS stores the two DLLs, xz-compressed):
+
+   ```powershell
+   gh release download v<version> --pattern "loader-update.json*" --pattern "gmod-native-loader-<version>-*.dll" --dir out\release-import
+   python tools\loader_update_release.py import --release out\release-import --nlctl out\build\win64-release\loader\cli\nlctl.exe
+   ```
+
+   The `nlctl` must be a release build's (a tagged CI build trusts only release keys); a development build's refuses
+   the release key's signature. Renewals, withdrawals and revocations published to GitHub reach the package the same
+   way: import the release folder again with the new record. The package workflow keeps `fixes/loader/` as released
+   (`--keep-packaged fixes/loader/`).

@@ -86,7 +86,10 @@ std::string serialize(const Report& r) {
   const auto& a = r.activation;
   const auto& p = a.plan;
   std::string result = "{\n\"schema\":1,\"loader_version\":" + json::quote(r.loader_version) +
-      ",\"capabilities\":" + strings(names) +
+      ",\"capabilities\":" + strings(names) + ",\"loader_update\":" +
+      (r.loader_update ? "{\"version\":" + json::quote(r.loader_update->version) + ",\"source\":" +
+                             json::quote(r.loader_update->source) + "}"
+                       : std::string("null")) +
       ",\"previous_session\":" + evidence::serialize(r.previous_session) +
       ",\"utc\":" + json::quote(r.utc) + ",\"process_id\":" + std::to_string(r.process_id) +
       ",\"session_token\":" + json::quote(r.session_token) +

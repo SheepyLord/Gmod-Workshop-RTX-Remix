@@ -33,7 +33,7 @@ target_sources(nl_proxy_common PRIVATE accelerator_grant.cpp)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/ui/update-labels.json" NL_UPDATE_LABELS)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/update-labels.json)
 configure_file(ui/update_labels.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/update_labels.h" @ONLY)
-target_sources(nl_proxy_common PRIVATE update.cpp update_image.cpp update_window.cpp update_source.cpp)
+target_sources(nl_proxy_common PRIVATE update.cpp update_image.cpp update_window.cpp update_source.cpp update_package.cpp)
 target_include_directories(nl_proxy_common PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(nl_proxy_common PUBLIC nl_proxy_logic nl_proxy_presentation nl_proxy_window nl_core PRIVATE nl_build_options)
 

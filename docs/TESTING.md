@@ -204,6 +204,23 @@ there, and there is no screen to grab instead, so the run is counted as failed a
 session with `--screenshots 0`, or on the visible desktop when its picture matters; without the screenshot step the
 same session loaded its map and quit normally.
 
+## The loader update delivered with the RTX package ([ADR 0321](decisions/0321-the-loader-update-delivered-with-the-rtx-package.md))
+
+`nl_loader_update_bin` and `nl_loader_update_main` (`loader/proxy/tests/loader_update.py`) build an RTX package with
+`tools/package_runtime.py` and the fixture runtime, put a release's record, signature and DLLs under
+`native/payload/loader/`, check it with `nlctl manifest` and `nlctl plan`, and deploy it from an allowlisted
+development folder. Cases: `pkg` (the start reports the offer in `status.json`; Review update installs it through the
+whole flow with nothing on "GitHub"; the journal says `package`), `pkg-both` (the explicit check finds the same
+record in both sources: the package wins the tie), `pkg-tampered-record`, `pkg-untrusted` (signed by a key no build
+enrolls), `pkg-older` (a newer record accepted before) and
+`pkg-current` (the installed release): no offer and one log line each; `pkg-tampered-file` (offered, then refused
+by its SHA-256 before anything is staged). `tools/tests/test_loader_update_release.py` imports releases into a
+temporary `packages/` and refuses tampered, extra, unsigned and prerelease folders; `test_package_fixes.py` checks
+the payload in a schema-1 manifest; `menu_diagnostics_harness.js` the reminder with Review update from
+`loader_update` and the panel's explicit check; `nl_release_policy_tests` (the release-tier key table with the fixture
+key) that a release build refuses an update record signed only by a development key, with a one-line reason; the
+`review-only` case that Review update does not ask GitHub.
+
 ## The loader on the main branches: both layouts, both files ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md))
 
 What proves the two-file bootstrap, from the cheapest check to a game session.

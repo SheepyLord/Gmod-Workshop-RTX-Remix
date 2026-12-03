@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -122,6 +123,64 @@ class LoaderUpdateRelease(unittest.TestCase):
             self.assertEqual(release.main(['make', '--first', '--bundle', str(self.bundle('0.17.0')), '--tag', 'v0.17.0',
                                            '--out', str(self.out), '--nlctl', 'unused']), 1)
         self.assertFalse(self.out.exists())
+
+    def release(self, version, previous=None):
+        out = self.path/('v'+version)
+        history = ('--previous', previous) if previous else ('--first',)
+        status, err = self.run_tool('make', *history, '--bundle', self.bundle(version), '--tag', 'v'+version, '--out', out)
+        self.assertEqual(status, 0, err)
+        return out
+
+    def test_a_published_release_is_imported_as_the_packages_delivered_update(self):
+        # ADR 0321: the release's record, signature and two DLLs, checked, replace the previous release's in fixes/loader.
+        if not SIGNER.is_file():
+            self.skipTest('requires the compiled test CLI')
+        packages = self.path/'packages'
+        first = self.release('0.17.0')
+        summary = release.import_release(first, SIGNER, packages=packages, require_release=False)
+        index = json.loads((packages/'fixes/files.json').read_bytes())['files']
+        self.assertEqual(sorted(index), sorted('loader/' + n for n in ('loader-update.json', 'loader-update.json.sig',
+            'gmod-native-loader-0.17.0-winmm.dll', 'gmod-native-loader-0.17.0-wsock32.dll')))
+        self.assertEqual(index['loader/loader-update.json']['sha256'],
+                         hashlib.sha256((first/'loader-update.json').read_bytes()).hexdigest())
+        self.assertTrue(summary['files'])
+        second = self.release('0.18.0', previous=first)
+        release.import_release(second, SIGNER, packages=packages, require_release=False)
+        index = json.loads((packages/'fixes/files.json').read_bytes())['files']
+        self.assertEqual(sorted(index), sorted('loader/' + n for n in ('loader-update.json', 'loader-update.json.sig',
+            'gmod-native-loader-0.18.0-winmm.dll', 'gmod-native-loader-0.18.0-wsock32.dll')))  # the old release is gone
+
+    def test_an_import_refuses_what_is_not_the_signed_release(self):
+        if not SIGNER.is_file():
+            self.skipTest('requires the compiled test CLI')
+        packages = self.path/'packages'
+        good = self.release('0.17.0')
+        cases = {}
+        for name in ('tampered-dll', 'extra-file', 'bad-signature', 'missing-dll'):
+            folder = self.path/name
+            shutil.copytree(good, folder)
+            cases[name] = folder
+        dll = cases['tampered-dll']/'gmod-native-loader-0.17.0-winmm.dll'
+        dll.write_bytes(dll.read_bytes() + b'!')
+        (cases['extra-file']/'notes.txt').write_text('x')
+        record = cases['bad-signature']/'loader-update.json'
+        record.write_bytes(record.read_bytes().replace(b'"disabled": false', b'"disabled":false'))
+        (cases['missing-dll']/'gmod-native-loader-0.17.0-wsock32.dll').unlink()
+        for name, folder in cases.items():
+            with self.assertRaises((ValueError, OSError, subprocess.CalledProcessError), msg=name):
+                release.import_release(folder, SIGNER, packages=packages, require_release=False)
+        self.assertFalse((packages/'fixes/files.json').exists())  # nothing was stored
+        # A prerelease is never carried; the command line also requires release builds (the fixture is none).
+        rc = self.path/'rc'
+        status, err = self.run_tool('make', '--previous', good, '--bundle', self.bundle('0.18.0-rc.1'), '--tag',
+                                    'v0.18.0-rc.1', '--out', rc, '--allow-prerelease')
+        self.assertEqual(status, 0, err)
+        with self.assertRaises(ValueError):
+            release.import_release(rc, SIGNER, packages=packages, require_release=False)
+        with self.assertRaises(ValueError):
+            release.delivered_files(good)  # not a release build
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(release.main(['import', '--release', str(good), '--nlctl', str(SIGNER)]), 1)
 
     def test_built_bundle_signed_with_fixture_and_refused_by_shipping_trust(self):
         if not SIGNER.is_file():

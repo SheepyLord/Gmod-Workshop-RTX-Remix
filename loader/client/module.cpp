@@ -383,6 +383,13 @@ LUA_FUNCTION_STATIC(ReviewLoaderUpdate) {
   }
   return 0;
 }
+// ADR 0321: the player's explicit check, which also asks GitHub's release.
+LUA_FUNCTION_STATIC(CheckLoaderUpdate) {
+  if (LUA->Top()==0 && catalog && LUA==menu && is_menu_state(LUA)) {
+    if (auto request=nl::client::update_request(verified_root, true)) request();
+  }
+  return 0;
+}
 // ADR 0206: the game folder of a Garry's Mod client that loaded this module from its deployed path, or nullopt and why.
 // A dedicated server (srcds.exe) or another folder's game is not one.
 std::optional<std::filesystem::path> client_root(std::string& why) {
@@ -564,6 +571,9 @@ GMOD_MODULE_OPEN() {
   LUA->CreateTable(); LUA->PushCFunction(Status); LUA->SetField(-2, "Status");
   if (catalog && menu==LUA && nl::client::update_request(verified_root)) {
     LUA->PushCFunction(ReviewLoaderUpdate); LUA->SetField(-2,"ReviewUpdate");
+  }
+  if (catalog && menu==LUA && nl::client::update_request(verified_root, true)) {
+    LUA->PushCFunction(CheckLoaderUpdate); LUA->SetField(-2,"CheckUpdate");
   }
   LUA->SetField(GarrysMod::Lua::INDEX_GLOBAL, "NativeLoaderRTXClient");
   LUA->GetField(GarrysMod::Lua::INDEX_GLOBAL, "MsgN");

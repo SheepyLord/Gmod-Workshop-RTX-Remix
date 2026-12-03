@@ -252,7 +252,8 @@ function menuCase(options = {}) {
   const diagnostic = {...data, rtx_active: options.active !== false, session_token: 'start-123',
     loader: {...data.loader, version: options.current || '1.0.0'},
     released_loader: typeof released === 'string' ? {version: released,
-      url: 'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v' + released} : released};
+      url: 'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v' + released} : released,
+    loader_update: options.delivered ? {version: options.delivered, source: options.source || 'package'} : null};
   const win = {NativeLoaderDiagnostics: diagnostic, NativeLoaderDiagnosticLabels: labels,
     NativeLoaderMenuChoices: 'choices-reader', location: {hash: '#/'},
     setInterval(fn) { intervals.push(fn); },
@@ -330,19 +331,35 @@ for (const catalog of Object.values(labels))
   assert(!Object.keys(catalog).some(key => key.startsWith('multiplayer_')));
 console.log('PASS loader reminders and multiplayer routes');
 
+const hasButton = (view, key, code) => all(view.modal()).some(n => n.tag === 'button' && n.textContent === labels[code][key]);
 for (const code of Object.keys(labels)) {
-  const view = menuCase({language: code, current: '0.16.0', release: '0.17.0'});
+  // ADR 0321: an update the RTX package delivered opens the reminder at once, without the package's release record,
+  // and Review update asks for the delivered files only (no network).
+  const view = menuCase({language: code, current: '0.17.0', release: null, delivered: '0.18.0'});
   view.receive({can_review_update: true});
+  assert(view.modal(), 'the delivered update shows the reminder');
   const calls = () => view.requests.filter(args => args[0].includes('ReviewUpdate()'));
   assert.equal(calls().length, 0);
   view.click('update_review');
   assert.equal(calls().length, 1);
   assert.equal(calls()[0].length, 1, 'the request carries no URL, version, digest or consent');
+  assert(!calls()[0][0].includes('CheckUpdate'));
+  // A release the package only knows of (no delivered files) has no Review update: Open the release page stays.
+  const known = menuCase({language: code, current: '0.16.0', release: '0.17.0'});
+  known.receive({can_review_update: true});
+  assert(known.modal() && !hasButton(known, "update_review", code) && hasButton(known, "update_open", code));
+  // A delivered version that is not newer, or from another source, shows nothing.
+  for (const options of [{delivered: '0.17.0'}, {delivered: '0.16.0'}, {delivered: '0.18.0', source: 'github'}]) {
+    const stale = menuCase({language: code, current: '0.17.0', release: null, ...options});
+    stale.receive({can_review_update: true});
+    assert(!stale.modal(), JSON.stringify(options));
+  }
+  // The diagnostics panel's link is the player's explicit check: the package's offer and GitHub's release.
   const quiet = menuCase({language: code, current: '0.16.0', release: null});
   quiet.receive({can_review_update: true}); quiet.tick();
   const link = all(quiet.doc.body).find(n => n.tag === 'a' && n.textContent === labels[code].update_check);
   assert(link && link.style.display !== 'none');
   link.onclick({preventDefault() {}});
-  assert(quiet.requests.some(args => args.length === 1 && args[0] === calls()[0][0]));
+  assert(quiet.requests.some(args => args.length === 1 && args[0].includes('NativeLoaderRTXClient.CheckUpdate()')));
 }
 console.log('PASS native update review requests');

@@ -49,6 +49,13 @@
   if (!release || Object.keys(release).sort().join(',') !== 'url,version' || !version(release.version) ||
       release.url !== 'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v' + release.version ||
       !current || compare(version(release.version), current) <= 0) release = null;
+  // ADR 0321: an update the RTX package delivered, already checked by the loader: the reminder shows at once,
+  // with Review update; it reviews the delivered files without the network.
+  var delivered = data.loader_update;
+  if (!delivered || delivered.source !== 'package' || !version(delivered.version) || !current ||
+      compare(version(delivered.version), current) <= 0) delivered = null;
+  if (delivered && (!release || compare(version(delivered.version), version(release.version)) >= 0))
+    release = {version: delivered.version, url: 'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v' + delivered.version};
   function labels() {
     var code = String(typeof gScope !== 'undefined' && gScope && gScope.Language || 'en').toLowerCase();
     return catalogs[code === 'zh' || code === 'zh-cn' ? 'zh-CN' : code === 'zh-tw' ? 'zh-TW' : code] || catalogs.en;
@@ -85,7 +92,7 @@
       node('p', card, l.update_instructions);
       var actions = node('div', card);
       button(actions, l.update_open, function () { try { run('gui.OpenURL( %s )', release.url); } catch (_) { } close(); });
-      if (window.NativeLoaderCanReview) button(actions, l.update_review, function () {
+      if (window.NativeLoaderCanReview && delivered) button(actions, l.update_review, function () {
         run('if NativeLoaderRTXClient and NativeLoaderRTXClient.ReviewUpdate then NativeLoaderRTXClient.ReviewUpdate() end');
         close();
       });
@@ -261,8 +268,10 @@
     updateLink = element('a', panel); updateLink.href = '#'; updateLink.style.display = 'none';
     updateLink.onclick = function (event) {
       event.preventDefault();
+      // The explicit check: the package's offer and GitHub's release (ADR 0321); a client without it reviews.
       if (window.NativeLoaderCanReview && window.lua && window.lua.Run)
-        window.lua.Run('if NativeLoaderRTXClient and NativeLoaderRTXClient.ReviewUpdate then NativeLoaderRTXClient.ReviewUpdate() end');
+        window.lua.Run('if NativeLoaderRTXClient and NativeLoaderRTXClient.CheckUpdate then NativeLoaderRTXClient.CheckUpdate() ' +
+                       'elseif NativeLoaderRTXClient and NativeLoaderRTXClient.ReviewUpdate then NativeLoaderRTXClient.ReviewUpdate() end');
     };
     project.onclick = function (event) {
       event.preventDefault();

@@ -1,9 +1,11 @@
 #include "update.h"
+#include "update_package.h"
 #include "bootstrap.h"
 #include "observer.h"
 #include "nl/config.h"
 #include "nl/signatures.h"
 #include "nl/update_http.h"
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cwctype>
@@ -149,15 +151,15 @@ void launch_saved(const Path& root, u::WindowsStore& disk, const u::Journal& j) 
   }
   throw std::runtime_error("The saved helper of the previous loader is missing. Follow the manual repair steps.");
 }
-Review fetch(const Path& root) {
+Review fetch(u::Transport& net, std::string_view from) {
   Review result;
-  auto net = source(root);
-  auto bytes = u::download(*net, std::string(u::record_url), u::record_cap);
+  result.source = std::string(from);
+  auto bytes = u::download(net, std::string(u::record_url), u::record_cap);
   if (!bytes) {
     result.message = u::no_information;
     return result;
   }
-  auto sig = u::download(*net, std::string(u::record_url) + ".sig", signatures::kMaxSidecar);
+  auto sig = u::download(net, std::string(u::record_url) + ".sig", signatures::kMaxSidecar);
   need(sig.has_value(), "The project release signature is missing.");
   result.record = u::authenticate(*bytes, *sig);
   result.bytes = std::move(*bytes);
@@ -167,6 +169,23 @@ Review fetch(const Path& root) {
 bool current(const u::Record& r) {
   const auto now = utc();
   return r.issued <= now && now < r.expires;
+}
+// The source a consent's files came from: the RTX package's payload, or GitHub (the test build's local source).
+std::unique_ptr<u::Transport> transport(const Path& root, std::string_view from) {
+  return from == u::package_source ? package_source(root) : source(root);
+}
+// Whether one source's record may be installed over what is installed (message empty), and from which version.
+void evaluate(u::WindowsStore& disk, const u::History& h, Review& result) {
+  const auto receipt = disk.read(u::receipt_path, u::record_cap);
+  try {
+    result.installed = u::installed_version(u::installed_pair(disk),
+                                            receipt ? std::optional(u::parse_receipt(*receipt)) : std::nullopt,
+                                            *result.record);
+    result.message = u::offer(*result.record, h, utc(), result.installed);
+  } catch (const std::exception& e) {
+    result.message = e.what();
+  }
+  result.again = result.message == u::rolled_back_before;
 }
 void remember(u::WindowsStore& disk, u::History& h, const Review& signed_record) {
   const auto& r = *signed_record.record;
@@ -364,7 +383,10 @@ Step install_step(const Path& root, u::WindowsStore& disk, u::Journal j) {
   }
   Review latest;
   try {
-    latest = fetch(root);
+    // The final check asks the source the files came from: a delivered update never reaches for the network.
+    const auto net = transport(root, j.source);
+    if (!net) return retry_later(root, disk, u::no_information);
+    latest = fetch(*net, j.source);
   } catch (const std::exception& e) {
     return retry_later(root, disk, std::string("The release record could not be checked: ") + e.what());
   }
@@ -572,36 +594,57 @@ void log(const Path& root, std::string_view message) noexcept {
   } catch (...) {
   }
 }
-Review review() {
+Review review(bool online) {
   const Path root(g_bootstrap.root);
   need(enabled && u::available() && !off(root), "Loader updating is unavailable for this start.");
-  auto result = fetch(root);  // no lock is held over the network
-  if (!result.record) {
-    log(root, result.message);
-    return result;
+  // ADR 0321: the package's record first (no network); GitHub's only on the player's explicit check.
+  std::vector<Review> found;
+  std::string failure;
+  const auto look = [&](std::unique_ptr<u::Transport> net, std::string_view from) {
+    if (!net) return;
+    try {
+      auto result = fetch(*net, from);  // no lock is held over the network
+      if (result.record && current(*result.record)) found.push_back(std::move(result));
+    } catch (const std::exception& e) {
+      failure = e.what();
+      log(root, std::string(from == u::package_source ? "The update delivered with the RTX package was not accepted: "
+                                                       : "The GitHub release record was not accepted: ") + e.what());
+    }
+  };
+  look(package_source(root), u::package_source);
+  if (online) look(source(root), u::github_source);
+  if (found.empty()) {
+    // An expired or missing record is no information, never an error; a refused one says why.
+    need(failure.empty(), failure.c_str());
+    Review none;
+    none.message = u::no_information;
+    log(root, none.message);
+    return none;
   }
-  if (!current(*result.record)) {
-    // An expired record is no information, never an error (the project renews it; see the release tool).
-    result = Review{};
-    result.message = u::no_information;
-    log(root, result.message);
-    return result;
-  }
-  const auto& r = *result.record;
   u::WindowsStore disk(root);
   auto state = hold(root, state_lock, false, lock_wait_ms);
   need(static_cast<bool>(state), "Another game is changing the update state. Try again in a moment.");
   auto h = u::load_history(disk);
-  remember(disk, h, result);
-  const auto receipt = disk.read(u::receipt_path, u::record_cap);
-  try {
-    result.installed = u::installed_version(u::installed_pair(disk),
-                                            receipt ? std::optional(u::parse_receipt(*receipt)) : std::nullopt, r);
-    result.message = u::offer(r, h, utc(), result.installed);
-  } catch (const std::exception& e) {
-    result.message = e.what();
+  // Accept newer policy in sequence order (a withdrawal from either source is remembered), then judge each offer.
+  std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.record->sequence < b.record->sequence; });
+  for (const auto& item : found) {
+    try {
+      remember(disk, h, item);
+    } catch (const std::exception&) {
+    }  // older or reusing a sequence: evaluate() names it
   }
-  result.again = result.message == u::rolled_back_before;
+  for (auto& item : found) evaluate(disk, h, item);
+  const auto usable = [](const Review& r) { return r.message.empty(); };
+  auto result = found.front();
+  for (const auto& item : found) {
+    if (usable(item) && !usable(result)) result = item;
+    else if (usable(item) == usable(result) && item.source != result.source) {
+      // Both offer (or neither does): the newer release wins, the package on a tie.
+      const auto& package = item.source == u::package_source ? item : result;
+      const auto& github = item.source == u::package_source ? result : item;
+      result = usable(item) && u::github_preferred(*package.record, *github.record) ? github : package;
+    }
+  }
   if (auto j = u::load_journal(disk)) {
     if (j->phase == u::Phase::pending) {
       result.pending = true;
@@ -614,6 +657,38 @@ Review review() {
   if (!result.message.empty()) log(root, result.message);
   return result;
 }
+std::optional<status::LoaderOffer> package_offer(const Path& root, const journal::Generation& generation) noexcept {
+  try {
+    if (!u::available() || !delivered(root, generation)) return {};  // the one existence check of a start
+    const auto say = [&](std::string_view why) {
+      log(root, std::string("The loader update delivered with the RTX package is not offered: ") + std::string(why));
+    };
+    if (off(root)) return {};
+    auto net = package_source(root, generation);
+    if (!net) return {};
+    auto result = fetch(*net, u::package_source);
+    if (!result.record) {
+      say("its record or signature is missing.");
+      return {};
+    }
+    if (!current(*result.record)) {
+      say("its record is outside its validity period.");
+      return {};
+    }
+    u::WindowsStore disk(root);
+    if (u::load_journal(disk)) return {};  // an update is in flight: the review window says so
+    evaluate(disk, u::load_history(disk), result);
+    if (!result.message.empty()) {
+      say(result.message);
+      return {};
+    }
+    return status::LoaderOffer{result.record->version, std::string(u::package_source)};
+  } catch (const std::exception& e) {
+    log(root, std::string("The loader update delivered with the RTX package was not accepted: ") + e.what());
+  } catch (...) {
+  }
+  return {};
+}
 void install(const Review& reviewed, bool deliberate) {
   const Path root(g_bootstrap.root);
   need(enabled && reviewed.record && !reviewed.pending &&
@@ -623,7 +698,8 @@ void install(const Review& reviewed, bool deliberate) {
   const auto& r = *reviewed.record;
   need(current(r), "The release information expired. Review the update again.");
   u::check_sequence(r, u::load_history(disk));
-  auto net = source(root);  // downloads hold no lock: other starts and reviews go on meanwhile
+  const auto net = transport(root, reviewed.source);  // downloads hold no lock: other starts and reviews go on
+  need(static_cast<bool>(net), "The source of this update is no longer available. Review the update again.");
   for (std::size_t i = 0; i < 2; ++i) {
     auto bytes = u::download(*net, u::asset_url(r, r.files[i]), r.files[i].size);
     need(bytes.has_value(), "The release asset is missing.");
@@ -636,7 +712,7 @@ void install(const Review& reviewed, bool deliberate) {
   const auto hash = copy_self(root, disk);
   auto state = hold(root, state_lock, false, lock_wait_ms);
   need(state && game_lease(root, lock_wait_ms), "Another game is changing the update state. Try again in a moment.");
-  auto j = u::prepare_consent(disk, r, reviewed.bytes, reviewed.signature, utc(), hash, deliberate);
+  auto j = u::prepare_consent(disk, r, reviewed.bytes, reviewed.signature, utc(), hash, deliberate, reviewed.source);
   try {
     launch(root, disk, j.helper);
   } catch (...) {
@@ -781,7 +857,8 @@ void acknowledge() noexcept {
   } catch (...) {
   }
 }
-void request() noexcept {
+std::atomic<bool> online_request{};
+void request(bool online) noexcept {
   try {
     if (!enabled || !u::available() || showing.exchange(true)) return;
     const auto now = GetTickCount64();
@@ -791,11 +868,12 @@ void request() noexcept {
       return;
     }
     last = now;
+    online_request = online;
     Handle thread{CreateThread(
         nullptr, 0,
         [](void*) -> DWORD {
           try {
-            window();
+            window(online_request);
           } catch (const std::exception& e) {
             log(g_bootstrap.root, e.what());
           } catch (...) {
@@ -814,7 +892,10 @@ void request() noexcept {
   }
 }
 }  // namespace nl::proxy::updater
-extern "C" __declspec(dllexport) void WINAPI NativeLoaderReviewUpdate() { nl::proxy::updater::request(); }
+// Review update: the offer the RTX package delivered (no network). Check for a loader update: the player's explicit
+// request, which also asks GitHub's release (ADR 0321).
+extern "C" __declspec(dllexport) void WINAPI NativeLoaderReviewUpdate() { nl::proxy::updater::request(false); }
+extern "C" __declspec(dllexport) void WINAPI NativeLoaderCheckForUpdate() { nl::proxy::updater::request(true); }
 extern "C" __declspec(dllexport) void CALLBACK NativeLoaderUpdateW(HWND, HINSTANCE, LPWSTR args, int) {
   if (!args || !*args) nl::proxy::updater::run_helper(false);
 }

@@ -363,7 +363,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out/report | Out-Null
-          python -I tools/build_package.py --require-nlctl --built out/ci/built --out out/dist --json |
+          # fixes/loader/ holds a published loader release's signed files (ADR 0321): carried as released, not built here.
+          python -I tools/build_package.py --require-nlctl --built out/ci/built --keep-packaged fixes/loader/ --out out/dist --json |
             Set-Content -Encoding utf8 out/report/package-summary.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 

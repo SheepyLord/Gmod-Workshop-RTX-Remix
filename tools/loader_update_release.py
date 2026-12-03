@@ -21,7 +21,7 @@ CAP = 16 << 20
 # lost or retired stops being accepted within half a year. Clients read an expired record as "no update
 # information", never as an error. Renew with every release and whenever fewer than 30 days remain.
 VALIDITY = timedelta(days=180)
-MODES = ('make', 'renew', 'disable', 'revoke')
+MODES = ('make', 'renew', 'disable', 'revoke', 'import')
 
 
 def precedence(value):
@@ -163,10 +163,72 @@ def emit(record, images, out):
     return file
 
 
+# ADR 0321: the RTX package carries the latest release's record, signature and two DLLs as payload, in the fixes
+# part under loader/ (native/payload/loader/ in the package). Only a released loader is ever imported there.
+RECORD = 'loader-update.json'
+PART, FOLDER = 'fixes', 'loader'
+RECORD_CAP, SIDECAR_CAP = 64 * 1024, 8192
+
+
+def delivered_files(folder, require_release=True):
+    """The release's four files in `folder`, checked against the record: {name: bytes}. Nothing else may be there.
+
+    The signature is not checked here (the package build does not hold the release key's trust); `import` checks it
+    with the release build's nlctl before anything is stored."""
+    folder = Path(folder)
+    names = sorted(item.name for item in folder.iterdir())
+    raw = (folder / RECORD).read_bytes()
+    if len(raw) > RECORD_CAP or not (folder / (RECORD + '.sig')).is_file() or \
+            (folder / (RECORD + '.sig')).stat().st_size > SIDECAR_CAP:
+        raise ValueError('The release record or its signature is missing or too large.')
+    record = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
+    if record.get('schema') != 1 or set(record) != {'schema', 'sequence', 'issued', 'expires', 'disabled', 'release',
+                                                    'revoked', 'known'}:
+        raise ValueError('Not a schema-1 loader-update record.')
+    version = record['release']['version']
+    precedence(version)
+    if prerelease(version):
+        raise ValueError('Only a released loader is carried by the package, not the prerelease ' + version + '.')
+    files = {RECORD: raw, RECORD + '.sig': (folder / (RECORD + '.sig')).read_bytes()}
+    for name in ('winmm', 'wsock32'):
+        entry = record['release']['files']['bin/win64/' + name + '.dll']
+        asset = entry['asset']
+        if asset != 'gmod-native-loader-%s-%s.dll' % (version, name):
+            raise ValueError('An asset name is not the release pattern: ' + asset)
+        data = (folder / asset).read_bytes()
+        if len(data) != entry['size'] or hashlib.sha256(data).hexdigest() != entry['sha256']:
+            raise ValueError(asset + ' is not the file the signed record names.')
+        if require_release and 'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le') not in data:
+            raise ValueError(asset + ' is not a release build.')
+        files[asset] = data
+    if names != sorted(files):
+        raise ValueError('The release folder must hold exactly the record, its signature and the two DLLs: ' +
+                         ', '.join(sorted(set(names) - set(files))))
+    return files
+
+
+def import_release(folder, nlctl, packages=None, require_release=True):
+    """Check a published release's files and store them as the package's delivered update, replacing the last."""
+    import inputs
+    subprocess.run([str(nlctl), 'verify', '--purpose', 'loader-update', str(Path(folder) / RECORD)], check=True,
+                   capture_output=True)
+    files = delivered_files(folder, require_release)
+    scratch = Path(__file__).resolve().parents[1] / 'out/tmp'
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        stage = Path(tmp) / FOLDER
+        stage.mkdir()
+        for name, data in files.items():  # exactly the bytes checked above
+            (stage / name).write_bytes(data)
+        kwargs = {'packages': packages} if packages else {}
+        return inputs.import_files(PART, [(stage, FOLDER)], [], None, True, log=lambda *_: None, **kwargs)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('mode', choices=MODES)
-    p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--out', type=Path)
+    p.add_argument('--release', type=Path, help='import: a folder holding a published release\'s record, signature and DLLs')
     p.add_argument('--nlctl', type=Path, required=True)
     p.add_argument('--key-env', default='NL_LOADER_UPDATE_KEY')
     p.add_argument('--previous', type=Path, help='folder with the published loader-update.json and its .sig')
@@ -179,6 +241,14 @@ def main(argv=None):
     p.add_argument('--now', help=argparse.SUPPRESS)  # tests only: a fixed signing time
     args = p.parse_args(argv)
     try:
+        if args.mode == 'import':
+            if not args.release:
+                raise ValueError('import needs --release <folder>.')
+            summary = import_release(args.release, args.nlctl)
+            print(json.dumps(summary, indent=1))
+            return 0
+        if not args.out:
+            raise ValueError('--out is required.')
         if not os.environ.get(args.key_env):
             raise ValueError('The loader-update signing secret is missing. Nothing was signed.')
         now = datetime.fromisoformat(args.now) if args.now else datetime.now(timezone.utc)

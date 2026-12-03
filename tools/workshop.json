@@ -47,6 +47,8 @@
         "out/inputs/fixes",
         "--render-recipes",
         "out/inputs/fixes/recipes/render-recipes.json",
+        "--loader-update",
+        "out/inputs/fixes/loader",
         "--modules-from",
         "out/inputs/fixes/modules",
         "--with-debug-module",

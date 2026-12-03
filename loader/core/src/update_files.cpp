@@ -54,7 +54,8 @@ void stage_file(Store& s, const Record& r, std::size_t i, std::string_view bytes
   s.write(std::string(base) + "stage/" + r.digest + "/" + std::string(names.at(i)) + ".dll", bytes);
 }
 Journal prepare_consent(Store& s, const Record& reviewed, std::string_view raw, std::string_view signature,
-                        std::string now, const std::string& running_hash, bool deliberate) {
+                        std::string now, const std::string& running_hash, bool deliberate,
+                        std::string_view source) {
   const auto r = authenticate(raw, signature);
   require(r.digest == reviewed.digest && r.hashes() == reviewed.hashes(), "The reviewed record changed.");
   if (const auto live = load_journal(s)) {
@@ -73,6 +74,8 @@ Journal prepare_consent(Store& s, const Record& reviewed, std::string_view raw, 
   for (std::size_t i = 0; i < 2; ++i)
     if (parsed && !symbols[i].empty() && parsed->symbols[i] == symbols[i]) j.symbols[i] = symbols[i];
   j.helper = running_hash;
+  require(source == package_source || source == github_source, "The update source is unknown.");
+  j.source = std::string(source);
   require(running_hash == j.old.hashes[0] || running_hash == j.old.hashes[1],
           "The running bootstrap differs from the installed files.");
   auto history = load_history(s);

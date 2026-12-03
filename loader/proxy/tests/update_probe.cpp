@@ -5,12 +5,12 @@
 #include <string>
 
 // The synthetic host stands in for the menu's no-argument request, then presses the actual native dialog button.
-int update_probe(const wchar_t* marker) {
+int update_probe(const wchar_t* marker, bool check) {
   wchar_t name[16]{};
   if (!GetEnvironmentVariableW(L"NATIVE_LOADER_UPDATE_PROXY", name, 16)) return 70;
   auto module = GetModuleHandleW(name);
   const auto request =
-      module ? reinterpret_cast<void(WINAPI*)()>(GetProcAddress(module, "NativeLoaderReviewUpdate")) : nullptr;
+      module ? reinterpret_cast<void(WINAPI*)()>(GetProcAddress(module, check ? "NativeLoaderCheckForUpdate" : "NativeLoaderReviewUpdate")) : nullptr;
   if (!request) return 71;
   request();
   request();  // a duplicate request must leave just one window

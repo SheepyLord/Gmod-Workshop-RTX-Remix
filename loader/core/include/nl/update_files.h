@@ -70,7 +70,8 @@ void save(Store&, const Journal&);
 void save(Store&, const History&);
 void stage_file(Store&, const Record&, std::size_t index, std::string_view bytes);
 Journal prepare_consent(Store&, const Record&, std::string_view record, std::string_view signature, std::string now,
-                        const std::string& running_hash, bool deliberate = false);
+                        const std::string& running_hash, bool deliberate = false,
+                        std::string_view source = github_source);
 void back_up(Store&, const Journal&);  // copies the old files aside; repeatable, needs no game lock
 // Under the game, deployment and state locks only. A failure that replaced nothing puts the journal back to
 // pending (one more try) and throws Deferred.

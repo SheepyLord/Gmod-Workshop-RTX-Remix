@@ -186,3 +186,15 @@ TEST_CASE("loader update: the capability is decided without loading WinHTTP") {
   (void)nl::update::available();
   if (!loaded_before) CHECK(GetModuleHandleW(L"winhttp.dll") == nullptr);
 }
+
+TEST_CASE("loader update: the package's offer and GitHub's, the newer wins and the package a tie") {
+  // ADR 0321: both records pass the same checks; this decides between two that may both be installed.
+  auto package = u::parse_record(record()), github = package;
+  CHECK(!u::github_preferred(package, github));  // the same release: the package
+  github.version = "0.18.1";
+  CHECK(u::github_preferred(package, github));
+  package.version = "0.19.0";
+  CHECK(!u::github_preferred(package, github));
+  github.version = "0.19.0-rc.1";
+  CHECK(!u::github_preferred(package, github));  // a prerelease of the same version is older
+}

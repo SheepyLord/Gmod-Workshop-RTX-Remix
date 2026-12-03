@@ -22,6 +22,7 @@ import sys
 
 from pathlib import Path
 import recipe_inputs
+import loader_update_release
 import companion_i18n
 from package_runtime import (GMAPACK, ID, SEMVER, PackageError, check_private, copy_hashed, inside, inventory_paths,
                              is_link, path_problem, replace_folder, write_inventories)
@@ -67,6 +68,7 @@ ADDON_NAME = re.compile(r'^[A-Za-z0-9_.-]{1,64}$')  # [a-z0-9_.-] plus the fixes
 # One indexed source for the manifest's seven reviewed patches and the signed file's variants.
 PROJECT_RECIPES = os.path.join(REPO, 'packages', 'fixes', 'recipes', 'render-recipes.json')
 RECIPE_PAYLOAD = 'native/payload/recipes/render-recipes.json'
+LOADER_PAYLOAD = 'native/payload/loader/'  # ADR 0321: a released loader's record, signature and DLLs
 # 0.16.0 hashes the complete, ordered groups (ADR 0052). Keep its manifest byte recipes stable.
 MANIFEST_RECIPES_SHA256 = '6c5a86f486cdc65f5845ab8c5cad79bb1dce6d8b8adec9b9aac452bf598492fe'
 
@@ -484,6 +486,18 @@ def build(args):
             raise PackageError(str(error)) from error
         snapshots = {recipe_inputs.PREFIX + name: data for name, data in pair.items()}
 
+    # ADR 0321: the latest released loader, as the package's delivered update (ordinary payload, schema 1).
+    loader_source = getattr(args, 'loader_update', None)
+    if loader_source and os.path.isdir(loader_source) and os.listdir(loader_source):
+        try:
+            # The release build marker was checked when the files were imported (tools/loader_update_release.py).
+            delivered = loader_update_release.delivered_files(loader_source, require_release=False)
+        except (ValueError, KeyError, TypeError) as error:
+            raise PackageError('the delivered loader update: %s' % error) from error
+        for name in delivered:
+            regular_file(os.path.join(loader_source, name))
+            files[LOADER_PAYLOAD + name] = os.path.join(loader_source, name)
+
     for rel, source in files.items():
         problem = path_problem(rel)
         if problem:
@@ -750,6 +764,9 @@ def main(argv=None):
     ap.add_argument('--nlctl', help='target reader build for recipe authentication')
     ap.add_argument('--render-recipes', metavar='FILE', help='include the project recipes and their adjacent .sig when present')
     ap.add_argument('--no-patch-sets', action='store_true', help='leave out the seven patch sets')
+    ap.add_argument('--loader-update', metavar='DIR', help='carry the released loader in DIR (its record, signature and '
+                                                          'two DLLs) as the package\'s delivered update; an absent or '
+                                                          'empty folder carries none (ADR 0321)')
     ap.add_argument('--cvars-from', metavar='FILE', help='take the session console variables from this .cfg '
                                                          '(default <repo>\\garrysmod\\garrysmod\\cfg\\autoexec.cfg)')
     ap.add_argument('--no-session-cvars', action='store_true', help='leave out the session console variables')

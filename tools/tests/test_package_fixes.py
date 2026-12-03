@@ -310,6 +310,45 @@ class PackageFixesTests(unittest.TestCase):
             self.assertEqual(root, {'path': root['path'], 'policy': 'replace-owned'})
         self.assertIn('garrysmod/addons/rtx_debug', [r['path'] for r in m['root_files']])
 
+    def test_a_delivered_loader_update_travels_as_ordinary_payload(self):
+        # ADR 0321: an imported release's four files go to native/payload/loader/ in a schema-1 manifest with no new
+        # key or kind; an absent or empty folder carries none; files that are not the signed release stop the build.
+        import loader_update_release as release
+        folder = self.root / 'inputs/loader'
+        folder.mkdir(parents=True)
+        files = {}
+        for name in ('winmm', 'wsock32'):
+            data = b'MZ' + name.encode() + b' 0.17.0'
+            asset = 'gmod-native-loader-0.17.0-%s.dll' % name
+            self.write(folder / asset, data)
+            files['bin/win64/%s.dll' % name] = {'asset': asset, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+        record = {'schema': 1, 'sequence': 1, 'issued': '2026-12-02T00:00:00Z', 'expires': '2027-05-31T00:00:00Z',
+                  'disabled': False, 'release': {'version': '0.17.0', 'url': release.PROJECT + '/tag/v0.17.0',
+                  'zip': {'asset': 'gmod-native-loader-0.17.0+1234abcd.zip', 'size': 1, 'sha256': 'e' * 64},
+                  'files': files}, 'revoked': [], 'known': []}
+        self.write(folder / 'loader-update.json', json.dumps(record).encode())
+        self.write(folder / 'loader-update.json.sig', b'{"schema":1,"signatures":[]}')
+        out = self.root / 'with-loader'
+        self.build('--out', out, '--loader-update', folder)
+        m = self.manifest(out)
+        carried = sorted(rel for rel in m['files'] if rel.startswith(package_fixes.LOADER_PAYLOAD))
+        self.assertEqual(carried, sorted(package_fixes.LOADER_PAYLOAD + n for n in os.listdir(folder)))
+        for rel in carried:
+            self.assertEqual((out / rel).read_bytes(), (folder / rel[len(package_fixes.LOADER_PAYLOAD):]).read_bytes())
+        self.assertNotIn('loader', ''.join(m['kinds']))
+        cli = built_nlctl()
+        if cli:  # the loader's own manifest check accepts it as it is
+            subprocess.run([str(cli), 'manifest', str(out)], check=True, capture_output=True)
+        empty = self.root / 'inputs/empty'
+        empty.mkdir()
+        for absent in (empty, self.root / 'inputs/none'):
+            out = self.root / ('without-' + absent.name)
+            self.build('--out', out, '--loader-update', absent)
+            self.assertFalse(any(rel.startswith(package_fixes.LOADER_PAYLOAD) for rel in self.manifest(out)['files']))
+        (folder / 'gmod-native-loader-0.17.0-winmm.dll').write_bytes(b'MZ another file')
+        self.assertEqual(self.run_tool('--out', self.root / 'blocked-loader', '--loader-update', folder)[0], 1)
+        self.assertFalse((self.root / 'blocked-loader').exists())
+
     def test_reserved_inputs_fail_before_the_fixes_part_is_written(self):
         recipe = self.write(self.root / 'private-check/render-recipes.json', Path(package_fixes.PROJECT_RECIPES).read_bytes())
         out = self.root / 'blocked'

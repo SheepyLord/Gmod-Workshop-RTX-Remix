@@ -8,7 +8,7 @@
 #include <algorithm>
 
 namespace nl::client {
-ReviewUpdate update_request(const std::filesystem::path& root) noexcept {
+ReviewUpdate update_request(const std::filesystem::path& root, bool check) noexcept {
   try {
     fs::refuse_links(root, status::kPath);
     const auto report = json::parse(fs::read_file(fs::join(root, status::kPath), 1 << 20));
@@ -30,7 +30,7 @@ ReviewUpdate update_request(const std::filesystem::path& root) noexcept {
     const auto path = root / L"bin/win64" / proxy;
     HMODULE module{};
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, path.c_str(), &module)) return nullptr;
-    auto proc = GetProcAddress(module, "NativeLoaderReviewUpdate");
+    auto proc = GetProcAddress(module, check ? "NativeLoaderCheckForUpdate" : "NativeLoaderReviewUpdate");
     HMODULE owner{};
     if (!proc ||
         !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,

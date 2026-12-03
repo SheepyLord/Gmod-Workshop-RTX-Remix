@@ -22,7 +22,9 @@
     "withdraw": "Withdraw the approval",
     "withdrawn": "The approval was withdrawn. Nothing was replaced.",
     "again": "This version was rolled back after its startup trial on this computer, so it is not offered by itself. You can choose to try it again.",
-    "reinstall": "Try this version again"
+    "reinstall": "Try this version again",
+    "frompackage": "Delivered with the RTX package (Workshop).",
+    "fromgithub": "Downloaded from the project's GitHub release."
   },
   "zh-CN": {
     "title": "加载器更新",
@@ -47,7 +49,9 @@
     "withdraw": "撤回批准",
     "withdrawn": "已撤回批准。未替换任何文件。",
     "again": "此版本在这台电脑上的启动测试后已被回滚，因此不会自动提供。你可以选择再试一次。",
-    "reinstall": "再次尝试此版本"
+    "reinstall": "再次尝试此版本",
+    "frompackage": "随 RTX 包（创意工坊）提供。",
+    "fromgithub": "从项目的 GitHub 发布版下载。"
   },
   "zh-TW": {
     "title": "載入器更新",
@@ -72,7 +76,9 @@
     "withdraw": "撤回核准",
     "withdrawn": "已撤回核准。沒有替換任何檔案。",
     "again": "此版本在這台電腦上的啟動測試後已被還原，因此不會自動提供。你可以選擇再試一次。",
-    "reinstall": "再次嘗試此版本"
+    "reinstall": "再次嘗試此版本",
+    "frompackage": "隨 RTX 套件（工作坊）提供。",
+    "fromgithub": "從專案的 GitHub 發行版下載。"
   },
   "ja": {
     "title": "ローダーの更新",
@@ -97,7 +103,9 @@
     "withdraw": "承認を取り消す",
     "withdrawn": "承認を取り消しました。何も置き換えていません。",
     "again": "このバージョンはこのPCでの起動テスト後に元に戻されたため、自動では提示されません。もう一度試すこともできます。",
-    "reinstall": "このバージョンをもう一度試す"
+    "reinstall": "このバージョンをもう一度試す",
+    "frompackage": "RTX パッケージ（ワークショップ）に同梱。",
+    "fromgithub": "プロジェクトの GitHub リリースからダウンロード。"
   },
   "ko": {
     "title": "로더 업데이트",
@@ -122,7 +130,9 @@
     "withdraw": "승인 철회",
     "withdrawn": "승인을 철회했습니다. 아무것도 교체되지 않았습니다.",
     "again": "이 버전은 이 컴퓨터에서 시작 테스트 후 되돌려졌기 때문에 자동으로 제공되지 않습니다. 다시 시도하도록 선택할 수 있습니다.",
-    "reinstall": "이 버전 다시 시도"
+    "reinstall": "이 버전 다시 시도",
+    "frompackage": "RTX 패키지(창작마당)와 함께 제공됨.",
+    "fromgithub": "프로젝트의 GitHub 릴리스에서 다운로드함."
   },
   "fr": {
     "title": "Mise à jour du chargeur",
@@ -147,7 +157,9 @@
     "withdraw": "Retirer l’approbation",
     "withdrawn": "L’approbation a été retirée. Rien n’a été remplacé.",
     "again": "Cette version a été annulée après son essai de démarrage sur cet ordinateur ; elle n’est donc pas proposée d’elle-même. Vous pouvez choisir de la réessayer.",
-    "reinstall": "Réessayer cette version"
+    "reinstall": "Réessayer cette version",
+    "frompackage": "Fourni avec le paquet RTX (Workshop).",
+    "fromgithub": "Téléchargé depuis la version GitHub du projet."
   },
   "ru": {
     "title": "Обновление загрузчика",
@@ -172,6 +184,8 @@
     "withdraw": "Отозвать одобрение",
     "withdrawn": "Одобрение отозвано. Ничего не заменено.",
     "again": "Эта версия была откачена после пробного запуска на этом компьютере, поэтому сама она больше не предлагается. Вы можете выбрать её снова.",
-    "reinstall": "Попробовать эту версию снова"
+    "reinstall": "Попробовать эту версию снова",
+    "frompackage": "Поставлено вместе с пакетом RTX (Мастерская).",
+    "fromgithub": "Загружено из выпуска проекта на GitHub."
   }
 }

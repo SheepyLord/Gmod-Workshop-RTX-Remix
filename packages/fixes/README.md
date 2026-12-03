@@ -6,6 +6,15 @@ source under `licenses/` are reserved documentation, excluded from the payload i
 builder includes the existing `licenses/oversized-skinning/` tree in the remixbinary add-on as its
 native source bundle, including the R6 change below.
 
+## The loader update the package delivers (ADR 0321)
+
+`loader/` holds the latest released loader's record (`loader-update.json`), its signature and its two DLLs under
+their release asset names, as the release published them. Only `tools/loader_update_release.py import` writes it,
+after checking the signature with a release build's `nlctl` and each DLL against the record; it replaces the
+previous release's files. The package carries them under `native/payload/loader/`
+([ADR 0321](../../docs/decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)). Empty until the first
+release that can update itself.
+
 ## Both engine lines (2026-12-02)
 
 Garry's Mod's default, prerelease and dev branches run another engine build than the x86-64 branch

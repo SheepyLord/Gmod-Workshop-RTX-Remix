@@ -91,6 +91,9 @@ std::string serialize(const System& system, std::string_view version, std::strin
   out += ",\"rtx_active\":" + std::string(system.rtx_active ? "true" : "false");
   out += ",\"workshop_account_notice\":" + json::quote(system.account_notice);
   out += ",\"released_loader\":" + loader_release::serialize(system.released_loader);
+  out += ",\"loader_update\":" + (system.loader_update ? "{\"version\":" + json::quote(system.loader_update->version) +
+                                                            ",\"source\":" + json::quote(system.loader_update->source) + "}"
+                                                      : std::string("null"));
   out += ",\"process_id\":" + std::to_string(system.process_id) + ",\"session_token\":" + json::quote(system.session_token);
   return out + '}';
 }
@@ -104,6 +107,14 @@ void set_performance_tier(System& system, const activate::Plan& plan, std::wstri
     system.performance_tier = tier;
 }
 
+namespace {
+std::optional<status::LoaderOffer>& loader_offer() {
+  static std::optional<status::LoaderOffer> offer;
+  return offer;
+}
+}  // namespace
+void set_loader_offer(std::optional<status::LoaderOffer> offer) { loader_offer() = std::move(offer); }
+
 std::string collect(const std::filesystem::path& root, const journal::Generation& generation,
                     const activate::Plan* effective, std::string_view account_notice) {
   System system;
@@ -116,6 +127,7 @@ std::string collect(const std::filesystem::path& root, const journal::Generation
       set_performance_tier(system, plan, GetCommandLineW());
       system.rtx_active = plan.activate && client::render_recipes_refusal(plan, GetCommandLineW()).empty();
       if (system.rtx_active) system.released_loader = loader_release::read(root, config, generation, plan.runtime_id);
+      if (system.rtx_active) system.loader_update = loader_offer();
     };
     if (effective) set_session(*effective);
     else {

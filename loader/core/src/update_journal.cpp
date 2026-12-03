@@ -103,13 +103,14 @@ std::string encode(const Journal& j) {
          "},\"old_version\":" + quote(j.old.version) + ",\"old\":" + pair_json(j.old.hashes) +
          ",\"symbols\":" + pair_json(j.symbols) + ",\"old_receipt\":" + nullable(j.old_receipt) +
          ",\"new_receipt\":" + quote(j.new_receipt) + ",\"helper\":" + quote(j.helper) +
-         ",\"attempts\":" + std::to_string(j.attempts) + ",\"tries\":" + std::to_string(j.tries) + "}\n";
+         ",\"attempts\":" + std::to_string(j.attempts) + ",\"tries\":" + std::to_string(j.tries) +
+         ",\"source\":" + quote(j.source) + "}\n";
 }
 Journal journal(std::string_view bytes) {
   const auto v = document(bytes);
   schema(v);
   keys(v, {"schema", "phase", "consent", "old_version", "old", "symbols", "old_receipt", "new_receipt", "helper",
-           "attempts", "tries"});
+           "attempts", "tries", "source"});
   Journal j;
   const auto phase = field(v, "phase").as_string();
   const auto it = std::find(phases.begin(), phases.end(), phase);
@@ -134,6 +135,8 @@ Journal journal(std::string_view bytes) {
   const auto tries = field(v, "tries").as_int();
   require(tries >= 0 && tries <= max_tries, "The update journal has an invalid retry count.");
   j.tries = static_cast<unsigned>(tries);
+  j.source = field(v, "source").as_string();
+  require(j.source == package_source || j.source == github_source, "The update journal has an unknown source.");
   return j;
 }
 }  // namespace nl::update

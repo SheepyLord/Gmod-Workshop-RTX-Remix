@@ -257,6 +257,13 @@ file look like someone else's. Added on 2026-10-27, before any package used sche
 
 The distribution package (`gmod-rtx-remix`, the runtime's owner) may list `native/payload/recipes/render-recipes.json` and its adjacent `.sig` in the ordinary schema-1 `files` table. Loader 0.16.0 deploys them as opaque payload. A loader that supports signed recipes authenticates the exact bytes and uses their labelled sets in an active RTX session. The manifest still carries the seven reviewed compatibility recipes. [Signed file format](decisions/0320-signed-project-files.md) · [Recipe schema and activation](decisions/0311-render-recipes-from-a-signed-file.md)
 
+The distribution package may also list a released loader as its delivered update, in the same ordinary `files` table
+with no new key or kind: `native/payload/loader/loader-update.json`, its adjacent `.sig` and the two DLLs under their
+release asset names (`gmod-native-loader-<version>-winmm.dll`, `-wsock32.dll`). Loader 0.16.0 deploys them as opaque
+payload and neither reads nor loads them. A loader with the updater offers them through the same checks as GitHub's
+release record; a damaged file costs only the update. The input is the fixes part's `loader/` folder, imported only
+from a published release by `tools/loader_update_release.py import`. [ADR 0321](decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)
+
 ### Engine conditions and recipe limits
 
 A signed set may include `when`, an array of zero to eight conditions. Each condition has `file` and exactly one of `contains` or `lacks`. `file` is a safe ASCII relative file path strictly below the game root's `bin/`. The search string is 1–64 printable ASCII characters and is matched as literal bytes. The loader reads each distinct file at most once per selection, through a single pinned file handle, with a 64 MiB limit. Every condition must hold. A missing, oversized or unreadable input makes the set inapplicable. An omitted or empty `when` is unconditional. The signed-document limits are 256 KiB, 64 sets, 1,024 patches in total and **32 patches across all sets naming one module**, including excluded sets. Signed groups apply only to `bin/win64/<module>`. Schema-1 manifest limits continue to govern the fallback groups. The initial document has seven recipes for each engine line, including the three shared recipes in both lines. [ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)

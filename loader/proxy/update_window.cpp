@@ -71,6 +71,7 @@ constexpr WORD message_id = 100, install_id = 101, page_id = 102;
 struct Dialog {
   json::Value labels;
   Review reviewed;
+  bool online = false;
   std::future<Review> work;
   bool installing = false, withdrawing = false;
   std::string previous;
@@ -107,7 +108,8 @@ struct Dialog {
     for (std::size_t i = 0; i < 2; ++i)
       info += "\r\nbin\\win64\\" + std::string(update::names[i]) + ".dll     " + std::to_string(r.files[i].size) + " " +
               label("bytes");
-    info += "\r\n\r\n" + label("signed") + " " + r.key + "\r\n\r\n";
+    info += "\r\n\r\n" + label("signed") + " " + r.key + "\r\n" +
+            (reviewed.source == update::package_source ? label("frompackage") : label("fromgithub")) + "\r\n\r\n";
     if (reviewed.pending || reviewed.again) {
       // The same button withdraws a waiting approval, or installs a version rolled back here before, deliberately.
       show(h, info + (reviewed.pending ? label("waiting") : label("again")));
@@ -137,7 +139,7 @@ INT_PTR CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) noexcept {
       d->buttons(h, false, false);
       d->show(h, d->label("checking"));
       if (!u.SetTimer(h, 1, 100, nullptr)) throw std::runtime_error("The review window timer could not be created.");
-      d->work = std::async(std::launch::async, review);
+      d->work = std::async(std::launch::async, [online = d->online] { return review(online); });
       return TRUE;
     }
     if (!d) return FALSE;
@@ -198,13 +200,14 @@ INT_PTR CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) noexcept {
   return FALSE;
 }
 }  // namespace
-void window() {
+void window(bool online) {
   const auto& u = api();
   if (!u.ok()) throw std::runtime_error("Windows could not create the loader update window.");
   if (u.SetThreadDpiAwarenessContext) u.SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   const auto all = json::parse(update_labels);
   const auto* lang = all.find(observer::game_language(g_bootstrap.root));
   Dialog d;
+  d.online = online;
   d.labels = lang ? *lang : *all.find("en");
   d.brush = u.CreateSolidBrush(RGB(30, 32, 36));
   try {

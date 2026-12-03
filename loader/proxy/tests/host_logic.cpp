@@ -7,7 +7,7 @@
 #include "activation_probe.h"
 #include "session_probe.h"
 #ifdef NL_TEST_HOOKS
-int update_probe(const wchar_t* marker);
+int update_probe(const wchar_t* marker, bool check = false);
 #endif
 
 const char* g_host_winmain_arguments = nullptr;
@@ -55,6 +55,7 @@ int host_main(int argc, wchar_t** argv, const char* marker_lines) {
   if (argc < 3) return 2;
 #ifdef NL_TEST_HOOKS
   if (std::wcscmp(argv[1],L"--review-update")==0) return update_probe(argv[2]);
+  if (std::wcscmp(argv[1],L"--check-update")==0) return update_probe(argv[2], true);
 #endif
   FILETIME time{};
   GetSystemTimeAsFileTime(&time);

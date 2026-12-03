@@ -539,3 +539,10 @@ All paths below are relative to `native-loader/updates/`. The update uses the sa
 | `work/`, `update.log`, `last-result.txt` | Temporary files for atomic replacement, bounded local diagnostics, and the helper's most recent outcome for the review window and the repair command. |
 
 Consent publishes `pending` last. The helper verifies it from disk, checks the policy online and backs up the old files, all without the game lock; then, under it, writes `swapping`, places both DLLs and the refreshed receipt and writes `trial`. A rename refused with nothing replaced, or an interrupted swap once undone, returns to `pending` with one more try; six tries, a withdrawal by the project or the player, or a consent that no longer verifies end in `cancelled`. An offline helper leaves it pending until another exit. The enabled new loader counts each trial start before startup, then writes `committed` on handoff. Two unacknowledged attempts, or an explicit repair of an installed update, lead through `restoring` to `rolled_back`. Interrupting restoration resumes from the same backups. A conflicting destination is kept for inspection. A terminal journal is retired at once to `last-journal.json`, and so is any journal whose files a start finds are no longer this update's. [ADR 0317](decisions/0317-the-loader-updates-itself.md)
+
+The delivered update ([ADR 0321](decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)) lives in the RTX package's private payload, under its `loader/` folder: the
+record, its signature and the two DLLs as the package deployed them. A start reads only whether the record is there;
+the updater reads the files through the journal's size and SHA-256 when it judges the offer and when the player
+reviews it. `journal.json` and `last-journal.json` carry `source`, `package` or `github`: where the approved files came
+from, which the helper's final check asks again. `garrysmod/data/native-loader/status.json` has `loader_update`
+(`{"version", "source": "package"}` or `null`): the update this start offers, which the menu's reminder shows.

@@ -10,6 +10,8 @@
 #include "observer.h"
 #include "wer_snapshots.h"
 #include "update.h"
+#include "update_package.h"
+#include "diagnostics.h"
 #include "early.h"
 #include "../client/catalog.h"
 #include "nl/activate.h"
@@ -427,6 +429,11 @@ void startup_cxx(StartupContext& context) noexcept {
       } catch (const std::exception& error) {
         context.report.session.notes.push_back(std::string("native package presentation unavailable: ") + error.what());
       }
+    }
+    // ADR 0321: an update the RTX package delivered; one existence check unless the package carries one.
+    if (context.prepared.journal && context.prepared.journal->current && !context.prepared.journal->pending) {
+      context.report.loader_update = updater::package_offer(context.root, *context.prepared.journal->current);
+      diagnostics::set_loader_offer(context.report.loader_update);
     }
     if (context.prepared.may_activate) {
       const journal::Generation none;

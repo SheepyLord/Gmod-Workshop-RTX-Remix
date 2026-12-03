@@ -229,6 +229,9 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
   }
   const auto recipe_path = paths::fold(runtime->payload + "/" + std::string(render_recipes::kPath));
   const auto signature_path = recipe_path + ".sig";
+  // ADR 0321: a loader update the package delivers is read and checked only when the player reviews it; damage to
+  // those files costs the update, never this start.
+  const auto delivered_update = paths::fold(runtime->payload + "/loader/");
   for (const auto& record : generation.files) {
     if (runtime->payload.empty() || !paths::within(record.path, runtime->payload)) continue;
     // Optional signed metadata has its own size/SHA-256 check. Damage to it must cost only the file.
@@ -237,6 +240,9 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
       const auto folded = paths::fold(record.path);
       if (folded == recipe_path || folded == signature_path) continue;
     }
+    if (record.package == runtime->id && record.path.size() > delivered_update.size() &&
+        paths::fold(record.path).starts_with(delivered_update))
+      continue;
     check_record(record);
   }
   for (const auto& layer : runtime->remix->rtx_conf_layers) check_file(runtime->payload + '/' + layer);

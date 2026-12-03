@@ -8,6 +8,7 @@ struct Review {
   std::optional<update::Record> record;
   bool pending = false;  // an approved update waits for the exit: the window offers to withdraw it
   bool again = false;    // the offered version was rolled back here before: the player may choose it again
+  std::string source{update::github_source};  // ADR 0321: "package" (delivered with the RTX package) or "github"
 };
 std::unique_ptr<update::Transport> source(const fs::Path& root);  // test target supplies its own definition
 bool test_images() noexcept;
@@ -16,12 +17,12 @@ void trial_image_check(const fs::Path& root);  // empty in production; a test bu
 void perform_swap(const fs::Path&, update::Store&, update::Journal&);
 std::string image_version(const fs::Path& root, std::string_view relative, std::size_t slot,
                           const std::string& expected_hash);
-Review review();
+Review review(bool online);  // the package's offer; with `online` also GitHub's (the player's explicit check)
 void install(const Review&, bool deliberate);
 void withdraw();  // cancels an approved update that is still waiting; nothing has been replaced
 void open_page(const Review&);
-void window();  // on the review thread
-void request() noexcept;
+void window(bool online);  // on the review thread
+void request(bool online) noexcept;
 bool before_start() noexcept;  // false only while a swap is provably under way, or after two failed trials
 void acknowledge() noexcept;
 void log(const fs::Path&, std::string_view message) noexcept;

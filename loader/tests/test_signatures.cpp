@@ -120,3 +120,33 @@ TEST_CASE("signing secrets: narrow and wide allocations are erased on growth and
   CHECK(InspectFree<char>::frees > 1);
   CHECK(InspectFree<wchar_t>::frees > 1);
 }
+
+#ifdef NL_RELEASE_BUILD
+#include "nl/loader_update.h"
+TEST_CASE("signatures: a release build refuses an update record signed only by a development key (ADR 0321)") {
+  // The same refusal whether the record came from GitHub or was delivered with the RTX package: nothing is offered
+  // and the reason is one plain line for the log.
+  const std::string a(64, 'a'), b(64, 'b'), stem = "gmod-native-loader-0.18.0";
+  const auto asset = [](const std::string& name, const std::string& hash) {
+    return "{\"asset\":\"" + name + "\",\"size\":17,\"sha256\":\"" + hash + "\"}";
+  };
+  const std::string record =
+      "{\"schema\":1,\"sequence\":3,\"issued\":\"2026-12-01T00:00:00Z\",\"expires\":\"2027-01-01T00:00:00Z\","
+      "\"disabled\":false,\"release\":{\"version\":\"0.18.0\",\"url\":\"" + std::string(nl::update::releases) +
+      "/tag/v0.18.0\",\"zip\":" + asset(stem + "+1234abcd.zip", a) + ",\"files\":{\"bin/win64/winmm.dll\":" +
+      asset(stem + "-winmm.dll", a) + ",\"bin/win64/wsock32.dll\":" + asset(stem + "-wsock32.dll", b) +
+      "}},\"revoked\":[],\"known\":[]}";
+  CHECK(nl::update::parse_record(record).sequence == 3);  // a valid record: only its signature is refused
+  const auto development = sig::sidecar_with({}, sig::sign(sig::FileDigest(update, record), key()));
+  bool refused = false;
+  try {
+    (void)nl::update::authenticate(record, development);
+  } catch (const std::exception& e) {
+    refused = true;
+    const std::string why = e.what();
+    CHECK(!why.empty());
+    CHECK(why.find('\n') == std::string::npos);
+  }
+  CHECK(refused);
+}
+#endif

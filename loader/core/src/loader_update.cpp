@@ -195,6 +195,7 @@ Decision online(const std::optional<Record>& r, const History& h, const Consent&
     return Decision::cancel;
   return Decision::proceed;
 }
+bool github_preferred(const Record& package, const Record& github) { return newer(github.version, package.version); }
 Start start(const Journal& j, const Pair& installed, bool off) {
   const auto& old = j.old.hashes;
   const auto& next = j.consent.hashes;

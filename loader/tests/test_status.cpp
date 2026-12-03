@@ -43,6 +43,13 @@ TEST_CASE("status: schema includes generation activation user layers fallback an
   CHECK(activation.find("launch_arguments")->find("already_present")->as_array()[1].as_string() == "95");
   CHECK(activation.find("launch_arguments")->find("fallback_launch_options")->as_string() == report.activation.fallback_launch_options);
   CHECK(parsed.find("errors")->as_array()[0].as_string() == "line one\nline two");
+  // ADR 0321: the menu learns from the report that the RTX package delivered an update this loader offers.
+  REQUIRE(parsed.find("loader_update"));
+  CHECK(parsed.find("loader_update")->is_null());
+  report.loader_update = nl::status::LoaderOffer{"0.17.0", "package"};
+  const auto offered = nl::json::parse(nl::status::serialize(report));
+  CHECK(offered.find("loader_update")->find("version")->as_string() == "0.17.0");
+  CHECK(offered.find("loader_update")->find("source")->as_string() == "package");
   CHECK(nl::status::log_fields(report).find("activation.outcome=failed") != std::string::npos);
 }
 

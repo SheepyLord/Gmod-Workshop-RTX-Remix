@@ -38,6 +38,78 @@ def identity(child):
     return f'Local\\GModNativeLoader.Game.1.{child.pid}.{times[0].value}'
 
 
+class LUID(c.Structure):
+    _fields_ = [('low', w.DWORD), ('high', w.LONG)]
+
+
+class LUID_AND_ATTRIBUTES(c.Structure):
+    _fields_ = [('luid', LUID), ('attributes', w.DWORD)]
+
+
+class TOKEN_PRIVILEGES(c.Structure):
+    _fields_ = [('count', w.DWORD), ('privileges', LUID_AND_ATTRIBUTES * 1)]
+
+
+SE_PRIVILEGE_ENABLED = 0x2
+
+
+def own_token(access):
+    token = w.HANDLE()
+    check(function(security, 'OpenProcessToken', w.BOOL, w.HANDLE, w.DWORD, c.POINTER(w.HANDLE))(
+        function(kernel, 'GetCurrentProcess', w.HANDLE)(), access, c.byref(token)))
+    return token
+
+
+def token_state():
+    """This process's elevation and the names of its enabled privileges, for the log."""
+    token = own_token(0x8)  # TOKEN_QUERY
+    try:
+        info = function(security, 'GetTokenInformation', w.BOOL, w.HANDLE, c.c_int, w.LPVOID, w.DWORD, c.POINTER(w.DWORD))
+        elevated, size = w.DWORD(), w.DWORD()
+        check(info(token, 20, c.byref(elevated), 4, c.byref(size)))  # TokenElevation
+        info(token, 3, None, 0, c.byref(size))  # TokenPrivileges: size only
+        data = c.create_string_buffer(size.value)
+        check(info(token, 3, data, size.value, c.byref(size)))
+        count = w.DWORD.from_buffer(data).value
+        rows = (LUID_AND_ATTRIBUTES * count).from_buffer(data, 4)
+        lookup = function(security, 'LookupPrivilegeNameW', w.BOOL, w.LPCWSTR, c.POINTER(LUID), w.LPWSTR,
+                          c.POINTER(w.DWORD))
+        enabled = []
+        for row in rows:
+            if row.attributes & SE_PRIVILEGE_ENABLED:
+                name, length = c.create_unicode_buffer(64), w.DWORD(64)
+                enabled.append(name.value if lookup(None, c.byref(row.luid), name, c.byref(length)) else '?')
+        return bool(elevated.value), sorted(enabled)
+    finally:
+        close(token)
+
+
+def drop_debug_privilege(name='SeDebugPrivilege'):
+    """SeDebugPrivilege, when enabled, opens any process whatever its DACL. An elevated player's token holds it
+    disabled and the loader never enables it, so the test and every process it starts run with it disabled, as that
+    player's game and loader do. Disabling a privilege of one's own token needs no privilege."""
+    elevated, before = token_state()
+    luid = LUID()
+    if not function(security, 'LookupPrivilegeValueW', w.BOOL, w.LPCWSTR, w.LPCWSTR, c.POINTER(LUID))(
+            None, name, c.byref(luid)):
+        raise c.WinError(c.get_last_error())
+    if name in before:
+        token = own_token(0x20 | 0x8)  # TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY
+        try:
+            state = TOKEN_PRIVILEGES(1, (LUID_AND_ATTRIBUTES * 1)(LUID_AND_ATTRIBUTES(luid, 0)))
+            c.set_last_error(0)
+            check(function(security, 'AdjustTokenPrivileges', w.BOOL, w.HANDLE, w.BOOL, c.POINTER(TOKEN_PRIVILEGES),
+                           w.DWORD, w.LPVOID, w.LPVOID)(token, False, c.byref(state), 0, None, None))
+            assert c.get_last_error() == 0, name + ' could not be disabled'
+        finally:
+            close(token)
+    _, after = token_state()
+    assert name not in after, after
+    print(f'token: elevated={"yes" if elevated else "no"}, {name} '
+          f'{"was enabled, disabled for this test and the processes it starts" if name in before else "not enabled"}',
+          flush=True)
+
+
 def restrict_child(child):
     # An empty DACL denies fresh opens. The parent retains its original handle to reap this child.
     sd = w.LPVOID()
@@ -52,7 +124,9 @@ def restrict_child(child):
     opened = function(kernel, 'OpenProcess', w.HANDLE, w.DWORD, w.BOOL, w.DWORD)(0x1000, False, child.pid)
     if opened:
         close(opened)
-        raise AssertionError('fixture must deny a new limited process query')
+        elevated, enabled = token_state()
+        raise AssertionError('fixture must deny a new limited process query (elevated=%s, enabled privileges: %s)'
+                             % (elevated, ', '.join(enabled) or 'none'))
     assert c.get_last_error() == 5
 
 
@@ -111,6 +185,7 @@ def main():
     for arg in ('host', 'proxy', 'launcher', 'scratch'):
         parser.add_argument('--' + arg, type=Path, required=True)
     args = parser.parse_args()
+    drop_debug_privilege()
     assert args.scratch.resolve().is_relative_to(Path(__file__).resolve().parents[3] / 'out')
     args.scratch.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, NATIVE_LOADER_EXIT_REPORT='off', NATIVE_LOADER_LOADING_WINDOW='off')

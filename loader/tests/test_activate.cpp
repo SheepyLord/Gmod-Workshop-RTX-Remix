@@ -233,10 +233,12 @@ TEST_CASE("activate: an RTX session gets a borderless window the size of the dis
   config.remix_enabled = false;
   CHECK(!activate::plan(gen, config, none(), L"gmod.exe", counted).activate);
   CHECK(activate::plan(gen, config, none(), L"gmod.exe", counted).runtime_off_by_choice);
-  config.remix_enabled = true;
-  const auto launch_off = activate::plan(gen, config, none(), L"gmod.exe -NoRTX", counted);
-  CHECK(!launch_off.activate && launch_off.runtime_off_by_choice && !launch_off.runtime_id.empty());
+  CHECK(!activate::plan(gen, config, none(), L"gmod.exe", counted).runtime_id.empty());
   CHECK(reads == 2);  // RTX off reads nothing
+  // No launch switch turns RTX off for one start: an unknown "-nortx" changes nothing (M-1).
+  config.remix_enabled = true;
+  const auto launch = activate::plan(gen, config, none(), L"gmod.exe -NoRTX", counted);
+  CHECK(launch.activate && !launch.runtime_off_by_choice);
 }
 
 TEST_CASE("activate: no runtime deployed is inactive") {

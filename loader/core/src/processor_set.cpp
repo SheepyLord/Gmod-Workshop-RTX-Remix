@@ -124,16 +124,44 @@ Choice choose(const std::vector<Cpu>& cpus, const std::vector<Cache>& caches) {
   if (best->cores.size() < 4) return {{}, "processor set: Windows scheduling (chosen cache has fewer than four cores)"};
   auto selected = best->ids;
   std::sort(selected.begin(), selected.end());
-  return {selected, "processor set: one-cache, " + std::to_string(selected.size()) + " of " +
-          std::to_string(cpus.size()) + " logical processors (" + std::to_string(best->cores.size()) + " cores)"};
+  return {selected, "processor set: one-cache, asked Windows to prefer " + std::to_string(selected.size()) + " of " +
+          std::to_string(cpus.size()) + " logical processors (" + std::to_string(best->cores.size()) +
+          " cores); Windows may not follow it"};
 }
 
+std::optional<WORD> unreachable_group(const std::vector<Cpu>& cpus, const std::vector<ULONG>& ids, DWORD build,
+                                      const std::vector<WORD>& process_groups) {
+  std::set<WORD> all, chosen;
+  for (const auto& cpu : cpus) {
+    all.insert(cpu.group);
+    if (std::find(ids.begin(), ids.end(), cpu.id) != ids.end()) chosen.insert(cpu.group);
+  }
+  if (all.size() < 2 || chosen.empty()) return {};
+  // Windows 11 and Server 2022 let a process's threads run in every group. An unknown build counts as older.
+  if (build >= 20348) return {};
+  // Older Windows: the game's threads stay in the process's one group. A choice elsewhere would be ignored.
+  if (process_groups.size() == 1 && chosen.size() == 1 && *chosen.begin() == process_groups.front()) return {};
+  return *chosen.begin();
+}
+
+namespace {
+// RtlGetVersion reports the real build whatever the executable's manifest says (GetVersionEx does not).
+DWORD windows_build() {
+  using Query = LONG (WINAPI*)(OSVERSIONINFOW*);
+  const auto query = reinterpret_cast<Query>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+  OSVERSIONINFOW info{};
+  info.dwOSVersionInfoSize = sizeof(info);
+  return query && query(&info) == 0 ? info.dwBuildNumber : 0;
+}
+}
 Api Api::system() {
   const auto kernel = GetModuleHandleW(L"kernel32.dll");
   return {reinterpret_cast<decltype(caches)>(GetProcAddress(kernel, "GetLogicalProcessorInformationEx")),
           reinterpret_cast<decltype(cpus)>(GetProcAddress(kernel, "GetSystemCpuSetInformation")),
           reinterpret_cast<decltype(defaults)>(GetProcAddress(kernel, "GetProcessDefaultCpuSets")),
-          reinterpret_cast<decltype(apply)>(GetProcAddress(kernel, "SetProcessDefaultCpuSets"))};
+          reinterpret_cast<decltype(apply)>(GetProcAddress(kernel, "SetProcessDefaultCpuSets")),
+          reinterpret_cast<decltype(groups)>(GetProcAddress(kernel, "GetProcessGroupAffinity")),
+          windows_build()};
 }
 std::string configure(config::ProcessorSet setting, const Api& api) {
   if (setting == config::ProcessorSet::off) return "processor set: off (Windows scheduling)";
@@ -147,7 +175,18 @@ std::string configure(config::ProcessorSet setting, const Api& api) {
   std::vector<Cache> caches;
   if (!topology(api, cpus, caches)) return "processor set: Windows scheduling (topology unavailable or changed)";
   const auto choice = choose(cpus, caches);
-  if (!choice.ids.empty() && !api.apply(GetCurrentProcess(), choice.ids.data(), static_cast<ULONG>(choice.ids.size())))
+  if (choice.ids.empty()) return choice.note;
+  // M-2: no request where it cannot take effect.
+  std::vector<WORD> process_groups;
+  if (api.groups) {
+    USHORT count = 4;
+    std::vector<USHORT> groups(count);
+    if (api.groups(GetCurrentProcess(), &count, groups.data())) process_groups.assign(groups.begin(), groups.begin() + count);
+  }
+  if (const auto group = unreachable_group(cpus, choice.ids, api.build, process_groups))
+    return "processor set: Windows scheduling (the chosen cache is in processor group " + std::to_string(*group) +
+           ", where this Windows does not run the game's threads)";
+  if (!api.apply(GetCurrentProcess(), choice.ids.data(), static_cast<ULONG>(choice.ids.size())))
     return "processor set: Windows scheduling (Windows declined the requested CPU sets)";
   return choice.note;
 }

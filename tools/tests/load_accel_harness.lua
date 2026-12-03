@@ -1,7 +1,7 @@
 -- Runs the load accelerator's Lua (R26) under LuaJIT with a mocked GMod and nlfsaccel module: the add-on's autorun
 -- (fs_accel/addon/lua/autorun/!!!!!nlloadaccel.lua) or the companion's menu script (nativeloader/menu/load_accel.lua).
 -- Usage: luajit <this> <addon.lua> <menu.lua> <scenario>. See the adjacent .md.
-local addon_source, menu_source, scenario = ...
+local addon_source, menu_source, scenario, report_path, report_listing = ...
 
 local log = {}
 local function note(text) log[#log + 1] = text end
@@ -187,6 +187,109 @@ if scenario == "off" or scenario == "off-client" then CreateConVar("nativeloader
 if scenario == "on-client" then files[OFF_FILE] = "nativeloader_load_accel 0" end
 if scenario == "verify" then CreateConVar("nativeloader_load_accel_verify", "1") end
 local gmod_find = file.Find
+
+-- A JSON reader for the real status.json (GMod's util.JSONToTable decodes objects, arrays, strings, numbers and
+-- Booleans the same way). Errors give nil, as GMod's does.
+local function json_decode(text)
+    local pos = 1
+    local function space() pos = text:find("[^ \t\r\n]", pos) or #text + 1 end
+    local value
+    local function str()
+        local out = {}
+        pos = pos + 1
+        while true do
+            local c = text:sub(pos, pos)
+            if c == "" then error("unterminated string") end
+            if c == '"' then pos = pos + 1 return table.concat(out) end
+            if c == "\\" then
+                local e = text:sub(pos + 1, pos + 1)
+                local map = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
+                if e == "u" then
+                    local code = tonumber(text:sub(pos + 2, pos + 5), 16)
+                    out[#out + 1] = code < 128 and string.char(code) or "?"
+                    pos = pos + 6
+                else
+                    out[#out + 1] = assert(map[e], "bad escape")
+                    pos = pos + 2
+                end
+            else
+                out[#out + 1] = c
+                pos = pos + 1
+            end
+        end
+    end
+    function value()
+        space()
+        local c = text:sub(pos, pos)
+        if c == "{" then
+            local t = {}
+            pos = pos + 1
+            space()
+            if text:sub(pos, pos) == "}" then pos = pos + 1 return t end
+            while true do
+                space()
+                local key = str()
+                space()
+                assert(text:sub(pos, pos) == ":", "colon")
+                pos = pos + 1
+                t[key] = value()
+                space()
+                local d = text:sub(pos, pos)
+                pos = pos + 1
+                if d == "}" then return t end
+                assert(d == ",", "comma")
+            end
+        elseif c == "[" then
+            local t = {}
+            pos = pos + 1
+            space()
+            if text:sub(pos, pos) == "]" then pos = pos + 1 return t end
+            while true do
+                t[#t + 1] = value()
+                space()
+                local d = text:sub(pos, pos)
+                pos = pos + 1
+                if d == "]" then return t end
+                assert(d == ",", "comma")
+            end
+        elseif c == '"' then return str()
+        elseif text:sub(pos, pos + 3) == "true" then pos = pos + 4 return true
+        elseif text:sub(pos, pos + 4) == "false" then pos = pos + 5 return false
+        elseif text:sub(pos, pos + 3) == "null" then pos = pos + 4 return nil
+        else
+            local number = text:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
+            assert(number and #number > 0, "value")
+            pos = pos + #number
+            return tonumber(number)
+        end
+    end
+    local ok, result = pcall(value)
+    return ok and result or nil
+end
+
+-- Review finding I-2: a start's real status.json (written by a test proxy that reports the capabilities as
+-- integration registers them) and the answer that start's own file system gave for the grant's virtual search, run
+-- through the real autorun. Prints whether the module loaded.
+if scenario == "grant-report" then
+    local handle = assert(io.open(report_path, "rb"))
+    files["native-loader/status.json"] = handle:read("*a")
+    handle:close()
+    files["native-loader/rtx-session.txt"] = nil
+    util.JSONToTable = json_decode
+    file.Find = function(pattern, path, ...)
+        if path ~= "DATA" then return gmod_find(pattern, path, ...) end
+        local name = pattern:match("^native%-loader/status%.json/(.+)$")
+        -- What the start's hook listed for exactly this name (the probe asked for the marker its report names).
+        if name and report_listing ~= "" and report_listing == name then return { name }, {} end
+        return {}, {}
+    end
+    dofile(addon_source)
+    local loaded = find("require nlfsaccel") ~= nil
+    eq(installed, loaded, "hooks follow the module")
+    io.write("PASS grant-report " .. (loaded and "loaded" or "refused") .. "\n")
+    return
+end
+
 if scenario:sub(1, 6) == "grant-" then
     local token = "4242-123456789012345678"
     local marker = "accelerator-" .. token .. ".txt"

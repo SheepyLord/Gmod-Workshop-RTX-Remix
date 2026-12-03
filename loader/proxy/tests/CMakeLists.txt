@@ -231,7 +231,21 @@ foreach(layout IN ITEMS bin main)
       --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
       --scratch "${PROJECT_SOURCE_DIR}/out/tmp/accelerator-${layout}")
   set_tests_properties(nl_accelerator_grant_${layout} PROPERTIES TIMEOUT 120)
+  # The same start with the capability list as integration registers it, its status.json run through the add-on's
+  # real autorun under LuaJIT (review finding I-2). Skipped (77) where LuaJIT is not installed.
+  if(layout STREQUAL "bin")
+    set(route --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm_capabilities_test>")
+  else()
+    set(route --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32_capabilities_test>"
+      --launcher "$<TARGET_FILE:nl_main_launcher>")
+  endif()
+  add_test(NAME nl_accelerator_grant_lua_${layout}
+    COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/accelerator_grant.py" ${route} --integrated
+      --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
+      --scratch "${PROJECT_SOURCE_DIR}/out/tmp/accelerator-lua-${layout}")
+  set_tests_properties(nl_accelerator_grant_lua_${layout} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 endforeach()
+add_dependencies(nl_proxy_tests nl_winmm_capabilities_test nl_wsock32_capabilities_test)
 
 # Legacy synthetic hosts test unrelated startup/deployment behavior and deliberately terminate.
 # The dedicated observer integration opts into quiet JSON reporting instead.

@@ -488,6 +488,8 @@ void startup_cxx(StartupContext& context) noexcept {
     } else {
       status::clear_session_marker(context.root);
     }
+    // Accelerator grants a power cut left (ADR 0318); this start's own grant is made after this.
+    accelerator::clear_stale_markers(context.root);
     // Without RTX, put back console variables an earlier RTX session changed (M5, ADR 0010), and keep
     // RTX-only add-ons out of the session (ADR 0013).
     if (context.report.activation.outcome != "active" && context.prepared.config.from_file && context.prepared.config.enabled) {

@@ -6,7 +6,8 @@ Runs the load accelerator's Lua (R26) under LuaJIT with a mocked GMod (convars, 
 harnesses of their own) and a mocked `nlfsaccel` module whose index gives GMod's answers unless a scenario says otherwise.
 Arguments: the add-on's autorun ([`!!!!!nlloadaccel.lua`](../../fs_accel/addon/lua/autorun/!!!!!nlloadaccel.lua.md)),
 the companion's menu script ([`load_accel.lua`](../../companion/nativeloader/lua/nativeloader/menu/load_accel.lua.md)),
-a scenario.
+a scenario; for `grant-report` also the path of a real `status.json` and what that start's file system listed for
+the grant's search (empty for nothing).
 
 | Scenario | Checks |
 |---|---|
@@ -36,6 +37,11 @@ The original RTX scenarios run as a start of loader 0.16.0 (a mocked `status.jso
 then makes no convar, loads no module and leaves `file.Find` alone (ADR 0206).
 
 The `grant-*` scenarios mock a deliberately inactive report and its process-local directory query. They exercise a live grant, missing or stale markers, a missing or unrelated capability, failed activation, the player’s switch and a mismatched process identity. The live case runs the usual index self-test.
+
+`grant-report` (review finding I-2, run by [`accelerator_grant.py`](../../loader/proxy/tests/accelerator_grant.py.md)
+`--integrated`, not by `test_load_accel.py`): the real `status.json` a synthetic start wrote, decoded by a small JSON
+reader as GMod's `util.JSONToTable` decodes it, and that start's own answer for `native-loader/status.json/<marker>`;
+prints `PASS grant-report loaded` or `PASS grant-report refused`.
 
 Prints `PASS <scenario>`; any difference is a Lua error (nonzero exit). Writes no files and launches no game. Run by
 [`test_load_accel.py`](test_load_accel.py.md).

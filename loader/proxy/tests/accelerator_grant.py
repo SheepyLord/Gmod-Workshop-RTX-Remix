@@ -10,13 +10,41 @@ import sys
 import tempfile
 import time
 
+LUAJIT_SKIP = 77
+
+
+def find_luajit():
+    return shutil.which('luajit') or next((str(p) for p in [
+        Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'] if p.is_file()), None)
+
+
+def autorun_decides(luajit, repo, status, listing):
+    """The add-on's real autorun, under the LuaJIT harness, given a start's real status.json and what that start's
+    file system answered for the grant's virtual search. Returns 'loaded' or 'refused'."""
+    tools = repo / 'tools/tests'
+    done = subprocess.run([luajit, str(tools / 'load_accel_harness.lua'),
+                           str(repo / 'fs_accel/addon/lua/autorun/!!!!!nlloadaccel.lua'),
+                           str(repo / 'companion/nativeloader/lua/nativeloader/menu/load_accel.lua'),
+                           'grant-report', str(status), listing], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stdout + done.stderr
+    for verdict in ('loaded', 'refused'):
+        if 'PASS grant-report ' + verdict in done.stdout:
+            return verdict
+    raise AssertionError(done.stdout)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ('host', 'proxy', 'runtime', 'fixtures', 'scratch'):
         parser.add_argument('--' + arg, type=Path, required=True)
     parser.add_argument('--launcher', type=Path)
+    parser.add_argument('--integrated', action='store_true',
+                        help='the proxy reports both capabilities: also run its status.json through the real autorun')
     args = parser.parse_args()
+    luajit = find_luajit() if args.integrated else None
+    if args.integrated and not luajit:
+        print('SKIP LuaJIT is not installed')
+        sys.exit(LUAJIT_SKIP)
     repo = Path(__file__).resolve().parents[3]
     assert args.scratch.resolve().is_relative_to(repo / 'out')
     args.scratch.mkdir(parents=True, exist_ok=True)
@@ -91,13 +119,25 @@ def main():
             return report
 
         settings(opt_in=False)
-        expect_grant(start(), False)
+        refused = start()
+        expect_grant(refused, False)
+        if luajit:
+            assert autorun_decides(luajit, repo, status, refused[0]['grant_w']) == 'refused'
         settings(cpu='one-cache')
-        report = expect_grant(start(), True)
+        granted = start()
+        report = expect_grant(granted, True)
+        if luajit:
+            # I-2: the capabilities the start reported, its status.json and its hook's answer, through the real autorun.
+            assert {'accelerator-without-rtx', 'processor-set'} <= set(report['capabilities']), report['capabilities']
+            assert autorun_decides(luajit, repo, status, granted[0]['grant_w']) == 'loaded'
+            # The same report with the grant's search unanswered (the marker gone, another process): refused.
+            assert autorun_decides(luajit, repo, status, '') == 'refused'
         processor_note = next(note for note in report['session']['notes'] if note.startswith('processor set:'))
         print(processor_note)
         settings(rtx=True)
-        expect_grant(start('-nortx'), True)
+        # No launch switch turns RTX off for one start (M-1): -nortx is no option of this loader.
+        _, active = start('-nortx')
+        assert active['activation']['outcome'] == 'active', active['activation']
         failed = expect_grant(start(extra_env={'NL_M4_FAIL_ATTACH': '1'}), False)
         assert failed['activation']['outcome'] == 'failed'
         settings()
@@ -145,13 +185,19 @@ def main():
                 proxy.rename(proxy.with_suffix('.aside'))
             observed, _ = start(*flags, extra_env=switches)
             assert observed['grant_disk'] == marker and observed['grant_w'].startswith('!'), (case, observed)
+            if luajit and case == 'launch':
+                # A report and a marker a power cut left, in a start the loader did not take: refused.
+                assert autorun_decides(luajit, repo, status, observed['grant_w']) == 'refused'
             (config.parent / 'disable').unlink(missing_ok=True)
         proxy.with_suffix('.aside').rename(proxy)
         manifest['id'] = 'another-runtime'
         manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
         report = expect_grant(start(), False)
         assert any('owner is not allowlisted' in note for note in report['session']['notes'])
-    print('PASS verified folder, module hashes, foreign owner, failed RTX, concurrent and stale grants, three off switches')
+        # M-3: the loader's next start removed the marker nobody held.
+        assert not (status.parent / marker).exists(), 'stale grant marker kept'
+    print('PASS verified folder, module hashes, foreign owner, failed RTX, concurrent and stale grants, three off switches'
+          + (', the real autorun with the real report' if luajit else ''))
 
 
 if __name__ == '__main__':

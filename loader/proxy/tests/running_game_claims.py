@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -57,14 +58,16 @@ def restrict_child(child):
 
 @contextmanager
 def spoofed_claim(name, root):
-    # Same account and correct PID, birth time and bytes. The mutex owner is the test, not the game.
-    data = str(root).encode('utf-16-le')
+    # Same account and correct PID, birth time and bytes in the claim's own form (a header without a folder identity,
+    # then the root). The mutex owner is the test, not the game.
+    data = struct.pack('<IIQ16sQ', 0x43474C4E, 0, 0, bytes(16), 0) + (str(root) + '\0').encode('utf-16-le')
+    size = 40 + 32768 * 2
     mapping = function(kernel, 'CreateFileMappingW', w.HANDLE, w.HANDLE, w.LPVOID, w.DWORD, w.DWORD, w.DWORD, w.LPCWSTR)(
-        w.HANDLE(-1), None, 4, 0, 65536, name)
+        w.HANDLE(-1), None, 4, 0, size, name)
     check(mapping)
     try:
         view = function(kernel, 'MapViewOfFile', w.LPVOID, w.HANDLE, w.DWORD, w.DWORD, w.DWORD, c.c_size_t)(
-            mapping, 2, 0, 0, 65536)
+            mapping, 2, 0, 0, size)
         check(view)
         try:
             c.memmove(view, data, len(data))
@@ -79,6 +82,28 @@ def spoofed_claim(name, root):
             close(mutex)
     finally:
         close(mapping)
+
+
+@contextmanager
+def junction(link, target):
+    subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)], check=True, capture_output=True)
+    try:
+        yield link
+    finally:
+        os.rmdir(link)  # the junction only, never its target
+
+
+@contextmanager
+def subst_drive(target):
+    # A drive letter of this logon session for the same folder, removed afterwards.
+    used = c.windll.kernel32.GetLogicalDrives()
+    letter = next((chr(ord('A') + i) for i in range(25, 7, -1) if not used & (1 << i)), None)
+    assert letter, 'no free drive letter for the subst case'
+    subprocess.run(['subst', letter + ':', str(target)], check=True, capture_output=True)
+    try:
+        yield Path(letter + ':\\')
+    finally:
+        subprocess.run(['subst', letter + ':', '/d'], check=False, capture_output=True)
 
 
 def main():
@@ -105,10 +130,10 @@ def main():
                 '{"schema":1,"allow":{"subscribed_content":false},"diagnostics":{"memory_telemetry":"off"}}', encoding='utf-8')
 
         @contextmanager
-        def hold(*extra):
+        def hold(*extra, root=a, restrict=True):
             ready = a / 'ready'
             ready.unlink(missing_ok=True)
-            child = subprocess.Popen([a / exe, '--m4-hold', ready, *extra], cwd=a, env=env,
+            child = subprocess.Popen([root / exe, '--m4-hold', ready, *extra], cwd=root, env=env,
                                      creationflags=subprocess.CREATE_NO_WINDOW)
             try:
                 deadline = time.monotonic() + 20
@@ -116,7 +141,8 @@ def main():
                     assert child.poll() is None and time.monotonic() < deadline, 'synthetic game did not reach its entry'
                     time.sleep(0.02)
                 name = identity(child)
-                restrict_child(child)
+                if restrict:
+                    restrict_child(child)
                 yield child.pid, name
             finally:
                 child.kill()
@@ -142,8 +168,28 @@ def main():
                 with spoofed_claim(name, a) if spoof else nullcontext():
                     result = deploy(b)
                     assert result['blocked_by'] == 'running_game' and str(pid) in result['reason'], result
-                    assert 'no readable image path or verifiable live loader claim' in result['reason'], result
-    print('PASS two roots, one root, killed publisher, unreadable legacy/vanilla identity and wrong kernel owner')
+                    assert 'no readable image path or a live loader claim that identifies its folder' in result['reason'], result
+        # I-1: one install under another spelling (a junction, a subst drive) is this install. An unreadable game's
+        # claim and a readable game's image both identify it by the folder's identity, not its text.
+        def blocked(result, pid):
+            assert result['blocked_by'] == 'running_game' and str(pid) in result['reason'], result
+            assert 'running from this folder' in result['reason'], result
+
+        with junction(Path(tmp) / 'link', a) as link:
+            for restrict in (True, False):
+                with hold(root=link, restrict=restrict) as (pid, _):
+                    blocked(deploy(a), pid)
+                    assert deploy(b)['blocked_by'] == 'none'
+                with hold(restrict=restrict) as (pid, _):
+                    blocked(deploy(link), pid)
+        with subst_drive(a) as drive:
+            with hold(root=drive) as (pid, _):
+                blocked(deploy(a), pid)
+                assert deploy(b)['blocked_by'] == 'none'
+            with hold() as (pid, _):
+                blocked(deploy(drive), pid)
+    print('PASS two roots, one root under a junction and a subst drive, killed publisher, unreadable legacy/vanilla '
+          'identity and wrong kernel owner')
 
 
 if __name__ == '__main__':

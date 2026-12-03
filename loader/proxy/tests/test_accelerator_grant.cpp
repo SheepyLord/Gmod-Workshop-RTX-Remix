@@ -73,3 +73,31 @@ TEST_CASE("accelerator: exclusive file ownership, two modules, no native depende
   CHECK(!request());  // both DLLs are required even if the current Lua realm will use only one
   std::filesystem::remove_all(root);
 }
+
+TEST_CASE("accelerator: a start removes grant markers nobody holds and keeps a held one") {
+  namespace fs = std::filesystem;
+  using namespace nl::proxy::accelerator;
+  CHECK(marker_name("accelerator-4242-133000000000000000.txt"));
+  for (const char* other : {"accelerator-.txt", "accelerator-42.txt", "accelerator-a-1.txt", "accelerator-1-2-3.txt",
+                            "accelerator--1.txt", "accelerator-1-.txt", "rtx-session.txt", "accelerator-1-2.txt.bak"})
+    CHECK(!marker_name(other));
+  const auto root = nl::test::scratch_dir("accelerator-stale");
+  const auto data = root / "garrysmod/data/native-loader";
+  fs::create_directories(data);
+  for (const char* name : {"accelerator-11-22.txt", "accelerator-33-44.txt", "status.json", "accelerator-notes.txt"})
+    std::ofstream(data / name) << "x";
+  // Held as a live grant holds it: no delete sharing, deleted on close.
+  const HANDLE held = CreateFileW((data / "accelerator-55-66.txt").c_str(), DELETE, FILE_SHARE_READ, nullptr, CREATE_NEW,
+                                  FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  REQUIRE(held != INVALID_HANDLE_VALUE);
+  clear_stale_markers(root);
+  CHECK(!fs::exists(data / "accelerator-11-22.txt"));
+  CHECK(!fs::exists(data / "accelerator-33-44.txt"));
+  CHECK(fs::exists(data / "accelerator-55-66.txt"));
+  CHECK(fs::exists(data / "status.json"));
+  CHECK(fs::exists(data / "accelerator-notes.txt"));
+  CloseHandle(held);
+  CHECK(!fs::exists(data / "accelerator-55-66.txt"));
+  clear_stale_markers(root / "missing");  // nothing there: nothing happens
+  fs::remove_all(root);
+}

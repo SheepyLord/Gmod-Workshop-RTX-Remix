@@ -124,6 +124,29 @@ void hold_marker(Grant& grant, const std::filesystem::path& root, const std::str
 }
 }
 void Close::operator()(void* handle) const { CloseHandle(handle); }
+bool marker_name(std::string_view name) {
+  constexpr std::string_view prefix = "accelerator-", suffix = ".txt";
+  if (name.size() <= prefix.size() + suffix.size() || !name.starts_with(prefix) || !name.ends_with(suffix)) return false;
+  const auto token = name.substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+  const auto dash = token.find('-');
+  if (dash == 0 || dash == token.npos || dash + 1 == token.size() || token.size() > 32) return false;
+  return std::all_of(token.begin(), token.end(), [](char c) { return c == '-' || (c >= '0' && c <= '9'); }) &&
+         token.find('-', dash + 1) == token.npos;
+}
+void clear_stale_markers(const std::filesystem::path& root) noexcept {
+  try {
+    fs::refuse_links(root, std::string(status::kDirectory));
+    const auto data = fs::join(root, status::kDirectory);
+    if (!fs::stat(data).exists) return;
+    for (const auto& item : fs::list(data)) {
+      if (item.directory || item.link || !marker_name(fs::utf8(item.name))) continue;
+      // A live grant holds its marker without delete sharing and with its deletion pending: this fails and it stays.
+      DeleteFileW(fs::long_path(data / item.name).c_str());
+    }
+  } catch (...) {
+    // A link on the path or a folder that cannot be listed: left alone.
+  }
+}
 bool allowed(Start start, bool opted_in, bool allowed_owner, bool verified) {
   return start == Start::off_by_choice && opted_in && allowed_owner && verified;
 }

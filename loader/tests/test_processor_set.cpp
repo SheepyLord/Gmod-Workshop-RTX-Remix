@@ -120,8 +120,16 @@ BOOL WINAPI fake_apply(HANDLE process, const ULONG* ids, ULONG count) {
   return TRUE;
 }
 }
+USHORT fake_group = 0;
+BOOL WINAPI fake_groups(HANDLE process, PUSHORT count, PUSHORT groups) {
+  CHECK(process == GetCurrentProcess());
+  if (*count < 1) return FALSE;
+  *count = 1;
+  groups[0] = fake_group;
+  return TRUE;
+}
 TEST_CASE("processor set: checked Windows records select IDs once and preserve a user's preference") {
-  const Api api{fake_caches, fake_cpus, fake_defaults, fake_apply};
+  const Api api{fake_caches, fake_cpus, fake_defaults, fake_apply, fake_groups, 22631};
   using nl::config::ProcessorSet;
   truncate_cache = false;
   existing_defaults = 0;
@@ -137,4 +145,39 @@ TEST_CASE("processor set: checked Windows records select IDs once and preserve a
   truncate_cache = true;
   CHECK(configure(ProcessorSet::one_cache, api).find("topology") != note.npos);
   CHECK(applied.empty());
+}
+
+TEST_CASE("processor set: no request for a cache in a processor group this Windows does not run the game in") {
+  using nl::config::ProcessorSet;
+  truncate_cache = false;
+  existing_defaults = 0;
+  // The fixture's larger cache is in group 1. Windows 10 keeps the process in its one group (here group 0).
+  Api api{fake_caches, fake_cpus, fake_defaults, fake_apply, fake_groups, 19045};
+  fake_group = 0;
+  applied.clear();
+  const auto note = configure(ProcessorSet::one_cache, api);
+  CHECK(note.find("Windows scheduling") != note.npos);
+  CHECK(note.find("processor group 1") != note.npos);
+  CHECK(applied.empty());
+  // The same Windows with the game in group 1, and Windows 11 in any group: the request can take effect.
+  fake_group = 1;
+  CHECK(configure(ProcessorSet::one_cache, api).find("asked Windows to prefer 4 of 8") != std::string::npos);
+  CHECK(applied.size() == 4);
+  applied.clear();
+  fake_group = 0;
+  api.build = 20347;  // the last build before Windows Server 2022 keeps a process in one group
+  CHECK(configure(ProcessorSet::one_cache, api).find("processor group 1") != std::string::npos);
+  CHECK(applied.empty());
+  api.build = 20348;
+  CHECK(configure(ProcessorSet::one_cache, api).find("may not follow it") != std::string::npos);
+  CHECK(applied.size() == 4);
+  // An unknown build or unreadable groups count as the older rule.
+  applied.clear();
+  api.build = 0;
+  api.groups = nullptr;
+  CHECK(configure(ProcessorSet::one_cache, api).find("processor group 1") != std::string::npos);
+  CHECK(applied.empty());
+  // One group: nothing to check.
+  std::vector<Cpu> one{{1, 0, 0, 0, 0}, {2, 0, 1, 1, 0}};
+  CHECK(!unreachable_group(one, {1, 2}, 19045, {}).has_value());
 }

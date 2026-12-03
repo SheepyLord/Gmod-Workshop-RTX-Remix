@@ -3882,44 +3882,44 @@ msgstr "切り替えられる本来の空はありません。時刻と天気: �
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "3D スカイボックス（スケール %d）は、まだ RTX では表示できません。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:28
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
 msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
 msgstr "RTX Remix for Garry's Mod：Default Public Version への移行"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:29
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
 msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
 msgstr "Garry's Mod は x86-64 ベータを終了します。RTX Remix for Garry's Mod は、新しいローダーを使えば Default Public Version の 64 ビット版ゲームで動作するようになりました。移行の手順："
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:30
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
 msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
 msgstr "リリースページから新しいローダーをダウンロードし、ページの説明どおりに、そのファイルを Garry's Mod フォルダーの bin\\win64 に置いてください。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
 msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
 msgstr "Steam で Garry's Mod のプロパティを開き、ベータでベータへの参加を「なし」（Default Public Version）に設定してください。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
 msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
 msgstr "64 ビット版のゲーム（Garry's Mod フォルダーの gmod_win64.exe）を起動してください。RTX Remix は 32 ビット版のゲームでは動作しません。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
 #, c-format
 msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 msgstr "お使いのローダー（%s）はすでに Default Public Version で動作します。ダウンロードするものはありません。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
-msgid "Until then, your installed loader keeps working on the x86-64 beta, until Garry's Mod removes it. Your settings, add-ons and saves stay as they are."
-msgstr "それまでは、インストール済みのローダーが x86-64 ベータで引き続き動作します（Garry's Mod がベータを削除するまで）。設定、アドオン、セーブはそのまま残ります。"
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+msgid "Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are."
+msgstr "インストール済みのローダーは、Garry's Mod が x86-64 ベータを削除するまで、そのベータで引き続き動作します。設定、アドオン、セーブはそのまま残ります。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:38
 msgid "Download the new loader (GitHub)"
 msgstr "新しいローダーをダウンロード（GitHub）"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:39
 msgid "Download in China (Baidu)"
 msgstr "中国からダウンロード（Baidu）"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
 msgid "Hide until the next start"
 msgstr "次回の起動まで隠す"
 

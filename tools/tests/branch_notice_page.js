@@ -89,8 +89,10 @@ function makePage(options) {
     diagnostics.style.display = 'block'; diagnostics.style.right = '';
     doc.body.appendChild(diagnostics);
   }
-  // Positions as the game's CSS gives them at 1920x1080: .news at right 50px, top 75px; the card 512x256; the warning
-  // 620 wide (its longest line), 244 tall, 22px below the card.
+  // Assumed sizes, not a measurement: no fonts or text layout run here. The positions follow the x86-64 build's CSS at
+  // 1920x1080 (.news at right 50px, top 75px; the card 512x256; the warning 22px below the card); the warning's 620px
+  // width and 244px height and the box's 340px are estimates from its lines (body 12px, "larger", 20px lines). The
+  // "fits" and "scrolls" checks are arithmetic on these numbers; only the game's own page measures them.
   doc.measure = (el) => {
     if (el === news) return { width: 620, height: 600, top: 75, left: 1920 - 50 - 620 };
     if (el === card) return { width: 512, height: 256, top: 75, left: 1920 - 50 - 512 };
@@ -141,6 +143,10 @@ function buttons(box) { return box.all().filter((e) => e.tagName === 'BUTTON'); 
   check(text.indexOf('Intro <b>text</b>') > 0, 'text stays text');
   const b = buttons(box);
   check(b.length === 1 && b[0].textContent === 'Download the new loader (GitHub)', 'the GitHub button');
+  const order = box.all().map((e) => e.getAttribute('data-id') || e._text).filter((t) => t);
+  const at = (t) => order.findIndex((x) => x === t || String(x).indexOf(t) === 0);
+  check(at('Intro') < at('release') && at('release') < at('hide') && at('hide') < at('1. Download step') &&
+    at('3. Start step') < at('Keeps working'), 'title, intro, then the buttons and Hide, then the steps: ' + JSON.stringify(order));
   b[0].onclick();
   check(p.runs.length === 1 && p.runs[0] === 'if NativeLoaderBranchNotice then NativeLoaderBranchNotice.Open("release") end',
     'the button asks the menu Lua by name: ' + p.runs[0]);
@@ -194,6 +200,13 @@ function buttons(box) { return box.all().filter((e) => e.tagName === 'BUTTON'); 
   check(p.runs[0] === 'if NativeLoaderBranchNotice then NativeLoaderBranchNotice.Open("hide") end', 'and tells the menu Lua');
   p.tick();
   check(!p.box(), 'and it stays away');
+  p.install(copy()); // the menu Lua's timer, before it heard of the click
+  check(!p.box(), 'a text sent before the menu Lua heard of the click does not bring it back');
+  const r = makePage();
+  r.install(copy());
+  vm.runInContext('if (window.NativeLoaderBranchNotice) { window.NativeLoaderBranchNotice.hidden = true; window.NativeLoaderBranchNotice.place(); }',
+    vm.createContext(r.win));
+  check(!r.box(), 'the menu Lua\'s hide removes it');
   const q = makePage();
   q.install(copy());
   q.install(copy({ off: true }));
@@ -220,6 +233,26 @@ function buttons(box) { return box.all().filter((e) => e.tagName === 'BUTTON'); 
   q.install(copy({ buttons: [], ready: 'Your loader (1.0.4) already runs there' }));
   check(buttons(q.box()).length === 0 && q.box().textContent.indexOf('already runs there') > 0, 'no buttons with a ready loader');
   console.log('PASS buttons');
+}
+{
+  // Angular's ng-view builds the home page again after a navigation: a new column, the box still in the old one.
+  const p = makePage();
+  p.install(copy());
+  const old = p.news;
+  p.doc.body.removeChild(old);
+  const fresh = p.doc.createElement('div'); fresh.className = 'news'; p.doc.body.appendChild(fresh);
+  const freshWarning = p.doc.createElement('div'); freshWarning.className = 'news_disclaimer'; fresh.appendChild(freshWarning);
+  p.tick();
+  check(p.box() && p.box().parentNode === fresh && freshWarning.nextSibling === p.box(), 'moves under the new column\'s warning');
+  check(old.children.every((e) => e.id !== 'native-loader-branch-notice'), 'and out of the old one');
+  // The news arrives late: the box first at the end of the column, then the game's warning shows.
+  const q = makePage({ warning: 'hidden' });
+  q.install(copy());
+  check(q.box().getAttribute('data-place') === 'news', 'in the column while the warning is hidden');
+  q.warning.layout.visible = true;
+  q.tick();
+  check(q.warning.nextSibling === q.box() && q.box().getAttribute('data-place') === 'below', 'under the warning once it shows');
+  console.log('PASS rebuilt-column');
 }
 {
   const p = makePage({ diagnostics: true });

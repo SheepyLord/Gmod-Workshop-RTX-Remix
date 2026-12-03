@@ -3882,44 +3882,44 @@ msgstr "전환할 고유한 하늘이 없습니다. 시각과 날씨: 생성 메
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "이 맵의 3D 스카이박스(배율 %d)는 아직 RTX에서 표시할 수 없습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:28
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
 msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
 msgstr "RTX Remix for Garry's Mod: Default Public Version으로 옮기기"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:29
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
 msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
 msgstr "Garry's Mod가 x86-64 베타를 종료합니다. RTX Remix for Garry's Mod는 이제 새 로더로 Default Public Version의 64비트 게임에서 실행됩니다. 옮기는 방법:"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:30
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
 msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
 msgstr "릴리스 페이지에서 새 로더를 다운로드하고, 페이지의 안내대로 그 파일들을 Garry's Mod 폴더의 bin\\win64에 넣으세요."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
 msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
 msgstr "Steam에서 Garry's Mod의 속성을 열고 베타에서 베타 참여를 '없음'(Default Public Version)으로 설정하세요."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
 msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
 msgstr "64비트 게임(Garry's Mod 폴더의 gmod_win64.exe)을 실행하세요. RTX Remix는 32비트 게임에서는 실행되지 않습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
 #, c-format
 msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 msgstr "사용 중인 로더(%s)는 이미 Default Public Version에서 실행됩니다. 다운로드할 것이 없습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
-msgid "Until then, your installed loader keeps working on the x86-64 beta, until Garry's Mod removes it. Your settings, add-ons and saves stay as they are."
-msgstr "그때까지 설치된 로더는 Garry's Mod가 x86-64 베타를 없앨 때까지 그 베타에서 계속 작동합니다. 설정, 애드온, 저장 파일은 그대로 남습니다."
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+msgid "Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are."
+msgstr "설치된 로더는 Garry's Mod가 x86-64 베타를 없앨 때까지 그 베타에서 계속 작동합니다. 설정, 애드온, 저장 파일은 그대로 남습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:38
 msgid "Download the new loader (GitHub)"
 msgstr "새 로더 다운로드(GitHub)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:39
 msgid "Download in China (Baidu)"
 msgstr "중국에서 다운로드(Baidu)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
 msgid "Hide until the next start"
 msgstr "다음 시작까지 숨기기"
 

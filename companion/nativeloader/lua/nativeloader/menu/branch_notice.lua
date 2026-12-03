@@ -23,6 +23,9 @@ local MIRROR_CN = ""
 
 local RECORD_PATH = "garrysmod/addons/nativeloader/resource/loader-release.json"
 local RELEASE_URL = "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v"
+-- The main button: the project's latest release on GitHub, as the user asked ("GitHub latest release link (as the main
+-- one)"). The record only decides whether the notice shows.
+local LATEST_URL = "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/latest"
 
 local TEXT = {
     title = N"RTX Remix for Garry's Mod: moving to the Default Public Version",
@@ -31,7 +34,7 @@ local TEXT = {
     branch = N"In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version).",
     start = N"Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game.",
     ready = N"Your loader (%s) already runs on the Default Public Version: there is nothing to download.",
-    keeps = N"Until then, your installed loader keeps working on the x86-64 beta, until Garry's Mod removes it. Your settings, add-ons and saves stay as they are.",
+    keeps = N"Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are.",
     release = N"Download the new loader (GitHub)",
     mirror = N"Download in China (Baidu)",
     hide = N"Hide until the next start",
@@ -185,10 +188,22 @@ end
 local installed = release and installedLoader() or nil
 local ready = installed and compare(version(installed), THRESHOLD) >= 0 or false
 local hidden = false
+local previewing = false -- nativeloader_branch_notice_preview: shown in this start whatever the record says
+
+-- A translation that string.format refuses (a stray "%") falls back to the English text, said once in the console.
+local formatFailed = false
+local function format(text, code, ...)
+    local ok, result = pcall(string.format, L(text, code), ...)
+    if ok then return result end
+    if not formatFailed then
+        formatFailed = true
+        MsgN("[nativeloader] branch notice: the " .. code .. " translation cannot be formatted (" .. tostring(result) .. "); English is shown")
+    end
+    return string.format(text, ...)
+end
 
 -- What the page shows, in the player's language. Plain strings and lists only: the page builds it with textContent.
-local function content()
-    local code = language()
+local function content(code)
     local steps = {}
     if not ready then steps[#steps + 1] = L(TEXT.download, code) end
     steps[#steps + 1] = L(TEXT.branch, code)
@@ -203,7 +218,7 @@ local function content()
         title = L(TEXT.title, code),
         intro = L(TEXT.intro, code),
         steps = steps,
-        ready = ready and string.format(L(TEXT.ready, code), installed) or "",
+        ready = ready and format(TEXT.ready, code, installed) or "",
         keeps = L(TEXT.keeps, code),
         buttons = buttons,
         hide = L(TEXT.hide, code),
@@ -259,15 +274,9 @@ local PAGE = [[
     var title = node('div', box, c.title);
     title.style.fontWeight = 'bold'; title.style.color = '#0b4f96'; title.style.marginBottom = '6px';
     node('div', box, c.intro);
-    for (var i = 0; i < c.steps.length; i++) {
-      var step = node('div', box, (i + 1) + '. ' + c.steps[i]);
-      step.style.margin = '4px 0 0 12px';
-    }
-    if (c.ready) node('div', box, c.ready).style.marginTop = '6px';
-    var keeps = node('div', box, c.keeps);
-    keeps.style.marginTop = '6px';
+    // The buttons and Hide come right after the introduction, so they are in view on a short window too.
     var actions = node('div', box);
-    actions.style.marginTop = '4px';
+    actions.style.marginTop = '2px';
     for (var j = 0; j < c.buttons.length; j++) {
       (function (item) {
         var b = document.createElement('button');
@@ -284,9 +293,16 @@ local PAGE = [[
     }
     var hide = node('a', box, c.hide);
     hide.setAttribute('data-id', 'hide');
-    hide.style.marginTop = '6px'; hide.style.color = '#4a5563'; hide.style.textDecoration = 'underline';
+    hide.style.marginTop = '4px'; hide.style.color = '#4a5563'; hide.style.textDecoration = 'underline';
     hide.style.cursor = 'pointer'; hide.style.fontSize = '90%';
-    hide.onclick = function () { current.off = true; remove(); ask('hide'); };
+    // Hidden stays hidden on this page whatever the menu Lua sends before it has heard of the click.
+    hide.onclick = function () { ask('hide'); self.hidden = true; remove(); };
+    for (var i = 0; i < c.steps.length; i++) {
+      var step = node('div', box, (i + 1) + '. ' + c.steps[i]);
+      step.style.margin = '4px 0 0 12px';
+    }
+    if (c.ready) node('div', box, c.ready).style.marginTop = '6px';
+    node('div', box, c.keeps).style.marginTop = '6px';
   }
   function flow(width, anchor) {
     var s = box.style;
@@ -319,7 +335,7 @@ local PAGE = [[
     panel.style.right = right + 'px';
   }
   function place() {
-    if (!current || current.off || !home() || inGame() || !document.body) { remove(); return; }
+    if (!current || current.off || self.hidden || !home() || inGame() || !document.body) { remove(); return; }
     var signature = JSON.stringify(current);
     if (!box || built !== signature) { remove(); build(); built = signature; }
     var anchor = document.querySelector('.news_disclaimer'), news = document.querySelector('.news'), where;
@@ -345,52 +361,90 @@ local PAGE = [[
 
 local function json(value) return util.TableToJSON(value) end
 
+local TIMER = "NativeLoaderBranchNotice"
+local builtFor, script -- the language the page's script was last built for, and that script
+local failed = false -- a build that raised, said once
+
+-- Every two seconds while the notice is wanted: nothing while a game runs or the page loads; the page's script (built
+-- again only when the language changed) is handed to the page, which installs it once per page and takes the text.
 local function install()
-    if not IsValid(pnlMainMenu) or not pnlMainMenu.Call then return end
+    if hidden or (isfunction(IsInGame) and IsInGame()) then return end
+    if not IsValid(pnlMainMenu) or not isfunction(pnlMainMenu.Call) then return end
     -- While the page loads, JavaScript queued for it piles up in the panel (DHTML:QueueJavascript): wait for it.
     local html = pnlMainMenu.HTML
     if IsValid(html) and isfunction(html.IsLoading) and html:IsLoading() then return end
-    local ok, built = pcall(content)
-    if not ok then
-        MsgN("[nativeloader] branch notice failed: " .. tostring(built))
-        return
+    local code = language()
+    if code ~= builtFor then
+        local ok, built = pcall(content, code)
+        if not ok then
+            if not failed then
+                failed = true
+                MsgN("[nativeloader] branch notice failed: " .. tostring(built))
+            end
+            return
+        end
+        builtFor, script = code, PAGE .. "(" .. json(built) .. ")"
     end
-    pnlMainMenu:Call(PAGE .. "(" .. json(built) .. ")")
+    pnlMainMenu:Call(script)
 end
 
+local function active() return release ~= nil or previewing end
+
 NativeLoaderBranchNotice = {}
-function NativeLoaderBranchNotice.Status() return release ~= nil, why, release and release.version, installed end
--- What the page's buttons ask for, by name: the addresses are this script's own.
+function NativeLoaderBranchNotice.Status() return active(), why, release and release.version, installed end
+-- What the page's buttons ask for, by name: the addresses are this script's own, each checked to be exactly that.
 function NativeLoaderBranchNotice.Open(which)
-    if not release then return end
+    if not active() then return end
     if which == "hide" then
+        -- Remembered here at once; the periodic work stops, and the page is told in case its own click did not get there.
         hidden = true
+        if timer and isfunction(timer.Remove) then timer.Remove(TIMER) end
+        if IsValid(pnlMainMenu) and isfunction(pnlMainMenu.Call) then
+            pnlMainMenu:Call("if (window.NativeLoaderBranchNotice) { window.NativeLoaderBranchNotice.hidden = true; window.NativeLoaderBranchNotice.place(); }")
+        end
         return
     end
     if ready then return end -- no download buttons: the installed loader already runs there
     local url
     if which == "release" then
-        url = release.url
+        url = LATEST_URL
     elseif which == "mirror" then
         url = mirror()
     end
-    if not url then return end
+    if url ~= LATEST_URL and (url == nil or url ~= mirror()) then return end
     MsgN("[nativeloader] branch notice: opening " .. url)
     -- gui.OpenURL: Steam's overlay browser, or GMod's prompt before it opens the system browser (lua/menu/openurl.lua).
     if istable(gui) and isfunction(gui.OpenURL) then pcall(gui.OpenURL, url) end
 end
 
+-- The page can reload (a language change, a menu update): the page's half is installed again, once per page, and is
+-- given the text every two seconds (a language chosen meanwhile) until the player hides it.
+local function start()
+    install()
+    timer.Create(TIMER, 2, 0, install)
+end
+
 if concommand and concommand.Add then
     concommand.Add("nativeloader_branch_notice_status", function()
         MsgN(string.format("[nativeloader] branch notice: %s; branch %s; record %s; first loader for the default version %s; installed loader %s; Baidu link %s",
-            release and (hidden and "hidden until the next start" or "shown") or ("not shown (" .. tostring(why) .. ")"),
+            active() and (hidden and "hidden until the next start" or previewing and "shown (preview)" or "shown") or
+                ("not shown (" .. tostring(why) .. ")"),
             tostring(rawget(_G, "BRANCH")), release and release.version or "-", FIRST_DEFAULT_BRANCH_LOADER,
             tostring(installed), mirror() and "set" or "none"))
     end, nil, "Print whether the notice for the x86-64 beta is shown, and why")
+    -- For screenshots and tests before the release: shows the notice in this start whatever the record says. Still only
+    -- in the x86-64 beta's own game; the buttons open the same addresses as ever.
+    concommand.Add("nativeloader_branch_notice_preview", function()
+        if active() or branch ~= "x86-64" then
+            MsgN("[nativeloader] branch notice preview: " .. (active() and "already shown" or "not the x86-64 beta's game (" .. tostring(branch) .. ")"))
+            return
+        end
+        previewing = true
+        installed = installedLoader()
+        ready = installed and compare(version(installed), THRESHOLD) >= 0 or false
+        MsgN("[nativeloader] branch notice preview: shown for this start")
+        start()
+    end, nil, "Show the notice for the x86-64 beta in this start, whatever the release record says (for screenshots)")
 end
 
-if not release then return end
--- The page can reload (a language change, a menu update): the page's half is installed again, once per page, and is
--- given the text again every two seconds (a language chosen meanwhile).
-install()
-timer.Create("NativeLoaderBranchNotice", 2, 0, install)
+if release then start() end

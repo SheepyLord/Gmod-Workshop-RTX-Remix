@@ -3882,44 +3882,44 @@ msgstr "它沒有可切換的內建天空。時間與天氣：生成選單中的
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "它的 3D 天空盒（比例 %d）目前還無法在 RTX 下顯示。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:28
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
 msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
 msgstr "RTX Remix for Garry's Mod：轉移到 Default Public Version（預設公開版本）"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:29
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
 msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
 msgstr "Garry's Mod 將停用 x86-64 測試版。RTX Remix for Garry's Mod 現在搭配新的載入器，可以在 Default Public Version 的 64 位元遊戲中執行。轉移步驟："
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:30
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
 msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
 msgstr "從發行頁面下載新的載入器，並依頁面說明把它的檔案放進 Garry's Mod 資料夾中的 bin\\win64。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
 msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
 msgstr "在 Steam 中開啟 Garry's Mod 的內容，進入「Beta 版本」，把 Beta 參與設為「無」（即 Default Public Version）。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
 msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
 msgstr "啟動 64 位元遊戲（Garry's Mod 資料夾中的 gmod_win64.exe）。RTX Remix 無法在 32 位元遊戲中執行。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
 #, c-format
 msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 msgstr "你的載入器（%s）已經可以在 Default Public Version 上執行：不需要下載。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
-msgid "Until then, your installed loader keeps working on the x86-64 beta, until Garry's Mod removes it. Your settings, add-ons and saves stay as they are."
-msgstr "在那之前，已安裝的載入器在 x86-64 測試版上照常運作，直到 Garry's Mod 移除該測試版。你的設定、附加元件和存檔都會保留。"
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+msgid "Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are."
+msgstr "已安裝的載入器會在 x86-64 測試版上繼續運作，直到 Garry's Mod 移除該測試版。你的設定、附加元件和存檔都會保留。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:38
 msgid "Download the new loader (GitHub)"
 msgstr "下載新的載入器（GitHub）"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:39
 msgid "Download in China (Baidu)"
 msgstr "中國大陸下載（百度網盤）"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
 msgid "Hide until the next start"
 msgstr "隱藏到下次啟動"
 

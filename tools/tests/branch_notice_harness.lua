@@ -48,6 +48,10 @@ local function reset()
     MENU_DLL = true
     BRANCH = "x86-64"
     NativeLoaderBranchNotice = nil
+    pnlMainMenu = {
+        Call = function(_, js) state.calls[#state.calls + 1] = js end,
+        HTML = { IsLoading = function() return state.loading end },
+    }
 end
 local function record(value, url, extra)
     local bytes = extra or ('{\n  "version": "' .. value .. '",\n  "url": "' .. (url or URL .. value) .. '"\n}\n')
@@ -85,24 +89,26 @@ util = {
     JSONToTable = function(text) return state.tables[text] end,
     TableToJSON = function(value) state.configs[#state.configs + 1] = value return encode(value) end,
 }
-timer = { Create = function(name, delay, reps, fn) state.timers[name] = fn end }
+timer = { Create = function(name, delay, reps, fn) state.timers[name] = fn end,
+          Remove = function(name) state.timers[name] = nil end }
+function IsInGame() return state.inGame == true end
+local LATEST = "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/latest"
+local READY_EN = "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 concommand = { Add = function(name, fn) state.commands[name] = fn end }
 gui = { OpenURL = function(url) state.opened[#state.opened + 1] = url end }
-pnlMainMenu = {
-    Call = function(_, js) state.calls[#state.calls + 1] = js end,
-    HTML = { IsLoading = function() return state.loading end },
-}
 
 local function run(mirror)
     local source = assert(io.open(SCRIPT, "rb")):read("*a")
-    if mirror then
-        local replaced, count = source:gsub('local MIRROR_CN = ""', 'local MIRROR_CN = "' .. mirror .. '"')
-        eq(count, 1, "MIRROR_CN constant")
-        source = replaced
-    end
+    -- The scenario's own Baidu link (none by default), whatever the shipped constant holds: empty, or the link filled
+    -- in at a release.
+    local replaced, count = source:gsub('local MIRROR_CN = "[^"\n]*"', function() return 'local MIRROR_CN = "' .. (mirror or "") .. '"' end)
+    eq(count, 1, "MIRROR_CN constant")
+    source = replaced
     __NATIVELOADER_MENU_API = { read = function(name)
         if name == "nativeloader/nativeloader/i18n_data.lua" then
-            return 'return { ja = { ["RTX Remix for Garry\'s Mod: moving to the Default Public Version"] = "JA-TITLE" } }'
+            -- The Japanese ready line has a stray "%" that string.format refuses (scenario format).
+            return 'return { ja = { ["RTX Remix for Garry\'s Mod: moving to the Default Public Version"] = "JA-TITLE", ' ..
+                '["' .. READY_EN .. '"] = "JA-READY %s 100 %" } }'
         end
     end }
     local chunk = assert(loadstring(source, "@branch_notice.lua"))
@@ -134,7 +140,7 @@ scenarios["shown"] = function()
     eq(c.buttons[1].id, "release", "button id")
     eq(c.buttons[1].primary, true, "primary")
     NativeLoaderBranchNotice.Open("release")
-    eq(state.opened[1], URL .. "1.0.4", "the release page from the record")
+    eq(state.opened[1], LATEST, "the latest release on GitHub")
     NativeLoaderBranchNotice.Open("mirror")
     NativeLoaderBranchNotice.Open("https://evil.test/")
     eq(#state.opened, 1, "nothing else opens")
@@ -151,6 +157,8 @@ scenarios["newer-record"] = function()
     silent("a prerelease of the first loader is before it")
     reset(); record("10.0.0"); run()
     eq(#state.calls, 1, "versions compare as numbers")
+    reset(); record("1.0.10"); run()
+    eq(#state.calls, 1, "1.0.10 is after 1.0.4")
 end
 
 scenarios["old-record"] = function()
@@ -232,10 +240,67 @@ end
 
 scenarios["hide"] = function()
     reset(); record("1.0.4"); run()
+    local timerFn = state.timers.NativeLoaderBranchNotice
     NativeLoaderBranchNotice.Open("hide")
-    state.timers.NativeLoaderBranchNotice()
-    eq(config().off, true, "hidden for the rest of this start")
+    eq(state.timers.NativeLoaderBranchNotice, nil, "the periodic work stops")
+    eq(#state.calls, 2, "the page is told once")
+    check(state.calls[2]:find(".hidden = true", 1, true), "the page keeps it hidden: " .. state.calls[2])
+    timerFn() -- a tick already queued when the click arrived sends nothing
+    eq(#state.calls, 2, "nothing is sent after hide")
     eq(#state.opened, 0, "hide opens nothing")
+    state.commands.nativeloader_branch_notice_status()
+    check(state.logs[#state.logs]:find("hidden until the next start", 1, true), "status line: " .. state.logs[#state.logs])
+end
+
+scenarios["in-game"] = function()
+    reset(); record("1.0.4"); state.inGame = true; run()
+    eq(#state.calls, 0, "nothing while a game runs")
+    check(state.timers.NativeLoaderBranchNotice, "the timer waits")
+    state.timers.NativeLoaderBranchNotice()
+    eq(#state.calls, 0, "still nothing in game")
+    state.inGame = false
+    state.timers.NativeLoaderBranchNotice()
+    eq(#state.calls, 1, "back in the main menu")
+end
+
+scenarios["panel-late"] = function()
+    reset(); record("1.0.4"); local panel = pnlMainMenu; pnlMainMenu = nil; run()
+    eq(#state.calls, 0, "no menu panel yet")
+    pnlMainMenu = { HTML = panel.HTML }
+    state.timers.NativeLoaderBranchNotice()
+    eq(#state.calls, 0, "a panel without Call: nothing, no error")
+    pnlMainMenu = panel
+    state.timers.NativeLoaderBranchNotice()
+    eq(#state.calls, 1, "the timer installs once the panel is there")
+end
+
+scenarios["format"] = function()
+    reset(); record("1.0.4"); loader("1.0.4"); state.convars.gmod_language = "ja"; run()
+    eq(config().ready, string.format(READY_EN, "1.0.4"), "a translation format refuses falls back to English")
+    eq(config().title, "JA-TITLE", "the other lines stay translated")
+    for _ = 1, 3 do state.timers.NativeLoaderBranchNotice() end
+    state.convars.gmod_language = "en"; state.timers.NativeLoaderBranchNotice()
+    state.convars.gmod_language = "ja"; state.timers.NativeLoaderBranchNotice()
+    local said = 0
+    for _, line in ipairs(state.logs) do if line:find("cannot be formatted", 1, true) then said = said + 1 end end
+    eq(said, 1, "said once")
+    eq(#state.calls, 6, "the notice is still shown")
+end
+
+scenarios["preview"] = function()
+    reset(); record("0.16.0"); loader("0.16.0"); run()
+    silent("the shipped record")
+    state.commands.nativeloader_branch_notice_preview()
+    eq(#state.calls, 1, "the preview shows it")
+    check(state.timers.NativeLoaderBranchNotice, "and keeps it")
+    eq(#config().steps, 3, "with the download step")
+    NativeLoaderBranchNotice.Open("release")
+    eq(state.opened[1], LATEST, "the same button")
+    state.commands.nativeloader_branch_notice_preview()
+    eq(#state.calls, 1, "a second preview adds nothing")
+    reset(); record("0.16.0"); state.disk[OLD_LAYOUT] = nil; state.disk[NEW_LAYOUT] = true; run()
+    state.commands.nativeloader_branch_notice_preview()
+    silent("no preview in the default version's game")
 end
 
 scenarios["loading-page"] = function()

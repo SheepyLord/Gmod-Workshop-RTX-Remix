@@ -3882,44 +3882,44 @@ msgstr "Собственного неба, на которое можно пер
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "Её 3D-скайбокс (масштаб %d) пока нельзя показать под RTX."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:28
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
 msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
 msgstr "RTX Remix для Garry's Mod: переход на Default Public Version"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:29
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
 msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
 msgstr "Garry's Mod убирает бету x86-64. RTX Remix для Garry's Mod теперь работает в 64-битной игре Default Public Version с новым загрузчиком. Чтобы перейти:"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:30
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
 msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
 msgstr "Скачайте новый загрузчик со страницы выпуска и положите его файлы в bin\\win64 в папке Garry's Mod, как сказано на странице."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
 msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
-msgstr "В Steam откройте свойства Garry's Mod, затем «Бета-версии», и выберите в участии в бета-тестировании «Нет» (Default Public Version)."
+msgstr "В Steam откройте свойства Garry's Mod, раздел «Бета-версии», и в списке «Участие в бета-тестировании» выберите «Нет» (Default Public Version)."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
 msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
 msgstr "Запустите 64-битную игру (gmod_win64.exe в папке Garry's Mod). В 32-битной игре RTX Remix не работает."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
 #, c-format
 msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 msgstr "Ваш загрузчик (%s) уже работает в Default Public Version: скачивать ничего не нужно."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
-msgid "Until then, your installed loader keeps working on the x86-64 beta, until Garry's Mod removes it. Your settings, add-ons and saves stay as they are."
-msgstr "До тех пор установленный загрузчик продолжает работать в бете x86-64, пока Garry's Mod её не уберёт. Ваши настройки, аддоны и сохранения остаются как есть."
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+msgid "Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are."
+msgstr "Установленный загрузчик продолжает работать в бете x86-64, пока Garry's Mod не уберёт эту бету. Ваши настройки, аддоны и сохранения остаются как есть."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:38
 msgid "Download the new loader (GitHub)"
 msgstr "Скачать новый загрузчик (GitHub)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:39
 msgid "Download in China (Baidu)"
 msgstr "Скачать в Китае (Baidu)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
 msgid "Hide until the next start"
 msgstr "Скрыть до следующего запуска"
 

@@ -81,8 +81,20 @@ class BranchNoticeMenuTests(unittest.TestCase):
     def test_a_loader_that_already_runs_there_has_nothing_to_download(self):
         self.run_case('ready')
 
-    def test_hidden_until_the_next_start(self):
+    def test_hidden_until_the_next_start_and_the_periodic_work_stops(self):
         self.run_case('hide')
+
+    def test_nothing_while_a_game_runs(self):
+        self.run_case('in-game')
+
+    def test_a_menu_panel_that_comes_later_or_has_no_call(self):
+        self.run_case('panel-late')
+
+    def test_a_translation_format_refuses_falls_back_to_english_said_once(self):
+        self.run_case('format')
+
+    def test_the_preview_command_shows_it_before_the_release(self):
+        self.run_case('preview')
 
     def test_nothing_is_queued_while_the_menu_page_loads(self):
         self.run_case('loading-page')
@@ -101,7 +113,7 @@ class BranchNoticePageTests(unittest.TestCase):
                               capture_output=True, text=True, timeout=20)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         for name in ('below-warning', 'news-column', 'fixed-fallback', 'home-only', 'hide', 'reinstall', 'buttons',
-                     'diagnostics', 'short-window', 'robust'):
+                     'rebuilt-column', 'diagnostics', 'short-window', 'robust'):
             self.assertIn('PASS ' + name, done.stdout)
 
 
@@ -117,6 +129,8 @@ class BranchNoticeFilesTests(unittest.TestCase):
                     self.assertTrue(entries[english].strip(), 'untranslated')
                     self.assertNotEqual(entries[english], english)
                     self.assertEqual(re.findall(r'%\w', entries[english]), re.findall(r'%\w', english))
+                    # No percent sign string.format would refuse: only %s, or %% for a literal one.
+                    self.assertNotIn('%', re.sub(r'%[s%]', '', entries[english]), 'a stray percent sign')
 
     def test_the_record_keeps_its_two_fields_and_the_threshold_is_one_constant(self):
         # Loader 0.16.0 (loader/proxy/loader_release.cpp) and the client reminder accept exactly these two fields.
@@ -125,8 +139,22 @@ class BranchNoticeFilesTests(unittest.TestCase):
         self.assertEqual(record['url'], 'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v' + record['version'])
         source = SCRIPT.read_text(encoding='utf-8')
         self.assertEqual(re.findall(r'^local FIRST_DEFAULT_BRANCH_LOADER = "([^"]+)"$', source, re.M), ['1.0.4'])
-        self.assertEqual(re.findall(r'^local MIRROR_CN = "([^"]*)"$', source, re.M), [''])
         self.assertEqual(source.count('"1.0.4"'), 1, 'the threshold is written once')
+
+    def test_the_baidu_link_is_empty_or_one_the_script_accepts(self):
+        # The lead fills it in at the release: empty, or a link that passes the script's own rule in mirror().
+        source = SCRIPT.read_text(encoding='utf-8')
+        found = re.findall(r'^local MIRROR_CN = "([^"\\]*)"$', source, re.M)
+        self.assertEqual(len(found), 1, 'one constant, a plain string')
+        self.assertIn('MIRROR_CN:match("^https://pan%.baidu%.com/[%w%-%._~/%?=&]+$")', source, 'the rule this test mirrors')
+        link = found[0]
+        if link:
+            self.assertLessEqual(len(link), 512)
+            self.assertRegex(link, r'\Ahttps://pan\.baidu\.com/[A-Za-z0-9\-._~/?=&]+\Z')
+
+    def test_the_main_button_opens_the_latest_release(self):
+        source = SCRIPT.read_text(encoding='utf-8')
+        self.assertIn('local LATEST_URL = "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/latest"\n', source)
 
     def test_listed_in_the_render_guards_bundled_files(self):
         self.assertIn('\nlua/nativeloader/menu/branch_notice.lua\n', GUARD.read_text(encoding='utf-8'))

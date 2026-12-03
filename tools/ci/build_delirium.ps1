@@ -94,7 +94,7 @@ $members = @($pins.paths | Where-Object { $_ -match '^crates/[^/]+$' } | ForEach
 [IO.File]::WriteAllText((Join-Path $upstream 'Cargo.toml'),
     "# Written by tools/ci/build_delirium.ps1: the engine's workspace, cut to the crates the module is built from.`n[workspace]`nmembers = [$members]`nresolver = `"3`"`n`n$package`n",
     [Text.UTF8Encoding]::new($false))
-# A change to the engine's source first (ADR 0324; GPL-3.0 section 5: a modified version, said so in the part's
+# A change to the engine's source first (ADR 0325; GPL-3.0 section 5: a modified version, said so in the part's
 # NOTICE): two functions put into its C interface, which read and set the zero pose of an agent's joints (the angles
 # its behaviours bring a joint back to when they have nothing else for it), the second from a pose the agent is
 # given. The engine takes the zero pose from the pose its agent is made in, which is a carrier's bind pose, and has

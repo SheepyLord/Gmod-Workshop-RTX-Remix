@@ -2,7 +2,7 @@
 
 The Dynamic Active Ragdoll beside Enhanced Entity Animation and Expression Response (EEER, the Workshop item
 3667904171 of this project's owner), on a server that has it
-([ADR 0324](../../../../../docs/decisions/0324-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md)):
+([ADR 0325](../../../../../docs/decisions/0325-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md)):
 experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part, keeps
 its wrappers in place every two seconds while the switch is on (EEER may load after it) and takes them away when the
 switch goes off. Where EEER is not, nothing here does anything. It is never sent to a client.

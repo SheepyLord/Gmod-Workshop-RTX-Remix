@@ -3129,7 +3129,7 @@ function scenarios.defaults()
 end
 
 function scenarios.round5()
- -- The fifth round (ADR 0324). A shot's group by the part its line meets and the model's own hitboxes; a face that
+ -- The fifth round (ADR 0325). A shot's group by the part its line meets and the model's own hitboxes; a face that
  -- changes on a waiting NPC goes to its body; on the ground a hurt character stirs and lies still between stirs; and
  -- beside Enhanced Entity Animation and Expression Response (EEER) its support for a body waits while the engine has
  -- the body.

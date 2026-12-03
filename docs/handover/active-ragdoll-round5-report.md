@@ -1,6 +1,6 @@
 # The Dynamic Active Ragdoll, round five: report (2026-12-03)
 
-[ADR 0324](../decisions/0324-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md), after
+[ADR 0325](../decisions/0325-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md), after
 [ADR 0321](../decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)
 and the last section of the [fourth round's report](active-ragdoll-round4-report.md#the-users-report-on-the-round-and-the-fix).
 The user's report of 2026-12-03 on that fix: "Very good, your work is very well. We just need a few more fine tuning

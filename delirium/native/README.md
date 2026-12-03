@@ -4,7 +4,7 @@
 Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md); its second
 round, [ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md); its third,
 [ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)). A Rust crate,
-`nldelirium` (version 0.5.0 from the fifth round, ADR 0324), linked with the engine's own crates (`delirium`, `delirium-data`,
+`nldelirium` (version 0.5.0 from the fifth round, ADR 0325), linked with the engine's own crates (`delirium`, `delirium-data`,
 `delirium-sdk`) at the commit [`tools/ci/pins.json`](../../tools/ci/pins.json) names, and with the get-up motions of
 the engine's playroom, which the build cuts out of the same commit.
 

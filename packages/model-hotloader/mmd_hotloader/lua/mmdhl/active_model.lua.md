@@ -141,7 +141,7 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
 
 ## The fifth round
 
-[ADR 0324](../../../../../docs/decisions/0324-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md):
+[ADR 0325](../../../../../docs/decisions/0325-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md):
 
 - `M.HitGroup(body)` with `M.HITGROUP_OF_BODY`: a hit's group by the body part it hit where the model's hitboxes say
   nothing of that part (head, chest, stomach, arms, legs; a collarbone is the chest); `M.HIT_TRACE` (8 inches): how

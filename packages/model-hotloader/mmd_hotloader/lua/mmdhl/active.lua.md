@@ -275,7 +275,7 @@ after `anatomy.lua`.
 
 ## The fifth round
 
-[ADR 0324](../../../../../docs/decisions/0324-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md):
+[ADR 0325](../../../../../docs/decisions/0325-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md):
 the user's report of 2026-12-03 (arms "always trying to keep straight", "the palm is always open", "too weak and quite
 easy to lose balance", damage "too less", "struggle too hard on the ground and keeps rolling") and their add-on EEER.
 The arms at rest are the engine's module's (`Engine::rest_arms`), the hands' states [active_model.lua](active_model.lua.md)'s.

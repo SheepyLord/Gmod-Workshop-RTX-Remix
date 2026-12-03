@@ -135,7 +135,7 @@ class ActiveTests(unittest.TestCase):
         self.run_lua('proposals')
 
     def test_shots_by_the_part_they_meet_the_face_the_ground_and_eeer(self):
-        # ADR 0324: a shot is scaled by the part its line meets and the model's own hitboxes (a collarbone is the
+        # ADR 0325: a shot is scaled by the part its line meets and the model's own hitboxes (a collarbone is the
         # chest); a face that changes on a waiting NPC goes to its body; a hurt character on the ground stirs before the
         # engine's first roll and lies still between stirs; beside EEER, its support for a body waits while the engine
         # has the body, its death motion is not started for one the engine moves as it dies, and its own functions are

@@ -12285,7 +12285,7 @@ on name the body the gun took, which the probe's own aim does not reach. A probe
 out of the game with two client hooks, `InputMouseApply` and `PlayerBindPress` answering true; `RunConsoleCommand`
 with `+attack` still presses the trigger.
 
-## The engine's zero pose, its injured-on-the-ground behaviour, a hit's group, and EEER beside the engine (2026-12-03, Claude; [ADR 0324](decisions/0324-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md), [report](handover/active-ragdoll-round5-report.md))
+## The engine's zero pose, its injured-on-the-ground behaviour, a hit's group, and EEER beside the engine (2026-12-03, Claude; [ADR 0325](decisions/0325-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md), [report](handover/active-ragdoll-round5-report.md))
 
 **The engine's zero pose is the pose its agent is made in.** Delirium's character (`nmrs.rs`, `Character::new`)
 gives every effector `zero = angle(joint, frames)` of the frames the agent's doll has when it is made

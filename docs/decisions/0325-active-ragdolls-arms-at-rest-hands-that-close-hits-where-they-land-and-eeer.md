@@ -1,4 +1,4 @@
-# 0324: Active ragdolls: arms at rest, hands that close, hits where they land, a quieter ground, and EEER beside them
+# 0325: Active ragdolls: arms at rest, hands that close, hits where they land, a quieter ground, and EEER beside them
 
 - Status: Accepted 2026-12-03. The user's report of 2026-12-03 on the fix after the fourth round
   ([ADR 0321](0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)): "Very

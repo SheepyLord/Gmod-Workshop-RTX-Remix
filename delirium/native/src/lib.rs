@@ -367,7 +367,7 @@ fn f_hold(s: &Stack, e: &mut Option<Engine>) -> Reply {
     yes()
 }
 
-/// Zero(id, out): the agent's zero pose (ADR 0324), three angles (radians) for each of its joints into out[1..];
+/// Zero(id, out): the agent's zero pose (ADR 0325), three angles (radians) for each of its joints into out[1..];
 /// returns how many joints.
 fn f_zero(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let zero = open(e)?.zero_angles(s.id(1)?, &[])?;

@@ -45,7 +45,7 @@ python tools\tests\test_hotloader_active.py
     `Lead`) before it switches on.
 - The fourth round's scenarios: `driven`, `lasting`, `proposals` (the harness's page says what each covers); and
   `defaults` (ADR 0321): a setting the game kept at an old default is moved to the new one once per server.
-- The fifth round's scenario, `round5` (ADR 0324): hits by the part they meet and the model's hitboxes, a waiting
+- The fifth round's scenario, `round5` (ADR 0325): hits by the part they meet and the model's hitboxes, a waiting
   NPC's face on its body, stirs and stillness on the ground, and EEER's support waiting while the engine has a body.
 
 Reads files of this repository only; writes nothing. Exit code 0 when every test passes, 1 otherwise.

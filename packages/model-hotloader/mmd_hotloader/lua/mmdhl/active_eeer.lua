@@ -1,5 +1,5 @@
 -- The Dynamic Active Ragdoll beside Enhanced Entity Animation and Expression Response (EEER, Workshop 3667904171), on
--- a server that has it (ADR 0324). The server's, and only while the switch is on: active.lua includes this file,
+-- a server that has it (ADR 0325). The server's, and only while the switch is on: active.lua includes this file,
 -- keeps its wrappers in place and takes them away when the switch goes off. Where EEER is not, nothing here does
 -- anything.
 --

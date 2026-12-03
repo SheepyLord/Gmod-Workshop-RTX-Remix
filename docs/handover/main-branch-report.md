@@ -3,8 +3,10 @@
 2026-12-02, Claude (a side session), with Codex workers for research, coding, tests, review and documentation.
 Decisions: [ADR 0308](../decisions/0308-the-loader-on-the-main-branches.md) (the loader) and
 [ADR 0309](../decisions/0309-the-packages-native-modules-on-both-engine-lines.md) (the package's native modules).
-Plan: [main-branch-plan.md](main-branch-plan.md). On `main` in two commits, `5a8c272b` (the loader) and the one that
-holds this text (the package), unreleased.
+Plan: [main-branch-plan.md](main-branch-plan.md). On `main` in two commits, `5a8c272b` (the loader) and `a0a9cff3` (the
+package), unreleased. The Workshop item holds the package as `0.0.0-dev.20261203001206+88cdb30c`, the content the
+sessions below ran (digest `934b5f2e99fba407fc510f2a035f4cc96d61ef5c635176d94536bfe8d78d141f`, 2,364 files); its
+change note is one line with the commit's subject.
 
 ## What was asked
 
@@ -160,9 +162,9 @@ each, no problem.
   manifest, and the package's manifest is unchanged but for one more payload file).
 - A real game update: the renamed and moved executables are fixtures; `tools\qa\loader_route_audit.py` and
   `tools\qa\hook_signature_audit.py` are the checks for the day one comes.
-- The x86-64 PoC against its depot manifests: Steam's cache dropped that build's manifests when the user's game moved
-  to the dev branch that day, so `verify_install.py` has nothing to compare it with. The loader's tests and the
-  installer's checks are what says it writes no file of Steam's there.
+- The x86-64 PoC against its depot manifests: Steam's cache keeps only the manifests of the build the user's game is
+  on, and that is no longer the PoC's, so `verify_install.py` has nothing to compare the PoC with. The loader's
+  tests and the installer's checks are what says it writes no file of Steam's there.
 - Another Windows than this computer's (11, build 26300) in a game: `wsock32.dll`'s exports are generated from it; the
   build check accepts an older system with fewer exports, and the GitHub build (Windows Server 2022) passes its
   tests.
@@ -221,4 +223,7 @@ The user decides when; these are the steps that were deliberately not done:
 
 - Local, git-ignored, in the main checkout's `out\loader-main-branch-2026-12-02`: the depot manifests of the public and dev builds; `runs\main-01` (the first session on the public copy, with its crash dump), `runs\x-01` and `runs\x-02` (the three x86-64 sessions before and after the review's fixes: logs, module lists, screenshots); `runs\main-smoke` and `runs\main-smoke-2` (the smoke test, likewise); `runs\main-02` and `runs\port-main` (the port's first sessions on the public copy: the refused engine, the water error), `runs\port-main-2`, `runs\port-x` and `runs\port-dev-2` (the sessions in the table above), `runs\port-dev`, `runs\dev-smoke` and `runs\dev-appid` (the dev copy that would not start, and why); `audit-fixes-final-*.txt` (the signature audits); `port\` (the research: `culling`, `studiorender`, `modelload-patches`, `abi-fixes`, `abi-own`, each with a `report.md`, scripts that recompute it and their outputs); `verify-main-after-sessions.json`.
 - The spike that chose a second build for the RTX fixes and the workers' notes: `out\spike-classic\REPORT.md` and `out\port-fixes\` in the side session's worktree (git-ignored).
-- The GitHub build of the bundle (`build.yml`, started by hand on `main`, no tag): [run 46996583875](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/runs/46996583875) on `51baeb25` passed, 40 CTest tests and 2,468 Python tests (57 skipped on the runner). Its bundle `gmod-native-loader-0.16.0+51baeb25.zip`: SHA-256 `43fbdfbf16157d0939084ff8ab7f202169598228c25e52db64bc9431037f59da`; `winmm.dll` 2,037,760 bytes, `357d2747014e7494330266553e51d44455afa5c03a36dfff376508a8d9dab6b3`; `wsock32.dll` 2,034,688 bytes, `f88adca6b9503b7752d489f412cff1aec1716f5e6384dd304d85e61098b82a93`. The artifact expires two days after the run. Two earlier runs that day failed in three tests added since the workflow last ran on 2026-11-07, none of this work: a rounding tie in a VR fixture, `numpy` missing on the runner, and the runner's DbgHelp faulting on a file that is no PDB; each is fixed.
+- The GitHub builds of the bundle (`build.yml`, started by hand on `main`, no tag; each artifact expires two days after its run):
+  - [run 47001311488](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/runs/47001311488) on `a0a9cff3`, the head with both parts: passed, 40 CTest tests and 2,488 Python tests (62 skipped on the runner). Its bundle `gmod-native-loader-0.16.0+a0a9cff3.zip`: SHA-256 `e4a2491a25c0e98bd27081d81dcaf8df259e94aa606b56b160ace6bcce3f4ab4`; `winmm.dll` 2,037,760 bytes, `b070c54b615341fedeb0cebe00864e745dec71244bbfa5e9408aa59073f45d06`; `wsock32.dll` 2,034,688 bytes, `c897ac5bb486c15450047a5eeea166a2ea036eb3cd5e0ee15721733cb6605800`.
+  - [run 46996583875](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/runs/46996583875) on `51baeb25`, the loader's part: passed, 40 CTest tests and 2,468 Python tests (57 skipped). Its bundle `gmod-native-loader-0.16.0+51baeb25.zip`: SHA-256 `43fbdfbf16157d0939084ff8ab7f202169598228c25e52db64bc9431037f59da`; `winmm.dll` 2,037,760 bytes, `357d2747014e7494330266553e51d44455afa5c03a36dfff376508a8d9dab6b3`; `wsock32.dll` 2,034,688 bytes, `f88adca6b9503b7752d489f412cff1aec1716f5e6384dd304d85e61098b82a93`. The two bundles' DLLs differ in bytes though their source is the same: the build is not reproducible to the byte.
+  - Two earlier runs that day failed in three tests added since the workflow last ran on 2026-11-07, none of this work: a rounding tie in a VR fixture, `numpy` missing on the runner, and the runner's DbgHelp faulting on a file that is no PDB; each is fixed.

@@ -204,7 +204,7 @@ there, and there is no screen to grab instead, so the run is counted as failed a
 session with `--screenshots 0`, or on the visible desktop when its picture matters; without the screenshot step the
 same session loaded its map and quit normally.
 
-## The loader update delivered with the RTX package ([ADR 0321](decisions/0321-the-loader-update-delivered-with-the-rtx-package.md))
+## The loader update delivered with the RTX package ([ADR 0323](decisions/0323-the-loader-update-delivered-with-the-rtx-package.md))
 
 `nl_loader_update_bin` and `nl_loader_update_main` (`loader/proxy/tests/loader_update.py`) build an RTX package with
 `tools/package_runtime.py` and the fixture runtime, put a release's record, signature and DLLs under

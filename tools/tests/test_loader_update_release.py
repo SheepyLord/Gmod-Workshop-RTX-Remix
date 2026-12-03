@@ -135,7 +135,7 @@ class LoaderUpdateRelease(unittest.TestCase):
     TABLE = 'NL_KEY("test-only", both, "' + 'A' * 86 + '==", release)\n'
 
     def test_a_published_release_is_imported_as_the_packages_delivered_update(self):
-        # ADR 0321: the release's record, signature and two DLLs, checked, replace the previous release's in fixes/loader.
+        # ADR 0323: the release's record, signature and two DLLs, checked, replace the previous release's in fixes/loader.
         if not SIGNER.is_file():
             self.skipTest('requires the compiled test CLI')
         packages = self.path/'packages'

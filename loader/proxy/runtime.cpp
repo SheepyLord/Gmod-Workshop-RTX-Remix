@@ -230,7 +230,7 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
   }
   const auto recipe_path = paths::fold(runtime->payload + "/" + std::string(render_recipes::kPath));
   const auto signature_path = recipe_path + ".sig";
-  // ADR 0321: a loader update the package delivers is read and checked only when the player reviews it; damage to
+  // ADR 0323: a loader update the package delivers is read and checked only when the player reviews it; damage to
   // those files costs the update, never this start.
   const auto delivered_update = paths::fold(runtime->payload + "/loader/");
   for (const auto& record : generation.files) {

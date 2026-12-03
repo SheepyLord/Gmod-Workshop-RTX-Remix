@@ -265,7 +265,7 @@ file, so a changed file fails its RTX start until the next deployment puts it ba
 them through the same checks as GitHub's release record and passes over these four names at activation, so for it a
 damaged file costs only the update. No other file may be under `native/payload/loader/` (the combined build refuses
 one), and the build carries only a record a release key signed for `loader-update`. The input is the fixes part's `loader/` folder, imported only
-from a published release by `tools/loader_update_release.py import`. [ADR 0321](decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)
+from a published release by `tools/loader_update_release.py import`. [ADR 0323](decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)
 
 ### Engine conditions and recipe limits
 

@@ -8,7 +8,7 @@
 #include <optional>
 
 namespace nl::proxy::updater {
-// ADR 0321: under the RTX package's private payload (the package's native/payload/loader/).
+// ADR 0323: under the RTX package's private payload (the package's native/payload/loader/).
 inline constexpr std::string_view kPackageFolder = "loader/", kRecordName = "loader-update.json";
 // The four names a delivered update may have: the record, its .sig, gmod-native-loader-<version>-{winmm,wsock32}.dll.
 // Inline: activation (runtime.cpp, also linked into tests without the updater) uses it too.

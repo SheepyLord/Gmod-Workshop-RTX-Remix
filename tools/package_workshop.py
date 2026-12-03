@@ -166,7 +166,7 @@ def merge(manifests: list[dict], ident: str, version: str, name: str | None) -> 
                 continue
             if rel.lower() in seen:
                 raise CombineError(f'{rel} is in more than one part')
-            # ADR 0321: native/payload/loader/ holds only a delivered update's four names (activation passes over them).
+            # ADR 0323: native/payload/loader/ holds only a delivered update's four names (activation passes over them).
             if rel.lower().startswith('native/payload/loader/') and not loader_update_release.delivered_name(
                     rel[len('native/payload/loader/'):]):
                 raise CombineError(f'{rel}: only a delivered loader update may be under native/payload/loader/')

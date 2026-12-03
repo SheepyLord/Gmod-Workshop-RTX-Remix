@@ -12,4 +12,4 @@ Run `python -m unittest discover -s tests -p test_loader_update_release.py` from
 compiled test CLI are skipped without it. Temporary inputs and outputs stay under `out/tmp`. An assertion failure
 gives a nonzero exit. No network, release or game install is used.
 
-Fix round of ADR 0321: the import needs a release-tier `nlctl` (`test_the_import_needs_a_release_build_nlctl`), refuses a record a development key signed, and `test_the_packaged_delivered_update_is_a_signed_release` is the gate's check of `packages/fixes/loader/` (nothing there: nothing checked; a bare `inputs.py import` of a development-signed release into a temporary `packages/` is refused).
+Fix round of ADR 0323: the import needs a release-tier `nlctl` (`test_the_import_needs_a_release_build_nlctl`), refuses a record a development key signed, and `test_the_packaged_delivered_update_is_a_signed_release` is the gate's check of `packages/fixes/loader/` (nothing there: nothing checked; a bare `inputs.py import` of a development-signed release into a temporary `packages/` is refused).

@@ -111,7 +111,7 @@ Journal journal(std::string_view bytes) {
   schema(v);
   // The journal is read across loader versions (the helper is the old loader's copy; the new loader writes the trial
   // and the commit). Schema 1 therefore grows only by optional keys whose absence means the earlier behaviour, and a
-  // reader passes over top-level keys it does not know (ADR 0321). The nested objects stay closed.
+  // reader passes over top-level keys it does not know (ADR 0323). The nested objects stay closed.
   Journal j;
   const auto phase = field(v, "phase").as_string();
   const auto it = std::find(phases.begin(), phases.end(), phase);

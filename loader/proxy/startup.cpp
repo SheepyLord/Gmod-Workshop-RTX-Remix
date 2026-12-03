@@ -430,7 +430,7 @@ void startup_cxx(StartupContext& context) noexcept {
         context.report.session.notes.push_back(std::string("native package presentation unavailable: ") + error.what());
       }
     }
-    // ADR 0321: an update the RTX package delivered; one existence check unless the package carries one. A start
+    // ADR 0323: an update the RTX package delivered; one existence check unless the package carries one. A start
     // that withholds its Workshop packages (ADR 0313) offers nothing of theirs, and its review does not read them.
     const bool withheld = context.prepared.workshop_withheld || updater::test_withheld();
     updater::set_package_withheld(withheld);

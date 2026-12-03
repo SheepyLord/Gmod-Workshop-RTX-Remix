@@ -339,7 +339,7 @@ class PackageFixesTests(unittest.TestCase):
         return folder
 
     def test_a_delivered_loader_update_travels_as_ordinary_payload(self):
-        # ADR 0321: a released loader's four files go to native/payload/loader/ in a schema-1 manifest with no new
+        # ADR 0323: a released loader's four files go to native/payload/loader/ in a schema-1 manifest with no new
         # key or kind, only when a release key for loader-update signed the record (I2); an absent or empty folder
         # carries none; anything else stops the build before it writes.
         cli = built_nlctl()

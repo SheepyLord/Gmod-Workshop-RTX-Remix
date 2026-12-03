@@ -22,7 +22,7 @@ python tools/loader_update_release.py import  --release <folder> --nlctl <releas
 | `renew` | The previous record with new `issued` and `expires`: same release, history and switches |
 | `disable` | The previous record with the kill switch set: no player is offered it, and a waiting approval is cancelled at its final check |
 | `revoke` | The previous record with the given DLL digests added to `revoked`: a client never installs or keeps them as an update target |
-| `import` | Signs nothing: takes a folder holding a published release's record, signature and two DLLs. It refuses an `nlctl` whose linked key table (`.nltrust`, read as `package_loader.py` reads it) is not the release tier, before anything is written; copies the folder once and checks that copy: exactly those four files, the signature verifies for `loader-update` and the signer is a release key `loader/core/src/project_keys.inc` enrolls for `loader-update`, each DLL is the record's (size and SHA-256), a release build and no test build, the version has no prerelease part, and at least 30 days of validity remain. Then it imports exactly those bytes into the fixes part's `loader/` folder with `tools/inputs.py`, replacing the previous release's files. The RTX package carries them as its delivered update ([ADR 0321](../docs/decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)); prints the import's JSON summary |
+| `import` | Signs nothing: takes a folder holding a published release's record, signature and two DLLs. It refuses an `nlctl` whose linked key table (`.nltrust`, read as `package_loader.py` reads it) is not the release tier, before anything is written; copies the folder once and checks that copy: exactly those four files, the signature verifies for `loader-update` and the signer is a release key `loader/core/src/project_keys.inc` enrolls for `loader-update`, each DLL is the record's (size and SHA-256), a release build and no test build, the version has no prerelease part, and at least 30 days of validity remain. Then it imports exactly those bytes into the fixes part's `loader/` folder with `tools/inputs.py`, replacing the previous release's files. The RTX package carries them as its delivered update ([ADR 0323](../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)); prints the import's JSON summary |
 
 Every mode signs a record with a newer `sequence`: the signing time in whole seconds (UTC), or one more than the
 previous record's when the clock is behind it, so nobody keeps a counter. Clients refuse a record older than one
@@ -67,7 +67,7 @@ modes; never in this repository.
 Upload the record and its `.sig` together, always onto the release GitHub calls latest; a record whose signature
 does not match is refused by every client.
 
-5. **Into the RTX package** (ADR 0321), after the release is published: download its four files and import them,
+5. **Into the RTX package** (ADR 0323), after the release is published: download its four files and import them,
    then publish the package as usual (Git LFS stores the two DLLs, xz-compressed):
 
    ```powershell
@@ -86,4 +86,4 @@ does not match is refused by every client.
 `nlctl` tier, which matters only for the import). `tools/package_fixes.py --loader-update` calls it with the `nlctl`
 it reads the recipes with. `check_packaged()` runs it on whatever `packages/fixes/loader/` holds, whichever route put
 it there (a bare `tools\inputs.py import` included); `tools/tests/test_loader_update_release.py` runs that in the gate,
-and with the folder absent it checks nothing. ([ADR 0321](../docs/decisions/0321-the-loader-update-delivered-with-the-rtx-package.md))
+and with the folder absent it checks nothing. ([ADR 0323](../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md))

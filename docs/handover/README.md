@@ -16,7 +16,7 @@
   from the designs; each piece's review and what was fixed; what the tests cover and the deployer's timings on a
   replica; what went wrong in the round, among it the crash-snapshot switch only a game session showed; the game
   sessions on the PoC, the x86-64, public and dev copies and with the released 0.16.0; what was not tested; what is
-  left for the release; the release itself, with loader updates delivered by the RTX package (ADR 0321) and a notice
+  left for the release; the release itself, with loader updates delivered by the RTX package (ADR 0323) and a notice
   for players on the x86-64 beta (ADR 0322), and the rehearsals' test failures. Open: the package's next step after
   the tag (the release's files and the record set to 1.0.4); `workshop.account` stays "auto" by default (the lead's
   choice, open to the user); a proposed rule for running tests, unanswered.

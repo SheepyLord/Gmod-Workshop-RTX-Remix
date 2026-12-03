@@ -123,7 +123,7 @@ TEST_CASE("signing secrets: narrow and wide allocations are erased on growth and
 
 #ifdef NL_RELEASE_BUILD
 #include "nl/loader_update.h"
-TEST_CASE("signatures: a release build refuses an update record signed only by a development key (ADR 0321)") {
+TEST_CASE("signatures: a release build refuses an update record signed only by a development key (ADR 0323)") {
   // The same refusal whether the record came from GitHub or was delivered with the RTX package: nothing is offered
   // and the reason is one plain line for the log.
   const std::string a(64, 'a'), b(64, 'b'), stem = "gmod-native-loader-0.18.0";

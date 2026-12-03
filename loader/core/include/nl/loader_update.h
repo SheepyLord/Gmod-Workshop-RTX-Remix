@@ -84,7 +84,7 @@ std::string offer(const Record&, const History&, std::string_view now, std::stri
                   bool deliberate = false);
 enum class Decision { proceed, cancel, defer };
 Decision online(const std::optional<Record>&, const History&, const Consent&, std::string_view now);
-// ADR 0321: the records the RTX package delivers and GitHub serves pass the same checks. When both offer an update,
+// ADR 0323: the records the RTX package delivers and GitHub serves pass the same checks. When both offer an update,
 // the newer release wins and the package wins a tie.
 inline constexpr std::string_view package_source = "package", github_source = "github";
 bool github_preferred(const Record& package, const Record& github);

@@ -605,7 +605,7 @@ void log(const Path& root, std::string_view message) noexcept {
       if (!ordinary()) continue;
       const bool full = info.nFileSizeHigh || info.nFileSizeLow >= 1024 * 1024;
       if (full && std::string_view(rel).ends_with("update.log")) {
-        // The update log keeps its newest outcomes: the full one becomes update.log.1 (I1, ADR 0321).
+        // The update log keeps its newest outcomes: the full one becomes update.log.1 (I1, ADR 0323).
         CloseHandle(f.h);
         f.h = INVALID_HANDLE_VALUE;
         MoveFileExW(path.c_str(), (path + L".1").c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
@@ -623,7 +623,7 @@ void log(const Path& root, std::string_view message) noexcept {
 Review review(bool online) {
   const Path root(g_bootstrap.root);
   need(enabled && u::available() && !off(root), "Loader updating is unavailable for this start.");
-  // ADR 0321: the package's record first (no network); GitHub's only on the player's explicit check.
+  // ADR 0323: the package's record first (no network); GitHub's only on the player's explicit check.
   std::vector<Review> found;
   std::string failure;
   const auto look = [&](std::unique_ptr<u::Transport> net, std::string_view from) {
@@ -934,7 +934,7 @@ void request(bool online) noexcept {
 }
 }  // namespace nl::proxy::updater
 // Review update: the offer the RTX package delivered (no network). Check for a loader update: the player's explicit
-// request, which also asks GitHub's release (ADR 0321).
+// request, which also asks GitHub's release (ADR 0323).
 extern "C" __declspec(dllexport) void WINAPI NativeLoaderReviewUpdate() { nl::proxy::updater::request(false); }
 extern "C" __declspec(dllexport) void WINAPI NativeLoaderCheckForUpdate() { nl::proxy::updater::request(true); }
 extern "C" __declspec(dllexport) void CALLBACK NativeLoaderUpdateW(HWND, HINSTANCE, LPWSTR args, int) {

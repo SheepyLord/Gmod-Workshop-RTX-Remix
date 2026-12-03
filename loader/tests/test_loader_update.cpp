@@ -189,7 +189,7 @@ TEST_CASE("loader update: the capability is decided without loading WinHTTP") {
 }
 
 TEST_CASE("loader update: the package's offer and GitHub's, the newer wins and the package a tie") {
-  // ADR 0321: both records pass the same checks; this decides between two that may both be installed.
+  // ADR 0323: both records pass the same checks; this decides between two that may both be installed.
   auto package = u::parse_record(record()), github = package;
   CHECK(!u::github_preferred(package, github));  // the same release: the package
   github.version = "0.18.1";

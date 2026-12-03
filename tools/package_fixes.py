@@ -68,7 +68,7 @@ ADDON_NAME = re.compile(r'^[A-Za-z0-9_.-]{1,64}$')  # [a-z0-9_.-] plus the fixes
 # One indexed source for the manifest's seven reviewed patches and the signed file's variants.
 PROJECT_RECIPES = os.path.join(REPO, 'packages', 'fixes', 'recipes', 'render-recipes.json')
 RECIPE_PAYLOAD = 'native/payload/recipes/render-recipes.json'
-LOADER_PAYLOAD = 'native/payload/loader/'  # ADR 0321: a released loader's record, signature and DLLs
+LOADER_PAYLOAD = 'native/payload/loader/'  # ADR 0323: a released loader's record, signature and DLLs
 # 0.16.0 hashes the complete, ordered groups (ADR 0052). Keep its manifest byte recipes stable.
 MANIFEST_RECIPES_SHA256 = '6c5a86f486cdc65f5845ab8c5cad79bb1dce6d8b8adec9b9aac452bf598492fe'
 
@@ -486,11 +486,11 @@ def build(args):
             raise PackageError(str(error)) from error
         snapshots = {recipe_inputs.PREFIX + name: data for name, data in pair.items()}
 
-    # ADR 0321: the latest released loader, as the package's delivered update (ordinary payload, schema 1).
+    # ADR 0323: the latest released loader, as the package's delivered update (ordinary payload, schema 1).
     loader_source = getattr(args, 'loader_update', None)
     if loader_source and os.path.isdir(loader_source) and os.listdir(loader_source):
         # Only a release a release key signed for loader-update, with release DLLs and 30 days of validity left
-        # (I2, ADR 0321), verified with the reader build that checks the recipes.
+        # (I2, ADR 0323), verified with the reader build that checks the recipes.
         table = getattr(args, 'release_key_table', None)
         try:
             exe = getattr(args, 'nlctl', None) or recipe_inputs.reader()
@@ -773,7 +773,7 @@ def main(argv=None):
     ap.add_argument('--release-key-table', help=argparse.SUPPRESS)  # tests: a key table in place of project_keys.inc
     ap.add_argument('--loader-update', metavar='DIR', help='carry the released loader in DIR (its record, signature and '
                                                           'two DLLs) as the package\'s delivered update; an absent or '
-                                                          'empty folder carries none (ADR 0321)')
+                                                          'empty folder carries none (ADR 0323)')
     ap.add_argument('--cvars-from', metavar='FILE', help='take the session console variables from this .cfg '
                                                          '(default <repo>\\garrysmod\\garrysmod\\cfg\\autoexec.cfg)')
     ap.add_argument('--no-session-cvars', action='store_true', help='leave out the session console variables')

@@ -16,7 +16,7 @@ took 0310 on `main`. Designs: [loader-next-designs.md](loader-next-designs.md).
 
 **Released as loader 1.0.4** by `.github/workflows/build.yml` on the tag `v1.0.4` (see [The release](#the-release)).
 The round is `48248fff..dbfbe1a6`, with `main` merged in as `23497e0a` and the packaged modules built from the round's
-sources in `dbfbe1a6`, merged to `main` as `8a8b13ad`; the release adds records 0321 and 0322.
+sources in `dbfbe1a6`, merged to `main` as `8a8b13ad`; the release adds records 0322 and 0323 (0321 is another round's).
 
 ## What was asked
 
@@ -294,7 +294,7 @@ the offered version and its two DLLs, and **Install on restart** replaces both a
 tests its own start; after two failed starts the previous loader is restored. Starting the game never goes online.
 Manual installation stays the documented way and is never blocked. The released 0.16.0 cannot update itself: one manual
 installation is needed. (As released, the update comes with the RTX package and **Review update** reads only the
-package; GitHub is asked only by **Check for a loader update**: [ADR 0321](../decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)
+package; GitHub is asked only by **Check for a loader update**: [ADR 0323](../decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)
 and [The release](#the-release).)
 
 - **Never costs a start.** Without an update in flight a start makes one existence check
@@ -607,7 +607,7 @@ public steps in the lead's session ("Yes, go ahead"). Loader 1.0.4 is built and 
 and two pieces finished for it:
 
 - **Loader updates delivered by the RTX package**
-  ([ADR 0321](../decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)). The user: "Good I asked you
+  ([ADR 0323](../decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). The user: "Good I asked you
   before I publish, since workshop delivery is what I was expecting, not fetching GitHub." The package carries the
   latest release's signed update record and its two loader files as payload. The installed loader checks them exactly
   as it checks an online record. **Review update** reads only the package and shows only for a delivered update; it

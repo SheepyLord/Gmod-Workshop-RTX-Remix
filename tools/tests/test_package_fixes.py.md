@@ -60,4 +60,4 @@ The fixes builder must reject a private-key-shaped sidecar, a zero sequence and 
 
 The fixtures include both Water binaries and both optional debug binaries. The folder and archive reader test includes debug. All four use ordinary schema-1 replace-owned module paths.
 
-`test_a_delivered_loader_update_travels_as_ordinary_payload`: the release folder signed with the fixture key, which a test key table lists as a release key, is carried; an unsigned record, one a development key signed (the real table), a test-hook DLL, a record with less than 30 days left, a missing record and a changed DLL stop the build with an error before it writes (ADR 0321).
+`test_a_delivered_loader_update_travels_as_ordinary_payload`: the release folder signed with the fixture key, which a test key table lists as a release key, is carried; an unsigned record, one a development key signed (the real table), a test-hook DLL, a record with less than 30 days left, a missing record and a changed DLL stop the build with an error before it writes (ADR 0323).

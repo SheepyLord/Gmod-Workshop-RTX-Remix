@@ -333,7 +333,7 @@ console.log('PASS loader reminders and multiplayer routes');
 
 const hasButton = (view, key, code) => all(view.modal()).some(n => n.tag === 'button' && n.textContent === labels[code][key]);
 for (const code of Object.keys(labels)) {
-  // ADR 0321: an update the RTX package delivered opens the reminder at once, without the package's release record,
+  // ADR 0323: an update the RTX package delivered opens the reminder at once, without the package's release record,
   // and Review update asks for the delivered files only (no network).
   const view = menuCase({language: code, current: '0.17.0', release: null, delivered: '0.18.0'});
   view.receive({can_review_update: true});

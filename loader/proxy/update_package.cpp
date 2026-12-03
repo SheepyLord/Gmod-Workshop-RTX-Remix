@@ -1,4 +1,4 @@
-// ADR 0321: the loader update the RTX package delivers. The package (gmod-rtx-remix, from an allowlisted source)
+// ADR 0323: the loader update the RTX package delivers. The package (gmod-rtx-remix, from an allowlisted source)
 // carries a released loader's signed record, its signature and its two DLLs as ordinary private payload under
 // native/payload/loader/. They reach the updater through the same Transport interface as GitHub's release, so they
 // pass exactly the checks an online record passes; nothing here contacts the network.

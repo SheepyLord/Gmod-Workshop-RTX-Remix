@@ -206,7 +206,7 @@ def scenario(args, folder, case):
 
     assert start() == 0 and not updates.exists()  # no background check on the normal entry point
     if case.startswith('pkg'):
-        # ADR 0321: the RTX package (gmod-rtx-remix, from an allowlisted development folder here) carries a released
+        # ADR 0323: the RTX package (gmod-rtx-remix, from an allowlisted development folder here) carries a released
         # loader's record, its signature and its two DLLs as ordinary payload under native/payload/loader/.
         package = folder / 'package'
         subprocess.run([sys.executable, '-I', '-B', args.repo / 'tools/package_runtime.py', '--runtime', args.runtime,
@@ -427,7 +427,7 @@ def scenario(args, folder, case):
             if p:
                 p.wait(timeout=40)
     if case == 'review-only':
-        # ADR 0321: Review update asks only the RTX package. GitHub's record (the local test source) is not contacted:
+        # ADR 0323: Review update asks only the RTX package. GitHub's record (the local test source) is not contacted:
         # with no delivered update there is no update information. The GitHub cases below use the explicit check.
         p = game('--review-update', marker)
         wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
@@ -720,7 +720,7 @@ def main():
     for name in ('host', 'old', 'new', 'repo', 'nlctl', 'scratch'):
         p.add_argument('--' + name, type=Path, required=True)
     p.add_argument('--launcher', type=Path)
-    p.add_argument('--runtime', type=Path, required=True, help='the fixture runtime folder for the RTX package (ADR 0321)')
+    p.add_argument('--runtime', type=Path, required=True, help='the fixture runtime folder for the RTX package (ADR 0323)')
     p.add_argument('--cases', help='comma-separated subset, for focused runs')
     args = p.parse_args()
     global RUNNING, OFFERED

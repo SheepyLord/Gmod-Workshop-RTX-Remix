@@ -35,7 +35,7 @@ TEST_CASE("client update request: only a current active capable menu can find th
   const auto request = nl::client::update_request(root);
   CHECK(request != nullptr);
   CHECK(request == reinterpret_cast<nl::client::ReviewUpdate>(GetProcAddress(module, "NativeLoaderReviewUpdate")));
-  // ADR 0321: the explicit check is its own export; the two never resolve to each other.
+  // ADR 0323: the explicit check is its own export; the two never resolve to each other.
   const auto check = nl::client::update_request(root, true);
   CHECK(check == reinterpret_cast<nl::client::ReviewUpdate>(GetProcAddress(module, "NativeLoaderCheckForUpdate")));
   CHECK(check != nullptr);

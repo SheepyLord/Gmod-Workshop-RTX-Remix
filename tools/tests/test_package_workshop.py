@@ -121,7 +121,7 @@ class CombineTests(unittest.TestCase):
             self.combine([self.fixes, other])
 
     def test_only_a_delivered_loader_update_is_under_payload_loader(self):
-        # ADR 0321, M2: activation passes over the four names of a delivered update; no other file may sit there.
+        # ADR 0323, M2: activation passes over the four names of a delivered update; no other file may sit there.
         for name, refused in (('loader-update.json', False), ('gmod-native-loader-0.17.0-wsock32.dll', False),
                               ('notes.txt', True), ('gmod-native-loader-x-winmm.dll', True), ('sub/loader-update.json', True)):
             other = write_package(self.root / ('loader-' + str(len(name))), {'schema': 1, 'id': 'o', 'version': '1.0.0',

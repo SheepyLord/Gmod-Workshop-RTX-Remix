@@ -75,7 +75,7 @@ struct PackageSource {
   std::string label;   // the allowlist entry: Workshop item id or path
   std::optional<std::uint64_t> time_updated;  // Workshop: appworkshop_4000.acf at start-up
 };
-// ADR 0321: a loader update the RTX package delivers and this loader would offer (the menu shows the reminder).
+// ADR 0323: a loader update the RTX package delivers and this loader would offer (the menu shows the reminder).
 struct LoaderOffer {
   std::string version;
   std::string source;  // "package"

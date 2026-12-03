@@ -383,7 +383,7 @@ LUA_FUNCTION_STATIC(ReviewLoaderUpdate) {
   }
   return 0;
 }
-// ADR 0321: the player's explicit check, which also asks GitHub's release.
+// ADR 0323: the player's explicit check, which also asks GitHub's release.
 LUA_FUNCTION_STATIC(CheckLoaderUpdate) {
   if (LUA->Top()==0 && catalog && LUA==menu && is_menu_state(LUA)) {
     if (auto request=nl::client::update_request(verified_root, true)) request();

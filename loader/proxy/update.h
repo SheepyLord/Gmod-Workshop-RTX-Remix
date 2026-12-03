@@ -8,13 +8,13 @@ struct Review {
   std::optional<update::Record> record;
   bool pending = false;  // an approved update waits for the exit: the window offers to withdraw it
   bool again = false;    // the offered version was rolled back here before: the player may choose it again
-  std::string source{update::github_source};  // ADR 0321: "package" (delivered with the RTX package) or "github"
+  std::string source{update::github_source};  // ADR 0323: "package" (delivered with the RTX package) or "github"
 };
 std::unique_ptr<update::Transport> source(const fs::Path& root);  // test target supplies its own definition
 bool test_images() noexcept;
 void trial_checkpoint(const fs::Path& root);  // empty in production
 void trial_image_check(const fs::Path& root);  // empty in production; a test build can make the check fail
-// Test seams, empty in production (ADR 0321): a pause before the helper's final check of its source; a note that a
+// Test seams, empty in production (ADR 0323): a pause before the helper's final check of its source; a note that a
 // start took the full check of a delivered record; a start that withholds its Workshop packages.
 void before_final_check(const fs::Path& root);
 void trace(const fs::Path& root, std::string_view what) noexcept;

@@ -163,7 +163,7 @@ def emit(record, images, out):
     return file
 
 
-# ADR 0321: the RTX package carries the latest release's record, signature and two DLLs as payload, in the fixes
+# ADR 0323: the RTX package carries the latest release's record, signature and two DLLs as payload, in the fixes
 # part under loader/ (native/payload/loader/ in the package). Only a released loader is ever imported there.
 RECORD = 'loader-update.json'
 PART, FOLDER = 'fixes', 'loader'

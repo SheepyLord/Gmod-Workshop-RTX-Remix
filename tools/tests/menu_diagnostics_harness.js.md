@@ -35,4 +35,4 @@ Every catalog is exercised with the three Workshop account reasons on an inactiv
 
 The native review cases drive both controls in every catalog, check that no update request happens on display, and require the same fixed request with no arguments.
 
-ADR 0321: a delivered `loader_update` opens the reminder with Review update and a review request; a release the package only knows of shows no Review update; a delivered version that is not newer or names another source shows nothing; the panel link issues `CheckUpdate()`.
+ADR 0323: a delivered `loader_update` opens the reminder with Review update and a review request; a release the package only knows of shows no Review update; a delivered version that is not newer or names another source shows nothing; the panel link issues `CheckUpdate()`.

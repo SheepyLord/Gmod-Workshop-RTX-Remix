@@ -49,7 +49,7 @@
   if (!release || Object.keys(release).sort().join(',') !== 'url,version' || !version(release.version) ||
       release.url !== 'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v' + release.version ||
       !current || compare(version(release.version), current) <= 0) release = null;
-  // ADR 0321: an update the RTX package delivered, already checked by the loader: the reminder shows at once,
+  // ADR 0323: an update the RTX package delivered, already checked by the loader: the reminder shows at once,
   // with Review update; it reviews the delivered files without the network.
   var delivered = data.loader_update;
   if (!delivered || delivered.source !== 'package' || !version(delivered.version) || !current ||
@@ -269,7 +269,7 @@
     updateLink = element('a', panel); updateLink.href = '#'; updateLink.style.display = 'none';
     updateLink.onclick = function (event) {
       event.preventDefault();
-      // The explicit check: the package's offer and GitHub's release (ADR 0321); a client without it reviews.
+      // The explicit check: the package's offer and GitHub's release (ADR 0323); a client without it reviews.
       if (window.NativeLoaderCanReview && window.lua && window.lua.Run)
         window.lua.Run('if NativeLoaderRTXClient and NativeLoaderRTXClient.CheckUpdate then NativeLoaderRTXClient.CheckUpdate() ' +
                        'elseif NativeLoaderRTXClient and NativeLoaderRTXClient.ReviewUpdate then NativeLoaderRTXClient.ReviewUpdate() end');

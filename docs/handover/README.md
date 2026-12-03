@@ -2,12 +2,12 @@
 
 ## Claude and Codex handoffs
 
-- **2026-12-02 · Claude · The next loader's features (unreleased, unannounced)**, the user's approval of
+- **2026-12-02 · Claude · The next loader's features (released as loader 1.0.4 on 2026-12-03)**, the user's approval of
   2026-12-02 of the five designs ("With Codex, please built all items recorded in the loader-next-designs.md"), with
   their request to port RTX Water's native core and the debug module ("Also delegate CodeX to port it"); seven Codex
   workers each in a worktree until the user's message of 20:28, then Opus subagents for the fix rounds, the
-  independent reviews after 20:28 and the integration; on the local branch `loader-main-1`, no changelog line, the
-  loader's version (0.16.0) and the release record unchanged. The [report](loader-next-report.md): signed project
+  independent reviews after 20:28 and the integration; merged to `main` and released as loader 1.0.4 by
+  `build.yml` on the tag `v1.0.4`. The [report](loader-next-report.md): signed project
   files and render recipes from a signed file with engine conditions (ADR 0320, ADR 0311); faster unchanged starts and
   package updates with shared payload files and durability barriers (ADR 0312); Workshop packages that follow the
   signed-in Steam account, `workshop.account` "auto" by default (ADR 0313); six small fixes (ADR 0314); a known
@@ -16,9 +16,10 @@
   from the designs; each piece's review and what was fixed; what the tests cover and the deployer's timings on a
   replica; what went wrong in the round, among it the crash-snapshot switch only a game session showed; the game
   sessions on the PoC, the x86-64, public and dev copies and with the released 0.16.0; what was not tested; what is
-  left for the release. Open: the user's answer on `workshop.account`'s default and on a rule for running tests, the
-  release key, and the release (v1.0.4, in work, with loader updates delivered by the RTX package and a notice for
-  players on the x86-64 branch).
+  left for the release; the release itself, with loader updates delivered by the RTX package (ADR 0321) and a notice
+  for players on the x86-64 beta (ADR 0322), and the rehearsals' test failures. Open: the package's next step after
+  the tag (the release's files and the record set to 1.0.4); `workshop.account` stays "auto" by default (the lead's
+  choice, open to the user); a proposed rule for running tests, unanswered.
 - **2026-12-02 · Claude · The Dynamic Active Ragdoll, round four (experimental, off by default)**, the user's message
   of 2026-12-02 on the third round ("Your proposals for a next round are accepted [...] A driven source ragdoll is
   preferred if we currently don't have it", with four points: clipping, the physics gun's drag, water, and states
@@ -34,7 +35,7 @@
   hurt limbs, wounded on the ground; a flinch on the character's own animation, shapes ahead of stale bones, stairs,
   a brace before a vehicle; the module 0.4.0 and the build's second change to the engine's source; what the game
   runs found; what was not tested, the limits, and the grab when falling left for a next round. ADR 0310.
-- **2026-12-02 · Claude · The loader on Garry's Mod's main branches (unreleased, unannounced)**, the user's request of
+- **2026-12-02 · Claude · The loader on Garry's Mod's main branches (released as loader 1.0.4 on 2026-12-03)**, the user's request of
   2026-12-02 for the next loader release ("make the loader adapt to the main branch 64 bit version [...] don't make the
   release yet", and "our loader should be update resistance"), a side session's work with Codex workers for research,
   tests, review and documentation; on `main` with a neutral commit subject, no changelog line, the loader's version and

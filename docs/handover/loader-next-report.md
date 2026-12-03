@@ -14,9 +14,9 @@ the signed-in account), [ADR 0314](../decisions/0314-small-fixes-of-the-next-loa
 on both engine lines). The signed project files record was written as 0310 and became 0320 because another session
 took 0310 on `main`. Designs: [loader-next-designs.md](loader-next-designs.md).
 
-**Unreleased and unannounced.** The loader's version stays 0.16.0; there is no changelog line, no tag and no release
-record. On the local branch `loader-main-1`, not pushed: the round is `48248fff..dbfbe1a6`, with `main` merged in as
-`23497e0a` and the packaged modules built from the round's sources in `dbfbe1a6`.
+**Released as loader 1.0.4** by `.github/workflows/build.yml` on the tag `v1.0.4` (see [The release](#the-release)).
+The round is `48248fff..dbfbe1a6`, with `main` merged in as `23497e0a` and the packaged modules built from the round's
+sources in `dbfbe1a6`, merged to `main` as `8a8b13ad`; the release adds records 0321 and 0322.
 
 ## What was asked
 
@@ -293,7 +293,9 @@ does not, the grant is never accepted (it fails closed) and the Lua check needs 
 the offered version and its two DLLs, and **Install on restart** replaces both after the game exits. The new loader
 tests its own start; after two failed starts the previous loader is restored. Starting the game never goes online.
 Manual installation stays the documented way and is never blocked. The released 0.16.0 cannot update itself: one manual
-installation is needed.
+installation is needed. (As released, the update comes with the RTX package and **Review update** reads only the
+package; GitHub is asked only by **Check for a loader update**: [ADR 0321](../decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)
+and [The release](#the-release).)
 
 - **Never costs a start.** Without an update in flight a start makes one existence check
   (`native-loader/updates/journal.json`). Only a swap or restore provably under way (the mixed pair on disk) and a
@@ -409,6 +411,14 @@ The tests below run on synthetic hosts and fixtures under `out`; the game sessio
 [Testing](../TESTING.md#the-next-loaders-features-adrs-0311-0320-unreleased) lists the tests by piece.
 
 ## What went wrong in the round, and what was learned
+
+- **Tests that pass here and fail where the release is built.** Two rehearsals before the tag found six test
+  failures the gate on the development machine had not shown. The first rehearsal of the tagged build, with release
+  trust locally, built a release-tier bundle and an update record signed by `project-release-update-1`, and showed three
+  bundler tests failing under release trust. The dry run of `build.yml` on GitHub's runner (run 47054267647, on `main`
+  at `8a8b13ad`) failed three other tests that pass on the development machine: the runner is an elevated
+  administrator account on Windows Server, with no Steam. These are being fixed. The lesson: rehearse the tagged build
+  and run the workflow by hand before a tag. LEAD: the fixes' commits and the green run.
 
 - **A defect only a game showed.** The early switch of Windows Error Reporting's snapshots (ADR 0314) passed every
   synthetic test and never applied in a real game. The switch read the process's flags before adding its two bits and
@@ -539,31 +549,31 @@ to grab instead. The second run, without the screenshot step, ended with a norma
 - The processor set on a machine with several last-level caches, in a game.
 - The field game: the user's request, after the sessions.
 
-## What is left for the release
+## What the release took
 
-The user decides when; these steps were deliberately not done:
+The steps that were left when the round ended, and where each stands:
 
-1. **The release key.** Generate it with `nlctl keygen`, keep its private half outside the repository (the custodian and
-   place are the user's choice), enroll the public row in `loader/core/src/project_keys.inc` as a release key for
-   `render-recipes` and `loader-update`. Until then a `v*` tag build fails at compile time and at the bundler.
-2. **The protected GitHub environment** for the signing secret (`loader-release` is what the draft workflow expects,
-   holding `NL_LOADER_UPDATE_KEY`), with required reviewers: a repository setting only the owner can make.
-3. **The release notes' wording** in `.github/workflows/build.yml` (marked DRAFT).
-4. **The first self-updating release** made with `tools/loader_update_release.py make --first`, renewed at least every
-   150 days.
-5. **The recipe file signed with the release key** (or co-signed), re-imported and indexed.
+1. **The release keys.** `project-release-recipes-1` (render recipes) and `project-release-update-1` (update records)
+   are enrolled in `loader/core/src/project_keys.inc`; their private halves are outside the repository.
+2. **The protected GitHub environment** `loader-release` holds `NL_LOADER_UPDATE_KEY`, the private half of
+   `project-release-update-1`; only `v*` tags reach it.
+3. **The release notes**: [docs/releases/v1.0.4.md](../releases/v1.0.4.md); `build.yml` titles the release after the tag,
+   takes its body from that file and stops before the build when a tag has no notes
+   ([docs/releases/README.md](../releases/README.md)).
+4. **The first self-updating release**: `build.yml` makes its record with `tools/loader_update_release.py make --first`
+   when none is published; it must be renewed at least every 150 days.
+5. **The recipe file**: co-signed by `project-release-recipes-1`, re-imported and indexed.
 6. **The packaged modules** that link the core (the RTX client module, VR, the engine guard's two builds) were rebuilt
    from the round's sources in `dbfbe1a6`; a later change to their sources needs `tools/ci/repo_builds.py refresh`
    again.
-7. **The version bump** (CMake still says 0.16.0), the release record
-   `companion/nativeloader/resource/loader-release.json` after the GitHub release exists, and the `CHANGELOG.md` lines
-   for every piece above.
-8. **Player texts**: `dist/README-native-loader.txt` (its settings name no version yet), the front README, the
-   reminder, with translations; the items [main-branch-report.md](main-branch-report.md#what-is-left-for-the-release)
-   already lists.
-9. **GitHub's package workflow** (`package.yml`), started by a person.
-10. **The user's answers:** whether `workshop.account` stays `"auto"` by default, and the proposed rule for running
-    tests.
+7. **The version** 1.0.4 in CMake, and the `CHANGELOG.md` subsection "Loader 1.0.4"; the release record
+   `companion/nativeloader/resource/loader-release.json` follows the release (the package's next step, above).
+8. **Player texts**: `dist/README-native-loader.txt` and the front README describe both files, both branches and the
+   updates through the package; the reminder's text in loader 0.16.0 is fixed in that binary, so the release page and
+   the notice say that the default branch needs both files.
+9. **GitHub's package workflow** (`package.yml`), started by a person, belongs to the package's next step.
+10. **The user's answers:** `workshop.account` stays "auto" by default (the lead's choice, open to the user); the
+    proposed rule for running tests is unanswered.
 11. **Follow-ups the reports name:** W's five known limits (ADR 0319); a network install's readable image keeps
     0.16.0's clearing verdict (B; the lead may decide otherwise); `nlctl_test` links `journal_scope.cpp` (the
     integrator's choice); the processor set has no menu setting; Steam's behaviour at a first sign-in.
@@ -581,16 +591,42 @@ The user decides when; these steps were deliberately not done:
   bytes) and the package `gmod-rtx-remix-0.0.0-dev.20261203055910_4241485d.gma` (2,410 files, 3,504,076,279 bytes,
   digest `38517173ef5387b1`).
 
-## What comes next
+## The release
 
-Decided by the user on the evening of 2026-12-02, in work and not done in this round:
+The user decided on a release on the evening of 2026-12-02 ("Let's continue for a release.") and agreed to its two
+public steps in the lead's session ("Yes, go ahead"). Loader 1.0.4 is built and published by `build.yml` on the tag
+`v1.0.4`: the release's title is "Remix loader v1.0.4" and its body is
+[docs/releases/v1.0.4.md](../releases/v1.0.4.md), followed by the run's own link. It holds everything in this report
+and two pieces finished for it:
 
-- A release, v1.0.4: "Let's continue for a release."
-- Loader updates delivered by the RTX package instead of fetched from GitHub: the package carries a signed record and
-  the two released files as payload, and GitHub is reached only when the player asks. The user: "Good I asked you
-  before I publish, since workshop delivery is what I was expecting, not fetching GitHub." Its record, 0321, is in work;
-  it changes how ADR 0317 gets its files.
-- A notice for players on the x86-64 branch, below the game's own warning, with a GitHub and a Baidu button; its record,
-  0322, is in work.
+- **Loader updates delivered by the RTX package**
+  ([ADR 0321](../decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)). The user: "Good I asked you
+  before I publish, since workshop delivery is what I was expecting, not fetching GitHub." The package carries the
+  latest release's signed update record and its two loader files as payload. The installed loader checks them exactly
+  as it checks an online record. **Review update** reads only the package and shows only for a delivered update; it
+  asks in the consent window and swaps after the game closes, with the trial and the rollback of ADR 0317. **Check for
+  a loader update** is the one action that asks GitHub. A start whose package holds the record of the running version
+  costs one cheap read and logs nothing. The package build and the import take only a record signed by a release key,
+  and the package's record must be renewed within 180 days.
+- **A notice for players on the x86-64 beta**
+  ([ADR 0322](../decisions/0322-a-notice-for-players-on-the-x86-64-branch.md)). A box below the game's own warning
+  gives the three steps to move and a button to the project's latest release on GitHub; a Baidu mirror button shows
+  only once the script holds its link, and it holds none yet. Before the release the box was seen in a real main menu of
+  the x86-64 build of 2026-12-03, on the hidden desktop with the preview command and the record unchanged: at
+  1920x1080 in English and in Russian, and at 3840x2160, it sits directly below the game's warning, as wide as it,
+  and fits; no Lua errors; its main button opens the project's latest release page.
 
-Until the release commit, this round stays unreleased and unannounced, and the loader's version stays 0.16.0.
+Two release keys are enrolled: `project-release-recipes-1` for render recipes and `project-release-update-1` for update
+records; the render recipes file is co-signed. The second key's private half is also the secret of the GitHub
+environment `loader-release`, which only `v*` tags reach. `workshop.account` stays "auto" by default: the lead's
+choice, open to the user. A proposed rule for AGENTS.md (tests run only through the gate, `ctest` or the launcher) is
+still unanswered and not added.
+
+**The package's next step**, after the tag: the release's four published files are imported into
+`packages/fixes/loader/` with `tools/loader_update_release.py import`, the package's record
+`companion/nativeloader/resource/loader-release.json` is set to 1.0.4 (it stays 0.16.0 until the release exists, so
+neither loader 0.16.0's reminder nor the notice points at a page that does not exist yet), and the package is published.
+LEAD: that commit and the package version that carries 1.0.4.
+
+Loader 0.16.0 cannot update itself: its players install 1.0.4 by hand once. It keeps working on the x86-64 beta with
+the current package.

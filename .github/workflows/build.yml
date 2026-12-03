@@ -3,7 +3,8 @@
 # is pushed, or when a person starts it (Actions > Build winmm.dll > Run workflow): no push of a branch
 # and no pull request starts it (ADR 0114). Pushes of main are checked by tools\test.ps1 on the
 # developer's machine (AGENTS.md rule 5). A tag v* also creates a GitHub release with the bundle
-# (ADR 0017); the release keeps its zips. Every artifact expires two days after its run (ADR 0113):
+# (ADR 0017), titled after the tag, with docs/releases/<tag>.md as its body (a tag without that file stops
+# before the build); the release keeps its zips. Every artifact expires two days after its run (ADR 0113):
 # Actions storage is 2 GB. The Workshop item is updated from the developer's machine by
 # tools/publish_workshop.py, not here: that needs Steam.
 name: Build winmm.dll
@@ -32,6 +33,19 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+
+      # A tag's release needs its notes, docs/releases/<tag>.md (docs/releases/README.md). Checked before the
+      # build, the tests and every publishing step: the tag must have the release form and its notes must exist,
+      # hold text and not be a placeholder. The tag reaches the script only as an environment variable (review R19,
+      # F-01).
+      - name: Release notes for this tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python -I tools/release_notes_check.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # An exact version (review R19): the one package.yml installs and the tests run with on this machine.
       - name: Python packages the tests use
@@ -155,19 +169,23 @@ jobs:
 
       # The tag's name and the repository reach the shell only as environment variables, never pasted into
       # the script: a tag name is text whoever pushes it chooses, and a name such as v$(...) would run in
-      # this job, which holds a token that can write releases (review R19, F-01).
-      # DRAFT notes (review M8): the wording awaits the project owner's confirmation before any tag.
+      # this job, which holds a token that can write releases (review R19, F-01). The title is "Remix loader <tag>";
+      # the body is docs/releases/<tag>.md, checked again here, then this run's link (tools/release_notes_check.py).
       - name: GitHub release with the bundle
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          set -euo pipefail
+          body="$RUNNER_TEMP/release-notes.md"
+          python -I tools/release_notes_check.py --body "$body" --run-url "$RUN_URL"
           kind=(--latest)
           case "$RELEASE_TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
           shopt -s nullglob
           gh release create "$RELEASE_TAG" dist/*.zip dist/*.dll dist/loader-update.json* "${kind[@]}" \
             --repo "$REPOSITORY" \
-            --title "Native loader $RELEASE_TAG" \
-            --notes "For a manual install, close Garry's Mod and copy both DLLs from the main zip to bin/win64. Keep your existing native-loader/config.json. The symbols zip is optional."
+            --title "Remix loader $RELEASE_TAG" \
+            --notes-file "$body"

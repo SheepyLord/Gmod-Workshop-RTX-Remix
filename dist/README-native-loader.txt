@@ -3,7 +3,8 @@ GMod native loader: RTX Remix for Garry's Mod (64-bit)
 
 This zip holds the loader and its settings:
 
-  bin\win64\winmm.dll          the loader
+  bin\win64\winmm.dll          the loader on the x86-64 beta
+  bin\win64\wsock32.dll        the loader on the default branch (both files go together)
   native-loader\config.json    its settings: allows the RTX Remix Workshop item 3829070317
 
 Install
@@ -13,11 +14,17 @@ Install
 2. Extract this zip into your Garry's Mod folder, the one that holds gmod.exe, for example
    C:\Program Files (x86)\Steam\steamapps\common\GarrysMod
    Windows may ask whether to merge the folders: say yes. If bin\win64 already holds a winmm.dll
-   (another mod's loader), the zip replaces it: keep a copy first, to put back when you remove
-   this loader.
+   or a wsock32.dll (another mod's loader), the zip replaces it: keep a copy first, to put back
+   when you remove this loader.
 3. Subscribe to the RTX Remix item on the Steam Workshop:
    https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317
-4. In Steam, set Garry's Mod's beta branch to x86-64 (Properties > Betas), then start the game.
+4. Start the 64-bit game. On the default branch (in Steam: Properties, then Betas, Beta
+   Participation None) that is gmod_win64.exe in your Garry's Mod folder; RTX Remix does not run
+   in the 32-bit game. On the x86-64 beta, start the game as before: the loader works there too.
+   - Moving from the x86-64 beta with loader 0.16.0: close the game, copy winmm.dll and
+     wsock32.dll from this zip into bin\win64 (keep your native-loader\config.json), set Beta
+     Participation to None and start the 64-bit game. Loader 0.16.0's own update window says to
+     replace winmm.dll only: the default branch needs both files.
    - Loader 0.8.0 detects a supported previous RTXLauncher/Remix installation and backs up its
      replaced files under native-loader\backup\legacy before deploying our shipment. user.conf,
      personal mods and data stay intact. The backup stays after uninstall. Links in its folders
@@ -63,10 +70,12 @@ Install
    - Loader 0.14.0 starts the guard only in a start that runs RTX. A start with -nonativeloader
      right after an RTX session used to get it from that session's old report.
    - Loader 0.15.0 shows a main-menu reminder when the Workshop package knows a newer loader
-     release. Older loaders show it after a map loads. Close Garry's Mod, download winmm.dll
-     from the release page, replace bin\win64\winmm.dll in the game folder, then restart.
-     The Workshop package updates automatically; the loaded DLL needs this manual replacement.
-     Later skips this start; Don't remind me remembers only that release, so a newer one asks again.
+     release. Older loaders show it after a map loads. Later skips this start; Don't remind me
+     remembers only that release, so a newer one asks again. From loader 1.0.4, when the package
+     brings the new release, the reminder offers Review update and the loader replaces itself after
+     you approve (see "Reviewing a loader update" below). With loader 0.16.0 or older, install the
+     new release by hand once: close Garry's Mod and copy both winmm.dll and wsock32.dll from the
+     release zip into bin\win64.
    - In an RTX session, the Workshop add-on shows a card before opening the multiplayer
      browser. Check the server's rules for RTX Remix and ReShade. "I understand, continue"
      opens the browser once. "Don't show this again" opens it and remembers your choice.
@@ -140,7 +149,7 @@ Settings (native-loader\config.json)
 - RTX off, without uninstalling:  { "schema": 1, "allow": { "workshop": ["3829070317"] }, "remix": { "enabled": false } }
   This is how to play without RTX: the loader keeps the package's RTX-only add-ons out of the game
   and puts back the console settings RTX sessions changed.
-- With a loader that supports these settings, to use the load accelerator while RTX is off
+- With loader 1.0.4 or later, to use the load accelerator while RTX is off
   ("remix": { "enabled": false } above), add "load_accelerator": { "without_rtx": true } to
   config.json. It is off by default.
   The loader checks the package's accelerator files on each such start. Acceleration begins
@@ -150,7 +159,7 @@ Settings (native-loader\config.json)
   costs performance in others.
   "off" is the default and leaves scheduling to Windows. The startup report gives the
   selected processor count or the reason Windows scheduling was kept.
-- On a computer with several Steam accounts, a loader that supports it follows the Workshop
+- On a computer with several Steam accounts, loader 1.0.4 and later follow the Workshop
   subscriptions of the account signed in to Steam: an item that account has switched off or is not
   subscribed to is set aside (with a copy, so it comes back when the account switches it on again).
   If Steam is closed or its list cannot be read, the loader uses the shared Workshop record as
@@ -169,7 +178,7 @@ Settings (native-loader\config.json)
   stay as they are, and a Workshop update waits for the next start with the loader. It uninstalls
   nothing.
 - Loader 0.11.0 also reads these, all optional. An older loader rejects them and starts without
-  RTX, so replace bin\win64\winmm.dll first.
+  RTX, so update the loader first.
   - "remix": { "performance_tier": "low" } picks the tier yourself: "high", "medium" or "low";
     "auto" (the default) lets the loader choose.
   - "diagnostics": { "gpu_crash_dumps": "next_start" } turns on NVIDIA's GPU crash diagnostics for
@@ -195,7 +204,7 @@ Long loads
 After a crash
 -------------
 
-- Loader 0.12.0 starts a separate observer from winmm.dll. After an abnormal game exit it shows
+- Loader 0.12.0 starts a separate observer from the loader. After an abnormal game exit it shows
   one message with the known or likely reason, what to try, the exit code and the evidence folder,
   in your game language. Remix's own crash prompt finishes first. A normal quit shows nothing.
   The evidence folder also holds exit-report.json, and the next start shows the same conclusion.
@@ -252,9 +261,11 @@ Updating
 
 - The RTX package updates through the Workshop. Steam downloads a new version, and the next start of
   Garry's Mod deploys it. An in-game message says when a restart is needed.
-- A new loader: replace only bin\win64\winmm.dll. Keep your native-loader\config.json.
-- The early rendering guard needs loader 0.10.0 or later. Updating the Workshop item alone does
-  not replace an older installed winmm.dll.
+- From loader 1.0.4, a new loader comes with the RTX package: approve it with Review update in the
+  main menu and it replaces itself after you close the game (see "Reviewing a loader update").
+- From loader 0.16.0 or older, install 1.0.4 by hand once: close Garry's Mod, copy winmm.dll and
+  wsock32.dll from the release zip into bin\win64 and keep your native-loader\config.json. The
+  Workshop package alone does not replace an installed loader.
 
 Removing
 --------
@@ -263,24 +274,26 @@ Removing
   the loader (0.3.1 or later) then removes the package and every file it deployed, and puts back
   your own files it had moved aside (0.6.0). Copies of package files you had changed stay in
   native-loader\backup\edits. Subscribing again brings it back.
-- Delete bin\win64\winmm.dll: the next start is plain Garry's Mod again. Do it after the
-  unsubscribed package is gone (one start later), so your own files are back first; otherwise
-  they stay in native-loader\backup\originals.
-- If bin\win64\winmm.dll is deleted before the package is gone, the files the loader deployed stay,
+- Delete bin\win64\winmm.dll and bin\win64\wsock32.dll: the next start is plain Garry's Mod again.
+  Do it after the unsubscribed package is gone (one start later), so your own files are back first;
+  otherwise they stay in native-loader\backup\originals.
+- If the loader's files are deleted before the package is gone, the files the loader deployed stay,
   and Garry's Mod would mount the package's add-ons without RTX. The RTX package removes them itself
   (2026-11 or later): start a single-player game once; the chat says RTX Remix was removed, then
   restart Garry's Mod. Its own files the game had open move to native-loader\backup\in-use, which
-  you can delete. With an older package, put winmm.dll back, start the game once, then delete it.
+  you can delete. With an older package, put the loader back, start the game once, then delete it.
 
 Reviewing a loader update
+-------------------------
 
-You can always install the loader by hand. Close the game and copy the two DLLs from the loader release zip into bin\win64. Keep your existing native-loader\config.json. A loader installed by hand simply starts: any earlier update's record is set aside at that start. The public 0.16.0 loader cannot update itself; install the next release by hand once.
+You can always install the loader by hand. Close the game and copy the two DLLs from the loader release zip into bin\win64. Keep your existing native-loader\config.json. A loader installed by hand simply starts: any earlier update's record is set aside at that start. Loader 0.16.0 cannot update itself; install 1.0.4 by hand once.
 
 With a compatible loader and RTX menu add-on, a new loader release arrives with the RTX package from the Workshop. When the package brings one this loader can install, the main menu shows a reminder with Review update; it reviews the files the package delivered and contacts nothing. Check for a loader update in the diagnostics panel also checks the project's GitHub release, and only that click does; starting the game never contacts the network. The window says whether the update was delivered with the RTX package or downloaded from GitHub. A missing or expired release record means there is no update information yet. Open the release page opens the verified release in your browser. Not now closes the window.
 
 Install on restart takes the two DLLs shown (from the package, or downloads them from GitHub) and checks them. It approves only those exact files. Finish playing and close the game normally. A helper checks the signed release again, backs up your old loader and replaces its two DLLs in a moment. If you start the game again while it is still checking, the game starts normally and the helper waits for the next exit. While an approval waits, Review update shows it and lets you withdraw it; nothing has been replaced then. If the release was withdrawn by the project, or the helper cannot install it after several exits, the approval is cancelled and the review says why. On the next start the new loader tests its own startup. After two failed starts, the following start runs without the loader while the previous loader is restored. That version is then not offered by itself again; the review window lets you try it again if you choose. Look in native-loader\updates\update.log for the result.
 
 Repairing an update
+-------------------
 
 Close the game and its exit report window. From PowerShell in your Garry's Mod folder, run this one command to restore the previous loader. It works even with the loader switched off, checks and runs the saved helper of your previous loader and prints what it did or why it did nothing.
 

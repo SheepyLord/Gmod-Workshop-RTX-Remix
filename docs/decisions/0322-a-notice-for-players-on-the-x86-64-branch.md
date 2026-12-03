@@ -1,6 +1,8 @@
 # 0322. A notice for players on the x86-64 branch
 
-- **Status** Proposed 2026-12-02: the user's request, awaiting their acceptance.
+- **Status** Accepted 2026-12-02: the user's request, with its placement ("our warning goes below it, [...]", quoted
+  below), their "Looks right" on the English text and step 3, and their "Yes, go ahead" to the release in the lead's
+  session.
 - **Scope** The RTX package's companion: one menu script, its seven languages and the record of the latest loader
   release it reads. No loader change.
 

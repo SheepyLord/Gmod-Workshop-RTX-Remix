@@ -1,6 +1,6 @@
 # 0321. The loader update delivered with the RTX package
 
-**Status** Proposed 2026-12-02: the user's request, awaiting their acceptance. It changes where [ADR 0317](0317-the-loader-updates-itself.md)'s updater finds an update; everything 0317 decides about consent, the helper, the swap, the trial and the rollback stays.
+**Status** Accepted 2026-12-02: the user's request ("Good I asked you before I publish, since workshop delivery is what I was expecting, not fetching GitHub." and "Assume we run CI on GitHub and publish the release, then download the loader from release and put it into the package."), and their "Yes, go ahead" to the release in the lead's session. It changes where [ADR 0317](0317-the-loader-updates-itself.md)'s updater finds an update; everything 0317 decides about consent, the helper, the swap, the trial and the rollback stays.
 
 ## Context
 

@@ -20,19 +20,19 @@ This project aims to implement RTX-Remix installation via Steam Workshop and del
 ## About
 
 [RTX Remix](https://www.nvidia.com/en-us/geforce/rtx-remix/) adds path tracing to older DirectX 8
-and 9 games. This project brings it to Garry's Mod without changing the game itself. A binary module needs to be installed to `bin\win64\winmm.dll`, into the game folder and subscribe to the RTX package on the Steam
+and 9 games. This project brings it to Garry's Mod without changing the game itself. The loader, two files in `bin\win64` (`winmm.dll` and `wsock32.dll`), goes into the game folder, and you subscribe to the RTX package on the Steam
 Workshop. When the game starts, the loader installs the package (or updates it) and starts RTX Remix
 before the game sets up its graphics.
 
 The loader never writes to Steam's own files. Game updates and **Verify
-integrity of game files** does not remove the loader dll. If you want plain Garry's Mod back, you turn RTX off with one setting or
-delete the winmm.dll.
+integrity of game files** does not remove the loader. If you want plain Garry's Mod back, you turn RTX off with one setting or
+delete the loader's two files.
 
 ## Features
 
 **Easy instllation and uninstallation and live update**
 
-- One file in the game folder. Everything else are distributed through the Steam Workshop.
+- Two files in the game folder. Everything else, loader updates included, is distributed through the Steam Workshop.
 - Steam's files are never touched, so game updates and file verification still works.
 - Easy to switch off. A setting turns RTX off, the `-nonativeloader` launch option disables RTX-Remix when not needed (useful when you are troubleshooting).
 - Your own files, data and settings are safe. It works like a normal Workshop addon and does modify any settings. 
@@ -63,12 +63,12 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
 | Item | Requirement |
 |---|---|
 | **System** | Windows 11, 64-bit |
-| **Game** | Garry's Mod on Steam, on the **x86-64** beta branch |
+| **Game** | Garry's Mod on Steam, the 64-bit game: the default branch (`gmod_win64.exe`) or the **x86-64** beta |
 | **CPU** | Intel Core i5-10600K / AMD Ryzen 5 5600X |
 | **Graphics card** | NVIDIA GeForce RTX 3060 or newer, AMD Radeon RX 6000 series or newer |
 | **Video memory** | 8 GB at least; 16 GB or more recommended. Smaller cards run on the low performance tier. |
 | **System memory** | 16 GB at least; 32 GB recommended |
-| **Disk space** | About 6.5 GB: the Workshop download (about 3.3 GB) plus the copy that the loader installs into the game folder |
+| **Disk space** | About 10.5 GB: the Workshop download (about 3.5 GB) plus the files the loader unpacks from it into the game folder (about 7 GB) |
 
 - DLSS, DLSS Frame Generation and Reflex need an NVIDIA card. Frame generation needs an RTX 40
   series or newer. Multi-frame generation (3x, 4x) needs an RTX 50 series.
@@ -87,16 +87,22 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
 3. Extract the zip into your Garry's Mod folder, the one that contains `gmod.exe`. To find it,
    right-click Garry's Mod in Steam and choose **Manage → Browse local files**. A typical path is
    `C:\Program Files (x86)\Steam\steamapps\common\GarrysMod`. If Windows asks whether to merge the
-   folders, say yes. This adds `bin\win64\winmm.dll` and `native-loader\config.json`.
+   folders, say yes. This adds `bin\win64\winmm.dll`, `bin\win64\wsock32.dll` and `native-loader\config.json`.
 4. Subscribe to the [RTX Remix package](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317)
-   on the Steam Workshop.
-5. In Steam, open Garry's Mod's **Properties → Betas** and choose **x86-64**.
-6. Start the game. The first time after a download, the loader installs the package (about 2.2 GB).
-   That takes a few seconds.
+   on the Steam Workshop (about 3.5 GB to download).
+5. Start the 64-bit game: on the default branch (**Properties → Betas**, Beta Participation **None**) that is
+   `gmod_win64.exe` in your Garry's Mod folder. On the **x86-64** beta, start the game as before.
+6. The first start after a download, or after an update of the package, unpacks it (about 7 GB). That takes a minute
+   or more, and the loader's window shows the progress until the game opens.
+
+> [!NOTE]
+> **Moving from the x86-64 beta?** Loader 0.16.0's update window says to replace `winmm.dll` only; the default branch
+> needs **both** files. Close the game, copy `winmm.dll` and `wsock32.dll` from the zip into `bin\win64` (keep your
+> `native-loader\config.json`), set Beta Participation to **None** and start `gmod_win64.exe`.
 
 > [!IMPORTANT]
-> If `bin\win64` already has a `winmm.dll` from another mod, keep a copy before you extract the zip,
-> because this one replaces it. Put the copy back if you remove the loader later.
+> If `bin\win64` already has a `winmm.dll` or `wsock32.dll` from another mod, keep a copy before you extract the
+> zip, because this one replaces it. Put the copy back if you remove the loader later.
 
 > [!NOTE]
 > **Coming from RTXLauncher?** You can install into a folder that RTXLauncher set up. The loader
@@ -155,26 +161,27 @@ folder. They win over the package's files. The player guide in the release,
 
 - **The RTX package** updates through the Steam Workshop. Steam downloads the new version, and the
   loader installs it the next time Garry's Mod starts.
-- **The loader** cannot update itself through the Workshop. When the package needs a newer loader,
-  the main menu shows a reminder (on loader 0.15.0 or newer; older loaders show it once a map has
-  loaded). Download the release and replace only `bin\win64\winmm.dll`. Keep your
-  `native-loader\config.json`.
+- **The loader** updates through the Workshop from 1.0.4 on: the RTX package carries the new release, the main menu
+  offers **Review update**, and the loader replaces itself after you close the game; if the new one fails to start
+  twice, the previous one comes back. GitHub is contacted only when you click **Check for a loader update**.
+  Loader 0.16.0 and older cannot do this: install 1.0.4 by hand once (copy both DLLs into `bin\win64`, keep your
+  `native-loader\config.json`).
 
 ## Uninstalling
 
 1. Unsubscribe from the RTX Remix package, then start Garry's Mod once from Steam. The loader removes
    every file that it installed and puts back any of your own files that it had moved aside.
-2. Delete `bin\win64\winmm.dll`. The next start is plain Garry's Mod.
+2. Delete `bin\win64\winmm.dll` and `bin\win64\wsock32.dll`. The next start is plain Garry's Mod.
 3. If you like, delete the `native-loader` folder too. It holds your settings, logs and backups,
    including copies of package files that you had edited (`native-loader\backup\edits`).
 
-**If you already deleted `winmm.dll`** while RTX Remix was installed, its files stay in the game: without the loader
+**If you already deleted the loader** while RTX Remix was installed, its files stay in the game: without the loader
 it can neither start nor remove itself. In a single-player game it usually removes itself at the first map and tells
 you to restart; when it cannot, a window at the first map says what to do. Either:
 
-- **Put the loader back (recommended):** download `winmm.dll` from the
+- **Put the loader back (recommended):** copy `winmm.dll` and `wsock32.dll` from the
   [latest release](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/latest) into `GarrysMod\bin\win64`,
-  then follow steps 1 and 2 above (unsubscribe, start once, quit, delete `winmm.dll`). Or stay subscribed and RTX
+  then follow steps 1 and 2 above (unsubscribe, start once, quit, delete both files). Or stay subscribed and RTX
   works again.
 - **Or remove it by hand**, with Garry's Mod closed (the window lists exactly what your game has):
   - from `GarrysMod\garrysmod\addons`: `!advanced_material_editor`, `!gmod_bullet_break_simulator`,
@@ -237,7 +244,7 @@ forbid Remix or ReShade, so check each server's rules.
 ## How it works
 
 ```
-GarrysMod\bin\win64\winmm.dll        installed once; Windows loads it into the game at start-up
+GarrysMod\bin\win64\winmm.dll, wsock32.dll   installed once; Windows loads one of them into the game at start-up
    │
    ├─ finds the packages: the RTX package on the allow list, RTX content from other subscriptions
    ├─ installs their files: the RTX Remix runtime, the RTX fixes, the tools and add-ons
@@ -246,8 +253,8 @@ GarrysMod\bin\win64\winmm.dll        installed once; Windows loads it into the g
    └─ hands over to the game. With RTX off, it loads nothing and the game runs as usual.
 ```
 
-The loader stands in for the Windows `winmm.dll` and forwards every call to the real one, which is
-how it can run before the game engine does. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes
+The loader stands in for a Windows DLL the game loads early (`winmm.dll` on the x86-64 beta, `wsock32.dll` on the
+default branch) and forwards every call to the real one, which is how it can run before the game engine does. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes
 the start-up sequence step by step.
 
 ## For developers
@@ -270,7 +277,7 @@ published.
 
 | Path | Contents |
 |---|---|
-| [`loader/`](loader/) | The loader: the core library, the `winmm.dll` proxy, the `nlctl` command-line tool and the tests |
+| [`loader/`](loader/) | The loader: the core library, the `winmm.dll` and `wsock32.dll` proxies, the `nlctl` command-line tool and the tests |
 | [`companion/`](companion/README.md) | The in-game RTX Remix tab, the guide, the sky and weather, and the translations |
 | [`glass/`](glass/README.md) | The glass system: the Lua add-on and the Jolt Physics module |
 | [`runtime/`](runtime/README.md) | This project's patches to the RTX Remix runtime, and the script that rebuilds it |

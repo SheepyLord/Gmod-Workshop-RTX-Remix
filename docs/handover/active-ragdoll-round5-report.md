@@ -12,7 +12,10 @@ the character and character in Delirium driven state", with leave to edit its co
 
 **Where it stands:** built, tested outside the game and in the PoC install, off by default, inert while off.
 Nothing is said of it on the Workshop page, in the changelog or in the README, by the user's instruction of
-2026-12-02. EEER's code is not changed.
+2026-12-02. EEER's code is not changed. On `main` as `5043e983`, published to the project's item as `0.0.0-dev.20261203133535+7b9bbc63` (the change
+note is the version line with the commit's neutral subject). The gate on the rebased tree: 62 of 63 C++ tests (the
+loader's "full disk during staging" test failed once in the gate, its real second deploy refused, and passed alone;
+nothing of this round's is in it), 2,599 Python tests and the conventions.
 
 ## What each point was made of, and what was built
 

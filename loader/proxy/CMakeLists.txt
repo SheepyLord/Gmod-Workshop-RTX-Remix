@@ -30,6 +30,11 @@ target_link_libraries(nl_proxy_window PUBLIC nl_proxy_presentation PRIVATE nl_bu
 # adds is its own export table and the hook that fits its game layout (bootstrap.cpp, ADR 0308).
 add_library(nl_proxy_common STATIC startup.cpp runtime.cpp modules.cpp telemetry.cpp observer.cpp)
 target_sources(nl_proxy_common PRIVATE accelerator_grant.cpp)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/ui/update-labels.json" NL_UPDATE_LABELS)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/update-labels.json)
+configure_file(ui/update_labels.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/update_labels.h" @ONLY)
+target_sources(nl_proxy_common PRIVATE update.cpp update_image.cpp update_window.cpp update_source.cpp)
+target_include_directories(nl_proxy_common PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(nl_proxy_common PUBLIC nl_proxy_logic nl_proxy_presentation nl_proxy_window nl_core PRIVATE nl_build_options)
 
 add_custom_target(nl_check_proxy_exports
@@ -55,6 +60,7 @@ function(nl_add_proxy target name generated_dir)
     "${CMAKE_CURRENT_BINARY_DIR}/${target}/version.rc")
   if(ARGV3 STREQUAL "test-hooks")
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:nl_test_account>)
+    target_sources(${target} PRIVATE update_source.cpp)
     target_compile_definitions(${target} PRIVATE NL_TEST_HOOKS)
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:nl_test_keys>)
   elseif(NL_RELEASE_BUILD)
@@ -91,4 +97,15 @@ foreach(name IN ITEMS winmm wsock32)
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks"
     PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks")
 endforeach()
+# Test-only second pair with distinct version resources, for an actual cross-version startup trial.
+function(nl_update_fixture name generated_dir)
+  set(PROJECT_VERSION 0.17.0)
+  set(PROJECT_VERSION_MINOR 17)
+  set(target nl_${name}_update_fixture)
+  nl_add_proxy(${target} ${name} ${generated_dir} test-hooks)
+  set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/update-fixture"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/update-fixture" PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/update-fixture")
+endfunction()
+nl_update_fixture(winmm generated)
+nl_update_fixture(wsock32 generated/wsock32)
 add_subdirectory(tests)

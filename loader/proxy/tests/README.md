@@ -127,3 +127,5 @@ the native button, the deadline and the process WER flag interface.
 
 `nl_accelerator_grant_lua_*` runs the shipping proxies, whose `capabilities::available()` registers
 `accelerator-without-rtx` and `processor-set`, and joins a start's real `status.json` to the add-on's real autorun.
+
+`update_probe.cpp` requests the native review in the synthetic host, checks the signer and files, and presses the real dialog controls. `loader_update.py` exercises staging, exit, restart, rollback and repair on both routes with signed local fixtures. CTest registers `nl_loader_update_bin` and `nl_loader_update_main`.

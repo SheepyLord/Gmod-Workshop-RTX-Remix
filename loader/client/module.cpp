@@ -5,6 +5,7 @@
 #include "former_rtx.h"
 #include "leftovers.h"
 #include "steam_switch.h"
+#include "update_request.h"
 #include "poll.h"
 #include "prelude.h"
 #include "nl/fs.h"
@@ -376,6 +377,12 @@ bool is_server_state(ILuaBase* lua) {
   auto* state = found ? found->GetLuaInterface(GarrysMod::Lua::State::SERVER) : nullptr;
   return state && static_cast<ILuaBase*>(state) == lua;
 }
+LUA_FUNCTION_STATIC(ReviewLoaderUpdate) {
+  if (LUA->Top()==0 && catalog && LUA==menu && is_menu_state(LUA)) {
+    if (auto request=nl::client::update_request(verified_root)) request();
+  }
+  return 0;
+}
 // ADR 0206: the game folder of a Garry's Mod client that loaded this module from its deployed path, or nullopt and why.
 // A dedicated server (srcds.exe) or another folder's game is not one.
 std::optional<std::filesystem::path> client_root(std::string& why) {
@@ -555,6 +562,9 @@ GMOD_MODULE_OPEN() {
     status = error.what(); catalog.reset(); shared = nullptr; menu = nullptr;
   }
   LUA->CreateTable(); LUA->PushCFunction(Status); LUA->SetField(-2, "Status");
+  if (catalog && menu==LUA && nl::client::update_request(verified_root)) {
+    LUA->PushCFunction(ReviewLoaderUpdate); LUA->SetField(-2,"ReviewUpdate");
+  }
   LUA->SetField(GarrysMod::Lua::INDEX_GLOBAL, "NativeLoaderRTXClient");
   LUA->GetField(GarrysMod::Lua::INDEX_GLOBAL, "MsgN");
   if (LUA->IsType(-1, Type::Function)) {

@@ -17,3 +17,5 @@ R6 also runs `menu_notices_harness.lua` with already-installed LuaJIT (optional 
 executing the actual embedded `read_notices.lua` against local file/JSON/UI fixtures. Covers bounded
 reads, malformed data, process-token/PID checks including PID reuse and once-per-start state.
 The Node harness checks failure/RAM notices across all seven languages and before-map visibility.
+
+The native update dialog check reads its UTF-8 catalogs, verifies the labels used by the native controls in all seven languages and detects lossy text.

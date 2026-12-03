@@ -24,6 +24,12 @@ add_library(nl_core STATIC
   src/legacy_detect.cpp
   src/legacy_migrate.cpp
   src/lzma.cpp
+  src/loader_update.cpp
+  src/update_journal.cpp
+  src/update_files.cpp
+  src/update_disk.cpp
+  src/update_http.cpp
+  src/update_depots.cpp
   src/manifest.cpp
   src/memory.cpp
   src/package.cpp

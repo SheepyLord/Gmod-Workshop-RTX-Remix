@@ -86,6 +86,14 @@ jobs:
           python tools/package_loader.py --config Release --out out/dist --json @flags
 
       - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: loader-release-signer
+          path: out/build/win64-release/loader/cli/nlctl.exe
+          retention-days: 2
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
         with:
           name: gmod-native-loader
           path: out/dist/*.zip
@@ -106,25 +114,43 @@ jobs:
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: windows-2022
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: loader-release-signer
+          path: out/release-tools
       - uses: actions/download-artifact@v7
         with:
           name: gmod-native-loader
           path: dist
 
+      - name: Sign the loader update for this tag
+        shell: pwsh
+        env:
+          NL_LOADER_UPDATE_KEY: ${{ secrets.NL_LOADER_UPDATE_KEY }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if (-not $env:NL_LOADER_UPDATE_KEY) { throw 'The loader-update signing secret is missing. Nothing was released.' }
+          $bundle = @(Get-ChildItem dist -Filter '*.zip' | Where-Object Name -NotLike '*-symbols.zip')
+          if ($bundle.Count -ne 1) { throw 'Expected one end-user bundle.' }
+          python tools/loader_update_release.py --bundle ($bundle[0].FullName) --out dist --tag $env:RELEASE_TAG --nlctl out/release-tools/nlctl.exe --require-release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       # The tag's name and the repository reach the shell only as environment variables, never pasted into
       # the script: a tag name is text whoever pushes it chooses, and a name such as v$(...) would run in
       # this job, which holds a token that can write releases (review R19, F-01).
       - name: GitHub release with the bundle
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
         run: >-
-          gh release create "$RELEASE_TAG" dist/*.zip
+          gh release create "$RELEASE_TAG" dist/*.zip dist/*.dll dist/loader-update.json dist/loader-update.json.sig
           --repo "$REPOSITORY"
           --title "Native loader $RELEASE_TAG"
-          --notes "Extract gmod-native-loader-*.zip into your Garry's Mod folder (it adds bin\win64\winmm.dll and native-loader\config.json), subscribe to https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317 and start the game on the x86-64 branch. The -symbols zip holds winmm.pdb for crash reports."
+          --notes "For a manual install, close Garry's Mod and copy both DLLs from the main zip to bin/win64. Keep your existing native-loader/config.json. The symbols zip is optional."

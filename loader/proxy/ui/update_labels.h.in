@@ -1,0 +1,5 @@
+#pragma once
+#include <string_view>
+namespace nl::proxy::updater {
+inline constexpr std::string_view update_labels=R"NLUP(@NL_UPDATE_LABELS@)NLUP";
+}

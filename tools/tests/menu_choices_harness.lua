@@ -8,6 +8,10 @@ cookie = {GetString = function(key, default) reads = reads + 1; return files[key
 util = {TableToJSON = function(value) payload = value; return "{}" end}
 pnlMainMenu = {Call = function(_, js) assert(js == "window.NativeLoaderReceiveMenuState({})") end}
 local function run() assert(loadstring(string.format(source, string.format("%q", token))))() end
+run(); assert(not payload.can_review_update)
+NativeLoaderRTXClient = {ReviewUpdate = function() error("A capability check must not request an update") end}
+run(); assert(payload.can_review_update)
+NativeLoaderRTXClient = nil
 run(); assert(not payload.update_seen and payload.multiplayer_dismissed == nil and payload.ignored_version == "")
 files["nativeloader.loader-update-ignored"] = "0.16.0"
 NativeLoaderUpdateSession = token

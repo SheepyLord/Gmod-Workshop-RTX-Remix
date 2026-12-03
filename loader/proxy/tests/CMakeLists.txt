@@ -31,6 +31,8 @@ target_compile_definitions(nl_proxy_tests PRIVATE
 # What the synthetic game does once it runs (the probes, the marker): one copy for both stand-ins.
 # The SDK import library gives whatever links it a real static WINMM.dll import.
 add_library(nl_proxy_host_logic STATIC host_logic.cpp activation_probe.cpp session_probe.cpp)
+target_sources(nl_proxy_host_logic PRIVATE update_probe.cpp)
+target_compile_definitions(nl_proxy_host_logic PRIVATE NL_TEST_HOOKS)
 target_include_directories(nl_proxy_host_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nl_proxy_host_logic PUBLIC nl_core winmm PRIVATE nl_build_options)
 # The x86-64 branch's bin\win64\gmod.exe: the loader's winmm.dll loads with it.
@@ -213,6 +215,16 @@ foreach(layout IN ITEMS bin main)
       --scratch "${PROJECT_SOURCE_DIR}/out/tmp/account-${layout}")
   # Each test deliberately holds a game open while the second host inspects running processes.
   set_tests_properties(nl_account_subscriptions_${layout} PROPERTIES TIMEOUT 480 RUN_SERIAL TRUE)
+  if(layout STREQUAL "main")
+    set(update_route --host "$<TARGET_FILE:nl_main_host>" --launcher "$<TARGET_FILE:nl_main_launcher>")
+  else()
+    set(update_route --host "$<TARGET_FILE:nl_proxy_host>")
+  endif()
+  add_test(NAME nl_loader_update_${layout} COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/loader_update.py"
+    ${update_route} --repo "${PROJECT_SOURCE_DIR}" --old "$<TARGET_FILE_DIR:nl_winmm_signed_test>"
+    --new "$<TARGET_FILE_DIR:nl_winmm_update_fixture>" --nlctl "$<TARGET_FILE:nlctl_test>"
+    --scratch "${PROJECT_SOURCE_DIR}/out/tmp/update-${layout}")
+  set_tests_properties(nl_loader_update_${layout} PROPERTIES TIMEOUT 240)
 endforeach()
 
 add_test(NAME nl_running_game_claims

@@ -85,6 +85,10 @@
       node('p', card, l.update_instructions);
       var actions = node('div', card);
       button(actions, l.update_open, function () { try { run('gui.OpenURL( %s )', release.url); } catch (_) { } close(); });
+      if (window.NativeLoaderCanReview) button(actions, l.update_review, function () {
+        run('if NativeLoaderRTXClient and NativeLoaderRTXClient.ReviewUpdate then NativeLoaderRTXClient.ReviewUpdate() end');
+        close();
+      });
       button(actions, l.update_later, close).focus();
       button(actions, l.update_ignore.replace('{version}', release.version), function () {
         try { run('cookie.Set("nativeloader.loader-update-ignored", %s)', release.version); } catch (_) { }
@@ -96,6 +100,7 @@
   }
   window.NativeLoaderReceiveMenuState = function (value) {
     if (!value || value.session_token !== data.session_token) return;
+    window.NativeLoaderCanReview = value.can_review_update === true;
     state = {update_seen: value.update_seen === true, ignored_version: value.ignored_version};
     reminder();
   };
@@ -132,6 +137,7 @@
   if (!data || !catalogs || window.NativeLoaderDiagnosticsInstalled) return;
   window.NativeLoaderDiagnosticsInstalled = true;
   var panel, body, copyButton, project;
+  var updateLink;
   var last = '';
   var previous, commit, warningVisible = false, warningChecked = false, noticesLoaded = false, everInGame = false;
   var requestedAt = 0, noticeAttempts = 0;
@@ -180,6 +186,10 @@
   function update() {
     var scope = typeof gScope !== 'undefined' ? gScope : null;
     var labels = language(scope);
+    if (updateLink) {
+      updateLink.textContent = labels.update_check;
+      updateLink.style.display = window.NativeLoaderCanReview && !document.getElementById('native-loader-modal') ? '' : 'none';
+    }
     var home = !window.location || !window.location.hash || window.location.hash === '#/' || window.location.hash === '#';
     if (scope && scope.InGame) everInGame = true;
     panel.style.display = scope && !scope.InGame && home ? 'block' : 'none';
@@ -248,6 +258,12 @@
     body = element('div', panel);
     copyButton = element('button', panel); copyButton.type = 'button';
     project = element('a', panel); project.href = '#';
+    updateLink = element('a', panel); updateLink.href = '#'; updateLink.style.display = 'none';
+    updateLink.onclick = function (event) {
+      event.preventDefault();
+      if (window.NativeLoaderCanReview && window.lua && window.lua.Run)
+        window.lua.Run('if NativeLoaderRTXClient and NativeLoaderRTXClient.ReviewUpdate then NativeLoaderRTXClient.ReviewUpdate() end');
+    };
     project.onclick = function (event) {
       event.preventDefault();
       if (window.lua && window.lua.Run) window.lua.Run('gui.OpenURL( %s )', 'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix');

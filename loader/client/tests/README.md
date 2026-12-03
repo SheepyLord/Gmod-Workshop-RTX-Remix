@@ -78,3 +78,5 @@ gives its answer back, other files and calls that do not run reach the engine al
 counted, and a second install keeps one hook and only replaces the runner; `calls_through_slot` finds client.dll's call (`lea rdx` naming the file, then `call [reg+0x308]` within 64 bytes: rax, rcx, r9 with its REX byte) and refuses another slot, a call too far away, another string, another register and a SIB form; `confirm_engine_call` refuses a missing module and a buffer that is not an image, and, where `NL_CLIENT_DLL` names a real `client.dll`, finds the call in it (mapped as an image resource, never run). `test_module.cpp` adds that the prelude runs
 only in a client realm of a verified start, only the catalog's prelude scripts, with the marker raw-set while they run,
 and that the hook goes in from the engine's own menu state after verification and the pin, never from `Poll`.
+
+`test_update_request.cpp` loads a synthetic bootstrap from its expected folder. It checks the current-session capability, exact export and refusal of missing, inactive and stale reports. An unloaded bootstrap stays unloaded.

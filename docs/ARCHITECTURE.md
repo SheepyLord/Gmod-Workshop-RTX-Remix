@@ -216,3 +216,7 @@ RTX fixes' client module exists once for each line, and the add-on's Lua asks fo
 Answered: `stdshader_dx6.dll` is loaded by full path (`filesystem_stdio`'s `LoadLibraryExA`), so M5
 redirects it through import hooks; and in the field install, next to a `vulkan-1.dll` in
 `bin\win64`, the runtime binds System32's (M7, [report](handover/M7-report.md)).
+
+## Updating the bootstrap
+
+A player can request a native review from the verified main-menu module. The menu passes no parameters. The bootstrap fetches bounded GitHub release data through WinHTTP and authenticates its exact bytes for the `loader-update` purpose. Only the native Install button stages the two versioned DLLs and records consent. A hash-checked copy of the running loader waits outside the game for the installed DLLs, serializes with deployment and checks the signed policy online once more. It owns backups and the write-through replacements. The newly installed loader counts and acknowledges its own trial before returning to the engine. Mixed, interrupted and twice-failed starts stay vanilla until recovery. [ADR 0317](decisions/0317-the-loader-updates-itself.md) · [Update state](ON_DISK_LAYOUT.md#bootstrap-updates)

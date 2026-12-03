@@ -263,3 +263,19 @@ Removing
   (2026-11 or later): start a single-player game once; the chat says RTX Remix was removed, then
   restart Garry's Mod. Its own files the game had open move to native-loader\backup\in-use, which
   you can delete. With an older package, put winmm.dll back, start the game once, then delete it.
+
+Reviewing a loader update
+
+You can install the loader by hand. Close the game and copy the two DLLs from the loader release zip into bin\win64. Keep your existing native-loader\config.json. The public 0.16.0 loader needs one manual upgrade to gain the update window.
+
+With a compatible loader and RTX menu add-on, choose Review update in the reminder or Check for a loader update in the diagnostics panel. This click checks the project's GitHub release. A missing release record means there is no update information yet. Open the release page opens the verified release in your browser. Not now closes the window.
+
+Install on restart downloads and checks the two DLLs shown. It approves only those exact files. Finish playing and close the game normally. A helper checks the signed release again, backs up your old loader and replaces its DLLs. An offline check waits for another game exit. A withdrawn release cancels that approval. On the next start the new loader tests its startup. After two failed starts, the following start runs vanilla while the previous loader is queued for restoration. Look in native-loader\updates\update.log for the result. Launching the game alone never checks GitHub for a new release. Each update needs your approval.
+
+Repairing an update
+
+Close the game and its exit report window. From PowerShell in your Garry's Mod folder, run this one command to restore the previous loader. It checks and runs the saved helper copy identified by the update journal.
+
+& { $h = (Get-Content -Raw -LiteralPath 'native-loader\updates\journal.json' | ConvertFrom-Json).helper; if ($h -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid repair copy name.' }; $f = (Resolve-Path -LiteralPath "native-loader\updates\helper-$h.dll").Path; if ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $h) { throw 'The repair copy has changed.' }; Start-Process -FilePath "$env:SystemRoot\System32\rundll32.exe" -ArgumentList ('"{0}",NativeLoaderRepair' -f $f) -WindowStyle Hidden -Wait; Get-Content -LiteralPath 'native-loader\updates\last-result.txt' }
+
+For manual repair, open native-loader\updates\backup\<old version> and copy winmm.dll and wsock32.dll back to bin\win64. Copy back any saved PDBs too. If the backup was the single-DLL 0.16.0 release, move the update's wsock32.dll aside. Put the backup's bootstrap-install.json back in native-loader. If the old installation had no receipt, move the update's receipt aside. After restoring the original files, move native-loader\updates\journal.json aside to retire that update. Keep the backup and your config. Also retire a finished journal if you deliberately install a different release by hand. If the installed or backup files were independently edited, keep those copies before making a manual change.

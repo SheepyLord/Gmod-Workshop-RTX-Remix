@@ -94,3 +94,5 @@ belongs under the repository's out directory; no build step installs into a real
 The module's status table includes `signed_render_recipes`. The catalog reads the capable loader's signed selection from the active owner's status for this process. Missing or stale reports give false. Only the loader authenticates recipes. [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)
 
 `steam_switch.cpp` maps the core account reader's four states to the existing optional item-state API for the menu. [ADR 0313](../../docs/decisions/0313-workshop-packages-follow-the-signed-in-account.md)
+
+`update_request.h` and `update_request.cpp` restrict the menu's ReviewUpdate method to the active process and the participating bootstrap's no-argument review export. A missing `self-update` capability leaves the existing manual reminder available.

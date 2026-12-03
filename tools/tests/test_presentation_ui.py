@@ -66,6 +66,17 @@ class PresentationUITests(unittest.TestCase):
                 self.assertNotIn('?', value, f'{code}/{key}: lossy catalog encoding')
                 self.assertNotIn('\ufffd', value, f'{code}/{key}: invalid UTF-8 replacement')
 
+    def test_native_update_dialog_catalogs(self):
+        catalogs = json.loads((REPO/'loader/proxy/ui/update-labels.json').read_bytes().decode('utf-8'))
+        self.assertEqual(set(catalogs),set(LANGUAGES))
+        source = (REPO/'loader/proxy/update_window.cpp').read_text(encoding='utf-8')
+        required = set(re.findall(r'label\("([a-z]+)"\)',source))
+        for code, labels in catalogs.items():
+            self.assertEqual(set(labels),required,code)
+            for value in labels.values():
+                self.assertTrue(value.strip())
+                self.assertNotRegex(value,r'[?\ufffd]')
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')
     def test_mainmenu_behavior(self):
         result = subprocess.run([shutil.which('node'), str(Path(__file__).with_name('menu_diagnostics_harness.js')),

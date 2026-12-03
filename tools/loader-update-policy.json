@@ -1,0 +1,8 @@
+{
+  "sequence": 1,
+  "disabled": false,
+  "revoked": [],
+  "known": [
+    {"version": "0.16.0", "winmm": null}
+  ]
+}

@@ -1,6 +1,7 @@
 add_library(nl_client_catalog STATIC catalog.cpp former_rtx.cpp leftovers.cpp addon_list.cpp steam_switch.cpp prelude.cpp
             disk_space.cpp)
 target_include_directories(nl_client_catalog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_sources(nl_client_catalog PRIVATE update_request.cpp)
 target_link_libraries(nl_client_catalog PUBLIC nl_core PRIVATE nl_build_options)
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap.lua" NL_CLIENT_BOOTSTRAP)

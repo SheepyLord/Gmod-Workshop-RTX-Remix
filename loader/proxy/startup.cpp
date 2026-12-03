@@ -9,6 +9,7 @@
 #include "telemetry.h"
 #include "observer.h"
 #include "wer_snapshots.h"
+#include "update.h"
 #include "early.h"
 #include "../client/catalog.h"
 #include "nl/activate.h"
@@ -139,6 +140,7 @@ HANDLE write_log(const status::Report& report) {
 }
 
 struct StartupContext {
+  bool update_start_finished = false;
   std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
   std::filesystem::path root{g_bootstrap.root};
   status::Report report;
@@ -529,6 +531,7 @@ void startup_cxx(StartupContext& context) noexcept {
     emergency_log(context.runtime.committed() ? "startup report could not be written; the runtime stays active"
                                               : "startup report could not be written", 0);
   }
+  context.update_start_finished = true;
 }
 
 // No destructible locals in the SEH frame. The rollback state is owned by its caller.
@@ -596,9 +599,12 @@ void refusal_log(const char* why) noexcept {
 }
 
 void startup_guarded() noexcept {
+  if (!updater::before_start()) return;
+  bool update_handoff = false;
   try {
     StartupContext context;
     const DWORD fault = startup_seh(&context);
+    update_handoff = !fault && context.update_start_finished;
     if (fault) {
       rollback_guarded(context.runtime);
       if (report_seh(&context, fault)) emergency_log("startup SEH failure report unavailable", fault);
@@ -610,5 +616,6 @@ void startup_guarded() noexcept {
   modules::flush_session_json(1000);
   // Start-up work is over on every path: an open loading window now waits for the game's window.
   loading::finish();
+  if (update_handoff) updater::acknowledge();
 }
 }  // namespace nl::proxy

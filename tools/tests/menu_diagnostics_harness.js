@@ -329,3 +329,20 @@ for (const inGame of [false, true]) {
 for (const catalog of Object.values(labels))
   assert(!Object.keys(catalog).some(key => key.startsWith('multiplayer_')));
 console.log('PASS loader reminders and multiplayer routes');
+
+for (const code of Object.keys(labels)) {
+  const view = menuCase({language: code, current: '0.16.0', release: '0.17.0'});
+  view.receive({can_review_update: true});
+  const calls = () => view.requests.filter(args => args[0].includes('ReviewUpdate()'));
+  assert.equal(calls().length, 0);
+  view.click('update_review');
+  assert.equal(calls().length, 1);
+  assert.equal(calls()[0].length, 1, 'the request carries no URL, version, digest or consent');
+  const quiet = menuCase({language: code, current: '0.16.0', release: null});
+  quiet.receive({can_review_update: true}); quiet.tick();
+  const link = all(quiet.doc.body).find(n => n.tag === 'a' && n.textContent === labels[code].update_check);
+  assert(link && link.style.display !== 'none');
+  link.onclick({preventDefault() {}});
+  assert(quiet.requests.some(args => args.length === 1 && args[0] === calls()[0][0]));
+}
+console.log('PASS native update review requests');

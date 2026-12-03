@@ -32,3 +32,5 @@ The reminder tests also pass the Lua card's state through the bridge and check t
 navigation installs no loader listener in the home or pause menu.
 
 Every catalog is exercised with the three Workshop account reasons on an inactive and an active RTX session. The inactive panel must contain exactly one matching line.
+
+The native review cases drive both controls in every catalog, check that no update request happens on display, and require the same fixed request with no arguments.

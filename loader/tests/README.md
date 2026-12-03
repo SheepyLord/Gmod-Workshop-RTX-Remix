@@ -85,3 +85,5 @@ The test runner compiles its own copy of `../core/src/package.cpp` with `NL_TEST
 production reader uses fixed bounds.
 
 `test_account_subscriptions.cpp` covers app and item identity, values a later Steam may add (ignored), an unclear entry that makes only its item unknown, malformed VDF, missing and oversized files, unreadable files, a link in place of the list and a junction above it, the bounded re-read of a list that changed, the three `workshop.account` values in config and in discovery (auto, required, off; not listed withdrawn with a rollback copy), the capability written only for a start that used the account's list, and a Workshop folder that cannot be inspected (denied by its ACL) not stopping the account's read. The older shared-record discovery cases exercise the explicit off setting.
+
+`test_loader_update.cpp` checks the signed record, freshness, installed identity and transport policy. `test_update_files.cpp` interrupts every durable step of swap and undo and checks trial decisions. `test_update_depots.cpp` checks bounded depot parsing and refusal of Steam-owned paths.

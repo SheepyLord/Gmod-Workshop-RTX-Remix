@@ -508,3 +508,19 @@ The watcher writes asynchronously. Its single disk writer orders snapshots for m
 Schema-1 config accepts `performance.processor_set` (`"off"` or `"one-cache"`) and `load_accelerator.without_rtx` (Boolean, default `false`). The processor choice and accelerator grant or verification refusal are in `session.notes`. The corresponding capabilities are `processor-set` and `accelerator-without-rtx`. A deliberately RTX-off start that grants the accelerator holds `garrysmod/data/native-loader/accelerator-<pid>-<creation-time>.txt` until exit. The token uses the decimal Windows creation FILETIME. Only that process presents the marker under the virtual search path `native-loader/status.json/<marker>` in DATA. An ordinary marker left on disk grants nothing. [Processor selection](decisions/0316-an-optional-processor-set-for-the-game.md) · [Accelerator grant](decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)
 
 The running-game claim uses session-local kernel objects. It names the game root and, when it can be read, the root folder's identity (volume serial number and file id), so the same install under another spelling is recognised. Each start removes `accelerator-*.txt` markers no live process holds. A deferral for an unidentified game records `deployment.blocked_by` as `running_game` and gives the PID and cause in `deployment.reason`. [Running games](decisions/0315-a-running-game-that-is-known-does-not-block-deployment.md)
+
+## Bootstrap updates
+
+All paths below are relative to `native-loader/updates/`. The update uses the same volume as `bin/win64`. A read-only startup without a journal needs no update directory.
+
+| Path | Purpose |
+| --- | --- |
+| `history.json`, `records/<record sha256>/loader-update.json[.sig]` | Highest accepted sequence and exact signed record, revoked digests, and versions suppressed after a trial or requested repair. |
+| `stage/<record sha256>/` | Verified `winmm.dll`, `wsock32.dll`, exact record and signature, and the prospective schema-1 `bootstrap-install.json`. |
+| `helper-<sha256>.dll` | Hash-checked copy of the participating installed bootstrap. The helper process maps this private file. The journal's `helper` selects the saved repair copy. |
+| `backup/<old version>/` | Original DLLs, PDBs and receipt as applicable. A missing original stays absent on restoration. An existing, different backup stops installation. |
+| `journal.json` | Schema, phase, consent (version, sequence, pair, UTC time, record digest), old version and pair, symbols, old/new receipt digests, helper digest and trial count. Written by flushed same-volume replacement. |
+| `game.lock`, `state.lock`, `trial.lock`, `helper.lock` | Game lifetime, serialized journal access, one trial judge and one exit helper. Released by Windows on process termination. The swap also requires the existing `native-loader/lock`. |
+| `work/`, `update.log`, `last-result.txt` | Temporary files for atomic replacement, bounded local diagnostics, and the helper's most recent outcome for the review window. |
+
+Consent publishes `pending` last. The helper backs up the old files, writes `swapping`, places both DLLs and the refreshed receipt, then writes `trial`. A disabled, revoked or superseded pending consent becomes `cancelled`. An offline helper leaves it pending until another exit. The enabled new loader counts each trial start before startup, then changes the phase to `committed` on handoff. Two unacknowledged attempts, an interrupted swap, or an explicit repair of an installed update lead through `restoring` to `rolled_back`. Interrupting restoration resumes from the same backups. A conflicting destination is kept for inspection. A new consent can replace a terminal journal. [ADR 0317](decisions/0317-the-loader-updates-itself.md)

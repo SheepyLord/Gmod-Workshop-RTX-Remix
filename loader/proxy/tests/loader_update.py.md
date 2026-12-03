@@ -1,0 +1,3 @@
+# loader_update.py
+
+CTest supplies a route's synthetic host, optional fixture launcher, two versions of test proxy pairs, fixture signing CLI, repository root and scratch folder. Run `ctest --preset win64-release -R nl_loader_update_` after building. Each scenario builds a local Steam inventory and signed release source under `out/tmp`, opens the native review window and drives its buttons. It exercises both normal starts and early trial failures, release changes, offline deferral, Windows file sharing, parallel helpers, manual repair and receipt preservation. Failed assertions return a nonzero status. The source is local and the scratch path must be inside `out`.

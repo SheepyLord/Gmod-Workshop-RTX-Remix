@@ -32,6 +32,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
   of the Remix API one, and the Remix API lights were switched off at every start. They now check that the game is
   64-bit instead of the branch's name, and put the light setting back once
   ([ADR 0329](docs/decisions/0329-the-rtx-fixes-tell-the-64-bit-game-by-its-architecture.md)).
+- **No more "attempt to index local 'tex'" errors from menus on the public branch.** On Garry's Mod's public branch a
+  menu bar, button or notification sometimes raised `lua/derma/derma_gwen.lua:14: attempt to index local 'tex' (a nil
+  value)`, and any add-on reading a material's texture could get nothing for a frame. The RTX fixes looked material
+  settings up from the render thread in a way the game's engine does not allow beside its own lookups; they now read
+  them from the material directly there. In tests the misses fell from 44 in 24,095 frames to 2 in 88,106
+  ([ADR 0331](docs/decisions/0331-the-rtx-fixes-find-material-variables-off-the-main-thread-without-the-symbol-search.md)).
 
 ### A smooth first minute on a map (2026-12-03)
 

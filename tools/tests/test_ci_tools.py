@@ -291,6 +291,10 @@ class CiToolTests(unittest.TestCase):
             if Path(patch).name == 'engine-lines.patch':
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), '69a0c30e59c7a63c74e427d931b6d8ccff17e6bc')
+            if Path(patch).name == 'render-thread-vars.patch':
+                # And engine-lines' before the twenty-second.
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), '6a473f8dd6d6ee760e008eb390b41dacb3be5656')
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

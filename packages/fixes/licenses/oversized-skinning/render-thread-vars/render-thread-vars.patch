@@ -1,0 +1,751 @@
+diff --git a/source/d3d9_texture_tracker.cpp b/source/d3d9_texture_tracker.cpp
+index d9aa98979c9d23e2bc36291749c2807c5b0183f0..74f6b9b3da90589254f3ea24c76d06f2fb339380 100644
+--- a/source/d3d9_texture_tracker.cpp
++++ b/source/d3d9_texture_tracker.cpp
+@@ -1,6 +1,7 @@
+ #ifdef _WIN64
+ 
+ #include "d3d9_texture_tracker.h"
++#include "render_thread_vars.h"
+ #include "bind_decision_cache.h"
+ #include "bind_console_controls.h"
+ #include <icvar.h>
+@@ -253,8 +254,15 @@ static const std::shared_ptr<const TextureFacts>& ReadTexture(ITexture* texture)
+ // current shader parameters on every call. Never retain an IMaterialVar*.
+ struct Sampler { ITexture* texture = nullptr; uint64_t serial = 0; };
+ 
++// Render-thread-vars: the fast lookup learns its token, and checks it, through FindVar, whose symbol search must not
++// run beside the main thread's. Off the main thread the material's own parameter list answers instead.
++static IMaterialVar* SamplerVar(IMaterial* material, const char* name, BindDecisionCache::SamplerLookup& lookup) {
++    if (RenderThreadVars::OnMainThread()) return lookup.Find(material, name);
++    return RenderThreadVars::Walk(material, name, RenderThreadVars::ThreadSymbols());
++}
++
+ static Sampler LiveSampler(IMaterial* material, const char* name, BindDecisionCache::SamplerLookup& lookup) {
+-    IMaterialVar* variable = lookup.Find(material, name);
++    IMaterialVar* variable = SamplerVar(material, name, lookup);
+     if (!variable) return {};
+     ITexture* texture = variable->GetTextureValue();
+     if (!texture || texture->IsError()) return {};
+@@ -265,7 +273,7 @@ static Sampler LiveSampler(IMaterial* material, const char* name, BindDecisionCa
+ // LiveSampler's answer without pinning the texture, for a material that is not pinned (F1): its textures belong to the
+ // same owner.
+ static bool HasLiveTexture(IMaterial* material, const char* name, BindDecisionCache::SamplerLookup& lookup) {
+-    IMaterialVar* variable = lookup.Find(material, name);
++    IMaterialVar* variable = SamplerVar(material, name, lookup);
+     if (!variable) return false;
+     ITexture* texture = variable->GetTextureValue();
+     if (!texture || texture->IsError()) return false;
+@@ -314,7 +322,7 @@ static bool GetMaterialTexture(
+     }
+ 
+     bool found = false;
+-    IMaterialVar* variable = material->FindVar(variableName, &found, false);
++    IMaterialVar* variable = RenderThreadVars::FindVar(material, variableName, &found);
+     if (!found || !variable) {
+         return false;
+     }
+@@ -1394,7 +1402,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                             int detailStage = 0;
+                             if (drawState.material) {
+                                 bool found = false;
+-                                IMaterialVar* pDetailVar = drawState.material->FindVar("$detail", &found, false);
++                                IMaterialVar* pDetailVar = RenderThreadVars::FindVar(drawState.material, "$detail", &found);
+                                 // GetStringValue() returns "" for resolved texture vars; use
+                                 // GetTextureValue() which is reliable for both loaded and
+                                 // not-yet-loaded textures.
+@@ -1422,7 +1430,7 @@ HRESULT STDMETHODCALLTYPE D3D9TextureTracker::Hook_SetTexture(
+                                             // In both cases set detailStage=3 so we detect the detail
+                                             // via the Stage 0/Stage 1 co-binding heuristic.
+                                             bool foundBump = false;
+-                                            IMaterialVar* pBumpVar = drawState.material->FindVar("$bumpmap", &foundBump, false);
++                                            IMaterialVar* pBumpVar = RenderThreadVars::FindVar(drawState.material, "$bumpmap", &foundBump);
+                                             bool hasBump = foundBump && pBumpVar &&
+                                                 pBumpVar->GetTextureValue() &&
+                                                 !pBumpVar->GetTextureValue()->IsError();
+@@ -2462,7 +2470,7 @@ int D3D9TextureTracker::RescanAllMaterials() {
+         if (materialName.find("__") == 0) continue;
+         
+         // Get the material for AutoCategorisation
+-        IMaterial* mat = materials->FindMaterial(materialName.c_str(), TEXTURE_GROUP_OTHER, false);
++        IMaterial* mat = RenderThreadVars::FindMaterial(materials, materialName.c_str(), TEXTURE_GROUP_OTHER);
+         if (mat && mat->IsErrorMaterial()) {
+             mat = nullptr;
+         }
+diff --git a/source/material_pipeline/auto_categorisation/auto_categorisation.cpp b/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
+index ed04958670766af168b4e08cebc9ee72a2ad4a1c..272b62a867c8d81302ff6c2afddd264988d20f9c 100644
+--- a/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
++++ b/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
+@@ -7,6 +7,7 @@
+ #ifdef _WIN64
+ 
+ #include "auto_categorisation.h"
++#include "../../render_thread_vars.h"
+ #include "../../game_root.h"
+ #include "player_categories.h"
+ #include "../../d3d9_texture_tracker.h"
+@@ -439,7 +440,7 @@ bool IsIntrinsicDecalMaterial(
+ 
+         // Explicit $decal material parameter.
+         bool found = false;
+-        IMaterialVar* decalVar = material->FindVar("$decal", &found, false);
++        IMaterialVar* decalVar = RenderThreadVars::FindVar(material, "$decal", &found);
+         if (found && decalVar && decalVar->GetIntValue() == 1) {
+             return true;
+         }
+@@ -732,7 +733,7 @@ uint32_t DetectCategory(const std::string& materialName, IMaterial* material) {
+             // particle; $vertexalpha is optional.
+             if (!isParticle && isUnlitGeneric) {
+                 bool foundVC = false;
+-                IMaterialVar* pVC = material->FindVar("$vertexcolor", &foundVC, false);
++                IMaterialVar* pVC = RenderThreadVars::FindVar(material, "$vertexcolor", &foundVC);
+                 if (hasUnlitVertexColor ||
+                     (foundVC && pVC && pVC->GetIntValue() == 1)) {
+                     isParticle = true;
+@@ -789,7 +790,7 @@ uint32_t DetectCategory(const std::string& materialName, IMaterial* material) {
+         // $selfillum with the base texture alpha as their emission mask.
+         if (!isEmissive && material) {
+             bool found = false;
+-            IMaterialVar* pVar = material->FindVar("$selfillum", &found, false);
++            IMaterialVar* pVar = RenderThreadVars::FindVar(material, "$selfillum", &found);
+             if (found && pVar && pVar->GetIntValue() == 1) {
+                 isEmissive = true;
+             }
+@@ -797,7 +798,7 @@ uint32_t DetectCategory(const std::string& materialName, IMaterial* material) {
+             // Method 2: Check $emissive var (vector)
+             if (!isEmissive) {
+                 bool foundEmissive = false;
+-                IMaterialVar* pEmissiveVar = material->FindVar("$emissive", &foundEmissive, false);
++                IMaterialVar* pEmissiveVar = RenderThreadVars::FindVar(material, "$emissive", &foundEmissive);
+                 if (foundEmissive && pEmissiveVar) {
+                     const float* val = pEmissiveVar->GetVecValue();
+                     if (val && (val[0] > 0.0f || val[1] > 0.0f || val[2] > 0.0f)) {
+@@ -1129,8 +1130,7 @@ void ReconcileHashCategories(uint64_t hash) {
+         for (const auto& materialName : materialNames) {
+             IMaterial* material = nullptr;
+             if (materials) {
+-                material = materials->FindMaterial(
+-                    materialName.c_str(), TEXTURE_GROUP_OTHER, false);
++                material = RenderThreadVars::FindMaterial(materials, materialName.c_str(), TEXTURE_GROUP_OTHER);
+                 if (material && material->IsErrorMaterial()) {
+                     material = nullptr;
+                 }
+diff --git a/source/material_pipeline/material_pipeline.cpp b/source/material_pipeline/material_pipeline.cpp
+index 6e5826803a028e12c7e37c104d8c849644da3493..d2aedb8154264cfcec4a5ab88059df97cf4777cf 100644
+--- a/source/material_pipeline/material_pipeline.cpp
++++ b/source/material_pipeline/material_pipeline.cpp
+@@ -14,6 +14,7 @@
+ #ifdef _WIN64
+ 
+ #include "material_pipeline.h"
++#include "../render_thread_vars.h"
+ #include "../game_root.h"
+ #include "material_filter.h"
+ #include "../d3d9_texture_tracker.h"
+@@ -375,7 +376,7 @@ void Pipeline::ProcessMaterialStages(const std::string& materialName,
+     std::string baseTexturePath;
+     if (material) {
+         bool found = false;
+-        IMaterialVar* pVar = material->FindVar("$basetexture", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(material, "$basetexture", &found);
+         if (found && pVar) {
+             const char* texPath = pVar->GetStringValue();
+             if (texPath && texPath[0]) {
+@@ -465,7 +466,7 @@ bool Pipeline::ProcessMaterial(const std::string& materialName) {
+     IMaterial* material = nullptr;
+     extern IMaterialSystem* materials;
+     if (materials) {
+-        material = materials->FindMaterial(materialName.c_str(), TEXTURE_GROUP_OTHER, false);
++        material = RenderThreadVars::FindMaterial(materials, materialName.c_str(), TEXTURE_GROUP_OTHER);
+         if (material && material->IsErrorMaterial()) {
+             material = nullptr;
+         }
+@@ -677,7 +678,7 @@ void Pipeline::ProcessMaterialOnWorker(const PendingMaterial& pending) {
+     // FindMaterial is thread-safe for reads in Source Engine
+     IMaterial* material = nullptr;
+     if (materials) {
+-        material = materials->FindMaterial(pending.name.c_str(), TEXTURE_GROUP_OTHER, false);
++        material = RenderThreadVars::FindMaterial(materials, pending.name.c_str(), TEXTURE_GROUP_OTHER);
+         if (material && material->IsErrorMaterial()) {
+             material = nullptr;
+         }
+@@ -981,7 +982,7 @@ int Pipeline::ProcessAllMaterialsThroughPipeline() {
+         // Get the IMaterial for stages that need it
+         IMaterial* material = nullptr;
+         if (materials) {
+-            material = materials->FindMaterial(materialName.c_str(), TEXTURE_GROUP_OTHER, false);
++            material = RenderThreadVars::FindMaterial(materials, materialName.c_str(), TEXTURE_GROUP_OTHER);
+             if (material && material->IsErrorMaterial()) {
+                 material = nullptr;
+             }
+@@ -1010,7 +1011,7 @@ int Pipeline::ProcessAllMaterialsThroughPipeline() {
+         std::string baseTexturePath;
+         if (material) {
+             bool found = false;
+-            IMaterialVar* pVar = material->FindVar("$basetexture", &found, false);
++            IMaterialVar* pVar = RenderThreadVars::FindVar(material, "$basetexture", &found);
+             if (found && pVar) {
+                 const char* texPath = pVar->GetStringValue();
+                 if (texPath && texPath[0]) {
+diff --git a/source/material_pipeline/to_pbr/to_pbr.cpp b/source/material_pipeline/to_pbr/to_pbr.cpp
+index d2f650de3fe1c7496a766bedb1c3c99f2cff3b12..5ccb3ec5c6c1d9f19643c983763b117fafbe3ebb 100644
+--- a/source/material_pipeline/to_pbr/to_pbr.cpp
++++ b/source/material_pipeline/to_pbr/to_pbr.cpp
+@@ -1,6 +1,7 @@
+ #ifdef _WIN64
+ 
+ #include "to_pbr.h"
++#include "../../render_thread_vars.h"
+ #include "../../game_root.h"
+ #include "formats.h"
+ #include "vtf.h"
+@@ -2883,7 +2884,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+         return false;
+     }
+     
+-    IMaterial* pMaterial = materials->FindMaterial(materialName.c_str(), TEXTURE_GROUP_OTHER, false);
++    IMaterial* pMaterial = RenderThreadVars::FindMaterial(materials, materialName.c_str(), TEXTURE_GROUP_OTHER);
+     if (!pMaterial || pMaterial->IsErrorMaterial()) {
+         if (m_debugOutput) {
+             Msg("[MaterialPipeline::ToPBR] Material not found: %s\n", materialName.c_str());
+@@ -3075,7 +3076,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+     } else {
+         // Fallback to FindVar
+         bool found = false;
+-        IMaterialVar* pVar = pMaterial->FindVar("$basetexture", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$basetexture", &found);
+         if (found && pVar) {
+             std::string texPath;
+             const char* strVal = pVar->GetStringValue();
+@@ -3121,7 +3122,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             Msg("[MaterialPipeline::ToPBR] %s: $bumpmap (from VMT) = %s\n", materialName.c_str(), outProps.bumpMapPath.c_str());
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$bumpmap", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$bumpmap", &found);
+         if (found && pVar) {
+             std::string texPath;
+             const char* strVal = pVar->GetStringValue();
+@@ -3153,7 +3154,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             Msg("[MaterialPipeline::ToPBR] %s: $ssbump = 1 (from VMT, will convert to normal map)\n", materialName.c_str());
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$ssbump", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$ssbump", &found);
+         if (found && pVar) {
+             int ssbumpValue = pVar->GetIntValue();
+             if (ssbumpValue != 0) {
+@@ -3174,7 +3175,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+                 Msg("[MaterialPipeline::ToPBR] %s: $normalmap (from VMT) = %s\n", materialName.c_str(), outProps.bumpMapPath.c_str());
+             }
+         } else {
+-            IMaterialVar* pVar = pMaterial->FindVar("$normalmap", &found, false);
++            IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$normalmap", &found);
+             if (found && pVar) {
+                 std::string texPath;
+                 const char* strVal = pVar->GetStringValue();
+@@ -3208,7 +3209,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             Msg("[MaterialPipeline::ToPBR] %s: $envmapmask (from VMT) = %s\n", materialName.c_str(), outProps.envMapMaskPath.c_str());
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$envmapmask", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$envmapmask", &found);
+         if (found && pVar) {
+             std::string texPath;
+             const char* strVal = pVar->GetStringValue();
+@@ -3242,7 +3243,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             Msg("[MaterialPipeline::ToPBR] %s: $envmap (from VMT) = %s\n", materialName.c_str(), vmtParsed.envMap.c_str());
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$envmap", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$envmap", &found);
+         if (found && pVar) {
+             const char* strVal = pVar->GetStringValue();
+             bool isUndefined = false;
+@@ -3275,14 +3276,14 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             mode = vmtParsed.envMapMode;
+         }
+         if (!hasSphere) {
+-            IMaterialVar* pVar = pMaterial->FindVar("$envmapsphere", &found, false);
++            IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$envmapsphere", &found);
+             if (found && pVar) {
+                 hasSphere = true;
+                 sphere = pVar->GetIntValue() != 0;
+             }
+         }
+         if (!hasMode) {
+-            IMaterialVar* pVar = pMaterial->FindVar("$envmapmode", &found, false);
++            IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$envmapmode", &found);
+             if (found && pVar) {
+                 hasMode = true;
+                 mode = pVar->GetIntValue() != 0;
+@@ -3301,7 +3302,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             Msg("[MaterialPipeline::ToPBR] %s: $normalmapalphaenvmapmask (from VMT) = %d\n", materialName.c_str(), vmtParsed.normalMapAlphaEnvMapMask);
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$normalmapalphaenvmapmask", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$normalmapalphaenvmapmask", &found);
+         if (found && pVar) {
+             int intVal = pVar->GetIntValue();
+             float floatVal = pVar->GetFloatValue();
+@@ -3329,7 +3330,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+     if (hasVMTParsed && vmtParsed.hasPhong) {
+         outProps.hasPhong = (vmtParsed.phong != 0);
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$phong", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$phong", &found);
+         if (found && pVar) {
+             outProps.hasPhong = (pVar->GetIntValue() == 1);
+         }
+@@ -3340,7 +3341,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+         outProps.phongExponent = vmtParsed.phongExponent;
+         if (!outProps.hasPhong) outProps.hasPhong = true;
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$phongexponent", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$phongexponent", &found);
+         if (found && pVar) {
+             outProps.phongExponent = pVar->GetFloatValue();
+             if (!outProps.hasPhong) outProps.hasPhong = true;
+@@ -3351,7 +3352,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+     if (hasVMTParsed && vmtParsed.hasPhongBoost) {
+         outProps.phongBoost = vmtParsed.phongBoost;
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$phongboost", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$phongboost", &found);
+         if (found && pVar) {
+             outProps.phongBoost = pVar->GetFloatValue();
+         }
+@@ -3365,7 +3366,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             Msg("[MaterialPipeline::ToPBR] %s: $phongexponenttexture (from VMT) = %s\n", materialName.c_str(), outProps.phongExponentTexturePath.c_str());
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$phongexponenttexture", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$phongexponenttexture", &found);
+         if (found && pVar) {
+             std::string texPath;
+             const char* strVal = pVar->GetStringValue();
+@@ -3405,7 +3406,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             Msg("[MaterialPipeline::ToPBR] %s: $basemapalphaphongmask (from VMT) = 1\n", materialName.c_str());
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$basemapalphaphongmask", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$basemapalphaphongmask", &found);
+         if (found && pVar) {
+             outProps.hasBaseMapAlphaPhongMask = (pVar->GetIntValue() == 1);
+             if (m_debugOutput && outProps.hasBaseMapAlphaPhongMask) {
+@@ -3421,7 +3422,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+             Msg("[MaterialPipeline::ToPBR] %s: $basealphaenvmapmask (from VMT) = %d\n", materialName.c_str(), vmtParsed.baseAlphaEnvMapMask);
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$basealphaenvmapmask", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$basealphaenvmapmask", &found);
+         if (found && pVar) {
+             int intVal = pVar->GetIntValue();
+             float floatVal = pVar->GetFloatValue();
+@@ -3454,7 +3455,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+                 materialName.c_str(), outProps.phongFresnelRanges[0], outProps.phongFresnelRanges[1], outProps.phongFresnelRanges[2]);
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$phongfresnelranges", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$phongfresnelranges", &found);
+         if (found && pVar) {
+             const char* strVal = pVar->GetStringValue();
+             if (strVal && strVal[0] != '\0') {
+@@ -3496,7 +3497,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+                 isDefaultTint ? " (default)" : "");
+         }
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$envmaptint", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$envmaptint", &found);
+         if (found && pVar) {
+             const char* strVal = pVar->GetStringValue();
+             if (strVal && strVal[0] != '\0') {
+@@ -3548,7 +3549,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+     if (hasVMTParsed && vmtParsed.hasSelfIllum) {
+         outProps.isSelfIllum = (vmtParsed.selfIllum != 0);
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$selfillum", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$selfillum", &found);
+         if (found && pVar) {
+             outProps.isSelfIllum = (pVar->GetIntValue() == 1);
+         }
+@@ -3822,7 +3823,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+     if (hasVMTParsed && vmtParsed.hasTranslucent) {
+         outProps.isTranslucent = vmtParsed.translucent;
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$translucent", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$translucent", &found);
+         if (found && pVar) {
+             outProps.isTranslucent = (pVar->GetIntValue() == 1);
+         }
+@@ -3832,7 +3833,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+     if (hasVMTParsed && !vmtParsed.surfaceProp.empty()) {
+         outProps.surfaceProp = vmtParsed.surfaceProp;
+     } else {
+-        IMaterialVar* pVar = pMaterial->FindVar("$surfaceprop", &found, false);
++        IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$surfaceprop", &found);
+         if (found && pVar) {
+             const char* surfaceVal = pVar->GetStringValue();
+             if (surfaceVal && surfaceVal[0] != '\0') {
+@@ -3899,7 +3900,7 @@ bool TextureProcessor::ExtractMaterialPBR(const std::string& materialName,
+         if (!isExplicitDecal) {
+             bool foundDecal = false;
+             IMaterialVar* decalVar =
+-                pMaterial->FindVar("$decal", &foundDecal, false);
++                RenderThreadVars::FindVar(pMaterial, "$decal", &foundDecal);
+             isExplicitDecal =
+                 foundDecal && decalVar && decalVar->GetIntValue() == 1;
+         }
+@@ -4619,10 +4620,10 @@ bool TextureProcessor::QueueGameMaterial(const std::string& name, const std::str
+     if (hashes.empty() || hashes.size() > GameRegistry::MaxHashes) return false;
+     const auto identity=GameRegistry::DrawnIdentity(hashes,[&]()->std::string {
+         if (!materials) return {};
+-        IMaterial* material=materials->FindMaterial(name.c_str(),TEXTURE_GROUP_OTHER,false);
++        IMaterial* material=RenderThreadVars::FindMaterial(materials, name.c_str(), TEXTURE_GROUP_OTHER);
+         if(!material || material->IsErrorMaterial())return {};
+         bool found=false;
+-        IMaterialVar* baseVar=material->FindVar("$basetexture",&found,false);
++        IMaterialVar* baseVar=RenderThreadVars::FindVar(material, "$basetexture", &found);
+         ITexture* texture=found && baseVar?baseVar->GetTextureValue():nullptr;
+         return texture?texture->GetName():std::string{};
+     });
+diff --git a/source/module.cpp b/source/module.cpp
+index 18cf6f716dcb9f4631d5b274bb3f04e2e868e064..956d7cf8e32ef11bb699e74f2c72b81ae2470f5d 100644
+--- a/source/module.cpp
++++ b/source/module.cpp
+@@ -43,6 +43,7 @@
+ #include "live_vtable.h"
+ #include "game_root.h"
+ #include "model_reload_policy.h"
++#include "render_thread_vars.h"
+ #include <filesystem>
+ #include <optional>
+ #include <string>
+@@ -392,6 +393,8 @@ LUA_FUNCTION(CleanupMapTextures_Lua) {
+ #endif
+ 
+ GMOD_MODULE_OPEN() {
++    // Render-thread-vars: this is the game's main thread; material variable lookups elsewhere walk the parameters.
++    RenderThreadVars::RecordMainThread();
+ #ifdef _WIN64
+     auto* verifiedMaterials = CheckEngineLine();
+     if (!verifiedMaterials) {
+diff --git a/source/remixapi/material_lua_bindings.cpp b/source/remixapi/material_lua_bindings.cpp
+index b5347845cf50f07c53f31de0136b6d0364289c2f..ef4bd9defc5ee595aa719fab500bbab87f3b8beb 100644
+--- a/source/remixapi/material_lua_bindings.cpp
++++ b/source/remixapi/material_lua_bindings.cpp
+@@ -1,5 +1,6 @@
+ #ifdef _WIN64
+ #include "remixapi.h"
++#include "../render_thread_vars.h"
+ #include "material_lua_bindings.h"
+ #include <tier0/dbg.h>
+ #include <materialsystem/imaterialsystem.h>
+@@ -551,7 +552,7 @@ LUA_FUNCTION(RemixMaterial_TrackMaterial) {
+         if (pMaterial && !pMaterial->IsErrorMaterial()) {
+             // Get the base texture var
+             bool bFound;
+-            IMaterialVar* pVar = pMaterial->FindVar("$basetexture", &bFound, false);
++            IMaterialVar* pVar = RenderThreadVars::FindVar(pMaterial, "$basetexture", &bFound);
+             if (bFound && pVar) {
+                 ITexture* pTex = pVar->GetTextureValue();
+                 if (pTex) {
+diff --git a/source/render_thread_vars.h b/source/render_thread_vars.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..09c8cfca5b641f9bbcc17c71d39c352aea7d92bb
+--- /dev/null
++++ b/source/render_thread_vars.h
+@@ -0,0 +1,116 @@
++#pragma once
++// Native loader, the twenty-second patch (render-thread-vars): material variables found without the engine's shared
++// symbol search off the game's main thread, and materials found there without loading one.
++//
++// IMaterial::FindVar names its variable through the material system's symbol table (IMaterialVar::FindSymbol), whose
++// search keeps the string it looks for in a member of the table while it walks the tree. Two threads searching at
++// once can each compare against the other's string and miss. The texture tracker looked up $basetexture,
++// $basetexture2, $envmap, $detail and $bumpmap with FindVar on the render thread for binds, so under queued rendering
++// (mat_queue_mode 2) the game's own lookups on the main thread missed now and then: Lua's IMaterial:GetTexture
++// returned nil for a frame, on any material (the Derma skin's lua/derma/derma_gwen.lua:14 error was one).
++//
++// On the thread that opened the module, the game's main thread, FindVar is called as before. Any other thread walks
++// the material's own parameter list: a name is compared as text until a parameter with it is seen, then by the symbol
++// that parameter carries. A parameter's name and symbol are read from the variable; nothing searches the table.
++// A material that is not precached yet has no variables there: reading one's texture (GetTextureValue precaches its
++// material) would run the engine's precache, whose own FindVar calls search, on this thread. The engine precaches it
++// in its Bind, as it does without the fixes.
++#include <atomic>
++#include <string>
++#include <thread>
++#include <type_traits>
++
++namespace RenderThreadVars {
++
++inline std::atomic<std::thread::id>& MainThread() {
++    static std::atomic<std::thread::id> id{};
++    return id;
++}
++
++// GMOD_MODULE_OPEN runs on the game's main thread.
++inline void RecordMainThread() { MainThread().store(std::this_thread::get_id(), std::memory_order_release); }
++
++// Before the module records it, every caller takes the engine's FindVar, as before the patch.
++inline bool OnMainThread(std::thread::id thread = std::this_thread::get_id()) {
++    const std::thread::id main = MainThread().load(std::memory_order_acquire);
++    return main == std::thread::id{} || main == thread;
++}
++
++inline bool SameName(const char* actual, const char* wanted) {
++    if (!actual || !wanted) return false;
++    for (; *actual && *wanted; ++actual, ++wanted) {
++        const char a = *actual >= 'A' && *actual <= 'Z' ? static_cast<char>(*actual - 'A' + 'a') : *actual;
++        const char b = *wanted >= 'A' && *wanted <= 'Z' ? static_cast<char>(*wanted - 'A' + 'a') : *wanted;
++        if (a != b) return false;
++    }
++    return *actual == *wanted;
++}
++
++// The symbols a thread has seen, by the names it asked for. Symbols are never removed from the engine's table, so
++// one learned stays right for the session.
++struct Symbols {
++    static constexpr int Limit = 64;
++    struct Entry { std::string name; int symbol = -1; };
++    Entry entries[Limit];
++    int count = 0;
++
++    Entry* For(const char* name) {
++        for (int i = 0; i < count; ++i) {
++            if (entries[i].name == name) return &entries[i];
++        }
++        if (count == Limit) return nullptr;  // more names than any caller asks for: compare text
++        entries[count].name = name;
++        return &entries[count++];
++    }
++};
++
++inline Symbols& ThreadSymbols() {
++    thread_local Symbols symbols;
++    return symbols;
++}
++
++// The material's own parameter with this name, or null. Never calls FindVar, FindVarFast or the symbol table.
++template<class Material>
++auto Walk(Material* material, const char* name, Symbols& symbols)
++    -> std::remove_reference_t<decltype(material->GetShaderParams()[0])> {
++    if (!material || !name || !material->IsPrecached()) return nullptr;
++    const int count = material->ShaderParamCount();
++    auto** params = material->GetShaderParams();
++    if (!params || count <= 0) return nullptr;
++    Symbols::Entry* known = symbols.For(name);
++    if (known && known->symbol >= 0) {
++        for (int i = 0; i < count; ++i) {
++            if (params[i] && params[i]->GetNameAsSymbol() == known->symbol) return params[i];
++        }
++        return nullptr;
++    }
++    for (int i = 0; i < count; ++i) {
++        if (params[i] && SameName(params[i]->GetName(), name)) {
++            if (known) known->symbol = params[i]->GetNameAsSymbol();
++            return params[i];
++        }
++    }
++    return nullptr;
++}
++
++// FindVar(name, found, false) on the main thread; the parameter walk elsewhere, null when the material has none.
++template<class Material>
++auto FindVar(Material* material, const char* name, bool* found) -> decltype(material->FindVar(name, found, false)) {
++    if (OnMainThread()) return material->FindVar(name, found, false);
++    auto* variable = Walk(material, name, ThreadSymbols());
++    if (found) *found = variable != nullptr;
++    return variable;
++}
++
++// A material by name: FindMaterial(name, group, false) on the main thread. Elsewhere only one the material system
++// already has: FindMaterial loads a missing material, and loading parses and names its variables (the symbol
++// search) on the calling thread. Null for one not loaded, where FindMaterial answered the error material.
++template<class MaterialSystem>
++auto FindMaterial(MaterialSystem* system, const char* name, const char* group)
++    -> decltype(system->FindMaterial(name, group, false)) {
++    if (!system || !name) return nullptr;
++    if (!OnMainThread() && !system->IsMaterialLoaded(name)) return nullptr;
++    return system->FindMaterial(name, group, false);
++}
++
++} // namespace RenderThreadVars
+diff --git a/tests/render_thread_vars_test.cpp b/tests/render_thread_vars_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..290d0bf5d28ed0e1ad8a3d12a826ef1e98b92de2
+--- /dev/null
++++ b/tests/render_thread_vars_test.cpp
+@@ -0,0 +1,171 @@
++#include "../source/render_thread_vars.h"
++
++#include <atomic>
++#include <cassert>
++#include <cstdio>
++#include <string>
++#include <thread>
++#include <vector>
++
++#ifdef NDEBUG
++#error The render-thread-vars regression requires assertions.
++#endif
++
++// Stand-ins for IMaterialVar and IMaterial: a parameter has a name and the engine's symbol for it; the material counts
++// every call that would reach the engine's symbol table.
++struct Var {
++    std::string name;
++    unsigned short symbol;
++    const char* GetName() const { return name.c_str(); }
++    unsigned short GetNameAsSymbol() const { return symbol; }
++};
++
++struct Material {
++    std::vector<Var*> params;
++    bool nullParams = false;
++    bool precached = true;
++    std::atomic<int> tableCalls{0};
++    Var dummy{"$dummyvar", 999};
++
++    bool IsPrecached() const { return precached; }
++    int ShaderParamCount() const { return static_cast<int>(params.size()); }
++    Var** GetShaderParams() { return nullParams ? nullptr : params.data(); }
++    Var* FindVar(const char* name, bool* found, bool) {
++        ++tableCalls;
++        for (Var* var : params) {
++            if (RenderThreadVars::SameName(var->GetName(), name)) {
++                if (found) *found = true;
++                return var;
++            }
++        }
++        if (found) *found = false;
++        return &dummy;  // the engine answers an unknown name with its dummy variable
++    }
++    Var* FindVarFast(const char*, unsigned*) { ++tableCalls; return nullptr; }
++};
++
++// A stand-in for IMaterialSystem: FindMaterial loads a name it does not have (the load names variables on the
++// calling thread); IsMaterialLoaded only looks.
++struct MaterialSystem {
++    std::vector<std::string> loaded;
++    Material found;
++    Material error;
++    std::atomic<int> loads{0}, finds{0};
++    bool IsMaterialLoaded(const char* name) const {
++        for (const auto& have : loaded) if (have == name) return true;
++        return false;
++    }
++    Material* FindMaterial(const char* name, const char*, bool) {
++        ++finds;
++        if (IsMaterialLoaded(name)) return &found;
++        ++loads;
++        return &error;
++    }
++};
++
++template<class Body> void OffMainThread(Body body) {
++    std::thread worker(body);
++    worker.join();
++}
++
++int main() {
++    Var base{"$basetexture", 10}, bump{"$bumpmap", 11}, detail{"$detail", 12};
++    Material world;
++    world.params = {&base, &bump, &detail};
++
++    // Before the module records its thread, every caller takes FindVar, as before the patch.
++    bool found = false;
++    assert(RenderThreadVars::OnMainThread());
++    assert(RenderThreadVars::FindVar(&world, "$bumpmap", &found) == &bump && found && world.tableCalls == 1);
++
++    RenderThreadVars::RecordMainThread();
++    // The main thread keeps the engine's FindVar, dummy variable included.
++    assert(RenderThreadVars::FindVar(&world, "$basetexture2", &found) == &world.dummy && !found);
++    assert(world.tableCalls == 2);
++
++    OffMainThread([&] {
++        assert(!RenderThreadVars::OnMainThread());
++        bool here = false;
++        // Found by its own parameter, never through the table.
++        assert(RenderThreadVars::FindVar(&world, "$basetexture", &here) == &base && here);
++        assert(RenderThreadVars::FindVar(&world, "$detail", &here) == &detail && here);
++        // An absent name is null, not the dummy.
++        assert(RenderThreadVars::FindVar(&world, "$basetexture2", &here) == nullptr && !here);
++        assert(world.tableCalls == 2);
++
++        // The symbol is learned: another material's parameter of the same symbol is found whatever its spelling.
++        Var other{"$BaseTexture", 10}, second{"$basetexture2", 13};
++        Material blend;
++        blend.params = {&second, &other};
++        assert(RenderThreadVars::FindVar(&blend, "$basetexture", &here) == &other && here);
++        // A text match counts only for a name not learned yet; a learned symbol decides.
++        Var impostor{"$detail", 77};
++        Material odd;
++        odd.params = {&impostor};
++        assert(RenderThreadVars::FindVar(&odd, "$detail", &here) == nullptr && !here);
++        assert(RenderThreadVars::FindVar(&blend, "$basetexture2", &here) == &second && here);
++        assert(blend.tableCalls == 0 && odd.tableCalls == 0);
++
++        // No parameters yet (a material whose variables are not set up), null or empty: nothing.
++        Material cold;
++        assert(RenderThreadVars::FindVar(&cold, "$basetexture", &here) == nullptr && !here);
++        cold.params = {&base};
++        cold.nullParams = true;
++        assert(RenderThreadVars::FindVar(&cold, "$basetexture", &here) == nullptr && !here);
++        assert(RenderThreadVars::FindVar(static_cast<Material*>(nullptr), "$basetexture", &here) == nullptr);
++        // Not precached yet: nothing, so nobody reads its texture (and precaches it) from here.
++        Material unready;
++        unready.params = {&base};
++        unready.precached = false;
++        assert(RenderThreadVars::FindVar(&unready, "$basetexture", &here) == nullptr && !here);
++        unready.precached = true;
++        assert(RenderThreadVars::FindVar(&unready, "$basetexture", &here) == &base && here);
++
++        // More names than the cache holds still resolve, by text.
++        RenderThreadVars::Symbols few;
++        std::vector<Var> many;
++        many.reserve(RenderThreadVars::Symbols::Limit + 8);
++        Material crowded;
++        for (int i = 0; i < RenderThreadVars::Symbols::Limit + 8; ++i) {
++            many.push_back(Var{"$p" + std::to_string(i), static_cast<unsigned short>(100 + i)});
++        }
++        for (Var& var : many) crowded.params.push_back(&var);
++        for (int pass = 0; pass < 2; ++pass) {
++            for (Var& var : many) assert(RenderThreadVars::Walk(&crowded, var.name.c_str(), few) == &var);
++        }
++        assert(few.count == RenderThreadVars::Symbols::Limit && crowded.tableCalls == 0);
++    });
++
++    // Materials by name: the main thread keeps FindMaterial; elsewhere only a loaded one is asked for, never loaded.
++    MaterialSystem system;
++    system.loaded = {"concrete/floor"};
++    assert(RenderThreadVars::FindMaterial(&system, "concrete/floor", "Other") == &system.found);
++    assert(RenderThreadVars::FindMaterial(&system, "missing/one", "Other") == &system.error && system.loads == 1);
++    OffMainThread([&] {
++        assert(RenderThreadVars::FindMaterial(&system, "concrete/floor", "Other") == &system.found);
++        assert(RenderThreadVars::FindMaterial(&system, "missing/one", "Other") == nullptr);
++        assert(RenderThreadVars::FindMaterial(&system, static_cast<const char*>(nullptr), "Other") == nullptr);
++        assert(RenderThreadVars::FindMaterial(static_cast<MaterialSystem*>(nullptr), "x", "Other") == nullptr);
++    });
++    assert(system.loads == 1 && system.finds == 3);
++
++    // Each thread learns its own symbols: two threads at once, many lookups, no table call.
++    std::atomic<int> hits{0};
++    auto hammer = [&] {
++        for (int i = 0; i < 20000; ++i) {
++            bool here = false;
++            if (RenderThreadVars::FindVar(&world, (i & 1) ? "$bumpmap" : "$detail", &here) && here) ++hits;
++        }
++    };
++    std::thread a(hammer), b(hammer);
++    a.join();
++    b.join();
++    assert(hits == 40000 && world.tableCalls == 2);
++
++    assert(RenderThreadVars::SameName("$BUMPMAP", "$bumpmap") && !RenderThreadVars::SameName("$bump", "$bumpmap"));
++    assert(!RenderThreadVars::SameName(nullptr, "$bumpmap") && !RenderThreadVars::SameName("$bumpmap", nullptr));
++    std::puts("PASS render-thread vars: the main thread keeps FindVar; other threads find a material's own parameter by "
++              "its name, then its symbol, with no table call; absent is null; not precached is null; per-thread symbols; a full cache falls "
++              "back to text; materials off the main thread only when loaded");
++    return 0;
++}

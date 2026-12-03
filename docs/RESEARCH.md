@@ -12061,6 +12061,14 @@ zero-based places in a class's first virtual table; addresses are RVAs.
   which hooks the render thread's `IMatRenderContext::Bind` and reads material variables (`FindVar`,
   `GetTextureValue`) there for every bind (`d3d9_texture_tracker.cpp`, `EnsureBindHook`, `GetMaterialTexture`);
   not proven, and the x86-64 build not probed ([branch-gates-report.md](handover/branch-gates-report.md)).
+- **The race is `FindVar`'s symbol search off the main thread** (2026-12-03, ADR 0331): with the tracker's and the
+  pipeline's lookups made by walking the material's parameters (`ShaderParamCount`, `GetShaderParams`,
+  `GetNameAsSymbol`) off the main thread, materials not precached left out there, and `FindMaterial` there only for a
+  loaded material (`IsMaterialLoaded`, the slot after `FindMaterial` on both engine lines), the skin's texture read nil
+  2 times in 88,106 frames against 44 in 24,095. A remainder (16 misses in 44,000 frames of an eight-material probe,
+  mostly in a map's first seconds) needs the fixes (0 in seven runs with the module refused) but not their model
+  reload, the pipeline's processing, the player copy or Lua setters (four materials set every frame: 0). On the x86-64
+  beta's engine (build 27102206) the published module showed no miss in two runs: the race is the public branch's.
 
 - **Building a module for classic**: garrysmod_common's `main` at `d5d79f1` with sourcesdk-minimal at `ab7be3e`
   (not the commit its gitlink names, `6ddf32f`), detouring `4ee4fef` and MinHook `5168188`. They have no 64-bit

@@ -2,7 +2,7 @@
 
 ## Claude and Codex handoffs
 
-- **2026-12-03 · Claude · The RTX fixes on the public branch**, the user's report of 2026-12-03 ("The lights menu went missing in the RTX remix menu", and a Derma error): [branch-gates-report.md](branch-gates-report.md). The fixes' Lua tested `BRANCH` for the 64-bit game, "unknown" on the public branch; `jit.arch` now, the forced light updaters reset once (ADR 0329, package only). The Derma error is a race under queued rendering with the fixes' module, measured in a copy of the public build and left for the user's decision. Worktree `out/worktrees/stut`.
+- **2026-12-03 · Claude · The RTX fixes on the public branch**, the user's report of 2026-12-03 ("The lights menu went missing in the RTX remix menu", and a Derma error): [branch-gates-report.md](branch-gates-report.md). The fixes' Lua tested `BRANCH` for the 64-bit game, "unknown" on the public branch; `jit.arch` now, the forced light updaters reset once (ADR 0329, package only). The Derma error is a race under queued rendering with the fixes' module, measured in a copy of the public build; at the user's word fixed in the fixes' twenty-second native patch, `render-thread-vars` (ADR 0331): off the main thread material variables come from the material's own parameters, both module builds rebuilt, 44 misses in 24,095 frames to 2 in 88,106, a small remainder whose source was not found. Worktree `out/worktrees/stut`.
 - **2026-12-03 · Claude · A smooth first minute on a map**, the user's report of 2026-12-03 ("the game has a lot of
   severe stuttering in the first minute and especially when walking around", on gm_csgoagency) and their choice "When
   first used": measured in their field game on a hidden desktop with a walking probe and a 10 ms thread sampler. The

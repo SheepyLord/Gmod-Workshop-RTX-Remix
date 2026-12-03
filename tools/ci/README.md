@@ -133,7 +133,7 @@ The code validation of 2026-12-01 adds `bind-pins` after `hook-entry`. The twent
 `fixes.patched_tree.source` `69a0c30e59c7a63c74e427d931b6d8ccff17e6bc`. The bind cache pins scene materials only,
 never the menu's, the HUD's or web panels' generated materials. [Patch and tests](../../packages/fixes/licenses/oversized-skinning/bind-pins/README.md)
 
-The twenty-first native patch is shared by both fixes clients. The X and classic helpers have separate pins, tree checks and work folders. The classic SDK overrides the helper gitlink and links against AMD64 import libraries generated from the [public export names](classic-exports/README.md). The unchanged workflow invokes the builder's default selection and caches the entire modules directory. [Build script](build_modules.ps1.md) · [Export generator](classic_exports.py.md)
+The twenty-first native patch is shared by both fixes clients, and so is the twenty-second, `render-thread-vars` ([ADR 0331](../../docs/decisions/0331-the-rtx-fixes-find-material-variables-off-the-main-thread-without-the-symbol-search.md)). The X and classic helpers have separate pins, tree checks and work folders. The classic SDK overrides the helper gitlink and links against AMD64 import libraries generated from the [public export names](classic-exports/README.md). The unchanged workflow invokes the builder's default selection and caches the entire modules directory. [Build script](build_modules.ps1.md) · [Export generator](classic_exports.py.md)
 
 Every script runs locally with the required tools and pinned source copies.
 

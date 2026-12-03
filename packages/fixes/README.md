@@ -15,6 +15,24 @@ previous release's files. The package carries them under `native/payload/loader/
 ([ADR 0323](../../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Empty until the first
 release that can update itself.
 
+## Material variables off the main thread (2026-12-03)
+
+The twenty-second patch, `render-thread-vars`, follows `engine-lines`
+([ADR 0331](../../docs/decisions/0331-the-rtx-fixes-find-material-variables-off-the-main-thread-without-the-symbol-search.md)).
+The texture tracker looked material variables up by name (`IMaterial::FindVar`) on the render thread, and the
+engine's name search is not safe beside another thread's: under queued rendering the game's own lookups missed now
+and then, and Lua's `IMaterial:GetTexture` returned nil for a frame (GMod's Derma skin then raised
+`lua/derma/derma_gwen.lua:14: attempt to index local 'tex' (a nil value)`). Off the main thread the module now finds a
+variable in the material's own parameter list, leaves out a material not precached yet, and asks for a material by
+name only when it is loaded; on the main thread nothing changes. The part ships both builds of it:
+
+- `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,850,368 bytes, SHA-256
+  `4139f9565b1ac4850f9c77f9dec743475fdb224571bdb65e095efb5e96b118cf`
+- `modules/gmcl_RTXFixesBinaryMain_win64.dll`, for the others: 1,834,496 bytes, SHA-256
+  `14835eb3fdb14e7bf3d5034dc72426d957799af06d3617d66c6e1857fcc10e98`
+
+[Patch, tests and build record](licenses/oversized-skinning/render-thread-vars/README.md)
+
 ## Both engine lines (2026-12-02)
 
 Garry's Mod's default, prerelease and dev branches run another engine build than the x86-64 branch

@@ -7,7 +7,7 @@ menu", and a Lua error, `lua/derma/derma_gwen.lua:14: attempt to index local 'te
 | | |
 |---|---|
 | The Lights pages | Fixed: [ADR 0329](../decisions/0329-the-rtx-fixes-tell-the-64-bit-game-by-its-architecture.md) |
-| The Derma error | Found, not fixed: a race under queued rendering with the RTX fixes' native module; the user's decision |
+| The Derma error | A race under queued rendering with the RTX fixes' native module; fixed in it at the user's "Fix the GetTexture race in the native module too": [ADR 0331](../decisions/0331-the-rtx-fixes-find-material-variables-off-the-main-thread-without-the-symbol-search.md), [below](#the-fix-in-the-native-module) |
 
 ## The Lights pages
 
@@ -68,13 +68,59 @@ Measured in the same copy, a probe reading the skin's texture each `Think` for 4
 Any add-on that reads a material's texture in Lua can meet the nil in such a frame, not only the skin. A fix belongs in
 the fixes' native module (the tracker reading what it needs on the main thread, or not reading material variables on
 the render thread): a native patch, both builds of the module rebuilt, and runs on both engine lines. A Lua guard
-around the skin's painting would hide the skin's error only. Left for the user's decision.
+around the skin's painting would hide the skin's error only. Left for the user's decision; they chose the native fix.
+
+## The fix in the native module
+
+The user's answer: "Fix the GetTexture race in the native module too". The fixes' twenty-second native patch,
+[render-thread-vars](../../packages/fixes/licenses/oversized-skinning/render-thread-vars/README.md)
+([ADR 0331](../decisions/0331-the-rtx-fixes-find-material-variables-off-the-main-thread-without-the-symbol-search.md)),
+both builds of the module.
+
+**The mechanism.** `IMaterial::FindVar` names its variable through the material system's symbol table; the Source
+SDK's `CUtlSymbolTable::Find` keeps the string it searches for in a member of the table while it walks, under a read
+lock only, so two threads searching at once can miss. The engine's render thread does not search (its shaders keep
+tokens); the fixes' texture tracker did, for every bind and texture set on the render thread, and the material
+pipeline did for its names when the tracker's hooks ran it.
+
+**The change, in three steps, each measured in the copy of the public build** (gm_construct, the probe of each
+`Think`: the skin's texture once a frame for 40 s, and the skin and seven other materials for 4,000 frames):
+
+| Build | Runs | The skin, once a frame | Eight materials a frame |
+|---|---|---|---|
+| Published module | `rtx2`, `fixed1`, `fixed2`, `calls`, `others` | 4-13 misses a run, 44 in 24,095 frames | 23 in the one run with this probe |
+| Variables found off the main thread by the material's own parameters (no table search) | `after1`-`after3` | 0, 0, 0 | 2 (both while the map loaded), 0, 5 |
+| ... and nothing for a material not precached (reading its texture would precache it there, and the engine's precache searches) | `g1`-`g3` | 0, 0, 0 | 3, 0, 1 |
+| ... and a material by name off the main thread only when loaded (the pipeline's and categorisation's retries asked for names, and `FindMaterial` loads a missing one there) | `m1`-`m3` | 0, 1, 0 | 4, 0, 0 |
+| The final build with switches for the remainder's search: the fixes' model reload off (`nr1`, `nr2`), the pipeline's processing off (`np1`-`np3`), the player copy off (`pp1`-`pp3`) | 8 | 0 in seven, 1 in one | 0, 1; 0, 9, 0; 0, 0, 2 |
+| The module refused (`require` blocked), the rest of the package on | `nofix_o1`-`nofix_o5` | 0 in all | 0 in all |
+| The module refused, four materials' textures and a value set from Lua every frame and recomputed every 30 | `setters1`, `setters2` | 0, 0 | 0, 0 |
+
+Over the final build's eleven runs the skin read nil twice in 88,106 frames, against 44 in 24,095 (one in about 550)
+with the published module, and the eight-material probe missed 16 times in 44,000 frames against 23 in 4,000. No
+Lua error in any of those runs. The remainder still needs the fixes: none in seven runs with the module refused. It is
+not the fixes' model reload, the pipeline's own processing, the player copy, or Lua setters; which of the module's
+other paths still searches was not found.
+
+**The x86-64 build** (a copy of build 27102206 on another disk, with the same probe): the published module 0 misses in
+two runs (`xold3`, `xold4`), the patched one 0 in two (`x1`, `x2`); RTX on, the module open, the Remix API ready, no Lua
+error, normal quits. The race shows on the public branch's engine; the earlier x86-64 sessions never met the error.
+
+**Built and checked:** both modules with `tools/ci/build_modules.ps1 -Only fixes,fixes-classic` (the pins' 22 patches
+give `fixes.patched_tree`), `test_engine_lines.py` on the built images (names, engine guards, provenance),
+`test_render_thread_vars.py` (the complete files against both sides of the patch, no direct `FindVar`, `FindVarFast` or
+loading `FindMaterial` left in the patched sources, the MSVC regression), `test_ci_tools.py`'s replay of the 22 patches.
+ToPBR's material reading runs on the main thread (`PumpSnapshots`), so its answers do not change.
 
 ## Evidence and what was changed outside the repository
 
 - `out/gwen/ev/<run>/console.log` and `session.json` (`vanilla`, `rtx1`, `rtx2`, `rtx3`, `rtx_noaddons`, `nofixes`,
-  `calls`, `queue0`, `queue0b`, `others`, `fixed1`, `fixed2`), the probes `out/gwen/probe_branch.lua`,
+  `calls`, `queue0`, `queue0b`, `others`, `fixed1`, `fixed2`, and for the native fix `after1`-`after3`, `g1`-`g3`,
+  `m1`-`m3`, `nr1`, `nr2`, `np1`-`np3`, `pp1`-`pp3`, `nofix_o1`-`nofix_o5`, `setters1`, `setters2`; the x86-64 copy's in
+  `out/gwen/evx`), the probes `out/gwen/probe_branch.lua`,
   `out/gwen/zz_gwenframes.lua`, `out/gwen/block.lua`.
+- An x86-64 test copy outside the Steam library (`GarrysMod_X64`) got the loader, the package and the probe for four runs; the loader
+  was uninstalled and the copy verifies against build 27102206's manifests.
 - The copy `GarrysMod_Main` got the loader, the probe files `lua/autorun/client/zz_gwenframes.lua` and
   `lua/autorun/!!!!!!gwen_block.lua`, `data/gwen_block.txt`; they were removed and the loader uninstalled at the end.
   The user's field game was running and was not touched.

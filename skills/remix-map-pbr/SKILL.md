@@ -63,7 +63,11 @@ texel from Source's specular masks and the colour, and a showroom for the before
 Half-Life 2 PBR RTX's and gm_boreas's for a furnished house: the map's hashes checked against the RTX package's
 classic Remix defaults (they drew its lamps as world-space UI: lit tags), the floors' solid-colour shine overlays
 and the black panels behind its windows left out by material name, so the native loader's sky shines in,
-`$selfillummask` glow masks, and a client switch for open windows ($5.40 in realtime for 57 kept).
+`$selfillummask` glow masks, and a client switch for open windows ($5.40 in realtime for 57 kept). Garry's Mall 2
+(`source/gm_gmall_2_rtx/tools`, branch `claude/gmall2-rtx`) is Atmospheric House's for a mall of 42 stores by as many
+mappers: AI by visibility (1,727 of 4,448 textures), 74 glass materials generated from how Source blended, unlit
+pictures that glow, particle-list tags, the map's own skybox marked as Remix sky (stock RTX showed its parking lot
+night-dark at noon) and merged lens patches (about $58 in realtime for 785 kept).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it
@@ -482,6 +486,10 @@ calling them standards for a new map):
 | The game ends seconds after a screenshot (vphysics.dll access violation, or "CUtlStack::EnsureCapacity ran out of memory!") | The map underflows the material system's stacks ("PopMatrix: Underflow!" in the console) and the `jpeg` command's push then fails: capture the window (gm_stelliferous's `game.screenshot`); with that map's add-on running there was no underflow (lessons, ST) |
 | A space station under a blue daytime sky | The companion's physical sky: draw the map's skybox and an API sun from the add-on, and answer `NativeLoaderSkyFixed` from its load so the companion keeps out also under the player's own sky (ADR 0248; lessons, ST); without an API sun, a sky file (`"sky": "map"`, ADR 0249) does it with no Lua. The player's chat line at the map's start names the sky and how to switch; `nativeloader_sky_status` says why |
 | Station windows an opaque blue sheet | Refract-shader glass has no colour texture: a clear glass material on the windows' live hash (`extra_hashes`) |
+| Outdoors night-dark at noon under a black sky with dark arcs, no sun shadows | The map's own copy of its skybox: no conf list knows its hashes and gmRTX's categoriser logs `Sky: 0`, so Remix draws a cube of pictures around the camera. Mark the skybox textures as sky (category `1 << 2`) from the add-on (lessons, GM) |
+| Glowing white sticks falling outdoors | The map's particle rain (`func_precipitation`): remove it; the player's weather brings Remix's rain (lessons, GM) |
+| `nlctl refuses the package: native/manifest.json is ... bytes; the limit is 1048576` | Thousands of texture files under long names: the packed copy's short names (`pack_mod.py`: `t/<10 hex>.<k>.dds`; lessons, GM) |
+| Glass with no shadows and flat translucency; a world texture without shadows | The classic defaults list its texture as a particle: a tag texture of the add-on's own (`gen_tags.py`; lessons, GM) |
 | A tiling texture's stripe, rusty top edge or grass repeated halfway down at the tile's edges; a road's verge in the middle of the lane | `oai_tex.py --prepare` blended in a copy shifted half a tile across the bands: the band-safe step (gm_fork's `banded_axes`), the first pass kept in `work/ai_dat`, the finals prepared again and their jobs run again (`band_audit.py` lists them; lessons, FK) |
 | A re-prepared texture unchanged in the build | `ai_tex.py` skips a job whose `done.json` still matches, and a new `final.png` does not change the job: delete the `done.json` of the finals that changed |
 | Another remaster's results changed though nobody ran it; `work/ai_dat` the same as the second pass | A hard link written through: `keep_dat.py` and `seed_ai.py` link, and `ai_tex.py` saves into the existing file. Copy instead, and check link counts before a second pass (lessons) |
@@ -498,6 +506,8 @@ calling them standards for a new map):
   on the last build lists nothing but tone changes or near-flat panels, each looked at against its source.
 - A frame-time table, stock against remaster in one session, median and slowest region, with the noise.
 - Load time from the `map` command, and that the addon's `created` line appears with no Lua errors.
+- Outdoors at noon the sky is the sky: look straight up (a map's own skybox copy is a dark cube until marked; lessons,
+  GM).
 - Unloading the map puts back every Remix option and engine setting it changed; nothing forced that R3-016
   forbids.
 - The doc page written in the fork, and the licence status of the derived textures stated.

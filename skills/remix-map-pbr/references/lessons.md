@@ -12,7 +12,7 @@ skybox (2026-11-20), MP = gm_mallparking, an underground mall's parking garage w
 (2026-11-21), FK = gm_fork, a town in a river valley on a map of the largest size (2026-11-22), BO =
 gm_boreas, a snowy landscape of that size over an underground research base (2026-11-22), HP = Half-Life 2
 PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md`), AH = Atmospheric House, a
-furnished two-storey house closed in black panels (2026-12-01).
+furnished two-storey house closed in black panels (2026-12-01), GM = gm_gmall_2, Garry's Mall 2: a mall of 42 stores by as many mappers, 4,448 textures (2026-12-02).
 
 ## Getting the map
 
@@ -168,6 +168,15 @@ furnished two-storey house closed in black panels (2026-12-01).
   out for players who want the frame). The PAS against the whole map, the haze and parallax: nothing measurable.
   Parallax at displace_in 0.0004-0.0006 (plaster, wallpaper) is invisible anyway: `height` 0 for them in
   `overrides.json`.
+
+**What the remaster's frame time buys on a mall of 42 stores** (GM, 2026-12-02, RTX 5090, 4K)
+- The map is heavy for the path tracer in stock and remastered alike (the GPU at 93 %, 40-85 ms a frame): on twelve
+  views the remaster's median was 59 ms against stock's 58 (stock with the remaster's PAS visibility, since the RTX
+  package's whole-map drawing had ended a stock session). Measured one at a time: the 2,601 lights nothing measurable,
+  the glass 0-2 ms, the haze nothing, `ggrtx_vis pvs` 4-7 ms less; the whole map drawn put two views past 100 ms.
+- Frames at the engine's 100 ms cap struck stock and remaster runs alike, a different view each run (the first visit
+  of a packaged texture set, the server's props near a placed player): run each side two or three times and take
+  each view's median without the capped frames; a single run made two remaster views look 2.5 times slower.
 
 ## Loading
 
@@ -549,6 +558,49 @@ furnished two-storey house closed in black panels (2026-12-01).
 - `build_mod.py` named a "from" material's DDS files after the material: four lamp tags encoded copies of the
   lamps' maps (75 MB). A composed map's file is named after the folder it was composed in.
 
+**A map of 4,448 textures: AI by visibility** (GM, 2026-12-02)
+- A mall of 42 stores, each by another mapper, packs 4,448 textures: all of them through the local AI would take a
+  day of GPU time and a package past 4 GB. `tex_jobs.py` keeps world textures with at least 0.002 % of the map's faces
+  and props whose instances times their texture surface reach 20,000 (1,727 jobs); 4K only above 0.2 % of the faces,
+  2K above 0.01 %, props at 1K below a visibility of 100,000. The share counts hidden rooms too: a sky wallpaper in a
+  secret aquarium below the map was 11 % of all faces.
+
+**"Glass" that draws opaque** (GM)
+- Mappers give TV pictures, liquor labels "with glass", nameplates, painted windows and lamp lenses
+  `$surfaceprop glass`, and the name rules match "glass" in such names. A texture is a pane only where a material
+  draws it see-through (`$translucent`, `$additive`, `$alphatest`, a refract or shattered-glass shader); an opaque one
+  takes the opaque windows' recipe (`facade_glass`: glossy, flat), an unlit one the backdrop's. Where one material
+  draws a texture as a pane and another opaquely, the pane wins (one replacement serves both), unless a material
+  makes it glow (`$selfillum`).
+
+**Unlit pictures glow; lit distant views do not** (GM)
+- The closed stores show photos of interiors on unlit brushes (36), with LED backdrops, signs, screens and white
+  light panels: under the path tracer they were lit like paint, dark at night. Every opaque UnlitGeneric texture
+  takes the backdrop recipe (its colour emits; a colour-only AI job, kept whatever its visibility); see-through ones
+  (text panels, holograms, glows, static) stay the game's. The 3D skybox's city is lit in Source, and a self-lit
+  backdrop would glow at night (BO's lesson): a backdrop name on a lit material is a `facade`.
+
+**Glass at scale: generated from how Source blended** (GM)
+- 74 see-through glass textures are too many to write by hand. `gen_glass.py` writes their translucent materials
+  into `overrides.json` by the original's blend: an additive pane (a painted reflection) is clear with a 3 % film,
+  an even alpha (a grey sheet) clear with a 5 % film, a patterned alpha (frames, wire, grime, labels on bottles)
+  keeps what is more opaque than the pane's own level and the pane clear, frosted and foggy names keep the alpha as
+  drawn. The tint is what Source let through, `1 - k * alpha * (1 - colour)` over the wall thickness. Alpha-tested
+  cutouts, window stickers and animated textures stay the game's.
+
+**Textures the classic defaults draw as particles** (GM)
+- The RTX package's classic defaults list six of the mall's glass textures, a grass and a shutter texture as
+  particles (`rtx.particleTextures`: no shadows, approximate translucency), which would undo their glass and PBR.
+  `gen_tags.py` writes a tag for each (the same pixels as BGRA8888, at most 512 px: a tag needs only its own hash, and
+  gm_construct's 2048 px grass would have been 21 MB) and the add-on's generated `tags.lua` binds it to all 42
+  materials, slot by slot; a glass tag's hash goes into the pane's material (`extra_hashes`). The decal list's 108 hits
+  are the usual smart-marked world textures: nothing to do.
+
+**Live hashes from the tracker's dump** (GM)
+- `RemixMaterial.GetAllTextureHashes(material)` returned nothing for every material. A sweep of 60 floor spots, four
+  directions each (two minutes), then `RemixMaterial.DumpAllTextureHashes()` gave 4,728 tracked materials, 4,525 of the
+  map's; 194 textures hashed differently in game, merged by `tex_jobs.py`.
+
 ## AI albedo with OpenAI's image model
 
 **Re-rendering each albedo before PBRify** (AG, the user's request, 2026-11-18)
@@ -701,7 +753,40 @@ request "avoid wasting usage", 2026-11-20)
   with written folders is rebuilt, find the folders whose maps are newer than their `done.json` and delete that
   `done.json`, so `ai_tex.py` makes them again from the map's own input.
 
+**The local AI beside OpenAI** (GM)
+- With 785 OpenAI colours kept (11 by eye), the first local pass only needs the textures OpenAI does not answer or
+  refused, and for the tiling ones it answered a DAT upscale without maps (`--prepare`'s seam band, `keep_dat.py`):
+  the props it answered skip it, and the second pass makes their maps from the new colour. Run the seam upscales
+  first, then prepare, then one pass over every texture's final job.
+- Parallax height maps were a third of the local AI's time; on wallpaper, plaster and ceiling tiles their relief is
+  invisible (AH), and below 0.01 % of the faces a store's corner each: height maps only for the rest
+  (`tex_jobs.py` `NO_PARALLAX`, `HEIGHT_MIN_SHARE`; `compose.py` leaves the others flat).
+
 ## Lights and sky
+
+**A map's own copy of a skybox, drawn as a cube of pictures** (GM, 2026-12-02)
+- Symptom: the parking lot night-dark at noon, in stock and in the remaster: a black sky with dark arcs, no sun
+  shadows, though `nativeloader_sky_status` said 14:00, the sun 60 degrees high, clear weather, the physical sky.
+  Looking straight up showed a cube's edges and a grey disc (the skybox's painted sun).
+- Cause: the map packs its own `skybox/italy*` textures (other bytes than Counter-Strike's), so no conf list knows
+  their hashes, and gmRTX's categoriser logged `Sky: 0`. Remix drew the 2D skybox as geometry around the camera: a
+  closed cube no sunlight enters. Ruled out first: the weather, the clock, the true-scale skybox (removed: as dark),
+  the engine's 3D sky (`r_3dsky` was 0), the map's rain, the RTX fixes' 2D sky renderer (only with the world draw
+  patched out), the Enhanced sky (as dark).
+- Fix: the add-on marks the six skybox textures as Remix sky (`hashes.sky`, category bit `1 << 2`). Check a map's
+  `skyname` textures against the deployed conf's `rtx.skyBoxTextures` and the categoriser's console line, and look
+  straight up outdoors at noon.
+- A category set and removed again in one session kept its effect: the stock tour shot after the test showed the
+  fixed sky. Shoot the stock comparison before changing categories live.
+
+**A map's particle rain** (GM)
+- Five `func_precipitation` volumes (type 4, particle rain) drew as thick glowing white sticks, by day and night. The
+  add-on removes them; the player's weather brings Remix's own rain.
+
+**Concentric lens patches** (GM)
+- The recessed downlight `props/cs_office/light_inset` (594 on the map) has a lens disc and three rings: the "split"
+  shape made four stacked rects per lamp. Patches centred on one spot are one rect now, their output summed: 4,401
+  lights became 2,601 at the same total output.
 
 **Fixture colours from the mapper's light entities** (AG, 2026-11-19)
 - Symptom: offices and toilets peach; the walls white in the map are salmon under the remaster.
@@ -927,6 +1012,10 @@ request "avoid wasting usage", 2026-11-20)
   `RemixMaterial.GetAllTextureHashes` once the material has drawn (`hashes.hideMaterials`), the live hashes listed as
   a fallback.
 
+**`Entity:GetName` is server-side** (GM)
+- The client's sprite hiding called it to spare the secrets' sprites, and the add-on's start stopped at the first
+  sprite: clients cannot read targetnames. The server marks the sprites it keeps (`SetNWBool`), the client skips them.
+
 ## Driving the game
 
 **Tours and frame times without the props the server never sent** (OF, 2026-11-20)
@@ -1080,7 +1169,34 @@ request "avoid wasting usage", 2026-11-20)
 - A small map without soundscapes or cubemaps: its AI nodes (`info_node`) are the floor plan for cameras
   (`survey.py` found one floor face in the whole house). `tour.py` takes a view's `hour` (the native loader's sky).
 
+**The AI guard, other agents' tests and the shared PoC** (GM, 2026-12-02)
+- The guard that pauses the local AI while a game runs saw other agents' loader tests: their hosts are `gmod.exe`
+  copies under `out\` folders that start and end every few seconds. Count a `gmod.exe` only outside `out\`, ignore one
+  whose path cannot be read (it has exited), and stop the AI by its process tree (the venv's `python.exe` is a launcher
+  with the worker as its child).
+- Another agent's PoC runner took no lock and launched seconds after each of this session's games closed: check for a
+  running game in its own command before launching (the main checkout's `poc_session.py` refuses anyway: "a game from
+  this install is already running"), keep game sessions few and short while the local AI has work, and plan them in
+  the other agent's gaps.
+
 ## Packaging and licensing
+
+**Every replacement in 4 GB** (GM, 2026-12-02)
+- The build was 14.4 GB, and `pack_mod.py`'s rules from gm_boreas (every world texture above 0.01 % at 2048, never
+  below the game's own size) left 9.4 GB at the lowest prop density. What fit, every replacement and its maps kept:
+  4096 for the 22 surfaces above 0.2 % of the map's faces, 2048 above 0.1 %, 1024 above 0.01 %, 512 below; props by
+  density down to 2 texels a unit; the game's own size kept only for the fifth of textures seen most (faces on the map,
+  or prop instances times surface), half of it elsewhere, where they are drawn small or far anyway; normal maps one
+  size below their colour except on the largest surfaces (3.86 GB). Dropping the least seen replacements instead
+  would have dropped 1,223 of 1,712 textures for the same bytes. Unlit pictures on brushes count as world surfaces
+  (their share), not as props of unknown size.
+
+**A package manifest over the loader's 1 MiB** (GM)
+- `nlctl` refused the package: `native/manifest.json` lists every file with its size and SHA-256, indented, and 5,689
+  textures under the build's names (`<texture>_<kind>_<digest>.<k>.rtex.dds`) made 1.4 MB against the loader's
+  1,048,576-byte limit. The packed copy now names each file `t/<10 hex>.<k>.dds` (SHA-1 over the composed source's
+  digest, the kind and the size kept) in a short folder (`gmall2_rtx`): 976 KB, and 265 maps that several textures
+  share became one file each. Size the manifest before packing a map of thousands of textures.
 
 **A mod that fits ships whole** (AG, 2026-11-19)
 - `pack_mod.py` applied its size caps (1024 for the long tail of world surfaces, props by density) even when

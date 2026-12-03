@@ -6,6 +6,8 @@ namespace nl::capabilities {
 std::vector<std::string> available() {
   std::vector<std::string> names;
   if (signatures::trusts(signatures::Purpose::render_recipes)) names.emplace_back(signed_render_recipes);
+  names.emplace_back(accelerator_without_rtx);  // ADR 0318
+  names.emplace_back(processor_set);            // ADR 0316
   std::sort(names.begin(), names.end());
   return names;
 }

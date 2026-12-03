@@ -125,7 +125,5 @@ the native button, the deadline and the process WER flag interface.
 
 `test_accelerator_grant.cpp` covers the opt-in policy. The synthetic filesystem probe also lists the real marker and its process-local view. Both startup routes run the grant cases. A second test starts concurrent renamed hosts and denies process queries on its own held child. [accelerator_grant.py](accelerator_grant.py.md) · [running_game_claims.py](running_game_claims.py.md)
 
-`fixture_capabilities.cpp` is linked only into the test proxies `capabilities-test/winmm.dll` and `wsock32.dll`, never
-shipped: its `capabilities::available()` takes the place of the core library's and adds `accelerator-without-rtx` and
-`processor-set` as integration registers them, so `nl_accelerator_grant_lua_*` joins a start's real `status.json` to the
-add-on's real autorun.
+`nl_accelerator_grant_lua_*` runs the shipping proxies, whose `capabilities::available()` registers
+`accelerator-without-rtx` and `processor-set`, and joins a start's real `status.json` to the add-on's real autorun.

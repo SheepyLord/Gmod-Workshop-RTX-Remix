@@ -91,19 +91,4 @@ foreach(name IN ITEMS winmm wsock32)
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks"
     PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks")
 endforeach()
-# For the tests only, never shipped: both bootstraps with the capability list as integration registers it
-# (tests/fixture_capabilities.cpp), so a start's real status.json can be run through the real add-on autorun.
-foreach(name IN ITEMS winmm wsock32)
-  if(name STREQUAL "winmm")
-    set(export_dir generated)
-  else()
-    set(export_dir generated/wsock32)
-  endif()
-  nl_add_proxy(nl_${name}_capabilities_test ${name} ${export_dir})
-  target_sources(nl_${name}_capabilities_test PRIVATE tests/fixture_capabilities.cpp)
-  set_target_properties(nl_${name}_capabilities_test PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/capabilities-test"
-    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/capabilities-test"
-    PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/capabilities-test")
-endforeach()
 add_subdirectory(tests)

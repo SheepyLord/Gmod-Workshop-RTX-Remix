@@ -24,7 +24,9 @@ engine's name search is not safe beside another thread's: under queued rendering
 and then, and Lua's `IMaterial:GetTexture` returned nil for a frame (GMod's Derma skin then raised
 `lua/derma/derma_gwen.lua:14: attempt to index local 'tex' (a nil value)`). Off the main thread the module now finds a
 variable in the material's own parameter list, leaves out a material not precached yet, and asks for a material by
-name only when it is loaded; on the main thread nothing changes. The part ships both builds of it:
+name only when it is loaded; on the main thread nothing changes. A rarer remainder stays; `autorun/cl_rtx.lua` asks
+a nil from the client's `IMaterial:GetTexture` again, at most twice, once the module has opened
+([ADR 0332](../../docs/decisions/0332-a-transient-gettexture-nil-is-asked-again.md)). The part ships both builds of it:
 
 - `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,850,368 bytes, SHA-256
   `4139f9565b1ac4850f9c77f9dec743475fdb224571bdb65e095efb5e96b118cf`

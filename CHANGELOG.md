@@ -38,6 +38,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
   settings up from the render thread in a way the game's engine does not allow beside its own lookups; they now read
   them from the material directly there. In tests the misses fell from 44 in 24,095 frames to 2 in 88,106
   ([ADR 0331](docs/decisions/0331-the-rtx-fixes-find-material-variables-off-the-main-thread-without-the-symbol-search.md)).
+  A texture read that still comes back empty is now read again, so the rare misses left in a map's first minute no
+  longer reach menus or add-ons ([ADR 0332](docs/decisions/0332-a-transient-gettexture-nil-is-asked-again.md)).
 
 ### A smooth first minute on a map (2026-12-03)
 

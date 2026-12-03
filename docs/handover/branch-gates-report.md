@@ -112,6 +112,26 @@ give `fixes.patched_tree`), `test_engine_lines.py` on the built images (names, e
 loading `FindMaterial` left in the patched sources, the MSVC regression), `test_ci_tools.py`'s replay of the 22 patches.
 ToPBR's material reading runs on the main thread (`PumpSnapshots`), so its answers do not change.
 
+## The user's report after the fix: the spawn menu
+
+The user, with ADR 0331's package: opening the spawn menu still raised `derma_gwen.lua:14` (and `:66`, `:95`) from the
+menu bar, scroll bars, a check box, a number box and a category header, beside a remaster's `[Light2RTX] Cleared all
+RTX lights` (printed at a map's start and 20, 40 and 60 s after it). Their game had the patched module and had moved to
+a new public build, 27124575, at 13:29 that day.
+
+| Run | What | Result |
+|---|---|---|
+| `s1` | A copy of build 27124575 (`GarrysMod_Pub27124575`, outside the Steam library), the package, the spawn menu opened three times and the context menu once | no Derma error; the skin read nil twice, while the map loaded |
+| `ws1` | The same with 790 of the user's 823 Workshop add-ons mounted | no error; three nil reads while loading |
+| `pv1`-`pv3` | The Model Hotloader's library with a character selected, its preview drawn by the native renderer (whose `executeItem` looks up 17 shader constants with `FindVar` on the render thread for each part) | the preview drew; no miss |
+| `gwen-field1` | The user's game (the stutter round's field runner on a hidden desktop, settings put back), gm_construct with its remaster, the same menu probe | no miss, no error |
+| `r1`-`r3` | The copy, eight materials read each frame for 4,500 frames, raw and through the wrapper below, the spawn menu opened twice | raw 7, 3, 2 misses in 36,000 reads; wrapped none; no Lua error |
+
+Each error of the burst is a separate skin part, as single missed reads give, and the spawn menu paints hundreds a
+frame. [ADR 0332](../decisions/0332-a-transient-gettexture-nil-is-asked-again.md): with the fixes' module open,
+`cl_rtx.lua` wraps the client's `IMaterial:GetTexture`, a nil asked again at most twice. The remainder's source is
+still not known; the Model Hotloader's per-draw `FindVar` stays as it is (no miss measured with it).
+
 ## Evidence and what was changed outside the repository
 
 - `out/gwen/ev/<run>/console.log` and `session.json` (`vanilla`, `rtx1`, `rtx2`, `rtx3`, `rtx_noaddons`, `nofixes`,
@@ -119,6 +139,11 @@ ToPBR's material reading runs on the main thread (`PumpSnapshots`), so its answe
   `m1`-`m3`, `nr1`, `nr2`, `np1`-`np3`, `pp1`-`pp3`, `nofix_o1`-`nofix_o5`, `setters1`, `setters2`; the x86-64 copy's in
   `out/gwen/evx`), the probes `out/gwen/probe_branch.lua`,
   `out/gwen/zz_gwenframes.lua`, `out/gwen/block.lua`.
+- After the user's report: `out/gwen/evp` (`s1`, `ws1`, `pv1`-`pv3`, `dbg1`, `r1`-`r3`), the field run in
+  `out/stutter/runs/gwen-field1` (its own part of the console only), the probes `out/gwen/zz_spawnmenu.lua`,
+  `zz_preview.lua`, `zz_retry.lua`. A copy of build 27124575 outside the Steam library (`GarrysMod_Pub27124575`, its
+  manifests kept in `out/gtr/manifests`) got the loader, the package, the probes and, for the preview runs, one
+  character of the user's library; all removed, the loader uninstalled, and the copy verifies against the build.
 - An x86-64 test copy outside the Steam library (`GarrysMod_X64`) got the loader, the package and the probe for four runs; the loader
   was uninstalled and the copy verifies against build 27102206's manifests.
 - The copy `GarrysMod_Main` got the loader, the probe files `lua/autorun/client/zz_gwenframes.lua` and

@@ -12069,6 +12069,11 @@ zero-based places in a class's first virtual table; addresses are RVAs.
   mostly in a map's first seconds) needs the fixes (0 in seven runs with the module refused) but not their model
   reload, the pipeline's processing, the player copy or Lua setters (four materials set every frame: 0). On the x86-64
   beta's engine (build 27102206) the published module showed no miss in two runs: the race is the public branch's.
+- **The remainder on the public build 27124575** (2026-12-03, ADR 0332): eight materials read raw each frame missed 2,
+  3 and 7 times in 36,000 reads per run with ADR 0331's module; the same reads asked again at most twice, none. The
+  user's spawn-menu burst was not reproduced: a copy with the package (the spawn and context menus opened, no error),
+  the same with 790 Workshop add-ons mounted, the Model Hotloader's library preview drawn (no miss), the user's game
+  on gm_construct with its remaster (no miss).
 
 - **Building a module for classic**: garrysmod_common's `main` at `d5d79f1` with sourcesdk-minimal at `ab7be3e`
   (not the commit its gitlink names, `6ddf32f`), detouring `4ee4fef` and MinHook `5168188`. They have no 64-bit

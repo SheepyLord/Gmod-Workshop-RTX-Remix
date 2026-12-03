@@ -558,14 +558,14 @@
    "imported": "2026-12-03T04:07:52+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/autorun/cl_rtx.lua": {
-   "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\autorun\\cl_rtx.lua",
+   "source": "<repo>\\out\\tmp\\gates\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\autorun\\cl_rtx.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "8fce96cbe3898047c9e0e33afbda7888bbde60de",
-    "dirty": true
+    "commit": "ae347d4e72fac496d94489434f36a0e63b4c7d75",
+    "dirty": false
    },
-   "imported": "2026-12-03T04:07:45+00:00"
+   "imported": "2026-12-03T22:14:39+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/autorun/cl_rtx.lua.md": {
    "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\autorun\\cl_rtx.lua.md",
@@ -1788,9 +1788,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/autorun/cl_rtx.lua": {
-   "size": 12325,
-   "sha256": "1fdfdc5e6de22a83ddb1a2a3dfd98f027e3452e9d0e711018c17426c9932f9e8",
-   "mtime_ns": 1796270804530774500,
+   "size": 13687,
+   "sha256": "9592ad2b57de05ebb4145559cda6be75d89a89df56e705887ca44637d9e1ff92",
+   "mtime_ns": 1796336079764992400,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/autorun/cl_rtx.lua.md": {

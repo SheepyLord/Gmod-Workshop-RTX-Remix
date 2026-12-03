@@ -43,6 +43,28 @@ RTXFixesLoadNative = function(name)
     error("Unknown RTX native module", 2)
 end
 
+-- NATIVELOADER-GETTEXTURE-RETRY (ADR 0332): with this module loaded under queued rendering, the engine's material
+-- variable lookup can miss for one call while another thread searches the same name table (the module's own render
+-- thread lookups no longer do, ADR 0331; a rarer remainder was measured in a map's first seconds), and
+-- IMaterial:GetTexture then answers nil for a texture the material has. A menu opened then (the spawn menu paints
+-- hundreds of skin parts a frame) raised lua/derma/derma_gwen.lua:14 "attempt to index local 'tex'". A nil is
+-- asked again, at most twice; a material without that texture still answers nil, after three calls.
+do
+    local meta = type(FindMetaTable) == "function" and FindMetaTable("IMaterial")
+    if type(meta) == "table" and type(meta.GetTexture) == "function" and not meta.NativeLoaderGetTexture then
+        local getTexture = meta.GetTexture
+        meta.NativeLoaderGetTexture = getTexture
+        meta.GetTexture = function(material, name, ...)
+            local texture = getTexture(material, name, ...)
+            if texture ~= nil then return texture end
+            texture = getTexture(material, name, ...)
+            if texture ~= nil then return texture end
+            return getTexture(material, name, ...)
+        end
+    end
+end
+-- END-NATIVELOADER-GETTEXTURE-RETRY
+
 -- Tells the native loader's verified multiplayer initializer that normal loading already ran this
 -- payload (a listen host, sv_allowcslua 1, a server shipping these add-ons), so it is not run twice.
 if not NATIVELOADER_VERIFIED_MULTIPLAYER then NATIVELOADER_RTX_NORMAL_LOAD = true end

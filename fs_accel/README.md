@@ -44,10 +44,13 @@ once.
   (`RtlDllShutdownInProgress`) nothing is answered and no lock is taken.
 - **B: file.Find(pattern, title).** GMod's `Addon::FileSystem::FindFirst` walks every entry of every mounted add-on
   for each search with an add-on's title as the path (2.5-2.9 ms a call with 774 add-ons; Extended Spawnmenu makes
-  2,263 of them right after a map loads). The module finds GMod's add-on table by the file system's export and RTTI
-  (`Addon::FileSystem`), reads it once under SEH (every link and size checked, every tree walk with a step budget, so
-  links that never end are refused and never followed; nothing written) into an index of each add-on's directories and
-  files, and answers the same search from it. A change of the table (its sizes, or any list node: its address, owner,
+  2,263 of them right after a map loads). The module gets the file system from the `g_pFullFileSystem` data export
+  on x86-64. Where the export is absent, as on the default and dev branches, it asks `filesystem_stdio.dll`'s
+  `CreateInterface` for `VFileSystem022` and checks the primary `CFileSystem_Stdio` RTTI (ADR 0309). The same
+  RTTI walk finds the embedded `Addon::FileSystem` at `+0x550` on x86-64 and `+0x4d0` on default and dev.
+  A failed lookup or an unexpected object leaves the search to GMod. The module reads the table once under SEH,
+  checks each link and size, and bounds each tree walk so a cycle ends the lookup. It answers searches from a
+  read-only index of each add-on's directories and files. A change of the table (its sizes, or any list node: its address, owner,
   title or path) builds it again, at most every 2 s; meanwhile GMod answers. Two add-ons with one title give each name
   once, as GMod does; a wildcard in the folder part of a pattern is left to GMod. The add-on replaces `file.Find` for
   add-on titles only, after a self-test against GMod's own answers.
@@ -72,13 +75,14 @@ once.
 | `fs_accel.h` | The shared declarations: paths, the cache and its counters (with the switches, shared by both copies), the watcher, the hooks, the start-up marker, the index |
 | `path_rules.cpp` | Which paths the cache may answer for (`normalize`), GMod's add-on wildcards (`wildcard_match`) |
 | `loose_cache.cpp` | A: the cached folders, their listings and verdicts (`LooseCache`), the watcher thread (`Watcher`) |
-| `hooks.cpp` | A: the import hooks on `filesystem_stdio.dll` (chained, once per process, the other copy's hooks recognised by the `nl_fs_accel_v1` export), verify mode, the counters, the start-up marker and `settle()`, `install()` |
+| `hooks.cpp` | A: the import hooks on `filesystem_stdio.dll` (chained, once per process, the other copy's hooks recognised by the `nl_fs_accel_v1` export), verify mode, the counters, the start-up marker and `settle()`, `install()`. The game's `garrysmod` folder comes from this module's own place, `<root>\garrysmod\lua\bin` (the branches keep their executable in different folders, ADR 0309); a host that loaded the code from elsewhere gets only Garry's Mod's two layouts, never a search through the folders above |
 | `prefetch.cpp` | E: the record of a load's reads (`record_start`, `opened`, `read`, `record_list`), the list file (`save_list`, `load_list`), the read-ahead thread (`start`, `status`, `default_budget`, `wait`) |
-| `addon_index.cpp` | B: finding `Addon::FileSystem`, reading GMod's table under SEH, the index and the search (`AddonIndex`) |
+| `addon_index.cpp` | Finds `Addon::FileSystem` through the data export or the `VFileSystem022` factory and RTTI, reads GMod's table under SEH, builds the index and answers searches (`AddonIndex`) |
 | `module.cpp` | `gmod13_open`: the `nlfsaccel` Lua table (`Install`, `Status` (with `links`, the links and junctions cached), `SetEnabled`, `SetVerify`, `FindInAddon`, `Invalidate`, `CountFind`, `Settled`; E: `PrefetchRecord`, `PrefetchSave`, `Prefetch`, `PrefetchStatus`, in the copy that installed the hooks) |
 | `tests/test_loose.cpp` | The path rules and wildcards; the cache's verdicts against Windows' own answers on generated trees; junctions (live, to a missing folder whose parent exists, to one several missing folders deep) and, where the account may make one, a directory symbolic link, against Windows' answers; links that are not cached; a change behind a link that drops it; a folder with a name Windows could fold differently; the hook bodies (answered without the next function, the rest passed on, writes drop a folder, off); the watcher (a change seen, read, the folder dropped, the others answered again); the start-up marker (its own, a running process's, a gone one's, a reused id, text that is no marker) |
 | `tests/test_prefetch.cpp` | E: list names; a record of synchronous and overlapped reads (blocks, first-read order, a handle opened before the record, the cache folder and unread files left out, the budget); the list's round trip and what it refuses (another file, relative and network paths); a read-ahead within its budget, clipped at the file's end, passing over a file of another size and a missing one |
-| `tests/test_index.cpp` | The index against a table laid out as GMod's (built with the same C++ library): directories and files per add-on, a title shared by two add-ons (each name once), a mount that owns nothing, wildcards (one in the folder part left to GMod), case and slashes, a rebuild after a change but not twice within 2 s, a remount with every size the same, a table that does not hold together, a tree link pointing back at its node |
+| `tests/fake_filesystem.cpp` | Builds two stand-in DLLs with the exports and object layouts of the x86-64 and classic lines, including a mounted add-on |
+| `tests/test_index.cpp` | Checks the x86-64 data export, classic factory, both member offsets and refusal of unexpected objects. Exercises the index against GMod's table layout, including directories and files per add-on, shared titles, mounts that own nothing, wildcards, case and slashes, throttled rebuilds, same-size remounts, inconsistent tables and cyclic tree links |
 | `addon/lua/nlloadaccel/load_callbacks.lua` | D2 ([ADR 0241](../docs/decisions/0241-the-load-overlay-names-the-slowest-lua-callbacks.md)): the hooks, timers and net receivers of a map load timed and the slowest named ([its documentation](addon/lua/nlloadaccel/load_callbacks.lua.md)) |
 | `addon/lua/nlloadaccel/arc9_icons.lua` | F ([ADR 0240](../docs/decisions/0240-arc9s-attachment-icons-decoded-when-first-drawn.md)): ARC9's attachment icons decoded when first drawn ([its documentation](addon/lua/nlloadaccel/arc9_icons.lua.md)) |
 | `addon/lua/autorun/!!!!!nlloadaccel.lua` | The add-on: loads the module in the server and client realms, adopts A (or installs it), replaces `file.Find` for add-on titles after a self-test, the checks, the off file for the menu realm, `Settled()` and the tally after a load ([its documentation](addon/lua/autorun/!!!!!nlloadaccel.lua.md)) |

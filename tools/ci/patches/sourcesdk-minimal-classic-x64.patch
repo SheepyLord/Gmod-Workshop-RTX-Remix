@@ -1,0 +1,297 @@
+diff --git a/common/premake5.lua b/common/premake5.lua
+index 19bb3766217f9a83c5042534723dc4dd85c25c81..f58b2596774101f7ed75e2bc3f0c1addc1e63b95 100644
+--- a/common/premake5.lua
++++ b/common/premake5.lua
+@@ -21,7 +21,11 @@ function IncludeSDKCommon()
+ 	filter("system:windows")
+ 		defines("WIN32")
+ 		disablewarnings("4324")
+-		libdirs(current_dir .. "/../lib/public")
++		filter({"system:windows", "architecture:x86_64"})
++			libdirs(current_dir .. "/../lib/public/win64")
++
++		filter({"system:windows", "architecture:x86"})
++			libdirs(current_dir .. "/../lib/public")
+ 
+ 		filter({"system:windows", "configurations:Debug"})
+ 			linkoptions("/NODEFAULTLIB:\"libcmt\"")
+diff --git a/game/client/particlemgr.h b/game/client/particlemgr.h
+index d4537f35429ca84075c56062901b37f0a5e36174..128b83549e6ca119f7d19279b4db28278eb2e426 100644
+--- a/game/client/particlemgr.h
++++ b/game/client/particlemgr.h
+@@ -119,11 +119,7 @@ entities. Each one is useful under different conditions.
+ #include "tier0/fasttimer.h"
+ #include "utllinkedlist.h"
+ #include "utldict.h"
+-#ifdef WIN32
+-#include <typeinfo.h>
+-#else
+ #include <typeinfo>
+-#endif
+ #include "tier1/utlintrusivelist.h"
+ #include "tier1/utlstring.h"
+ 
+diff --git a/public/datacache/imdlcache.h b/public/datacache/imdlcache.h
+index 2cc07e962e39695bccafee0f8d97b39918a96f13..64a240ad69ac61b9956c9041b7c75dca98b806a5 100644
+--- a/public/datacache/imdlcache.h
++++ b/public/datacache/imdlcache.h
+@@ -187,6 +187,7 @@ public:
+ 	virtual studiohdr_t *GetStudioHdr( MDLHandle_t handle ) = 0;
+ 	virtual studiohwdata_t *GetHardwareData( MDLHandle_t handle ) = 0;
+ 	virtual vcollide_t *GetVCollide( MDLHandle_t handle ) = 0;
++	virtual vcollide_t *GetVCollide( MDLHandle_t handle, float flScale ) = 0;
+ 	virtual unsigned char *GetAnimBlock( MDLHandle_t handle, int nBlock ) = 0;
+ 	virtual virtualmodel_t *GetVirtualModel( MDLHandle_t handle ) = 0;
+ 	virtual int GetAutoplayList( MDLHandle_t handle, unsigned short **pOut ) = 0;
+@@ -227,7 +228,7 @@ public:
+ 	// Finish all pending async operations
+ 	virtual void FinishPendingLoads() = 0;
+ 
+-	virtual vcollide_t *GetVCollideEx( MDLHandle_t handle, bool synchronousLoad = true ) = 0;
++	virtual vcollide_t *GetVCollideEx( MDLHandle_t handle, bool synchronousLoad = true, float flScale = 1.0f ) = 0;
+ 	virtual bool GetVCollideSize( MDLHandle_t handle, int *pVCollideSize ) = 0;
+ 
+ 	virtual bool GetAsyncLoad( MDLCacheDataType_t type ) = 0;
+diff --git a/public/materialsystem/imaterial.h b/public/materialsystem/imaterial.h
+index 652136cd956890e8100f5b43947e48eb532b70fb..059d1ad635a88376361a024f8147cd68dd756bb8 100644
+--- a/public/materialsystem/imaterial.h
++++ b/public/materialsystem/imaterial.h
+@@ -602,7 +602,7 @@ public:
+ 
+ 	virtual bool			IsPrecached() const = 0;
+ 
+-	virtual bool			GMOD_Persist() const = 0;
++	virtual void			GMOD_Persist() = 0;
+ };
+ 
+ 
+diff --git a/public/mathlib/ssemath.h b/public/mathlib/ssemath.h
+index c5a144247659fe567262cc8d1aa364aa4f1ff960..193dc3437e9a9cfc1eb675a06e61e6c83f72e9b8 100644
+--- a/public/mathlib/ssemath.h
++++ b/public/mathlib/ssemath.h
+@@ -15,6 +15,9 @@
+ #include <xboxmath.h>
+ #else
+ #include <xmmintrin.h>
++#if defined(_M_X64)
++#include <emmintrin.h>
++#endif
+ #endif
+ 
+ #include <mathlib/vector.h>
+@@ -2412,6 +2415,9 @@ FORCEINLINE i32x4 IntShiftLeftWordSIMD(const i32x4 &vSrcA, const i32x4 &vSrcB)
+ // like this.
+ FORCEINLINE void ConvertStoreAsIntsSIMD(intx4 * RESTRICT pDest, const fltx4 &vSrc)
+ {
++#if defined(_M_X64)
++	_mm_storeu_si128( reinterpret_cast<__m128i *>(pDest->Base()), _mm_cvttps_epi32(vSrc) );
++#else
+ 	__m64 bottom = _mm_cvttps_pi32( vSrc );
+ 	__m64 top    = _mm_cvttps_pi32( _mm_movehl_ps(vSrc,vSrc) );
+ 
+@@ -2419,6 +2425,7 @@ FORCEINLINE void ConvertStoreAsIntsSIMD(intx4 * RESTRICT pDest, const fltx4 &vSr
+ 	*reinterpret_cast<__m64 *>(&(*pDest)[2]) = top;
+ 
+ 	_mm_empty();
++#endif
+ }
+ 
+ 
+diff --git a/public/tier0/platform.h b/public/tier0/platform.h
+index 4c66490a7f3864213619feb161dce5b0ab1b99b3..63f6505546bdd144914b30507924437bd6538da3 100644
+--- a/public/tier0/platform.h
++++ b/public/tier0/platform.h
+@@ -18,6 +18,10 @@
+ #define PLATFORM_64BITS 1
+ #endif
+ 
++#if defined(_MSC_VER) && defined(_M_X64)
++#define COMPILER_MSVC64 1
++#endif
++
+ #if defined(__GCC__) || defined(__GNUC__)
+ #define COMPILER_GCC 1
+ #endif
+diff --git a/public/tier1/convar.h b/public/tier1/convar.h
+index 17522470531946bc5e86fe645a7538d275106cf1..266ad7f0a915cf5709dcdecf5b1a266bf092766f 100644
+--- a/public/tier1/convar.h
++++ b/public/tier1/convar.h
+@@ -16,6 +16,7 @@
+ #pragma once
+ #endif
+ 
++#include <cstdlib>
+ #include "tier0/dbg.h"
+ #include "tier1/iconvar.h"
+ #include "tier1/utlvector.h"
+@@ -349,6 +350,9 @@ public:
+ 	virtual void				AddFlags( int flags );
+ 	virtual	bool				IsCommand( void ) const;
+ 
++	// IsFlagSet reads the registered parent on the classic engine.
++	void RemoveFlags( int flags ) { m_pParent->m_nFlags &= ~flags; }
++
+ 	// Install a change callback (there shouldn't already be one....)
+ 	void InstallChangeCallback( FnChangeCallback_t callback );
+ 
+@@ -390,11 +394,11 @@ private:
+ 									bool bMax = false, float fMax = false, FnChangeCallback_t callback = 0 );
+ 
+ 	// Needed for Gmod, or else it causes a crash on level Shutdown.
+-	virtual void				SetServerValue( const char* pName ) {};
++	virtual void				SetServerValue( const char* value ) { m_pParent->m_serverValue = value; }
+ 
+ 	// Used internally by OneTimeInit to initialize.
+ 	virtual void				Init();
+-	int GetFlags() { return m_pParent->m_nFlags; }
++	virtual int GetFlags() const { return m_pParent->m_nFlags; }
+ private:
+ 
+ 	// This either points to "this" or it points to the original declaration of a ConVar.
+@@ -423,7 +427,7 @@ private:
+ 	// Call this function when ConVar changes
+ 	FnChangeCallback_t			m_fnChangeCallback;
+ 
+-	CUtlString m_unknown;
++	CUtlString m_serverValue;
+ };
+ 
+ 
+@@ -433,7 +437,8 @@ private:
+ //-----------------------------------------------------------------------------
+ FORCEINLINE_CVAR float ConVar::GetFloat( void ) const
+ {
+-	return m_pParent->m_fValue;
++	const char *serverValue = m_pParent->m_serverValue.Get();
++	return *serverValue ? static_cast<float>( std::atof( serverValue ) ) : m_pParent->m_fValue;
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -442,7 +447,8 @@ FORCEINLINE_CVAR float ConVar::GetFloat( void ) const
+ //-----------------------------------------------------------------------------
+ FORCEINLINE_CVAR int ConVar::GetInt( void ) const 
+ {
+-	return m_pParent->m_nValue;
++	const char *serverValue = m_pParent->m_serverValue.Get();
++	return *serverValue ? std::atoi( serverValue ) : m_pParent->m_nValue;
+ }
+ 
+ 
+@@ -455,7 +461,10 @@ FORCEINLINE_CVAR const char *ConVar::GetString( void ) const
+ 	if ( m_nFlags & FCVAR_NEVER_AS_STRING )
+ 		return "FCVAR_NEVER_AS_STRING";
+ 
+-	return ( m_pParent->m_pszString ) ? m_pParent->m_pszString : "";
++	const char *serverValue = m_pParent->m_serverValue.Get();
++	if ( *serverValue )
++		return serverValue;
++	return m_pParent->m_pszString ? m_pParent->m_pszString : "";
+ }
+ 
+ 
+@@ -520,7 +529,7 @@ FORCEINLINE_CVAR const char *ConVarRef::GetName() const
+ //-----------------------------------------------------------------------------
+ FORCEINLINE_CVAR float ConVarRef::GetFloat( void ) const
+ {
+-	return m_pConVarState->m_fValue;
++	return m_pConVarState->GetFloat();
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -528,7 +537,7 @@ FORCEINLINE_CVAR float ConVarRef::GetFloat( void ) const
+ //-----------------------------------------------------------------------------
+ FORCEINLINE_CVAR int ConVarRef::GetInt( void ) const 
+ {
+-	return m_pConVarState->m_nValue;
++	return m_pConVarState->GetInt();
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -537,7 +546,7 @@ FORCEINLINE_CVAR int ConVarRef::GetInt( void ) const
+ FORCEINLINE_CVAR const char *ConVarRef::GetString( void ) const 
+ {
+ 	Assert( !IsFlagSet( FCVAR_NEVER_AS_STRING ) );
+-	return m_pConVarState->m_pszString;
++	return m_pConVarState->GetString();
+ }
+ 
+ 
+diff --git a/tier1/processor_detect.cpp b/tier1/processor_detect.cpp
+index 0aabeb7a17cc034f32cccd8e75bfb913a82aada8..97c89970e780da1296e30b741187dca6a88d1055 100644
+--- a/tier1/processor_detect.cpp
++++ b/tier1/processor_detect.cpp
+@@ -6,7 +6,14 @@
+ // $NoKeywords: $
+ //=============================================================================//
+ 
+-#if defined( _X360 ) || defined( WIN64 )
++#if defined( _M_X64 )
++
++bool CheckMMXTechnology(void) { return true; }
++bool CheckSSETechnology(void) { return true; }
++bool CheckSSE2Technology(void) { return true; }
++bool Check3DNowTechnology(void) { return false; }
++
++#elif defined( _X360 ) || defined( WIN64 )
+ 
+ bool CheckMMXTechnology(void) { return false; }
+ bool CheckSSETechnology(void) { return false; }
+diff --git a/tier1/utlstring.cpp b/tier1/utlstring.cpp
+index 570aab85e338bd638f65500a4d7f149e9f9e9d9a..9f6db95547c6fa356ea08aa23616466937d6e59f 100644
+--- a/tier1/utlstring.cpp
++++ b/tier1/utlstring.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include "tier1/utlstring.h"
+ #include "tier1/strtools.h"
++#include "tier0/memalloc.h"
+ #include <ctype.h>
+ 
+ // NOTE: This has to be the last file included!
+@@ -27,6 +28,11 @@
+ void *CUtlString::AllocMemory( uint32 length )
+ {
+ 	void *pMemoryBlock;
++#if defined(_M_X64) && !defined(NO_MALLOC_OVERRIDE) && !defined(STEAM)
++	// An engine-owned ConVar can share this string with the module.
++	const size_t bytes = static_cast<size_t>( length ) + 1;
++	pMemoryBlock = m_pString ? g_pMemAlloc->Realloc( m_pString, bytes ) : g_pMemAlloc->Alloc( bytes );
++#else
+ 	if ( m_pString )
+ 	{
+ 		pMemoryBlock = realloc( m_pString, length + 1 );
+@@ -35,6 +41,7 @@ void *CUtlString::AllocMemory( uint32 length )
+ 	{
+ 		pMemoryBlock = malloc( length + 1 );
+ 	}
++#endif
+ 	m_pString = (char*)pMemoryBlock;
+ 	m_pString[ length ] = 0;
+ 
+@@ -108,9 +115,7 @@ char *CUtlString::GetForModify()
+ 		// In general, we optimise away small mallocs for empty strings
+ 		// but if you ask for the non-const bytes, they must be writable
+ 		// so we can't return "" here, like we do for the const version - jd
+-		void *pMemoryBlock = malloc( 1 );
+-		m_pString = (char *)pMemoryBlock;
+-		*m_pString = 0;
++		AllocMemory( 0 );
+ 	}
+ 
+ 	return m_pString;
+@@ -136,8 +141,13 @@ void CUtlString::Clear()
+ 
+ void CUtlString::Purge()
+ {
+-    free( m_pString );
+-    m_pString = NULL;
++#if defined(_M_X64) && !defined(NO_MALLOC_OVERRIDE) && !defined(STEAM)
++	if ( m_pString )
++		g_pMemAlloc->Free( m_pString );
++#else
++	free( m_pString );
++#endif
++	m_pString = NULL;
+ }
+ 
+ bool CUtlString::IsEqual_CaseSensitive( const char *src ) const

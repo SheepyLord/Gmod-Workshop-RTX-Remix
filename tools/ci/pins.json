@@ -13,6 +13,61 @@
       "premake/premake-export-compile-commands": "d22b7d1c86b0ca453fdde2ac731627f0b947f636",
       "scanning": "d505081818ebd418af1966be64c09998babc6483",
       "sourcesdk-minimal": "61bf02ea6eaedcabf66784dfb0e54c9e3feefdcc"
+    },
+    "patches": [
+      "tools/ci/patches/garrysmod_common-main-layout.patch"
+    ],
+    "patched_tree": {
+      "helpers/source/ModuleLoader.cpp": "6df055bc7f7e843e93ae7ba406df69d08c6e7a38"
+    }
+  },
+  "garrysmod_common_classic": {
+    "repository": "https://github.com/danielga/garrysmod_common.git",
+    "commit": "d5d79f138fbef953aba8bc9c09edde65b6541af3",
+    "submodules": {
+      "detouring": "4ee4fefec3195b278b0cf59afec869d526e7f5f3",
+      "detouring/minhook": "51681885ccc180e168e915d08a74f8b525ae0d27",
+      "premake/premake-export-compile-commands": "d22b7d1c86b0ca453fdde2ac731627f0b947f636",
+      "scanning": "d505081818ebd418af1966be64c09998babc6483",
+      "sourcesdk-minimal": "ab7be3ebe52c608bbf7b846f757fe18886b9f305"
+    },
+    "sdk_gitlink": "6ddf32f8728ac63ab471865cfa4b9b08b94cb5fa",
+    "patches": [
+      "tools/ci/patches/garrysmod_common-classic-premake.patch"
+    ],
+    "patched_tree": {
+      "premake": "2c536328dcf13b58683d928eca547530236195c8"
+    },
+    "submodule_patches": {
+      "sourcesdk-minimal": {
+        "patches": [
+          "tools/ci/patches/sourcesdk-minimal-classic-x64.patch"
+        ],
+        "patched_tree": {
+          "common": "b879f2769eab423a7ea1e5f4aba65559ee594023",
+          "game": "b07b85f03ef4f17b2ae00573cb6b6abbb5b6696b",
+          "public": "2245a7f58746d86b2b9fe88e30b5e956c968157e",
+          "tier1": "1359a66fb8d8edc67a12a1458b058bd5ff2ef623"
+        }
+      },
+      "detouring/minhook": {
+        "patches": [
+          "tools/ci/patches/minhook-classic-bom.patch"
+        ],
+        "patched_tree": {
+          "src": "f05bd446575cb1c61a0bfb57f073a80a86c1655b"
+        }
+      }
+    },
+    "import_libraries": {
+      "tier0": {
+        "definition": "tools/ci/classic-exports/tier0.def",
+        "sha256": "f72a2e8231e6c6a655f168491aa02d866ee96eabe7a7542a301ae410213845fc"
+      },
+      "vstdlib": {
+        "definition": "tools/ci/classic-exports/vstdlib.def",
+        "sha256": "4331645fd953fd841d78662d9902fc3e11555b66a4a956191955d6333a685ae2"
+      }
     }
   },
   "premake": {
@@ -43,7 +98,8 @@
       "packages/fixes/licenses/oversized-skinning/game-rescan/game-rescan.patch",
       "packages/fixes/licenses/oversized-skinning/bind-cache/bind-cache.patch",
       "packages/fixes/licenses/oversized-skinning/hook-entry/hook-entry.patch",
-      "packages/fixes/licenses/oversized-skinning/bind-pins/bind-pins.patch"
+      "packages/fixes/licenses/oversized-skinning/bind-pins/bind-pins.patch",
+      "packages/fixes/licenses/oversized-skinning/engine-lines/engine-lines.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -51,9 +107,9 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "69a0c30e59c7a63c74e427d931b6d8ccff17e6bc",
+      "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
-      "premake5.lua": "b308ed2f6b0b31aa7b69f0ee576c0bcf5f666cd1"
+      "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },
     "patched_tree_why": "the object ids of the patched index (git write-tree, then rev-parse <tree>:<path>), so build_modules.ps1 checks the native tree with no pushed commit; the first four patches alone give the ids of 913bb6b",
     "client_build": {
@@ -222,14 +278,14 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "d93a9263206ec9e420baf241747456a7a26e72e9aed4129f1b419dca8802f3c0",
+        "sha256": "015434bfa5d90a22db5e30d70257b3501bc535c7dc6928039432f0b11829c8b4",
         "sources": {
           "CMakeLists.txt": "0efaf851b5722791522c4895063af1b8aea184762382260e31f7040ee3e93ab0",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "c97091ff6ec96981ae014281ec39dae3c14ff5e37562a0076aa976086e3760be",
+          "engine_guard": "9b7a0a3ecc5da2bde72eca2c71011068bb8c1fb145c0ed949cc69d5ccc0bef75",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "fa76efee47bb86353c9de5e505019386b502f4ef (with uncommitted changes)",
+        "commit": "57cb84b54ac94d1f69db7162e8b0c168df876063 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -249,14 +305,14 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "9d5d959e4cf15bda1412cb51374d2881d794a9cf45e36b032584a076215f4283",
+        "sha256": "11695b2815a4d48c719faeb644e7991b6f4fe58eb79aba99e12a4365353c338a",
         "sources": {
           "CMakeLists.txt": "0efaf851b5722791522c4895063af1b8aea184762382260e31f7040ee3e93ab0",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "c97091ff6ec96981ae014281ec39dae3c14ff5e37562a0076aa976086e3760be",
+          "engine_guard": "9b7a0a3ecc5da2bde72eca2c71011068bb8c1fb145c0ed949cc69d5ccc0bef75",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "fa76efee47bb86353c9de5e505019386b502f4ef (with uncommitted changes)",
+        "commit": "57cb84b54ac94d1f69db7162e8b0c168df876063 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -277,14 +333,14 @@
         "fs_accel/addon"
       ],
       "packaged": {
-        "sha256": "cdd0d35b989e2ec3d79cf186ec18aa19450fc02bb7410e34c85315371e72b175",
+        "sha256": "8777c9048bf9366efddc5e869fd3e78a164f2098018fafa13a6caa45cda723e1",
         "sources": {
           "CMakeLists.txt": "0efaf851b5722791522c4895063af1b8aea184762382260e31f7040ee3e93ab0",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "fs_accel": "d476ec990273efb06c4fec1c44b53248b9eb1a9359173548bdaf8c863b4bd55a",
+          "fs_accel": "7af98ecd503f14604f76d426f7dfd69d3de09fc66f66f1d333a3d423736e8c26",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "fa76efee47bb86353c9de5e505019386b502f4ef (with uncommitted changes)",
+        "commit": "57cb84b54ac94d1f69db7162e8b0c168df876063 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -305,14 +361,14 @@
         "fs_accel/addon"
       ],
       "packaged": {
-        "sha256": "8f9a90fc4d77868dcff96c9de20949607a832fd08569d6c51450371925e6c44a",
+        "sha256": "e6c4ebfa693bc71bf5949f50696ff7d9848cd0d08339d7ea4912e8dfb21d8a41",
         "sources": {
           "CMakeLists.txt": "0efaf851b5722791522c4895063af1b8aea184762382260e31f7040ee3e93ab0",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "fs_accel": "d476ec990273efb06c4fec1c44b53248b9eb1a9359173548bdaf8c863b4bd55a",
+          "fs_accel": "7af98ecd503f14604f76d426f7dfd69d3de09fc66f66f1d333a3d423736e8c26",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "fa76efee47bb86353c9de5e505019386b502f4ef (with uncommitted changes)",
+        "commit": "57cb84b54ac94d1f69db7162e8b0c168df876063 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -390,7 +446,7 @@
         },
         "commit": "9745f474ee7eb4b756339ae9158d13f167160ec4 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "imported: built from these sources"
+        "how": "kept: a build of these sources is the same image"
       }
     }
   ],

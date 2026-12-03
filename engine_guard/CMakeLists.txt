@@ -1,6 +1,7 @@
 # The engine guard (R23, ADR 0130): a client and a server binary module from one source.
 add_library(nl_engine_guard STATIC guard.cpp watchdog.cpp load_overlay.cpp load_activity.cpp load_eta.cpp crash_report.cpp
-  colour_cap.cpp poster.cpp queue_check.cpp run_check.cpp target_check.cpp matrix_guard.cpp)
+  colour_cap.cpp poster.cpp queue_check.cpp run_check.cpp target_check.cpp matrix_guard.cpp
+  game_root.cpp render_recipes.cpp render_recipe_write.cpp)
 target_include_directories(nl_engine_guard PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nl_engine_guard PRIVATE nl_build_options user32 gdi32)
 
@@ -24,9 +25,10 @@ endforeach()
 add_executable(nl_engine_guard_tests ../loader/tests/test_main.cpp tests/test_guard.cpp tests/test_overlay.cpp
   tests/test_load_activity.cpp tests/test_load_eta.cpp tests/test_crash_report.cpp tests/test_colour_cap.cpp
   tests/test_poster.cpp tests/test_queue_check.cpp tests/test_run_check.cpp tests/test_target_check.cpp
-  tests/test_matrix_guard.cpp)
+  tests/test_matrix_guard.cpp tests/test_game_root.cpp tests/test_render_recipes.cpp tests/test_render_recipe_write.cpp)
 target_include_directories(nl_engine_guard_tests PRIVATE ../loader/tests)
-target_link_libraries(nl_engine_guard_tests PRIVATE nl_engine_guard nl_build_options)
+# The recipe tests run the loader's original x86-64 patches on private copies of the engine bytes.
+target_link_libraries(nl_engine_guard_tests PRIVATE nl_engine_guard nl_core nl_build_options)
 target_compile_definitions(nl_engine_guard_tests PRIVATE
   NL_ENGINE_GUARD_MODULE_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/module.cpp")
 add_test(NAME nl_engine_guard_tests COMMAND nl_engine_guard_tests)
@@ -61,10 +63,17 @@ target_link_libraries(nl_engine_guard_fake_d3d9 PRIVATE nl_build_options)
 set_target_properties(nl_engine_guard_fake_d3d9 PROPERTIES OUTPUT_NAME d3d9 PREFIX ""
   RUNTIME_OUTPUT_DIRECTORY "${nl_colour_fakes}" LIBRARY_OUTPUT_DIRECTORY "${nl_colour_fakes}"
   ARCHIVE_OUTPUT_DIRECTORY "${nl_colour_fakes}")
+# The render recipes ask the engine which line it is (ADR 0309): a stand-in vstdlib.dll whose factory the test sets.
+add_library(nl_engine_guard_fake_vstdlib SHARED tests/fake_vstdlib.cpp)
+target_link_libraries(nl_engine_guard_fake_vstdlib PRIVATE nl_build_options)
+set_target_properties(nl_engine_guard_fake_vstdlib PROPERTIES OUTPUT_NAME vstdlib PREFIX ""
+  RUNTIME_OUTPUT_DIRECTORY "${nl_colour_fakes}" LIBRARY_OUTPUT_DIRECTORY "${nl_colour_fakes}"
+  ARCHIVE_OUTPUT_DIRECTORY "${nl_colour_fakes}")
 add_executable(nl_engine_guard_colour_tests ../loader/tests/test_main.cpp tests/test_colour_cap_e2e.cpp)
 target_include_directories(nl_engine_guard_colour_tests PRIVATE ../loader/tests)
 target_link_libraries(nl_engine_guard_colour_tests PRIVATE nl_engine_guard nl_build_options)
 target_compile_definitions(nl_engine_guard_colour_tests PRIVATE NL_COLOUR_FAKES_DIR=L"${nl_colour_fakes}")
-add_dependencies(nl_engine_guard_colour_tests nl_engine_guard_fake_shaderapi nl_engine_guard_fake_d3d9)
+add_dependencies(nl_engine_guard_colour_tests nl_engine_guard_fake_shaderapi nl_engine_guard_fake_d3d9
+  nl_engine_guard_fake_vstdlib)
 add_test(NAME nl_engine_guard_colour_tests COMMAND nl_engine_guard_colour_tests)
 set_tests_properties(nl_engine_guard_colour_tests PROPERTIES TIMEOUT 60)

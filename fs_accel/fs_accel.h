@@ -275,7 +275,7 @@ struct TableAddress {
 
 class AddonIndex {
  public:
-  // Finds Addon::FileSystem in the loaded filesystem_stdio.dll by its export and RTTI names.
+  // Finds Addon::FileSystem by RTTI in the file system supplied by the data export or the VFileSystem022 factory.
   static bool locate(TableAddress& out, std::string* reason) noexcept;
 
   // What file.Find(pattern, title) gives for the add-ons titled `title`, from the index: false (with a reason) when the

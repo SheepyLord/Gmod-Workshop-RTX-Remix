@@ -1,7 +1,10 @@
 # The loader on Garry's Mod's main branches: report
 
-2026-12-02, Claude (a side session), with Codex workers for research, tests, review and documentation. Decision:
-[ADR 0308](../decisions/0308-the-loader-on-the-main-branches.md). Plan: [main-branch-plan.md](main-branch-plan.md).
+2026-12-02, Claude (a side session), with Codex workers for research, coding, tests, review and documentation.
+Decisions: [ADR 0308](../decisions/0308-the-loader-on-the-main-branches.md) (the loader) and
+[ADR 0309](../decisions/0309-the-packages-native-modules-on-both-engine-lines.md) (the package's native modules).
+Plan: [main-branch-plan.md](main-branch-plan.md). On `main` in two commits, `5a8c272b` (the loader) and the one that
+holds this text (the package), unreleased.
 
 ## What was asked
 
@@ -36,8 +39,8 @@ no line about any of it.
 
 ## How it was tested
 
-- **The gate** (`tools\test.ps1 -Config Release`) passes: 40 CTest tests and 2,468 Python tests. `nl_proxy_tests` grew
-  from 52 to 73 cases (the two hooks, the off switches on both routes, a renamed and a moved executable, a launcher that loads after `wsock32.dll`, one
+- **The gate** (`tools\test.ps1 -Config Release`) passes: 40 CTest tests and 2,468 Python tests at the loader's
+  commit, 2,488 with the package's port. `nl_proxy_tests` grew from 52 to 73 cases (the two hooks, the off switches on both routes, a renamed and a moved executable, a launcher that loads after `wsock32.dll`, one
   start with both files in either layout, an older loader's `winmm.dll` beside the new `wsock32.dll`, a
   `LauncherMain` behind an `E9` or `FF 25` jump, and three refusals that must leave the game vanilla with their
   reason in the log); the deployment, session and exit-observer scenarios through the launcher route
@@ -56,8 +59,8 @@ no line about any of it.
   in 22.8 s), activated the runtime, redirected the shader DLL, applied three of the seven render recipes (the other
   four do not occur in that engine build) and the game reached the map in 31.3 s. Then the RTX fixes' client module
   crashed: the next section.
-- **The x86-64 PoC with the package built from this commit**, three sessions to gm_construct, run again after the
-  review's fixes, each path traced, with all seven render recipes applied, no Lua error and a normal quit: the new bundle (the log says `proxy=winmm.dll`,
+- **The x86-64 PoC with the package built from the loader's commit**, three sessions to gm_construct, run again
+  after the review's fixes, each path traced, with all seven render recipes applied, no Lua error and a normal quit: the new bundle (the log says `proxy=winmm.dll`,
   `phase=exe_entry_point`; `bin\win64\WSOCK32.dll` is loaded and stays a proxy); the released 0.16.0 `winmm.dll`
   alone (from the GitHub release's bundle); the released `winmm.dll` with the new `wsock32.dll` beside it (0.16.0
   starts, the new file stays a proxy).
@@ -85,46 +88,93 @@ no line about any of it.
 
 ## The package's native modules on the default branch
 
-The default and dev branches run another engine build than the x86-64 branch ("the classic line" below): the base
-of its engine interfaces has five functions where the x86-64 branch has nine, so the material system, the file
-system, the model cache, the studio renderer and the console-variable interface are laid out differently, console
-variables store their numbers differently, and the same engine functions are compiled to other machine code. A module
-built for the x86-64 branch's engine that talks to those interfaces misreads the classic one.
+Decision: [ADR 0309](../decisions/0309-the-packages-native-modules-on-both-engine-lines.md). The default and dev
+branches run another engine build than the x86-64 branch ("the classic line" below): the base of its engine
+interfaces has five functions where the x86-64 branch has nine, so the material system, the file system, the model
+cache, the studio renderer and the console-variable interface are laid out differently, console variables store their
+numbers differently, and the same engine functions are compiled to other machine code. A module built for the x86-64
+branch's engine that talks to those interfaces misreads the classic one. The facts are in
+[RESEARCH.md](../RESEARCH.md), section "Two engine lines".
 
-What the research found, module by module (static analysis of the three builds, each claim with an instruction or a
-table from every build; the evidence is local, see below):
+What each module needed, and has now:
 
 | Module | On the classic line |
 |---|---|
-| Model Hotloader's four natives | Already choose the classic slots for what they call, and know the layout. One optional physics diagnostic reads past two tables (it only prints) |
-| RTX client module, VR, glass, Delirium, the material editor's bridge | Use nothing that differs |
-| Engine guard | Its recognisers find their targets (the fallback call site through a second shape, built here). Three log paths were derived from the executable's place and would have been written two folders above the game: derived from the module's own place now. The loader's four render recipes that do not occur there get the classic line's variants from the guard, since released loaders accept only the exact recipes the package carries today and a manifest cannot hold more |
-| Load accelerator | Its add-on index looked the file system up through an export that only the x86-64 branch has, and fell back to the game's slower search: it asks the file system's factory now |
-| RTX fixes' client module | Needs a build of its own: it is compiled against the x86-64 branch's headers, registers console variables the engine calls back into, and finds engine functions by signatures of the other build. In the first session it also derived the game's root from the executable's place and made its ToPBR folder two folders above the game. A second binary built against corrected classic headers links from the same source; its private signatures, offsets and patches are being ported with the research's tables |
-| RTX Water, the debug module | Not ported yet; they must stay off on the classic line until they are |
+| Model Hotloader's four natives | Already chose the classic positions for what they call. One optional physics diagnostic reads past two tables (it only prints): a follow-up |
+| RTX client module, VR, glass, Delirium, the material editor's bridge | Use nothing that differs: unchanged |
+| Engine guard | Its recognisers find their targets, the fallback call site through a second shape. Its logs go to the game's folder, found from the module's own place (they would have gone two folders above it). Where the engine registers the classic console-variable interface, and only there, it applies that line's forms of the four render recipes the loader cannot apply there: released loaders accept only the exact recipes the package carries today, and a manifest cannot hold more. Each write happens with every other thread stopped and none inside the bytes |
+| Load accelerator | Finds the file system through its factory where `lua_shared.dll` exports none |
+| RTX fixes' client module | Built twice from one source: `gmcl_RTXFixesBinary_win64.dll` as before for the x86-64 branch, `gmcl_RTXFixesBinaryMain_win64.dll` against corrected classic headers. What it knows about the engine privately (23 sites on the x86-64 build, 28 on the public and dev builds) is kept per line. Each binary checks at open that it is in its own engine and otherwise raises "engine line mismatch"; the add-on's Lua asks for the module of the layout it finds and, at that error, for the other. The game's folder comes from the module's place |
+| RTX Water, the debug module | Their native modules are not ported and are not asked for on the classic line: Water draws its Lua meshes there |
 
-State at this commit: the loader's part is in. The engine guard's and the load accelerator's changes and the RTX
-fixes' second build are in work on the same branch and land with their own decision record, tests and sessions on
-the public and dev copies. Until then a default-branch game with the new loader starts RTX and then meets the
-unported fixes module: nobody has such a loader, since none is released.
+Coded by Codex workers from research on the three builds (each claim with an instruction or a table from every
+build), reviewed and tested by Claude. What the sessions found that no offline check had:
+
+- **Both fixes binaries refused the right engine.** Their check counted the material system's table entries only while
+  they pointed into `materialsystem.dll`, and the engine guard replaces one of them before the fixes open. An entry
+  now counts when it points to executable memory anywhere in the process. The x86-64 branch would have lost the
+  fixes the same way.
+- **GMod's `BRANCH` says "x86-64" in the default branch's 64-bit game too**, so the Lua's first guess went to the wrong
+  binary at every start. It goes by the layout now (`garrysmod/bin/win64/lua_shared.dll`).
+- **RTX Water's start failed at a second start** on the public copy: reading back the materials an earlier start had
+  changed, it met a material whose flags the game gave as nil, which the x86-64 branch's game never did. Its Lua
+  reads that as no flags now.
+- **The engine guard's recipes could have met the wrong engine.** Nothing in them asked which line they were on; a
+  short pattern of one line's code can occur once in the other's by chance. They occur nowhere in the x86-64 PoC's
+  files today, and the guard now asks the engine first.
+- **On the dev copy every RTX start logs one Lua error** from the game's own skin script, the same file as in the
+  public build: the skin material's texture is nil when the first hint is painted. Not on the public copy, not in the
+  dev copy's start without the loader. With the nil flags above it is the second sign that on the classic line a
+  material read at a map's start can come back incomplete under RTX. Open: the dev build is the next public one.
+
+### The sessions with the package built from this commit
+
+Each run starts the game to gm_construct with the package's add-ons, then a probe prints what loaded, spawns three
+props and a citizen, flips every `rtx_patch_*` culling switch and puts it back, and asks for the other line's fixes
+binary. Run B is a second start that changes the map to gm_flatgrass first and sends `disconnect` before `quit`.
+Multicore rendering was on in all of them (`gmod_mcore_test 1`, `mat_queue_mode 2`: the copies start with the user's
+cloud configuration).
+
+| Where | Loader files | Runs | Result |
+|---|---|---|---|
+| Public copy (25375506) | the new two | A, B | `phase=launcher_main`, `proxy=wsock32.dll`; 2,099 changes deployed in 25.9 s; the loader applied 3 of its 7 recipes and the engine guard the other 4 in their classic form; the classic fixes binary opened ("Remix API: ready"), resolved every culling patch (two box functions, five brush branches) and hooked the file system at 69 and 81; ToPBR's folder inside the game, nothing above it; RTX Water on its Lua meshes, and its second start read back what the first had saved; the x86-64 binary, asked for, refused with "engine line mismatch (VEngineCvar007, VMaterialSystem080)" and changed nothing; path traced; no Lua error; normal quits |
+| x86-64 PoC | the new two | A, B | `phase=exe_entry_point`, `proxy=winmm.dll`; the loader applied 7 of 7, the guard reported its four `absent`; the x86-64 fixes binary opened; RTX Water on its native core; the classic binary, asked for, refused with "(VEngineCvar004, VMaterialSystem080)"; path traced; no Lua error; normal quits |
+| x86-64 PoC | the released 0.16.0 `winmm.dll` alone | A | the same as with the new files |
+| Dev copy (27072695) | the new two | A, B | as on the public copy (2,099 changes in 18.4 s, 3 of 7 and 4 of 4, the classic binary, Water on its Lua meshes, the x86-64 binary refused, path traced, normal quits), with one Lua error in each start from the game's own skin script (`lua/derma/derma_gwen.lua:14`, the skin's texture nil when the first hint is painted). The copy first would not start at all, with or without the loader: that build does not write `steam_appid.txt` as the others do, and a copy outside Steam needs one |
+
+The signature audit (`tools\qa\hook_signature_audit.py`, the final fixes source): 23 live sites on the x86-64 PoC's
+build, 28 on the public and 28 on the dev build, ten detours at function entries and eight complete patch groups on
+each, no problem.
 
 ## Not tested
 
-- The field install, on purpose: the user's game stays as it is (the user switched it to the dev branch themselves).
-- A session on the dev copy: it was audited and its files compared, not started.
+- The field install, on purpose: the user's game stays as it is. (Steam's log says they switched it to the dev
+  branch at 13:20 that day and back to the x86-64 branch at 14:42.)
+- The x86-64 branch's newest build in a running game. The PoC is that branch's build of 2026-11-12; the build of
+  2026-12-02 (27098851, the user's game) has rebuilt engine DLLs. It was read, not run: the fixes' x86-64
+  signatures resolve in it (23 sites, ten detours at entries, eight complete groups, no problem), its material
+  system's table has the 151 entries the fixes' new check asks for and it registers `VEngineCvar007`, the loader's
+  seven recipes occur once each and the guard's classic forms not at all, `lua_shared.dll` exports the same names,
+  and the entry route is available.
+- The released loaders 0.14.0 and 0.15.0: only 0.16.0 was run against the new package (the three parse the same
+  manifest, and the package's manifest is unchanged but for one more payload file).
+- A real game update: the renamed and moved executables are fixtures; `tools\qa\loader_route_audit.py` and
+  `tools\qa\hook_signature_audit.py` are the checks for the day one comes.
 - The x86-64 PoC against its depot manifests: Steam's cache dropped that build's manifests when the user's game moved
   to the dev branch that day, so `verify_install.py` has nothing to compare it with. The loader's tests and the
   installer's checks are what says it writes no file of Steam's there.
-- The released loaders 0.14.0 and 0.15.0: only 0.16.0 was run against the new package (the three parse the same
-  manifest, and the package's manifest is unchanged).
-- A real game update: the renamed and moved executables are fixtures; the audit tool is the check for the day one
-  comes.
-- Another Windows than this computer's (11, build 26300): `wsock32.dll`'s exports are generated from it; the build
-  check accepts an older system with fewer exports, and the GitHub build is the second system.
-- VR, multiplayer and the 32-bit game on the default branch.
+- Another Windows than this computer's (11, build 26300) in a game: `wsock32.dll`'s exports are generated from it; the
+  build check accepts an older system with fewer exports, and the GitHub build (Windows Server 2022) passes its
+  tests.
+- On the classic line: VR, multiplayer, the 32-bit game, ToPBR writing maps, imported characters (the Model
+  Hotloader's natives were read, not run there), water seen up close, a long play session. The sessions are short
+  and scripted: a start, props and a citizen, the culling switches, a change of map, a disconnect.
+- GitHub's package workflow with the fixes' second build: only a person starts it. The script it runs built both
+  binaries here.
+- With an x86-64 binary asked first on the classic line, or the other way round, in a real game the retry itself:
+  the tests cover it with the shipped Lua in LuaJIT, the sessions cover the refusal.
 
 ## What is left for the release
-
 
 The user decides when; these are the steps that were deliberately not done:
 
@@ -138,13 +188,37 @@ The user decides when; these are the steps that were deliberately not done:
 4. A notice for a player on the default branch who has only the older `winmm.dll`: the game starts vanilla there and
    nothing says why. It can be shown by the package once the release record names a loader that starts on that
    branch; before that it would announce a loader that does not exist.
-5. `CHANGELOG.md`: the entries for the loader release.
+5. `CHANGELOG.md`: the entries for the loader release and for the package's second engine line.
 6. GitHub's package workflow for the release, started by a person
-   ([ADR 0108](../decisions/0108-releases-built-on-github-by-hand-development-built-here.md)).
+   ([ADR 0108](../decisions/0108-releases-built-on-github-by-hand-development-built-here.md)). It builds the fixes'
+   two binaries with the script that built them here (`tools/ci/build_modules.ps1`, both sets of pins); that workflow
+   itself has not run since this work.
+7. On the release day, both audits against the builds of that day, each branch's:
+   `tools\qa\loader_route_audit.py` and `tools\qa\hook_signature_audit.py --line X` and `--line classic`. The dev
+   build is the next public one.
+8. The user's decisions on the [five designs](loader-next-designs.md) for more loader features.
+
+## Follow-ups this work found and left
+
+- RTX Water's native core and the debug module for the classic line.
+- The Model Hotloader's optional physics diagnostic reads past two engine tables on the classic line (it only
+  prints, and only when asked).
+- The skills' tools (`rpai`'s game bridge and hash helper, the content-pack scripts) look for `bin\win64\gmod.exe`.
+- `tools\poc_session.py` reports a run whose game exited before the map as `early_exit` with exit code 0. The dev
+  copy's first runs looked passed that way.
+- The PoC is the x86-64 branch's build of 2026-11-12; the branch's builds of 2026-12-02 rebuilt the engine DLLs.
+  It wants refreshing, and with it `docs/ENVIRONMENT.md`'s build and manifests.
+- "[HWSkin] Invalid VTX mesh header" lines in every RTX session, on both lines, also with the released loader and
+  the published package: the fixes read a model's strip table with a stride the game does not use for newer models.
+- The Lua error at each RTX start on the dev build (the sessions' table above), and what makes a material read at a
+  map's start incomplete on the classic line.
+- The fixes' older discrepancies that the port's research listed and kept as they were (an entity transform read at
+  another offset than the game's, a mesh type four bytes larger than the game's, calls into the studio renderer's
+  configuration at positions that are other functions on the x86-64 branch): they predate this work on the x86-64
+  branch and behave there as before.
 
 ## Evidence
 
-- Local, git-ignored, in the main checkout's `out\loader-main-branch-2026-12-02`: the depot manifests of the public and dev builds; `runs\main-01` (the first session on the public copy, with its crash dump), `runs\x-01` and `runs\x-02` (the three x86-64 sessions before and after the review's fixes: logs, module lists, screenshots); `runs\main-smoke` and `runs\main-smoke-2` (the smoke test, likewise); `port\` (the research: `culling`, `studiorender`, `modelload-patches`, `abi-fixes`, `abi-own`, each with a `report.md`, scripts that recompute it and their outputs); `verify-main-after-sessions.json`.
-- The spike that chose a second build for the RTX fixes: `out\spike-classic\REPORT.md` in this branch's worktree.
-- The GitHub build of the bundle (`build.yml`, started by hand on `main` once this commit is pushed): its run and the
-  bundle's hashes follow in a commit of their own.
+- Local, git-ignored, in the main checkout's `out\loader-main-branch-2026-12-02`: the depot manifests of the public and dev builds; `runs\main-01` (the first session on the public copy, with its crash dump), `runs\x-01` and `runs\x-02` (the three x86-64 sessions before and after the review's fixes: logs, module lists, screenshots); `runs\main-smoke` and `runs\main-smoke-2` (the smoke test, likewise); `runs\main-02` and `runs\port-main` (the port's first sessions on the public copy: the refused engine, the water error), `runs\port-main-2`, `runs\port-x` and `runs\port-dev-2` (the sessions in the table above), `runs\port-dev`, `runs\dev-smoke` and `runs\dev-appid` (the dev copy that would not start, and why); `audit-fixes-final-*.txt` (the signature audits); `port\` (the research: `culling`, `studiorender`, `modelload-patches`, `abi-fixes`, `abi-own`, each with a `report.md`, scripts that recompute it and their outputs); `verify-main-after-sessions.json`.
+- The spike that chose a second build for the RTX fixes and the workers' notes: `out\spike-classic\REPORT.md` and `out\port-fixes\` in the side session's worktree (git-ignored).
+- The GitHub build of the bundle (`build.yml`, started by hand on `main`, no tag): [run 46996583875](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/actions/runs/46996583875) on `51baeb25` passed, 40 CTest tests and 2,468 Python tests (57 skipped on the runner). Its bundle `gmod-native-loader-0.16.0+51baeb25.zip`: SHA-256 `43fbdfbf16157d0939084ff8ab7f202169598228c25e52db64bc9431037f59da`; `winmm.dll` 2,037,760 bytes, `357d2747014e7494330266553e51d44455afa5c03a36dfff376508a8d9dab6b3`; `wsock32.dll` 2,034,688 bytes, `f88adca6b9503b7752d489f412cff1aec1716f5e6384dd304d85e61098b82a93`. The artifact expires two days after the run. Two earlier runs that day failed in three tests added since the workflow last ran on 2026-11-07, none of this work: a rounding tie in a VR fixture, `numpy` missing on the runner, and the runner's DbgHelp faulting on a file that is no PDB; each is fixed.

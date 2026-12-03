@@ -101,6 +101,7 @@ FAKE = {
     'garrysmod/rtx-remix/mods/base_mod/breakable_glass/glass.usda': b'#usda 1.0\n',
     'garrysmod/rtx-remix/mods/~gmod_topbr/textures/b.dds': b'DDS b',
     'x86_64/Release/gmcl_RTXFixesBinary_win64.dll': b'MZ fixes',
+    'x86_64/Release/gmcl_RTXFixesBinaryMain_win64.dll': b'MZ classic fixes',
     'x86_64/Release/gmcl_RTXFixesBinary_win64.lib': b'lib',
     'x86_64/Release/gmcl_rtxwater_win64.dll': b'MZ water',
     'x86_64/Release/gmcl_rtxdebug_win64.dll': b'MZ debug',
@@ -112,6 +113,7 @@ EXPECTED_ROOTS = [
     'garrysmod/addons/nativeloader', 'garrysmod/addons/niknaks',
     'garrysmod/addons/remixbinary', 'garrysmod/addons/rtx_agent', 'garrysmod/data/remix_map_configs',
     'garrysmod/lua/bin/gmcl_RTXFixesBinary_win64.dll',
+    'garrysmod/lua/bin/gmcl_RTXFixesBinaryMain_win64.dll',
     'garrysmod/lua/bin/gmcl_rtxwater_win64.dll', 'rtx-remix/mods/base_mod', 'rtx-remix/mods/nativeloader_ui',
     'rtx-remix/mods/~gmod_topbr',
 ]
@@ -189,6 +191,7 @@ class PackageFixesTests(unittest.TestCase):
         files = {
             'native/payload/shaders/stdshader_dx6.dll': 'garrysmod/bin/win64/stdshader_dx6.dll',
             'native/root/garrysmod/lua/bin/gmcl_RTXFixesBinary_win64.dll': 'x86_64/Release/gmcl_RTXFixesBinary_win64.dll',
+            'native/root/garrysmod/lua/bin/gmcl_RTXFixesBinaryMain_win64.dll': 'x86_64/Release/gmcl_RTXFixesBinaryMain_win64.dll',
             'native/root/garrysmod/lua/bin/gmcl_rtxwater_win64.dll': 'x86_64/Release/gmcl_rtxwater_win64.dll',
         }
         if debug:
@@ -516,7 +519,8 @@ class PackageFixesTests(unittest.TestCase):
         self.assertIn('git submodule', err)
         self.build('--out', self.root / 'x', '--exclude-addon', 'emptysub')
         (addons / 'emptysub').rmdir()
-        for rel in ('x86_64/Release/gmcl_rtxwater_win64.dll', 'garrysmod/bin/win64/stdshader_dx6.dll'):
+        for rel in ('x86_64/Release/gmcl_RTXFixesBinaryMain_win64.dll', 'x86_64/Release/gmcl_rtxwater_win64.dll',
+                    'garrysmod/bin/win64/stdshader_dx6.dll'):
             (self.repo / rel).unlink()
             code, _, err = self.run_tool('--out', self.root / 'y')
             self.assertEqual(code, 1, rel)

@@ -21,8 +21,8 @@ inline constexpr std::uint64_t kGiveUpMs = 15 * 60 * 1000;
 
 // Starts the watch for the calling (main) thread of `realm` ("client", "server"); a second call while
 // it runs does nothing. The two copies of the module each watch their own realm's start; at most one
-// message is shown per process.
-void start(std::string_view realm) noexcept;
+// message is shown per process. Returns what happened for the realm's status.
+const char* start(std::string_view realm) noexcept;
 // The realm's start-up is over: the watch ends. True when this start was reported as stalled and then
 // went on after all (the companion then removes the report: no notice for it at the next start).
 bool done() noexcept;

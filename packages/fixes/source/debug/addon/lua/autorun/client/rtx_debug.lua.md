@@ -11,3 +11,5 @@ gate. This companion does not change sv_allowcslua or fetch/upload data. Protoco
 returned locally; oversized or unserializable results fail cleanly.
 
 Native loader (ADR 0206): before it loads the `rtxdebug` module it returns unless the companion's first autorun says this machine's loader activated RTX (`NativeLoaderRTXStart`) or the verified multiplayer initializer runs it, so a start through an off switch, a removed loader or files a loader left behind load no debug module.
+
+The packaged Lua adapter also requires RTXFixesXNativeReady, set by the fixes autorun after the X client opens. Other engine lines return before require, creating the request directories or registering hooks. This applies to the shipped adapter. The pinned historical source checkout remains the input for building the native debug module.

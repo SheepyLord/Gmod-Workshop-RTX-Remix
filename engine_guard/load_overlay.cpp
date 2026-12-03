@@ -1,5 +1,6 @@
 // The map-load overlay (R24, ADR 0134): see load_overlay.h.
 #include "load_overlay.h"
+#include "game_root.h"
 #include "watchdog.h"
 #include <windows.h>
 #include <algorithm>

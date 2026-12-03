@@ -34,8 +34,6 @@ Remaining remaining(std::uint64_t ms);
 // kBarCap at `end_ms`; past `end_ms` it creeps from kBarCap toward kBarLimit. Never below `anchor`.
 double bar_fraction(double anchor, std::uint64_t anchor_ms, std::uint64_t now_ms, std::uint64_t end_ms);
 
-// The game's garrysmod folder, found up from this process's executable (<root>\bin\win64\gmod.exe); empty if none.
-std::wstring garrysmod_folder();
 // <garrysmod>\data\nativeloader\load_times.txt; empty for an empty folder.
 std::wstring history_path(const std::wstring& garrysmod);
 // The file's text, or nothing when it is missing, unreadable or larger than kHistoryLimit.

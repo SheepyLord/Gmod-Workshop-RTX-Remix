@@ -157,4 +157,26 @@ nl_fake_colour4fv PROC                 ; (this, const float* rgba = rdx)
     int 3
     int 3
 nl_fake_colour4fv ENDP
+
+; A classic vertex-size query (ADR 0309). The caller supplies the size a mesh description would hold.
+nl_fake_describe PROC
+    mov dword ptr [r8+48h], edx
+    ret
+nl_fake_describe ENDP
+
+ALIGN 16
+PUBLIC nl_fake_vertex_size
+nl_fake_vertex_size PROC FRAME
+    sub rsp, 138h
+    .allocstack 138h
+    .endprolog
+    db 48h, 8bh, 0d1h              ; mov rdx,rcx as in the game's function
+    lea r8, [rsp+20h]
+    db 33h, 0c9h                   ; xor ecx,ecx
+    call nl_fake_describe
+    mov eax, dword ptr [rsp+68h]
+    add rsp, 138h
+    ret
+nl_fake_vertex_size ENDP
+    db 7 dup (0cch)                ; the relocated epilogue uses these seven bytes
 END

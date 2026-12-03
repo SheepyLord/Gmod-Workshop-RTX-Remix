@@ -53,23 +53,6 @@ double bar_fraction(double anchor, std::uint64_t anchor_ms, std::uint64_t now_ms
   return base + (kBarLimit - base) * (over / (over + 20.0));
 }
 
-std::wstring garrysmod_folder() {
-  std::wstring exe(32768, L'\0');
-  const DWORD length = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
-  if (!length || length >= exe.size()) return {};
-  exe.resize(length);
-  // <root>\bin\win64\gmod.exe (or <root>\gmod.exe): the root holds garrysmod\data.
-  std::wstring folder = exe.substr(0, exe.find_last_of(L"\\/"));
-  for (int up = 0; up < 3 && !folder.empty(); ++up) {
-    const DWORD attributes = GetFileAttributesW((folder + L"\\garrysmod\\data").c_str());
-    if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY)) return folder + L"\\garrysmod";
-    const auto cut = folder.find_last_of(L"\\/");
-    if (cut == std::wstring::npos) break;
-    folder.resize(cut);
-  }
-  return {};
-}
-
 std::wstring history_path(const std::wstring& garrysmod) {
   if (garrysmod.empty()) return {};
   return garrysmod + L"\\data\\nativeloader\\load_times.txt";

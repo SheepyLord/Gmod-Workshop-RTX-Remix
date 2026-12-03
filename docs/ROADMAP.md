@@ -64,8 +64,13 @@ be removed). **The loader's part is built and on `main`, unreleased and unannoun
 bootstrap is two files, `bin\win64\winmm.dll` and `bin\win64\wsock32.dll`; the second starts the loader from
 `launcher.dll`'s `LauncherMain` in the game whose executable is `<root>\gmod_win64.exe`, whatever that executable is
 called (the user: the loader must still work after a game update). The x86-64 branch behaves as before with the new
-files, with the released 0.16.0 and with a mix of both. The package's native modules meet another engine build on
-those branches and are being ported in the same round; the report says how far that is. The release itself (the
+files, with the released 0.16.0 and with a mix of both. **The package's native modules are ported too**
+([ADR 0309](decisions/0309-the-packages-native-modules-on-both-engine-lines.md)): those branches run another engine
+build than the x86-64 branch, so the engine guard applies their variants of four render recipes, the load accelerator
+finds the file system another way, and the RTX fixes' client module is built a second time for them
+(`gmcl_RTXFixesBinaryMain`), each module checking which engine it is in. On copies of the public and dev builds the
+new files start RTX and the map is path traced; RTX Water's native module and the debug module are not ported and
+stay off there. The release itself (the
 version, the texts players read, the notice for a player who has only the older file) waits for the user, who plans
 more loader features for it: [the plan](handover/main-branch-plan.md) and the report list what is left.
 
@@ -73,7 +78,7 @@ more loader features for it: [the plan](handover/main-branch-plan.md) and the re
 |---|---|
 | Performance round 2, H1 | Merged with round 2 (2026-11-30): the Hotloader's carrier bone capture, compared in one launch (with four characters the slowest 1 % of frames 0.8 ms shorter, the median unchanged) and by the pose probe (0 of 58 bones different). [H1 report](handover/perf-r2-hotloader-report.md), [round report](handover/perf-round-2-report.md) |
 | Enhanced sky in the Remix menu | Merged with the sky on 2026-11-26 (runtime patch 0114, seven languages); Graphics Settings' sky sections checked in the PoC in English. [Task M report](handover/sky-enhanced-M-report.md) |
-| Next loader release: the main and prerelease branches | Postponed (the user, 2026-11-25) |
+| Next loader release: the main and prerelease branches | Built 2026-12-02, unreleased (postponed on 2026-11-25, approved for the next loader release on 2026-12-02): the two-file bootstrap (ADR 0308) and the package's native modules on those branches' engine (ADR 0309) are on `main`; the release, its texts and five designs for more loader features wait for the user. [Report](handover/main-branch-report.md), [designs](handover/loader-next-designs.md) |
 | Performance round 1: higher FPS and less VRAM, the same picture | Done 2026-11-30 (the user's request of 2026-11-29; merged and published at their word): the five picked changes, runtime patches 0125-0127, the fixes' eighteenth native patch, ADRs 0280-0284; eleven candidates recorded as open. Published as `0.0.0-dev.20261130085109+96c83ac9` from `0c29c550`. [Section below](#performance-round-1-2026-11-29), [report](handover/perf-round-1-report.md) |
 | Performance round 3: candidates 3 and 4, the trade-off options, the selector's crash | Done 2026-12-01 (the user's request of 2026-12-01): the matrix stack guard (ADR 0292), runtime patches 0132 and 0133 (ADRs 0293, 0294), the trade-off options measured and not changed. Published as `0.0.0-dev.20261201165924+33e113f0` from `7cf07034`. [Report](handover/perf-round-3-report.md) |
 | The fixes' client module built with optimisation | Done 2026-12-01 (the user's "Yes, build it" of 2026-11-30, merged at their word "Merge and publish"). The first optimised build was 3 ms a frame slower: a detour of the fixes sat five bytes inside its engine function. With the fixes' nineteenth native patch (`hook-entry`, Codex) gm_csgoagency at the 8 GB settings goes from 14.7 to 13.5 ms a frame. ADR 0291. Published as `0.0.0-dev.20261201060934+53e0a2ff` from `6776b6ef`. [Report](handover/perf-fixes-optimised-report.md) |

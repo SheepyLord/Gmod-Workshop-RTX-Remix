@@ -214,6 +214,27 @@ class CiToolTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, 'NUMOS pin'):
                     cache_key.runtime()
 
+    def test_module_cache_includes_each_engine_lines_inputs(self):
+        classic = PINS['garrysmod_common_classic']
+        with mock.patch.object(cache_key, 'digest', return_value='key') as digest:
+            self.assertEqual(cache_key.modules(), 'key')
+        files, settings = digest.call_args.args
+        self.assertEqual(settings['garrysmod_common_classic'], classic)
+        self.assertEqual(settings['garrysmod_common'], PINS['garrysmod_common'])
+        used = {path.relative_to(REPO).as_posix() for path in files}
+        expected = PINS['garrysmod_common']['patches'] + classic['patches'] + PINS['fixes']['patches']
+        for child in classic['submodule_patches'].values():
+            expected += child['patches']
+        expected += [item['definition'] for item in classic['import_libraries'].values()]
+        self.assertFalse(set(expected + ['tools/ci/classic_exports.py']) - used)
+        self.assertEqual(set(classic['submodule_patches']), {'sourcesdk-minimal', 'detouring/minhook'})
+        self.assertEqual(set(classic['submodules']), set(PINS['garrysmod_common']['submodules']))
+        for record in [classic, *classic['submodule_patches'].values()]:
+            for path in record['patches']:
+                self.assertNotIn(b'\r', (REPO / path).read_bytes())
+            for oid in record['patched_tree'].values():
+                self.assertRegex(oid, '^[0-9a-f]{40}$')
+
     def test_the_fixes_pins_record_their_native_trees(self):
         """R19: build_modules.ps1 checks the patched fixes, and RTX Water after its own patches, against
         object ids pins.json records, so the check holds with no pushed commit."""
@@ -262,6 +283,9 @@ class CiToolTests(unittest.TestCase):
                 # And hook-entry's before the twentieth.
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), 'aacbae120bdb5207050bad7e4214f91b38ae8394')
+            if Path(patch).name == 'engine-lines.patch':
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), '69a0c30e59c7a63c74e427d931b6d8ccff17e6bc')
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

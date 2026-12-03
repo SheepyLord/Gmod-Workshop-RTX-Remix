@@ -39,3 +39,5 @@ when it could not make sure, skips the purge with one line ("Purge skipped: queu
 not be run first (<why>)") and returns false (the textures stay in memory until a later cleanup can run). With a
 single-threaded material system nothing is ever queued and the cleanup runs at once. The hook is again
 only the pcall of the global and its two outcomes.
+
+The client looks for `garrysmod/bin/win64/lua_shared.dll` through `BASE_PATH`. If present it tries RTXFixesBinaryMain first. Otherwise it tries RTXFixesBinary first. The native engine-line mismatch permits one retry in either direction. If both opens report a mismatch, the client prints the names in the order attempted and raises the second error. Any other error propagates immediately. Multiplayer with neither binary keeps the existing skip message. Only a successful X open enables the optional native Water and debug modules. The verified multiplayer initializer sees the normal-load marker only after the selected fixes client opens.

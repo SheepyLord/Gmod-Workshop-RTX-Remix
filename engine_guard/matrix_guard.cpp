@@ -2,6 +2,7 @@
 // (ADR 0292).
 #include "matrix_guard.h"
 
+#include "game_root.h"
 #include "queue_check.h"
 
 #include <windows.h>
@@ -452,9 +453,9 @@ void write_pending() noexcept {
         char caller[160];
         describe_address(r.caller, caller, sizeof(caller));
         g_msg("[NativeLoader] Engine guard: refused a render matrix pop that would have emptied the %s stack (the game "
-              "would have stopped with \"CUtlStack::EnsureCapacity ran out of memory!\"); caller %s%s%s. Details: "
-              "garrysmod/data/native-loader/matrix-stack-guard.log (ADR 0292)\n",
-              mode_name(r.mode), caller, r.lua[0] ? ", Lua " : "", r.lua[0] ? r.lua : "");
+              "would have stopped with \"CUtlStack::EnsureCapacity ran out of memory!\"); caller %s%s%s.%s (ADR 0292)\n",
+              mode_name(r.mode), caller, r.lua[0] ? ", Lua " : "", r.lua[0] ? r.lua : "",
+              g_log_path.empty() ? "" : " Details: garrysmod/data/native-loader/matrix-stack-guard.log");
       }
     }
   } catch (...) {
@@ -654,20 +655,8 @@ Status install_locked() {
     g_getinfo = reinterpret_cast<GetInfo>(GetProcAddress(lua, "lua_getinfo"));
   }
   if (const HMODULE tier0 = GetModuleHandleW(L"tier0.dll")) g_msg = reinterpret_cast<Msg>(GetProcAddress(tier0, "Msg"));
-  try {
-    wchar_t exe[MAX_PATH]{};
-    if (GetModuleFileNameW(nullptr, exe, MAX_PATH)) {
-      std::wstring root(exe);
-      bool ok = true;
-      for (int i = 0; i < 3 && ok; ++i) {  // ...\bin\win64\gmod.exe -> the game root
-        const auto slash = root.find_last_of(L"\\/");
-        ok = slash != std::wstring::npos;
-        if (ok) root.erase(slash);
-      }
-      if (ok) g_log_path = root + L"\\garrysmod\\data\\native-loader\\matrix-stack-guard.log";
-    }
-  } catch (...) {
-  }
+  const auto& game = garrysmod_folder();
+  if (!game.empty()) g_log_path = game + L"\\data\\native-loader\\matrix-stack-guard.log";
   g_main_thread = GetCurrentThreadId();
   g_layout = slots.layout;
   g_slot = slots.slot;

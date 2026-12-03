@@ -1,0 +1,3773 @@
+diff --git a/premake5.lua b/premake5.lua
+index b308ed2f6b0b31aa7b69f0ee576c0bcf5f666cd1..6c437fb0defbfa28a0c5259f32b8d287c23aaa83 100644
+--- a/premake5.lua
++++ b/premake5.lua
+@@ -6,11 +6,17 @@ newoption({
+ 	value = "../garrysmod_common"
+ })
+ 
++newoption({
++    trigger = "classic-fixes",
++    description = "Name the classic SDK client module RTXFixesBinaryMain"
++})
++
+ local gmcommon = assert(_OPTIONS.gmcommon or os.getenv("GARRYSMOD_COMMON"),
+ 	"you didn't provide a path to your garrysmod_common (https://github.com/danielga/garrysmod_common) directory")
+ include(gmcommon)
+ 
+-CreateWorkspace({name = "RTXFixesBinary", abi_compatible = false, path = ""})
++local fixesName = _OPTIONS["classic-fixes"] and "RTXFixesBinaryMain" or "RTXFixesBinary"
++CreateWorkspace({name = fixesName, abi_compatible = false, path = ""})
+ 	--CreateProject({serverside = true, source_path = "source", manual_files = false})
+ 	--	IncludeLuaShared()
+ 	--	IncludeScanning()
+@@ -27,7 +33,6 @@ CreateWorkspace({name = "RTXFixesBinary", abi_compatible = false, path = ""})
+ 		IncludeSDKTier0()
+ 		IncludeSDKTier1()
+ 		IncludeSDKTier2()
+-		IncludeSDKTier3()
+ 		IncludeSDKMathlib()
+ 		IncludeHelpersExtended()
+ 
+diff --git a/source/HardwareSkinningHooks.cpp b/source/HardwareSkinningHooks.cpp
+index 4db29214cd882658805fc25e08b459908146929b..752e6b97627e376881e9731ba4f52bcd09c11f62 100644
+--- a/source/HardwareSkinningHooks.cpp
++++ b/source/HardwareSkinningHooks.cpp
+@@ -8,6 +8,7 @@
+ #include "HardwareSkinningHooks.h"
+ #include "oversized_skinning_policy.h"
+ #include "studio_draw_policy.h"
++#include "engine_line.h"
+ #include "eye_texgen_state.h"
+ #include "e_utils.h"  
+ #include "cbase.h"
+@@ -1431,7 +1432,7 @@ Define_method_Hook(int, R_StudioDrawEyeball, void*,
+     if (HardwareSkinningDebugEnabled()) {
+         __try {
+             studioHdr = *reinterpret_cast<studiohdr_t**>(
+-                reinterpret_cast<uintptr_t>(_this) + 0x108);
++                reinterpret_cast<uintptr_t>(_this) + EngineLine::StudioHdrOffset);
+ 
+             bool alreadyLogged = false;
+             for (int i = 0; i < loggedEyeDrawCount; i++) {
+@@ -2727,7 +2728,7 @@ static int RestoreFlexVertexSkinning(
+         }
+ 
+         studiohdr_t* pStudioHdr =
+-            *(studiohdr_t**)((uintptr_t)pStudioRender + 0x108);
++            *(studiohdr_t**)((uintptr_t)pStudioRender + EngineLine::StudioHdrOffset);
+         if (!pStudioHdr || pStudioHdr->numbones <= 1 ||
+             pStudioHdr->numbones > MAX_D3D9_BONES) {
+             return 0;
+@@ -3021,8 +3022,8 @@ static bool GetAutomaticLargeMeshPaletteCount(
+ static bool UserForcedScopeHasSkinnedPose(void* studioRender) {
+     if (!g_bInRenderFinal) return false;
+     __try {
+-        studiohdr_t* header = *(studiohdr_t**)((uintptr_t)studioRender + 0x108);
+-        matrix3x4_t* poses = *(matrix3x4_t**)((uintptr_t)studioRender + 0xE8);
++        studiohdr_t* header = *(studiohdr_t**)((uintptr_t)studioRender + EngineLine::StudioHdrOffset);
++        matrix3x4_t* poses = *(matrix3x4_t**)((uintptr_t)studioRender + EngineLine::PoseToWorldOffset);
+         const int mode = GlobalConvars::r_hwskin_setbones ? GlobalConvars::r_hwskin_setbones->GetInt() : 0;
+         return header && poses && OversizedSkinning::UserForcedUploadSelected(header->numbones, mode);
+     } __except(EXCEPTION_EXECUTE_HANDLER) {
+@@ -3055,8 +3056,8 @@ static int* DrawAutomaticLargeHardwareMesh(
+ 
+     __try {
+         __try {
+-            studiohdr_t* header = *(studiohdr_t**)((uintptr_t)studioRender + 0x108);
+-            matrix3x4_t* poses = *(matrix3x4_t**)((uintptr_t)studioRender + 0xE8);
++            studiohdr_t* header = *(studiohdr_t**)((uintptr_t)studioRender + EngineLine::StudioHdrOffset);
++            matrix3x4_t* poses = *(matrix3x4_t**)((uintptr_t)studioRender + EngineLine::PoseToWorldOffset);
+             config = *(unsigned char**)((uintptr_t)studioRender + 0x08);
+             int paletteCount = 0;
+             const bool oversized = group->m_NumVertices >= OversizedSkinning::SoftwareVertexLimit;
+@@ -3208,9 +3209,9 @@ int* HardwareSkinning_DrawDynamicMesh(
+         pGroup->m_Flags |= MESHGROUP_IS_HWSKINNED;
+ 
+         studiohdr_t* pStudioHdr =
+-            *(studiohdr_t**)((uintptr_t)_this + 0x108);
++            *(studiohdr_t**)((uintptr_t)_this + EngineLine::StudioHdrOffset);
+         matrix3x4_t* pPoseToWorld =
+-            *(matrix3x4_t**)((uintptr_t)_this + 0xE8);
++            *(matrix3x4_t**)((uintptr_t)_this + EngineLine::PoseToWorldOffset);
+ 
+         if (g_pD3DDevice && pStudioHdr && pPoseToWorld &&
+             pStudioHdr->numbones > 1 && pStudioHdr->numbones <= 512) {
+@@ -3514,10 +3515,8 @@ Define_method_Hook(__int64, R_StudioDrawGroupHWSkin, void*,
+     if (shouldSetBones) {
+         __try {
+             // CStudioRenderContext layout (x64) - found via IDA reverse engineering:
+-            // +0x108 (264): studiohdr_t* m_pStudioHdr
+-            // +0xE8 (232): matrix3x4_t* m_PoseToWorld (array of bone matrices)
+-            studiohdr_t* pStudioHdr = *(studiohdr_t**)((uintptr_t)_this + 264);
+-            matrix3x4_t* m_PoseToWorld = *(matrix3x4_t**)((uintptr_t)_this + 232);
++            studiohdr_t* pStudioHdr = *(studiohdr_t**)((uintptr_t)_this + EngineLine::StudioHdrOffset);
++            matrix3x4_t* m_PoseToWorld = *(matrix3x4_t**)((uintptr_t)_this + EngineLine::PoseToWorldOffset);
+             traceStudioHdr = pStudioHdr;
+             
+             // Log what we found
+@@ -3851,29 +3850,22 @@ void HardwareSkinningHooks::Initialize() {
+         HWSKIN_DBG("[Hardware Skinning] Found studiorender.dll at %p\n", studiorenderdll);
+ 
+         // ====================================================================
+-        // 64-bit signatures from IDA analysis
+-        // Format: hex string with spaces (ScanSign format)
+-        // NOTE: Using exact bytes without wildcards for reliability
++        // 64-bit studio-render entries. Both lines share CreateSingleMesh and RenderFinal.
+         // ====================================================================
+ #ifdef _WIN64
+-        // R_StudioCreateSingleMesh at offset 0x64300
+         static const char CreateSingleMesh_sign[] = "4C 8B DC 4D 89 4B 20 4D 89 43 18 49 89 4B 08 53 55 56 57 41 56 41 57";
+ 
+-        // R_StudioDrawGroupHWSkin at offset 0x11F50
+-        // Unique register save pattern: push rbp, rbx, rsi, rdi, r12, r13, r14, r15 + lea rbp
+-        static const char DrawGroupHWSkin_sign[] = "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 A8 FD FF FF";
++        constexpr auto DrawGroupHWSkin_sign = EngineLine::Select(
++            HookEntry::DrawGroupHWSkin_signX, HookEntry::DrawGroupHWSkin_signClassic);
+         
+-        // R_StudioRenderFinal at offset 0x11E40
+         // Spill r9 and rdx to shadow space, push rsi/rdi/r15, sub rsp,0A0h, xor r15d
+         static const char RenderFinal_sign[] = "4C 89 4C 24 20 48 89 54 24 10 56 57 41 57 48 81 EC A0 00 00 00 45 33 FF 48 8B F2 48 8B F9";
+ 
+         // R_StudioProcessFlexedMesh. The call at +0x25 is the function's own
+         // GetFatVertexData helper, which we reuse after the original builder
+         // has emitted its morphed positions and normals.
+-        static const char ProcessFlexedMesh_sign[] =
+-            "48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 20 "
+-            "48 8B C2 49 63 F1 48 8B 91 08 01 00 00 48 8B F9 "
+-            "48 8B C8 49 8B D8 E8 ? ? ? ? 48 85 C0";
++        constexpr auto ProcessFlexedMesh_sign = EngineLine::Select(
++            HookEntry::ProcessFlexedMesh_signX, HookEntry::ProcessFlexedMesh_signClassic);
+ #else
+         // 32-bit signatures (kept for reference)
+         static const char CreateSingleMesh_sign[] = "55 8B EC 81 EC 00 02 00 00";
+@@ -3886,19 +3878,23 @@ void HardwareSkinningHooks::Initialize() {
+         uintptr_t moduleBase = (uintptr_t)studiorenderdll;
+ 
+         // Scan for function addresses
+-        auto CreateSingleMesh_addr = ScanFunctionEntry(studiorenderdll, CreateSingleMesh_sign, "R_StudioCreateSingleMesh");
++        auto CreateSingleMesh_addr = ScanFunctionEntry(studiorenderdll, CreateSingleMesh_sign,
++            "R_StudioCreateSingleMesh", HookEntry::Unwind::Required);
+         uintptr_t CreateSingleMesh_offset = CreateSingleMesh_addr ? ((uintptr_t)CreateSingleMesh_addr - moduleBase) : 0;
+         HWSKIN_DBG("[Hardware Skinning] R_StudioCreateSingleMesh: %p (offset: 0x%llX)\n", CreateSingleMesh_addr, CreateSingleMesh_offset);
+ 
+-        auto DrawGroupHWSkin_addr = ScanFunctionEntry(studiorenderdll, DrawGroupHWSkin_sign, "R_StudioDrawGroupHWSkin");
++        auto DrawGroupHWSkin_addr = ScanFunctionEntry(studiorenderdll, DrawGroupHWSkin_sign,
++            "R_StudioDrawGroupHWSkin", HookEntry::Unwind::Required);
+         uintptr_t DrawGroupHWSkin_offset = DrawGroupHWSkin_addr ? ((uintptr_t)DrawGroupHWSkin_addr - moduleBase) : 0;
+         HWSKIN_DBG("[Hardware Skinning] R_StudioDrawGroupHWSkin: %p (offset: 0x%llX)\n", DrawGroupHWSkin_addr, DrawGroupHWSkin_offset);
+         
+-        auto RenderFinal_addr = ScanFunctionEntry(studiorenderdll, RenderFinal_sign, "R_StudioRenderFinal");
++        auto RenderFinal_addr = ScanFunctionEntry(studiorenderdll, RenderFinal_sign,
++            "R_StudioRenderFinal", HookEntry::Unwind::Required);
+         uintptr_t RenderFinal_offset = RenderFinal_addr ? ((uintptr_t)RenderFinal_addr - moduleBase) : 0;
+         HWSKIN_DBG("[Hardware Skinning] R_StudioRenderFinal: %p (offset: 0x%llX)\n", RenderFinal_addr, RenderFinal_offset);
+ 
+-        auto ProcessFlexedMesh_addr = ScanFunctionEntry(studiorenderdll, ProcessFlexedMesh_sign, "R_StudioProcessFlexedMesh");
++        auto ProcessFlexedMesh_addr = ScanFunctionEntry(studiorenderdll, ProcessFlexedMesh_sign,
++            "R_StudioProcessFlexedMesh", HookEntry::Unwind::Required);
+         uintptr_t ProcessFlexedMesh_offset = ProcessFlexedMesh_addr
+             ? ((uintptr_t)ProcessFlexedMesh_addr - moduleBase)
+             : 0;
+@@ -3920,16 +3916,16 @@ void HardwareSkinningHooks::Initialize() {
+             GetFatVertexData_addr);
+ 
+         // R_StudioDrawEyeball: CStudioRender::R_StudioDrawEyeball handles special eye mesh rendering.
+-        // Prologue: push rbp/rbx/rsi/rdi/r12-r15, lea rbp,[rsp-3A8h], sub rsp,4A8h
+-        // Unique stack frame size (0x3A8/0x4A8) distinguishes it from R_StudioDrawGroupHWSkin (0x258/0x538).
+ #ifdef _WIN64
+-        static const char DrawEyeball_sign[] = "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 58 FC FF FF 48 81 EC A8 04 00 00";
++        constexpr auto DrawEyeball_sign = EngineLine::Select(
++            HookEntry::DrawEyeball_signX, HookEntry::DrawEyeball_signClassic);
+ #else
+         static const char DrawEyeball_sign[] = "";
+ #endif
+         void* DrawEyeball_addr = nullptr;
+-        if (sizeof(DrawEyeball_sign) > 1) {
+-            DrawEyeball_addr = ScanFunctionEntry(studiorenderdll, DrawEyeball_sign, "R_StudioDrawEyeball");
++        if (DrawEyeball_sign[0]) {
++            DrawEyeball_addr = ScanFunctionEntry(studiorenderdll, DrawEyeball_sign,
++                "R_StudioDrawEyeball", HookEntry::Unwind::Required);
+         }
+         uintptr_t DrawEyeball_offset = DrawEyeball_addr ? ((uintptr_t)DrawEyeball_addr - moduleBase) : 0;
+         HWSKIN_DBG("[Hardware Skinning] R_StudioDrawEyeball: %p (offset: 0x%llX)\n", DrawEyeball_addr, DrawEyeball_offset);
+@@ -4026,10 +4022,12 @@ void HardwareSkinningHooks::Initialize() {
+ #ifdef _WIN64
+         HMODULE shaderApiDll = GetModuleHandleA("shaderapidx9.dll");
+         if (shaderApiDll) {
+-            static const char blendIndicesTypeSig[] = "66 C7 44 C7 05 00 02 88 54 C7 07 C6 44 C7 04 04";
+-            void* sigAddr = g_MemoryPatcher.FindPatternWildcard(shaderApiDll, blendIndicesTypeSig);
++            constexpr auto blendIndicesTypeSig = EngineLine::Select(
++                HookEntry::blendIndicesTypeSigX, HookEntry::blendIndicesTypeSigClassic);
++            constexpr size_t blendIndicesTypeOffset = EngineLine::Select(15, 16);
++            void* sigAddr = ScanUniqueSignature(shaderApiDll, blendIndicesTypeSig, "BLENDINDICES");
+             if (sigAddr) {
+-                void* patchAddr = (void*)((uintptr_t)sigAddr + 15);
++                void* patchAddr = static_cast<unsigned char*>(sigAddr) + blendIndicesTypeOffset;
+                 if (g_MemoryPatcher.CreatePatch("HWSkin_BlendIndices_UBYTE4", patchAddr, "05",
+                     "Patch D3DDECLTYPE_D3DCOLOR to D3DDECLTYPE_UBYTE4 for bone indices")) {
+                     // Always disable immediately -- the patch is toggled on/off
+diff --git a/source/TinyMathLib.cpp b/source/TinyMathLib.cpp
+index aa088b5b53bdf8499c5f9c923fe55a11a51db617..8b8a163cb5729dc27d25c51a6d823532f3fe9dd1 100644
+--- a/source/TinyMathLib.cpp
++++ b/source/TinyMathLib.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "TinyMathLib.h"
+ #include <cstring>
++#include <utility>
+ #include <ssemath.h>
+ 
+ void TinyMathLib_MatrixInverseTR(const matrix3x4_t& in, matrix3x4_t& out)
+@@ -144,12 +145,12 @@ void TinyMathLib_MatrixTranspose(const VMatrix& src, VMatrix& dst)
+ {
+ 	if (&src == &dst)
+ 	{
+-		Swap(dst[0][1], dst[1][0]);
+-		Swap(dst[0][2], dst[2][0]);
+-		Swap(dst[0][3], dst[3][0]);
+-		Swap(dst[1][2], dst[2][1]);
+-		Swap(dst[1][3], dst[3][1]);
+-		Swap(dst[2][3], dst[3][2]);
++		std::swap(dst[0][1], dst[1][0]);
++		std::swap(dst[0][2], dst[2][0]);
++		std::swap(dst[0][3], dst[3][0]);
++		std::swap(dst[1][2], dst[2][1]);
++		std::swap(dst[1][3], dst[3][1]);
++		std::swap(dst[2][3], dst[3][2]);
+ 	}
+ 	else
+ 	{
+diff --git a/source/advmat_rtx_bridge/src/lua_bindings.cpp b/source/advmat_rtx_bridge/src/lua_bindings.cpp
+index 5fc29431cfef445b2daff97911ef191225dd776a..def76dd49103e1e8d4156afce961dc2d7efba974 100644
+--- a/source/advmat_rtx_bridge/src/lua_bindings.cpp
++++ b/source/advmat_rtx_bridge/src/lua_bindings.cpp
+@@ -74,7 +74,7 @@ std::string PathToUtf8(const std::filesystem::path& value) {
+ #ifdef _WIN32
+     const auto& wide = value.native();
+     if (wide.empty()) return {};
+-    if (wide.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
++    if (wide.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
+         return {};
+     }
+     const auto count = static_cast<int>(wide.size());
+@@ -142,8 +142,8 @@ bool ReadInteger(ILuaBase* lua, int table, const char* name,
+     const double value = lua->GetNumber(-1);
+     lua->Pop();
+     if (!std::isfinite(value) || std::floor(value) != value ||
+-        value < static_cast<double>(std::numeric_limits<int>::min()) ||
+-        value > static_cast<double>(std::numeric_limits<int>::max())) {
++        value < static_cast<double>((std::numeric_limits<int>::min)()) ||
++        value > static_cast<double>((std::numeric_limits<int>::max)())) {
+         error = std::string(name) + " must be an integer";
+         return false;
+     }
+@@ -166,8 +166,8 @@ bool ReadEnum(ILuaBase* lua, int table, const char* name,
+         const auto value = lua->GetNumber(-1);
+         lua->Pop();
+         if (!std::isfinite(value) || std::floor(value) != value ||
+-            value < std::numeric_limits<int>::min() ||
+-            value > std::numeric_limits<int>::max()) {
++            value < (std::numeric_limits<int>::min)() ||
++            value > (std::numeric_limits<int>::max)()) {
+             error = std::string(name) + " numeric value must be an integer";
+             return false;
+         }
+diff --git a/source/culling_fixes.cpp b/source/culling_fixes.cpp
+index 031fdb7b16329c09433872079a3f37b299e18579..a354040c7b65ff4b5c3ed8ea346015235bb6757b 100644
+--- a/source/culling_fixes.cpp
++++ b/source/culling_fixes.cpp
+@@ -3,7 +3,7 @@
+ #include "iclientrenderable.h"
+ #include "materialsystem/imaterialsystem.h"
+ #include "materialsystem/materialsystem_config.h"
+-#include "interfaces/interfaces.h"  
++#include "icvar.h"
+ #include "culling_fixes.h"  
+ #include "cdll_client_int.h"
+ #include "view.h"
+diff --git a/source/culling_patches.cpp b/source/culling_patches.cpp
+index a45324f7f1f71e9e311a55c5d68224b895945cae..ff4d3fdb486fd92a76b7ac153ea963912df4a5b4 100644
+--- a/source/culling_patches.cpp
++++ b/source/culling_patches.cpp
+@@ -2,6 +2,8 @@
+ 
+ #include "culling_patches.h"
+ #include "patch_manager.h"
++#include "culling_sites.h"
++#include "engine_line.h"
+ #include "e_utils.h"
+ #include "vis_pas_policy.h"
+ #include <cdll_int.h>
+@@ -12,14 +14,14 @@
+ #include <GarrysMod/Lua/Interface.h>
+ #include <GarrysMod/Lua/LuaShared.h>
+ #include <GarrysMod/Lua/LuaConVars.h>
+-#include "interfaces/interfaces.h"
++#include "globalconvars.h"
++#include "icvar.h"
+ #include <tier0/dbg.h>
+ 
+ // ===================================================================
+ //      CONVAR REGISTRATION (via ILuaConVars, like garrys-mod-rtx-remixed)
+ // ===================================================================
+ 
+-static SourceSDK::FactoryLoader loader_lua_shared("lua_shared");
+ static GarrysMod::Lua::ILuaConVars* g_pLuaConVars = nullptr;
+ 
+ static ConVar* cv_frustumcull_engine = nullptr;
+@@ -39,15 +41,7 @@ static ConVar* CreatePatchConVar(const char* name, const char* defaultVal, const
+ 		cv = g_pLuaConVars->CreateConVar(name, defaultVal, help, FCVAR_ARCHIVE);
+ 	}
+ 
+-	if (!cv && cvar) {
+-		cv = cvar->FindVar(name);
+-	}
+-
+-	// Last resort: construct + register directly via ICvar
+-	if (!cv && cvar) {
+-		cv = new ConVar(name, defaultVal, FCVAR_ARCHIVE, help);
+-		cvar->RegisterConCommand(cv);
+-	}
++	if (!cv) cv = GlobalConvars::FindOrRegisterFallback(name, defaultVal, help, FCVAR_ARCHIVE);
+ 
+ 	if (cv) {
+ 		Msg("[PatchManager] ConVar '%s' ready\n", name);
+@@ -58,6 +52,7 @@ static ConVar* CreatePatchConVar(const char* name, const char* defaultVal, const
+ }
+ 
+ static void RegisterPatchConVars() {
++	static SourceSDK::FactoryLoader loader_lua_shared("lua_shared");
+ 	g_pLuaConVars = loader_lua_shared.GetInterface<GarrysMod::Lua::ILuaConVars>(GMOD_LUACONVARS_INTERFACE);
+ 	if (!g_pLuaConVars) {
+ 		Warning("[PatchManager] Failed to get ILuaConVars interface (lua_shared)\n");
+@@ -86,268 +81,11 @@ static void RegisterPatchConVars() {
+ static void RegisterCullingPatches() {
+ 	auto& pm = PatchManager::Instance();
+ 
+-	// R_CullBox is compiled into both engine.dll and client.dll. The primary
+-	// locator identifies the current function entry exactly. The body fallback
+-	// tolerates small prologue/stack-size changes, then searches backwards for
+-	// the validated "sub rsp" instruction that still marks the entry point.
+-	static const char cullBoxEntrySig[] =
+-		"48 83 EC 48 0F 10 22 33 C0 48 8D 51 20 41 0F 10 28";
+-	static const char cullBoxBodySig[] =
+-		"0F 10 22 33 C0 48 8D 51 20 41 0F 10 28 "
+-		"0F 29 74 24 30";
+-	const std::vector<uint8_t> expectedCullBoxEntry = {
+-		0x48, 0x83, 0xEC // sub rsp, imm8
+-	};
+-	const std::vector<PatchLocator> cullBoxLocators = {
+-		{
+-			"current R_CullBox entry",
+-			std::string(cullBoxEntrySig, sizeof(cullBoxEntrySig) - 1),
+-			0,
+-			0,
+-			{0x48, 0x83, 0xEC, 0x48, 0x0F, 0x10, 0x22}
+-		},
+-		{
+-			"stable R_CullBox body",
+-			std::string(cullBoxBodySig, sizeof(cullBoxBodySig) - 1),
+-			-4,
+-			8,
+-			expectedCullBoxEntry
+-		}
+-	};
+-
+-	// engine.dll patches (from applypatch.py patches64)
+-	{
+-		// c_frustumcull - uses sse instructions in 64bit
+-		pm.RegisterPatchWithFallbacks(
+-			"rtx_patch_frustumcull_engine",
+-			"engine.dll",
+-			cullBoxLocators,
+-			{0x31, 0xC0, 0xC3}); // xor eax,eax; ret
+-	}
+-	{
+-		// brush entity backfaces
+-		// The body fallback occurs in several related functions, but only this
+-		// one has a JNZ two bytes before it. PatchManager requires that this
+-		// expected target validation yields exactly one executable address.
+-		static const char currentSig[] =
+-			"85 F6 75 ? F3 0F 10 15 ? ? ? ? "
+-			"F3 0F 59 51 04 F3 0F 10 05 ? ? ? ?";
+-		static const char stableBodySig[] =
+-			"F3 0F 10 15 ? ? ? ? F3 0F 59 51 04 "
+-			"F3 0F 10 05 ? ? ? ? F3 0F 59 01";
+-		const std::vector<PatchLocator> locators = {
+-			{
+-				"current brush backface branch",
+-				std::string(currentSig, sizeof(currentSig) - 1),
+-				2,
+-				0,
+-				{0x75} // jnz short
+-			},
+-			{
+-				"stable brush lighting body",
+-				std::string(stableBodySig, sizeof(stableBodySig) - 1),
+-				-2,
+-				4,
+-				{0x75} // jnz short
+-			}
+-		};
+-		pm.RegisterPatchWithFallbacks(
+-			"rtx_patch_brush_backfaces",
+-			"engine.dll",
+-			locators,
+-			{0xEB}); // jmp short (unconditional)
+-	}
+-	{
+-		// world backfaces #1
+-		// PATCH DOCS: in R_DrawLeaf, search for "CBitVec invalid set bitNum" string 
+-		// Working as of 2026-02-14, cross reference gmod as of that date if you need to refind
+-		static const char currentSig[] =
+-			"4D 85 F6 7E ? 8B EF 0F 1F 80 ? ? ? ? "
+-			"48 8B 05 ? ? ? ? 49 8B 0C EC";
+-		static const char stableBodySig[] =
+-			"8B EF 0F 1F 80 ? ? ? ? 48 8B 05 ? ? ? ? "
+-			"49 8B 0C EC 48 2B 88 E8 00 00 00";
+-		const std::vector<PatchLocator> locators = {
+-			{
+-				"current R_DrawLeaf backface branch #1",
+-				std::string(currentSig, sizeof(currentSig) - 1),
+-				3,
+-				0,
+-				{0x7E} // jle short
+-			},
+-			{
+-				"stable R_DrawLeaf body after branch #1",
+-				std::string(stableBodySig, sizeof(stableBodySig) - 1),
+-				-2,
+-				4,
+-				{0x7E} // jle short
+-			}
+-		};
+-		pm.RegisterPatchWithFallbacks(
+-			"rtx_patch_world_backfaces1",
+-			"engine.dll",
+-			locators,
+-			{0xEB}); // jmp short (unconditional)
+-	}
+-	{
+-		// world backfaces #2
+-		// PATCH DOCS: in R_DrawLeaf, search for "CBitVec invalid set bitNum" string, but a little lower in the function
+-		// Working as of 2026-02-14, cross reference gmod as of that date if you need to refind
+-		static const char currentSig[] =
+-			"41 85 D1 75 ? F7 45 00 00 02 00 00 75 ? "
+-			"48 8B 45 ? F3 0F 10 15 ? ? ? ?";
+-		static const char stableBodySig[] =
+-			"48 8B 45 ? F3 0F 10 15 ? ? ? ? "
+-			"F3 0F 10 05 ? ? ? ? F3 0F 10 0D ? ? ? ?";
+-		const std::vector<PatchLocator> locators = {
+-			{
+-				"current R_DrawLeaf backface branch #2",
+-				std::string(currentSig, sizeof(currentSig) - 1),
+-				12,
+-				0,
+-				{0x75} // jnz short
+-			},
+-			{
+-				"stable R_DrawLeaf body after branch #2",
+-				std::string(stableBodySig, sizeof(stableBodySig) - 1),
+-				-2,
+-				4,
+-				{0x75} // jnz short
+-			}
+-		};
+-		pm.RegisterPatchWithFallbacks(
+-			"rtx_patch_world_backfaces2",
+-			"engine.dll",
+-			locators,
+-			{0xEB}); // jmp short (unconditional)
+-	}
+-	{
+-		// R_CullNode. The body fallback allows the stack allocation and RIP
+-		// displacement to move while requiring a nearby function-entry prologue.
+-		static const char currentSig[] =
+-			"48 83 EC 48 80 3D ? ? ? ? 00 48 8B D1 "
+-			"0F 29 74 24 30 0F 29 7C 24 20";
+-		static const char stableBodySig[] =
+-			"48 8B D1 0F 29 74 24 30 0F 29 7C 24 20 "
+-			"44 0F 29 44 24 10";
+-		const std::vector<PatchLocator> locators = {
+-			{
+-				"current R_CullNode entry",
+-				std::string(currentSig, sizeof(currentSig) - 1),
+-				0,
+-				0,
+-				{0x48, 0x83, 0xEC, 0x48}
+-			},
+-			{
+-				"stable R_CullNode body",
+-				std::string(stableBodySig, sizeof(stableBodySig) - 1),
+-				-11,
+-				8,
+-				{0x48, 0x83, 0xEC}
+-			}
+-		};
+-		pm.RegisterPatchWithFallbacks(
+-			"rtx_patch_cullnode",
+-			"engine.dll",
+-			locators,
+-			{0x31, 0xC0, 0xC3}); // xor eax,eax; ret
+-	}
+-
+-	{
+-		// Shader_DrawChains - skip world surface polygon drawing so overlays/decals still render.
+-		// Garry's Mod changed the third argument from an 8-bit bool to a 32-bit
+-		// value in 2026, changing movzx ebp,r8b into mov ebp,r8d. Keep exact
+-		// signatures for both layouts, then fall back to a stable body signature.
+-		// The body fallback searches backwards for the validated function prologue
+-		// so another small argument/prologue change fails safely or still resolves.
+-		static const char currentSig[] =
+-			"48 83 EC 60 48 89 6C 24 70 41 8B E8";
+-		static const char legacySig[] =
+-			"48 83 EC 60 48 89 6C 24 70 41 0F B6 E8";
+-		static const char stableBodySig[] =
+-			"4C 89 64 24 58 4D 8B E1 4C 89 6C 24 50 "
+-			"4C 89 74 24 48 4C 8B F1";
+-		const std::vector<uint8_t> expectedEntry = {
+-			0x40, 0x53,                   // push rbx
+-			0x48, 0x83, 0xEC, 0x60       // sub rsp, 60h
+-		};
+-		const std::vector<PatchLocator> locators = {
+-			{
+-				"current 32-bit draw-mode parameter",
+-				std::string(currentSig, sizeof(currentSig) - 1),
+-				-2,
+-				0,
+-				expectedEntry
+-			},
+-			{
+-				"legacy 8-bit draw-mode parameter",
+-				std::string(legacySig, sizeof(legacySig) - 1),
+-				-2,
+-				0,
+-				expectedEntry
+-			},
+-			{
+-				"stable Shader_DrawChains body",
+-				std::string(stableBodySig, sizeof(stableBodySig) - 1),
+-				-15,
+-				8,
+-				expectedEntry
+-			}
+-		};
+-
+-		pm.RegisterPatchWithFallbacks(
+-			"rtx_patch_skip_world_draw",
+-			"engine.dll",
+-			locators,
+-			{0xC3}); // ret
+-	}
+-
+-	// client.dll patches (from applypatch.py patches64)
+-	{
+-		// c_frustumcull
+-		pm.RegisterPatchWithFallbacks(
+-			"rtx_patch_frustumcull_client",
+-			"client.dll",
+-			cullBoxLocators,
+-			{0x31, 0xC0, 0xC3}); // xor eax,eax; ret
+-	}
+-	{
+-		// r_forcenovis [getter] - force return 1
+-		// The neighborhood fallback tolerates the member offset changing by
+-		// identifying the adjacent bool setter/getter and following int getter.
+-		static const char currentSig[] =
+-			"0F B6 81 54 03 00 00 C3";
+-		static const char stableNeighborhoodSig[] =
+-			"C6 81 ? ? ? ? 01 C3 "
+-			"CC CC CC CC CC CC CC CC "
+-			"0F B6 81 ? ? ? ? C3 "
+-			"CC CC CC CC CC CC CC CC "
+-			"8B 81 ? ? ? ? C3";
+-		const std::vector<PatchLocator> locators = {
+-			{
+-				"current ShouldForceNoVis getter",
+-				std::string(currentSig, sizeof(currentSig) - 1),
+-				0,
+-				0,
+-				{0x0F, 0xB6, 0x81}
+-			},
+-			{
+-				"stable ShouldForceNoVis accessor neighborhood",
+-				std::string(
+-					stableNeighborhoodSig,
+-					sizeof(stableNeighborhoodSig) - 1),
+-				16,
+-				0,
+-				{0x0F, 0xB6, 0x81}
+-			}
+-		};
+-		pm.RegisterPatchWithFallbacks(
+-			"rtx_patch_forcenovis",
+-			"client.dll",
+-			locators,
+-			{0xB0, 0x01, 0xC3}); // mov al,1; ret
+-	}
+-
++	if constexpr (EngineLine::IsClassic)
++		pm.RegisterTable(CullingSites::Classic);
++	else
++		pm.RegisterTable(CullingSites::X);
++	pm.RegisterTable(CullingSites::Shared);
+ 	pm.ResolveAll();
+ }
+ 
+diff --git a/source/culling_sites.h b/source/culling_sites.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..46216ac6017200200976b882cff9d45ab782312f
+--- /dev/null
++++ b/source/culling_sites.h
+@@ -0,0 +1,139 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++#include "patch_group.h"
++
++namespace CullingSites {
++using PatchGroup::Locator;
++
++// PatchManager scans executable sections. Ordered rows for the same part are fallbacks.
++// Every distinct part of one switch must resolve before its first byte can change.
++
++inline constexpr char CullBoxEntryX[] =
++    "48 83 EC 48 0F 10 22 33 C0 48 8D 51 20 41 0F 10 28";
++inline constexpr char CullBoxBodyX[] =
++    "0F 10 22 33 C0 48 8D 51 20 41 0F 10 28 0F 29 74 24 30";
++inline constexpr char BrushBranchX[] =
++    "85 F6 75 ? F3 0F 10 15 ? ? ? ? F3 0F 59 51 04 F3 0F 10 05 ? ? ? ?";
++inline constexpr char BrushBodyX[] =
++    "F3 0F 10 15 ? ? ? ? F3 0F 59 51 04 F3 0F 10 05 ? ? ? ? F3 0F 59 01";
++inline constexpr char WorldBranch1X[] =
++    "4D 85 F6 7E ? 8B EF 0F 1F 80 ? ? ? ? 48 8B 05 ? ? ? ? 49 8B 0C EC";
++inline constexpr char WorldBody1X[] =
++    "8B EF 0F 1F 80 ? ? ? ? 48 8B 05 ? ? ? ? 49 8B 0C EC 48 2B 88 E8 00 00 00";
++inline constexpr char WorldBranch2X[] =
++    "41 85 D1 75 ? F7 45 00 00 02 00 00 75 ? 48 8B 45 ? F3 0F 10 15 ? ? ? ?";
++inline constexpr char WorldBody2X[] =
++    "48 8B 45 ? F3 0F 10 15 ? ? ? ? F3 0F 10 05 ? ? ? ? F3 0F 10 0D ? ? ? ?";
++inline constexpr char CullNodeEntryX[] =
++    "48 83 EC 48 80 3D ? ? ? ? 00 48 8B D1 0F 29 74 24 30 0F 29 7C 24 20";
++inline constexpr char CullNodeBodyX[] =
++    "48 8B D1 0F 29 74 24 30 0F 29 7C 24 20 44 0F 29 44 24 10";
++inline constexpr char DrawChains[] =
++    "48 83 EC 60 48 89 6C 24 70 41 8B E8";
++inline constexpr char DrawChainsLegacy[] =
++    "48 83 EC 60 48 89 6C 24 70 41 0F B6 E8";
++inline constexpr char DrawChainsBody[] =
++    "4C 89 64 24 58 4D 8B E1 4C 89 6C 24 50 4C 89 74 24 48 4C 8B F1";
++inline constexpr char ForceNoVis[] =
++    "0F B6 81 54 03 00 00 C3";
++inline constexpr char ForceNoVisNeighbors[] =
++    "C6 81 ? ? ? ? 01 C3 CC CC CC CC CC CC CC CC 0F B6 81 ? ? ? ? C3 CC CC CC CC "
++    "CC CC CC CC 8B 81 ? ? ? ? C3";
++// The two classic engine box tests agree up to their fifth plane (near or far).
++// Start at the entry and include that plane in both signatures.
++inline constexpr char CullBoxClassic[] =
++    "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 49 8B D8 48 8B FA 48 8B F1 E8 ? "
++    "? ? ? 83 F8 02 74 ? 4C 8D 43 14 48 8B D7 48 8B CE E8 ? ? ? ? 83 F8 02 74 ? "
++    "4C 8D 43 28 48 8B D7 48 8B CE E8 ? ? ? ? 83 F8 02 74 ? 4C 8D 43 3C 48 8B D7 "
++    "48 8B CE E8 ? ? ? ? 83 F8 02 74 ? 4C 8D 43 50";
++inline constexpr char CullBoxSkipNearClassic[] =
++    "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 49 8B D8 48 8B FA 48 8B F1 E8 ? "
++    "? ? ? 83 F8 02 74 ? 4C 8D 43 14 48 8B D7 48 8B CE E8 ? ? ? ? 83 F8 02 74 ? "
++    "4C 8D 43 28 48 8B D7 48 8B CE E8 ? ? ? ? 83 F8 02 74 ? 4C 8D 43 3C 48 8B D7 "
++    "48 8B CE E8 ? ? ? ? 83 F8 02 74 ? 4C 8D 43 64";
++// Four unrolled iterations and the scalar remainder each have their own depth-mode branch.
++inline constexpr char BrushBranch1Classic[] =
++    "48 8B 42 F0 45 85 ED 75 ? 0F 28 D4 0F 28 C5 F3 0F 59 50 04";
++inline constexpr char BrushBranch2Classic[] =
++    "C6 84 0D 90 02 00 00 00 45 85 ED 75 ? 0F 28 D4 0F 28 C5 F3 0F 59 50 04";
++inline constexpr char BrushBranch3Classic[] =
++    "C6 84 0D 91 02 00 00 00 45 85 ED 75 ? 0F 28 D4 0F 28 C5 F3 0F 59 50 04";
++inline constexpr char BrushBranch4Classic[] =
++    "C6 84 0D 92 02 00 00 00 45 85 ED 75 ? 0F 28 D4 0F 28 C5 F3 0F 59 50 04";
++inline constexpr char BrushBranch5Classic[] =
++    "48 8B 02 45 85 ED 75 ? 0F 28 D4 0F 28 C5 F3 0F 59 50 04";
++inline constexpr char WorldBranch1Classic[] =
++    "4C 0F BF 55 48 48 89 5C 24 ? 33 DB 48 8B 88 18 01 00 00 4C 8D 1C D1 4D 85 D2 "
++    "7E";
++inline constexpr char WorldBranch2Classic[] =
++    "41 85 D1 75 ? 41 F7 02 00 02 00 00 75 ? 49 8B 42 04 F3 0F 10 15";
++inline constexpr char CullNodeEntryClassic[] =
++    "40 53 80 3D ? ? ? ? 00 4D 8B D8 48 8B DA 75 ? 4C 0F BF 52 10";
++
++inline constexpr Locator X[] = {
++    {"rtx_patch_frustumcull_engine", "engine.dll", "R_CullBox",
++        "current R_CullBox entry", CullBoxEntryX, 0, 0, {0x48, 0x83, 0xEC, 0x48, 0x0F, 0x10, 0x22}, {0x31, 0xC0, 0xC3}},
++    {"rtx_patch_frustumcull_engine", "engine.dll", "R_CullBox",
++        "stable R_CullBox body", CullBoxBodyX, -4, 8, {0x48, 0x83, 0xEC}, {0x31, 0xC0, 0xC3}},
++    {"rtx_patch_brush_backfaces", "engine.dll", "DrawOpaqueBrushModel",
++        "current brush backface branch", BrushBranchX, 2, 0, {0x75}, {0xEB}},
++    {"rtx_patch_brush_backfaces", "engine.dll", "DrawOpaqueBrushModel",
++        "stable brush lighting body", BrushBodyX, -2, 4, {0x75}, {0xEB}},
++    {"rtx_patch_world_backfaces1", "engine.dll", "R_DrawLeaf branch 1",
++        "current R_DrawLeaf backface branch #1", WorldBranch1X, 3, 0, {0x7E}, {0xEB}},
++    {"rtx_patch_world_backfaces1", "engine.dll", "R_DrawLeaf branch 1",
++        "stable R_DrawLeaf body after branch #1", WorldBody1X, -2, 4, {0x7E}, {0xEB}},
++    {"rtx_patch_world_backfaces2", "engine.dll", "R_DrawLeaf branch 2",
++        "current R_DrawLeaf backface branch #2", WorldBranch2X, 12, 0, {0x75}, {0xEB}},
++    {"rtx_patch_world_backfaces2", "engine.dll", "R_DrawLeaf branch 2",
++        "stable R_DrawLeaf body after branch #2", WorldBody2X, -2, 4, {0x75}, {0xEB}},
++    {"rtx_patch_cullnode", "engine.dll", "R_CullNode",
++        "current R_CullNode entry", CullNodeEntryX, 0, 0, {0x48, 0x83, 0xEC, 0x48}, {0x31, 0xC0, 0xC3}},
++    {"rtx_patch_cullnode", "engine.dll", "R_CullNode",
++        "stable R_CullNode body", CullNodeBodyX, -11, 8, {0x48, 0x83, 0xEC}, {0x31, 0xC0, 0xC3}},
++    {"rtx_patch_frustumcull_client", "client.dll", "R_CullBox",
++        "current R_CullBox entry", CullBoxEntryX, 0, 0, {0x48, 0x83, 0xEC, 0x48, 0x0F, 0x10, 0x22}, {0x31, 0xC0, 0xC3}},
++    {"rtx_patch_frustumcull_client", "client.dll", "R_CullBox",
++        "stable R_CullBox body", CullBoxBodyX, -4, 8, {0x48, 0x83, 0xEC}, {0x31, 0xC0, 0xC3}},
++};
++
++inline constexpr Locator Classic[] = {
++    {"rtx_patch_frustumcull_engine", "engine.dll", "R_CullBox",
++        "six-plane entry", CullBoxClassic, 0, 0, {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10}, {0x31, 0xC0, 0xC3}},
++    {"rtx_patch_frustumcull_engine", "engine.dll", "R_CullBoxSkipNear",
++        "five-plane entry", CullBoxSkipNearClassic, 0, 0, {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10}, {0x31, 0xC0, 0xC3}},
++    {"rtx_patch_brush_backfaces", "engine.dll", "DrawOpaqueBrushModel branch 1",
++        "depth-mode branch", BrushBranch1Classic, 7, 0, {0x75}, {0xEB}},
++    {"rtx_patch_brush_backfaces", "engine.dll", "DrawOpaqueBrushModel branch 2",
++        "depth-mode branch", BrushBranch2Classic, 11, 0, {0x75}, {0xEB}},
++    {"rtx_patch_brush_backfaces", "engine.dll", "DrawOpaqueBrushModel branch 3",
++        "depth-mode branch", BrushBranch3Classic, 11, 0, {0x75}, {0xEB}},
++    {"rtx_patch_brush_backfaces", "engine.dll", "DrawOpaqueBrushModel branch 4",
++        "depth-mode branch", BrushBranch4Classic, 11, 0, {0x75}, {0xEB}},
++    {"rtx_patch_brush_backfaces", "engine.dll", "DrawOpaqueBrushModel branch 5",
++        "depth-mode branch", BrushBranch5Classic, 6, 0, {0x75}, {0xEB}},
++    {"rtx_patch_world_backfaces1", "engine.dll", "R_DrawLeaf branch 1",
++        "surface-count test", WorldBranch1Classic, 26, 0, {0x7E}, {0xEB}},
++    {"rtx_patch_world_backfaces2", "engine.dll", "R_DrawLeaf branch 2",
++        "surface-flags test", WorldBranch2Classic, 12, 0, {0x75}, {0xEB}},
++    {"rtx_patch_cullnode", "engine.dll", "R_CullNode",
++        "frustum test entry", CullNodeEntryClassic, 0, 0, {0x40, 0x53, 0x80, 0x3D}, {0x31, 0xC0, 0xC3}},
++    {"rtx_patch_frustumcull_client", "client.dll", "R_CullBox",
++        "six-plane entry", CullBoxClassic, 0, 0, {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10}, {0x31, 0xC0, 0xC3}},
++};
++
++inline constexpr Locator Shared[] = {
++    {"rtx_patch_skip_world_draw", "engine.dll", "Shader_DrawChains",
++        "current 32-bit draw-mode parameter", DrawChains, -2, 0, {0x40, 0x53, 0x48, 0x83, 0xEC, 0x60}, {0xC3}},
++    {"rtx_patch_skip_world_draw", "engine.dll", "Shader_DrawChains",
++        "legacy 8-bit draw-mode parameter", DrawChainsLegacy, -2, 0, {0x40, 0x53, 0x48, 0x83, 0xEC, 0x60}, {0xC3}},
++    {"rtx_patch_skip_world_draw", "engine.dll", "Shader_DrawChains",
++        "stable Shader_DrawChains body", DrawChainsBody, -15, 8, {0x40, 0x53, 0x48, 0x83, 0xEC, 0x60}, {0xC3}},
++    {"rtx_patch_forcenovis", "client.dll", "CViewRender::ShouldForceNoVis",
++        "current ShouldForceNoVis getter", ForceNoVis, 0, 0, {0x0F, 0xB6, 0x81}, {0xB0, 0x01, 0xC3}},
++    {"rtx_patch_forcenovis", "client.dll", "CViewRender::ShouldForceNoVis",
++        "stable ShouldForceNoVis accessor neighborhood", ForceNoVisNeighbors, 16, 0, {0x0F, 0xB6, 0x81}, {0xB0, 0x01, 0xC3}},
++};
++
++} // namespace CullingSites
+diff --git a/source/e_utils.cpp b/source/e_utils.cpp
+index 6db906843bc7045257ce1d25bd71f4c92c09b9e5..e04d1b556e6b004c4f65721fae930b40a9c1eb45 100644
+--- a/source/e_utils.cpp
++++ b/source/e_utils.cpp
+@@ -86,25 +86,45 @@ void* ScanSign(const void* handle, const char* sig, size_t len, const void* star
+ 	return nullptr;
+ }
+ 
+-void* ScanFunctionEntry(const void* handle, const char* sig, const char* name, HookEntry::Unwind unwind)
++#ifdef _WIN64
++bool IsFunctionEntry(const void* match, const char* name, HookEntry::Unwind unwind)
+ {
+-    void* match = ScanSign(handle, sig, std::strlen(sig));
+     if (!match)
+-        return nullptr;
++        return false;
+ 
+     const auto address = reinterpret_cast<std::uintptr_t>(match);
+     std::uintptr_t begin = 0;
+-#ifdef _WIN64
+     DWORD64 imageBase = 0;
+-    if (const auto entry = RtlLookupFunctionEntry(address, &imageBase, nullptr))
++    if (const auto entry = RtlLookupFunctionEntry(address, &imageBase, nullptr)) {
++        const bool primary = HookEntry::IsPrimaryUnwind(entry->UnwindData,
++            [imageBase](std::uint32_t rva, std::uint8_t& header) {
++                return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(imageBase + rva),
++                    &header, sizeof(header), nullptr) != FALSE;
++            });
++        if (!primary) {
++            Warning("[gmRTX] %s signature at %p has a chained or unreadable unwind entry\n", name, match);
++            return false;
++        }
+         begin = imageBase + entry->BeginAddress;
+-#endif
++    }
+     if (HookEntry::Allows(address, begin, unwind))
+-        return match;
++        return true;
+ 
+     Warning("[gmRTX] %s signature at %p %s\n", name, match,
+             begin ? "is inside a function" : "has no unwind entry");
+-    return nullptr;
++    return false;
++}
++#endif
++
++void* ScanFunctionEntry(const void* handle, const char* sig, const char* name, HookEntry::Unwind unwind)
++{
++#ifdef _WIN64
++    void* match = ScanUniqueSignature(handle, sig, name);
++    return IsFunctionEntry(match, name, unwind) ? match : nullptr;
++#else
++    void* match = ScanSign(handle, sig, std::strlen(sig));
++    return HookEntry::Allows(reinterpret_cast<std::uintptr_t>(match), 0, unwind) ? match : nullptr;
++#endif
+ }
+ 
+ #ifdef _WIN64
+@@ -118,8 +138,8 @@ void* FindD3D9Device() {
+ 
+     Msg("[gmRTX - Binary Module] shaderapidx9.dll module: %p\n", shaderapidx);
+ 
+-    static const char sign[] = "BA E1 0D 74 5E 48 89 1D ?? ?? ?? ??";
+-    auto ptr = ScanSign(shaderapidx, sign, sizeof(sign) - 1);
++    static const char sign[] = "BA E1 0D 74 5E 48 89 1D ? ? ? ?";
++    auto ptr = ScanUniqueSignature(shaderapidx, sign, "D3D9 device");
+     if (!ptr) {
+         Warning("[gmRTX - Binary Module] Failed to find D3D9Device signature\n");
+         return nullptr;
+@@ -140,4 +160,4 @@ void* FindD3D9Device() {
+     Warning("[gmRTX - Binary Module] FindD3D9Device not implemented for 32-bit\n");
+     return nullptr;
+ }
+-#endif
+\ No newline at end of file
++#endif
+diff --git a/source/e_utils.h b/source/e_utils.h
+index c2d9b22e23f7a4ffdd0f9b5200c946ce479dba59..2c6d9b088d8eea8f0a7f871f36641a4c834778e3 100644
+--- a/source/e_utils.h
++++ b/source/e_utils.h
+@@ -18,10 +18,15 @@ bool GetLibraryInfo(const void* handle, DynLibInfo& lib);
+ void* ScanSign(const void* handle, const char* sig, size_t len, const void* start = NULL);
+ void* ScanFunctionEntry(const void* handle, const char* sig, const char* name,
+                         HookEntry::Unwind unwind = HookEntry::Unwind::Optional);
++#ifdef _WIN64
++void* ScanUniqueSignature(const void* handle, const char* signature, const char* name);
++bool CodeSignatureAt(const void* handle, const void* address, const char* signature);
++bool IsFunctionEntry(const void* address, const char* name, HookEntry::Unwind unwind);
++#endif
+ 
+ #define GetVTable(ptr) ((void***)ptr)[0]
+ 
+-#ifdef WIN64
++#ifdef _WIN64
+ 
+ #define Define_method_Hook(rettype, name, thistype, ...) \
+ 	Detouring::Hook name##_hook; \
+@@ -53,7 +58,7 @@ void* ScanFunctionEntry(const void* handle, const char* sig, const char* name,
+ 
+ #define HOOK_SIGN(x) x;
+ 
+-#ifdef WIN64
++#ifdef _WIN64
+ #define HOOK_SIGN_x32(x)
+ #define HOOK_SIGN_x64(x) x;
+ #else
+@@ -64,7 +69,7 @@ void* ScanFunctionEntry(const void* handle, const char* sig, const char* name,
+ #ifdef CHROMIUM
+ #define HOOK_SIGN_M(x)
+ 
+-#ifdef WIN64
++#ifdef _WIN64
+ #define HOOK_SIGN_CHROMIUM_x64(x) x;
+ #define HOOK_SIGN_CHROMIUM_x32(x)
+ #else
+@@ -85,4 +90,4 @@ void* ScanFunctionEntry(const void* handle, const char* sig, const char* name,
+ #include <d3d9.h>
+ 
+ void* FindD3D9Device();
+-#endif
+\ No newline at end of file
++#endif
+diff --git a/source/engine_line.h b/source/engine_line.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..173ac2d420c281fb6c5dc5b6bb7ea7282c2fe7a7
+--- /dev/null
++++ b/source/engine_line.h
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++#include "engine_line_policy.h"
++#include <icvar.h>
++
++namespace EngineLine {
++inline constexpr Line Current = FromCvar(CVAR_INTERFACE_VERSION);
++static_assert(Current != Line::Unknown, "Unknown SDK CVAR_INTERFACE_VERSION for RTXFixesBinary");
++inline constexpr bool IsClassic = Current == Line::Classic;
++
++template<typename T>
++constexpr T Select(T x, T classic) { return SelectFor<Current>(x, classic); }
++
++inline constexpr std::size_t MaterialSystemSlots = Select(151u, 147u);
++inline constexpr int StudioHdrOffset = Select(0x108, 0x110);
++inline constexpr int PoseToWorldOffset = Select(0xE8, 0xF0);
++} // namespace EngineLine
+diff --git a/source/engine_line_policy.h b/source/engine_line_policy.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2e76d329cbb12007a03f806eeb3cce4b2946b3c1
+--- /dev/null
++++ b/source/engine_line_policy.h
+@@ -0,0 +1,31 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++#include <cstddef>
++#include <string_view>
++
++namespace EngineLine {
++enum class Line { Unknown, X, Classic };
++
++constexpr Line FromCvar(std::string_view version) {
++    if (version == "VEngineCvar007") return Line::X;
++    if (version == "VEngineCvar004") return Line::Classic;
++    return Line::Unknown;
++}
++
++template<Line line, typename T>
++constexpr T SelectFor(T x, T classic) {
++    static_assert(line == Line::X || line == Line::Classic, "unsupported engine line");
++    if constexpr (line == Line::Classic) return classic;
++    return x;
++}
++
++// The first non-code pointer ends the vtable. Read one more than the expected
++// count so a longer table cannot masquerade as the expected one.
++template<typename Pointer, typename IsCode>
++constexpr std::size_t CountCodePointers(const Pointer* table, std::size_t available, IsCode isCode) {
++    std::size_t count = 0;
++    while (count < available && isCode(table[count])) ++count;
++    return count;
++}
++} // namespace EngineLine
+diff --git a/source/game_root.h b/source/game_root.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..62c7ab62c9d6771a33bc6cfbcc4686d17f1692ab
+--- /dev/null
++++ b/source/game_root.h
+@@ -0,0 +1,22 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++#include "game_root_policy.h"
++#include <Windows.h>
++
++namespace GameRoot {
++inline const std::optional<std::filesystem::path>& Get() {
++    static const auto root = []() -> std::optional<std::filesystem::path> {
++        static const wchar_t moduleAnchor = 0;
++        HMODULE self = nullptr;
++        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
++                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, &moduleAnchor, &self)) return std::nullopt;
++        std::wstring path(32768, L'\0');
++        const DWORD length = GetModuleFileNameW(self, path.data(), static_cast<DWORD>(path.size()));
++        if (length == 0 || length >= path.size()) return std::nullopt;
++        path.resize(length);
++        return FromModulePath(path);
++    }();
++    return root;
++}
++} // namespace GameRoot
+diff --git a/source/game_root_policy.h b/source/game_root_policy.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..4adacdd80aae5fcf0f639152f16ac24ea6bb9fd8
+--- /dev/null
++++ b/source/game_root_policy.h
+@@ -0,0 +1,34 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++#include <filesystem>
++#include <optional>
++#include <string_view>
++
++namespace GameRoot {
++inline bool ComponentEquals(std::wstring_view component, std::wstring_view lower) {
++    if (component.size() != lower.size()) return false;
++    for (std::size_t i = 0; i < component.size(); ++i) {
++        wchar_t c = component[i];
++        if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
++        if (c != lower[i]) return false;
++    }
++    return true;
++}
++
++// Windows filesystem paths accept either slash. Validate the entire suffix
++// before making any root-relative path, including when the root is a drive.
++inline std::optional<std::filesystem::path> FromModulePath(const std::filesystem::path& module) {
++    if (!module.is_absolute() || module.stem().empty() ||
++        !ComponentEquals(module.extension().wstring(), L".dll")) return std::nullopt;
++    for (const auto& part : module) {
++        if (part == L"." || part == L"..") return std::nullopt;
++    }
++    auto parent = module.parent_path();
++    for (const auto component : {L"bin", L"lua", L"garrysmod"}) {
++        if (!ComponentEquals(parent.filename().wstring(), component)) return std::nullopt;
++        parent = parent.parent_path();
++    }
++    return parent;
++}
++} // namespace GameRoot
+diff --git a/source/globalconvars.cpp b/source/globalconvars.cpp
+index 44f2dd0b8cd4d54c21e1ba6fdaab1aea960eef11..f76debd74ebca4bf6e15149460f12c78d5caf8b5 100644
+--- a/source/globalconvars.cpp
++++ b/source/globalconvars.cpp
+@@ -1,14 +1,41 @@
+ #include "tier1/convar.h"
+ #include <GarrysMod/FactoryLoader.hpp>
+-#include <GarrysMod/Lua/LuaShared.h>
+ #include <GarrysMod/Lua/LuaConVars.h>
+ #include <tier0/dbg.h>
+-#include "interfaces/interfaces.h"
++#include "icvar.h"
+ #include "globalconvars.h"
++#include <memory>
++#include <vector>
+ 
+-static SourceSDK::FactoryLoader loader_lua_shared("lua_shared");
+-static GarrysMod::Lua::ILuaShared* lua_shared = nullptr;
+ static GarrysMod::Lua::ILuaConVars* m_pLuaConVars;
++static ICvar* fallbackRegistry = nullptr;
++static std::vector<std::unique_ptr<ConVar>> ownedFallbacks;
++
++ConVar* GlobalConvars::FindOrRegisterFallback(const char* name, const char* value, const char* help, int flags) {
++	if (!fallbackRegistry) {
++		static SourceSDK::FactoryLoader provider("vstdlib");
++		fallbackRegistry = provider.GetInterface<ICvar>(CVAR_INTERFACE_VERSION);
++	}
++	if (!fallbackRegistry) return nullptr;
++	if (auto* found = fallbackRegistry->FindVar(name)) return found;
++	if (fallbackRegistry->FindCommandBase(name)) return nullptr;
++
++	// This module registers and unregisters its own fallback explicitly. Keep
++	// its constructor off the SDK's pending registration list in both builds.
++	auto cv = std::make_unique<ConVar>(name, value, flags | FCVAR_UNREGISTERED, help);
++	cv->RemoveFlags(FCVAR_UNREGISTERED);
++	ownedFallbacks.push_back(std::move(cv));
++	auto* result = ownedFallbacks.back().get();
++	fallbackRegistry->RegisterConCommand(result);
++	return result;
++}
++
++void GlobalConvars::RemoveFallbacks() {
++	for (const auto& cv : ownedFallbacks)
++		fallbackRegistry->UnregisterConCommand(cv.get());
++	ownedFallbacks.clear();
++	fallbackRegistry = nullptr;
++}
+  
+ ConVar* GlobalConvars::r_forcenovis;
+ ConVar* GlobalConvars::c_frustumcull;
+@@ -34,18 +61,7 @@ static ConVar* CreateOrFindConVar(const char* name, const char* defaultVal, cons
+ 		cv = m_pLuaConVars->CreateConVar(name, defaultVal, help, flags);
+ 	}
+ 
+-	// Fallback: check if already registered (e.g. from a previous load)
+-	if (!cv && cvar) {
+-		cv = cvar->FindVar(name);
+-	}
+-
+-	// Last resort: construct a new ConVar and register it manually.
+-	// ConVar constructor won't auto-register in a binary module because
+-	// ConVar_Register was never called (s_pAccessor is null).
+-	if (!cv && cvar) {
+-		cv = new ConVar(name, defaultVal, flags, help);
+-		cvar->RegisterConCommand(cv);
+-	}
++	if (!cv) cv = GlobalConvars::FindOrRegisterFallback(name, defaultVal, help, flags);
+ 
+ 	if (cv) {
+ 		Msg("[RTX Fixes 2] %s convar ready\n", name);
+@@ -59,6 +75,7 @@ ConVar* GlobalConvars::r_eyes_hwskin;
+ ConVar* GlobalConvars::r_remix_material_debug;
+ ConVar* GlobalConvars::rtx_flush_textures_on_map_exit;
+ void GlobalConvars::InitialiseConVars() {
++	static SourceSDK::FactoryLoader loader_lua_shared("lua_shared");
+ 	m_pLuaConVars = loader_lua_shared.GetInterface<GarrysMod::Lua::ILuaConVars>(GMOD_LUACONVARS_INTERFACE);
+ 	if (!m_pLuaConVars) {
+ 		Warning("[RTX Fixes 2] Failed to get ILuaConVars interface, will try cvar->FindVar() fallback\n");
+@@ -82,10 +99,8 @@ void GlobalConvars::InitialiseConVars() {
+ 	r_hwskin_ubyte4 = CreateOrFindConVar("r_hwskin_ubyte4", "1", "Apply UBYTE4 vertex declaration patch for bone indices during skinned model creation");
+ 	r_hwskin_vtx_hw = CreateOrFindConVar("r_hwskin_vtx_hw", "0", "Use legacy HW vertex data (.dx90.vtx) instead of HL2 RTX-compatible SW VTX ordering for skinned models");
+ 
+-	r_eyes_hwskin = m_pLuaConVars->CreateConVar("r_eyes_hwskin", "1", "Force eye meshes through HW skinning path for RTX Remix (0 = disabled, 1 = enabled)", FCVAR_ARCHIVE);
+-	if (!r_eyes_hwskin) { r_eyes_hwskin = cvar->FindVar("r_eyes_hwskin"); }
+-	if (!r_eyes_hwskin) { Error("[RTX Fixes 2] Failed to create r_eyes_hwskin convar\n"); }
+-	else { Msg("[RTX Fixes 2] r_eyes_hwskin convar created\n"); }
++	r_eyes_hwskin = CreateOrFindConVar("r_eyes_hwskin", "1",
++        "Force eye meshes through HW skinning path for RTX Remix (0 = disabled, 1 = enabled)");
+ 
+ 	r_remix_material_debug = CreateOrFindConVar("r_remix_material_debug", "0", "Enable verbose logging for RemixMaterial Lua bindings (TrackMaterial, FindMaterialByHash, etc.)");
+ 	rtx_flush_textures_on_map_exit = CreateOrFindConVar(
+diff --git a/source/globalconvars.h b/source/globalconvars.h
+index 1bebbb3431e8aefd4c3241882e6efd471e3941e6..e6501c1c03fbf6419b6f0b0176c8eaa768f3ed08 100644
+--- a/source/globalconvars.h
++++ b/source/globalconvars.h
+@@ -24,4 +24,6 @@ public:
+ 	static ConVar* r_remix_material_debug; // Verbose logging for RemixMaterial Lua bindings
+ 	static ConVar* rtx_flush_textures_on_map_exit; // Purge Source and Remix texture residency at map shutdown
+ 	static void InitialiseConVars();
++	static ConVar* FindOrRegisterFallback(const char* name, const char* value, const char* help, int flags);
++	static void RemoveFallbacks();
+ };
+diff --git a/source/hook_entry.h b/source/hook_entry.h
+index b13287e9b51ba5e946557e9675ef7d5eb4d8a062..05f58592c27d3ed342c3e2cd43d45c41bdf49b8d 100644
+--- a/source/hook_entry.h
++++ b/source/hook_entry.h
+@@ -1,3 +1,4 @@
++// SPDX-License-Identifier: GPL-2.0-only
+ #pragma once
+ 
+ #include <cstdint>
+@@ -7,8 +8,70 @@ namespace HookEntry {
+ inline constexpr char SkinAndLightingX64[] = "48 89 5C 24 ? 48 89 54 24 ? 48 89 4C 24 ? 55 56";
+ inline constexpr char EarlierSkinAndLightingX64[] = "48 89 54 24 ? 48 89 4C 24 ? 55 56";
+ 
++// Studio renderer entries. The flex pattern includes the studio-header displacement
++// and the call to GetFatVertexData at +0x25, which the hook reuses.
++inline constexpr char DrawGroupHWSkin_signX[] =
++    "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 A8 FD FF FF";
++inline constexpr char DrawGroupHWSkin_signClassic[] =
++    "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 54 41 55 41 56 "
++    "41 57 48 8D AC 24 C0 FD FF FF 48 81 EC 40 03 00 00";
++inline constexpr char ProcessFlexedMesh_signX[] =
++    "48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 20 "
++    "48 8B C2 49 63 F1 48 8B 91 08 01 00 00 48 8B F9 "
++    "48 8B C8 49 8B D8 E8 ? ? ? ? 48 85 C0";
++inline constexpr char ProcessFlexedMesh_signClassic[] =
++    "48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 20 "
++    "48 8B C2 49 63 F1 48 8B 91 10 01 00 00 48 8B F9 "
++    "48 8B C8 49 8B D8 E8 ? ? ? ? 48 85 C0";
++inline constexpr char DrawEyeball_signX[] =
++    "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 58 FC FF FF 48 81 EC A8 04 00 00";
++inline constexpr char DrawEyeball_signClassic[] =
++    "4C 89 4C 24 20 4C 89 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 53 56 57 "
++    "41 54 41 55 41 56 41 57 48 8D AC 24 88 FC FF FF 48 81 EC 78 04 00 00";
++inline constexpr char R_StudioDrawDynamicMesh_signX[] = "40 55 53 57 41 54 41 55 41 56 41 57";
++inline constexpr char R_StudioDrawDynamicMesh_signClassic[] =
++    "4C 89 44 24 18 55 53 56 41 54 41 55 41 56 41 57 48 8D AC 24 A0 FD FF FF 48 81 EC 60 03 00 00";
++
++// ComputeVertexSpec's BLENDINDICES declaration. Classic has an extra REX prefix.
++inline constexpr char blendIndicesTypeSigX[] = "66 C7 44 C7 05 00 02 88 54 C7 07 C6 44 C7 04 04";
++inline constexpr char blendIndicesTypeSigClassic[] = "66 C7 44 C2 05 00 02 40 88 74 C2 07 C6 44 C2 04 04";
++
++inline constexpr char mdlCacheFlushAllSignatureX[] =
++    "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 "
++    "41 56 48 83 EC 20 0F B7 59 50 8B F2 48 8B F9 41 BE FF FF 00 00";
++inline constexpr char mdlCacheFlushAllSignatureClassic[] =
++    "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 "
++    "41 56 48 83 EC 20 0F B7 59 58 8B EA 48 8B F1 41 BE FF FF 00 00";
++inline constexpr char queuedLoaderAddJobSignatureX[] =
++    "40 56 57 48 81 EC A8 02 00 00 48 8B 05 ? ? ? ? "
++    "48 33 C4 48 89 84 24 80 02 00 00 80 79 09 00 48 8B FA 48 8B F1";
++inline constexpr char queuedLoaderAddJobSignatureClassic[] =
++    "40 56 57 48 81 EC 88 02 00 00 80 79 11 00 48 8B FA 48 8B F1 "
++    "74 ? 80 79 14 00 74 ? 80 79 12 00 75 ? 48 8B 12 48 8D 0D";
++
++// Checked at the VFileSystem022 slot. Only the address of the classic async
++// routine's RIP-relative global varies between public and dev.
++inline constexpr char expectedGetSearchPathPrologueX[] = "40 55 53 56 57 41 54 41 55 41 56 48 8D AC 24 00";
++inline constexpr char expectedGetSearchPathPrologueClassic[] = "48 8B C4 4C 89 48 20 55 56 57 41 54 41 56 48 8D";
++inline constexpr char expectedOpenExPrologueX[] = "40 53 55 56 57 41 56 41";
++inline constexpr char expectedOpenExPrologueClassic[] = "48 89 5C 24 08 48 89 6C 24 18 48 89 54 24 10 56";
++inline constexpr char expectedAsyncReadMultipleCreditAllocPrologueX[] = "40 53 56 41 55 48 83 EC 40 48 8B F1 41 8B D8";
++inline constexpr char expectedAsyncReadMultipleCreditAllocPrologueClassic[] =
++    "40 53 56 41 55 48 83 EC 50 48 8B 05 ? ? ? ? 48 8B F1 4C 8B 48 78";
++
+ enum class Unwind { Optional, Required };
+ 
++// A secondary .pdata fragment has its own BeginAddress. AMD64 represents it
++// either by an indirect RUNTIME_FUNCTION (low RVA bit) or UNW_FLAG_CHAININFO
++// in the high five bits of the first UNWIND_INFO byte.
++template<class ReadHeader>
++bool IsPrimaryUnwind(std::uint32_t unwindRva, ReadHeader readHeader) {
++    if (unwindRva == 0 || (unwindRva & 1u) != 0)
++        return false;
++    std::uint8_t versionAndFlags = 0;
++    return readHeader(unwindRva, versionAndFlags) && (versionAndFlags & 0x20u) == 0;
++}
++
+ // A zero begin means there is no unwind record covering the match, as for an x64 leaf.
+ constexpr bool Allows(std::uintptr_t address, std::uintptr_t begin, Unwind unwind = Unwind::Optional)
+ {
+diff --git a/source/live_vtable.h b/source/live_vtable.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0923e9d7b0fca766a830f6205241b7080b99d1c5
+--- /dev/null
++++ b/source/live_vtable.h
+@@ -0,0 +1,65 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++#include "engine_line_policy.h"
++#include <Windows.h>
++#include <cstdint>
++
++namespace LiveVTable {
++
++inline bool ImageAddress(HMODULE provider, const void* address) {
++    MEMORY_BASIC_INFORMATION page{};
++    return provider && address && VirtualQuery(address, &page, sizeof(page)) &&
++        page.AllocationBase == provider && page.Type == MEM_IMAGE && page.State == MEM_COMMIT &&
++        !(page.Protect & (PAGE_GUARD | PAGE_NOACCESS));
++}
++
++template<std::size_t N>
++bool ReadImageSlots(HMODULE provider, const void* object, const void* (&slots)[N]) {
++    const void* table = nullptr;
++    SIZE_T read = 0;
++    if (!object || !ReadProcessMemory(GetCurrentProcess(), object, &table, sizeof(table), &read) ||
++        read != sizeof(table) || !ImageAddress(provider, table)) return false;
++    const auto begin = reinterpret_cast<std::uintptr_t>(table);
++    const auto last = begin + (sizeof(slots) - 1);
++    if (last < begin || !ImageAddress(provider, reinterpret_cast<const void*>(last))) return false;
++    // Both ends are in the same image allocation. ReadProcessMemory checks the entire range,
++    // including intervening pages if protection changes in the middle of the table.
++    return ReadProcessMemory(GetCurrentProcess(), table, slots, sizeof(slots), &read) && read == sizeof(slots);
++}
++
++inline bool ExecutableTarget(const void* target, MEMORY_BASIC_INFORMATION& page) {
++    if (!target || !VirtualQuery(target, &page, sizeof(page)) || page.State != MEM_COMMIT ||
++        (page.Protect & PAGE_GUARD)) return false;
++    const DWORD access = page.Protect & 0xff;
++    return access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
++           access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
++}
++
++template<std::size_t Expected>
++bool HasLength(HMODULE provider, const void* object) {
++    const void* slots[Expected + 1]{};
++    if (!ReadImageSlots(provider, object, slots)) return false;
++    // Replacing AllowThreading (or another slot) changes one destination in place. The next
++    // table's RTTI pointer still targets non-executable data and terminates this table. Inspect
++    // one extra word so an executable continuation also rejects a table longer than expected.
++    const auto isCode = [](const void* target) {
++        MEMORY_BASIC_INFORMATION page{};
++        return ExecutableTarget(target, page);
++    };
++    return EngineLine::CountCodePointers(slots, Expected + 1, isCode) == Expected;
++}
++
++enum class Entry { Native, External, Unverified };
++
++template<std::size_t Slot>
++Entry CompareEntry(HMODULE provider, const void* object, const void* nativeEntry) {
++    const void* slots[Slot + 1]{};
++    MEMORY_BASIC_INFORMATION page{};
++    if (!nativeEntry || !ReadImageSlots(provider, object, slots) || !ExecutableTarget(slots[Slot], page))
++        return Entry::Unverified;
++    if (page.AllocationBase != provider) return Entry::External;
++    return slots[Slot] == nativeEntry ? Entry::Native : Entry::Unverified;
++}
++
++} // namespace LiveVTable
+diff --git a/source/material_pipeline/auto_categorisation/auto_categorisation.cpp b/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
+index d55967be063fa5ee53e56ad16fb3f806a59fbe96..ed04958670766af168b4e08cebc9ee72a2ad4a1c 100644
+--- a/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
++++ b/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
+@@ -7,6 +7,7 @@
+ #ifdef _WIN64
+ 
+ #include "auto_categorisation.h"
++#include "../../game_root.h"
+ #include "player_categories.h"
+ #include "../../d3d9_texture_tracker.h"
+ #include "../../remixapi/material_lua_bindings.h"
+@@ -504,13 +505,9 @@ void Initialize(remix::Interface* remix) {
+ 
+     Msg("[MaterialPipeline::AutoCategorisation] Initialized\n");
+ 
+-    // ADR 0213: the player's rtx.conf, in the game folder two levels above bin\win64.
+-    wchar_t exe[MAX_PATH];
+-    const DWORD length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+-    if (length && length < MAX_PATH) {
+-        const auto root = std::filesystem::path(std::wstring(exe, length)).parent_path().parent_path().parent_path();
++    if (const auto& root = GameRoot::Get()) {
+         auto& player = PlayerCategories::File::Instance();
+-        player.SetPath(root / L"rtx.conf");
++        player.SetPath(*root / L"rtx.conf");
+         player.Refresh(true);
+         if (player.Count())
+             Msg("[MaterialPipeline::AutoCategorisation] rtx.conf takes %zu textures out of categories; automatic categories leave them out\n",
+diff --git a/source/material_pipeline/material_pipeline.cpp b/source/material_pipeline/material_pipeline.cpp
+index 4c75b0f2904f04766b26dc2aabba647509fc55e7..6e5826803a028e12c7e37c104d8c849644da3493 100644
+--- a/source/material_pipeline/material_pipeline.cpp
++++ b/source/material_pipeline/material_pipeline.cpp
+@@ -14,6 +14,7 @@
+ #ifdef _WIN64
+ 
+ #include "material_pipeline.h"
++#include "../game_root.h"
+ #include "material_filter.h"
+ #include "../d3d9_texture_tracker.h"
+ #include "to_pbr/to_pbr.h"
+@@ -197,7 +198,7 @@ bool Pipeline::InitializeInternal(IDirect3DDevice9Ex* device, remix::Interface*
+     AutoCategorisation::Initialize(remix);
+     
+     // Initialize ToPBR (texture processor)
+-    if (!ToPBR::TextureProcessor::Instance().Initialize(remix)) {
++    if (GameRoot::Get() && !ToPBR::TextureProcessor::Instance().Initialize(remix)) {
+         Warning("[MaterialPipeline] Failed to initialize ToPBR::TextureProcessor\n");
+         // Undo what this call started; a tracker started by module.cpp is rolled
+         // back there when this failure reaches it.
+diff --git a/source/material_pipeline/to_pbr/to_pbr.cpp b/source/material_pipeline/to_pbr/to_pbr.cpp
+index 83fc08d7d2966e3b080eea5011b4dc6233e408fa..d2f650de3fe1c7496a766bedb1c3c99f2cff3b12 100644
+--- a/source/material_pipeline/to_pbr/to_pbr.cpp
++++ b/source/material_pipeline/to_pbr/to_pbr.cpp
+@@ -1,6 +1,7 @@
+ #ifdef _WIN64
+ 
+ #include "to_pbr.h"
++#include "../../game_root.h"
+ #include "formats.h"
+ #include "vtf.h"
+ #include "usda.h"
+@@ -33,7 +34,6 @@
+ #include <cmath>
+ #include <fstream>
+ #include <sstream>
+-#include <direct.h>  // For _mkdir on Windows
+ #include <cstdio>    // For std::rename, std::remove (staging file atomic rename)
+ #include <cstdlib>   // For std::strtoull (hash string parsing)
+ 
+@@ -128,19 +128,9 @@ static IFileSystem* GetFileSystemInterface() {
+     return s_pFileSystem;
+ }
+ 
+-// The converter's own folder: <game root>\rtx-remix\mods\~gmod_topbr\textures, the game root being
+-// three levels above bin\win64\gmod.exe. Empty when the executable's path is unusual.
+ static std::string ShippedOutputDirectory() {
+-    char gamePath[MAX_PATH];
+-    const DWORD length = GetModuleFileNameA(NULL, gamePath, MAX_PATH);
+-    if (!length || length >= MAX_PATH) return {};
+-    std::string gameDir(gamePath, length);
+-    for (int level = 0; level < 3; ++level) {  // gmod.exe, win64, bin
+-        const size_t lastSlash = gameDir.find_last_of("\\/");
+-        if (lastSlash == std::string::npos) return {};
+-        gameDir.resize(lastSlash);
+-    }
+-    return gameDir + "\\rtx-remix\\mods\\~gmod_topbr\\textures";
++    const auto& root = GameRoot::Get();
++    return root ? (*root / L"rtx-remix" / L"mods" / L"~gmod_topbr" / L"textures").u8string() : std::string{};
+ }
+ 
+ // R19 (the native loader's ADR 0112): the player's own switches, the convars the shipped driver
+@@ -227,6 +217,11 @@ bool TextureProcessor::Initialize(remix::Interface* remixInterface) {
+         return false;
+     }
+     
++    const auto output = ShippedOutputDirectory();
++    if (output.empty()) {
++        Warning("[MaterialPipeline::ToPBR] Game root unavailable, texture conversion disabled\n");
++        return false;
++    }
+     m_remixInterface = remixInterface;
+     m_fileSystem = GetFileSystemInterface();
+     
+@@ -235,13 +230,7 @@ bool TextureProcessor::Initialize(remix::Interface* remixInterface) {
+         return false;
+     }
+     
+-    // Set default output directory for generated textures
+-    // The executable is at bin/win64/gmod.exe, we need to go up to the game root
+-    // Output should be: GarrysModWithRTXAgain/rtx-remix/mods/~gmod_topbr/textures/
+-    const std::string shipped = ShippedOutputDirectory();
+-    if (!shipped.empty()) {
+-        m_outputDirectory = shipped;
+-    }
++    m_outputDirectory = output;
+ 
+     // Registrations are rebuilt from live identities each session. The worker may
+     // restore validated game records only after seeing a matching hotloader texture.
+@@ -315,7 +304,7 @@ void TextureProcessor::LoadIneligibleCache() {
+     std::string cachePath = GetIneligibleCachePath();
+     if (cachePath.empty()) return;
+     
+-    std::ifstream file(cachePath);
++    std::ifstream file{std::filesystem::u8path(cachePath)};
+     if (!file.is_open()) return;
+     
+     std::string line;
+@@ -366,9 +355,9 @@ void TextureProcessor::SaveIneligibleCache(bool force) {
+     
+     // Ensure directory exists
+     std::string modDir = USDA::GetModDirectory(m_outputDirectory);
+-    _mkdir(modDir.c_str());
++    (void)CreateDirectoryW(std::filesystem::u8path(modDir).c_str(), nullptr);
+     
+-    std::ofstream file(cachePath, std::ios::trunc);
++    std::ofstream file(std::filesystem::u8path(cachePath), std::ios::trunc);
+     if (!file.is_open()) {
+         Warning("[MaterialPipeline::ToPBR] Failed to write ineligible cache to %s\n", cachePath.c_str());
+         return;
+@@ -436,29 +425,14 @@ bool TextureProcessor::EnsureOutputDirectory() {
+         return false;
+     }
+     
+-    // Create directory hierarchy
+-    std::string path = m_outputDirectory;
+-    
+-    // Replace forward slashes with backslashes for Windows
+-    for (char& c : path) {
+-        if (c == '/') c = '\\';
+-    }
+-    
+-    // Create each directory level
+-    size_t pos = 0;
+-    while ((pos = path.find('\\', pos + 1)) != std::string::npos) {
+-        std::string subPath = path.substr(0, pos);
+-        _mkdir(subPath.c_str());
+-    }
+-    _mkdir(path.c_str());
+-    
+-    // Check if directory exists now
+-    DWORD attrib = GetFileAttributesA(m_outputDirectory.c_str());
+-    if (attrib == INVALID_FILE_ATTRIBUTES || !(attrib & FILE_ATTRIBUTE_DIRECTORY)) {
++    const auto dir = std::filesystem::u8path(m_outputDirectory);
++    std::error_code ec;
++    std::filesystem::create_directories(dir, ec);
++    if (ec) {
+         Warning("[MaterialPipeline::ToPBR] Failed to create output directory: %s\n", m_outputDirectory.c_str());
+         return false;
+     }
+-    
++
+     return true;
+ }
+ 
+@@ -588,11 +562,11 @@ bool TextureProcessor::WriteTextureToDDS(const ConvertedTexture& texture, const
+         return false;
+     }
+     const std::string stagingPath = outputPath + ".tmp";
+-    if (GetFileAttributesA(outputPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
++    if (GetFileAttributesW(std::filesystem::u8path(outputPath).c_str()) != INVALID_FILE_ATTRIBUTES) {
+         const auto backup = outputPath + ".rejected-" + std::to_string(GetTickCount64());
+-        if (!MoveFileExA(outputPath.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH)) return false;
++        if (!MoveFileExW(std::filesystem::u8path(outputPath).c_str(), std::filesystem::u8path(backup).c_str(), MOVEFILE_WRITE_THROUGH)) return false;
+     }
+-    std::ofstream file(stagingPath, std::ios::binary | std::ios::trunc);
++    std::ofstream file(std::filesystem::u8path(stagingPath), std::ios::binary | std::ios::trunc);
+     if (!file.is_open()) {
+         Warning("[MaterialPipeline::ToPBR] Failed to open file for writing: %s\n", outputPath.c_str());
+         return false;
+@@ -1652,7 +1626,7 @@ void TextureProcessor::DiscoverCompanionTextures(const std::string& baseTextureP
+ 
+ // Helper function to check if a file exists
+ static bool FileExists(const std::string& path) {
+-    std::ifstream file(path, std::ios::binary);
++    std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
+     return file.good();
+ }
+ 
+@@ -4584,7 +4558,7 @@ void TextureProcessor::ClearCache() {
+     m_ineligibleCacheDirty = false;
+     std::string cachePath = GetIneligibleCachePath();
+     if (!cachePath.empty()) {
+-        DeleteFileA(cachePath.c_str());
++        DeleteFileW(std::filesystem::u8path(cachePath).c_str());
+     }
+     
+     Msg("[MaterialPipeline::ToPBR] Cache cleared (game-map records and DDS retained)\n");
+@@ -4607,6 +4581,7 @@ bool TextureProcessor::ProcessSingleMaterial(const std::string& materialName) {
+ // R19 (ADR 0112): only the player's rtx_topbr_enabled turns conversion on. Turning it off is always
+ // allowed. The setting is read on a change only, so a caller that repeats its value costs nothing.
+ void TextureProcessor::SetEnabled(bool enabled) {
++    if (enabled && !m_initialized) return;
+     if (enabled && !m_enabled.load() && !PlayerSetting("rtx_topbr_enabled")) {
+         if (m_debugOutput) Msg("[MaterialPipeline::ToPBR] Conversion stays off: rtx_topbr_enabled is 0\n");
+         return;
+@@ -4621,6 +4596,7 @@ void TextureProcessor::SyncScope() {
+ 
+ // R19 (ADR 0112): imported game maps likewise follow the player's rtx_topbr_game_maps.
+ void TextureProcessor::SetGameEnabled(bool enabled) {
++    if (enabled && !m_initialized) return;
+     if (enabled && !m_gameEnabled.load() && !PlayerSetting("rtx_topbr_game_maps")) return;
+     if (m_gameEnabled.exchange(enabled) != enabled) m_publishRequested.store(true);
+ }
+@@ -4821,7 +4797,7 @@ bool TextureProcessor::WriteModUSDA() {
+     if (!USDA::WriteModUSDAFile(modDir) ||
+         !USDA::WriteMaterialsUSDAFile(modDir, m_outputDirectory, visible, false, staging)) return false;
+     if (Policy::SameFile(std::filesystem::u8path(staging), std::filesystem::u8path(target))) {
+-        std::remove(staging.c_str());
++        DeleteFileW(std::filesystem::u8path(staging).c_str());
+         return true;
+     }
+     if (!USDA::PublishStagedFile(staging, target)) return false;
+diff --git a/source/material_pipeline/to_pbr/usda.cpp b/source/material_pipeline/to_pbr/usda.cpp
+index 07f7d4c4da055852bd2710c7fb97792aef938c32..a7fe3bd7679ec0dd38ee76a411cb1a1f61070464 100644
+--- a/source/material_pipeline/to_pbr/usda.cpp
++++ b/source/material_pipeline/to_pbr/usda.cpp
+@@ -60,7 +60,7 @@ bool CheckExistingMaterials(const std::string& materialsUsdaPath,
+     newMaterialCount = 0;
+     
+     // Read existing materials.usda to find which hashes are already defined
+-    std::ifstream existingFile(materialsUsdaPath);
++    std::ifstream existingFile{std::filesystem::u8path(materialsUsdaPath)};
+     if (existingFile.is_open()) {
+         std::string line;
+         while (std::getline(existingFile, line)) {
+@@ -101,7 +101,7 @@ bool LoadExistingHashes(const std::string& materialsUsdaPath,
+     existingHashes.clear();
+     
+     // Read existing materials.usda to find which hashes are already defined
+-    std::ifstream existingFile(materialsUsdaPath);
++    std::ifstream existingFile{std::filesystem::u8path(materialsUsdaPath)};
+     if (!existingFile.is_open()) {
+         // File doesn't exist - that's OK, just means no existing hashes
+         if (debugOutput) {
+@@ -232,7 +232,7 @@ bool WriteModUSDAFile(const std::string& modDir) {
+     // Called on every batch publication: leave an up-to-date layer alone, and never
+     // truncate the live file Remix watches (stage it and swap instead).
+     {
+-        std::ifstream existing(modUsdaPath);
++        std::ifstream existing{std::filesystem::u8path(modUsdaPath)};
+         std::ostringstream current;
+         if (existing && (current << existing.rdbuf()) && current.str() == content.str()) {
+             return true;
+@@ -241,7 +241,7 @@ bool WriteModUSDAFile(const std::string& modDir) {
+ 
+     const std::string stagingPath = modUsdaPath + ".tmp";
+     {
+-        std::ofstream modUsda(stagingPath, std::ios::trunc);
++        std::ofstream modUsda(std::filesystem::u8path(stagingPath), std::ios::trunc);
+         if (!modUsda.is_open()) {
+             Warning("[USDA] Failed to create mod.usda at %s\n", stagingPath.c_str());
+             return false;
+@@ -250,7 +250,7 @@ bool WriteModUSDAFile(const std::string& modDir) {
+         modUsda.close();
+         if (!modUsda) {
+             Warning("[USDA] Failed to write %s\n", stagingPath.c_str());
+-            std::remove(stagingPath.c_str());
++            DeleteFileW(std::filesystem::u8path(stagingPath).c_str());
+             return false;
+         }
+     }
+@@ -458,7 +458,7 @@ bool WriteMaterialsUSDAFile(const std::string& modDir,
+                             bool debugOutput,
+                             const std::string& overridePath) {
+     const std::string path = overridePath.empty() ? modDir + "/materials.usda" : overridePath;
+-    std::ofstream file(path, std::ios::trunc);
++    std::ofstream file(std::filesystem::u8path(path), std::ios::trunc);
+     if (!file) return false;
+     WriteFreshUSDAContent(file, materialInfo, outputDirectory);
+     file.close();
+diff --git a/source/modelload_fixes.cpp b/source/modelload_fixes.cpp
+index c53a1ae49a849061a4f96be30de685b68675a820..6350b5660e7c9cb1d7f4943c70fd1079dfa47e51 100644
+--- a/source/modelload_fixes.cpp
++++ b/source/modelload_fixes.cpp
+@@ -94,6 +94,10 @@
+ //}
+ #include "GarrysMod/Lua/Interface.h"
+ #include "modelload_fixes.h"
++#include "engine_line.h"
++#ifdef _WIN64
++#include "live_vtable.h"
++#endif
+ #include "globalconvars.h"
+ #include "cdll_client_int.h"
+ #include "filesystem.h"  // Include for IFileSystem definitions
+@@ -1123,6 +1127,7 @@ Define_method_Hook(bool, IQueuedLoader_AddJob, void*, const LoaderJob_t* pLoader
+ 
+ #ifdef _WIN64
+ using CMDLCacheFlushAllFn = void(__fastcall*)(void*, MDLCacheFlush_t);
++static constexpr size_t mdlCacheFlushAllSlot = EngineLine::Select(27, 23);
+ static void* g_pReloadMDLCache;
+ static CMDLCacheFlushAllFn g_pMDLCacheFlushAll;
+ #else
+@@ -1148,6 +1153,19 @@ void ForceModelReload() {
+     Msg("[gmRTX - Model Load Fixes] Forcing model reload...\n");
+ #ifdef _WIN64
+     if (g_pReloadMDLCache && g_pMDLCacheFlushAll) {
++        // The signature identifies the native implementation. A replaced slot does not
++        // invalidate it. Recheck at dispatch so a manual reload never knowingly bypasses
++        // another owner's hook or calls an unverified replacement with the Flush(all) ABI.
++        const auto state = LiveVTable::CompareEntry<mdlCacheFlushAllSlot>(
++            GetModuleHandleW(L"datacache.dll"), g_pReloadMDLCache, reinterpret_cast<const void*>(g_pMDLCacheFlushAll));
++        if (state == LiveVTable::Entry::External) {
++            Msg("[gmRTX - Model Load Fixes] Skipping manual hardware-cache flush while its slot is hooked\n");
++            return;
++        }
++        if (state != LiveVTable::Entry::Native) {
++            Warning("[gmRTX - Model Load Fixes] Skipping manual hardware-cache flush: its slot could not be verified\n");
++            return;
++        }
+         // Only discard the VTX-derived hardware meshes. Flushing the complete
+         // cache here can invalidate model data which is already in use while
+         // the client Lua state is starting up.
+@@ -1198,10 +1216,8 @@ void ModelLoadHooks::Initialize() {
+         using CreateInterfaceFn = void* (*)(const char* pName, int* pReturnCode);
+ 
+ #ifdef _WIN64
+-        // The active GMod x64 MDLCache004 vtable has additional methods which
+-        // are absent from the public SDK interface. Resolve the concrete
+-        // Flush(MDLCacheFlush_t) implementation instead of making an unsafe
+-        // SDK-layout virtual call.
++        // Resolve the native Flush(all) entry independently. ForceModelReload checks its
++        // live MDLCache004 slot at the time of use. The adjacent overload flushes one handle.
+         HMODULE datacacheModule = GetModuleHandleA("datacache.dll");
+         if (!datacacheModule) {
+             Warning("[gmRTX - Model Load Fixes] - datacache.dll is not loaded; early model hardware data cannot be flushed\n");
+@@ -1214,12 +1230,11 @@ void ModelLoadHooks::Initialize() {
+                 ? datacacheCreateInterface(MDLCACHE_INTERFACE_VERSION, &mdlCacheReturnCode)
+                 : nullptr;
+ 
+-            static const char mdlCacheFlushAllSignature[] =
+-                "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 "
+-                "48 89 7C 24 20 41 56 48 83 EC 20 0F B7 59 50 "
+-                "8B F2 48 8B F9 41 BE FF FF 00 00";
+-            g_pMDLCacheFlushAll = reinterpret_cast<CMDLCacheFlushAllFn>(
+-                ScanFunctionEntry(datacacheModule, mdlCacheFlushAllSignature, "CMDLCache::Flush"));
++            constexpr auto mdlCacheFlushAllSignature = EngineLine::Select(
++                HookEntry::mdlCacheFlushAllSignatureX, HookEntry::mdlCacheFlushAllSignatureClassic);
++            void* entry = ScanFunctionEntry(datacacheModule, mdlCacheFlushAllSignature,
++                "CMDLCache::Flush", HookEntry::Unwind::Required);
++            g_pMDLCacheFlushAll = reinterpret_cast<CMDLCacheFlushAllFn>(entry);
+ 
+             if (!datacacheCreateInterface || !g_pReloadMDLCache || !g_pMDLCacheFlushAll) {
+                 Warning("[gmRTX - Model Load Fixes] - Could not resolve validated %s hardware-cache flush (CreateInterface=%p, cache=%p, flush=%p, return code=%d)\n",
+@@ -1279,10 +1294,7 @@ void ModelLoadHooks::Initialize() {
+             return;
+         }
+ 
+-        // Resolve the methods through the versioned filesystem interface. The
+-        // GMod x64 runtime has four additional IAppSystem ABI slots which are
+-        // absent from the public Source SDK header, so its concrete indices are
+-        // four higher than the SDK-derived VFileSystem022 indices.
++        // Resolve the methods through the versioned filesystem interface.
+         CreateInterfaceFn fsCreateInterface =
+             (CreateInterfaceFn)GetProcAddress(fsModule, "CreateInterface");
+         if (!fsCreateInterface) {
+@@ -1298,15 +1310,10 @@ void ModelLoadHooks::Initialize() {
+             return;
+         }
+ 
+-        static const size_t GMOD_IAPPSYSTEM_EXTRA_VTABLE_SLOTS = 4;
+-        static const size_t GET_SEARCH_PATH_VTABLE_INDEX =
+-            13 + GMOD_IAPPSYSTEM_EXTRA_VTABLE_SLOTS;
+-        static const size_t OPENEX_VTABLE_INDEX =
+-            69 + GMOD_IAPPSYSTEM_EXTRA_VTABLE_SLOTS;
+-        // GMod modules may bypass the public wrapper (SDK slot 37) and invoke
+-        // AsyncReadMultipleCreditAlloc directly. The runtime wrapper itself
+-        // dispatches to concrete vtable slot 85, so hook that common endpoint.
+-        static const size_t ASYNC_READ_MULTIPLE_CREDIT_ALLOC_VTABLE_INDEX = 85;
++        constexpr size_t GET_SEARCH_PATH_VTABLE_INDEX = EngineLine::Select(17, 13);
++        constexpr size_t OPENEX_VTABLE_INDEX = EngineLine::Select(73, 69);
++        // The public async wrapper and callers of the internal method share this endpoint.
++        constexpr size_t ASYNC_READ_MULTIPLE_CREDIT_ALLOC_VTABLE_INDEX = EngineLine::Select(85, 81);
+         void** fsVtable = *(void***)g_pFileSystem;
+         void* getSearchPathFunc = fsVtable
+             ? fsVtable[GET_SEARCH_PATH_VTABLE_INDEX]
+@@ -1317,13 +1324,10 @@ void ModelLoadHooks::Initialize() {
+             : nullptr;
+ 
+ #ifdef _WIN64
+-        // CQueuedLoader::AddJob in the active GMod x64 filesystem build. The
+-        // signature includes its stack frame and active/batching state checks.
+-        static const char queuedLoaderAddJobSignature[] =
+-            "40 56 57 48 81 EC A8 02 00 00 48 8B 05 ? ? ? ? "
+-            "48 33 C4 48 89 84 24 80 02 00 00 80 79 09 00 "
+-            "48 8B FA 48 8B F1";
+-        void* queuedLoaderAddJobFunc = ScanFunctionEntry(fsModule, queuedLoaderAddJobSignature, "CQueuedLoader::AddJob");
++        constexpr auto queuedLoaderAddJobSignature = EngineLine::Select(
++            HookEntry::queuedLoaderAddJobSignatureX, HookEntry::queuedLoaderAddJobSignatureClassic);
++        void* queuedLoaderAddJobFunc = ScanFunctionEntry(fsModule, queuedLoaderAddJobSignature,
++            "CQueuedLoader::AddJob", HookEntry::Unwind::Required);
+ #endif
+ 
+         if (!openFunc || !asyncReadMultipleCreditAllocFunc) {
+@@ -1334,35 +1338,38 @@ void ModelLoadHooks::Initialize() {
+         }
+ 
+ #ifdef _WIN64
+-        // Fail safely if a future filesystem build changes the ABI again.
+-        // OpenEx starts with its nonvolatile-register save sequence; the async
+-        // wrapper reserves shadow space, loads the vtable, preserves controls,
+-        // and clears the allocation-credit filename argument.
+-        static const unsigned char expectedOpenExPrologue[] = {
+-            0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41
+-        };
+-        static const unsigned char expectedAsyncReadMultipleCreditAllocPrologue[] = {
+-            0x40, 0x53, 0x56, 0x41, 0x55, 0x48, 0x83, 0xEC,
+-            0x40, 0x48, 0x8B, 0xF1, 0x41, 0x8B, 0xD8
+-        };
+-        static const unsigned char expectedGetSearchPathPrologue[] = {
+-            0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41,
+-            0x55, 0x41, 0x56, 0x48, 0x8D, 0xAC, 0x24, 0x00
++        constexpr auto expectedGetSearchPathPrologue = EngineLine::Select(
++            HookEntry::expectedGetSearchPathPrologueX, HookEntry::expectedGetSearchPathPrologueClassic);
++        constexpr auto expectedOpenExPrologue = EngineLine::Select(
++            HookEntry::expectedOpenExPrologueX, HookEntry::expectedOpenExPrologueClassic);
++        constexpr auto expectedAsyncReadMultipleCreditAllocPrologue = EngineLine::Select(
++            HookEntry::expectedAsyncReadMultipleCreditAllocPrologueX,
++            HookEntry::expectedAsyncReadMultipleCreditAllocPrologueClassic);
++        // These methods will themselves be detoured. An existing jump or external slot
++        // fails the original prologue/entry check; leave that hook chain alone.
++        auto validMethod = [fsModule](void* method, const char* prologue, const char* name) {
++            return CodeSignatureAt(fsModule, method, prologue)
++                && IsFunctionEntry(method, name, HookEntry::Unwind::Required);
+         };
+-        if (memcmp(openFunc, expectedOpenExPrologue,
+-                   sizeof(expectedOpenExPrologue)) != 0 ||
+-            memcmp(asyncReadMultipleCreditAllocFunc,
+-                   expectedAsyncReadMultipleCreditAllocPrologue,
+-                   sizeof(expectedAsyncReadMultipleCreditAllocPrologue)) != 0) {
++        const bool searchPathValid = validMethod(getSearchPathFunc, expectedGetSearchPathPrologue,
++            "IFileSystem::GetSearchPath");
++        if constexpr (EngineLine::IsClassic) {
++            if (!searchPathValid) {
++                Warning("[gmRTX - Model Load Fixes] - GetSearchPath ABI validation failed; hooks disabled (slot %zu)\n",
++                    GET_SEARCH_PATH_VTABLE_INDEX);
++                return;
++            }
++        }
++        if (!validMethod(openFunc, expectedOpenExPrologue, "IFileSystem::OpenEx") ||
++            !validMethod(asyncReadMultipleCreditAllocFunc, expectedAsyncReadMultipleCreditAllocPrologue,
++                "IFileSystem::AsyncReadMultipleCreditAlloc")) {
+             Warning("[gmRTX - Model Load Fixes] - Filesystem ABI validation failed; hooks disabled (OpenEx slot %zu, AsyncReadMultipleCreditAlloc slot %zu)\n",
+                 OPENEX_VTABLE_INDEX,
+                 ASYNC_READ_MULTIPLE_CREDIT_ALLOC_VTABLE_INDEX);
+             return;
+         }
+ 
+-        if (getSearchPathFunc &&
+-            memcmp(getSearchPathFunc, expectedGetSearchPathPrologue,
+-                sizeof(expectedGetSearchPathPrologue)) == 0) {
++        if (searchPathValid) {
+             g_pFileSystemGetSearchPath =
+                 reinterpret_cast<IFileSystemGetSearchPathFn>(
+                     getSearchPathFunc);
+diff --git a/source/module.cpp b/source/module.cpp
+index b33dd97b0e878b505710e9b8ead27b778622c753..18cf6f716dcb9f4631d5b274bb3f04e2e868e064 100644
+--- a/source/module.cpp
++++ b/source/module.cpp
+@@ -39,6 +39,9 @@
+ #include "material_pipeline/material_pipeline.h"
+ #ifdef _WIN64
+ #include "cleanup_drain.h"
++#include "engine_line.h"
++#include "live_vtable.h"
++#include "game_root.h"
+ #include "model_reload_policy.h"
+ #include <filesystem>
+ #include <optional>
+@@ -70,16 +73,22 @@ namespace {
+     ConCommand* g_vramStatsCommand = nullptr;
+     ICvar* g_commandCvar = nullptr;
+     bool g_moduleClosing = false;
++    bool g_engineLineAccepted = false;
+ 
+-    std::optional<std::filesystem::path> DiscoverExecutablePath() {
+-        constexpr DWORD maxPathLength = 32768;
+-        std::wstring buffer(maxPathLength, L'\0');
+-        const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), maxPathLength);
+-        if (length == 0 || length >= maxPathLength) {
+-            return std::nullopt;
+-        }
+-        buffer.resize(length);
+-        return std::filesystem::path(buffer);
++    void* RegisteredInterface(HMODULE provider, const char* version) {
++        if (!provider) return nullptr;
++        const auto factory = reinterpret_cast<CreateInterfaceFn>(GetProcAddress(provider, "CreateInterface"));
++        return factory ? factory(version, nullptr) : nullptr;
++    }
++
++    // Only factory lookup and inspection of its result are safe before the
++    // line is known. No virtual method is called through the candidate table.
++    IMaterialSystem* CheckEngineLine() {
++        if (!RegisteredInterface(GetModuleHandleW(L"vstdlib.dll"), CVAR_INTERFACE_VERSION))
++            return nullptr;
++        const HMODULE provider = GetModuleHandleW(L"materialsystem.dll");
++        auto* system = static_cast<IMaterialSystem*>(RegisteredInterface(provider, MATERIAL_SYSTEM_INTERFACE_VERSION));
++        return LiveVTable::HasLength<EngineLine::MaterialSystemSlots>(provider, system) ? system : nullptr;
+     }
+ 
+     void PrintVramStats() {
+@@ -382,7 +391,15 @@ LUA_FUNCTION(CleanupMapTextures_Lua) {
+ }
+ #endif
+ 
+-GMOD_MODULE_OPEN() { 
++GMOD_MODULE_OPEN() {
++#ifdef _WIN64
++    auto* verifiedMaterials = CheckEngineLine();
++    if (!verifiedMaterials) {
++        LUA->ThrowError("RTXFixesBinary: engine line mismatch (" CVAR_INTERFACE_VERSION ", VMaterialSystem080)");
++        return 0;
++    }
++    g_engineLineAccepted = true;
++#endif
+     try {
+ #ifdef _WIN64
+         g_moduleClosing = false;
+@@ -392,18 +409,11 @@ GMOD_MODULE_OPEN() {
+ 
+         // Remix initialization is only available in 64-bit builds for now
+ #ifdef _WIN64
+-        // Load the Material System interface
+-        SourceSDK::FactoryLoader materialSystemLoader("materialsystem");
+-        if (materialSystemLoader.IsValid()) {
+-            materials = materialSystemLoader.GetInterface<IMaterialSystem>(MATERIAL_SYSTEM_INTERFACE_VERSION);
+-            if (materials) {
+-                Msg("[gmRTX - Binary Module] Material system loaded: %s\n", MATERIAL_SYSTEM_INTERFACE_VERSION);
+-            } else {
+-                Warning("[gmRTX - Binary Module] Failed to get IMaterialSystem interface\n");
+-            }
+-        } else {
+-            Warning("[gmRTX - Binary Module] Failed to load materialsystem.dll\n");
+-        }
++        materials = verifiedMaterials;
++        Msg("[gmRTX - Binary Module] Material system loaded: %s\n", MATERIAL_SYSTEM_INTERFACE_VERSION);
++        if (!GameRoot::Get())
++            Warning("[RTX Fixes 2] Cannot locate the game root from this module in garrysmod/lua/bin. "
++                    "ToPBR, rtx.conf reads and the material editor writer are disabled.\n");
+ 
+         // Find Source's D3D9 device
+         auto sourceDevice = static_cast<IDirect3DDevice9Ex*>(FindD3D9Device());
+@@ -532,12 +542,8 @@ GMOD_MODULE_OPEN() {
+         LUA->Pop();
+ 
+ #ifdef _WIN64
+-        const auto executable = DiscoverExecutablePath();
+-        const auto gameRoot = executable
+-            ? advmat::rtx_bridge::FindGameRootFromExecutable(*executable)
+-            : std::nullopt;
+-        if (!advmat::rtx_bridge::RegisterLua(
+-                LUA, gameRoot.value_or(std::filesystem::path{}))) {
++        const auto& gameRoot = GameRoot::Get();
++        if (gameRoot && !advmat::rtx_bridge::RegisterLua(LUA, *gameRoot)) {
+             Warning("[AdvMat RTX Bridge] Failed to register Lua provider\n");
+         }
+ #endif
+@@ -548,6 +554,7 @@ GMOD_MODULE_OPEN() {
+     catch (...) {
+ #ifdef _WIN64
+         UnregisterTextureCleanupCommands();
++        GlobalConvars::RemoveFallbacks();
+ #endif
+         Error("[gmRTX - Binary Module] Exception in module initialization\n");
+         return 0;
+@@ -555,6 +562,10 @@ GMOD_MODULE_OPEN() {
+ }
+ 
+ GMOD_MODULE_CLOSE() {
++#ifdef _WIN64
++    if (!g_engineLineAccepted) return 0;
++    g_engineLineAccepted = false;
++#endif
+     try {
+         Msg("[gmRTX - Binary Module] Shutting down module...\n");
+ 
+@@ -583,6 +594,7 @@ GMOD_MODULE_CLOSE() {
+        //ModelDrawHook::Instance().Shutdown();
+ 
+ #ifdef _WIN64
++        GlobalConvars::RemoveFallbacks();
+         if (g_remix) {
+             delete g_remix;
+             g_remix = nullptr;
+diff --git a/source/patch_group.h b/source/patch_group.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd6692d341a615c71046053abc36257aaca36462
+--- /dev/null
++++ b/source/patch_group.h
+@@ -0,0 +1,121 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++#include <cctype>
++#include <cstdlib>
++#include <sstream>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace PatchGroup {
++
++// Keep the bytes in the table object itself. In particular, no initializer_list
++// temporary has to outlive the static table or be copied when a row is selected.
++class Bytes {
++public:
++    template<class... Values>
++    constexpr Bytes(Values... values) : values_{static_cast<std::uint8_t>(values)...}, size_(sizeof...(values)) {}
++    constexpr const std::uint8_t* begin() const { return values_; }
++    constexpr const std::uint8_t* end() const { return values_ + size_; }
++    constexpr const std::uint8_t* data() const { return values_; }
++    constexpr std::size_t size() const { return size_; }
++private:
++    std::uint8_t values_[16];
++    std::size_t size_;
++};
++
++struct Locator {
++    const char* patch;
++    const char* module;
++    const char* part;
++    const char* description;
++    const char* signature;
++    int offset;
++    int offsetSearchRadius;
++    Bytes expectedBytes;
++    Bytes patchBytes;
++};
++
++struct SignatureByte {
++    std::uint8_t value;
++    bool wildcard;
++};
++
++inline bool ParseSignature(const std::string& signature, std::vector<SignatureByte>& parsed) {
++    parsed.clear();
++    std::istringstream stream(signature);
++    std::string token;
++    while (stream >> token) {
++        if (parsed.size() == 512) return false;
++        if (token == "?" || token == "??") {
++            parsed.push_back({0, true});
++        } else {
++            if (token.size() != 2 ||
++                !std::isxdigit(static_cast<unsigned char>(token[0])) ||
++                !std::isxdigit(static_cast<unsigned char>(token[1]))) return false;
++            parsed.push_back({static_cast<std::uint8_t>(std::strtoul(token.c_str(), nullptr, 16)), false});
++        }
++    }
++    return !parsed.empty();
++}
++
++// The caller establishes that at least signature.size() bytes are readable.
++inline bool MatchesAt(const std::uint8_t* bytes, const std::vector<SignatureByte>& signature) {
++    for (const auto& byte : signature) {
++        if (!byte.wildcard && byte.value != *bytes) return false;
++        ++bytes;
++    }
++    return !signature.empty();
++}
++
++template<class Match>
++void ScanRange(const std::uint8_t* begin, std::size_t length,
++               const std::vector<SignatureByte>& signature, Match match) {
++    if (signature.empty() || signature.size() > length) return;
++    const std::size_t last = length - signature.size();
++    for (std::size_t offset = 0; offset <= last; ++offset) {
++        if (MatchesAt(begin + offset, signature)) match(offset);
++    }
++}
++
++// Publish the complete group at once. The resolver can reject overlaps with
++// earlier parts using pending, which never becomes visible on a failed scan.
++template<class Target, class Resolve>
++std::size_t ResolveParts(std::size_t count, std::vector<Target>& targets, Resolve resolve) {
++    targets.clear();
++    std::vector<Target> pending;
++    pending.reserve(count);
++    for (std::size_t i = 0; i < count; ++i) {
++        Target target{};
++        if (!resolve(i, pending, target)) return i;
++        pending.push_back(std::move(target));
++    }
++    targets.swap(pending);
++    return count;
++}
++
++// Acquire validates ownership and makes one range writable. A failure at any
++// part leaves all original bytes intact. If verification after a write fails,
++// undo even that write while the complete group is still writable. Release in
++// reverse order because different branches can share the same protection page.
++template<class Acquire, class Write, class Undo, class Release>
++std::size_t ChangeParts(std::size_t count, Acquire acquire, Write write, Undo undo, Release release) {
++    std::size_t acquired = 0;
++    while (acquired < count && acquire(acquired)) ++acquired;
++    std::size_t result = acquired;
++    if (acquired == count) {
++        for (std::size_t i = 0; i < count; ++i) {
++            if (write(i)) continue;
++            result = i;
++            for (std::size_t touched = i + 1; touched > 0; --touched) undo(touched - 1);
++            break;
++        }
++    }
++    while (acquired > 0) release(--acquired);
++    return result;
++}
++
++} // namespace PatchGroup
+diff --git a/source/patch_manager.cpp b/source/patch_manager.cpp
+index 2bf88ffe2870e933d7ae04fd256856508b22900b..1931e6e6dc5a6dfed055ddda722da7bdb686ac57 100644
+--- a/source/patch_manager.cpp
++++ b/source/patch_manager.cpp
+@@ -1,26 +1,22 @@
+ #ifdef _WIN64
+ 
+ #include "patch_manager.h"
++#include "engine_line.h"
+ #include "e_utils.h"
+ #include <tier0/dbg.h>
+ #include <algorithm>
+-#include <cctype>
+-#include <cstdlib>
+ #include <cstring>
+-#include <sstream>
++#include <iterator>
+ 
+ namespace {
+ 
+ constexpr size_t kMaxPatchBytes = 64;
+ constexpr size_t kMaxExpectedBytes = 128;
+-constexpr size_t kMaxSignatureBytes = 512;
+ constexpr int kMaxOffsetSearchRadius = 64;
+ constexpr int kMaxPatchOffsetMagnitude = 4096;
+ 
+-struct SignatureByte {
+-	uint8_t value;
+-	bool wildcard;
+-};
++using PatchGroup::SignatureByte;
++using PatchGroup::ParseSignature;
+ 
+ struct MemoryRange {
+ 	uint8_t* begin;
+@@ -44,41 +40,10 @@ bool IsRangeInModule(const DynLibInfo& module, const void* address, size_t lengt
+ 		&& length <= moduleEnd - rangeBegin;
+ }
+ 
+-bool BytesMatch(const void* address, const std::vector<uint8_t>& expectedBytes) {
+-	return address
+-		&& !expectedBytes.empty()
+-		&& memcmp(address, expectedBytes.data(), expectedBytes.size()) == 0;
+-}
+-
+-bool ParseSignature(
+-	const std::string& signature,
+-	std::vector<SignatureByte>& parsed)
+-{
+-	parsed.clear();
+-	std::istringstream stream(signature);
+-	std::string token;
+-
+-	while (stream >> token) {
+-		if (token == "?" || token == "??") {
+-			parsed.push_back({0, true});
+-			continue;
+-		}
+-
+-		if (token.size() != 2
+-			|| !std::isxdigit(static_cast<unsigned char>(token[0]))
+-			|| !std::isxdigit(static_cast<unsigned char>(token[1])))
+-		{
+-			return false;
+-		}
+-
+-		const unsigned long value = std::strtoul(token.c_str(), nullptr, 16);
+-		if (value > 0xFF) {
+-			return false;
+-		}
+-		parsed.push_back({static_cast<uint8_t>(value), false});
+-	}
+-
+-	return !parsed.empty() && parsed.size() <= kMaxSignatureBytes;
++template<class Bytes>
++bool BytesMatch(const void* address, const Bytes& expectedBytes) {
++	return address && expectedBytes.size() &&
++		memcmp(address, std::data(expectedBytes), expectedBytes.size()) == 0;
+ }
+ 
+ bool GetExecutableRanges(
+@@ -179,26 +144,8 @@ std::vector<void*> FindSignatureMatches(
+ 	std::vector<void*> matches;
+ 
+ 	for (const MemoryRange& range : executableRanges) {
+-		if (range.length < signature.size()) {
+-			continue;
+-		}
+-
+-		const size_t lastOffset = range.length - signature.size();
+-		for (size_t offset = 0; offset <= lastOffset; ++offset) {
+-			bool matched = true;
+-			for (size_t index = 0; index < signature.size(); ++index) {
+-				if (!signature[index].wildcard
+-					&& range.begin[offset + index] != signature[index].value)
+-				{
+-					matched = false;
+-					break;
+-				}
+-			}
+-
+-			if (matched) {
+-				matches.push_back(range.begin + offset);
+-			}
+-		}
++		PatchGroup::ScanRange(range.begin, range.length, signature,
++			[&](size_t offset) { matches.push_back(range.begin + offset); });
+ 	}
+ 
+ 	return matches;
+@@ -231,7 +178,7 @@ std::vector<void*> FindValidatedPatchAddresses(
+ 	const DynLibInfo& module,
+ 	const std::vector<MemoryRange>& executableRanges,
+ 	const std::vector<void*>& signatureAddresses,
+-	const PatchLocator& locator,
++	const PatchGroup::Locator& locator,
+ 	size_t patchLength)
+ {
+ 	std::vector<void*> validAddresses;
+@@ -302,336 +249,250 @@ bool RangesOverlap(
+ 
+ } // namespace
+ 
++// Entry and data-site scans use the same executable-section bounds and byte
++// grammar as PatchManager, but have no nearby-target or fallback rule.
++void* ScanUniqueSignature(const void* handle, const char* signature, const char* name) {
++	DynLibInfo module{};
++	std::vector<SignatureByte> parsed;
++	std::vector<MemoryRange> ranges;
++	if (!GetLibraryInfo(handle, module) || !ParseSignature(signature, parsed)
++		|| !GetExecutableRanges(module, ranges))
++		return nullptr;
++
++	const auto matches = FindSignatureMatches(ranges, parsed);
++	if (matches.size() > 1)
++		Warning("[gmRTX] %s signature is ambiguous (%zu matches)\n", name, matches.size());
++	return matches.size() == 1 ? matches.front() : nullptr;
++}
++
++bool CodeSignatureAt(const void* handle, const void* address, const char* signature) {
++	DynLibInfo module{};
++	std::vector<SignatureByte> parsed;
++	std::vector<MemoryRange> ranges;
++	if (!GetLibraryInfo(handle, module) || !ParseSignature(signature, parsed)
++		|| !GetExecutableRanges(module, ranges) || !IsRangeInExecutableSection(ranges, address, parsed.size()))
++		return false;
++
++	return PatchGroup::MatchesAt(static_cast<const uint8_t*>(address), parsed);
++}
++
+ PatchManager& PatchManager::Instance() {
+ 	static PatchManager instance;
+ 	return instance;
+ }
+ 
+-bool PatchManager::RegisterPatchWithFallbacks(
+-	const std::string& name,
+-	const std::string& moduleName,
+-	const std::vector<PatchLocator>& locators,
+-	const std::vector<uint8_t>& patchBytes)
+-{
+-	if (name.empty()
+-		|| moduleName.empty()
+-		|| locators.empty()
+-		|| patchBytes.empty()
+-		|| patchBytes.size() > kMaxPatchBytes)
+-	{
+-		Warning(
+-			"[PatchManager] Rejected invalid patch registration: '%s'\n",
+-			name.c_str());
+-		return false;
+-	}
+-
+-	if (FindPatch(name)) {
+-		Warning(
+-			"[PatchManager] Rejected duplicate patch registration: '%s'\n",
+-			name.c_str());
+-		return false;
+-	}
++static bool ValidLocator(const PatchGroup::Locator& row, const PatchEntry& patch) {
++	std::vector<SignatureByte> parsed;
++	return *row.part && *row.description && patch.moduleName == row.module &&
++		std::equal(row.patchBytes.begin(), row.patchBytes.end(), patch.patchBytes.begin(), patch.patchBytes.end()) &&
++		ParseSignature(row.signature, parsed) &&
++		row.expectedBytes.size() >= patch.patchBytes.size() &&
++		row.expectedBytes.size() <= kMaxExpectedBytes &&
++		row.offsetSearchRadius >= 0 && row.offsetSearchRadius <= kMaxOffsetSearchRadius &&
++		row.offset >= -kMaxPatchOffsetMagnitude && row.offset <= kMaxPatchOffsetMagnitude &&
++		!std::equal(patch.patchBytes.begin(), patch.patchBytes.end(), row.expectedBytes.begin());
++}
+ 
+-	for (const PatchLocator& locator : locators) {
+-		std::vector<SignatureByte> parsedSignature;
+-		const bool patchBytesUnchanged =
+-			locator.expectedBytes.size() >= patchBytes.size()
+-			&& std::equal(
+-				patchBytes.begin(),
+-				patchBytes.end(),
+-				locator.expectedBytes.begin());
+-
+-		if (locator.description.empty()
+-			|| !ParseSignature(locator.signature, parsedSignature)
+-			|| locator.expectedBytes.size() < patchBytes.size()
+-			|| locator.expectedBytes.size() > kMaxExpectedBytes
+-			|| locator.offsetSearchRadius < 0
+-			|| locator.offsetSearchRadius > kMaxOffsetSearchRadius
+-			|| locator.offset < -kMaxPatchOffsetMagnitude
+-			|| locator.offset > kMaxPatchOffsetMagnitude
+-			|| patchBytesUnchanged)
+-		{
+-			Warning(
+-				"[PatchManager] Rejected invalid locator '%s' for patch '%s'\n",
+-				locator.description.c_str(),
+-				name.c_str());
+-			return false;
++void PatchManager::RegisterTable(const PatchGroup::Locator* rows, size_t count) {
++	for (size_t begin = 0; begin < count; ) {
++		const auto& first = rows[begin];
++		size_t end = begin + 1;
++		while (end < count && std::strcmp(rows[end].patch, first.patch) == 0) ++end;
++		PatchEntry patch;
++		patch.name = first.patch;
++		patch.moduleName = first.module;
++		patch.patchBytes.assign(first.patchBytes.begin(), first.patchBytes.end());
++		if (patch.name.empty() || patch.moduleName.empty() || patch.patchBytes.empty() ||
++			patch.patchBytes.size() > kMaxPatchBytes || FindPatch(patch.name)) {
++			Warning("[PatchManager] Rejected invalid or duplicate patch '%s'\n", first.patch);
++			begin = end;
++			continue;
+ 		}
++		for (size_t i = begin; i < end; ++i) {
++			const auto& row = rows[i];
++			if (!ValidLocator(row, patch)) {
++				Warning("[PatchManager] Invalid locator '%s' for '%s', part '%s'\n",
++					row.description, row.patch, row.part);
++				patch.parts.clear();
++				break;
++			}
++			if (patch.parts.empty() || patch.parts.back().name != row.part)
++				patch.parts.push_back({row.part, {}});
++			patch.parts.back().locators.push_back(&row);
++		}
++		if (!patch.parts.empty()) m_patches.push_back(std::move(patch));
++		begin = end;
+ 	}
++}
+ 
+-	PatchEntry entry;
+-	entry.name = name;
+-	entry.moduleName = moduleName;
+-	entry.locators = locators;
+-	entry.patchBytes = patchBytes;
+-	entry.patchAddress = nullptr;
+-	entry.resolvedModuleBase = nullptr;
+-	entry.resolvedLocator = static_cast<size_t>(-1);
+-	entry.applied = false;
+-	m_patches.push_back(std::move(entry));
+-	return true;
++static bool OverlapsGroup(const std::vector<ResolvedPatchPart>& group, size_t groupWidth,
++	const void* address, size_t width)
++{
++	return std::any_of(group.begin(), group.end(), [=](const ResolvedPatchPart& target) {
++		return RangesOverlap(address, width, target.address, groupWidth);
++	});
+ }
+ 
+ void PatchManager::ResolveAll() {
+ 	for (auto& patch : m_patches) {
+ 		if (patch.applied) {
+-			Warning(
+-				"[PatchManager] Refusing to re-resolve applied patch: %s\n",
+-				patch.name.c_str());
++			Warning("[PatchManager] Refusing to re-resolve applied patch: %s\n", patch.name.c_str());
+ 			continue;
+ 		}
+-
+-		patch.patchAddress = nullptr;
++		patch.targets.clear();
+ 		patch.resolvedModuleBase = nullptr;
+-		patch.resolvedLocator = static_cast<size_t>(-1);
+-		patch.originalBytes.clear();
+-
+ 		HMODULE hModule = GetModuleHandleA(patch.moduleName.c_str());
+-		if (!hModule) {
+-			Warning("[PatchManager] Module not loaded: %s (patch: %s)\n",
+-				patch.moduleName.c_str(), patch.name.c_str());
+-			continue;
+-		}
+-
+-		DynLibInfo moduleInfo{};
+-		if (!GetLibraryInfo(hModule, moduleInfo)) {
+-			Warning("[PatchManager] Failed to inspect module: %s (patch: %s)\n",
+-				patch.moduleName.c_str(), patch.name.c_str());
+-			continue;
+-		}
+-
++		DynLibInfo module{};
+ 		std::vector<MemoryRange> executableRanges;
+-		if (!GetExecutableRanges(moduleInfo, executableRanges)) {
+-			Warning(
+-				"[PatchManager] Failed to enumerate executable sections in %s (patch: %s)\n",
+-				patch.moduleName.c_str(),
+-				patch.name.c_str());
++		if (!hModule || !GetLibraryInfo(hModule, module) || !GetExecutableRanges(module, executableRanges)) {
++			Warning("[PatchManager] Cannot inspect executable sections of %s for '%s'\n",
++				patch.moduleName.c_str(), patch.name.c_str());
+ 			continue;
+ 		}
+ 
+-		for (size_t locatorIndex = 0;
+-			locatorIndex < patch.locators.size();
+-			++locatorIndex)
+-		{
+-			const PatchLocator& locator = patch.locators[locatorIndex];
+-			std::vector<SignatureByte> parsedSignature;
+-			if (!ParseSignature(locator.signature, parsedSignature)) {
+-				Warning(
+-					"[PatchManager] Locator '%s' became invalid for patch '%s'\n",
+-					locator.description.c_str(),
+-					patch.name.c_str());
+-				continue;
+-			}
+-
+-			const std::vector<void*> signatureMatches =
+-				FindSignatureMatches(executableRanges, parsedSignature);
+-			if (signatureMatches.empty()) {
+-				continue;
+-			}
+-
+-			const std::vector<void*> validAddresses =
+-				FindValidatedPatchAddresses(
+-				moduleInfo,
+-				executableRanges,
+-				signatureMatches,
+-				locator,
+-				patch.patchBytes.size());
+-
+-			if (validAddresses.empty()) {
+-				Warning(
+-					"[PatchManager] Locator '%s' matched %zu time(s), but no target passed validation for patch '%s'\n",
+-					locator.description.c_str(),
+-					signatureMatches.size(),
+-					patch.name.c_str());
+-				continue;
+-			}
+-			if (validAddresses.size() != 1) {
+-				Warning(
+-					"[PatchManager] Locator '%s' is ambiguous for patch '%s': %zu validated targets\n",
+-					locator.description.c_str(),
+-					patch.name.c_str(),
+-					validAddresses.size());
+-				continue;
+-			}
+-
+-			void* const patchAddress = validAddresses.front();
+-			bool overlapsExistingPatch = false;
+-			for (const PatchEntry& other : m_patches) {
+-				if (&other == &patch
+-					|| !other.patchAddress
+-					|| other.resolvedModuleBase != moduleInfo.baseAddress)
+-				{
++		const size_t width = patch.patchBytes.size();
++		auto resolve = [&](size_t index, const std::vector<ResolvedPatchPart>& pending,
++				ResolvedPatchPart& target) {
++			for (const auto* locator : patch.parts[index].locators) {
++				std::vector<SignatureByte> parsed;
++				if (!ParseSignature(locator->signature, parsed)) continue;
++				const auto matches = FindSignatureMatches(executableRanges, parsed);
++				if (matches.empty()) continue;
++				// The X brush-body fallback intentionally disambiguates several
++				// raw matches with nearby expected bytes. Each classic locator is unique.
++				if constexpr (EngineLine::IsClassic) {
++					if (matches.size() != 1) {
++						Warning("[PatchManager] '%s' part '%s' locator '%s': %zu signatures\n",
++							locator->patch, locator->part, locator->description, matches.size());
++						continue;
++					}
++				}
++				const auto addresses = FindValidatedPatchAddresses(module, executableRanges, matches, *locator, width);
++				if (addresses.size() != 1) {
++					Warning("[PatchManager] '%s' part '%s' locator '%s': %zu validated targets\n",
++						locator->patch, locator->part, locator->description, addresses.size());
+ 					continue;
+ 				}
+-
+-				if (RangesOverlap(
+-					patchAddress,
+-					patch.patchBytes.size(),
+-					other.patchAddress,
+-					other.patchBytes.size()))
+-				{
+-					Warning(
+-						"[PatchManager] Patch '%s' overlaps resolved patch '%s'; refusing target\n",
+-						patch.name.c_str(),
+-						other.name.c_str());
+-					overlapsExistingPatch = true;
+-					break;
++				void* address = addresses.front();
++				bool overlaps = OverlapsGroup(pending, width, address, width);
++				for (const auto& other : m_patches) {
++					if (other.resolvedModuleBase == module.baseAddress &&
++							OverlapsGroup(other.targets, other.patchBytes.size(), address, width)) {
++						overlaps = true;
++						break;
++					}
+ 				}
++				if (overlaps) {
++					Warning("[PatchManager] '%s' part '%s' overlaps another target\n", locator->patch, locator->part);
++					continue;
++				}
++				target.locator = locator;
++				target.address = address;
++				const auto* bytes = static_cast<const uint8_t*>(address);
++				target.originalBytes.assign(bytes, bytes + width);
++				return true;
+ 			}
+-			if (overlapsExistingPatch) {
+-				continue;
+-			}
+-
+-			patch.patchAddress = patchAddress;
+-			patch.resolvedModuleBase = moduleInfo.baseAddress;
+-			patch.resolvedLocator = locatorIndex;
+-
+-			// Save original bytes only after the address has passed validation.
+-			patch.originalBytes.resize(patch.patchBytes.size());
+-			memcpy(
+-				patch.originalBytes.data(),
+-				patch.patchAddress,
+-				patch.patchBytes.size());
+-
+-			Msg(
+-				"[PatchManager] Resolved patch '%s' at %p in %s using locator '%s'\n",
+-				patch.name.c_str(),
+-				patch.patchAddress,
+-				patch.moduleName.c_str(),
+-				locator.description.c_str());
+-			break;
+-		}
+-
+-		if (!patch.patchAddress) {
+-			Warning(
+-				"[PatchManager] No compatible signature found for patch: %s in %s\n",
+-				patch.name.c_str(),
+-				patch.moduleName.c_str());
++			return false;
++		};
++		const size_t result = PatchGroup::ResolveParts(patch.parts.size(), patch.targets, resolve);
++		if (result != patch.parts.size()) {
++			Warning("[PatchManager] Unresolved patch '%s' in %s: part '%s' has no compatible target\n",
++				patch.name.c_str(), patch.moduleName.c_str(), patch.parts[result].name.c_str());
++			continue;
+ 		}
++		patch.resolvedModuleBase = module.baseAddress;
++		for (const auto& target : patch.targets)
++			Msg("[PatchManager] Resolved patch '%s' at %p in %s using locator '%s' (part '%s')\n",
++				patch.name.c_str(), target.address, patch.moduleName.c_str(),
++				target.locator->description, target.locator->part);
+ 	}
+ }
+ 
+-static bool ValidateResolvedPatchTarget(
+-	const PatchEntry& patch,
+-	size_t requiredLength)
+-{
+-	if (!patch.patchAddress || !patch.resolvedModuleBase) {
+-		return false;
+-	}
+-
+-	HMODULE currentModule = GetModuleHandleA(patch.moduleName.c_str());
+-	if (!currentModule) {
+-		return false;
+-	}
+-
+-	DynLibInfo currentModuleInfo{};
+-	if (!GetLibraryInfo(currentModule, currentModuleInfo)
+-		|| currentModuleInfo.baseAddress != patch.resolvedModuleBase
+-		|| !IsRangeInModule(
+-			currentModuleInfo,
+-			patch.patchAddress,
+-			requiredLength))
+-	{
+-		return false;
+-	}
+-
+-	std::vector<MemoryRange> executableRanges;
+-	return GetExecutableRanges(currentModuleInfo, executableRanges)
+-		&& IsRangeInExecutableSection(
+-			executableRanges,
+-			patch.patchAddress,
+-			requiredLength);
++static bool CommittedRange(const void* address, size_t length) {
++	MEMORY_BASIC_INFORMATION info{};
++	if (!VirtualQuery(address, &info, sizeof(info)) || info.State != MEM_COMMIT ||
++		(info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
++	const uintptr_t start = reinterpret_cast<uintptr_t>(info.BaseAddress);
++	const uintptr_t at = reinterpret_cast<uintptr_t>(address);
++	return at >= start && at - start < info.RegionSize && length <= info.RegionSize - (at - start);
+ }
+ 
+-bool PatchManager::ApplyPatch(const std::string& name) {
++bool PatchManager::ChangePatch(const std::string& name, bool enable) {
++	const char* action = enable ? "apply" : "restore";
+ 	PatchEntry* patch = FindPatch(name);
+-	if (!patch) {
+-		Warning("[PatchManager] Failed to apply patch: '%s' not found\n", name.c_str());
++	if (!patch || !patch->resolvedModuleBase || patch->targets.empty()) {
++		Warning("[PatchManager] Failed to %s patch '%s': unresolved\n", action, name.c_str());
+ 		return false;
+ 	}
+-	if (!patch->patchAddress) {
+-		Warning("[PatchManager] Failed to apply patch: '%s' address not resolved\n", name.c_str());
++	if (patch->applied == enable) {
++		Warning("[PatchManager] Failed to %s patch '%s': already in requested state\n", action, name.c_str());
+ 		return false;
+ 	}
+-	if (patch->applied) {
+-		Warning("[PatchManager] Failed to apply patch: '%s' already applied\n", name.c_str());
+-		return false;
+-	}
+-	const bool hasResolvedLocator =
+-		patch->resolvedLocator < patch->locators.size();
+-	const size_t validationLength = hasResolvedLocator
+-		? (std::max)(
+-			patch->patchBytes.size(),
+-			patch->locators[patch->resolvedLocator].expectedBytes.size())
+-		: patch->patchBytes.size();
+-	const bool expectedTargetChanged =
+-		hasResolvedLocator
+-		&& !BytesMatch(
+-			patch->patchAddress,
+-			patch->locators[patch->resolvedLocator].expectedBytes);
+-	if (!hasResolvedLocator
+-		|| !ValidateResolvedPatchTarget(*patch, validationLength)
+-		|| patch->originalBytes.size() != patch->patchBytes.size()
+-		|| !BytesMatch(patch->patchAddress, patch->originalBytes)
+-		|| expectedTargetChanged)
+-	{
+-		Warning(
+-			"[PatchManager] Failed to apply patch: '%s' target bytes changed after resolution\n",
+-			name.c_str());
++	HMODULE hModule = GetModuleHandleA(patch->moduleName.c_str());
++	DynLibInfo module{};
++	std::vector<MemoryRange> executableRanges;
++	if (!hModule || !GetLibraryInfo(hModule, module) || module.baseAddress != patch->resolvedModuleBase ||
++		!GetExecutableRanges(module, executableRanges)) {
++		Warning("[PatchManager] Failed to %s patch '%s': module changed\n", action, name.c_str());
+ 		return false;
+ 	}
+ 
+-	if (!WriteBytes(patch->patchAddress, patch->patchBytes.data(), patch->patchBytes.size())) {
+-		Warning("[PatchManager] Failed to apply patch: '%s' WriteBytes failed\n", name.c_str());
++	const size_t width = patch->patchBytes.size();
++	const size_t count = patch->targets.size();
++	std::vector<DWORD> protections(count);
++	auto release = [&](size_t i) {
++		DWORD unused;
++		if (!VirtualProtect(patch->targets[i].address, width, protections[i], &unused))
++			Warning("[PatchManager] '%s' part '%s': failed to restore page protection (%lu)\n",
++				name.c_str(), patch->parts[i].name.c_str(), GetLastError());
++	};
++	auto acquire = [&](size_t i) {
++		const auto& target = patch->targets[i];
++		const size_t required = enable ? target.locator->expectedBytes.size() : width;
++		if (target.originalBytes.size() != width ||
++			!IsRangeInModule(module, target.address, required) ||
++			!IsRangeInExecutableSection(executableRanges, target.address, required) ||
++			!CommittedRange(target.address, required) ||
++			!VirtualProtect(target.address, width, PAGE_EXECUTE_READWRITE, &protections[i])) return false;
++		// A previous owner may have changed a byte since ResolveAll.
++		if (enable ? BytesMatch(target.address, target.locator->expectedBytes) && BytesMatch(target.address, target.originalBytes)
++		           : BytesMatch(target.address, patch->patchBytes)) return true;
++		release(i);
++		return false;
++	};
++	auto write = [&](size_t i, bool original) {
++		const auto& target = patch->targets[i];
++		const auto& bytes = original ? target.originalBytes : patch->patchBytes;
++		memcpy(target.address, bytes.data(), width);
++		return FlushInstructionCache(GetCurrentProcess(), target.address, width) && BytesMatch(target.address, bytes);
++	};
++	const size_t result = PatchGroup::ChangeParts(count, acquire, [&](size_t i) { return write(i, !enable); },
++		[&](size_t i) {
++			if (!write(i, enable))
++				Warning("[PatchManager] Failed to verify rollback for '%s' part '%s'\n",
++					name.c_str(), patch->parts[i].name.c_str());
++		}, release);
++	if (result != count) {
++		Warning("[PatchManager] Failed to %s patch '%s': part '%s' changed or could not be written\n",
++			action, name.c_str(), patch->parts[result].name.c_str());
+ 		return false;
+ 	}
+-
+-	patch->applied = true;
+-	Msg("[PatchManager] Applied patch: %s\n", name.c_str());
++	patch->applied = enable;
++	Msg("[PatchManager] %s patch: %s\n", enable ? "Applied" : "Restored", name.c_str());
+ 	return true;
+ }
+ 
+-bool PatchManager::RestorePatch(const std::string& name) {
+-	PatchEntry* patch = FindPatch(name);
+-	if (!patch) {
+-		Warning("[PatchManager] Failed to restore patch: '%s' not found\n", name.c_str());
+-		return false;
+-	}
+-	if (!patch->patchAddress) {
+-		Warning("[PatchManager] Failed to restore patch: '%s' address not resolved\n", name.c_str());
+-		return false;
+-	}
+-	if (!patch->applied) {
+-		Warning("[PatchManager] Failed to restore patch: '%s' not currently applied\n", name.c_str());
+-		return false;
+-	}
+-
+-	if (patch->originalBytes.empty()) {
+-		Warning("[PatchManager] Failed to restore patch: '%s' no original bytes saved\n", name.c_str());
+-		return false;
+-	}
+-	if (!ValidateResolvedPatchTarget(*patch, patch->patchBytes.size())
+-		|| !BytesMatch(patch->patchAddress, patch->patchBytes))
+-	{
+-		Warning(
+-			"[PatchManager] Failed to restore patch: '%s' module or patched bytes changed externally\n",
+-			name.c_str());
+-		return false;
+-	}
+-
+-	if (!WriteBytes(patch->patchAddress, patch->originalBytes.data(), patch->originalBytes.size())) {
+-		Warning("[PatchManager] Failed to restore patch: '%s' WriteBytes failed\n", name.c_str());
+-		return false;
+-	}
++bool PatchManager::ApplyPatch(const std::string& name) {
++	return ChangePatch(name, true);
++}
+ 
+-	patch->applied = false;
+-	Msg("[PatchManager] Restored patch: %s\n", name.c_str());
+-	return true;
++bool PatchManager::RestorePatch(const std::string& name) {
++	return ChangePatch(name, false);
+ }
+ 
+ void PatchManager::ApplyAll() {
+ 	for (auto& patch : m_patches) {
+-		if (patch.patchAddress && !patch.applied) {
++		if (patch.resolvedModuleBase && !patch.applied) {
+ 			ApplyPatch(patch.name);
+ 		}
+ 	}
+@@ -639,7 +500,7 @@ void PatchManager::ApplyAll() {
+ 
+ void PatchManager::RestoreAll() {
+ 	for (auto& patch : m_patches) {
+-		if (patch.patchAddress && patch.applied) {
++		if (patch.resolvedModuleBase && patch.applied) {
+ 			RestorePatch(patch.name);
+ 		}
+ 	}
+@@ -673,60 +534,4 @@ const PatchEntry* PatchManager::FindPatch(const std::string& name) const {
+ 	return nullptr;
+ }
+ 
+-bool PatchManager::WriteBytes(void* address, const uint8_t* bytes, size_t len) {
+-	if (!address || !bytes || len == 0 || len > kMaxPatchBytes) {
+-		Warning("[PatchManager] WriteBytes rejected invalid arguments\n");
+-		return false;
+-	}
+-
+-	MEMORY_BASIC_INFORMATION memoryInfo{};
+-	if (!VirtualQuery(address, &memoryInfo, sizeof(memoryInfo))
+-		|| memoryInfo.State != MEM_COMMIT)
+-	{
+-		Warning("[PatchManager] WriteBytes target is not committed memory: %p\n", address);
+-		return false;
+-	}
+-
+-	const uintptr_t regionBegin =
+-		reinterpret_cast<uintptr_t>(memoryInfo.BaseAddress);
+-	const uintptr_t regionEnd = regionBegin + memoryInfo.RegionSize;
+-	const uintptr_t writeBegin = reinterpret_cast<uintptr_t>(address);
+-	if (regionBegin > UINTPTR_MAX - memoryInfo.RegionSize
+-		|| writeBegin < regionBegin
+-		|| writeBegin >= regionEnd
+-		|| len > regionEnd - writeBegin)
+-	{
+-		Warning("[PatchManager] WriteBytes range is invalid: %p (%zu bytes)\n", address, len);
+-		return false;
+-	}
+-
+-	DWORD oldProtect;
+-	if (!VirtualProtect(address, len, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+-		Warning("[PatchManager] VirtualProtect failed at %p (error: %lu)\n", address, GetLastError());
+-		return false;
+-	}
+-
+-	memcpy(address, bytes, len);
+-	const bool bytesWritten = memcmp(address, bytes, len) == 0;
+-	if (!FlushInstructionCache(GetCurrentProcess(), address, len)) {
+-		Warning(
+-			"[PatchManager] FlushInstructionCache failed at %p (error: %lu)\n",
+-			address,
+-			GetLastError());
+-	}
+-
+-	DWORD dummy;
+-	if (!VirtualProtect(address, len, oldProtect, &dummy)) {
+-		Warning(
+-			"[PatchManager] Failed to restore page protection at %p (error: %lu)\n",
+-			address,
+-			GetLastError());
+-	}
+-
+-	if (!bytesWritten) {
+-		Warning("[PatchManager] Write verification failed at %p\n", address);
+-	}
+-	return bytesWritten;
+-}
+-
+ #endif // _WIN64
+diff --git a/source/patch_manager.h b/source/patch_manager.h
+index 8229992040c400720d9837eea7762f44284605d1..af5c506aeda6db166c2bb6ff289812c0dfc1e943 100644
+--- a/source/patch_manager.h
++++ b/source/patch_manager.h
+@@ -2,42 +2,40 @@
+ #ifdef _WIN64
+ 
+ #include <Windows.h>
++#include "patch_group.h"
+ #include <vector>
+ #include <string>
+-#include <functional>
+-
+-struct PatchLocator {
+-	std::string description;             // Human-readable locator variant
+-	std::string signature;               // Signature to find (ScanSign format)
+-	int offset;                          // Preferred offset from signature to patch
+-	int offsetSearchRadius;              // Search around offset for expectedBytes
+-	std::vector<uint8_t> expectedBytes;   // Bytes expected at the patch address
++
++struct PatchPart {
++	std::string name;
++	std::vector<const PatchGroup::Locator*> locators;
++};
++
++struct ResolvedPatchPart {
++	const PatchGroup::Locator* locator = nullptr;
++	void* address = nullptr;
++	std::vector<uint8_t> originalBytes;
+ };
+ 
+ struct PatchEntry {
+-	std::string name;           // Human-readable name
+-	std::string moduleName;     // DLL to patch (e.g. "engine.dll")
+-	std::vector<PatchLocator> locators;   // Ordered signature fallbacks
+-	std::vector<uint8_t> patchBytes;    // Bytes to write
+-	std::vector<uint8_t> originalBytes; // Saved original bytes
+-	void* patchAddress;         // Resolved address
+-	void* resolvedModuleBase;   // Module instance used during resolution
+-	size_t resolvedLocator;     // Index of the locator that resolved
+-	bool applied;               // Whether patch is currently active
++	std::string name;
++	std::string moduleName;
++	std::vector<PatchPart> parts;
++	std::vector<uint8_t> patchBytes;
++	std::vector<ResolvedPatchPart> targets;
++	void* resolvedModuleBase = nullptr;
++	bool applied = false;
+ };
+ 
+ class PatchManager {
+ public:
+ 	static PatchManager& Instance();
+ 
+-	// Register a patch with ordered, validated signature fallbacks.
+-	// Every locator must provide expected bytes covering the patch range.
+-	bool RegisterPatchWithFallbacks(
+-		const std::string& name,
+-		const std::string& moduleName,
+-		const std::vector<PatchLocator>& locators,
+-		const std::vector<uint8_t>& patchBytes
+-	);
++	// Rows are grouped by switch, then by part. Each part has ordered fallbacks.
++	template<size_t N>
++	void RegisterTable(const PatchGroup::Locator (&rows)[N]) {
++		RegisterTable(rows, N);
++	}
+ 
+ 	// Resolve all patch addresses (call after DLLs are loaded)
+ 	void ResolveAll();
+@@ -64,7 +62,8 @@ private:
+ 	PatchEntry* FindPatch(const std::string& name);
+ 	const PatchEntry* FindPatch(const std::string& name) const;
+ 
+-	bool WriteBytes(void* address, const uint8_t* bytes, size_t len);
++	void RegisterTable(const PatchGroup::Locator* rows, size_t count);
++	bool ChangePatch(const std::string& name, bool enable);
+ 
+ 	std::vector<PatchEntry> m_patches;
+ };
+diff --git a/source/prop_fixes.cpp b/source/prop_fixes.cpp
+index 2449e3e26323d4c6c081a751bf93137d5569036c..a9f839c2ac7ee38972e775fd4b56dc97d57e32c8 100644
+--- a/source/prop_fixes.cpp
++++ b/source/prop_fixes.cpp
+@@ -4,18 +4,19 @@
+ #include "iclientrenderable.h"
+ #include "materialsystem/imaterialsystem.h"
+ #include "materialsystem/materialsystem_config.h"
+-#include "interfaces/interfaces.h"  
++#include "icvar.h"
+ #include "prop_fixes.h"
+ #include <memory_patcher.h>
+ #include <globalconvars.h>
+ #include "icliententity.h" // Add this include to resolve the incomplete type error
+-#include <c_baseanimating.h>
++#include <istudiorender.h>
+ #include "engine/ivmodelinfo.h"
+ #include <tier0/dbg.h>
+ #ifdef _WIN64
+ #include "HardwareSkinningHooks.h"
+ #endif
+ #include "studio_draw_policy.h"
++#include "engine_line.h"
+ #include <cstdio>
+ #include <cstdarg>
+ 
+@@ -64,11 +65,19 @@ static void ErrorPrintVS(const char* format, ...) {
+ using namespace GarrysMod::Lua;
+ 
+ IVModelInfo* pModelInfo = nullptr;
++static IStudioRender* s_studioRender = nullptr;
+ static StudioRenderConfig_t s_StudioRenderConfig;
+ // The engine's config before Initialize() forced its fields; restored on Shutdown()
+ // or when Initialize() bails out after forcing them.
+-static StudioRenderConfig_t s_OriginalStudioRenderConfig;
++static StudioDrawPolicy::ConfigFlags s_OriginalStudioFlags;
+ static bool s_StudioRenderConfigForced = false;
++static_assert(sizeof(StudioRenderConfig_t) == 0x38, "StudioRender copies 0x38 bytes of config");
++
++// See port/studiorender/report.md, section 2.2. Classic's VStudioRender025
++// gets and updates its config at 9/8. Keep the historical calls at 9/8 on X:
++// they reach BeginFrame/IsSingleton and leave the renderer's config alone.
++constexpr size_t StudioConfigReadSlot = 9;
++constexpr size_t StudioConfigWriteSlot = 8;
+ 
+ // Debug logging control - set to 1 to enable verbose logging, 0 to disable
+ // Set to 2 for EXTREMELY verbose logging (every single call)
+@@ -209,7 +218,8 @@ Define_method_Hook(IMaterial*, R_StudioSetupSkinAndLighting, void*, IMatRenderCo
+     // The bone count is the drawn model's, from studiorender's own state (_this is CStudioRender).
+     // pClientRenderable is never read: on the queued render thread it can point at an entity the main
+     // thread has already deleted, and calling GetModel() through it crashed the game (studio_draw_policy.h).
+-    const int boneCount = forceHwLighting ? -1 : StudioDrawPolicy::BoneCount(_this, pClientRenderable);
++    const int boneCount = forceHwLighting ? -1 :
++        StudioDrawPolicy::BoneCount(_this, pClientRenderable, EngineLine::StudioHdrOffset);
+     const bool forceHwSkinning = GlobalConvars::r_forcehwskin && GlobalConvars::r_forcehwskin->GetBool();
+ 
+ #if PROP_FIXES_DEBUG_LOGGING
+@@ -306,27 +316,24 @@ Define_method_Hook(int*, R_StudioDrawDynamicMesh, void*, IMatRenderContext* pRen
+ // Put back the StudioRender fields Initialize() forced, keeping any other setting
+ // the engine changed since.
+ static void RestoreStudioRenderConfig() {
+-	if (!s_StudioRenderConfigForced || !g_pStudioRender) {
++	if (!s_StudioRenderConfigForced || !s_studioRender) {
+ 		return;
+ 	}
+ 
+-	StudioRenderConfig_t config;
++	StudioRenderConfig_t config{};
+ #ifdef _WIN32
+ 	typedef void(__thiscall* GetConfigFn)(void*, StudioRenderConfig_t&);
+ 	typedef void(__thiscall* UpdateConfigFn)(void*, const StudioRenderConfig_t&);
+-	void** vtable = *reinterpret_cast<void***>(g_pStudioRender);
+-	reinterpret_cast<GetConfigFn>(vtable[9])(g_pStudioRender, config);
++	void** vtable = *reinterpret_cast<void***>(s_studioRender);
++	reinterpret_cast<GetConfigFn>(vtable[StudioConfigReadSlot])(s_studioRender, config);
+ #else
+-	g_pStudioRender->GetCurrentConfig(config);
++	s_studioRender->GetCurrentConfig(config);
+ #endif
+-	config.bSoftwareSkin = s_OriginalStudioRenderConfig.bSoftwareSkin;
+-	config.bSoftwareLighting = s_OriginalStudioRenderConfig.bSoftwareLighting;
+-	config.bDrawNormals = s_OriginalStudioRenderConfig.bDrawNormals;
+-	config.bDrawTangentFrame = s_OriginalStudioRenderConfig.bDrawTangentFrame;
++	s_OriginalStudioFlags.Write(config);
+ #ifdef _WIN32
+-	reinterpret_cast<UpdateConfigFn>(vtable[8])(g_pStudioRender, config);
++	reinterpret_cast<UpdateConfigFn>(vtable[StudioConfigWriteSlot])(s_studioRender, config);
+ #else
+-	g_pStudioRender->UpdateConfig(config);
++	s_studioRender->UpdateConfig(config);
+ #endif
+ 	s_StudioRenderConfigForced = false;
+ 	Msg("[PropFixes] StudioRender config restored\n");
+@@ -355,8 +362,8 @@ void ModelRenderHooks::Initialize() {
+ 		}
+ 		Msg("[PropFixes] Got CreateInterface from studiorender.dll\n");
+ 		
+-		g_pStudioRender = (IStudioRender*)createInterface(STUDIO_RENDER_INTERFACE_VERSION, nullptr);
+-		Msg("[PropFixes] g_pStudioRender = %p (interface: %s)\n", g_pStudioRender, STUDIO_RENDER_INTERFACE_VERSION);
++		s_studioRender = (IStudioRender*)createInterface(STUDIO_RENDER_INTERFACE_VERSION, nullptr);
++		Msg("[PropFixes] s_studioRender = %p (interface: %s)\n", s_studioRender, STUDIO_RENDER_INTERFACE_VERSION);
+ 
+ 		Msg("[PropFixes] Loading engine.dll...\n");
+ 		HMODULE engineLib = LoadLibraryA("engine.dll");
+@@ -380,9 +387,9 @@ void ModelRenderHooks::Initialize() {
+ 		Msg("[PropFixes] pModelInfo = %p (interface: %s)\n", pModelInfo, VMODELINFO_CLIENT_INTERFACE_VERSION);
+ #else
+ 		Msg("[PropFixes] Loading studiorender (64-bit path)...\n");
+-		if (!Sys_LoadInterface("studiorender", STUDIO_RENDER_INTERFACE_VERSION, NULL, (void**)&g_pStudioRender))
++		if (!Sys_LoadInterface("studiorender", STUDIO_RENDER_INTERFACE_VERSION, NULL, (void**)&s_studioRender))
+ 			Warning("[PropFixes] Could not load studiorender interface");
+-		Msg("[PropFixes] g_pStudioRender = %p\n", g_pStudioRender);
++		Msg("[PropFixes] s_studioRender = %p\n", s_studioRender);
+ 
+ 		if (!Sys_LoadInterface("engine", VMODELINFO_CLIENT_INTERFACE_VERSION, NULL, (void**)&pModelInfo))
+ 			Warning("[PropFixes] Could not load IVModelInfo interface");
+@@ -391,48 +398,40 @@ void ModelRenderHooks::Initialize() {
+ 
+ #ifdef _WIN32
+ 		// Use direct vtable call to avoid calling convention issues
+-		if (g_pStudioRender) {
++		if (s_studioRender) {
+ 			Msg("[PropFixes] Configuring StudioRender...\n");
+ 			typedef void(__thiscall* GetConfigFn)(void*, StudioRenderConfig_t&);
+-			void** vtable = *reinterpret_cast<void***>(g_pStudioRender);
++			void** vtable = *reinterpret_cast<void***>(s_studioRender);
+ 			Msg("[PropFixes] StudioRender vtable at %p\n", vtable);
+ 			
+-			GetConfigFn GetConfig = reinterpret_cast<GetConfigFn>(vtable[9]); // GetCurrentConfig at index 9
++			GetConfigFn GetConfig = reinterpret_cast<GetConfigFn>(vtable[StudioConfigReadSlot]);
+ 			Msg("[PropFixes] GetCurrentConfig at vtable[9] = %p\n", GetConfig);
+-			GetConfig(g_pStudioRender, s_StudioRenderConfig);
++			GetConfig(s_studioRender, s_StudioRenderConfig);
+ 			Msg("[PropFixes] Got current config\n");
+ 			if (!s_StudioRenderConfigForced) {
+-				s_OriginalStudioRenderConfig = s_StudioRenderConfig;
++				s_OriginalStudioFlags = StudioDrawPolicy::ConfigFlags::Read(s_StudioRenderConfig);
+ 			}
+ 
+-			s_StudioRenderConfig.bSoftwareSkin = false;
+-			s_StudioRenderConfig.bSoftwareLighting = false;
+-			s_StudioRenderConfig.bDrawNormals = false;
+-			s_StudioRenderConfig.bDrawTangentFrame = false;
+-			//s_StudioRenderConfig.bFlex = false;
++			StudioDrawPolicy::ConfigFlags{}.Write(s_StudioRenderConfig);
+ 
+ 			// Similarly for UpdateConfig
+ 			typedef void(__thiscall* UpdateConfigFn)(void*, const StudioRenderConfig_t&);
+-			UpdateConfigFn UpdateConfig = reinterpret_cast<UpdateConfigFn>(vtable[8]); // UpdateConfig at index 8
++			UpdateConfigFn UpdateConfig = reinterpret_cast<UpdateConfigFn>(vtable[StudioConfigWriteSlot]);
+ 			Msg("[PropFixes] UpdateConfig at vtable[8] = %p\n", UpdateConfig);
+-			UpdateConfig(g_pStudioRender, s_StudioRenderConfig);
++			UpdateConfig(s_studioRender, s_StudioRenderConfig);
+ 			s_StudioRenderConfigForced = true;
+ 			Msg("[PropFixes] StudioRender config updated (bSoftwareSkin=false, bSoftwareLighting=false)\n");
+ 		}
+ #else
+ 		// 64-bit code remains unchanged
+-		if (g_pStudioRender) {
++		if (s_studioRender) {
+ 			Msg("[PropFixes] Configuring StudioRender (64-bit path)...\n");
+-			g_pStudioRender->GetCurrentConfig(s_StudioRenderConfig);
++			s_studioRender->GetCurrentConfig(s_StudioRenderConfig);
+ 			if (!s_StudioRenderConfigForced) {
+-				s_OriginalStudioRenderConfig = s_StudioRenderConfig;
++				s_OriginalStudioFlags = StudioDrawPolicy::ConfigFlags::Read(s_StudioRenderConfig);
+ 			}
+-			s_StudioRenderConfig.bSoftwareSkin = false;
+-			s_StudioRenderConfig.bSoftwareLighting = false;
+-			s_StudioRenderConfig.bDrawNormals = false;
+-			s_StudioRenderConfig.bDrawTangentFrame = false;
+-			//s_StudioRenderConfig.bFlex = false;
+-			g_pStudioRender->UpdateConfig(s_StudioRenderConfig);
++			StudioDrawPolicy::ConfigFlags{}.Write(s_StudioRenderConfig);
++			s_studioRender->UpdateConfig(s_StudioRenderConfig);
+ 			s_StudioRenderConfigForced = true;
+ 			Msg("[PropFixes] StudioRender config updated\n");
+ 		}
+@@ -457,25 +456,30 @@ void ModelRenderHooks::Initialize() {
+ 		Msg("[PropFixes] Using 32-bit signature for R_StudioSetupSkinAndLighting\n");
+ #endif
+ #ifdef _WIN64
+-		static const char R_StudioDrawDynamicMesh_sign[] = "40 55 53 57 41 54 41 55 41 56 41 57";
++		constexpr auto R_StudioDrawDynamicMesh_sign = EngineLine::Select(
++			HookEntry::R_StudioDrawDynamicMesh_signX, HookEntry::R_StudioDrawDynamicMesh_signClassic);
+ 		Msg("[PropFixes] Using 64-bit signature for R_StudioDrawDynamicMesh\n");
+ #else
+ 		static const char R_StudioDrawDynamicMesh_sign[] = "55 8B EC 81 EC F8 01 00 00";
+ 		Msg("[PropFixes] Using 32-bit signature for R_StudioDrawDynamicMesh\n");
+ #endif
+ 		Msg("[PropFixes] Scanning for R_StudioSetupSkinAndLighting...\n");
++		constexpr auto studioUnwind = sizeof(void*) == 8 ? HookEntry::Unwind::Required : HookEntry::Unwind::Optional;
+ 		auto R_StudioSetupSkinAndLighting = ScanFunctionEntry(studiorenderdll,
+-			R_StudioSetupSkinAndLighting_sign, "R_StudioSetupSkinAndLighting");
++			R_StudioSetupSkinAndLighting_sign, "R_StudioSetupSkinAndLighting", studioUnwind);
+ #ifdef _WIN64
+ 		// The earlier prologue is also the current one's second instruction.
+-		if (!R_StudioSetupSkinAndLighting)
+-			R_StudioSetupSkinAndLighting = ScanFunctionEntry(studiorenderdll,
+-				HookEntry::EarlierSkinAndLightingX64, "R_StudioSetupSkinAndLighting", HookEntry::Unwind::Required);
++		if constexpr (!EngineLine::IsClassic) {
++			if (!R_StudioSetupSkinAndLighting)
++				R_StudioSetupSkinAndLighting = ScanFunctionEntry(studiorenderdll,
++					HookEntry::EarlierSkinAndLightingX64, "R_StudioSetupSkinAndLighting", HookEntry::Unwind::Required);
++		}
+ #endif
+ 		Msg("[PropFixes] R_StudioSetupSkinAndLighting found at: %p\n", R_StudioSetupSkinAndLighting);
+ 		
+ 		Msg("[PropFixes] Scanning for R_StudioDrawDynamicMesh...\n");
+-		auto R_StudioDrawDynamicMesh = ScanFunctionEntry(studiorenderdll, R_StudioDrawDynamicMesh_sign, "R_StudioDrawDynamicMesh");
++		auto R_StudioDrawDynamicMesh = ScanFunctionEntry(studiorenderdll, R_StudioDrawDynamicMesh_sign,
++			"R_StudioDrawDynamicMesh", studioUnwind);
+ 		Msg("[PropFixes] R_StudioDrawDynamicMesh found at: %p\n", R_StudioDrawDynamicMesh);
+ 
+ 		if (!R_StudioSetupSkinAndLighting) {
+@@ -615,7 +619,7 @@ void ModelRenderHooks::Shutdown() {
+         RestoreStudioRenderConfig();
+ 
+         // Reset interface pointers
+-        g_pStudioRender = nullptr;
++        s_studioRender = nullptr;
+         pModelInfo = nullptr;
+         
+         Msg("[Prop Fixes] Shutdown complete\n");
+diff --git a/source/remixapi/remixapi.cpp b/source/remixapi/remixapi.cpp
+index 28c3b53c68ffc635661499dc9101c77b99b75a06..7d6b47e850f8e0fd00c0bba1a8db9a76cabe0c7e 100644
+--- a/source/remixapi/remixapi.cpp
++++ b/source/remixapi/remixapi.cpp
+@@ -1,5 +1,6 @@
+ #ifdef _WIN64
+ #include "remixapi.h"
++#include "../game_root.h"
+ #include "bsp_geometry_manager.h"
+ #include "rtx_option_defaults.h"
+ #include "material_pipeline/material_pipeline.h"
+@@ -1110,8 +1111,10 @@ bool ConfigManager::SetConfigVariable(const std::string& key, const std::string&
+ 
+ std::string ConfigManager::GetConfigVariable(const std::string& key) {
+     // Try to read from rtx.conf file first
+-    std::string confPath = FindRtxConfPath();
+-    if (!confPath.empty() && std::filesystem::exists(confPath)) {
++    const auto& root = GameRoot::Get();
++    if (!root) return {};
++    const auto confPath = *root / L"rtx.conf";
++    if (std::filesystem::exists(confPath)) {
+         std::unordered_map<std::string, std::string> fileConfig = ParseConfigFile(confPath);
+         auto fileIt = fileConfig.find(key);
+         if (fileIt != fileConfig.end()) {
+@@ -1150,44 +1153,7 @@ bool ConfigManager::SetUIState(remix::UIState state) {
+     return true;
+ }
+ 
+-std::string ConfigManager::FindGameDirectory() const {
+-    // Get the path to the current DLL (which should be in bin/win64/)
+-    HMODULE hModule = GetModuleHandle(nullptr);
+-    if (!hModule) {
+-        hModule = GetModuleHandle("stdshader_dx6.dll"); // this can be any dll in the executable directory
+-    }
+-    
+-    if (!hModule) {
+-        return "";
+-    }
+-    
+-    char dllPath[MAX_PATH];
+-    if (GetModuleFileName(hModule, dllPath, sizeof(dllPath)) == 0) {
+-        return "";
+-    }
+-    
+-    // Convert to filesystem path
+-    std::filesystem::path path(dllPath);
+-    
+-    // Navigate from bin/win64/ to the game root
+-    // Expected structure: GameRoot/bin/win64/stdshader_dx6.dll
+-    auto gameRoot = path.parent_path().parent_path().parent_path();
+-    
+-    return gameRoot.string();
+-}
+-
+-std::string ConfigManager::FindRtxConfPath() const {
+-    std::string gameDir = FindGameDirectory();
+-    if (gameDir.empty()) {
+-        return "";
+-    }
+-    
+-    // RTX config is typically in the game root directory
+-    std::filesystem::path confPath = std::filesystem::path(gameDir) / "rtx.conf";
+-    return confPath.string();
+-}
+-
+-std::unordered_map<std::string, std::string> ConfigManager::ParseConfigFile(const std::string& filePath) const {
++std::unordered_map<std::string, std::string> ConfigManager::ParseConfigFile(const std::filesystem::path& filePath) const {
+     std::unordered_map<std::string, std::string> config;
+     
+     std::ifstream file(filePath);
+diff --git a/source/remixapi/remixapi.h b/source/remixapi/remixapi.h
+index 0af81404ed98eddfd3aeb2f8404e7ee4c40a00fd..2a75cc9bafed13f61cff11ac111be7ce1f41de74 100644
+--- a/source/remixapi/remixapi.h
++++ b/source/remixapi/remixapi.h
+@@ -9,6 +9,7 @@
+ #include <remix/remix.h>
+ #include <remix/remix_c.h>
+ 
++#include <filesystem>
+ #include <unordered_map>
+ #include <memory>
+ #include <string>
+@@ -277,9 +278,7 @@ namespace RemixAPI {
+         GarrysMod::Lua::ILuaBase* m_lua;
+         
+         // Config file parsing
+-        std::string FindGameDirectory() const;
+-        std::string FindRtxConfPath() const;
+-        std::unordered_map<std::string, std::string> ParseConfigFile(const std::string& filePath) const;
++        std::unordered_map<std::string, std::string> ParseConfigFile(const std::filesystem::path& filePath) const;
+         std::string GetDefaultValueFromRtxOptions(const std::string& key) const;
+         std::string ExtractDefaultFromPattern(const std::string& line, const std::string& key) const;
+     };
+diff --git a/source/studio_draw_policy.h b/source/studio_draw_policy.h
+index f90daa95add0535d7cb778806e2399b8c05e317c..1ab2b8fc1edcd1962e4e9e547657a1c7d50bae56 100644
+--- a/source/studio_draw_policy.h
++++ b/source/studio_draw_policy.h
+@@ -17,10 +17,6 @@
+ // they need from studiorender's own state for the draw and never read the renderable.
+ namespace StudioDrawPolicy {
+ 
+-// CStudioRender, the hooks' `this`, in GMod's x64 studiorender.dll: m_pStudioHdr, the header of the model being
+-// drawn, which DrawModel, DrawModelStaticProp and DrawModelArray set from the draw's own info before any mesh
+-// is drawn. HardwareSkinningHooks.cpp reads the same field (with m_PoseToWorld at +0xE8).
+-constexpr std::size_t StudioRenderStudioHdrOffset = 0x108;
+ // studiohdr_t: id ("IDST") at 0, numbones at 0x9C.
+ constexpr std::size_t StudioHdrIdOffset = 0;
+ constexpr std::size_t StudioHdrNumBonesOffset = 0x9C;
+@@ -52,14 +48,14 @@ constexpr Lighting ChooseLighting(
+ // renderable (the renderable lookup found no model then either; the pointer is only compared with null), no
+ // header, or one that is not a studio header. The header is the one studiorender itself draws from, valid
+ // for as long as the draw runs. A read that faults gives -1 (a changed layout must not end the game).
+-inline int BoneCount(const void* studioRender, const void* clientRenderable)
++inline int BoneCount(const void* studioRender, const void* clientRenderable, std::size_t studioHdrOffset)
+ {
+     if (!clientRenderable || reinterpret_cast<std::uintptr_t>(studioRender) < 0x10000) {
+         return -1;
+     }
+     __try {
+         const unsigned char* header = nullptr;
+-        std::memcpy(&header, static_cast<const unsigned char*>(studioRender) + StudioRenderStudioHdrOffset,
++        std::memcpy(&header, static_cast<const unsigned char*>(studioRender) + studioHdrOffset,
+             sizeof(header));
+         if (reinterpret_cast<std::uintptr_t>(header) < 0x10000) {
+             return -1;
+@@ -78,6 +74,28 @@ inline int BoneCount(const void* studioRender, const void* clientRenderable)
+     }
+ }
+ 
++// The renderer owns the rest of StudioRenderConfig_t, including adjacent bits.
++// Restore these four settings against a fresh config read on shutdown.
++struct ConfigFlags {
++    bool softwareSkin;
++    bool softwareLighting;
++    bool drawNormals;
++    bool drawTangentFrame;
++
++    template<class Config>
++    static ConfigFlags Read(const Config& config) {
++        return {config.bSoftwareSkin, config.bSoftwareLighting, config.bDrawNormals, config.bDrawTangentFrame};
++    }
++
++    template<class Config>
++    void Write(Config& config) const {
++        config.bSoftwareSkin = softwareSkin;
++        config.bSoftwareLighting = softwareLighting;
++        config.bDrawNormals = drawNormals;
++        config.bDrawTangentFrame = drawTangentFrame;
++    }
++};
++
+ // r_hwskin_transform_chain: 0, the default, uploads studiorender's pose-to-world bones as they are; 1 and 2
+ // make them model-relative with the drawn entity's model-to-world, the only use of that matrix. So only those
+ // two modes read the entity's coordinate frame, through ReadProcessMemory, which cannot fault.
+diff --git a/tests/engine_lines_test.cpp b/tests/engine_lines_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5a467cf88abb25208a75a00b7ae66387c6c2b9f0
+--- /dev/null
++++ b/tests/engine_lines_test.cpp
+@@ -0,0 +1,73 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include "../source/engine_line_policy.h"
++#include "../source/game_root_policy.h"
++#include "test_culling.h"
++#include "test_studio_model.h"
++
++#include <algorithm>
++#include <array>
++#include <cassert>
++#include <cstdio>
++
++namespace {
++void TestEngineLine() {
++    using namespace EngineLine;
++    constexpr auto x = FromCvar("VEngineCvar007");
++    constexpr auto classic = FromCvar("VEngineCvar004");
++    static_assert(x == Line::X && classic == Line::Classic);
++    static_assert(FromCvar("VEngineCvar006") == Line::Unknown);
++    static_assert(FromCvar("VEngineCvar0040") == Line::Unknown);
++    static_assert(SelectFor<x>(151, 147) == 151 && SelectFor<classic>(151, 147) == 147);
++
++    constexpr auto isCode = [](unsigned address) {
++        return (address >= 16 && address < 32) || address == 64; // 64 is code in another allocation.
++    };
++    constexpr unsigned separated[] = {16, 31, 32, 17};
++    static_assert(CountCodePointers(separated, 4, isCode) == 2);
++    static_assert(CountCodePointers(separated, 0, isCode) == 0);
++    for (const std::size_t expected : {147u, 151u}) {
++        std::array<unsigned, 152> slots{};
++        std::fill_n(slots.begin(), expected, 24);
++        const auto allowThreading = expected == 147 ? 118u : 122u;
++        slots[allowThreading] = 64;
++        assert(CountCodePointers(slots.data(), expected + 1, isCode) == expected);
++        slots[allowThreading] = 65; // A non-executable replacement still ends the apparent table.
++        assert(CountCodePointers(slots.data(), expected + 1, isCode) == allowThreading);
++        slots[allowThreading] = 64;
++        slots[expected] = 20;
++        assert(CountCodePointers(slots.data(), expected + 1, isCode) == expected + 1);
++        slots[expected - 1] = 0;
++        assert(CountCodePointers(slots.data(), expected + 1, isCode) == expected - 1);
++    }
++}
++
++void TestRoot() {
++    namespace fs = std::filesystem;
++    using GameRoot::FromModulePath;
++    const auto base = fs::current_path().root_path();
++    const auto root = base / L"Game installs" / L"Remix-\u2605";
++    for (const auto name : {L"gmcl_RTXFixesBinary_win64.dll", L"gmcl_RTXFixesBinaryMain_win64.DLL"}) {
++        const auto relative = fs::path(L"GarrysMOD") / L"Lua" / L"BIN" / name;
++        assert(FromModulePath(root / relative) == root);
++        assert(FromModulePath(base / relative) == base);
++        assert(!FromModulePath(relative));
++        assert(!FromModulePath(root / L"bin" / L"win64" / name));
++        assert(!FromModulePath(root / L"garrysmod" / L"lua-old" / L"bin" / name));
++        assert(!FromModulePath(root / L".." / relative));
++        assert(!FromModulePath(root / relative / L""));
++    }
++    assert(FromModulePath(root / L"garrysmod/LUA\\bin/Test.DlL") == root);
++    assert(!FromModulePath(root / L"garrysmod/lua/bin/.dll"));
++    assert(!FromModulePath(root / L"garrysmod/lua/bin/other.exe"));
++    assert(!FromModulePath(root / L"gmod_win64.exe"));
++    assert(!FromModulePath({}));
++}
++} // namespace
++
++int main() {
++    TestEngineLine();
++    TestRoot();
++    TestCulling();
++    TestStudioModel();
++    std::puts("PASS engine lines: SDK selection, module root, vtable count, grouped patches and studio/model sites");
++}
+diff --git a/tests/live_vtable_test.cpp b/tests/live_vtable_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..c7055654586b83e9d66db59cd21f4adb54dc2a9f
+--- /dev/null
++++ b/tests/live_vtable_test.cpp
+@@ -0,0 +1,76 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// The Windows memory classifier used at open, with real image and private page protections.
++#include "../source/live_vtable.h"
++#include <algorithm>
++#include <array>
++#include <cassert>
++#include <cstdio>
++
++namespace {
++std::array<const void*, 154> storage;
++const int rtti = 42;
++int NativeMethod() { return 1; }
++int DifferentMethod() { return 2; }
++
++template<std::size_t Expected, std::size_t AllowSlot>
++void TestMaterialTable(HMODULE provider, const void* foreignCode, void* privatePage) {
++    const auto native = reinterpret_cast<const void*>(&NativeMethod);
++    storage.fill(native);
++    storage[Expected] = &rtti; // A separate non-executable type record precedes the next vtable.
++    const void* table = storage.data();
++    assert(LiveVTable::HasLength<Expected>(provider, &table));
++    storage[AllowSlot] = foreignCode;
++    assert(LiveVTable::HasLength<Expected>(provider, &table));
++    storage[AllowSlot] = privatePage;
++    DWORD old{};
++    assert(VirtualProtect(privatePage, 1, PAGE_EXECUTE_READ, &old));
++    assert(LiveVTable::HasLength<Expected>(provider, &table));
++    for (const DWORD access : {DWORD(PAGE_READWRITE), DWORD(PAGE_NOACCESS), DWORD(PAGE_EXECUTE_READ | PAGE_GUARD)}) {
++        assert(VirtualProtect(privatePage, 1, access, &old));
++        assert(!LiveVTable::HasLength<Expected>(provider, &table));
++    }
++    storage[AllowSlot] = native;
++    storage[Expected] = foreignCode;
++    assert(!LiveVTable::HasLength<Expected>(provider, &table));
++    storage[Expected] = &rtti;
++    assert(!LiveVTable::HasLength<Expected>(GetModuleHandleW(L"kernel32.dll"), &table));
++    auto clone = storage; // Correct entries, but the table itself is on the stack.
++    table = clone.data();
++    assert(!LiveVTable::HasLength<Expected>(provider, &table));
++    assert(!LiveVTable::HasLength<Expected>(provider, nullptr));
++    assert(VirtualProtect(privatePage, 1, PAGE_READWRITE, &old));
++}
++
++template<std::size_t Slot>
++void TestFlush(HMODULE provider, const void* foreignCode) {
++    using LiveVTable::Entry;
++    const auto native = reinterpret_cast<const void*>(&NativeMethod);
++    const void* table = storage.data();
++    storage[Slot] = native;
++    assert(LiveVTable::CompareEntry<Slot>(provider, &table, native) == Entry::Native);
++    storage[Slot] = foreignCode;
++    assert(LiveVTable::CompareEntry<Slot>(provider, &table, native) == Entry::External);
++    storage[Slot] = &rtti;
++    assert(LiveVTable::CompareEntry<Slot>(provider, &table, native) == Entry::Unverified);
++    storage[Slot] = reinterpret_cast<const void*>(&DifferentMethod);
++    assert(LiveVTable::CompareEntry<Slot>(provider, &table, native) == Entry::Unverified);
++    storage[Slot] = native; // The original becomes usable again when its owner restores the slot.
++    assert(LiveVTable::CompareEntry<Slot>(provider, &table, native) == Entry::Native);
++    assert(LiveVTable::CompareEntry<Slot>(provider, &table, nullptr) == Entry::Unverified);
++}
++} // namespace
++
++int main() {
++    const auto provider = GetModuleHandleW(nullptr);
++    const auto foreignCode = reinterpret_cast<const void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetTickCount"));
++    assert(provider && foreignCode && !LiveVTable::ImageAddress(provider, foreignCode));
++    void* privatePage = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
++    assert(privatePage);
++    // No instruction is written to or executed from this page.
++    TestMaterialTable<147, 118>(provider, foreignCode, privatePage);
++    TestMaterialTable<151, 122>(provider, foreignCode, privatePage);
++    TestFlush<23>(provider, foreignCode);
++    TestFlush<27>(provider, foreignCode);
++    assert(VirtualFree(privatePage, 0, MEM_RELEASE));
++    std::puts("PASS live material tables and interposed model-cache slots");
++}
+diff --git a/tests/open_fixture/host.cpp b/tests/open_fixture/host.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcedbd3e0c664f4976a5ba5f2992af59d464eeaf
+--- /dev/null
++++ b/tests/open_fixture/host.cpp
+@@ -0,0 +1,65 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// A separate process per open. Only our three fixture DLLs and the client under test are present.
++#include <Windows.h>
++#include <GarrysMod/Lua/Interface.h>
++#include <array>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++namespace {
++[[noreturn]] void UnexpectedCall() { ExitProcess(24); }
++[[noreturn]] void ObserveError(void*, const char* reason) {
++    std::printf("ERROR %s\n", reason);
++    std::fflush(stdout);
++    ExitProcess(0);
++}
++template<typename Fn>
++Fn Export(HMODULE module, const char* name) {
++    const auto address = module ? GetProcAddress(module, name) : nullptr;
++    if (!address) {
++        std::fprintf(stderr, "Missing test export %s (%lu)\n", name, GetLastError());
++        ExitProcess(25);
++    }
++    // FARPROC is untyped. Copy its representation into the declared Windows x64 ABI.
++    Fn function;
++    static_assert(sizeof(function) == sizeof(address));
++    std::memcpy(&function, &address, sizeof(function));
++    return function;
++}
++}
++
++int main(int argc, char** argv) {
++    if (argc != 5 || !SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32))
++        return 26;
++    const auto cvar = LoadLibraryW(L"vstdlib.dll");
++    const auto material = LoadLibraryW(L"materialsystem.dll");
++    if (!LoadLibraryW(L"tier0.dll") || !material || !cvar) return 27;
++    Export<void(*)(const char*)>(cvar, "SetCvarVersion")(argv[2]);
++    const unsigned length = static_cast<unsigned>(std::strtoul(argv[3], nullptr, 10));
++    const unsigned allowSlot = std::strcmp(argv[2], "VEngineCvar004") == 0 ? 118 : 122;
++    const void* replacement = nullptr;
++    const int readOnly = 42;
++    std::array<const void*, 154> copiedTable{};
++    if (std::strcmp(argv[4], "foreign") == 0) replacement = reinterpret_cast<const void*>(&UnexpectedCall);
++    if (std::strcmp(argv[4], "private") == 0) {
++        // An empty private executable page models a trampoline's protection; it is never run.
++        replacement = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ);
++        if (!replacement) return 28;
++    }
++    if (std::strcmp(argv[4], "data") == 0) replacement = &readOnly;
++    Export<void(*)(unsigned, unsigned, const void*, const void**)>(material, "SetMaterialTable")(
++        length, allowSlot, replacement, std::strcmp(argv[4], "copied") == 0 ? copiedTable.data() : nullptr);
++
++    const auto client = LoadLibraryA(argv[1]);
++    if (!client || GetModuleHandleW(L"shaderapidx9.dll") || GetModuleHandleW(L"lua_shared.dll")) return 29;
++    // The early failure calls only ILuaBase::ThrowError (slot 18 in both GMod Lua interfaces).
++    std::array<const void*, 64> errorOnly;
++    errorOnly.fill(reinterpret_cast<const void*>(&UnexpectedCall));
++    errorOnly[18] = reinterpret_cast<const void*>(&ObserveError);
++    auto luaTable = errorOnly.data();
++    lua_State state{};
++    state.luabase = reinterpret_cast<GarrysMod::Lua::ILuaBase*>(&luaTable);
++    Export<int(*)(lua_State*)>(client, "gmod13_open")(&state);
++    return 30; // Neither the next initialization step nor a mismatch was observed.
++}
+diff --git a/tests/open_fixture/provider.cpp b/tests/open_fixture/provider.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb712e99f2b6b1d490129de0fc73018acae0de37
+--- /dev/null
++++ b/tests/open_fixture/provider.cpp
+@@ -0,0 +1,58 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Stand-ins for tier0, vstdlib and materialsystem in the linked module-open test.
++#include <Windows.h>
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++namespace {
++const char* cvarVersion = "";
++const int typeRecord = 42;
++#pragma section(".testvt", read)
++__declspec(allocate(".testvt")) const void* slots[154]{};
++const void** materialTable = slots;
++void MaterialMethod() { ExitProcess(21); } // The gate must never dispatch through the table.
++
++class Allocator {
++public:
++    virtual void* AllocDebug(size_t size, const char*, int) { return std::malloc(size); }
++    virtual void* Alloc(size_t size) { return std::malloc(size); }
++    virtual void* ReallocDebug(void* p, size_t size, const char*, int) { return std::realloc(p, size); }
++    virtual void* Realloc(void* p, size_t size) { return std::realloc(p, size); }
++    virtual void FreeDebug(void* p, const char*, int) { std::free(p); }
++    virtual void Free(void* p) { std::free(p); }
++} allocator;
++}
++
++extern "C" {
++__declspec(dllexport) void* g_pMemAlloc = &allocator;
++__declspec(dllexport) void Warning(const char*, ...) {}
++__declspec(dllexport) void Error(const char*, ...) { ExitProcess(22); }
++__declspec(dllexport) void Msg(const char* format, ...) {
++    // This is the first log after CheckEngineLine succeeds. Stop before any device or game work.
++    if (std::strcmp(format, "[gmRTX - Binary Module] - Module loaded!\n") == 0) {
++        std::puts("ACCEPT");
++        std::fflush(stdout);
++        ExitProcess(0);
++    }
++}
++__declspec(dllexport) void SetCvarVersion(const char* version) { cvarVersion = version; }
++__declspec(dllexport) void SetMaterialTable(unsigned length, unsigned allowSlot, const void* replacement,
++                                           const void** copy) {
++    if (length > 152 || allowSlot >= length) ExitProcess(23);
++    DWORD saved{}, unused{};
++    if (!VirtualProtect(slots, sizeof(slots), PAGE_READWRITE, &saved) || saved != PAGE_READONLY) ExitProcess(31);
++    std::fill_n(slots, 154, reinterpret_cast<const void*>(&MaterialMethod));
++    slots[length] = &typeRecord;
++    if (replacement) slots[allowSlot] = replacement;
++    if (!VirtualProtect(slots, sizeof(slots), saved, &unused)) ExitProcess(32);
++    if (copy) std::copy_n(slots, 154, copy);
++    materialTable = copy ? copy : slots;
++}
++__declspec(dllexport) void* CreateInterface(const char* name, int*) {
++    if (std::strcmp(name, cvarVersion) == 0) return &cvarVersion;
++    if (std::strcmp(name, "VMaterialSystem080") == 0) return &materialTable;
++    return nullptr;
++}
++}
+diff --git a/tests/test_culling.h b/tests/test_culling.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..db5387b6ee664994ef2dec13b1dd53aeef0dfe61
+--- /dev/null
++++ b/tests/test_culling.h
+@@ -0,0 +1,182 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++#include "../source/culling_sites.h"
++
++#include <algorithm>
++#include <cassert>
++#include <cstring>
++#include <vector>
++
++namespace CullingTest {
++using Bytes = std::vector<std::uint8_t>;
++using Rows = std::vector<const PatchGroup::Locator*>;
++
++// Only first-choice signatures occur in these excerpts of the three known builds.
++template<std::size_t N>
++Rows PrimaryParts(const PatchGroup::Locator (&table)[N], const char* patch) {
++    Rows result;
++    for (const auto& row : table) {
++        if (std::strcmp(row.patch, patch) == 0 &&
++            (result.empty() || std::strcmp(result.back()->part, row.part) != 0)) result.push_back(&row);
++    }
++    return result;
++}
++
++inline std::size_t Resolve(const Rows& parts, const Bytes& code, std::vector<std::size_t>& targets) {
++    return PatchGroup::ResolveParts(parts.size(), targets, [&](std::size_t i, const auto& pending, std::size_t& at) {
++        const auto& row = *parts[i];
++        std::vector<PatchGroup::SignatureByte> parsed;
++        assert(PatchGroup::ParseSignature(row.signature, parsed));
++        std::vector<std::size_t> found;
++        PatchGroup::ScanRange(code.data(), code.size(), parsed, [&](std::size_t match) { found.push_back(match); });
++        if (found.size() != 1) return false;
++        assert(row.offset >= 0 && row.offsetSearchRadius == 0);
++        at = found.front() + static_cast<std::size_t>(row.offset);
++        return at <= code.size() && row.expectedBytes.size() <= code.size() - at &&
++            std::equal(row.expectedBytes.begin(), row.expectedBytes.end(), code.begin() + at) &&
++            std::find(pending.begin(), pending.end(), at) == pending.end();
++    });
++}
++
++inline void CheckGroup(const Rows& parts, const std::vector<Bytes>& excerpts) {
++    const auto count = parts.size();
++    assert(count > 0 && count == excerpts.size());
++    Bytes code;
++    std::vector<std::size_t> expected;
++    for (std::size_t i = 0; i < count; ++i) {
++        expected.push_back(code.size() + static_cast<std::size_t>(parts[i]->offset));
++        code.insert(code.end(), excerpts[i].begin(), excerpts[i].end());
++        code.push_back(0xCC);
++    }
++    const Bytes original = code;
++    std::vector<std::size_t> targets;
++    assert(Resolve(parts, code, targets) == count && targets == expected);
++    code.insert(code.end(), excerpts.back().begin(), excerpts.back().end());
++    assert(Resolve(parts, code, targets) == count - 1 && targets.empty()); // duplicate final part
++    code = original;
++    code[expected.back()] ^= 0xFF;
++    assert(Resolve(parts, code, targets) == count - 1 && targets.empty()); // missing final part
++    code = original;
++    assert(Resolve(parts, code, targets) == count);
++
++    // Multiple branches can share a writable page. Model the nested protection
++    // changes and verify reverse-order release, including after a failed acquire.
++    std::vector<std::size_t> writable;
++    auto change = [&](bool enable, std::size_t failAcquire, std::size_t failWrite) {
++        auto acquire = [&](std::size_t i) {
++            if (i == failAcquire) return false;
++            const auto& before = enable ? parts[i]->expectedBytes : parts[i]->patchBytes;
++            if (!std::equal(before.begin(), before.end(), code.begin() + targets[i])) return false;
++            writable.push_back(i);
++            return true;
++        };
++        auto write = [&](std::size_t i, bool patch) {
++            assert(writable.size() == count);
++            auto it = code.begin() + targets[i];
++            if (patch)
++                std::copy(parts[i]->patchBytes.begin(), parts[i]->patchBytes.end(), it);
++            else
++                std::copy_n(original.begin() + targets[i], parts[i]->patchBytes.size(), it);
++        };
++        const auto result = PatchGroup::ChangeParts(count, acquire, [&](std::size_t i) {
++            write(i, enable);
++            return i != failWrite; // verification can fail after the bytes were written
++        }, [&](std::size_t i) { write(i, !enable); }, [&](std::size_t i) {
++            assert(!writable.empty() && writable.back() == i);
++            writable.pop_back();
++        });
++        assert(writable.empty());
++        return result;
++    };
++    for (std::size_t i = 0; i < count; ++i) {
++        assert(change(true, i, count) == i && code == original);
++        assert(change(true, count, i) == i && code == original);
++    }
++    assert(change(true, count, count) == count);
++    const Bytes applied = code;
++    assert(applied != original);
++    for (std::size_t i = 0; i < count; ++i) {
++        assert(std::equal(parts[i]->patchBytes.begin(), parts[i]->patchBytes.end(), code.begin() + targets[i]));
++        assert(change(false, i, count) == i && code == applied);
++        assert(change(false, count, i) == i && code == applied);
++    }
++    code[targets.back()] ^= 0xFF; // another owner changed the last patched instruction
++    const Bytes intervening = code;
++    assert(change(false, count, count) == count - 1 && code == intervening);
++    code = applied;
++    assert(change(false, count, count) == count && code == original);
++}
++} // namespace CullingTest
++
++inline void TestCulling() {
++    using namespace CullingTest;
++    // X engine.dll, RVA 0xeb128.
++    const Bytes BrushX = {
++        0x85, 0xF6, 0x75, 0x3C, 0xF3, 0x0F, 0x10, 0x15, 0x90, 0x17, 0x5F, 0x00,
++        0xF3, 0x0F, 0x59, 0x51, 0x04, 0xF3, 0x0F, 0x10, 0x05, 0x7F, 0x17, 0x5F,
++        0x00
++    };
++    // X engine.dll, RVA 0x29dd10.
++    const Bytes BoxX = {
++        0x48, 0x83, 0xEC, 0x48, 0x0F, 0x10, 0x22, 0x33, 0xC0, 0x48, 0x8D, 0x51,
++        0x20, 0x41, 0x0F, 0x10, 0x28
++    };
++    // engine.dll, P RVA 0xf2160 and D RVA 0xf28d0 (identical bytes).
++    const Bytes brush1 = {
++        0x48, 0x8B, 0x42, 0xF0, 0x45, 0x85, 0xED, 0x75, 0x37, 0x0F, 0x28, 0xD4,
++        0x0F, 0x28, 0xC5, 0xF3, 0x0F, 0x59, 0x50, 0x04
++    };
++    // engine.dll, P RVA 0xf21a4 and D RVA 0xf2914 (identical bytes).
++    const Bytes brush2 = {
++        0xC6, 0x84, 0x0D, 0x90, 0x02, 0x00, 0x00, 0x00, 0x45, 0x85, 0xED, 0x75,
++        0x36, 0x0F, 0x28, 0xD4, 0x0F, 0x28, 0xC5, 0xF3, 0x0F, 0x59, 0x50, 0x04
++    };
++    // engine.dll, P RVA 0xf21ea and D RVA 0xf295a (identical bytes).
++    const Bytes brush3 = {
++        0xC6, 0x84, 0x0D, 0x91, 0x02, 0x00, 0x00, 0x00, 0x45, 0x85, 0xED, 0x75,
++        0x37, 0x0F, 0x28, 0xD4, 0x0F, 0x28, 0xC5, 0xF3, 0x0F, 0x59, 0x50, 0x04
++    };
++    // engine.dll, P RVA 0xf2232 and D RVA 0xf29a2 (identical bytes).
++    const Bytes brush4 = {
++        0xC6, 0x84, 0x0D, 0x92, 0x02, 0x00, 0x00, 0x00, 0x45, 0x85, 0xED, 0x75,
++        0x2D, 0x0F, 0x28, 0xD4, 0x0F, 0x28, 0xC5, 0xF3, 0x0F, 0x59, 0x50, 0x04
++    };
++    // engine.dll, P RVA 0xf22ad and D RVA 0xf2a1d (identical bytes).
++    const Bytes brush5 = {
++        0x48, 0x8B, 0x02, 0x45, 0x85, 0xED, 0x75, 0x2D, 0x0F, 0x28, 0xD4, 0x0F,
++        0x28, 0xC5, 0xF3, 0x0F, 0x59, 0x50, 0x04
++    };
++    // engine.dll, P RVA 0x2a0110 and D RVA 0x298fc0 (identical bytes).
++    const Bytes box = {
++        0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48,
++        0x83, 0xEC, 0x20, 0x49, 0x8B, 0xD8, 0x48, 0x8B, 0xFA, 0x48, 0x8B, 0xF1,
++        0xE8, 0x93, 0xDB, 0xFF, 0xFF, 0x83, 0xF8, 0x02, 0x74, 0x76, 0x4C, 0x8D,
++        0x43, 0x14, 0x48, 0x8B, 0xD7, 0x48, 0x8B, 0xCE, 0xE8, 0x7F, 0xDB, 0xFF,
++        0xFF, 0x83, 0xF8, 0x02, 0x74, 0x62, 0x4C, 0x8D, 0x43, 0x28, 0x48, 0x8B,
++        0xD7, 0x48, 0x8B, 0xCE, 0xE8, 0x6B, 0xDB, 0xFF, 0xFF, 0x83, 0xF8, 0x02,
++        0x74, 0x4E, 0x4C, 0x8D, 0x43, 0x3C, 0x48, 0x8B, 0xD7, 0x48, 0x8B, 0xCE,
++        0xE8, 0x57, 0xDB, 0xFF, 0xFF, 0x83, 0xF8, 0x02, 0x74, 0x3A, 0x4C, 0x8D,
++        0x43, 0x50
++    };
++    // engine.dll, P RVA 0x2a01c0 and D RVA 0x299070 (identical bytes).
++    const Bytes skipNear = {
++        0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48,
++        0x83, 0xEC, 0x20, 0x49, 0x8B, 0xD8, 0x48, 0x8B, 0xFA, 0x48, 0x8B, 0xF1,
++        0xE8, 0xE3, 0xDA, 0xFF, 0xFF, 0x83, 0xF8, 0x02, 0x74, 0x62, 0x4C, 0x8D,
++        0x43, 0x14, 0x48, 0x8B, 0xD7, 0x48, 0x8B, 0xCE, 0xE8, 0xCF, 0xDA, 0xFF,
++        0xFF, 0x83, 0xF8, 0x02, 0x74, 0x4E, 0x4C, 0x8D, 0x43, 0x28, 0x48, 0x8B,
++        0xD7, 0x48, 0x8B, 0xCE, 0xE8, 0xBB, 0xDA, 0xFF, 0xFF, 0x83, 0xF8, 0x02,
++        0x74, 0x3A, 0x4C, 0x8D, 0x43, 0x3C, 0x48, 0x8B, 0xD7, 0x48, 0x8B, 0xCE,
++        0xE8, 0xA7, 0xDA, 0xFF, 0xFF, 0x83, 0xF8, 0x02, 0x74, 0x26, 0x4C, 0x8D,
++        0x43, 0x64
++    };
++    const auto xBrush = PrimaryParts(CullingSites::X, "rtx_patch_brush_backfaces");
++    const auto xBox = PrimaryParts(CullingSites::X, "rtx_patch_frustumcull_engine");
++    const auto classicBrush = PrimaryParts(CullingSites::Classic, "rtx_patch_brush_backfaces");
++    const auto classicBox = PrimaryParts(CullingSites::Classic, "rtx_patch_frustumcull_engine");
++    CheckGroup(xBrush, {BrushX});
++    CheckGroup(xBox, {BoxX});
++    CheckGroup(classicBrush, {brush1, brush2, brush3, brush4, brush5});
++    CheckGroup(classicBox, {box, skipNear});
++}
+diff --git a/tests/test_studio_model.h b/tests/test_studio_model.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5866ba1e8ed2299ea3329f9476cba4a6c39c5be
+--- /dev/null
++++ b/tests/test_studio_model.h
+@@ -0,0 +1,108 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++#include <array>
++#include <cassert>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++#include "../source/hook_entry.h"
++#include "../source/patch_group.h"
++#include "../source/studio_draw_policy.h"
++
++namespace StudioModelRegression {
++template<std::size_t N>
++bool MatchesAtEntry(const char* signature, const std::uint8_t (&bytes)[N]) {
++    std::vector<PatchGroup::SignatureByte> parsed;
++    assert(PatchGroup::ParseSignature(signature, parsed));
++    return parsed.size() <= N && PatchGroup::MatchesAt(bytes, parsed);
++}
++
++inline void CheckStudioLayout(std::size_t headerOffset, std::size_t otherOffset) {
++    std::array<std::uint8_t, 0x118> studio{};
++    std::array<std::uint8_t, 0xA0> header{};
++    const std::int32_t id = StudioDrawPolicy::StudioHeaderId;
++    const std::int32_t count = 36;
++    std::memcpy(header.data(), &id, sizeof(id));
++    std::memcpy(header.data() + 0x9C, &count, sizeof(count));
++    const auto* headerPtr = header.data();
++    std::memcpy(studio.data() + headerOffset, &headerPtr, sizeof(headerPtr));
++    assert(StudioDrawPolicy::BoneCount(studio.data(), studio.data(), headerOffset) == count);
++    assert(StudioDrawPolicy::BoneCount(studio.data(), studio.data(), otherOffset) == -1);
++}
++} // namespace StudioModelRegression
++
++inline void TestStudioModel() {
++    using StudioModelRegression::MatchesAtEntry;
++
++    // Adjacent .pdata records of ProcessFlexedMesh. On each build the first
++    // unwind header is 01, the following fragment's header is 21.
++    constexpr std::uint32_t unwindRvas[][2] = {
++        {0xA7A28, 0xA7A38}, {0xA3774, 0xA3784}, {0xA37FC, 0xA380C}
++    };
++    for (const auto& rvas : unwindRvas) {
++        auto readHeader = [&](std::uint32_t rva, std::uint8_t& byte) {
++            if (rva != rvas[0] && rva != rvas[1]) return false;
++            byte = rva == rvas[0] ? 0x01 : 0x21;
++            return true;
++        };
++        assert(HookEntry::IsPrimaryUnwind(rvas[0], readHeader));
++        assert(!HookEntry::IsPrimaryUnwind(rvas[1], readHeader));
++        assert(!HookEntry::IsPrimaryUnwind(rvas[1] + 2, readHeader));
++    }
++    bool readIndirect = false;
++    assert(!HookEntry::IsPrimaryUnwind(0x101, [&](std::uint32_t, std::uint8_t&) {
++        readIndirect = true;
++        return true;
++    }));
++    assert(!readIndirect);
++
++    // Real BLENDINDICES instruction groups from shaderapidx9: X 0x2F9CA,
++    // P 0x30411 and D 0x30491. The extra prefix moves only the classic patch.
++    constexpr std::uint8_t blendX[] = {
++        0x66,0xC7,0x44,0xC7,0x05,0x00,0x02,0x88,0x54,0xC7,0x07,0xC6,0x44,0xC7,0x04,0x04};
++    constexpr std::uint8_t blendClassic[] = {
++        0x66,0xC7,0x44,0xC2,0x05,0x00,0x02,0x40,0x88,0x74,0xC2,0x07,0xC6,0x44,0xC2,0x04,0x04};
++    assert(MatchesAtEntry(HookEntry::blendIndicesTypeSigX, blendX));
++    assert(MatchesAtEntry(HookEntry::blendIndicesTypeSigClassic, blendClassic));
++    assert(!MatchesAtEntry(HookEntry::blendIndicesTypeSigX, blendClassic));
++    assert(!MatchesAtEntry(HookEntry::blendIndicesTypeSigClassic, blendX));
++    static_assert(blendX[15] == 4 && blendClassic[16] == 4);
++
++    // Real AsyncReadMultipleCreditAlloc entries. P and D differ in the RIP
++    // displacement, then agree on the instructions that identify this method.
++    constexpr std::uint8_t asyncX[] = {
++        0x40,0x53,0x56,0x41,0x55,0x48,0x83,0xEC,0x40,0x48,0x8B,0xF1,0x41,0x8B,0xD8};
++    constexpr std::uint8_t asyncP[] = {
++        0x40,0x53,0x56,0x41,0x55,0x48,0x83,0xEC,0x50,0x48,0x8B,0x05,0xF8,0x8C,0x0B,0x00,
++        0x48,0x8B,0xF1,0x4C,0x8B,0x48,0x78};
++    constexpr std::uint8_t asyncD[] = {
++        0x40,0x53,0x56,0x41,0x55,0x48,0x83,0xEC,0x50,0x48,0x8B,0x05,0xD8,0xB8,0x0B,0x00,
++        0x48,0x8B,0xF1,0x4C,0x8B,0x48,0x78};
++    assert(MatchesAtEntry(HookEntry::expectedAsyncReadMultipleCreditAllocPrologueX, asyncX));
++    assert(MatchesAtEntry(HookEntry::expectedAsyncReadMultipleCreditAllocPrologueClassic, asyncP));
++    assert(MatchesAtEntry(HookEntry::expectedAsyncReadMultipleCreditAllocPrologueClassic, asyncD));
++    assert(!MatchesAtEntry(HookEntry::expectedAsyncReadMultipleCreditAllocPrologueX, asyncP));
++    assert(!MatchesAtEntry(HookEntry::expectedAsyncReadMultipleCreditAllocPrologueClassic, asyncX));
++
++    StudioModelRegression::CheckStudioLayout(0x108, 0x110);
++    StudioModelRegression::CheckStudioLayout(0x110, 0x108);
++
++    struct Config {
++        bool bFlex : 1;
++        bool bSoftwareSkin : 1;
++        bool bDrawNormals : 1;
++        bool bWireframe : 1;
++        bool bDrawTangentFrame : 1;
++        bool bSoftwareLighting : 1;
++        int drawEntities;
++    } config{true, true, false, false, true, true, 3};
++    const auto saved = StudioDrawPolicy::ConfigFlags::Read(config);
++    StudioDrawPolicy::ConfigFlags{}.Write(config);
++    assert(!config.bSoftwareSkin && !config.bSoftwareLighting && !config.bDrawNormals && !config.bDrawTangentFrame);
++    assert(config.bFlex && !config.bWireframe && config.drawEntities == 3);
++    config.bWireframe = true;
++    config.drawEntities = 5;
++    saved.Write(config);
++    assert(config.bSoftwareSkin && config.bSoftwareLighting && !config.bDrawNormals && config.bDrawTangentFrame);
++    assert(config.bFlex && config.bWireframe && config.drawEntities == 5);
++}

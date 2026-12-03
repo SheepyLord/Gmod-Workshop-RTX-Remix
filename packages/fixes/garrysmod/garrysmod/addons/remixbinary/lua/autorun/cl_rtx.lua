@@ -3,19 +3,43 @@
 if not (NATIVELOADER_VERIFIED_MULTIPLAYER or NativeLoaderRTXStart and NativeLoaderRTXStart()) then return end
 if not CLIENT then return end
 
--- Prevents client side lua errors in multiplayer since not every client may have RTX installed
-if not game.SinglePlayer() and not util.IsBinaryModuleInstalled("RTXFixesBinary") then
-    print("[gmRTX-cl] RTX Fixes binary module not installed, skipping client side code load.")
-    return
+local function engineLineMismatch(reason)
+    local prefix = "RTXFixesBinary: engine line mismatch"
+    -- Lua can prepend the calling source and line to a native error.
+    return type(reason) == "string" and (reason:find("^" .. prefix) or reason:find("^[^\n]-:%d+: " .. prefix))
 end
+
+-- The layout chooses the first attempt. The native open check identifies the running engine.
+local function loadFixes()
+    local x, classic = "RTXFixesBinary", "RTXFixesBinaryMain"
+    local first, other = x, classic
+    if file.Exists("garrysmod/bin/win64/lua_shared.dll", "BASE_PATH") then first, other = classic, x end
+    if not game.SinglePlayer() and not util.IsBinaryModuleInstalled(first)
+        and not util.IsBinaryModuleInstalled(other) then
+        print("[gmRTX-cl] RTX Fixes binary module not installed, skipping client side code load.")
+        return false
+    end
+    local ok, reason = pcall(require, first)
+    if not ok then
+        if not engineLineMismatch(reason) then error(reason, 0) end
+        ok, reason = pcall(require, other)
+        if not ok then
+            if engineLineMismatch(reason) then
+                print("[gmRTX-cl] Both modules reported an engine line mismatch. Tried " .. first .. " then " .. other .. ".")
+            end
+            error(reason, 0)
+        end
+        first = other
+    end
+    RTXFixesXNativeReady = first == x
+    return true
+end
+RTXFixesXNativeReady = false
+if not loadFixes() then return end
 
 -- Tells the native loader's verified multiplayer initializer that normal loading already ran this
 -- payload (a listen host, sv_allowcslua 1, a server shipping these add-ons), so it is not run twice.
 if not NATIVELOADER_VERIFIED_MULTIPLAYER then NATIVELOADER_RTX_NORMAL_LOAD = true end
-
-if CLIENT then
-    require((BRANCH == "x86-64" or BRANCH == "chromium" ) and "RTXFixesBinary" or "RTXFixesBinary")
-end
 
 -- Initialize NikNaks
 require("niknaks")

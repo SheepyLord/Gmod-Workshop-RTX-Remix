@@ -200,6 +200,15 @@ fixes repo and marks it `requires_remix`, so its add-ons stay out of RTX-off ses
 file being moved ([ADR 0013](decisions/0013-rtx-only-addons-hidden-without-rtx.md)). Results land in
 `garrysmod/data/native-loader/session.json`, which the Lua companion prints.
 
+**Two engine lines.** The default, prerelease and dev branches run another engine build than the x86-64 branch:
+its interfaces are laid out differently and the same functions are other machine code
+([ADR 0309](decisions/0309-the-packages-native-modules-on-both-engine-lines.md)). The loader itself does not care,
+since it talks to no engine interface. Its seven render recipes are bytes of the x86-64 branch's code: three occur on
+the other line as they are, and the engine guard, a module of the package, applies that line's forms of the other
+four once the menu's Lua opens it (a released loader takes only the exact recipes it was built with, so the
+manifest cannot carry them). The package's modules that talk to the engine ask which engine they are in first; the
+RTX fixes' client module exists once for each line, and the add-on's Lua asks for the one of the layout it finds.
+
 ## Open questions (tracked in the roadmap)
 
 - VAC: in-memory patches stay off on secure servers unless `-insecure` is set.

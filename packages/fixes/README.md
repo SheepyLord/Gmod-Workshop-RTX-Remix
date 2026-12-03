@@ -6,6 +6,28 @@ source under `licenses/` are reserved documentation, excluded from the payload i
 builder includes the existing `licenses/oversized-skinning/` tree in the remixbinary add-on as its
 native source bundle, including the R6 change below.
 
+## Both engine lines (2026-12-02)
+
+Garry's Mod's default, prerelease and dev branches run another engine build than the x86-64 branch
+([ADR 0309](../../docs/decisions/0309-the-packages-native-modules-on-both-engine-lines.md)). The twenty-first patch,
+`engine-lines`, follows `bind-pins`: the client module's source builds against either line's headers, keeps what it
+knows about the engine privately (signatures, byte patches, table positions, offsets) per line, takes the game's root
+from the module's own place, and checks at open that it is in the engine it was built for. The part ships two builds
+of it:
+
+- `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,845,248 bytes, SHA-256
+  `ab88b7710300be57e660637152b4c1ec29c35fbd349190a0ca5edc70c701d0ff`
+- `modules/gmcl_RTXFixesBinaryMain_win64.dll`, for the others: 1,828,864 bytes, SHA-256
+  `8d34b3b08c135bf8b9b62c666c246b1f5d8665092ce853e8f2413a319aa69132`
+
+The add-on's Lua asks for the one of the layout it finds (`garrysmod/bin/win64/lua_shared.dll` exists on the
+default, prerelease and dev branches; GMod's `BRANCH` says "x86-64" on both) and, when that one answers "engine line
+mismatch", for the other. RTX Water's native module and the debug module are opened only beside the x86-64 build
+until they are ported. RTX Water's Lua (`rtx_water/cl_core.lua`) reads a material's flags as none where the game
+gives nil for them, as the default branch's game does for a material nothing has drawn yet: its start failed there
+on reading back what an earlier start had saved.
+[Patch, tests and build record](licenses/oversized-skinning/engine-lines/README.md)
+
 ## The bind cache pins scene materials only (2026-12-01)
 
 The texture tracker's bind cache no longer holds a reference on the menu's, the HUD's or web panels' generated

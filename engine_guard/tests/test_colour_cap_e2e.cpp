@@ -4,6 +4,7 @@
 // capped one after; values within [0, 1] are the same either way. Also: the switch, idempotence, and a function
 // whose code differs from the shape is not taken.
 #include "colour_cap.h"
+#include "render_recipes.h"
 #include "nl_test.h"
 
 #include <windows.h>
@@ -166,4 +167,35 @@ TEST_CASE("colour cap end to end: a function of another shape is not one of the 
   CHECK(cap::classify(four, cap::kReach, 0, any_float, nullptr) == cap::Kind::colour4f);
   CHECK(cap::classify(four_v, cap::kReach, 0, any_float, nullptr) == cap::Kind::colour4fv);
   CHECK(cap::classify(nullptr, 0, 0, any_float, nullptr) == cap::Kind::none);
+}
+
+TEST_CASE("render recipes end to end: on the classic line's engine a loaded shader DLL's vertex-size query is repaired once") {
+  namespace r = nl::engine_guard::render_recipes;
+  REQUIRE(stand_in().shaderapi != nullptr);
+  const auto size = reinterpret_cast<std::uint32_t (*)(std::uint32_t)>(GetProcAddress(stand_in().shaderapi, "nl_test_vertex_size"));
+  REQUIRE(size != nullptr);
+  CHECK(size(0) == 0);
+  CHECK(size(0x1234) == 0x1234);
+  const auto renderer = LoadLibraryW((std::wstring(NL_COLOUR_FAKES_DIR) + L"\\d3d9.dll").c_str());
+  REQUIRE(renderer != nullptr);
+  // No engine to ask, then the x86-64 branch's engine: these forms are not for either, and nothing is read or written.
+  for (const auto outcome : r::install()) CHECK(outcome == r::Outcome::absent);
+  const auto vstdlib = LoadLibraryW((std::wstring(NL_COLOUR_FAKES_DIR) + L"\\vstdlib.dll").c_str());
+  REQUIRE(vstdlib != nullptr);
+  const auto line = reinterpret_cast<void (*)(const char*)>(GetProcAddress(vstdlib, "nl_fake_cvar_version"));
+  REQUIRE(line != nullptr);
+  line("VEngineCvar007");
+  for (const auto outcome : r::install()) CHECK(outcome == r::Outcome::absent);
+  CHECK(size(0) == 0);
+  line("VEngineCvar004");
+  const auto first = r::install();
+  const auto next = r::install();
+  FreeLibrary(renderer);
+  for (std::size_t i = 0; i < first.size(); ++i) {
+    const bool present = static_cast<r::Recipe>(i) == r::Recipe::vertex_size;
+    CHECK(first[i] == (present ? r::Outcome::applied : r::Outcome::absent));
+    CHECK(next[i] == (present ? r::Outcome::already : r::Outcome::absent));
+  }
+  CHECK(size(0) == 4);
+  CHECK(size(0x1234) == 0x1234);
 }

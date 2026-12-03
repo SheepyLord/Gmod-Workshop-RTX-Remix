@@ -33,6 +33,7 @@ for _, c in ipairs({ N.cvNative, N.cvCustom, N.cvColor, N.cvClarity, N.cvIor }) 
 end
 
 function N.Load()
+	if not RTXFixesXNativeReady then return false end
 	if N.tried then return N.ok end
 	if not util.IsBinaryModuleInstalled("rtxwater") then
 		N.error = "not installed" -- checked again on the next start

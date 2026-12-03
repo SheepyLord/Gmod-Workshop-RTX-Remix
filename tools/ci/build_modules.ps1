@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
 Builds the RTX package's native modules that come from other repositories (R16, ADR 0106): the RTX fixes'
-gmcl_RTXFixesBinary, gmcl_rtxwater and gmcl_rtxdebug, and the Advanced Material Editor's RTX bridge, from
+two gmcl_RTXFixesBinary variants, gmcl_rtxwater and gmcl_rtxdebug, and the Advanced Material Editor's RTX bridge, from
 the sources and commits in tools\ci\pins.json. See build_modules.ps1.md.
 
 .EXAMPLE
 tools\ci\build_modules.ps1
-tools\ci\build_modules.ps1 -FixesClone H:\...\garrys-mod-rtx-remixed -GmodCommon H:\...\garrys-mod-rtx-remixed\garrysmod_common -Premake H:\...\premake5.exe
+tools\ci\build_modules.ps1 -Only fixes,fixes-classic
 #>
 param(
     # Where the built modules go, as <part>\<path in the part> (default out\ci\built).
@@ -21,11 +21,13 @@ param(
     [string] $Premake,
     # The workflow run that builds them (recorded with each module).
     [string] $RunUrl,
-    # Which modules (default all): fixes, rtxwater, rtxdebug, advmat.
-    [string[]] $Only = @('fixes', 'rtxwater', 'rtxdebug', 'advmat'),
+    [ValidateSet('fixes','fixes-classic','rtxwater','rtxdebug','advmat')]
+    [string[]] $Only = @('fixes', 'fixes-classic', 'rtxwater', 'rtxdebug', 'advmat'),
     # MSVC toolset and Windows SDK the recorded builds used (garrysmod_common projects).
     [string] $VCToolsVersion = '14.44.35207',
-    [string] $WindowsSdk = '10.0.26100.0'
+    [string] $WindowsSdk = '10.0.26100.0',
+    # Optional local classic helper checkout with its submodule repositories.
+    [string] $GmodCommonClassic
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -34,6 +36,9 @@ $pins = Get-Content (Join-Path $PSScriptRoot 'pins.json') -Raw | ConvertFrom-Jso
 if (-not $Out) { $Out = Join-Path $repo 'out\ci\built' }
 if (-not $Work) { $Work = Join-Path $repo 'out\ci\work' }
 New-Item -ItemType Directory -Force $Out, $Work, (Join-Path $Work 'tmp') | Out-Null
+$Out = (Resolve-Path -LiteralPath $Out).Path
+$Work = (Resolve-Path -LiteralPath $Work).Path
+if ($Premake) { $Premake = (Resolve-Path -LiteralPath $Premake).Path }
 # Compiler and tool scratch stays inside the work folder (AGENTS.md rule 9).
 $env:TEMP = $env:TMP = Join-Path $Work 'tmp'
 $provenance = [ordered]@{}
@@ -93,82 +98,129 @@ if (-not $Premake) {
 $version = (& $Premake --version) -join ' '
 if ($version -notmatch [regex]::Escape($pins.premake.version)) { throw "premake is '$version', not $($pins.premake.version)" }
 
-# --- garrysmod_common at its pin, with its submodules ----------------------------------------------
-if (-not $GmodCommon) {
-    $GmodCommon = Join-Path $Work 'garrysmod_common'
-    if (-not (Test-Path (Join-Path $GmodCommon '.git'))) {
-        Invoke-Native 'clone garrysmod_common' { git clone --quiet --filter=blob:none --no-checkout $pins.garrysmod_common.repository $GmodCommon }
-    }
-    if (-not (Get-Native { git -C $GmodCommon cat-file -t $pins.garrysmod_common.commit })) {
-        # The pinned commit is no longer on a branch (the branch moved on): GitHub serves it by its hash.
-        Invoke-Native 'fetch the pinned garrysmod_common' { git -C $GmodCommon fetch --quiet --filter=blob:none origin $pins.garrysmod_common.commit }
-    }
-    Invoke-Native 'checkout garrysmod_common' { git -C $GmodCommon checkout --quiet --detach $pins.garrysmod_common.commit }
-    Invoke-Native 'garrysmod_common submodules' { git -C $GmodCommon submodule update --init --recursive --filter=blob:none }
-}
-$have = Get-Native { git -C $GmodCommon rev-parse HEAD }
-if ("$have" -ne $pins.garrysmod_common.commit) { throw "garrysmod_common is at '$have', not $($pins.garrysmod_common.commit)" }
-foreach ($sub in $pins.garrysmod_common.submodules.PSObject.Properties) {
-    $at = Get-Native { git -C (Join-Path $GmodCommon $sub.Name) rev-parse HEAD }
-    if ("$at" -ne $sub.Value) { throw "garrysmod_common/$($sub.Name) is at '$at', not $($sub.Value)" }
-}
-
-Enter-VsDevEnv | Out-Null
-$msbuildProps = @("/p:Platform=x64", "/p:VCToolsVersion=$VCToolsVersion", "/p:WindowsTargetPlatformVersion=$WindowsSdk")
-
-# --- the RTX fixes: the public base with this repository's GPL patches -----------------------------
-$fixes = Join-Path $Work 'fixes'
-if (($Only -contains 'fixes') -or ($Only -contains 'rtxwater')) {
-    Remove-Item -Recurse -Force $fixes -ErrorAction SilentlyContinue
-    if ($FixesClone) {
-        # Borrows the local clone's objects (git alternates): that repository is only read.
-        Invoke-Native 'clone the fixes (local)' { git clone --quiet --shared --no-checkout $FixesClone $fixes }
+# A fresh checkout of each library matters to MSBuild. It can retain objects compiled against
+# earlier external headers even after the module itself has been rebuilt.
+$stage = (New-Item -ItemType Directory -Path (Join-Path $Work ("m-" + [IO.Path]::GetRandomFileName()))).FullName
+function New-PinnedCheckout($Destination, $Repository, $Commit, $Local, [switch]$FixesSources) {
+    if ($Local) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Local '.git'))) { throw "missing source checkout: $Local" }
+        Invoke-Native 'clone local sources' { git clone --quiet --shared --no-checkout -- $Local $Destination }
     } else {
-        # A full clone (about 300 MB): in a blob-filtered one, git restore --source does not fetch the
-        # blobs RTX Water's pinned commit needs ("unable to read sha1 file", R16's first run).
-        Invoke-Native 'clone the fixes' { git clone --quiet --no-checkout $pins.fixes.repository $fixes }
+        Invoke-Native 'initialise source checkout' { git init --quiet $Destination }
+        Invoke-Native 'set source remote' { git -C $Destination remote add origin $Repository }
     }
-    foreach ($commit in $pins.fixes.base, $pins.fixes.rtxwater_commit) {
-        if (-not (Get-Native { git -C $fixes cat-file -t $commit })) {
-            Invoke-Native "fetch $commit" { git -C $fixes fetch --quiet origin $commit }
+    if (-not (Get-Native { git -C $Destination cat-file -t $Commit })) {
+        Invoke-Native 'fetch pinned source' { git -C $Destination fetch --quiet --depth=1 --no-tags $Repository $Commit }
+    }
+    if ($FixesSources) {
+        Invoke-Native 'select native sources' { git -C $Destination sparse-checkout set --no-cone /.gitattributes /premake5.lua /public/ /source/ }
+    }
+    Invoke-Native 'checkout pin' { git -C $Destination checkout --quiet --detach $Commit }
+    $have = Get-Native -Required { git -C $Destination rev-parse HEAD }
+    if ($have -ne $Commit) { throw "expected $Commit, checked out $have" }
+}
+function Set-RecordedTree($Checkout, $Pin, [string]$What, [string[]]$IncludePaths = @()) {
+    $filters = @($IncludePaths | ForEach-Object { "--include=$_" })
+    foreach ($patch in $Pin.patches) {
+        Invoke-Native "apply $patch" { git -C $Checkout apply --cached @filters (Join-Path $repo $patch) }
+    }
+    Assert-Tree $Checkout $Pin.patched_tree $What
+    Invoke-Native "materialise $What" { git -C $Checkout checkout -- . }
+}
+function New-Common($Destination, $Pin, $Local) {
+    New-PinnedCheckout $Destination $Pin.repository $Pin.commit $Local
+    Set-RecordedTree $Destination $Pin 'patched helper'
+    # Materialise gitlinks from the parent's recorded URL, including the nested MinHook checkout.
+    $paths = @($Pin.submodules.PSObject.Properties.Name | Sort-Object Length)
+    foreach ($path in $paths) {
+        $parent = $Destination
+        $rel = $path
+        foreach ($ancestor in $paths) {
+            if ($path.StartsWith($ancestor + '/')) {
+                $parent = Join-Path $Destination $ancestor
+                $rel = $path.Substring($ancestor.Length + 1)
+            }
+        }
+        $wanted = $Pin.submodules.$path
+        $link = Get-Native -Required { git -C $parent rev-parse "HEAD:$rel" }
+        $expectedLink = if ($path -eq 'sourcesdk-minimal' -and $Pin.sdk_gitlink) { $Pin.sdk_gitlink } else { $wanted }
+        if ($link -ne $expectedLink) { throw "unexpected gitlink for $path ($link, expected $expectedLink)" }
+        $url = Get-Native -Required { git -C $parent config -f .gitmodules --get "submodule.$rel.url" }
+        $localChild = if ($Local) { Join-Path $Local $path }
+        $child = Join-Path $Destination $path
+        New-PinnedCheckout $child $url $wanted $localChild
+        if ($Pin.submodule_patches -and $Pin.submodule_patches.$path) {
+            Set-RecordedTree $child $Pin.submodule_patches.$path "patched $path"
         }
     }
-    # Only the native sources are checked out (the fork also holds the game files, about 300 MB).
-    Invoke-Native 'sparse checkout' { git -C $fixes sparse-checkout set --no-cone /.gitattributes /premake5.lua /public/ /source/ }
-    Invoke-Native 'checkout the fixes base' { git -C $fixes checkout --quiet --detach $pins.fixes.base }
-    # The patches apply to the index (the repository's own bytes), then the files are written from it,
-    # so line-ending settings cannot make them fail.
-    $include = @($pins.fixes.patch_paths | ForEach-Object { "--include=$_" })
-    foreach ($patch in $pins.fixes.patches) {
-        Invoke-Native "apply $patch" { git -C $fixes apply --cached @include (Join-Path $repo $patch) }
-    }
-    Invoke-Native 'write the patched files' { git -C $fixes checkout -- . }
-    # The patched native tree must be the recorded one, wherever this runs.
-    Assert-Tree $fixes $pins.fixes.patched_tree 'the patched fixes'
 }
+function New-ClassicImports($Common, $Pin, $LibExe, $Record) {
+    $libdir = New-Item -ItemType Directory -Force (Join-Path $Common 'sourcesdk-minimal/lib/public/win64')
+    Push-Location -LiteralPath $libdir.FullName
+    try {
+        foreach ($item in $Pin.import_libraries.PSObject.Properties) {
+            $name = $item.Name
+            $def = Join-Path $repo $item.Value.definition
+            $sha = Get-Sha256 $def
+            if ($sha -ne $item.Value.sha256) { throw "$name export definition differs from its pin" }
+            Invoke-Native "make AMD64 $name import library" { & $LibExe /nologo /machine:x64 /Brepro "/def:$def" "/out:$name.lib" }
+            $Record[$name] = @{ definition = $item.Value.definition; definition_sha256 = $sha; library_sha256 = (Get-Sha256 "$name.lib") }
+        }
+    } finally { Pop-Location }
+}
+Enter-VsDevEnv | Out-Null
+$msbuildProps = @("/p:Platform=x64", "/p:VCToolsVersion=$VCToolsVersion", "/p:WindowsTargetPlatformVersion=$WindowsSdk")
+$toolsUsed = @{ premake = $version; premake_sha256 = (Get-Sha256 $Premake); vc_tools = $VCToolsVersion; windows_sdk = $WindowsSdk }
+$client = $pins.fixes.client_build
+$clientProps = Join-Path $repo $client.props
+$xSource = $GmodCommon
+$fixes = $null
 $fixesSource = @{ repository = $pins.fixes.repository; commit = $pins.fixes.base
                   patches = ($pins.fixes.patches -join ', '); patched_native_tree = (Format-Tree $pins.fixes.patched_tree) }
-if ($Only -contains 'fixes') {
-    Push-Location $fixes
+
+# Water, debug and the bridge retain their original SDK. Both fixes variants replay the same patch chain.
+foreach ($line in 'x86-64','classic') {
+    $classic = $line -eq 'classic'
+    if ($classic -and $Only -notcontains 'fixes-classic') { continue }
+    if (-not $classic -and -not @($Only | Where-Object { $_ -ne 'fixes-classic' }).Count) { continue }
+    $lineDir = (New-Item -ItemType Directory (Join-Path $stage $line)).FullName
+    $checkout = Join-Path $lineDir 'fixes'
+    $common = Join-Path $lineDir 'common'
+    $definitions = [ordered]@{}
+    if ($classic) {
+        $pin = $pins.garrysmod_common_classic
+        New-Common $common $pin $GmodCommonClassic
+        $lib = Join-Path (Find-VsInstallation) "VC/Tools/MSVC/$VCToolsVersion/bin/Hostx64/x64/lib.exe"
+        New-ClassicImports $common $pin $lib $definitions
+        $moduleName = 'gmcl_RTXFixesBinaryMain'
+        $rename = @('--classic-fixes')
+    } else {
+        $pin = $pins.garrysmod_common
+        New-Common $common $pin $xSource
+        $fixes = $checkout
+        $GmodCommon = $common
+        $moduleName = 'gmcl_RTXFixesBinary'
+        $rename = @()
+    }
+    $donor = $FixesClone
+    if ($classic -and $fixes -and -not $donor) { $donor = $fixes }
+    New-PinnedCheckout $checkout $pins.fixes.repository $pins.fixes.base $donor -FixesSources
+    Set-RecordedTree $checkout $pins.fixes 'patched fixes' $pins.fixes.patch_paths
+    if (-not $classic -and $Only -notcontains 'fixes') { continue }
+    Push-Location -LiteralPath $checkout
     try {
-        Invoke-Native 'premake (fixes)' { & $Premake --os=windows "--gmcommon=$GmodCommon" vs2022 }
-        $project = Find-One $fixes 'gmcl_RTXFixesBinary.vcxproj'
-        # The client module is built optimised (ADR 0291): garrysmod_common's Release configuration (full
-        # optimisation, link-time code generation) with a property sheet that adds a full PDB. The sheet is a
-        # global property, so the static libraries the module links are compiled the same way.
-        $client = $pins.fixes.client_build
-        $clientProps = Join-Path $repo $client.props
-        if (-not (Test-Path -LiteralPath $clientProps)) { throw "the client module's property sheet is missing: $clientProps" }
-        Invoke-Native 'msbuild gmcl_RTXFixesBinary' { msbuild $project /nologo /m:2 /v:minimal "/p:Configuration=$($client.configuration)" "/p:ForceImportAfterCppTargets=$clientProps" @msbuildProps }
-        $dll = Find-One $fixes 'gmcl_RTXFixesBinary_win64.dll'
-        Add-Built $dll 'fixes' 'modules\gmcl_RTXFixesBinary_win64.dll' ($fixesSource + @{ how = "compiled: premake $($pins.premake.version) + MSBuild $($client.configuration) x64 with $($client.props) (full optimisation, link-time code generation, a full PDB)" })
-        # The linker's PDB is not part of the package: it is kept beside the build, for reading a crash dump.
-        $pdb = [IO.Path]::ChangeExtension($dll, '.pdb')
-        if (-not (Test-Path -LiteralPath $pdb)) { throw "no PDB beside $dll" }
+        Invoke-Native "premake ($line fixes)" { & $Premake --os=windows "--gmcommon=$common" @rename vs2022 }
+        $project = Join-Path $checkout "$moduleName.vcxproj"
+        Invoke-Native "msbuild $moduleName" { msbuild $project /nologo /m:2 /v:minimal "/p:Configuration=$($client.configuration)" "/p:ForceImportAfterCppTargets=$clientProps" @msbuildProps }
+        $dll = Join-Path $checkout "x86_64/$($client.configuration)/$($moduleName)_win64.dll"
+        $recipe = $fixesSource + @{ engine_line = $line; garrysmod_common = $pin; toolchain = $toolsUsed
+            import_libraries = $definitions; configuration = $client.configuration; property_sheet = $client.props
+            how = "compiled: premake $($pins.premake.version) + MSBuild $($client.configuration) x64 with $($client.props)" }
+        Add-Built $dll 'fixes' "modules\$($moduleName)_win64.dll" $recipe
         $symbols = Join-Path $Work 'symbols'
         New-Item -ItemType Directory -Force $symbols | Out-Null
+        $pdb = [IO.Path]::ChangeExtension($dll, '.pdb')
         Copy-Item -LiteralPath $pdb -Destination $symbols -Force
-        "symbols: $(Join-Path $symbols (Split-Path -Leaf $pdb)) ($((Get-Item -LiteralPath $pdb).Length) bytes, SHA-256 $(Get-Sha256 $pdb))"
     } finally { Pop-Location }
 }
 if ($Only -contains 'rtxwater') {
@@ -176,6 +228,9 @@ if ($Only -contains 'rtxwater') {
     try {
         # Version 4 of the native RTX Water, as shipped: that commit's source/rtx_water on the patched base,
         # then its own GPL patches (index first, as above), and the recorded tree of source/rtx_water.
+        if (-not (Get-Native { git -C $fixes cat-file -t $pins.fixes.rtxwater_commit })) {
+            Invoke-Native 'fetch RTX Water at its pin' { git -C $fixes fetch --quiet --depth=1 --no-tags $pins.fixes.repository $pins.fixes.rtxwater_commit }
+        }
         Invoke-Native 'rtx_water at its pin' { git -C $fixes restore "--source=$($pins.fixes.rtxwater_commit)" --staged --worktree -- source/rtx_water }
         foreach ($patch in @($pins.fixes.rtxwater_patches)) {
             Invoke-Native "apply $patch" { git -C $fixes apply --cached '--include=source/rtx_water/*' (Join-Path $repo $patch) }
@@ -194,8 +249,7 @@ if ($Only -contains 'rtxwater') {
 
 # --- the RTX debug module, from this repository's complete copy of its source -----------------------
 if ($Only -contains 'rtxdebug') {
-    $debug = Join-Path $Work 'rtxdebug'
-    Remove-Item -Recurse -Force $debug -ErrorAction SilentlyContinue
+    $debug = Join-Path $stage 'rtxdebug'
     Copy-Item -Recurse (Join-Path $repo $pins.rtxdebug.source) $debug
     $remix = Join-Path $fixes 'public\include'
     if (-not (Test-Path $remix)) { throw "the Remix headers ($remix) come from the fixes checkout: build 'fixes' or 'rtxwater' first" }
@@ -225,8 +279,7 @@ if ($Only -contains 'rtxdebug') {
 
 # --- the Advanced Material Editor's RTX bridge, from this repository's copy of its source -----------
 if ($Only -contains 'advmat') {
-    $build = Join-Path $Work 'advmat'
-    Remove-Item -Recurse -Force $build -ErrorAction SilentlyContinue
+    $build = Join-Path $stage 'advmat'
     $source = Join-Path $repo $pins.advmat_bridge.source
     Invoke-Native 'cmake configure (advmat)' { cmake -S $source -B $build -G 'Visual Studio 17 2022' -A x64 -DADVMAT_RTX_BUILD_GMOD_MODULE=ON -DADVMAT_RTX_BUILD_TESTS=ON "-DGARRYSMOD_COMMON_INCLUDE_DIR=$GmodCommon/include" }
     Invoke-Native 'cmake build (advmat)' { cmake --build $build --config Release }
@@ -243,7 +296,22 @@ if ($Only -contains 'advmat') {
         how = "compiled: this repository's copy of native/rtx_bridge ($($pins.advmat_bridge.source)), CMake Visual Studio 17 2022 x64 Release, its tests run" }
 }
 
-$record = [ordered]@{ binaries = $provenance; premake = $version; garrysmod_common = $pins.garrysmod_common.commit }
 $path = Join-Path $Out 'provenance-modules.json'
-[IO.File]::WriteAllText($path, ($record | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
-"modules: $($provenance.Count) built; $path"
+$builtCount = $provenance.Count
+# Separate -Only invocations can populate the same output. Keep a previous record only when its
+# binary still exists with that hash. Read paths from the output, never from the old JSON.
+if (Test-Path -LiteralPath $path) {
+    $previous = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).binaries
+    foreach ($part in 'fixes','advanced-material-editor') {
+        $folder = Join-Path $Out $part
+        if (-not (Test-Path -LiteralPath $folder)) { continue }
+        foreach ($file in Get-ChildItem -LiteralPath $folder -File -Recurse -Filter '*.dll') {
+            $hash = Get-Sha256 $file.FullName
+            if (-not $provenance.Contains($hash) -and $previous.$hash) { $provenance[$hash] = $previous.$hash }
+        }
+    }
+}
+$record = [ordered]@{ binaries = $provenance; premake = $version; garrysmod_common = $pins.garrysmod_common.commit
+                      garrysmod_common_patches = ($pins.garrysmod_common.patches -join ', ') }
+[IO.File]::WriteAllText($path, ($record | ConvertTo-Json -Depth 12), [Text.UTF8Encoding]::new($false))
+"modules: $builtCount built; $path"

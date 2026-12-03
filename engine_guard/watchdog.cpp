@@ -1,5 +1,6 @@
 // The start-up watchdog (ADR 0130): see watchdog.h.
 #include "watchdog.h"
+#include "game_root.h"
 #include "guard.h"
 #include <windows.h>
 #include <atomic>
@@ -91,15 +92,9 @@ std::wstring wide(const std::string& text) {
 }
 
 std::wstring report_path() {
-  wchar_t exe[MAX_PATH]{};
-  GetModuleFileNameW(nullptr, exe, MAX_PATH);
-  std::wstring root(exe);
-  for (int i = 0; i < 3; ++i) {  // ...\bin\win64\gmod.exe -> the game root
-    const auto slash = root.find_last_of(L"\\/");
-    if (slash == std::wstring::npos) return {};
-    root.erase(slash);
-  }
-  const std::wstring folder = root + L"\\garrysmod\\data\\native-loader";
+  const auto& game = garrysmod_folder();
+  if (game.empty()) return {};
+  const std::wstring folder = game + L"\\data\\native-loader";
   CreateDirectoryW(folder.c_str(), nullptr);
   return folder + L"\\startup-stall.json";
 }
@@ -193,8 +188,10 @@ DWORD WINAPI run(void*) {
 }
 }  // namespace
 
-void start(std::string_view realm) noexcept {
-  if (g_running.exchange(true)) return;
+const char* start(std::string_view realm) noexcept {
+  // The notice promises a report. Only start sampling when this copy has a game folder to write it in.
+  if (garrysmod_folder().empty()) return kNoGameRoot;
+  if (g_running.exchange(true)) return "already watching";
   try {
     g_realm.assign(realm);
     // The thread runs code of this module after the Lua state that loaded it closes: pin it.
@@ -209,7 +206,7 @@ void start(std::string_view realm) noexcept {
     g_stack_base = reinterpret_cast<std::uintptr_t>(g_tib->StackBase);
     if (!g_buffer || !g_wake || !g_main) {
       g_running.store(false);
-      return;
+      return "the main thread could not be watched";
     }
     g_done.store(false);
     g_reported.store(false);
@@ -218,11 +215,13 @@ void start(std::string_view realm) noexcept {
     const HANDLE thread = CreateThread(nullptr, 0, run, nullptr, 0, nullptr);
     if (!thread) {
       g_running.store(false);
-      return;
+      return "the watchdog thread could not be started";
     }
     CloseHandle(thread);
+    return "watching";
   } catch (...) {
     g_running.store(false);
+    return "the watchdog could not be started";
   }
 }
 

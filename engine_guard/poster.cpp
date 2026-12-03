@@ -1,7 +1,7 @@
 // GMod's `poster` command in RTX starts (ADR 0226); see poster.h.
 #include "poster.h"
 
-#include "load_eta.h"
+#include "game_root.h"
 
 #include <windows.h>
 
@@ -164,11 +164,7 @@ void command_hook(const void* command) {
     if (msg) msg("Cannot create a poster of %i times the window with RTX: at most 16, and 16384 x 16384.\n", what.multiplier);
     return;
   }
-  const std::wstring garrysmod = overlay::garrysmod_folder();
-  if (garrysmod.empty()) {
-    if (msg) msg("The poster was not made: the game's folder was not found.\n");
-    return;
-  }
+  const auto& garrysmod = garrysmod_folder();  // take_command checked this copy's path before installing
   const std::time_t now = std::time(nullptr);
   std::tm local{};
   localtime_s(&local, &now);
@@ -185,7 +181,12 @@ void command_hook(const void* command) {
   request.framesPerTile = 0;
   request.flags = what.tiles ? RTXPOSTER_SAVE_TILES : 0;
   const std::wstring path = garrysmod + L"\\screenshots\\" + name + L".png";
-  wcsncpy_s(request.path, path.c_str(), _TRUNCATE);
+  // A truncated destination can name a directory outside the game when the install path itself is long.
+  if (path.size() >= std::size(request.path)) {
+    if (msg) msg("The poster was not made: the screenshot path is too long for the RTX runtime.\n");
+    return;
+  }
+  wcscpy_s(request.path, path.c_str());
   const int code = rt.start(&request);
   if (code != RTXPOSTER_OK) {
     if (msg) msg("The poster was not made: %s.\n", error_text(code));
@@ -428,6 +429,10 @@ Status take_command() noexcept {
   if (g_status.installed) return g_status;
   if (!runtime().ready()) {
     g_status.reason = "the RTX runtime has no poster";
+    return g_status;
+  }
+  if (garrysmod_folder().empty()) {
+    g_status.reason = kNoGameRoot;
     return g_status;
   }
   // Pinned first: the command's callback is this module's code for the rest of the process.

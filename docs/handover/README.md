@@ -10,9 +10,11 @@
   executable's entry point, `wsock32.dll` by `launcher.dll`'s `LauncherMain`, whatever the executable is called), the
   game's root from the file's own place, one start per process, refusals that say why; the tests of both layouts, the
   smoke test and a first RTX session on a copy of the public build, three sessions on the x86-64 PoC (the new files,
-  the released 0.16.0, a mix); an independent review's six findings in the fallback paths and their fixes; what the
-  research found about the package's native modules on those branches' other engine build, and how far their port
-  is; what was not tested; what is left for the release. ADR 0308. With it,
+  the released 0.16.0, a mix); an independent review's six findings in the fallback paths and their fixes; the
+  package's native modules on those branches' other engine build (ADR 0309: the engine guard's four render recipes
+  for it, the load accelerator, the RTX fixes' second build `gmcl_RTXFixesBinaryMain`, each asking which engine it is
+  in), what the sessions on copies of the public and dev builds found that no offline check had, and the x86-64 PoC
+  with the same package; what was not tested; what is left for the release. ADR 0308, ADR 0309. With it,
   [five designs for the next loader](loader-next-designs.md) (self-update, faster starts, subscriptions per Steam
   account, a bundle of small fixes, render recipes that survive a game update). Open: the user's decisions on the
   designs, and the release.

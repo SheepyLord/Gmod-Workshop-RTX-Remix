@@ -4,7 +4,8 @@ sources that build reads, so a cached build is reused only for the same sources.
   python tools/ci/cache_key.py runtime     # runtime/ (patches, base.json, the build script), the NUMOS pin, the collector,
                                            # and which files the runtime part ships
   python tools/ci/cache_key.py modules     # tools/ci/build_modules.ps1, its pins, the fixes' and RTX Water's
-                                           # patches, the client module's property sheet, and the debug module's
+                                           # patches, the helper and SDK patches, classic import definitions and
+                                           # generator, the client module's property sheet, and the debug module's
                                            # and the bridge's sources in packages/
   python tools/ci/cache_key.py hotloader   # the Model Hotloader's source copy, its build script and policy
   python tools/ci/cache_key.py delirium    # the active ragdolls' module: this repository's crate, its build script,
@@ -58,8 +59,13 @@ def runtime() -> str:
 
 def modules() -> str:
     pins = json.loads(PINS.read_text(encoding='utf-8'))
-    used = {key: pins[key] for key in ('garrysmod_common', 'premake', 'fixes', 'rtxdebug', 'advmat_bridge')}
+    used = {key: pins[key] for key in ('garrysmod_common', 'garrysmod_common_classic', 'premake', 'fixes',
+                                       'rtxdebug', 'advmat_bridge')}
+    classic = used['garrysmod_common_classic']
     sources = ['tools/ci/build_modules.ps1', 'tools/lib/VsDevEnv.psm1', *pins['fixes']['patches'],
+               *used['garrysmod_common']['patches'], *classic['patches'], 'tools/ci/classic_exports.py',
+               *(p for child in classic['submodule_patches'].values() for p in child['patches']),
+               *(item['definition'] for item in classic['import_libraries'].values()),
                *pins['fixes'].get('rtxwater_patches', []),  # R19: RTX Water's own patches
                pins['fixes']['client_build']['props'],  # ADR 0291: the client module's compiler settings
                pins['rtxdebug']['source'], pins['advmat_bridge']['source']]

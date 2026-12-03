@@ -4,6 +4,9 @@
 #include "fs_accel.h"
 #include "nl_test.h"
 
+#include <windows.h>
+
+#include <cstring>
 #include <list>
 #include <map>
 #include <string>
@@ -63,7 +66,78 @@ std::string joined(const std::vector<std::string>& items) {
   for (const auto& item : items) out += (out.empty() ? "" : ",") + item;
   return out;
 }
+
+struct StandIn {
+  HMODULE module;
+  ~StandIn() { if (module) FreeLibrary(module); }
+};
+
+void check_mounted_table(const void* expected) {
+  nl::fs_accel::TableAddress address;
+  nl::fs_accel::FindResult result;
+  nl::fs_accel::AddonIndex index;
+  std::string reason;
+  REQUIRE(index.locate(address, &reason));
+  REQUIRE(address.addon_fs == expected);
+  REQUIRE(index.find(address, "*", "Fixture", result, &reason));
+  CHECK(result.dirs.empty() && result.files.empty());
+  CHECK(index.builds() == 1);
+}
 }  // namespace
+
+TEST_CASE("fs_accel index: the classic factory supplies the enclosing object and RTTI locates its mounted list") {
+  const StandIn fixture{LoadLibraryW(NL_FS_TEST_CLASSIC_DLL)};
+  REQUIRE(fixture.module != nullptr);
+  CHECK(GetProcAddress(fixture.module, "?g_pFullFileSystem@@3PEAVIFileSystem@@EA") == nullptr);
+  auto** object = reinterpret_cast<void**>(GetProcAddress(fixture.module, "nl_test_factory_object"));
+  auto* code = reinterpret_cast<int*>(GetProcAddress(fixture.module, "nl_test_factory_result"));
+  auto* calls = reinterpret_cast<unsigned*>(GetProcAddress(fixture.module, "nl_test_factory_calls"));
+  REQUIRE(object && *object && code && calls);
+  auto* const primary = static_cast<std::byte*>(*object);
+  auto* const addon = primary + 0x4d0;
+  check_mounted_table(addon);
+  CHECK(*calls == 1);
+
+  nl::fs_accel::TableAddress address{addon};
+  std::string reason;
+  *code = 1;  // A pointer accompanied by a failed lookup.
+  CHECK(!nl::fs_accel::AddonIndex::locate(address, &reason));
+  CHECK(address.addon_fs == nullptr);
+  *code = 0;
+  *object = nullptr;
+  CHECK(!nl::fs_accel::AddonIndex::locate(address, &reason));
+  *object = primary + sizeof(void*);  // Secondary vtable, same class name.
+  CHECK(!nl::fs_accel::AddonIndex::locate(address, &reason));
+  *object = addon;  // Its RTTI name also contains "FileSystem".
+  CHECK(!nl::fs_accel::AddonIndex::locate(address, &reason));
+  CHECK(reason == "the game's file system object was not found");
+
+  // The right enclosing type still needs its embedded table. Restore the stand-in before it is unloaded.
+  *object = primary;
+  std::byte saved[sizeof(void*)];
+  std::memcpy(saved, addon, sizeof(saved));
+  std::memset(addon, 0, sizeof(saved));
+  const bool found = nl::fs_accel::AddonIndex::locate(address, &reason);
+  std::memcpy(addon, saved, sizeof(saved));
+  CHECK(!found && address.addon_fs == nullptr);
+  CHECK(reason == "Addon::FileSystem was not found in the file system object");
+  check_mounted_table(addon);
+}
+
+TEST_CASE("fs_accel index: x86-64 uses its data export even when its factory also exists") {
+  const StandIn fixture{LoadLibraryW(NL_FS_TEST_BETA_DLL)};
+  REQUIRE(fixture.module != nullptr);
+  auto** global = reinterpret_cast<void**>(GetProcAddress(fixture.module, "?g_pFullFileSystem@@3PEAVIFileSystem@@EA"));
+  auto* calls = reinterpret_cast<unsigned*>(GetProcAddress(fixture.module, "nl_test_factory_calls"));
+  REQUIRE(global && *global && calls);
+  check_mounted_table(static_cast<const std::byte*>(*global) + 0x550);
+  CHECK(*calls == 0);
+  *global = nullptr;
+  nl::fs_accel::TableAddress address;
+  std::string reason;
+  CHECK(!nl::fs_accel::AddonIndex::locate(address, &reason));
+  CHECK(*calls == 0);
+}
 
 TEST_CASE("fs_accel index: file.Find(pattern, title) from the add-on table") {
   const Owner alpha{1}, beta{2}, gamma{3}, empty{4};

@@ -244,24 +244,45 @@ bool copy_table(const std::uint8_t* table, const Counts& limits, RawDir* dirs, R
   }
 }
 
-// The RTTI name of a polymorphic object of `image`, copied into `out`.
-bool rtti_name(const void* object, const std::uint8_t* image, std::size_t image_size, char* out, std::size_t room) noexcept {
+// The RTTI name of a polymorphic object of `image`. A secondary vtable has the same class name as the primary
+// one, but would start the factory object's member walk at the wrong address (ADR 0309).
+bool rtti_name(const void* object, const std::uint8_t* image, std::size_t image_size, char* out, std::size_t room,
+               bool primary_only = false) noexcept {
+  if (image_size < 24) return false;
   __try {
     const auto* vtable = ptr_at(static_cast<const std::uint8_t*>(object));
-    if (vtable < image || vtable >= image + image_size) return false;
+    if (vtable < image + sizeof(void*) || vtable >= image + image_size) return false;
     const auto* locator = ptr_at(vtable - 8);
-    if (locator < image || locator + 24 > image + image_size) return false;
+    if (locator < image || locator > image + image_size - 24) return false;
     if (*reinterpret_cast<const std::uint32_t*>(locator) != 1) return false;  // the x64 locator signature
+    if (primary_only && *reinterpret_cast<const std::uint32_t*>(locator + 4) != 0) return false;
     const std::uint32_t type_rva = *reinterpret_cast<const std::uint32_t*>(locator + 12);
     const std::uint32_t self_rva = *reinterpret_cast<const std::uint32_t*>(locator + 20);
-    if (image + self_rva != locator || type_rva + 0x10u >= image_size) return false;
+    if (self_rva != static_cast<std::size_t>(locator - image) || type_rva >= image_size - 0x10) return false;
     const char* name = reinterpret_cast<const char*>(image + type_rva + 0x10);
-    std::size_t i = 0;
-    for (; i + 1 < room && name[i]; ++i) out[i] = name[i];
-    out[i] = '\0';
-    return true;
+    const std::size_t limit = std::min(room, image_size - type_rva - 0x10);
+    for (std::size_t i = 0; i < limit; ++i) {
+      out[i] = name[i];
+      if (out[i] == '\0') return true;
+    }
+    return false;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return false;
+  }
+}
+
+// The classic builds expose the file system through their factory. An uninitialized data export on the
+// x86-64 branch means its file system is not ready yet, so only a missing export takes this path.
+const void* factory_file_system(HMODULE filesystem) noexcept {
+  using Factory = void* (*)(const char*, int*);
+  const auto create = reinterpret_cast<Factory>(GetProcAddress(filesystem, "CreateInterface"));
+  if (!create) return nullptr;
+  __try {
+    int result = 1;
+    const void* system = create("VFileSystem022", &result);
+    return result == 0 ? system : nullptr;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return nullptr;
   }
 }
 
@@ -302,6 +323,7 @@ struct AddonIndex::Data {
 };
 
 bool AddonIndex::locate(TableAddress& out, std::string* reason) noexcept {
+  out = {};
   const HMODULE filesystem = GetModuleHandleW(L"filesystem_stdio.dll");
   if (!filesystem) {
     if (reason) *reason = "filesystem_stdio.dll is not loaded";
@@ -311,18 +333,21 @@ bool AddonIndex::locate(TableAddress& out, std::string* reason) noexcept {
   const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image + reinterpret_cast<const IMAGE_DOS_HEADER*>(image)->e_lfanew);
   const std::size_t image_size = nt->OptionalHeader.SizeOfImage;
   const auto* global = reinterpret_cast<void* const*>(GetProcAddress(filesystem, "?g_pFullFileSystem@@3PEAVIFileSystem@@EA"));
-  const void* system = global ? reinterpret_cast<const void*>(word_at(global, 0)) : nullptr;
+  const void* system = global ? reinterpret_cast<const void*>(word_at(global, 0)) : factory_file_system(filesystem);
   char name[96] = {};
-  if (!system || !rtti_name(system, image, image_size, name, sizeof(name)) || std::strstr(name, "FileSystem") == nullptr) {
+  const bool owner_found = system && rtti_name(system, image, image_size, name, sizeof(name), global == nullptr) &&
+      (global ? std::strstr(name, "FileSystem") != nullptr : std::strcmp(name, ".?AVCFileSystem_Stdio@@") == 0);
+  if (!owner_found) {
     if (reason) *reason = "the game's file system object was not found";
     return false;
   }
-  // Addon::FileSystem is embedded in it (at +0x550 in the build of 2026-10-26): the first member whose RTTI says so.
+  // Addon::FileSystem lies at +0x550 on x86-64 and +0x4d0 on the classic line. Its RTTI finds it on either.
   for (std::size_t offset = 8; offset < 0x4000; offset += 8) {
     const void* candidate = static_cast<const std::uint8_t*>(system) + offset;
     const std::uint64_t word = word_at(candidate, 0);
     if (word < reinterpret_cast<std::uintptr_t>(image) || word >= reinterpret_cast<std::uintptr_t>(image) + image_size) continue;
-    if (rtti_name(candidate, image, image_size, name, sizeof(name)) && std::strcmp(name, ".?AVFileSystem@Addon@@") == 0) {
+    if (rtti_name(candidate, image, image_size, name, sizeof(name), global == nullptr) &&
+        std::strcmp(name, ".?AVFileSystem@Addon@@") == 0) {
       out.addon_fs = candidate;
       return true;
     }

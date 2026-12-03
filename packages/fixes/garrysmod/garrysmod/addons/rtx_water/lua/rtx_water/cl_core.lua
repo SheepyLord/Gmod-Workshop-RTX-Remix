@@ -195,6 +195,12 @@ end
 
 W.original = W.original or {}
 
+-- A material's flags. GetInt gives nil for a material that has none set yet (seen on the default branch's game
+-- at a map's start, for a material nothing had drawn): that is no flag, not an error.
+local function flagsOf(m)
+	return m:GetInt("$flags") or 0
+end
+
 local function texName(m, key)
 	local t = m:GetTexture(key)
 	if not t or t:IsError() then return nil end
@@ -236,7 +242,7 @@ local function recoverOriginals()
 		if m:IsError() then
 			-- gone
 		elseif o.effect then
-			if bit.band(m:GetInt("$flags"), MATERIAL_VAR_NO_DRAW) ~= 0 then
+			if bit.band(flagsOf(m), MATERIAL_VAR_NO_DRAW) ~= 0 then
 				m:SetInt("$flags", o.flags or 0)
 				n = n + 1
 			end
@@ -257,13 +263,13 @@ local function fixMaterials(names, tag)
 		local m = Material(name)
 		if not m:IsError() then
 			if not W.original[name] then
-				W.original[name] = { flags = m:GetInt("$flags"), normal = texName(m, "$normalmap"), base = texName(m, "$basetexture") }
+				W.original[name] = { flags = flagsOf(m), normal = texName(m, "$normalmap"), base = texName(m, "$basetexture") }
 				saveOriginals()
 			end
 			-- the Water shader binds $normalmap, which gives the draw its Remix hash
 			if texName(m, "$normalmap") ~= tag then m:SetTexture("$normalmap", tag) end
 			if texName(m, "$basetexture") ~= tag then m:SetTexture("$basetexture", tag) end
-			local f = m:GetInt("$flags")
+			local f = flagsOf(m)
 			if bit.band(f, MATERIAL_VAR_TRANSLUCENT) == 0 then m:SetInt("$flags", bit.bor(f, MATERIAL_VAR_TRANSLUCENT)) end
 			n = n + 1
 		end
@@ -292,7 +298,7 @@ local function hideEffects(names, hide)
 		if m:IsError() then
 			-- not in this game
 		elseif hide then
-			local f = m:GetInt("$flags")
+			local f = flagsOf(m)
 			if not o then
 				W.original[name] = { flags = bit.band(f, bit.bnot(MATERIAL_VAR_NO_DRAW)), effect = true }
 				saveOriginals()

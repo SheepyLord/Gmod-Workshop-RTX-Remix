@@ -7,18 +7,38 @@
 
 namespace nl::engine_guard {
 namespace {
-const std::vector<int> kPattern = {
-    0x4C, 0x8D, 0x05, -1, -1, -1, -1,    // lea r8,[rip+""]
-    0x49, 0x8B, 0xCD,                    // mov rcx,r13 (the key values)
-    0x48, 0x8D, 0x15, -1, -1, -1, -1,    // lea rdx,[rip+"$fallbackmaterial"]
-    0xE8, -1, -1, -1, -1,                // call KeyValues::GetString
-    0x8B, 0x7C, 0x24, 0x40,              // mov edi,[rsp+40h]
-    0x44, 0x8B, 0x64, 0x24, 0x44,        // mov r12d,[rsp+44h]
-    0x80, 0x38, 0x00,                    // cmp byte ptr [rax],0
-    0x0F, 0x84,                          // je <the loop's start>
+// The call site as each of the game's two code lines compiles it (guard.h). The first 22 bytes are the same:
+// the key's lea and the call are at kKeyLeaOffset and kCallOffset in both.
+const std::vector<Shape> kShapes = {
+    {"the x86-64 branch",
+     {
+         0x4C, 0x8D, 0x05, -1, -1, -1, -1,    // lea r8,[rip+""]
+         0x49, 0x8B, 0xCD,                    // mov rcx,r13 (the key values)
+         0x48, 0x8D, 0x15, -1, -1, -1, -1,    // lea rdx,[rip+"$fallbackmaterial"]
+         0xE8, -1, -1, -1, -1,                // call KeyValues::GetString
+         0x8B, 0x7C, 0x24, 0x40,              // mov edi,[rsp+40h]
+         0x44, 0x8B, 0x64, 0x24, 0x44,        // mov r12d,[rsp+44h]
+         0x80, 0x38, 0x00,                    // cmp byte ptr [rax],0
+         0x0F, 0x84,                          // je <the loop's start>
+     },
+     // The loop's warnings: mov rax,[r14]; mov rcx,r14; call [rax] (r14's GetName), at rva 0xfbb7 and 0xfc0c.
+     {0x49, 0x8B, 0x06, 0x49, 0x8B, 0xCE, 0xFF, 0x10},
+     {0x4D, 0x89, 0xF1}},                     // mov r9,r14
+    {"the main, prerelease and dev branches",
+     {
+         0x4C, 0x8D, 0x05, -1, -1, -1, -1,          // lea r8,[rip+""]
+         0x49, 0x8B, 0xCD,                          // mov rcx,r13 (the key values)
+         0x48, 0x8D, 0x15, -1, -1, -1, -1,          // lea rdx,[rip+"$fallbackmaterial"]
+         0xE8, -1, -1, -1, -1,                      // call KeyValues::GetString
+         0x8B, 0xBC, 0x24, -1, -1, -1, -1,          // mov edi,[rsp+0BA8h] (a larger frame: 32-bit offsets)
+         0x44, 0x8B, 0xA4, 0x24, -1, -1, -1, -1,    // mov r12d,[rsp+0BB8h]
+         0x80, 0x38, 0x00,                          // cmp byte ptr [rax],0
+         0x0F, 0x84,                                // je <the loop's start>
+     },
+     // There the material is in r15: mov rax,[r15]; mov rcx,r15; call [rax] (rva 0xf96a and 0xf9c7 of build 25375506).
+     {0x49, 0x8B, 0x07, 0x49, 0x8B, 0xCF, 0xFF, 0x10},
+     {0x4D, 0x89, 0xF9}},                           // mov r9,r15
 };
-// The loop's warnings: mov rax,[r14]; mov rcx,r14; call [rax] (r14's GetName), at rva 0xfbb7 and 0xfc0c.
-const std::vector<int> kGetNameCall = {0x49, 0x8B, 0x06, 0x49, 0x8B, 0xCE, 0xFF, 0x10};
 constexpr char kEmpty[] = "";
 
 std::mutex g_install;
@@ -157,8 +177,9 @@ extern "C" __declspec(dllexport) unsigned nl_engine_guard_cut_v1(char* material,
   return g_cut.load(std::memory_order_relaxed);
 }
 
-const std::vector<int>& call_site_pattern() { return kPattern; }
-const std::vector<int>& get_name_call_pattern() { return kGetNameCall; }
+const std::vector<Shape>& shapes() { return kShapes; }
+const std::vector<int>& call_site_pattern() { return kShapes.front().call_site; }
+const std::vector<int>& get_name_call_pattern() { return kShapes.front().get_name; }
 
 std::vector<std::size_t> find(const std::uint8_t* data, std::size_t size, const std::vector<int>& pattern,
                               std::size_t limit) {
@@ -232,17 +253,22 @@ const char* filter(GetString get, void* key_values, const char* key, const char*
   }
 }
 
-std::vector<std::uint8_t> stub(std::uintptr_t hook) {
-  std::vector<std::uint8_t> bytes = {0x4D, 0x89, 0xF1, 0x48, 0xB8};  // mov r9,r14; mov rax,imm64
+std::vector<std::uint8_t> stub(std::uintptr_t hook, const Shape& shape) {
+  // mov r9,<the material's register>; mov rax,imm64
+  std::vector<std::uint8_t> bytes = {shape.material_to_r9[0], shape.material_to_r9[1], shape.material_to_r9[2], 0x48, 0xB8};
   for (int i = 0; i < 8; ++i) bytes.push_back(static_cast<std::uint8_t>(hook >> (8 * i)));
   bytes.push_back(0xFF);  // jmp rax
   bytes.push_back(0xE0);
   return bytes;
 }
+std::vector<std::uint8_t> stub(std::uintptr_t hook) { return stub(hook, kShapes.front()); }
 
 bool is_stub(const std::uint8_t* code) {
-  return code[0] == 0x4D && code[1] == 0x89 && code[2] == 0xF1 && code[3] == 0x48 && code[4] == 0xB8 &&
-         code[13] == 0xFF && code[14] == 0xE0;
+  if (code[3] != 0x48 || code[4] != 0xB8 || code[13] != 0xFF || code[14] != 0xE0) return false;
+  for (const Shape& shape : kShapes) {
+    if (std::memcmp(code, shape.material_to_r9.data(), shape.material_to_r9.size()) == 0) return true;
+  }
+  return false;
 }
 
 Status install() noexcept {
@@ -258,25 +284,30 @@ Status install() noexcept {
     if (nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
       return fail("materialsystem.dll is not a 64-bit image");
     const std::uintptr_t image_end = reinterpret_cast<std::uintptr_t>(base) + nt->OptionalHeader.SizeOfImage;
+    // One site in all, in the shape of one of the game's code lines.
     std::vector<std::uint8_t*> sites;
     const IMAGE_SECTION_HEADER* site_section = nullptr;
-    const auto* section = IMAGE_FIRST_SECTION(nt);
-    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
-      if (!(section->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-      std::uint8_t* data = base + section->VirtualAddress;
-      std::size_t hits[2]{};
-      const int count = scan_guarded(data, section->Misc.VirtualSize, kPattern, hits, 2);
-      if (count < 0) return fail("materialsystem.dll could not be read");
-      for (int h = 0; h < count; ++h) {
-        sites.push_back(data + hits[h]);
-        site_section = section;
+    const Shape* shape = nullptr;
+    for (const Shape& candidate : kShapes) {
+      const auto* section = IMAGE_FIRST_SECTION(nt);
+      for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
+        if (!(section->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        std::uint8_t* data = base + section->VirtualAddress;
+        std::size_t hits[2]{};
+        const int count = scan_guarded(data, section->Misc.VirtualSize, candidate.call_site, hits, 2);
+        if (count < 0) return fail("materialsystem.dll could not be read");
+        for (int h = 0; h < count; ++h) {
+          sites.push_back(data + hits[h]);
+          site_section = section;
+          shape = &candidate;
+        }
       }
     }
     if (sites.size() != 1)
       return fail(sites.empty() ? "the fallback call site is not in this materialsystem.dll (another game build)"
                                 : "the fallback call site occurs more than once in this materialsystem.dll");
     std::uint8_t* site = sites.front();
-    // r14 must be the material: the loop calls its GetName shortly after the call site.
+    // The shape's register must be the material: the loop calls its GetName shortly after the call site.
     {
       const std::uint8_t* section_end = base + site_section->VirtualAddress + site_section->Misc.VirtualSize;
       const std::uint8_t* from = site + kCallOffset;
@@ -284,7 +315,7 @@ Status install() noexcept {
                                     ? static_cast<std::size_t>(section_end - from)
                                     : kGetNameReach;
       std::size_t hit = 0;
-      if (scan_guarded(from, reach, kGetNameCall, &hit, 1) != 1)
+      if (scan_guarded(from, reach, shape->get_name, &hit, 1) != 1)
         return fail("the call site's loop does not call the material's GetName (another game build)");
     }
     std::int32_t displacement = 0;
@@ -322,7 +353,7 @@ Status install() noexcept {
     g_real = reinterpret_cast<GetString>(target);
     void* memory = allocate_near(reinterpret_cast<std::uintptr_t>(call));
     if (!memory) return fail("no memory within reach of materialsystem.dll for the stub");
-    const auto bytes = stub(reinterpret_cast<std::uintptr_t>(&nl_engine_guard_hook));
+    const auto bytes = stub(reinterpret_cast<std::uintptr_t>(&nl_engine_guard_hook), *shape);
     std::memcpy(memory, bytes.data(), bytes.size());
     DWORD old = 0;
     if (!VirtualProtect(memory, 4096, PAGE_EXECUTE_READ, &old)) {

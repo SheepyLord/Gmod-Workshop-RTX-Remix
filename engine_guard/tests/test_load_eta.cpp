@@ -81,9 +81,6 @@ TEST_CASE("load estimate: the history file's path") {
   using nl::engine_guard::overlay::history_path;
   CHECK(history_path(L"").empty());
   CHECK(history_path(L"C:\\game\\garrysmod") == L"C:\\game\\garrysmod\\data\\nativeloader\\load_times.txt");
-  // In a test process there is no game: empty, or a garrysmod folder found up from the executable.
-  const std::wstring found = nl::engine_guard::overlay::garrysmod_folder();
-  CHECK(found.empty() || found.size() >= 9);
 }
 
 TEST_CASE("load estimate: the history is written whole and read back") {

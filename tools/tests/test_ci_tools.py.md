@@ -34,3 +34,5 @@ afterwards. Exit 0 when all pass, 1 otherwise.
 VR-V1-A also checks staged download selection (OpenVR skipped by default, explicitly selectable
 without a package part), rejection of unknown pin names, and rejection of a correct hash with a
 wrong pinned size.
+
+The module cache test enumerates the X and classic helper patches, child-repository patches, export definitions and generator. Patch replay also verifies the twentieth source tree before applying engine-lines.

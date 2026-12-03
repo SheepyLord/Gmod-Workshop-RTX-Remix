@@ -1,76 +1,38 @@
 # build_modules.ps1
 
-Builds the RTX package's native modules that come from other repositories (R16,
-[ADR 0106](../../docs/decisions/0106-the-rtx-package-built-on-github.md)), from the sources and commits in
-[`pins.json`](pins.json): the RTX fixes' `gmcl_RTXFixesBinary_win64.dll` and `gmcl_rtxwater_win64.dll`,
-the debug module `gmcl_rtxdebug_win64.dll`, and the Advanced Material Editor's
-`gmcl_advmat_rtx_bridge_win64.dll`. GitHub's package workflow runs it in its `modules` job.
+The package workflow builds five Windows x64 DLLs with this script. The two fixes clients come from one patched source tree. The X client keeps the RTXFixesBinary Lua name. The classic client uses RTXFixesBinaryMain. Water, debug and the material editor bridge still use the X helper. [CI pins](pins.json)
 
 ```powershell
-tools\ci\build_modules.ps1 [-RunUrl <run>]
-tools\ci\build_modules.ps1 -FixesClone <fixes clone> -GmodCommon <garrysmod_common checkout> -Premake <premake5.exe>
-tools\ci\build_modules.ps1 -Only advmat -Out out\ci\built-advmat
+tools\ci\build_modules.ps1
+tools\ci\build_modules.ps1 -Only fixes,fixes-classic -Work <work> -Out <built>
+tools\ci\build_modules.ps1 -Only fixes-classic -FixesClone <fixes-clone> -GmodCommonClassic <classic-helper> -Premake <premake-exe>
 ```
 
-| Parameter | Meaning |
+| Parameter | Use |
 |---|---|
-| `-Out` | Where the modules go, as `<part>\<path in the part>` (default `out\ci\built`) |
-| `-Work` | Checkouts and builds (default `out\ci\work`); `TEMP`/`TMP` point to its `tmp` |
-| `-FixesClone` | A local clone of the fixes fork: borrowed with `git clone --shared` (that repository is only read). Default: cloned from GitHub |
-| `-GmodCommon` | A garrysmod_common checkout at the pinned commit with its submodules. Default: cloned (blobs only for what is checked out) |
-| `-Premake` | A premake5.exe 5.0.0-beta2. Default: the official archive, downloaded and checked against its SHA-256 |
-| `-RunUrl` | Recorded with each module |
-| `-Only` | `fixes`, `rtxwater`, `rtxdebug`, `advmat` (default all) |
-| `-VCToolsVersion`, `-WindowsSdk` | MSVC toolset and Windows SDK of the recorded builds (14.44.35207, 10.0.26100.0) |
+| `-Only` | Select one or more of `fixes`, `fixes-classic`, `rtxwater`, `rtxdebug` and `advmat`. The default includes all five. |
+| `-Work`, `-Out` | Build scratch and collected binaries. Defaults are `out/ci/work` and `out/ci/built`. Compiler temporary files use the work directory. |
+| `-FixesClone` | Local fixes clone containing the base and, for a Water build, its pinned revision. |
+| `-GmodCommon`, `-GmodCommonClassic` | Local X and classic helper repositories with their submodule checkouts. The script borrows Git objects into private checkouts. It fetches missing pinned revisions from their recorded sources. |
+| `-Premake` | Local premake5.exe 5.0.0-beta2. Without it the script verifies the pinned official archive. |
+| `-VCToolsVersion`, `-WindowsSdk` | MSVC toolset and Windows SDK. Recorded defaults are 14.44.35207 and 10.0.26100.0. |
+| `-RunUrl` | Optional workflow run recorded in provenance. |
 
-## What it does
+## Build inputs and outputs
 
-1. Checks premake's version and that garrysmod_common and each of its submodules is at its pin.
-2. **The fixes:** a sparse checkout (`/.gitattributes`, `/premake5.lua`, `/public/`, `/source/`) of the
-   public base commit; the patches (`fixes.patches`, twenty through `bind-pins`) are applied to the index
-   (`git apply --cached`, limited to `source/*`, `premake5.lua` and `public/*`), and the files are written
-   from it. The patched native tree must be the recorded one, everywhere: `git write-tree` stores the
-   index as a tree (in that checkout only) and the object id of each path in `fixes.patched_tree`
-   (`source`, `public`, `premake5.lua`) must match; no pushed commit is needed (R19; the first four
-   patches give the tree of the unpushed `913bb6b`). premake (`--os=windows --gmcommon=<gmc> vs2022`), then
-   MSBuild `gmcl_RTXFixesBinary.vcxproj` in the configuration and with the property sheet that
-   `fixes.client_build` in the pins names: `Release`/x64 with
-   [release-symbols.props](../../packages/fixes/licenses/oversized-skinning/optimised-build/release-symbols.props)
-   (`/p:ForceImportAfterCppTargets`), that is full optimisation and link-time code generation with a full PDB
-   ([ADR 0291](../../docs/decisions/0291-the-fixes-client-module-is-built-with-optimisation.md); until then
-   `ReleaseWithSymbols`, which is `/Od`). The property is global: the static libraries the module links are
-   compiled the same way. The linker's PDB is copied to `<Work>\symbols`; it is not part of the package.
-3. **RTX Water:** `source/rtx_water` restored from its pinned commit (native Version 4; the base has
-   Version 5), then its own patches (`fixes.rtxwater_patches`, index first, limited to
-   `source/rtx_water/*`); `source/rtx_water` must have the object id in `fixes.rtxwater_tree`. premake
-   again, MSBuild `gmcl_rtxwater.vcxproj` Release/x64.
-4. **The debug module:** a copy of `packages/fixes/licenses/rtxdebug/checkout`, premake with
-   `--remixinclude=<fixes>/public/include`, MSBuild of the solution's `gmcl_rtxdebug` Release/x64. Under a
-   path with `!` (this machine's repository path) the pinned generator writes a wrong absolute IntDir: the
-   helper libraries are built first, then the module with `BuildProjectReferences=false` and a relative
-   `IntDir` (as `Source.md` there records). That branch joins each project reference onto the project's
-   folder, so it fails (`MSB1009`) when `-GmodCommon` is on another drive, where premake writes absolute
-   references: give `-Work` and `-Out` on a `subst` alias without `!` instead (the solution build). `-Only
-   rtxdebug` alone needs `<Work>\fixes\public\include` already there (a sparse checkout of the fixes' `/public/`
-   at the pinned base serves: the patches do not change it).
-5. **The bridge:** CMake (Visual Studio 17 2022, x64) of
-   `packages/advanced-material-editor/source/rtx_bridge` with `ADVMAT_RTX_BUILD_GMOD_MODULE=ON` and its
-   tests, Release build, then its tests. They run with a short `TEMP` (the runner's, or this
-   repository's `out\t`):
-   the writer test fails once `TEMP` is longer than about 75 characters (RESEARCH.md, R16).
-6. Copies each module to `-Out` and writes `provenance-modules.json`: for each module's SHA-256 its part,
-   path, repository, commit (and patches), how it was built and the run.
+Each invocation starts a fresh directory under `-Work`. The selected engine lines get independent helper, SDK, fixes, generated project, object and static library trees. This matters when SDK headers change. An incremental MSBuild can retain an object compiled against an earlier external header. A short drive alias is supported for local worktrees with long paths.
 
-Native tools' stderr is passed on as text and only the exit code decides (Windows PowerShell would stop
-at git's first warning). **Needs:** git, Visual Studio 2022 (MSBuild, MSVC 14.44, Windows SDK
-10.0.26100.0, CMake), network unless local copies are given. **Writes:** `-Work` and `-Out`; and with
-`-GmodCommon`, garrysmod_common's own helper projects (`helpers`, `helpers_extended`, `lua_shared`), which
-premake generates and MSBuild builds inside that checkout's git-ignored `projects\` folder. To leave a
-checkout untouched, omit `-GmodCommon`: the script then clones garrysmod_common into `-Work`.
-`-FixesClone` is only read: a `--shared` clone keeps its new objects, the written trees too, to itself.
-When it writes an object the clone it borrows from already has (`git write-tree` on the patched index
-does), git refreshes the time of that clone's pack file instead; no content changes.
-**Exit:** 0 when every asked module is built; a failed step stops it with an error.
+The builder checks each helper commit and the gitlinks declared by its parent, including nested MinHook. The classic SDK deliberately uses its separately pinned master revision in place of the helper's older gitlink. Patches are applied to the index in the repository that owns each file. Each recorded subtree or blob must match before the builder writes the patched files. The X ModuleLoader patch stays on X. Classic uses the Premake compatibility patch, the SDK patch and the nested MinHook patch.
+
+On classic the builder verifies the SHA-256 of each [export definition](classic-exports/README.md) and invokes the selected toolset's AMD64 Library Manager with `/def /machine:x64 /Brepro`. The import archives are generated under the private classic SDK. Its tier2 library comes from source and supplies the material-system pointer.
+
+Both clients apply the same twenty-one fixes patches to the base and check `fixes.patched_tree`. The classic build passes `--classic-fixes` to Premake. This explicitly changes the workspace, client target and Lua module name. Engine-specific C++ code derives its line from the SDK's own cvar interface version. Both builds use Release x64 and the [LTCG/full-PDB property sheet](../../packages/fixes/licenses/oversized-skinning/optimised-build/README.md).
+
+Water separately restores its Version 4 source and applies its existing patches. The debug module builds from its [recorded checkout](../../packages/fixes/licenses/rtxdebug/Source.md). The bridge uses its existing CMake build and tests. The script collects DLLs as `<Out>/<part>/<path>`, saves the two client PDBs in `<Work>/symbols` and records each binary by SHA-256 in `<Out>/provenance-modules.json`. Fixes records include the engine line, toolchain, selected dependency pins and patches, checked source identities and the hashes of any generated import libraries and their definitions. A subsequent selective build retains records for existing binaries whose hashes still match.
+
+Requires Git, MSBuild and MSVC x64. The bridge also needs CMake. Local donors and Premake allow an offline build when all selected revisions are available. Exit zero means all selected builds succeeded. A bad pin, patch, library definition or native tool failure stops the build.
+
+## Earlier build measurements
 
 Checked 2026-11-04 on this machine with the local fixes clone, garrysmod_common and premake: all four
 built, each the size of the shipped file (5,491,712; 274,944; 428,032; 316,416 bytes); the patched

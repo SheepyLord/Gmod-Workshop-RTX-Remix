@@ -6,6 +6,7 @@
 // the one call in that loop that reads "$fallbackmaterial" and answers "" for a fallback that names the
 // material itself or that would be the fifth hop for one material in two seconds; the engine then
 // finishes the shader's own fallback chain as for a material without that key.
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -19,9 +20,21 @@ namespace nl::engine_guard {
 //   mov edi,[rsp+40h]; mov r12d,[rsp+44h]; cmp byte ptr [rax],0; je <the loop's start>
 // -1 is any byte. r14 holds the material across the loop: its warnings call r14's first virtual,
 // GetName (`mov rax,[r14]; mov rcx,r14; call [rax]`, required within kGetNameReach bytes after the call).
-// The pattern must occur exactly once, or nothing is changed.
-const std::vector<int>& call_site_pattern();
-const std::vector<int>& get_name_call_pattern();
+//
+// Garry's Mod's two code lines compile it differently (ADR 0309): the main, prerelease and dev branches (build
+// 25375506, rva 0xf8f2; build 27072695, rva 0xfa42) have a larger stack frame, so the two loads after the call
+// take 32-bit offsets, and keep the material in r15. Each line is a shape: its call site, its GetName call and
+// the move that hands the material to the hook in r9. The first shape is the x86-64 branch's.
+// Exactly one site, of one shape, must be in the module, or nothing is changed.
+struct Shape {
+  const char* line;                         // which of the game's code lines compiles it so
+  std::vector<int> call_site;
+  std::vector<int> get_name;
+  std::array<std::uint8_t, 3> material_to_r9;  // mov r9,<the register that holds the material>
+};
+const std::vector<Shape>& shapes();
+const std::vector<int>& call_site_pattern();      // the first shape's
+const std::vector<int>& get_name_call_pattern();  // the first shape's
 inline constexpr std::size_t kGetNameReach = 0x100;
 inline constexpr std::size_t kKeyLeaOffset = 10;  // lea rdx,[rip+key] inside the pattern
 inline constexpr std::size_t kCallOffset = 17;    // the call (E8 rel32) inside the pattern
@@ -58,7 +71,9 @@ using GetString = const char* (*)(void* key_values, const char* key, const char*
 const char* filter(GetString get, void* key_values, const char* key, const char* default_value, void* material,
                    Tracker& tracker, std::uint64_t now_ms);
 
-// The bytes the call site's new target holds: mov r9, r14; mov rax, <hook>; jmp rax.
+// The bytes the call site's new target holds: mov r9, <the shape's material register>; mov rax, <hook>; jmp rax.
+// Without a shape, the first one's (r14). is_stub knows every shape's.
+std::vector<std::uint8_t> stub(std::uintptr_t hook, const Shape& shape);
 std::vector<std::uint8_t> stub(std::uintptr_t hook);
 bool is_stub(const std::uint8_t* code);
 

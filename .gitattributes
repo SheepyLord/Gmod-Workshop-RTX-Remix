@@ -7,6 +7,8 @@
 *.ps1   text eol=crlf
 *.psm1  text eol=crlf
 *.sh    text eol=lf
+/tools/ci/patches/*.patch text eol=lf
+/tools/ci/classic-exports/*.def text eol=lf
 
 # This text is also packaged as the native client's notice; keep its bytes reproducible.
 /LICENSE text eol=lf

@@ -35,13 +35,18 @@
 // ADR 0292: every realm's load also refuses a render matrix pop that would empty its stack (matrix_guard.h, Remix
 // starts only); nlengineguard.matrix_guard says how that went and nlengineguard.MatrixGuard() -> refused, queued counts
 // the pops refused (read only). A refusal names the client's and the menu's running Lua, from lua_shared's interface.
+// ADR 0309: render_recipes records this open's four classic rendering fixes, also in Status().
+// ADR 0309: watchdog, queue_log, matrix_log and the menu's load_history report whether this copy can use its
+// game folder. The poster's installation reports its own path failure. These statuses omit the installation path.
 #include "colour_cap.h"
 #include "crash_report.h"
+#include "game_root.h"
 #include "guard.h"
 #include "load_overlay.h"
 #include "matrix_guard.h"
 #include "poster.h"
 #include "queue_check.h"
+#include "render_recipes.h"
 #include "watchdog.h"
 #include <GarrysMod/Lua/Interface.h>
 #include <GarrysMod/Lua/LuaInterface.h>
@@ -54,6 +59,7 @@
 #endif
 
 namespace {
+namespace recipes = nl::engine_guard::render_recipes;
 // lua_shared's interface: the engine's Lua states (set at the module's open, on the main thread).
 GarrysMod::Lua::ILuaShared* g_shared = nullptr;
 
@@ -94,6 +100,13 @@ void push_status(GarrysMod::Lua::ILuaBase* LUA, const nl::engine_guard::Status& 
 
 LUA_FUNCTION_STATIC(Status) {
   push_status(LUA, nl::engine_guard::status());
+  // The menu and server can share one DLL. Each realm's closure keeps the answers from its own open.
+  LUA->CreateTable();
+  for (std::size_t i = 0; i < static_cast<std::size_t>(recipes::Recipe::count); ++i) {
+    LUA->Push(GarrysMod::Lua::ILuaBase::GetUpvalueIndex(static_cast<int>(i) + 1));
+    LUA->SetField(-2, recipes::name(static_cast<recipes::Recipe>(i)));
+  }
+  LUA->SetField(-2, "render_recipes");
   return 1;
 }
 
@@ -372,6 +385,7 @@ void add_poster_hook(GarrysMod::Lua::ILuaBase* LUA) {
 #endif
 
 GMOD_MODULE_OPEN() {
+  const auto rendering = recipes::install();
   const auto status = nl::engine_guard::install();
   const auto snapshots = nl::engine_guard::crash_report::disable_snapshots();
   const auto colours = nl::engine_guard::colour_cap::install();
@@ -380,7 +394,8 @@ GMOD_MODULE_OPEN() {
   nl::engine_guard::matrix_guard::set_lua_states(&lua_states);
   const auto matrices = nl::engine_guard::matrix_guard::install();
   const bool menu = menu_realm(LUA);
-  if (!menu) nl::engine_guard::watchdog::start(NL_ENGINE_GUARD_REALM);
+  const bool game_files = !nl::engine_guard::garrysmod_folder().empty();
+  const char* watch = menu ? "off in the menu realm" : nl::engine_guard::watchdog::start(NL_ENGINE_GUARD_REALM);
 #if !NL_ENGINE_GUARD_MENU
   nl::engine_guard::poster::Status poster;
 #endif
@@ -390,7 +405,14 @@ GMOD_MODULE_OPEN() {
   LUA->SetField(-2, "installed");
   LUA->PushString(status.reason.c_str());
   LUA->SetField(-2, "reason");
-  LUA->PushCFunction(Status);
+  LUA->CreateTable();
+  for (std::size_t i = 0; i < rendering.size(); ++i) {
+    LUA->PushString(recipes::describe(rendering[i]));
+    LUA->SetField(-2, recipes::name(static_cast<recipes::Recipe>(i)));
+  }
+  LUA->SetField(-2, "render_recipes");
+  for (auto outcome : rendering) LUA->PushString(recipes::describe(outcome));
+  LUA->PushCClosure(Status, static_cast<int>(rendering.size()));
   LUA->SetField(-2, "Status");
   LUA->PushBool(snapshots.applied);
   LUA->SetField(-2, "crash_snapshots_off");
@@ -402,6 +424,8 @@ GMOD_MODULE_OPEN() {
   LUA->SetField(-2, "ColourCap");
   LUA->PushString(queue.reason.c_str());
   LUA->SetField(-2, "queue_check");
+  LUA->PushString(game_files ? queue.reason.c_str() : nl::engine_guard::kNoGameRoot);
+  LUA->SetField(-2, "queue_log");
   LUA->PushString(queue.run_reason.c_str());
   LUA->SetField(-2, "run_check");
   LUA->PushString(queue.flush_reason.c_str());
@@ -412,6 +436,10 @@ GMOD_MODULE_OPEN() {
   LUA->SetField(-2, "QueueCheck");
   LUA->PushString(matrices.reason.c_str());
   LUA->SetField(-2, "matrix_guard");
+  LUA->PushString(game_files ? matrices.reason.c_str() : nl::engine_guard::kNoGameRoot);
+  LUA->SetField(-2, "matrix_log");
+  LUA->PushString(watch);
+  LUA->SetField(-2, "watchdog");
   LUA->PushCFunction(MatrixGuard);
   LUA->SetField(-2, "MatrixGuard");
   if (nl::engine_guard::matrix_guard::test_enabled()) {
@@ -432,6 +460,8 @@ GMOD_MODULE_OPEN() {
     LUA->SetField(-2, "LoadSettling");
     LUA->PushCFunction(LoadEnd);
     LUA->SetField(-2, "LoadEnd");
+    LUA->PushString(game_files ? "available" : nl::engine_guard::kNoGameRoot);
+    LUA->SetField(-2, "load_history");
     LUA->PushCFunction(LoadTimes);
     LUA->SetField(-2, "LoadTimes");
     LUA->PushCFunction(LoadTimesSave);

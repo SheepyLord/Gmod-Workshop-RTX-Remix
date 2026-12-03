@@ -2,6 +2,7 @@
 image's exception table. The image is built here: no game file is read."""
 import contextlib
 import io
+import json
 import struct
 import sys
 import tempfile
@@ -94,9 +95,30 @@ def image(text: bytes, functions: list[tuple[int, int]]) -> bytes:
     return bytes(header) + text + pdata
 
 
+def with_rtti(pe: bytes, primary: list[int]) -> bytes:
+    """Add an invented class with primary and secondary vtables in a read-only PE section."""
+    data = bytearray(pe)
+    rdata = bytearray(0x400)
+    base = 0x180000000
+    rdata[16:16 + len(b'.?AVFixture@@\0')] = b'.?AVFixture@@\0'
+    for locator, meta, subobject in [(0x40, 0x90, 0), (0x180, 0x1c0, 8)]:
+        struct.pack_into('<6I', rdata, locator, 1, subobject, 0, 0x3000, 0, 0x3000 + locator)
+        struct.pack_into('<Q', rdata, meta, base + 0x3000 + locator)
+        for slot, target in enumerate(primary):
+            struct.pack_into('<Q', rdata, meta + 8 * (slot + 1), base + target)
+    struct.pack_into('<H', data, 0x86, 3)
+    table = 0x98 + 0xf0 + 2 * 40
+    struct.pack_into('<8sIIII', data, table, b'.rdata', len(rdata), 0x3000, len(rdata), len(data))
+    struct.pack_into('<I', data, table + 36, 0x40000040)
+    return bytes(data + rdata)
+
+
 class HookSignatureAuditTests(unittest.TestCase):
     def setUp(self):
-        self.scratch = tempfile.TemporaryDirectory(prefix='hook-audit-', dir=REPO / 'out' / 'tmp' if (REPO / 'out' / 'tmp').is_dir() else None)
+        configured = Path(tempfile.gettempdir())
+        root = configured if configured.is_relative_to(REPO / 'out') else REPO / 'out' / 'tmp'
+        root.mkdir(parents=True, exist_ok=True)
+        self.scratch = tempfile.TemporaryDirectory(prefix='hook-audit-', dir=root)
         self.addCleanup(self.scratch.cleanup)
         root = Path(self.scratch.name)
         self.source = root / 'source'
@@ -221,6 +243,141 @@ class HookSignatureAuditTests(unittest.TestCase):
         code, _, err = self.run_main('--source', self.source / 'missing', '--game', self.game)
         self.assertEqual(code, 2)
         self.assertIn('--source must be a folder', err)
+
+    def test_selected_table_and_module_are_audited_for_each_line(self):
+        (self.source / 'engine_line.h').touch()
+        (self.source / 'fixture.h').write_text('inline constexpr char MeshX[] = "A1 B2 C3";\n'
+                                              'inline constexpr char MeshClassic[] = "D4 E5 F6";', encoding='utf-8')
+        (self.source / 'hooks.cpp').write_text('auto mod = GetModuleHandleA("fixture.dll");\n'
+                                              'constexpr auto Mesh = EngineLine::Select(F::MeshX, F::MeshClassic);\n'
+                                              'auto addr = ScanFunctionEntry(mod, Mesh, "mesh"); Setup_Hook(Mesh, addr);',
+                                              encoding='utf-8')
+        other = self.game / 'garrysmod' / 'bin' / 'win64'
+        other.mkdir(parents=True)
+        (other / 'fixture.dll').write_bytes(image(bytes.fromhex('A1 B2 C3 00 D4 E5 F6 C3'),
+                                                 [(0x1000, 0x1004), (0x1004, 0x1008)]))
+        version = self.dll.parent / 'vstdlib.dll'
+        arguments = ['--source', self.source, '--game', self.game, '--json']
+        for line, name, rva in [('X', b'VEngineCvar007\0', 0x1000), ('classic', b'VEngineCvar004\0', 0x1004)]:
+            version.write_bytes(name)
+            code, out, err = self.run_main(*arguments)
+            self.assertEqual(code, 0, err or out)
+            payload = json.loads(out)
+            row, = payload['signatures']
+            self.assertEqual((payload['line'], row['name'], row['hook'], row['results'][0]['rva']), (line, 'Mesh', True, rva))
+        code, _, err = self.run_main(*arguments, '--line', 'X')
+        self.assertEqual(code, 2)
+        self.assertIn('game cvar interface identifies classic', err)
+        version.write_bytes(b'VEngineCvar007\0VEngineCvar004\0')
+        self.assertEqual(self.run_main(*arguments)[0], 2)
+
+    def test_inactive_branches_and_unreached_fallback(self):
+        guards = 'if constexpr (!EngineLine::IsClassic) { a("{"); } else { if (b) { classic(); } }'
+        self.assertNotIn('a("{")', audit.select_blocks(guards, 'classic'))
+        self.assertNotIn('classic()', audit.select_blocks(guards, 'X'))
+        (self.source / 'hooks.cpp').write_text(CHECKED, encoding='utf-8')
+        (self.source / 'fixture.h').write_text(HEADER, encoding='utf-8')
+        rows = audit.audit(self.source, self.dll.parent, 'X')
+        self.assertEqual(audit.findings(rows)[0], [])
+        fallback, = [row for row in rows if row.get('fallback_for')]
+        self.assertEqual(fallback['inactive'], 'Lighting_sign already resolved')
+
+    def test_working_detour_fallback_and_exhausted_candidates(self):
+        (self.source / 'hooks.cpp').write_text(CHECKED, encoding='utf-8')
+        (self.source / 'fixture.h').write_text('inline constexpr char FullX64[] = "A1 A2 A3";\n'
+                                              'inline constexpr char EarlierX64[] = "B1 B2 B3";', encoding='utf-8')
+        (self.dll.parent / 'vstdlib.dll').write_bytes(b'VEngineCvar007\0')
+        args = ('--source', self.source, '--game', self.game, '--line', 'X')
+        self.dll.write_bytes(image(bytes.fromhex('B1 B2 B3 C3'), [(0x1000, 0x1004)]))
+        code, out, err = self.run_main(*args)
+        self.assertEqual(code, 0, err or out)
+        self.assertIn('detour hooks.cpp / EarlierX64', out)
+        self.assertIn('using EarlierX64', out)
+        self.assertIn('1 live sites, 1 detours', out)
+
+        self.dll.write_bytes(image(bytes.fromhex('90 B1 B2 B3 C3'), [(0x1000, 0x1005)]))
+        code, out, err = self.run_main(*args, '--json')
+        self.assertEqual(code, 1, err or out)
+        payload = json.loads(out)
+        problem, = payload['problems']
+        self.assertIn('Lighting_sign (expected 1 match, found 0)', problem)
+        self.assertIn('EarlierX64 (match has no verified function entry (inside))', problem)
+        active, = [row for row in payload['signatures'] if 'inactive' not in row]
+        self.assertTrue(active['hook'])
+
+    def test_duplicate_overlapping_matches_and_unlisted_detour_fail(self):
+        self.dll.write_bytes(image(bytes.fromhex('90 90 90 90 CC 90 C3 FF'), [(0x1000, 0x1004)]))
+        loaded = audit.Image(self.dll)
+        self.assertEqual(loaded.matches('90 90 90'), [0x1000, 0x1001])
+        for signature, reason in [('90 90 90', 'found 2'), ('CC 90 C3', 'unlisted')]:
+            result = {}
+            audit.line_result(dict(signature=signature, scanner='ScanFunctionEntry', hook=True, checked=True), loaded, result)
+            self.assertIn(reason, result['error'])
+
+    def test_a_chained_unwind_fragment_is_not_a_detour_entry(self):
+        pe = bytearray(with_rtti(image(bytes.fromhex('AA BB CC DD EE FF'),
+                                       [(0x1000, 0x1003), (0x1003, 0x1006)]), [0x1000]))
+        struct.pack_into('<I', pe, 0x400 + 6 + 12 + 8, 0x3300)
+        pe[-0x100] = 0x21  # version 1, UNW_FLAG_CHAININFO
+        self.dll.write_bytes(pe)
+        result = {}
+        audit.line_result(dict(signature='DD EE FF', scanner='ScanFunctionEntry', hook=True, checked=True),
+                          audit.Image(self.dll), result)
+        self.assertIn('chained unwind fragment', result['error'])
+
+    def test_culling_fallback_expected_bytes_and_incomplete_group(self):
+        (self.source / 'hooks.cpp').unlink()
+        (self.source / 'culling_sites.h').write_text(r'''
+            inline constexpr char TagX[] = "AA BB CC";
+            inline constexpr char TagClassic[] = "AB BC CD";
+            inline constexpr char Tail[] = "DE AD BE";
+            inline constexpr Locator X[] = {
+                {"group","fixture.dll","body","old",Tail,0,0,{0x21},{0x20}},
+                {"group","fixture.dll","body","alternate",TagX,3,1,{0x21},{0x20}},
+                {"group","fixture.dll","tail","tail",Tail,3,0,{0x31},{0x30}},
+            };
+            inline constexpr Locator Classic[] = {
+                {"group","fixture.dll","body","new",TagClassic,3,0,{0x21},{0x20}},
+            };
+            inline constexpr Locator Shared[] = {};
+        ''', encoding='utf-8')
+        path = self.dll.parent / 'fixture.dll'
+        path.write_bytes(image(bytes.fromhex('AA BB CC 99 21 DE AD BE 31 AB BC CD 21'), []))
+        rows = audit.audit(self.source, self.dll.parent, 'X')
+        self.assertEqual(audit.findings(rows)[0], [])
+        self.assertTrue(all(r['group_resolved'] for r in rows))
+        self.assertEqual([(r['results'][0]['locator'], r['results'][0]['target']) for r in rows],
+                         [('TagX', 0x1004), ('Tail', 0x1008)])
+        classic, = audit.audit(self.source, self.dll.parent, 'classic')
+        self.assertEqual(classic['results'][0]['target'], 0x100c)
+        path.write_bytes(image(bytes.fromhex('AA BB CC 99 21 DE AD BE 32'), []))
+        rows = audit.audit(self.source, self.dll.parent, 'X')
+        self.assertTrue(all(not r['group_resolved'] for r in rows))
+        self.assertIn('entire group unresolved', audit.findings(rows)[0][0])
+        header = self.source / 'culling_sites.h'
+        header.write_text(header.read_text(encoding='utf-8').replace('Tail,3,0,{0x31}', 'Tail,-1,0,{0x21}'),
+                          encoding='utf-8')
+        rows = audit.audit(self.source, self.dll.parent, 'X')
+        self.assertIn('overlaps', audit.findings(rows)[0][0])
+        self.assertTrue(all(not r['group_resolved'] for r in rows))
+
+    def test_primary_vtable_slot_prologue_and_scanned_target(self):
+        code = bytes.fromhex('BA 01 EF 00 BA 02 EF 00')
+        self.dll.write_bytes(with_rtti(image(code, [(0x1000, 0x1004), (0x1004, 0x1008)]), [0x1004, 0x1000]))
+        loaded = audit.Image(self.dll)
+        self.assertEqual(loaded.slot_targets('.?AVFixture@@', 0), [0x1004])
+        self.assertEqual(loaded.slot_targets('.?AVFixture@@', 1), [0x1000])
+        self.assertEqual(loaded.slot_targets('.?AVFixture@@', 2), [])
+        row = dict(signature='BA ? EF', owner='.?AVFixture@@', slot=0, prefix=True, hook=True, checked=True)
+        result = {}
+        audit.line_result(row, loaded, result)
+        self.assertNotIn('error', result)
+        self.assertEqual(result['rva'], 0x1004)
+        audit.line_result(dict(row, signature='BA 01 EF'), loaded, result)
+        self.assertIn('found 0', result['error'])
+        result = {}
+        audit.line_result(dict(row, prefix=False, signature='BA 01 EF'), loaded, result)
+        self.assertIn('differs from primary vtable slot', result['error'])
 
 
 if __name__ == '__main__':

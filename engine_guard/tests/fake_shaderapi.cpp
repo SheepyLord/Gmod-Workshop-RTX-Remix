@@ -9,6 +9,7 @@ extern "C" void nl_fake_colour3f();
 extern "C" void nl_fake_colour3fv();
 extern "C" void nl_fake_colour4f();
 extern "C" void nl_fake_colour4fv();
+extern "C" std::uint32_t nl_fake_vertex_size(std::uint32_t size);
 
 namespace {
 std::uint32_t g_state = 0, g_factor = 0, g_calls = 0;
@@ -56,6 +57,7 @@ extern "C" __declspec(dllexport) void* const* nl_fake_vtable() { return kVtable;
 extern "C" __declspec(dllexport) std::uint32_t nl_fake_factor() { return g_factor; }
 extern "C" __declspec(dllexport) std::uint32_t nl_fake_state() { return g_state; }
 extern "C" __declspec(dllexport) std::uint32_t nl_fake_calls() { return g_calls; }
+extern "C" __declspec(dllexport) std::uint32_t nl_test_vertex_size(std::uint32_t size) { return nl_fake_vertex_size(size); }
 // What vtable slot `index` held at load (the colour cap changes four of them).
 extern "C" __declspec(dllexport) const void* nl_fake_code(int index) {
   switch (index) {

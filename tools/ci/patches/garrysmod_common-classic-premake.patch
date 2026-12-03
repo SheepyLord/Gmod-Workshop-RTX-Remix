@@ -1,0 +1,31 @@
+diff --git a/premake/generator.lua b/premake/generator.lua
+index b4e5fa6d46ee60e66483c50aaf37de39d7b11f1f..39173a23e6970d96fdbad90cd9b30ce3324b0731 100644
+--- a/premake/generator.lua
++++ b/premake/generator.lua
+@@ -61,7 +61,7 @@ function CreateWorkspace(config)
+ 		language("C++")
+ 		location(_workspace.directory)
+ 		warnings("Extra")
+-		multiprocessorcompile("On")
++		flags("MultiProcessorCompile")
+ 		characterset("MBCS")
+ 		intrinsics("On")
+ 		inlining("Auto")
+@@ -99,7 +99,7 @@ function CreateWorkspace(config)
+ 			runtime("Release")
+ 
+ 		filter("configurations:Release")
+-			linktimeoptimization("On")
++			flags("LinkTimeOptimization")
+ 			optimize("Full")
+ 			symbols("Off")
+ 			defines("NDEBUG")
+@@ -327,7 +327,7 @@ function CreateProject(config)
+ 				pchsource(config.pch_source)
+ 			end
+ 		else
+-			enablepch("Off")
++			flags("NoPCH")
+ 		end
+ 
+ 		kind("SharedLib")

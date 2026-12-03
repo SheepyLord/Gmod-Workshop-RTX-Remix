@@ -1,0 +1,10 @@
+diff --git a/src/trampoline.h b/src/trampoline.h
+index 443e6c66870728840d23d1c519c99fab31939519..11ced22350eeb57ca4164c760e38df7b9c43149c 100644
+--- a/src/trampoline.h
++++ b/src/trampoline.h
+@@ -1,4 +1,4 @@
+-﻿﻿/*
++﻿/*
+  *  MinHook - The Minimalistic API Hooking Library for x64/x86
+  *  Copyright (C) 2009-2017 Tsuda Kageyu.
+  *  All rights reserved.

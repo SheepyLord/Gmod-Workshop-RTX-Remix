@@ -21,7 +21,7 @@ source copy in `packages/model-hotloader/source` ([ADR 0107](../../docs/decision
 | [`repo_builds.py`](repo_builds.py.md) | The record of what this repository's own modules in `packages/` were built from, which [`check_repo.py`](../check_repo.py.md) checks; `refresh` builds a module, checks what the build read, and imports it only when it is another image ([ADR 0126](../../docs/decisions/0126-a-record-of-what-this-repositorys-modules-were-built-from.md)) |
 | [`build_hotloader.ps1`](build_hotloader.ps1.md) | Builds the Model Hotloader's four natives from its source copy in `packages/` with the add-on's own recipe, and regenerates its hash records (`native_policy.lua`, `mmdhl-native-release.json`), with `provenance-hotloader.json` |
 | [`build_delirium.ps1`](build_delirium.ps1.md) | Builds `gmsv_nldelirium_win64.dll`, the engine of the Model Hotloader's Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)): Delirium Physics at the commit `pins.json` names (`delirium`: repository, commit, the paths built, the Rust release), its C entry points made to unwind, with this repository's crate [`delirium/native`](../../delirium/native/README.md) linked in front; with `provenance-delirium.json`. GPL-3.0-only |
-| [`build_modules.ps1`](build_modules.ps1.md) | Builds `gmcl_RTXFixesBinary`, `gmcl_rtxwater`, `gmcl_rtxdebug` and the material editor's bridge from those pins into `out\ci\built\<part>\<path>`, with `provenance-modules.json` |
+| [`build_modules.ps1`](build_modules.ps1.md) | Builds `gmcl_RTXFixesBinary`, `gmcl_RTXFixesBinaryMain`, `gmcl_rtxwater`, `gmcl_rtxdebug` and the material editor's bridge from those pins into `out\ci\built\<part>\<path>`, with `provenance-modules.json` |
 | [`collect_runtime.py`](collect_runtime.py.md) | Lays out the runtime build's install folder (`runtime\build_runtime.ps1 -Install`) as the runtime part's files, with `provenance-runtime.json` |
 | [`collect_repo_build.py`](collect_repo_build.py.md) | Takes this repository's client and glass modules from its Release build, with `provenance-repository.json` |
 | [`fetch_prebuilt.py`](fetch_prebuilt.py.md) | Downloads ReShade's setup, the fixes' `stdshader_dx6.dll` and CoACD's `lib_coacd.dll` and checks their pins, with `provenance-fetched.json` |
@@ -130,10 +130,12 @@ The code validation of 2026-12-01 adds `bind-pins` after `hook-entry`. The twent
 `fixes.patched_tree.source` `69a0c30e59c7a63c74e427d931b6d8ccff17e6bc`. The bind cache pins scene materials only,
 never the menu's, the HUD's or web panels' generated materials. [Patch and tests](../../packages/fixes/licenses/oversized-skinning/bind-pins/README.md)
 
-Every script runs on this machine too, without network where local copies are given:
+The twenty-first native patch is shared by both fixes clients. The X and classic helpers have separate pins, tree checks and work folders. The classic SDK overrides the helper gitlink and links against AMD64 import libraries generated from the [public export names](classic-exports/README.md). The unchanged workflow invokes the builder's default selection and caches the entire modules directory. [Build script](build_modules.ps1.md) ? [Export generator](classic_exports.py.md)
+
+Every script runs locally with the required tools and pinned source copies.
 
 ```powershell
-tools\ci\build_modules.ps1 -FixesClone <fixes clone> -GmodCommon <fixes clone>\garrysmod_common -Premake <premake5.exe 5.0.0-beta2>
+tools\ci\build_modules.ps1 -FixesClone <fixes clone> -GmodCommon <X helper> -GmodCommonClassic <classic helper> -Premake <premake5.exe 5.0.0-beta2>
 python tools\ci\collect_runtime.py <fork>\_output
 python tools\ci\collect_repo_build.py
 python tools\ci\fetch_prebuilt.py --from out\inputs

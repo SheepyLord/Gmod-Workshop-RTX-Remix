@@ -2,6 +2,7 @@
 // game runs them (ADR 0254), and run before the RTX fixes' map-exit cleanup (ADR 0261). See queue_check.h.
 #include "queue_check.h"
 
+#include "game_root.h"
 #include "guard.h"  // find(): byte patterns with wildcards; allocate_near()
 #include "run_check.h"
 #include "target_check.h"
@@ -724,7 +725,7 @@ struct Known {
 };
 Known g_known[8] = {};  // main thread only
 std::size_t g_known_count = 0;
-std::wstring g_log_path;  // captured with them (or given by use_for_test)
+std::wstring g_log_path;  // resolved before installing the check (or given by use_for_test)
 
 void capture_modules() noexcept {
   static const wchar_t* const wide[] = {L"materialsystem.dll", L"studiorender.dll", L"engine.dll", L"client.dll",
@@ -740,19 +741,6 @@ void capture_modules() noexcept {
                          reinterpret_cast<LPCWSTR>(&capture_modules), &self))
     g_known[count++] = {reinterpret_cast<std::uintptr_t>(self), "nlengineguard"};
   g_known_count = count;
-  if (!g_log_path.empty()) return;
-  try {
-    wchar_t exe[MAX_PATH]{};
-    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
-    std::wstring root(exe);
-    for (int i = 0; i < 3; ++i) {  // ...\bin\win64\gmod.exe -> the game root
-      const auto slash = root.find_last_of(L"\\/");
-      if (slash == std::wstring::npos) return;
-      root.erase(slash);
-    }
-    g_log_path = root + L"\\garrysmod\\data\\native-loader\\render-queue-check.log";
-  } catch (...) {
-  }
 }
 
 // The module an address lies in, from the captured bases; else the image's base address ("" outside any image).
@@ -805,12 +793,16 @@ std::string describe_memory(std::uintptr_t address) {
   return out;
 }
 
-// The log's path, captured by capture_modules (no loader lock here); its folder is made when missing.
+// The log's path, captured at install (no loader lock here); its folder is made when missing.
 std::wstring log_path() {
   if (g_log_path.empty()) return {};
   const auto slash = g_log_path.find_last_of(L"\\/");
   if (slash != std::wstring::npos) CreateDirectoryW(g_log_path.substr(0, slash).c_str(), nullptr);
   return g_log_path;
+}
+
+const char* log_note() {
+  return g_log_path.empty() ? "\n" : " Details: garrysmod/data/native-loader/render-queue-check.log\n";
 }
 
 // Appends to the log, which keeps its last 128 KiB once it passes 256 KiB.
@@ -896,8 +888,8 @@ void record(const Report& report, bool walked, Kind kind, std::uint64_t number) 
     write_log(text);
     if (real) {
       say(("[NativeLoader] Dropped " + std::to_string(real) +
-           " queued render call(s) whose object was already gone, before the game ran them (engine guard, ADR 0247). "
-           "Details: garrysmod/data/native-loader/render-queue-check.log\n")
+           " queued render call(s) whose object was already gone, before the game ran them (engine guard, ADR 0247)." +
+           log_note())
               .c_str());
     }
     if (tests) say("[NativeLoader] Queue check test: the test call was dropped (engine guard, ADR 0247).\n");
@@ -1040,13 +1032,11 @@ void record_run(Kind kind, std::uint64_t number, bool victim_ran) {
     if (other > test_events)
       say(("[NativeLoader] Put back " + std::to_string(totals.put_back) + " and skipped " +
            std::to_string(totals.skipped - std::min(totals.skipped, totals.gone)) +
-           " queued render call(s) written over while the game ran them (engine guard, ADR 0254). Details: "
-           "garrysmod/data/native-loader/render-queue-check.log\n")
+           " queued render call(s) written over while the game ran them (engine guard, ADR 0254)." + log_note())
               .c_str());
     if (totals.gone)
       say(("[NativeLoader] Skipped " + std::to_string(totals.gone) +
-           " queued render call(s) on a material variable that was already gone (engine guard, ADR 0261). Details: "
-           "garrysmod/data/native-loader/render-queue-check.log\n")
+           " queued render call(s) on a material variable that was already gone (engine guard, ADR 0261)." + log_note())
               .c_str());
   } catch (...) {
   }
@@ -1451,6 +1441,8 @@ Status install_locked() {
   g_layout = layout;
   g_object = object;
   g_main_thread = GetCurrentThreadId();
+  const auto& game = garrysmod_folder();
+  if (!game.empty()) g_log_path = game + L"\\data\\native-loader\\render-queue-check.log";
   capture_modules();
   prepare_run_check(image, layout);
   prepare_flush(image, base, layout, object);

@@ -11918,3 +11918,135 @@ Facts found while building the plan of 2026-11-25 (the section "Garry's Mod's ma
 - **`tools\smoke_test.ps1` compared one line that is not stable**: the engine's `Compact freed <n> bytes` differs by a
   page or two between a start with and without the loader (1,400,832 against 1,392,640 bytes on the default branch's
   copy), since the loader's own allocations move the heap. The test now compares that line without its number.
+
+## Two engine lines: the x86-64 branch's engine and the default and dev branches' (2026-12-02, Claude with Codex workers; [ADR 0309](decisions/0309-the-packages-native-modules-on-both-engine-lines.md), [report](handover/main-branch-report.md))
+
+Three builds read side by side, without running them: X is the x86-64 PoC's build, P the public build 25375506, D the dev
+build 27072695. "Classic" is P and D, which agree in everything below unless a row says otherwise. Positions are
+zero-based places in a class's first virtual table; addresses are RVAs.
+
+- **The base of the engine's interfaces is shorter on classic.** `IAppSystem` has 9 virtual functions on X and 5 on
+  classic, so an interface derived from it has its own functions four places earlier there:
+
+  | Interface | Functions on X | On classic | What the package calls (X, then classic) |
+  |---|---|---|---|
+  | `IMaterialSystem` (`VMaterialSystem080`) | 151 | 147 | FindTexture 83, 79; GetRenderContext 102, 98; Lock and Unlock 106 and 107, 102 and 103 |
+  | `IFileSystem` (`VFileSystem022`), first table | 148 | 144 | GetSearchPath 17, 13; OpenEx 73, 69; AsyncReadMultipleCreditAlloc 85, 81 |
+  | `IMDLCache` (`MDLCache004`) | 50 | 46 | Flush (all) 27, 23 |
+  | `IStudioRender` | 57 | 53 | UpdateConfig and GetCurrentConfig 12 and 13, 8 and 9 |
+  | `ICvar` | 43, registered as `VEngineCvar007` | 36, as `VEngineCvar004` | no plain shift: each function mapped on its own |
+
+  The file system object's second table (`IBaseFileSystem`, at +8) has 17 functions on both lines. `IMaterial` (101),
+  `ITexture` (52), `IMatRenderContext` (236) and GMod's `ILuaBase` (55) are the same on both, as is
+  `IVEngineClient::GetLevelName` at 51.
+- **Console variables are other objects.** A `ConVar`'s table has 21 functions on X and 18 on classic, a
+  `ConCommand`'s 15 and 13, `IConVar` 8 and 5. X stores a variable's numbers XORed with the variable's address and
+  reads them through virtual getters; classic stores them plain and has no such getters. The engine calls back into
+  the variables a module registers, so a module built against one line's headers cannot hand its own variables to the
+  other line's engine. That, more than the calls into the engine, is why the RTX fixes are built twice.
+- **Other differences the package meets**: `IMemAlloc` has 47 functions on X and 38 on classic (the three a module
+  uses, 1, 3 and 5, agree). In `CStudioRender`, the pose-to-world pointer is at 0xE8 on X and 0xF0 on classic, the
+  studio header at 0x108 and 0x110. `tier0.dll` exports 495 names on X and 403 on classic (198 only on X, 106 only
+  on classic); `vstdlib.dll` 51 on X, 49 on P and 48 on D, and all three export `CreateInterface`. `lua_shared.dll`
+  exports the same names but for two that only X has, `g_pFullFileSystem` (which the load accelerator used) and
+  `AdvancedLuaErrorReporter`.
+- **The same engine functions are compiled differently**, so byte signatures are per line. The RTX fixes' own table
+  (23 sites on X, 28 on each of P and D: ten detours at function entries and eight groups of byte patches) is in the
+  corresponding source's [README](../packages/fixes/licenses/oversized-skinning/engine-lines/README.md);
+  `tools\qa\hook_signature_audit.py --line X|classic` recomputes it against a game folder. Two culling switches that
+  are one site on X are several on classic: the engine's frustum cull is two functions there (the six-plane one and
+  one that skips the near plane, told apart by their fifth plane's offset, 0x50 and 0x64), and the brush back-face
+  test is unrolled into five branches.
+- **The loader's seven render recipes on classic**: three occur as they are (`mod_loadlighting_hdr`,
+  `dx80_vtx_to_dx90_vtx`, `shader_constants_return_0`). The other four are the same fixes on other code:
+
+  | Recipe | DLL | Site on P | Site on D | The classic form |
+  |---|---|---|---|---|
+  | `mod_loadworldlights_hdr` | `engine.dll` | 0x11d27e | 0x11db7e | the same call replaced; the branch after it is `0f 84 fc 00 00 00` where X has `fa` |
+  | `zero_size_buffer_returns_4` | `shaderapidx9.dll` | 0x67c0 | 0x67c0 | no stack-cookie check to reuse: the function's last 8 bytes and 7 bytes of padding become `test eax,eax; jne; mov al,4; nop; add rsp,138h; ret` |
+  | `skip_invalid_vertex_format_error` | `shaderapidx9.dll` | 0xa146 | 0xa146 | `test rdx,rdx; jne` becomes `jmp` (the format is in `rdx` there) |
+  | `zero_size_buffer_guard` | `materialsystem.dll` | 0x31914 | 0x31734 | `cmp dword [rsp+68h],0; je` before the `idiv`, the tail moved 7 bytes into the padding |
+
+  Each classic form occurs exactly once in P's and D's files and not at all in X's (`before` and `after` bytes, per
+  section). In the two forms that move a tail into the padding, `add rsp` starts on the last byte the function's
+  exception-table entry covers, so Windows's unwinder sees an epilogue there, and the `ret` behind it is outside any
+  entry with the frame already gone, which the unwinder treats as a leaf.
+- **Entries of an engine table are replaced while the game runs.** The engine guard swaps the material system's
+  `AllowThreading` entry for its own function when the menu's Lua opens it, long before a client module opens. A
+  check that counts a table's entries only while they point into `materialsystem.dll` stops there: the first session
+  with the ported fixes failed that way, both binaries refusing the right engine. The word after the table's last
+  entry is the next table's RTTI pointer, read-only data, on X, P and D: counting entries that point to executable
+  memory anywhere in the process ends there too, and a replaced entry cannot make it run on.
+- **GMod's `BRANCH` global says "x86-64" in the default branch's 64-bit game** (build 25375506, LuaJIT
+  2.1.0-beta3), as on the x86-64 branch. The layout tells the lines apart from Lua:
+  `file.Exists("garrysmod/bin/win64/lua_shared.dll", "BASE_PATH")`.
+- **Building a module for classic**: garrysmod_common's `main` at `d5d79f1` with sourcesdk-minimal at `ab7be3e`
+  (not the commit its gitlink names, `6ddf32f`), detouring `4ee4fef` and MinHook `5168188`. They have no 64-bit
+  Windows build of their own yet: a Premake patch, a patch of nine SDK headers that corrects the declarations which
+  differ from the game's binaries, and import libraries generated from lists of the classic `tier0.dll`'s and
+  `vstdlib.dll`'s export names (`lib /def /machine:x64 /Brepro`, the lists under `tools/ci/classic-exports`). The
+  classic fixes binary imports four names from `tier0.dll` (`Error`, `Msg`, `Warning`, `g_pMemAlloc`) and nothing from
+  `vstdlib.dll`.
+- **The fixes' sites, per build** (RVAs of the byte a patch rewrites or the entry a detour takes; an arrow where the
+  signature starts elsewhere; a bracket is the place in the class's first table):
+
+  | Site | DLL | X | P | D |
+  |---|---|---|---|---|
+  | `R_CullBox` (frustum cull, engine) | `engine.dll` | 0x29DD10 | 0x2A0110 | 0x298FC0 |
+  | `R_CullBoxSkipNear` | `engine.dll` | none | 0x2A01C0 | 0x299070 |
+  | `DrawOpaqueBrushModel` back-face branch | `engine.dll` | 0xEB12A | 0xF2167, 0xF21AF, 0xF21F5, 0xF223D, 0xF22B3 | 0xF28D7, 0xF291F, 0xF2965, 0xF29AD, 0xF2A23 |
+  | `R_DrawLeaf` branch 1 | `engine.dll` | 0xEF6E5 | 0xF65D6 | 0xF6CF6 |
+  | `R_DrawLeaf` branch 2 | `engine.dll` | 0xEF80E | 0xF66F4 | 0xF6E14 |
+  | `R_CullNode` | `engine.dll` | 0x12BB30 | 0x135EA0 | 0x136960 |
+  | `Shader_DrawChains` | `engine.dll` | 0xF2F50 | 0xF9AD0 | 0xFA1E0 |
+  | `CM_Vis` data load | `engine.dll` | 0x17E17A | 0x18995A | 0x18ACAA |
+  | `R_CullBox` (client) | `client.dll` | 0x41F790 | 0x430910 | 0x44EDD0 |
+  | `CViewRender::ShouldForceNoVis` | `client.dll` | 0x2E5C30 | 0x2F3CF0 | 0x2FAAF0 |
+  | D3D9 device global load | `shaderapidx9.dll` | 0x25E74 | 0x263D0 | 0x263F0 |
+  | blend-indices declaration type | `shaderapidx9.dll` | 0x2F9CA → 0x2F9D9 | 0x30411 → 0x30421 | 0x30491 → 0x304A1 |
+  | `R_StudioSetupSkinAndLighting` | `studiorender.dll` | 0x40A0 | 0x4590 | 0x45A0 |
+  | `R_StudioDrawDynamicMesh` | `studiorender.dll` | 0xFA20 | 0xFB10 | 0xFAC0 |
+  | `DrawEyeball` | `studiorender.dll` | 0xFFF0 | 0x100E0 | 0x10090 |
+  | `RenderFinal` | `studiorender.dll` | 0x12230 | 0x122C0 | 0x12270 |
+  | `DrawGroupHWSkin` | `studiorender.dll` | 0x12610 | 0x126A0 | 0x12650 |
+  | `ProcessFlexedMesh` | `studiorender.dll` | 0x13380 | 0x13400 | 0x133B0 |
+  | `CreateSingleMesh` | `studiorender.dll` | 0x65160 | 0x64BF0 | 0x64C60 |
+  | `MDLCache004` Flush (all) | `datacache.dll` | 0xBBA0 [27] | 0xCA40 [23] | 0xCB30 [23] |
+  | `CQueuedLoader::AddJob` | `filesystem_stdio.dll` | 0x31F00 | 0x369F0 | 0x374C0 |
+  | `GetSearchPath` | `filesystem_stdio.dll` | 0x1B0D0 [17] | 0x1A320 [13] | 0x1A730 [13] |
+  | `OpenEx` | `filesystem_stdio.dll` | 0x1ECD0 [73] | 0x1EFB0 [69] | 0x1F560 [69] |
+  | `AsyncReadMultipleCreditAlloc` | `filesystem_stdio.dll` | 0x259F0 [85] | 0x25AE0 [81] | 0x261A0 [81] |
+
+  The byte strings are `source/culling_sites.h` and `source/hook_entry.h` of the corresponding source. The three
+  recipes of the loader that occur on both lines match the same function bodies in X, P and D (checked for
+  `shader_constants_return_0`, whose pattern is five bytes: X 0x10610, P 0x109A0, D 0x109D0).
+- **Sessions with the ported package** (2026-12-02; public copy, the x86-64 PoC with the new files and with the
+  released 0.16.0): on the public copy the loader applied 3 of 7 recipes and the guard 4 of 4 ("applied" in the
+  menu's open, "already" in the client's); the fixes' classic binary opened and its patch manager resolved the
+  classic locators (two box functions, five brush branches), the file system detours at 69 and 81; ToPBR's folder
+  was `<root>\rtx-remix\mods\~gmod_topbr\textures`. On the PoC the loader applied 7 of 7, the guard reported its four
+  `absent`, the x86-64 binary opened and RTX Water ran on its native core. Asked for by hand, each line's binary
+  refused the other engine with "RTXFixesBinary: engine line mismatch (VEngineCvar007, VMaterialSystem080)" (the
+  x86-64 binary on classic) and "(VEngineCvar004, VMaterialSystem080)" (the classic binary on x86-64), and loaded as
+  a DLL in both. Every session ran with `mat_queue_mode 2` and `gmod_mcore_test 1`: the copies start with the
+  user's cloud configuration.
+- **`IMaterial:GetInt("$flags")` can be nil on classic.** RTX Water saves the materials it changes
+  (`data/rtx_water/originals.json`) and reads them back at the next start. At a second start on the public copy
+  that read gave nil for one of the engine's water effect materials (`effects/splashwake*`), where the x86-64 PoC
+  gives a number; later in the same session the same call gave 2097200.
+- **"[HWSkin] Invalid VTX mesh header" lines are not the port's**: 44 of them in an x86-64 session with the released
+  loader and the published package, 72 in a classic session that spawned more models.
+- **The dev build (27072695) does not write `steam_appid.txt`.** The public and x86-64 builds write `4000` into that
+  file in the game's root at every start, which is what lets a copy outside Steam's care start. The dev copy never
+  got one: started outside Steam it exits with code 1 two to fourteen seconds in, before `console.log` exists and
+  before Steam's log names the process, with the loader or without it. With the file written by hand it starts.
+  `tools\poc_session.py` reports such a run as `early_exit` with exit code 0, not as a failure.
+- **The x86-64 branch moved three times on 2026-12-02** (Steam's `logs\content_log.txt`, "finished update ...
+  (BuildID n)"): 27092001 at 09:52, 27093271 at 10:11, and 27098851 (depot 4001 manifest 1786282325688139884, 4002
+  manifest 6948025963967890365) when the user's game came back to that branch at 14:42, after 82 minutes on dev.
+  27098851's engine DLLs differ from the PoC's, which are of 2026-11-12 (`materialsystem.dll` 1,163,088 bytes
+  against 1,162,576). Read on disk, the newer build still has what this work relies on: the material system's table
+  at 0xb79f8 with 151 entries and read-only data after it, `VEngineCvar007`, the fixes' 23 x86-64 sites (the
+  signature audit, no problem; `R_StudioSetupSkinAndLighting` moved from 0x40A0 to 0x40C0), the loader's seven recipes
+  once each, none of the guard's classic forms, `lua_shared.dll`'s 151 exports, and a `launcher.dll` whose
+  `LauncherMain` is 167 bytes at 0x50B0.

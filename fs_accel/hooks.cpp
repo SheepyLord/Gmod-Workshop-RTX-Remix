@@ -284,20 +284,39 @@ HMODULE this_module() {
   return self;
 }
 
+bool has_addons(const std::wstring& garrysmod) {
+  const DWORD attributes = GetFileAttributesW((garrysmod + L"\\addons").c_str());
+  return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+// The last component of `dir` taken off when it is `name` (any case); false, and `dir` unchanged, when it is not.
+bool strip(std::wstring& dir, const wchar_t* name) {
+  const auto cut = dir.find_last_of(L"\\/");
+  if (cut == std::wstring::npos || _wcsicmp(dir.c_str() + cut + 1, name) != 0) return false;
+  dir.resize(cut);
+  return true;
+}
+
+std::wstring module_folder(HMODULE module) {
+  std::wstring path(32768, L'\0');
+  const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+  if (!length || length >= path.size()) return {};
+  path.resize(length);
+  const auto cut = path.find_last_of(L"\\/");
+  return cut == std::wstring::npos ? std::wstring{} : path.substr(0, cut);
+}
+
 std::wstring game_garrysmod() {
-  std::wstring exe(32768, L'\0');
-  const DWORD length = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
-  if (!length || length >= exe.size()) return {};
-  exe.resize(length);
-  // <root>\bin\win64\gmod.exe (or <root>\gmod.exe for 32-bit layouts): the root holds garrysmod\.
-  std::wstring dir = exe.substr(0, exe.find_last_of(L"\\/"));
-  for (int up = 0; up < 3 && !dir.empty(); ++up) {
-    const DWORD attributes = GetFileAttributesW((dir + L"\\garrysmod\\addons").c_str());
-    if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY)) return dir + L"\\garrysmod";
-    const auto cut = dir.find_last_of(L"\\/");
-    if (cut == std::wstring::npos) break;
-    dir.resize(cut);
-  }
+  // This module is <root>\garrysmod\lua\bin\<file>, wherever the branch keeps its executable (ADR 0309): the
+  // game's garrysmod folder is two levels above its own.
+  std::wstring dir = module_folder(this_module());
+  if (strip(dir, L"bin") && strip(dir, L"lua")) return has_addons(dir) ? dir : std::wstring{};
+  // A host that loaded the code from elsewhere: only the two layouts Garry's Mod has, never a search through
+  // the folders above. <root>\gmod_win64.exe, or <root>\bin\win64\gmod.exe.
+  dir = module_folder(nullptr);
+  if (dir.empty()) return {};
+  if (has_addons(dir + L"\\garrysmod")) return dir + L"\\garrysmod";
+  if (strip(dir, L"win64") && strip(dir, L"bin") && has_addons(dir + L"\\garrysmod")) return dir + L"\\garrysmod";
   return {};
 }
 

@@ -4,6 +4,7 @@
 #include "nl_test.h"
 #include "watchdog.h"
 #include <windows.h>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -142,24 +143,64 @@ TEST_CASE("engine guard: the pattern occurs once in an installed game's material
   auto* base = reinterpret_cast<std::uint8_t*>(reinterpret_cast<std::uintptr_t>(mapped) & ~std::uintptr_t{3});
   const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
   const auto* section = IMAGE_FIRST_SECTION(nt);
+  // One site in all, in the shape of one of the game's two code lines (ADR 0309): the x86-64 branch's or the
+  // main, prerelease and dev branches'.
   std::size_t count = 0;
   std::uint8_t* site = nullptr;
-  for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
-    if (!(section->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-    for (const auto at : g::find(base + section->VirtualAddress, section->Misc.VirtualSize, g::call_site_pattern(), 4)) {
-      ++count;
-      site = base + section->VirtualAddress + at;
+  const g::Shape* shape = nullptr;
+  for (const g::Shape& candidate : g::shapes()) {
+    section = IMAGE_FIRST_SECTION(nt);
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section) {
+      if (!(section->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+      for (const auto at : g::find(base + section->VirtualAddress, section->Misc.VirtualSize, candidate.call_site, 4)) {
+        ++count;
+        site = base + section->VirtualAddress + at;
+        shape = &candidate;
+      }
     }
   }
   CHECK(count == 1);
-  if (site) {
-    // r14 is the material: the loop calls its GetName within reach after the call.
-    CHECK(g::find(site + g::kCallOffset, g::kGetNameReach, g::get_name_call_pattern(), 4).size() == 2);
+  if (site && shape) {
+    std::printf("  the fallback call site of %s, at rva 0x%llx\n", shape->line, static_cast<unsigned long long>(site - base));
+    // The shape's register is the material: the loop calls its GetName within reach after the call.
+    CHECK(g::find(site + g::kCallOffset, g::kGetNameReach, shape->get_name, 4).size() == 2);
     std::int32_t displacement = 0;
     std::memcpy(&displacement, site + g::kKeyLeaOffset + 3, 4);
     CHECK(std::strcmp(reinterpret_cast<const char*>(site + g::kKeyLeaOffset + 7 + displacement), "$fallbackmaterial") == 0);
+    // The call's displacement is aligned, so the detour is one atomic store.
+    CHECK(((site - base) + g::kCallOffset + 1) % 4 == 0);
   }
   FreeLibrary(mapped);
+}
+
+// The same call site as the main, prerelease and dev branches compile it: build 25375506 (materialsystem.dll rva 0xf8f2).
+TEST_CASE("engine guard: the main branches' call site is the second shape, with the material in r15") {
+  const std::vector<std::uint8_t> main_site = {
+      0x4c, 0x8d, 0x05, 0x71, 0xe2, 0x09, 0x00, 0x49, 0x8b, 0xcd, 0x48, 0x8d, 0x15, 0xbd, 0xf0, 0x09, 0x00, 0xe8, 0xf8, 0x0a, 0x06, 0x00,
+      0x8b, 0xbc, 0x24, 0xa8, 0x0b, 0x00, 0x00, 0x44, 0x8b, 0xa4, 0x24, 0xb8, 0x0b, 0x00, 0x00, 0x80, 0x38, 0x00, 0x0f, 0x84, 0xd0, 0xfd, 0xff, 0xff};
+  REQUIRE(g::shapes().size() == 2);
+  const g::Shape& x86_64 = g::shapes()[0];
+  const g::Shape& main = g::shapes()[1];
+  std::vector<std::uint8_t> code(4096, 0xCC);
+  std::memcpy(code.data() + 1000, main_site.data(), main_site.size());
+  // Each build's bytes match its own shape only.
+  CHECK(g::find(code.data(), code.size(), x86_64.call_site).empty());
+  const auto hits = g::find(code.data(), code.size(), main.call_site);
+  REQUIRE(hits.size() == 1);
+  CHECK(hits[0] == 1000);
+  CHECK(code[hits[0] + g::kCallOffset] == 0xE8);       // the same offsets in both shapes
+  CHECK(code[hits[0] + g::kKeyLeaOffset] == 0x48);
+  std::memcpy(code.data() + 2000, kRealSite.data(), kRealSite.size());
+  CHECK(g::find(code.data(), code.size(), main.call_site).size() == 1);
+  CHECK(g::find(code.data(), code.size(), x86_64.call_site).size() == 1);
+  // Its stub hands r15 to the hook: mov r9,r15.
+  const auto bytes = g::stub(0x1122334455667788ull, main);
+  const std::vector<std::uint8_t> expected = {0x4D, 0x89, 0xF9, 0x48, 0xB8, 0x88, 0x77, 0x66, 0x55,
+                                              0x44, 0x33, 0x22, 0x11, 0xFF, 0xE0};
+  CHECK(bytes == expected);
+  CHECK(g::is_stub(bytes.data()));
+  // GetName through r15: mov rax,[r15]; mov rcx,r15; call [rax].
+  CHECK(main.get_name == std::vector<int>({0x49, 0x8B, 0x07, 0x49, 0x8B, 0xCF, 0xFF, 0x10}));
 }
 
 TEST_CASE("watchdog: Lua chunk names on a stack, nearest first, without duplicates") {

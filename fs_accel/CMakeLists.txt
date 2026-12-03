@@ -18,5 +18,18 @@ endforeach()
 add_executable(nl_fs_accel_tests ../loader/tests/test_main.cpp tests/test_loose.cpp tests/test_index.cpp tests/test_prefetch.cpp)
 target_include_directories(nl_fs_accel_tests PRIVATE ../loader/tests)
 target_link_libraries(nl_fs_accel_tests PRIVATE nl_fs_accel nl_build_options)
+# Each stand-in has the same basename the module opens, with the exports and object layout of its own line.
+foreach(line IN ITEMS beta classic)
+  set(fake nl_fs_accel_fake_${line})
+  set(dir "${CMAKE_CURRENT_BINARY_DIR}/index_fakes/${line}")
+  add_library(${fake} SHARED tests/fake_filesystem.cpp)
+  target_link_libraries(${fake} PRIVATE nl_build_options)
+  set_target_properties(${fake} PROPERTIES OUTPUT_NAME filesystem_stdio PREFIX ""
+    RUNTIME_OUTPUT_DIRECTORY "${dir}" LIBRARY_OUTPUT_DIRECTORY "${dir}" ARCHIVE_OUTPUT_DIRECTORY "${dir}")
+  add_dependencies(nl_fs_accel_tests ${fake})
+endforeach()
+target_compile_definitions(nl_fs_accel_fake_beta PRIVATE NL_FS_TEST_BETA)
+target_compile_definitions(nl_fs_accel_tests PRIVATE NL_FS_TEST_BETA_DLL=L"$<TARGET_FILE:nl_fs_accel_fake_beta>"
+  NL_FS_TEST_CLASSIC_DLL=L"$<TARGET_FILE:nl_fs_accel_fake_classic>")
 add_test(NAME nl_fs_accel_tests COMMAND nl_fs_accel_tests)
 set_tests_properties(nl_fs_accel_tests PROPERTIES TIMEOUT 60)

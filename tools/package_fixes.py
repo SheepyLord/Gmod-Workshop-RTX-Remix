@@ -37,7 +37,8 @@ DEFAULT_ID = 'rtx-fixes'
 REQUIRES_LOADER = '>=0.2.0'  # the first loader with lua-addon, patch sets, module overrides, session cvars (M5)
 COMPANION_REQUIRES_LOADER = '>=0.10.0'  # the companion's V2 render guard needs the early view (ADR 0054, 0056)
 MAIN_MODULE = 'gmcl_RTXFixesBinary_win64.dll'
-MODULES = (MAIN_MODULE, 'gmcl_rtxwater_win64.dll')
+CLASSIC_MODULE = 'gmcl_RTXFixesBinaryMain_win64.dll'
+MODULES = (MAIN_MODULE, CLASSIC_MODULE, 'gmcl_rtxwater_win64.dll')
 DEBUG_MODULE = 'gmcl_rtxdebug_win64.dll'
 DEBUG_ADDON = 'rtx_debug'
 # G1 owns the replacement. Keep Remix's glass materials and every other fixes add-on/mod.

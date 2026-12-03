@@ -1,0 +1,15 @@
+diff --git a/helpers/source/ModuleLoader.cpp b/helpers/source/ModuleLoader.cpp
+index 5cec5a8c534845fb06bb862f1cf2d6ef6640d8b9..6df055bc7f7e843e93ae7ba406df69d08c6e7a38 100644
+--- a/helpers/source/ModuleLoader.cpp
++++ b/helpers/source/ModuleLoader.cpp
+@@ -28,6 +28,10 @@ void *ModuleLoader::LoadModule( const std::string &name )
+ #if defined ARCHITECTURE_X86_64
+ 
+ 		"bin/win64/%s.dll",
++		// Garry's Mod's main, prerelease and dev branches keep client.dll, server.dll, menusystem.dll and
++		// lua_shared.dll here; the last entry is any loaded module of that name, wherever a branch puts it.
++		"garrysmod/bin/win64/%s.dll",
++		"%s.dll",
+ 
+ #elif defined ARCHITECTURE_X86
+ 

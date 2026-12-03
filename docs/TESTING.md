@@ -170,6 +170,57 @@ What proves the two-file bootstrap, from the cheapest check to a game session.
   [ENVIRONMENT.md](ENVIRONMENT.md); a main-branch copy checked against the x86-64 branch's cached manifests reports
   every changed file of the other build).
 
+## The package's native modules on both engine lines ([ADR 0309](decisions/0309-the-packages-native-modules-on-both-engine-lines.md))
+
+The default, prerelease and dev branches run another engine build than the x86-64 branch. What proves a module is
+right on both, from the cheapest check to a game session.
+
+- **The engine guard's render recipes (CTest).** `nl_engine_guard_tests`
+  ([`test_render_recipes.cpp`](../engine_guard/tests/test_render_recipes.cpp),
+  [`test_render_recipe_write.cpp`](../engine_guard/tests/test_render_recipe_write.cpp),
+  [`test_game_root.cpp`](../engine_guard/tests/test_game_root.cpp)): each classic form on the instruction bytes of
+  the public and dev builds, and on the x86-64 build's, which must not match; the exact bytes written; a second
+  open; two matches; section boundaries; missing padding; the write while other threads run, one of them parked
+  inside the bytes; the game's root from a module's path in both layouts. `nl_engine_guard_colour_tests` installs the
+  recipes end to end in a stand-in `shaderapidx9.dll`: nothing without an engine to ask, nothing where a stand-in
+  `vstdlib.dll` registers `VEngineCvar007`, the repair where it registers `VEngineCvar004`. With
+  `NL_RENDER_RECIPE_X`, `NL_RENDER_RECIPE_P` and `NL_RENDER_RECIPE_D` naming game folders, the first suite also runs
+  on private copies of those builds' DLLs.
+- **The load accelerator (CTest):** `nl_fs_accel_tests` finds the file system through the factory where
+  `lua_shared.dll` exports no `g_pFullFileSystem` ([`fake_filesystem.cpp`](../fs_accel/tests/fake_filesystem.cpp)).
+- **The RTX fixes' two builds, without a game (Python):**
+  [test_engine_lines.py](../tools/tests/test_engine_lines.py.md) (the twenty-first patch against its recorded trees,
+  the SDK-free C++ regressions of the per-line tables and of the open check; with `NL_FIXES_BUILT` naming a build's
+  output, each built DLL's own `gmod13_open` against stand-in providers: a table with an entry replaced by code in
+  another image or in private memory is accepted, one replaced by data, a copied table, the other line's
+  console-variable interface and a shorter or longer table are refused),
+  [test_fixes_selection.py](../tools/tests/test_fixes_selection.py.md) (the shipped autorun in LuaJIT: the layout
+  picks the first module whatever `BRANCH` says, a mismatch asks for the other, two mismatches name both, any other
+  error is passed on; Water's and the debug module's natives are never asked for on the classic line),
+  [test_classic_exports.py](../tools/tests/test_classic_exports.py.md) (the export lists the classic import
+  libraries are generated from), [test_package_fixes.py](../tools/tests/test_package_fixes.py.md) (the part carries
+  both binaries) and [test_ci_tools.py](../tools/tests/test_ci_tools.py.md) (both sets of pins and their cache keys).
+- **Against a game folder, without starting it:**
+  `python tools\qa\hook_signature_audit.py --source <patched fixes source> --game <game root> --line X` (or
+  `--line classic`): every signature of that line resolves once and every detour starts at a function's entry (23
+  sites on the x86-64 build, 28 on the public and dev builds). Run it after a game update, on each line.
+- **Sessions on a copy of each line** with the package under test (`tools\poc_session.py ... run --addons --lua
+  <probe>`), holding the shared game lock. A copy of the dev build (27072695) needs a `steam_appid.txt` holding
+  `4000` in its root: without it the game exits with code 1 within seconds, with no `console.log`, and the session
+  tool reports the run with `early_exit` and no failure. What the console and a probe must show:
+
+  | | Classic line (public, dev) | x86-64 branch |
+  |---|---|---|
+  | The loader's log | `phase=launcher_main`, `proxy=wsock32.dll` | `phase=exe_entry_point` |
+  | Render recipes | "patches: 3 of 7 applied" by the loader; `[NativeLoader] Applied 4 of 4 classic rendering fixes` by the guard in a process's first open, `already` in `nlengineguard.Status().render_recipes` after it | 7 of 7 by the loader; the guard's four `absent` |
+  | The fixes | `[gmRTX - Binary Module] Module initialization completed successfully!`, `Remix API: ready`, `RTXFixesXNativeReady == false` | the same lines, `RTXFixesXNativeReady == true` |
+  | The other line's module | `pcall(require, "RTXFixesBinary")` fails with "RTXFixesBinary: engine line mismatch" and changes nothing | the same for `"RTXFixesBinaryMain"` |
+  | Folders | ToPBR's is `<root>\rtx-remix\mods\~gmod_topbr`; nothing is made above the root | as before |
+
+  Then, on both: every `rtx_patch_*` variable flipped and put back, props and an NPC spawned, a change of map, a
+  second start (RTX Water reads back what the first one saved), `disconnect` before `quit`, a normal exit and no
+  Lua error.
+
 ## R22: the loading window and the hint's top-right notice
 
 `nl_proxy_tests` covers the loading window's decisions and text (`test_loading.cpp`) and runs the real

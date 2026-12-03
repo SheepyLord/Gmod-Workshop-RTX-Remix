@@ -8,7 +8,7 @@
   took "can't stand and instantly dropped to the ground") and their word on the first answer to the second point
   ("the character should more closely be grabbed by physics gun [...] if the physics gun get moved too fast, the
   character can not keep up and could lost balance"); still not on the Workshop page, in the changelog or the
-  README; on `delirium-physics`. [The report's last section](active-ragdoll-round4-report.md#the-users-report-on-the-round-and-the-fix) and
+  README; on `delirium-physics`, committed on `main` as `61902d25` and published as `0.0.0-dev.20261203075716+a78d9bc9`. [The report's last section](active-ragdoll-round4-report.md#the-users-report-on-the-round-and-the-fix) and
   [ADR 0321](../decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md):
   the lean was the round's flinch at its default of 12 %, which is off by default now, and a game that kept 12 in
   `server.vdf` is moved to 0 once; the round's hold told every body the gun took to hang, and now the game's

@@ -265,6 +265,10 @@ view that was not where the probe had put it. The gun's own lines say what it wa
 clicks and movement reaching the game's window while someone used the computer. The run of the package as built
 shuts the mouse and the bound keys out of the game (`InputMouseApply`, `PlayerBindPress`).
 
+**Where it stands:** on `main` as `61902d25`, published to the project's item as `0.0.0-dev.20261203075716+a78d9bc9` (the change note is the
+version line with the commit's neutral subject); still off by default, inert while off, and not on the Workshop
+page, in the changelog or in the README.
+
 ### The run of the package as built, after the fix
 
 The package built from the commit's tree, in the PoC (gm_construct), the mouse and the keys kept out of the game:

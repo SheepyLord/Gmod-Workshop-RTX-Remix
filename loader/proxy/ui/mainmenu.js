@@ -54,7 +54,8 @@
   var delivered = data.loader_update;
   if (!delivered || delivered.source !== 'package' || !version(delivered.version) || !current ||
       compare(version(delivered.version), current) <= 0) delivered = null;
-  if (delivered && (!release || compare(version(delivered.version), version(release.version)) >= 0))
+  // The reminder never shows one version and reviews another (M8): with a delivered update it names that one.
+  if (delivered)
     release = {version: delivered.version, url: 'https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v' + delivered.version};
   function labels() {
     var code = String(typeof gScope !== 'undefined' && gScope && gScope.Language || 'en').toLowerCase();

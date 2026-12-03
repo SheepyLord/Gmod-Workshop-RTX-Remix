@@ -80,7 +80,7 @@ std::optional<std::string> download(Transport& source, const std::string& initia
     }
     require(response.status == 301 || response.status == 302 || response.status == 303 || response.status == 307 ||
                 response.status == 308,
-            "GitHub did not return the requested release file.");
+            "The release source did not return the requested file.");
     auto next = response.location;
     if (next.starts_with('/') && !next.starts_with("//")) next = url.substr(0, url.find('/', 8)) + next;
     require(redirect_allowed(next), "The download redirected outside the approved GitHub hosts.");

@@ -489,10 +489,16 @@ def build(args):
     # ADR 0321: the latest released loader, as the package's delivered update (ordinary payload, schema 1).
     loader_source = getattr(args, 'loader_update', None)
     if loader_source and os.path.isdir(loader_source) and os.listdir(loader_source):
+        # Only a release a release key signed for loader-update, with release DLLs and 30 days of validity left
+        # (I2, ADR 0321), verified with the reader build that checks the recipes.
+        table = getattr(args, 'release_key_table', None)
         try:
-            # The release build marker was checked when the files were imported (tools/loader_update_release.py).
-            delivered = loader_update_release.delivered_files(loader_source, require_release=False)
-        except (ValueError, KeyError, TypeError) as error:
+            exe = getattr(args, 'nlctl', None) or recipe_inputs.reader()
+            if not exe:
+                raise ValueError('build nlctl to check the delivered loader update')
+            delivered = loader_update_release.check_published(
+                loader_source, exe, Path(table).read_text(encoding='ascii') if table else None)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
             raise PackageError('the delivered loader update: %s' % error) from error
         for name in delivered:
             regular_file(os.path.join(loader_source, name))
@@ -764,6 +770,7 @@ def main(argv=None):
     ap.add_argument('--nlctl', help='target reader build for recipe authentication')
     ap.add_argument('--render-recipes', metavar='FILE', help='include the project recipes and their adjacent .sig when present')
     ap.add_argument('--no-patch-sets', action='store_true', help='leave out the seven patch sets')
+    ap.add_argument('--release-key-table', help=argparse.SUPPRESS)  # tests: a key table in place of project_keys.inc
     ap.add_argument('--loader-update', metavar='DIR', help='carry the released loader in DIR (its record, signature and '
                                                           'two DLLs) as the package\'s delivered update; an absent or '
                                                           'empty folder carries none (ADR 0321)')

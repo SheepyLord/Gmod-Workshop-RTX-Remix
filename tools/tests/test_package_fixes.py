@@ -310,44 +310,79 @@ class PackageFixesTests(unittest.TestCase):
             self.assertEqual(root, {'path': root['path'], 'policy': 'replace-owned'})
         self.assertIn('garrysmod/addons/rtx_debug', [r['path'] for r in m['root_files']])
 
-    def test_a_delivered_loader_update_travels_as_ordinary_payload(self):
-        # ADR 0321: an imported release's four files go to native/payload/loader/ in a schema-1 manifest with no new
-        # key or kind; an absent or empty folder carries none; files that are not the signed release stop the build.
+    def delivered_release(self, folder, *, days=180, test_hooks=False, sign=True):
+        """A release folder as the import leaves it: two release DLLs, the record naming them, its signature."""
         import loader_update_release as release
-        folder = self.root / 'inputs/loader'
+        from datetime import datetime, timedelta, timezone
         folder.mkdir(parents=True)
         files = {}
         for name in ('winmm', 'wsock32'):
-            data = b'MZ' + name.encode() + b' 0.17.0'
+            data = b'MZ' + name.encode() + b' 0.17.0 ' + 'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le')
+            if test_hooks:
+                data += 'NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le')
             asset = 'gmod-native-loader-0.17.0-%s.dll' % name
             self.write(folder / asset, data)
             files['bin/win64/%s.dll' % name] = {'asset': asset, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
-        record = {'schema': 1, 'sequence': 1, 'issued': '2026-12-02T00:00:00Z', 'expires': '2027-05-31T00:00:00Z',
+        now = datetime.now(timezone.utc)
+        stamp = lambda dt: dt.strftime('%Y-%m-%dT%H:%M:%SZ')
+        record = {'schema': 1, 'sequence': 1, 'issued': stamp(now - timedelta(days=1)), 'expires': stamp(now + timedelta(days=days)),
                   'disabled': False, 'release': {'version': '0.17.0', 'url': release.PROJECT + '/tag/v0.17.0',
                   'zip': {'asset': 'gmod-native-loader-0.17.0+1234abcd.zip', 'size': 1, 'sha256': 'e' * 64},
                   'files': files}, 'revoked': [], 'known': []}
         self.write(folder / 'loader-update.json', json.dumps(record).encode())
-        self.write(folder / 'loader-update.json.sig', b'{"schema":1,"signatures":[]}')
+        if sign:
+            subprocess.run([str(self.signer), 'sign', '--purpose', 'loader-update', '--key',
+                            str(REPO / 'loader/tests/keys/test-only.json'), str(folder / 'loader-update.json')],
+                           check=True, capture_output=True)
+        else:
+            self.write(folder / 'loader-update.json.sig', b'{"schema":1,"signatures":[]}')
+        return folder
+
+    def test_a_delivered_loader_update_travels_as_ordinary_payload(self):
+        # ADR 0321: a released loader's four files go to native/payload/loader/ in a schema-1 manifest with no new
+        # key or kind, only when a release key for loader-update signed the record (I2); an absent or empty folder
+        # carries none; anything else stops the build before it writes.
+        cli = built_nlctl()
+        if not cli or not cli.with_name('nlctl_test.exe').is_file():
+            self.skipTest('signing the delivered release needs the built test nlctl')
+        self.signer = cli.with_name('nlctl_test.exe')
+        # Here the fixture key stands for a release key: a key table that lists it as one.
+        table = self.write(self.root / 'keys.inc', b'NL_KEY("test-only", both, "' + b'A' * 86 + b'==", release)\n')
+        trust = ['--nlctl', self.signer, '--release-key-table', table]
+        folder = self.delivered_release(self.root / 'inputs/loader')
         out = self.root / 'with-loader'
-        self.build('--out', out, '--loader-update', folder)
+        self.build('--out', out, '--loader-update', folder, *trust)
         m = self.manifest(out)
         carried = sorted(rel for rel in m['files'] if rel.startswith(package_fixes.LOADER_PAYLOAD))
         self.assertEqual(carried, sorted(package_fixes.LOADER_PAYLOAD + n for n in os.listdir(folder)))
         for rel in carried:
             self.assertEqual((out / rel).read_bytes(), (folder / rel[len(package_fixes.LOADER_PAYLOAD):]).read_bytes())
         self.assertNotIn('loader', ''.join(m['kinds']))
-        cli = built_nlctl()
-        if cli:  # the loader's own manifest check accepts it as it is
-            subprocess.run([str(cli), 'manifest', str(out)], check=True, capture_output=True)
+        subprocess.run([str(cli), 'manifest', str(out)], check=True, capture_output=True)  # the loader's own check
         empty = self.root / 'inputs/empty'
         empty.mkdir()
         for absent in (empty, self.root / 'inputs/none'):
             out = self.root / ('without-' + absent.name)
-            self.build('--out', out, '--loader-update', absent)
+            self.build('--out', out, '--loader-update', absent, *trust)
             self.assertFalse(any(rel.startswith(package_fixes.LOADER_PAYLOAD) for rel in self.manifest(out)['files']))
-        (folder / 'gmod-native-loader-0.17.0-winmm.dll').write_bytes(b'MZ another file')
-        self.assertEqual(self.run_tool('--out', self.root / 'blocked-loader', '--loader-update', folder)[0], 1)
-        self.assertFalse((self.root / 'blocked-loader').exists())
+        refused = {
+            'unsigned': (self.delivered_release(self.root / 'unsigned', sign=False), trust),
+            # The real table: the fixture key is a development key there, so the record is not a release's.
+            'development-signed': (self.delivered_release(self.root / 'dev-signed'), ['--nlctl', self.signer]),
+            'test-hook-dll': (self.delivered_release(self.root / 'test-hooks', test_hooks=True), trust),
+            'nearly-expired': (self.delivered_release(self.root / 'expiring', days=20), trust),
+            'missing-record': (self.root / 'no-record', trust),
+        }
+        (self.root / 'no-record').mkdir()
+        (self.root / 'no-record' / 'gmod-native-loader-0.17.0-winmm.dll').write_bytes(b'MZ')
+        changed = self.delivered_release(self.root / 'changed')
+        (changed / 'gmod-native-loader-0.17.0-winmm.dll').write_bytes(b'MZ another file')
+        refused['changed-dll'] = (changed, trust)
+        for name, (source, extra) in refused.items():
+            code, _, err = self.run_tool('--out', self.root / ('blocked-' + name), '--loader-update', source, *extra)
+            self.assertEqual(code, 1, name)
+            self.assertIn('delivered loader update', err, name)  # a PackageError, never a traceback (M10)
+            self.assertFalse((self.root / ('blocked-' + name)).exists(), name)
 
     def test_reserved_inputs_fail_before_the_fixes_part_is_written(self):
         recipe = self.write(self.root / 'private-check/render-recipes.json', Path(package_fixes.PROJECT_RECIPES).read_bytes())

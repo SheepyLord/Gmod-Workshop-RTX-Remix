@@ -21,3 +21,5 @@ cd tools; python -m unittest tests.test_package_workshop
 | nlctl validates a real combination | runs only when `nlctl.exe` is built: a mod package plus a binary-module package passes `nlctl manifest` |
 
 Exit 0 when every test passes.
+
+`test_only_a_delivered_loader_update_is_under_payload_loader`: a part may put only the four names of a delivered loader update under `native/payload/loader/` (ADR 0321).

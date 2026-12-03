@@ -382,13 +382,21 @@ Step install_step(const Path& root, u::WindowsStore& disk, u::Journal j) {
     return Step::done;
   }
   Review latest;
+  const bool delivered_update = j.source == u::package_source;
   try {
     // The final check asks the source the files came from: a delivered update never reaches for the network.
+    before_final_check(root);
     const auto net = transport(root, j.source);
-    if (!net) return retry_later(root, disk, u::no_information);
+    if (!net) return retry_later(root, disk, u::no_information);  // no RTX package deployed now: perhaps for a while
     latest = fetch(*net, j.source);
   } catch (const std::exception& e) {
     return retry_later(root, disk, std::string("The release record could not be checked: ") + e.what());
+  }
+  if (!latest.record && delivered_update) {
+    // The deployed RTX package no longer carries an update: it was withdrawn. End the approval now.
+    auto state = hold(root, state_lock, false, lock_wait_ms);
+    if (state) cancel(root, disk, j, "The RTX package no longer delivers this update. Its approval was cancelled.");
+    return Step::done;
   }
   if (!latest.record || !current(*latest.record)) return retry_later(root, disk, u::no_information);
   {
@@ -397,7 +405,10 @@ Step install_step(const Path& root, u::WindowsStore& disk, u::Journal j) {
     auto now = u::load_history(disk);
     const auto action = u::online(latest.record, now, j.consent, utc());
     if (action == u::Decision::cancel) {
-      cancel(root, disk, j, "The project withdrew or changed this update. Its approval was cancelled.");
+      cancel(root, disk, j,
+             delivered_update && latest.record->sequence < j.consent.sequence
+                 ? "The RTX package now carries an older update record (it was rolled back). Its approval was cancelled."
+                 : "The project withdrew or changed this update. Its approval was cancelled.");
       return Step::done;
     }
     if (action == u::Decision::proceed) remember(disk, now, latest);
@@ -580,14 +591,29 @@ void log(const Path& root, std::string_view message) noexcept {
     }
     for (const char* rel : {"native-loader/updates/update.log", "native-loader/logs/loader.log"}) {
       fs::refuse_links(root, rel);
-      Handle f{CreateFileW(fs::long_path(fs::join(root, rel)).c_str(), FILE_APPEND_DATA,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
-                           FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+      const auto path = fs::long_path(fs::join(root, rel));
+      const auto open = [&] {
+        return CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+      };
+      Handle f{open()};
       BY_HANDLE_FILE_INFORMATION info{};
-      if (f.h == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(f.h, &info) || info.nNumberOfLinks != 1 ||
-          (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) || info.nFileSizeHigh ||
-          info.nFileSizeLow >= 1024 * 1024)
-        continue;
+      const auto ordinary = [&] {
+        return f.h != INVALID_HANDLE_VALUE && GetFileInformationByHandle(f.h, &info) && info.nNumberOfLinks == 1 &&
+               !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+      };
+      if (!ordinary()) continue;
+      const bool full = info.nFileSizeHigh || info.nFileSizeLow >= 1024 * 1024;
+      if (full && std::string_view(rel).ends_with("update.log")) {
+        // The update log keeps its newest outcomes: the full one becomes update.log.1 (I1, ADR 0321).
+        CloseHandle(f.h);
+        f.h = INVALID_HANDLE_VALUE;
+        MoveFileExW(path.c_str(), (path + L".1").c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        f.h = open();
+        if (!ordinary() || info.nFileSizeHigh || info.nFileSizeLow >= 1024 * 1024) continue;
+      } else if (full) {
+        continue;  // loader.log is rotated by each start
+      }
       DWORD n{};
       WriteFile(f.h, text.data(), static_cast<DWORD>(text.size()), &n, nullptr);
     }
@@ -606,7 +632,7 @@ Review review(bool online) {
       auto result = fetch(*net, from);  // no lock is held over the network
       if (result.record && current(*result.record)) found.push_back(std::move(result));
     } catch (const std::exception& e) {
-      failure = e.what();
+      failure += (failure.empty() ? "" : " ") + std::string(e.what());  // every refusal, not only the last
       log(root, std::string(from == u::package_source ? "The update delivered with the RTX package was not accepted: "
                                                        : "The GitHub release record was not accepted: ") + e.what());
     }
@@ -634,20 +660,26 @@ Review review(bool online) {
     }  // older or reusing a sequence: evaluate() names it
   }
   for (auto& item : found) evaluate(disk, h, item);
-  const auto usable = [](const Review& r) { return r.message.empty(); };
-  auto result = found.front();
-  for (const auto& item : found) {
-    if (usable(item) && !usable(result)) result = item;
-    else if (usable(item) == usable(result) && item.source != result.source) {
-      // Both offer (or neither does): the newer release wins, the package on a tie.
-      const auto& package = item.source == u::package_source ? item : result;
-      const auto& github = item.source == u::package_source ? result : item;
-      result = usable(item) && u::github_preferred(*package.record, *github.record) ? github : package;
-    }
+  std::vector<const Review*> usable;
+  for (const auto& item : found)
+    if (item.message.empty()) usable.push_back(&item);
+  // Nobody offers: the governing record (the newest accepted, from either source) says why, such as a newer
+  // withdrawal or revocation from GitHub over the package's "older than one already accepted" (M6).
+  auto result = found.back();
+  if (!usable.empty()) {
+    result = *usable.front();
+    for (const auto* item : usable)
+      if (item->source != result.source) {
+        // Both offer: the newer release wins, the package on a tie.
+        const auto& package = item->source == u::package_source ? *item : result;
+        const auto& github = item->source == u::package_source ? result : *item;
+        result = u::github_preferred(*package.record, *github.record) ? github : package;
+      }
   }
   if (auto j = u::load_journal(disk)) {
     if (j->phase == u::Phase::pending) {
       result.pending = true;
+      result.source = j->source;  // the waiting approval's source, not this review's
       result.message = "An approved update is waiting for the game to close.";
     } else if (j->phase == u::Phase::swapping || j->phase == u::Phase::trial || j->phase == u::Phase::restoring) {
       result.message = "An update is already being installed or tested.";
@@ -657,32 +689,41 @@ Review review(bool online) {
   if (!result.message.empty()) log(root, result.message);
   return result;
 }
-std::optional<status::LoaderOffer> package_offer(const Path& root, const journal::Generation& generation) noexcept {
+std::optional<status::LoaderOffer> package_offer(const Path& root, const journal::Generation& generation,
+                                                 const config::Config& config) noexcept {
   try {
-    if (!u::available() || !delivered(root, generation)) return {};  // the one existence check of a start
-    const auto say = [&](std::string_view why) {
+    if (!u::available() || !delivered(root, generation, config)) return {};  // the one existence check of a start
+    // The steady state (I1): the delivered record names this loader's release or an older one, and no update is in
+    // flight. Its version is read without verifying anything: skipping can only remove an offer. Nothing is
+    // verified, hashed or logged; anything else (a withdrawal, a revocation, an unreadable record) is judged in full.
+    if (plainly_not_newer(root, generation, config) == true && !fs::stat(fs::join(root, u::journal_path)).exists)
+      return {};
+    trace(root, "full check of the delivered record");
+    const auto refused = [&](std::string_view why) {
       log(root, std::string("The loader update delivered with the RTX package is not offered: ") + std::string(why));
     };
     if (off(root)) return {};
-    auto net = package_source(root, generation);
+    auto net = package_source(root, generation, config);
     if (!net) return {};
     auto result = fetch(*net, u::package_source);
     if (!result.record) {
-      say("its record or signature is missing.");
+      refused("its record or signature is missing.");
       return {};
     }
     if (!current(*result.record)) {
-      say("its record is outside its validity period.");
+      refused("its record is outside its validity period.");
       return {};
     }
     u::WindowsStore disk(root);
     if (u::load_journal(disk)) return {};  // an update is in flight: the review window says so
-    evaluate(disk, u::load_history(disk), result);
-    if (!result.message.empty()) {
-      say(result.message);
-      return {};
-    }
-    return status::LoaderOffer{result.record->version, std::string(u::package_source)};
+    const auto h = u::load_history(disk);
+    evaluate(disk, h, result);
+    if (result.message.empty()) return status::LoaderOffer{result.record->version, std::string(u::package_source)};
+    // Only a real refusal is a line: an older record than one accepted. Up to date, switched off, revoked or rolled
+    // back here are answers, not problems.
+    if (result.record->sequence < h.sequence ||
+        (result.record->sequence == h.sequence && result.record->digest != h.digest))
+      refused(result.message);
   } catch (const std::exception& e) {
     log(root, std::string("The loader update delivered with the RTX package was not accepted: ") + e.what());
   } catch (...) {

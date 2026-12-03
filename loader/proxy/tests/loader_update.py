@@ -194,11 +194,71 @@ def scenario(args, folder, case):
                         '--out', package, '--id', 'gmod-rtx-remix', '--version', '1.0.0', '--no-system-vulkan'],
                        check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         loader = package / 'native/payload/loader'
-        loader.mkdir(parents=True)
+        base_manifest = json.loads((package / 'native/manifest.json').read_bytes())
+        test_key = args.repo / 'loader/tests/keys/test-only.json'
+
+        def sign(file, key=test_key):
+            subprocess.run([args.nlctl, 'sign', '--purpose', 'loader-update', '--key', key, file],
+                           check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+        def pack(delivered, images=args.new, key=test_key, tamper=None):
+            """(Re)write the package's loader folder and manifest; None delivers nothing (a withdrawn update)."""
+            shutil.rmtree(loader, ignore_errors=True)
+            manifest = json.loads(json.dumps(base_manifest))
+            if delivered is not None:
+                loader.mkdir(parents=True)
+                for name in FILES:
+                    asset = delivered['release']['files']['bin/win64/' + name + '.dll']['asset']
+                    data = (images / (name + '.dll')).read_bytes()
+                    if tamper == 'file' and name == 'winmm':
+                        data = data[:-1] + bytes([data[-1] ^ 1])  # not the bytes the signed record names
+                    (loader / asset).write_bytes(data)
+                write(loader / 'loader-update.json', delivered)
+                sign(loader / 'loader-update.json', key)
+                if tamper == 'record':
+                    text = (loader / 'loader-update.json').read_bytes()
+                    (loader / 'loader-update.json').write_bytes(text.replace(b'"disabled": false', b'"disabled":false'))
+                for item in loader.iterdir():
+                    data = item.read_bytes()
+                    manifest['files']['native/payload/loader/' + item.name] = {'size': len(data), 'sha256': digest(data)}
+            write(package / 'native/manifest.json', manifest)
+            # A schema-1 manifest with no new key or kind: the loader's own checks accept it as it is.
+            subprocess.run([args.nlctl, 'manifest', package], check=True, capture_output=True,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+
+        def on_github(value):
+            """The record (signed with the fixture key) on "GitHub", the local test source; None empties it."""
+            for item in source.iterdir():
+                item.unlink()
+            if value is not None:
+                write(source / 'loader-update.json', value)
+                sign(source / 'loader-update.json')
+                for name in FILES:
+                    asset = value['release']['files']['bin/win64/' + name + '.dll']['asset']
+                    shutil.copyfile(args.new / (name + '.dll'), source / asset)
+
+        def lines():
+            text = (state / 'logs/loader.log').read_text(encoding='utf-8', errors='replace')
+            return [l for l in text.splitlines() if 'delivered with the RTX package' in l]
+
+        def traced():
+            file = source / 'trace.txt'
+            return file.read_text(encoding='utf-8').splitlines() if file.exists() else []
+
+        def window(flag, ending=('Both files are ready.',)):
+            p = game(flag, marker)
+            wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
+            assert marker.exists(), (case, p.poll())
+            message = read_marker()
+            marker.unlink()
+            assert any(e in message for e in ending), (case, message)
+            return p, message
+
         delivered = json.loads(json.dumps(record))
         images = args.new
+        key = test_key
         if case == 'pkg-current':
-            # The record of the release that is already installed: nothing to offer.
+            # The record of the release that is already installed (and running): the steady state.
             stem = 'gmod-native-loader-0.16.0'
             delivered['release'].update(version='0.16.0', url=delivered['release']['url'].replace('0.17.0', '0.16.0'),
                                         zip=dict(asset=stem + '+1234abcd.zip', size=20, sha256='e' * 64))
@@ -208,90 +268,145 @@ def scenario(args, folder, case):
                 data = (args.old / (name + '.dll')).read_bytes()
                 delivered['release']['files']['bin/win64/' + name + '.dll'] = dict(
                     asset=stem + '-' + name + '.dll', size=len(data), sha256=digest(data))
-        for name in FILES:
-            asset = delivered['release']['files']['bin/win64/' + name + '.dll']['asset']
-            data = (images / (name + '.dll')).read_bytes()
-            if case == 'pkg-tampered-file' and name == 'winmm':
-                data = data[:-1] + bytes([data[-1] ^ 1])  # not the bytes the signed record names
-            (loader / asset).write_bytes(data)
-        write(loader / 'loader-update.json', delivered)
-        key = args.repo / 'loader/tests/keys/test-only.json'
+        if case == 'pkg-expired':
+            now = datetime.now(timezone.utc)
+            delivered.update(issued=(now - timedelta(days=3)).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                             expires=(now - timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%SZ'))
         if case == 'pkg-untrusted':
-            # A key no build enrolls: the record is not trusted (the release tier's refusal of a development key
-            # is tested in nl_release_policy_tests).
+            # A key no build enrolls: the record is not trusted (the release tier's refusal of a development key is
+            # tested in nl_release_policy_tests).
             key = folder / 'release-key.json'
             subprocess.run([args.nlctl, 'keygen', '--id', 'release-only', '--out', key, '--unprotected'],
                            check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        subprocess.run([args.nlctl, 'sign', '--purpose', 'loader-update', '--key', key, loader / 'loader-update.json'],
-                       check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        if case == 'pkg-tampered-record':
-            text = (loader / 'loader-update.json').read_bytes()
-            (loader / 'loader-update.json').write_bytes(text.replace(b'"disabled": false', b'"disabled":false'))
+        pack(delivered, images, key, tamper={'pkg-tampered-record': 'record', 'pkg-tampered-file': 'file'}.get(case))
+        on_github(None)  # nothing on "GitHub" unless a case puts it there: a review that reached for it finds nothing
         if case == 'pkg-both':
-            # GitHub serves the same signed record: a tie, which the package wins.
-            for name in ('loader-update.json', 'loader-update.json.sig'):
-                shutil.copyfile(loader / name, source / name)
-        else:
-            # Nothing on "GitHub": a review that reached for it would find no update information.
-            for item in source.iterdir():
-                item.unlink()
-        manifest = json.loads((package / 'native/manifest.json').read_bytes())
-        for item in loader.iterdir():
-            data = item.read_bytes()
-            manifest['files']['native/payload/loader/' + item.name] = {'size': len(data), 'sha256': digest(data)}
-        write(package / 'native/manifest.json', manifest)
-        # A schema-1 manifest with no new key or kind: the loader's own checks accept it as it is.
-        subprocess.run([args.nlctl, 'manifest', package], check=True, capture_output=True,
-                       creationflags=subprocess.CREATE_NO_WINDOW)
+            shutil.copyfile(loader / 'loader-update.json', source / 'loader-update.json')  # the same signed record
+            shutil.copyfile(loader / 'loader-update.json.sig', source / 'loader-update.json.sig')
+        newer = dict(json.loads(json.dumps(delivered)), sequence=delivered['sequence'] + 1)
+        if case == 'pkg-github-newer':
+            on_github(newer)  # the same release, renewed on GitHub: the newer record governs
+        if case == 'pkg-github-disabled':
+            on_github(dict(newer, disabled=True))
+        if case == 'pkg-github-revoked':
+            on_github(dict(newer, revoked=[delivered['release']['files']['bin/win64/winmm.dll']['sha256']]))
         write(state / 'config.json', {'schema': 1, 'allow': {'workshop': [], 'dev_folders': [str(package)]}})
         subprocess.run([args.nlctl, 'plan', root], check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         if case == 'pkg-older':
-            # A newer record was accepted before (from GitHub, say): the delivered one is older.
+            # A newer record was accepted before (from GitHub, say): the delivered one is older. The update log is
+            # full: it keeps its newest outcomes in a fresh file (I1).
             write(updates / 'history.json', dict(schema=1, sequence=record['sequence'] + 100, record='a' * 64,
                                                  failed=[], revoked=[]))
+            (updates / 'update.log').write_bytes(b'x' * (1024 * 1024 + 10))
+        if case == 'pkg-withheld':
+            env['NATIVE_LOADER_TEST_WITHHELD'] = '1'
         assert start() == 0
-        offered = json.loads(status.read_bytes())['loader_update']
-        loader_log = (state / 'logs/loader.log').read_text(encoding='utf-8', errors='replace')
-        if case in ('pkg-tampered-record', 'pkg-untrusted', 'pkg-older', 'pkg-current'):
+        report = json.loads(status.read_bytes())
+        offered = report['loader_update']
+        if case in ('pkg-tampered-record', 'pkg-untrusted', 'pkg-older', 'pkg-expired'):
+            # A real refusal: no offer, one plain line.
             assert offered is None, (case, offered)
             expected = {'pkg-tampered-record': 'was not accepted', 'pkg-untrusted': 'was not accepted',
-                        'pkg-older': 'older than one already accepted', 'pkg-current': 'up to date'}[case]
-            line = [l for l in loader_log.splitlines() if 'delivered with the RTX package' in l]
-            assert line and expected in line[-1], (case, line)
+                        'pkg-older': 'older than one already accepted', 'pkg-expired': 'validity'}[case]
+            assert len(lines()) == 1 and expected in lines()[0], (case, lines())
+            if case == 'pkg-older':
+                assert (updates / 'update.log.1').stat().st_size > 1024 * 1024
+                assert 'older than one already accepted' in log_text() and len(log_text()) < 4096, log_text()
+            if case == 'pkg-expired':
+                window('--review-update', ('No update information',))[0].wait(timeout=40)
             assert not (updates / 'journal.json').exists()
             check_files(args.old)
             return
+        if case in ('pkg-current', 'pkg-withheld'):
+            # The steady state (I1): the delivered record names the running release, nothing is verified, hashed or
+            # logged; a start that withholds its Workshop packages offers nothing and its review reads none of them.
+            assert offered is None, (case, offered)
+            assert lines() == [] and traced() == [], (case, lines(), traced())
+            assert not updates.exists() or not (updates / 'update.log').exists(), log_text()
+            if case == 'pkg-withheld':
+                window('--review-update', ('No update information',))[0].wait(timeout=40)
+            check_files(args.old)
+            return
         assert offered == {'version': '0.17.0', 'source': 'package'}, (case, offered)
+        if case == 'pkg-changed-file':
+            # A delivered file changed after deployment, its size and time kept (a change the deployer's quick check of
+            # an unchanged generation does not repair): the start is unaffected, and the update is refused when its
+            # bytes are read and compared with the journal.
+            state_json = json.loads((state / 'state.json').read_bytes())
+            deployed = root / next(p['payload'] for p in state_json['current']['packages'] if p['id'] == 'gmod-rtx-remix')
+            dll = deployed / 'loader' / delivered['release']['files']['bin/win64/winmm.dll']['asset']
+            stamp = dll.stat()
+            data = bytearray(dll.read_bytes())
+            data[-1] ^= 1
+            dll.write_bytes(bytes(data))
+            os.utime(dll, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            assert start() == 0
+            again = json.loads(status.read_bytes())
+            assert again['activation']['outcome'] == report['activation']['outcome'], again['activation']
+            p, message = window('--review-update', ('stopped',))
+            assert 'differs from what the loader deployed' in message, message
+            p.wait(timeout=40)
+            assert not (updates / 'journal.json').exists() and not staged()
+            check_files(args.old)
+            return
+        flag = '--check-update' if case in ('pkg-both', 'pkg-github-newer', 'pkg-github-disabled',
+                                             'pkg-github-revoked') else '--review-update'
+        if case in ('pkg-github-disabled', 'pkg-github-revoked'):
+            # Nobody offers: the governing (newer, GitHub's) record says why, not the package's older one (M6).
+            p, message = window(flag, ('paused',) if case == 'pkg-github-disabled' else ('revoked',))
+            p.wait(timeout=40)
+            assert 'older than one' not in message, message
+            assert not (updates / 'journal.json').exists()
+            return
         (source / 'hold').touch()
-        p = game('--check-update' if case == 'pkg-both' else '--review-update', marker)
+        if case in ('pkg-withdrawn', 'pkg-renewed', 'pkg-rolled-back'):
+            (source / 'hold-final').touch()  # the helper pauses before it asks the package for the last time
+        p = None
         try:
-            wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
-            assert marker.exists(), (case, p.poll())
-            message = read_marker()
-            marker.unlink()
             if case == 'pkg-tampered-file':
+                p, message = window(flag, ('SHA-256',))
                 # The delivered file is compared with the signed record's SHA-256 before anything is staged.
-                assert 'SHA-256' in message, (case, message)
                 assert not (updates / 'journal.json').exists() and not staged(), staged()
                 check_files(args.old)
                 return
-            assert message.startswith('Both files are ready.'), (case, message)
-            assert phase() == 'pending' and journal()['source'] == 'package', journal()
+            p, message = window(flag)
+            expected_source = 'github' if case == 'pkg-github-newer' else 'package'
+            assert phase() == 'pending' and journal()['source'] == expected_source, journal()
             helpers = finished()
             (source / 'hold').unlink()
             assert p.wait(timeout=20) == 0
-            wait_helper(helpers, 'the delivered installation')
+            if case in ('pkg-withdrawn', 'pkg-renewed', 'pkg-rolled-back'):
+                # The package changes between the consent and the swap; the helper's last look is at the package only.
+                if case == 'pkg-withdrawn':
+                    pack(None)
+                else:
+                    pack(dict(json.loads(json.dumps(delivered)),
+                              sequence=delivered['sequence'] + (1 if case == 'pkg-renewed' else -1)))
+                subprocess.run([args.nlctl, 'apply', root], check=True, capture_output=True,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+                (source / 'hold-final').unlink()
+                wait_helper(helpers, 'the final check of the changed package')
+                if case != 'pkg-renewed':
+                    assert phase() == 'retired:cancelled', (case, phase(), log_text())
+                    assert ('no longer delivers' if case == 'pkg-withdrawn' else 'older update record') in log_text()
+                    check_files(args.old)
+                    return
+            else:
+                wait_helper(helpers, 'the delivered installation')
             assert phase() == 'trial', (case, phase(), log_text())
             check_files(args.new)
             assert start() == 0
-            assert phase() == 'retired:committed' and journal()['source'] == 'package', journal()
+            assert phase() == 'retired:committed' and journal()['source'] == expected_source, journal()
             check_files(args.new)
-            # The committed update is not offered again.
+            # The committed update is not offered again, and nothing is logged about it.
             assert json.loads(status.read_bytes())['loader_update'] is None
+            assert lines() == [], lines()
             return
         finally:
-            (source / 'hold').unlink(missing_ok=True)
-            p.wait(timeout=40)
+            for name in ('hold', 'hold-final'):
+                (source / name).unlink(missing_ok=True)
+            if p:
+                p.wait(timeout=40)
     if case == 'review-only':
         # ADR 0321: Review update asks only the RTX package. GitHub's record (the local test source) is not contacted:
         # with no delivered update there is no update information. The GitHub cases below use the explicit check.
@@ -596,7 +711,9 @@ def main():
     cases = ('review-only', 'missing', 'decline', 'truncated', 'wrong-name', 'wrong-version', 'wrong-pe', 'race', 'retry',
              'rollback', 'offline', 'kill', 'renew', 'revoked', 'edited', 'withdraw', 'mid-swap', 'interrupted',
              'busy', 'image', 'repair', 'manual', 'junction', 'pkg', 'pkg-both', 'pkg-tampered-record',
-             'pkg-tampered-file', 'pkg-older', 'pkg-current', 'pkg-untrusted')
+             'pkg-tampered-file', 'pkg-older', 'pkg-current', 'pkg-untrusted', 'pkg-expired', 'pkg-github-newer',
+             'pkg-github-disabled', 'pkg-github-revoked', 'pkg-withdrawn', 'pkg-renewed', 'pkg-rolled-back',
+             'pkg-changed-file', 'pkg-withheld')
     for case in (args.cases.split(',') if args.cases else cases):
         try:
             scenario(args, base / case, case)

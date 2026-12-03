@@ -124,12 +124,15 @@ class LoaderUpdateRelease(unittest.TestCase):
                                            '--out', str(self.out), '--nlctl', 'unused']), 1)
         self.assertFalse(self.out.exists())
 
-    def release(self, version, previous=None):
+    def release(self, version, previous=None, salt=b''):
         out = self.path/('v'+version)
         history = ('--previous', previous) if previous else ('--first',)
         status, err = self.run_tool('make', *history, '--bundle', self.bundle(version), '--tag', 'v'+version, '--out', out)
         self.assertEqual(status, 0, err)
         return out
+
+    # The fixture key stands for a release key where a test passes this table (the real table lists it as none).
+    TABLE = 'NL_KEY("test-only", both, "' + 'A' * 86 + '==", release)\n'
 
     def test_a_published_release_is_imported_as_the_packages_delivered_update(self):
         # ADR 0321: the release's record, signature and two DLLs, checked, replace the previous release's in fixes/loader.
@@ -137,7 +140,7 @@ class LoaderUpdateRelease(unittest.TestCase):
             self.skipTest('requires the compiled test CLI')
         packages = self.path/'packages'
         first = self.release('0.17.0')
-        summary = release.import_release(first, SIGNER, packages=packages, require_release=False)
+        summary = release.import_release(first, SIGNER, packages=packages, require_release=False, table=self.TABLE)
         index = json.loads((packages/'fixes/files.json').read_bytes())['files']
         self.assertEqual(sorted(index), sorted('loader/' + n for n in ('loader-update.json', 'loader-update.json.sig',
             'gmod-native-loader-0.17.0-winmm.dll', 'gmod-native-loader-0.17.0-wsock32.dll')))
@@ -145,10 +148,11 @@ class LoaderUpdateRelease(unittest.TestCase):
                          hashlib.sha256((first/'loader-update.json').read_bytes()).hexdigest())
         self.assertTrue(summary['files'])
         second = self.release('0.18.0', previous=first)
-        release.import_release(second, SIGNER, packages=packages, require_release=False)
+        release.import_release(second, SIGNER, packages=packages, require_release=False, table=self.TABLE)
         index = json.loads((packages/'fixes/files.json').read_bytes())['files']
         self.assertEqual(sorted(index), sorted('loader/' + n for n in ('loader-update.json', 'loader-update.json.sig',
             'gmod-native-loader-0.18.0-winmm.dll', 'gmod-native-loader-0.18.0-wsock32.dll')))  # the old release is gone
+        self.assertEqual(release.check_packaged(packages, SIGNER, table=self.TABLE, require_release=False), 4)
 
     def test_an_import_refuses_what_is_not_the_signed_release(self):
         if not SIGNER.is_file():
@@ -168,7 +172,10 @@ class LoaderUpdateRelease(unittest.TestCase):
         (cases['missing-dll']/'gmod-native-loader-0.17.0-wsock32.dll').unlink()
         for name, folder in cases.items():
             with self.assertRaises((ValueError, OSError, subprocess.CalledProcessError), msg=name):
-                release.import_release(folder, SIGNER, packages=packages, require_release=False)
+                release.import_release(folder, SIGNER, packages=packages, require_release=False, table=self.TABLE)
+        # Signed by a key the real table does not list as a release key for loader-update.
+        with self.assertRaises(ValueError):
+            release.import_release(good, SIGNER, packages=packages, require_release=False)
         self.assertFalse((packages/'fixes/files.json').exists())  # nothing was stored
         # A prerelease is never carried; the command line also requires release builds (the fixture is none).
         rc = self.path/'rc'
@@ -176,11 +183,38 @@ class LoaderUpdateRelease(unittest.TestCase):
                                     'v0.18.0-rc.1', '--out', rc, '--allow-prerelease')
         self.assertEqual(status, 0, err)
         with self.assertRaises(ValueError):
-            release.import_release(rc, SIGNER, packages=packages, require_release=False)
+            release.import_release(rc, SIGNER, packages=packages, require_release=False, table=self.TABLE)
         with self.assertRaises(ValueError):
             release.delivered_files(good)  # not a release build
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(release.main(['import', '--release', str(good), '--nlctl', str(SIGNER)]), 1)
+
+    def test_the_import_needs_a_release_build_nlctl(self):
+        # I2: a development or test build's nlctl trusts development keys; the import refuses it before writing.
+        packages = self.path/'packages'
+        for cli in (BUILD/'cli/nlctl.exe', SIGNER):
+            if not cli.is_file():
+                self.skipTest('requires the built nlctl')
+            self.assertNotEqual(release.nlctl_tier(cli), 'release')
+            with self.assertRaisesRegex(ValueError, 'release build'):
+                release.import_release(self.path, cli, packages=packages)
+        self.assertFalse(packages.exists())
+
+    def test_the_packaged_delivered_update_is_a_signed_release(self):
+        # I2, the hand route: whatever packages/fixes/loader/ holds (a bare inputs.py import included) must be exactly
+        # a release record a release key signed for loader-update and the two DLLs it names. Empty, it checks nothing.
+        cli = BUILD/'cli/nlctl.exe'
+        count = release.check_packaged(nlctl=cli if cli.is_file() else None)
+        self.assertGreaterEqual(count, 0)
+        if not SIGNER.is_file():
+            self.skipTest('requires the compiled test CLI')
+        import inputs
+        packages = self.path/'packages'
+        good = self.release('0.17.0')
+        inputs.import_files('fixes', [(good, 'loader')], [], None, True, packages=packages, log=lambda *_: None)
+        with self.assertRaises(ValueError):  # signed by a development key: never published
+            release.check_packaged(packages, SIGNER, require_release=False)
+        self.assertEqual(release.check_packaged(packages, SIGNER, table=self.TABLE, require_release=False), 4)
 
     def test_built_bundle_signed_with_fixture_and_refused_by_shipping_trust(self):
         if not SIGNER.is_file():

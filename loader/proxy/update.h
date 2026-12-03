@@ -14,6 +14,11 @@ std::unique_ptr<update::Transport> source(const fs::Path& root);  // test target
 bool test_images() noexcept;
 void trial_checkpoint(const fs::Path& root);  // empty in production
 void trial_image_check(const fs::Path& root);  // empty in production; a test build can make the check fail
+// Test seams, empty in production (ADR 0321): a pause before the helper's final check of its source; a note that a
+// start took the full check of a delivered record; a start that withholds its Workshop packages.
+void before_final_check(const fs::Path& root);
+void trace(const fs::Path& root, std::string_view what) noexcept;
+bool test_withheld() noexcept;
 void perform_swap(const fs::Path&, update::Store&, update::Journal&);
 std::string image_version(const fs::Path& root, std::string_view relative, std::size_t slot,
                           const std::string& expected_hash);

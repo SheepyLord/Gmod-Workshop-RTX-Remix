@@ -46,7 +46,7 @@ int update_probe(const wchar_t* marker, bool check) {
       }
       if (text.starts_with(L"Both files are ready.") || text.starts_with(L"No update information") ||
           text.starts_with(L"The approval was withdrawn.") ||
-          text.starts_with(L"The loader update stopped.") || text.find(L"project has paused") != text.npos) {
+          text.find(L"The loader update stopped.") != text.npos || text.find(L"project has paused") != text.npos) {
         SendMessageW(window, WM_COMMAND, IDCANCEL, 0);
         done = true;
         continue;

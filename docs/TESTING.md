@@ -213,7 +213,10 @@ development folder. Cases: `pkg` (the start reports the offer in `status.json`; 
 whole flow with nothing on "GitHub"; the journal says `package`), `pkg-both` (the explicit check finds the same
 record in both sources: the package wins the tie), `pkg-tampered-record`, `pkg-untrusted` (signed by a key no build
 enrolls), `pkg-older` (a newer record accepted before) and
-`pkg-current` (the installed release): no offer and one log line each; `pkg-tampered-file` (offered, then refused
+`pkg-expired`: no offer and exactly one log line each; `pkg-current` (the steady state: no log line, no full check,
+through the test build's trace seam) and `pkg-withheld`; `pkg-github-newer`, `-disabled`, `-revoked` (the governing
+record decides, and the window says why); `pkg-withdrawn`, `-renewed`, `-rolled-back` (the package changes between
+consent and swap; `hold-final` pauses the helper); `pkg-changed-file`; `pkg-tampered-file` (offered, then refused
 by its SHA-256 before anything is staged). `tools/tests/test_loader_update_release.py` imports releases into a
 temporary `packages/` and refuses tampered, extra, unsigned and prerelease folders; `test_package_fixes.py` checks
 the payload in a schema-1 manifest; `menu_diagnostics_harness.js` the reminder with Review update from

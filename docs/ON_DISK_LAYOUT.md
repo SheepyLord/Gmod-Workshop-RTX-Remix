@@ -544,5 +544,6 @@ The delivered update ([ADR 0321](decisions/0321-the-loader-update-delivered-with
 record, its signature and the two DLLs as the package deployed them. A start reads only whether the record is there;
 the updater reads the files through the journal's size and SHA-256 when it judges the offer and when the player
 reviews it. `journal.json` and `last-journal.json` carry `source`, `package` or `github`: where the approved files came
-from, which the helper's final check asks again. `garrysmod/data/native-loader/status.json` has `loader_update`
+from, which the helper's final check asks again; an absent `source` means `github`, and a reader passes over a
+top-level key it does not know. `update.log` keeps its newest outcomes: at 1 MiB it becomes `update.log.1`. `garrysmod/data/native-loader/status.json` has `loader_update`
 (`{"version", "source": "package"}` or `null`): the update this start offers, which the menu's reminder shows.

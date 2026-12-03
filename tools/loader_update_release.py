@@ -170,11 +170,27 @@ PART, FOLDER = 'fixes', 'loader'
 RECORD_CAP, SIDECAR_CAP = 64 * 1024, 8192
 
 
+MIN_VALIDITY = timedelta(days=30)  # a record carried by the package must stay valid for at least this long
+
+
+def delivered_name(name):
+    """The four names a delivered update may have (the loader's own rule, update_package.h)."""
+    if name in (RECORD, RECORD + '.sig'):
+        return True
+    match = re.fullmatch(r'gmod-native-loader-(.+)-(winmm|wsock32)\.dll', name)
+    if not match:
+        return False
+    try:
+        precedence(match[1])
+        return True
+    except ValueError:
+        return False
+
+
 def delivered_files(folder, require_release=True):
     """The release's four files in `folder`, checked against the record: {name: bytes}. Nothing else may be there.
 
-    The signature is not checked here (the package build does not hold the release key's trust); `import` checks it
-    with the release build's nlctl before anything is stored."""
+    The signature is checked by check_published (with nlctl and the key table), not here."""
     folder = Path(folder)
     names = sorted(item.name for item in folder.iterdir())
     raw = (folder / RECORD).read_bytes()
@@ -198,30 +214,100 @@ def delivered_files(folder, require_release=True):
         data = (folder / asset).read_bytes()
         if len(data) != entry['size'] or hashlib.sha256(data).hexdigest() != entry['sha256']:
             raise ValueError(asset + ' is not the file the signed record names.')
+        if 'NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le') in data:
+            raise ValueError(asset + ' is a test build.')
         if require_release and 'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le') not in data:
             raise ValueError(asset + ' is not a release build.')
         files[asset] = data
     if names != sorted(files):
         raise ValueError('The release folder must hold exactly the record, its signature and the two DLLs: ' +
-                         ', '.join(sorted(set(names) - set(files))))
+                         ', '.join(sorted(set(names) ^ set(files))))
     return files
 
 
-def import_release(folder, nlctl, packages=None, require_release=True):
+def release_update_keys(table=None):
+    """The ids of the release keys project_keys.inc enrolls for loader-update (the table package_loader.py reads)."""
+    table = table if table is not None else (Path(__file__).resolve().parents[1] /
+                                             'loader/core/src/project_keys.inc').read_text(encoding='ascii')
+    ids = set()
+    for line in table.splitlines():
+        match = re.fullmatch(r'\s*NL_KEY\("([^"]+)",\s*(both|render_recipes|loader_update),\s*"[^"]+",\s*(development|release)\)\s*',
+                             line)
+        if match and match[3] == 'release' and match[2] in ('both', 'loader_update'):
+            ids.add(match[1])
+    return ids
+
+
+def signer(record_file, nlctl):
+    """The key that signed the record, as the given nlctl verifies it for loader-update; raises when it does not."""
+    done = subprocess.run([str(nlctl), 'verify', '--purpose', 'loader-update', str(record_file)], capture_output=True,
+                          text=True, timeout=30)
+    match = re.search(r'Verified by (\S+)', done.stdout)
+    if done.returncode or not match:
+        raise ValueError('The release record\'s signature does not verify for loader-update.')
+    return match[1]
+
+
+def check_published(folder, nlctl, table=None, now=None, require_release=True):
+    """A published release as the package may carry it: the four files, a record a release key for loader-update
+    signed, two release DLLs the record names, and at least 30 days of validity left. Returns {name: bytes}."""
+    files = delivered_files(folder, require_release)
+    key = signer(Path(folder) / RECORD, nlctl)
+    if key not in release_update_keys(table):
+        raise ValueError('The release record is signed by ' + key + ', not by a release key for loader-update.')
+    record = json.loads(files[RECORD].decode('utf-8'))
+    expires = datetime.strptime(record['expires'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+    if expires - (now or datetime.now(timezone.utc)) < MIN_VALIDITY:
+        raise ValueError('The release record expires on ' + record['expires'] + ': renew it before it is carried.')
+    return files
+
+
+def nlctl_tier(nlctl):
+    """The tier of the key table linked into an nlctl (release, development), or None for any other build."""
+    import package_loader
+    try:
+        return package_loader.linked_table(Path(nlctl).read_bytes())[0]
+    except (package_loader.BundleError, OSError):
+        return None
+
+
+def import_release(folder, nlctl, packages=None, require_release=True, table=None, now=None):
     """Check a published release's files and store them as the package's delivered update, replacing the last."""
     import inputs
-    subprocess.run([str(nlctl), 'verify', '--purpose', 'loader-update', str(Path(folder) / RECORD)], check=True,
-                   capture_output=True)
-    files = delivered_files(folder, require_release)
+    if require_release and nlctl_tier(nlctl) != 'release':
+        raise ValueError('Import with a release build\'s nlctl: this one does not carry the release key table.')
     scratch = Path(__file__).resolve().parents[1] / 'out/tmp'
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         stage = Path(tmp) / FOLDER
         stage.mkdir()
-        for name, data in files.items():  # exactly the bytes checked above
-            (stage / name).write_bytes(data)
+        for item in Path(folder).iterdir():  # the staged copy is what is checked and stored (one read)
+            if item.is_file():
+                (stage / item.name).write_bytes(item.read_bytes())
+        check_published(stage, nlctl, table, now, require_release)
         kwargs = {'packages': packages} if packages else {}
         return inputs.import_files(PART, [(stage, FOLDER)], [], None, True, log=lambda *_: None, **kwargs)
+
+
+def check_packaged(packages=None, nlctl=None, table=None, require_release=True):
+    """The gate's check of the stored delivered update (packages/fixes/loader/): whatever is there, by whatever route it
+    came, must be a published release as check_published demands. Returns how many files it checked (0: none)."""
+    import inputs
+    packages = Path(packages) if packages else inputs.PACKAGES
+    index = packages / PART / 'files.json'
+    if not index.exists():
+        return 0
+    stored = [rel for rel in json.loads(index.read_text(encoding='utf-8'))['files'] if rel.startswith(FOLDER + '/')]
+    if not stored:
+        return 0
+    if not nlctl:
+        raise ValueError('build nlctl to check the delivered loader update in packages/fixes/loader/')
+    scratch = Path(__file__).resolve().parents[1] / 'out/tmp'
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        inputs.extract(PART, FOLDER + '/', Path(tmp), packages=packages)
+        check_published(tmp, nlctl, table, require_release=require_release)
+    return len(stored)
 
 
 def main(argv=None):

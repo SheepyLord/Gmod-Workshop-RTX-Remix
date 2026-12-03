@@ -27,6 +27,29 @@ bool test_images() noexcept { return true; }
 void trial_checkpoint(const fs::Path& root) {
   if (fs::stat(root / L"native-loader/test-update-source/fail-trial").exists) ExitProcess(83);
 }
+void before_final_check(const fs::Path& root) {
+  // hold-final: the helper waits here, before it asks its source for the last time, while the test changes the package.
+  const auto dir = root / L"native-loader/test-update-source";
+  for (unsigned i = 0; i < 1200 && fs::stat(dir / L"hold-final").exists; ++i) Sleep(50);
+}
+void trace(const fs::Path& root, std::string_view what) noexcept {
+  try {
+    const auto file = root / L"native-loader/test-update-source/trace.txt";
+    if (!fs::stat(file.parent_path()).exists) return;
+    std::string line(what);
+    line += "\r\n";
+    HANDLE h = CreateFileW(file.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n{};
+    WriteFile(h, line.data(), static_cast<DWORD>(line.size()), &n, nullptr);
+    CloseHandle(h);
+  } catch (...) {
+  }
+}
+bool test_withheld() noexcept {
+  wchar_t flag[4]{};
+  return GetEnvironmentVariableW(L"NATIVE_LOADER_TEST_WITHHELD", flag, 4) == 1 && flag[0] == L'1';
+}
 void trial_image_check(const fs::Path& root) {
   if (fs::stat(root / L"native-loader/test-update-source/fail-image").exists)
     throw std::runtime_error("The test source failed the trial's image check.");
@@ -71,6 +94,9 @@ std::unique_ptr<update::Transport> source(const fs::Path&) { return std::make_un
 bool test_images() noexcept { return false; }
 void trial_checkpoint(const fs::Path&) {}
 void trial_image_check(const fs::Path&) {}
+void before_final_check(const fs::Path&) {}
+void trace(const fs::Path&, std::string_view) noexcept {}
+bool test_withheld() noexcept { return false; }
 void perform_swap(const fs::Path&, update::Store& disk, update::Journal& journal) { update::swap(disk, journal); }
 #endif
 }  // namespace nl::proxy::updater

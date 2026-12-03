@@ -1,4 +1,5 @@
 #include "runtime.h"
+#include "update_package.h"
 #include "backend.h"
 #include "../client/catalog.h"
 #include "modules.h"
@@ -240,8 +241,10 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
       const auto folded = paths::fold(record.path);
       if (folded == recipe_path || folded == signature_path) continue;
     }
+    // Only the four names a delivered update has (M2); any other file there is checked like the rest of the payload.
     if (record.package == runtime->id && record.path.size() > delivered_update.size() &&
-        paths::fold(record.path).starts_with(delivered_update))
+        paths::fold(record.path).starts_with(delivered_update) &&
+        updater::delivered_name(std::string_view(record.path).substr(delivered_update.size())))
       continue;
     check_record(record);
   }

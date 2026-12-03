@@ -374,4 +374,15 @@ TEST_CASE("loader update: the journal records where the approved files came from
   auto text = u::encode(f.j);
   text.replace(text.find("\"package\""), 9, "\"network\"");
   CHECK_THROWS_AS(u::journal(text), std::exception);
+  // Read across versions (M1): a journal without the key is GitHub's; a later loader's extra top-level key is passed
+  // over; the nested consent stays closed.
+  auto older = u::encode(f.j);
+  older.replace(older.find(",\"source\":\"package\""), 19, "");
+  CHECK(u::journal(older).source == "github");
+  auto later = u::encode(f.j);
+  later.insert(later.rfind('}'), ",\"later\":true");
+  CHECK(u::journal(later).source == "package");
+  auto consent = u::encode(f.j);
+  consent.insert(consent.find("\"record\":"), "\"later\":true,");
+  CHECK_THROWS_AS(u::journal(consent), std::exception);
 }

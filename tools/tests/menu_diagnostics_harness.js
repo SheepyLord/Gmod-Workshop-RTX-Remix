@@ -344,6 +344,12 @@ for (const code of Object.keys(labels)) {
   assert.equal(calls().length, 1);
   assert.equal(calls()[0].length, 1, 'the request carries no URL, version, digest or consent');
   assert(!calls()[0][0].includes('CheckUpdate'));
+  // A newer release the package only knows of does not replace the delivered version Review update reviews (M8).
+  const both = menuCase({language: code, current: '0.17.0', release: '0.19.0', delivered: '0.18.0'});
+  both.receive({can_review_update: true});
+  const shown = all(both.modal()).map(n => n.textContent || '').join(' ');
+  assert(shown.includes('0.18.0') && !shown.includes('0.19.0'), shown);
+  assert(hasButton(both, 'update_review', code));
   // A release the package only knows of (no delivered files) has no Review update: Open the release page stays.
   const known = menuCase({language: code, current: '0.16.0', release: '0.17.0'});
   known.receive({can_review_update: true});

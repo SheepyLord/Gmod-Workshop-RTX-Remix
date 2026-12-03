@@ -109,8 +109,9 @@ std::string encode(const Journal& j) {
 Journal journal(std::string_view bytes) {
   const auto v = document(bytes);
   schema(v);
-  keys(v, {"schema", "phase", "consent", "old_version", "old", "symbols", "old_receipt", "new_receipt", "helper",
-           "attempts", "tries", "source"});
+  // The journal is read across loader versions (the helper is the old loader's copy; the new loader writes the trial
+  // and the commit). Schema 1 therefore grows only by optional keys whose absence means the earlier behaviour, and a
+  // reader passes over top-level keys it does not know (ADR 0321). The nested objects stay closed.
   Journal j;
   const auto phase = field(v, "phase").as_string();
   const auto it = std::find(phases.begin(), phases.end(), phase);
@@ -135,7 +136,7 @@ Journal journal(std::string_view bytes) {
   const auto tries = field(v, "tries").as_int();
   require(tries >= 0 && tries <= max_tries, "The update journal has an invalid retry count.");
   j.tries = static_cast<unsigned>(tries);
-  j.source = field(v, "source").as_string();
+  if (const auto* source = v.find("source")) j.source = source->as_string();  // absent: GitHub (ADR 0317's only source)
   require(j.source == package_source || j.source == github_source, "The update journal has an unknown source.");
   return j;
 }

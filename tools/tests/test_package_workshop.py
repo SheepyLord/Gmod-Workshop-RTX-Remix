@@ -120,6 +120,18 @@ class CombineTests(unittest.TestCase):
         with self.assertRaisesRegex(pw.CombineError, 'more than one part'):
             self.combine([self.fixes, other])
 
+    def test_only_a_delivered_loader_update_is_under_payload_loader(self):
+        # ADR 0321, M2: activation passes over the four names of a delivered update; no other file may sit there.
+        for name, refused in (('loader-update.json', False), ('gmod-native-loader-0.17.0-wsock32.dll', False),
+                              ('notes.txt', True), ('gmod-native-loader-x-winmm.dll', True), ('sub/loader-update.json', True)):
+            other = write_package(self.root / ('loader-' + str(len(name))), {'schema': 1, 'id': 'o', 'version': '1.0.0',
+                                  'kinds': ['root-files']}, {'native/payload/loader/' + name: b'x'})
+            if refused:
+                with self.assertRaisesRegex(pw.CombineError, 'native/payload/loader', msg=name):
+                    self.combine([self.fixes, other], out=self.root / ('out-' + str(len(name))), gma=None)
+            else:
+                self.combine([self.fixes, other], out=self.root / ('out-' + str(len(name))), gma=None)
+
     def test_two_runtimes_are_refused(self):
         second = write_package(self.root / 'rt2', {**RUNTIME[0], 'id': 'rt2'}, {'native/payload/runtime2/d3d9.dll': b'MZ'})
         with self.assertRaisesRegex(pw.CombineError, 'runtime'):

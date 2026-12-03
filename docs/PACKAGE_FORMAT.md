@@ -260,8 +260,11 @@ The distribution package (`gmod-rtx-remix`, the runtime's owner) may list `nativ
 The distribution package may also list a released loader as its delivered update, in the same ordinary `files` table
 with no new key or kind: `native/payload/loader/loader-update.json`, its adjacent `.sig` and the two DLLs under their
 release asset names (`gmod-native-loader-<version>-winmm.dll`, `-wsock32.dll`). Loader 0.16.0 deploys them as opaque
-payload and neither reads nor loads them. A loader with the updater offers them through the same checks as GitHub's
-release record; a damaged file costs only the update. The input is the fixes part's `loader/` folder, imported only
+payload and neither reads nor loads them, but checks their size and time at an RTX start like every runtime payload
+file, so a changed file fails its RTX start until the next deployment puts it back. A loader with the updater offers
+them through the same checks as GitHub's release record and passes over these four names at activation, so for it a
+damaged file costs only the update. No other file may be under `native/payload/loader/` (the combined build refuses
+one), and the build carries only a record a release key signed for `loader-update`. The input is the fixes part's `loader/` folder, imported only
 from a published release by `tools/loader_update_release.py import`. [ADR 0321](decisions/0321-the-loader-update-delivered-with-the-rtx-package.md)
 
 ### Engine conditions and recipe limits

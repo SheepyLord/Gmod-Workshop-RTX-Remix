@@ -8,7 +8,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 #include <fstream>
 #include <thread>
@@ -598,4 +600,78 @@ TEST_CASE("fs_accel marker: a start that ended before its hooks settled leaves t
   // Text that is no marker counts as none.
   std::ofstream(path) << "not a marker";
   CHECK(nl::fs_accel::check_marker(path, self) == MarkerCheck::None);
+}
+
+namespace {
+// A FILETIME as the loader writes `time_utc` ("2026-12-03T12:05:30.311Z").
+std::string utc_text(unsigned long long filetime) {
+  FILETIME file{static_cast<DWORD>(filetime & 0xffffffffu), static_cast<DWORD>(filetime >> 32)};
+  SYSTEMTIME time{};
+  FileTimeToSystemTime(&file, &time);
+  char text[40]{};
+  std::snprintf(text, sizeof(text), "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ", time.wYear, time.wMonth, time.wDay, time.wHour,
+                time.wMinute, time.wSecond, time.wMilliseconds);
+  return text;
+}
+}  // namespace
+
+TEST_CASE("fs_accel marker: a start the loader saw quit cleanly does not leave the hooks out (ADR 0327)") {
+  using nl::fs_accel::MarkerCheck;
+  using nl::fs_accel::PreviousStart;
+  using nl::fs_accel::ProcessStamp;
+  constexpr unsigned long long kSecond = 10000000ull;
+  const auto folder = nl::test::scratch_dir("fs_accel_marker_clean");
+  const std::wstring path = (folder / "data" / "nativeloader" / "load_accel_pending.txt").wstring();
+  const auto status_path = folder / "data" / "native-loader" / "status.json";
+  std::filesystem::create_directories(status_path.parent_path());
+  const ProcessStamp self = nl::fs_accel::current_stamp();
+  // A start that is gone: its marker stayed (it ended before a map had loaded with the hooks).
+  STARTUPINFOW startup{};
+  startup.cb = sizeof(startup);
+  PROCESS_INFORMATION child{};
+  wchar_t command[] = L"cmd.exe /c exit 0";
+  REQUIRE(CreateProcessW(nullptr, command, nullptr, nullptr, FALSE, CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr,
+                         &startup, &child));
+  FILETIME created{}, exited{}, kernel{}, user{};
+  REQUIRE(GetProcessTimes(child.hProcess, &created, &exited, &kernel, &user));
+  const ProcessStamp gone{child.dwProcessId,
+                          (static_cast<unsigned long long>(created.dwHighDateTime) << 32) | created.dwLowDateTime};
+  TerminateProcess(child.hProcess, 0);
+  WaitForSingleObject(child.hProcess, 5000);
+  CloseHandle(child.hThread);
+  CloseHandle(child.hProcess);
+  REQUIRE(nl::fs_accel::write_marker(path, gone));
+  const auto status = [&](unsigned long long pid, const std::string& reason, unsigned long long began) {
+    std::ofstream(status_path, std::ios::binary)
+        << "{\"schema\":1,\"process_id\":" << pid << ",\"previous_session\":{\"reason\":\"" << reason
+        << "\",\"time_utc\":\"" << utc_text(began) << "\",\"folder\":\"\"},\"utc\":\"x\"}\n";
+    return nl::fs_accel::previous_start(status_path.wstring(), self.pid);
+  };
+  // The loader saw it quit cleanly, its record beginning a second after the process: the hooks stay in.
+  PreviousStart previous = status(self.pid, "clean", gone.created + kSecond);
+  CHECK(previous.known);
+  CHECK(previous.clean);
+  CHECK(previous.began / 10000 == (gone.created + kSecond) / 10000);  // milliseconds kept
+  CHECK(nl::fs_accel::check_marker(path, self, previous) == MarkerCheck::Clean);
+  CHECK(nl::fs_accel::check_marker(path, self) == MarkerCheck::LeftOut);  // without the loader's record, as before
+  // A crash, a hang ended by force: left out once, as before.
+  CHECK(nl::fs_accel::check_marker(path, self, status(self.pid, "crash", gone.created + kSecond)) == MarkerCheck::LeftOut);
+  CHECK(nl::fs_accel::check_marker(path, self, status(self.pid, "unknown", gone.created)) == MarkerCheck::LeftOut);
+  // A clean start that is not the marker's (a later one, the marker older): left out.
+  CHECK(nl::fs_accel::check_marker(path, self, status(self.pid, "clean", gone.created + 600 * kSecond)) ==
+        MarkerCheck::LeftOut);
+  CHECK(nl::fs_accel::check_marker(path, self, status(self.pid, "clean", gone.created - 60 * kSecond)) ==
+        MarkerCheck::LeftOut);
+  // Another start's status file says nothing about this one.
+  previous = status(self.pid + 1, "clean", gone.created + kSecond);
+  CHECK(!previous.known);
+  CHECK(nl::fs_accel::check_marker(path, self, previous) == MarkerCheck::LeftOut);
+  // No file, or text that is no status: unknown.
+  std::filesystem::remove(status_path);
+  CHECK(!nl::fs_accel::previous_start(status_path.wstring(), self.pid).known);
+  std::ofstream(status_path, std::ios::binary) << "{\"process_id\":" << self.pid << ",\"previous_session\":null}";
+  CHECK(!nl::fs_accel::previous_start(status_path.wstring(), self.pid).known);
+  // A still-running process's marker stays Running whatever the loader recorded.
+  REQUIRE(nl::fs_accel::write_marker(path, self));
+  CHECK(nl::fs_accel::check_marker(path, self, PreviousStart{true, true, self.created}) == MarkerCheck::None);
 }

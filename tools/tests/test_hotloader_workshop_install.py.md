@@ -33,3 +33,8 @@ LuaJIT process. [Scenario assertions](hotloader_workshop_install_harness.lua.md#
 
 `supersede_server_old`: an older version a multiplayer server still offers alone stays usable on the client (the code
 validation of 2026-12-01, H2).
+
+`scan_paced` and `test_a_scan_is_paced_by_its_share_of_a_frame`
+([ADR 0328](../../docs/decisions/0328-scans-after-a-maps-start-take-a-share-of-each-frame.md)): a scan's
+reconciliation on a slow disk takes many short steps with the scan's pacer and gives the same result; the shipped
+`W.Scan` hands its pacer to `discover` and `W.Reconcile`, and `complete` and `verify` call it before each file.

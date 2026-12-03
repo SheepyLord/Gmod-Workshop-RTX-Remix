@@ -29,8 +29,8 @@ In the server and the client realm it:
 2. Calls `Install()` for the module's file lookup hooks (part A). They are hooked once per process: normally at menu
    start already, by the companion's [`load_accel.lua`](../../../../companion/nativeloader/lua/nativeloader/menu/load_accel.lua.md),
    which this only adopts (the other realm's copy of the module likewise). The module leaves them out once after a
-   start that ended before a map had loaded with them (its marker `data/nativeloader/load_accel_pending.txt`); then one
-   line says why. The checks' switch is passed on only when it is on, so a map change does not turn off checks turned
+   start that ended before a map had loaded with them (its marker `data/nativeloader/load_accel_pending.txt`), unless
+   the loader recorded that start's end as a clean quit (ADR 0327); then one line says why. The checks' switch is passed on only when it is on, so a map change does not turn off checks turned
    on in the other realm.
 3. Replaces `file.Find` with a function that, for a path that is not one of GMod's search paths (`GAME`, `LUA`,
    `DATA`, a mounted game's folder, ...) and the default or `namedesc` sorting, asks the module's index

@@ -18,6 +18,11 @@ local StatePath='mmd_hotloader/workshop/state.json'
 local Chunk=48*1024
 local MaxPackageBytes=4*1048576
 local ChunkBudget,VerifyBudget=.004,.003
+-- A scan's share of a frame (the stutter round, 2026-12-03): its discovery and reconciliation look at every file of
+-- every Workshop-provided model (a size and a time each, 2,000 and more in the user's game), which in one frame froze
+-- the game for 0.24-10.7 s after a map's start, depending on how fast the disk answered. Paced, they yield once they
+-- have used this much of a frame and go on in the next.
+local ScanBudget=.004
 W.packages=W.packages or {}
 W.origins=W.origins or {}
 W.provided=W.provided or {}
@@ -189,9 +194,10 @@ local function itemFor(package,kind,id) for _,item in ipairs(package and package
 -- game) looks cached but has no completion record: it resumes on the next scan.
 -- Files of a model this addon installed must also keep their sizes (verify hashes
 -- those modified since); the player's own import of the model only needs every file.
-local function complete(item,package,installed)
+local function complete(item,package,installed,pace)
  if not item or not inCache(item.kind,item.asset) then return false end
  for _,path in ipairs(item.files) do
+  if pace then pace() end
   local name='mmd_hotloader/'..path
   if installed then if (file.Size(name,'DATA') or -1)~=package.files[path].size then return false end
   elseif not file.Exists(name,'DATA') then return false end
@@ -289,11 +295,12 @@ end
 -- too (it names the source model's hash), and if all match, the package's hashes
 -- are recorded as the model's.
 local checks,checked={},{}
-local function verify(package,item,adopt)
+local function verify(package,item,adopt,pace)
  local key=W.Key(item.kind,item.asset)
  if checked[key]==package.id then return end
  local rec=W.state.assets[key] local times=rec and rec.times or {} local files={}
  for index,path in ipairs(item.files) do
+  if pace then pace() end
   if times[path]~=file.Time('mmd_hotloader/'..path,'DATA') or (adopt and path:match('^assets/%x+/manifest%.json$')) then files[#files+1]=index end
  end
  if #files==0 then checked[key]=package.id return end
@@ -310,12 +317,12 @@ end
 -- An installed model that is up to date by its record: hashed again only where its files changed on disk. A record
 -- from before ADR 0278 gets its hashes: from the package that installed it, without reading anything; from another
 -- package, once its manifest.json matches this one's.
-local function track(rec,item,package)
+local function track(rec,item,package,pace)
  if item.kind=='character' and rec.sums==nil then
-  if rec.package==package.id then rec.sums=sums(item,package) verify(package,item) return true end
-  verify(package,item,true) return false
+  if rec.package==package.id then rec.sums=sums(item,package) verify(package,item,nil,pace) return true end
+  verify(package,item,true,pace) return false
  end
- verify(package,item) return false
+ verify(package,item,nil,pace) return false
 end
 hook.Add('Think','MMDHL.WorkshopVerify',function()
  if not checks[1] or W.Busy() then return end
@@ -615,9 +622,10 @@ hook.Add('Think','MMDHL.WorkshopInstall',function()
 end)
 -- Discovery runs as a coroutine over a few frames: hundreds of addons may be mounted.
 local scanning,rescan
-local function discover()
+local function discover(pace)
  local found={}
  for _,name in ipairs((file.Find(PackageDir..'*.json','GAME'))) do
+  if pace then pace() end
   local id=name:match('^(%x+)%.json$')
   if id and #id==32 then
    local package,err=W.ValidatePackage(id,file.Read(PackageDir..name,'GAME'))
@@ -637,6 +645,7 @@ local function discover()
   local byTitle={}
   for _,a in ipairs(addons) do if a.mounted and isstring(a.title) and a.title~='' then byTitle[a.title]=byTitle[a.title] or {} table.insert(byTitle[a.title],a) end end
   for id,package in pairs(found) do
+   if pace then pace() end
    local candidates=byTitle[package.title] or {} local a=candidates[1]
    if #candidates==1 and file.Exists(PackageDir..id..'.json',a.title) then assign(id,a) end
   end
@@ -680,12 +689,21 @@ local function signature()
  for id,o in pairs(W.origins) do parts[#parts+1]=id..'@'..tostring(o.title)..'#'..tostring(o.wsid)..'#'..tostring(o.owner) end
  table.sort(parts) return table.concat(parts,'\n')
 end
+-- Yields once the scan has used ScanBudget of this frame; the Think hook below resumes it next frame.
+local function pacer()
+ local started=SysTime()
+ return function()
+  if SysTime()-started>=ScanBudget then coroutine.yield() started=SysTime() end
+ end
+end
+W.ScanBudget=ScanBudget
 function W.Scan()
  if scanning or W.Busy() then rescan=true return end
  scanning=coroutine.create(function()
-  discover()
+  local pace=pacer()
+  discover(pace)
   local sig=signature() local fresh=sig~=(W.signature or '') W.signature=sig
-  W.Reconcile(fresh)
+  W.Reconcile(fresh,pace)
   if fresh then changed() end
  end)
 end
@@ -769,9 +787,13 @@ if CLIENT then
  hook.Add('EntityRemoved','MMDHL.RetiredWorkshopCharacter',function(ent)
   if liveRetired[ent] then timer.Create('MMDHL.WorkshopOrphans',.25,1,removeOrphans) end
  end)
- function W.Reconcile(fresh)
+ -- pace (from a scan): yields when the scan has had its share of the frame; the models are taken from a list of the
+ -- keys, so a model provided in between is left to the next scan rather than met half way through a walk of the table.
+ function W.Reconcile(fresh,pace)
   local dirty=W.IndexReplacements()
-  for key,list in pairs(W.provided) do
+  local keys={} for key in pairs(W.provided) do keys[#keys+1]=key end
+  for _,key in ipairs(keys) do local list=W.provided[key] if list then
+   if pace then pace() end
    local kind,id=split(key) local rec=W.state.assets[key] local package=provider(key) local item=itemFor(package,kind,id)
    local user=false for _,pid in ipairs(list) do if W.packages[pid].install=='user' then user=true end end
    if rec and rec.installed and user and not rec.adopted then rec.adopted=true dirty=true end
@@ -786,21 +808,21 @@ if CLIENT then
     elseif rec and (rec.pending or rec.installing) then
      -- An update or repair that a closed game left part way: resumed (ADR 0278).
      enqueue(package,item)
-    elseif not complete(item,package,rec and rec.installed) then
+    elseif not complete(item,package,rec and rec.installed,pace) then
      -- A missing or resized file: not installed until the package repairs it.
      if rec and rec.installed then rec.pending=true dirty=true end
      enqueue(package,item)
     -- Only this addon's installs; a player's own import of the model is theirs. A demo model, once
     -- installed, is the player's too: repaired, never updated.
-    elseif rec and rec.installed and rec.adopted then verify(package,item)
+    elseif rec and rec.installed and rec.adopted then verify(package,item,nil,pace)
     elseif rec and rec.installed then
      -- A package that lists other hashes for the files an update rewrites in place (ADR 0278): the
      -- model is installed again, its unchanged files found in place. Sizes alone miss such an update.
      if outdated(rec,item,package) then rec.pending=true dirty=true enqueue(package,item)
-     elseif track(rec,item,package) then dirty=true end
+     elseif track(rec,item,package,pace) then dirty=true end
     end
    end
-  end
+  end end
   if dirty then saveState() end
   W.AfterInstalls=removeOrphans
   if not W.Busy() then removeOrphans() end
@@ -854,21 +876,24 @@ else
    if (not approvedId or approvedId==id) and W.Replacement(old)==id and mmdhl.CanUseAsset(nil,id) then mmdhl.MigrateWorkshopActors(old,id) end
   end
  end
- function W.Reconcile()
+ function W.Reconcile(_,pace)
   if not installs then W.state=loadState() end
   local dirty=W.IndexReplacements()
   if game.SinglePlayer() then migrateActors() return end
-  for key,list in pairs(W.provided) do
+  -- Paced as the client's (pace, from a scan), from a list of the keys.
+  local keys={} for key in pairs(W.provided) do keys[#keys+1]=key end
+  for _,key in ipairs(keys) do if W.provided[key] then
+   if pace then pace() end
    local kind,id=split(key) local package=provider(key) local item=itemFor(package,kind,id)
    local rec=installs and W.state.assets[key] or nil
    -- A package that lists other hashes for the files an update rewrites, or an update a closed server left part
    -- way (ADR 0278): installed again before it is approved again.
    if rec and outdated(rec,item,package) then rec.pending=true dirty=true enqueue(package,item)
-   elseif complete(item,package,installs) then
+   elseif complete(item,package,installs,pace) then
     W.Approve(item,package)
-    if installs then if rec then dirty=track(rec,item,package) or dirty else verify(package,item) end end
+    if installs then if rec then dirty=track(rec,item,package,pace) or dirty else verify(package,item,nil,pace) end end
    elseif installs then enqueue(package,item) end
-  end
+  end end
   if installs and dirty then saveState() end
   migrateActors()
   W.ForgetMissing()

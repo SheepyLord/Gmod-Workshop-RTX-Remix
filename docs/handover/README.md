@@ -2,6 +2,15 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-03 · Claude · A smooth first minute on a map**, the user's report of 2026-12-03 ("the game has a lot of
+  severe stuttering in the first minute and especially when walking around", on gm_csgoagency) and their choice "When
+  first used": measured in their field game on a hidden desktop with a walking probe and a 10 ms thread sampler. The
+  [report](first-minute-stutter-report.md): a freeze every 3 s through the first half-minute was the Model Hotloader
+  making its ten kept characters ready while the map ran, none ahead in a game a player hosts now (ADR 0326); a quit
+  from the main menu cost the next start its load accelerator, kept now when the loader saw a clean end (ADR 0327);
+  the Hotloader's Workshop scan and the Character Motion Importer's index prune checked every file in one frame (up
+  to 10.7 s): the scan takes a share of each frame now, and the prune, still seconds of slow frames when only paced,
+  lists its folders once (ADR 0328); what the walk did not cover and the first seconds' open items.
 - **2026-12-03 · Claude · The Dynamic Active Ragdoll's fifth round (experimental, off by default)**, the user's report of 2026-12-03 on the fix after round four ("We just need a few more fine tuning": arms "always trying to keep straight", "the palm is always open", "too weak and quite easy to lose balance", damage "too less", the ragdoll "can struggle to hard on the ground and keeps rolling") and their request that their add-on EEER (Workshop 3667904171) "should be applied to the character and character in Delirium driven state"; still not on the Workshop page, in the changelog or the README; on `delirium-physics`, committed on `main` as `5043e983` and published as `0.0.0-dev.20261203133535+7b9bbc63`. The [report](active-ragdoll-round5-report.md) and [ADR 0325](../decisions/0325-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md): the engine's zero pose was the rig's A-pose (arms 41 degrees out, elbows straight), and every agent made upright now rests its arms by its sides, bent, through two functions the build puts into the engine's C interface; hands curl at rest and close when hit; a hit's limb and hit group come from the part its line meets and the model's hitboxes (a stand-in body's limb hits had done a quarter of the NPC's); falls, walls and props hurt more; the ground's rolling was the engine's injured-on-the-ground for the whole time there, now short stirs and stillness; EEER's faces reach the body that is seen and its corpse support waits for the engine, from our side, EEER's code unchanged; what the PoC runs showed, what was not tested.
 - **2026-12-02 · Claude · The Dynamic Active Ragdoll after the user's report on round four (experimental, off by
   default)**, the user's report of 2026-12-02 on the fourth round ("The round's result needs adjustment, currently it

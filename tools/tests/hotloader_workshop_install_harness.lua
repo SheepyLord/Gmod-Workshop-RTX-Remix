@@ -303,6 +303,41 @@ elseif scenario=='unchanged' then
  assert(not mmdhl.workshop.Busy(),'an up-to-date model queued')
  run(2000)
  eq(table.Count(stats.matches),0,'files hashed') eq(table.Count(stats.begins),0,'files moved')
+elseif scenario=='scan_paced' then
+ -- The stutter round (2026-12-03): a scan's reconciliation looks at every file of every installed model, a size and
+ -- then a time. On a slow disk (2 ms a look here), unpaced it is one step of a whole second; paced by the scan's
+ -- share of a frame (W.ScanBudget) no step holds a frame much longer than that share, and the outcome is the same.
+ local list={} for n=1,40 do list[n]=addModel(n,{n*6,n*6+1,n*6+2,n*6+3,n*6+4,n*6+5}) end
+ for _,a in ipairs(list) do installedEarlier(a,{},{package=package.id}) end
+ load() provide()
+ local W=mmdhl.workshop
+ local size,time,looks=file.Size,file.Time,0
+ file.Size=function(...) now=now+.002 looks=looks+1 return size(...) end
+ file.Time=function(...) now=now+.002 looks=looks+1 return time(...) end
+ local budget=assert(W.ScanBudget,'no scan budget') assert(budget>0 and budget<.01,'a scan budget of a frame')
+ local function steps(pace)
+  local co=coroutine.create(function() W.Reconcile(true,pace) end)
+  local count,longest=0,0
+  repeat
+   local t0=now assert(coroutine.resume(co)) count=count+1 longest=math.max(longest,now-t0)
+  until coroutine.status(co)=='dead'
+  return count,longest
+ end
+ -- Paced as a scan paces it (the production pacer's rule, a yield once the share is used): a size and a time of each
+ -- file, in many short steps.
+ local started=SysTime()
+ local function pace() if SysTime()-started>=budget then coroutine.yield() started=SysTime() end end
+ local count,longest=steps(pace)
+ eq(looks,40*8*2,'a size and a time of each file')
+ assert(count>100,'the paced reconciliation took '..count..' steps')
+ assert(longest<budget+.005,'a paced step held its frame '..math.floor(longest*1000)..' ms')
+ assert(not W.Busy(),'an up-to-date model queued') eq(table.Count(stats.matches),0,'files hashed')
+ -- Unpaced (a call from outside a scan): one step. Its files' times were checked this session, so only the sizes.
+ looks=0
+ count,longest=steps(nil)
+ eq(count,1,'an unpaced reconciliation in steps') eq(looks,40*8,'a size of each file')
+ assert(longest>.5,'the slow disk was not slow: '..longest)
+ eq(#errors,0,'errors: '..table.concat(errors,' | '))
 elseif scenario=='legacy_same_package' then
  -- A record from before ADR 0278 that this very package installed: its files are this package's, so the hashes are
  -- recorded at once, without reading a file.

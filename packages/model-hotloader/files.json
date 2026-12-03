@@ -157,14 +157,14 @@
    "imported": "2026-12-03T13:17:41+00:00"
   },
   "mmd_hotloader/lua/mmdhl/workshop.lua": {
-   "source": "<repo>\\out\\hl\\lua\\workshop.lua",
+   "source": "<repo>\\out\\tmp\\hl-import\\workshop.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fa76efee47bb86353c9de5e505019386b502f4ef",
+    "commit": "96f6337cd8d007374f05862c7ad1c9dbfeeca20e",
     "dirty": false
    },
-   "imported": "2026-12-01T22:01:55+00:00"
+   "imported": "2026-12-03T12:50:04+00:00"
   },
   "mmd_hotloader/lua/autorun/mmdhl.lua": {
    "source": "<repo>\\out\\dlr\\stage\\store5\\model-hotloader\\mmd_hotloader\\lua\\autorun\\mmdhl.lua",
@@ -177,14 +177,14 @@
    "imported": "2026-12-03T13:17:41+00:00"
   },
   "mmd_hotloader/lua/mmdhl/actors.lua": {
-   "source": "<repo>\\out\\dlr\\stage\\reimport\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\actors.lua",
+   "source": "<repo>\\out\\tmp\\reimport\\actors.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "84fb449d57ca9dd81efb44b3c9e3c4a30d4a0a97",
+    "commit": "f5149259c36a413297b1963e020c5252824b9a5d",
     "dirty": false
    },
-   "imported": "2026-12-02T09:44:15+00:00"
+   "imported": "2026-12-03T13:41:59+00:00"
   },
   "mmd_hotloader/lua/mmdhl/morph_geometry.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\morph_geometry.lua",
@@ -236,14 +236,14 @@
    "imported": "2026-11-28T11:30:08+00:00"
   },
   "mmd_hotloader/lua/mmdhl/sharing.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\sharing.lua",
+   "source": "<repo>\\out\\tmp\\reimport\\sharing.lua",
    "git": {
     "repository": "<repo>",
-    "remote": "origin",
-    "commit": "55e5dcfc25d9d04d4f686ccee35cbfd7f6ae1d55",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "f5149259c36a413297b1963e020c5252824b9a5d",
     "dirty": false
    },
-   "imported": "2026-11-28T11:30:08+00:00"
+   "imported": "2026-12-03T13:41:59+00:00"
   },
   "source": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r16\\out\\r16\\hotloader-stage",
@@ -1823,9 +1823,9 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/actors.lua": {
-   "size": 51062,
-   "sha256": "2a94f77fcf67c1526ef0d26b43dff979445c69f701e42e8202756c2686a20a17",
-   "mtime_ns": 1796201780494440400,
+   "size": 49159,
+   "sha256": "34ca9a60bb4d2c34c88e5b9c9d0d327256662bdcbb9b36fc02e12e140bcc3b7f",
+   "mtime_ns": 1796305276355437100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua": {
@@ -2207,9 +2207,9 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/sharing.lua": {
-   "size": 43814,
-   "sha256": "cd5cfa32b0d35df95230144e5bc99f343ce5f8548c7a7522f1f573b1d2ee7be4",
-   "mtime_ns": 1795865034636799300,
+   "size": 43726,
+   "sha256": "d12a65fa5e46ff91440d1c67d92bbae27212be94e5b61f95282b96e4307dfbf1",
+   "mtime_ns": 1796305276405723600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/terms.lua": {
@@ -2231,9 +2231,9 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/workshop.lua": {
-   "size": 53729,
-   "sha256": "ad615c232efc1dd9946f9754947362b2e7e2ebecb533811a70480505c8dd8a4e",
-   "mtime_ns": 1796162512428548400,
+   "size": 55256,
+   "sha256": "2b2f42c6ecb93283b9b2ae826c2f8531f1f6f51e38d22ee71ed93dcaf0abc11a",
+   "mtime_ns": 1796302103165192500,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/workshop_export.lua": {

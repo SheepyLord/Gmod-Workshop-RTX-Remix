@@ -143,14 +143,14 @@
    "imported": "2026-11-02T10:38:59+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_cache.lua": {
-   "source": "<repo>\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sv_cache.lua",
+   "source": "<repo>\\out\\tmp\\reimport\\sv_cache.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "36b64fb8a1838a075e923b1a47719cd9cc87fe9d",
+    "commit": "651723ae5dd44d187a658766b9ed161c9c76280c",
     "dirty": false
    },
-   "imported": "2026-11-22T23:02:34+00:00"
+   "imported": "2026-12-03T13:09:17+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_commands.lua": {
    "source": "<repo>\\out\\dlr\\stage\\reimport\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sv_commands.lua",
@@ -287,9 +287,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_cache.lua": {
-   "size": 45732,
-   "sha256": "d26782764d8614ff60842d2700c0e36f32431fb1cfedbe57e0adf0657a4bbcfe",
-   "mtime_ns": 1795386950441859800,
+   "size": 48129,
+   "sha256": "a0f41da7038da16bec67b517872ce423175aa2df7aaee21fc4f44084636d8125",
+   "mtime_ns": 1796303265624419600,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_commands.lua": {

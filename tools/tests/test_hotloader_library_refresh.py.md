@@ -14,8 +14,9 @@ back; settings and a deletion still read at every build).
 
 `LibraryRefreshSourceTests` reads the shipped `sharing.lua`: the two catalog receivers call `catalogChanged()`, never
 `library.Refresh()` directly; the map-start restoration decodes rigs through `readRig` with one table for
-`PruneRigs` and itself; the server's catalog request starts the warm characters (`mmdhl.readiness.HostReady`) only for
-the host.
+`PruneRigs` and itself; the server's catalog request only sends the catalog: since
+[ADR 0326](../../docs/decisions/0326-a-game-a-player-hosts-makes-no-saved-character-ready-ahead.md) it starts no
+making ready of characters (ADR 0238's `mmdhl.readiness.HostReady` is gone from `sharing.lua` and `actors.lua`).
 
 ```powershell
 python -I -m unittest discover -s tools/tests -p test_hotloader_library_refresh.py    # from the repository root

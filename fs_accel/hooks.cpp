@@ -9,10 +9,13 @@
 
 #include <windows.h>
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <string>
+#include <string_view>
 
 namespace nl::fs_accel {
 namespace {
@@ -393,8 +396,9 @@ struct ClearLater {
 };
 
 // The marker comes off once a map has loaded with the hooks in (most lookups are in a load: a menu start alone proves
-// little) and at least 20 s after they went in. A game that quits before any map leaves it, and the next start goes
-// without the hooks once.
+// little) and at least 20 s after they went in. A game that ends before any map leaves it, and the next start goes
+// without the hooks once, unless the loader saw that game quit cleanly (ADR 0327: a quit from the main menu cost the
+// next start its hooks, and with them its loads and the first minute of its map, in the field on 2026-12-03).
 DWORD WINAPI clear_when_settled(void* parameter) {
   const auto* job = static_cast<const ClearLater*>(parameter);
   const ULONGLONG start = GetTickCount64();
@@ -464,8 +468,10 @@ InstallResult install_locked(Global& g) {
   }
   const std::wstring marker = garrysmod + L"\\data\\nativeloader\\load_accel_pending.txt";
   const ProcessStamp self = current_stamp();
+  // A marker of a start the loader saw quit cleanly (ADR 0327) is no reason: it is replaced below like any other.
+  const MarkerCheck found = check_marker(marker, self, previous_start(garrysmod + L"\\data\\native-loader\\status.json", self.pid));
   // Only when the marker could be removed: "once" must hold, or every start would refuse.
-  if (check_marker(marker, self) == MarkerCheck::LeftOut && DeleteFileW(marker.c_str())) {
+  if (found == MarkerCheck::LeftOut && DeleteFileW(marker.c_str())) {
     remember_left_out(self);
     result.reason = kLeftOutReason;
     return result;
@@ -544,11 +550,126 @@ ProcessStamp current_stamp() noexcept {
   return stamp;
 }
 
-MarkerCheck check_marker(const std::wstring& path, const ProcessStamp& self) noexcept {
+namespace {
+
+// The text after `"key"` and a colon in `text` (spaces allowed), or npos.
+std::size_t value_at(std::string_view text, std::string_view key) {
+  const std::string needle = "\"" + std::string(key) + "\"";
+  std::size_t at = text.find(needle);
+  if (at == std::string_view::npos) return at;
+  at += needle.size();
+  while (at < text.size() && (text[at] == ' ' || text[at] == '\t' || text[at] == '\r' || text[at] == '\n')) ++at;
+  if (at >= text.size() || text[at] != ':') return std::string_view::npos;
+  ++at;
+  while (at < text.size() && (text[at] == ' ' || text[at] == '\t' || text[at] == '\r' || text[at] == '\n')) ++at;
+  return at;
+}
+
+bool number_of(std::string_view text, std::string_view key, unsigned long long& out) {
+  const std::size_t at = value_at(text, key);
+  if (at == std::string_view::npos || at >= text.size()) return false;
+  const auto parsed = std::from_chars(text.data() + at, text.data() + text.size(), out);
+  return parsed.ec == std::errc{} && parsed.ptr != text.data() + at;
+}
+
+// A string value without escapes (the loader's reasons and times have none), or false.
+bool string_of(std::string_view text, std::string_view key, std::string& out) {
+  const std::size_t at = value_at(text, key);
+  if (at == std::string_view::npos || at >= text.size() || text[at] != '"') return false;
+  const std::size_t end = text.find('"', at + 1);
+  if (end == std::string_view::npos) return false;
+  out.assign(text.substr(at + 1, end - at - 1));
+  return out.find('\\') == std::string::npos;
+}
+
+// "2026-12-03T12:05:30.311Z" (the milliseconds optional) as a FILETIME, or false.
+bool filetime_of(const std::string& utc, unsigned long long& out) {
+  // Fixed places: YYYY-MM-DDTHH:MM:SS, then an optional fraction, then Z.
+  const auto digits = [&](std::size_t at, std::size_t count, unsigned& value) {
+    value = 0;
+    if (at + count > utc.size()) return false;
+    for (std::size_t i = at; i < at + count; ++i) {
+      if (utc[i] < '0' || utc[i] > '9') return false;
+      value = value * 10 + static_cast<unsigned>(utc[i] - '0');
+    }
+    return true;
+  };
+  unsigned year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, millis = 0;
+  if (utc.size() < 20 || utc[4] != '-' || utc[7] != '-' || utc[10] != 'T' || utc[13] != ':' || utc[16] != ':' ||
+      !digits(0, 4, year) || !digits(5, 2, month) || !digits(8, 2, day) || !digits(11, 2, hour) ||
+      !digits(14, 2, minute) || !digits(17, 2, second)) {
+    return false;
+  }
+  std::size_t at = 19;
+  if (utc[at] == '.') {
+    std::size_t count = 0;
+    while (at + 1 + count < utc.size() && utc[at + 1 + count] >= '0' && utc[at + 1 + count] <= '9' && count < 9) ++count;
+    for (std::size_t i = 0; i < 3; ++i) {
+      millis = millis * 10 + (i < count ? static_cast<unsigned>(utc[at + 1 + i] - '0') : 0u);
+    }
+    at += 1 + count;
+  }
+  if (at >= utc.size() || utc[at] != 'Z') return false;
+  SYSTEMTIME time{};
+  time.wYear = static_cast<WORD>(year);
+  time.wMonth = static_cast<WORD>(month);
+  time.wDay = static_cast<WORD>(day);
+  time.wHour = static_cast<WORD>(hour);
+  time.wMinute = static_cast<WORD>(minute);
+  time.wSecond = static_cast<WORD>(second);
+  time.wMilliseconds = static_cast<WORD>(millis);
+  FILETIME file{};
+  if (!SystemTimeToFileTime(&time, &file)) return false;
+  out = filetime_value(file);
+  return true;
+}
+
+}  // namespace
+
+PreviousStart previous_start(const std::wstring& status_path, unsigned long self_pid) noexcept {
+  PreviousStart result;
+  try {
+    const HANDLE file = CreateFileW(status_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return result;
+    std::string text(1 << 20, '\0');  // the loader's status file is a few dozen KiB
+    DWORD size = 0;
+    const BOOL read = ReadFile(file, text.data(), static_cast<DWORD>(text.size()), &size, nullptr);
+    CloseHandle(file);
+    if (!read) return result;
+    text.resize(size);
+    unsigned long long pid = 0;
+    if (!number_of(text, "process_id", pid) || pid != self_pid) return result;  // another start's file
+    const std::size_t at = value_at(text, "previous_session");
+    if (at == std::string::npos || at >= text.size() || text[at] != '{') return result;
+    const std::size_t end = text.find('}', at);
+    if (end == std::string::npos) return result;
+    const std::string_view session = std::string_view(text).substr(at, end - at + 1);
+    std::string reason, began;
+    if (!string_of(session, "reason", reason) || !string_of(session, "time_utc", began) ||
+        !filetime_of(began, result.began)) {
+      return result;
+    }
+    result.known = true;
+    result.clean = reason == "clean";
+  } catch (...) {
+    result = PreviousStart{};
+  }
+  return result;
+}
+
+bool ended_cleanly(const ProcessStamp& marker, const PreviousStart& previous) noexcept {
+  constexpr unsigned long long kSecond = 10000000ull;  // FILETIME units
+  if (!previous.known || !previous.clean || !marker.created || !previous.began) return false;
+  return previous.began + 2 * kSecond >= marker.created && previous.began <= marker.created + 120 * kSecond;
+}
+
+MarkerCheck check_marker(const std::wstring& path, const ProcessStamp& self, const PreviousStart& previous) noexcept {
   ProcessStamp written;
   if (!read_marker(path, written)) return MarkerCheck::None;
   if (written.pid == self.pid && written.created == self.created) return MarkerCheck::None;
-  return still_running(written) ? MarkerCheck::Running : MarkerCheck::LeftOut;
+  if (still_running(written)) return MarkerCheck::Running;
+  return ended_cleanly(written, previous) ? MarkerCheck::Clean : MarkerCheck::LeftOut;
 }
 
 bool write_marker(const std::wstring& path, const ProcessStamp& self) noexcept {

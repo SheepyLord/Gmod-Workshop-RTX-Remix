@@ -124,9 +124,10 @@ Memory and smaller computers
   - "recommended": 16 GB and 32 GB.
   - "high": 24 GB and 64 GB or more.
   The "RTX Remix" tab's Start here page shows the profile.
-  - Characters you imported load when you first use them. On a minimum computer the first spawn of
-    each one can take a moment. Recommended keeps your five most recently used characters ready,
-    high ten. With an older loader none is kept ready, so every character loads on first use.
+  - Characters you imported load when you first use them on a map; the first spawn of each one can
+    take a moment. On a dedicated server, recommended keeps your five most recently used characters
+    ready from a map's start, high ten. In single-player and on a server you host none is loaded
+    ahead, so a map's first minute stays smooth. With an older loader none is kept ready.
   - Game textures that nothing has drawn for a minute leave the graphics card once they take more
     than a quarter of its memory, and come back when they are used again. A minimum computer keeps
     one copy of each texture instead of two.

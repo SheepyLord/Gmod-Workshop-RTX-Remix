@@ -158,14 +158,9 @@ local function precached(model) return precache[model]==true end
 local function mounted(model) return visible[model]==true end
 local function restore() hooks.InitPostEntity['MMDHL.RestorePublishedActors']() end
 local function entry(r) return mmdhl.actorRegistrations[r.model] end
--- A game a player hosts makes the chosen characters ready once the map runs (ADR 0238): the host's client asks, the
--- first one follows on a timer, the rest one per tick of the repeating timer (driven here by hand).
-local function warm()
- mmdhl.readiness.HostReady()
- tick()
- for _=1,32 do if not istable(mmdhl.readiness.pending) then break end mmdhl.readiness.WarmNext() end
- assert(mmdhl.readiness.pending==nil,'characters still waiting')
-end
+-- A dedicated server makes the chosen characters ready at the map's start; a game a player hosts (the harness's
+-- default, single-player) makes none ready ahead and each loads at its first use (ADR 0326).
+local function dedicated() game.IsDedicated=function() return true end end
 local function status(memory) disk['native-loader/status.json']={activation={outcome='active',memory=memory}} end
 if scenario=='server_none' then
  -- No status.json: every entry is published, none is mounted or precached.
@@ -174,17 +169,12 @@ if scenario=='server_none' then
  eq(players['mmd_'..player.key:sub(1,16)],player.model,'player model entry') eq(hands['mmd_'..player.key:sub(1,16)],arms.model,'hands entry')
  eq(#mounts,0,'mounts at map start') eq(#precaches,0,'precaches at map start')
  local d=mmdhl.readiness.Describe() eq(d.readyEntries,0) eq(d.lazyEntries,5) eq(d.budget.source,'none')
- assert(printed[1] and printed[1]:find('0 entries ready',1,true),printed[1])
+ assert(printed[1] and printed[1]:find('none made ready ahead in a game this computer hosts (memory profile absent), 5 load when first used',1,true),printed[1])
 elseif scenario=='server_budget' then
- -- Two characters and 2000 MiB: asset 3 (4000 MiB) is passed over, 2 and 1 are kept.
+ -- A dedicated server, two characters and 2000 MiB: asset 3 (4000 MiB) is passed over, 2 and 1 are made ready now.
+ dedicated()
  status({profile='recommended',warm_characters=2,warm_mib=2000})
  restore()
- -- Single player: nothing is mounted or precached at the map's start; the chosen wait for the map to run.
- eq(#mounts,0,'mounts at map start') eq(#precaches,0,'precaches at map start')
- for _,r in ipairs({npcs[1],npcs[2],player}) do assert(entry(r).lazy,'chosen entry ready at the map start') end
- assert(printed[1] and printed[1]:find('3 entries ready once the map runs',1,true),printed[1])
- eq(mmdhl.readiness.Describe().waitingCharacters,2,'characters waiting')
- warm()
  for _,r in ipairs({npcs[1],npcs[2],player}) do assert(not entry(r).lazy,'chosen entry not ready') assert(precached(r.model)) end
  assert(precached(arms.model),'arms of a ready player model')
  for _,r in ipairs({npcs[3],npcs[4]}) do assert(entry(r).lazy) assert(not mounted(r.model)) end
@@ -201,7 +191,11 @@ elseif scenario=='server_convar' then
  eq(#precaches,0,'minimum profile keeps none')
  setConVar('mmdhl_warm_characters',1)
  eq(mmdhl.readiness.Budget().source,'status+convar')
- -- The override applies at once: the newest character that fits (asset 3, no cap) is readied.
+ -- In a game a player hosts the override makes nothing ready ahead either (ADR 0326).
+ eq(#precaches,0,'the override readied a character in a hosted game')
+ -- On a dedicated server it applies at once: the newest character that fits (asset 3, no cap) is readied.
+ dedicated()
+ setConVar('mmdhl_warm_characters',1)
  assert(not entry(npcs[3]).lazy and precached(npcs[3].model),'override did not ready the newest')
  assert(entry(npcs[1]).lazy,'override readied too many')
  setConVar('mmdhl_warm_characters',-1) setConVar('mmdhl_warm_mib',100)
@@ -309,13 +303,15 @@ elseif scenario=='server_fallback' then
  disk['mmd_hotloader/recent.json']=nil
  times['mmd_hotloader/names/rigs/'..npcs[4].key:sub(1,16)..'.json']=now-5
  times['mmd_hotloader/names/rigs/'..npcs[1].key:sub(1,16)..'.json']=now-50
+ dedicated()
  status({warm_characters=1,warm_mib=100000})
- restore() warm()
+ restore()
  assert(not entry(npcs[4]).lazy,'fallback recency ignored') assert(entry(npcs[1]).lazy)
  assert(entry(npcs[2]).lazy and entry(npcs[3]).lazy,'never-used characters kept ready')
 elseif scenario=='server_map_change' then
+ dedicated()
  status({warm_characters=1,warm_mib=100000})
- restore() warm()
+ restore()
  assert(not entry(npcs[3]).lazy)
  ents.Create('npc_combine_s'):SetModel(npcs[4].model) tick()
  -- A new map: a new Lua state with the engine's own functions, the precache table and mounts
@@ -328,7 +324,7 @@ elseif scenario=='server_map_change' then
  loadRealm()
  eq(disk['mmd_hotloader/recent.json'],saved)
  eq(saved.uses[1][1],assets[4],'last use not first on disk')
- restore() warm()
+ restore()
  for _,r in ipairs(npcs) do assert(npcEntry(r),'entry missing after the map change') end
  assert(not entry(npcs[4]).lazy and precached(npcs[4].model),'last used character not ready on the next map')
  assert(entry(npcs[3]).lazy,'budget of one exceeded')
@@ -354,33 +350,28 @@ elseif scenario=='server_dedicated' then
  for _,r in ipairs({npcs[3],npcs[4]}) do assert(entry(r).lazy) end
  eq(mmdhl.readiness.pending,nil,'a dedicated server queued characters')
  assert(printed[1] and printed[1]:find('3 entries ready (2 characters',1,true),printed[1])
-elseif scenario=='server_host_ready' then
+elseif scenario=='server_hosted' then
+ -- A game a player hosts makes no saved character ready ahead (ADR 0326; ADR 0238 made the chosen ready one every
+ -- 3 s once the map ran, each a freeze): every entry is published from metadata, nothing is mounted or precached, no
+ -- timer is started, and nothing is made ready while the map runs. A use makes a character ready, as before.
  status({profile='recommended',warm_characters=2,warm_mib=2000})
+ local timersBefore=#timers
  restore()
- -- Newest use first: asset 2 (used 20 s ago), then asset 1; asset 3 is too large for the cap.
- local queue=mmdhl.readiness.pending eq(#queue,2,'characters queued') eq(queue[1].id,assets[2]) eq(queue[2].id,assets[1])
- eq(#queue[1].models,2,'asset 2: its NPC and its player model')
- -- The host's client asks for the catalog (twice: one start); the first character follows on the one-shot timer
- -- (run alone here: tick() would also run the repeating timer it creates).
- mmdhl.readiness.HostReady() mmdhl.readiness.HostReady()
- local once=timers timers={} for _,fn in ipairs(once) do fn() end
- assert(not entry(npcs[2]).lazy and precached(npcs[2].model),'first character not ready')
- assert(not entry(player).lazy and precached(player.model) and precached(arms.model),'its player model and arms')
- assert(entry(npcs[1]).lazy and not precached(npcs[1].model),'second character before its turn')
- assert(named['MMDHL.WarmCharacters'],'the repeating timer for the rest')
- -- Used before its turn: made ready at that use; its turn then has nothing left to do.
- local npc=ents.Create('npc_citizen') npc:SetModel(npcs[1].model)
- assert(not entry(npcs[1]).lazy and precached(npcs[1].model),'use before its turn')
- local before=#precaches
- eq(mmdhl.readiness.WarmNext(),false,'the queue is done') eq(#precaches,before,'prepared twice')
- eq(mmdhl.readiness.pending,nil) eq(named['MMDHL.WarmCharacters'],nil,'the timer outlived the queue')
- local done=printed[#printed] assert(done:find('Saved characters ready while the map runs',1,true),done)
- eq(mmdhl.readiness.Describe().waitingCharacters,0)
- -- Without the host's ask, the fallback starts the queue (its timer runs at the next tick here).
- mmdhl.actorRegistrations={} for k in pairs(precache) do precache[k]=nil end
- restore() assert(istable(mmdhl.readiness.pending),'queue after a second restore')
- tick() tick()
- assert(not entry(npcs[2]).lazy,'the fallback did not start the queue')
+ eq(#mounts,0,'mounts at map start') eq(#precaches,0,'precaches at map start')
+ for _,r in ipairs({npcs[1],npcs[2],npcs[3],npcs[4],player}) do assert(entry(r).lazy,'entry ready at the map start') end
+ eq(#mmdhl.readiness.state.chosen,0,'characters chosen in a hosted game') eq(mmdhl.readiness.state.hosted,true)
+ eq(mmdhl.readiness.state.archiveBytes,0,'archive bytes counted in a hosted game')
+ assert(printed[1] and printed[1]:find('none made ready ahead in a game this computer hosts (memory profile recommended), 5 load when first used',1,true),printed[1])
+ eq(#timers,timersBefore,'a timer started at the map start') eq(named['MMDHL.WarmCharacters'],nil,'the warm timer')
+ eq(mmdhl.readiness.HostReady,nil,'the warm queue is gone') eq(mmdhl.readiness.WarmNext,nil,'the warm queue is gone')
+ for _=1,8 do tick() end eq(#precaches,0,'a character made ready while the map runs')
+ eq(mmdhl.readiness.Describe().hosted,true)
+ -- First use still makes a character ready: the NPC tab's, and a player model with its arms.
+ local npc=ents.Create('npc_citizen') npc:SetModel(npcs[2].model)
+ assert(not entry(npcs[2]).lazy and precached(npcs[2].model),'first use did not make it ready')
+ util.PrecacheModel(player.model) local ply=ents.Create('player') ply:SetModel(player.model)
+ assert(precached(player.model) and precached(arms.model),'a player model or its arms at first use')
+ assert(entry(npcs[1]).lazy and not precached(npcs[1].model),'an unused character made ready')
 elseif scenario=='client_host' then
  -- Single player: the registration message publishes from metadata and mounts nothing.
  reads={npcs[1].key,''} received['mmdhl_actor_registration']()

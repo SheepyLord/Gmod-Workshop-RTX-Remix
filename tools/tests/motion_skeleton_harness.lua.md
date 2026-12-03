@@ -25,5 +25,12 @@ profile skeleton's offsets and the others the fitted ones, and the fields a carr
 skeleton (asset, name, materials, attachments, donor hash, generator). Built files are written as `sv_commands.lua`'s
 `finalize_build` writes them, and the files of before the change under each carrier's own name.
 
+`prune_listed` ([ADR 0328](../../docs/decisions/0328-scans-after-a-maps-start-take-a-share-of-each-frame.md)) indexes
+40 built motions, half of them gone from the disk, and the metadata of 12 motions (a player's motion in the data
+folder, a shipped one under `data_static`, or neither), and runs `sv_cache.lua`'s stale-index prune 30 s later: it lists
+three folders (`file.Find`) and looks no motion's file up by itself (`file.Exists`), takes more than ten ticks of
+`MMDVMDNPC.PruneBudget` each (SysTime takes 2 ms a call), and the saved indexes then hold exactly the built motions and
+motions whose files exist.
+
 **Output:** `PASS <scenario>`, exit 0; a failed check raises `FAIL <scenario>: <why>` (exit 1).
 **Writes:** nothing on disk.

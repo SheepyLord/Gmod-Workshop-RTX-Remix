@@ -1131,8 +1131,8 @@ msgstr "권장 사양"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:249
 #, c-format
-msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters kept ready for an instant spawn: %s; the others load when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."
-msgstr "메모리 프로필: %s(VRAM %s MiB, RAM %s MiB). 바로 스폰할 수 있게 준비해 두는 캐릭터: %s개, 나머지는 처음 사용할 때 불러옵니다. 변경하려면 native-loader\\config.json의 remix.memory_profile을 auto, minimum, recommended, high 중 하나로 설정한 뒤 Garry's Mod를 다시 시작하세요."
+msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated server keeps ready for an instant spawn: %s; in a game you host, every character loads when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."
+msgstr "메모리 프로필: %s(VRAM %s MiB, RAM %s MiB). 전용 서버에서 바로 스폰할 수 있게 준비해 두는 캐릭터: %s개, 직접 호스트하는 게임에서는 모든 캐릭터를 처음 사용할 때 불러옵니다. 변경하려면 native-loader\\config.json의 remix.memory_profile을 auto, minimum, recommended, high 중 하나로 설정한 뒤 Garry's Mod를 다시 시작하세요."
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:254
 msgid "RTX Remix is running in this session. Every setting of the RTX package is in this tab, in the groups on the left."
@@ -1147,7 +1147,7 @@ msgid "Performance and memory guide"
 msgstr "성능과 메모리 가이드"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:262
-#: nativeloader/lua/nativeloader/guide_pages.lua:334
+#: nativeloader/lua/nativeloader/guide_pages.lua:335
 msgid "Print the loader's status to the console"
 msgstr "로더 상태를 콘솔에 출력"
 
@@ -3305,8 +3305,8 @@ msgid "Select a character in the library, then click Spawn Ragdoll, Spawn Friend
 msgstr "라이브러리에서 캐릭터를 선택한 다음 래그돌 스폰, 우호적 NPC 스폰, 적대적 NPC 스폰, 플레이어 모델로 사용 중 하나를 클릭하세요. NPC로 저장한 캐릭터는 생성 메뉴의 NPC 탭에도 나타납니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:231
-msgid "To save memory, a character is loaded the first time you use it on a map. A large character can take a few seconds then; after that it spawns at once. When a map starts, your most recently used characters are loaded in advance: up to five on a recommended computer and ten on a high one, as Performance and memory explains."
-msgstr "메모리를 절약하기 위해 캐릭터는 맵에서 처음 사용할 때 불러옵니다. 이때 용량이 큰 캐릭터는 몇 초 걸릴 수 있지만 그다음부터는 즉시 생성됩니다. 맵이 시작되면 최근에 사용한 캐릭터를 미리 불러옵니다. 성능과 메모리에서 설명하듯 권장 사양 컴퓨터에서는 최대 다섯 개, 고사양 컴퓨터에서는 최대 열 개입니다."
+msgid "To save memory, a character is loaded the first time you use it on a map. A large character can take a few seconds then; after that it spawns at once. A dedicated server also loads its most recently used characters in advance when a map starts, as Performance and memory explains."
+msgstr "메모리를 절약하기 위해 캐릭터는 맵에서 처음 사용할 때 불러옵니다. 이때 용량이 큰 캐릭터는 몇 초 걸릴 수 있지만 그다음부터는 즉시 생성됩니다. 전용 서버는 성능과 메모리에서 설명하듯 맵이 시작될 때 최근에 사용한 캐릭터도 미리 불러옵니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:232
 msgid "Automatic PBR for game characters"
@@ -3497,296 +3497,300 @@ msgid "Minimum (8 GB VRAM, 16 GB RAM): no character is loaded in advance, and th
 msgstr "최소 사양(8 GB VRAM, 16 GB RAM): 캐릭터를 미리 불러오지 않으며, 게임 텍스처의 시스템 메모리 복사본을 해제합니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:286
-msgid "Recommended (16 GB VRAM, 32 GB RAM): up to five recently used characters are loaded in advance when a map starts."
-msgstr "권장 사양(16 GB VRAM, 32 GB RAM): 맵이 시작되면 최근 사용한 캐릭터를 최대 다섯 개 미리 불러옵니다."
+msgid "Recommended (16 GB VRAM, 32 GB RAM): a dedicated server loads up to five recently used characters in advance when a map starts."
+msgstr "권장 사양(16 GB VRAM, 32 GB RAM): 전용 서버는 맵이 시작되면 최근 사용한 캐릭터를 최대 다섯 개 미리 불러옵니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:287
-msgid "High (24 GB VRAM and 64 GB RAM, or more): up to ten characters are loaded in advance."
-msgstr "높음(24 GB VRAM, 64 GB RAM 이상): 캐릭터를 최대 열 개 미리 불러옵니다."
+msgid "High (24 GB VRAM and 64 GB RAM, or more): a dedicated server loads up to ten characters in advance."
+msgstr "높음(24 GB VRAM, 64 GB RAM 이상): 전용 서버는 캐릭터를 최대 열 개 미리 불러옵니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:288
+msgid "In a game you host, in single-player or on a listen server, no character is loaded in advance: each loads the first time you use it on a map, so the first minute of a map stays smooth."
+msgstr "직접 호스트하는 게임(싱글 플레이 또는 내 게임에서 연 멀티플레이)에서는 캐릭터를 미리 불러오지 않습니다. 각 캐릭터는 맵에서 처음 사용할 때 불러오므로 맵의 첫 1분이 부드럽게 유지됩니다."
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:289
 msgid "On every profile, game textures that nothing has drawn for a minute leave the graphics card once they fill a quarter of its memory, and come back when they are used again."
 msgstr "모든 프로필에서 게임 텍스처가 그래픽 카드 메모리의 4분의 1을 채우면, 1분간 그려지지 않은 텍스처를 그래픽 카드에서 해제합니다. 다시 사용되면 불러옵니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:289
-msgid "Start here shows your profile and how many characters it keeps ready."
-msgstr "시작하기에는 프로필과 미리 준비하는 캐릭터 수가 표시됩니다."
-
 #: nativeloader/lua/nativeloader/guide_pages.lua:290
+msgid "Start here shows your profile and how many characters it keeps ready on a dedicated server."
+msgstr "시작하기에는 프로필과 전용 서버에서 미리 준비하는 캐릭터 수가 표시됩니다."
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:291
 msgid "Your loader reports no memory profile, so every character loads when it is first used. Update bin\\win64\\winmm.dll to loader 0.13.0 or later to get one."
 msgstr "현재 로더가 메모리 프로필을 보고하지 않으므로 모든 캐릭터는 처음 사용할 때 불러옵니다. 프로필을 사용하려면 bin\\win64\\winmm.dll을 로더 0.13.0 이상으로 업데이트하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:291
+#: nativeloader/lua/nativeloader/guide_pages.lua:292
 msgid "Choosing the tier or profile yourself"
 msgstr "등급이나 프로필 직접 선택하기"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:293
-#: nativeloader/lua/nativeloader/guide_pages.lua:364
+#: nativeloader/lua/nativeloader/guide_pages.lua:294
+#: nativeloader/lua/nativeloader/guide_pages.lua:365
 msgid "Close Garry's Mod."
 msgstr "Garry's Mod를 종료하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:294
-#: nativeloader/lua/nativeloader/guide_pages.lua:365
+#: nativeloader/lua/nativeloader/guide_pages.lua:295
+#: nativeloader/lua/nativeloader/guide_pages.lua:366
 msgid "Open native-loader\\config.json in the Garry's Mod folder with a text editor."
 msgstr "텍스트 편집기로 Garry's Mod 폴더의 native-loader\\config.json을 여세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:295
+#: nativeloader/lua/nativeloader/guide_pages.lua:296
 msgid "Add the settings you want, as in this complete example. If you changed the file before, keep your own allow entries and other settings."
 msgstr "아래의 전체 예시처럼 원하는 설정을 추가하세요. 이전에 파일을 변경했다면 직접 설정한 allow 항목과 다른 설정은 유지하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:296
+#: nativeloader/lua/nativeloader/guide_pages.lua:297
 msgid "Save the file and start the game. Start here shows the result."
 msgstr "파일을 저장하고 게임을 시작하세요. 시작하기에 결과가 표시됩니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:298
+#: nativeloader/lua/nativeloader/guide_pages.lua:299
 msgid "remix.performance_tier is auto, high, medium or low; auto lets the loader choose."
 msgstr "remix.performance_tier의 값은 auto, high, medium, low입니다. auto는 로더가 선택하게 합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:299
+#: nativeloader/lua/nativeloader/guide_pages.lua:300
 msgid "For the memory profile, put a comma after \"low\" and add \"memory_profile\": \"recommended\" on the next line. The value is auto, minimum, recommended or high; auto lets the loader choose."
 msgstr "메모리 프로필을 지정하려면 \"low\" 뒤에 쉼표를 넣고 다음 줄에 \"memory_profile\": \"recommended\"를 추가하세요. 값은 auto, minimum, recommended, high입니다. auto는 로더가 선택하게 합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:300
+#: nativeloader/lua/nativeloader/guide_pages.lua:301
 msgid "Invalid JSON turns RTX off: keep every brace, comma and quote. Restart Garry's Mod after each change."
 msgstr "JSON이 잘못되면 RTX가 꺼집니다. 모든 중괄호, 쉼표, 따옴표를 유지하세요. 변경할 때마다 Garry's Mod를 다시 시작하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:301
+#: nativeloader/lua/nativeloader/guide_pages.lua:302
 msgid "Tips for 8 GB graphics cards and 16 GB of RAM"
 msgstr "8 GB 그래픽 카드와 RAM 16 GB를 위한 팁"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:303
+#: nativeloader/lua/nativeloader/guide_pages.lua:304
 msgid "Play at 1920x1080: 4K needs far more memory."
 msgstr "1920x1080으로 플레이하세요. 4K는 훨씬 많은 메모리가 필요합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:304
+#: nativeloader/lua/nativeloader/guide_pages.lua:305
 msgid "Use a system-managed Windows page file on a drive with at least 30 GB free."
 msgstr "여유 공간이 30 GB 이상인 드라이브에서 시스템이 관리하는 Windows 페이지 파일을 사용하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:305
+#: nativeloader/lua/nativeloader/guide_pages.lua:306
 msgid "Close browsers and stop OBS recording before you play."
 msgstr "플레이하기 전에 브라우저를 닫고 OBS 녹화를 중지하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:306
+#: nativeloader/lua/nativeloader/guide_pages.lua:307
 msgid "Spawn fewer heavy characters at once, and unsubscribe from Workshop add-ons you no longer use."
 msgstr "무거운 캐릭터를 한꺼번에 생성하는 수를 줄이고 더 이상 사용하지 않는 Workshop 애드온은 구독을 해제하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:307
+#: nativeloader/lua/nativeloader/guide_pages.lua:308
 msgid "Remove Remix mods you no longer use from rtx-remix\\mods: most load all their textures at every start."
 msgstr "더 이상 사용하지 않는 Remix 모드를 rtx-remix\\mods에서 제거하세요. 대부분 시작할 때마다 모든 텍스처를 불러옵니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:308
+#: nativeloader/lua/nativeloader/guide_pages.lua:309
 msgid "Turn frame generation off in Alt+X and save it, with Save Settings or, in the developer menu, User Settings (user.conf): Save, so that it stays off."
 msgstr "Alt+X에서 프레임 생성을 끄고, 설정 저장 또는 개발자 메뉴의 사용자 설정(user.conf): 저장(User Settings (user.conf): Save)으로 저장해 꺼진 상태를 유지하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:309
+#: nativeloader/lua/nativeloader/guide_pages.lua:310
 msgid "Keep Garry's Mod's texture detail at its highest. Lower detail changes the textures Remix recognizes, and replacements stop matching."
 msgstr "Garry's Mod의 텍스처 세부 수준은 최대로 유지하세요. 낮추면 Remix가 인식하는 텍스처가 달라져 교체 에셋이 더 이상 일치하지 않습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:310
+#: nativeloader/lua/nativeloader/guide_pages.lua:311
 msgid "Watch Committed in Task Manager > Performance > Memory: the memory in use, and the limit. When the two are close, close other programs."
 msgstr "작업 관리자 > 성능 > 메모리에서 커밋됨(Committed)을 확인하세요. 사용 중인 메모리와 한도를 보여 줍니다. 두 값이 가까워지면 다른 프로그램을 닫으세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:311
+#: nativeloader/lua/nativeloader/guide_pages.lua:312
 msgid "Reading memory in the game"
 msgstr "게임에서 메모리 사용량 확인하기"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:312
+#: nativeloader/lua/nativeloader/guide_pages.lua:313
 msgid "Console: rtx_vram_stats prints how much VRAM the game uses, by category."
 msgstr "콘솔: rtx_vram_stats는 게임의 VRAM 사용량을 범주별로 출력합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:313
+#: nativeloader/lua/nativeloader/guide_pages.lua:314
 msgid "The RTX package records garrysmod\\data\\native-loader\\vram.csv and vram.previous.csv every 30 seconds. nativeloader_vram_telemetry 0 stops it, and 1 starts it again. After three failed readings it stops for the map; switch it off and on to retry. These files stay on your computer."
 msgstr "RTX 패키지는 30초마다 garrysmod\\data\\native-loader\\vram.csv와 vram.previous.csv를 기록합니다. nativeloader_vram_telemetry 0은 기록을 중지하고 1은 다시 시작합니다. 세 번 읽기에 실패하면 해당 맵에서는 기록이 중지됩니다. 다시 시도하려면 껐다가 켜세요. 이 파일들은 컴퓨터 안에만 남습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:314
+#: nativeloader/lua/nativeloader/guide_pages.lua:315
 msgid "The loader also records native-loader\\logs\\memory.csv: the game's RAM and the system's commit, every 10 seconds."
 msgstr "로더는 native-loader\\logs\\memory.csv도 기록합니다. 게임의 RAM 사용량과 시스템의 커밋을 10초마다 기록합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:315
+#: nativeloader/lua/nativeloader/guide_pages.lua:316
 msgid "When add-ons slow the game"
 msgstr "애드온 때문에 게임이 느려질 때"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:316
+#: nativeloader/lua/nativeloader/guide_pages.lua:317
 msgid "Console: nativeloader_lag_report measures for ten seconds and then lists which add-ons' code takes the most time of every frame, for the game and for a local server. The list is also saved as garrysmod\\data\\nativeloader\\lag_report_client.txt and lag_report_server.txt: attach both to a report about lag."
 msgstr "콘솔: nativeloader_lag_report는 10초 동안 측정한 뒤, 매 프레임에서 시간을 가장 많이 쓰는 애드온의 코드를 게임과 로컬 서버별로 나열합니다. 이 목록은 garrysmod\\data\\nativeloader\\lag_report_client.txt와 lag_report_server.txt에도 저장됩니다. 렉을 신고할 때 두 파일을 함께 첨부하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:317
+#: nativeloader/lua/nativeloader/guide_pages.lua:318
 msgid "Post-processing add-ons (bloom, color grading and the like) show nothing with RTX: their effects cannot be applied to the path-traced picture. Some of them also read the screen many times a second, and each read makes the game wait for the path tracer, so those repeated reads are stopped. nativeloader_guard_readbacks 1 allows them again."
 msgstr "후처리 애드온(블룸, 색 보정 등)은 RTX에서 아무것도 표시되지 않습니다. 패스 트레이싱으로 그린 화면에는 그 효과를 적용할 수 없기 때문입니다. 일부는 화면을 1초에 여러 번 읽기도 하는데, 읽을 때마다 게임이 패스 트레이서를 기다려야 하므로 이런 반복 읽기는 중단됩니다. nativeloader_guard_readbacks 1로 다시 허용할 수 있습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:318
+#: nativeloader/lua/nativeloader/guide_pages.lua:319
 msgid "After a crash"
 msgstr "충돌 후"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:320
+#: nativeloader/lua/nativeloader/guide_pages.lua:321
 msgid "Before you start the game again, copy status.json, session.json and both vram CSV files from garrysmod\\data\\native-loader\\, and copy the rtx-remix\\logs\\ folder. The next start replaces the two JSON files and Remix's logs."
 msgstr "게임을 다시 시작하기 전에 garrysmod\\data\\native-loader\\에서 status.json, session.json, vram CSV 파일 두 개를 모두 복사하고 rtx-remix\\logs\\ 폴더도 복사하세요. 다음 시작 시 두 JSON 파일과 Remix 로그가 교체됩니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:321
+#: nativeloader/lua/nativeloader/guide_pages.lua:322
 msgid "At the next start the loader keeps a copy of the last session's logs, crash dumps and memory history in native-loader\\logs\\sessions\\, for the last five sessions and at most 200 MB. Copy that folder before newer sessions replace it; if none was kept, copy crashes\\ and native-loader\\logs\\gpu\\ yourself."
 msgstr "다음 시작 시 로더는 직전 세션의 로그, 크래시 덤프, 메모리 기록을 native-loader\\logs\\sessions\\에 복사해 둡니다. 최근 다섯 세션, 최대 200 MB까지 보관합니다. 새 세션이 덮어쓰기 전에 이 폴더를 복사하세요. 보관된 것이 없으면 crashes\\와 native-loader\\logs\\gpu\\를 직접 복사하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:322
+#: nativeloader/lua/nativeloader/guide_pages.lua:323
 msgid "This loader keeps no copies of earlier sessions: also copy the matching dumps from crashes\\ before you restart, and update bin\\win64\\winmm.dll to loader 0.11.0 or later."
 msgstr "이 로더는 이전 세션의 복사본을 보관하지 않습니다. 다시 시작하기 전에 crashes\\에서 해당 덤프도 복사하고, bin\\win64\\winmm.dll을 로더 0.11.0 이상으로 업데이트하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:323
+#: nativeloader/lua/nativeloader/guide_pages.lua:324
 msgid "To report the crash, send those files, copies of rtx.conf, dxvk.conf and user.conf from the Garry's Mod folder, and garrysmod\\console.log if you have it."
 msgstr "크래시를 보고하려면 이 파일들과 Garry's Mod 폴더의 rtx.conf, dxvk.conf, user.conf 복사본을 보내세요. garrysmod\\console.log가 있다면 함께 보내세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:324
+#: nativeloader/lua/nativeloader/guide_pages.lua:325
 msgid "Say which map, characters and mods you used, what you did just before, the time and time zone, the frame rate and the Committed reading."
 msgstr "사용한 맵, 캐릭터, 모드와 직전에 한 일, 발생 시각과 시간대, 프레임 속도, 커밋됨 수치를 알려 주세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:325
+#: nativeloader/lua/nativeloader/guide_pages.lua:326
 msgid "For a GPU hang, also send the Display or nvlddmkm events from Event Viewer > Windows Logs > System, and any matching dump in C:\\Windows\\LiveKernelReports\\WATCHDOG. Dumps can hold some of the game's memory: check what you share."
 msgstr "GPU가 멈췄다면 이벤트 뷰어 > Windows 로그 > 시스템의 Display 또는 nvlddmkm 이벤트와 C:\\Windows\\LiveKernelReports\\WATCHDOG의 해당 덤프도 보내세요. 덤프에는 게임 메모리의 일부가 포함될 수 있으니 공유할 내용을 확인하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:326
+#: nativeloader/lua/nativeloader/guide_pages.lua:327
 msgid "If you are asked for a GPU crash dump: change diagnostics.gpu_crash_dumps from \"off\" to \"next_start\" in the complete example above, and restart. The value stays \"next_start\"; to ask for another diagnostic start, delete native-loader\\remix\\gpu-crash-dumps.used. Diagnostics slow the game a little."
 msgstr "GPU 크래시 덤프를 요청받았다면 위의 전체 예시에서 diagnostics.gpu_crash_dumps를 \"off\"에서 \"next_start\"로 바꾸고 다시 시작하세요. 값은 \"next_start\"로 유지됩니다. 진단을 위한 시작을 다시 요청하려면 native-loader\\remix\\gpu-crash-dumps.used를 삭제하세요. 진단 중에는 게임이 조금 느려집니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:328
+#: nativeloader/lua/nativeloader/guide_pages.lua:329
 msgid "Troubleshooting"
 msgstr "문제 해결"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:329
+#: nativeloader/lua/nativeloader/guide_pages.lua:330
 msgid "First look"
 msgstr "먼저 확인하기"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:331
+#: nativeloader/lua/nativeloader/guide_pages.lua:332
 msgid "Open the console with the ~ key. If it does not open, turn on Options > Keyboard > Advanced > Enable developer console."
 msgstr "~ 키로 콘솔을 여세요. 열리지 않으면 옵션 > 키보드 > 고급 > 개발자 콘솔 사용을 켜세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:332
+#: nativeloader/lua/nativeloader/guide_pages.lua:333
 msgid "Type nativeloader_status and press Enter, or click the button below and then open the console."
 msgstr "nativeloader_status를 입력하고 Enter를 누르거나 아래 버튼을 클릭한 다음 콘솔을 여세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:333
+#: nativeloader/lua/nativeloader/guide_pages.lua:334
 msgid "nativeloader_status prints what the loader installed and started, and whether the Remix API is ready. activation: active means that RTX is on."
 msgstr "nativeloader_status는 로더가 설치하고 시작한 항목과 Remix API의 준비 여부를 출력합니다. activation: active는 RTX가 켜졌다는 뜻입니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:335
+#: nativeloader/lua/nativeloader/guide_pages.lua:336
 msgid "Common problems"
 msgstr "자주 발생하는 문제"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:336
+#: nativeloader/lua/nativeloader/guide_pages.lua:337
 msgid "The RTX Remix tab is missing."
 msgstr "RTX Remix 탭이 없습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:337
+#: nativeloader/lua/nativeloader/guide_pages.lua:338
 msgid "RTX is off in this session. Run nativeloader_status: it says why, for example \"enabled\": false under \"remix\" in config.json, or a graphics card without ray tracing."
 msgstr "이번 세션에서는 RTX가 꺼져 있습니다. nativeloader_status를 실행하면 이유가 나옵니다. 예를 들어 config.json의 \"remix\" 아래에 \"enabled\": false가 있거나, 그래픽 카드가 레이 트레이싱을 지원하지 않을 수 있습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:338
+#: nativeloader/lua/nativeloader/guide_pages.lua:339
 msgid "The game closes while it starts."
 msgstr "게임이 시작하는 도중에 종료됩니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:339
+#: nativeloader/lua/nativeloader/guide_pages.lua:340
 msgid "Look in rtx-remix\\logs for a file named last_crash, and at the end of remix-dxvk.log. Keep the game in its window, as it is by default: exclusive fullscreen crashes Remix."
 msgstr "rtx-remix\\logs에서 last_crash라는 파일과 remix-dxvk.log의 끝부분을 확인하세요. 기본 설정대로 게임을 창 모드로 유지하세요. 독점 전체 화면에서는 Remix가 크래시됩니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:340
+#: nativeloader/lua/nativeloader/guide_pages.lua:341
 msgid "Changes made in Alt+X are lost when the game restarts."
 msgstr "게임을 다시 시작하면 Alt+X에서 바꾼 값이 사라집니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:341
+#: nativeloader/lua/nativeloader/guide_pages.lua:342
 msgid "Save them in Alt+X. For single settings, first set Graphics Preset, or DLSS Preset for the DLSS settings, to Custom. The Remix menu (Alt+X) shows the steps."
 msgstr "Alt+X에서 저장하세요. 개별 설정은 먼저 그래픽 프리셋을 사용자 지정으로 설정하세요. DLSS 설정은 DLSS 프리셋을 사용자 지정으로 설정하세요. Remix 메뉴(Alt+X)에 순서가 나와 있습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:342
+#: nativeloader/lua/nativeloader/guide_pages.lua:343
 msgid "The frame rate is low."
 msgstr "프레임 속도가 낮습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:343
+#: nativeloader/lua/nativeloader/guide_pages.lua:344
 msgid "Choose a lower graphics preset, or a faster DLSS mode such as Performance. Frame generation is off by default; on RTX 40 and 50 cards it can make motion smoother."
 msgstr "더 낮은 그래픽 프리셋이나 성능 같은 더 빠른 DLSS 모드를 선택하세요. 프레임 생성은 기본적으로 꺼져 있습니다. RTX 40과 50 카드에서는 켜면 움직임이 더 부드러워질 수 있습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:344
+#: nativeloader/lua/nativeloader/guide_pages.lua:345
 msgid "An add-on draws over the picture or undoes RTX settings."
 msgstr "애드온이 화면에 덧그리거나 RTX 설정을 되돌립니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:345
+#: nativeloader/lua/nativeloader/guide_pages.lua:346
 msgid "The console names it, in a line that starts with [nativeloader] RTX guard. To compare, untick RTX session guard in Start here, and tick it again afterwards."
 msgstr "콘솔의 [nativeloader] RTX guard로 시작하는 줄에 해당 애드온 이름이 나옵니다. 비교하려면 시작하기에서 RTX 세션 보호를 해제한 다음, 확인 후 다시 체크하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:346
+#: nativeloader/lua/nativeloader/guide_pages.lua:347
 msgid "Couldn't mount file appears for the RTX Workshop item."
 msgstr "RTX Workshop 항목에 Couldn't mount file이 표시됩니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:347
+#: nativeloader/lua/nativeloader/guide_pages.lua:348
 msgid "That is expected: the loader installs this item itself, instead of the game."
 msgstr "정상입니다. 이 항목은 게임 대신 로더가 직접 설치합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:348
+#: nativeloader/lua/nativeloader/guide_pages.lua:349
 msgid "An imported character looks grey, or its eyes look dirty."
 msgstr "가져온 캐릭터가 회색으로 보이거나 눈이 탁해 보입니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:349
+#: nativeloader/lua/nativeloader/guide_pages.lua:350
 msgid "Check Rendering > Model outlines: Imported game PBR and Steady eye whites for imported characters should be ticked. Characters explains both."
 msgstr "렌더링 > 모델 외곽선을 확인하세요. '가져온 캐릭터 PBR'과 '가져온 캐릭터의 흰자 밝기 안정화'가 체크되어 있어야 합니다. 캐릭터에서 두 기능을 설명합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:350
+#: nativeloader/lua/nativeloader/guide_pages.lua:351
 msgid "An imported character has a dark band over its eyes, or holes in its hair."
 msgstr "가져온 캐릭터의 눈 위에 어두운 띠가 있거나 머리카락에 구멍이 있습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:351
+#: nativeloader/lua/nativeloader/guide_pages.lua:352
 msgid "Check Rendering > Model outlines: Hide painted shadows and Solid hair should be ticked. Characters explains both."
 msgstr "렌더링 > 모델 외곽선을 확인하세요. '그려진 그림자 숨기기'와 '머리카락을 불투명하게 표시'가 체크되어 있어야 합니다. 캐릭터에서 두 기능을 설명합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:352
+#: nativeloader/lua/nativeloader/guide_pages.lua:353
 msgid "The first spawn of a character takes a few seconds."
 msgstr "캐릭터를 처음 생성할 때 몇 초가 걸립니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:353
+#: nativeloader/lua/nativeloader/guide_pages.lua:354
 msgid "That is expected: a character is loaded the first time you use it in a game."
 msgstr "정상입니다. 캐릭터는 게임에서 처음 사용할 때 불러옵니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:354
+#: nativeloader/lua/nativeloader/guide_pages.lua:355
 msgid "Files to look at"
 msgstr "확인할 파일"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:355
+#: nativeloader/lua/nativeloader/guide_pages.lua:356
 msgid "These paths start in the Garry's Mod folder, the one that holds gmod.exe."
 msgstr "이 경로는 gmod.exe가 있는 Garry's Mod 폴더를 기준으로 합니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:357
+#: nativeloader/lua/nativeloader/guide_pages.lua:358
 msgid "native-loader\\logs\\loader.log: what the loader did at this start."
 msgstr "native-loader\\logs\\loader.log: 이번 시작 시 로더가 한 작업입니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:358
+#: nativeloader/lua/nativeloader/guide_pages.lua:359
 msgid "garrysmod\\data\\native-loader\\status.json and session.json: the same, as data."
 msgstr "garrysmod\\data\\native-loader\\status.json과 session.json: 같은 내용을 데이터로 담은 파일입니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:359
+#: nativeloader/lua/nativeloader/guide_pages.lua:360
 msgid "rtx-remix\\logs\\remix-dxvk.log: Remix's own log, with every setting in effect near the top."
 msgstr "rtx-remix\\logs\\remix-dxvk.log: Remix 자체 로그입니다. 위쪽에 현재 적용 중인 모든 설정이 있습니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:360
+#: nativeloader/lua/nativeloader/guide_pages.lua:361
 msgid "native-loader\\logs\\sessions\\: copies kept from earlier sessions."
 msgstr "native-loader\\logs\\sessions\\: 이전 세션에서 보관한 복사본입니다."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:361
+#: nativeloader/lua/nativeloader/guide_pages.lua:362
 msgid "After a crash: what to copy and send"
 msgstr "충돌 후: 복사하고 보낼 항목"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:362
+#: nativeloader/lua/nativeloader/guide_pages.lua:363
 msgid "Turning RTX off for a while"
 msgstr "RTX 잠시 끄기"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:366
+#: nativeloader/lua/nativeloader/guide_pages.lua:367
 msgid "Add \"enabled\": false inside \"remix\", as in the example below. If the file has no \"remix\" part yet, add the one shown. Keep your other settings."
 msgstr "아래 예시처럼 \"remix\" 안에 \"enabled\": false를 추가하세요. 파일에 아직 \"remix\" 부분이 없으면 예시의 해당 부분을 추가하세요. 다른 설정은 유지하세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:367
+#: nativeloader/lua/nativeloader/guide_pages.lua:368
 msgid "Save the file and start the game: it is plain Garry's Mod, without the RTX add-ons. To turn RTX back on, change false to true."
 msgstr "파일을 저장하고 게임을 시작하세요. RTX 애드온 없이 일반 Garry's Mod로 실행됩니다. RTX를 다시 켜려면 false를 true로 바꾸세요."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:369
+#: nativeloader/lua/nativeloader/guide_pages.lua:370
 msgid "The game window"
 msgstr "게임 창"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:370
+#: nativeloader/lua/nativeloader/guide_pages.lua:371
 msgid "With RTX the game runs in a borderless window as large as your screen, because exclusive fullscreen crashes Remix. For another size, add -w and -h to the game's launch options in Steam, for example -w 1920 -h 1080."
 msgstr "RTX를 사용하면 독점 전체 화면에서 Remix가 크래시되므로 화면 전체 크기의 테두리 없는 창으로 실행됩니다. 크기를 바꾸려면 Steam의 게임 시작 옵션에 -w와 -h를 추가하세요. 예: -w 1920 -h 1080."
 

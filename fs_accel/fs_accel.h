@@ -157,20 +157,34 @@ InstallResult install_status();
 // ---- The start-up marker (hooks.cpp) -----------------------------------------------------------------------------
 // garrysmod\data\nativeloader\load_accel_pending.txt holds "<process id> <process creation time>" from just before
 // the hooks go in until a map has loaded with them (settle(), from Lua) and at least 20 s have passed. A start that
-// finds the marker of a process that is gone (a crash, a hang ended by force, or a quit before that) leaves the hooks
-// out once, and both copies of the module in that process agree.
+// finds the marker of a process that is gone (a crash, a hang ended by force) leaves the hooks out once, and both copies
+// of the module in that process agree. A process the loader saw quit cleanly (a quit from the main menu before any
+// map, ADR 0327) does not: the loader's record of the start before this one says so (PreviousStart below).
 
 struct ProcessStamp {
   unsigned long pid = 0;
   unsigned long long created = 0;  // FILETIME of the process's creation
 };
 ProcessStamp current_stamp() noexcept;
+// The loader's record of the start before this one (ADR 0327): garrysmod\data\native-loader\status.json, which the
+// loader writes in this process before any Lua runs, holds `previous_session` with that start's ending (`reason`,
+// "clean" for a quit) and the time it began (`time_utc`). Unknown unless the file's `process_id` is this process's.
+struct PreviousStart {
+  bool known = false;
+  bool clean = false;
+  unsigned long long began = 0;  // FILETIME
+};
+PreviousStart previous_start(const std::wstring& status_path, unsigned long self_pid) noexcept;
+// The marker's process is the start the loader recorded as ended cleanly: the loader's record of that start began at
+// most 2 s before and 120 s after the process was created.
+bool ended_cleanly(const ProcessStamp& marker, const PreviousStart& previous) noexcept;
 enum class MarkerCheck {
   None,     // no marker, an unreadable one, or this process's own
   Running,  // the marker of another process that still runs (two games of one install)
   LeftOut,  // the marker of a process that is gone
+  Clean,    // the marker of a process that is gone, which the loader saw quit cleanly (only with `previous`)
 };
-MarkerCheck check_marker(const std::wstring& path, const ProcessStamp& self) noexcept;
+MarkerCheck check_marker(const std::wstring& path, const ProcessStamp& self, const PreviousStart& previous = {}) noexcept;
 bool write_marker(const std::wstring& path, const ProcessStamp& self) noexcept;  // creates its folder
 bool clear_marker(const std::wstring& path, const ProcessStamp& self) noexcept;  // only when it is `self`'s
 // A map has loaded with the hooks in: the marker comes off (20 s after the hooks went in, at the earliest).

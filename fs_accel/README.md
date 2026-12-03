@@ -15,8 +15,12 @@ and a thread of its own deletes it once a map has loaded with them (`settle()`, 
 the first load ends and the add-on 5 s after `InitPostEntity`) and at least 20 s have passed. A start that finds the
 marker of a process that is gone leaves the hooks out once and deletes it; an environment variable naming the process
 makes the module's other copy refuse as well. Another running game of the same install (its process still alive) is
-no reason to refuse. A game that quits before any map leaves the marker, and its next start goes without the hooks
-once.
+no reason to refuse. A game that ends before any map leaves the marker. Its next start goes without the hooks once,
+unless the loader saw that game quit cleanly ([ADR 0327](../docs/decisions/0327-a-clean-quit-before-a-map-keeps-the-load-accelerators-hooks.md)):
+`previous_start()` reads this process's `garrysmod\data\native-loader\status.json`, whose `previous_session` says how
+the start before ended (`reason`) and when it began (`time_utc`); "clean" with a beginning within 2 s before and 120 s
+after the marker's process was created makes `check_marker()` answer `Clean`, and the hooks go in. A quit from the main
+menu had cost the next start its hooks: in the user's game half of its first map load and much of its first minute.
 
 - **A: what is not in the loose add-on folders.** Every lookup of a game file tries each folder under
   `garrysmod/addons` on disk before the mounted `.gma` files, and a missed open is tried twice (Valve's native open,

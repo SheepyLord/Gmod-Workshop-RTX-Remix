@@ -435,8 +435,9 @@ if SERVER then
    table.sort(list,newestFirst)
    for i=1,math.min(#list,KEEP_READY) do entries[#entries+1]={rig=list[i].rig,arms=list[i].arms} end
   end
-  -- Every map publishes each saved character; the most recently used are made ready now and the
-  -- others right before their first use (mmdhl.readiness in actors.lua, ADR 0099).
+  -- Every map publishes each saved character; on a dedicated server the most recently used are made ready now and
+  -- the others right before their first use; a game a player hosts readies each at its first use (mmdhl.readiness in
+  -- actors.lua, ADR 0099, ADR 0326).
   if mmdhl.RestoreActors then mmdhl.RestoreActors(entries) return end
   for _,e in ipairs(entries) do
    mmdhl.MountPackage('data/mmd_hotloader/rigs/'..e.rig.key..'/carrier.gma') if e.arms then mmdhl.MountPackage('data/mmd_hotloader/rigs/'..e.arms.key..'/carrier.gma') end
@@ -529,10 +530,8 @@ net.Receive('mmdhl_share',function(_,p)
  local function refuse(why) message(p,'error',0) net.WriteString(why) send(p) end
  if command=='catalog' and SERVER then
   if RealTime()>=(p.MMDHLCatalogAt or 0) then p.MMDHLCatalogAt=RealTime()+5 mmdhl.SendSharedCatalog(p) end
-  -- The host's client asks from its InitPostEntity: the map runs, and the characters kept ready are made ready from
-  -- now on (actors.lua, ADR 0238), not before the player could play.
-  if mmdhl.readiness and isfunction(mmdhl.readiness.HostReady) and IsValid(p)
-   and (game.SinglePlayer() or (isfunction(p.IsListenServerHost) and p:IsListenServerHost())) then mmdhl.readiness.HostReady() end
+  -- The host's client asks from its InitPostEntity. It no longer starts anything else: a game a player hosts makes no
+  -- saved character ready ahead (actors.lua, ADR 0326; ADR 0238 made them ready from this ask on).
   return
  end
  -- Requests are refused while this peer has a transfer, before any file is hashed.

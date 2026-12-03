@@ -358,6 +358,55 @@ elseif scenario=='mappings' then
  check(saved[B:lower()]==nil and saved[A:lower()].by_mmd['笑い']=='smile','the mapping went under the carrier, not its build model')
  check(M().ClearFlexOverrideForModel(B,'まばたき','blink'),'clearing through another carrier failed')
  check(M().FlexOverrideTargetsForModel(A,'blink','まばたき')==nil,'the mapping was not cleared for the build model')
+elseif scenario=='prune_listed' then
+ -- The stutter round (2026-12-03): 30 s after a server's start the stale-index prune checked every built motion's and
+ -- every motion's file, 1.3 s in one tick in the user's game, and seconds of slow frames when spread over ticks. It
+ -- now lists each folder once and looks the entries up in the listing, a few milliseconds a tick
+ -- (MMDVMDNPC.PruneBudget). SysTime takes 2 ms a call here, so a 4 ms share is a couple of entries.
+ load_addon()
+ local root=M().BuiltRoot
+ for i=1,40 do
+  local path=root..'/m'..i..'.json'
+  local built={format=M().BuiltFormat,motion_id='m'..i,frames={}}
+  if i%2==0 then disk[path]=util.TableToJSON(built) end
+  M().NoteBuiltHeader(path,built)
+ end
+ -- Motion metadata: a player's motion in DATA, a shipped one in GAME (data_static), one in neither.
+ local meta={}
+ for i=1,12 do
+  meta['a'..i]={schema=2,modified=1}
+  if i%3==0 then disk[M().MotionRoot..'/a'..i..'.json']='{}'
+  elseif i%3==1 then disk['data_static/'..M().MotionRoot..'/a'..i..'.json']='{}' end
+ end
+ disk[M().MotionRoot..'/_meta_index.dat']=util.TableToJSON(meta)
+ tick(2) -- the index saved, every entry in it
+ check(M().PruneBudget and M().PruneBudget<0.01,'no prune budget')
+ local before=util.JSONToTable(disk[root..'/_headers.dat'])
+ local count=0 for _ in pairs(before) do count=count+1 end
+ check(count==40,'the index holds '..count..' entries')
+ local looks,listings={}, {}
+ local realExists,realFind=file.Exists,file.Find
+ file.Exists=function(p,...) if p:match('/[am]%d+%.json$') then looks[#looks+1]=p end return realExists(p,...) end
+ file.Find=function(p,...) listings[#listings+1]=p return realFind(p,...) end
+ tick(29) -- the prune's first step
+ local steps=1
+ while #timers>0 and steps<1000 do tick(0) steps=steps+1 end
+ file.Exists,file.Find=realExists,realFind
+ check(#timers==0,'the prune did not finish')
+ check(steps>10,'the prune ran in '..steps..' ticks')
+ check(#looks==0,'the prune looked at '..#looks..' files one by one: '..table.concat(looks,' '))
+ check(#listings==3,'the prune listed '..#listings..' folders: '..table.concat(listings,' '))
+ tick(2) -- its save
+ local after=util.JSONToTable(disk[root..'/_headers.dat'])
+ for i=1,40 do
+  local path=root..'/m'..i..'.json'
+  check((after[path]~=nil)==(i%2==0),'entry '..i..(i%2==0 and ' dropped' or ' kept'))
+ end
+ local metaAfter=util.JSONToTable(disk[M().MotionRoot..'/_meta_index.dat'])
+ for i=1,12 do
+  check((metaAfter['a'..i]~=nil)==(i%3~=2),'motion a'..i..(i%3~=2 and ' dropped' or ' kept'))
+ end
+ check(#errors==0,'errors: '..table.concat(errors,' | '))
 else
  error('unknown scenario '..tostring(scenario))
 end

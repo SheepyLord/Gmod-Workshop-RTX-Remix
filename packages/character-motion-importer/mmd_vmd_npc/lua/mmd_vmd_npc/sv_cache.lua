@@ -1004,12 +1004,37 @@ end
 -- addon's own delete/clear paths (manual deletion, MRU eviction then deletion)
 -- would otherwise linger forever; a stale entry is never served (both lookups
 -- re-validate against the live file) but the sidecars would grow unbounded.
--- Runs once, shortly after server start.
-function MMDVMDNPC.PruneStaleIndexes()
+-- Runs once, shortly after server start. Each folder the entries name is listed once and the entries are looked up in
+-- its listing, a few milliseconds a tick: pace (optional) yields once this tick's share is used. A check of every
+-- built motion's file in one tick froze the game for 1.3 s half a minute into a map in the user's game, and the same
+-- checks spread over ticks still made a few seconds of frames of 70-100 ms there, one check taking 10 ms or more (the
+-- stutter round, 2026-12-03). The entries are taken from a list of the keys, so an entry added or removed between two
+-- ticks is left alone.
+local function listed_exists()
+    local listings = {}
+    return function(path, realm)
+        local folder, name = string.match(path, "^(.*)/([^/]+)$")
+        if not folder then return file.Exists(path, realm) end
+        local key = realm .. "|" .. folder
+        local names = listings[key]
+        if not names then
+            names = {}
+            for _, found in ipairs((file.Find(folder .. "/*", realm)) or {}) do names[string.lower(found)] = true end
+            listings[key] = names
+        end
+        return names[string.lower(name)] == true
+    end
+end
+
+function MMDVMDNPC.PruneStaleIndexes(pace)
+    local exists = listed_exists()
     local built = built_header_index()
     local builtChanged = false
-    for path in pairs(built) do
-        if not file.Exists(path, "DATA") then
+    local paths = {}
+    for path in pairs(built) do paths[#paths + 1] = path end
+    for _, path in ipairs(paths) do
+        if pace then pace() end
+        if built[path] ~= nil and not exists(path, "DATA") then
             built[path] = nil
             builtChanged = true
         end
@@ -1018,18 +1043,46 @@ function MMDVMDNPC.PruneStaleIndexes()
 
     local meta = motion_meta_index()
     local metaChanged = false
-    for id in pairs(meta) do
-        local info = motion_file_info(id)
-        if not info or not file.Exists(info.path, info.realm) then
-            meta[id] = nil
-            metaChanged = true
+    local ids = {}
+    for id in pairs(meta) do ids[#ids + 1] = id end
+    for _, id in ipairs(ids) do
+        if pace then pace() end
+        if meta[id] ~= nil then
+            -- motion_file_info's two places: the player's motion in DATA, a shipped one in GAME.
+            local path, clean = MMDVMDNPC.MotionPath(id)
+            if not path or not (exists(path, "DATA")
+                or exists(STATIC_MOTION_ROOT .. "/" .. clean .. MMDVMDNPC.CacheExtension, "GAME")) then
+                meta[id] = nil
+                metaChanged = true
+            end
         end
     end
     if metaChanged then save_motion_meta_index() end
 end
 
+-- The prune's share of a tick.
+MMDVMDNPC.PruneBudget = 0.004
+
 timer.Simple(30, function()
-    if MMDVMDNPC.PruneStaleIndexes then MMDVMDNPC.PruneStaleIndexes() end
+    if not MMDVMDNPC.PruneStaleIndexes then return end
+    local started = SysTime()
+    local prune = coroutine.create(function()
+        MMDVMDNPC.PruneStaleIndexes(function()
+            if SysTime() - started >= MMDVMDNPC.PruneBudget then
+                coroutine.yield()
+                started = SysTime()
+            end
+        end)
+    end)
+    local function step()
+        local ok, err = coroutine.resume(prune)
+        if not ok then
+            ErrorNoHalt("[MMD VMD] pruning the motion indexes failed: " .. tostring(err) .. "\n")
+            return
+        end
+        if coroutine.status(prune) ~= "dead" then timer.Simple(0, step) end
+    end
+    step()
 end)
 
 -- Where each motion of the last ListMotions lives ("DATA" or "GAME"), so the details walk reads a

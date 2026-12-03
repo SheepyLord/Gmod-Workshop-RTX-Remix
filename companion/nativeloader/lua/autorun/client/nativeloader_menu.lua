@@ -246,7 +246,7 @@ local function memory_profile_line(status)
     local function count(value)
         return type(value) == "number" and value >= 0 and value < math.huge and string.format("%.0f", value) or "?"
     end
-    return string.format(L("Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters kept ready for an instant spawn: %s; the others load when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."),
+    return string.format(L("Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated server keeps ready for an instant spawn: %s; in a game you host, every character loads when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."),
         L(profiles[memory.profile]), count(memory.vram_mib), count(memory.ram_mib), count(memory.warm_characters))
 end
 

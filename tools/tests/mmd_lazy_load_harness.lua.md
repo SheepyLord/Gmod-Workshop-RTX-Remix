@@ -4,7 +4,7 @@ LuaJIT harness for R13-A's load-on-first-use regression, invoked by
 [test_mmd_lazy_load.py](test_mmd_lazy_load.py.md). Arguments: the generated production snippet, the
 packaged `lua/mmdhl` folder, and one scenario: `server_none`, `server_budget`, `server_convar`,
 `server_first_use`, `server_fallback`, `server_map_change`, `server_forget`, `server_dedicated`,
-`server_host_ready`, `client_host`, `client_remote`, `server_workshop_update` or `client_workshop_choice`.
+`server_hosted`, `client_host`, `client_remote`, `server_workshop_update` or `client_workshop_choice`.
 
 `server_workshop_update` reads the host's Workshop state and refits its saved Citizen, player and
 hands. It checks the registered NPC spawn, the previous player selector, exact recent timestamps
@@ -21,11 +21,11 @@ appearance) is reduced to its boundary, as in the R12-A harness. `server_map_cha
 files with the engine's own `SetModel`/`PrecacheModel`/`IsValidModel`, as a new map's Lua state has
 them.
 
-[ADR 0238](../../docs/decisions/0238-the-hotloaders-map-start-work-once-and-after-the-map-runs.md): in a game a
-player hosts (the harness's default, `game.IsDedicated()` false) the characters kept ready are queued at the map's
-start and made ready once the map runs; `warm()` starts the queue as the host's catalog request does
-(`mmdhl.readiness.HostReady()`), runs its first turn and drains the rest. `server_dedicated` checks that a dedicated
-server still makes them ready at the map's start; `server_host_ready` that the queue makes one character (all its
-entries) ready per turn, newest use first; that a second `HostReady` starts no second queue; that a character used
-before its turn is made ready at that use and its turn prepares nothing again; that the queue's timer goes and its end
-line is printed when it is done; and that without the host's ask the fallback starts the queue. Writes stdout only. Exit 0 with `PASS <scenario>`, otherwise nonzero with the failed assertion.
+[ADR 0326](../../docs/decisions/0326-a-game-a-player-hosts-makes-no-saved-character-ready-ahead.md): a game a player
+hosts (the harness's default, `game.IsDedicated()` false) makes no saved character ready ahead; a dedicated server
+makes the chosen ones ready at the map's start, and `dedicated()` switches the harness to one. `server_budget`,
+`server_fallback` and `server_map_change` check the chosen set on a dedicated server; `server_convar` that the
+override readies nothing in a hosted game and the newest at once on a dedicated one; `server_dedicated` the map
+start's readiness there; `server_hosted` that in a hosted game every entry is published from metadata, nothing is
+mounted or precached, no timer starts and the warm queue of ADR 0238 is gone, nothing is made ready while the map runs,
+the console line says so, and a first use still makes a character (a player model with its arms) ready. Writes stdout only. Exit 0 with `PASS <scenario>`, otherwise nonzero with the failed assertion.

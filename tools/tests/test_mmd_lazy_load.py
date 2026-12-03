@@ -1,4 +1,5 @@
-"""R13-A: saved characters load at their first use; the most recently used stay ready (ADR 0099).
+"""R13-A: saved characters load at their first use; on a dedicated server the most recently used are made ready at
+the map's start (ADR 0099), in a game a player hosts none ahead (ADR 0326).
 Runs the shipped Lua under LuaJIT with disk, mounts, precache and entities instrumented."""
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
 SCENARIOS = ('server_none', 'server_budget', 'server_convar', 'server_first_use', 'server_fallback', 'server_dedicated',
-             'server_host_ready',
+             'server_hosted',
              'server_map_change', 'server_forget', 'client_host', 'client_remote',
              'server_workshop_update', 'client_workshop_choice')
 

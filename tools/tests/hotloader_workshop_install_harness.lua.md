@@ -45,4 +45,8 @@ outer ID. `supersede_previous` uses the previous generation when there is no sur
 `supersede_server_old` (the code validation of 2026-12-01, H2) makes the client a multiplayer one after the update:
 while the server offers only the older version, it is not replaced, listed in the library and left registered by a
 replacement committed there; once the server offers the replacement, or in single-player, the replacement applies.
+`scan_paced` ([ADR 0328](../../docs/decisions/0328-scans-after-a-maps-start-take-a-share-of-each-frame.md)) gives 40
+installed models of eight files each a slow disk (2 ms a size or a time): `W.Reconcile` with the scan's pacer (a yield
+once `mmdhl.workshop.ScanBudget` is used) looks at each file's size and time in more than 100 steps, none longer than
+the budget and 5 ms, queues nothing and hashes nothing; without a pacer it is one step of half a second.
 Prints `PASS <scenario>` and exits 0. A failed assertion or Lua error exits nonzero. Writes nothing.

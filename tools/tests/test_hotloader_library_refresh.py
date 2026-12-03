@@ -48,13 +48,15 @@ class LibraryRefreshSourceTests(unittest.TestCase):
         self.assertNotIn("util.JSONToTable(file.Read('mmd_hotloader/rigs/", hook)
         self.assertEqual(hook.count('readRig('), 2)
 
-    def test_host_ready_comes_from_the_hosts_catalog_request(self):
+    def test_the_hosts_catalog_request_readies_no_character(self):
+        # ADR 0238 started making the kept characters ready from the host's catalog request; ADR 0326 makes none ready
+        # ahead in a game a player hosts, so the request only sends the catalog.
         sharing = (LUA / 'mmdhl/sharing.lua').read_text(encoding='utf8')
         branch = sharing[sharing.index("if command=='catalog' and SERVER then"):]
         branch = branch[:branch.index('\n end')]
-        self.assertIn('mmdhl.readiness.HostReady()', branch)
-        self.assertIn('IsListenServerHost', branch)
-        self.assertIn('game.SinglePlayer()', branch)
+        self.assertIn('mmdhl.SendSharedCatalog(p)', branch)
+        self.assertNotIn('HostReady', branch)
+        self.assertNotIn('HostReady', (LUA / 'mmdhl/actors.lua').read_text(encoding='utf8'))
 
 
 if __name__ == '__main__':

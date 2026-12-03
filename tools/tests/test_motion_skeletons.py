@@ -40,6 +40,12 @@ class MotionSkeletonTests(unittest.TestCase):
     def test_expression_mappings_follow_the_character(self):
         self.run_lua('mappings')
 
+    def test_the_stale_index_prune_lists_each_folder_once(self):
+        # The stutter round (2026-12-03): the prune 30 s after a server's start checked every built motion's and every
+        # motion's file in one tick, 1.3 s in the user's game, and spread over ticks still seconds of slow frames; it now
+        # lists each folder once, a share of a tick at a time, with the same outcome.
+        self.run_lua('prune_listed')
+
     def test_the_skeleton_file_loads(self):
         result = subprocess.run([LUAJIT, '-e', f"assert(loadfile([[{ADDON / 'sv_skeletons.lua'}]]))"],
                                 cwd=REPO, capture_output=True, encoding='utf-8', errors='replace', timeout=60)

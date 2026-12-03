@@ -164,7 +164,8 @@ else
         assert(data[code][level] ~= level, "tier label fell back to English")
     end
 end
-local memory_format = "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters kept ready for an instant spawn: %s; the others load when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."
+-- In a game the player hosts no character is made ready ahead; a dedicated server keeps the profile's count (ADR 0326).
+local memory_format = "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated server keeps ready for an instant spawn: %s; in a game you host, every character loads when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."
 local memory_line
 for _, text in ipairs(panel.lines) do
     if text:find(i18n.L(memory_format):match("^(.-)%%s"), 1, true) then

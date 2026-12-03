@@ -372,14 +372,14 @@
         "fs_accel/addon"
       ],
       "packaged": {
-        "sha256": "8777c9048bf9366efddc5e869fd3e78a164f2098018fafa13a6caa45cda723e1",
+        "sha256": "8f9377c57f93715097a9808fec702a4ca2f8ed894d4c8cfa72bfc7b48051a161",
         "sources": {
           "CMakeLists.txt": "327fdd996b850b9e8d50b864b9460c515952b8c3e670878a83882f66be575295",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "fs_accel": "7af98ecd503f14604f76d426f7dfd69d3de09fc66f66f1d333a3d423736e8c26",
+          "fs_accel": "80278dc6e863c0037362e69d7289677ed1c1985b93ec251db927165d19165aef",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "96f6337cd8d007374f05862c7ad1c9dbfeeca20e (with uncommitted changes)",
+        "commit": "f5149259c36a413297b1963e020c5252824b9a5d",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "kept: a build of these sources is the same image"
       }
@@ -400,14 +400,14 @@
         "fs_accel/addon"
       ],
       "packaged": {
-        "sha256": "e6c4ebfa693bc71bf5949f50696ff7d9848cd0d08339d7ea4912e8dfb21d8a41",
+        "sha256": "d9945e097b120b1f06f5602e602b2fbbf69e01b313d55f04eeb6aa3dfa286d34",
         "sources": {
           "CMakeLists.txt": "327fdd996b850b9e8d50b864b9460c515952b8c3e670878a83882f66be575295",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "fs_accel": "7af98ecd503f14604f76d426f7dfd69d3de09fc66f66f1d333a3d423736e8c26",
+          "fs_accel": "80278dc6e863c0037362e69d7289677ed1c1985b93ec251db927165d19165aef",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39"
         },
-        "commit": "96f6337cd8d007374f05862c7ad1c9dbfeeca20e (with uncommitted changes)",
+        "commit": "f5149259c36a413297b1963e020c5252824b9a5d",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "kept: a build of these sources is the same image"
       }

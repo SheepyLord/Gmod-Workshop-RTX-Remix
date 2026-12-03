@@ -6,6 +6,26 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A smooth first minute on a map (2026-12-03)
+
+- **No more freezes every few seconds after a map starts.** In single-player and on a server you host, the Model
+  Hotloader no longer loads your recently used characters ahead while you play: each one froze the game for 0.15 to
+  0.8 seconds, one every 3 seconds through the first half-minute of a map. Each character now loads the first time
+  you use it on a map, as all your other characters already did; that first spawn takes a moment, the next ones are
+  immediate. A dedicated server still loads them when a map starts. The guide and Start here say so
+  ([ADR 0326](docs/decisions/0326-a-game-a-player-hosts-makes-no-saved-character-ready-ahead.md)).
+- **No long freeze a second after a map starts, or half a minute in.** The Model Hotloader's check of your Workshop
+  characters' files and the MMD Animation Player's clean-up of its motion index each looked at every file in one
+  frame: a freeze of a quarter second to over ten seconds, depending on how fast your disk answered. The check now
+  takes a few milliseconds of each frame until it is done, and the clean-up reads each of its folders once instead of
+  looking for each motion's file
+  ([ADR 0328](docs/decisions/0328-scans-after-a-maps-start-take-a-share-of-each-frame.md)).
+- **Quitting from the main menu no longer slows down your next start.** The load accelerator turned itself off for
+  the next start after any start that ended before a map had loaded, a quit from the main menu included, to be safe
+  after a crash. That next start's map load took twice as long and its first minute stuttered more. Now only a crash
+  or a forced end turns it off once; the loader's record of how your last start ended tells the two apart
+  ([ADR 0327](docs/decisions/0327-a-clean-quit-before-a-map-keeps-the-load-accelerators-hooks.md)).
+
 ### Loader 1.0.4: Garry's Mod's default branch, and loader updates through the Workshop (2026-12-03)
 
 - **The package asks you to move to loader 1.0.4; install it by hand for now.** Loader 0.16.0's reminder and the

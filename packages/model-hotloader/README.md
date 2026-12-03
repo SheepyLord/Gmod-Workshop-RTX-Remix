@@ -160,3 +160,18 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   impulses, relaxed fingers on the client by bone manipulation); the autorun includes them after
   `physics_editor.lua`, the ragdoll editor's Feel tab shows the switch (`physics_editor_ui.lua`), three texts in the
   seven catalogs. While the switch is 0 nothing runs. No native change.
+- **2026-12-03, no saved character made ready ahead in a game a player hosts** (the user's report of severe stutter
+  in a map's first minute, and their choice "When first used"; [report](../../docs/handover/first-minute-stutter-report.md),
+  [ADR 0326](../../docs/decisions/0326-a-game-a-player-hosts-makes-no-saved-character-ready-ahead.md)): in
+  single-player and on a listen server `mmdhl.RestoreActors` publishes every saved entry from metadata and makes none
+  ready, so each loads at its first use; the queue of 2026-11-16 that made the kept characters ready one every 3 s once
+  the map ran (`mmdhl.readiness.HostReady`/`WarmNext`, started by the host's catalog request in `sharing.lua`) is gone:
+  each of those froze the game for 0.15-0.8 s through the map's first half-minute in the user's game
+  (`mmd_hotloader/lua/mmdhl/actors.lua`, `R.Hosted`; `sharing.lua`). A dedicated server makes the chosen characters
+  ready at the map's start as before, and only there do the `mmdhl_warm_characters`/`mmdhl_warm_mib` overrides apply.
+- **2026-12-03, the Workshop scan takes a share of each frame** (the same report;
+  [ADR 0328](../../docs/decisions/0328-scans-after-a-maps-start-take-a-share-of-each-frame.md)):
+  `mmd_hotloader/lua/mmdhl/workshop.lua`'s scan gives its coroutine a pacer (`ScanBudget`, 4 ms, exported as
+  `mmdhl.workshop.ScanBudget`); `discover`, both realms' `W.Reconcile(fresh,pace)` and the size and time looks of
+  `complete` and `verify` yield through it, and `W.Reconcile` walks a list of the keys. In the user's game the
+  reconciliation's 2,000-odd looks were one frame of 0.24-10.7 s a second after the map's start.

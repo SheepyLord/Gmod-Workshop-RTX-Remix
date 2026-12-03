@@ -1,5 +1,66 @@
 # Research notes
 
+## A map's first minute in the user's game (2026-12-03, Claude)
+
+Measured in the user's field game (the default branch's 64-bit build, loader 1.0.4, 821 Workshop add-ons,
+gm_csgoagency with its RTX map pack, 3840x2160 on a hidden desktop) with a scratch driver: a client probe that times
+every frame (`PreRender`, `SysTime`), walks the player for 70 s, puts it back at its spawn and walks again, and a
+sampler that reads the main thread's stack and the four busiest other threads' every 10 ms
+([first-minute-stutter-report.md](handover/first-minute-stutter-report.md)).
+
+- **Where the first minute's long frames come from.** With the load accelerator's hooks in: 16 frames of 100 ms or
+  more in the first 70 s of the walk (4.9 s), none in the second lap. Ten of them, 130-500 ms, one every 3 s from about
+  5 s on: the Model Hotloader making one kept character ready (ADR 0238's queue); its end line "Saved characters ready
+  while the map runs: 15 entries (10 characters) in 2.4 s" (the server's Lua time) came as they stopped. In each, the
+  main thread read the character's files through `filesystem_stdio.dll` and converted textures in
+  `materialsystem.dll`, and the material system's queued render thread waited inside the Remix runtime (212 of its 236
+  samples in a wait under `d3d9.dll`). The rest, in the first 3 s after the map showed: the RTX fixes' final model
+  reload 1 s after `InitPostEntity` (`cl_rtx.lua` `FinalModelReload`, about 0.9 s) and the first frames.
+- **The Model Hotloader's material archives hold uncompressed textures.** One character's `materials-v5.gma`
+  (1.3 GB): 2048 x 2048 textures of 22,369,700 bytes (RGBA8888 with mips), 4096 x 4096 of 89,478,564, and three of
+  178,957,052, 357,914,020 and 521,761,280 bytes. The ten characters the profile high kept ready held 3.4 GiB.
+- **Without the accelerator's hooks** (left out once after a start that quit at the main menu, ADR 0327): 17 long
+  frames in the first 70 s (8.5 s, the longest 1.75 s), the map command to the client's Lua 20.8 s against 10.4 s, to
+  the load overlay's end line 58.7 s against 29.2 s. The main thread's samples in those frames were 34 % in Windows
+  file calls passed on by the loader's own import hook in `wsock32.dll` (it only redirects the package's prepared
+  reads, `loader/proxy/modules.cpp` `hook_create_w`), against the 3,824,308 lookups the accelerator answered from
+  memory in the start with its hooks. The Model Hotloader's Workshop scan (`MMDHL.WorkshopScan`, first resume after
+  `InitPostEntity`) took 1,098 ms in one frame without the hooks and 244 ms with them.
+- **Two one-time scans that looked at a file per entry in one frame** (ADR 0328). The Model Hotloader's Workshop scan
+  (`W.Scan`, 1 s after `InitPostEntity`; its `W.Reconcile` a size and a time of every file of every Workshop-provided
+  model, about 2,000 looks): the lag report's `Think "MMDHL.WorkshopScan"` worst 1,098 ms without the accelerator's
+  hooks, 244 ms with them, and 10,701 ms in a start after the branch package's first deployment, the main thread then
+  in 952 of 1,016 samples in one Windows file call each on `data/mmd_hotloader/textures/<hash>.png`, 790 textures of
+  452 of the 529 models (the stack buffer's leftover bytes made the sampler read them as `.png.binjson`; the folder
+  holds 4,004 `.png` and 3,590 `.vtf` files). About 10 ms a file then against about 0.1 ms otherwise: consistent with
+  an antivirus scan on open after new definitions, not proven. The Character Motion Importer's
+  `MMDVMDNPC.PruneStaleIndexes` (30 s after the server's start, `file.Exists` for every built motion and every motion's
+  metadata): one tick of 1,319 ms in that start (`data/mmd_vmd_npc/built/*.json`).
+- **The two scans paced, in a start whose looks were slow again** (r6, ADR 0328's first version, both paced at 4 ms):
+  the Workshop scan took at most 14.5 ms of a frame and 5.6 ms of an average frame for the whole minute the lag report
+  covered (2,942 frames), so its looks lasted that minute. The prune, paced by server ticks, made about 30 frames of
+  40-100 ms over three seconds 28 s into the walk: in each, 4-7 of the main thread's 10 ms samples were Windows file
+  calls on `data/mmd_vmd_npc/built/*.json`; a look took 10 ms or more and the server ticks about twice a client frame
+  there (`-tickrate 120`, 7,198 ticks in 59.9 s), so each tick's share went over by its one look. The field's indexes
+  held 107 built motions and 256 motions' metadata, one to four looks each (`motion_file_info` looks a file up and
+  reads its time before the prune's own check): hence the listings.
+- **With the listings** (r7, the package as merged): no sample of the prune; its indexes kept all 363 entries (106
+  of the 256 motions' metadata are motions add-ons ship under `data_static`, which only the `GAME` listing has). In the
+  walk's first 70 s 4 frames of 100 ms or more, all in the first 2.1 s of play, against 16 in r3; 22 frames of 40 ms
+  or more (1.9 s) against 26 (5.5 s). The Workshop scan, paced: 5.3 ms of an average frame over the minute, the worst
+  frame 46.2 ms.
+- **First sight of the whole map** (r5's second lap: the player put at 39 places spread over gm_csgoagency by the map's
+  own entities, the view turned round once at each in 1.4 s): no frame of 100 ms or more, 61 frames of 40-99 ms, about
+  1.5 a place.
+- **After the first half-minute** walking held 50-65 frames a second at 3840x2160 with no frame over 82 ms in either
+  run, for both laps. The walk is a limited test of "walking around": the probe's random walk stayed on one floor
+  near its spawn in the first run, and in the second it fell out of the map 7 s in (its position read -8319 on z
+  from then on), so the frames it timed after that are of a player below the map. Neither run showed a long frame tied
+  to the first sight of a place; neither covered the whole map.
+- **`status.json`'s `previous_session.time_utc`** is the start time of the previous session (`evidence.cpp`,
+  `utc(since)`), within about a second of its process's creation; its `reason` is "clean" after a quit from the main
+  menu (r1 of this round: `"reason":"clean","time_utc":"2026-12-03T12:05:30.311Z"`).
+
 ## Which work the light updater's cone triggers (F2, 2026-11-30)
 
 The stock cone submits 426 indices, 179 vertices and one hardware-skinned mesh. Seed-zero XXH64 of

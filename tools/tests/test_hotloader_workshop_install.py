@@ -21,7 +21,9 @@ SCENARIOS = ('parallel', 'failures', 'replace', 'library_add',
              'supersede_key', 'supersede_legacy', 'supersede_save', 'supersede_owned', 'supersede_shared',
              'supersede_ambiguous', 'supersede_legacy_collision', 'supersede_failure', 'supersede_private',
              'supersede_field', 'supersede_settings', 'legacy_other_binary', 'journal_owners', 'supersede_previous',
-             'supersede_demo', 'supersede_rollback', 'supersede_server_old')
+             'supersede_demo', 'supersede_rollback', 'supersede_server_old',
+             # The stutter round (2026-12-03): a scan's reconciliation paced by its share of a frame.
+             'scan_paced')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
@@ -68,6 +70,22 @@ class WorkshopInstallSourceTests(unittest.TestCase):
         listed = workshop[workshop.index('local function listInstalled(item)'):]
         listed = listed[:listed.index('\nend')]
         self.assertIn('mmdhl.library.Prime(item.asset)', listed)
+
+    def test_a_scan_is_paced_by_its_share_of_a_frame(self):
+        # The stutter round (2026-12-03): the scan's discovery and both realms' reconciliation take the scan's pacer,
+        # and each look at a file (a size in complete, a time in verify) goes through it.
+        workshop = (LUA / 'mmdhl/workshop.lua').read_text(encoding='utf8').replace('\r\n', '\n')
+        scan = workshop[workshop.index('function W.Scan()'):]
+        scan = scan[:scan.index('\nend')]
+        self.assertIn('local pace=pacer()', scan)
+        self.assertIn('discover(pace)', scan)
+        self.assertIn('W.Reconcile(fresh,pace)', scan)
+        self.assertIn('function W.Reconcile(fresh,pace)', workshop)
+        self.assertIn('function W.Reconcile(_,pace)', workshop)
+        for name in ('local function complete(item,package,installed,pace)', 'local function verify(package,item,adopt,pace)'):
+            body = workshop[workshop.index(name):]
+            body = body[:body.index('\nend')]
+            self.assertIn('if pace then pace() end', body, name)
 
 
 if __name__ == '__main__':

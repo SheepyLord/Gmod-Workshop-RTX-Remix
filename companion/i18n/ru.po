@@ -1131,8 +1131,8 @@ msgstr "Рекомендуемый"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:249
 #, c-format
-msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters kept ready for an instant spawn: %s; the others load when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."
-msgstr "Профиль памяти: %s (%s МиБ видеопамяти, %s МиБ ОЗУ). Персонажей, готовых к мгновенному появлению: %s; остальные загружаются при первом использовании. Чтобы изменить его, задайте remix.memory_profile значение auto, minimum, recommended или high в native-loader\\config.json и перезапустите Garry's Mod."
+msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated server keeps ready for an instant spawn: %s; in a game you host, every character loads when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."
+msgstr "Профиль памяти: %s (%s МиБ видеопамяти, %s МиБ ОЗУ). Персонажей, которых выделенный сервер держит готовыми к мгновенному появлению: %s; в игре, которую вы размещаете сами, каждый персонаж загружается при первом использовании. Чтобы изменить его, задайте remix.memory_profile значение auto, minimum, recommended или high в native-loader\\config.json и перезапустите Garry's Mod."
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:254
 msgid "RTX Remix is running in this session. Every setting of the RTX package is in this tab, in the groups on the left."
@@ -1147,7 +1147,7 @@ msgid "Performance and memory guide"
 msgstr "Руководство по производительности и памяти"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:262
-#: nativeloader/lua/nativeloader/guide_pages.lua:334
+#: nativeloader/lua/nativeloader/guide_pages.lua:335
 msgid "Print the loader's status to the console"
 msgstr "Вывести состояние загрузчика в консоль"
 
@@ -3305,8 +3305,8 @@ msgid "Select a character in the library, then click Spawn Ragdoll, Spawn Friend
 msgstr "Выберите персонажа в библиотеке, затем нажмите «Создать рэгдолл», «Создать союзного НИПа», «Создать враждебного НИПа» или «Сделать моделью игрока». Персонажи, которых вы сохранили как NPC, также появляются на вкладке «НИПы» меню создания."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:231
-msgid "To save memory, a character is loaded the first time you use it on a map. A large character can take a few seconds then; after that it spawns at once. When a map starts, your most recently used characters are loaded in advance: up to five on a recommended computer and ten on a high one, as Performance and memory explains."
-msgstr "Для экономии памяти персонаж загружается при первом использовании на карте. Для большого персонажа это может занять несколько секунд; затем он создаётся сразу. При запуске карты недавно использованные персонажи загружаются заранее: до пяти на компьютере рекомендуемого уровня и до десяти на высоком, как описано в разделе «Производительность и память»."
+msgid "To save memory, a character is loaded the first time you use it on a map. A large character can take a few seconds then; after that it spawns at once. A dedicated server also loads its most recently used characters in advance when a map starts, as Performance and memory explains."
+msgstr "Для экономии памяти персонаж загружается при первом использовании на карте. Для большого персонажа это может занять несколько секунд; затем он создаётся сразу. Выделенный сервер, кроме того, заранее загружает недавно использованных персонажей при запуске карты, как описано в разделе «Производительность и память»."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:232
 msgid "Automatic PBR for game characters"
@@ -3497,296 +3497,300 @@ msgid "Minimum (8 GB VRAM, 16 GB RAM): no character is loaded in advance, and th
 msgstr "Минимальный (8 GB VRAM, 16 GB RAM): персонажи заранее не загружаются, а игра освобождает копии своих текстур в системной памяти."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:286
-msgid "Recommended (16 GB VRAM, 32 GB RAM): up to five recently used characters are loaded in advance when a map starts."
-msgstr "Рекомендуемый (16 GB VRAM, 32 GB RAM): при запуске карты заранее загружаются до пяти недавно использованных персонажей."
+msgid "Recommended (16 GB VRAM, 32 GB RAM): a dedicated server loads up to five recently used characters in advance when a map starts."
+msgstr "Рекомендуемый (16 GB VRAM, 32 GB RAM): выделенный сервер при запуске карты заранее загружает до пяти недавно использованных персонажей."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:287
-msgid "High (24 GB VRAM and 64 GB RAM, or more): up to ten characters are loaded in advance."
-msgstr "Высокий (24 GB VRAM и 64 GB RAM или больше): заранее загружаются до десяти персонажей."
+msgid "High (24 GB VRAM and 64 GB RAM, or more): a dedicated server loads up to ten characters in advance."
+msgstr "Высокий (24 GB VRAM и 64 GB RAM или больше): выделенный сервер заранее загружает до десяти персонажей."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:288
+msgid "In a game you host, in single-player or on a listen server, no character is loaded in advance: each loads the first time you use it on a map, so the first minute of a map stays smooth."
+msgstr "В игре, которую вы размещаете сами (одиночная игра или сервер, запущенный из вашей игры), персонажи заранее не загружаются: каждый загружается при первом использовании на карте, поэтому первая минута на карте проходит плавно."
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:289
 msgid "On every profile, game textures that nothing has drawn for a minute leave the graphics card once they fill a quarter of its memory, and come back when they are used again."
 msgstr "При любом профиле, когда игровые текстуры заполняют четверть памяти видеокарты, из неё выгружаются текстуры, которые не отрисовывались в течение минуты. При повторном использовании они загружаются снова."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:289
-msgid "Start here shows your profile and how many characters it keeps ready."
-msgstr "«С чего начать» показывает ваш профиль и число персонажей, которых он держит наготове."
-
 #: nativeloader/lua/nativeloader/guide_pages.lua:290
+msgid "Start here shows your profile and how many characters it keeps ready on a dedicated server."
+msgstr "«С чего начать» показывает ваш профиль и число персонажей, которых он держит наготове на выделенном сервере."
+
+#: nativeloader/lua/nativeloader/guide_pages.lua:291
 msgid "Your loader reports no memory profile, so every character loads when it is first used. Update bin\\win64\\winmm.dll to loader 0.13.0 or later to get one."
 msgstr "Ваш загрузчик не сообщает профиль памяти, поэтому каждый персонаж загружается при первом использовании. Обновите bin\\win64\\winmm.dll до загрузчика 0.13.0 или новее, чтобы получить профиль."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:291
+#: nativeloader/lua/nativeloader/guide_pages.lua:292
 msgid "Choosing the tier or profile yourself"
 msgstr "Самостоятельный выбор уровня или профиля"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:293
-#: nativeloader/lua/nativeloader/guide_pages.lua:364
+#: nativeloader/lua/nativeloader/guide_pages.lua:294
+#: nativeloader/lua/nativeloader/guide_pages.lua:365
 msgid "Close Garry's Mod."
 msgstr "Закройте Garry's Mod."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:294
-#: nativeloader/lua/nativeloader/guide_pages.lua:365
+#: nativeloader/lua/nativeloader/guide_pages.lua:295
+#: nativeloader/lua/nativeloader/guide_pages.lua:366
 msgid "Open native-loader\\config.json in the Garry's Mod folder with a text editor."
 msgstr "Откройте native-loader\\config.json в папке Garry's Mod текстовым редактором."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:295
+#: nativeloader/lua/nativeloader/guide_pages.lua:296
 msgid "Add the settings you want, as in this complete example. If you changed the file before, keep your own allow entries and other settings."
 msgstr "Добавьте нужные настройки, как в этом полном примере. Если вы уже меняли файл, сохраните свои записи allow и другие настройки."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:296
+#: nativeloader/lua/nativeloader/guide_pages.lua:297
 msgid "Save the file and start the game. Start here shows the result."
 msgstr "Сохраните файл и запустите игру. «С чего начать» покажет результат."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:298
+#: nativeloader/lua/nativeloader/guide_pages.lua:299
 msgid "remix.performance_tier is auto, high, medium or low; auto lets the loader choose."
 msgstr "remix.performance_tier принимает значения auto, high, medium или low; auto позволяет загрузчику выбрать самому."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:299
+#: nativeloader/lua/nativeloader/guide_pages.lua:300
 msgid "For the memory profile, put a comma after \"low\" and add \"memory_profile\": \"recommended\" on the next line. The value is auto, minimum, recommended or high; auto lets the loader choose."
 msgstr "Для профиля памяти поставьте запятую после \"low\" и добавьте \"memory_profile\": \"recommended\" на следующей строке. Значение — auto, minimum, recommended или high; auto позволяет загрузчику выбрать самому."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:300
+#: nativeloader/lua/nativeloader/guide_pages.lua:301
 msgid "Invalid JSON turns RTX off: keep every brace, comma and quote. Restart Garry's Mod after each change."
 msgstr "Некорректный JSON отключает RTX: сохраняйте все скобки, запятые и кавычки. Перезапускайте Garry's Mod после каждого изменения."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:301
+#: nativeloader/lua/nativeloader/guide_pages.lua:302
 msgid "Tips for 8 GB graphics cards and 16 GB of RAM"
 msgstr "Советы для видеокарт с 8 GB и компьютеров с 16 GB RAM"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:303
+#: nativeloader/lua/nativeloader/guide_pages.lua:304
 msgid "Play at 1920x1080: 4K needs far more memory."
 msgstr "Играйте в 1920x1080: 4K требует гораздо больше памяти."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:304
+#: nativeloader/lua/nativeloader/guide_pages.lua:305
 msgid "Use a system-managed Windows page file on a drive with at least 30 GB free."
 msgstr "Используйте файл подкачки Windows с размером по выбору системы на диске, где свободно не менее 30 GB."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:305
+#: nativeloader/lua/nativeloader/guide_pages.lua:306
 msgid "Close browsers and stop OBS recording before you play."
 msgstr "Закройте браузеры и остановите запись OBS перед игрой."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:306
+#: nativeloader/lua/nativeloader/guide_pages.lua:307
 msgid "Spawn fewer heavy characters at once, and unsubscribe from Workshop add-ons you no longer use."
 msgstr "Создавайте меньше тяжёлых персонажей одновременно и отпишитесь от дополнений Workshop, которыми больше не пользуетесь."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:307
+#: nativeloader/lua/nativeloader/guide_pages.lua:308
 msgid "Remove Remix mods you no longer use from rtx-remix\\mods: most load all their textures at every start."
 msgstr "Удалите неиспользуемые моды Remix из rtx-remix\\mods: большинство загружает все свои текстуры при каждом запуске."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:308
+#: nativeloader/lua/nativeloader/guide_pages.lua:309
 msgid "Turn frame generation off in Alt+X and save it, with Save Settings or, in the developer menu, User Settings (user.conf): Save, so that it stays off."
 msgstr "Отключите генерацию кадров в Alt+X и сохраните это кнопкой «Сохранить» или, в меню разработчика, кнопкой «Сохранить» в разделе «Пользовательские настройки (user.conf):» (User Settings (user.conf): Save), чтобы она оставалась отключённой."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:309
+#: nativeloader/lua/nativeloader/guide_pages.lua:310
 msgid "Keep Garry's Mod's texture detail at its highest. Lower detail changes the textures Remix recognizes, and replacements stop matching."
 msgstr "Оставьте детализацию текстур Garry's Mod на максимуме. Снижение детализации меняет текстуры, которые распознаёт Remix, и замены перестают подходить."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:310
+#: nativeloader/lua/nativeloader/guide_pages.lua:311
 msgid "Watch Committed in Task Manager > Performance > Memory: the memory in use, and the limit. When the two are close, close other programs."
 msgstr "Следите за показателем «Выделено» (Committed) в «Диспетчер задач» > «Производительность» > «Память»: это используемая память и её предел. Когда они близки, закройте другие программы."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:311
+#: nativeloader/lua/nativeloader/guide_pages.lua:312
 msgid "Reading memory in the game"
 msgstr "Показатели памяти в игре"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:312
+#: nativeloader/lua/nativeloader/guide_pages.lua:313
 msgid "Console: rtx_vram_stats prints how much VRAM the game uses, by category."
 msgstr "Консоль: rtx_vram_stats выводит объём VRAM, используемой игрой, по категориям."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:313
+#: nativeloader/lua/nativeloader/guide_pages.lua:314
 msgid "The RTX package records garrysmod\\data\\native-loader\\vram.csv and vram.previous.csv every 30 seconds. nativeloader_vram_telemetry 0 stops it, and 1 starts it again. After three failed readings it stops for the map; switch it off and on to retry. These files stay on your computer."
 msgstr "Пакет RTX записывает garrysmod\\data\\native-loader\\vram.csv и vram.previous.csv каждые 30 секунд. nativeloader_vram_telemetry 0 останавливает запись, а 1 возобновляет её. После трёх неудачных чтений запись останавливается на текущей карте; отключите и включите её, чтобы повторить попытку. Эти файлы остаются на вашем компьютере."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:314
+#: nativeloader/lua/nativeloader/guide_pages.lua:315
 msgid "The loader also records native-loader\\logs\\memory.csv: the game's RAM and the system's commit, every 10 seconds."
 msgstr "Загрузчик также записывает native-loader\\logs\\memory.csv: RAM игры и выделенную память системы каждые 10 секунд."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:315
+#: nativeloader/lua/nativeloader/guide_pages.lua:316
 msgid "When add-ons slow the game"
 msgstr "Если дополнения замедляют игру"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:316
+#: nativeloader/lua/nativeloader/guide_pages.lua:317
 msgid "Console: nativeloader_lag_report measures for ten seconds and then lists which add-ons' code takes the most time of every frame, for the game and for a local server. The list is also saved as garrysmod\\data\\nativeloader\\lag_report_client.txt and lag_report_server.txt: attach both to a report about lag."
 msgstr "Консоль: nativeloader_lag_report измеряет десять секунд, а затем показывает, код каких дополнений отнимает больше всего времени в каждом кадре — для игры и для локального сервера. Список также сохраняется в garrysmod\\data\\nativeloader\\lag_report_client.txt и lag_report_server.txt: приложите оба файла к сообщению о подтормаживаниях."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:317
+#: nativeloader/lua/nativeloader/guide_pages.lua:318
 msgid "Post-processing add-ons (bloom, color grading and the like) show nothing with RTX: their effects cannot be applied to the path-traced picture. Some of them also read the screen many times a second, and each read makes the game wait for the path tracer, so those repeated reads are stopped. nativeloader_guard_readbacks 1 allows them again."
 msgstr "Дополнения постобработки (блум, цветокоррекция и тому подобное) с RTX ничего не показывают: их эффекты нельзя применить к изображению, построенному трассировкой пути. Некоторые из них ещё и считывают экран много раз в секунду, а каждое считывание заставляет игру ждать трассировщик пути, поэтому такие повторные считывания останавливаются. nativeloader_guard_readbacks 1 снова разрешает их."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:318
+#: nativeloader/lua/nativeloader/guide_pages.lua:319
 msgid "After a crash"
 msgstr "После сбоя"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:320
+#: nativeloader/lua/nativeloader/guide_pages.lua:321
 msgid "Before you start the game again, copy status.json, session.json and both vram CSV files from garrysmod\\data\\native-loader\\, and copy the rtx-remix\\logs\\ folder. The next start replaces the two JSON files and Remix's logs."
 msgstr "Перед следующим запуском игры скопируйте status.json, session.json и оба CSV-файла vram из garrysmod\\data\\native-loader\\, а также папку rtx-remix\\logs\\. При следующем запуске оба JSON-файла и журналы Remix будут заменены."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:321
+#: nativeloader/lua/nativeloader/guide_pages.lua:322
 msgid "At the next start the loader keeps a copy of the last session's logs, crash dumps and memory history in native-loader\\logs\\sessions\\, for the last five sessions and at most 200 MB. Copy that folder before newer sessions replace it; if none was kept, copy crashes\\ and native-loader\\logs\\gpu\\ yourself."
 msgstr "При следующем запуске загрузчик сохраняет копию журналов, дампов сбоев и истории памяти прошлого сеанса в native-loader\\logs\\sessions\\: за последние пять сеансов и не более 200 MB. Скопируйте эту папку, пока новые сеансы её не заменили; если ничего не сохранилось, скопируйте crashes\\ и native-loader\\logs\\gpu\\ сами."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:322
+#: nativeloader/lua/nativeloader/guide_pages.lua:323
 msgid "This loader keeps no copies of earlier sessions: also copy the matching dumps from crashes\\ before you restart, and update bin\\win64\\winmm.dll to loader 0.11.0 or later."
 msgstr "Этот загрузчик не сохраняет копии прошлых сеансов: перед перезапуском также скопируйте соответствующие дампы из crashes\\ и обновите bin\\win64\\winmm.dll до загрузчика 0.11.0 или новее."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:323
+#: nativeloader/lua/nativeloader/guide_pages.lua:324
 msgid "To report the crash, send those files, copies of rtx.conf, dxvk.conf and user.conf from the Garry's Mod folder, and garrysmod\\console.log if you have it."
 msgstr "Чтобы сообщить о сбое, отправьте эти файлы, копии rtx.conf, dxvk.conf и user.conf из папки Garry's Mod, а также garrysmod\\console.log, если он у вас есть."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:324
+#: nativeloader/lua/nativeloader/guide_pages.lua:325
 msgid "Say which map, characters and mods you used, what you did just before, the time and time zone, the frame rate and the Committed reading."
 msgstr "Укажите, какую карту, каких персонажей и какие моды вы использовали, что делали непосредственно перед сбоем, время и часовой пояс, частоту кадров и показатель «Выделено»."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:325
+#: nativeloader/lua/nativeloader/guide_pages.lua:326
 msgid "For a GPU hang, also send the Display or nvlddmkm events from Event Viewer > Windows Logs > System, and any matching dump in C:\\Windows\\LiveKernelReports\\WATCHDOG. Dumps can hold some of the game's memory: check what you share."
 msgstr "При зависании GPU также отправьте события Display или nvlddmkm из «Просмотр событий» > «Журналы Windows» > «Система» и соответствующий дамп из C:\\Windows\\LiveKernelReports\\WATCHDOG, если он есть. Дампы могут содержать часть памяти игры: проверяйте, чем делитесь."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:326
+#: nativeloader/lua/nativeloader/guide_pages.lua:327
 msgid "If you are asked for a GPU crash dump: change diagnostics.gpu_crash_dumps from \"off\" to \"next_start\" in the complete example above, and restart. The value stays \"next_start\"; to ask for another diagnostic start, delete native-loader\\remix\\gpu-crash-dumps.used. Diagnostics slow the game a little."
 msgstr "Если вас просят предоставить дамп сбоя GPU: измените diagnostics.gpu_crash_dumps с \"off\" на \"next_start\" в полном примере выше и перезапустите игру. Значение остаётся \"next_start\"; чтобы запросить ещё один диагностический запуск, удалите native-loader\\remix\\gpu-crash-dumps.used. Диагностика немного замедляет игру."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:328
+#: nativeloader/lua/nativeloader/guide_pages.lua:329
 msgid "Troubleshooting"
 msgstr "Решение проблем"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:329
+#: nativeloader/lua/nativeloader/guide_pages.lua:330
 msgid "First look"
 msgstr "Первым делом"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:331
+#: nativeloader/lua/nativeloader/guide_pages.lua:332
 msgid "Open the console with the ~ key. If it does not open, turn on Options > Keyboard > Advanced > Enable developer console."
 msgstr "Откройте консоль клавишей ~. Если она не открывается, включите «Настройки» > «Клавиатура» > «Дополнительно...» > «Включить консоль (~)»."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:332
+#: nativeloader/lua/nativeloader/guide_pages.lua:333
 msgid "Type nativeloader_status and press Enter, or click the button below and then open the console."
 msgstr "Введите nativeloader_status и нажмите Enter или нажмите кнопку ниже, а затем откройте консоль."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:333
+#: nativeloader/lua/nativeloader/guide_pages.lua:334
 msgid "nativeloader_status prints what the loader installed and started, and whether the Remix API is ready. activation: active means that RTX is on."
 msgstr "nativeloader_status выводит, что загрузчик установил и запустил и готов ли Remix API. activation: active означает, что RTX включён."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:335
+#: nativeloader/lua/nativeloader/guide_pages.lua:336
 msgid "Common problems"
 msgstr "Частые проблемы"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:336
+#: nativeloader/lua/nativeloader/guide_pages.lua:337
 msgid "The RTX Remix tab is missing."
 msgstr "Вкладка RTX Remix отсутствует."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:337
+#: nativeloader/lua/nativeloader/guide_pages.lua:338
 msgid "RTX is off in this session. Run nativeloader_status: it says why, for example \"enabled\": false under \"remix\" in config.json, or a graphics card without ray tracing."
 msgstr "RTX отключён в этом сеансе. Выполните nativeloader_status: команда сообщит причину, например \"enabled\": false в разделе \"remix\" файла config.json или видеокарта без трассировки лучей."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:338
+#: nativeloader/lua/nativeloader/guide_pages.lua:339
 msgid "The game closes while it starts."
 msgstr "Игра закрывается при запуске."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:339
+#: nativeloader/lua/nativeloader/guide_pages.lua:340
 msgid "Look in rtx-remix\\logs for a file named last_crash, and at the end of remix-dxvk.log. Keep the game in its window, as it is by default: exclusive fullscreen crashes Remix."
 msgstr "Найдите в rtx-remix\\logs файл last_crash и посмотрите конец remix-dxvk.log. Оставьте игру в окне, как по умолчанию: эксклюзивный полноэкранный режим вызывает сбой Remix."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:340
+#: nativeloader/lua/nativeloader/guide_pages.lua:341
 msgid "Changes made in Alt+X are lost when the game restarts."
 msgstr "Изменения в Alt+X теряются после перезапуска игры."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:341
+#: nativeloader/lua/nativeloader/guide_pages.lua:342
 msgid "Save them in Alt+X. For single settings, first set Graphics Preset, or DLSS Preset for the DLSS settings, to Custom. The Remix menu (Alt+X) shows the steps."
 msgstr "Сохраните их в Alt+X. Для отдельных настроек сначала выберите «Пользовательский» в поле «Пресет графики» или, для настроек DLSS, в поле «Пресет DLSS». Шаги показаны в разделе «Меню Remix (Alt+X)»."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:342
+#: nativeloader/lua/nativeloader/guide_pages.lua:343
 msgid "The frame rate is low."
 msgstr "Низкая частота кадров."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:343
+#: nativeloader/lua/nativeloader/guide_pages.lua:344
 msgid "Choose a lower graphics preset, or a faster DLSS mode such as Performance. Frame generation is off by default; on RTX 40 and 50 cards it can make motion smoother."
 msgstr "Выберите более низкий пресет графики или более быстрый режим DLSS, например «Производительность». Генерация кадров отключена по умолчанию; на видеокартах RTX 40 и 50 она может сделать движение плавнее."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:344
+#: nativeloader/lua/nativeloader/guide_pages.lua:345
 msgid "An add-on draws over the picture or undoes RTX settings."
 msgstr "Дополнение рисует поверх изображения или отменяет настройки RTX."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:345
+#: nativeloader/lua/nativeloader/guide_pages.lua:346
 msgid "The console names it, in a line that starts with [nativeloader] RTX guard. To compare, untick RTX session guard in Start here, and tick it again afterwards."
 msgstr "Его название выводится в консоль в строке, начинающейся с [nativeloader] RTX guard. Для сравнения снимите отметку «Защита сеанса RTX» в «С чего начать», а затем отметьте её снова."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:346
+#: nativeloader/lua/nativeloader/guide_pages.lua:347
 msgid "Couldn't mount file appears for the RTX Workshop item."
 msgstr "Для элемента RTX из Workshop появляется сообщение Couldn't mount file."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:347
+#: nativeloader/lua/nativeloader/guide_pages.lua:348
 msgid "That is expected: the loader installs this item itself, instead of the game."
 msgstr "Это ожидаемо: загрузчик устанавливает этот элемент сам вместо игры."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:348
+#: nativeloader/lua/nativeloader/guide_pages.lua:349
 msgid "An imported character looks grey, or its eyes look dirty."
 msgstr "Импортированный персонаж выглядит серым или его глаза выглядят грязными."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:349
+#: nativeloader/lua/nativeloader/guide_pages.lua:350
 msgid "Check Rendering > Model outlines: Imported game PBR and Steady eye whites for imported characters should be ticked. Characters explains both."
 msgstr "Проверьте «Рендеринг» > «Контуры моделей»: «PBR импортированных моделей» и «Стабильная яркость белков глаз импортированных персонажей» должны быть отмечены. Оба параметра описаны в разделе «Персонажи»."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:350
+#: nativeloader/lua/nativeloader/guide_pages.lua:351
 msgid "An imported character has a dark band over its eyes, or holes in its hair."
 msgstr "У импортированного персонажа тёмная полоса поверх глаз или дыры в волосах."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:351
+#: nativeloader/lua/nativeloader/guide_pages.lua:352
 msgid "Check Rendering > Model outlines: Hide painted shadows and Solid hair should be ticked. Characters explains both."
 msgstr "Проверьте «Рендеринг» > «Контуры моделей»: «Скрыть нарисованные тени» и «Непрозрачные волосы» должны быть отмечены. Оба параметра описаны в разделе «Персонажи»."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:352
+#: nativeloader/lua/nativeloader/guide_pages.lua:353
 msgid "The first spawn of a character takes a few seconds."
 msgstr "Первое создание персонажа занимает несколько секунд."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:353
+#: nativeloader/lua/nativeloader/guide_pages.lua:354
 msgid "That is expected: a character is loaded the first time you use it in a game."
 msgstr "Это ожидаемо: персонаж загружается при первом использовании в игре."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:354
+#: nativeloader/lua/nativeloader/guide_pages.lua:355
 msgid "Files to look at"
 msgstr "Файлы для проверки"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:355
+#: nativeloader/lua/nativeloader/guide_pages.lua:356
 msgid "These paths start in the Garry's Mod folder, the one that holds gmod.exe."
 msgstr "Эти пути начинаются в папке Garry's Mod, в которой находится gmod.exe."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:357
+#: nativeloader/lua/nativeloader/guide_pages.lua:358
 msgid "native-loader\\logs\\loader.log: what the loader did at this start."
 msgstr "native-loader\\logs\\loader.log: что загрузчик сделал при этом запуске."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:358
+#: nativeloader/lua/nativeloader/guide_pages.lua:359
 msgid "garrysmod\\data\\native-loader\\status.json and session.json: the same, as data."
 msgstr "garrysmod\\data\\native-loader\\status.json и session.json: то же самое в виде данных."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:359
+#: nativeloader/lua/nativeloader/guide_pages.lua:360
 msgid "rtx-remix\\logs\\remix-dxvk.log: Remix's own log, with every setting in effect near the top."
 msgstr "rtx-remix\\logs\\remix-dxvk.log: собственный журнал Remix; все действующие настройки перечислены ближе к началу."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:360
+#: nativeloader/lua/nativeloader/guide_pages.lua:361
 msgid "native-loader\\logs\\sessions\\: copies kept from earlier sessions."
 msgstr "native-loader\\logs\\sessions\\: копии прошлых сеансов."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:361
+#: nativeloader/lua/nativeloader/guide_pages.lua:362
 msgid "After a crash: what to copy and send"
 msgstr "После сбоя: что скопировать и отправить"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:362
+#: nativeloader/lua/nativeloader/guide_pages.lua:363
 msgid "Turning RTX off for a while"
 msgstr "Временно отключить RTX"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:366
+#: nativeloader/lua/nativeloader/guide_pages.lua:367
 msgid "Add \"enabled\": false inside \"remix\", as in the example below. If the file has no \"remix\" part yet, add the one shown. Keep your other settings."
 msgstr "Добавьте \"enabled\": false внутрь \"remix\", как в примере ниже. Если раздела \"remix\" в файле ещё нет, добавьте показанный раздел. Сохраните остальные настройки."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:367
+#: nativeloader/lua/nativeloader/guide_pages.lua:368
 msgid "Save the file and start the game: it is plain Garry's Mod, without the RTX add-ons. To turn RTX back on, change false to true."
 msgstr "Сохраните файл и запустите игру: это обычный Garry's Mod без дополнений RTX. Чтобы снова включить RTX, измените false на true."
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:369
+#: nativeloader/lua/nativeloader/guide_pages.lua:370
 msgid "The game window"
 msgstr "Окно игры"
 
-#: nativeloader/lua/nativeloader/guide_pages.lua:370
+#: nativeloader/lua/nativeloader/guide_pages.lua:371
 msgid "With RTX the game runs in a borderless window as large as your screen, because exclusive fullscreen crashes Remix. For another size, add -w and -h to the game's launch options in Steam, for example -w 1920 -h 1080."
 msgstr "С RTX игра работает в окне без рамки размером с экран, потому что эксклюзивный полноэкранный режим вызывает сбой Remix. Для другого размера добавьте -w и -h в параметры запуска игры в Steam, например -w 1920 -h 1080."
 

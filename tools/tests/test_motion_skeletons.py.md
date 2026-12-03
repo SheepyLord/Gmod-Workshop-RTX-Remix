@@ -19,6 +19,7 @@ python -I -m unittest discover -s tools/tests -p test_motion_skeletons.py    # f
 | `test_earlier_builds_and_mappings_are_adopted_once` | Builds made before the change: two carriers of one skeleton join under the one with more builds (alias), the other's build is renamed to its name unless that name is taken, both are found together and by a new size; another skeleton, a carrier whose rig is gone and a Source model are left alone; the joined carrier's expression mappings join the kept one's (the kept one's win); a summary line; through the stepped timer after `InitPostEntity`; nothing again in the next session |
 | `test_a_lookup_completes_the_adoption_first` | A lookup before the stepped migration finishes completes it at once |
 | `test_expression_mappings_follow_the_character` | A mapping saved for one carrier is found by a resized one, saved under the build model, and cleared through either |
+| `test_the_stale_index_prune_lists_each_folder_once` | The prune 30 s after a server's start lists each folder its entries name once (the built motions, the player's motions, the shipped motions in `data_static`), looks no file up one by one, takes a share of a tick at a time and keeps exactly the built motions and motion metadata whose files exist ([ADR 0328](../../docs/decisions/0328-scans-after-a-maps-start-take-a-share-of-each-frame.md)) |
 | `test_the_skeleton_file_loads` | `sv_skeletons.lua` compiles |
 
 LuaJIT is optional: without it (CI) the tests are skipped. Writes nothing. Exit code 0 on success.

@@ -15,8 +15,8 @@ on both engine lines). The signed project files record was written as 0310 and b
 took 0310 on `main`. Designs: [loader-next-designs.md](loader-next-designs.md).
 
 **Unreleased and unannounced.** The loader's version stays 0.16.0; there is no changelog line, no tag and no release
-record. On the local branch `loader-main-1`, not pushed. LEAD: the final commit range, and whether and when it
-reaches `main` and the Workshop item.
+record. On the local branch `loader-main-1`, not pushed: the round is `48248fff..dbfbe1a6`, with `main` merged in as
+`23497e0a` and the packaged modules built from the round's sources in `dbfbe1a6`.
 
 ## What was asked
 
@@ -36,8 +36,8 @@ yet, I am planning to ship a few more features in the new loader."
 
 So: every design built, taking the recommended option of each except where an independent review led the lead to
 depart (below); compatibility with the released 0.16.0 only ("Old loader (<0.16) should be ignored"); the package is
-the current one; nothing released. The drop into the field game comes after the game sessions. LEAD: record when the
-built loader goes into the field game, with the backup made first.
+the current one; nothing released. The built loader has not been put into the field game yet; that comes next, with a
+backup of what it replaces made first.
 
 ## How it was built
 
@@ -196,21 +196,31 @@ GMod's shared list. When the account's list cannot be read, the start behaves ex
 - **With 0.16.0 and an older package.** Without the capability (0.16.0, `"off"`, an `"auto"` fallback, a `"required"`
   start that withheld) the companion keeps 0.16.0's workaround: the mirror into GMod's list (ADR 0189) and the cards
   (ADR 0188). An older package's companion with the new loader does not know the capability either and keeps that
-  workaround. LEAD: what the mirror then does for a second account, from a game session.
+  workaround. What that mirror does for a second account was not checked in a game.
 - **Open with the user:** whether `"auto"` stays the default (the lead's departure, below).
 
-**The account cases in the deployer.** LEAD: after the fix round. As committed (`df943f92`, in its own worktree):
-an account withdrawal while another package's source is unavailable no longer waits for a clean start (the packages
-keep-last-good would have kept are carried into the next generation with their records byte for byte, and the withdrawn
-package goes to `previous`; a plan that would conflict with a carried package keeps the generation as before); the
-rollback copy of a package withdrawn and later unsubscribed is pruned from `previous` in a transaction without a step,
-also when the current set is unchanged; a rollback hold is released when a current package is withdrawn. The running-game
-check still comes first; a new CTest, `nl_tests_faults_withdrawals`, interrupts each path at every change and models
-power cuts. Its independent review (Opus) found no blocker, two important and four minor findings. The two important
-ones: releasing the hold re-deploys the generation the player had rolled away from, and the pruned copy never happens
-for a content-only Workshop item. The lead decided that a withdrawal never deploys the plan a rollback hold keeps away
-(only the withdrawn package is removed and the hold stays, or the rule is dropped), and that the pruned copy may be
-limited to allowlisted items, with a test settling what the code does.
+**The account cases in the deployer** (`c2bf5822`, then its review round `13dad3d2`; for every withdrawal by the
+user: the account's switch or list, GMod's Disable, an unsubscribe):
+
+- A withdrawal while another package's source is unavailable (a download in progress, a broken archive) is deployed at
+  once: the packages keep-last-good would have kept are carried into the next generation with their records byte for
+  byte and no step for their files, and the withdrawn package goes to `previous`. Only when carrying would put a file of
+  the plan over a carried package, deploy a package of its id from another source, or give the generation a second
+  runtime or ReShade package, is the generation kept and the withdrawal left for the next start, as 0.16.0 does with
+  GMod's Disable. A carried run that fails and is undone keeps the tolerance a kept generation had.
+- The rollback copy of a package withdrawn and then unsubscribed is pruned from `previous` in a transaction of its own.
+  It needs a candidate for the item: one exists for an allowlisted item in every mode, and for a subscribed content item
+  only in a start that reads the account's list; in `"off"` and without a readable list a content item's copy stays until
+  the next generation change, as in 0.16.0.
+- A rollback hold never makes a withdrawal deploy the plan it held away from: only the withdrawn packages are removed,
+  every other current package stays as the rollback left it, and the hold stays.
+- The running-game check comes first; dry runs change nothing; the carry and wait notes are written once.
+  `nl_tests_faults_withdrawals` interrupts, fails and cuts the power at every change of each path.
+
+Its independent review (Opus) found no blocker, two important and four minor findings; all six were fixed in
+`13dad3d2`. The two important ones were the first build's release of the hold, which deployed again the very set the
+player had rolled away from, and a pruned copy the record promised for content-only items the code did not make; the
+lead decided the hold rule above and that the record states what the code does.
 
 ### Six small fixes (ADR 0314)
 
@@ -225,7 +235,8 @@ limited to allowlisted items, with a test settling what the code does.
    snapshot-disable bits for this process, also with RTX off, before package discovery; `wer.early=<outcome>` in
    `loader.log` and a line in `session.notes`. As merged, the self-update's check and the running-game claim run before
    it; with no update in flight the first is one existence check. The lead decided to keep the switch where the record
-   puts it (after config validation, enabled starts only).
+   puts it (after config validation, enabled starts only). The first game session found that the switch never applied
+   in a real game; fixed in `7574aaea` (see "What went wrong").
 3. **"The game stopped at <module>+<offset>"** in the crash window, only when an Application Error event or a dump
    tied to this process (PID, image, creation time, the final two minutes) and to its exit status proves it; the
    observer appends `exit_observer.stopped=` to this start's log.
@@ -366,18 +377,15 @@ Decided after the independent reviews; each record says so.
 | U | Opus subagent, from reading | 14 (B1, I1-I5, M1-M8) | B1, I1-I5, M1-M7 (Opus) | M8, the release notes' wording, marked DRAFT for the user |
 | A | Opus subagent | 13 (I1-I5, M1-M8) | I1-I5 by the lead's decisions, M3, M4, M6, M7 (Opus) | M1, M2 and I4's remainder became the deployer's account cases; M5 (Proton) unverified; M8 needed nothing |
 | B | Opus subagent | 9 (I-1 to I-4, M-1 to M-5) | All but I-3 (Opus) | I-3, the grant in a real game, needs a game session |
-| Account cases (`df943f92`) | Opus subagent | 6 (2 important, 4 minor) | LEAD: after the fix round | |
+| Account cases (`c2bf5822`) | Opus subagent | 6 (2 important, 4 minor) | All six, in `13dad3d2` (Opus) | |
 
 ## What the tests cover
 
-All on synthetic hosts and fixtures under `out`; no game was started for this round.
+The tests below run on synthetic hosts and fixtures under `out`; the game sessions follow in their own section.
 
-- **The integrated tree:** after U's merge, CTest 62/62 through the hidden-desktop launcher, including both update
-  routes (21 cases each), the KERNEL32-only import check, the installer and uninstall tests, both account, accelerator,
-  signed-recipe and session routes and P's fault suites; `tools\check_repo.py` reports exactly the four packaged module
-  records that wait for a refresh (`fixes/modules/gmsv_nlrtxclient_win64.dll`, `vr/bin/gmcl_nlvr_win64.dll`,
-  `fixes/modules/gmcl_nlengineguard_win64.dll`, `fixes/modules/gmsv_nlengineguard_win64.dll`). LEAD: the full gate on the
-  final tree.
+- **The final tree:** the full gate (`tools\test.ps1 -Config Release`) passed on `dbfbe1a6`: the conventions with no
+  problem (the four packaged module records that waited for a refresh were rebuilt from the round's sources in
+  `dbfbe1a6`), CTest 63 of 63, Python 29 (`tools/gmapack`), 29 (`tools/steam`) and 2,536 (`tools`, 14 skipped).
 - **S:** the signing, key-lifecycle, enrolled-key, unusable-key and release-policy tests, the recipe watcher (no
   allocation in a notification, a stalled writer), page-aware patching, both synthetic start-up routes with signed,
   unsigned, tampered and mixed files, junction roots, 8.3 and long-path spellings, the companion's reading of both
@@ -402,13 +410,23 @@ All on synthetic hosts and fixtures under `out`; no game was started for this ro
 
 ## What went wrong in the round, and what was learned
 
+- **A defect only a game showed.** The early switch of Windows Error Reporting's snapshots (ADR 0314) passed every
+  synthetic test and never applied in a real game. The switch read the process's flags before adding its two bits and
+  skipped the write when they could not be read; a process that never set a flag has no flag word, and Windows answers
+  "not found" (`0x80070490`) for it, which is every game before the loader runs. The round's first game session showed
+  "WER snapshots unchanged: process flags unreadable" in both of its starts. The synthetic host seeds a flag, so the
+  tests could not see it. `7574aaea` counts "not found" as an empty word, and the host tests now run without the seed,
+  as a game does; the sessions after it show "WER crash and hang snapshots switched off". This is the round's example of
+  why a feature is not done before a game session has run it.
+
 - **Test windows on the user's screen.** In the evening, test hosts run directly by agents opened windows on the user's
   desktop and took the keyboard focus while the user was working. The lead's stop-gap launcher then made it worse for
   about 35 minutes: it gave each command a console of its own, and Windows handed that console to Windows Terminal,
   which opens a visible window (measured). The launcher now starts commands with `CREATE_NO_WINDOW`, and every test runs
   on a desktop that is never shown, by default (`tools/lib/hidden_desktop.py`). One known limit:
   `loader/proxy/tests/test_loading.cpp:194` (`GetForegroundWindow() != window`) always passes on a hidden desktop, since
-  no window is in front there. A rule for AGENTS.md (tests run only through the gate, `ctest` or the launcher) is
+  no window is in front there. The game sessions ran on the hidden desktop too: the session driver was started through
+  the launcher, the game inherited the desktop, path traced and took real screenshots. A rule for AGENTS.md (tests run only through the gate, `ctest` or the launcher) is
   proposed to the user and not added.
 - **Load the agents made themselves.** One fix round started 28 artificial busy processes to stress a race; the lead
   ended them and forbade it, and those runs were disregarded. Timing tests that fail once under the machine's load are
@@ -426,21 +444,91 @@ All on synthetic hosts and fixtures under `out`; no game was started for this ro
   a decision the lead made). They were corrected with this report, after a read of each record against the merged
   code.
 
+## The game sessions
+
+The lead's scripted sessions of 2026-12-02 (`tools/poc_session.py` with a probe script that reads the loader's report
+and the package's modules from the game's Lua), each with the package's add-ons, a settle of 25 s, a screenshot and a
+normal quit. Unless named otherwise they used the final build: the loader bundle `gmod-native-loader-0.16.0+dbfbe1a6.zip`
+and the package `gmod-rtx-remix-0.0.0-dev.20261203055910_4241485d.gma`, both built from `dbfbe1a6`. Every session ran on
+the hidden desktop: the session driver was started through the launcher and the game inherited the desktop; the first
+start with the final package path traced and its screenshots hold a real picture. Logs: `out\next\sessions\` in the
+integration worktree (`trial.log`, `hidden.log`, `batch.log`).
+
+**An earlier build on the PoC** (`trial.log`, the package `0.0.0-dev.20261203054350+ad7d3db8`), x86-64 route
+(`winmm.dll`, entry point), gm_construct:
+
+- First start: deployed 5,524 changes in 42.7 s (start-up 43.3 s), RTX active. Render recipes 7 of 7 applied from the
+  signed file (sequence 1, key `project-dev-1`). Capabilities `accelerator-without-rtx`, `account-subscriptions`,
+  `processor-set`, `self-update`, `signed-render-recipes`; the account's list was read ("Workshop subscriptions: known").
+  One deployment note: a folder listing refused with Windows error 111 for a long backup path, answered by direct
+  queries. The note "WER snapshots unchanged: process flags unreadable" is the defect described above.
+- Unchanged start: 0 changes in 0.16 s (start-up 0.34 s), the same recipes; no Workshop source, so no account read and
+  no `account-subscriptions`.
+- Both: RTX Water's native core running, the debug module loaded, the three modules of the other engine line
+  (`RTXFixesBinaryMain`, `rtxwaterMain`, `rtxdebugMain`) refusing with "engine line mismatch"; the engine guard's four
+  classic variants `absent` on this engine; 0 Lua errors; normal quits.
+
+**The PoC, the final build** (`hidden.log`, `batch.log`), x86-64 route, the PoC being the x86-64 branch's build of
+2026-11-12:
+
+- First start with the final package (`hA`): 141 changes in 3.9 s (start-up 4.7 s), RTX active, recipes 7 of 7 from the
+  signed file, capabilities `accelerator-without-rtx`, `processor-set`, `self-update`, `signed-render-recipes`, and the
+  note "WER crash and hang snapshots switched off". Water native, the debug module loaded, the other line's three
+  modules refusing, 0 Lua errors, a normal quit.
+- A map change from gm_construct to gm_flatgrass and a `disconnect` before the quit (`hB`): unchanged start (0.14 s),
+  both maps loaded (6.3-9.0 s), 0 Lua errors, a normal quit. The probe ran on gm_flatgrass, where Water was not running.
+- Queued rendering set explicitly (`mat_queue_mode 2`, `gmod_mcore_test 1`, `hC`): unchanged start, the same recipes and
+  modules, 0 Lua errors, a normal quit.
+- Another unchanged start (`hU`): 0.16 s, the same.
+- **The released loader 0.16.0 alone** (its `winmm.dll`) with the new package (`hA0`): unchanged start, RTX active, the
+  manifest's 7 recipes applied ("manifest (0.16.0)"), no capabilities and no WER line (0.16.0 has neither), Water
+  native, the debug module loaded, the other line's modules refusing, 0 Lua errors, a normal quit.
+
+**A vanilla copy of the x86-64 branch's build of 2026-12-02** (`batch.log`):
+
+- First start (`xA`): 2,143 changes in 19.3 s (start-up 19.7 s), RTX active, recipes 7 of 7 from the signed file,
+  capabilities as above, the WER switch on, Water native, the debug module loaded, the other line's modules refusing,
+  0 Lua errors, a normal quit. A console line about a missing sound file of another add-on.
+- The released 0.16.0 alone (`xA0`): unchanged start, RTX active, the manifest's 7 recipes, no capabilities, 0 Lua
+  errors, a normal quit; no crash dump in the evidence.
+- The uninstall afterwards stopped at first: the installer refused to remove `bin\win64\winmm.dll` as "a changed or
+  untracked file" with no matching record (the released DLL the session had put over an installed pair whose receipt
+  records another build). That is the installer as designed, and its message says what to do: with the receipt moved
+  aside, an install with `-ReplaceUntracked` kept the released file in `native-loader\replaced`, the uninstall removed
+  2,963 file-system changes, and the copy checked against its two depot manifests: 2,878 files, 7,282,895,736 bytes, none
+  missing, none of another size or hash (one user config file differs, as after any start of the game). The session
+  script moves the receipt aside itself from now on.
+
+**A copy of the public (default) branch's build** (`mA`): the launcher route (`wsock32.dll`, `LauncherMain`), 2,142
+changes in 28.6 s (start-up 29.6 s), RTX active, recipes 7 of 7 from the signed file (sequence 1, `project-dev-1`),
+capabilities as above, the WER switch on. The engine guard's four variants reported `already`: the loader's signed sets
+had applied them before the guard opened, so the guard stood down as designed. Water's native core ran (its `Main`
+build), the debug module loaded, and the x86-64 builds (`RTXFixesBinary`, `rtxwater`, `rtxdebug`) refused with "engine
+line mismatch". One Lua error, `lua/derma/derma_gwen.lua:14: attempt to index local 'tex' (a nil value)`, from the
+game's own Derma skin; a normal quit.
+
+**A copy of the dev branch's build** (`dA`): the launcher route, 2,142 changes in 19.6 s (start-up 20.0 s), RTX active,
+recipes 7 of 7 from the signed file, capabilities as above, the WER switch on, the guard's four variants `already`, Water
+native, the debug module loaded, the x86-64 builds refusing; the probe's NPC was not there (`npcs=0`, six props); 0 Lua
+errors, a normal quit, no crash dump in the evidence; the uninstall afterwards ended with exit 0.
+
+**The load accelerator without RTX, on the PoC** (`batch.log`, then `grant2.log`; the real-game check the review of
+that piece asked for): the configuration held `remix.enabled` false and `load_accelerator.without_rtx` true, and one
+map was loaded with the package's add-ons. All three signs of an accepted grant were there in both runs: the note
+"accelerator without RTX: verified nlloadaccel and both modules for this process" in `status.json`, the marker
+`garrysmod\data\native-loader\accelerator-<pid>-<start time>.txt` while the game ran, and the console line "load
+accelerator (client): 115,288 file lookups answered from memory in 27 folders (6 links)" (113,368 in the first run);
+activation was "inactive: remix.enabled is false", the menu said "RTX client payload is disabled", 0 Lua errors. The
+first run was counted as failed by the session tool, and ended by it, for one reason: its screenshot. A game that
+does not render through the Remix runtime gives `PrintWindow` no picture on a hidden desktop, and there is no screen
+to grab instead. The second run, without the screenshot step, ended with a normal quit and exit 0.
+
 ## Not tested
 
-LEAD: fill in from the game sessions; until then none of these ran.
-
-- LEAD: the PoC with the new loader and the current package, both routes (RTX starts, path tracing, `status.json`
-  capabilities and notes, `session.json` rows, the signed recipe receipt).
-- LEAD: the PoC with the released 0.16.0 and the new package (the two recipe files deployed and ignored, the companion's
-  0.16.0 workaround, Water and debug).
-- LEAD: the current x86-64 copy (the user's 2026-12-02 build) with the new loader.
-- LEAD: the public and dev copies with the new loader and package: the signed recipe sets selected per line, the guard's
-  variants standing down.
-- LEAD: the accelerator grant in a real game (B's recipe: the grant note, the marker, and the accelerator's console line
-  at the first map).
-- LEAD: RTX Water and the debug module on both lines in a game (Water's native surface, the debug module's open and its
-  refusal on the wrong line, a multiplayer server with the previous package).
+- RTX Water's native surface on a map where it has tiles to draw (the sessions' gm_construct reported 0 tiles drawn),
+  and a multiplayer server with the previous package.
+- A screenshot of a game without RTX on the hidden desktop (the session tool cannot take one there: run such a
+  session with `--screenshots 0`, or on the visible desktop when the picture matters).
 - The self-update against a real GitHub release record (it needs a release key and a published record), TLS, proxies,
   and the repair command by a player.
 - Real Steam accounts: two accounts on one install, Steam closed, a first sign-in, Proton or Wine.
@@ -464,8 +552,9 @@ The user decides when; these steps were deliberately not done:
 4. **The first self-updating release** made with `tools/loader_update_release.py make --first`, renewed at least every
    150 days.
 5. **The recipe file signed with the release key** (or co-signed), re-imported and indexed.
-6. **The four stale packaged module records** refreshed with `tools/ci/repo_builds.py refresh` on the final tree, their
-   origins made portable.
+6. **The packaged modules** that link the core (the RTX client module, VR, the engine guard's two builds) were rebuilt
+   from the round's sources in `dbfbe1a6`; a later change to their sources needs `tools/ci/repo_builds.py refresh`
+   again.
 7. **The version bump** (CMake still says 0.16.0), the release record
    `companion/nativeloader/resource/loader-release.json` after the GitHub release exists, and the `CHANGELOG.md` lines
    for every piece above.
@@ -486,4 +575,22 @@ The user decides when; these steps were deliberately not done:
   logs; the account cases' `out\next\D\REVIEW.md`.
 - The integration: `out\next\INTEGRATION-1.md` and `out\next\INTEGRATION-2.md` (the start-up order as merged and the
   lock analysis in its "Piece 5") with `out\next\int1\` and `out\next\int2\` in the integration worktree.
-- LEAD: the game sessions' folders, the GitHub build run if one is started by hand, the bundle's hashes.
+- The final full gate: `out\next\gate-final.log`; the game sessions: `out\next\sessions\` (`trial.log`, `hidden.log`,
+  `batch.log`), both in the integration worktree.
+- The final artifacts, built from `dbfbe1a6`: the loader bundle `gmod-native-loader-0.16.0+dbfbe1a6.zip` (2,104,355
+  bytes) and the package `gmod-rtx-remix-0.0.0-dev.20261203055910_4241485d.gma` (2,410 files, 3,504,076,279 bytes,
+  digest `38517173ef5387b1`).
+
+## What comes next
+
+Decided by the user on the evening of 2026-12-02, in work and not done in this round:
+
+- A release, v1.0.4: "Let's continue for a release."
+- Loader updates delivered by the RTX package instead of fetched from GitHub: the package carries a signed record and
+  the two released files as payload, and GitHub is reached only when the player asks. The user: "Good I asked you
+  before I publish, since workshop delivery is what I was expecting, not fetching GitHub." Its record, 0321, is in work;
+  it changes how ADR 0317 gets its files.
+- A notice for players on the x86-64 branch, below the game's own warning, with a GitHub and a Baidu button; its record,
+  0322, is in work.
+
+Until the release commit, this round stays unreleased and unannounced, and the loader's version stays 0.16.0.

@@ -193,6 +193,17 @@ asks for a new console and to a console program started by a GUI process, so tes
 `CREATE_NO_WINDOW` (or from a console process). `test_hidden_desktop.py` checks that a console command and its
 console child open no console window of any of those classes on the test's desktop.
 
+Game sessions run there too. The session driver (`tools/poc_session.py`) is started through the launcher, and the game it
+starts inherits the hidden desktop: in the next loader's round (2026-12-02) the PoC's first start with the final
+package ran that way, path traced, and its screenshots hold a real picture, and so did every later session of that
+round ([report](handover/loader-next-report.md#the-game-sessions)). What is not known: whether frame times and load
+times on a hidden desktop match those of a game on the screen; nothing was measured to compare them, so a timing from a
+session there is compared only with another from the same desktop. One limit was found the same evening: a game that
+does not render through the Remix runtime (`remix.enabled` false) gives the session tool's `PrintWindow` no picture
+there, and there is no screen to grab instead, so the run is counted as failed at its screenshot and ended. Run such a
+session with `--screenshots 0`, or on the visible desktop when its picture matters; without the screenshot step the
+same session loaded its map and quit normally.
+
 ## The loader on the main branches: both layouts, both files ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md))
 
 What proves the two-file bootstrap, from the cheapest check to a game session.

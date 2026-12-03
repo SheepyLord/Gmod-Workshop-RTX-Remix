@@ -161,7 +161,7 @@ exception that must propagate, so avoid `catch (...)`. Every public function is 
 | `src/signing.cpp` | CLI-only P-256 generation, signing, and current-user DPAPI private-key protection. |
 | `src/trusted_keys.cpp`, `src/project_keys.inc` | Compiled public table, release filter and empty-release build check. Test binaries substitute their own table. |
 | `include/nl/render_recipes.h`, `src/render_recipes.cpp` | Journal-bound recipe files, shared manifest patch grammar, duplicate matching and session receipts. |
-| `include/nl/capabilities.h`, `src/capabilities.cpp` | Capability names and the sorted list written by this build. |
+| `include/nl/capabilities.h`, `src/capabilities.cpp` | Capability names and those this build can authorize (`signed-render-recipes` with a key trusted for recipes, `accelerator-without-rtx`, `processor-set`, `self-update` with a key trusted for loader updates and System32's `winhttp.dll`); `status::serialize` adds `account-subscriptions` for a start that used the account's list and sorts the array (ADR 0311, ADR 0313, ADR 0317). |
 | `include/nl/game_claim.h`, `src/game_claim.cpp` | Publish and authenticate a live install claim and identify which running games defer deployment. |
 | `include/nl/processor_set.h`, `src/processor_set.cpp` | Read Windows cache and CPU-set records, rank the last-level caches and optionally set process-default CPU sets. |
 

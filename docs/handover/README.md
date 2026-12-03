@@ -14,9 +14,11 @@
   running game, an optional processor set and the load accelerator without RTX (ADR 0315, 0316, 0318); the loader
   updating itself (ADR 0317); RTX Water and the debug module on both engine lines (ADR 0319); the lead's departures
   from the designs; each piece's review and what was fixed; what the tests cover and the deployer's timings on a
-  replica; what went wrong in the round; what was not tested; what is left for the release. Open: the game sessions,
-  the account cases' fix round, the user's answer on `workshop.account`'s default and on a rule for running tests, the
-  release key and the release.
+  replica; what went wrong in the round, among it the crash-snapshot switch only a game session showed; the game
+  sessions on the PoC, the x86-64, public and dev copies and with the released 0.16.0; what was not tested; what is
+  left for the release. Open: the user's answer on `workshop.account`'s default and on a rule for running tests, the
+  release key, and the release (v1.0.4, in work, with loader updates delivered by the RTX package and a notice for
+  players on the x86-64 branch).
 - **2026-12-02 · Claude · The Dynamic Active Ragdoll, round four (experimental, off by default)**, the user's message
   of 2026-12-02 on the third round ("Your proposals for a next round are accepted [...] A driven source ragdoll is
   preferred if we currently don't have it", with four points: clipping, the physics gun's drag, water, and states

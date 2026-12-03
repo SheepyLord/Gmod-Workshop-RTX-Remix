@@ -42,14 +42,26 @@ Steam ─► GarrysMod\gmod_win64.exe ─► LoadLibraryEx(bin\win64\launcher.dl
 
 Both routes: the game root is the folder two levels above the proxy file.
 2. Start-up step (EXE entry point or LauncherMain, loader lock free, before any engine DLL)
-     preflight valid enabled config and valid journal; missing/disabled/invalid means stay vanilla
+     update    one existence check for a loader update in flight (native-loader\updates\journal.json);
+               only a swap or restore under way, or a trial that failed twice, starts the game plainly
+               (ADR 0317)
+     claim     publish this game's claim (its root and the root folder's identity) for other
+               installs' deployers (ADR 0315)
+     preflight valid enabled config and valid journal; missing/disabled/invalid means stay vanilla;
+               then, for an enabled config, Windows Error Reporting's crash and hang snapshots off for
+               this process (ADR 0314)
      discover  allowlisted Workshop items + local .gma + dev folders; distinguish explicit addon disable;
-               then the subscribed items whose .gma holds a package, as content-only candidates
+               then the subscribed items whose .gma holds a package, as content-only candidates; the
+               signed-in Steam account's list, read once, per workshop.account (ADR 0313)
      plan      choose package versions, resolve conflicts (one active runtime); keep the last good
                generation if an unavailable/invalid still-allowlisted source would remove/replace it
      deploy    stage → verify CRC32 + SHA-256 → atomic rename; journal every write; back up
-               anything replaced; never touch user-edited files or user.conf
-     activate  verify cwd, MAX_PATH, and the journaled size and time of every runtime, layer and
+               anything replaced; never touch user-edited files or user.conf; a first install that
+               does not fit shows the disk window with Continue without RTX (ADR 0314)
+     processor the optional processor set, when performance.processor_set asks for it (ADR 0316)
+     activate  the render recipes chosen (the signed file's sets when its signature and conditions
+               hold, else the manifest's) and published with the activation commit (ADR 0311);
+               verify cwd, MAX_PATH, and the journaled size and time of every runtime, layer and
                override file (ADR 0014); apply environment and layers,
                reversible kernelbase W/A + PEB command-line descriptor swap,
                optional preload of System32\vulkan-1.dll,
@@ -101,7 +113,11 @@ Packages are found without the Steam API (it is not initialised yet at step 2), 
   sits in, else the one Steam's `libraryfolders.vdf` lists for app 4000. `appworkshop_4000.acf`
   gives each item's installed version; GMod's `garrysmod\cfg\addonnomount.txt` disables items. An
   item the acf lists nowhere, with its folder gone, was unsubscribed: its package is removed with no
-  rollback copy ([ADR 0025](decisions/0025-unsubscribe-removes-the-package.md)).
+  rollback copy ([ADR 0025](decisions/0025-unsubscribe-removes-the-package.md)). With the next loader the
+  signed-in Steam account's own list (`userdata\<account>\ugc\4000_subscriptions.vdf`) also decides, per
+  `workshop.account`: an item switched off or not listed for that account is withdrawn with a rollback copy; when the
+  account cannot be read, `"auto"` uses the shared record as 0.16.0 does
+  ([ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)).
 - Local `.gma` / `.bin` archives and unpacked development folders.
 - Later, if chosen: a manifest-declared URL with a pinned SHA-256 ([ADR 0002](decisions/0002-source-agnostic-payloads.md)).
 
@@ -119,14 +135,17 @@ runtime M4.
 from M4 the start-up step does. Each run goes through these steps:
 
 ```
-lock      exclusive native-loader\lock; refuse while this folder's game runs, bin\win64\gmod.exe or gmod_win64.exe (outside the game)
+lock      defer while a game of this install runs, or one the loader cannot identify (a game of another install,
+          known by its claim, does not defer; ADR 0315); then exclusive native-loader\lock
 recover   undo a transaction an earlier run left unfinished (journal "pending"), finish clean-up
 plan      M2's plan; then for every root file: keep, replace, add, remove, adopt, or block its package
 stage     extract into native-loader\staging\<transaction>\ in one pass per archive, checking size,
           GMA CRC-32 and the manifest's SHA-256 (CNG); a failure re-plans that package as broken
 intent    write the steps to the journal (pending)
-move      renames on one volume: old root files aside into backup\<gen>\, new payload folders and
-          files into place
+move      renames on one volume, on the verified handles: old root files aside into backup\<gen>\, new
+          payload folders and files into place; an update keeps an exact private payload folder or
+          hard-links an unchanged private file instead of extracting it; renames are made durable at
+          barriers before dependent steps and before the commit (ADR 0312)
 commit    write the new journal: the new generation, the previous one kept for rollback
 clean up  delete staging, retired generations' files (only if unchanged) and empty folders
 ```
@@ -142,7 +161,9 @@ has the timings.
 
 The bootstrap calls `nl::startup::prepare` after the initial M1 log. Missing/disabled/invalid config
 or an invalid journal causes no deployment or activation. Only the current process is excluded from
-the running-game check. A second same-root game or a busy deployer defers deployment; a current
+the running-game check. A second game of the same install (by its claim or image path,
+[ADR 0315](decisions/0315-a-running-game-that-is-known-does-not-block-deployment.md)) or a busy deployer defers
+deployment; a current
 generation may activate only when its journal has no pending transaction. Startup retains the last
 good generation when a still-allowlisted source fails, including during staging. Explicit allowlist
 removal and addon disable remain intentional removals; M3 rollback holds are preserved

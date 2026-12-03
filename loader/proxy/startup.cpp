@@ -578,6 +578,8 @@ void startup_guarded() noexcept {
   } catch (...) {
     emergency_log("startup context failed; continuing vanilla", 0);
   }
+  // What the module watcher has seen so far is on disk before the game runs on (N6, ADR 0311).
+  modules::flush_session_json(1000);
   // Start-up work is over on every path: an open loading window now waits for the game's window.
   loading::finish();
 }

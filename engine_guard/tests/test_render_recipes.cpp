@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -315,5 +316,21 @@ TEST_CASE("render guard: only this process's explicit recipe opt-out disables le
   write("stale", "{\"render_recipes_allowed\":false}"); CHECK(r::player_allows(root));
   write(nl::memory::process_token(), "{\"render_recipes_allowed\":true}"); CHECK(r::player_allows(root));
   write(nl::memory::process_token(), "{\"render_recipes_allowed\":false}"); CHECK(!r::player_allows(root));
+  // A game folder moved with a junction, a report another process holds open for writing and a parent
+  // folder held open for deletion: the explicit opt-out is still read.
+  const auto moved = root.parent_path() / "guard_recipe_policy_moved";
+  RemoveDirectoryW(moved.c_str());
+  const auto command = "cmd /c mklink /J \"" + moved.string() + "\" \"" + root.string() + "\" >nul";
+  REQUIRE(std::system(command.c_str()) == 0);
+  CHECK(!r::player_allows(moved));
+  constexpr DWORD all = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+  const HANDLE writer = CreateFileW(file.c_str(), GENERIC_WRITE, all, nullptr, OPEN_EXISTING, 0, nullptr);
+  REQUIRE(writer != INVALID_HANDLE_VALUE);
+  const HANDLE deleter = CreateFileW(file.parent_path().c_str(), DELETE, all, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  REQUIRE(deleter != INVALID_HANDLE_VALUE);
+  CHECK(!r::player_allows(moved));
+  CloseHandle(deleter);
+  CloseHandle(writer);
+  RemoveDirectoryW(moved.c_str());
   std::filesystem::remove_all(root);
 }

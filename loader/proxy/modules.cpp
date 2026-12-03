@@ -66,9 +66,12 @@ struct PreparedPatch { std::string name; patch::Compiled bytes; };
 struct PreparedGroup {
   std::string module, source;
   std::wstring basename, path;
+  // Lower-case spellings prepared outside the loader lock (N5): every known spelling of the game root
+  // (as given, long, short) with bin\win64\ and every spelling of the file's name (long, short).
+  std::vector<std::wstring> paths, basenames;
   std::vector<PreparedPatch> patches;
   std::unique_ptr<std::atomic<std::uint64_t>[]> results;  // count, sticky early-map bit, last outcome
-  bool mapped = false, saw_event = false;
+  bool mapped = false, saw_event = false, unrecognised = false;
 };
 struct Selection {
   std::vector<PreparedGroup> groups;
@@ -90,6 +93,9 @@ struct State {
   // slot still points at (its restore failed) or that another thread is running stays valid.
   std::atomic<bool> active{true};
   std::wstring root_prefix;    // "<root>\" lower-case, for "is this a game module"
+  std::vector<std::wstring> root_prefixes;  // root_prefix and its long and short spellings, each with "\"
+  std::atomic<std::uint64_t> requested{0}, written{0};  // report generations asked for and written
+  HANDLE flushed = nullptr;    // set after each write
   std::wstring loader_prefix;  // "<root>\native-loader\" lower-case: never touched
   std::wstring bin_folder;     // "<root>\bin\win64" lower-case: where overridden modules are expected
   std::vector<std::pair<std::wstring, std::wstring>> overrides;  // lower-case module -> replacement path
@@ -181,6 +187,7 @@ struct Exclusive {
 };
 
 void request_write(State& s) noexcept {
+  s.requested.fetch_add(1, std::memory_order_acq_rel);
   SetEvent(s.wake);
 }
 DWORD WINAPI writer_main(void* opaque) noexcept;
@@ -524,6 +531,59 @@ bool same(std::wstring_view path, std::wstring_view normalized) noexcept {
   for (std::size_t i = 0; i < path.size(); ++i) if (folded(path[i]) != normalized[i]) return false;
   return true;
 }
+// A path as the Windows loader reported it, without a \\?\ or \??\ prefix; `unc` when it named a share.
+std::wstring_view plain(std::wstring_view path, bool& unc) noexcept {
+  unc = false;
+  for (const std::wstring_view prefix : {std::wstring_view(L"\\\\?\\"), std::wstring_view(L"\\??\\")}) {
+    if (path.size() < prefix.size() || path.substr(0, prefix.size()) != prefix) continue;
+    path.remove_prefix(prefix.size());
+    if (path.size() > 4 && same(path.substr(0, 4), L"unc\\")) { path.remove_prefix(4); unc = true; }
+    return path;
+  }
+  return path;
+}
+// Whether `path` (any letter case, with or without a long-path prefix) starts with, or is, a prepared spelling.
+bool spelled(std::wstring_view path, std::wstring_view spelling, bool whole) noexcept {
+  bool unc = false;
+  path = plain(path, unc);
+  if (unc) {
+    if (spelling.size() < 2 || spelling.substr(0, 2) != L"\\\\") return false;
+    spelling.remove_prefix(2);
+  }
+  if (whole) return same(path, spelling);
+  return path.size() >= spelling.size() && same(path.substr(0, spelling.size()), spelling);
+}
+bool any_spelling(std::wstring_view path, const std::vector<std::wstring>& spellings, bool whole) noexcept {
+  for (const auto& spelling : spellings) if (spelled(path, spelling, whole)) return true;
+  return false;
+}
+// Lower-case spellings of an existing path: as given, long and short (8.3) where the volume has them.
+std::vector<std::wstring> spellings_of(const std::wstring& path) {
+  std::vector<std::wstring> out{lower(path)};
+  for (auto convert : {&GetLongPathNameW, &GetShortPathNameW}) {
+    std::wstring buffer(32768, L'\0');
+    const DWORD size = convert(path.c_str(), buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (!size || size >= buffer.size()) continue;
+    buffer.resize(size);
+    buffer = lower(buffer);
+    if (std::find(out.begin(), out.end(), buffer) == out.end()) out.push_back(std::move(buffer));
+  }
+  return out;
+}
+// Volume and file index of a path, or false. Outside the loader lock only.
+bool identity(const std::wstring& path, BY_HANDLE_FILE_INFORMATION& info) noexcept {
+  const HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                  nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return false;
+  const bool ok = GetFileInformationByHandle(file, &info) != 0;
+  CloseHandle(file);
+  return ok;
+}
+bool same_file(const std::wstring& a, const std::wstring& b) noexcept {
+  BY_HANDLE_FILE_INFORMATION x{}, y{};
+  return identity(a, x) && identity(b, y) && x.dwVolumeSerialNumber == y.dwVolumeSerialNumber &&
+         x.nFileIndexHigh == y.nFileIndexHigh && x.nFileIndexLow == y.nFileIndexLow;
+}
 bool import_from_loader_dll(std::string_view dll) noexcept {
   for (const std::string_view name : {"kernel32", "kernelbase", "api-ms-win-core-libraryloader", "api-ms-win-core-file"}) {
     if (dll.size() < name.size()) continue;
@@ -653,15 +713,28 @@ void hook_reads(State& s, void* module, std::wstring_view base_name) {
 }
 
 bool game_module(const State& s, std::wstring_view path) noexcept {
-  return path.size() > s.root_prefix.size() && same(path.substr(0, s.root_prefix.size()), s.root_prefix) &&
-         !same(path.substr(0, s.loader_prefix.size()), s.loader_prefix);
+  for (const auto& prefix : s.root_prefixes) {
+    if (!spelled(path, prefix, false)) continue;
+    bool unc = false;
+    const auto rest = plain(path, unc).substr(prefix.size() - (unc ? 2 : 0));
+    constexpr std::wstring_view loader = L"native-loader\\";
+    return !rest.empty() && !(rest.size() >= loader.size() && same(rest.substr(0, loader.size()), loader));
+  }
+  return false;
 }
 
-PreparedGroup prepare_group(const manifest::PatchSet& set, const std::wstring& bin, std::string source) {
+PreparedGroup prepare_group(const State& s, const manifest::PatchSet& set, std::string source) {
   PreparedGroup group;
   group.module = set.module;
   group.basename.assign(set.module.begin(), set.module.end());
-  group.path = bin + L"\\" + group.basename;
+  group.path = s.bin_folder + L"\\" + group.basename;
+  group.basenames.push_back(group.basename);
+  for (const auto& spelling : spellings_of(group.path)) {
+    const auto name = spelling.substr(spelling.rfind(L'\\') + 1);
+    if (std::find(group.basenames.begin(), group.basenames.end(), name) == group.basenames.end()) group.basenames.push_back(name);
+  }
+  for (const auto& prefix : s.root_prefixes)
+    for (const auto& name : group.basenames) group.paths.push_back(prefix + L"bin\\win64\\" + name);
   group.source = std::move(source);
   group.results = std::make_unique<std::atomic<std::uint64_t>[]>(set.patches.size());
   for (const auto& spec : set.patches) group.patches.push_back({spec.name, patch::compile(spec)});
@@ -676,13 +749,36 @@ void record(PreparedGroup& group, std::size_t i, patch::Code code) noexcept {
   slot.store(((count + 1) << 9) | (missed ? 256 : 0) | static_cast<unsigned>(code), std::memory_order_release);
 }
 
+// A module named like a signed target and mapped outside every spelling of the game root (a junction to
+// it, a spelling Windows did not give at start-up): the target cannot be told apart from another file
+// without file I/O, which a notification must not do, so the row says so instead of staying away (N5).
+bool unrecognised(const PreparedGroup& group, std::wstring_view name) noexcept {
+  if (group.source.empty()) return false;
+  for (const auto& known : group.basenames) if (same(name, known)) return true;
+  return false;
+}
+
 void handle(State& s, ULONG kind, void* base, std::size_t size, std::wstring_view path, std::wstring_view name) noexcept {
-  if (!game_module(s, path)) return;
+  if (!game_module(s, path)) {
+    if (kind != kLoaded) return;
+    bool changed = false;
+    AcquireSRWLockExclusive(&s.phase);  // `tracking` and the selection are published under it
+    const bool selected = s.signed_ready.load(std::memory_order_relaxed);
+    if (s.tracking) for (auto& group : s.selected.groups) {
+      if (!unrecognised(group, name)) continue;
+      if (!selected) { group.unrecognised = true; continue; }
+      for (std::size_t i = 0; i < group.patches.size(); ++i) record(group, i, patch::Code::unrecognised_path);
+      changed = true;
+    }
+    ReleaseSRWLockExclusive(&s.phase);
+    if (changed) request_write(s);
+    return;
+  }
   AcquireSRWLockExclusive(&s.phase);
   const bool selected = s.signed_ready.load(std::memory_order_relaxed);
   if (!selected && s.tracking) {
     for (auto& group : s.selected.groups) {
-      if (!group.source.empty() && same(path, group.path)) {
+      if (!group.source.empty() && any_spelling(path, group.paths, true)) {
         group.saw_event = true;
         group.mapped = kind == kLoaded;
       }
@@ -700,7 +796,7 @@ void handle(State& s, ULONG kind, void* base, std::size_t size, std::wstring_vie
   auto& selection = selected ? s.selected : s.manifest;
   bool changed = false;
   for (auto& group : selection.groups) {
-    if (!same(name, group.basename) || (!group.source.empty() && !same(path, group.path))) continue;
+    if (group.source.empty() ? !any_spelling(name, group.basenames, true) : !any_spelling(path, group.paths, true)) continue;
     for (std::size_t i = 0; i < group.patches.size(); ++i)
       record(group, i, patch::apply_compiled(base, size, group.patches[i].bytes).code);
     changed = true;
@@ -798,6 +894,13 @@ bool install(Setup setup, std::string& error) {
   fresh->unregister = unreg;
   const std::wstring root = lower(full_path(setup.root.native()));
   fresh->root_prefix = root.back() == L'\\' ? root : root + L'\\';
+  for (auto spelling : spellings_of(full_path(setup.root.native()))) {
+    if (spelling.back() != L'\\') spelling += L'\\';
+    if (std::find(fresh->root_prefixes.begin(), fresh->root_prefixes.end(), spelling) == fresh->root_prefixes.end())
+      fresh->root_prefixes.push_back(std::move(spelling));
+  }
+  if (std::find(fresh->root_prefixes.begin(), fresh->root_prefixes.end(), fresh->root_prefix) == fresh->root_prefixes.end())
+    fresh->root_prefixes.insert(fresh->root_prefixes.begin(), fresh->root_prefix);
   fresh->loader_prefix = fresh->root_prefix + L"native-loader\\";
   fresh->bin_folder = fresh->root_prefix + L"bin\\win64";
   for (const auto& [module, file] : setup.overrides) {
@@ -828,7 +931,7 @@ bool install(Setup setup, std::string& error) {
     if (!info.exists || info.link || info.directory) continue;
     fresh->read_redirects.push_back({read_path(source.native()), normalized.native(), relative, info.size, info.mtime});
   }
-  for (const auto& group : setup.patch_sets) fresh->manifest.groups.push_back(prepare_group(group.set, fresh->bin_folder, {}));
+  for (const auto& group : setup.patch_sets) fresh->manifest.groups.push_back(prepare_group(*fresh, group.set, {}));
   for (const auto* name : {"LoadLibraryA","LoadLibraryW","LoadLibraryExA","LoadLibraryExW","FindFirstFileA",
        "FindFirstFileW","FindFirstFileExW","FindNextFileA","FindNextFileW","FindClose","CreateFileA","CreateFileW",
        "GetFileAttributesExA","GetFileAttributesExW"}) fresh->bindings.push_back(binding(name));
@@ -836,9 +939,15 @@ bool install(Setup setup, std::string& error) {
   // Slot rollback records are bounded before the first loader notification.
   fresh->hooked.reserve(16384);
   fresh->wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-  if (!fresh->wake) { error = "cannot create session report event"; return false; }
+  fresh->flushed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  if (!fresh->wake || !fresh->flushed) {
+    if (fresh->wake) CloseHandle(fresh->wake);
+    if (fresh->flushed) CloseHandle(fresh->flushed);
+    error = "cannot create session report event";
+    return false;
+  }
   const auto writer = CreateThread(nullptr, 0, writer_main, fresh.get(), 0, nullptr);
-  if (!writer) { CloseHandle(fresh->wake); error = "cannot start session report writer"; return false; }
+  if (!writer) { CloseHandle(fresh->wake); CloseHandle(fresh->flushed); error = "cannot start session report writer"; return false; }
   CloseHandle(writer);
   State& s = *fresh;
   g_state.store(fresh.release(), std::memory_order_release);
@@ -878,7 +987,7 @@ std::size_t prepare_signed(const render_recipes::Verified& verified) {
   if (!s || !s->active.load() || s->tracking) throw std::runtime_error("no available module watcher for signed recipes");
   Selection selection;
   for (const auto& group : verified.file.sets)
-    if (group.applicable) selection.groups.push_back(prepare_group(group.set, s->bin_folder,
+    if (group.applicable) selection.groups.push_back(prepare_group(*s, group.set,
         R"(, "source": "signed-file", "label": )" + json::quote(group.label)));
   for (const auto& original : s->setup.patch_sets) {
     auto set = original.set;
@@ -887,7 +996,7 @@ std::size_t prepare_signed(const render_recipes::Verified& verified) {
         return render_recipes::contains(verified.file, set.module, patch);
       });
     }
-    if (!set.patches.empty()) selection.groups.push_back(prepare_group(set, s->bin_folder, {}));
+    if (!set.patches.empty()) selection.groups.push_back(prepare_group(*s, set, {}));
   }
   selection.receipt = render_recipes::receipt_json(verified.receipt);
   selection.skipped = render_recipes::skipped_json(verified.skipped);
@@ -897,12 +1006,29 @@ std::size_t prepare_signed(const render_recipes::Verified& verified) {
   AcquireSRWLockExclusive(&s->phase);
   s->tracking = true;
   ReleaseSRWLockExclusive(&s->phase);
-  // Register observation first. A map/unmap during this lookup supersedes the initial observation.
+  // Register observation first. A map/unmap during this lookup supersedes the initial observation. A module
+  // of the target's name loaded under any spelling is the target when it is the same file (N5); one that is
+  // another file outside the game cannot be told apart later, in a notification, and is reported.
+  std::vector<std::pair<std::wstring, std::wstring>> loaded;  // lower-case base name, full path
+  if (const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId()); snapshot != INVALID_HANDLE_VALUE) {
+    MODULEENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Module32FirstW(snapshot, &entry); more; more = Module32NextW(snapshot, &entry))
+      loaded.emplace_back(lower(entry.szModule), entry.szExePath);
+    CloseHandle(snapshot);
+  }
   for (auto& group : s->selected.groups) {
     if (group.source.empty()) continue;
-    const bool mapped = GetModuleHandleW(group.path.c_str()) != nullptr;
+    bool mapped = false, other = false;
+    for (const auto& spelling : group.paths) mapped = mapped || GetModuleHandleW(spelling.c_str()) != nullptr;
+    for (const auto& [name, path] : loaded) {
+      if (mapped || std::find(group.basenames.begin(), group.basenames.end(), name) == group.basenames.end()) continue;
+      if (same_file(path, group.path)) mapped = true;
+      else if (!game_module(*s, lower(path))) other = true;
+    }
     AcquireSRWLockExclusive(&s->phase);
     if (!group.saw_event) group.mapped = mapped;
+    if (!mapped && other) group.unrecognised = true;
     ReleaseSRWLockExclusive(&s->phase);
   }
   return count;
@@ -910,9 +1036,12 @@ std::size_t prepare_signed(const render_recipes::Verified& verified) {
 void publish_signed() noexcept {
   auto& s = *state();
   AcquireSRWLockExclusive(&s.phase);
-  for (auto& group : s.selected.groups)
+  for (auto& group : s.selected.groups) {
     if (group.mapped) for (std::size_t i = 0; i < group.patches.size(); ++i)
       record(group, i, patch::Code::mapped_before_activation);
+    else if (group.unrecognised) for (std::size_t i = 0; i < group.patches.size(); ++i)
+      record(group, i, patch::Code::unrecognised_path);
+  }
   s.signed_ready.store(true, std::memory_order_release);
   ReleaseSRWLockExclusive(&s.phase);
   request_write(s);
@@ -1031,8 +1160,12 @@ void write_report(State& s) noexcept {
 DWORD WINAPI writer_main(void* opaque) noexcept {
   auto& s = *static_cast<State*>(opaque);
   while (WaitForSingleObject(s.wake, INFINITE) == WAIT_OBJECT_0 && s.active.load()) {
+    const auto generation = s.requested.load(std::memory_order_acquire);
     write_report(s);
+    s.written.store(generation, std::memory_order_release);
+    SetEvent(s.flushed);
   }
+  SetEvent(s.flushed);
   return 0;
 }
 }  // namespace
@@ -1046,5 +1179,18 @@ void writer_barrier_for_test(void* ready, void* resume) noexcept {
 std::string results_json() { return state() ? snapshot(state()) : "{}"; }
 void write_session_json() noexcept {
   if (auto* s = state(); s && s->active.load()) request_write(*s);
+}
+bool flush_session_json(unsigned long timeout_ms) noexcept {
+  auto* s = state();
+  if (!s || !s->active.load()) return false;
+  request_write(*s);
+  const auto target = s->requested.load(std::memory_order_acquire);
+  const auto deadline = GetTickCount64() + timeout_ms;
+  while (s->written.load(std::memory_order_acquire) < target) {
+    const auto now = GetTickCount64();
+    if (now >= deadline || !s->active.load()) return false;
+    WaitForSingleObject(s->flushed, static_cast<DWORD>(deadline - now));
+  }
+  return true;
 }
 }  // namespace nl::proxy::modules

@@ -5,8 +5,11 @@
 #include <vector>
 
 namespace nl {
-// Open each component relative to an already pinned ordinary directory. One handle determines
-// the size and supplies all file bytes. Destruction releases the leaf and its ancestors.
+// Open the game root (following a junction or link at or above it, as the rest of the loader does), then
+// each component relative to the handle of the one before, refusing a link or junction below the root.
+// Every handle shares read, write and delete, as an ordinary reader does; each stays bound to what it
+// opened, so a component renamed or replaced after its open cannot redirect the read. One handle
+// determines the size and supplies all file bytes. Destruction releases the leaf and its ancestors.
 class PinnedFile {
  public:
   PinnedFile(const std::filesystem::path& root, std::string_view relative);

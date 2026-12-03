@@ -54,12 +54,16 @@ for _, line in ipairs(notices) do print("NOTICE " .. line) end
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class CompanionTests(unittest.TestCase):
-    def run_companion(self, status, workshop, api=False):
+    def run_companion(self, status, workshop, api=False, session=None):
         text = json.dumps(status)
+        files, tables = {'native-loader/status.json': text}, {text: status}
+        if session is not None:
+            files['native-loader/session.json'] = json.dumps(session)
+            tables[files['native-loader/session.json']] = session
         with tempfile.TemporaryDirectory(dir=REPO / 'out' / 'tmp') as scratch:
             script = Path(scratch) / 'harness.lua'
-            script.write_text('FILES = ' + lua_value({'native-loader/status.json': text}) + '\n'
-                              'TABLES = ' + lua_value({text: status}) + '\n'
+            script.write_text('FILES = ' + lua_value(files) + '\n'
+                              'TABLES = ' + lua_value(tables) + '\n'
                               'WORKSHOP = ' + lua_value(workshop) + '\n'
                               'API = ' + lua_value(api) + '\n'
                               'COMPANION = ' + lua_value(str(COMPANION)) + '\n' + HARNESS, encoding='utf-8')
@@ -99,6 +103,25 @@ class CompanionTests(unittest.TestCase):
                                                   'label': '3830769477', 'time_updated': 1793444836}]),
                                    {'3830769477': {'updated': 1793445120}})
         self.assertEqual(len([line for line in later if line.startswith('NOTICE')]), 1, later)
+
+    def test_the_session_report_reads_one_row_per_patch_with_its_observations(self):
+        # ADR 0311 (N3): one row per prepared patch, its latest result and how often its module was mapped.
+        status = self.status([])
+        session = {'schema': 1, 'utc': '2099-01-01T00:00:00.000Z', 'process_id': 1, 'patches': [
+            {'module': 'engine.dll', 'name': 'a', 'result': 'applied', 'reason': '', 'observations': 3,
+             'source': 'manifest'},
+            {'module': 'engine.dll', 'name': 'b', 'result': 'applied', 'reason': '', 'observations': 2,
+             'missed_before_activation': True, 'source': 'signed-file', 'label': 'x86-64'},
+            {'module': 'engine.dll', 'name': 'c', 'result': 'not-recognised', 'reason': 'not patched',
+             'observations': 1, 'source': 'signed-file', 'label': 'x86-64'}]}
+        lines = self.run_companion(status, {}, session=session)
+        self.assertIn('OUT [nativeloader] patches: 2 of 3 applied (latest of 6 module loads)', lines)
+        self.assertIn('OUT [nativeloader]   applied engine.dll b: its first load came before activation and was not '
+                      'patched (seen 2 times)', lines)
+        self.assertIn('OUT [nativeloader]   not-recognised engine.dll c: not patched', lines)
+        # A 0.16.0 report: one row per application, no counts.
+        old = dict(session, patches=[{'module': 'engine.dll', 'name': 'a', 'result': 'applied', 'reason': ''}] * 2)
+        self.assertIn('OUT [nativeloader] patches: 2 of 2 applied', self.run_companion(status, {}, session=old))
 
     def test_the_status_says_whether_the_remix_api_is_ready(self):
         status = self.status([])

@@ -198,6 +198,8 @@ Outcome apply(Recipe recipe, void* image) noexcept {
   }
 }
 
+// Only an explicit false in this process's own report stops the variants (ADR 0311). A report that is
+// missing, unreadable, from another process or without the field (loader 0.16.0) keeps the released behaviour.
 bool player_allows(const std::filesystem::path& root) noexcept {
   try {
     if (root.empty()) return true;

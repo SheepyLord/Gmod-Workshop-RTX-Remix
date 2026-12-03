@@ -47,7 +47,7 @@ session.json":
 | Field | Printed |
 |---|---|
 | `schema`, `process_id`, `utc` | age; a `process_id` other than status.json's is pointed out |
-| `patches[]`: `module`, `name`, `result` (`applied`/`skipped`), `reason` | applied count; every patch not applied with its reason |
+| `patches[]`: `module`, `name`, `result` (`applied`, `skipped`, `absent`, `not-recognised` and the others in [ON_DISK_LAYOUT](../../../../../docs/ON_DISK_LAYOUT.md#m5-session-files)), `reason`, `observations`, `missed_before_activation` | applied count, with the number of module loads when a patch was seen more than once (one row per prepared patch since ADR 0311; a missing `observations`, as loader 0.16.0 wrote one row per application, counts as 1); every patch not applied with its reason and how often it was seen; an applied patch whose first load was missed before activation |
 | `overrides[]`: `module`, `requested`, `loaded`, `result` (`redirected`/`failed`) | one line each, with the file loaded |
 
 **Stale reports.** The loader writes status.json once per start, and an off switch or a start without

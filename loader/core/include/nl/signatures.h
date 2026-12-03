@@ -37,7 +37,14 @@ struct PublicKey {
 std::span<const PublicKey> trusted_keys() noexcept;
 bool trusts(Purpose use) noexcept;
 void validate_trusted_keys();
-std::string verify(const FileDigest& file, std::string_view sidecar, std::vector<std::string>* notes = nullptr);  // verified id, or throws
+// The id of the first key whose signature verifies. A candidate Windows refuses (its public key or its
+// signature check) is noted as unusable and the next signature is tried; only an unreachable provider
+// ends the verification at once. Throws when no signature verifies.
+std::string verify(const FileDigest& file, std::string_view sidecar, std::vector<std::string>* notes = nullptr);
+#ifdef NL_TEST_HOOKS
+// Makes Windows's answer for `key` the given NTSTATUS (0: Windows's own) at import and at the check.
+void force_cng_status_for_test(std::string_view key, long import_status, long check_status);
+#endif
 
 struct Signature {
   std::string key;

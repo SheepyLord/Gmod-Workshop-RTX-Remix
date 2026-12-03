@@ -85,8 +85,11 @@ entry therefore declares the module's `sources` (`not_sources`: the tests inside
 `packaged` the SHA-256 of the stored copy and of each source when it was built
 ([ADR 0126](../../docs/decisions/0126-a-record-of-what-this-repositorys-modules-were-built-from.md)).
 `tools\check_repo.py` fails while a source differs from the record, naming it (R20-Q found that the
-client module stored since R4 rejected R6's `remix.performance_tier`). After changing `loader/core`,
-`loader/client`, `glass/native`, the root CMake files or the third-party code they link:
+client module stored since R4 rejected R6's `remix.performance_tier`). `loader/core` (with
+`third_party/lzma`, which it links) is a source of the RTX client module, the VR module and, since the engine
+guard reads the loader's report with the core's reader ([ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)),
+both engine guard modules. After changing `loader/core`, `loader/client`, `glass/native`, `engine_guard`, the
+root CMake files or the third-party code they link:
 
 ```powershell
 python tools\ci\repo_builds.py status     # what differs
@@ -130,7 +133,7 @@ The code validation of 2026-12-01 adds `bind-pins` after `hook-entry`. The twent
 `fixes.patched_tree.source` `69a0c30e59c7a63c74e427d931b6d8ccff17e6bc`. The bind cache pins scene materials only,
 never the menu's, the HUD's or web panels' generated materials. [Patch and tests](../../packages/fixes/licenses/oversized-skinning/bind-pins/README.md)
 
-The twenty-first native patch is shared by both fixes clients. The X and classic helpers have separate pins, tree checks and work folders. The classic SDK overrides the helper gitlink and links against AMD64 import libraries generated from the [public export names](classic-exports/README.md). The unchanged workflow invokes the builder's default selection and caches the entire modules directory. [Build script](build_modules.ps1.md) ? [Export generator](classic_exports.py.md)
+The twenty-first native patch is shared by both fixes clients. The X and classic helpers have separate pins, tree checks and work folders. The classic SDK overrides the helper gitlink and links against AMD64 import libraries generated from the [public export names](classic-exports/README.md). The unchanged workflow invokes the builder's default selection and caches the entire modules directory. [Build script](build_modules.ps1.md) · [Export generator](classic_exports.py.md)
 
 Every script runs locally with the required tools and pinned source copies.
 

@@ -27,7 +27,10 @@ struct Section {
 std::vector<Section> sections(void* base);
 
 enum class Code : unsigned char { pending, applied, absent, ambiguous, unreadable, invalid, protection, changed,
-                                  write_failed, restore_failed, flush_failed, mapped_before_activation };
+                                  write_failed, restore_failed, flush_failed, mapped_before_activation,
+                                  // A module named like a signed target, mapped under a path the watcher could not
+                                  // match to bin/win64/<module>: not patched (ADR 0311).
+                                  unrecognised_path };
 struct Compiled {
   std::vector<int> pattern;
   std::vector<std::uint8_t> replacement;

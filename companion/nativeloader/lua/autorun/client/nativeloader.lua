@@ -159,16 +159,28 @@ local function report_session(status)
     local other = status and session.process_id ~= status.process_id
     say("session: " .. when .. (other and ", from another process than status.json" or ""))
 
+    -- One row per prepared patch with its latest result and how often its module was mapped
+    -- ("observations"); a loader before the signed recipes wrote one row per application and no count.
     local patches = list(session.patches)
-    local applied = 0
+    local applied, loads = 0, 0
+    local function seen(patch)
+        local count = tonumber(field(patch, "observations"))
+        return count and count >= 1 and math.floor(count) or 1
+    end
     for _, patch in ipairs(patches) do
         if field(patch, "result") == "applied" then applied = applied + 1 end
+        loads = loads + seen(patch)
     end
-    say("patches: " .. applied .. " of " .. #patches .. " applied")
+    say("patches: " .. applied .. " of " .. #patches .. " applied" ..
+        (loads > #patches and (" (latest of " .. loads .. " module loads)") or ""))
     for _, patch in ipairs(patches) do
+        local times = seen(patch) > 1 and (" (seen " .. seen(patch) .. " times)") or ""
         if field(patch, "result") ~= "applied" then
             say("  " .. text(field(patch, "result")) .. " " .. text(field(patch, "module")) .. " " ..
-                text(field(patch, "name")) .. ": " .. text(field(patch, "reason"), "no reason given"))
+                text(field(patch, "name")) .. ": " .. text(field(patch, "reason"), "no reason given") .. times)
+        elseif field(patch, "missed_before_activation") == true then
+            say("  applied " .. text(field(patch, "module")) .. " " .. text(field(patch, "name")) ..
+                ": its first load came before activation and was not patched" .. times)
         end
     end
 

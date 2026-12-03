@@ -117,19 +117,67 @@ TEST_CASE("render recipes: contains, lacks, case aliases, unreadable and oversiz
   nl::fs::remove_tree(nl::fs::win32(), root);
 }
 
-TEST_CASE("render recipes: a pinned parent cannot be replaced and a foreign or duplicate owner is refused") {
+namespace {
+void junction(const std::filesystem::path& link, const std::filesystem::path& target) {
+  const auto command = "cmd /c mklink /J \"" + link.string() + "\" \"" + target.string() + "\" >nul";
+  REQUIRE(std::system(command.c_str()) == 0);
+}
+}  // namespace
+
+TEST_CASE("render recipes: the game root and what lies above it may be junctions, links below it are refused") {
+  const auto scratch = nl::test::scratch_dir("pinned_links");
+  const auto real = scratch / "library/common/game";
+  std::filesystem::create_directories(real / "bin/win64");
+  std::ofstream(real / "bin/win64/file") << "bytes";
+  junction(scratch / "moved", real);              // the game folder itself moved with a junction
+  junction(scratch / "drive", scratch / "library");  // an ancestor of the root reached through a junction
+  CHECK(nl::PinnedFile(real, "bin/win64/file").read(16) == "bytes");
+  CHECK(nl::PinnedFile(scratch / "moved", "bin/win64/file").read(16) == "bytes");
+  CHECK(nl::PinnedFile(scratch / "drive/common/game", "bin/win64/file").read(16) == "bytes");
+  // A folder below the root, and the leaf, as junctions.
+  std::filesystem::create_directories(real / "elsewhere/win64");
+  std::ofstream(real / "elsewhere/win64/file") << "bytes";
+  junction(real / "bin/linked", real / "elsewhere/win64");
+  CHECK_THROWS_AS(nl::PinnedFile(scratch / "moved", "bin/linked/file"), std::runtime_error);
+  junction(real / "bin/win64/leaf", real / "elsewhere");
+  CHECK_THROWS_AS(nl::PinnedFile(scratch / "moved", "bin/win64/leaf"), std::runtime_error);
+  // A file symbolic link as the leaf, where Windows lets this account make one (developer mode or elevation).
+  if (CreateSymbolicLinkW((real / "bin/win64/symlink").c_str(), (real / "elsewhere/win64/file").c_str(),
+                          SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
+    CHECK_THROWS_AS(nl::PinnedFile(real, "bin/win64/symlink"), std::runtime_error);
+  // Another process writing the leaf, and another holding a parent open for deletion, do not stop a read.
+  {
+    const HANDLE writer = CreateFileW((real / "bin/win64/file").c_str(), GENERIC_WRITE,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    REQUIRE(writer != INVALID_HANDLE_VALUE);
+    const HANDLE deleter = CreateFileW((real / "bin").c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                       nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    REQUIRE(deleter != INVALID_HANDLE_VALUE);
+    CHECK(nl::PinnedFile(scratch / "moved", "bin/win64/file").read(16) == "bytes");
+    CloseHandle(deleter);
+    CloseHandle(writer);
+  }
+  for (const auto* link : {"moved", "drive"}) RemoveDirectoryW((scratch / link).c_str());
+  RemoveDirectoryW((real / "bin/linked").c_str());
+  RemoveDirectoryW((real / "bin/win64/leaf").c_str());
+  nl::fs::remove_tree(nl::fs::win32(), scratch);
+}
+
+TEST_CASE("render recipes: a replaced parent cannot redirect a read and a foreign or duplicate owner is refused") {
   const auto root = nl::test::scratch_dir("pinned_recipe");
   std::filesystem::create_directories(root / "bin");
   std::ofstream(root / "bin/file") << "original";
   {
+    // The handles share delete: the file renamed and replaced after the open does not redirect the read.
+    // (Windows itself refuses to rename a folder that holds open handles.)
     nl::PinnedFile held(root, "bin/file");
-    CHECK(!MoveFileExW((root / "bin").c_str(), (root / "old").c_str(), 0));
+    CHECK(MoveFileExW((root / "bin/file").c_str(), (root / "bin/moved").c_str(), 0));
+    std::ofstream(root / "bin/file") << "replaced";
     CHECK(held.read(10) == "original");
   }
   CHECK(MoveFileExW((root / "bin").c_str(), (root / "old").c_str(), 0));
-  // A static junction is refused at the component open, including when the leaf itself is ordinary.
-  const auto command = "cmd /c mklink /J \"" + (root / "bin").string() + "\" \"" + (root / "old").string() + "\" >nul";
-  REQUIRE(std::system(command.c_str()) == 0);
+  // A static junction below the root is refused at the component open, even when the leaf is ordinary.
+  junction(root / "bin", root / "old");
   CHECK_THROWS_AS(nl::PinnedFile(root, "bin/file"), std::runtime_error);
   nl::fs::remove_tree(nl::fs::win32(), root);
   nl::journal::Generation g;

@@ -293,7 +293,9 @@
         "CMakeLists.txt",
         "CMakePresets.json",
         "engine_guard",
-        "third_party/gmod"
+        "loader/core",
+        "third_party/gmod",
+        "third_party/lzma"
       ],
       "not_sources": [
         "engine_guard/tests"
@@ -320,7 +322,9 @@
         "CMakeLists.txt",
         "CMakePresets.json",
         "engine_guard",
-        "third_party/gmod"
+        "loader/core",
+        "third_party/gmod",
+        "third_party/lzma"
       ],
       "not_sources": [
         "engine_guard/tests"

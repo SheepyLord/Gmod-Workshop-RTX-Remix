@@ -55,6 +55,10 @@ void uninstall() noexcept;
 std::string results_json();
 // Wake the single report writer. No notification waits for or performs file I/O.
 void write_session_json() noexcept;
+// Wake the writer and wait, at most `timeout_ms`, until a snapshot taken after this call is on disk (or
+// its write failed and was logged). Outside the loader lock only: start-up calls it before it hands control
+// back to the game, so a crash at a later DLL's load leaves at least start-up's rows (ADR 0311).
+bool flush_session_json(unsigned long timeout_ms) noexcept;
 
 // Points `module`'s imports of `function` (from KERNEL32, KERNELBASE or an api-ms-win-core-libraryloader
 // or -file set) at `replacement`. Returns how many entries changed. Exposed for tests.

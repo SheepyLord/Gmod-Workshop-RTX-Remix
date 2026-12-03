@@ -193,6 +193,7 @@ const char* outcome(Code code, bool signed_recipe) noexcept {
   if (code == Code::applied) return "applied";
   if (code == Code::absent && signed_recipe) return "absent";
   if (code == Code::mapped_before_activation) return "missed-before-activation";
+  if (code == Code::unrecognised_path) return "not-recognised";
   if (code == Code::unreadable) return "unreadable";
   if (code == Code::restore_failed) return "protection-restore-failed";
   if (code == Code::flush_failed) return "cache-flush-failed";
@@ -212,6 +213,9 @@ const char* reason(Code code, bool signed_recipe) noexcept {
     case Code::flush_failed: return "instruction cache flush failed";
     case Code::write_failed: return "byte write or rollback failed";
     case Code::mapped_before_activation: return "module already mapped at signed selection";
+    case Code::unrecognised_path:
+      return "a module of this name was mapped from a path that is not bin/win64 of the game under any spelling the loader "
+             "knows (letter case, short names, long-path prefixes); not patched";
     default: return "pending";
   }
 }

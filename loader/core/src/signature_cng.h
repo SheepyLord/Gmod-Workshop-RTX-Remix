@@ -9,17 +9,21 @@
 #include <stdexcept>
 
 namespace nl::signatures::detail {
+// The cryptography provider as a whole cannot be used (its library or an entry point is missing).
+struct ProviderError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 template<typename Function>
 Function bind(HMODULE module, const char* name) {
   const auto proc = GetProcAddress(module, name);
-  if (!proc) throw std::runtime_error(std::string("Windows lacks ") + name);
+  if (!proc) throw ProviderError(std::string("Windows lacks ") + name);
   return reinterpret_cast<Function>(proc);
 }
 template<std::size_t N>
 HMODULE system_dll(const wchar_t (&name)[N]) {
   const auto module = crypto::system_library(name);
-  if (!module) throw std::runtime_error("cannot load the system cryptography library (Windows error " +
-                                        std::to_string(GetLastError()) + ")");
+  if (!module) throw ProviderError("cannot load the system cryptography library (Windows error " +
+                                   std::to_string(GetLastError()) + ")");
   return module;
 }
 inline HMODULE bcrypt() {

@@ -19,6 +19,10 @@ harness written to a scratch folder under `out\tmp`.
   and "not available" when they do not (`hook`, `istable`, `isfunction` mocked too).
 - A `reshade:` line shows ReShade's outcome, reason and settings from a loader 0.5.0 status, and none
   appears for an older status without `activation.reshade`.
+- `session.json`'s patch rows in both shapes (`run_companion(..., session=...)` adds the file): one row per
+  prepared patch with `observations` (ADR 0311) prints "N of M applied (latest of K module loads)", a
+  not-applied row with its reason, and an applied row whose first load was missed before activation; loader
+  0.16.0's one row per application, without counts, prints "N of N applied" as before.
 - Every Lua file of the companion compiles under LuaJIT (`loadfile`, nothing runs): the guard, the
   defaults, the menu, the guide and the generated table.
 

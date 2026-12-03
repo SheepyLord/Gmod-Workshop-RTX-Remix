@@ -51,7 +51,8 @@ target_compile_definitions(nl_release_policy_tests PRIVATE NL_TEST_HOOKS NL_RELE
 add_executable(nl_all_enrolled_keys check_enrollment.cpp ../core/src/trusted_keys.cpp)
 target_link_libraries(nl_all_enrolled_keys PRIVATE nl_core nl_build_options)
 add_test(NAME nl_all_enrolled_keys COMMAND nl_all_enrolled_keys)
-add_executable(nl_unusable_key_tests test_main.cpp test_unusable_keys.cpp)
+# Compiled here with the test hook that makes Windows refuse a candidate with other statuses.
+add_executable(nl_unusable_key_tests test_main.cpp test_unusable_keys.cpp ../core/src/signatures.cpp)
 target_compile_definitions(nl_unusable_key_tests PRIVATE NL_TEST_HOOKS NL_TEST_KEY_FILE="${CMAKE_CURRENT_SOURCE_DIR}/keys/test-only.json")
 target_link_libraries(nl_unusable_key_tests PRIVATE nl_core nl_build_options)
 add_test(NAME nl_unusable_keys COMMAND nl_unusable_key_tests)

@@ -312,17 +312,40 @@ The M1 log header still proves entry timing. M4 appends `deployment.outcome`, `.
 
   ```text
   {"schema": 1, "utc": "<time written>", "process_id": ...,
-   "patches": [{"module", "name", "result": "applied"|"skipped", "reason"}],
+   "render_recipes": null | {"sequence", "key"},
+   "render_recipe_not_applicable": [{"module", "label", "condition", "reason"}],
+   "patches": [{"module", "name", "result", "reason", "observations",
+                "missed_before_activation": true (only when true), "source": "manifest"|"signed-file",
+                "label" (signed rows only)}],
    "overrides": [{"module", "requested", "loaded", "result": "redirected"|"failed", "windows_error"}],
-   "hidden_addons": {"folders", "left_out", "search_hooks"},
+   "hidden_addons": {"folders", "left_out", "search_hooks": [] | ["filesystem_stdio.dll (<n> imports)"]},
+   "module_dependencies": {"modules", "loaded": [{"module", "loaded_first", "result", "windows_error"}]},
+   "package_presentation": {"configured", "read", "hooks": [] | ["filesystem_stdio.dll (<n> imports)"]},
    "notes": [...], "hooked_modules": N}
   ```
 
+  - The shape of `patches` changed with the signed render recipes
+    ([ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)); loader 0.16.0 and earlier wrote
+    one row per application (`module`, `name`, `result` `applied` or `skipped`, `reason`) and no
+    `observations`. Now there is one row per prepared patch, written once its module was first seen:
+    `result` and `reason` are the latest observation, `observations` counts every mapping of its module
+    (a module unloaded and loaded again adds one), and a patch never observed has no row. A reader that
+    counts rows counts patches, not loads; a reader of both shapes takes a missing `observations` as 1.
+    `result` is `applied`, `skipped` (with a reason), `absent` (a signed pattern this build lacks),
+    `unreadable`, `write-failed`, `cache-flush-failed`, `protection-restore-failed`,
+    `missed-before-activation` or `not-recognised` (a module named like a signed target was mapped
+    under a path the watcher could not match to the game's `bin/win64/<module>`; not patched).
   - `hidden_addons` is filled in sessions without a runtime
     ([ADR 0013](decisions/0013-rtx-only-addons-hidden-without-rtx.md)). It holds the folders to hide,
-    the ones a search actually left out, and `filesystem_stdio.dll` with its hooked import count.
-  - `notes` says what did not work as planned, for example a module whose file-search imports could
-    not be found.
+    the ones a search actually left out, and `search_hooks`: empty until `filesystem_stdio.dll` is seen,
+    then one entry with its hooked import count for the latest copy seen (loader 0.16.0 listed every copy).
+    `package_presentation.hooks` is the same for the presentation's read hooks.
+  - `notes` says what did not work as planned: `an earlier session report write failed`,
+    `module import hooks were incomplete`, `no file-search imports found to hook`,
+    `no filesystem read imports found` (loader 0.16.0 named the module in the last two).
+  - One writer thread writes the file, outside the loader lock, each time something changes; start-up
+    waits up to a second for the rows it has before it hands control back to the game. A crash while a
+    DLL loads can leave that DLL's rows out of the file.
   - A `process_id` other than the running game's means the file is from an earlier launch.
   - The file is never written when any folder below the game root on its path is a link (R1-005).
 - `status.json` gains `"session": {"cvars", "cvars_exec", "recorded", "restore_values",
@@ -446,8 +469,8 @@ The loader's `status.json` has a sorted `capabilities` array. A reader treats an
 | `status.json session.patches` and `session.patches_allowed` | Count of selected patches after filtering and deduplication, and whether that count is nonzero. These describe eligibility. The watcher records actual observations separately. |
 | `status.json session.notes[]` | Includes signing fallback or the successful sequence and signer, and a warning for an unusable enrolled candidate skipped before a valid co-signature. |
 | `session.json patches[].module`, `.name`, `.source`, `.label` | Target and recipe name. `source` is `manifest` or `signed-file`. Signed rows include the engine label. Observed pre-commit manifest rows are retained. |
-| `session.json patches[].result` and `.reason` | Latest observation for this prepared patch. Values include `applied`, `absent` for an unmatched signed pattern, `skipped` with a reason for ambiguity or a declined write, `unreadable` for an unknown match count, `write-failed`, `cache-flush-failed`, `protection-restore-failed` and `missed-before-activation`. |
+| `session.json patches[].result` and `.reason` | Latest observation for this prepared patch. Values include `applied`, `absent` for an unmatched signed pattern, `skipped` with a reason for ambiguity or a declined write, `unreadable` for an unknown match count, `write-failed`, `cache-flush-failed`, `protection-restore-failed`, `missed-before-activation` and `not-recognised` (a module named like a signed target, mapped under a path the watcher could not match to `bin/win64/<module>` under any spelling it prepared; not patched). |
 | `session.json patches[].observations`, `.missed_before_activation` | Number of observations for this bounded result slot, including a missed initial mapping. When present and true the early mapping was missed, even if a later mapping succeeded. |
-| `session.json notes[]`, `hidden_addons.search_hooks[]`, `package_presentation.read_hooks[]` | Diagnostics include an earlier report write failure or incomplete import hooks. Each hook-count array describes the latest observed filesystem module. The worker serializes snapshots for both policies. |
+| `session.json notes[]`, `hidden_addons.search_hooks[]`, `package_presentation.hooks[]` | Diagnostics include an earlier report write failure or incomplete import hooks. Each hook-count array describes the latest observed filesystem module. The worker serializes snapshots for both policies. |
 
-The watcher writes asynchronously. Its single disk writer orders snapshots for manifest and signed selections. A write failure is logged once as `session.report_error`; a subsequent snapshot includes a note. An abrupt process exit can precede the last write. [ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)
+The watcher writes asynchronously. Its single disk writer orders snapshots for manifest and signed selections. Start-up waits up to a second for that writer before it hands control back to the game, so start-up's rows are on disk then; each later change wakes the writer at once. A write failure is logged once as `session.report_error`; a subsequent snapshot includes a note. A crash while a DLL loads, or another abrupt exit, can precede the write of the last rows. [ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)

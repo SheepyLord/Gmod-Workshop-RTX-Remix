@@ -1214,13 +1214,19 @@ TEST_CASE("deploy: status and apply give the per-file verdicts from folder listi
   g.allow({"garrysmod/addons/mods.gma"});
   REQUIRE(apply_at(g.root).outcome == "deployed");
   const auto at = [&](int i) { return nl::fs::join(g.root, kModDir + "textures/t" + std::to_string(i) + ".dds"); };
+  const auto set_time = [&](int i, FILETIME time) {
+    const HANDLE h = CreateFileW(nl::fs::long_path(at(i)).c_str(), FILE_WRITE_ATTRIBUTES, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    REQUIRE(h != INVALID_HANDLE_VALUE);
+    CHECK(SetFileTime(h, nullptr, nullptr, &time));
+    CloseHandle(h);
+  };
   write_file(at(1), "a longer texture than it was");
-  const HANDLE h = CreateFileW(nl::fs::long_path(at(2)).c_str(), FILE_WRITE_ATTRIBUTES, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-  REQUIRE(h != INVALID_HANDLE_VALUE);
-  FILETIME older{0x12345678, 0x01D00000};
-  CHECK(SetFileTime(h, nullptr, nullptr, &older));
-  CloseHandle(h);
+  set_time(2, FILETIME{0x12345678, 0x01D00000});
   write_file(at(3), "texture X");
+  // The rule without hashes sees a change of content that keeps the size only by the file's time, as loader 0.16.0's
+  // did. A rewrite within one tick of the clock keeps the time the deployment gave the file (15.6 ms on GitHub's
+  // runner, where this test failed once in five runs); a player's edit comes later, so t3 gets a time of its own.
+  set_time(3, FILETIME{0x23456789, 0x01D00000});
   sfs::remove(at(4));
   sfs::remove(at(5));
   sfs::create_directories(at(5));

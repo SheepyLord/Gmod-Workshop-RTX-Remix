@@ -426,8 +426,12 @@ The tests below run on synthetic hosts and fixtures under `out`; the game sessio
   that a PowerShell 7 step can leave unable to load `Get-Acl`. `tools\test.ps1 -Config Release -ReleaseTrust` now
   rehearses the tag's gate on the development machine ([Testing](../TESTING.md#the-release-trust-gate)). The seventh
   came from the last rehearsal, on the release commit: a test of the package import, written after the first
-  rehearsal, asserted that the checkout's own `nlctl` is never a release build, which a tag's build is. The lesson:
-  rehearse the tagged build, and push a tag only after the workflow, started by hand on `main`, is green.
+  rehearsal, asserted that the checkout's own `nlctl` is never a release build, which a tag's build is. An eighth
+  showed on the runner as a failure in one run of five (run 47083382757): a deployment test rewrote a file with the
+  same size right after deploying and expected the rule without hashes to see the change, which that rule, like
+  loader 0.16.0's, sees only by the file's time; the runner's clock advances every 15.6 ms, so the rewrite sometimes
+  kept the deployment's time. The test now gives the edit a time of its own. The lesson: rehearse the tagged build,
+  and push a tag only after the workflow, started by hand on `main`, is green.
 
 - **A workflow line that only a tag runs.** With all of that green on the tagged commit, the first `v1.0.4` tag's
   build (run 47078047216) passed its whole gate on GitHub with release trust and then stopped at the bundle. The step

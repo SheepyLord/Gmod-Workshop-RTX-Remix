@@ -150,7 +150,15 @@ Settings (native-loader\config.json)
   costs performance in others.
   "off" is the default and leaves scheduling to Windows. The startup report gives the
   selected processor count or the reason Windows scheduling was kept.
-  Leave these two optional sections out of a config used with the released 0.16.0 loader.
+- On a computer with several Steam accounts, a loader that supports it follows the Workshop
+  subscriptions of the account signed in to Steam: an item that account has switched off or is not
+  subscribed to is set aside (with a copy, so it comes back when the account switches it on again).
+  If Steam is closed or its list cannot be read, the loader uses the shared Workshop record as
+  before. To change that, add "workshop": { "account": "required" } (no Workshop package is used
+  in a start where the list cannot be read) or "workshop": { "account": "off" } (the account is
+  never looked at). "auto" is the default.
+  Leave these three optional sections ("load_accelerator", "performance", "workshop") out of a
+  config used with the released 0.16.0 loader.
 - The loader off:                  add "enabled": false
 - Nothing else in the file is needed. Native code comes only from what "allow" lists.
 - -nonativeloader in the launch options (or the environment variable NATIVE_LOADER_DISABLE=1, or a

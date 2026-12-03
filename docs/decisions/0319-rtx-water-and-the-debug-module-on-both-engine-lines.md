@@ -1,6 +1,6 @@
 # 0319. RTX Water and the debug module on both engine lines
 
-**Status** Accepted, 2026-12-02. After the first port the user wrote, “Not ported: RTX Water's native core and the debug module stay off on the default/dev engine; Water draws its Lua meshes there. Also delegate CodeX to port it.” This is package work under the same day's instruction, “With Codex, please built all items recorded in the loader-next-designs.md”.
+**Status** Accepted, 2026-12-02. After the first port the user wrote, “Not ported: RTX Water's native core and the debug module stay off on the default/dev engine; Water draws its Lua meshes there. Also delegate CodeX to port it.” This is package work under the same day's instruction, “With Codex, please built all items recorded in the loader-next-designs.md”. Supersedes decision 7 of [ADR 0309](0309-the-packages-native-modules-on-both-engine-lines.md) (Water and the debug module off on the default, prerelease and dev branches' engine until ported).
 
 ## Context
 
@@ -19,11 +19,12 @@ The fixes client has two builds because the game's two SDKs give different meani
 
 Both X binaries have changed machine code because both now validate the live engine at open. Water also validates the context getter and resolves its root from its module. Debug's lookup allows even the wrong DLL to reach its refusal on either engine. The upstream source and dependency commits and the old module roots are preserved. The source bundles record hashes of the old packaged code, the control build using the previous recipe, and each delivered image. [Water build identities](../../packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/builds.json) · [Debug build identities](../../packages/fixes/licenses/rtxdebug/engine-lines/builds.json)
 
-The linked DLLs passed the synthetic engine opens, including wrong registrations, wrong lengths and a copied table. The PE audit checked imports and the Water layouts against the public, dev and both X snapshots. The released 0.16.0 reader accepted the revised fixes manifest and the combined 2,407-file review manifest. All four deployed payload hashes matched the selected delivery. The game sessions, binary import and input re-index belong to integration. [Regression tests](../../tools/tests/test_optional_engine_lines.py.md)
+The linked DLLs passed the synthetic engine opens, including wrong registrations, wrong lengths and a copied table. The PE audit checked imports and the Water layouts against the public, dev and both X snapshots. The released 0.16.0 reader accepted the revised fixes manifest and the combined 2,407-file review manifest. All four deployed payload hashes matched the selected delivery. The four DLLs and the ten text files were imported and indexed at integration; the game sessions are pending. [Regression tests](../../tools/tests/test_optional_engine_lines.py.md)
 
 ## Independent review, 2026-12-02
 
-The user requested fixes 1, 2, 4 through 10 and 15 through 18 and specified the limits below. Water parses raw
+After the review the lead asked for fixes 1, 2, 4 through 10 and 15 through 18 and for the limits below to be
+recorded. Water parses raw
 Lua arrays before locking, checks conversions and budgets the surface, then commits the prepared geometry,
 simulation and renderer resources together. A refusal preserves the previous surface. Queued jobs stay with
 Water until the verified list accepts them. Cleanup retries after fallback, including across map changes.

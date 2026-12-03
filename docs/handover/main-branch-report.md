@@ -227,11 +227,14 @@ The user decides when; these are the steps that were deliberately not done:
 7. On the release day, both audits against the builds of that day, each branch's:
    `tools\qa\loader_route_audit.py` and `tools\qa\hook_signature_audit.py --line X` and `--line classic`. The dev
    build is the next public one.
-8. The user's decisions on the [five designs](loader-next-designs.md) for more loader features.
+8. The user's decisions on the [five designs](loader-next-designs.md) for more loader features. (Decided and built
+   on 2026-12-02, unreleased: [loader-next-report.md](loader-next-report.md).)
 
 ## Follow-ups this work found and left
 
-- RTX Water's native core and the debug module for the classic line.
+- RTX Water's native core and the debug module for the classic line. (Ported on 2026-12-02:
+  [ADR 0319](../decisions/0319-rtx-water-and-the-debug-module-on-both-engine-lines.md),
+  [loader-next-report.md](loader-next-report.md).)
 - The Model Hotloader's optional physics diagnostic reads past two engine tables on the classic line (it only
   prints, and only when asked).
 - The skills' tools (`rpai`'s game bridge and hash helper, the content-pack scripts) look for `bin\win64\gmod.exe`.

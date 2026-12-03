@@ -181,6 +181,12 @@ Implemented by `nl::config` (`loader/core/src/config.cpp`). Check what the loade
 | `remix.reshade` | `"auto"` | the RTX package's ReShade in RTX sessions ([ADR 0028](decisions/0028-reshade-in-rtx-sessions.md)): `"auto"` when the game has a ReShade (`bin\win64\ReShade.ini`) or `native-loader\reshade\ReShade.ini` exists, `"on"` always, `"off"` never |
 | `patch_sets.require_insecure` | `true` | general in-memory patch sets (M5) only with `-insecure`; the exact RTX rendering exception below is separate |
 | `patch_sets.allow_rtx_render_patches` | `true` | loader 0.9.0: allow only the seven fingerprinted rendering recipes owned by `gmod-rtx-remix` without `-insecure`; `false` disables this exception, and from loader 0.10.1 RTX then starts only where the general gate lets the recipes apply ([ADR 0056](decisions/0056-guard-and-startup-fallbacks.md)) |
+| `workshop.account` | `"auto"` | next loader ([ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)): `"auto"` the signed-in account's list decides when it can be read, else 0.16.0's shared Workshop record for that start; `"required"` the list decides, and when it cannot be read no Workshop package is activated, installed, updated or removed that start; `"off"` 0.16.0's shared record, the account never read |
+| `performance.processor_set` | `"off"` | next loader ([ADR 0316](decisions/0316-an-optional-processor-set-for-the-game.md)): `"one-cache"` asks Windows once to prefer the cores of one last-level cache; `"off"` leaves scheduling to Windows |
+| `load_accelerator.without_rtx` | `false` | next loader ([ADR 0318](decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)): `true` lets a start with `remix.enabled: false` grant the verified load accelerator |
+
+Loader 0.16.0 rejects a config with the `workshop`, `performance` or `load_accelerator` section as unknown keys:
+leave them out of a config used with it.
 
 The rendering exception requires the existing native allowlist and active RTX session. Its
 fingerprints bind each complete reviewed patch group, including module, names, find/replace bytes,
@@ -281,7 +287,7 @@ original once it changes or a new version differs, ADR 0035).
 | Launch option `-nonativeloader` | Pure pass-through for this launch |
 | Environment variable `NATIVE_LOADER_DISABLE=1` | Same |
 | File `native-loader\disable` | Same, until the file is deleted |
-| Delete `bin\win64\winmm.dll` | Loader gone; deployed files stay inert until `uninstall-loader.ps1` removes them |
+| Delete `bin\win64\winmm.dll` and `bin\win64\wsock32.dll` (the released 0.16.0 has only the first) | Loader gone; deployed files stay inert until `uninstall-loader.ps1` removes them |
 
 ## status.json (schema 1, M4)
 
@@ -304,6 +310,8 @@ without RTX deletes a marker no process holds (left by a power loss), and so doe
 |---|---|
 | `schema` | Integer 1; readers must recognize the schema before interpreting fields |
 | `loader_version`, `utc`, `process_id` | Loader version, UTC startup timestamp and main game PID; identify stale reports |
+| `capabilities` | Next loader: sorted names of what this start can do (`signed-render-recipes`, `account-subscriptions`, `accelerator-without-rtx`, `processor-set`, `self-update`); a missing array means none (loader 0.16.0). See [the reporting table](#render-recipe-reporting-after-the-signing-review) |
+| `session_token` | `<PID>-<creation FILETIME>` of the game process; the engine guard, the client module and the accelerator's Lua compare it with their own process |
 | `startup_elapsed_ms` | Startup through activation, before final report I/O; a diagnostic timing, not a frame benchmark |
 | `deployment.outcome` | `skipped`, `deployed`, `unchanged`, `held`, `kept`, `failed` or `refused` |
 | `deployment.reason`, `blocked_by` | Error/refusal text; `none`, `running_game` or `deployer_lock` for structured contention |
@@ -334,6 +342,11 @@ The M1 log header still proves entry timing. M4 appends `deployment.outcome`, `.
 `.arguments.added/already_present`, `.fallback_launch_options`, `.windows_error`,
 `.missing_system_dependencies`, `.preloaded` (0.5.0), `.rolled_back`, `.elapsed_ms`, repeated `error`, and
 `startup.elapsed_ms` / `startup.complete`. Structured values use JSON on one key=value line.
+
+The next loader also writes `wer.early=<outcome>` right after the config is read (Windows Error Reporting's
+snapshots switched off for the process, [ADR 0314](decisions/0314-small-fixes-of-the-next-loader.md)), and the exit
+observer appends `exit_observer.stopped=` to that start's log: `<module>+0x<offset>` when it can prove where the game
+stopped, else `unavailable (<why>)`. The `capabilities` array is in `status.json` only.
 
 ## M5 session files
 
@@ -379,7 +392,8 @@ The M1 log header still proves entry timing. M4 appends `deployment.outcome`, `.
   - A `process_id` other than the running game's means the file is from an earlier launch.
   - The file is never written when any folder below the game root on its path is a link (R1-005).
 - `status.json` gains `"session": {"cvars", "cvars_exec", "recorded", "restore_values",
-  "restore_exec", "patches", "patches_allowed", "overrides", "hooks", "hidden_addons", "notes"}`:
+  "restore_exec", "patches", "render_recipes", "render_recipes_allowed", "render_recipe_not_applicable",
+  "patches_allowed", "overrides", "hooks", "hidden_addons", "module_dependencies", "notes"}`:
   what start-up set up.
 - The journal's package records carry `"requires_remix": true` for packages that set it.
 - From loader 0.3.0 they also carry `"module_dependencies"` for packages that declare them
@@ -491,7 +505,7 @@ The loader's `status.json` has a sorted `capabilities` array. A reader treats an
 
 | File and field | Meaning |
 | --- | --- |
-| `status.json capabilities[]` | Sorted build capabilities. Missing means empty. `signed-render-recipes` requires a compiled key authorized for recipes. |
+| `status.json capabilities[]` | Sorted capabilities of this start. Missing means empty. `signed-render-recipes`: the build trusts a key for recipes. `accelerator-without-rtx`, `processor-set`: in every build that has them. `account-subscriptions`: only in a start that read and used the account's list ([ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)). `self-update`: a key trusted for `loader-update` and System32's `winhttp.dll` on disk ([ADR 0317](decisions/0317-the-loader-updates-itself.md)). |
 | `status.json session_token` | Existing PID and creation-time token. The mounted guard and client compare it to their own process before using its recipe settings. |
 | `status.json session.render_recipes_allowed` | The player's `patch_sets.allow_rtx_render_patches` setting for this process, including inactive or failed RTX starts. A 0.16.0 report has no field. The guard honors explicit false from its own process. |
 | `status.json session.render_recipes` and `session.json render_recipes` | Null for manifest policy. A committed signed selection records integer `sequence` and public signer ID `key`. A rollback may lower the sequence. |

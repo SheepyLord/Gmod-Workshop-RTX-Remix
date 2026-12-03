@@ -255,8 +255,13 @@ file look like someone else's. Added on 2026-10-27, before any package used sche
 
 ## Project render recipes
 
-The distribution runtime may list `native/payload/recipes/render-recipes.json` and its adjacent `.sig` in the ordinary schema-1 `files` table. Loader 0.16.0 deploys them as opaque payload. A loader that supports signed recipes authenticates the exact bytes and uses their labelled sets in an active RTX session. The manifest still carries the seven reviewed compatibility recipes. [Signed file format](decisions/0320-signed-project-files.md) · [Recipe schema and activation](decisions/0311-render-recipes-from-a-signed-file.md)
+The distribution package (`gmod-rtx-remix`, the runtime's owner) may list `native/payload/recipes/render-recipes.json` and its adjacent `.sig` in the ordinary schema-1 `files` table. Loader 0.16.0 deploys them as opaque payload. A loader that supports signed recipes authenticates the exact bytes and uses their labelled sets in an active RTX session. The manifest still carries the seven reviewed compatibility recipes. [Signed file format](decisions/0320-signed-project-files.md) · [Recipe schema and activation](decisions/0311-render-recipes-from-a-signed-file.md)
 
 ### Engine conditions and recipe limits
 
 A signed set may include `when`, an array of zero to eight conditions. Each condition has `file` and exactly one of `contains` or `lacks`. `file` is a safe ASCII relative file path strictly below the game root's `bin/`. The search string is 1–64 printable ASCII characters and is matched as literal bytes. The loader reads each distinct file at most once per selection, through a single pinned file handle, with a 64 MiB limit. Every condition must hold. A missing, oversized or unreadable input makes the set inapplicable. An omitted or empty `when` is unconditional. The signed-document limits are 256 KiB, 64 sets, 1,024 patches in total and **32 patches across all sets naming one module**, including excluded sets. Signed groups apply only to `bin/win64/<module>`. Schema-1 manifest limits continue to govern the fallback groups. The initial document has seven recipes for each engine line, including the three shared recipes in both lines. [ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)
+
+The indexed file is `packages/fixes/recipes/render-recipes.json`, signed by the development key `project-dev-1`
+(`render-recipes.json.sig` beside it). `tools/recipe_inputs.py` checks both with the build's `nlctl check-recipes`
+before `tools/inputs.py import`, the fixes builder or the combiner store them; a private key or a stale signature at
+the signature's name stops the build. [Input checks](../tools/recipe_inputs.py.md)

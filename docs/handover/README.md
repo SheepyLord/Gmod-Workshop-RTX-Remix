@@ -2,6 +2,22 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · The next loader's features (unreleased, unannounced)**, the user's approval of
+  2026-12-02 of the five designs ("With Codex, please built all items recorded in the loader-next-designs.md"), with
+  their request to port RTX Water's native core and the debug module ("Also delegate CodeX to port it"); seven Codex
+  workers each in a worktree until the user's message of 20:28, then Opus subagents for the fix rounds, the
+  independent reviews after 20:28 and the integration; on the local branch `loader-main-1`, no changelog line, the
+  loader's version (0.16.0) and the release record unchanged. The [report](loader-next-report.md): signed project
+  files and render recipes from a signed file with engine conditions (ADR 0320, ADR 0311); faster unchanged starts and
+  package updates with shared payload files and durability barriers (ADR 0312); Workshop packages that follow the
+  signed-in Steam account, `workshop.account` "auto" by default (ADR 0313); six small fixes (ADR 0314); a known
+  running game, an optional processor set and the load accelerator without RTX (ADR 0315, 0316, 0318); the loader
+  updating itself (ADR 0317); RTX Water and the debug module on both engine lines (ADR 0319); the lead's departures
+  from the designs; each piece's review and what was fixed; what the tests cover and the deployer's timings on a
+  replica; what went wrong in the round; what was not tested; what is left for the release. Open: the game sessions,
+  the account cases' fix round, the user's answer on `workshop.account`'s default and on a rule for running tests, the
+  release key and the release.
+
 - **2026-12-02 · Claude · The loader on Garry's Mod's main branches (unreleased, unannounced)**, the user's request of
   2026-12-02 for the next loader release ("make the loader adapt to the main branch 64 bit version [...] don't make the
   release yet", and "our loader should be update resistance"), a side session's work with Codex workers for research,

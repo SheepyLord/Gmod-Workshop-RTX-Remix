@@ -137,5 +137,8 @@ archive would break moved libraries. Preparing both VRAM values in advance let a
 one. Counting agreeing sources separately obscured a proven address, while accepting a recent handled exception
 could give an address unrelated to termination.
 
-The running-game check, processor selection and acceleration without RTX belong to the later implementation wave.
+The running-game check, processor selection and acceleration without RTX are recorded in
+[ADR 0315](0315-a-running-game-that-is-known-does-not-block-deployment.md),
+[ADR 0316](0316-an-optional-processor-set-for-the-game.md) and
+[ADR 0318](0318-the-load-accelerator-without-rtx-as-an-opt-in.md).
 The package continues to report the launch DirectX level under [ADR 0246](0246-the-directx-level-servers-see.md).

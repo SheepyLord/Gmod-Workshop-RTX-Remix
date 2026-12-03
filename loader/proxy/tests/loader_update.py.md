@@ -4,7 +4,7 @@ CTest supplies a route's synthetic host, optional fixture launcher, two versions
 
 | Case | What it shows |
 |---|---|
-| `missing`, `decline`, `truncated`, `wrong-name`, `wrong-version`, `wrong-pe` | No record, the player's Not now, and staged files refused by length, identity, version or PE header: nothing is approved or replaced. `missing` also checks that `NATIVE_LOADER_TEST_SELF_UPDATE=1` (test proxies only) puts `self-update` in the report |
+| `missing`, `decline`, `truncated`, `wrong-name`, `wrong-version`, `wrong-pe` | No record, the player's Not now, and staged files refused by length, identity, version or PE header: nothing is approved or replaced. `missing` also checks that the report names `self-update` (the test proxies' fixture key is trusted for loader updates and System32 holds `winhttp.dll`) |
 | `race` | A start while the approval waits, the deployment lock held, a second helper started by hand, the installed DLLs renamed while the helper runs from its copy |
 | `retry`, `rollback` | Off-switch starts spend no attempt; one failed start then success; two failed starts roll back through the saved helper of the old loader (every helper that ran names the old loader's digest), the version is then not offered by itself, and the review's Try this version again installs it deliberately |
 | `offline`, `kill`, `renew`, `revoked` | Deferral with one try counted and a later install; a withdrawal and a revocation cancelling the approval; a renewed record proceeding |

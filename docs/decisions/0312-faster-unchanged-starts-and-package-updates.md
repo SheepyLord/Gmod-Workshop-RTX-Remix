@@ -65,7 +65,7 @@ Three paired trials per case used the same 16,000-root-file, 512 MiB DLL replica
 | Updated package, identical private payload | 9.299 s | 1.379 s |
 | Updated 224 MiB DLL | 11.499 s | 6.517 s |
 
-First installation took 84.838 seconds longer at the median (77.0%). The timings include staging, file and directory flushes, directory reservations and journal publication. The sealed writer test independently verifies the single data pass.
+These three runs were not reproduced: in two later sittings the same build installed faster than 0.16.0, and the merged build faster still ([Durability rework measured](#durability-rework-measured)). In these runs, first installation took 84.838 seconds longer at the median (77.0%). The timings include staging, file and directory flushes, directory reservations and journal publication. The sealed writer test independently verifies the single data pass.
 
 ## Durability rework measured
 

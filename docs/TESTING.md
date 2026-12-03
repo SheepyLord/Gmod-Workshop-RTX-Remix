@@ -4773,6 +4773,48 @@ collect with the probe removed.
   `rtx.atmosphere.numos.groundColor` over gm_flatgrass from 510 m above its edge and through Atmospheric House's
   window; with the final package, the setting set to a red and back.
 
+## The next loader's features (ADRs 0311-0320, unreleased)
+
+All on synthetic hosts and fixtures under `out`; no game session yet ([report](handover/loader-next-report.md)).
+
+Faster starts and updates ([ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md)): the
+`nl_tests_faults_*` suites and [`deploy_faults.py`](../loader/tests/deploy_faults.py.md) stop the deployer at every
+operation (408 points over a first install, a linked and a refused-link upgrade, a rollback, an uninstall and
+whole-folder reuse); `nl_tests_faults_power_cut` models a volume that loses unflushed renames in any order and checks
+that every recovery ends in the old or the new state; `nlctl_shared_payload`
+([`shared_payload.py`](../loader/cli/tests/shared_payload.py.md)) restores a released 0.16.0 writer's journal and
+private folders from the checked-in text in `loader/cli/tests/fixtures/v0.16.0/` and rolls back across both.
+
+Small fixes ([ADR 0314](decisions/0314-small-fixes-of-the-next-loader.md)): `nlctl_relocated_packages`
+([`relocated_packages.py`](../loader/cli/tests/relocated_packages.py.md)) puts junctions at a Workshop item, its
+content folders, the Workshop folder, the whole library and a local archive's folder and expects what the released tag
+does; `nl_exit_observer_integration` ([`observer_integration.py`](../loader/proxy/tests/observer_integration.py.md))
+covers the stop location from a live dump and a fast restart with two processes; `nl_proxy_tests` covers the disk
+notice's texts and waits for the loading window's visible state.
+
+A known running game, the processor set and the accelerator without RTX
+([ADR 0315](decisions/0315-a-running-game-that-is-known-does-not-block-deployment.md),
+[ADR 0316](decisions/0316-an-optional-processor-set-for-the-game.md),
+[ADR 0318](decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)): `nl_running_game_claims`
+([`running_game_claims.py`](../loader/proxy/tests/running_game_claims.py.md)) denies process opens, starts the game and
+the deployment through a real junction and a `subst` drive of one install beside a second install, and forges a
+claim; `nl_tests` "game claim:" and "processor set:" cover the identity rule, a file-backed locator, the cache ranking,
+processor groups and Windows builds; `nl_accelerator_grant_bin`/`_main` and `nl_accelerator_grant_lua_bin`/`_main`
+([`accelerator_grant.py`](../loader/proxy/tests/accelerator_grant.py.md)) run the grant on both routes with the shipping
+proxies and the real autorun under LuaJIT.
+
+The loader updates itself ([ADR 0317](decisions/0317-the-loader-updates-itself.md)): `nl_loader_update_bin` and
+`nl_loader_update_main` ([`loader_update.py`](../loader/proxy/tests/loader_update.py.md)) run 21 cases on each route
+with a local release source, among them a start during the swap (`mid-swap`), a DLL mapped after the last check, an
+interrupted swap, two failed trials and the rollback, a withdrawal, an offline helper, the repair command and a loader
+installed by hand afterwards; `nl_tests` "loader update:" covers the record, the consent and the journal.
+
+RTX Water and the debug module on both engine lines
+([ADR 0319](decisions/0319-rtx-water-and-the-debug-module-on-both-engine-lines.md)):
+[`test_optional_engine_lines.py`](../tools/tests/test_optional_engine_lines.py.md) opens the four DLLs in synthetic
+engines of both lines (the linked cases with `NL_FIXES_BUILT`); with `NL_ENGINE_GAME_PATHS`, `NL_GMOD_PUBLIC` and
+`NL_GMOD_DEV` it audits read-only game copies.
+
 Project signing is covered by the core suite, `nl_release_key_policy`, `nlctl_signatures` and `nl_signed_recipes_bin` / `nl_signed_recipes_main`. The latter use only synthetic installations and dedicated test proxies. The Python packager tests check that these proxies cannot be bundled and that signed and unsigned recipe archives retain the released manifest. [CLI scenarios](../loader/cli/tests/signatures.py.md) · [Synthetic sessions](../loader/proxy/tests/signed_recipes.py.md)
 
 The signed-file review adds `nlctl_key_lifecycle`, `nl_all_enrolled_keys`, `nl_enrolled_project_keys`, `nl_unusable_keys` and `nl_recipe_watcher`. The watcher test detects C++ allocations during notification and pauses the only report writer. Core tests check pinned directories and private mapped pages. After the verification review: the reader follows a game root that is a junction and a junction above it, refuses a junction below the root and at the leaf (and a file symbolic link where Windows lets the account make one), and reads while another handle writes the file or holds a parent for deletion (`nl_tests`, and the engine guard's switch in `nl_engine_guard_tests`); `nl_unusable_keys` makes Windows refuse a candidate with other statuses at the import and at the check and expects the next signature to verify; `nl_recipe_watcher` loads a signed target in upper case, with a long-path prefix and by its 8.3 name (patched) and through a junction to the game folder (a `not-recognised` row), and reads `session.json` once after `flush_session_json`; `test_companion.py` reads both shapes of `session.json`'s rows. Both bootstrap hosts observe the reviewed replacements at attach and exercise a runtime that imports the engine before commit. `test_recipe_inputs.py` checks both package ingestion boundaries. [Input tests](../tools/tests/test_recipe_inputs.py.md)

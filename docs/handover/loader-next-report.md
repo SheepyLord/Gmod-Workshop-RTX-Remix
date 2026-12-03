@@ -1,0 +1,489 @@
+# The next loader's features: report
+
+2026-12-02, Claude (the lead), with seven Codex workers until the user's message of 20:28 and Opus subagents after
+it. Decisions: [ADR 0320](../decisions/0320-signed-project-files.md) (signed project files),
+[ADR 0311](../decisions/0311-render-recipes-from-a-signed-file.md) (render recipes from a signed file),
+[ADR 0312](../decisions/0312-faster-unchanged-starts-and-package-updates.md) (faster unchanged starts and package
+updates), [ADR 0313](../decisions/0313-workshop-packages-follow-the-signed-in-account.md) (Workshop packages follow
+the signed-in account), [ADR 0314](../decisions/0314-small-fixes-of-the-next-loader.md) (six small fixes),
+[ADR 0315](../decisions/0315-a-running-game-that-is-known-does-not-block-deployment.md) (a known running game),
+[ADR 0316](../decisions/0316-an-optional-processor-set-for-the-game.md) (the processor set),
+[ADR 0317](../decisions/0317-the-loader-updates-itself.md) (the loader updates itself),
+[ADR 0318](../decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md) (the load accelerator without RTX),
+[ADR 0319](../decisions/0319-rtx-water-and-the-debug-module-on-both-engine-lines.md) (RTX Water and the debug module
+on both engine lines). The signed project files record was written as 0310 and became 0320 because another session
+took 0310 on `main`. Designs: [loader-next-designs.md](loader-next-designs.md).
+
+**Unreleased and unannounced.** The loader's version stays 0.16.0; there is no changelog line, no tag and no release
+record. On the local branch `loader-main-1`, not pushed. LEAD: the final commit range, and whether and when it
+reaches `main` and the Workshop item.
+
+## What was asked
+
+The user, 2026-12-02, approving the five designs of [loader-next-designs.md](loader-next-designs.md): "Current x86-64
+build in a running game and dev build test passed by human. Old loader (<0.16) should be ignored. Using the most recent
+package. With Codex, please built all items recorded in the loader-next-designs.md Please also drop the local built
+native loader to my field game for me to test after you finish."
+
+The same evening, about the two modules [ADR 0309](../decisions/0309-the-packages-native-modules-on-both-engine-lines.md)
+had left off on the default branch's engine: "Additionally, Not ported: RTX Water's native core and the debug module
+stay off on the default/dev engine; Water draws its Lua meshes there. Also delegate CodeX to port it."
+
+At 20:28: "Tell the CodeX subagents to packup and stop. Then, we switch Opus subagents in Claude CLI instead."
+
+Earlier that day, about the release: "You can run github actions to build the new loader but don't make the release
+yet, I am planning to ship a few more features in the new loader."
+
+So: every design built, taking the recommended option of each except where an independent review led the lead to
+depart (below); compatibility with the released 0.16.0 only ("Old loader (<0.16) should be ignored"); the package is
+the current one; nothing released. The drop into the field game comes after the game sessions. LEAD: record when the
+built loader goes into the field game, with the backup made first.
+
+## How it was built
+
+Seven pieces, each alone in a git worktree beside the integration worktree, one Codex worker each until 20:28:
+
+| Letter | What | Records |
+|---|---|---|
+| S | Signature checking (ECDSA P-256 through Windows CNG), `nlctl keygen`/`sign`/`verify`/`check-keys`/`check-recipes`, render recipes from a signed payload file with "when" conditions, the `capabilities` array in `status.json` | 0320, 0311 |
+| P | Faster unchanged starts (folder listings) and package updates (shared payload files), moves and deletes bound to verified handles, durability barriers | 0312 |
+| F | Six small fixes: the first-install disk-space window, the early WER switch, the stop location in the crash window, long and relocated package paths, the old multiplayer handler removed, the low-memory GPU default | 0314 |
+| W | RTX Water's native module and the debug module for both engine lines (package only) | 0319 |
+| U | The loader updates itself | 0317 |
+| A | Workshop packages follow the signed-in Steam account | 0313 |
+| B | A known running game does not block deployment, an optional processor set, the load accelerator without RTX | 0315, 0316, 0318 |
+
+S, P, F and W were first reviewed by independent Codex reviewers before 20:28, and their first fix rounds were Codex
+too. At 20:28 every worker packed up and wrote a hand-over. From then on Opus subagents did the rest: an independent
+verification of S's fix round and S's second fix round, P's third round (the first-install cost and the durability
+rework, with F's deployer changes merged in), the independent reviews of U, A and B and their fix rounds, the
+deployer's account cases and their review, and the integration. The lead (Claude) wrote the briefs, decided every
+point where a review and a design disagreed, and runs the game sessions.
+
+Integration on `loader-main-1`: S's two commits fast-forwarded, F and W cherry-picked onto them; then A, S's third
+commit, B, P with B's and A's deployer hunks re-applied on P's reworked deployer, U with its capability, the
+development key and the signed recipe file, the hidden test desktop and the renumbering of S's record. The account
+cases in the deployer come last (below).
+
+## What was built
+
+### Signed project files and render recipes (ADR 0320, ADR 0311)
+
+**For the player:** a future game update that moves the bytes the seven render recipes patch can be followed by a
+package update instead of a loader release: the package carries the recipe sets for each engine build in a signed file,
+and the loader applies a set only when the project's signature over it verifies and its conditions hold. Without a
+valid signature the manifest's seven recipes apply as with 0.16.0, and the log says why.
+
+- **The signature.** ECDSA P-256 over SHA-256 of a purpose-bound input (`gmod-native-loader signed file v1`, the
+  purpose `render-recipes` or `loader-update`, the exact bytes), in a detached `<file>.sig` (strict JSON, at most
+  8,192 bytes, up to eight co-signatures). Windows CNG does the work; `bcrypt.dll` is bound from System32 at use time,
+  so both proxies keep a KERNEL32-only import table. Public keys are compiled in from
+  `loader/core/src/project_keys.inc`; a release build keeps only release keys and refuses to compile with none; a
+  development build keeps both kinds. The built DLLs carry a `.nltrust` section the bundler compares with the table.
+  A candidate key Windows refuses is skipped with a note and the next signature is tried; only a missing provider ends
+  the check.
+- **The key.** The development key `project-dev-1` (both purposes, development tier) is enrolled; its private half is
+  outside the repository, in the maintainer's Windows profile, protected by DPAPI for that account. `nlctl check-keys`
+  passes and `nlctl verify` reports "Verified by project-dev-1" for the indexed recipe file.
+- **The tools.** `nlctl keygen --id <id> --out <file>` (the private half DPAPI-protected for the current Windows user
+  by default, written through a temporary readable by that user only), `nlctl sign --purpose <p> --key <file>|--key-env
+  <NAME> <file>` (an OS-owned lock taken first, the input held against writes until the sidecar is renamed into
+  place), `nlctl verify --purpose <p> <file>`, `nlctl check-keys`, `nlctl check-recipes`. No diagnostic prints a key
+  operand. [`tools/recipe_inputs.py`](../../tools/recipe_inputs.py.md) validates a recipe document and its sidecar
+  before `tools/inputs.py import`, the fixes builder and the combiner store them.
+- **The recipe file.** `native/payload/recipes/render-recipes.json` and its `.sig` are ordinary payload files in the
+  schema-1 manifest's `files` table, which 0.16.0 deploys and ignores; indexed as
+  `packages/fixes/recipes/render-recipes.json` with `render-recipes.json.sig`. Schema 1: a `sequence` and up to 64 sets,
+  at most 1,024 patches, at most 32 naming one module, 256 KiB. A set may have `when`: up to eight conditions on a file
+  below `bin/` (`contains` or `lacks`, 1-64 printable ASCII bytes, the file read once, at most 64 MiB). The first file
+  has seven recipes per engine line: the x86-64 line's when `bin/win64/vstdlib.dll` contains `VEngineCvar007`, the
+  default, prerelease and dev line's when it contains `VEngineCvar004` and lacks `VEngineCvar007`. The verification
+  found exactly one set per module selected on each of four read-only game copies (two x86-64 builds, public, dev) and
+  every selected patch once in its DLL, 7 of 7 per copy.
+- **Where it is applied.** Only for the active allowlisted distribution owner with a unique package identity and one
+  owned runtime DLL record, with the player's switch `patch_sets.allow_rtx_render_patches` on, and both recipe files
+  matching their journal records. The files are read through handles opened relative to the game root (which may be a
+  junction), refusing a link below it. Everything is prepared before activation commits; the DLL notification only
+  writes precompiled patterns into bounded result slots and signals one writer thread outside the loader lock, which
+  writes `session.json`; start-up waits up to one second for it before handing control to the game. A target already
+  mapped at activation gets `missed-before-activation` and is never patched late. A module named like a target but
+  mapped from outside every spelling of the game root (a junction to the game folder) gets `not-recognised` and is not
+  patched.
+- **The engine guard** reads its own process's `status.json` once and skips its four classic variants only when the
+  report says `render_recipes_allowed: false`; a 0.16.0 report (no field), a missing or unreadable report, or one from
+  another process keeps the released behaviour. The guard now links `nl_core` (about 54 KB of its 644 KB, no new
+  import); `tools/ci/pins.json` lists `loader/core` and `third_party/lzma` among its sources.
+- **Reports.** `status.json`: a sorted `capabilities` array (a missing one means empty), `session.render_recipes`
+  (null or `{sequence, key}`), `session.render_recipes_allowed`, `session.render_recipe_not_applicable[]`.
+  `session.json`: the same receipt and exclusions; `patches[]` is now one row per prepared patch with `observations`,
+  `source` (`manifest` or `signed-file`), `label` and the latest `result` (`applied`, `skipped`, `absent`,
+  `unreadable`, `write-failed`, `cache-flush-failed`, `protection-restore-failed`, `missed-before-activation`,
+  `not-recognised`), where 0.16.0 wrote one row per application. The companion's `nativeloader_status` reads both
+  shapes. [On-disk layout](../ON_DISK_LAYOUT.md#render-recipe-reporting-after-the-signing-review)
+- **Capability:** `signed-render-recipes`, when the build trusts a key for the purpose (development builds of this
+  tree do).
+- **With 0.16.0 and an older package.** 0.16.0 deploys the two files and uses the manifest's seven recipes, whose
+  reviewed digests are unchanged; its guard behaviour is unchanged. The new loader with a package that has no recipe
+  file uses the manifest's seven.
+
+### Faster unchanged starts and package updates (ADR 0312)
+
+**For the player:** a start with nothing to deploy checks the deployed files faster, a package update reuses the
+runtime files that did not change instead of unpacking them again, and a full update is several times faster. The
+first install is no slower than with 0.16.0.
+
+- **Unchanged start.** One listing per folder instead of a query per file, bounded (1,024 entries a folder, 32,768
+  overall, 2,048 folders, 2 MiB of names); anything ambiguous, private files and an incomplete listing are queried
+  directly. The journal is parsed once per command under the lock.
+- **Package update.** A new generation keeps an exact current or previous private payload folder of the same package,
+  or hard-links a private file of the same relative path after checking its size, time and SHA-256 and that every name
+  of it is explained by the journal; anything else, and a read-only candidate, is extracted. Root files of the game stay
+  independent copies. A failed link falls back to extraction with the existing space check.
+- **Safety.** Moves and deletes act on the verified handle (`SetFileInformationByHandle`, no replace); parents are
+  pinned. A private file found damaged during an update that could not be repaired keeps that generation from
+  activating in this start, with the path in the reason: stricter than 0.16.0, which never looked. Rollback checks that
+  every private record belongs to exactly one matching package folder.
+- **Durability.** Renames inside a transaction are made durable at barriers (each changed folder flushed once) before
+  any step that depends on an earlier unflushed one and before the commit record; on a volume that is not local NTFS
+  every rename is write-through, as in 0.16.0. A freshly extracted and verified file is placed without being read again,
+  as in 0.16.0.
+- **Files and reports.** `state.json` stays schema 1. New private staging data:
+  `native-loader/staging/<transaction>/dir-claims/` with an `ids` receipt; a version folder may get a numeric suffix.
+  No new config key, capability or report field.
+- **With 0.16.0.** The released loader reads and writes these journals and applies its own checks; recovering a
+  released intent can leave an empty folder; an older loader recovering a new intent follows its own rules. The gate
+  restores a released writer's journal and folders from checked-in text (`loader/cli/tests/fixtures/v0.16.0/`) and
+  rolls back across both.
+
+**Measured** (synthetic `nlctl apply` on a replica of 16,000 root files and 210 private files with four DLLs of 512 MiB
+in all, on a machine loaded by other agents' builds and tests; single runs per build per sitting, so only the ratio
+within a sitting is evidence):
+
+| Scenario | 0.16.0 | Reviewed build | Reworked (merged) |
+|---|---:|---:|---:|
+| First install, sitting A | 129.1 s | 118.7 s | |
+| First install, sitting B | 105.6 s | 93.1 s | 82.3 s |
+| Unchanged start, B | 1.77 s | 0.52 s | 0.57 s |
+| Updated package, identical private payload, B | 7.74 s | 1.37 s | 1.41 s |
+| Updated 224 MiB DLL, B | 10.79 s | 4.59 s | 4.00 s |
+| Full update, every root and private file changed (A; reworked alone, later) | 343.6 s | 197.2 s | 87.7 s |
+
+The bulk of every first install, 0.16.0's included, is the per-file flush of 16,210 staged files (72-86 s). An earlier
+three-run median of the reviewed build (194.953 s against 110.115 s for a first install) did not recur and is put down
+to machine load. Not measured: cold-cache starts, the real package, either start-up route in a game.
+
+### Workshop packages follow the signed-in account (ADR 0313)
+
+**For the player:** on a computer with several Steam accounts, each account gets the RTX package and the Workshop
+content it has subscribed to and switched on; Steam's per-account switch no longer turns RTX off for everyone through
+GMod's shared list. When the account's list cannot be read, the start behaves exactly as 0.16.0.
+
+- **The reader** (`loader/core/src/account_subscriptions.cpp`, one read per start, both routes and the RTX client
+  module): `SteamPath` and `ActiveProcess\ActiveUser` from the current user's Steam key, then
+  `userdata/<account>/ugc/4000_subscriptions.vdf`, then the account again. It ignores fields it does not need; an
+  unclear entry makes only that item unknown; junctions on the way are followed; a list changing during the read is
+  read again after 20, 40 and 80 ms (at most 140 ms, only then).
+- **Config:** `workshop.account`, `"auto"` (default), `"required"` or `"off"`. Under `"auto"` an unreadable account
+  gives 0.16.0's policy for that start; under `"required"` no Workshop package is activated, installed, updated or
+  removed and nothing is withdrawn; `"off"` never reads the account.
+- **When the list decides:** enabled items as today; switched off or not listed: withdrawn with a rollback copy;
+  removal without a copy only by 0.16.0's own rule. GMod's `addonnomount.txt` still wins.
+- **Reports:** `deployment.notes` gets one `Workshop subscriptions:` line (`known`, `not used`, `unknown`, `off`,
+  `not checked`) and one `Workshop item <id>:` line per Workshop candidate, without the account number or Steam's
+  folder. The main menu's panel shows a localized line only when RTX is off because of the account (seven catalogs).
+  `nlctl plan`, `status` and `rollback` apply the same policy.
+- **Capability:** `account-subscriptions`, written per start, only when the list was read and used.
+- **With 0.16.0 and an older package.** Without the capability (0.16.0, `"off"`, an `"auto"` fallback, a `"required"`
+  start that withheld) the companion keeps 0.16.0's workaround: the mirror into GMod's list (ADR 0189) and the cards
+  (ADR 0188). An older package's companion with the new loader does not know the capability either and keeps that
+  workaround. LEAD: what the mirror then does for a second account, from a game session.
+- **Open with the user:** whether `"auto"` stays the default (the lead's departure, below).
+
+**The account cases in the deployer.** LEAD: after the fix round. As committed (`df943f92`, in its own worktree):
+an account withdrawal while another package's source is unavailable no longer waits for a clean start (the packages
+keep-last-good would have kept are carried into the next generation with their records byte for byte, and the withdrawn
+package goes to `previous`; a plan that would conflict with a carried package keeps the generation as before); the
+rollback copy of a package withdrawn and later unsubscribed is pruned from `previous` in a transaction without a step,
+also when the current set is unchanged; a rollback hold is released when a current package is withdrawn. The running-game
+check still comes first; a new CTest, `nl_tests_faults_withdrawals`, interrupts each path at every change and models
+power cuts. Its independent review (Opus) found no blocker, two important and four minor findings. The two important
+ones: releasing the hold re-deploys the generation the player had rolled away from, and the pruned copy never happens
+for a content-only Workshop item. The lead decided that a withdrawal never deploys the plan a rollback hold keeps away
+(only the withdrawn package is removed and the hold stays, or the rule is dropped), and that the pruned copy may be
+limited to allowlisted items, with a test settling what the code does.
+
+### Six small fixes (ADR 0314)
+
+**For the player:**
+
+1. **A failed first install says why.** A localized window says how much the drive needs, has and lacks (with the
+   64 MiB reserve), or that the drive is too small for RTX, or that an interrupted RTX update could not be finished,
+   and offers **Continue without RTX** (30-second deadline). Windows write errors 112 and 39 show the known figures.
+   Suppressed by the global switches, a disabled config or RTX, and the loading window's off switch
+   (`NATIVE_LOADER_LOADING_WINDOW`). An ordinary failed update still shows only the companion's card.
+2. **WER snapshots off before deployment.** After the config is validated, enabled starts set the crash and hang
+   snapshot-disable bits for this process, also with RTX off, before package discovery; `wer.early=<outcome>` in
+   `loader.log` and a line in `session.notes`. As merged, the self-update's check and the running-game claim run before
+   it; with no update in flight the first is one existence check. The lead decided to keep the switch where the record
+   puts it (after config validation, enabled starts only).
+3. **"The game stopped at <module>+<offset>"** in the crash window, only when an Application Error event or a dump
+   tied to this process (PID, image, creation time, the final two minutes) and to its exit status proves it; the
+   observer appends `exit_observer.stopped=` to this start's log.
+4. **Long and relocated package paths.** Discovery, the archive reader and `nlctl` use checked long paths and one
+   handle for check, size and read; Workshop items under a moved library or Workshop folder (junctions) work as in
+   0.16.0; the development-folder reader is bounded (200,000 entries, 64 levels).
+5. **The multiplayer card belongs to the companion.** The loader menu's server-browser handler and its seven labels are
+   gone; the Lua card has "I understand, continue", "Don't show this again" and "Back". A package from before
+   `0.0.0-dev.20261109012903+a4e42ab9` (R23 and earlier) loses the notice with this bootstrap.
+6. **Low-memory default by dedicated VRAM.** For the automatic low tier, `rtx.lowMemoryGpu` is `True` at 8 GiB or
+   less and `False` above (a 12 GiB RTX 3060 keeps full replacement-texture detail), written as one file,
+   `native-loader/remix/vram.conf`, at each activation that needs it.
+
+No new config key, capability or manifest field. With 0.16.0 the package is unchanged.
+
+### A known running game does not block another install (ADR 0315)
+
+**For the player:** a game running from one install no longer stops another install from deploying, also when Windows
+will not let the loader read that game's image path (R27). A game of this install started through another spelling of
+its folder (a junction, a `subst` drive, a short name) still defers deployment.
+
+Each start publishes a claim (a page-file mapping and a mutex named for its PID and creation time, holding the game
+root and its folder identity, volume serial and 128-bit file id). The deployer compares roots by text and then by
+identity; anything it cannot compare is judged as without a claim, which defers as 0.16.0 did. No network path is
+opened. `deployment.blocked_by` stays `running_game` with the PID and reason in `deployment.reason`. 0.16.0 games and
+vanilla games go through the image-path check as before.
+
+### An optional processor set (ADR 0316)
+
+**For the player:** `"performance": {"processor_set": "one-cache"}` asks Windows to prefer, for the game, the cores of
+one last-level cache (on one many-core CPU four characters ran 20% faster and gm_csgoagency 4% slower); `"off"`, the
+default, leaves scheduling to Windows. `session.notes` says what was asked ("asked Windows to prefer N of M logical
+processors (K cores); Windows may not follow it") or why Windows scheduling was kept, including a cache in another
+processor group on a Windows before build 20348. Capability: `processor-set`. 0.16.0 refuses a config with the section.
+
+### The load accelerator without RTX (ADR 0318)
+
+**For the player:** with `"remix": {"enabled": false}` and `"load_accelerator": {"without_rtx": true}`, the load
+accelerator also speeds up file lookups in starts without RTX. Off by default.
+
+The grant needs an active committed generation of the allowlisted RTX package owning `garrysmod/addons/nlloadaccel` and
+both accelerator modules, every file matched to its journal record by size and SHA-256 through an open handle and held
+open until exit. The marker `garrysmod/data/native-loader/accelerator-<pid>-<creation-time>.txt` is presented only to the
+granting process under the virtual path `native-loader/status.json/<marker>`; each start removes markers nobody holds.
+The draft's `-nortx` switch was removed (a new player-facing switch nobody asked for). The four whole-loader off
+switches grant nothing. Notes in `session.notes`; capability `accelerator-without-rtx`. 0.16.0 has no such capability
+and refuses the config section. Whether GMod's `file.Find` reaches the hooked search in a real game is untested; if it
+does not, the grant is never accepted (it fails closed) and the Lua check needs a redesign before release.
+
+### The loader updates itself (ADR 0317)
+
+**For the player:** with a later loader and the RTX package's menu, **Review update** in the update reminder (or
+**Check for a loader update** in the diagnostics panel) fetches the project's signed release record from GitHub, shows
+the offered version and its two DLLs, and **Install on restart** replaces both after the game exits. The new loader
+tests its own start; after two failed starts the previous loader is restored. Starting the game never goes online.
+Manual installation stays the documented way and is never blocked. The released 0.16.0 cannot update itself: one manual
+installation is needed.
+
+- **Never costs a start.** Without an update in flight a start makes one existence check
+  (`native-loader/updates/journal.json`). Only a swap or restore provably under way (the mixed pair on disk) and a
+  trial that failed twice start the game plainly: the lead decided that a twice-failed trial counts as a restore under
+  way, so the loader that failed is not run a third time. Every error in the update code is a log line and a normal
+  start.
+- **The record.** `loader-update.json` and its `.sig` from `releases/latest/download/`, purpose `loader-update`, schema
+  1: sequence (signing time), issue and expiry (180 days), a kill switch, the release version, URL, zip and the two DLLs
+  with sizes and SHA-256, revoked digests and the known earlier pairs. A missing or expired record is "no update
+  information yet". Downloads go through WinHTTP from System32, bound only on a click; redirects are checked.
+- **The swap.** A copy of the consenting loader (`updates/helper-<sha256>.dll`) hosted by System32's `rundll32.exe`
+  does every later step. It verifies and backs up before taking the game lock, checks the policy online once more, then
+  renames both DLLs under the locks; a start waits up to two seconds for that lock. Lock order is game, then deployment,
+  on both sides, every wait is bounded, and a start never holds a lock the helper waits for while the helper holds one
+  the start waits for. A refused first rename returns to pending; six tries without success cancel the approval. Files
+  are replaced only when the installer's receipt or the signed record proves they are this project's; Steam's app
+  inventory is not read.
+- **Repair.** The player guide's PowerShell command runs the saved helper with `NativeLoaderRepair`, whatever the off
+  switches say, and always writes a sentence to `native-loader/updates/last-result.txt`.
+- **Release tooling.** [`tools/loader_update_release.py`](../../tools/loader_update_release.py.md) (`make`,
+  `make --first`, `renew`, `disable`, `revoke`); the draft release job expects the signing secret in a protected GitHub
+  environment and publishes prerelease tags as prereleases without a record.
+- **Capability:** `self-update` (a key trusted for `loader-update` and System32's `winhttp.dll` on disk). Development
+  builds of this tree name it, because `project-dev-1` has that purpose.
+- **Files:** `native-loader/updates/` and the refreshed `native-loader/bootstrap-install.json`
+  ([on-disk layout](../ON_DISK_LAYOUT.md#bootstrap-updates)).
+- **The race the hand-over left.** A start just after the helper wrote `trial` found the game lock still held (the
+  helper was writing its logs) and ran without the loader. The helper now holds the game lock only for the renames
+  (31-78 ms in the fixtures) and a start waits up to two seconds. After the fix, 19 of 20 fixture runs on the hidden
+  desktop passed and the race case passed 20 of 20; the one failure was a test that accepted only one of two harmless
+  outcomes, now both.
+
+### RTX Water and the debug module on both engine lines (ADR 0319)
+
+**For the player** (package only): on the default, prerelease and dev branches RTX Water's native core and the debug
+module open as they do on the x86-64 branch, instead of Water falling back to its Lua meshes and the debug module
+staying off. On any engine they do not recognise they refuse with `rtxwater: engine line mismatch` or
+`rtxdebug: engine line mismatch`, and Water keeps its Lua surfaces.
+
+- Two new files in the fixes part, `garrysmod/lua/bin/gmcl_rtxwaterMain_win64.dll` and `gmcl_rtxdebugMain_win64.dll`
+  (ordinary `lua-binary-module`, `replace-owned`), and both X builds rebuilt: Water version 4 and RTXDebug 0.2.2 from one
+  source per module, each checking the engine's cvar and material-system interfaces and table layout at open.
+- The review's fixes: Water validates a surface before it locks, budgets it and keeps the previous one on refusal; it
+  validates the live render queue before every append; `RTXDebug.Engine.World` returns the install path only behind the
+  native developer gate, and other strings drop host paths and account names; an old server's fixes autorun still hands
+  the X modules over; the debug client finds the game in both layouts.
+- Known limits left as follow-ups (ADR 0319): a Water texture name resolving through a junction inside the install, the
+  debug file transport's late limits, CRT work under the loader lock, rebuilds that match in size and function tables
+  but not byte for byte, an interrupted build without a matching record.
+- No loader change, capability or manifest field. The 0.16.0 reader accepted the revised fixes part (865 files) and the
+  combined review manifest (2,407 files).
+
+## The lead's departures from the designs
+
+Decided after the independent reviews; each record says so.
+
+1. **`workshop.account` has three values, default `"auto"`.** The design's "unknown turns RTX off" hits healthy installs
+   (Steam closed, a list being rewritten, a Steam client change, Proton) with two full deployments, and the user requires
+   update resistance. "Not listed" is treated like "disabled", reversibly. Whether `"auto"` stays the default is an open
+   question to the user.
+2. **Junctions are not refused** below the Steam library or above the game root anywhere: 0.16.0's behaviour, because
+   players move libraries and Workshop folders with them.
+3. **The low-memory GPU default is one file written at activation**, not two prepared files checked for edits.
+4. **The self-update never costs a normal start**; the Steam inventory reader was removed (it made updates impossible on
+   healthy machines); the rollback runs the old loader's saved copy; a rolled-back version is not blocked for good. The
+   release signing key, a protected GitHub environment for the signing secret and the release notes' wording are the
+   user's decisions at release.
+5. **A development signing key** `project-dev-1` (both purposes, development tier) is enrolled; development builds trust
+   it, and a tagged release build fails at compile time until a release key is enrolled.
+6. **Tests on a hidden desktop.** Every test run goes on a Windows desktop that is never shown; it is the gate's default
+   ([testing](../TESTING.md#tests-on-a-hidden-desktop)). See "What went wrong" below.
+
+## The reviews
+
+| Piece | Reviewer | Findings | Fixed | Left, and why |
+|---|---|---|---|---|
+| S | Codex; then an independent verification of the fix round by an Opus subagent | 19 (3 blockers, 11 important, 5 minor), then 8 new (N1-N8) | All 19; N1-N7 in a second round (Opus) | N8, the release key, is the user's decision |
+| P | Codex | 16 (4 blockers, 10 important, 2 minor) plus the lead's point on re-hashing fresh files | All 16 and the lead's point; a third round (Opus) reworked durability | Physical power cuts and in-game timings untested |
+| F | Codex | 17 (1 blocker, 10 important, 6 minor) | All 17, finding 1 with 0.16.0's junction behaviour kept (lead) | Real symbolic-link cases need a token that can create them (error 1314 here) |
+| W | Codex | 18 (2 blockers, 13 important, 3 minor) | 1, 2, 4-10, 15-18; 12 in part | 3, 11, 13, 14 and the rest of 12 recorded as known limits (lead's decision) |
+| U | Opus subagent, from reading | 14 (B1, I1-I5, M1-M8) | B1, I1-I5, M1-M7 (Opus) | M8, the release notes' wording, marked DRAFT for the user |
+| A | Opus subagent | 13 (I1-I5, M1-M8) | I1-I5 by the lead's decisions, M3, M4, M6, M7 (Opus) | M1, M2 and I4's remainder became the deployer's account cases; M5 (Proton) unverified; M8 needed nothing |
+| B | Opus subagent | 9 (I-1 to I-4, M-1 to M-5) | All but I-3 (Opus) | I-3, the grant in a real game, needs a game session |
+| Account cases (`df943f92`) | Opus subagent | 6 (2 important, 4 minor) | LEAD: after the fix round | |
+
+## What the tests cover
+
+All on synthetic hosts and fixtures under `out`; no game was started for this round.
+
+- **The integrated tree:** after U's merge, CTest 62/62 through the hidden-desktop launcher, including both update
+  routes (21 cases each), the KERNEL32-only import check, the installer and uninstall tests, both account, accelerator,
+  signed-recipe and session routes and P's fault suites; `tools\check_repo.py` reports exactly the four packaged module
+  records that wait for a refresh (`fixes/modules/gmsv_nlrtxclient_win64.dll`, `vr/bin/gmcl_nlvr_win64.dll`,
+  `fixes/modules/gmcl_nlengineguard_win64.dll`, `fixes/modules/gmsv_nlengineguard_win64.dll`). LEAD: the full gate on the
+  final tree.
+- **S:** the signing, key-lifecycle, enrolled-key, unusable-key and release-policy tests, the recipe watcher (no
+  allocation in a notification, a stalled writer), page-aware patching, both synthetic start-up routes with signed,
+  unsigned, tampered and mixed files, junction roots, 8.3 and long-path spellings, the companion's reading of both
+  `session.json` shapes.
+- **P:** process kills at 408 points (first install 80, linked upgrade 88, refused-link upgrade 91, rollback 48,
+  uninstall 37, whole-folder reuse 64); a power-cut model at 256 cuts (43 with unflushed renames, 366 recoveries), with
+  two negative controls; the released 0.16.0 journal as checked-in text; the released CLI in both directions.
+- **F:** the relocation matrix against the released tag (six junction positions accepted); dump and event attribution
+  with Windows-generated dumps; the observer's fast restart with two processes; the loading-window test made
+  deterministic (the 92-case proxy test binary passed 20 runs in a row under compiler load).
+- **W:** 82 focused cases on both lines with the linked DLLs, the import and ABI audit of four game copies (read only),
+  the 0.16.0 reader over the revised manifests.
+- **U:** the record, the consent and the journal in `nl_tests`; the end-to-end fixture on both routes (`mid-swap`,
+  `busy`, `interrupted`, `rollback`, `withdraw`, `offline`, `repair`, `manual`, `junction`, `image` among its 21 cases).
+- **A:** both start-up routes with all three settings, Steam closed, a list rewritten during the read, values a later
+  Steam adds, a junction above the list, the capability present or absent on every launch; the Lua harness (22/22).
+- **B:** claims through a real junction and a real `subst` drive beside a real second install, a forged claim and a
+  file-backed locator; the processor-set ranking, groups and Windows builds; the grant on both routes with the shipping
+  proxies and the real autorun under LuaJIT.
+
+[Testing](../TESTING.md#the-next-loaders-features-adrs-0311-0320-unreleased) lists the tests by piece.
+
+## What went wrong in the round, and what was learned
+
+- **Test windows on the user's screen.** In the evening, test hosts run directly by agents opened windows on the user's
+  desktop and took the keyboard focus while the user was working. The lead's stop-gap launcher then made it worse for
+  about 35 minutes: it gave each command a console of its own, and Windows handed that console to Windows Terminal,
+  which opens a visible window (measured). The launcher now starts commands with `CREATE_NO_WINDOW`, and every test runs
+  on a desktop that is never shown, by default (`tools/lib/hidden_desktop.py`). One known limit:
+  `loader/proxy/tests/test_loading.cpp:194` (`GetForegroundWindow() != window`) always passes on a hidden desktop, since
+  no window is in front there. A rule for AGENTS.md (tests run only through the gate, `ctest` or the launcher) is
+  proposed to the user and not added.
+- **Load the agents made themselves.** One fix round started 28 artificial busy processes to stress a race; the lead
+  ended them and forbade it, and those runs were disregarded. Timing tests that fail once under the machine's load are
+  rerun alone before they are debugged; the deployer's timings are single runs and are compared only within a sitting.
+- **The count of stale records.** Every brief expected two packaged module records to be stale until the lead's last
+  step. S's engine-guard change made the guard's two records stale as well, and one Python coverage test failed on it,
+  until `tools/ci/pins.json` listed `loader/core` and `third_party/lzma` among the guard's sources. Four stale records
+  are now expected, and the count is stated wherever a gate result is quoted.
+- **Stray files in the starting folder.** An agent working on U created an empty `loader/core/src/update_disk.cpp` in
+  the integration worktree by a relative path in PowerShell, which made the convention check fail there; it was gone
+  before the next integration step. Agents of the round start in the integration worktree and must write only in their
+  own: a relative path in a shell that starts elsewhere lands in the wrong tree.
+- **Records that described a design the review had changed.** Several records kept sentences from before their review
+  round (the capabilities "reserved", a fixture that was dropped, "the later implementation wave", the user named for
+  a decision the lead made). They were corrected with this report, after a read of each record against the merged
+  code.
+
+## Not tested
+
+LEAD: fill in from the game sessions; until then none of these ran.
+
+- LEAD: the PoC with the new loader and the current package, both routes (RTX starts, path tracing, `status.json`
+  capabilities and notes, `session.json` rows, the signed recipe receipt).
+- LEAD: the PoC with the released 0.16.0 and the new package (the two recipe files deployed and ignored, the companion's
+  0.16.0 workaround, Water and debug).
+- LEAD: the current x86-64 copy (the user's 2026-12-02 build) with the new loader.
+- LEAD: the public and dev copies with the new loader and package: the signed recipe sets selected per line, the guard's
+  variants standing down.
+- LEAD: the accelerator grant in a real game (B's recipe: the grant note, the marker, and the accelerator's console line
+  at the first map).
+- LEAD: RTX Water and the debug module on both lines in a game (Water's native surface, the debug module's open and its
+  refusal on the wrong line, a multiplayer server with the previous package).
+- The self-update against a real GitHub release record (it needs a release key and a published record), TLS, proxies,
+  and the repair command by a player.
+- Real Steam accounts: two accounts on one install, Steam closed, a first sign-in, Proton or Wine.
+- In-game and cold-cache timings of the deployer; a physical power cut; storage that acknowledges a flush it did not
+  perform.
+- The first-install disk window and the crash window's stop line in a real game; real symbolic links (the test token
+  could not create them).
+- The processor set on a machine with several last-level caches, in a game.
+- The field game: the user's request, after the sessions.
+
+## What is left for the release
+
+The user decides when; these steps were deliberately not done:
+
+1. **The release key.** Generate it with `nlctl keygen`, keep its private half outside the repository (the custodian and
+   place are the user's choice), enroll the public row in `loader/core/src/project_keys.inc` as a release key for
+   `render-recipes` and `loader-update`. Until then a `v*` tag build fails at compile time and at the bundler.
+2. **The protected GitHub environment** for the signing secret (`loader-release` is what the draft workflow expects,
+   holding `NL_LOADER_UPDATE_KEY`), with required reviewers: a repository setting only the owner can make.
+3. **The release notes' wording** in `.github/workflows/build.yml` (marked DRAFT).
+4. **The first self-updating release** made with `tools/loader_update_release.py make --first`, renewed at least every
+   150 days.
+5. **The recipe file signed with the release key** (or co-signed), re-imported and indexed.
+6. **The four stale packaged module records** refreshed with `tools/ci/repo_builds.py refresh` on the final tree, their
+   origins made portable.
+7. **The version bump** (CMake still says 0.16.0), the release record
+   `companion/nativeloader/resource/loader-release.json` after the GitHub release exists, and the `CHANGELOG.md` lines
+   for every piece above.
+8. **Player texts**: `dist/README-native-loader.txt` (its settings name no version yet), the front README, the
+   reminder, with translations; the items [main-branch-report.md](main-branch-report.md#what-is-left-for-the-release)
+   already lists.
+9. **GitHub's package workflow** (`package.yml`), started by a person.
+10. **The user's answers:** whether `workshop.account` stays `"auto"` by default, and the proposed rule for running
+    tests.
+11. **Follow-ups the reports name:** W's five known limits (ADR 0319); a network install's readable image keeps
+    0.16.0's clearing verdict (B; the lead may decide otherwise); `nlctl_test` links `journal_scope.cpp` (the
+    integrator's choice); the processor set has no menu setting; Steam's behaviour at a first sign-in.
+
+## Evidence
+
+- Each worktree's `out\next\<letter>\` (git-ignored): `BRIEF.txt`, `NOTES.md`, `HANDOVER.md`, `REVIEW.md`,
+  `FOLLOWUP.txt`, and `VERIFY.md` and `FIX2-REPORT.md` (S), `PERF-REPORT.md` (P), `FIX-REPORT.md` (U, A, B), with their
+  logs; the account cases' `out\next\D\REVIEW.md`.
+- The integration: `out\next\INTEGRATION-1.md` and `out\next\INTEGRATION-2.md` (the start-up order as merged and the
+  lock analysis in its "Piece 5") with `out\next\int1\` and `out\next\int2\` in the integration worktree.
+- LEAD: the game sessions' folders, the GitHub build run if one is started by hand, the bundle's hashes.

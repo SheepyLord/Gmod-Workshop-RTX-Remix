@@ -12106,3 +12106,7 @@ written small file 4.5-5.3 ms (16,210 of them, 72-86 s, the bulk of a first inst
 the replica's transaction from 17.1 s to 5.0 s. A full update of the replica (every root file and
 private file changed) took 343.6 s with 0.16.0 and 87.7 s with the batched renames.
 [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md#durability-rework-measured)
+
+The released 0.16.0's unchanged start measures 0.876 s in the first port's table above and 2.173 s and 1.77 s in
+ADR 0312's later tables: different sittings, on a machine loaded differently by other work, so compare builds only
+within one sitting.

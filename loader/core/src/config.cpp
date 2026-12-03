@@ -59,8 +59,10 @@ Config parse(std::string_view json_text) {
       only_keys(*workshop, "workshop", {"account"});
       if (const Value* account = workshop->find("account")) {
         const auto& mode = account->as_string("workshop.account");
-        if (mode != "required" && mode != "off") fail("workshop.account must be \"required\" or \"off\"");
-        c.workshop_account_required = mode == "required";
+        if (mode == "auto") c.workshop_account = WorkshopAccount::automatic;
+        else if (mode == "required") c.workshop_account = WorkshopAccount::required;
+        else if (mode == "off") c.workshop_account = WorkshopAccount::off;
+        else fail("workshop.account must be \"auto\", \"required\" or \"off\"");
       }
     }
     c.from_file = true;

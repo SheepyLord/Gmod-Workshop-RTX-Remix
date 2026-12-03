@@ -34,6 +34,8 @@ console.log is preserved by moving it into that run's evidence folder before lau
 are copied before/after, never deleted. RunA/RunOff/RunB write a hash-guarded session-owned config;
 RollbackA runs nlctl rollback and leaves the B allowlist in place to verify the hold.
 
+Runs with a Workshop source read the developer's Steam account read-only (ADR 0313): the production loader and `nlctl rollback` read Steam's `SteamPath`, `ActiveProcess\ActiveUser` and that account's `userdata\<account>\ugc\4000_subscriptions.vdf`, and nothing else of Steam; nothing is written there. This script's archives are local sources, so its own runs need no account; a config with `"workshop": {"account": "off"}` keeps any Workshop source from depending on it.
+
 Capture excludes Sentry crash-database internals, `.lock` files and memory dumps; these are not
 Remix text logs and may remain byte-range locked. It also snapshots module paths while startup is
 in progress, so an early game exit still leaves module evidence.

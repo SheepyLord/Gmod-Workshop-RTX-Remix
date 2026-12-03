@@ -88,6 +88,9 @@ struct Report {
   std::vector<std::string> errors;
   double startup_ms = 0;
   evidence::PreviousSession previous_session;
+  // ADR 0313: the capability "account-subscriptions" belongs to a start, not to the binary: only a
+  // start that read and used the signed-in account's list announces it.
+  bool account_subscriptions = false;
 };
 
 std::string serialize(const Report& report);

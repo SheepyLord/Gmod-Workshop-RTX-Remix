@@ -77,7 +77,7 @@ TEST_CASE("discovery: one candidate per allowlisted entry, in precedence order")
   const auto dir = nl::test::scratch_dir("discovery_candidates");
   const FakeLibrary lib(dir);
   nl::config::Config config;
-  config.workshop_account_required = false;  // the shared-record policy (ADR 0313)
+  config.workshop_account = nl::config::WorkshopAccount::off;  // the shared-record policy (ADR 0313)
   config.workshop = {"111", "222", "333", "444", "555", "999"};
   config.local = {"garrysmod/addons/local.gma", "garrysmod/addons/missing.gma", "garrysmod/addons/notes.txt"};
   config.dev_folders = {(dir / "dev" / "pkg").string(), (dir / "dev" / "empty").string(), "no/such/folder"};
@@ -125,7 +125,7 @@ TEST_CASE("discovery: only an item Steam lists nowhere, with its folder gone, co
       "WorkshopItemDetails" { "111" { "subscribedby" "1" } "777" { "subscribedby" "1" } "888" { "subscribedby" "1" } } })");
   touch(lib.content / "666" / "still.gma");
   nl::config::Config config;
-  config.workshop_account_required = false;  // the shared-record policy (ADR 0313)
+  config.workshop_account = nl::config::WorkshopAccount::off;  // the shared-record policy (ADR 0313)
   config.workshop = {"777", "888", "666", "999"};
   const auto env = nl::discovery::environment_for(lib.game, dir / "no-steam");
   auto c = nl::discovery::discover(config, env);
@@ -199,7 +199,7 @@ TEST_CASE("discovery: subscribed items holding a package are content-only candid
   CHECK(!nl::discovery::lists_native_manifest(lib.content / "nowhere.gma"));
 
   nl::config::Config config;
-  config.workshop_account_required = false;  // the shared-record policy (ADR 0313)
+  config.workshop_account = nl::config::WorkshopAccount::off;  // the shared-record policy (ADR 0313)
   config.workshop = {"111", "1000"};  // an allowlisted item is not listed again as content
   auto env = nl::discovery::environment_for(lib.game, dir / "no-steam");
   auto c = nl::discovery::discover(config, env);
@@ -249,7 +249,7 @@ TEST_CASE("discovery: installed is not subscribed; only a subscription brings co
         "2003" { "subscribedby" "0" } "2005" { "subscribedby" "everyone" } "2006" { "subscribedby" "12345678" } } })";
   touch(acf, record);
   nl::config::Config config;
-  config.workshop_account_required = false;  // no allowlist, shared-record policy
+  config.workshop_account = nl::config::WorkshopAccount::off;  // no allowlist, shared-record policy
   auto env = nl::discovery::environment_for(lib.game, dir / "no-steam");
   auto c = nl::discovery::discover(config, env);
   REQUIRE(c.size() == 1);
@@ -306,7 +306,7 @@ TEST_CASE("discovery: local and dev locations are absolute even for a relative g
   const auto dir = nl::test::scratch_dir("discovery_relative_root");
   const FakeLibrary lib(dir);
   nl::config::Config config;
-  config.workshop_account_required = false;  // the shared-record policy (ADR 0313)
+  config.workshop_account = nl::config::WorkshopAccount::off;  // the shared-record policy (ADR 0313)
   config.local = {"garrysmod/addons/local.gma"};
   config.dev_folders = {"dev/../dev/pkg"};
   const auto relative = fs::relative(lib.game, fs::current_path());

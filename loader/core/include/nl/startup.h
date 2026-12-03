@@ -25,10 +25,15 @@ std::set<std::string> deployed_workshop_items(const std::optional<journal::Journ
 std::set<std::string> workshop_items(const std::optional<journal::Generation>& generation);
 
 // Check a stored generation against this account, the current allowlist, GMod's own switch and
-// the shared content subscription record before activating a fallback or restoring a rollback.
+// the shared content subscription record before activating a fallback or restoring a rollback. Nothing
+// is refused when the account's list does not take part (workshop.account "off", or an "auto" start
+// whose list could not be read: 0.16.0's policy). `account`: the start's own reading, so a start reads
+// the account once; without it the account is read here. `deferred`: see stored_workshop_refusal.
 std::optional<std::string> workshop_refusal(const std::filesystem::path& root, const config::Config& config,
                                             const journal::Generation& generation, bool restoring = false,
-                                            std::optional<account::State>* runtime_notice = nullptr);
+                                            std::optional<account::State>* runtime_notice = nullptr,
+                                            const account::Subscriptions* account = nullptr, bool deferred = false,
+                                            std::vector<std::string>* notes = nullptr);
 
 inline constexpr std::string_view kAccountNote = "Workshop subscriptions: ";
 inline constexpr std::string_view kItemNote = "Workshop item ";
@@ -55,6 +60,7 @@ struct Prepared {
   double elapsed_ms = 0;
   std::vector<status::PackageSource> sources;  // the committed generation's packages and their sources
   std::optional<account::State> rtx_account_notice;
+  bool account_subscriptions = false;  // the account's list was read and used in this start (the capability)
   bool workshop_withheld = false;  // another game, a hold or a failure left ineligible roots in place
 };
 

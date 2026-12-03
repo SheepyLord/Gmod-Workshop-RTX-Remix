@@ -169,6 +169,17 @@ if scenario == "capable-loader" then
     eq(#listCalls, 0, "the shared disable list stays with GMod")
     assert(not card() and not timers.NativeLoaderUnsubscribedNotice, "loader handles both notices")
     assert(not commands.nativeloader_unsubscribed_notice, "the obsolete card cannot be forced")
+elseif scenario == "fallback-loader" then
+    -- workshop.account "off", or an "auto" start whose account list could not be used: the status lists other
+    -- capabilities but not account-subscriptions, so the package keeps 0.16.0's workaround (ADR 0313).
+    status.capabilities = { "signed-render-recipes" }
+    addons = list("111", "222")
+    steamAnswer = "disabled"
+    run()
+    tick(3)
+    eq(#listCalls, 1, "Steam's switch mirrored into GMod's list as with 0.16.0")
+    eq(listCalls[1], true)
+    assert(card(), "the card is shown as with 0.16.0")
 elseif scenario == "subscribed" then
     addons = list("111", "3829070317", "222")
     run()

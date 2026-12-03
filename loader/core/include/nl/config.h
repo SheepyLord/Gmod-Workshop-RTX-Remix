@@ -31,6 +31,12 @@ enum class GpuCrashDumps { off, next_start, always };
 // R13, ADR 0101: how much the game keeps in memory, from the computer's VRAM and RAM.
 enum class MemoryProfile { automatic, minimum, recommended, high };
 
+// workshop.account (ADR 0313): whether the signed-in Steam account's own list decides which Workshop
+// packages a start uses. automatic ("auto"): when the account and its list can be read; otherwise this
+// start uses the shared Workshop record as loader 0.16.0 does. required: when they cannot be read, no
+// Workshop package is activated, installed, updated or removed in this start. off: always 0.16.0's policy.
+enum class WorkshopAccount { automatic, required, off };
+
 struct Config {
   bool enabled = true;
   std::vector<std::string> workshop;     // Workshop item ids (decimal digits)
@@ -39,7 +45,7 @@ struct Config {
   // Content-only packages from every subscribed Workshop item, without listing them (ADR 0027). Native
   // code still needs the allowlist: such a package may only hold Remix mods and Lua add-ons.
   bool subscribed_content = true;
-  bool workshop_account_required = true;  // workshop.account: required or off (ADR 0313)
+  WorkshopAccount workshop_account = WorkshopAccount::automatic;
   bool remix_enabled = true;             // false: runtime packages are planned but not activated
   Reshade reshade = Reshade::automatic;
   PerformanceTier performance_tier = PerformanceTier::automatic;

@@ -245,6 +245,7 @@ PowerShell then cannot find `Get-FileHash`, which `install-loader.ps1` needs.
 
 ## Side effects
 
+- Reads, never writes, the developer's Steam account: when a session's config has a Workshop source (an allowlisted item, a deployed Workshop package or subscribed content) and `workshop.account` is not `"off"`, the production loader reads Steam's `SteamPath` and `ActiveProcess\ActiveUser` and that account's `userdata\<account>\ugc\4000_subscriptions.vdf` (ADR 0313). The run then depends on whether that account subscribes to and enables the items; with `"auto"`, the default, a closed Steam or an unreadable list gives 0.16.0's decisions. Put `"workshop": {"account": "off"}` in the session's config for runs that must not depend on it.
 - Writes only to the test install: the bootstrap, `native-loader\`, the files the loader deploys,
   and what the game and Remix write themselves. Nothing is written for client Lua (it goes through
   the console). `config.json` backups go to the evidence folder. An existing `console.log` is moved

@@ -25,11 +25,9 @@ bool same_source(const journal::Package& deployed, const discovery::Candidate& c
 }  // namespace
 
 std::optional<std::string> keep_last_good_reason(const journal::Generation& current, const planner::Plan& proposed) {
-  for (const auto& decision : proposed.decisions) {
-    const auto& candidate = decision.item.candidate;
-    if (candidate.account_withdrawal && std::any_of(current.packages.begin(), current.packages.end(),
-        [&](const auto& package) { return same_source(package, candidate); })) return std::nullopt;
-  }
+  // An account withdrawal is the user's decision like a disable (ADR 0025): when a still-eligible
+  // package's source is unavailable, the whole generation is kept and the withdrawal waits for the
+  // next clean start, so a download in progress never costs that package (ADR 0313).
   for (const auto& deployed : current.packages) {
     const bool remains = std::any_of(proposed.decisions.begin(), proposed.decisions.end(), [&](const auto& decision) {
       return decision.active && decision.item.package && decision.item.package->manifest.id == deployed.id &&
@@ -69,19 +67,36 @@ std::set<std::string> workshop_items(const std::optional<journal::Generation>& g
 }
 
 namespace {
+bool native(const journal::Package& p) {
+  return !p.payload.empty() || p.remix || p.reshade || !p.module_dependencies.empty() || !p.session.empty();
+}
+
+// `deferred`: the deployer kept the last good generation because a still-eligible source is
+// unavailable. A content-only package whose withdrawal waits for the next clean start does not then
+// keep RTX off (0.16.0 does the same for GMod's own disable); a native one does.
 std::optional<std::string> stored_workshop_refusal(const journal::Generation& generation, const config::Config& config,
                                                    const discovery::Environment& env,
                                                    const std::vector<discovery::Candidate>& candidates,
-                                                   bool restoring, bool verify_files) {
-  if (!config.workshop_account_required) return std::nullopt;
+                                                   bool restoring, bool verify_files, bool deferred = false,
+                                                   std::vector<std::string>* notes = nullptr) {
+  if (discovery::account_policy(config, env) == discovery::AccountPolicy::shared) return std::nullopt;  // 0.16.0's policy
   for (const auto& p : generation.packages) {
     if (p.source != "workshop") continue;
     const auto id = workshop_id(p);
+    const auto policy = discovery::account_policy(config, env, id);
+    if (policy == discovery::AccountPolicy::shared) continue;  // this item's entry: 0.16.0's policy
     const auto state = env.account.state(id);
     const std::string prefix = "Workshop item " + id + ": ";
-    if (env.disabled_workshop.contains(id)) return prefix + "disabled in GMod's addon list";
-    if (state != account::State::enabled)
-      return prefix + account::explanation(state) + (state == account::State::unknown ? " (" + env.account.reason + ")" : "");
+    if (policy == discovery::AccountPolicy::withheld)
+      return prefix + (env.account.known ? std::string(account::explanation(state)) : env.account.reason) +
+             "; workshop.account is \"required\"";
+    const bool gmod_off = env.disabled_workshop.contains(id);
+    if ((gmod_off || state != account::State::enabled) && deferred && !native(p)) {
+      if (notes) notes->push_back(prefix + "withdrawal deferred to the next start, while another package's source is unavailable");
+      continue;
+    }
+    if (gmod_off) return prefix + "disabled in GMod's addon list";
+    if (state != account::State::enabled) return prefix + account::explanation(state);
     if (std::find(config.workshop.begin(), config.workshop.end(), id) != config.workshop.end()) continue;
     if (!config.subscribed_content) return prefix + "subscription content is turned off";
     const auto item = std::find_if(candidates.begin(), candidates.end(), [&](const auto& candidate) {
@@ -90,8 +105,7 @@ std::optional<std::string> stored_workshop_refusal(const journal::Generation& ge
     if (item == candidates.end() || item->unsubscribed || (restoring && item->shared_subscription != true))
       return prefix + "the shared Workshop record does not confirm a subscriber";
     // A removed native allowlist entry cannot regain native permissions through an earlier journal.
-    if (!p.payload.empty() || p.remix || p.reshade || !p.module_dependencies.empty() || !p.session.empty())
-      return prefix + "the native package is no longer allowlisted";
+    if (native(p)) return prefix + "the native package is no longer allowlisted";
     if (!verify_files) continue;  // an ordinary deployment just validated its source archive
     manifest::Manifest content;
     for (const auto& file : generation.files) {
@@ -105,25 +119,35 @@ std::optional<std::string> stored_workshop_refusal(const journal::Generation& ge
 
 std::optional<std::string> workshop_refusal(const std::filesystem::path& root, const config::Config& config,
                                             const journal::Generation& generation, bool restoring,
-                                            std::optional<account::State>* runtime_notice) {
-  if (!config.workshop_account_required) return std::nullopt;  // 0.16.0 recovery policy
+                                            std::optional<account::State>* runtime_notice,
+                                            const account::Subscriptions* account, bool deferred,
+                                            std::vector<std::string>* notes) {
+  if (config.workshop_account == config::WorkshopAccount::off) return std::nullopt;  // 0.16.0 recovery policy
   std::set<std::string> ids;
   for (const auto& p : generation.packages) if (p.source == "workshop") ids.insert(workshop_id(p));
   if (ids.empty()) return std::nullopt;
 
   auto env = config.workshop.empty() ? discovery::environment_in_library(root) : discovery::environment_for(root);
   env.deployed_workshop = ids;
-  discovery::read_account(config, env);
+  if (account) {  // the start's own reading: one account read per start
+    env.account = *account;
+    env.checked_account = true;
+  } else {
+    discovery::read_account(config, env);
+  }
   if (runtime_notice && config.remix_enabled) {
     for (const auto& p : generation.packages) {
       if (!p.remix || p.source != "workshop") continue;
       const auto id = workshop_id(p);
+      const auto policy = discovery::account_policy(config, env, id);
       const auto state = env.account.state(id);
-      if (state != account::State::enabled && !env.disabled_workshop.contains(id)) *runtime_notice = state;
+      if (policy == discovery::AccountPolicy::withheld) *runtime_notice = account::State::unknown;
+      else if (policy == discovery::AccountPolicy::account && state != account::State::enabled && !env.disabled_workshop.contains(id))
+        *runtime_notice = state;
     }
   }
   const auto candidates = discovery::discover(config, env);
-  return stored_workshop_refusal(generation, config, env, candidates, restoring, true);
+  return stored_workshop_refusal(generation, config, env, candidates, restoring, true, deferred, notes);
 }
 
 std::set<std::string> unsubscribed_packages(const journal::Generation& current, const planner::Plan& proposed) {
@@ -157,6 +181,7 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
   result.deployment.action = "apply";
   result.deployment.outcome = "skipped";
   const auto started = std::chrono::steady_clock::now();
+  bool account_in_use = false;  // the account's list (or its absence under "required") decided this start
   try {
     fs::refuse_links(root, config::kConfigPath);
     result.config = config::load(root);
@@ -174,12 +199,15 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
       discovery::Environment environment;
       if (!result.config.workshop.empty()) environment = discovery::environment_for(root);
       else if (result.config.subscribed_content) environment = discovery::environment_in_library(root);
-      else if (result.config.workshop_account_required && result.journal) environment = discovery::environment_in_library(root);
+      else if (result.config.workshop_account != config::WorkshopAccount::off && result.journal) environment = discovery::environment_in_library(root);
       else environment.game_root = root;
       environment.deployed_workshop = deployed_workshop_items(result.journal);
       const auto rollback_items = result.journal ? workshop_items(result.journal->previous) : std::set<std::string>{};
       discovery::read_account(result.config, environment, rollback_items);
       const auto candidates = discovery::discover(result.config, environment);
+      const auto policy = discovery::account_policy(result.config, environment);
+      account_in_use = policy != discovery::AccountPolicy::shared;
+      result.account_subscriptions = policy == discovery::AccountPolicy::account;
       auto considered = planner::consider(candidates);
       deploy::Options options;
       options.exclude_process_id = process_id;
@@ -190,32 +218,40 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
       result.deployment = deploy::apply(root, std::move(considered), result.config,
                                        *loader, options);
       const auto& subscriptions = environment.account;
-      if (!result.config.workshop_account_required) {
-        result.deployment.notes.emplace_back(std::string(kAccountNote) + "off (workshop.account uses the shared Workshop record)");
-      } else if (environment.checked_account) {
-        result.deployment.notes.emplace_back(std::string(kAccountNote) + (subscriptions.known ? "known" : "unknown") + " (" + subscriptions.reason + ")");
-      } else {
-        result.deployment.notes.emplace_back(std::string(kAccountNote) + "not checked (no Workshop sources for this start)");
-      }
+      const bool off = result.config.workshop_account == config::WorkshopAccount::off;
+      std::string summary;
+      if (off) summary = "off (workshop.account is \"off\": the shared Workshop record decides, as with loader 0.16.0)";
+      else if (!environment.checked_account) summary = "not checked (no Workshop sources for this start)";
+      else if (policy == discovery::AccountPolicy::account) summary = "known (" + subscriptions.reason + ")";
+      else if (policy == discovery::AccountPolicy::withheld)
+        summary = "unknown (" + subscriptions.reason + "); workshop.account is \"required\", so no Workshop package is "
+                  "activated, installed, updated or removed in this start";
+      else summary = "not used (" + subscriptions.reason + "); this start uses the shared Workshop record, as loader 0.16.0 does";
+      result.deployment.notes.push_back(std::string(kAccountNote) + summary);
       for (const auto& candidate : candidates) {
         if (candidate.source != discovery::Source::workshop) continue;
         const auto& id = candidate.label;
         const auto state = subscriptions.state(id);
+        const auto item_policy = discovery::account_policy(result.config, environment, id);
         std::string note = std::string(kItemNote) + id + ": ";
-        if (result.config.workshop_account_required) {
-          note += std::string(account::name(state)) + " (" +
-                  (state == account::State::unknown ? subscriptions.reason : account::explanation(state)) + ")";
+        if (item_policy == discovery::AccountPolicy::account) {
+          note += std::string(account::name(state)) + " (" + account::explanation(state) + ")";
+        } else if (item_policy == discovery::AccountPolicy::withheld) {
+          note += "unknown (" + (subscriptions.known ? std::string(account::explanation(state)) : subscriptions.reason) +
+                  "; left as it is)";
         } else {
-          note += "unchecked (workshop.account is off)";
+          note += off ? "unchecked (workshop.account is off)"
+                      : "unchecked (the account's list could not be used; the shared Workshop record decides)";
         }
         result.deployment.notes.push_back(std::move(note));
-        if (!result.config.remix_enabled || !candidate.account_withdrawal || environment.disabled_workshop.contains(id)) continue;
+        const bool affected = candidate.account_withdrawal || item_policy == discovery::AccountPolicy::withheld;
+        if (!result.config.remix_enabled || !affected || environment.disabled_workshop.contains(id)) continue;
         bool runtime = id == "3829070317" && !candidate.content_only;  // the bundled config, including a first install
         if (result.journal && result.journal->current) {
           for (const auto& p : result.journal->current->packages)
             if (p.remix && same_source(p, candidate)) runtime = true;
         }
-        if (runtime) result.rtx_account_notice = state;
+        if (runtime) result.rtx_account_notice = item_policy == discovery::AccountPolicy::withheld ? account::State::unknown : state;
       }
       result.journal = journal::load(root);
       if (result.journal && result.journal->current) {
@@ -240,8 +276,12 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
                               current.number != result.deployment.generation;
         // A deferred start needs both the start's permission and a fresh check of the actual
         // committed generation. A concurrent deployment may have changed it since discovery.
-        auto why = stored_workshop_refusal(current, result.config, environment, candidates, false, fallback);
-        if (!why && fallback) why = workshop_refusal(root, result.config, current, false, &result.rtx_account_notice);
+        const bool deferred = result.deployment.outcome == "kept";
+        auto why = stored_workshop_refusal(current, result.config, environment, candidates, false, fallback, deferred,
+                                           &result.deployment.notes);
+        if (!why && fallback && (account_in_use || !environment.checked_account))
+          why = workshop_refusal(root, result.config, current, false, &result.rtx_account_notice,
+                                 environment.checked_account ? &environment.account : nullptr, deferred);
         if (why) {
           result.reason = result.may_activate ? *why : result.reason + " (" + *why + ")";
           result.may_activate = false;
@@ -254,7 +294,7 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
     }
   } catch (const std::exception& error) {
     result.may_activate = false;
-    if (result.config.workshop_account_required && result.journal && result.journal->current) {
+    if (account_in_use && result.journal && result.journal->current) {
       const auto& packages = result.journal->current->packages;
       result.workshop_withheld = std::any_of(packages.begin(), packages.end(), [](const auto& p) { return p.source == "workshop"; });
     }

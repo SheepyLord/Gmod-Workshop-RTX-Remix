@@ -3,6 +3,7 @@
 #include "nl/fs.h"
 #include "nl/json.h"
 #include <windows.h>
+#include <algorithm>
 #include <sstream>
 
 namespace nl::status {
@@ -76,11 +77,16 @@ std::string packages_json(const std::vector<PackageSource>& packages) {
 }  // namespace
 
 std::string serialize(const Report& r) {
+  auto names = capabilities::available();
+  if (r.account_subscriptions) {
+    names.emplace_back(capabilities::account_subscriptions);
+    std::sort(names.begin(), names.end());
+  }
   const auto& d = r.deployment;
   const auto& a = r.activation;
   const auto& p = a.plan;
   std::string result = "{\n\"schema\":1,\"loader_version\":" + json::quote(r.loader_version) +
-      ",\"capabilities\":" + strings(capabilities::available()) +
+      ",\"capabilities\":" + strings(names) +
       ",\"previous_session\":" + evidence::serialize(r.previous_session) +
       ",\"utc\":" + json::quote(r.utc) + ",\"process_id\":" + std::to_string(r.process_id) +
       ",\"session_token\":" + json::quote(r.session_token) +

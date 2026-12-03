@@ -52,4 +52,4 @@ version-specific dismissal uses the menu's cookie store. The Lua card in the com
 handles server navigation. Its call to `NativeLoaderReceiveMenuState` still supplies the
 session token and update choices. The client bootstrap uses the stock Lua bridge independently.
 
-The diagnostics panel shows a single translated line when the RTX Workshop item is off for the signed-in Steam account, absent from its subscriptions, or withheld because its subscriptions could not be read. The last line names the `workshop.account` escape. The current start supplies the state, including at a first start before any package has deployed.
+The diagnostics panel shows a single translated line when the RTX Workshop item is off for the signed-in Steam account, absent from its subscriptions, or withheld because its subscriptions could not be read while `workshop.account` is `"required"` (that line names `"auto"` as the way out). An `"auto"` start whose list could not be read runs as loader 0.16.0 does and shows no line: its reason is in the start's report and log. The current start supplies the state, including at a first start before any package has deployed.

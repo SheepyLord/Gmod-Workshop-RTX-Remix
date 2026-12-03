@@ -51,4 +51,4 @@ Steam removes the item, at the first start after no account on the computer subs
 Tested by [`tools/tests/test_unsubscribed_notice.py`](../../../../../tools/tests/test_unsubscribed_notice.py.md) (the menu
 realm under LuaJIT).
 
-If the start's status lists `account-subscriptions`, the script returns before registering the cards, timers, commands or handlers that mirror Steam's switch. With a missing capability, 0.16.0 retains the behavior above. A disable entry already in GMod's list stays until the player enables the item in Addons.
+If the start's status lists `account-subscriptions`, the script returns before registering the cards, timers, commands or handlers that mirror Steam's switch. The loader writes it only for a start that read and used the signed-in account's list: with `workshop.account` `"off"`, an `"auto"` start that could not read the account, a `"required"` start that left the Workshop packages as they were, and loader 0.16.0, the capability is missing and the behavior above stays. A disable entry already in GMod's list stays until the player enables the item in Addons.

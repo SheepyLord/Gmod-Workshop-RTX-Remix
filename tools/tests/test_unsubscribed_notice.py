@@ -25,6 +25,9 @@ class UnsubscribedNoticeTests(unittest.TestCase):
     def test_account_capability_retires_the_shared_switch_and_cards(self):
         self.run_case('capable-loader')
 
+    def test_a_start_that_did_not_use_the_account_keeps_the_workaround(self):
+        self.run_case('fallback-loader')
+
     def test_an_account_that_does_not_subscribe_sees_the_card_once(self):
         self.run_case('not-subscribed')
 

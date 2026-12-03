@@ -40,7 +40,9 @@ struct Candidate {
   // Workshop only: found among the subscribed items, not through the allowlist, so it may hold
   // content only (ADR 0027): the planner skips it if it holds native code.
   bool content_only = false;
-  bool account_withdrawal = false;  // an unrelated failed source must not keep this item exposed
+  // The signed-in account's list switched the item off or does not list it (ADR 0313): withdrawn with
+  // a rollback copy, unless 0.16.0's own rule for an unsubscribed item removes it.
+  bool account_withdrawal = false;
   std::optional<bool> shared_subscription;  // ADR 0111, for stored content returning through rollback
 };
 
@@ -57,8 +59,18 @@ struct Environment {
   bool checked_account = false;
 };
 
-// Read one account list for this plan. Local-only games outside a library need no Steam access.
+// Read the signed-in account's list once for this start (ADR 0313), unless workshop.account is "off"
+// or the start has no Workshop source. Local-only games outside a library need no Steam access.
 void read_account(const config::Config& config, Environment& env, const std::set<std::string>& rollback_items = {});
+
+// How the account's list takes part in this start, for one item or (empty id) for the start as a whole:
+// shared: 0.16.0's policy, the shared Workshop record alone ("off", an "auto" start whose list could not
+//   be read or whose entry for the item could not, or no list read at all);
+// account: the account's list decides with the shared record;
+// withheld: "required" and the list (or the item's entry) could not be read: no Workshop package is
+//   activated, installed, updated or removed in this start.
+enum class AccountPolicy { shared, account, withheld };
+AccountPolicy account_policy(const config::Config& config, const Environment& env, std::string_view item = {});
 
 // Where Workshop items live: the library the game root sits in (<library>\steamapps\common\<dir>),
 // else the library Steam's libraryfolders.vdf lists for app 4000. `steam_root` replaces the

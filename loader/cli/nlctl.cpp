@@ -390,9 +390,22 @@ int cmd_plan(const fs::path& game_root, const std::optional<fs::path>& steam_dir
   const auto plan = nl::planner::make_plan(nl::planner::consider(nl::discovery::discover(config, env)), config,
                                            *nl::manifest::parse_version(nl::version()));
   const auto* runtime = plan.runtime();
-  const std::string account_state = !config.workshop_account_required ? "off" :
-                                    !env.checked_account ? "not checked" : env.account.known ? "known" : "unknown";
-  const std::string account_reason = config.workshop_account_required ? env.account.reason : "using the shared Workshop record";
+  using nl::discovery::AccountPolicy;
+  const auto policy = nl::discovery::account_policy(config, env);
+  const bool off = config.workshop_account == nl::config::WorkshopAccount::off;
+  const std::string account_state = off ? "off" : !env.checked_account ? "not checked" :
+                                    policy == AccountPolicy::account ? "known" : policy == AccountPolicy::withheld ? "unknown" : "not used";
+  const std::string account_reason = off ? "using the shared Workshop record" :
+                                     policy == AccountPolicy::shared && env.checked_account
+                                         ? env.account.reason + "; using the shared Workshop record, as loader 0.16.0 does"
+                                         : env.account.reason;
+  const auto item_state = [&](const std::string& id) -> std::string {
+    switch (nl::discovery::account_policy(config, env, id)) {
+      case AccountPolicy::account: return nl::account::name(env.account.state(id));
+      case AccountPolicy::withheld: return "unknown";
+      default: return "unchecked";
+    }
+  };
   if (json) {
     std::string out = "{\n  \"game_root\": " + nl::json::quote(utf8(game_root));
     out += ",\n  \"config\": {\"from_file\": " + std::string(config.from_file ? "true" : "false") +
@@ -411,7 +424,7 @@ int cmd_plan(const fs::path& game_root, const std::optional<fs::path>& steam_dir
       const auto& c = d.item.candidate;
       out += (i ? ",\n    " : "\n    ");
       if (c.source == nl::discovery::Source::workshop) {
-        out += "{\"account_state\":" + nl::json::quote(config.workshop_account_required ? nl::account::name(env.account.state(c.label)) : "unchecked") + ", ";
+        out += "{\"account_state\":" + nl::json::quote(item_state(c.label)) + ", ";
       } else out += "{";
       out += "\"source\": \"" + std::string(nl::discovery::source_name(c.source)) + "\", \"label\": " +
              nl::json::quote(c.label) + ", \"location\": " + (c.location.empty() ? "null" : nl::json::quote(utf8(c.location))) +
@@ -442,8 +455,7 @@ int cmd_plan(const fs::path& game_root, const std::optional<fs::path>& steam_dir
     const auto& c = d.item.candidate;
     std::string line = (d.active ? "ACTIVE  " : "skipped ") + std::string(nl::discovery::source_name(c.source)) + " " + c.label +
                        (c.content_only ? " (subscribed, content only)" : "");
-    if (c.source == nl::discovery::Source::workshop && config.workshop_account_required)
-      line += " [" + std::string(nl::account::name(env.account.state(c.label))) + "]";
+    if (c.source == nl::discovery::Source::workshop && !off) line += " [" + item_state(c.label) + "]";
     if (d.item.package) line += " -> " + d.item.package->manifest.id + " " + d.item.package->manifest.version.text;
     if (d.activate_runtime) line += " [runtime will be loaded]";
     if (!d.reason.empty()) line += ": " + d.reason;
@@ -635,15 +647,35 @@ int cmd_apply(const fs::path& game_root, const std::optional<fs::path>& steam_di
 }
 
 int cmd_rollback(const fs::path& game_root, bool json, bool dry_run) {
+  nl::deploy::Options options;
+  options.dry_run = dry_run;
+  // The account check (ADR 0313) needs a readable config that lets the account's list take part, and a
+  // readable journal whose rollback target holds Workshop packages. Otherwise, and always with
+  // workshop.account "off", this is 0.16.0's rollback: the deployer reports an invalid journal itself.
+  const auto config = [&]() -> std::optional<nl::config::Config> {
+    try {
+      nl::fs::refuse_links(game_root, nl::config::kConfigPath);
+      auto loaded = nl::config::load(game_root);
+      if (loaded.workshop_account == nl::config::WorkshopAccount::off) return std::nullopt;
+      return loaded;
+    } catch (const std::exception&) {
+      return std::nullopt;
+    }
+  }();
+  if (!config) return print_report(nl::deploy::rollback(game_root, options), json);
   const auto refusal = [&]() -> std::optional<std::string> {
-    nl::fs::refuse_links(game_root, nl::journal::kPath);
-    const auto journal = nl::journal::load(game_root);
+    std::optional<nl::journal::Journal> journal;
+    try {
+      nl::fs::refuse_links(game_root, nl::journal::kPath);
+      journal = nl::journal::load(game_root);
+    } catch (const std::exception&) {
+      return std::nullopt;  // the deployer refuses an invalid journal with its own report
+    }
     if (!journal || !journal->previous) return std::nullopt;
     const auto& previous = *journal->previous;
     if (std::none_of(previous.packages.begin(), previous.packages.end(),
                      [](const auto& p) { return p.source == "workshop"; })) return std::nullopt;
-    nl::fs::refuse_links(game_root, nl::config::kConfigPath);
-    return nl::startup::workshop_refusal(game_root, nl::config::load(game_root), previous, true);
+    return nl::startup::workshop_refusal(game_root, *config, previous, true);
   };
   if (const auto why = refusal()) {
     nl::deploy::Report refused;
@@ -663,9 +695,7 @@ int cmd_rollback(const fs::path& game_root, bool json, bool dry_run) {
     }
     if (denied) throw std::runtime_error(*denied);
   });
-  nl::deploy::Options options;
   options.filesystem = &writes;
-  options.dry_run = dry_run;
   auto report = nl::deploy::rollback(game_root, options);
   if (denied) {
     report.outcome = "refused";

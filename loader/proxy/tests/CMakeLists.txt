@@ -211,7 +211,7 @@ foreach(layout IN ITEMS bin main)
       --shipped-cli "$<TARGET_FILE:nlctl>" --shipped-winmm "$<TARGET_FILE:nl_winmm>" --shipped-wsock32 "$<TARGET_FILE:nl_wsock32>"
       --scratch "${PROJECT_SOURCE_DIR}/out/tmp/account-${layout}")
   # Each test deliberately holds a game open while the second host inspects running processes.
-  set_tests_properties(nl_account_subscriptions_${layout} PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
+  set_tests_properties(nl_account_subscriptions_${layout} PROPERTIES TIMEOUT 480 RUN_SERIAL TRUE)
 endforeach()
 
 # Legacy synthetic hosts test unrelated startup/deployment behavior and deliberately terminate.

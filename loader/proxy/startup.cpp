@@ -362,6 +362,7 @@ void startup_cxx(StartupContext& context) noexcept {
       }
     }
     context.report.deployment = context.prepared.deployment;
+    context.report.account_subscriptions = context.prepared.account_subscriptions;
     context.report.packages = context.prepared.sources;
     context.report.deployment_ms = context.prepared.elapsed_ms;
     if (context.prepared.journal && context.prepared.journal->current)

@@ -20,4 +20,4 @@ python tools\tests\test_unsubscribed_notice.py
 
 Run by `tools\test.ps1` with the other Python tests. Writes nothing. Exit code 0 when every test passes or is skipped.
 
-The capable-loader case supplies `account-subscriptions` in status and checks that the shared add-on list, notices and notice commands are untouched. Existing scenarios exercise the absent-capability path.
+The capable-loader case supplies `account-subscriptions` in status and checks that the shared add-on list, notices and notice commands are untouched. The fallback-loader case supplies a capabilities array without it, as a start with `workshop.account` `"off"` or an `"auto"` start that could not read the account writes, and checks that 0.16.0's workaround (the shared list and the card) still runs. Existing scenarios exercise the absent-capability path.

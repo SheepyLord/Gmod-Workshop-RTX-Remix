@@ -164,16 +164,23 @@ Environment environment_in_library(const fs::path& game_root) {
 }
 
 void read_account(const config::Config& config, Environment& env, const std::set<std::string>& rollback_items) {
-  if (!config.workshop_account_required) return;
+  if (config.workshop_account == config::WorkshopAccount::off) return;
   if (!env.deployed_workshop.empty() || !rollback_items.empty() || !config.workshop.empty() ||
       (config.subscribed_content && env.workshop_content && is_dir(*env.workshop_content))) {
     env.account = account::signed_in();
     env.checked_account = true;
-    // Only confirmed removals from the previous generation enter discovery this way.
-    // Such a candidate can retire a backup, but can never become a new content source.
+    // A package only the previous generation holds enters discovery when the account does not list
+    // its item: its candidate is a withdrawal (or 0.16.0's unsubscribe), never a new content source.
     for (const auto& id : rollback_items)
-      if (env.account.state(id) == account::State::not_listed) env.deployed_workshop.insert(id);
+      if (account_policy(config, env, id) == AccountPolicy::account && env.account.state(id) == account::State::not_listed)
+        env.deployed_workshop.insert(id);
   }
+}
+
+AccountPolicy account_policy(const config::Config& config, const Environment& env, std::string_view item) {
+  if (config.workshop_account == config::WorkshopAccount::off || !env.checked_account) return AccountPolicy::shared;
+  if (env.account.known && (item.empty() || env.account.state(item) != account::State::unknown)) return AccountPolicy::account;
+  return config.workshop_account == config::WorkshopAccount::required ? AccountPolicy::withheld : AccountPolicy::shared;
 }
 
 std::vector<Candidate> discover(const config::Config& config, const Environment& env) {
@@ -242,7 +249,9 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
     Candidate c{Source::workshop, id, {}, {}, {}, {}};
     c.content_only = content_only;
     if (content_only) c.shared_subscription = subscription(id);
-    c.account_withdrawal = config.workshop_account_required && env.account.state(id) != account::State::enabled;
+    const auto policy = account_policy(config, env, id);
+    const auto state = env.account.state(id);
+    c.account_withdrawal = policy == AccountPolicy::account && state != account::State::enabled;
     if (installed) {
       if (const vdf::Node* item = installed->find(id)) {
         if (const vdf::Node* t = item->find("timeupdated")) {
@@ -257,11 +266,11 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
       if (env.disabled_workshop.count(id)) {
         c.disabled_by_user = true;
         c.problem = "disabled in GMod's addon list (garrysmod/cfg/addonnomount.txt)";
-      } else if (c.account_withdrawal) {
-        const auto state = env.account.state(id);
-        c.unsubscribed = state == account::State::not_listed;
-        c.disabled_by_user = !c.unsubscribed;  // disabled or unknown: keep the rollback copy
-        c.problem = state == account::State::unknown ? env.account.reason : account::explanation(state);
+      } else if (policy == AccountPolicy::withheld) {
+        // "required" and the list or the item's entry could not be read: a problem, not a withdrawal,
+        // so the deployer keeps the last good generation and nothing of the Workshop changes on disk.
+        c.problem = std::string(env.account.known ? account::explanation(state) : env.account.reason.c_str()) +
+                    "; workshop.account is \"required\", so the item is left as it is in this start";
       } else if (!env.workshop_content) {
         c.problem = "the Steam library holding GMod's Workshop folder was not found";
       } else {
@@ -283,9 +292,9 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
           // unsubscribed. Removed like an unsubscribed item (ADR 0025); the allowlist is unaffected.
           c.unsubscribed = true;
           c.problem = std::string(!recorded && !present ? kGone : kNotSubscribed);
-        } else if (content_only && config.workshop_account_required && !c.shared_subscription.has_value()) {
+        } else if (content_only && policy == AccountPolicy::account && !c.account_withdrawal && !c.shared_subscription.has_value()) {
           c.problem = "the shared Workshop record cannot confirm a subscriber; waiting for Steam";
-        } else if (!config.workshop_account_required && !present && app && !recorded) {
+        } else if (!present && app && !recorded) {
           // Steam lists it nowhere and its files are gone: the user unsubscribed (ADR 0025).
           c.unsubscribed = true;
           c.problem = std::string(kGone);
@@ -300,18 +309,25 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
         }
       }
     } catch (const fs::filesystem_error& error) { c.problem = error.what(); }
+    // The account's list alone only ever withdraws with a rollback copy (ADR 0313): removal without
+    // one stays with 0.16.0's own rules above (the shared record and the missing folder).
+    if (c.account_withdrawal && !c.disabled_by_user && !c.unsubscribed) {
+      c.disabled_by_user = true;
+      c.location.clear();
+      c.problem = account::explanation(state);
+    }
     return c;
   };
   for (const std::string& id : config.workshop) out.push_back(workshop(id, false));
   if (!subscribed) {
     // Even if the library disappeared (or the content switch was turned off), a confirmed
     // account removal has its own recovery policy for a previously deployed item.
-    if (config.workshop_account_required) {
-      for (const auto& id : env.deployed_workshop) {
-        if (std::find(config.workshop.begin(), config.workshop.end(), id) != config.workshop.end()) continue;
-        if (config.subscribed_content || env.account.state(id) != account::State::enabled)
-          out.push_back(workshop(id, true));
-      }
+    for (const auto& id : env.deployed_workshop) {
+      if (std::find(config.workshop.begin(), config.workshop.end(), id) != config.workshop.end()) continue;
+      const auto policy = account_policy(config, env, id);
+      if (policy == AccountPolicy::withheld ||
+          (policy == AccountPolicy::account && env.account.state(id) != account::State::enabled))
+        out.push_back(workshop(id, true));
     }
     return out;
   }

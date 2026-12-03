@@ -1,5 +1,6 @@
 #include "nl/performance.h"
 #include "nl/json.h"
+#include "nl/fs.h"
 #include "nl_test.h"
 
 namespace {
@@ -43,6 +44,21 @@ TEST_CASE("performance: VRAM bounds include exactly 8.5 and 12.5 GiB and use byt
          {12800ull << 20, Tier::medium}, {(12800ull << 20) + 1, Tier::high}}) {
     CHECK(nl::performance::classify({{kNvidia, "Unknown", bytes}}, PerformanceTier::automatic).tier == tier);
   }
+}
+
+TEST_CASE("performance: the automatic low-memory flag uses exact dedicated bytes, independent of the class") {
+  constexpr std::uint64_t gib = 1ull << 30;
+  for (const auto bytes : {6 * gib, 8 * gib, 8 * gib + 1, 12 * gib, 24 * gib}) {
+    const std::vector<Adapter> gpu{{kNvidia, "RTX 3060", bytes}};
+    const auto selected = nl::performance::classify(gpu, PerformanceTier::automatic);
+    CHECK(selected.tier == Tier::low);
+    CHECK(selected.low_memory_gpu == (bytes <= 8 * gib));
+    for (const auto manual : {PerformanceTier::low, PerformanceTier::medium, PerformanceTier::high})
+      CHECK(!nl::performance::classify(gpu, manual).low_memory_gpu.has_value());
+  }
+  CHECK(!nl::performance::classify({{kNvidia, "RTX 3060", 0}}, PerformanceTier::automatic).low_memory_gpu.has_value());
+  CHECK(!nl::performance::classify({}, PerformanceTier::automatic).low_memory_gpu.has_value());
+
 }
 
 TEST_CASE("performance: largest NVIDIA wins over integrated and other dedicated adapters") {

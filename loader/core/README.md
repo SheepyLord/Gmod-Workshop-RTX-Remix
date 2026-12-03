@@ -154,3 +154,7 @@ Core has no Windows UI. Fault injection exceptions must reach the deployer tests
 Signing and recipe authentication run in ordinary startup or CLI code. The module watcher consumes an immutable verified selection. [ADR 0310](../../docs/decisions/0310-signed-project-files.md) ? [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)
 
 `include/nl/secret.h` owns wiping storage for narrow and wide key material. `src/base64.h` uses the same codec with public or wiping output storage. `src/fixture_points.inc` supplies the compile-time production exclusion check and the test-only public rows. `include/nl/pinned_file.h` and `src/pinned_file.cpp` open components relative to pinned directory handles and read the leaf through one handle. `src/patch.cpp` compiles patterns before notification and checks mapped pages, protection restoration and instruction cache flushing.
+
+`src/performance.cpp` classifies the adapter and formats its final effective low-memory choice. `src/startup.cpp` runs the proxy's enabled callback after validating the
+configuration and before discovery. Deployment space failures carry exact byte figures
+for the native first-install notice. [ADR 0314](../../docs/decisions/0314-small-fixes-of-the-next-loader.md)

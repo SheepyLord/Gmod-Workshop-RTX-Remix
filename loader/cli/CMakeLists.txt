@@ -33,6 +33,11 @@ add_test(NAME nlctl_e2e_plan
           --gmapack "${PROJECT_SOURCE_DIR}/tools/gmapack/gmapack.py"
           --scratch "${CMAKE_CURRENT_BINARY_DIR}/scratch/e2e_plan")
 
+add_test(NAME nlctl_relocated_packages
+  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/relocated_packages.py"
+          --nlctl "$<TARGET_FILE:nlctl>" --gmapack "${PROJECT_SOURCE_DIR}/tools/gmapack/gmapack.py"
+          --scratch "${PROJECT_SOURCE_DIR}/out/tmp/package-relocation")
+
 # M3: apply, status, rollback and uninstall end to end, including the refusals.
 add_test(NAME nlctl_e2e_deploy
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_deploy.py"

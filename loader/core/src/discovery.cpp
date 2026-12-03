@@ -1,5 +1,6 @@
 #include "nl/discovery.h"
 #include "nl/gma.h"
+#include "nl/fs.h"
 
 #include "nl/manifest.h"
 #include "nl/paths.h"
@@ -17,15 +18,15 @@ namespace {
 
 namespace fs = std::filesystem;
 
-bool is_dir(const fs::path& p) {
-  std::error_code ec;
-  return fs::is_directory(p, ec);
+fs::file_status checked_status(const fs::path& path) {
+  std::error_code error;
+  const auto status = fs::status(nl::fs::long_path(path), error);
+  if (error && error != std::errc::no_such_file_or_directory && error != std::errc::not_a_directory)
+    throw fs::filesystem_error("cannot inspect package source", path, error);
+  return status;
 }
-
-bool is_file(const fs::path& p) {
-  std::error_code ec;
-  return fs::is_regular_file(p, ec);
-}
+bool is_dir(const fs::path& p) { return fs::is_directory(checked_status(p)); }
+bool is_file(const fs::path& p) { return fs::is_regular_file(checked_status(p)); }
 
 fs::path from_utf8(const std::string& text) {
   return fs::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size()));
@@ -54,10 +55,10 @@ std::optional<fs::path> steam_from_registry() {
 // The library from libraryfolders.vdf that lists app 4000, else any library with GMod's Workshop folder.
 std::optional<fs::path> library_from_steam(const fs::path& steam_root) {
   const fs::path list = steam_root / "steamapps" / "libraryfolders.vdf";
-  if (!is_file(list)) return std::nullopt;
   vdf::Node root;
   try {
-    root = vdf::load(list);
+    if (!is_file(list)) return std::nullopt;
+    root = vdf::load(nl::fs::long_path(list));
   } catch (const std::exception&) {
     return std::nullopt;
   }
@@ -70,7 +71,9 @@ std::optional<fs::path> library_from_steam(const fs::path& steam_root) {
     const fs::path steamapps = from_utf8(path->value) / "steamapps";
     const vdf::Node* apps = folder.find("apps");
     if (apps && apps->find("4000")) return steamapps;
-    if (!fallback && is_dir(steamapps / "workshop" / "content" / "4000")) fallback = steamapps;
+    try {
+      if (!fallback && is_dir(steamapps / "workshop" / "content" / "4000")) fallback = steamapps;
+    } catch (const fs::filesystem_error&) { continue; }
   }
   return fallback;
 }
@@ -135,9 +138,9 @@ const char* source_name(Source source) {
 std::set<std::string> read_addonnomount(const fs::path& game_root) {
   std::set<std::string> ids;
   const fs::path file = game_root / "garrysmod" / "cfg" / "addonnomount.txt";
-  if (!is_file(file)) return ids;
   try {
-    const vdf::Node root = vdf::load(file);
+    if (!is_file(file)) return ids;
+    const vdf::Node root = vdf::load(nl::fs::long_path(file));
     if (const vdf::Node* list = root.find("addonnomount")) {
       for (const auto& [key, item] : list->children) {
         if (!item.block && !item.value.empty()) ids.insert(item.value);
@@ -185,21 +188,25 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
 
   for (const std::string& entry : config.dev_folders) {
     Candidate c{Source::dev_folder, entry, resolve(env.game_root, entry), {}, {}, {}};
-    if (!is_dir(c.location)) {
-      c.problem = "folder not found";
-    } else if (!is_file(c.location / fs::path(std::string(manifest::kManifestPath)))) {
-      c.problem = "no native/manifest.json in the folder";
-    }
+    try {
+      if (!is_dir(c.location)) {
+        c.problem = "folder not found";
+      } else if (!is_file(c.location / fs::path(std::string(manifest::kManifestPath)))) {
+        c.problem = "no native/manifest.json in the folder";
+      }
+    } catch (const fs::filesystem_error& error) { c.problem = error.what(); }
     out.push_back(std::move(c));
   }
 
   for (const std::string& entry : config.local) {
     Candidate c{Source::local, entry, resolve(env.game_root, entry), {}, {}, {}};
-    if (!is_file(c.location)) {
-      c.problem = "file not found";
-    } else if (!ends_with_folded(entry, ".gma") && !ends_with_folded(entry, ".bin")) {
-      c.problem = "not a .gma or .bin archive";
-    }
+    try {
+      if (!is_file(c.location)) {
+        c.problem = "file not found";
+      } else if (!ends_with_folded(entry, ".gma") && !ends_with_folded(entry, ".bin")) {
+        c.problem = "not a .gma or .bin archive";
+      }
+    } catch (const fs::filesystem_error& error) { c.problem = error.what(); }
     out.push_back(std::move(c));
   }
 
@@ -207,10 +214,12 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
   const bool subscribed = config.subscribed_content && env.workshop_content.has_value();
   vdf::Node acf;
   bool have_acf = false;
-  if ((!config.workshop.empty() || subscribed) && !env.appworkshop_acf.empty() && is_file(env.appworkshop_acf)) {
+  if ((!config.workshop.empty() || subscribed) && !env.appworkshop_acf.empty()) {
     try {
-      acf = vdf::load(env.appworkshop_acf);
-      have_acf = true;
+      if (is_file(env.appworkshop_acf)) {
+        acf = vdf::load(nl::fs::long_path(env.appworkshop_acf));
+        have_acf = true;
+      }
     } catch (const std::exception&) {
       // Without Steam's record the items still work; only the update details are missing, and no
       // installed item can be shown to be subscribed, so none is new content (ADR 0111).
@@ -249,44 +258,46 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
         if (const vdf::Node* m = item->find("manifest")) c.workshop_manifest = m->value;
       }
     }
-    if (env.disabled_workshop.count(id)) {
-      c.disabled_by_user = true;
-      c.problem = "disabled in GMod's addon list (garrysmod/cfg/addonnomount.txt)";
-    } else if (!env.workshop_content) {
-      c.problem = "the Steam library holding GMod's Workshop folder was not found";
-    } else {
-      const fs::path folder = *env.workshop_content / fs::path(id);
-      std::vector<fs::path> archives;
-      std::error_code ec;
-      if (is_dir(folder)) {
-        for (const auto& item : fs::directory_iterator(folder, ec)) {
-          const std::string name = utf8(item.path().filename());
-          if (is_file(item.path()) && (ends_with_folded(name, ".gma") || ends_with_folded(name, "_legacy.bin"))) {
-            archives.push_back(item.path());
+    try {
+      if (env.disabled_workshop.count(id)) {
+        c.disabled_by_user = true;
+        c.problem = "disabled in GMod's addon list (garrysmod/cfg/addonnomount.txt)";
+      } else if (!env.workshop_content) {
+        c.problem = "the Steam library holding GMod's Workshop folder was not found";
+      } else {
+        const fs::path folder = *env.workshop_content / fs::path(id);
+        std::vector<fs::path> archives;
+        const bool present = is_dir(folder);
+        if (present) {
+          for (const auto& item : fs::directory_iterator(nl::fs::long_path(folder))) {
+            const std::string name = utf8(item.path().filename());
+            if (is_file(item.path()) && (ends_with_folded(name, ".gma") || ends_with_folded(name, "_legacy.bin"))) {
+              archives.push_back(folder / item.path().filename());
+            }
           }
         }
+        const bool recorded = (installed && installed->find(id)) || (details && details->find(id));
+        if (content_only && subscription(id) == false) {
+          // Content without the allowlist comes only from a subscription (ADR 0111). Steam's record
+          // names no subscriber here: a server or the game downloaded the item, or the user
+          // unsubscribed. Removed like an unsubscribed item (ADR 0025); the allowlist is unaffected.
+          c.unsubscribed = true;
+          c.problem = std::string(!recorded && !present ? kGone : kNotSubscribed);
+        } else if (!present && app && !recorded) {
+          // Steam lists it nowhere and its files are gone: the user unsubscribed (ADR 0025).
+          c.unsubscribed = true;
+          c.problem = std::string(kGone);
+        } else if (!present) {
+          c.problem = "not installed (subscribe in Steam and let it download)";
+        } else if (archives.empty()) {
+          c.problem = "no .gma or _legacy.bin archive in the item folder";
+        } else if (archives.size() > 1) {
+          c.problem = std::to_string(archives.size()) + " archives in the item folder; expected one";
+        } else {
+          c.location = archives.front();
+        }
       }
-      const bool recorded = (installed && installed->find(id)) || (details && details->find(id));
-      if (content_only && subscription(id) == false) {
-        // Content without the allowlist comes only from a subscription (ADR 0111). Steam's record
-        // names no subscriber here: a server or the game downloaded the item, or the user
-        // unsubscribed. Removed like an unsubscribed item (ADR 0025); the allowlist is unaffected.
-        c.unsubscribed = true;
-        c.problem = std::string(!recorded && !is_dir(folder) ? kGone : kNotSubscribed);
-      } else if (!is_dir(folder) && app && !recorded) {
-        // Steam lists it nowhere and its files are gone: the user unsubscribed (ADR 0025).
-        c.unsubscribed = true;
-        c.problem = std::string(kGone);
-      } else if (!is_dir(folder)) {
-        c.problem = "not installed (subscribe in Steam and let it download)";
-      } else if (archives.empty()) {
-        c.problem = "no .gma or _legacy.bin archive in the item folder";
-      } else if (archives.size() > 1) {
-        c.problem = std::to_string(archives.size()) + " archives in the item folder; expected one";
-      } else {
-        c.location = archives.front();
-      }
-    }
+    } catch (const fs::filesystem_error& error) { c.problem = error.what(); }
     return c;
   };
   for (const std::string& id : config.workshop) out.push_back(workshop(id, false));
@@ -299,22 +310,34 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
            std::all_of(name.begin(), name.end(), [](char ch) { return ch >= '0' && ch <= '9'; });
   };
   std::set<std::string> found;
-  std::error_code ec;
-  for (const auto& entry : fs::directory_iterator(*env.workshop_content, ec)) {
-    const std::string id = utf8(entry.path().filename());
-    if (!workshop_id(id) || listed.count(id) || !is_dir(entry.path())) continue;
+  std::error_code scan_error;
+  fs::directory_iterator it, end;
+  try {
+    if (is_dir(*env.workshop_content)) it = fs::directory_iterator(nl::fs::long_path(*env.workshop_content), scan_error);
+  } catch (const fs::filesystem_error& error) { scan_error = error.code(); }
+  for (; !scan_error && it != end; it.increment(scan_error)) {
+    const auto& entry = *it;
+    const auto id = utf8(entry.path().filename());
+    if (!workshop_id(id) || listed.count(id)) continue;
     const bool deployed = env.deployed_workshop.count(id) > 0;
     if (env.disabled_workshop.count(id) && !deployed) continue;
-    // Installed is not subscribed (ADR 0111): any server can make the game download an item here.
-    // Only an item Steam's record shows an account of this computer subscribed to is new content;
-    // without a readable record nothing is, and the deployed ones keep their candidates below.
     if (!deployed && subscription(id) != true) continue;
-    std::vector<fs::path> archives;
-    std::error_code inner;
-    for (const auto& file : fs::directory_iterator(entry.path(), inner)) {
-      if (ends_with_folded(utf8(file.path().filename()), ".gma") && is_file(file.path())) archives.push_back(file.path());
+    try {
+      if (!is_dir(entry.path())) continue;
+      std::vector<fs::path> archives;
+      for (const auto& file : fs::directory_iterator(entry.path())) {
+        if (ends_with_folded(utf8(file.path().filename()), ".gma") && is_file(file.path())) archives.push_back(file.path());
+      }
+      if (archives.size() == 1 && lists_native_manifest(archives.front())) found.insert(id);
+    } catch (const fs::filesystem_error&) {
+      found.insert(id);  // the checked item probe below records the reason without dropping its neighbours
     }
-    if (archives.size() == 1 && lists_native_manifest(archives.front())) found.insert(id);
+  }
+  if (scan_error) {
+    Candidate issue{Source::workshop, "subscribed content scan", *env.workshop_content, {}, {}, {}};
+    issue.content_only = true;
+    issue.problem = "could not enumerate subscribed content: " + scan_error.message();
+    out.push_back(std::move(issue));
   }
   for (const std::string& id : env.deployed_workshop) {
     if (workshop_id(id) && !listed.count(id)) found.insert(id);
@@ -329,7 +352,7 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
 
 bool lists_native_manifest(const fs::path& archive) {
   try {
-    gma::FileSource source(archive);
+    gma::FileSource source(archive, gma::Links::follow_workshop);
     const gma::Index index = gma::read_index(source);
     return std::any_of(index.entries.begin(), index.entries.end(),
                        [](const gma::Entry& e) { return paths::fold(e.path) == manifest::kManifestPath; });

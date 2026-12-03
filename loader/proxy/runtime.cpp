@@ -43,6 +43,37 @@ std::string options(const std::vector<std::string>& args) {
   for (const auto& arg : args) { if (!result.empty()) result += ' '; result += arg; }
   return result;
 }
+void release_vram_pins(std::array<HANDLE, 3>& pins) noexcept {
+  for (auto& h : pins) {
+    if (h && h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    h = nullptr;
+  }
+}
+
+void write_vram_layer(const std::filesystem::path& root, bool low, std::array<HANDLE, 3>& pins) {
+  const auto pin = [&](unsigned index, std::string_view path, bool directory) {
+    auto& h = pins[index];
+    const DWORD flags = FILE_FLAG_OPEN_REPARSE_POINT | (directory ? FILE_FLAG_BACKUP_SEMANTICS : 0);
+    h = CreateFileW(fs::long_path(fs::join(root, path)).c_str(), directory ? FILE_READ_ATTRIBUTES : GENERIC_READ,
+                    FILE_SHARE_READ, nullptr, OPEN_EXISTING, flags, nullptr);
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (h == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(h, &info) ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || bool(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != directory)
+      throw std::runtime_error("cannot pin the generated VRAM layer or its folder");
+  };
+  pin(0, "native-loader", true);
+  pin(1, activate::kLayerFolder, true);
+  fs::refuse_links(root, performance::kVramLayer);
+  const std::string text = low ? "rtx.lowMemoryGpu = True\r\n" : "rtx.lowMemoryGpu = False\r\n";
+  fs::write_atomic(fs::win32(), fs::join(root, performance::kVramLayer), text);
+  // Check the just-published bytes and retain the file and directory names through the
+  // game's deferred creation of its D3D device.
+  pin(2, performance::kVramLayer, false);
+  char bytes[64]{};
+  DWORD count{};
+  if (!ReadFile(pins[2], bytes, sizeof(bytes), &count, nullptr) || std::string_view(bytes, count) != text)
+    throw std::runtime_error("published VRAM layer changed before the runtime could read it");
+}
 }  // namespace
 
 RuntimeActivation::~RuntimeActivation() { if (!committed_) rollback_guarded(*this); }
@@ -61,6 +92,7 @@ bool RuntimeActivation::rollback() noexcept {
     preloaded_.pop_back();
   }
   if (runtime_) { if (FreeLibrary(runtime_)) runtime_ = nullptr; else ok = false; }
+  release_vram_pins(vram_pins_);
   if (directory_changed_) { if (SetDllDirectoryW(nullptr)) directory_changed_ = false; else ok = false; }
   if (dll_directory_) { if (RemoveDllDirectory(dll_directory_)) dll_directory_ = nullptr; else ok = false; }
   if (vulkan_) { if (FreeLibrary(vulkan_)) vulkan_ = nullptr; else ok = false; }
@@ -238,6 +270,16 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
       write_if_changed(root, activate::kTierLayer, activate::low_tier_layer_text());
     } catch (const std::exception& error) {
       activate::disable_performance_tier(report.plan, std::string("the built-in low-tier Remix layer was not written: ") + error.what());
+    }
+  }
+
+  if (plan.performance_tier.vram_layer_listed) {
+    try {
+      layer_folder();
+      write_vram_layer(root, *plan.performance_tier.low_memory_gpu, vram_pins_);
+    } catch (const std::exception& error) {
+      release_vram_pins(vram_pins_);
+      activate::disable_vram_layer(report.plan, std::string("VRAM default unavailable: ") + error.what());
     }
   }
 

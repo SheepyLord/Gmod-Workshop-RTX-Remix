@@ -43,20 +43,24 @@ class MemorySource final : public Source {
   std::size_t position_ = 0;
 };
 
-// Reads a file from its start. Opened with full sharing, so Steam can still update it meanwhile.
+// A cursor over one checked disk file. Copies share its handle and have independent positions.
+enum class Links { refuse, follow_workshop };
+class LinkedFile : public FormatError {
+ public:
+  using FormatError::FormatError;
+};
 class FileSource final : public Source {
  public:
-  explicit FileSource(const std::filesystem::path& path);  // throws std::filesystem::filesystem_error
-  ~FileSource() override;
-  FileSource(const FileSource&) = delete;
-  FileSource& operator=(const FileSource&) = delete;
+  explicit FileSource(const std::filesystem::path& path, Links links = Links::refuse);
   std::size_t read(void* buffer, std::size_t size) override;
-  bool skip(std::uint64_t count) override;  // seeks
-  std::uint64_t size() const noexcept { return size_; }
+  bool skip(std::uint64_t count) override;
+  std::uint64_t size() const noexcept;
+  void rewind() noexcept { position_ = 0; }
 
  private:
-  std::FILE* file_ = nullptr;
-  std::uint64_t size_ = 0;
+  struct File;
+  std::shared_ptr<File> file_;
+  std::uint64_t position_ = 0;
 };
 
 // What a file starts with: a GMAD stream, an LZMA-alone wrapper (gmpublish uploads), or neither.
@@ -116,11 +120,13 @@ VerifyReport verify(Source& source, const Limits& limits = {});
 
 // Opens an archive file positioned at the start of its GMAD stream. LZMA-wrapped files (Workshop
 // *_legacy.bin) are decoded on the fly with bounded memory (see nl/lzma.h).
+std::unique_ptr<Source> open_archive(const FileSource& file, Container* container = nullptr);
 std::unique_ptr<Source> open_archive(const std::filesystem::path& path, Container* container = nullptr);
 
 // Reads one file of an archive (at most `max_bytes`; otherwise FormatError), checking its CRC when
 // it has one. `entry` must come from this archive's index. Plain archives seek; LZMA ones decode up
 // to the entry.
+std::string read_entry(const FileSource& file, const Entry& entry, std::size_t max_bytes);
 std::string read_entry(const std::filesystem::path& archive, const Entry& entry, std::size_t max_bytes);
 
 // Receives the files extract() delivers, in archive order: begin(), the bytes, then end() once the
@@ -137,6 +143,7 @@ class EntrySink {
 // `want` accepts to `sink` and skips the others (plain archives seek past them), and stops after
 // the last wanted entry. Throws FormatError if the stream ends early or a delivered file's nonzero
 // CRC does not match; end() is not called for that file. Returns the index it read.
+Index extract(const FileSource& file, const std::function<bool(const Entry&)>& want, EntrySink& sink, const Limits& limits = {});
 Index extract(const std::filesystem::path& archive, const std::function<bool(const Entry&)>& want, EntrySink& sink,
               const Limits& limits = {});
 

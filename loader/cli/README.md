@@ -138,3 +138,10 @@ Purposes are `render-recipes` and `loader-update`. Key generation requires a new
 The project signing integration checks the production and test CLIs and verifies their signatures independently through Windows .NET. [Signing command tests](tests/signatures.py.md)
 
 `key_io.h` and `key_io.cpp` own private-file ACLs, held input handles and the signing lock. New private files and their temporaries have a protected DACL granting only the current user access, including in unprotected mode. Signing first acquires the exclusive OS handle for the adjacent `.sig.lock`, then opens the input with read sharing only and holds it until publication. `check-recipes` validates the exact public byte pair a package tool supplies on stdin. `check-keys` imports the build's enrolled points with CNG. [Key lifecycle tests](tests/key_lifecycle.py.md)
+
+The package builders can pass ordinary paths longer than 260 characters to `manifest`,
+`inspect`, `verify` and `scan`. Folder packages refuse nested file links and junctions.
+The separate runtime activation limit still applies in a game.
+
+`tests/relocated_packages.py` compares the allowlisted Workshop item, Workshop content folder and local archive
+parent using ordinary directories and NTFS junctions, and directory symlinks when available.

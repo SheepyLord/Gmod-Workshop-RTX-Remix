@@ -22,6 +22,15 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
   // Keep the static WINMM.dll import: the linker drops an import nobody calls.
   volatile DWORD started = timeGetTime();
   (void)started;
+#ifdef NL_TEST_HOOKS
+  // Give the synthetic main-route process readable, unrelated WER flags before LauncherMain.
+  wchar_t seed[2]{};
+  if (GetEnvironmentVariableW(L"NL_TEST_SEED_WER", seed, 2) == 1 && seed[0] == L'1') {
+    using SetFlags = HRESULT (WINAPI*)(DWORD);
+    const auto set = reinterpret_cast<SetFlags>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "WerSetFlags"));
+    if (!set || FAILED(set(0x10))) return 27;
+  }
+#endif
   wchar_t enable[2]{};
   if (GetEnvironmentVariableW(L"NL_TEST_ENABLE_AT_LAUNCHER", enable, 2) == 1 && enable[0] == L'1') {
     wchar_t off[2]{};

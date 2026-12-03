@@ -71,3 +71,11 @@ RTX and the pending request, and activation rollback restores a pre-existing dum
 T1 review regressions also assert `next_start -> off -> next_start` re-arms the marker, invalid
 diagnostic values keep RTX active with diagnostics off, and a high run after low/medium omits
 the leftover tier.conf from both the effective layer list and DXVK_CONFIG_FILE.
+
+Both layouts exercise a first installation whose indexed payload plus the reserve equals the volume capacity.
+The generated archive occupies only a few hundred bytes. The test acknowledges the window of
+that exact host, retries with a valid package, then checks the same refusal during an update.
+It also checks the WER note for RTX-on and RTX-off starts.
+The first-install acknowledgement checks the early WER line before the status report exists. A missing-window
+assertion and a communications timeout both kill and reap the child, close its pipes and surface the initiating
+error. The harness checks both paths on harmless child processes.

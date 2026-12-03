@@ -3,10 +3,12 @@
 // start-up: start() and finish() only create a thread and set an event.
 #include "loading.h"
 #include <windows.h>
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <cwchar>
 #include <iterator>
+#include <memory>
 #include <string>
 
 namespace nl::proxy::loading {
@@ -46,6 +48,9 @@ struct Api {
   decltype(&::DestroyIcon) DestroyIcon = nullptr;
   decltype(&::SetTimer) SetTimer = nullptr;
   decltype(&::KillTimer) KillTimer = nullptr;
+  decltype(&::SendMessageW) SendMessageW = nullptr;
+  decltype(&::SetFocus) SetFocus = nullptr;
+  decltype(&::IsDialogMessageW) IsDialogMessageW = nullptr;
   // Windows 10 1607 and later; without them the window is DPI-unaware and Windows scales it.
   decltype(&::SetThreadDpiAwarenessContext) SetThreadDpiAwarenessContext = nullptr;
   decltype(&::GetDpiForWindow) GetDpiForWindow = nullptr;
@@ -91,6 +96,8 @@ bool bind(Api& api) noexcept {
             bind(u, "ReleaseDC", api.ReleaseDC) && bind(u, "SetWindowPos", api.SetWindowPos) &&
             bind(u, "AdjustWindowRectEx", api.AdjustWindowRectEx) && bind(u, "DestroyIcon", api.DestroyIcon) &&
             bind(u, "SetTimer", api.SetTimer) && bind(u, "KillTimer", api.KillTimer) &&
+            bind(u, "SendMessageW", api.SendMessageW) && bind(u, "SetFocus", api.SetFocus) &&
+            bind(u, "IsDialogMessageW", api.IsDialogMessageW) &&
             bind(g, "CreateFontW", api.CreateFontW) && bind(g, "DeleteObject", api.DeleteObject) &&
             bind(g, "SelectObject", api.SelectObject) && bind(g, "SetBkMode", api.SetBkMode) &&
             bind(g, "SetTextColor", api.SetTextColor) && bind(g, "CreateSolidBrush", api.CreateSolidBrush) &&
@@ -153,8 +160,10 @@ struct Window {
   UINT dpi = 96;
   int pad = 0, heading_height = 0, body_height = 0, bar_height = 0, status_height = 0;
   unsigned frame = 0;
+  bool disk = false, dismissed = false;
+  HWND button = nullptr;
 };
-Window* g_window = nullptr;
+thread_local Window* g_window = nullptr;
 
 int scaled(int dip, UINT dpi) { return MulDiv(dip, static_cast<int>(dpi), 96); }
 
@@ -189,14 +198,23 @@ int layout(Window& w) {
     w.api.SelectObject(dc, old);
     w.api.ReleaseDC(w.hwnd, dc);
   }
+  if (w.disk) {
+    const int top = w.pad + w.heading_height + scaled(8, w.dpi) + w.body_height + scaled(18, w.dpi);
+    const int height = scaled(36, w.dpi);
+    w.api.SetWindowPos(w.button, nullptr, w.pad, top, scaled(kWidthDip, w.dpi) - 2 * w.pad, height,
+                       SWP_NOZORDER | SWP_NOACTIVATE);
+    w.api.SendMessageW(w.button, WM_SETFONT, reinterpret_cast<WPARAM>(w.body_font), TRUE);
+    return top + height + w.pad;
+  }
   return w.pad + w.heading_height + scaled(8, w.dpi) + w.body_height + scaled(20, w.dpi) + w.bar_height +
          scaled(10, w.dpi) + w.status_height + w.pad;
 }
 
 RECT outer(const Window& w, int client_width, int client_height) {
   RECT r{0, 0, client_width, client_height};
-  if (w.api.AdjustWindowRectExForDpi) w.api.AdjustWindowRectExForDpi(&r, kStyle, FALSE, kExStyle, w.dpi);
-  else w.api.AdjustWindowRectEx(&r, kStyle, FALSE, kExStyle);
+  const DWORD extended = w.disk ? WS_EX_APPWINDOW : kExStyle;
+  if (w.api.AdjustWindowRectExForDpi) w.api.AdjustWindowRectExForDpi(&r, kStyle, FALSE, extended, w.dpi);
+  else w.api.AdjustWindowRectEx(&r, kStyle, FALSE, extended);
   return r;
 }
 
@@ -232,37 +250,39 @@ void paint(Window& w) {
   w.api.DrawTextW(mem, w.body.c_str(), -1, &r, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
   y += w.body_height + scaled(20, w.dpi);
 
-  // The bar: how much is unpacked, or a moving segment while the amount is not known.
-  const auto* progress = g_shared.progress;
-  const std::uint32_t phase = progress ? progress->phase.load(std::memory_order_relaxed) : deploy::Progress::starting;
-  const std::uint64_t total = progress ? progress->total.load(std::memory_order_relaxed) : 0;
-  const std::uint64_t done = progress ? progress->done.load(std::memory_order_relaxed) : 0;
-  RECT bar{w.pad, y, width - w.pad, y + w.bar_height};
-  w.api.FillRect(mem, &bar, w.track);
-  const int span = bar.right - bar.left;
-  if (phase == deploy::Progress::unpacking && total) {
-    RECT filled = bar;
-    filled.right = bar.left + static_cast<int>(static_cast<long long>(span) * percent(done, total) / 100);
-    if (filled.right > filled.left) w.api.FillRect(mem, &filled, w.fill);
-  } else if (span > 0) {
-    const int segment = span / 4;
-    const int travel = span + segment;
-    const int offset = static_cast<int>((w.frame * static_cast<unsigned>(scaled(6, w.dpi))) % static_cast<unsigned>(travel)) - segment;
-    RECT moving{bar.left + (offset < 0 ? 0 : offset), bar.top, bar.left + offset + segment, bar.bottom};
-    if (moving.right > bar.right) moving.right = bar.right;
-    if (moving.right > moving.left) w.api.FillRect(mem, &moving, w.fill);
-  }
-  y += w.bar_height + scaled(10, w.dpi);
+  if (!w.disk) {
+    // The bar: how much is unpacked, or a moving segment while the amount is not known.
+    const auto* progress = g_shared.progress;
+    const std::uint32_t phase = progress ? progress->phase.load(std::memory_order_relaxed) : deploy::Progress::starting;
+    const std::uint64_t total = progress ? progress->total.load(std::memory_order_relaxed) : 0;
+    const std::uint64_t done = progress ? progress->done.load(std::memory_order_relaxed) : 0;
+    RECT bar{w.pad, y, width - w.pad, y + w.bar_height};
+    w.api.FillRect(mem, &bar, w.track);
+    const int span = bar.right - bar.left;
+    if (phase == deploy::Progress::unpacking && total) {
+      RECT filled = bar;
+      filled.right = bar.left + static_cast<int>(static_cast<long long>(span) * percent(done, total) / 100);
+      if (filled.right > filled.left) w.api.FillRect(mem, &filled, w.fill);
+    } else if (span > 0) {
+      const int segment = span / 4;
+      const int travel = span + segment;
+      const int offset = static_cast<int>((w.frame * static_cast<unsigned>(scaled(6, w.dpi))) % static_cast<unsigned>(travel)) - segment;
+      RECT moving{bar.left + (offset < 0 ? 0 : offset), bar.top, bar.left + offset + segment, bar.bottom};
+      if (moving.right > bar.right) moving.right = bar.right;
+      if (moving.right > moving.left) w.api.FillRect(mem, &moving, w.fill);
+    }
+    y += w.bar_height + scaled(10, w.dpi);
 
-  std::wstring status;
-  try {
-    status = wide(status_text(w.text, phase, done, total));
-  } catch (...) {
+    std::wstring status;
+    try {
+      status = wide(status_text(w.text, phase, done, total));
+    } catch (...) {
+    }
+    w.api.SelectObject(mem, w.status_font);
+    w.api.SetTextColor(mem, kStatus);
+    r = {w.pad, y, width - w.pad, y + w.status_height};
+    w.api.DrawTextW(mem, status.c_str(), -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
   }
-  w.api.SelectObject(mem, w.status_font);
-  w.api.SetTextColor(mem, kStatus);
-  r = {w.pad, y, width - w.pad, y + w.status_height};
-  w.api.DrawTextW(mem, status.c_str(), -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
 
   w.api.BitBlt(dc, 0, 0, width, height, mem, 0, 0, SRCCOPY);
   w.api.SelectObject(mem, old_font);
@@ -286,7 +306,11 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
       w->api.InvalidateRect(hwnd, nullptr, FALSE);
       return 0;
     case WM_CLOSE:
+      if (w->disk) w->dismissed = true;
       return 0;  // Alt+F4 would not stop the work; the game opens by itself when it is done
+    case WM_COMMAND:
+      if (w->disk && (LOWORD(wparam) == IDOK || LOWORD(wparam) == IDCANCEL)) w->dismissed = true;
+      return 0;
     case WM_DPICHANGED: {
       w->dpi = HIWORD(wparam);
       const int height = layout(*w);
@@ -345,21 +369,21 @@ BOOL CALLBACK find_game_window(HWND hwnd, LPARAM data) {
 std::uint64_t elapsed_ms() { return GetTickCount64() - g_shared.began; }
 
 // Opens the window and runs it until the game's window appears or game_wait_ms pass after finish().
-Ended run_window() {
-  static Window window;  // one per process; plain storage, never destroyed while the thread may run
-  Window& w = window;
+Ended run_window(const DiskNotice* notice = nullptr, ULONGLONG deadline = 0) {
+  Window w;
+  w.disk = notice != nullptr;
   if (!bind(w.api)) return Ended::unavailable;
   // Crisp text at any scaling: per-monitor DPI for this thread's windows only, never the game's.
   if (w.api.SetThreadDpiAwarenessContext) w.api.SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-  try {
+  if (notice) {
+    w.title = w.heading = wide(notice->heading);
+    w.body = wide(notice->body);
+  } else {
     w.text = catalog(g_shared.language);
-  } catch (...) {
-    w.text = Catalog{};
+    w.title = wide(w.text.title);
+    w.heading = wide(w.text.heading);
+    w.body = wide(w.text.body);
   }
-  if (w.text.heading.empty()) w.text.heading = "RTX Remix";
-  w.title = wide(w.text.title);
-  w.heading = wide(w.text.heading);
-  w.body = wide(w.text.body);
   w.background = w.api.CreateSolidBrush(kBackground);
   w.track = w.api.CreateSolidBrush(kTrack);
   w.fill = w.api.CreateSolidBrush(kFill);
@@ -375,14 +399,19 @@ Ended run_window() {
   cls.hCursor = w.api.LoadCursorW(nullptr, IDC_ARROW);
   cls.hIcon = w.big_icon;
   cls.hIconSm = w.small_icon;
-  cls.lpszClassName = kClassName;
+  cls.lpszClassName = notice ? kDiskClass : kClassName;
   g_window = &w;
   if (!w.api.RegisterClassExW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return Ended::unavailable;
-  w.hwnd = w.api.CreateWindowExW(kExStyle, kClassName, w.title.c_str(), kStyle, CW_USEDEFAULT, CW_USEDEFAULT,
+  w.hwnd = w.api.CreateWindowExW(notice ? WS_EX_APPWINDOW : kExStyle, cls.lpszClassName, w.title.c_str(),
+                                 kStyle | (notice ? WS_CLIPCHILDREN : 0), CW_USEDEFAULT, CW_USEDEFAULT,
                                  scaled(kWidthDip, 96), 200, nullptr, nullptr, self, nullptr);
   if (!w.hwnd) {
-    w.api.UnregisterClassW(kClassName, self);
+    w.api.UnregisterClassW(cls.lpszClassName, self);
     return Ended::unavailable;
+  }
+  if (notice) {
+    w.button = w.api.CreateWindowExW(0, L"BUTTON", wide(notice->button).c_str(),
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 1, 1, w.hwnd, reinterpret_cast<HMENU>(IDOK), self, nullptr);
   }
   w.dpi = w.api.GetDpiForWindow ? w.api.GetDpiForWindow(w.hwnd) : 96;
   if (!w.dpi) w.dpi = 96;
@@ -402,30 +431,41 @@ Ended run_window() {
   const int height = size.bottom - size.top;
   w.api.SetWindowPos(w.hwnd, HWND_TOP, work.left + (work.right - work.left - width) / 2,
                      work.top + (work.bottom - work.top - height) / 2, width, height, SWP_NOACTIVATE);
-  w.api.ShowWindow(w.hwnd, SW_SHOWNOACTIVATE);
+  if (notice && (!w.button || GetTickCount64() >= deadline)) w.dismissed = true;
+  if (!w.dismissed) w.api.ShowWindow(w.hwnd, notice ? SW_SHOW : SW_SHOWNOACTIVATE);
+  if (notice && !w.dismissed) w.api.SetFocus(w.button);
   w.api.UpdateWindow(w.hwnd);
-  g_shared.shown_after_ms.store(elapsed_ms());
-  g_shared.shown.store(true);
+  if (!notice) {
+    g_shared.shown_after_ms.store(elapsed_ms());
+    g_shared.shown.store(true);
+  }
 
   Ended result = Ended::timed_out;
   bool finished = false;
   ULONGLONG finished_at = 0;
   // Redraws come from a timer: invalidating on every pass would keep paint input pending, and the
   // wait below would return at once forever (R22 found it spinning and missing the end of start-up).
-  w.api.SetTimer(w.hwnd, 1, 80, nullptr);
+  if (!notice) w.api.SetTimer(w.hwnd, 1, 80, nullptr);
   for (;;) {
+    if (notice && (w.dismissed || GetTickCount64() >= deadline)) {
+      if (!w.button) result = Ended::unavailable;
+      else if (w.dismissed && GetTickCount64() < deadline) result = Ended::dismissed;
+      break;
+    }
     // Sleep until a message or the end of start-up work arrives (after that, only messages and the
     // clock). Which of the two woke it is not trusted: the event is checked on every pass.
-    if (finished) w.api.MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
+    if (notice || finished) w.api.MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
     else w.api.MsgWaitForMultipleObjects(1, &g_shared.finished, FALSE, 100, QS_ALLINPUT);
     MSG message{};
     bool quit = false;
-    while (w.api.PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+    for (unsigned count = 0; count < 64 && w.api.PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++count) {
       if (message.message == WM_QUIT) quit = true;
+      if (notice && w.api.IsDialogMessageW(w.hwnd, &message)) continue;
       w.api.TranslateMessage(&message);
       w.api.DispatchMessageW(&message);
     }
     if (quit) break;
+    if (notice) continue;
     if (!finished && WaitForSingleObject(g_shared.finished, 0) == WAIT_OBJECT_0) {
       finished = true;
       finished_at = GetTickCount64();
@@ -440,10 +480,11 @@ Ended run_window() {
       if (GetTickCount64() - finished_at >= g_shared.game_wait_ms) break;
     }
   }
-  w.api.KillTimer(w.hwnd, 1);
+  if (!notice) w.api.KillTimer(w.hwnd, 1);
   w.api.DestroyWindow(w.hwnd);
   w.hwnd = nullptr;
-  w.api.UnregisterClassW(kClassName, self);
+  w.api.UnregisterClassW(cls.lpszClassName, self);
+  g_window = nullptr;
   free_fonts(w);
   for (HBRUSH* b : {&w.background, &w.track, &w.fill}) {
     if (*b) w.api.DeleteObject(*b);
@@ -480,7 +521,38 @@ DWORD WINAPI thread_main(void*) {
   g_shared.ended.store(static_cast<int>(result));
   return 0;
 }
+
+struct DiskRequest { DiskNotice notice; ULONGLONG deadline; };
+DWORD run_disk(void* argument) noexcept {
+  const std::unique_ptr<DiskRequest> request(static_cast<DiskRequest*>(argument));
+  try {
+    const auto result = run_window(&request->notice, request->deadline);
+    if (result == Ended::dismissed) return static_cast<DWORD>(DiskResult::continued);
+    if (result == Ended::timed_out) return static_cast<DWORD>(DiskResult::timed_out);
+  } catch (...) { }
+  return static_cast<DWORD>(DiskResult::unavailable);
+}
+DWORD WINAPI disk_thread(void* argument) {
+  __try { return run_disk(argument); }
+  __except (EXCEPTION_EXECUTE_HANDLER) { return static_cast<DWORD>(DiskResult::unavailable); }
+}
 }  // namespace
+
+DiskResult show_disk_notice(DiskNotice notice, std::uint32_t timeout_ms) noexcept {
+  try {
+    finish();  // a visible progress window yields to the notice
+    const DWORD budget = (std::min)(timeout_ms, kDiskWaitMs);
+    auto* request = new DiskRequest{std::move(notice), GetTickCount64() + budget};
+    const HANDLE thread = CreateThread(nullptr, 0, disk_thread, request, 0, nullptr);
+    if (!thread) { delete request; return DiskResult::unavailable; }
+    DWORD result = static_cast<DWORD>(DiskResult::unavailable);
+    const auto wait = WaitForSingleObject(thread, budget);
+    if (wait == WAIT_OBJECT_0) GetExitCodeThread(thread, &result);
+    if (wait == WAIT_TIMEOUT) result = static_cast<DWORD>(DiskResult::timed_out);
+    CloseHandle(thread);
+    return static_cast<DiskResult>(result);
+  } catch (...) { return DiskResult::unavailable; }
+}
 
 void start(std::string_view language, const deploy::Progress* progress, Mode mode, std::uint32_t game_wait_ms) noexcept {
   if (mode == Mode::off || g_shared.started.exchange(true)) return;
@@ -501,10 +573,12 @@ void finish() noexcept {
   if (g_shared.finished) SetEvent(g_shared.finished);
 }
 
+bool shown() noexcept { return g_shared.shown.load(); }
+
 std::string note() {
   if (!g_shared.started.load()) return "loading window off (NATIVE_LOADER_LOADING_WINDOW)";
   if (g_shared.ended.load() == static_cast<int>(Ended::unavailable)) return "loading window unavailable";
-  if (!g_shared.shown.load()) return "loading window not needed: nothing large to unpack and start-up was quick";
+  if (!shown()) return "loading window not needed: nothing large to unpack and start-up was quick";
   return "loading window shown " + std::to_string(g_shared.shown_after_ms.load()) +
          " ms into start-up; it closes when the game's window appears";
 }

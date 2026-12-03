@@ -4,6 +4,7 @@
 #include "nl/session.h"
 #include "nl/status.h"
 #include <windows.h>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <optional>
@@ -36,6 +37,7 @@ class RuntimeActivation {
   };
   std::vector<Environment> environment_;
   cmdline::SwapResult command_line_;
+  std::array<HANDLE, 3> vram_pins_{};
   HMODULE vulkan_ = nullptr;
   HMODULE runtime_ = nullptr;
   std::vector<HMODULE> preloaded_;  // the runtime's late bare-name DLLs, loaded after it (ADR 0030)

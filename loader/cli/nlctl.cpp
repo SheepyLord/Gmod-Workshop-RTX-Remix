@@ -63,12 +63,12 @@ const char* container_name(nl::gma::Container kind) {
 
 // Size of the GMAD stream: the file size for plain archives, the declared decompressed size for
 // LZMA-wrapped ones (nullopt when the stream does not declare it).
-std::optional<std::uint64_t> stream_size(const fs::path& file, const nl::gma::Source& source) {
+std::optional<std::uint64_t> stream_size(std::uint64_t disk_size, const nl::gma::Source& source) {
   if (const auto* lzma = dynamic_cast<const nl::lzma::Source*>(&source)) {
     if (!lzma->header().size_known()) return std::nullopt;
     return lzma->header().uncompressed_size;
   }
-  return fs::file_size(file);
+  return disk_size;
 }
 
 // How the stream's size relates to the index: the 4-byte CRC trailer is optional (legacy items).
@@ -101,6 +101,7 @@ const char* trailer_json(Fit fit) {
 }
 
 struct Opened {
+  std::uint64_t file_size = 0;
   std::unique_ptr<nl::gma::Source> source;
   nl::gma::Container kind = nl::gma::Container::unknown;
   nl::gma::Index index;
@@ -109,9 +110,11 @@ struct Opened {
 
 Opened open_and_index(const fs::path& file) {
   Opened o;
-  o.source = nl::gma::open_archive(file, &o.kind);
+  const nl::gma::FileSource archive(file);
+  o.file_size = archive.size();
+  o.source = nl::gma::open_archive(archive, &o.kind);
   o.index = nl::gma::read_index(*o.source);
-  o.stream_size = stream_size(file, *o.source);
+  o.stream_size = stream_size(o.file_size, *o.source);
   return o;
 }
 
@@ -119,7 +122,7 @@ std::string index_json(const fs::path& file, const Opened& o) {
   const auto& index = o.index;
   std::string out = "{\n  \"file\": " + nl::json::quote(utf8(file));
   out += ",\n  \"container\": \"" + std::string(container_name(o.kind)) + "\"";
-  out += ",\n  \"file_size\": " + std::to_string(fs::file_size(file));
+  out += ",\n  \"file_size\": " + std::to_string(o.file_size);
   out += ",\n  \"stream_size\": " + (o.stream_size ? std::to_string(*o.stream_size) : std::string("null"));
   out += ",\n  \"version\": " + std::to_string(index.version);
   out += ",\n  \"steamid\": " + std::to_string(index.steamid);
@@ -215,27 +218,32 @@ int cmd_scan(const fs::path& folder, bool json) {
   std::size_t total = 0, parsed = 0, lzma = 0, without_crc_trailer = 0, with_trailing_data = 0, entries = 0;
   std::vector<Failure> failures;
   std::error_code ec;
-  fs::recursive_directory_iterator it(folder, fs::directory_options::none, ec), end;
+  if (nl::fs::stat(folder).link) throw nl::package::Error("scan folder is a link or reparse point");
+  const fs::path extended(nl::fs::long_path(folder));
+  fs::recursive_directory_iterator it(extended, fs::directory_options::none, ec), end;
   if (ec) throw fs::filesystem_error("cannot scan folder", folder, ec);
-  for (; it != end; it.increment(ec)) {
-    if (ec) {
-      failures.push_back({utf8(folder), "directory walk stopped: " + ec.message()});
-      break;
-    }
+  for (; it != end && !ec; it.increment(ec)) {
+    const auto display_path = [&] { return utf8(folder / it->path().lexically_relative(extended)); };
     // A folder the walk would enter but cannot list is reported and left out, so the walk goes on.
     // Links and junctions are not entered (the walk does not follow them), so they are not probed.
-    std::error_code type;
-    const fs::file_status own = it->symlink_status(type);
-    if (type) {
-      failures.push_back({utf8(it->path()), "not scanned: its attributes cannot be read: " + type.message()});
+    nl::fs::Stat own;
+    try {
+      own = nl::fs::stat(it->path());
+      if (!own.exists) throw nl::package::Error("entry disappeared");
+    } catch (const std::exception& error) {
+      failures.push_back({display_path(), "not scanned: " + std::string(error.what())});
       it.disable_recursion_pending();
       continue;
     }
-    if (fs::is_directory(own)) {
+    if (own.link) {
+      it.disable_recursion_pending();
+      continue;
+    }
+    if (own.directory) {
       std::error_code open;
       fs::directory_iterator probe(it->path(), open);
       if (open) {
-        failures.push_back({utf8(it->path()), "folder not scanned: " + open.message()});
+        failures.push_back({display_path(), "folder not scanned: " + open.message()});
         it.disable_recursion_pending();
       }
       continue;
@@ -245,18 +253,12 @@ int cmd_scan(const fs::path& folder, bool json) {
                    [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
     // Workshop items are <name>.gma (plain) or, for older uploads, <hash>_legacy.bin (LZMA-wrapped).
     if (extension != L".gma" && extension != L".bin") continue;
-    const bool regular = it->is_regular_file(type);
-    if (type) {
-      failures.push_back({utf8(it->path()), "not scanned: its attributes cannot be read: " + type.message()});
-      continue;
-    }
-    if (!regular) continue;
     ++total;
     try {
       const Opened o = open_and_index(it->path());
       const Fit fit = classify(o.stream_size, o.index);
       if (fit == Fit::truncated || fit == Fit::partial_trailer) {
-        failures.push_back({utf8(it->path()), fit == Fit::truncated
+        failures.push_back({display_path(), fit == Fit::truncated
                                                   ? "truncated: the stream ends inside the declared contents"
                                                   : "truncated: the stream ends inside the CRC trailer"});
         continue;
@@ -267,9 +269,10 @@ int cmd_scan(const fs::path& folder, bool json) {
       if (o.kind == nl::gma::Container::lzma) ++lzma;
       entries += o.index.entries.size();
     } catch (const std::exception& e) {
-      failures.push_back({utf8(it->path()), e.what()});
+      failures.push_back({display_path(), e.what()});
     }
   }
+  if (ec) failures.push_back({utf8(folder), "directory walk stopped: " + ec.message()});
   if (json) {
     std::string out = "{\n  \"folder\": " + nl::json::quote(utf8(folder));
     out += ",\n  \"total\": " + std::to_string(total) + ",\n  \"parsed\": " + std::to_string(parsed);
@@ -336,7 +339,7 @@ std::string manifest_json(const nl::package::Package& package) {
 // Loads a package (.gma or development folder) and validates its manifest against its files.
 int cmd_manifest(const fs::path& location, bool json) {
   try {
-    auto contents = fs::is_directory(location) ? nl::package::open_folder(location) : nl::package::open_archive(location);
+    auto contents = nl::fs::stat(location).directory ? nl::package::open_folder(location) : nl::package::open_archive(location);
     const auto package = nl::package::load(std::move(contents));
     if (json) {
       print(manifest_json(package));
@@ -528,7 +531,7 @@ int cmd_activation(const fs::path& game_root, bool json) {
         (plan.non_nvidia ? ": no NVIDIA GPU, Remix chooses its preset (" + std::string(nl::activate::kNonNvidiaLayer) + ")" : "") + "\n");
   for (const auto& [name, value] : plan.env) print("env         " + name + "=" + value + "\n");
   print("performance " + std::string(nl::performance::name(plan.performance_tier.tier)) + " (" + plan.performance_tier.source +
-        "): " + plan.performance_tier.reason + "\n");
+        "): " + nl::performance::reason(plan.performance_tier) + "\n");
   if (!plan.performance_tier.adapter.empty())
     print("tier adapter " + plan.performance_tier.adapter + " (" + std::to_string(plan.performance_tier.dedicated_vram_mib) + " MiB)\n");
   if (!plan.performance_tier.layer.empty()) print("tier layer  " + plan.performance_tier.layer + "\n");

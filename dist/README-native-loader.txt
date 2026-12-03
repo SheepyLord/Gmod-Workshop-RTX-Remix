@@ -67,11 +67,10 @@ Install
      from the release page, replace bin\win64\winmm.dll in the game folder, then restart.
      The Workshop package updates automatically; the loaded DLL needs this manual replacement.
      Later skips this start; Don't remind me remembers only that release, so a newer one asks again.
-   - Before opening the multiplayer browser, RTX sessions warn that servers may forbid RTX Remix
-     or ReShade and may kick or ban users. Check each server's rules. Online performance and
-     stability are not guaranteed, especially without that map's PBR/RTX content. Use this add-on
-     on servers at your own risk; its developers take no responsibility for any consequences.
-     Continue opens the browser; Back returns home. Don't show this again is saved on Continue.
+   - In an RTX session, the Workshop add-on shows a card before opening the multiplayer
+     browser. Check the server's rules for RTX Remix and ReShade. "I understand, continue"
+     opens the browser once. "Don't show this again" opens it and remembers your choice.
+     "Back" returns to the menu.
    - With RTX the game opens as a borderless window covering your main screen. Exclusive fullscreen
      crashes the RTX Remix runtime. For another size, add -w <width> -h <height> to the game's launch
      options in Steam; a -windowed or -fullscreen of yours there is used as it is.

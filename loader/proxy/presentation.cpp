@@ -222,11 +222,12 @@ Prepared prepare(const std::filesystem::path& root, const journal::Generation& g
       refuse_source_links(source);
       const auto before = fs::stat(source);
       if (before.directory) throw std::runtime_error("Workshop source is not an ordinary archive");
-      const auto package = package::load(package::open_archive(source));
+      const gma::FileSource opened(source);
+      const auto package = package::load(package::open_archive(source, opened));
       if (package.manifest_sha256 != current.manifest_sha256 || package.manifest.id != current.id ||
           package.manifest.version.text != current.version)
         throw std::runtime_error("Workshop source differs from the deployed generation");
-      auto stream = gma::open_archive(source);
+      auto stream = gma::open_archive(opened);
       const auto index = gma::read_index(*stream);
       const auto after = fs::stat(source);
       if (after.link || after.directory || !after.exists || after.size != before.size || after.mtime != before.mtime)

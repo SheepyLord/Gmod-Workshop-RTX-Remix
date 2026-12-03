@@ -1,5 +1,6 @@
 #include "gma_fixture.h"
 #include "nl/gma.h"
+#include "nl/fs.h"
 #include "nl/package.h"
 #include "nl_test.h"
 
@@ -56,7 +57,7 @@ fs::path write_gma(const fs::path& dir, const std::string& name, const Files& fi
 
 fs::path write_folder(const fs::path& dir, const Files& files) {
   for (const auto& [path, bytes] : files) {
-    const fs::path target = dir / fs::path(path);
+    const fs::path target = (dir / fs::path(path)).make_preferred();
     fs::create_directories(target.parent_path());
     std::ofstream(target, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
   }
@@ -167,5 +168,71 @@ TEST_CASE("package: folders containing junctions are refused") {
   } else {
     std::printf("  (skipped: could not create a junction)\n");
   }
+  fs::remove_all(dir);
+}
+
+TEST_CASE("package: ordinary unprefixed long folder and archive paths support indexing, reading and extraction") {
+  const auto dir = nl::test::scratch_dir("package_deep");
+  struct Cleanup {
+    fs::path extended;
+    ~Cleanup() { std::error_code ignored; fs::remove_all(extended, ignored); }
+  } cleanup{nl::fs::long_path(dir)};
+  auto deep = fs::absolute(dir);
+  while (deep.native().size() < 270) deep /= "ordinary-directory-at-depth";
+  const fs::path extended(nl::fs::long_path(deep));
+  const auto files = with_manifest(kPayload, manifest_for(kPayload));
+  write_folder(extended / "package", files);
+  write_gma(extended, "runtime.gma", files);
+  for (bool archive : {false, true}) {
+    const auto package = nl::package::load(archive ? nl::package::open_archive(deep / "runtime.gma") :
+                                                     nl::package::open_folder(deep / "package"));
+    CHECK(package.manifest.id == "test-runtime");
+    CHECK(package.contents->read("native/payload/config/rtx.conf", 32) == "rtx.x = 1\n");
+    Collect sink;
+    package.contents->extract({"native/payload/runtime/d3d9.dll"}, sink);
+    CHECK(sink.ended == 1 && sink.got["native/payload/runtime/d3d9.dll"] == "MZ-not-a-dll");
+  }
+}
+
+TEST_CASE("package: reads and extraction keep the indexed archive across a Workshop replacement") {
+  const auto dir = nl::test::scratch_dir("pinned_archive");
+  const auto file = write_gma(dir, "item.gma", {{"version.txt", "first"}});
+  auto indexed = nl::package::open_archive(file);
+  const auto update = write_gma(dir, "next.gma", {{"version.txt", "later"}});
+  fs::rename(file, dir / "previous.gma");
+  fs::rename(update, file);
+  CHECK(indexed->read("version.txt", 32) == "first");
+  Collect sink;
+  indexed->extract({"version.txt"}, sink);
+  CHECK(sink.got["version.txt"] == "first");
+  CHECK(nl::package::open_archive(file)->read("version.txt", 32) == "later");
+  indexed.reset();
+  fs::remove_all(dir);
+}
+
+TEST_CASE("package: directory-only trees obey separate visit and depth bounds") {
+  const auto dir = nl::test::scratch_dir("bounded_folders");
+  for (const char* leaf : {"a", "b", "c"}) fs::create_directory(dir / leaf);
+  const auto error = [&](nl::package::FolderLimits limits) -> std::string {
+    try { nl::package::open_folder(dir, limits); return {}; }
+    catch (const nl::package::Error& e) { return e.what(); }
+  };
+  CHECK(error({3, 1}).empty());
+  CHECK(error({2, 4}).find("entry count limit") != std::string::npos);
+  fs::create_directories(dir / "a" / "child" / "leaf");
+  CHECK(error({8, 2}).find("depth limit") != std::string::npos);
+  CHECK(error({5, 3}).empty());
+  fs::remove_all(dir);
+}
+
+TEST_CASE("package: a folder entry changed since enumeration is refused by both readers") {
+  const auto dir = nl::test::scratch_dir("folder_size");
+  write_folder(dir, {{"file.txt", "first"}});
+  const auto package = nl::package::open_folder(dir);
+  std::ofstream(dir / "file.txt", std::ios::binary) << "different length";
+  CHECK_THROWS_AS(package->read("file.txt", 128), nl::package::Error);
+  Collect output;
+  CHECK_THROWS_AS(package->extract({"file.txt"}, output), nl::package::Error);
+  CHECK(output.got.empty());
   fs::remove_all(dir);
 }

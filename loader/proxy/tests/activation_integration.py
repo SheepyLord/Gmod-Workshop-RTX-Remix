@@ -1,5 +1,6 @@
 """Exercise M4 in generated game roots using a packaged fake runtime. Never starts a real game."""
 import argparse
+from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
 import hashlib
@@ -8,6 +9,7 @@ import os
 from pathlib import Path
 import shutil
 import statistics
+import struct
 import subprocess
 import sys
 import time
@@ -21,6 +23,45 @@ def write_json(path, value):
 def check(value, message):
     if not value:
         raise AssertionError(message)
+
+
+def reap_fixture(child):
+    try:
+        if child.poll() is None:
+            child.kill()
+        child.wait(timeout=5)
+    finally:
+        for pipe in (child.stdin, child.stdout, child.stderr):
+            if pipe is not None:
+                pipe.close()
+
+
+@contextmanager
+def fixture_process(*args, **kwargs):
+    child = subprocess.Popen(*args, **kwargs)
+    try:
+        yield child
+    except BaseException as original:
+        try:
+            reap_fixture(child)
+        except BaseException as cleanup:
+            raise original from cleanup
+        raise
+    else:
+        reap_fixture(child)
+
+
+def check_fixture_cleanup():
+    for timeout in (False, True):
+        original = AssertionError('fixture acknowledgement failed')
+        try:
+            with fixture_process([sys.executable, '-c', 'import time; time.sleep(1)']) as child:
+                if timeout:
+                    child.communicate(timeout=.03)
+                raise original
+        except (AssertionError, subprocess.TimeoutExpired) as error:
+            assert isinstance(error, subprocess.TimeoutExpired) if timeout else error is original
+            assert child.returncode is not None and child.returncode != 0, 'fixture exited naturally instead of being reaped on failure'
 
 
 def remove_tree(path):
@@ -47,6 +88,7 @@ def main():
     parser.add_argument('--layout', choices=['bin_win64', 'game_root'], default='bin_win64')
     parser.add_argument('--launcher', type=Path, help='the launcher.dll stand-in (game_root)')
     args = parser.parse_args()
+    check_fixture_cleanup()
     check(args.layout == 'bin_win64' or args.launcher, '--layout game_root needs --launcher')
     repo = args.repo.resolve()
     base = args.scratch.resolve()
@@ -124,7 +166,7 @@ def main():
         def save(self):
             write_json(self.root / 'native-loader/config.json', self.config)
 
-        def run(self, extra=(), env_extra=None, cwd=None, report_expected=True):
+        def run(self, extra=(), env_extra=None, cwd=None, report_expected=True, acknowledge_space=False):
             self.run_number += 1
             env = dict(os.environ)
             for name in ('NATIVE_LOADER_DISABLE', 'DXVK_RTX_CONFIG_FILE', 'DXVK_CONFIG_FILE', 'RTX_TEST', 'DXVK_LOG_LEVEL',
@@ -134,9 +176,30 @@ def main():
             argv = [str(self.exe), '--m4-probe', str(self.probe), *extra]
             original_command = subprocess.list2cmdline(argv)
             self.probe.unlink(missing_ok=True)
-            completed = subprocess.run(argv, cwd=cwd or self.root, env=env, timeout=30, capture_output=True,
-                                       creationflags=subprocess.CREATE_NO_WINDOW)
-            check(completed.returncode == 0, f'{self.name}: host exit {completed.returncode:#x}, {completed.stderr!r}')
+            with fixture_process(argv, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  creationflags=subprocess.CREATE_NO_WINDOW) as child:
+                if acknowledge_space:
+                    user = ctypes.WinDLL('user32', use_last_error=True)
+                    user.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+                    user.FindWindowExW.restype = wintypes.HWND
+                    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+                    user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+                    until = time.monotonic() + 15
+                    clicked = False
+                    while child.poll() is None and not clicked and time.monotonic() < until:
+                        hwnd = None
+                        while hwnd := user.FindWindowExW(None, hwnd, 'NativeLoaderDiskSpaceWindow', None):
+                            owner = wintypes.DWORD()
+                            user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                            if owner.value == child.pid:
+                                early = (self.root / 'native-loader/logs/loader.log').read_text(encoding='utf-8')
+                                check('wer.early=WER ' in early and not self.status.exists(), 'WER was not durable before deployment returned')
+                                clicked = bool(user.PostMessageW(hwnd, 0x111, 1, 0))  # WM_COMMAND / IDOK
+                                break
+                        time.sleep(.025)
+                    check(clicked, 'the first-install space window did not appear')
+                _, errors = child.communicate(timeout=40)
+                check(child.returncode == 0, f'{self.name}: host exit {child.returncode:#x}, {errors!r}')
             probe = json.loads(self.probe.read_text(encoding='utf-8'))
             status = json.loads(self.status.read_text(encoding='utf-8')) if self.status.exists() else None
             if report_expected:
@@ -205,6 +268,30 @@ def main():
         print('ok  ' + name, flush=True)
 
     try:
+        # A tiny GMAD with a real manifest and an indexed payload just as large as the volume.
+        # The space check must refuse before extraction ever reaches the one-byte payload.
+        full = Game('space')
+        size = shutil.disk_usage(full.root).total - (64 << 20)
+        path = 'native/payload/runtime/d3d9.dll'
+        manifest = json.dumps({'schema': 1, 'id': package_id, 'version': '8.0.0', 'kinds': ['remix-runtime'],
+                               'remix': {'entry': 'runtime/d3d9.dll'}, 'files': {path: {'size': size, 'sha256': 'a' * 64}}}).encode()
+        header = b'GMAD\x03' + bytes(16) + b'\0test\0{}\0test\0' + struct.pack('<I', 1)
+        def entry(i, name, length):
+            return struct.pack('<I', i) + name.encode() + b'\0' + struct.pack('<QI', length, 0)
+        oversized = header + entry(1, 'native/manifest.json', len(manifest)) + entry(2, path, size) + bytes(4) + manifest + b'x'
+        full.source.write_bytes(oversized)
+        result = full.run(env_extra={'NATIVE_LOADER_LOADING_WINDOW': 'auto'}, acknowledge_space=True)
+        vanilla(result)
+        check('not enough free disk space' in result[1]['deployment']['reason'], 'real preflight did not refuse')
+        check(any('disk space window: continued' in s for s in result[1]['session']['notes']), 'missing native window note')
+        shutil.copy2(package_a, full.source)
+        active(full, full.run())
+        full.source.write_bytes(oversized)
+        held = active(full, full.run())
+        check('not enough free disk space' in held['deployment']['reason'], 'update did not hit the same refusal')
+        check(not any('disk space window:' in s for s in held['session']['notes']), 'update duplicated the companion card')
+        passed('first install shows the disk remedy and starts vanilla; the same failure updating keeps RTX')
+
         game = Game('on-off-switch-rollback')
         first = active(game, game.run())
         check(first['deployment']['outcome'] == 'deployed', 'first launch did not deploy')
@@ -237,6 +324,8 @@ def main():
         game.save()
         off = game.run()
         vanilla(off)
+        for report in (first, off[1]):
+            check(any(note.startswith('WER ') for note in report['session']['notes']), 'early WER result missing')
         check(off[1]['activation']['outcome'] == 'inactive', 'RTX off not inactive')
         check(game.journal.read_bytes() == journal_bytes, 'RTX off removed deployment')
         passed('RTX off leaves process vanilla and packages deployed')

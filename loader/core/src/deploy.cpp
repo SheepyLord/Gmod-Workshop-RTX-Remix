@@ -232,8 +232,14 @@ struct Run {
   const legacy::Catalog* legacy_catalog;
   Progress* progress;  // may be null
   Report report;
+  SpaceFailure staging_space;
   Journal journal;
 };
+
+void record_space_error(Run& run, DWORD code) noexcept;
+void record_space_error(Run& run, const std::exception& error) noexcept {
+  if (const auto* failure = dynamic_cast<const fs::Error*>(&error)) record_space_error(run, failure->code());
+}
 
 // The file is as the loader recorded it: the same size and either the same time or, failing that
 // (or always, with `hash`), the same SHA-256.
@@ -509,6 +515,7 @@ bool begin(Run& run, Lock& lock) {
       return refuse(run, "Garry's Mod is running from this folder; close it first");
     }
     if (!lock.acquire(run.at(kLock))) {
+      record_space_error(run, lock.error());
       if (lock.error() == ERROR_SHARING_VIOLATION) run.report.blocked_by = Report::BlockedBy::deployer_lock;
       return refuse(run, lock.error() == ERROR_SHARING_VIOLATION
                              ? std::string("another deployment is running in this folder")
@@ -566,12 +573,14 @@ bool transact(Run& run, Journal next, const std::vector<Step>& steps, std::uint6
   } catch (const std::exception& e) {
     run.report.outcome = "failed";
     run.report.error = e.what();
+    record_space_error(run, e);
     try {
       for (auto it = steps.rbegin(); it != steps.rend(); ++it) undo(run, *it);
       j.pending.reset();
       journal::save(run.disk, run.root, j);
       run.report.error += "; the change was undone";
     } catch (const std::exception& again) {
+      if (!run.report.space_failure) record_space_error(run, again);
       run.report.error += std::string("; undoing it failed too (") + again.what() + "), so the next run finishes undoing it";
     }
     return false;
@@ -1024,9 +1033,44 @@ std::optional<Space> disk_space(const Run& run) {
   return Space{available.QuadPart, total.QuadPart};
 }
 
-void ensure_space(const std::optional<Space>& space, std::uint64_t needed) {
+void remember_space_failure(Run& run, const SpaceFailure& failure) noexcept {
+  if (!run.report.space_failure || !run.report.space_failure->runtime_too_large)
+    run.report.space_failure = failure;
+}
+
+void check_package_capacity(Run& run, const Planned& p, const std::optional<Space>& space, std::uint64_t own) {
+  if (!space || !own) return;
+  const bool runtime = p.record.remix.has_value();
+  if (own <= space->total && (!runtime || kSpareBytes <= space->total - own)) return;
+  if (runtime) remember_space_failure(run, {true, 0, own, space->available, kSpareBytes, space->total, true});
+  throw Broken{p.index, "its files declare " + std::to_string(own >> 20) +
+      (runtime ? " MiB and the loader must reserve 64 MiB, more than this disk holds (" :
+                 " MiB, more than this disk holds (") + std::to_string(space->total >> 20) + " MiB)"};
+}
+
+void record_space_error(Run& run, DWORD code) noexcept {
+  if (code != ERROR_DISK_FULL && code != ERROR_HANDLE_DISK_FULL) return;
+  auto figures = run.staging_space;
+  figures.windows_error = code;
+  figures.reserve = kSpareBytes;
+  figures.available.reset();  // preflight space can be stale after a failed write
+  try {
+    if (const auto space = disk_space(run)) {
+      figures.available = space->available;
+      figures.capacity = space->total;
+    }
+  } catch (...) { }  // a diagnostic must never interrupt the transaction's undo
+  remember_space_failure(run, figures);
+}
+
+void ensure_space(Run& run, const std::optional<Space>& space, std::uint64_t needed) {
+  run.staging_space.staging = needed;
+  run.staging_space.reserve = kSpareBytes;
+  if (space) run.staging_space.capacity = space->total;
   if (!needed || !space) return;  // nothing new, or cannot tell: go ahead
   if (space->available < needed || space->available - needed < kSpareBytes) {
+    run.staging_space.available = space->available;
+    remember_space_failure(run, run.staging_space);
     throw std::runtime_error("not enough free disk space: the new files need " + std::to_string(needed >> 20) + " MiB and " +
                              std::to_string(kSpareBytes >> 20) + " MiB should stay free, but only " +
                              std::to_string(space->available >> 20) + " MiB are free");
@@ -1090,6 +1134,8 @@ legacy::Migration plan_migration(const Run& run, std::uint64_t tx) {
 // a rollback's hold is in place and the plan no longer names the packages it came from, so the hold
 // ends with this run, which therefore writes the journal even when it changes nothing else.
 void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedByPackage& staged, bool release_hold) {
+  run.staging_space = {};
+  run.staging_space.installing_runtime = plan.runtime() != nullptr;
   std::vector<Planned> planned;
   for (std::size_t i = 0; i < plan.decisions.size(); ++i) {
     if (!plan.decisions[i].active) continue;
@@ -1192,13 +1238,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       const std::string key = fold(file.first);
       if (targets.back().count(key) && !done.count(key)) own = add_size(own, file.second.size);
     }
-    // More than the whole volume holds: no amount of freed space lets it deploy, so it is the
-    // package that is wrong, and it must not stop the others. One that only needs more free space
-    // than there is stops the run below, as it always did.
-    if (space && space->total && own > space->total) {
-      throw Broken{planned[i].index, "its files declare " + std::to_string(own >> 20) + " MiB, more than this disk holds (" +
-                                         std::to_string(space->total >> 20) + " MiB)"};
-    }
+    check_package_capacity(run, planned[i], space, own);
     needed = add_size(needed, own);
   }
   // The loading window's total: what the packages' files still to unpack hold. A later planning pass
@@ -1208,7 +1248,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     run.phase(Progress::unpacking);
   }
   for (const auto& file : migration.files) needed = add_size(needed, file.stock.size);
-  ensure_space(space, needed);
+  ensure_space(run, space, needed);
   for (std::size_t i = 0; i < planned.size(); ++i) {
     StagedFiles& done = staged[planned[i].index];
     std::set<std::string> missing;
@@ -1658,6 +1698,7 @@ Report guarded(Run& run, Body&& body) {
   } catch (const std::exception& e) {
     run.report.outcome = "failed";
     run.report.error = e.what();
+    record_space_error(run, e);
   }
   run.report.operations = run.disk.operations();
   return std::move(run.report);
@@ -1669,11 +1710,13 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
              const manifest::Version& loader, const Options& options) {
   Run run(root, options, "apply");
   return guarded(run, [&] {
-    Lock lock;
-    if (!begin(run, lock)) return;
     // A rollback's hold is compared with the plan as it stands, before any package is re-planned as
     // broken: a package that cannot be deployed must not turn a held set into one that is deployed.
     const planner::Plan first = planner::make_plan(considered, config, loader);
+    // Creating the lock or recovering an interrupted write can itself encounter a full volume.
+    run.staging_space.installing_runtime = first.runtime() != nullptr;
+    Lock lock;
+    if (!begin(run, lock)) return;
     bool release_hold = false;
     if (run.journal.hold) {
       if (plan_set(first) == *run.journal.hold) {

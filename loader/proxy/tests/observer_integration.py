@@ -1,5 +1,7 @@
 """Exercise the real rundll32 observer against copied synthetic hosts; never run GMod."""
 import argparse
+from contextlib import contextmanager
+import hashlib
 import ctypes
 from ctypes import wintypes
 from datetime import datetime, timezone
@@ -8,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import time
 
@@ -28,6 +31,23 @@ kernel.CloseHandle.restype = wintypes.BOOL
 REFUSED = 0x4E4C0000  # loader/proxy/observer.cpp: a refusing observer exits with this plus its reason
 
 
+@contextmanager
+def evidence_gate(root):
+    # The same per-root mutex the collector uses. Holding it fixes the order of the two real processes.
+    key = str(root.resolve()).translate(str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"))
+    name = 'Local\\NativeLoader.Evidence.' + hashlib.sha256(key.encode('utf-8')).hexdigest()
+    kernel.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel.CreateMutexW.restype = wintypes.HANDLE
+    kernel.ReleaseMutex.argtypes = [wintypes.HANDLE]
+    h = kernel.CreateMutexW(None, False, name)
+    assert h and kernel.WaitForSingleObject(h, 3000) in (0, 128)
+    try:
+        yield
+    finally:
+        kernel.ReleaseMutex(h)
+        kernel.CloseHandle(h)
+
+
 def wait_for(predicate, timeout=12):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -45,6 +65,33 @@ def write(root, path, text):
     target = root / path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding='utf-8')
+
+
+def stopped_dump(image, pid, created):
+    """Standard MINIDUMP_HEADER and its three identity/location streams, with no captured process memory."""
+    born = created // 10_000_000 - 11_644_473_600
+    reported = wait_for(lambda: int(time.time()) if int(time.time()) > born else None)
+    data = bytearray(struct.pack('<6IQ', 0x504D444D, 0xA793, 3, 32, 0, reported, 0) + bytes(36))
+
+    def append(value):
+        offset = len(data)
+        data.extend(value)
+        return offset
+
+    def module(path, base):
+        name = str(path).encode('utf-16-le')
+        record = bytearray(108)
+        struct.pack_into('<QIIII', record, 0, base, 4096, 0, 0, append(struct.pack('<I', len(name)) + name))
+        return record
+
+    modules = struct.pack('<I', 2) + module(image, 0x10000) + module(image.with_name('fixture.dll'), 0x40000)
+    exception = bytearray(168)
+    struct.pack_into('<I', exception, 8, 0xC0000005)
+    struct.pack_into('<Q', exception, 24, 0x403AB)
+    streams = [(4, modules), (15, struct.pack('<6I', 24, 3, pid, born, 0, 0)), (6, exception)]
+    for index, (kind, stream) in enumerate(streams):
+        struct.pack_into('<III', data, 32 + 12 * index, kind, len(stream), append(stream))
+    return data
 
 
 def check_outside_image(root, dll, rundll, env):
@@ -107,6 +154,17 @@ def main():
     scratch.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, NATIVE_LOADER_EXIT_REPORT='quiet')
     env.pop('NATIVE_LOADER_DISABLE', None)
+    wer = getattr(kernel, 'WerGetFlags', None) if main_layout and hasattr(kernel, 'WerSetFlags') else None
+    if wer:
+        wer.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        wer.restype = ctypes.c_long
+        env['NL_TEST_SEED_WER'] = '1'  # understood only by the synthetic main host
+
+    def check_flags(process, enabled):
+        if wer:
+            flags = wintypes.DWORD()
+            assert wer(wintypes.HANDLE(int(process._handle)), ctypes.byref(flags)) >= 0
+            assert flags.value in ((0x190, 0x90) if enabled else (0x10,)), hex(flags.value)
     # No Remix automation/consent variable is set; this host has no runtime at all.
     rundll = Path(os.environ['SystemRoot']) / 'System32/rundll32.exe'
 
@@ -127,6 +185,23 @@ def main():
     assert root.resolve().is_relative_to(scratch) and root.resolve() != scratch
     shutil.rmtree(root)
     print(f'PASS observer host forwards {proxy_name} exports', flush=True)
+    # Terminate while the evidence worker is waiting, before the completed status/log report.
+    early = scratch / ('early-wer-' + str(time.time_ns()))
+    early_host, _ = install(early)
+    write(early, 'native-loader/config.json', '{"schema":1,"diagnostics":{"memory_telemetry":"off"}}')
+    with evidence_gate(early):
+        child = subprocess.Popen([str(early_host), '--m4-hold', str(early / 'ready')], cwd=early, env=env)
+        try:
+            log = early / 'native-loader/logs/loader.log'
+            wait_for(lambda: 'wer.early=WER ' in log.read_text(encoding='utf-8'), timeout=4)
+            assert not (early / 'garrysmod/data/native-loader/status.json').exists()
+        finally:
+            child.kill()
+            child.wait(timeout=5)
+    assert 'wer.early=WER ' in log.read_text(encoding='utf-8')
+    assert early.resolve().parent == scratch
+    shutil.rmtree(early)
+    print('PASS WER outcome survives an early process exit', flush=True)
     cases = [
         ('clean', 0, '', 'clean'),
         ('clean-noise', 0, 'VK_ERROR_DEVICE_LOST (nonfatal)', 'clean'),
@@ -142,6 +217,12 @@ def main():
         ('cs', 1, 'Exception on CS thread', 'cs_exception'),
         ('gpu-marker', 1, '', 'device_lost'),
         ('dump', 0, '', 'crash'),
+        ('stopped-module', 0xC0000005, '', 'crash'),
+        ('live-mdmp', 0xC0000005, '', 'crash'),
+        ('sentry-mdmp', 0xC0000005, '', 'crash'),
+        ('gpu-mdmp', 0xC0000005, '', 'crash'),
+        ('handled', 8, '', 'out_of_memory'),
+        ('fast-restart', 0xC0000005, '', 'crash'),
         ('oom-dump', 1, '', 'out_of_memory'),
         ('commit-sample', 1, '', 'likely_out_of_memory'),
     ]
@@ -164,6 +245,7 @@ def main():
         observer = None
         try:
             wait_for(lambda: (root / 'ready').exists())
+            check_flags(process, True)
             notes = (root / 'native-loader/logs/loader.log').read_text(encoding='utf-8')
             started = re.search(r'exit observer ready: pid=(\d+)', notes)
             assert started, notes  # a refused observer names its reason in this log
@@ -178,6 +260,16 @@ def main():
                 write(root, 'rtx-remix/logs/last_gpu_crash.json', '{"event":"device_lost"}')
             if name == 'dump':
                 write(root, 'rtx-remix/logs/.sentry-native/reports/fresh.dmp', 'synthetic dump')
+            if name in ('stopped-module', 'live-mdmp', 'sentry-mdmp', 'gpu-mdmp', 'handled', 'fast-restart'):
+                times = [wintypes.FILETIME() for _ in range(4)]
+                assert kernel.GetProcessTimes(wintypes.HANDLE(int(process._handle)), *(ctypes.byref(t) for t in times))
+                created = (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+                relative = {'live-mdmp': 'crashes/fault.mdmp',
+                            'sentry-mdmp': 'rtx-remix/logs/.sentry-native/reports/fault.mdmp',
+                            'gpu-mdmp': 'native-loader/logs/gpu/fixture/nested/fault.mdmp'}.get(name, 'crashes/fault.dmp')
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(stopped_dump(host, process.pid, created))
             if name == 'oom-dump':
                 write(root, 'crashes/fresh.dmp', 'OUT OF MEMORY!')
             if name == 'commit-sample':
@@ -186,8 +278,20 @@ def main():
                     'schema': 1, 'session_token': status['session_token'],
                     'time_utc': datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
                     'commit_total': 90 << 30, 'commit_limit': 90 << 30}))
-            assert kernel.TerminateProcess(wintypes.HANDLE(int(process._handle)), code)
-            process.wait(timeout=10)
+            if name == 'fast-restart':
+                with evidence_gate(root):
+                    assert kernel.TerminateProcess(wintypes.HANDLE(int(process._handle)), code)
+                    process.wait(timeout=10)
+                    write(root, 'native-loader/config.json', '{"schema":1,"enabled":false}')
+                    subprocess.run([str(host), '--m4-probe', str(root / 'second.json')], cwd=root, env=env,
+                                   timeout=7, check=True, capture_output=True)
+                    new_log = root / 'native-loader/logs/loader.log'
+                    second = json.loads((root / 'second.json').read_text(encoding='utf-8'))
+                    assert f"process_id={second['process_id']}\n" in new_log.read_text(encoding='utf-8')
+                    assert (new_log.with_suffix('.log.1')).exists()
+            else:
+                assert kernel.TerminateProcess(wintypes.HANDLE(int(process._handle)), code)
+                process.wait(timeout=10)
             assert kernel.WaitForSingleObject(observer, 12000) == 0, 'quiet observer did not exit'
             marker = json.loads((root / 'native-loader/logs/session-start.json').read_text(encoding='utf-8'))
             end = marker['end']
@@ -200,6 +304,23 @@ def main():
             else:
                 assert len(reports) == 1 and end['abnormal'] is True
                 assert json.loads(reports[0].read_text(encoding='utf-8')) == end
+                recorded = (root / 'native-loader/logs/loader.log').read_text(encoding='utf-8')
+                assert recorded.startswith('native_loader_version=')
+                if name == 'fast-restart':
+                    assert 'exit_observer.stopped=' not in recorded
+                    rotated = (root / 'native-loader/logs/loader.log.1').read_text(encoding='utf-8')
+                    assert 'exit_observer.stopped=fixture.dll+0x3AB' in rotated
+                elif name in ('live-mdmp', 'sentry-mdmp', 'gpu-mdmp'):
+                    assert 'exit_observer.stopped=fixture.dll+0x3AB' in recorded
+                    # GPU keeps bounded supporting files of any extension; crashes and Sentry omit mdmp.
+                    assert bool(list(reports[0].parent.rglob('*.mdmp'))) == (name == 'gpu-mdmp')
+                    assert (root / relative).is_file()
+                elif name == 'handled':
+                    assert 'exit_observer.stopped=unavailable' in recorded
+                elif name == 'stopped-module':
+                    assert 'exit_observer.stopped=fixture.dll+0x3AB' in recorded, recorded
+                elif name == 'dump':
+                    assert 'exit_observer.stopped=unavailable' in recorded
             print('PASS', name, hex(code), expected, flush=True)
         finally:
             if process.poll() is None:
@@ -234,6 +355,7 @@ def main():
         process = subprocess.Popen([str(host), *arguments], cwd=root, env=child_env)
         try:
             wait_for(lambda: (root / 'ready').exists())
+            check_flags(process, policy == 'off')  # observer off still permits the bootstrap
         finally:
             process.terminate()
             process.wait(timeout=10)

@@ -3,6 +3,7 @@
 // with the same layout, and load(), which reads native/manifest.json and checks it against them.
 
 #include "nl/manifest.h"
+#include "nl/gma.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -50,11 +51,20 @@ class Contents {
 };
 
 // Index of a .gma; throws gma::FormatError for a malformed archive.
-std::unique_ptr<Contents> open_archive(const std::filesystem::path& gma);
+std::unique_ptr<Contents> open_archive(const std::filesystem::path& gma, gma::Links links = gma::Links::refuse);
 
-// Files below a folder, '/'-separated relative paths. Refuses symbolic links and other reparse
-// points anywhere below it, and folders with more than kMaxFolderEntries files.
+std::unique_ptr<Contents> open_archive(const std::filesystem::path& file, const gma::FileSource& archive);
+
+// Files below an ordinary folder, with '/'-separated relative names even for extended-length
+// inputs. Refuses a linked root, reparse points below it and more than kMaxFolderEntries files.
+struct FolderLimits {
+  std::size_t entries = 200000;  // files and directories together
+  unsigned depth = 64;          // immediate children have depth one
+};
 std::unique_ptr<Contents> open_folder(const std::filesystem::path& folder);
+#ifdef NL_TEST_HOOKS
+std::unique_ptr<Contents> open_folder(const std::filesystem::path& folder, FolderLimits limits);
+#endif
 
 struct Package {
   std::unique_ptr<Contents> contents;

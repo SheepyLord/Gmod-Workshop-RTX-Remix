@@ -2,8 +2,11 @@
 #include "exit_report.h"
 #include "loading.h"
 #include "nl_test.h"
+#include "wer_snapshots.h"
 #include <windows.h>
+#include <werapi.h>
 #include <array>
+#include <future>
 #include <string>
 
 namespace l = nl::proxy::loading;
@@ -25,7 +28,8 @@ HWND loading_window() {
 HWND wait_for_window(DWORD milliseconds) {
   const ULONGLONG until = GetTickCount64() + milliseconds;
   while (GetTickCount64() < until) {
-    if (HWND window = loading_window()) return window;
+    if (HWND window = loading_window(); window && IsWindowVisible(window) && l::shown())
+      return window;
     Sleep(20);
   }
   return nullptr;
@@ -159,6 +163,23 @@ TEST_CASE("loading window: Steam's language for the game comes between gmod_lang
   CHECK(r::language({}, "ja", r::app_language(manifest)) == "ja");
 }
 
+TEST_CASE("loading window: a handle alone or a visible but unpublished window is not ready") {
+  REQUIRE(l::reset_for_tests());
+  WNDCLASSW cls{};
+  cls.lpfnWndProc = DefWindowProcW;
+  cls.hInstance = GetModuleHandleW(nullptr);
+  cls.lpszClassName = l::kClassName;
+  REQUIRE(RegisterClassW(&cls));
+  HWND h = CreateWindowW(l::kClassName, L"fixture", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, cls.hInstance, nullptr);
+  REQUIRE(h);
+  CHECK(wait_for_window(50) == nullptr);
+  SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  CHECK(IsWindowVisible(h));
+  CHECK(wait_for_window(50) == nullptr);
+  DestroyWindow(h);
+  UnregisterClassW(l::kClassName, cls.hInstance);
+}
+
 TEST_CASE("loading window: opens, then closes when the game's window appears") {
   REQUIRE(l::reset_for_tests());
   nl::deploy::Progress progress;
@@ -224,4 +245,155 @@ TEST_CASE("loading window: a quick start with nothing to unpack never opens it")
   l::start("en", &progress, l::Mode::off);
   CHECK(l::note().find("off") != std::string::npos);
   CHECK(l::reset_for_tests());
+}
+
+TEST_CASE("disk notice: only an enabled first RTX install has a native remedy, with byte-exact figures") {
+  nl::config::Config config;
+  config.from_file = true;
+  nl::deploy::Report report;
+  report.outcome = "failed";
+  report.space_failure = nl::deploy::SpaceFailure{true, 0, 91, 101, 64 * kMiB};
+  std::optional<nl::journal::Journal> journal;
+  const auto notice = [&](bool on = true) { return l::disk_notice(on, config, report, journal, "V:", "en"); };
+  REQUIRE(notice());
+  CHECK(notice()->body.find("V:") != std::string::npos);
+  CHECK(notice()->body.find("91 bytes") != std::string::npos);
+  CHECK(notice()->body.find("101 bytes") != std::string::npos);
+  CHECK(notice()->body.find("64 MiB") != std::string::npos);
+  CHECK(notice()->body.find("67108854 more bytes") != std::string::npos);
+  CHECK(!notice(false));
+  config.enabled = false; CHECK(!notice()); config.enabled = true;
+  config.from_file = false; CHECK(!notice()); config.from_file = true;
+  config.remix_enabled = false; CHECK(!notice()); config.remix_enabled = true;
+  report.space_failure->installing_runtime = false; CHECK(!notice());
+  report.space_failure->installing_runtime = true;
+  journal.emplace().current.emplace().packages.emplace_back();
+  CHECK(notice());  // a content-only generation has no companion card
+  journal->current->packages.front().remix.emplace();
+  journal->current->packages.front().payload = "payload";
+  CHECK(!notice());  // update has the companion's card
+  journal->pending.emplace();
+  report.space_failure->installing_runtime = false;
+  report.space_failure->windows_error = ERROR_DISK_FULL;
+  REQUIRE(notice());
+  CHECK(notice()->heading == "An interrupted RTX update could not be finished");
+  report.space_failure->installing_runtime = true;
+  report.space_failure->windows_error = 0;
+
+  journal.reset();
+  for (auto code : {ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL}) {
+    report.space_failure->windows_error = code;
+    report.space_failure->available.reset();
+    REQUIRE(notice());
+    CHECK(notice()->body.find("91 bytes") != std::string::npos);
+    CHECK(notice()->body.find("bytes are available") == std::string::npos);
+    CHECK(notice()->body.find("more bytes") == std::string::npos);
+  }
+  report.outcome = "refused";
+  report.space_failure->staging.reset();  // the staging volume refused the lock before the byte count
+  REQUIRE(notice());
+  CHECK(notice()->body.find("Staging requires") == std::string::npos);
+  CHECK(notice()->body.find("64 MiB") != std::string::npos);
+  report.space_failure->capacity = 1;  // even before measuring staging, this quota cannot supply the reserve
+  CHECK(notice()->body.find("This drive is too small for RTX") != std::string::npos);
+  report.space_failure->windows_error = ERROR_ACCESS_DENIED; CHECK(!notice());
+  report.outcome = "deployed";  // an independent package committed after the runtime was skipped
+  report.space_failure = nl::deploy::SpaceFailure{true, 0, 100, 90, 64 * kMiB, 100, true};
+  REQUIRE(notice());
+  CHECK(notice()->body.find("This drive is too small for RTX") != std::string::npos);
+  CHECK(notice()->body.find("100 bytes in total") != std::string::npos);
+  CHECK(notice()->body.find("more bytes") == std::string::npos);
+  report.space_failure.reset(); CHECK(!notice());
+}
+
+TEST_CASE("disk notice: the localized button continues and the unattended window closes itself") {
+  nl::config::Config config;
+  config.from_file = true;
+  nl::deploy::Report report;
+  report.outcome = "failed";
+  report.space_failure = nl::deploy::SpaceFailure{true, 0, 100, 5, 64 * kMiB};
+  for (const char* language : {"en", "zh-CN", "zh-TW", "ja", "ko", "fr", "ru"}) {
+    const auto text = l::disk_notice(true, config, report, {}, "V:", language);
+    REQUIRE(text);
+    CHECK(!text->heading.empty() && !text->button.empty() && text->body.find('{') == std::string::npos);
+  }
+  const auto text = *l::disk_notice(true, config, report, {}, "V:", "fr");
+  auto run = std::async(std::launch::async, [&] { return l::show_disk_notice(text, 7000); });
+  const auto window = [] {
+    HWND h = nullptr;
+    while ((h = FindWindowExW(nullptr, h, l::kDiskClass, nullptr))) {
+      DWORD pid{}; GetWindowThreadProcessId(h, &pid);
+      if (pid == GetCurrentProcessId() && IsWindowVisible(h)) return h;
+    }
+    return static_cast<HWND>(nullptr);
+  };
+  HWND h{};
+  for (unsigned i = 0; !h && i < 250; ++i) { h = window(); if (!h) Sleep(20); }
+  REQUIRE(h);
+  HWND button = GetDlgItem(h, IDOK);
+  REQUIRE(button);
+  wchar_t caption[64]{};
+  GetWindowTextW(button, caption, 64);
+  CHECK(std::wstring(caption) == L"Continuer sans RTX");
+  CHECK(FindWindowExW(h, button, L"BUTTON", nullptr) == nullptr);
+  PostMessageW(button, BM_CLICK, 0, 0);
+  CHECK(run.get() == l::DiskResult::continued);
+  CHECK(l::show_disk_notice(text, 400) == l::DiskResult::timed_out);
+  for (unsigned i = 0; window() && i < 100; ++i) Sleep(20);
+  CHECK(!window());
+}
+
+namespace {
+DWORD read_flags;
+HRESULT read_result;
+std::vector<DWORD> writes;
+unsigned refusals;
+std::optional<DWORD> concurrent_flags;
+bool unreadable_retry;
+HRESULT WINAPI get_flags(HANDLE h, DWORD* flags) {
+  CHECK(h == GetCurrentProcess());
+  *flags = !writes.empty() && concurrent_flags ? *concurrent_flags : read_flags;
+  return !writes.empty() && unreadable_retry ? E_FAIL : read_result;
+}
+HRESULT WINAPI set_flags(DWORD flags) {
+  writes.push_back(flags);
+  return writes.size() <= refusals ? E_ACCESSDENIED : S_OK;
+}
+}
+TEST_CASE("WER snapshots: absent or unreadable flags skip, unrelated flags survive both attempts") {
+  namespace w = nl::proxy::wer;
+  constexpr DWORD foreign = WER_FAULT_REPORTING_ALWAYS_SHOW_UI;
+  constexpr DWORD crash = WER_FAULT_REPORTING_DISABLE_SNAPSHOT_CRASH;
+  constexpr DWORD hang = WER_FAULT_REPORTING_DISABLE_SNAPSHOT_HANG;
+  CHECK(!w::snapshot_flags({}));
+  const auto flags = w::snapshot_flags(foreign);
+  REQUIRE(flags);
+  CHECK(flags->both == (foreign | hang | crash));
+  CHECK(flags->crash_only == (foreign | crash));
+  writes.clear(); read_flags = foreign; read_result = E_FAIL; refusals = 0;
+  CHECK(std::string(w::apply({nullptr, set_flags})).find("unavailable") != std::string::npos);
+  CHECK(std::string(w::apply({get_flags, nullptr})).find("unavailable") != std::string::npos);
+  CHECK(std::string(w::apply({get_flags, set_flags})).find("unreadable") != std::string::npos);
+  CHECK(writes.empty());
+  read_result = S_OK;
+  for (refusals = 0; refusals <= 2; ++refusals) {
+    writes.clear();
+    const auto note = std::string(w::apply({get_flags, set_flags}));
+    REQUIRE(writes.size() == (refusals ? 2u : 1u));
+    CHECK(writes.front() == flags->both);
+    if (refusals) CHECK(writes.back() == flags->crash_only);
+    CHECK(note.find(refusals == 2 ? "unchanged" : "switched off") != std::string::npos);
+  }
+  read_flags = flags->both; writes.clear();
+  CHECK(std::string(w::apply({get_flags, set_flags})).find("already off") != std::string::npos);
+  CHECK(writes.empty());
+  refusals = 1;
+  read_flags = foreign;
+  concurrent_flags = foreign | WER_FAULT_REPORTING_FLAG_NOHEAP;
+  w::apply({get_flags, set_flags});
+  REQUIRE(writes.size() == 2);
+  CHECK(writes.back() == (*concurrent_flags | crash));
+  writes.clear(); unreadable_retry = true;
+  CHECK(std::string(w::apply({get_flags, set_flags})).find("unreadable") != std::string::npos);
+  CHECK(writes.size() == 1);
 }

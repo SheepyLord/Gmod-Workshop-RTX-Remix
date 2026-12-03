@@ -64,6 +64,7 @@ Selection classify(const std::vector<Adapter>& adapters, config::PerformanceTier
   result.dedicated_vram_mib = largest->dedicated_video_memory / (std::uint64_t{1} << 20);
   // Compare bytes so boundary adapters are classified before any MiB rounding.
   const auto memory = largest->dedicated_video_memory;
+  if (!overridden && memory) result.low_memory_gpu = memory <= (std::uint64_t{8} << 30);
   const Tier vram = memory <= (std::uint64_t{8704} << 20) ? Tier::low
                   : memory <= (std::uint64_t{12800} << 20) ? Tier::medium : Tier::high;
   const auto model = class_tier(largest->description);
@@ -77,12 +78,21 @@ Selection classify(const std::vector<Adapter>& adapters, config::PerformanceTier
     result.source = "config";
     result.reason = "remix.performance_tier=" + std::string(name(result.tier)) + "; " + result.reason;
   }
+  if (!memory) result.reason += "; dedicated VRAM unreadable, keeping the tier's low-memory default";
   return result;
+}
+
+std::string reason(const Selection& s) {
+  if (s.vram_layer_listed && s.low_memory_gpu)
+    return s.reason + (*s.low_memory_gpu ? "; dedicated VRAM at most 8 GiB, lowMemoryGpu on" :
+                                          "; dedicated VRAM above 8 GiB, lowMemoryGpu off");
+  if (s.tier == Tier::low && s.low_memory_gpu) return s.reason + "; no loader VRAM override";
+  return s.reason;
 }
 
 std::string serialize(const Selection& s) {
   return "{\"tier\":" + json::quote(name(s.tier)) + ",\"source\":" + json::quote(s.source) +
-         ",\"reason\":" + json::quote(s.reason) + ",\"adapter\":" + json::quote(s.adapter) +
+         ",\"reason\":" + json::quote(reason(s)) + ",\"adapter\":" + json::quote(s.adapter) +
          ",\"dedicated_vram_mib\":" + std::to_string(s.dedicated_vram_mib) + ",\"layer\":" + json::quote(s.layer) + '}';
 }
 }  // namespace nl::performance

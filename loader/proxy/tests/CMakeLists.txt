@@ -5,7 +5,7 @@ add_test(NAME nl_backend_tests COMMAND nl_backend_tests)
 
 add_executable(nl_proxy_tests
   ../../tests/test_main.cpp test_activation.cpp test_proxy.cpp test_presentation.cpp test_presentation_hooks.cpp
-  test_runtime.cpp test_exit_report.cpp test_loader_release.cpp test_loading.cpp ../runtime.cpp ../modules.cpp)
+  test_runtime.cpp test_exit_report.cpp test_fault_location.cpp test_loader_release.cpp test_loading.cpp ../runtime.cpp ../modules.cpp)
 target_include_directories(nl_proxy_tests PRIVATE ../../tests)
 target_link_libraries(nl_proxy_tests PRIVATE nl_proxy_logic nl_proxy_presentation nl_proxy_window nl_build_options)
 target_compile_definitions(nl_proxy_tests PRIVATE
@@ -52,6 +52,7 @@ set_target_properties(nl_wsock32_no_notification PROPERTIES OUTPUT_NAME wsock32
 # The main branches' pair (ADR 0308): <root>\gmod_win64.exe, which takes winmm.dll from System32, and the
 # bin\win64\launcher.dll it loads, whose WSOCK32.dll import is the loader's wsock32.dll.
 add_executable(nl_main_host WIN32 main_host.cpp)
+target_compile_definitions(nl_main_host PRIVATE NL_TEST_HOOKS)
 target_link_libraries(nl_main_host PRIVATE nl_build_options winmm)
 function(nl_launcher_fixture target entry)
   add_library(${target} SHARED fixture_launcher.cpp ${ARGN})

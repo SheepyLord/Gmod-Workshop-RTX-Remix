@@ -1,5 +1,6 @@
 #pragma once
 #include "nl/evidence.h"
+#include "fault_location.h"
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -22,6 +23,7 @@ std::string app_language(std::string_view appmanifest);
 // language there when they have one, then Windows'), normalized to a catalog code.
 std::string language(std::string_view config, std::string_view override_code, std::string_view os_locale);
 std::string message(const evidence::PreviousSession& previous, std::uint32_t code,
-                    const std::filesystem::path& root, std::string_view language);
+                    const std::filesystem::path& root, std::string_view language,
+                    const std::optional<fault::Location>& stopped = {});
 std::string title(std::string_view language);
 }  // namespace nl::proxy::exit_report

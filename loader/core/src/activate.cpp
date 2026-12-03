@@ -320,6 +320,9 @@ Plan plan(const journal::Generation& generation, const config::Config& config, c
 
   // Each package layer is listed as its copy in kLayerFolder (ADR 0036), so the lists stay short
   // whatever the payload folder's name: the bootstrap writes the copies from the payload.
+  const auto vram = p.performance_tier.low_memory_gpu;
+  const char* vram_default = vram && p.performance_tier.tier == performance::Tier::low
+      ? performance::kVramLayer : nullptr;
   const auto add_layers = [&](const char* name, std::string_view kind, const std::vector<std::string>& package_layers,
                               const std::vector<std::string>& first, const std::vector<std::string>& last,
                               const char* default_user, std::vector<std::string>& effective) {
@@ -330,7 +333,16 @@ Plan plan(const journal::Generation& generation, const config::Config& config, c
       copies.push_back(std::string(kLayerFolder) + "/" + std::string(kind) + "-" + std::to_string(i + 1) + ".conf");
       p.layer_copies.push_back({runtime->payload + "/" + package_layers[i], copies.back()});
     }
-    const auto value = layer_list(copies, first, last, user && !user->empty() ? std::string_view(*user) : default_user);
+    auto value = layer_list(copies, first, last, user && !user->empty() ? std::string_view(*user) : default_user);
+    if (kind == "dxvk" && vram_default) {
+      const std::string prefix = std::string(vram_default) + ',';
+      if (prefix.size() + value.size() < kMaxLayerList) {
+        value.insert(0, prefix);
+        p.performance_tier.vram_layer_listed = true;
+      } else {
+        p.notes.emplace_back("keeping the tier's low-memory default: its VRAM layer would exceed the runtime's config-list limit");
+      }
+    }
     effective = split_layers(value);
     if (!package_layers.empty() || !first.empty() || !last.empty()) {
       note_length(p.notes, name, value);
@@ -408,6 +420,8 @@ void use_sources(Plan& plan, const std::vector<std::string>& unwritten) {
   }
   if (!changed) return;
   std::erase_if(plan.layer_copies, missing);
+  if (plan.performance_tier.vram_layer_listed && joined(plan.dxvk_layers).size() >= kMaxLayerList)
+    disable_vram_layer(plan, "using the tier default: source paths leave no room for the VRAM layer");
   for (auto& [name, value] : plan.env) {
     const std::vector<std::string>* list = name == "DXVK_RTX_CONFIG_FILE" ? &plan.rtx_layers
                                            : name == "DXVK_CONFIG_FILE"   ? &plan.dxvk_layers
@@ -418,9 +432,20 @@ void use_sources(Plan& plan, const std::vector<std::string>& unwritten) {
   }
 }
 
+void disable_vram_layer(Plan& plan, std::string reason) {
+  plan.performance_tier.vram_layer_listed = false;
+  std::erase(plan.dxvk_layers, performance::kVramLayer);
+  for (auto& [name, value] : plan.env) if (name == "DXVK_CONFIG_FILE") value = joined(plan.dxvk_layers);
+  plan.notes.push_back(std::move(reason));
+}
+
 void disable_performance_tier(Plan& plan, const std::string& reason) {
   const auto layer = plan.performance_tier.layer;
   if (layer.empty()) return;
+  if (plan.performance_tier.vram_layer_listed) {
+    plan.performance_tier.vram_layer_listed = false;
+    std::erase(plan.dxvk_layers, performance::kVramLayer);
+  }
   std::erase(plan.dxvk_layers, layer);  // even an explicit duplicate must not read the stale fallback
   for (auto& [name, value] : plan.env) if (name == "DXVK_CONFIG_FILE") value = joined(plan.dxvk_layers);
   plan.performance_tier.layer.clear();

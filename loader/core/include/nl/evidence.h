@@ -16,6 +16,12 @@ struct PreviousSession {
   std::string time_utc;
   std::string folder;  // relative to the game root, empty when nothing was saved
 };
+inline constexpr std::size_t kReceiptBytes = 512u << 10;
+inline constexpr std::size_t kReceiptEntries = 512;
+struct SourceFolder { const char* path; unsigned depth; };
+inline constexpr SourceFolder kSourceFolders[] = {
+    {"rtx-remix/logs/.sentry-native", 0}, {"rtx-remix/logs/.sentry-native/reports", 0},
+    {"crashes", 0}, {"native-loader/logs/gpu", 2}};
 struct Limits {
   std::size_t sessions = 5;
   std::uint64_t bytes = 200ull << 20;
@@ -24,6 +30,7 @@ struct Limits {
 };
 struct Result {
   PreviousSession previous;
+  std::string receipt_sha256;  // the receipt this observer actually published, independent of the saved copy
   std::vector<std::string> notes;
   double elapsed_ms = 0;
 };

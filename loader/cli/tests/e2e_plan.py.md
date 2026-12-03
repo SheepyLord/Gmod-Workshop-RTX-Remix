@@ -25,3 +25,13 @@ Then it requires:
 Usage (CTest passes these): `python -I -B e2e_plan.py --nlctl <nlctl.exe> --gmapack <gmapack.py> --scratch <folder>`.
 Writes only below `--scratch` (inside the build tree) and deletes it on success. Exit code 0 on
 success; any mismatch exits non-zero with a message.
+
+The builder checks also run against an ordinary folder and archive deeper than 260 characters.
+A nested directory junction is mandatory on Windows. The file symlink case runs when Windows
+grants creation privileges.
+
+The Workshop combiner also builds two fixture parts with a deeply nested material and checks
+its staging folder and deep output archive with the test's nlctl executable.
+
+Discovery is also exercised through the normal plan command with a short game root, deep allowlisted folder and
+archive, and a relocated Workshop library containing both an allowlisted runtime and a subscribed content item.

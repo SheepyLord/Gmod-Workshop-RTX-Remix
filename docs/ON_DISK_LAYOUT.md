@@ -371,6 +371,7 @@ uses no GPU layer in auto; it honors an explicit tier override and reports "GPU 
 |---|---|
 | `native-loader/packages/<runtime>/<version>_<generation>/config/dxvk-tiers/{medium,low}.conf` | Ordinary runtime payload, journaled and checked before activation; no new manifest field |
 | `native-loader/remix/tier.conf` | Regenerated short copy of the selected package tier; a pre-R6 package gets the built-in low fallback, or no layer for medium/high |
+| `native-loader/remix/vram.conf` | One generated `rtx.lowMemoryGpu` setting for automatic low on an adapter with known VRAM. Activation rewrites it and places it before the packaged or built-in tier when usable ([ADR 0314](decisions/0314-small-fixes-of-the-next-loader.md)). |
 | `native-loader/remix/diagnostics.conf` | Generated only when diagnostics apply; enables Aftermath, resource tracking and startup GPU crash state |
 | `native-loader/remix/memory.conf` | Loader 0.13.0 (ADR 0101): regenerated at each RTX start with `d3d9.managedTextureBudgetMiB` and `d3d9.releaseManagedHostCopies` for the memory profile; one that cannot be written is not listed (the runtime then sizes its own budgets, ADR 0100) |
 | `native-loader/remix/gpu-crash-dumps.used` | Loader-owned atomic one-start marker; any existing marker, including an empty one, counts as consumed; an RTX start in diagnostic off mode removes it best effort |

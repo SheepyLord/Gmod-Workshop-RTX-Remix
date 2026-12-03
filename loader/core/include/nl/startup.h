@@ -7,6 +7,7 @@
 #include "nl/status.h"
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
@@ -49,6 +50,8 @@ struct Prepared {
 // deployment (including held/kept generations), or contention with no pending transaction, may
 // activate the current generation. No environment, command-line or DLL changes here. `progress`
 // (optional) receives the deployer's phases and the bytes it unpacks, for the loading window.
-Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, deploy::Progress* progress = nullptr);
+// on_enabled runs immediately after validating the configuration, before discovery or deployment.
+Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, deploy::Progress* progress = nullptr,
+                 const std::function<void()>& on_enabled = {});
 
 }  // namespace nl::startup

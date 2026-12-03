@@ -66,7 +66,7 @@ std::string language(std::string_view config, std::string_view override_code, st
 }
 std::string title(std::string_view code) { return label(catalog(code), "exit_heading"); }
 std::string message(const evidence::PreviousSession& previous, std::uint32_t code,
-                    const std::filesystem::path& root, std::string_view language) {
+                    const std::filesystem::path& root, std::string_view language, const std::optional<fault::Location>& stopped) {
   const auto labels = catalog(language);
   const auto reason = evidence::needs_report(previous.reason) ? previous.reason : "crash";
   char hex[16]{};
@@ -81,6 +81,16 @@ std::string message(const evidence::PreviousSession& previous, std::uint32_t cod
     case 0xE06D7363u: exception = "exit_cpp_exception"; break;
   }
   if (!exception.empty()) text += " (" + label(labels, exception) + ')';
+  if (stopped) {
+    char offset[24]{};
+    std::snprintf(offset, sizeof(offset), "+0x%llX", static_cast<unsigned long long>(stopped->offset));
+    auto line = label(labels, "exit_stopped");
+    constexpr std::string_view slot = "{location}";
+    if (const auto pos = line.find(slot); pos != line.npos) {
+      line.replace(pos, slot.size(), stopped->module + offset);
+      text += '\n' + line;
+    }
+  }
   text += "\n\n" + label(labels, "exit_evidence") + ": ";
   if (previous.folder.empty()) text += label(labels, "evidence_unavailable");
   else text += fs::utf8(fs::join(root, previous.folder).make_preferred());  // one separator style for the user

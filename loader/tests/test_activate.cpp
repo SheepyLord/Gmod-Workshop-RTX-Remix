@@ -390,7 +390,7 @@ TEST_CASE("activate: old packages use the low fallback and no medium tier layer"
   CHECK(p.performance_tier.source == "fallback");
   CHECK(p.performance_tier.layer == activate::kTierLayer);
   CHECK(p.layer_copies.empty());
-  CHECK((p.dxvk_layers == std::vector<std::string>{std::string(activate::kTierLayer), "dxvk.conf"}));
+  CHECK((p.dxvk_layers == std::vector<std::string>{performance::kVramLayer, std::string(activate::kTierLayer), "dxvk.conf"}));
   const auto fallback = activate::low_tier_layer_text();
   for (const char* line : {"rtx.lowMemoryGpu = True", "rtx.opacityMicromap.cache.maxBudgetSizeMB = 512", "rtx.skyProbeSide = 1024",
                           "rtx.volumetrics.froxelGridResolutionScale = 8", "rtx.terrainBaker.cascadeMap.levelResolution = 2048"})
@@ -437,6 +437,49 @@ TEST_CASE("activate: GPU query failure honors config tiers and keeps config as t
   file.path = "payload/config/dxvk-tiers/medium.conf";
   packaged.files.push_back(file);
   CHECK(activate::plan(packaged, config, none(), L"gmod.exe", uhd).performance_tier.layer == activate::kTierLayer);
+}
+
+TEST_CASE("activate: the measured low-memory default precedes both low tiers and preserves the user's RTX list") {
+  auto generation = with_runtime("payload", base_remix());
+  for (bool packaged : {false, true}) {
+    if (packaged) {
+      journal::File low;
+      low.package = "rtx-remix-runtime";
+      low.path = "payload/config/dxvk-tiers/low.conf";
+      generation.files.push_back(low);
+    }
+    for (unsigned gib : {0u, 6u, 8u, 12u, 24u}) {
+      const auto gpu = [gib] { return std::vector<performance::Adapter>{{activate::kNvidia, "RTX 3060", std::uint64_t{gib} << 30}}; };
+      auto config = config::Config{};
+      const auto user = [](const std::string& key) -> std::optional<std::string> {
+        if (key == "DXVK_RTX_CONFIG_FILE") return "my-rtx.conf";
+        return {};
+      };
+      auto p = activate::plan(generation, config, user, L"gmod.exe", uhd, gpu);
+      CHECK(p.low_tier_fallback == !packaged);
+      CHECK(p.dxvk_layers.front() == (gib ? performance::kVramLayer : activate::kTierLayer));
+      CHECK(p.rtx_layers.back() == "my-rtx.conf");
+      if (gib == 12) {
+        const auto long_list = values({{"DXVK_CONFIG_FILE", std::string(226, 'u')}});
+        const auto bounded = activate::plan(generation, config, long_list, L"gmod.exe", uhd, gpu);
+        CHECK(bounded.dxvk_layers.front() == activate::kTierLayer);
+        CHECK(env_value(bounded, "DXVK_CONFIG_FILE")->size() < 260);
+      }
+      if (gib == 12 && packaged) {
+        auto replaced = p;
+        REQUIRE(nl::performance::serialize(replaced.performance_tier).find("lowMemoryGpu off") != std::string::npos);
+        replaced.layer_copies.back().source = std::string(235, 'x') + ".conf";
+        activate::use_sources(replaced, {std::string(activate::kTierLayer)});
+        CHECK(!replaced.performance_tier.vram_layer_listed);
+        CHECK(nl::performance::serialize(replaced.performance_tier).find("lowMemoryGpu off") == std::string::npos);
+        activate::disable_performance_tier(p, "fixture fallback failure");
+        CHECK(!p.performance_tier.vram_layer_listed);
+        CHECK(nl::performance::serialize(p.performance_tier).find("lowMemoryGpu off") == std::string::npos);
+      }
+      config.performance_tier = config::PerformanceTier::low;
+      CHECK(activate::plan(generation, config, user, L"gmod.exe", uhd, gpu).dxvk_layers.front() == activate::kTierLayer);
+    }
+  }
 }
 
 TEST_CASE("activate: a failed low fallback drops every stale tier entry and retains diagnostics and user layers") {
@@ -552,10 +595,10 @@ TEST_CASE("activate: the memory profile's layer follows the package's layers and
   CHECK(p.memory.profile == memory_profile::Profile::minimum);
   CHECK(p.memory.vram_mib == 8188);
   CHECK(p.memory.layer == activate::kMemoryLayer);
-  CHECK((p.dxvk_layers == std::vector<std::string>{std::string(activate::kTierLayer), "native-loader/remix/dxvk-1.conf",
+  CHECK((p.dxvk_layers == std::vector<std::string>{performance::kVramLayer, std::string(activate::kTierLayer), "native-loader/remix/dxvk-1.conf",
                                                    std::string(activate::kMemoryLayer), "mine.conf"}));
   CHECK(*env_value(p, "DXVK_CONFIG_FILE") ==
-        "native-loader/remix/tier.conf,native-loader/remix/dxvk-1.conf,native-loader/remix/memory.conf,mine.conf");
+        "native-loader/remix/vram.conf,native-loader/remix/tier.conf,native-loader/remix/dxvk-1.conf,native-loader/remix/memory.conf,mine.conf");
 
   // Diagnostics stay last among the loader's layers; a failed memory layer leaves the rest as before.
   config::Config dumps;
@@ -565,12 +608,12 @@ TEST_CASE("activate: the memory profile's layer follows the package's layers and
   CHECK(q.memory.source == "config");
   CHECK(q.memory.warm_characters == 5);
   CHECK(*env_value(q, "DXVK_CONFIG_FILE") ==
-        "native-loader/remix/tier.conf,native-loader/remix/dxvk-1.conf,native-loader/remix/memory.conf,native-loader/remix/diagnostics.conf,dxvk.conf");
+        "native-loader/remix/vram.conf,native-loader/remix/tier.conf,native-loader/remix/dxvk-1.conf,native-loader/remix/memory.conf,native-loader/remix/diagnostics.conf,dxvk.conf");
   activate::disable_memory_layer(q, "memory layer failed");
   CHECK(q.memory.layer.empty());
   CHECK(q.memory.warm_characters == 5);  // the profile stays for the hotloader's status
   CHECK(*env_value(q, "DXVK_CONFIG_FILE") ==
-        "native-loader/remix/tier.conf,native-loader/remix/dxvk-1.conf,native-loader/remix/diagnostics.conf,dxvk.conf");
+        "native-loader/remix/vram.conf,native-loader/remix/tier.conf,native-loader/remix/dxvk-1.conf,native-loader/remix/diagnostics.conf,dxvk.conf");
   CHECK(q.notes.back() == "memory layer failed");
 }
 

@@ -236,7 +236,7 @@ std::string receipt(const std::vector<Copy>& copies) {
 }
 bool ordinary_tree(const std::filesystem::path& folder, std::vector<std::string>& actual,
                    std::string prefix = {}, unsigned depth = 0) {
-  if (depth > 12 || actual.size() > 513) return false;
+  if (depth > 12 || actual.size() > kReceiptEntries + 1) return false;
   for (const auto& item : fs::list(folder)) {
     if (item.link) return false;
     const auto path = prefix + fs::utf8(std::filesystem::path(item.name));
@@ -311,10 +311,10 @@ void retain(const std::filesystem::path& root, const Limits& limits) {
       const auto manifest = folder / "evidence.json";
       const auto info = fs::stat(manifest);
       if (!info.exists || info.link || info.directory) continue;
-      const auto data = json::parse(fs::read_file(manifest, 512u << 10));
+      const auto data = json::parse(fs::read_file(manifest, kReceiptBytes));
       if (!data.find("native_loader_session") || data.find("native_loader_session")->as_int() != 1) continue;
       const auto files = data.find("files");
-      if (!files || files->as_array().size() > 512) continue;
+      if (!files || files->as_array().size() > kReceiptEntries) continue;
       std::vector<std::string> expected{"evidence.json"}, actual;
       std::uint64_t size = info.size;
       bool intact = true;
@@ -409,10 +409,8 @@ Result collect_impl(const std::filesystem::path& root, std::uint64_t start, std:
     constexpr std::string_view gpu_path = "rtx-remix/logs/last_gpu_crash.json";
     const auto gpu = recent(root, gpu_path, since, until) ? tail(root, gpu_path, 64u << 10) : std::string{};
     std::vector<Source> found;
-    sources(root, "rtx-remix/logs/.sentry-native", since, until, found, limits);
-    sources(root, "rtx-remix/logs/.sentry-native/reports", since, until, found, limits);
-    sources(root, "crashes", since, until, found, limits);
-    sources(root, "native-loader/logs/gpu", since, until, found, limits, 2);
+    for (const auto& folder : kSourceFolders)
+      sources(root, folder.path, since, until, found, limits, folder.depth);
     std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.time > b.time || (a.time == b.time && a.path < b.path); });
     // Shader debug information is supporting context, not proof of an abnormal exit. Aftermath
     // writes .nvdbg during healthy sessions too; only actual dumps in that folder imply a crash.
@@ -475,7 +473,9 @@ Result collect_impl(const std::filesystem::path& root, std::uint64_t start, std:
         if (std::none_of(copied.begin(), copied.end(), [](const auto& file) { return file.path == "exit-report.json"; }))
           throw std::runtime_error("exit report could not fit in evidence limit");
       }
-      fs::write_atomic(fs::win32(), fs::join(root, staging + "/evidence.json"), receipt(copied));
+      const auto record = receipt(copied);
+      fs::write_atomic(fs::win32(), fs::join(root, staging + "/evidence.json"), record);
+      if (ending) result.receipt_sha256 = sha256::of(record);
       fs::refuse_links(root, finished);
       fs::win32().move(fs::join(root, staging), fs::join(root, finished), false);
       result.previous.folder = finished;

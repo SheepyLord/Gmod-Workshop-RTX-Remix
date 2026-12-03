@@ -22,7 +22,8 @@ std::vector<Considered> consider(const std::vector<discovery::Candidate>& candid
     if (item.problem.empty()) {
       try {
         auto contents = c.source == discovery::Source::dev_folder ? package::open_folder(c.location)
-                                                                  : package::open_archive(c.location);
+                                                                  : package::open_archive(c.location, c.source == discovery::Source::workshop
+                                                                      ? gma::Links::follow_workshop : gma::Links::refuse);
         item.package = std::make_shared<const package::Package>(package::load(std::move(contents)));
       } catch (const std::exception& e) {
         item.problem = e.what();

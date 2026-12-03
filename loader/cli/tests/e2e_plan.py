@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import lzma
+import os
 import shutil
 import struct
 import subprocess
@@ -139,6 +140,86 @@ def main():
                 content / '1004' / 'lua_mod.gma', game / 'garrysmod' / 'addons' / 'runtime-b.gma']:
         run([a.nlctl, 'manifest', str(gma)], expect=0)
     run([a.nlctl, 'manifest', str(dev)], expect=0)
+    # Both the folder input to the builders' manifest check and their finished archive are deep.
+    deep = scratch.resolve()
+    while len(str(deep)) < 270:
+        deep /= 'ordinary-directory-at-depth'
+    # Explicit extended names for the Python fixture, ordinary unprefixed arguments for nlctl.
+    extended = Path('\\\\?\\' + str(deep)) if os.name == 'nt' else deep
+    archived = pack(a.gmapack, write_package(extended / 'source', runtime_manifest('deep-rt', '1.0.0'), RUNTIME_FILES),
+                    extended / 'built' / 'runtime.gma')
+    run([a.nlctl, 'manifest', str(deep / 'source')], expect=0)
+    # Run discovery as a normal startup would, with each deep source selected on its own.
+    game_config = game / 'native-loader/config.json'
+    for key, path in [('dev_folders', deep / 'source'), ('local', deep / 'built' / archived.name)]:
+        game_config.write_text(json.dumps({'schema': 1, 'allow': {key: [str(path)]}}), encoding='utf-8')
+        plan = json.loads(run([a.nlctl, 'plan', str(game), '--json', '--steam-dir', str(scratch / 'no-steam')], expect=0).stdout)
+        check(plan['runtime'] == 'deep-rt', f'deep {key} was lost before the reader')
+    game_config.write_text(json.dumps({'schema': 1, 'allow': {'dev_folders': [str(deep / 'source')],
+                                                            'local': ['invalid?name.gma']}}), encoding='utf-8')
+    mixed = json.loads(run([a.nlctl, 'plan', str(game), '--json', '--steam-dir', str(scratch / 'no-steam')], expect=0).stdout)
+    check(mixed['runtime'] == 'deep-rt' and any(d['source'] == 'local' and not d['active'] for d in mixed['decisions']),
+          'one unusable source discarded its valid neighbour')
+    game_config.write_text(json.dumps(config), encoding='utf-8')
+
+    standin = scratch / 'standalone'
+    (standin / 'native-loader').mkdir(parents=True)
+    (standin / 'native-loader/config.json').write_text(json.dumps({'schema': 1, 'allow': {'workshop': ['123']}}), encoding='utf-8')
+    fake_steam = scratch / 'steam-reader'
+    (fake_steam / 'steamapps').mkdir(parents=True)
+    (fake_steam / 'steamapps/libraryfolders.vdf').write_text(
+        '"libraryfolders" { "0" { "path" "' + deep.as_posix() + '" "apps" { "4000" "1" } } }', encoding='utf-8')
+    workshop = extended / 'steamapps/workshop'
+    for item, source in [('123', archived), ('124', src / 'mods.gma')]:
+        dest = workshop / 'content/4000' / item
+        dest.mkdir(parents=True)
+        shutil.copyfile(source, dest / 'item.gma')
+    (workshop / 'appworkshop_4000.acf').write_text(
+        '"AppWorkshop" { "WorkshopItemDetails" { "124" { "subscribedby" "42" } } }', encoding='utf-8')
+    planned = json.loads(run([a.nlctl, 'plan', str(standin), '--json', '--steam-dir', str(fake_steam)], expect=0).stdout)
+    check(planned['runtime'] == 'deep-rt' and any(d['label'] == '124' and d['active'] for d in planned['decisions']),
+          'deep Workshop enumeration, ACF or native-manifest probe failed')
+
+    for command in ('manifest', 'inspect', 'verify'):
+        run([a.nlctl, command, str(deep / 'built' / archived.name), '--json'], expect=0)
+    check(json.loads(run([a.nlctl, 'scan', str(deep / 'built'), '--json'], expect=0).stdout)['parsed'] == 1,
+          'deep archive was missed by scan')
+    # The actual Workshop builder validates its own temporary folder with nlctl as well as the
+    # finished archive. A long member reaches the former check even when the builder's root is short.
+    mod_path = 'rtx-remix/mods/long-input'
+    long_member = '/'.join(['ordinary-material-directory'] * 8 + ['texture.dds'])
+    content_part = write_package(extended / 'content-part',
+                                 {'id': 'long-content', 'version': '1.0.0', 'kinds': ['root-files'],
+                                  'root_files': [{'path': mod_path}]},
+                                 {'native/root/' + mod_path + '/' + long_member: b'fixture'})
+    builder = Path(a.gmapack).resolve().parents[1] / 'package_workshop.py'
+    run([sys.executable, '-B', str(builder), '--part', str(extended / 'source'), '--part', str(content_part),
+         '--id', 'long-combined', '--version', '1.0.0', '--title', 'Long path fixture', '--nlctl', a.nlctl,
+         '--gma', str(deep / 'built' / 'combined.gma')], expect=0)
+    if os.name == 'nt':
+        import _winapi
+        target = extended / 'built'
+        junction = extended / 'source' / 'linked'
+        _winapi.CreateJunction(str(target), str(junction))
+        try:
+            check('reparse point' in run([a.nlctl, 'manifest', str(deep / 'source')], expect=1).stderr,
+                  'package with a deep junction was accepted')
+            run([a.nlctl, 'manifest', str(deep / 'source' / 'linked')], expect=1)
+        finally:
+            junction.rmdir()
+        link = extended / 'source' / 'linked.gma'
+        try:
+            link.symlink_to(archived)
+        except OSError as error:
+            if error.winerror != 1314:
+                raise
+            print('File symlink fixture skipped: Windows did not grant symlink creation. Deep junction exercised.')
+        else:
+            try:
+                run([a.nlctl, 'manifest', str(deep / 'source')], expect=1)
+                run([a.nlctl, 'manifest', str(deep / 'source' / 'linked.gma')], expect=1)
+            finally:
+                link.unlink()
     run([a.nlctl, 'manifest', str(content / '1005' / 'broken.gma')], expect=1)
     run([a.nlctl, 'manifest', str(content / '1006' / 'ordinary.gma')], expect=1)
 

@@ -39,6 +39,15 @@ std::string size_text(const Catalog& text, std::uint64_t bytes);
 // The line under the progress bar for a deploy::Progress phase.
 std::string status_text(const Catalog& text, std::uint32_t phase, std::uint64_t done, std::uint64_t total);
 
+struct DiskNotice { std::string heading, body, button; };
+std::optional<DiskNotice> disk_notice(bool enabled_start, const config::Config& config, const deploy::Report& deployment,
+                                     const std::optional<journal::Journal>& installed, std::string_view drive,
+                                     std::string_view language);
+inline constexpr wchar_t kDiskClass[] = L"NativeLoaderDiskSpaceWindow";
+inline constexpr std::uint32_t kDiskWaitMs = 30000;
+enum class DiskResult { continued, timed_out, unavailable };
+DiskResult show_disk_notice(DiskNotice notice, std::uint32_t timeout_ms = kDiskWaitMs) noexcept;
+
 // The window. start() begins a thread that opens the window once should_show() says so; finish() says
 // start-up work is over: an open window then stays until this process shows a visible window of its
 // own (the game's) or game_wait_ms pass, and one that never opened never will. Neither throws, waits
@@ -48,12 +57,13 @@ inline constexpr wchar_t kClassName[] = L"NativeLoaderLoadingWindow";
 void start(std::string_view language, const deploy::Progress* progress, Mode mode,
            std::uint32_t game_wait_ms = kGameWaitMs) noexcept;
 void finish() noexcept;
+bool shown() noexcept;
 // For the start-up report, before finish(): whether and when the window opened.
 std::string note();
 
 // How the window thread ended, for tests: still running, never shown, the game's window appeared,
 // game_wait_ms passed, or the window could not be created (user32/gdi32 unavailable, no desktop).
-enum class Ended { running, not_shown, game_window, timed_out, unavailable };
+enum class Ended { running, not_shown, game_window, timed_out, unavailable, dismissed };
 Ended ended() noexcept;
 // Tests: waits up to `milliseconds` for the window thread to end; true if it has.
 bool wait(std::uint32_t milliseconds) noexcept;

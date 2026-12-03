@@ -168,6 +168,7 @@ Plan plan(const journal::Generation& generation, const config::Config& config, c
 void use_sources(Plan& plan, const std::vector<std::string>& unwritten);
 
 // A built-in fallback that cannot be written must not load an older tier.conf from disk.
+void disable_vram_layer(Plan& plan, std::string reason);
 void disable_performance_tier(Plan& plan, const std::string& reason);
 
 // A memory layer that cannot be written must not load an older memory.conf from disk: the runtime

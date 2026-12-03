@@ -103,8 +103,9 @@ std::string language(const std::filesystem::path& root, std::string_view overrid
   GetUserDefaultLocaleName(locale, LOCALE_NAME_MAX_LENGTH);
   return exit_report::language(config, override_code, app.empty() ? fs::utf8(std::filesystem::path(locale)) : app);
 }
-void show(const evidence::PreviousSession& previous, DWORD code, const std::filesystem::path& root, std::string_view locale) {
-  const auto text = wide(exit_report::message(previous, code, root, locale));
+void show(const evidence::PreviousSession& previous, DWORD code, const std::filesystem::path& root, std::string_view locale,
+          const std::optional<fault::Location>& stopped = {}) {
+  const auto text = wide(exit_report::message(previous, code, root, locale, stopped));
   const auto title = wide(exit_report::title(locale));
   // Keep the proxy's import table KERNEL32-only and do not initialize UI inside the game.
   const auto user32 = LoadLibraryExW(L"user32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -127,6 +128,54 @@ std::string refusal(DWORD code) {
   char text[32]{};
   std::snprintf(text, sizeof(text), "exit code 0x%08lX", static_cast<unsigned long>(code));
   return text;
+}
+constexpr DWORD kLogSharing = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+
+// Retain only read access while the game runs. The handle follows rotation into loader.log.1.
+HANDLE pin_start_log(const std::filesystem::path& root) noexcept {
+  try {
+    constexpr std::string_view path = "native-loader/logs/loader.log";
+    fs::refuse_links(root, path);
+    const HANDLE file = CreateFileW(fs::long_path(fs::join(root, path)).c_str(), GENERIC_READ,
+        kLogSharing, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return nullptr;
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(file, &info) || (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+      CloseHandle(file);
+      return nullptr;
+    }
+    return file;
+  } catch (...) { return nullptr; }
+}
+void log_location(HANDLE original, const fault::Process& game, const fault::Matches& matches) noexcept {
+  try {
+    if (!original) return;
+    Handle file{ReOpenFile(original, GENERIC_READ | FILE_APPEND_DATA, kLogSharing, 0)};
+    if (file.value == INVALID_HANDLE_VALUE) { file.value = nullptr; return; }
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(file.value, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) return;
+    char header[512];
+    DWORD n{};
+    if (!ReadFile(file.value, header, sizeof(header), &n, nullptr)) return;
+    const std::string_view text(header, n);
+    const auto id = "\nprocess_id=" + std::to_string(game.pid) + "\nphase=";
+    constexpr std::string_view key = "\nstartup_filetime=";
+    const auto pos = text.find(key);
+    if (text.find(id) == text.npos || pos == text.npos) return;
+    std::uint64_t written{};
+    const auto time = std::from_chars(header + pos + key.size(), header + n, written);
+    if (time.ec != std::errc{} || time.ptr == header + n || *time.ptr != '\n' ||
+        !exit_report::session_after_creation(written, game.created) || written > game.exited) return;
+    std::string line = "exit_observer.stopped=";
+    if (matches.location) {
+      char offset[24]{};
+      std::snprintf(offset, sizeof(offset), "+0x%llX\n", static_cast<unsigned long long>(matches.location->offset));
+      line += matches.location->module + offset;
+    } else line += matches.incomplete ? "unavailable (incomplete local evidence)\n" :
+                   matches.count > 1 ? "unavailable (ambiguous local evidence)\n" :
+                                      "unavailable (no readable matching event or dump)\n";
+    WriteFile(file.value, line.data(), static_cast<DWORD>(line.size()), &n, nullptr);
+  } catch (...) { }
 }
 Refusal observe(std::wstring_view command) {
   if (!host()) return kBound;  // not rundll32: nothing to observe, and no exit code to set
@@ -164,6 +213,7 @@ Refusal observe(std::wstring_view command) {
         CompareStringOrdinal(image, static_cast<int>(name - 1), folder.c_str(), static_cast<int>(folder.size()), TRUE) == CSTR_EQUAL);
   }
   if (!game_image) return kImagePath;
+  Handle original_log{pin_start_log(root)};
   if (!SetEvent(ready.value)) return kReadyEvent;
   CloseHandle(ready.value); ready.value = nullptr;
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -173,9 +223,18 @@ Refusal observe(std::wstring_view command) {
   const bool quiet = exit_report::quiet(environment());
   const auto result = evidence::finish(root, start, static_cast<DWORD>(pid), code,
       std::to_string(pid) + '-' + std::to_string(created), quiet);
+  FILETIME born{}, exited{}, kernel{}, user{};
+  const auto end = GetProcessTimes(game.value, &born, &exited, &kernel, &user)
+      ? (std::uint64_t{exited.dwHighDateTime} << 32) | exited.dwLowDateTime : 0;
   CloseHandle(game.value); game.value = nullptr;
-  if (!quiet && evidence::needs_report(result.previous.reason))
-    show(result.previous, code, root, language(root, args[5] == L"-" ? "" : fs::utf8(std::filesystem::path(args[5]))));
+  if (evidence::needs_report(result.previous.reason)) {
+    const fault::Process stopped{static_cast<DWORD>(pid), image, created, end,
+                                 (code & 0x80000000u) ? std::optional(code) : std::nullopt};
+    const auto matches = fault::find(stopped, root, result.previous.folder, result.receipt_sha256);
+    log_location(original_log.value, stopped, matches);
+    if (!quiet) show(result.previous, code, root, language(root, args[5] == L"-" ? "" : fs::utf8(std::filesystem::path(args[5]))),
+                     matches.location);
+  }
   return kBound;
 }
 }  // namespace

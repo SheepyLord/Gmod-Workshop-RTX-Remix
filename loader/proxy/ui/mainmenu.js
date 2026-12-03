@@ -17,13 +17,13 @@
   request();
 })();
 
-// RTX notices use the stock menu Lua bridge, and Angular's navigation event in both menu modes.
+// The loader update reminder uses the stock menu Lua bridge.
 (function () {
   'use strict';
   var data = window.NativeLoaderDiagnostics, catalogs = window.NativeLoaderDiagnosticLabels;
   if (!data || !data.rtx_active || !catalogs || window.NativeLoaderMenuNoticesInstalled) return;
   window.NativeLoaderMenuNoticesInstalled = true;
-  var state, modal, pending, root, location, allowedRoute, shown = false, failed = false;
+  var state, modal, location, shown = false;
   var requested = false, attempts = 0;
   function decimal(a, b) { return a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0; }
   function version(value) {
@@ -74,38 +74,8 @@
   function button(parent, text, action) {
     var item = node('button', parent, text); item.type = 'button'; item.onclick = action; return item;
   }
-  function navigate(target) {
-    allowedRoute = target;
-    function fallback() { failed = true; window.location.hash = '#' + target; }
-    try {
-      root.$evalAsync(function () { try { location.url(target); } catch (_) { fallback(); } });
-    } catch (_) { fallback(); }
-  }
-  function failOpen() {
-    failed = true; close();
-    if (pending) { var target = pending; pending = null; navigate(target); }
-  }
-  function multiplayer(target) {
-    try {
-      pending = target;
-      var l = labels(), card = dialog(l.multiplayer_title);
-      node('p', card, l.multiplayer_rules); node('p', card, l.multiplayer_performance); node('p', card, l.multiplayer_risk);
-      var checkLabel = node('label', card), check = node('input', checkLabel); check.type = 'checkbox';
-      node('span', checkLabel, l.multiplayer_remember);
-      var actions = node('div', card);
-      button(actions, l.multiplayer_continue, function () {
-        if (check.checked) {
-          if (!state) state = {};
-          state.multiplayer_dismissed = true;
-          try { run('cookie.Set("nativeloader.multiplayer-warning-dismissed", "1")'); } catch (_) { }
-        }
-        var next = pending; pending = null; close(); navigate(next);
-      }).focus();
-      button(actions, l.multiplayer_back, function () { pending = null; close(); navigate('/'); });
-    } catch (_) { failOpen(); }
-  }
   function reminder() {
-    if (!release || !state || shown || state.update_seen || state.ignored_version === release.version || modal || failed) return;
+    if (!release || !state || shown || state.update_seen || state.ignored_version === release.version || modal) return;
     var scope = typeof gScope !== 'undefined' ? gScope : null;
     if (!scope || scope.InGame || location && location.path() !== '/' ||
         !location && window.location.hash && window.location.hash !== '#/' && window.location.hash !== '#') return;
@@ -126,9 +96,7 @@
   }
   window.NativeLoaderReceiveMenuState = function (value) {
     if (!value || value.session_token !== data.session_token) return;
-    state = {update_seen: value.update_seen === true, ignored_version: value.ignored_version,
-      multiplayer_dismissed: value.multiplayer_dismissed === true};
-    if (pending && state.multiplayer_dismissed) { var target = pending; pending = null; close(); navigate(target); }
+    state = {update_seen: value.update_seen === true, ignored_version: value.ignored_version};
     reminder();
   };
   function install() {
@@ -138,34 +106,19 @@
       style.textContent = '#native-loader-modal{position:fixed;left:0;top:0;right:0;bottom:0;z-index:10000;background:rgba(0,0,0,.76);font:16px/1.55 Arial,sans-serif;color:#edf4ff}' +
         '#native-loader-modal section{position:absolute;left:50%;top:50%;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);box-sizing:border-box;width:44em;max-width:90%;max-height:90%;overflow:auto;background:#162333;border:2px solid #468ed0;border-radius:8px;padding:1.6em;box-shadow:0 8px 50px #000}' +
         '#native-loader-modal h2{font-size:1.35em;margin:0 0 .8em}#native-loader-modal p{margin:.8em 0;white-space:pre-line}' +
-        '#native-loader-modal button{font:inherit;padding:.5em .8em;margin:.8em .6em 0 0;background:#264867;color:white;border:1px solid #8ab1d7;border-radius:4px;cursor:pointer}' +
-        '#native-loader-modal label{display:block;margin-top:1em;cursor:pointer}#native-loader-modal input{width:1.1em;height:1.1em;margin-right:.6em;vertical-align:middle}';
+        '#native-loader-modal button{font:inherit;padding:.5em .8em;margin:.8em .6em 0 0;background:#264867;color:white;border:1px solid #8ab1d7;border-radius:4px;cursor:pointer}';
     }
     poll();
     if (window.setInterval) window.setInterval(poll, 500);
   }
-  // Register while scripts are loading, before Angular's DOM-ready bootstrap consumes run blocks.
-  // Registering in install() would be too late on the real stock page.
   try {
-    if (typeof App !== 'undefined' && App.run) App.run(['$rootScope', '$location', function (r, loc) {
-        if (!r || typeof r.$on !== 'function' || !loc || typeof loc.url !== 'function' || typeof loc.path !== 'function') return;
-        root = r; location = loc;
-        r.$on('$locationChangeStart', function (event) {
-          try {
-          var target = loc.url();
-          if (!/^\/servers(?:\/|$)/i.test(loc.path())) { if (pending) { pending = null; close(); } return; }
-          if (failed || !window.lua || !window.lua.Run || state && state.multiplayer_dismissed) return;
-          if (allowedRoute === target) { allowedRoute = null; return; }
-          // Do not cancel a route until the modal has actually been built successfully.
-          multiplayer(target);
-          if (modal && pending) event.preventDefault();
-          } catch (_) { failOpen(); }
-        });
+    if (typeof App !== 'undefined' && App.run) App.run(['$location', function (loc) {
+      if (loc && typeof loc.path === 'function') location = loc;
     }]);
-  } catch (_) { failOpen(); }
+  } catch (_) { }
   function poll() {
     if (!requested && attempts++ < 120 && window.lua && window.lua.Run && window.NativeLoaderMenuChoices && data.session_token) {
-      try { run(window.NativeLoaderMenuChoices, data.session_token); requested = true; } catch (_) { failOpen(); }
+      try { run(window.NativeLoaderMenuChoices, data.session_token); requested = true; } catch (_) { }
     }
     reminder();
   }

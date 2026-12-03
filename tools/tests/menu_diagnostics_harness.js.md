@@ -1,9 +1,8 @@
 # menu_diagnostics_harness.js
 
-R20-A also executes the actual update/multiplayer modals against an Angular navigation fixture:
-SemVer prerelease ordering and bounds, invalid/foreign URLs, all seven languages, Later/ignore,
-page/start state, every server-route form in main/pause menus, Continue/Back/remember, delayed
-preferences, missing/broken bridge, failed DOM and unchanged RTX-off navigation.
+The update reminder runs against an Angular navigation fixture. It checks release ordering,
+bounds, invalid or foreign URLs, all seven languages, Later, version-specific dismissal and
+the process acknowledgement.
 
 R7-B checks the full RTX package version/hash alongside a single content-package count,
 with zero/one/four content packages in all seven languages, both displayed and copied.
@@ -28,3 +27,6 @@ localization, once-per-start acknowledgement, language changes while visible, no
 leaving home or reloading, no warning after a map, hidden notice handling, current-process/freshness
 validation and bounded local-read retries. The Lua bridge is a recorded fixture: it never executes
 game code or copies real diagnostics.
+
+The reminder tests also pass the Lua card's state through the bridge and check that server
+navigation installs no loader listener in the home or pause menu.

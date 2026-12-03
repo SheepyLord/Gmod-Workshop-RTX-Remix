@@ -8,7 +8,6 @@ end
 local result = {
     session_token = token,
     update_seen = _G.NativeLoaderUpdateSession == token,
-    ignored_version = small("nativeloader.loader-update-ignored"),
-    multiplayer_dismissed = small("nativeloader.multiplayer-warning-dismissed") == "1"
+    ignored_version = small("nativeloader.loader-update-ignored")
 }
 pnlMainMenu:Call("window.NativeLoaderReceiveMenuState(" .. util.TableToJSON(result) .. ")")

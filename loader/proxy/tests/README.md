@@ -116,3 +116,7 @@ I2 in menu data and the localized row embedding. All fixtures stay below this wo
 The signed recipe tests start both synthetic host layouts with proxy targets that trust the test-only signer. They exercise verification, fallback, opt-out, the live-runtime gate, exactly-one matching and manifest deduplication. [signed_recipes.py](signed_recipes.py.md)
 
 `test_recipe_watcher.cpp` stalls the disk writer after snapshot capture, checks allocations on the notification thread, exercises both selections and verifies that reloads and earlier mappings are recorded. It also checks write-failure logging and recovery. The engine fixture's inert reviewed sites report their six bytes at attach. The early-runtime fixture links to that engine before activation commits.
+
+`test_fault_location.cpp` supplies named Windows event values and binary minidumps with process,
+image, time and module-range variations, receipt integrity, corroboration, conflicts and missing candidates. `test_loading.cpp` exercises disk-space decisions,
+the native button, the deadline and the process WER flag interface.

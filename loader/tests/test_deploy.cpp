@@ -1369,6 +1369,54 @@ TEST_CASE("deploy: declared sizes cannot wrap the free-space check (NLCORE-05)")
   CHECK(!g.has("native-loader/staging"));
 }
 
+TEST_CASE("deploy: a runtime that exceeds capacity including the reserve survives a successful replan") {
+  for (const std::uint64_t extra : {0ull, 1ull}) {
+    Game g("runtime_capacity");
+    ULARGE_INTEGER free{}, total{};
+    REQUIRE(GetDiskFreeSpaceExW(g.root.c_str(), &free, &total, nullptr));
+    const auto size = total.QuadPart + extra;
+    const std::string path = "native/payload/runtime/d3d9.dll";
+    const std::string manifest = "{\"schema\":1,\"id\":\"capacity-rt\",\"version\":\"1.0.0\",\"kinds\":[\"remix-runtime\"],"
+        "\"remix\":{\"entry\":\"runtime/d3d9.dll\"},\"files\":{\"" + path + "\":{\"size\":" + std::to_string(size) +
+        ",\"sha256\":\"" + std::string(64, 'a') + "\"}}}";
+    nl::test::FixtureArchive archive;
+    archive.files.push_back({"native/manifest.json", manifest});
+    archive.files.push_back({path, "x", std::nullopt, static_cast<std::int64_t>(size)});
+    write_file(g.root / "garrysmod/addons/runtime.gma", nl::test::build_gma(archive));
+    g.add("mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda 1.0\n"}}));
+    g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods.gma"});
+    const auto r = apply_at(g.root);
+    CHECK(r.outcome == "deployed");
+    REQUIRE(r.space_failure);
+    CHECK(r.space_failure->runtime_too_large);
+    CHECK(r.space_failure->capacity == total.QuadPart && r.space_failure->staging == size);
+    CHECK(r.space_failure->reserve == (64ull << 20));
+    CHECK(g.read(kModDir + "mod.usda") == "#usda 1.0\n");
+  }
+}
+
+TEST_CASE("deploy: a full disk during staging carries the restart figures and the native error") {
+  for (DWORD code : {ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL}) {
+    Game game("deploy_write_full");
+    const auto source = runtime("1.0.0", "MZ-test");
+    game.add("runtime.gma", source);
+    game.allow({"garrysmod/addons/runtime.gma"});
+    nl::fs::Counting disk(nl::fs::win32(), [&](std::uint64_t, std::string_view operation) {
+      if (operation == "write") throw nl::fs::Error("staging write failed", code);
+    });
+    const auto report = apply_at(game.root, &disk);
+    REQUIRE(report.outcome == "failed" && report.space_failure);
+    const auto& failure = *report.space_failure;
+    CHECK(failure.installing_runtime && failure.windows_error == code);
+    std::uint64_t bytes = 0;
+    for (const auto& item : source.files) bytes += item.second.size();
+    CHECK(failure.staging == bytes);
+    CHECK(failure.available.has_value());
+    CHECK(failure.reserve == (64ull << 20));
+    CHECK(apply_at(game.root).outcome == "deployed");
+  }
+}
+
 TEST_CASE("deploy: a retired file that cannot be deleted does not stop later commands") {
   Game g("deploy_readonly");
   version_1(g);

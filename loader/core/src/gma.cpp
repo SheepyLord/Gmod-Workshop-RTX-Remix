@@ -3,7 +3,9 @@
 #include "nl/crc32.h"
 #include "nl/lzma.h"
 
-#include <share.h>
+#include "nl/fs.h"
+#include <windows.h>
+#include <mutex>
 
 #include <algorithm>
 #include <cerrno>
@@ -236,41 +238,53 @@ std::size_t MemorySource::read(void* buffer, std::size_t size) {
   return n;
 }
 
-FileSource::FileSource(const std::filesystem::path& path) {
-  file_ = _wfsopen(path.c_str(), L"rb", _SH_DENYNO);
-  if (!file_) {
-    throw std::filesystem::filesystem_error("cannot open archive", path, std::error_code(errno, std::generic_category()));
-  }
-  std::error_code ec;
-  size_ = std::filesystem::file_size(path, ec);
-  if (ec) {
-    std::fclose(file_);
-    file_ = nullptr;
-    throw std::filesystem::filesystem_error("cannot read archive size", path, ec);
-  }
+struct FileSource::File {
+  HANDLE handle = INVALID_HANDLE_VALUE;
+  std::uint64_t size = 0, position = 0;
+  std::mutex mutex;
+  ~File() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
+};
+
+FileSource::FileSource(const std::filesystem::path& path, Links links) : file_(std::make_shared<File>()) {
+  const DWORD flags = FILE_FLAG_SEQUENTIAL_SCAN | (links == Links::refuse ? FILE_FLAG_OPEN_REPARSE_POINT : 0);
+  file_->handle = CreateFileW(fs::long_path(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, flags, nullptr);
+  if (file_->handle == INVALID_HANDLE_VALUE)
+    throw std::filesystem::filesystem_error("cannot open archive", path, std::error_code(GetLastError(), std::system_category()));
+  BY_HANDLE_FILE_INFORMATION info{};
+  if (!GetFileInformationByHandle(file_->handle, &info))
+    throw std::filesystem::filesystem_error("cannot inspect archive", path, std::error_code(GetLastError(), std::system_category()));
+  if (links == Links::refuse && (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+    throw LinkedFile("archive is a link or reparse point");
+  if ((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || GetFileType(file_->handle) != FILE_TYPE_DISK)
+    throw FormatError("archive is not an ordinary disk file");
+  file_->size = (std::uint64_t{info.nFileSizeHigh} << 32) | info.nFileSizeLow;
 }
 
-FileSource::~FileSource() {
-  if (file_) std::fclose(file_);
-}
+std::uint64_t FileSource::size() const noexcept { return file_->size; }
 
 std::size_t FileSource::read(void* buffer, std::size_t size) {
-  const std::size_t n = std::fread(buffer, 1, size, file_);
-  if (n == 0 && std::ferror(file_)) throw std::system_error(errno, std::generic_category(), "reading archive");
-  return n;
+  std::lock_guard lock(file_->mutex);
+  if (file_->position != position_) {
+    LARGE_INTEGER offset{};
+    offset.QuadPart = static_cast<LONGLONG>(position_);
+    if (!SetFilePointerEx(file_->handle, offset, nullptr, FILE_BEGIN)) {
+      file_->position = UINT64_MAX;
+      throw std::system_error(GetLastError(), std::system_category(), "seeking in archive");
+    }
+  }
+  DWORD got{};
+  if (!ReadFile(file_->handle, buffer, static_cast<DWORD>(std::min<std::size_t>(size, MAXDWORD)), &got, nullptr)) {
+    file_->position = UINT64_MAX;  // next reader seeks even if this read failed after a seek
+    throw std::system_error(GetLastError(), std::system_category(), "reading archive");
+  }
+  file_->position = position_ += got;
+  return got;
 }
 
 bool FileSource::skip(std::uint64_t count) {
-  const auto position = _ftelli64(file_);
-  if (position < 0) throw std::system_error(errno, std::generic_category(), "reading archive position");
-  const auto here = static_cast<std::uint64_t>(position);
-  if (count > size_ - std::min(here, size_)) {
-    _fseeki64(file_, 0, SEEK_END);
-    return false;
-  }
-  if (_fseeki64(file_, static_cast<long long>(count), SEEK_CUR) != 0) {
-    throw std::system_error(errno, std::generic_category(), "seeking in archive");
-  }
+  if (count > size() - position_) { position_ = size(); return false; }
+  position_ += count;
   return true;
 }
 
@@ -310,23 +324,27 @@ VerifyReport verify(Source& source, const Limits& limits) {
 }
 
 std::unique_ptr<Source> open_archive(const std::filesystem::path& path, Container* container) {
+  return open_archive(FileSource(path), container);
+}
+
+std::unique_ptr<Source> open_archive(const FileSource& file, Container* container) {
+  auto input = std::make_unique<FileSource>(file);
+  input->rewind();
   char prefix[13]{};
   std::size_t have = 0;
-  {
-    FileSource peek(path);
-    while (have < sizeof(prefix)) {
-      const std::size_t n = peek.read(prefix + have, sizeof(prefix) - have);
-      if (!n) break;
-      have += n;
-    }
+  while (have < sizeof(prefix)) {
+    const auto n = input->read(prefix + have, sizeof(prefix) - have);
+    if (!n) break;
+    have += n;
   }
+  input->rewind();
   const Container kind = detect_container({prefix, have});
   if (container) *container = kind;
   switch (kind) {
     case Container::gmad:
-      return std::make_unique<FileSource>(path);
+      return input;
     case Container::lzma:
-      return std::make_unique<lzma::Source>(std::make_unique<FileSource>(path));
+      return std::make_unique<lzma::Source>(std::move(input));
     case Container::unknown:
       break;
   }
@@ -334,6 +352,10 @@ std::unique_ptr<Source> open_archive(const std::filesystem::path& path, Containe
 }
 
 std::string read_entry(const std::filesystem::path& archive, const Entry& entry, std::size_t max_bytes) {
+  return read_entry(FileSource(archive), entry, max_bytes);
+}
+
+std::string read_entry(const FileSource& archive, const Entry& entry, std::size_t max_bytes) {
   if (entry.size > max_bytes) {
     throw FormatError(printable(entry.path) + " is " + std::to_string(entry.size) + " bytes; the limit is " +
                       std::to_string(max_bytes));
@@ -354,6 +376,11 @@ std::string read_entry(const std::filesystem::path& archive, const Entry& entry,
 }
 
 Index extract(const std::filesystem::path& archive, const std::function<bool(const Entry&)>& want, EntrySink& sink,
+              const Limits& limits) {
+  return extract(FileSource(archive), want, sink, limits);
+}
+
+Index extract(const FileSource& archive, const std::function<bool(const Entry&)>& want, EntrySink& sink,
               const Limits& limits) {
   const auto source = open_archive(archive);
   Reader reader(*source);

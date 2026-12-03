@@ -2,7 +2,10 @@
 #include "loading.h"
 #include "presentation_data.h"
 #include "nl/json.h"
+#include <windows.h>
+#include <algorithm>
 #include <cstdio>
+#include <limits>
 
 namespace nl::proxy::loading {
 namespace {
@@ -94,6 +97,52 @@ std::string status_text(const Catalog& text, std::uint32_t phase, std::uint64_t 
     case deploy::Progress::starting: return text.starting;
     default: return text.checking;
   }
+}
+
+std::optional<DiskNotice> disk_notice(bool enabled_start, const config::Config& config, const deploy::Report& deployment,
+                                     const std::optional<journal::Journal>& installed, std::string_view drive,
+                                     std::string_view language) {
+  if (!enabled_start || !config.from_file || !config.enabled || !config.remix_enabled || !deployment.space_failure) return {};
+  const auto& f = *deployment.space_failure;
+  const bool runtime_installed = installed && installed->current &&
+      std::any_of(installed->current->packages.begin(), installed->current->packages.end(), [](const auto& p) {
+        return p.remix.has_value() && !p.payload.empty();
+      });
+  const bool interrupted = runtime_installed && installed->pending.has_value();
+  if ((runtime_installed && !interrupted) || (!f.installing_runtime && !interrupted) ||
+      (deployment.ok() && !f.runtime_too_large)) return {};
+  if (f.windows_error != 0 && f.windows_error != ERROR_DISK_FULL && f.windows_error != ERROR_HANDLE_DISK_FULL) return {};
+  if (!f.windows_error && (!f.staging || !f.available)) return {};
+  const auto catalogs = json::parse(presentation::kDiagnosticsLabels);
+  const auto* labels = catalogs.find(language);
+  if (!labels) labels = catalogs.find("en");
+  const auto label = [&](std::string_view key) { return labels->find(key)->as_string(); };
+  DiskNotice notice{label(interrupted ? "disk_interrupted" : "disk_heading"), {}, label("disk_continue")};
+  const auto line = [&](const char* key, const char* slot, std::string value) {
+    auto text = label(key);
+    replace(text, slot, value);
+    if (!notice.body.empty()) notice.body += '\n';
+    notice.body += text;
+  };
+  line("disk_drive", "{drive}", std::string(drive));
+  if (f.staging) line("disk_staging", "{bytes}", std::to_string(*f.staging));
+  line("disk_reserve", "{mib}", std::to_string(f.reserve >> 20));
+  if (f.available) line("disk_available", "{bytes}", std::to_string(*f.available));
+  if (f.capacity) line("disk_capacity", "{bytes}", std::to_string(*f.capacity));
+  const bool runtime_too_large = f.runtime_too_large || (!interrupted && f.capacity && *f.capacity < f.reserve);
+  if (runtime_too_large || (f.staging && f.capacity && (*f.staging > *f.capacity || f.reserve > *f.capacity - *f.staging))) {
+    notice.body += '\n' + label(runtime_too_large ? "disk_too_small" : "disk_selection_size");
+  } else if (!f.windows_error) {
+    // Compute the difference before adding the reserve, even at the uint64 boundary.
+    const auto deficit = *f.staging - std::min(*f.staging, *f.available);
+    const auto spare = *f.available - std::min(*f.staging, *f.available);
+    const auto missing = deficit + std::min(f.reserve - std::min(spare, f.reserve),
+                                            std::numeric_limits<std::uint64_t>::max() - deficit);
+    line("disk_free", "{bytes}", std::to_string(missing));
+  } else {
+    notice.body += '\n' + label("disk_write");
+  }
+  return notice;
 }
 
 }  // namespace nl::proxy::loading

@@ -1,5 +1,9 @@
 # observer_integration.py
 
+On both bootstrap routes a generated Windows dump contains the held fixture process's PID,
+image, creation time and exception address. The observer must log its module and offset. A
+second fixture supplies unreadable dump bytes and checks the fallback.
+
 CTest integration for the real embedded observer through System32 `rundll32.exe`.
 Uses synthetic game executables and the proxy for the selected layout. Scratch must
 resolve below this worktree's `out/`; each generated root is checked before removal.
@@ -30,3 +34,12 @@ The manual export call is refused for its process id (exit code `0x4E4C0000 + 2`
 First (R19, proxy F-06), rundll32 calls the proxy's forwarded `timeGetTime` (winmm) or
 `WSAGetLastError` (wsock32). It must exit 0 with no loader files written.
 Exit 0 on success; nonzero on an assertion, timeout or OS error. Run via CTest normally.
+
+The main-route synthetic executable can seed an unrelated WER flag before loading its launcher.
+The parent reads the held process's flags to check an enabled start, disabled configuration
+and all three off switches. The fixture-only switch is compiled with `NL_TEST_HOOKS`.
+
+A held evidence mutex lets the test terminate one synthetic process and start a second in the same root before
+the first observer can finish. The old stop location goes to the rotated log and the new header survives. A
+separate early termination checks the durable WER result before the status report exists. Additional cases cover
+live crash-folder and Sentry `.mdmp` files omitted from the archive, the existing GPU supporting-file policy and a handled exception followed by Win32 exit code 8.

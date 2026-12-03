@@ -5,6 +5,7 @@
 #include "runtime.h"
 #include "telemetry.h"
 #include "observer.h"
+#include "wer_snapshots.h"
 #include "early.h"
 #include "../client/catalog.h"
 #include "nl/activate.h"
@@ -70,7 +71,7 @@ bool log_path_ordinary() noexcept {
   return true;
 }
 
-void write_log(const status::Report& report) {
+HANDLE write_log(const status::Report& report) {
   LARGE_INTEGER begin{}, frequency{};
   QueryPerformanceCounter(&begin);
   QueryPerformanceFrequency(&frequency);
@@ -122,13 +123,16 @@ void write_log(const status::Report& report) {
   QueryPerformanceCounter(&end);
   log << "bootstrap.log_ready=1\nelapsed_ms=" << (frequency.QuadPart ? (end.QuadPart - begin.QuadPart) * 1000.0 / frequency.QuadPart : 0.0) << '\n';
   const auto text = log.str();
-  const HANDLE file = CreateFileW(log_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  const HANDLE file = CreateFileW(log_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (file == INVALID_HANDLE_VALUE) throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "open loader.log");
   DWORD written{};
   const bool success = WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) && written == text.size();
   const DWORD error = success ? ERROR_SUCCESS : GetLastError();
-  CloseHandle(file);
-  if (!success) throw std::system_error(static_cast<int>(error), std::system_category(), "write loader.log");
+  if (!success) {
+    CloseHandle(file);
+    throw std::system_error(static_cast<int>(error), std::system_category(), "write loader.log");
+  }
+  return file;
 }
 
 struct StartupContext {
@@ -299,25 +303,61 @@ void startup_cxx(StartupContext& context) noexcept {
   try {
     // The log is for diagnosis only: a log that cannot be written (open in a viewer, read-only
     // folder) must not keep the runtime from starting.
+    struct InitialLog {
+      HANDLE file = INVALID_HANDLE_VALUE;
+      void close() { if (file != INVALID_HANDLE_VALUE) { CloseHandle(file); file = INVALID_HANDLE_VALUE; } }
+      ~InitialLog() { close(); }
+    } header;
     try {
-      write_log(context.report);
+      header.file = write_log(context.report);
     } catch (const std::exception& error) {
       emergency_log("loader.log could not be written; continuing", 0);
       context.report.errors.emplace_back(std::string("loader.log: ") + error.what());
     }
     // The loading window (ADR 0128): until the game opens its own window, say what start-up is doing.
     // It shows only for a real wait (a large unpack, or more than a few seconds); never fails start-up.
-    try {
-      wchar_t choice[32]{};
-      const DWORD length = GetEnvironmentVariableW(L"NATIVE_LOADER_LOADING_WINDOW", choice, 32);
-      const auto mode = loading::mode(length && length < 32 ? utf8(std::wstring_view(choice, length)) : std::string());
-      g_loading_progress.phase.store(deploy::Progress::checking, std::memory_order_relaxed);
-      if (mode != loading::Mode::off) loading::start(observer::game_language(context.root), &g_loading_progress, mode);
-    } catch (const std::exception& error) {
-      context.report.session.notes.push_back(std::string("loading window unavailable: ") + error.what());
-    }
-    context.prepared = startup::prepare(context.root, context.report.process_id, &g_loading_progress);
+    auto mode = loading::Mode::automatic;
+    std::string language = "en";
+    context.prepared = startup::prepare(context.root, context.report.process_id, &g_loading_progress, [&] {
+      const char* outcome = wer::disable_snapshots();
+      if (header.file != INVALID_HANDLE_VALUE) {
+        char line[256]{};
+        const int n = std::snprintf(line, sizeof(line), "wer.early=%s\n", outcome);
+        DWORD written{};
+        if (n > 0 && static_cast<std::size_t>(n) < sizeof(line)) WriteFile(header.file, line, n, &written, nullptr);
+        header.close();
+      }
+      context.report.session.notes.emplace_back(outcome);
+      try {
+        wchar_t choice[32]{};
+        const DWORD length = GetEnvironmentVariableW(L"NATIVE_LOADER_LOADING_WINDOW", choice, 32);
+        mode = loading::mode(length && length < 32 ? utf8(std::wstring_view(choice, length)) : std::string());
+        if (mode == loading::Mode::off) return;
+        language = observer::game_language(context.root);
+        g_loading_progress.phase.store(deploy::Progress::checking, std::memory_order_relaxed);
+        loading::start(language, &g_loading_progress, mode);
+      } catch (const std::exception& error) {
+        context.report.session.notes.push_back(std::string("loading window unavailable: ") + error.what());
+      }
+    });
+    header.close();
     g_loading_progress.phase.store(deploy::Progress::starting, std::memory_order_relaxed);
+    if (context.prepared.deployment.space_failure) {
+      try {
+        wchar_t volume[kPathCapacity]{};
+        const auto drive = GetVolumePathNameW(context.root.c_str(), volume, kPathCapacity)
+            ? utf8(volume) : fs::utf8(context.root);
+        if (auto notice = loading::disk_notice(g_bootstrap.activation.active() && mode != loading::Mode::off,
+              context.prepared.config, context.prepared.deployment, context.prepared.journal, drive, language)) {
+          const auto result = loading::show_disk_notice(std::move(*notice));
+          context.report.session.notes.emplace_back(result == loading::DiskResult::continued ? "disk space window: continued without RTX" :
+              result == loading::DiskResult::timed_out ? "disk space window: timed out; continuing without RTX" :
+              "disk space window unavailable; continuing without RTX");
+        }
+      } catch (const std::exception& error) {
+        context.report.session.notes.push_back(std::string("disk space window unavailable: ") + error.what());
+      }
+    }
     context.report.deployment = context.prepared.deployment;
     context.report.packages = context.prepared.sources;
     context.report.deployment_ms = context.prepared.elapsed_ms;

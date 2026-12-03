@@ -79,7 +79,8 @@ AfterDeployment after_deployment(const deploy::Report& deployment, bool pending)
                     "); using the current committed generation"};
 }
 
-Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, deploy::Progress* progress) {
+Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, deploy::Progress* progress,
+                 const std::function<void()>& on_enabled) {
   Prepared result;
   result.deployment.action = "apply";
   result.deployment.outcome = "skipped";
@@ -92,6 +93,7 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
     } else if (!result.config.enabled) {
       result.reason = "enabled is false in native-loader/config.json";
     } else {
+      if (on_enabled) on_enabled();
       // Check before any deployment-side writes, including lock creation or stale-file cleanup.
       fs::refuse_links(root, journal::kPath);
       result.journal = journal::load(root);

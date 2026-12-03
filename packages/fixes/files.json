@@ -939,7 +939,7 @@
   },
   "recipes/render-recipes.json": {
    "source": "recipes/render-recipes.json",
-   "imported": "2026-12-03T03:04:26+00:00"
+   "imported": "2026-12-03T05:37:49+00:00"
   },
   "modules/gmcl_rtxwaterMain_win64.dll": {
    "source": "<repo>\\out\\next\\W\\built\\fixes\\modules\\gmcl_rtxwaterMain_win64.dll",
@@ -1000,6 +1000,10 @@
     "dirty": true
    },
    "imported": "2026-12-03T04:07:51+00:00"
+  },
+  "recipes/render-recipes.json.sig": {
+   "source": "recipes/render-recipes.json.sig",
+   "imported": "2026-12-03T05:37:49+00:00"
   }
  },
  "files": {
@@ -4253,6 +4257,12 @@
    "size": 4942,
    "sha256": "e3431584b6f18823d87e818eca1af1e5bf811fb5ce83ca341231919eb14de9ae",
    "mtime_ns": 1796266949520046700,
+   "stored": "plain"
+  },
+  "recipes/render-recipes.json.sig": {
+   "size": 187,
+   "sha256": "a879bf5b529edd1f05b9f20f7f1148ab6ca6125437ea1263fcbe1e9cc1228242",
+   "mtime_ns": 1796276263632236300,
    "stored": "plain"
   },
   "source/debug/addon/lua/autorun/client/rtx_debug.lua": {

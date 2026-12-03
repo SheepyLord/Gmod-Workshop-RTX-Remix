@@ -1,1 +1,1 @@
-{"schema":1,"signatures":[{"key":"project-dev-1","algorithm":"ecdsa-p256-sha256","signature":"ppX901K0k8IETmWl9YtsUhXrsbuo2eVhxylZLUZg5k33XLADZ1/KqpR521BLUtAubCEVcWiGPhsporyd8KyjMg=="}]}
+{"schema":1,"signatures":[{"key":"project-dev-1","algorithm":"ecdsa-p256-sha256","signature":"ppX901K0k8IETmWl9YtsUhXrsbuo2eVhxylZLUZg5k33XLADZ1/KqpR521BLUtAubCEVcWiGPhsporyd8KyjMg=="},{"key":"project-release-recipes-1","algorithm":"ecdsa-p256-sha256","signature":"d4tDLaQ3Jj29xP2HsYlROIkT+L4xs7+J7wj/JhzowsWTpQaMe3qkADQSgbLS8RPdtUfdtVF2Lfvdnumywshhew=="}]}

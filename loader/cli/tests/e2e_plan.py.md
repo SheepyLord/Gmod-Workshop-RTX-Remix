@@ -36,4 +36,6 @@ its staging folder and deep output archive with the test's nlctl executable.
 Discovery is also exercised through the normal plan command with a short game root, deep allowlisted folder and
 archive, and a relocated Workshop library containing both an allowlisted runtime and a subscribed content item.
 
-The shared-library fixture sets `workshop.account` to `off` to test the 0.16.0 policy without consulting any signed-in account.
+The shared-library fixture sets `workshop.account` to `off` to test the 0.16.0 policy without consulting any signed-in account;
+so do the deep-path and relocated-library configurations, since the production nlctl would otherwise read the
+signed-in account of the machine that runs the test.

@@ -152,10 +152,11 @@ def main():
     # Run discovery as a normal startup would, with each deep source selected on its own.
     game_config = game / 'native-loader/config.json'
     for key, path in [('dev_folders', deep / 'source'), ('local', deep / 'built' / archived.name)]:
-        game_config.write_text(json.dumps({'schema': 1, 'allow': {key: [str(path)]}}), encoding='utf-8')
+        game_config.write_text(json.dumps({'schema': 1, 'workshop': {'account': 'off'}, 'allow': {key: [str(path)]}}),
+                               encoding='utf-8')
         plan = json.loads(run([a.nlctl, 'plan', str(game), '--json', '--steam-dir', str(scratch / 'no-steam')], expect=0).stdout)
         check(plan['runtime'] == 'deep-rt', f'deep {key} was lost before the reader')
-    game_config.write_text(json.dumps({'schema': 1, 'allow': {'dev_folders': [str(deep / 'source')],
+    game_config.write_text(json.dumps({'schema': 1, 'workshop': {'account': 'off'}, 'allow': {'dev_folders': [str(deep / 'source')],
                                                             'local': ['invalid?name.gma']}}), encoding='utf-8')
     mixed = json.loads(run([a.nlctl, 'plan', str(game), '--json', '--steam-dir', str(scratch / 'no-steam')], expect=0).stdout)
     check(mixed['runtime'] == 'deep-rt' and any(d['source'] == 'local' and not d['active'] for d in mixed['decisions']),
@@ -164,7 +165,8 @@ def main():
 
     standin = scratch / 'standalone'
     (standin / 'native-loader').mkdir(parents=True)
-    (standin / 'native-loader/config.json').write_text(json.dumps({'schema': 1, 'allow': {'workshop': ['123']}}), encoding='utf-8')
+    (standin / 'native-loader/config.json').write_text(json.dumps({'schema': 1, 'workshop': {'account': 'off'},
+                                                                   'allow': {'workshop': ['123']}}), encoding='utf-8')
     fake_steam = scratch / 'steam-reader'
     (fake_steam / 'steamapps').mkdir(parents=True)
     (fake_steam / 'steamapps/libraryfolders.vdf').write_text(

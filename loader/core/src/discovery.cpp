@@ -165,8 +165,17 @@ Environment environment_in_library(const fs::path& game_root) {
 
 void read_account(const config::Config& config, Environment& env, const std::set<std::string>& rollback_items) {
   if (config.workshop_account == config::WorkshopAccount::off) return;
-  if (!env.deployed_workshop.empty() || !rollback_items.empty() || !config.workshop.empty() ||
-      (config.subscribed_content && env.workshop_content && is_dir(*env.workshop_content))) {
+  // is_dir throws when the folder cannot be inspected (ADR 0314); the content scan reports that
+  // itself, and reading the account's list for it is harmless, so an unclear folder counts as there.
+  bool content_folder = false;
+  if (config.subscribed_content && env.workshop_content) {
+    try {
+      content_folder = is_dir(*env.workshop_content);
+    } catch (const fs::filesystem_error&) {
+      content_folder = true;
+    }
+  }
+  if (!env.deployed_workshop.empty() || !rollback_items.empty() || !config.workshop.empty() || content_folder) {
     env.account = account::signed_in();
     env.checked_account = true;
     // A package only the previous generation holds enters discovery when the account does not list

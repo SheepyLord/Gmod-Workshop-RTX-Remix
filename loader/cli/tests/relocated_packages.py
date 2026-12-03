@@ -53,7 +53,7 @@ def matrix(tool, base, archive):
                     else:
                         shutil.copyfile(archive, file)
                     allow = {'local': ['packages/fixture.gma']} if place == 'local' else {'workshop': ['123']}
-                    (game / 'native-loader/config.json').write_text(json.dumps({'schema': 1, 'allow': allow}), encoding='utf-8')
+                    (game / 'native-loader/config.json').write_text(json.dumps({'schema': 1, 'workshop': {'account': 'off'}, 'allow': allow}), encoding='utf-8')
                     def accepted():
                         plan = json.loads(run([str(tool), 'plan', str(game), '--steam-dir', str(root / 'nosteam'),
                                                '--json'], expect=0).stdout)

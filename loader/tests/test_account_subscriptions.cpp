@@ -4,6 +4,7 @@
 #include "nl/status.h"
 #include "nl_test.h"
 #include <windows.h>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -218,6 +219,46 @@ TEST_CASE("account subscriptions: the three settings and the four states in disc
   CHECK(one(list(""), WorkshopAccount::automatic).unsubscribed);
   CHECK(one(off_list, WorkshopAccount::off).unsubscribed);
   fs::remove_all(dir);
+}
+
+TEST_CASE("account subscriptions: a Workshop folder that cannot be inspected does not stop the account's read") {
+  // Since ADR 0314 discovery's folder checks throw when a folder cannot be inspected; read_account
+  // asks whether the content folder is there before it reads the list, and must not end the start.
+  const auto dir = nl::test::scratch_dir("account_uninspectable");
+  const auto parent = dir / "workshop" / "content";
+  const auto content = parent / "4000";
+  fs::create_directories(content);
+  const auto icacls = [](const fs::path& path, const std::wstring& args) {
+    const std::wstring command = L"icacls.exe \"" + path.wstring() + L"\" " + args + L" >nul 2>nul";
+    return _wsystem(command.c_str()) == 0;
+  };
+  const bool denied = icacls(content, L"/deny *S-1-1-0:(F)") && icacls(parent, L"/deny *S-1-1-0:(RD)");
+  std::error_code probe;
+  static_cast<void>(fs::status(content, probe));
+  const bool uninspectable = denied && probe && probe != std::errc::no_such_file_or_directory &&
+                             probe != std::errc::not_a_directory;
+  if (uninspectable) {
+    nl::config::Config config;
+    config.subscribed_content = true;
+    config.workshop_account = nl::config::WorkshopAccount::automatic;
+    nl::discovery::Environment env;
+    env.game_root = dir;
+    env.workshop_content = content;
+    bool threw = false;
+    try {
+      nl::discovery::read_account(config, env);
+    } catch (const std::exception&) {
+      threw = true;
+    }
+    CHECK(!threw);
+    CHECK(env.checked_account);
+  } else {
+    std::printf("  (skipped: the folder could not be made uninspectable here)\n");
+  }
+  icacls(parent, L"/remove:d *S-1-1-0");
+  icacls(content, L"/remove:d *S-1-1-0");
+  std::error_code ignored;
+  fs::remove_all(dir, ignored);
 }
 
 TEST_CASE("account subscriptions: the capability belongs to a start that used the account's list") {

@@ -7,3 +7,5 @@ junctions and directory symlinks. It also checks missing archives and ambiguous 
 compare behavior. CTest supplies `--nlctl`, `--gmapack` and `--scratch`. It creates and removes fixtures only
 under that scratch directory. A failed assertion or tool exits nonzero.
 The Workshop archive leaf is also exercised as a file symlink where Windows permits its creation.
+Its configurations set `workshop.account` to `off` (ADR 0313): the test checks the shared-record discovery, and the
+production nlctl would otherwise read the signed-in account of the machine that runs it.

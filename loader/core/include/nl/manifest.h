@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+namespace nl::json { class Value; }
 namespace nl::manifest {
 
 class Error : public std::runtime_error {
@@ -67,6 +68,8 @@ struct Patch {
   std::size_t offset = 0;
   std::string replace;  // lowercase hex, written at `offset` inside the matched bytes
 };
+// The identical byte grammar is used in the schema-1 manifest and in signed files.
+Patch parse_patch(const json::Value& entry);
 struct PatchSet {
   std::string module;  // DLL base name, lowercase: engine.dll
   std::vector<Patch> patches;

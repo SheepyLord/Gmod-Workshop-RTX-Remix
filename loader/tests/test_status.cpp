@@ -3,6 +3,7 @@
 #include "nl/fs.h"
 #include "nl_test.h"
 #include <windows.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -28,6 +29,9 @@ TEST_CASE("status: schema includes generation activation user layers fallback an
   const auto parsed = nl::json::parse(nl::status::serialize(report));
   REQUIRE(parsed.find("schema") && parsed.find("process_id") && parsed.find("activation") && parsed.find("deployment"));
   CHECK(parsed.find("schema")->as_int() == 1);
+  REQUIRE(parsed.find("capabilities"));
+  const auto& caps = parsed.find("capabilities")->as_array();
+  CHECK(std::any_of(caps.begin(), caps.end(), [](const auto& cap) { return cap.as_string() == "signed-render-recipes"; }));
   CHECK(parsed.find("process_id")->as_int() == 1234);
   CHECK(parsed.find("deployment")->find("generation")->as_int() == 7);
   const auto& activation = *parsed.find("activation");

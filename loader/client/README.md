@@ -90,3 +90,5 @@ Other memory patches retain their general insecure gate, and config can disable 
 The Garry's Mod interface headers are vendored separately under third_party/gmod with their
 BSD-3-Clause notice. Build with the normal tools/build.ps1 flow. Development/build/test scratch
 belongs under the repository's out directory; no build step installs into a real game.
+
+The module's status table includes `signed_render_recipes`. The catalog reads the capable loader's signed selection from the active owner's status for this process. Missing or stale reports give false. Only the loader authenticates recipes. [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)

@@ -62,8 +62,20 @@ struct Hooked {
   void* original;
 };
 
+struct PatchResult {
+  patch::Result result;
+  std::string_view source;  // static, or pre-quoted before publishing the signed groups
+};
+
+struct SignedGroups {
+  std::vector<PatchGroup> groups;
+  std::string receipt;
+};
+
 struct State {
   Setup setup;
+  SignedGroups signed_groups;  // written once by startup, immutable after the release store
+  std::atomic<bool> signed_ready{false};
   // False once uninstall() has run: every hook then only calls the original function. A hook that a
   // slot still points at (its restore failed) or that another thread is running stays valid.
   std::atomic<bool> active{true};
@@ -79,7 +91,7 @@ struct State {
   LoadExW load_ex_w = nullptr;
   std::vector<Hooked> hooked;  // for uninstall
   SRWLOCK lock = SRWLOCK_INIT;
-  std::vector<patch::Result> patches;
+  std::vector<PatchResult> patches;
   std::vector<std::string> overrides_done;  // JSON objects
   std::vector<std::string> modules_seen;    // game modules the watcher handled
   std::vector<std::string> notes;           // what did not work as planned
@@ -618,12 +630,15 @@ void handle(State& s, void* base, const std::wstring& full_name, const std::wstr
   if (!game_module(s, path)) return;
   bool changed = false;
   const std::string name = narrow(lower(base_name));
-  for (const auto& set : s.setup.patch_sets) {
-    if (set.module != name) continue;
-    for (const auto& patch : set.patches) {
-      auto result = patch::apply(base, name, patch);
+  const auto& groups = s.signed_ready.load(std::memory_order_acquire) ? s.signed_groups.groups : s.setup.patch_sets;
+  for (const auto& set : groups) {
+    if (set.set.module != name) continue;
+    for (const auto& patch : set.set.patches) {
+      auto result = patch::apply(base, name, patch, !set.signed_source.empty());
+      const std::string_view source = set.signed_source.empty() ? R"(, "source": "manifest")" : std::string_view(set.signed_source);
       AcquireSRWLockExclusive(&s.lock);
-      s.patches.push_back(std::move(result));
+      try { s.patches.push_back({std::move(result), source}); }
+      catch (...) { ReleaseSRWLockExclusive(&s.lock); throw; }
       ReleaseSRWLockExclusive(&s.lock);
       changed = true;
     }
@@ -666,9 +681,10 @@ VOID CALLBACK on_dll(ULONG reason, const LdrData* data, PVOID) {
   }
 }
 
-std::string patch_json(const patch::Result& r) {
+std::string patch_json(const PatchResult& item) {
+  const auto& r = item.result;
   return "{\"module\": " + json::quote(r.module) + ", \"name\": " + json::quote(r.name) + ", \"result\": " + json::quote(r.result) +
-         ", \"reason\": " + json::quote(r.reason) + "}";
+         ", \"reason\": " + json::quote(r.reason).append(item.source) + "}";
 }
 
 // Undoes what install() changed: no more notifications, every hook a pass-through, every recorded
@@ -796,6 +812,35 @@ bool install(Setup setup, std::string& error) {
   return true;
 }
 
+std::size_t select_signed(render_recipes::Verified verified) {
+  auto* s = state();
+  if (!s || !s->active.load(std::memory_order_acquire) || s->signed_ready.load(std::memory_order_acquire))
+    throw std::runtime_error("no available module watcher for signed recipes");
+  SignedGroups selection;
+  // Keep ordinary manifest behavior. Test membership before moving the signed patches into their watcher groups.
+  std::vector<PatchGroup> retained;
+  for (const auto& original : s->setup.patch_sets) {
+    auto group = original;
+    if (group.reviewed_owner) {
+      std::erase_if(group.set.patches, [&](const manifest::Patch& patch) {
+        return render_recipes::contains(verified.file, group.set.module, patch);
+      });
+    }
+    if (!group.set.patches.empty()) retained.push_back(std::move(group));
+  }
+  for (auto& group : verified.file.sets) {
+    selection.groups.push_back({std::move(group.set), false, R"(, "source": "signed-file", "label": )" + json::quote(group.label)});
+  }
+  selection.groups.insert(selection.groups.end(), std::make_move_iterator(retained.begin()), std::make_move_iterator(retained.end()));
+  selection.receipt = render_recipes::receipt_json(verified.receipt);
+  std::size_t count = 0;
+  for (const auto& group : selection.groups) count += group.set.patches.size();
+  s->signed_groups = std::move(selection);
+  s->signed_ready.store(true, std::memory_order_release);
+  write_session_json();
+  return count;
+}
+
 void uninstall() noexcept {
   if (State* s = state()) deactivate(*s);
 }
@@ -805,7 +850,11 @@ std::string results_json() {
   if (!s) return "{}";
   const std::string written = utc_now();
   AcquireSRWLockShared(&s->lock);
-  std::string out = "{\n  \"schema\": 1,\n  \"utc\": " + json::quote(written) + ",\n" + s->setup.session_json_base + "  \"patches\": [";
+  struct Unlock { SRWLOCK* lock; ~Unlock() { ReleaseSRWLockShared(lock); } } unlock{&s->lock};
+  std::string out = "{\n  \"schema\": 1,\n  \"utc\": " + json::quote(written) + ",\n" + s->setup.session_json_base +
+                    "  \"render_recipes\": ";
+  out += s->signed_ready.load(std::memory_order_acquire) ? std::string_view(s->signed_groups.receipt) : std::string_view("null");
+  out += ",\n  \"patches\": [";
   for (std::size_t i = 0; i < s->patches.size(); ++i) out += (i ? ",\n    " : "\n    ") + patch_json(s->patches[i]);
   out += s->patches.empty() ? "],\n" : "\n  ],\n";
   out += "  \"overrides\": [";
@@ -831,7 +880,6 @@ std::string results_json() {
          ", \"hooks\": " + strings(s->read_hooked) + "},\n";
   out += "  \"notes\": " + strings(s->notes) + ",\n";
   out += "  \"hooked_modules\": " + std::to_string(s->modules_seen.size()) + "\n}\n";
-  ReleaseSRWLockShared(&s->lock);
   return out;
 }
 

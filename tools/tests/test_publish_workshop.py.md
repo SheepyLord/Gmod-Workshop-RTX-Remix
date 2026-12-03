@@ -54,3 +54,5 @@ cd tools; python -m unittest tests.test_publish_workshop
 | initialization probe | app ID is process-local, timeout is bounded, raw diagnostic output is captured, and errors/timeouts refuse fallback |
 
 Exit 0 when every test passes.
+
+The loader workflow check requires both the release trust flag and the release job to select a pushed version tag. A manual run of a tag uses development trust.

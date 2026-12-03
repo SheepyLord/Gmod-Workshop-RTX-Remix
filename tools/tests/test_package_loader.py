@@ -35,6 +35,7 @@ class BundleTests(unittest.TestCase):
 
     def test_the_bundle_holds_the_loader_the_default_config_and_the_readme(self):
         summary = pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12')
+        self.assertEqual(summary["build"], "development")
         self.assertTrue(summary['bundle'].endswith('gmod-native-loader-1.2.3+abcdef12.zip'))
         with zipfile.ZipFile(summary['bundle']) as archive:
             self.assertEqual(sorted(archive.namelist()),
@@ -50,6 +51,32 @@ class BundleTests(unittest.TestCase):
         for name in ('winmm', 'wsock32'):
             self.assertEqual(summary[name + '_sha256'], pl.sha256((self.build / (name + '.dll')).read_bytes()))
             self.assertEqual(summary[name + '_bytes'], (self.build / (name + '.dll')).stat().st_size)
+
+    def test_build_tier_and_test_hooks_come_from_each_image(self):
+        for name in pl.BOOTSTRAPS:
+            with (self.build / (name + '.dll')).open('ab') as image:
+                image.write('NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le'))
+        self.assertEqual(pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12')['build'], 'release')
+        (self.build / 'wsock32.dll').write_bytes(b'MZ development')
+        with self.assertRaisesRegex(pl.BundleError, 'different signing trust tiers'):
+            pl.bundle(self.build, self.root / 'mixed', '1.2.3', 'abcdef12')
+        for name in pl.BOOTSTRAPS:
+            target = self.build / (name + '.dll')
+            original = target.read_bytes()
+            target.write_bytes(original + 'NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le'))
+            with self.assertRaisesRegex(pl.BundleError, 'NL_TEST_HOOKS'):
+                pl.bundle(self.build, self.root / 'test-only', '1.2.3', 'abcdef12')
+            self.assertFalse((self.root / 'test-only').exists())
+            target.write_bytes(original)
+
+    def test_the_compiled_test_proxies_cannot_be_bundled(self):
+        path = REPO / 'out/build/win64-release/loader/proxy/test-hooks'
+        if not (path / 'wsock32.dll').is_file():
+            self.skipTest('signed synthetic proxies are not built')
+        for name in pl.BOOTSTRAPS:
+            self.assertIn('NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le'), (path / (name + '.dll')).read_bytes())
+        with self.assertRaisesRegex(pl.BundleError, 'NL_TEST_HOOKS'):
+            pl.bundle(path, self.root / 'bad', '1.2.3', 'abcdef12')
 
     def test_two_bundles_of_the_same_files_are_the_same_bytes(self):
         first = pl.bundle(self.build, self.root / 'a', '1.2.3', 'abcdef12')

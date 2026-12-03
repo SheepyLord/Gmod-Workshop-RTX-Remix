@@ -164,3 +164,5 @@ menu from the effective plan after layer writes, or an inactive plan for vanilla
 `diagnostics::set_performance_tier` also checks the listed layer and ADR 0056 recipe gate for
 read-only previews. The JavaScript row requires a description and layer. High/classic settings
 have no tier row. The runtime's consent-controlled Sentry upload is unchanged.
+
+Signed render recipes pass through the existing module watcher once the selected runtime is active. Startup verifies the allowlisted owner's two journaled payload files and publishes a complete selection. Each subsequent mapping uses one selection. Results in `session.json` identify their source and signed engine label. Test proxies live under `test-hooks/` and carry a test-only version-resource mark. [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)

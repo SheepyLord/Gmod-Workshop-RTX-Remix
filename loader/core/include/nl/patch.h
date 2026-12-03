@@ -29,7 +29,7 @@ std::vector<Section> sections(void* base);
 struct Result {
   std::string module;
   std::string name;
-  std::string result;  // applied, skipped
+  std::string result;  // applied, skipped, or absent (signed recipes for other engine builds)
   std::string reason;  // why skipped
   std::uintptr_t address = 0;
 };
@@ -37,6 +37,6 @@ struct Result {
 // Applies `patch` to the module mapped at `base` if its pattern occurs exactly once across the
 // module's sections; otherwise changes nothing and says why. The write makes the page writable for
 // the moment it takes and flushes the instruction cache.
-Result apply(void* base, std::string_view module, const manifest::Patch& patch);
+Result apply(void* base, std::string_view module, const manifest::Patch& patch, bool absent_ok = false);
 
 }  // namespace nl::patch

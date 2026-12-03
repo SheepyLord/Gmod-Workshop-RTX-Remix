@@ -1,0 +1,34 @@
+# 0311: Render recipes from a signed file
+
+- **Status** Accepted 2026-12-02. The user approved the designs with “With Codex, please built all items recorded in the loader-next-designs.md”.
+- **Scope** RTX package data, activation, module-load results and client diagnostics. [Signing format and keys](0310-signed-project-files.md)
+
+## Context
+
+The schema-1 manifest allows one set per module. Its four reviewed group digests cover seven rendering fixes for the x86-64 engine. Four variants for the default, prerelease and dev engine already run in the package's engine guard. A signed list lets the project review a game build's new patterns and deliver them through the package. [ADR 0052](0052-scoped-rtx-multiplayer-bootstrap.md) · [ADR 0309](0309-the-packages-native-modules-on-both-engine-lines.md)
+
+## Decision
+
+The combined package lists `native/payload/recipes/render-recipes.json` and its adjacent `.sig` in the manifest's ordinary `files` table. Design 5 proposed a file directly under `native/`. The 0.16.0 parser accepts payload paths and demands coverage by a root declaration only for `native/root/` entries. Its deployer stages and journals every payload member. Activation uses files named by existing features and leaves these two metadata files unused. The manifest remains schema 1. [Package grammar](../PACKAGE_FORMAT.md) · [Manifest reader](../../loader/core/src/manifest.cpp) · [Deployer](../../loader/core/src/deploy.cpp)
+
+The file is strict UTF-8 JSON, at most 256 KiB. It has `schema: 1`, a positive signed 64-bit integer `sequence` and an array `sets`. A set has `module`, `label` and `patches`. A label contains 1–64 printable ASCII characters identifying the engine build. Multiple sets may name the same lowercase DLL. Each patch uses the manifest's own parser for its name, bounded find pattern, offset and replacement that fits inside the match. Names are unique across the document. The limits are 64 sets and 1024 patches. Unknown JSON fields reject the document. A recipe has data for a bounded byte replacement and no script or callback entry point.
+
+Sequence 1 includes the four reviewed x86-64 groups and the four classic-engine variants, grouped by module and engine label. The fixes packager derives the manifest's seven from the indexed file and checks their original ordered content against a digest. The combined build takes the file from the unpacked fixes part and includes the adjacent signature when present. Unsigned packages still carry the seven reviewed manifest recipes. [Indexed recipe file](../../packages/fixes/recipes/render-recipes.json) · [Fixes packager](../../tools/package_fixes.py.md)
+
+The loader selects the `gmod-rtx-remix` runtime and checks its source with the same allowlist function that protects the client catalog. The signed path requires the player's `patch_sets.allow_rtx_render_patches` switch. Once the selected DLL has successfully loaded and is the process's bound d3d9, startup reads both files from that owner's committed payload directory. Each must have a unique record for that owner and match its recorded size and SHA-256. Link and size checks precede use. The verifier checks the `render-recipes` signature on the same captured bytes the parser consumes. Optional metadata has its own integrity check so a damaged sidecar costs only the new recipes.
+
+On success the existing module watcher receives the complete selection in one publication. It applies signed sets as game DLLs map. It retains every manifest patch the existing gates permit, omitting a duplicate only when the active owner's complete manifest group passed its original reviewed digest and the signed file contains the same module, find bytes, offset and replacement. A differing name or label does not make those bytes a second patch. Until publication each mapped DLL sees the original manifest policy. The loader never replays an earlier mapping. Other packages follow the general patch gate. The reviewed manifest exception and its existing opt-out fallback continue to serve 0.16.0. [Loader activation](../../loader/proxy/runtime.cpp) · [Module watcher](../../loader/proxy/modules.cpp)
+
+The loader writes only on exactly one match. For signed groups, zero matches gives `absent` and multiple matches give `skipped` with the ambiguity reason. A missing file, hash mismatch, bad or missing signature, unknown signer or parse failure selects the original manifest behavior. One session note records the reason in the startup report and on the loader log's `session=` line. A verified selection reports the sequence and key on that line and in both JSON reports. Each patch result in `session.json` names its source as `signed-file` or `manifest`. Signed results also name their engine label. Sequence is diagnostic. Deployment rollback legitimately restores an older generation and its earlier signed sequence.
+
+The guard's scan recognizes both the original pattern and the replacement in context. For a unique replaced site it returns `already` before reaching its thread suspension and writer. The original pattern has disappeared, but the guard still scans. It continues to cover the four variants when 0.16.0 starts the session. [Guard implementation](../../engine_guard/render_recipes.cpp)
+
+The client module's authority over Lua still comes from its exact deployed path, enabled config, committed owner and file hashes and the actual in-process runtime. The digest classifier and `render_recipes_refusal` serve the proxy's application, startup and diagnostics, and the CLI preview. The client module needs only an informational answer. Its existing status table exposes `signed_render_recipes` from the loader's completed report for the current process token, active runtime owner, advertised capability and signed receipt. An absent, stale or unreadable report gives false. No client code verifies recipe signatures or grants script or patch authority from this report. [Client catalog](../../loader/client/catalog.cpp)
+
+## Consequences
+
+`status.json` writes a sorted capabilities array at each reported start. A build advertises `signed-render-recipes` when its table trusts at least one key for that purpose. Readers treat a missing array as empty. The shared header also reserves `account-subscriptions`, `self-update`, `accelerator-without-rtx` and `processor-set` for their implementations. Loader 0.16.0 and a new build with no enrolled key can use the same package. [Capability declarations](../../loader/core/include/nl/capabilities.h)
+
+## Alternatives considered
+
+Updating compiled digests for every future engine build would tie a rendering fix to a loader release. Applying all future variants at menu time would require the guard to suspend threads later in startup. A manifest schema change would exclude the released strict reader. The reviewed manifest, signed payload and existing guard each cover their respective loader and engine combinations.

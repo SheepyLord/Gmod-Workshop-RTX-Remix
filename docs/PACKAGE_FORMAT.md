@@ -252,3 +252,7 @@ The paths the loader deploys or loads must also be **ASCII**: the `files` keys, 
 paths, `remix.entry` and the conf layers. NTFS compares names without case for every letter, but
 the loader only for ASCII letters, so a non-ASCII name spelled two ways would make the loader's own
 file look like someone else's. Added on 2026-10-27, before any package used schema 1.
+
+## Project render recipes
+
+The distribution runtime may list `native/payload/recipes/render-recipes.json` and its adjacent `.sig` in the ordinary schema-1 `files` table. Loader 0.16.0 deploys them as opaque payload. A loader that supports signed recipes authenticates the exact bytes and uses their labelled sets in an active RTX session. The manifest still carries the seven reviewed compatibility recipes. [Signed file format](decisions/0310-signed-project-files.md) ? [Recipe schema and activation](decisions/0311-render-recipes-from-a-signed-file.md)

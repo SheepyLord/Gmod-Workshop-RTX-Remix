@@ -1,4 +1,5 @@
 #include "nl/sha256.h"
+#include "system_crypto.h"
 
 #include <windows.h>
 #include <bcrypt.h>
@@ -35,7 +36,7 @@ struct Api {
 const Api& api() {
   static const Api instance = [] {
     Api a;
-    const HMODULE dll = LoadLibraryExW(L"bcrypt.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const HMODULE dll = crypto::system_library(L"bcrypt.dll");
     if (!dll) {
       a.error = "cannot load bcrypt.dll from System32 (Windows error " + std::to_string(GetLastError()) + ")";
       return a;

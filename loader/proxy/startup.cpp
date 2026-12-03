@@ -397,7 +397,8 @@ void startup_cxx(StartupContext& context) noexcept {
       }
       // A runtime can truncate remix-dxvk.log from its DLL initializer, before creating a device.
       if (context.evidence_log_ready.valid()) context.evidence_log_ready.get();
-      context.runtime.apply(context.root, generation, context.report.activation, context.report.session, context.read_redirects);
+      context.runtime.apply(context.root, generation, context.report.activation, context.report.session,
+                            context.prepared.config, context.read_redirects);
       if (context.report.activation.outcome != "active" && !context.early_guard_source.empty()) {
         // Display redirects remain useful in vanilla fallback; executable guard source is RTX-only.
         std::erase_if(context.read_redirects, [&](const auto& redirect) {

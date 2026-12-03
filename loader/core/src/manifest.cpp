@@ -141,6 +141,24 @@ std::size_t as_size(const Value& value, std::string_view what) {
 
 }  // namespace
 
+Patch parse_patch(const Value& entry) {
+  only_keys(entry, "patch", {"name", "find", "offset", "replace"});
+  Patch patch;
+  patch.name = required(entry, "name").as_string("patch name");
+  if (!snake_name(patch.name)) fail("patch name \"" + patch.name + "\" must be 1-64 characters of a-z, 0-9 and _");
+  patch.find = required(entry, "find").as_string("patch find");
+  const auto pattern = parse_pattern(patch.find);
+  if (pattern.empty()) fail("patch \"" + patch.name + "\": find must be 1-256 lowercase hex bytes or ??, not all ??");
+  patch.replace = required(entry, "replace").as_string("patch replace");
+  const auto bytes = parse_hex(patch.replace);
+  if (bytes.empty()) fail("patch \"" + patch.name + "\": replace must be 1-256 lowercase hex bytes");
+  if (const Value* offset = entry.find("offset")) patch.offset = as_size(*offset, "patch offset");
+  if (patch.offset > pattern.size() || bytes.size() > pattern.size() - patch.offset) {
+    fail("patch \"" + patch.name + "\": replace must lie inside the matched bytes (offset + length <= find length)");
+  }
+  return patch;
+}
+
 bool valid_module_name(std::string_view name) {
   if (name.size() < 5 || name.size() > 64 || name.substr(name.size() - 4) != ".dll") return false;
   const std::string_view stem = name.substr(0, name.size() - 4);
@@ -465,21 +483,8 @@ Manifest parse(std::string_view json_text) {
           if (other.module == set.module) fail("patch_sets module \"" + set.module + "\" is listed twice");
         }
         for (const Value& entry : required(item, "patches").as_array("patch_sets patches")) {
-          only_keys(entry, "patch", {"name", "find", "offset", "replace"});
-          Patch patch;
-          patch.name = required(entry, "name").as_string("patch name");
-          if (!snake_name(patch.name)) fail("patch name \"" + patch.name + "\" must be 1-64 characters of a-z, 0-9 and _");
+          auto patch = parse_patch(entry);
           if (!names.insert(patch.name).second) fail("patch name \"" + patch.name + "\" is used twice");
-          patch.find = required(entry, "find").as_string("patch find");
-          const auto pattern = parse_pattern(patch.find);
-          if (pattern.empty()) fail("patch \"" + patch.name + "\": find must be 1-256 lowercase hex bytes or ??, not all ??");
-          patch.replace = required(entry, "replace").as_string("patch replace");
-          const auto bytes = parse_hex(patch.replace);
-          if (bytes.empty()) fail("patch \"" + patch.name + "\": replace must be 1-256 lowercase hex bytes");
-          if (const Value* offset = entry.find("offset")) patch.offset = as_size(*offset, "patch offset");
-          if (patch.offset > pattern.size() || bytes.size() > pattern.size() - patch.offset) {
-            fail("patch \"" + patch.name + "\": replace must lie inside the matched bytes (offset + length <= find length)");
-          }
           set.patches.push_back(std::move(patch));
           if (++total > 256) fail("patch_sets: at most 256 patches");
         }

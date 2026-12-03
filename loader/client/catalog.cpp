@@ -1,5 +1,9 @@
 #include "catalog.h"
 #include "nl/cmdline.h"
+#include "nl/capabilities.h"
+#include "nl/json.h"
+#include "nl/memory.h"
+#include "nl/status.h"
 #include "nl/fs.h"
 #include "nl/sha256.h"
 #include "nl/paths.h"
@@ -38,6 +42,31 @@ bool native_bootstrap_present(const journal::Generation& generation) {
   return std::any_of(generation.files.begin(), generation.files.end(), [](const auto& file) {
     return file.package == kPackage && file.path == kModule;
   });
+}
+
+bool signed_render_session(const std::filesystem::path& root) noexcept {
+  try {
+    fs::refuse_links(root, status::kPath);
+    const auto report = json::parse(fs::read_file(fs::join(root, status::kPath), 1 << 20));
+    const auto token = memory::process_token();
+    const auto session = report.find("session");
+    const auto receipt = session ? session->find("render_recipes") : nullptr;
+    const auto key = receipt ? receipt->find("key") : nullptr;
+    const auto sequence = receipt ? receipt->find("sequence") : nullptr;
+    const auto activation = report.find("activation");
+    const auto outcome = activation ? activation->find("outcome") : nullptr;
+    const auto runtime = activation ? activation->find("runtime") : nullptr;
+    const auto id = runtime ? runtime->find("id") : nullptr;
+    const auto reported_token = report.find("session_token");
+    const auto caps = report.find("capabilities");
+    if (token.empty() || !reported_token || reported_token->as_string() != token || !id || id->as_string() != kPackage ||
+        !outcome || outcome->as_string() != "active" || !key || key->as_string().empty() || !sequence || sequence->as_int() < 1 ||
+        !caps) return false;
+    const auto& names = caps->as_array();
+    return std::any_of(names.begin(), names.end(), [](const auto& name) {
+      return name.is_string() && name.as_string() == capabilities::signed_render_recipes;
+    });
+  } catch (...) { return false; }
 }
 
 bool secure_render_patch_set(std::string_view owner, const manifest::PatchSet& set) {

@@ -46,3 +46,5 @@ Exit 0 on success, and 1 when either DLL is missing or lacks the `MZ` header, th
 or the commit cannot be told.
 
 Tests: [`tests/test_package_loader.py`](tests/test_package_loader.py.md).
+
+The JSON summary includes `build` (`release` or `development`) from the two compiled images. A test-hook resource mark in either image, or different trust tiers in the pair, exits 1 before creating a zip. [ADR 0310](../docs/decisions/0310-signed-project-files.md)

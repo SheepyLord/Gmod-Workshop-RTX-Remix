@@ -528,14 +528,14 @@
    "imported": "2026-10-30T21:44:41+00:00"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\mb1\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\n1\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/mb1",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/n1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9745f474ee7eb4b756339ae9158d13f167160ec4",
+    "commit": "48248fff7f5321bb73bc95387eae52a1df8b208f",
     "dirty": false
    },
-   "imported": "2026-12-02T22:40:54+00:00"
+   "imported": "2026-12-03T01:41:07+00:00"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\.claude\\worktrees\\suspicious-jennings-845d66\\out\\dbgview\\built\\gmcl_rtxdebug_win64.dll",
@@ -936,6 +936,16 @@
     "dirty": false
    },
    "imported": "2026-12-02T23:32:14+00:00"
+  },
+  "recipes/render-recipes.json": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\n1\\out\\next\\S\\render-recipes.json",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/n1",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "48248fff7f5321bb73bc95387eae52a1df8b208f",
+    "dirty": false
+   },
+   "imported": "2026-12-03T01:09:30+00:00"
   }
  },
  "files": {
@@ -4144,12 +4154,18 @@
    "stored_sha256": "acf2e00376ff9a63da8db6e576a8edaabfde6cfff5a5bb7b9c71a1e5954da317"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "size": 718848,
-   "sha256": "36513b0c61e8d4ecbf597b40d8a7f926278992c1db742dd147113a3ec3aa67c4",
-   "mtime_ns": 1796251251085477900,
+   "size": 723456,
+   "sha256": "89ff389d8cc6a11366bac985c95056bda4c02fc554777c56dec3f1e9cd4d0a50",
+   "mtime_ns": 1796262037000872200,
    "stored": "xz",
-   "stored_size": 270292,
-   "stored_sha256": "799056bc871143a19561987cc9799f2f0b9c613d3a2bc6a6383308a9744bed46"
+   "stored_size": 271416,
+   "stored_sha256": "1795b689e875fdd482558709397b1fc2607af3c00c5f07a73b52e6f1ba2e309b"
+  },
+  "recipes/render-recipes.json": {
+   "size": 2903,
+   "sha256": "f530616a1ee260b897c0c2cc66ace1c417840e4d3999983e9811588cffe46561",
+   "mtime_ns": 1796260165359066800,
+   "stored": "plain"
   },
   "source/debug/addon/lua/autorun/client/rtx_debug.lua": {
    "size": 5736,

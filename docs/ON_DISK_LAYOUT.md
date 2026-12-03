@@ -426,3 +426,5 @@ The menu shows the effective tier and source only with a listed tier layer and a
 high, pre-R6 medium, failed tier writes and vanilla fallback show no tier row. Read-only preview
 also applies the ADR 0056 recipe refusal. Its seven-language translations are
 agent-written and await review. No license/trust/path/off-switch or loader version change.
+
+The loader's `status.json` has a sorted `capabilities` array. A reader treats an absent array as empty. `session.render_recipes` is null or a verified `{sequence,key}` receipt. The module watcher's `session.json` also carries that receipt and records `source` on each patch, with `label` for a signed group. A signed pattern missing from the mapped build has result `absent`. [ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)

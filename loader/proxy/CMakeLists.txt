@@ -52,6 +52,12 @@ function(nl_add_proxy target name generated_dir)
   configure_file(version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/${target}/version.rc" @ONLY)
   add_library(${target} SHARED bootstrap.cpp "${generated_dir}/thunks.asm" "${generated_dir}/${name}.def"
     "${CMAKE_CURRENT_BINARY_DIR}/${target}/version.rc")
+  if(ARGV3 STREQUAL "test-hooks")
+    target_compile_definitions(${target} PRIVATE NL_TEST_HOOKS)
+    target_sources(${target} PRIVATE $<TARGET_OBJECTS:nl_test_keys>)
+  elseif(NL_RELEASE_BUILD)
+    target_compile_definitions(${target} PRIVATE NL_RELEASE_BUILD)
+  endif()
   set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name})
   # bootstrap.cpp includes "exports.h": this proxy's.
   target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${generated_dir}")
@@ -71,4 +77,16 @@ set_target_properties(nl_winmm_before_claim PROPERTIES
   PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/before-claim")
 target_compile_definitions(nl_winmm_before_claim PRIVATE NL_TEST_NO_CLAIM)
 
+foreach(name IN ITEMS winmm wsock32)
+  if(name STREQUAL "winmm")
+    set(export_dir generated)
+  else()
+    set(export_dir generated/wsock32)
+  endif()
+  nl_add_proxy(nl_${name}_signed_test ${name} ${export_dir} test-hooks)
+  set_target_properties(nl_${name}_signed_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks"
+    PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks")
+endforeach()
 add_subdirectory(tests)

@@ -112,3 +112,5 @@ the loader off (`ERROR_MOD_NOT_FOUND`).
 next_start once, preview/re-arm/config preservation, always/off, built-in low fallback, invalid
 tier notes, CLI equality and generated medium/low payload copies. `test_presentation.cpp` checks
 I2 in menu data and the localized row embedding. All fixtures stay below this worktree's out.
+
+The signed recipe tests start both synthetic host layouts with proxy targets that trust the test-only signer. They exercise verification, fallback, opt-out, the live-runtime gate, exactly-one matching and manifest deduplication. [signed_recipes.py](signed_recipes.py.md)

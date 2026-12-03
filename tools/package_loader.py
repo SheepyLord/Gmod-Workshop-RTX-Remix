@@ -87,6 +87,12 @@ def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = D
         images[name] = dll.read_bytes()
         if images[name][:2] != b'MZ':
             raise BundleError(f'{dll} is not a Windows image')
+        if 'NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le') in images[name]:
+            raise BundleError(f'{name}.dll is a test build (NL_TEST_HOOKS); it cannot be bundled')
+    release_mark = 'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le')
+    tiers = {'release' if release_mark in image else 'development' for image in images.values()}
+    if len(tiers) != 1:
+        raise BundleError('the two loader DLLs have different signing trust tiers')
     config = (dist / 'native-loader' / 'config.json').read_text(encoding='utf-8')
     check_config(config)
     readme = (dist / 'README-native-loader.txt').read_text(encoding='utf-8')
@@ -96,7 +102,7 @@ def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = D
     members['native-loader/config.json'] = config.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8')
     members['README-native-loader.txt'] = readme.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8')
     write_zip(main_zip, members)
-    summary = {'version': version, 'commit': commit}
+    summary = {'version': version, 'commit': commit, 'build': tiers.pop()}
     for name, image in images.items():
         summary[f'{name}_sha256'] = sha256(image)
         summary[f'{name}_bytes'] = len(image)

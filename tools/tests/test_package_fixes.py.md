@@ -53,3 +53,5 @@ The expected companion payload includes both the companion and bundled-interface
 The expected payload also includes the bundled-interface catalog sources and their GPL license; all normal manifest and file-content checks cover them.
 
 The fixture supplies distinct X and classic client binaries. Tests check both file hashes and replace-owned roots, the existing X-based version suffix, and a named missing-input failure when the classic DLL is absent.
+
+Also builds combined archives with unsigned and test-signed render recipes. Each archive's schema-1 manifest and member bytes must match its inputs, with the seven reviewed manifest patches in both archives.

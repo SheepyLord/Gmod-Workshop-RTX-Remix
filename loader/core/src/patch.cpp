@@ -49,7 +49,7 @@ std::vector<Section> sections(void* base) {
   return out;
 }
 
-Result apply(void* base, std::string_view module, const manifest::Patch& patch) {
+Result apply(void* base, std::string_view module, const manifest::Patch& patch, bool absent_ok) {
   Result result{std::string(module), patch.name, "skipped", {}, 0};
   const auto pattern = manifest::parse_pattern(patch.find);
   const auto bytes = manifest::parse_hex(patch.replace);
@@ -59,11 +59,20 @@ Result apply(void* base, std::string_view module, const manifest::Patch& patch) 
   }
   std::uint8_t* target = nullptr;
   std::size_t matches = 0;
-  for (const Section& section : sections(base)) {
+  const auto ranges = sections(base);
+  if (absent_ok && ranges.empty()) {
+    result.reason = "the module has no readable image sections";
+    return result;
+  }
+  for (const Section& section : ranges) {
     for (const std::size_t at : find(section.data, section.size, pattern, 2)) {
       if (++matches == 1) target = section.data + at;
     }
     if (matches > 1) break;
+  }
+  if (!matches && absent_ok) {
+    result.result = "absent";
+    return result;
   }
   if (matches != 1) {
     result.reason = matches ? "the pattern occurs more than once" : "the pattern does not occur (another build?)";

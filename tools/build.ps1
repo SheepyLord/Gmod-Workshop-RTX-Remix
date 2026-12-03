@@ -52,7 +52,10 @@ try {
     Enter-VsDevEnv
     $env:TEMP = $scratch
     $env:TMP = $scratch
-    Invoke-Tool 'CMake configure' cmake @('--preset', $preset)
+    # Release optimisation is independent of the signing trust tier. Reset a cached option on every run.
+    $releaseTrust = if ($env:NL_RELEASE_BUILD -eq '1' -and $env:GITHUB_ACTIONS -eq 'true' -and
+                        $env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -clike 'refs/tags/v*') { 'ON' } else { 'OFF' }
+    Invoke-Tool 'CMake configure' cmake @('--preset', $preset, "-DNL_RELEASE_BUILD=$releaseTrust")
     Invoke-Tool 'Build' cmake @('--build', '--preset', $preset)
     if (-not $NoTests) {
         Invoke-Tool 'Tests' ctest @('--preset', $preset)

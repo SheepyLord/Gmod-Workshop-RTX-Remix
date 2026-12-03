@@ -1,5 +1,8 @@
 #include "catalog.h"
 #include "nl/fs.h"
+#include "nl/json.h"
+#include "nl/memory.h"
+#include "nl/status.h"
 #include "nl/paths.h"
 #include "nl/sha256.h"
 #include "nl_test.h"
@@ -378,4 +381,31 @@ TEST_CASE("render recipes: other patch sets, owners or a bare -insecure value ne
   CHECK(nl::client::render_recipes_refusal(plan, L"gmod.exe").empty());
   // A quoted value that merely contains the text is not the option.
   CHECK(!nl::client::render_recipes_refusal(render_plan(kPackage), L"gmod.exe +hostname \"-insecure server\"").empty());
+}
+
+TEST_CASE("client catalog: signed render recipes come only from this active owner's loader report") {
+  Fixture f("client_recipe_receipt");
+  const auto path = nl::fs::join(f.root, nl::status::kPath);
+  CHECK(!nl::client::signed_render_session(f.root));
+  const auto token = nl::memory::process_token();
+  const auto report = [&](std::string_view session, std::string_view caps, std::string_view owner, std::string_view outcome,
+                          std::string_view receipt) {
+    write(path, "{\"session_token\":" + nl::json::quote(session) + ",\"activation\":{\"outcome\":" + nl::json::quote(outcome) +
+                ",\"runtime\":{\"id\":" + nl::json::quote(owner) + "}},\"session\":{\"render_recipes\":" + std::string(receipt) +
+                "}" + (caps.empty() ? "" : ",\"capabilities\":" + std::string(caps)) + "}");
+    return nl::client::signed_render_session(f.root);
+  };
+  constexpr auto caps = "[\"signed-render-recipes\"]";
+  constexpr auto receipt = "{\"sequence\":1,\"key\":\"fixture\"}";
+  CHECK(report(token, caps, kPackage, "active", receipt));
+  CHECK(!report("old", caps, kPackage, "active", receipt));
+  CHECK(!report(token, "", kPackage, "active", receipt));
+  CHECK(!report(token, "[]", kPackage, "active", receipt));
+  CHECK(!report(token, caps, "other", "active", receipt));
+  CHECK(!report(token, caps, kPackage, "failed", receipt));
+  CHECK(!report(token, caps, kPackage, "active", "null"));
+  CHECK(!report(token, caps, kPackage, "active", "{\"sequence\":0,\"key\":\"x\"}"));
+  write(path, "not JSON");
+  CHECK(!nl::client::signed_render_session(f.root));
+  CHECK(f.prepare().scripts.size() == 1);  // optional diagnostics never authorize or disable script loading
 }

@@ -62,3 +62,5 @@ Run directly to filter: `out\build\win64-debug\loader\tests\nl_tests.exe gma`, o
 slow cases: `nl_tests.exe "--skip=deploy faults:"`.
 
 To add tests, create `test_<area>.cpp`, add it to `CMakeLists.txt` and to this table.
+
+The signing and recipe tests are `test_signatures.cpp` and `test_render_recipes.cpp`. `nl_tests` links the fixture table from `keys/test_keys.inc` and signs with the unprotected fixture in `keys/test-only.json`. `nl_release_policy_tests` builds the same signature tests with release-only trust. [Test keys](keys/README.md)

@@ -19,3 +19,5 @@ cd tools; python -m unittest tests.test_package_loader
 | the shipped config is accepted by the loader | runs only when `nlctl.exe` is built: `nlctl plan` of a synthetic game folder holding the shipped `config.json` succeeds and plans for item 3829070317 |
 
 Exit 0 when every test passes.
+
+Also checks the trust tier, mixed pairs and refusal of either marked proxy, including the actual synthetic targets when built.

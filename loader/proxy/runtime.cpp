@@ -120,7 +120,7 @@ void mark_restore_issued(const std::filesystem::path& root) {
 }
 
 bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::Generation& generation,
-                              status::Activation& report, status::Session& session,
+                              status::Activation& report, status::Session& session, const config::Config& config,
                               const std::vector<std::pair<std::filesystem::path, std::filesystem::path>>& read_redirects) {
   began_ = std::chrono::steady_clock::now();
   started_ = true;
@@ -184,8 +184,27 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
     return package.id == plan.runtime_id && package.remix.has_value();
   });
   if (runtime == generation.packages.end()) return fail("runtime package is absent from the committed generation");
+  bool recipe_owner = false;
+  if (runtime->id == client::kPackage && config.from_file && config.enabled && config.remix_enabled) {
+    try {
+      recipe_owner = client::allowed_runtime_source(root, config, *runtime);
+      if (!recipe_owner && plan.allow_secure_rtx_render_patches)
+        session.notes.push_back("Render recipes: the runtime source is not allowlisted; using manifest patches");
+    } catch (const std::exception&) {
+      session.notes.push_back("Render recipes: cannot identify the runtime source; using manifest patches");
+    }
+  }
+  const auto recipe_path = paths::fold(runtime->payload + "/" + std::string(render_recipes::kPath));
+  const auto signature_path = recipe_path + ".sig";
   for (const auto& record : generation.files) {
-    if (!runtime->payload.empty() && paths::within(record.path, runtime->payload)) check_record(record);
+    if (runtime->payload.empty() || !paths::within(record.path, runtime->payload)) continue;
+    // Optional signed metadata has its own size/SHA-256 check. Damage to it must cost only the file.
+    if (recipe_owner && record.package == runtime->id &&
+        (record.path.size() == recipe_path.size() || record.path.size() == signature_path.size())) {
+      const auto folded = paths::fold(record.path);
+      if (folded == recipe_path || folded == signature_path) continue;
+    }
+    check_record(record);
   }
   for (const auto& layer : runtime->remix->rtx_conf_layers) check_file(runtime->payload + '/' + layer);
   for (const auto& layer : runtime->remix->dxvk_conf_layers) check_file(runtime->payload + '/' + layer);
@@ -383,11 +402,12 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
     setup.read_redirects = std::move(redirects);
     const bool general_patches = !plan.patch_sets_need_insecure || cmdline::has_arg(GetCommandLineW(), L"-insecure");
     std::size_t skipped_patches = 0;
+    // Classify the complete manifest set before filtering any patch: ADR 0052 hashes the ordered group.
     for (const auto& set : plan.patch_sets) {
-      if (general_patches || (plan.allow_secure_rtx_render_patches && client::secure_render_patch_set(set.package, set.set))) {
-        session.patches += set.set.patches.size();  // only what this session applies; session.json has each result
-        setup.patch_sets.push_back(set.set);
-      } else ++skipped_patches;
+      const bool reviewed = plan.allow_secure_rtx_render_patches && client::secure_render_patch_set(set.package, set.set);
+      if (!general_patches && !reviewed) { ++skipped_patches; continue; }
+      setup.patch_sets.push_back({set.set, recipe_owner && reviewed, {}});
+      session.patches += set.set.patches.size();
     }
     session.patches_allowed = !setup.patch_sets.empty();
     if (!general_patches && session.patches_allowed) session.notes.push_back("reviewed RTX rendering patches enabled without -insecure");
@@ -438,6 +458,33 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
   // d3d9.dll loaded before the entry point (from elsewhere) would win the binding instead.
   if (GetModuleHandleW(L"d3d9.dll") != runtime_)
     return fail("another d3d9.dll was already loaded; the engine would bind to it, not the runtime");
+  // The runtime is now the actual process d3d9. No signed file can affect a failed or vanilla start.
+  // Engine mapping, including DllMain, follows this startup callback. An earlier mapping sees the
+  // original manifest policy and is never revisited; subsequent mappings see one immutable selection.
+  if (recipe_owner && plan.allow_secure_rtx_render_patches) {
+    try {
+      auto verified = render_recipes::load(root, generation, *runtime);
+      if (!hooks_installed_) {
+        modules::Setup setup;
+        setup.root = std::filesystem::absolute(root);
+        setup.session_json_base = "  \"process_id\": " + std::to_string(GetCurrentProcessId()) + ",\n";
+        std::string error;
+        hooks_installed_ = true;  // include an interrupted install in activation rollback
+        if (!modules::install(std::move(setup), error)) {
+          hooks_installed_ = false;  // install undoes a normal refusal
+          throw std::runtime_error("module hooks: " + error);
+        }
+        session.hooks = "installed";
+      }
+      const auto receipt = verified.receipt;
+      session.patches = modules::select_signed(std::move(verified));
+      session.patches_allowed = session.patches != 0;
+      session.render_recipes = receipt;
+      session.notes.push_back("Render recipes: sequence " + std::to_string(receipt.sequence) + " verified by " + receipt.key);
+    } catch (const std::exception& error) {
+      session.notes.push_back(std::string("Render recipes: using manifest patches (") + error.what() + ")");
+    }
+  }
   // The runtime's late bare-name loads (ADR 0030): the fork probes its FSR DLL by name when it creates
   // the device, and NRC loads CUDA's runtime and compiler by name seconds later. By then no search finds
   // the runtime folder: the game's loads use the standard search, which never reads an AddDllDirectory

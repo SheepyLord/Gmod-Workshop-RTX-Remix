@@ -304,6 +304,50 @@ class PackageFixesTests(unittest.TestCase):
         self.assertIn('garrysmod/lua/bin/gmcl_rtxdebug_win64.dll', [r['path'] for r in m['root_files']])
         self.assertIn('garrysmod/addons/rtx_debug', [r['path'] for r in m['root_files']])
 
+    def test_combined_package_keeps_exact_recipe_bytes_and_optional_sidecar(self):
+        import package_workshop
+        recipe = self.write(self.root / 'inputs/render-recipes.json', Path(package_fixes.PROJECT_RECIPES).read_bytes())
+        unsigned = self.root / 'unsigned'
+        self.build('--out', unsigned, '--render-recipes', recipe)
+        rel = package_fixes.RECIPE_PAYLOAD
+        original = self.manifest(unsigned)
+        self.assertEqual((unsigned / rel).read_bytes(), recipe.read_bytes())
+        self.assertNotIn(rel + '.sig', original['files'])
+        self.assertEqual(original['patch_sets'], package_fixes.patch_sets())
+        book = json.loads(recipe.read_bytes())
+        if book['sequence'] == 1:
+            self.assertEqual(sum(len(s['patches']) for s in book['sets']), 11)
+        cli = built_nlctl()
+        if not cli:
+            self.skipTest('signing the package fixture needs a built nlctl')
+        subprocess.run([str(cli), 'sign', '--purpose', 'render-recipes', '--key',
+                        str(REPO / 'loader/tests/keys/test-only.json'), str(recipe)], check=True, capture_output=True)
+        signed = self.root / 'signed'
+        self.build('--out', signed, '--render-recipes', recipe)
+        # The same combining and packing path as build_package.py, with a small second part.
+        part = self.root / 'content'
+        content = self.write(part / 'native/root/rtx-remix/mods/recipe_fixture/mod.usda', b'#usda 1.0')
+        self.write(part / 'native/manifest.json', json.dumps({
+            'schema': 1, 'id': 'content', 'version': '1.0.0', 'kinds': ['root-files'],
+            'root_files': [{'path': 'rtx-remix/mods/recipe_fixture'}],
+            'files': {content.relative_to(part).as_posix(): {'size': 9, 'sha256': hashlib.sha256(content.read_bytes()).hexdigest()}}
+        }).encode())
+        for candidate in (unsigned, signed):
+            gma = self.root / (candidate.name + '.gma')
+            package_workshop.combine([candidate, part], 'gmod-rtx-remix', '1.0.0', None,
+                                     {'title': 'recipe fixture', 'type': 'tool', 'tags': []}, None, gma, nlctl=cli)
+            packed = package_workshop.Part(gma)
+            try:
+                self.assertEqual(packed.manifest['patch_sets'], original['patch_sets'])
+                self.assertEqual(rel + '.sig' in packed.entries, candidate == signed)
+                self.assertEqual(rel + '.sig' in packed.manifest['files'], candidate == signed)
+                for name in ([rel, rel + '.sig'] if candidate == signed else [rel]):
+                    data = (candidate / name).read_bytes()
+                    self.assertEqual(packed.manifest['files'][name], {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+                    self.assertEqual(packed._read(packed.entries[name]), data)
+            finally:
+                packed.close()
+
     def test_the_debug_module_comes_with_its_add_on_or_not_at_all(self):
         shutil.rmtree(self.repo / 'source' / 'debug')
         code, _, err = self.run_tool('--out', self.root / 'pkg', '--with-debug-module')

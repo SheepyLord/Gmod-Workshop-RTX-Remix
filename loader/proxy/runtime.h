@@ -20,6 +20,7 @@ class RuntimeActivation {
   RuntimeActivation& operator=(const RuntimeActivation&) = delete;
   bool apply(const std::filesystem::path& root, const journal::Generation& generation, status::Activation& report,
              status::Session& session,
+             const config::Config& config = {},
              const std::vector<std::pair<std::filesystem::path, std::filesystem::path>>& read_redirects = {});
   bool rollback() noexcept;
   void commit() noexcept;

@@ -4715,3 +4715,5 @@ collect with the probe removed.
 - In the PoC ([report](handover/sky-glass-report.md#the-grounds-colour)): the candidates set live through
   `rtx.atmosphere.numos.groundColor` over gm_flatgrass from 510 m above its edge and through Atmospheric House's
   window; with the final package, the setting set to a red and back.
+
+Project signing is covered by the core suite, `nl_release_key_policy`, `nlctl_signatures` and `nl_signed_recipes_bin` / `nl_signed_recipes_main`. The latter use only synthetic installations and dedicated test proxies. The Python packager tests check that these proxies cannot be bundled and that signed and unsigned recipe archives retain the released manifest. [CLI scenarios](../loader/cli/tests/signatures.py.md) ? [Synthetic sessions](../loader/proxy/tests/signed_recipes.py.md)

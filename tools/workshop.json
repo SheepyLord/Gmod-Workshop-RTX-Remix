@@ -45,6 +45,8 @@
       "args": [
         "--repo",
         "out/inputs/fixes",
+        "--render-recipes",
+        "out/inputs/fixes/recipes/render-recipes.json",
         "--modules-from",
         "out/inputs/fixes/modules",
         "--with-debug-module",

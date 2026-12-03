@@ -179,6 +179,19 @@ add_test(NAME nl_session_integration_main
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/m5-session-main-$<CONFIG>" --config "$<CONFIG>")
 set_tests_properties(nl_session_integration_main PROPERTIES TIMEOUT 240)
 
+foreach(layout IN ITEMS bin main)
+  if(layout STREQUAL "main")
+    set(route --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32_signed_test>" --launcher "$<TARGET_FILE:nl_main_launcher>")
+  else()
+    set(route --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm_signed_test>")
+  endif()
+  add_test(NAME nl_signed_recipes_${layout}
+    COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/signed_recipes.py" ${route}
+      --repo "${PROJECT_SOURCE_DIR}" --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
+      --nlctl "$<TARGET_FILE:nlctl>" --scratch "${PROJECT_SOURCE_DIR}/out/tmp/signed-${layout}")
+  set_tests_properties(nl_signed_recipes_${layout} PROPERTIES TIMEOUT 180)
+endforeach()
+
 # Legacy synthetic hosts test unrelated startup/deployment behavior and deliberately terminate.
 # The dedicated observer integration opts into quiet JSON reporting instead.
 set_tests_properties(nl_proxy_tests nl_proxy_fallbacks nl_telemetry_integration nl_activation_integration nl_activation_integration_main

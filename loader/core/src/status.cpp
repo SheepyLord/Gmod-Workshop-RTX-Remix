@@ -1,4 +1,5 @@
 #include "nl/status.h"
+#include "nl/capabilities.h"
 #include "nl/fs.h"
 #include "nl/json.h"
 #include <windows.h>
@@ -33,6 +34,7 @@ std::string session_json(const Session& s) {
   return "{\"cvars\":" + std::to_string(s.cvars) + ",\"cvars_exec\":" + json::quote(s.cvars_exec) +
          ",\"recorded\":" + std::to_string(s.recorded) + ",\"restore_values\":" + std::to_string(s.restore_values) +
          ",\"restore_exec\":" + json::quote(s.restore_exec) + ",\"patches\":" + std::to_string(s.patches) +
+         ",\"render_recipes\":" + render_recipes::receipt_json(s.render_recipes) +
          ",\"patches_allowed\":" + (s.patches_allowed ? "true" : "false") + ",\"overrides\":" + strings(s.overrides) +
          ",\"hooks\":" + json::quote(s.hooks) + ",\"hidden_addons\":" + strings(s.hidden_addons) +
          ",\"module_dependencies\":" + strings(s.module_dependencies) + ",\"notes\":" + strings(s.notes) + "}";
@@ -76,6 +78,7 @@ std::string serialize(const Report& r) {
   const auto& a = r.activation;
   const auto& p = a.plan;
   std::string result = "{\n\"schema\":1,\"loader_version\":" + json::quote(r.loader_version) +
+      ",\"capabilities\":" + strings(capabilities::available()) +
       ",\"previous_session\":" + evidence::serialize(r.previous_session) +
       ",\"utc\":" + json::quote(r.utc) + ",\"process_id\":" + std::to_string(r.process_id) +
       ",\"session_token\":" + json::quote(r.session_token) +

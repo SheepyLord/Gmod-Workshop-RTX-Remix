@@ -139,3 +139,16 @@ No global state (the one exception: the CNG provider handle, opened once and nev
 Windows UI, nothing that needs the loader lock to be free (this code also runs in the bootstrap's
 start-up step), and no `catch (...)`: the fault tests simulate a crash with an exception that
 nothing may catch. Every public function is covered in [`../tests`](../tests/README.md).
+
+## Project signing and render recipes
+
+| Files | Responsibility |
+| --- | --- |
+| `include/nl/signatures.h`, `src/signatures.cpp`, `src/signature_cng.h`, `src/system_crypto.h` | Purpose-bound file digest, strict detached signature format, base64 and System32 CNG verification. |
+| `src/project_json.h` | Required and allowed JSON fields in the project-file formats. |
+| `src/signing.cpp` | CLI-only P-256 generation, signing, and current-user DPAPI private-key protection. |
+| `src/trusted_keys.cpp`, `src/project_keys.inc` | Compiled public table, release filter and empty-release build check. Test binaries substitute their own table. |
+| `include/nl/render_recipes.h`, `src/render_recipes.cpp` | Journal-bound recipe files, shared manifest patch grammar, duplicate matching and session receipts. |
+| `include/nl/capabilities.h`, `src/capabilities.cpp` | Capability names and the sorted list written by this build. |
+
+Signing and recipe authentication run in ordinary startup or CLI code. The module watcher consumes an immutable verified selection. [ADR 0310](../../docs/decisions/0310-signed-project-files.md) ? [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)

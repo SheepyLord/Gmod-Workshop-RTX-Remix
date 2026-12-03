@@ -33,3 +33,5 @@ tools\build.ps1 -NoTests                   # skip CTest
   take most of the time ([docs/TESTING.md](../docs/TESTING.md)).
 - Never touches a game install. Deploying a build into an install is a separate script (M1).
 - [`test.ps1`](test.ps1.md) calls this script right after the convention check.
+
+The optimized Release configuration is also used for development. Only a pushed `v*` tag in the loader workflow supplies release signing trust. The script checks the event, ref and `NL_RELEASE_BUILD=1`, and explicitly configures the CMake option on or off at every run. Compilation stops if a release build lacks an enrolled release public key. [ADR 0310](../docs/decisions/0310-signed-project-files.md)

@@ -18,6 +18,7 @@ struct Script {
 struct Catalog {
   std::string identity;
   std::string runtime;
+  bool signed_render_recipes = false;  // diagnostic from this process's loader, never a Lua grant
   std::map<std::string, Script> scripts;
 };
 // Only exact Lua files owned by the allowlisted RTX package enter the snapshot. Every byte is
@@ -28,6 +29,8 @@ bool native_bootstrap_present(const journal::Generation& generation);
 // Exact distribution item or an explicitly allowlisted local/development source (ADR 0052).
 bool allowed_runtime_source(const std::filesystem::path& root, const config::Config& config,
                             const journal::Package& package);
+// Reads this process's completed loader report. Older or unreadable reports give false.
+bool signed_render_session(const std::filesystem::path& root) noexcept;
 bool secure_render_patch_set(std::string_view owner, const manifest::PatchSet& set);
 // Why an activating plan must fall back to vanilla, or empty. With patch_sets.allow_rtx_render_patches
 // false and the general gate closed (require_insecure, no -insecure in `command_line` nor in the

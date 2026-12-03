@@ -62,32 +62,11 @@ KINDS = ('lua-binary-module', 'lua-addon', 'root-files', 'patch-set', 'module-ov
 JUNK = {'.git', '.gitattributes', '.gitignore', '.gitkeep', '.gitmodules', '.ds_store', 'desktop.ini', 'thumbs.db'}
 ADDON_NAME = re.compile(r'^[A-Za-z0-9_.-]{1,64}$')  # [a-z0-9_.-] plus the fixes' mixed-case names (M5 plan)
 
-# In-memory patch sets: the seven patches of patches64 from sambow23/SourceRTXTweaks (applied on disk by
-# its applypatch.py, which RTXLauncher fetches at install time), as tabled in docs/RESEARCH.md section
-# 12; each pattern matches exactly once in the PoC's build. (module, ((name, find, offset, replace), ...)):
-# find is lowercase hex with ?? for any byte, replace is written at offset inside the matched bytes.
-PATCH_SETS = (
-    ('engine.dll', (
-        ('mod_loadlighting_hdr', 'ff90????????85c0742b', 0, 'b80200000090'),             # Mod_LoadLighting: HDR type 2
-        ('mod_loadworldlights_hdr', 'ff90????????85c00f84fa000000', 0, 'b80200000090'),  # Mod_LoadWorldlights: HDR
-    )),
-    ('shaderapidx9.dll', (
-        ('zero_size_buffer_returns_4', '4833cce8????03004881c448', 0, '85c0750466b80400'),
-        ('shader_constants_return_0', '4883ec084c', 0, '31c0c3'),
-        ('skip_invalid_vertex_format_error', '4885db75??498b4500', 3, 'eb'),
-    )),
-    ('materialsystem.dll', (
-        ('zero_size_buffer_guard', 'f77c24683bc10f4fc1488b8c24300100004833cce8????04004881c448010000', 0,
-         '448b4424684585c0740341f7f839c80f4fc14881c448010000c3'),
-    )),
-    ('datacache.dll', (
-        ('dx80_vtx_to_dx90_vtx', '647838302e767478', 0, '647839302e767478'),            # "dx80.vtx" -> "dx90.vtx"
-    )),
-)
-PATCH_MODULE = re.compile(r'^[a-z0-9_]+\.dll$')
-PATCH_NAME = re.compile(r'^[a-z0-9_]{1,64}$')
-PATCH_FIND = re.compile(r'^(?:[0-9a-f]{2}|\?\?){1,256}$')
-PATCH_REPLACE = re.compile(r'^(?:[0-9a-f]{2}){1,256}$')
+# One indexed source for the manifest's seven reviewed patches and the signed file's variants.
+PROJECT_RECIPES = os.path.join(REPO, 'packages', 'fixes', 'recipes', 'render-recipes.json')
+RECIPE_PAYLOAD = 'native/payload/recipes/render-recipes.json'
+# 0.16.0 hashes the complete, ordered groups (ADR 0052). Keep its manifest byte recipes stable.
+MANIFEST_RECIPES_SHA256 = '6c5a86f486cdc65f5845ab8c5cad79bb1dce6d8b8adec9b9aac452bf598492fe'
 
 # Session console variables (M5 plan): assignments only, so the generated .cfg cannot run anything else.
 CVAR_NAME = re.compile(r'^[A-Za-z0-9_]{1,64}$')
@@ -209,21 +188,22 @@ def add_to_addons(pairs, addons, files, junk):
     return added
 
 
-def patch_sets():
-    """The manifest's patch_sets from PATCH_SETS, checked against the loader's rules."""
-    names = set()
-    sets = []
-    for module, patches in PATCH_SETS:
-        if not PATCH_MODULE.match(module) or not patches:
-            raise PackageError('patch set %s breaks the patch-set rules' % module)
-        entries = []
-        for name, find, offset, replace in patches:
-            if (not PATCH_NAME.match(name) or name in names or not PATCH_FIND.match(find) or set(find) == {'?'}
-                    or not PATCH_REPLACE.match(replace) or offset < 0 or offset + len(replace) // 2 > len(find) // 2):
-                raise PackageError('patch %s breaks the patch-set rules' % name)
-            names.add(name)
-            entries.append({'name': name, 'find': find, 'offset': offset, 'replace': replace})
-        sets.append({'module': module, 'patches': entries})
+def patch_sets(source=PROJECT_RECIPES):
+    """The original reviewed groups in manifest format. The signed file also carries other builds."""
+    with open(source, 'rb') as fh:
+        raw = fh.read(256 * 1024 + 1)
+    if len(raw) > 256 * 1024:
+        raise PackageError('render recipes exceed 256 KiB')
+    try:
+        document = json.loads(raw.decode('utf-8'))
+        sets = [{'module': s['module'], 'patches': s['patches']} for s in document['sets'] if s['label'] == 'x86-64']
+        if document['schema'] != 1:
+            raise ValueError('unsupported schema')
+    except (ValueError, KeyError, TypeError) as error:
+        raise PackageError('invalid render recipes: %s' % error) from error
+    canonical = json.dumps(sets, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    if hashlib.sha256(canonical).hexdigest() != MANIFEST_RECIPES_SHA256:
+        raise PackageError("render recipes differ from the seven reviewed manifest patches for loader 0.16.0")
     return sets
 
 
@@ -479,6 +459,16 @@ def build(args):
     regular_file(shader)
     files[SHADER_FILE] = shader
 
+    recipe_source = getattr(args, 'render_recipes', None)
+    if recipe_source:
+        if args.no_patch_sets:
+            raise PackageError('--render-recipes needs the reviewed manifest patch sets')
+        regular_file(recipe_source)
+        files[RECIPE_PAYLOAD] = recipe_source
+        if os.path.lexists(recipe_source + '.sig'):
+            regular_file(recipe_source + '.sig')
+            files[RECIPE_PAYLOAD + '.sig'] = recipe_source + '.sig'
+
     for rel, source in files.items():
         problem = path_problem(rel)
         if problem:
@@ -489,7 +479,7 @@ def build(args):
             raise PackageError('%s and %s differ only in case' % (folded[rel.lower()], rel))
         folded[rel.lower()] = rel
     allowed = check_private(files, args.allow_private)
-    sets = [] if args.no_patch_sets else patch_sets()
+    sets = [] if args.no_patch_sets else patch_sets(recipe_source or PROJECT_RECIPES)
     cvars, cvar_report = session_cvars(cvars_source) if cvars_source else ({}, None)
     used = {kind for _, kind in roots} | {'module-override'} | ({'patch-set'} if sets else set())
     kinds = [kind for kind in KINDS if kind in used]
@@ -735,6 +725,7 @@ def main(argv=None):
     ap.add_argument('--add-to-addon', action='append', default=[], nargs=2, metavar=('PATH', 'SOURCE'),
                     help='add SOURCE, a file or a folder, to an add-on as PATH (name/LICENSE), such as a licence text '
                          'the add-on folder does not have; never over a file it has (repeatable)')
+    ap.add_argument('--render-recipes', metavar='FILE', help='include the project recipes and their adjacent .sig when present')
     ap.add_argument('--no-patch-sets', action='store_true', help='leave out the seven patch sets')
     ap.add_argument('--cvars-from', metavar='FILE', help='take the session console variables from this .cfg '
                                                          '(default <repo>\\garrysmod\\garrysmod\\cfg\\autoexec.cfg)')

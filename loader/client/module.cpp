@@ -299,6 +299,7 @@ LUA_FUNCTION_STATIC(Status) {
   LUA->CreateTable();
   LUA->PushString(status.c_str()); LUA->SetField(-2, "status");
   LUA->PushBool(catalog.has_value()); LUA->SetField(-2, "verified");
+  LUA->PushBool(catalog && catalog->signed_render_recipes); LUA->SetField(-2, "signed_render_recipes");
   LUA->PushNumber(catalog ? static_cast<double>(catalog->scripts.size()) : 0); LUA->SetField(-2, "scripts");
   LUA->PushBool(nl::client::prelude::installed()); LUA->SetField(-2, "prelude");
   LUA->PushNumber(static_cast<double>(nl::client::prelude::runs())); LUA->SetField(-2, "prelude_runs");
@@ -531,6 +532,7 @@ GMOD_MODULE_OPEN() {
     const auto runtime = GetModuleHandleW(L"d3d9.dll");
     if (!runtime || !same_path(module_path(runtime), nl::fs::join(root, snapshot.runtime)))
       throw std::runtime_error("The owned RTX runtime is not active");
+    snapshot.signed_render_recipes = nl::client::signed_render_session(root);
     shared = lua_shared();
     if (!shared) throw std::runtime_error("The Lua shared interface is unavailable");
     // The owned environments keep api.read and the other callbacks reachable for the client

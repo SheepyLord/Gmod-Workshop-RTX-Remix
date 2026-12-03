@@ -9,7 +9,7 @@
 // loads the module, since Windows would look for it next to gmod.exe. Installed for the rest of the
 // process; uninstall() is for rollback before commit.
 
-#include "nl/manifest.h"
+#include "nl/render_recipes.h"
 
 #include <filesystem>
 #include <string>
@@ -18,9 +18,14 @@
 
 namespace nl::proxy::modules {
 
+struct PatchGroup {
+  manifest::PatchSet set;
+  bool reviewed_owner = false;  // the complete manifest group passed ADR 0052 on the active owner
+  std::string signed_source;    // pre-quoted report fields for a signed group, empty for a manifest
+};
 struct Setup {
   std::filesystem::path root;                     // the game root (absolute)
-  std::vector<manifest::PatchSet> patch_sets;     // empty if not allowed this session
+  std::vector<PatchGroup> patch_sets;     // empty if not allowed this session
   std::vector<std::pair<std::string, std::filesystem::path>> overrides;  // module -> absolute replacement
   std::vector<std::string> hidden_addons;         // folder names under garrysmod\addons to leave out (no runtime)
   // Absolute module path -> absolute paths loaded before it, in order, when a game module loads it.
@@ -36,6 +41,9 @@ struct Setup {
 // installs afresh. No hooks' state is ever freed, so a hook running on another thread, or one an
 // import slot still points at, always reaches the original function.
 bool install(Setup setup, std::string& error);
+// After the selected runtime has loaded, publish all signed variants plus the retained manifest
+// patches to the same watcher. Returns the selected patch count. It never revisits a mapped DLL.
+std::size_t select_signed(render_recipes::Verified verified);
 // Undoes install() (unregisters the watcher, makes every hook a pass-through, restores hooked
 // imports). Only before commit. Safe to call when install() failed or never ran.
 void uninstall() noexcept;

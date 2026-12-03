@@ -29,10 +29,20 @@ add_executable(nl_tests
   test_reshade.cpp
   test_sha256.cpp
   test_startup.cpp
+  test_signatures.cpp
+  test_render_recipes.cpp
   test_status.cpp
   test_vdf.cpp
   test_version.cpp)
 target_link_libraries(nl_tests PRIVATE nl_core nl_build_options)
+target_sources(nl_tests PRIVATE $<TARGET_OBJECTS:nl_test_keys>)
+target_compile_definitions(nl_tests PRIVATE NL_TEST_HOOKS NL_TEST_KEY_FILE="${CMAKE_CURRENT_SOURCE_DIR}/keys/test-only.json"
+  NL_PACKAGE_RECIPES="${PROJECT_SOURCE_DIR}/packages/fixes/recipes/render-recipes.json")
+
+add_executable(nl_release_policy_tests test_main.cpp test_signatures.cpp $<TARGET_OBJECTS:nl_release_test_keys>)
+target_link_libraries(nl_release_policy_tests PRIVATE nl_core nl_build_options)
+target_compile_definitions(nl_release_policy_tests PRIVATE NL_TEST_HOOKS NL_RELEASE_BUILD NL_TEST_KEY_FILE="${CMAKE_CURRENT_SOURCE_DIR}/keys/test-only.json")
+add_test(NAME nl_release_key_policy COMMAND nl_release_policy_tests)
 
 add_executable(nl_cmdline_host cmdline_host.cpp)
 target_link_libraries(nl_cmdline_host PRIVATE nl_core nl_build_options)

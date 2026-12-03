@@ -16,6 +16,12 @@ BEGIN
       VALUE "FileVersion", "@PROJECT_VERSION@\0"
       VALUE "InternalName", "@NL_PROXY_TARGET@.dll\0"
       VALUE "OriginalFilename", "@NL_PROXY_TARGET@.dll\0"
+#if defined(NL_TEST_HOOKS) || defined(NL_TEST_NO_CLAIM)
+      VALUE "TestBuild", "NATIVE_LOADER_TEST_HOOKS\0"
+#endif
+#ifdef NL_RELEASE_BUILD
+      VALUE "BuildTrust", "NATIVE_LOADER_RELEASE_BUILD\0"
+#endif
       VALUE "ProductName", "GMod Native Loader\0"
       VALUE "ProductVersion", "@PROJECT_VERSION@\0"@NL_PROXY_CLAIM_VALUE@
     END

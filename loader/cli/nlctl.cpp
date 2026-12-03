@@ -21,6 +21,8 @@
 #include "nl/planner.h"
 #include "nl/reshade.h"
 #include "nl/startup.h"
+#include "nl/signatures.h"
+#include <fstream>
 
 #include <windows.h>
 
@@ -683,9 +685,111 @@ int cmd_status(const fs::path& game_root, bool json, bool verify) {
   return ok ? kOk : kCheckFailed;
 }
 
+int usage();
+
+using Arguments = std::vector<std::wstring>;
+std::optional<std::wstring> take_option(Arguments& args, std::wstring_view name) {
+  const auto i = std::find(args.begin(), args.end(), name);
+  if (i == args.end()) return std::nullopt;
+  if (i + 1 == args.end() || (i + 1)->starts_with(L"--")) throw std::runtime_error("missing option value");
+  auto value = *(i + 1);
+  args.erase(i, i + 2);
+  return value;
+}
+nl::signatures::FileDigest project_digest(nl::signatures::Purpose purpose, const fs::path& path) {
+  std::ifstream source(fs::path(nl::fs::long_path(path)), std::ios::binary);
+  if (!source) throw std::runtime_error("cannot open file to hash");
+  return {purpose, source};
+}
+void write_key_material(const fs::path& path, std::string_view data, bool replace) {
+  // Stage with CREATE_NEW. A failure preserves any prior key/sidecar and never removes someone else's temporary.
+  const fs::path temp(path.wstring() + L".tmp-" + std::to_wstring(GetCurrentProcessId()));
+  auto& disk = nl::fs::win32();
+  auto writer = disk.create_file(temp);
+  try {
+    writer->write(data.data(), data.size());
+    writer->close();
+    disk.move(temp, path, replace);
+  } catch (...) {
+    writer.reset();
+    disk.remove_file(temp);
+    throw;
+  }
+}
+int cmd_keygen(Arguments args) {
+  const auto id = take_option(args, L"--id");
+  const auto out = take_option(args, L"--out");
+  const bool plain = args == Arguments{L"--unprotected"};
+  if (!id || !out || (!args.empty() && !plain)) return usage();
+  const auto identifier = utf8(*id);
+  auto pair = nl::signatures::generate(identifier, plain);
+  write_key_material(*out, pair.private_json, false);
+  SecureZeroMemory(pair.private_json.data(), pair.private_json.size());
+  print("{\"id\":" + nl::json::quote(identifier) + ",\"algorithm\":\"ecdsa-p256-sha256\",\"point\":" +
+        nl::json::quote(pair.public_point) + "}\nNL_KEY(" + nl::json::quote(identifier) + ", both, " +
+        nl::json::quote(pair.public_point) + ", development)\n");
+  return kOk;
+}
+std::string environment_key(const std::wstring& name) {
+  // The environment holds base64 of the entire UTF-8 unprotected key file. Never log its value.
+  if (name.empty() || name.find(L'=') != name.npos) throw std::runtime_error("invalid key environment variable name");
+  const DWORD needed = GetEnvironmentVariableW(name.c_str(), nullptr, 0);
+  if (!needed || needed > (nl::signatures::kMaxSidecar + 2) / 3 * 4 + 1) throw std::runtime_error("key environment variable missing or too large");
+  std::wstring text(needed, L'\0');
+  if (GetEnvironmentVariableW(name.c_str(), text.data(), needed) != needed - 1) throw std::runtime_error("key environment variable changed");
+  std::string encoded;
+  for (std::size_t i = 0; i + 1 < text.size(); ++i) {
+    if (text[i] > 127) throw std::runtime_error("key environment variable must be base64");
+    encoded += static_cast<char>(text[i]);
+  }
+  return nl::signatures::unbase64(encoded);
+}
+int cmd_signature(Arguments args, bool signing) {
+  const auto purpose = take_option(args, L"--purpose");
+  const auto keyfile = take_option(args, L"--key");
+  const auto keyenv = take_option(args, L"--key-env");
+  if (!purpose || args.size() != 1 || args.front().starts_with(L"--") ||
+      (signing ? keyfile.has_value() == keyenv.has_value() : (keyfile || keyenv))) return usage();
+  const auto use = nl::signatures::purpose(utf8(*purpose));
+  const auto hash = project_digest(use, args[0]);
+  const fs::path sidecar(args[0] + L".sig");
+  if (!signing) {
+    const auto key = nl::signatures::verify(hash, nl::fs::read_file(sidecar, nl::signatures::kMaxSidecar));
+    print("Verified by " + key + "\n");
+    return kOk;
+  }
+  auto secret = keyenv ? environment_key(*keyenv) : nl::fs::read_file(*keyfile, nl::signatures::kMaxSidecar);
+  const auto signature = nl::signatures::sign(hash, secret, keyenv.has_value());
+  SecureZeroMemory(secret.data(), secret.size());
+  // Serialize the whole read/merge/rename so simultaneous signers cannot discard one another's signatures.
+  const fs::path lock(sidecar.wstring() + L".lock");
+  const auto handle = CreateFileW(nl::fs::long_path(lock).c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
+                                  FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) throw std::runtime_error("cannot lock .sig for signing (Windows error " + std::to_string(GetLastError()) + ")");
+  struct Close { HANDLE h; ~Close() { CloseHandle(h); } } close{handle};
+  std::vector<nl::signatures::Signature> entries;
+  if (nl::fs::stat(sidecar).exists) entries = nl::signatures::parse_sidecar(nl::fs::read_file(sidecar, nl::signatures::kMaxSidecar));
+  write_key_material(sidecar, nl::signatures::sidecar_with(std::move(entries), signature), true);
+  print("Signed by " + signature.key + "\n");
+  return kOk;
+}
+int project_command(const Arguments& args) {
+  try {
+    Arguments options(args.begin() + 1, args.end());
+    if (args[0] == L"keygen") return cmd_keygen(std::move(options));
+    return cmd_signature(std::move(options), args[0] == L"sign");
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "error: %s\n", e.what());
+    return kCheckFailed;
+  }
+}
+
 int usage() {
   std::fputs(
       "usage: nlctl <command> [--json]\n"
+      "  keygen --id <id> --out <private key file> [--unprotected]\n"
+      "  sign --purpose <purpose> (--key <private key file> | --key-env <NAME>) <file>\n"
+      "  verify --purpose <purpose> <file>  verify the project's detached signature\n"
       "  inspect <file.gma>   header and file index (LZMA-wrapped: decoded only that far)\n"
       "  verify  <file.gma>   check every file CRC, the archive CRC and trailing data\n"
       "  scan    <folder>     read-only parse of every .gma / .bin archive below the folder\n"
@@ -707,6 +811,9 @@ int wmain(int argc, wchar_t** argv) {
   SetConsoleOutputCP(CP_UTF8);
   try {
     std::vector<std::wstring> args(argv + 1, argv + argc);
+    if (!args.empty() && (args[0] == L"keygen" || args[0] == L"sign" ||
+        (args[0] == L"verify" && std::find(args.begin(), args.end(), L"--purpose") != args.end())))
+      return project_command(args);
     const auto flag = [&args](const wchar_t* name) {
       const auto it = std::find(args.begin(), args.end(), name);
       if (it == args.end()) return false;

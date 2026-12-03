@@ -902,7 +902,9 @@ class HookTests(unittest.TestCase):
         trigger = text.split('\non:', 1)[1].split('\n\n', 1)[0]
         self.assertEqual([line.strip() for line in trigger.strip().splitlines()],
                          ['push:', "tags: ['v*']", 'workflow_dispatch:'])
-        self.assertIn("if: startsWith(github.ref, 'refs/tags/v')", text)  # only a tag's run makes a release
+        tagged_push = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+        self.assertIn('if: ' + tagged_push, text)
+        self.assertIn("NL_RELEASE_BUILD: ${{ " + tagged_push + " && '1' || '0' }}", text)
 
     def test_every_artifact_expires_after_two_days(self):
         # ADR 0113 (the user, 2026-11-05): every artifact the workflows upload, the loader's bundle included,

@@ -14,6 +14,7 @@ import tempfile
 import time
 
 FILES = ('winmm', 'wsock32')
+RUNNING = OFFERED = None  # set in main() from the built proxies' version resources
 FINISHED = 'loader.update=The update helper has finished.'
 K = ctypes.WinDLL('kernel32', use_last_error=True)
 K.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
@@ -21,6 +22,24 @@ K.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wint
 K.CreateFileW.restype = wintypes.HANDLE
 K.CloseHandle.argtypes = (wintypes.HANDLE,)
 INVALID = ctypes.c_void_p(-1).value
+
+
+def product_version(dll):
+    """The ProductVersion string of a built proxy's version resource: the fixtures take every version from the build
+    (the installed test proxies carry the project's version, the update-fixture pair one minor version above it), so
+    no test depends on the number the project has."""
+    v = ctypes.WinDLL('version', use_last_error=True)
+    v.GetFileVersionInfoSizeW.argtypes = (wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD))
+    v.GetFileVersionInfoW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p)
+    v.VerQueryValueW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p),
+                                 ctypes.POINTER(wintypes.UINT))
+    size = v.GetFileVersionInfoSizeW(str(dll), None)
+    assert size, dll
+    data = ctypes.create_string_buffer(size)
+    assert v.GetFileVersionInfoW(str(dll), 0, size, data), dll
+    value, length = ctypes.c_void_p(), wintypes.UINT()
+    assert v.VerQueryValueW(data, '\\StringFileInfo\\040904b0\\ProductVersion', ctypes.byref(value), ctypes.byref(length))
+    return ctypes.wstring_at(value, length.value).rstrip('\0')
 
 
 def exclusive(path):
@@ -68,7 +87,7 @@ def setup(args, folder, case):
         shutil.copyfile(args.old / dll, bin_dir / dll)
         old[name] = digest((bin_dir / dll).read_bytes())
         (bin_dir / (name + '.pdb')).write_bytes(name.encode())
-    stem = 'gmod-native-loader-0.17.0'
+    stem = 'gmod-native-loader-' + OFFERED
     files = {}
     for name in FILES:
         dll = name + '.dll'
@@ -79,9 +98,9 @@ def setup(args, folder, case):
     now = datetime.now(timezone.utc)
     stamp = lambda dt: dt.strftime('%Y-%m-%dT%H:%M:%SZ')
     record = dict(schema=1, sequence=int(now.timestamp()), issued=stamp(now-timedelta(days=1)),
-                  expires=stamp(now+timedelta(days=1)), disabled=False, known=[dict(version='0.16.0', **old)],
-                  revoked=[], release=dict(version='0.17.0',
-                                           url='https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v0.17.0',
+                  expires=stamp(now+timedelta(days=1)), disabled=False, known=[dict(version=RUNNING, **old)],
+                  revoked=[], release=dict(version=OFFERED,
+                                           url='https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v' + OFFERED,
                                            zip=dict(asset=stem+'+1234abcd.zip', size=20, sha256='e'*64), files=files))
     publish(args, source, record)
     return root, exe, source, record
@@ -259,8 +278,8 @@ def scenario(args, folder, case):
         key = test_key
         if case == 'pkg-current':
             # The record of the release that is already installed (and running): the steady state.
-            stem = 'gmod-native-loader-0.16.0'
-            delivered['release'].update(version='0.16.0', url=delivered['release']['url'].replace('0.17.0', '0.16.0'),
+            stem = 'gmod-native-loader-' + RUNNING
+            delivered['release'].update(version=RUNNING, url=delivered['release']['url'].replace(OFFERED, RUNNING),
                                         zip=dict(asset=stem + '+1234abcd.zip', size=20, sha256='e' * 64))
             delivered['known'] = []
             images = args.old
@@ -327,7 +346,7 @@ def scenario(args, folder, case):
                 window('--review-update', ('No update information',))[0].wait(timeout=40)
             check_files(args.old)
             return
-        assert offered == {'version': '0.17.0', 'source': 'package'}, (case, offered)
+        assert offered == {'version': OFFERED, 'source': 'package'}, (case, offered)
         if case == 'pkg-changed-file':
             # A delivered file changed after deployment, its size and time kept (a change the deployer's quick check of
             # an unchanged generation does not repair): the start is unaffected, and the update is refused when its
@@ -438,7 +457,7 @@ def scenario(args, folder, case):
         foreign.parent.mkdir()
         foreign.write_bytes(b'original sound mod')
         original = {'dll_sha256': digest(foreign.read_bytes()).upper(), 'pdb_sha256': None}
-        receipt_before = dict(schema=1, version='0.16.0', dll_sha256=hashes['winmm'].upper(), pdb_sha256=digest(b'winmm').upper(),
+        receipt_before = dict(schema=1, version=RUNNING, dll_sha256=hashes['winmm'].upper(), pdb_sha256=digest(b'winmm').upper(),
                               wsock32=dict(dll_sha256=hashes['wsock32'].upper(), pdb_sha256=digest(b'wsock32').upper()), original=original)
         write(state / 'bootstrap-install.json', receipt_before)
         saved_receipt = (state / 'bootstrap-install.json').read_bytes()
@@ -589,7 +608,7 @@ def scenario(args, folder, case):
             pdb = root / 'bin/win64' / (name + '.pdb')
             if case == 'repair':  # the receipt proves these symbols are the loader's: retired with the DLLs
                 assert not pdb.exists()
-                assert (updates / 'backup/0.16.0' / (name + '.pdb')).read_bytes() == name.encode()
+                assert (updates / 'backup' / RUNNING / (name + '.pdb')).read_bytes() == name.encode()
             else:  # nobody vouched for them: left where they are
                 assert pdb.read_bytes() == name.encode()
         if case == 'image':
@@ -625,7 +644,7 @@ def scenario(args, folder, case):
             wait_helper(helpers, 'the rollback')
             assert phase() == 'retired:rolled_back', phase()
             check_files(args.old)
-            assert '0.17.0' in json.loads((updates / 'history.json').read_bytes())['failed']
+            assert OFFERED in json.loads((updates / 'history.json').read_bytes())['failed']
             assert not (state / 'bootstrap-install.json').exists()
             # I2: every helper that ran was the saved copy of the loader that approved the update, never the new one.
             ran = [line for line in log_text().splitlines() if line.startswith('loader.update=The update helper ') and
@@ -635,7 +654,7 @@ def scenario(args, folder, case):
             (source / 'hold').touch()
             again = review('Both files are ready.')
             assert phase() == 'pending'
-            assert '0.17.0' not in json.loads((updates / 'history.json').read_bytes())['failed']
+            assert OFFERED not in json.loads((updates / 'history.json').read_bytes())['failed']
             helpers = finished()
             (source / 'hold').unlink()
             assert again.wait(timeout=20) == 0
@@ -704,6 +723,9 @@ def main():
     p.add_argument('--runtime', type=Path, required=True, help='the fixture runtime folder for the RTX package (ADR 0321)')
     p.add_argument('--cases', help='comma-separated subset, for focused runs')
     args = p.parse_args()
+    global RUNNING, OFFERED
+    RUNNING, OFFERED = product_version(args.old / 'winmm.dll'), product_version(args.new / 'winmm.dll')
+    assert RUNNING != OFFERED, (RUNNING, OFFERED)
     assert args.scratch.resolve().is_relative_to((args.repo/'out').resolve())
     args.scratch.mkdir(parents=True, exist_ok=True)
     # Retain a failed library for inspection. The observer can hold an image briefly after a successful test.

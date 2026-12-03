@@ -98,9 +98,12 @@ foreach(name IN ITEMS winmm wsock32)
     PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks")
 endforeach()
 # Test-only second pair with distinct version resources, for an actual cross-version startup trial.
+# Its version is the project's one minor version up, every field written consistently (the version resource's fixed
+# and displayed versions must agree), so a version bump of the project never breaks the update fixtures.
 function(nl_update_fixture name generated_dir)
-  set(PROJECT_VERSION 0.17.0)
-  set(PROJECT_VERSION_MINOR 17)
+  math(EXPR PROJECT_VERSION_MINOR "${PROJECT_VERSION_MINOR} + 1")
+  set(PROJECT_VERSION_PATCH 0)
+  set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.0")
   set(target nl_${name}_update_fixture)
   nl_add_proxy(${target} ${name} ${generated_dir} test-hooks)
   set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/update-fixture"

@@ -24,7 +24,7 @@ struct Fixture {
     owner.location = nl::fs::utf8(root / "fixture");
     owner.remix = nl::manifest::Remix{};
     generation.packages.push_back(owner);
-    put(record("0.16.0"));
+    put(record("0.16.0"));  // the record of the RELEASED 0.16.0, as loader-release.json ships it; not the project's version
   }
   void put(const std::string& bytes) {
     const auto path = nl::fs::join(root, r::kPath);

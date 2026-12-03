@@ -72,6 +72,7 @@ TEST_CASE("loader update: exact signed record, closed schema and limits") {
   CHECK_THROWS_AS(u::parse_record(changed(".zip\",\"size\":17", ".zip\",\"size\":268435457")), std::exception);
   CHECK_THROWS_AS(u::parse_record(changed("\"revoked\":[]", "\"revoked\":[" + quote(a) + "," + quote(a) + "]")),
                   std::exception);
+  // A known row of the RELEASED 0.16.0 (winmm.dll alone, no wsock32.dll) is refused: not the project's version.
   CHECK_THROWS_AS(
       u::parse_record(changed("\"known\":[", "\"known\":[{\"version\":\"0.16.0\",\"winmm\":" + quote(d) + "},")),
       std::exception);

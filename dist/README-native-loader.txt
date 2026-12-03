@@ -140,6 +140,16 @@ Settings (native-loader\config.json)
 - RTX off, without uninstalling:  { "schema": 1, "allow": { "workshop": ["3829070317"] }, "remix": { "enabled": false } }
   This is how to play without RTX: the loader keeps the package's RTX-only add-ons out of the game
   and puts back the console settings RTX sessions changed.
+- With a loader that supports these settings, -nortx in the launch options turns RTX off for
+  one start. To use the load accelerator when you turn RTX off, add
+  "load_accelerator": { "without_rtx": true } to config.json. It is off by default.
+  The loader checks the package's accelerator files on each such start. Acceleration begins
+  when the add-on runs on a map. Its own nativeloader_load_accel setting still applies.
+- "performance": { "processor_set": "one-cache" } asks Windows to run the game on cores
+  sharing one last-level cache. It helps some scenes and costs performance in others.
+  "off" is the default and leaves scheduling to Windows. The startup report gives the
+  selected processor count or the reason Windows scheduling was kept.
+  Leave these two optional sections out of a config used with the released 0.16.0 loader.
 - The loader off:                  add "enabled": false
 - Nothing else in the file is needed. Native code comes only from what "allow" lists.
 - -nonativeloader in the launch options (or the environment variable NATIVE_LOADER_DISABLE=1, or a

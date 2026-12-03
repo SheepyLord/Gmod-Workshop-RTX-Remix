@@ -16,6 +16,7 @@ add_library(nl_core STATIC
   src/evidence.cpp
   src/fs.cpp
   src/game.cpp
+  src/game_claim.cpp
   src/gma.cpp
   src/gpu_diagnostics.cpp
   src/journal.cpp
@@ -29,6 +30,7 @@ add_library(nl_core STATIC
   src/patch.cpp
   src/paths.cpp
   src/performance.cpp
+  src/processor_set.cpp
   src/memory_profile.cpp
   src/pinned_file.cpp
   src/planner.cpp

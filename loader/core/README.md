@@ -150,6 +150,8 @@ Core has no Windows UI. Fault injection exceptions must reach the deployer tests
 | `src/trusted_keys.cpp`, `src/project_keys.inc` | Compiled public table, release filter and empty-release build check. Test binaries substitute their own table. |
 | `include/nl/render_recipes.h`, `src/render_recipes.cpp` | Journal-bound recipe files, shared manifest patch grammar, duplicate matching and session receipts. |
 | `include/nl/capabilities.h`, `src/capabilities.cpp` | Capability names and the sorted list written by this build. |
+| `include/nl/game_claim.h`, `src/game_claim.cpp` | Publish and authenticate a live install claim and identify which running games defer deployment. |
+| `include/nl/processor_set.h`, `src/processor_set.cpp` | Read Windows cache and CPU-set records, rank the last-level caches and optionally set process-default CPU sets. |
 
 Signing and recipe authentication run in ordinary startup or CLI code. The module watcher consumes an immutable verified selection. [ADR 0310](../../docs/decisions/0310-signed-project-files.md) · [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)
 

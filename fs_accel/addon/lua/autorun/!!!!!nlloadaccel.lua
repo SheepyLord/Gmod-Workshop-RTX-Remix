@@ -3,8 +3,8 @@
 -- per process, at menu start by the companion's menu script; here the server and the client realm adopt it (or hook
 -- it, if the menu did not). Its second part answers file.Find(pattern, title), for an add-on's title as the path, from
 -- an index of GMod's add-on table instead of a walk of every add-on's every file; a self-test against GMod's own
--- answer comes first, and anything else goes to GMod. It runs in RTX starts: without RTX the loader leaves the RTX
--- package's add-on folders out (ADR 0013). Documented in !!!!!nlloadaccel.lua.md beside this file.
+-- answer comes first, and anything else goes to GMod. The loader can also grant this add-on to one deliberately
+-- RTX-off process (ADR 0318). Documented in !!!!!nlloadaccel.lua.md beside this file.
 if NLLOADACCEL ~= nil then return end
 NLLOADACCEL = false
 
@@ -35,7 +35,23 @@ do
         local marking = major and (tonumber(major) * 1000000 + tonumber(minor) * 1000 + tonumber(patch)) >= 14000
         rtx = not marking or markerHeld()
     end
-    if not rtx then return end
+    if not rtx then
+        local parsed, report = pcall(util and util.JSONToTable, text)
+        if not parsed or type(report) ~= "table" or report.schema ~= 1 or type(report.capabilities) ~= "table"
+            or type(report.activation) ~= "table" or report.activation.outcome ~= "inactive" then return end
+        local capable = false
+        for _, name in ipairs(report.capabilities) do
+            if name == "accelerator-without-rtx" then capable = true end
+        end
+        if not capable or type(report.session_token) ~= "string" or #report.session_token > 32 then return end
+        local pid, born = report.session_token:match("^([1-9]%d*)%-([1-9]%d*)$")
+        if not born or tonumber(pid) ~= report.process_id then return end
+        local marker = "accelerator-" .. report.session_token .. ".txt"
+        -- The status we just read is an ordinary file. Only the granting process's filesystem
+        -- can list its held marker beneath that file, even with two games sharing one DATA folder.
+        local listed, names = pcall(file.Find, "native-loader/status.json/" .. marker, "DATA")
+        if not listed or type(names) ~= "table" or #names ~= 1 or names[1] ~= marker then return end
+    end
 end
 
 local enabled = CreateConVar("nativeloader_load_accel", "1", FCVAR_ARCHIVE,

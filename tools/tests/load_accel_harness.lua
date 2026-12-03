@@ -187,6 +187,44 @@ if scenario == "off" or scenario == "off-client" then CreateConVar("nativeloader
 if scenario == "on-client" then files[OFF_FILE] = "nativeloader_load_accel 0" end
 if scenario == "verify" then CreateConVar("nativeloader_load_accel_verify", "1") end
 local gmod_find = file.Find
+if scenario:sub(1, 6) == "grant-" then
+    local token = "4242-123456789012345678"
+    local marker = "accelerator-" .. token .. ".txt"
+    local active = scenario ~= "grant-stale" and scenario ~= "grant-missing"
+    local capability = scenario ~= "grant-released" and scenario ~= "grant-unrelated"
+    local capabilities = scenario ~= "grant-released" and {capability and "accelerator-without-rtx" or "processor-set"} or nil
+    local outcome = scenario == "grant-failed" and "failed" or "inactive"
+    local report = {schema = 1, loader_version = "0.16.0", process_id = 4242, session_token = token, activation = {outcome = outcome},
+        capabilities = capabilities}
+    files["native-loader/rtx-session.txt"] = nil
+    local field = capabilities and (',"capabilities":["' .. capabilities[1] .. '"]') or ""
+    if scenario == "grant-wrong-token" then report.process_id = 4243 end
+    files["native-loader/status.json"] = '{"schema":1,"loader_version":"0.16.0"' .. field
+        .. ',"process_id":' .. report.process_id .. ',"session_token":"' .. token .. '",\n"activation":{"outcome":"' .. outcome .. '"}}'
+    util.JSONToTable = function(bytes)
+        assert(bytes == files["native-loader/status.json"])
+        return report
+    end
+    if scenario == "grant-switch-off" then CreateConVar("nativeloader_load_accel", "0") end
+    -- A marker left on disk or held by another game can be listed in DATA's directory.
+    -- Only this process's live loader presents it below the readable status.json file.
+    if scenario ~= "grant-missing" then files["native-loader/" .. marker] = "" end
+    file.Find = function(pattern, path, ...)
+        if path ~= "DATA" then return gmod_find(pattern, path, ...) end
+        if pattern == "native-loader/status.json/" .. marker then return active and {marker} or {}, {} end
+        return files[pattern] and {marker} or {}, {}
+    end
+    dofile(addon_source)
+    local expected = scenario == "grant-live"
+    eq(installed, expected, "native hooks installed")
+    eq(find("require nlfsaccel") ~= nil, expected, "module loaded")
+    if expected then
+        file.Find("lua/*", "Beta")
+        assert(find("count true"), "the usual self-test and index still run")
+    end
+    io.write("PASS " .. scenario .. "\n")
+    return
+end
 dofile(addon_source)
 
 if scenario == "serve" then

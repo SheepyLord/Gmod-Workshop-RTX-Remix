@@ -86,6 +86,7 @@ inline constexpr std::string_view kMemoryLayer = "native-loader/remix/memory.con
 bool late_runtime_dll(std::string_view file_name);
 
 struct Plan {
+  bool runtime_off_by_choice = false;  // a deployed runtime was explicitly switched off for this start
   bool activate = false;  // false: the runtime is not loaded and nothing below is applied
   std::string reason;     // why not, or (when active) a short note
   std::string runtime_id;

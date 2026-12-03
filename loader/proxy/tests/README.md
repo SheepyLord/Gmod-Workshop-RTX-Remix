@@ -122,3 +122,5 @@ image, time and module-range variations, receipt integrity, corroboration, confl
 the native button, the deadline and the process WER flag interface.
 
 `account_subscriptions.py` tests both bootstrap routes with generated archives and two fixture accounts, including the three `workshop.account` values, a blocked withdrawal and CLI rollback. Its [usage](account_subscriptions.py.md) also covers comparing the shared-record escape with a locally built 0.16.0 CLI.
+
+`test_accelerator_grant.cpp` covers the opt-in policy. The synthetic filesystem probe also lists the real marker and its process-local view. Both startup routes run the grant cases. A second test starts concurrent renamed hosts and denies process queries on its own held child. [accelerator_grant.py](accelerator_grant.py.md) · [running_game_claims.py](running_game_claims.py.md)

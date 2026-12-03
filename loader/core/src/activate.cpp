@@ -264,8 +264,9 @@ Plan plan(const journal::Generation& generation, const config::Config& config, c
   p.runtime_dll = runtime->payload + "/" + remix.entry;
   p.runtime_dir = parent(p.runtime_dll);
   p.prefer_system_vulkan = remix.prefer_system_vulkan_loader;
-  if (!config.remix_enabled) {
-    p.reason = "remix.enabled is false in native-loader/config.json";
+  if (!config.remix_enabled || cmdline::has_arg(command_line, L"-nortx")) {
+    p.runtime_off_by_choice = true;
+    p.reason = config.remix_enabled ? "-nortx in the launch options" : "remix.enabled is false in native-loader/config.json";
     return p;
   }
 

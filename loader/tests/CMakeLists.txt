@@ -13,6 +13,7 @@ add_executable(nl_tests
   test_evidence.cpp
   test_fs.cpp
   test_game.cpp
+  test_game_claim.cpp
   test_gma.cpp
   test_gpu_diagnostics.cpp
   test_journal.cpp
@@ -26,6 +27,7 @@ add_executable(nl_tests
   test_package.cpp
   test_paths.cpp
   test_performance.cpp
+  test_processor_set.cpp
   test_memory_profile.cpp
   test_planner.cpp
   test_reshade.cpp

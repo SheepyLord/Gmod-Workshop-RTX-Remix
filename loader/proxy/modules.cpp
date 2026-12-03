@@ -15,6 +15,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <type_traits>
 
 namespace nl::proxy::modules {
 namespace {
@@ -111,6 +112,7 @@ struct State {
   // Sessions without a runtime (ADR 0013).
   std::vector<std::wstring> hidden;          // lower-case add-on folder names left out of searches
   std::wstring addons_folder;                // "<root>\garrysmod\addons" lower-case
+  std::wstring grant_probe_folder;           // a virtual listing below DATA's ordinary status.json file
   FindFirstA find_first_a = nullptr;
   FindFirstW find_first_w = nullptr;
   FindFirstExW find_first_ex_w = nullptr;
@@ -329,6 +331,7 @@ bool addons_search(const State& s, const std::wstring& pattern) {
 
 bool hidden_name(State& s, std::wstring_view name) {
   const std::wstring folded = lower(std::wstring(name));
+  if (!s.grant_probe_folder.empty() && folded == L"nlloadaccel") return false;
   for (const auto& hidden : s.hidden) {
     if (hidden != folded) continue;
     const std::string text = narrow(folded);
@@ -383,9 +386,42 @@ HANDLE first_visible(State& s, HANDLE search, Data* data, Next next, Name name) 
 std::wstring name_w(const WIN32_FIND_DATAW* data) { return data->cFileName; }
 std::wstring name_a(const WIN32_FIND_DATAA* data) { return widen_ansi(data->cFileName); }
 
+// A stock filesystem cannot list children of status.json while Lua can read it as a file. Only
+// this process maps that exact DATA query to its own held marker. Keep the caller's ANSI or wide
+// spelling of the root, including its encoding. An unfamiliar search falls through to Windows.
+template<class Char>
+std::basic_string<Char> grant_pattern(const State& s, const Char* pattern) {
+  if (s.grant_probe_folder.empty() || !pattern || !s.active.load(std::memory_order_acquire)) return {};
+  const std::basic_string_view<Char> text(pattern);
+  constexpr Char separators[] = {'\\', '/'};
+  const auto end = text.find_last_of(std::basic_string_view<Char>(separators, 2));
+  constexpr std::wstring_view parent = L"status.json";
+  if (end == text.npos || end <= parent.size()) return {};
+  const auto start = end - parent.size();
+  if (text[start - 1] != '\\' && text[start - 1] != '/') return {};
+  for (size_t i = 0; i < parent.size(); ++i) {
+    auto c = text[start + i];
+    if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    if (c != static_cast<Char>(parent[i])) return {};
+  }
+  std::wstring path;
+  if constexpr (std::is_same_v<Char, char>) path = widen_ansi(pattern);
+  else path = pattern;
+  path = lower(full_path(path));
+  const auto split = path.rfind(L'\\');
+  if (split == path.npos || path.compare(0, split, s.grant_probe_folder) != 0) return {};
+  const auto leaf = path.substr(split + 1);
+  const auto& marker = s.setup.accelerator_marker;
+  if (leaf != L"*" && leaf != L"*.*" && leaf != std::wstring(marker.begin(), marker.end())) return {};
+  std::basic_string<Char> physical(text.substr(0, start));
+  physical.append(marker.begin(), marker.end());
+  return physical;
+}
+
 HANDLE WINAPI hook_find_first_a(LPCSTR pattern, LPWIN32_FIND_DATAA data) {
   State& s = *state();
-  const HANDLE search = s.find_first_a(pattern, data);
+  const auto grant = grant_pattern(s, pattern);
+  const HANDLE search = s.find_first_a(grant.empty() ? pattern : grant.c_str(), data);
   if (search == INVALID_HANDLE_VALUE || !s.active.load(std::memory_order_acquire)) return search;
   if (!data || !addons_search(s, widen_ansi(pattern))) {
     untrack(s, search);
@@ -395,7 +431,8 @@ HANDLE WINAPI hook_find_first_a(LPCSTR pattern, LPWIN32_FIND_DATAA data) {
 }
 HANDLE WINAPI hook_find_first_w(LPCWSTR pattern, LPWIN32_FIND_DATAW data) {
   State& s = *state();
-  const HANDLE search = s.find_first_w(pattern, data);
+  const auto grant = grant_pattern(s, pattern);
+  const HANDLE search = s.find_first_w(grant.empty() ? pattern : grant.c_str(), data);
   if (search == INVALID_HANDLE_VALUE || !s.active.load(std::memory_order_acquire)) return search;
   if (!data || !addons_search(s, pattern ? pattern : L"")) {
     untrack(s, search);
@@ -406,7 +443,8 @@ HANDLE WINAPI hook_find_first_w(LPCWSTR pattern, LPWIN32_FIND_DATAW data) {
 HANDLE WINAPI hook_find_first_ex_w(LPCWSTR pattern, FINDEX_INFO_LEVELS level, LPVOID data, FINDEX_SEARCH_OPS op, LPVOID filter,
                                    DWORD flags) {
   State& s = *state();
-  const HANDLE search = s.find_first_ex_w(pattern, level, data, op, filter, flags);
+  const auto grant = grant_pattern(s, pattern);
+  const HANDLE search = s.find_first_ex_w(grant.empty() ? pattern : grant.c_str(), level, data, op, filter, flags);
   if (search == INVALID_HANDLE_VALUE || !s.active.load(std::memory_order_acquire)) return search;
   if (!data || (level != FindExInfoStandard && level != FindExInfoBasic) || !addons_search(s, pattern ? pattern : L"")) {
     untrack(s, search);
@@ -914,6 +952,8 @@ bool install(Setup setup, std::string& error) {
     fresh->dependencies.emplace_back(lower(full_path(module.native())), std::move(paths));
   }
   fresh->addons_folder = fresh->root_prefix + L"garrysmod\\addons";
+  if (!setup.accelerator_marker.empty())
+    fresh->grant_probe_folder = fresh->root_prefix + L"garrysmod\\data\\native-loader\\status.json";
   if (!setup.read_redirects.empty() && (!fresh->create_a || !fresh->create_w || !fresh->attributes_a || !fresh->attributes_w)) {
     error = "native package presentation: filesystem functions not found";
     return false;
@@ -1090,7 +1130,8 @@ std::string snapshot(State* s) {
     return list + "]";
   };
   std::vector<std::string> configured;
-  for (const auto& name : s->hidden) configured.push_back(narrow(name));
+  for (const auto& name : s->hidden)
+    if (s->grant_probe_folder.empty() || name != L"nlloadaccel") configured.push_back(narrow(name));
   const auto counts = [&](int n) {
     return n < 0 ? std::string("[]") : strings(std::vector<std::string>{"filesystem_stdio.dll (" + std::to_string(n) + " imports)"});
   };

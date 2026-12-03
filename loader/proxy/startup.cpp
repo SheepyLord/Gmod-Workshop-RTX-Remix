@@ -1,4 +1,7 @@
 #include "bootstrap.h"
+#include "accelerator_grant.h"
+#include "nl/game_claim.h"
+#include "nl/processor_set.h"
 #include "loading.h"
 #include "modules.h"
 #include "presentation.h"
@@ -234,6 +237,12 @@ void hide_rtx_addons(StartupContext& context) noexcept {
     setup.root = std::filesystem::absolute(context.root);
     setup.read_redirects = context.read_redirects;
     setup.hidden_addons = names;
+    std::unique_ptr<accelerator::Grant> grant;
+    if (context.prepared.may_activate && !context.prepared.journal->pending) {
+      grant = accelerator::prepare(context.root, context.prepared.config, *context.prepared.journal->current,
+                                   context.report.activation, context.report.session_token, report.notes);
+      if (grant) setup.accelerator_marker = grant->marker;
+    }
     std::vector<std::string> modules;
     for (const auto& item : dependencies) {
       std::vector<std::filesystem::path> files;
@@ -248,6 +257,11 @@ void hide_rtx_addons(StartupContext& context) noexcept {
     if (!modules::install(std::move(setup), error)) {
       report.notes.push_back("add-on folders not hidden, module dependencies not loaded: " + error);
       return;
+    }
+    if (grant) {
+      grant.release();  // the verified files and delete-on-close marker belong to this process until exit
+      std::erase(names, accelerator::folder);
+      report.notes.emplace_back("accelerator without RTX: verified nlloadaccel and both modules for this process");
     }
     report.hidden_addons = std::move(names);
     report.module_dependencies = std::move(modules);
@@ -304,6 +318,11 @@ void failed_startup(StartupContext& context, const char* message, DWORD error) n
 
 void startup_cxx(StartupContext& context) noexcept {
   try {
+    try {
+      game_claim::publish(context.root);
+    } catch (const std::exception& error) {
+      context.report.session.notes.emplace_back(std::string("live game claim unavailable: ") + error.what());
+    }
     // The log is for diagnosis only: a log that cannot be written (open in a viewer, read-only
     // folder) must not keep the runtime from starting.
     struct InitialLog {
@@ -389,6 +408,13 @@ void startup_cxx(StartupContext& context) noexcept {
         context.report.session.notes.push_back(std::string("previous session evidence worker unavailable: ") + error.what());
       }
       context.report.session.notes.push_back(observer::disable_window_ghosting());
+      try {
+        const auto setting = context.prepared.config.processor_set;
+        const auto api = setting == config::ProcessorSet::one_cache ? processor_set::Api::system() : processor_set::Api{};
+        context.report.session.notes.push_back(processor_set::configure(setting, api));
+      } catch (const std::exception& error) {
+        context.report.session.notes.emplace_back(std::string("processor set: Windows scheduling (") + error.what() + ")");
+      }
     }
     if (!context.prepared.workshop_withheld && context.prepared.config.from_file && context.prepared.config.enabled && context.prepared.journal &&
         context.prepared.journal->current && !context.prepared.journal->pending) {

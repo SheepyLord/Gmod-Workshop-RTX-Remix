@@ -28,6 +28,7 @@ struct Setup {
   std::vector<PatchGroup> patch_sets;     // empty if not allowed this session
   std::vector<std::pair<std::string, std::filesystem::path>> overrides;  // module -> absolute replacement
   std::vector<std::string> hidden_addons;         // folder names under garrysmod\addons to leave out (no runtime)
+  std::string accelerator_marker;                // verified grant held by this process, basename only
   // Absolute module path -> absolute paths loaded before it, in order, when a game module loads it.
   std::vector<std::pair<std::filesystem::path, std::vector<std::filesystem::path>>> dependencies;
   // Exact read-only paths presented differently to filesystem_stdio.dll only. Native archives

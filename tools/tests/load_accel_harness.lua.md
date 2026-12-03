@@ -31,9 +31,11 @@ a scenario.
 | `menu-prefetch` | ADR 0242: the menu script asks the module to read the last list ahead (`Prefetch()` with no map) and tells the overlay which map's list it reads (`NativeLoaderLoadAccelPrefetched`) |
 | `menu-prefetch-off` | the add-on's read-ahead switch off (its file): nothing read ahead |
 
-Every scenario but two runs as an RTX start of loader 0.16.0 (a mocked `status.json` and the held
+The original RTX scenarios run as a start of loader 0.16.0 (a mocked `status.json` and the held
 `rtx-session.txt`); `not-rtx` (no report) and `not-rtx-marker` (the report, but no marker) check that the add-on
 then makes no convar, loads no module and leaves `file.Find` alone (ADR 0206).
+
+The `grant-*` scenarios mock a deliberately inactive report and its process-local directory query. They exercise a live grant, missing or stale markers, a missing or unrelated capability, failed activation, the player’s switch and a mismatched process identity. The live case runs the usual index self-test.
 
 Prints `PASS <scenario>`; any difference is a Lua error (nonzero exit). Writes no files and launches no game. Run by
 [`test_load_accel.py`](test_load_accel.py.md).

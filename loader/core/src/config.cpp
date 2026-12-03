@@ -49,7 +49,8 @@ Config parse(std::string_view json_text) {
   }
   try {
     if (!root.is_object()) fail("the document must be a JSON object");
-    only_keys(root, "the config", {"schema", "enabled", "allow", "remix", "patch_sets", "diagnostics", "workshop"});
+    only_keys(root, "the config", {"schema", "enabled", "allow", "remix", "patch_sets", "diagnostics", "workshop", "performance",
+                                   "load_accelerator"});
     const Value* schema = root.find("schema");
     if (!schema) fail("missing \"schema\"");
     if (schema->as_int("schema") != kSchema) fail("schema " + std::to_string(schema->as_int()) + " is not supported (expected 1)");
@@ -66,6 +67,19 @@ Config parse(std::string_view json_text) {
       }
     }
     c.from_file = true;
+    if (const Value* performance = root.find("performance")) {
+      only_keys(*performance, "performance", {"processor_set"});
+      if (const Value* set = performance->find("processor_set")) {
+        const auto& value = set->as_string("performance.processor_set");
+        if (value == "one-cache") c.processor_set = ProcessorSet::one_cache;
+        else if (value != "off") fail("performance.processor_set must be off or one-cache");
+      }
+    }
+    if (const Value* accelerator = root.find("load_accelerator")) {
+      only_keys(*accelerator, "load_accelerator", {"without_rtx"});
+      if (const Value* value = accelerator->find("without_rtx"))
+        c.accelerator_without_rtx = value->as_bool("load_accelerator.without_rtx");
+    }
     if (const Value* enabled = root.find("enabled")) c.enabled = enabled->as_bool("enabled");
     if (const Value* allow = root.find("allow")) {
       only_keys(*allow, "allow", {"workshop", "local", "dev_folders", "subscribed_content"});

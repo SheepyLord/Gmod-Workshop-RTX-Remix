@@ -2,16 +2,15 @@
 
 The load accelerator's add-on (R26, [ADR 0140](../../../../docs/decisions/0140-the-load-accelerator.md)), deployed by the
 package's `load-accelerator` part as `garrysmod/addons/nlloadaccel`. Its five `!` make it the first autorun of every
-realm (GMod runs `lua/autorun` in name order across the add-ons). It runs in RTX starts: in a start without RTX the
-loader leaves every add-on folder of the RTX package out of GMod's searches
-([ADR 0013](../../../../docs/decisions/0013-rtx-only-addons-hidden-without-rtx.md)), this one included.
+realm (GMod runs `lua/autorun` in name order across the add-ons). In RTX starts the autorun adopts the menu's
+hooks. In a deliberately RTX-off start the player can enable this one folder after local verification.
+The companion is hidden then, so the first map realm starts the accelerator.
 
-From [ADR 0206](../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md) it also decides that
-itself, first: unless this machine's loader activated RTX in this start (its `native-loader/status.json` says so and,
-from loader 0.14.0, it holds `native-loader/rtx-session.txt` open; the companion's `_nativeloader_guard.lua` decides it
-the same way), it returns before any convar or module. A start through an off switch (`-nonativeloader`), a game whose
-loader was removed, or files a loader left behind still mount the folder, and loaded the module before (seen on the PoC,
-2026-11-13).
+Before creating convars or requiring a module, the script checks the existing RTX session report and marker.
+The RTX-off path requires an inactive schema-1 report, the `accelerator-without-rtx` capability, a matching PID
+and session token, and that token's marker in the loader's process-local listing below the readable report.
+A plain on-disk marker or an absent capability gives no grant. The 0.16.0 RTX session check still works.
+[RTX session check](../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md) · [RTX-off grant](../../../../docs/decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)
 
 In the server and the client realm it:
 

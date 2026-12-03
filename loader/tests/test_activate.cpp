@@ -232,6 +232,10 @@ TEST_CASE("activate: an RTX session gets a borderless window the size of the dis
   CHECK(window(unknown) == std::vector<std::string>({"-windowed", "-noborder"}));
   config.remix_enabled = false;
   CHECK(!activate::plan(gen, config, none(), L"gmod.exe", counted).activate);
+  CHECK(activate::plan(gen, config, none(), L"gmod.exe", counted).runtime_off_by_choice);
+  config.remix_enabled = true;
+  const auto launch_off = activate::plan(gen, config, none(), L"gmod.exe -NoRTX", counted);
+  CHECK(!launch_off.activate && launch_off.runtime_off_by_choice && !launch_off.runtime_id.empty());
   CHECK(reads == 2);  // RTX off reads nothing
 }
 
@@ -248,6 +252,7 @@ TEST_CASE("activate: no runtime deployed is inactive") {
   CHECK(plan.env.empty());
   CHECK(plan.launch_args.empty());
   CHECK(plan.reason == "no runtime package is deployed");
+  CHECK(!plan.runtime_off_by_choice);
 }
 
 TEST_CASE("activate: remix.enabled false deploys but does not load") {

@@ -173,3 +173,5 @@ The first-install space window shares the loading window's UI thread code. `wer_
 `wer_snapshots.cpp` bind the process WER flags at the first enabled callback. `fault_location.h`
 and `fault_location.cpp` match Application Error events and receipted or live Windows dumps to the terminal exception. The observer
 keeps a share-delete-compatible handle to the stopped process's log. [ADR 0314](../../docs/decisions/0314-small-fixes-of-the-next-loader.md)
+
+`accelerator_grant.cpp` and `accelerator_grant.h` verify the active owner's accelerator against the journal and hold the verified files and process marker. The existing add-on search hooks expose the one verified folder and its process-local marker query. [ADR 0318](../../docs/decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)

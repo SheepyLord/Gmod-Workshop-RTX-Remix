@@ -15,7 +15,8 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 SCENARIOS = ('serve', 'not-title', 'selftest-mismatch', 'selftest-skip', 'selftest-none', 'selftest-changing', 'verify',
              'left-out', 'off', 'off-client', 'on-client', 'no-module', 'invalidate', 'tally', 'server-dedicated',
              'server-listen', 'menu-install', 'menu-left-out', 'menu-not-menu', 'menu-off', 'not-rtx',
-             'not-rtx-marker', 'menu-prefetch', 'menu-prefetch-off')
+             'not-rtx-marker', 'menu-prefetch', 'menu-prefetch-off', 'grant-live', 'grant-missing', 'grant-stale',
+             'grant-released', 'grant-unrelated', 'grant-failed', 'grant-switch-off', 'grant-wrong-token')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')

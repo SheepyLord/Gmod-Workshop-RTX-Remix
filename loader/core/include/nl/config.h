@@ -26,6 +26,7 @@ enum class Reshade { automatic, on, off };
 
 // R6, ADR 0062: performance defaults and opt-in local GPU diagnostics.
 enum class PerformanceTier { automatic, high, medium, low };
+enum class ProcessorSet { off, one_cache };
 enum class GpuCrashDumps { off, next_start, always };
 
 // R13, ADR 0101: how much the game keeps in memory, from the computer's VRAM and RAM.
@@ -57,6 +58,8 @@ struct Config {
   bool patch_sets_require_insecure = true;
   bool allow_secure_rtx_render_patches = true; // exact reviewed renderer recipes only
   bool from_file = false;                // false: defaults, because config.json does not exist
+  ProcessorSet processor_set = ProcessorSet::off;
+  bool accelerator_without_rtx = false;
 };
 
 // Parses config.json (strict JSON, schema 1, unknown keys are errors). Throws Error.

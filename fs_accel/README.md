@@ -3,12 +3,11 @@
 The load accelerator (R26, [ADR 0140](../docs/decisions/0140-the-load-accelerator.md)): two binary modules from one
 source, `gmcl_nlfsaccel_win64.dll` and `gmsv_nlfsaccel_win64.dll`, shipped in the package's `load-accelerator` part
 ([packages/load-accelerator](../packages/load-accelerator/README.md)) with the Lua add-on in [`addon/`](addon), which
-the package deploys as `garrysmod/addons/nlloadaccel`. It runs in RTX starts: the companion's menu script
-[`load_accel.lua`](../companion/nativeloader/lua/nativeloader/menu/load_accel.lua.md) installs the hooks at menu start
-and the add-on adopts them in each realm. The part is not marked `requires_remix` (nothing in it needs Remix), but the
-combined RTX package is, and in a start without RTX the loader leaves every add-on folder of such a package out
-([ADR 0013](../docs/decisions/0013-rtx-only-addons-hidden-without-rtx.md)) while GMod never mounts the package's own
-archive, so nothing loads the modules there; that would take a loader change (R26's report).
+the package deploys as `garrysmod/addons/nlloadaccel`. In an RTX session the companion's menu script installs the
+hooks at menu start and the add-on adopts them in each realm. The combined package marks its add-ons
+`requires_remix`. A player can opt into just the verified accelerator for a deliberately RTX-off start with
+`load_accelerator.without_rtx`. Its first map realm then installs the hooks. The companion's menu script
+is available only in RTX sessions. [Menu script](../companion/nativeloader/lua/nativeloader/menu/load_accel.lua.md) · [RTX-off grant](../docs/decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)
 
 A crash or a hang while the hooks are new must not repeat at every start: `install()` writes
 `garrysmod\data\nativeloader\load_accel_pending.txt` (the process's id and creation time) just before the hooks go in,

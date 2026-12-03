@@ -6,6 +6,7 @@ add_test(NAME nl_backend_tests COMMAND nl_backend_tests)
 add_executable(nl_proxy_tests
   ../../tests/test_main.cpp test_activation.cpp test_proxy.cpp test_presentation.cpp test_presentation_hooks.cpp
   test_runtime.cpp test_exit_report.cpp test_fault_location.cpp test_loader_release.cpp test_loading.cpp ../runtime.cpp ../modules.cpp)
+target_sources(nl_proxy_tests PRIVATE test_accelerator_grant.cpp ../accelerator_grant.cpp)
 target_include_directories(nl_proxy_tests PRIVATE ../../tests)
 target_link_libraries(nl_proxy_tests PRIVATE nl_proxy_logic nl_proxy_presentation nl_proxy_window nl_build_options)
 target_compile_definitions(nl_proxy_tests PRIVATE
@@ -212,6 +213,24 @@ foreach(layout IN ITEMS bin main)
       --scratch "${PROJECT_SOURCE_DIR}/out/tmp/account-${layout}")
   # Each test deliberately holds a game open while the second host inspects running processes.
   set_tests_properties(nl_account_subscriptions_${layout} PROPERTIES TIMEOUT 480 RUN_SERIAL TRUE)
+endforeach()
+
+add_test(NAME nl_running_game_claims
+  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/running_game_claims.py"
+    --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32>" --launcher "$<TARGET_FILE:nl_main_launcher>"
+    --scratch "${PROJECT_SOURCE_DIR}/out/tmp/claims")
+set_tests_properties(nl_running_game_claims PROPERTIES TIMEOUT 120)
+foreach(layout IN ITEMS bin main)
+  if(layout STREQUAL "bin")
+    set(route --host "$<TARGET_FILE:nl_proxy_host>" --proxy "$<TARGET_FILE:nl_winmm>")
+  else()
+    set(route --host "$<TARGET_FILE:nl_main_host>" --proxy "$<TARGET_FILE:nl_wsock32>" --launcher "$<TARGET_FILE:nl_main_launcher>")
+  endif()
+  add_test(NAME nl_accelerator_grant_${layout}
+    COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/accelerator_grant.py" ${route}
+      --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
+      --scratch "${PROJECT_SOURCE_DIR}/out/tmp/accelerator-${layout}")
+  set_tests_properties(nl_accelerator_grant_${layout} PROPERTIES TIMEOUT 120)
 endforeach()
 
 # Legacy synthetic hosts test unrelated startup/deployment behavior and deliberately terminate.

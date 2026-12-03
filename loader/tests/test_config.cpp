@@ -7,6 +7,20 @@
 
 using nl::config::Error;
 
+TEST_CASE("config: optional CPU sets and acceleration without RTX") {
+  using nl::config::parse;
+  using nl::config::ProcessorSet;
+  CHECK(parse(R"({"schema":1})").processor_set == ProcessorSet::off);
+  CHECK(!parse(R"({"schema":1})").accelerator_without_rtx);
+  CHECK(parse(R"({"schema":1,"performance":{"processor_set":"off"}})").processor_set == ProcessorSet::off);
+  const auto on = parse(R"({"schema":1,"performance":{"processor_set":"one-cache"},"load_accelerator":{"without_rtx":true}})");
+  CHECK(on.processor_set == ProcessorSet::one_cache && on.accelerator_without_rtx);
+  CHECK(!parse(R"({"schema":1,"load_accelerator":{"without_rtx":false}})").accelerator_without_rtx);
+  for (auto text : {R"({"schema":1,"performance":{"processor_set":"all"}})", R"({"schema":1,"performance":{"unknown":1}})",
+                    R"({"schema":1,"load_accelerator":{"without_rtx":"yes"}})", R"({"schema":1,"load_accelerator":{"other":false}})"})
+    CHECK_THROWS_AS(parse(text), Error);
+}
+
 TEST_CASE("config: a full config.json parses") {
   const auto c = nl::config::parse(R"({
     "schema": 1,

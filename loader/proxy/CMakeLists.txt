@@ -29,6 +29,7 @@ target_link_libraries(nl_proxy_window PUBLIC nl_proxy_presentation PRIVATE nl_bu
 # Everything the bootstrap does once its hook runs, the same for every proxy and compiled once: what a proxy
 # adds is its own export table and the hook that fits its game layout (bootstrap.cpp, ADR 0308).
 add_library(nl_proxy_common STATIC startup.cpp runtime.cpp modules.cpp telemetry.cpp observer.cpp)
+target_sources(nl_proxy_common PRIVATE accelerator_grant.cpp)
 target_link_libraries(nl_proxy_common PUBLIC nl_proxy_logic nl_proxy_presentation nl_proxy_window nl_core PRIVATE nl_build_options)
 
 add_custom_target(nl_check_proxy_exports

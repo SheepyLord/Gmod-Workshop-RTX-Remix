@@ -185,5 +185,51 @@ after `anatomy.lua`.
   starts), `M.Manage(npc)`, `M.Waiting(npc)`, `M.Characters()`, `M.Driven()`, `M.Release(ent)`,
   `M.ReleaseAll(why)`, and `M.Profile(true)`, which adds up the seconds each part of the tick takes.
 
+## The fourth round
+
+[ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md): a ragdoll the game's physics moves, states that last, water, and four of the proposals.
+
+- **The driven body.** With `mmdhl_active_ragdoll_drive` at 1 a body the engine moves is a simulated ragdoll
+  ([active_drive.lua](active_drive.lua.md)): `engage` calls `D.Begin` and parks the character's shapes, the tick
+  calls `D.Before` before the step and `D.After` after it, and `disengage`, `loose` and the hand-back call `D.End`.
+  A get-up's clip and the blend back to the animation are poses the bodies are led to (`D.After` with the pose,
+  `D.Sync(st, false)`); `risen` has the engine take the game's bodies again once the blend is over. The module must
+  have `Host`, `Sync` and `Lead`, or the switch stays off with the older module's message.
+- **A get-up that something blocks** (`st.blockedAt`): while the bodies stay `M.RISE_BLOCKED` units from the clip's
+  pose for `M.RISE_BLOCKED_FOR` seconds the get-up is stopped, the body lies `M.RISE_AGAIN` longer and tries again;
+  after `M.RISE_TRIES` a living character is stood where it lies and a ragdoll brought to life lies on.
+- **What a body meets** (`met`): the game's `PhysicsCollide` for a driven body's 18 bodies (`D.touches`). The map
+  met by the hips, the spine, the chest or the head at a fall's speed hurts (`M.FallDamage`); a prop or another
+  ragdoll hurts by its weight and speed, as a hit on a shape does. The game's own crushing and falling damage on a
+  driven body is refused: it counted a limb's swing as a fall.
+- **Lingering** (`mmdhl_active_ragdoll_linger`): `react` sets `st.linger` (`M.Linger`: by the hit and by what the
+  character has left) and gives the engine's shot reaction that long a hand on the wound (`M.WoundHold`);
+  `M.Decide` hands a character back only when it has stood steady that long.
+- **Hurt limbs** (`mmdhl_active_ragdoll_limbs`): `injure` adds to the limb of the body nearest the hit
+  (`M.LIMB_OF_BODY`, `M.Injure`), kept in the character's own record for its life (`c.hurt`), and `tellHurt` tells
+  the engine again every `M.HURT_EVERY` seconds (it forgets an injury when a behaviour starts).
+- **On the ground** (`floor`, the phase `floor`): a living driven body that goes down stays the engine's. One that
+  went down hurt (`wentDownHurt`) or stays down (`staysDown`: less than `mmdhl_active_ragdoll_wounded` of its
+  health left, or a leg that does not carry it, `M.LegsOut`) is told the engine's injured-on-the-ground with its
+  wound and who hit it, for `M.FloorTime`; then it gets up, or, staying down, rests as the game's ragdoll for
+  `M.RestTime` and stirs again (`lying`). Hit again on the ground it is busy with that hit.
+- **The physics gun** on a driven body holds the nearest of its 18 bodies (`st.drag.body`, the point in that body's
+  frame, the beam's end; `D.After` does the holding and `D.Held` tells the engine). The gun's other button freezes
+  that body (`st.frozen`), reload frees it, a punt is the game's own.
+- **Water** (`wet`, `lying`): a living character that stands in deep water is handed to the engine, and a body that
+  rests in deep water is the engine's again; [active_world.lua](active_world.lua.md) does the swimming.
+- **A flinch** (`flinch`, `flinching`, `unflinch`; `mmdhl_active_ragdoll_flinch`): a shot on a living character
+  that `M.Flinches` calls light is not a takeover. Its spine's and head's bones (`M.FLINCH_BONES`) are turned on the
+  server (`ManipulateBoneAngles`) about the level axis across the hit's way and, for a hit to one side, the upright
+  one, each by its share of `M.FlinchLean` and `M.FLINCH_TWIST` over `M.FlinchCourse`; each bone's two axes are
+  taken in its own frame as its animation has it at the hit. A character that is taken over, removed or left when
+  the switch goes off has its bones put back.
+- **Shapes ahead of the bones** (`idle`): a character's shapes are put ahead of its bones by what the NPC has moved
+  since its hips' bone last changed (`M.ShapeLead`).
+- **Vehicles** (`vehicles`, `brace`): ten times a second, for every vehicle over `M.CAR_SPEED` (the list is taken
+  again each second): a driven body in its way (`M.CarHits`) braces at it (`braceForImpact`), and with every hit
+  taking a character over (`mmdhl_active_ragdoll_npcs` 2) a living one is handed to the engine `M.CAR_TAKE` before
+  the hit and braces. A brace nothing came of ends with the character finding its stance again.
+
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (a made-up game and a recorder in place of the module).

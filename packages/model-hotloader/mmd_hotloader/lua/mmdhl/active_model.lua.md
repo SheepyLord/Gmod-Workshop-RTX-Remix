@@ -102,3 +102,29 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
     `M.HandStates(o)` (the two hands' states for a character's phase, what it holds and what happens to it),
     `M.HAND_CURL` and `M.HandTarget(state, joint, rest, lo, hi, bindFlex)` (a joint's angle for a state: its angle
     in a relaxed hand scaled, within its limits), `M.HAND_RATE` and `M.HandEase`.
+
+## The fourth round
+
+[ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md). Each of these is a function of numbers alone, like the rest of the file:
+
+- `M.Decide`: a phase `floor` that ends in `floor_done` after `st.floorFor`; a swimming body (`st.swim`) is neither
+  put down nor handed back; a hand-back waits for `st.linger` and never comes for a character that stays down
+  (`st.stay`); a get-up that is blocked says `rise_blocked`.
+- `M.FallDamage(speed)` with `M.FALL_SPEED` (580) and `M.FALL_FATAL` (1024): what a trunk that met the map that
+  fast is hurt by, as the game hurts a player; `M.FALL_AGAIN`, `M.MET_LEAST`.
+- `M.RISE_BLOCKED`, `M.RISE_BLOCKED_FOR`, `M.RISE_AGAIN`, `M.RISE_TRIES` (8 units, 0.25 s, 1.5 s, 3): a get-up
+  that makes no way.
+- `M.Linger(seconds, amount, share)`: how long a character stays in the engine's hands after a hit of `amount` with
+  `share` of its health left: half the setting for a scratch on a healthy one, up to three times (`M.LINGER_LEAST`,
+  `M.LINGER_MOST`). `M.WoundHold(linger)`: the hand on the wound, 3 to 25 s.
+- `M.LIMB_OF_BODY` (which of the engine's four limbs a body belongs to), `M.LIMBS`, `M.Injure(was, amount, full)`
+  (0.15 to 0.5 a hit, 0.8 at most), `M.LegsOut(hurt)` (a leg at `M.LEG_OUT`, 0.7, does not carry).
+- `M.FloorTime(wait, hurt, stays, roll)` and `M.RestTime(roll)`: how long a body is busy on the ground and how long
+  it rests (`M.FLOOR_HURT`, `M.FLOOR_SPELL`, `M.REST_LEAST`, `M.REST_MOST`); `M.FLOOR_AGAIN`.
+- `M.Flinches(amount, sum, health, full, limit)`, `M.FlinchDecay(sum, dt)`, `M.FlinchLean(share, limit)`,
+  `M.FlinchCourse(t)`, `M.FlinchTime()`, `M.FLINCH_BONES`, `M.FLINCH_TWIST`, `M.FLINCH_ARM`: the flinch of a living
+  character that keeps its animation.
+- `M.ShapeLead(dx, dy, dz)` with `M.LEAD_MOST` (48): how far a running character's shapes are put ahead of its
+  stale bones.
+- `M.CarHits(px, py, vx, vy, reach)` with `M.CAR_SPEED`, `M.CAR_AHEAD`, `M.CAR_AGAIN`, `M.CAR_TAKE` (150 units a
+  second, 0.7 s, 1.5 s, 0.35 s): the seconds until a vehicle is on a character, or nothing.

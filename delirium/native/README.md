@@ -24,6 +24,7 @@ while its switch is on: nothing loads the module otherwise.
 | `src/lua.rs` | The part of Lua's C API the module uses, taken from the game's `lua_shared.dll` when the module opens; only calls that cannot raise a Lua error |
 | `src/math.rs` | Vectors and quaternions as arrays, and Source's angles |
 | `tests/body.rs` | The bridge against the real engine with no game: a made-up carrier skeleton comes back in exactly the pose it was taken over in and eases into the engine's own, is not pulled about in its first steps, has its soles where asked, stands, is shot and falls, lands on a patch of ground, is shoved by a moving box; a small character runs on its own clock; a hit in the tick of a takeover, far from the world's origin, pushes as the same hit a second later; its 18 colliders weigh what the body weighs, follow it within 2 mm at the game's tick with no false push, hand a push on to the body, and push nothing once they are gone; a pull brings a hand to its target; a body gets up from its front and from its back with no jump at the start, nothing under where it lay, and stands afterwards; five bodies are stepped side by side; from the third round: a standing body's feet do not creep and a pushed one still steps, a box is a wall (a thin one as a thick one, and in a world made again) and a shot that passes close is felt, the ease lasts as the poses differ, a gun is pointed at an attacker and timed, one that dives goes down at a second near miss, and the staged fall begins only toward an edge, in the world's own axes |
+| `tests/hosted.rs` | The hosted loop (`sync`, `step`, `lead`; ADR 0310) against a made-up game with joints: 18 bodies held together by ball joints at the child bones' origins, as Source's ragdoll has them, a floor with friction, a wall, a hand that holds one body. A body stands and keeps its balance when shot; pushed over, it comes to rest and stays; it is seated on a floor the game has higher than the engine; it keeps to a wall only the game knows; lifted by its chest it hangs in one piece and comes down when let go; a body that fell is led to the get-up's clip through its joints, given a fresh agent and stands under the game's physics again. The first hosted version passed its trials against a game without joints and failed every one of these |
 | `notice/nldelirium-NOTICE.txt` | The notice shipped beside the module: its licence, that it is a modified build, what was changed and where the source is |
 
 ## How the body is fitted and shown
@@ -122,6 +123,51 @@ either holding the other:
   by more than 0.6 m (removed, parked) pushes nothing;
 - `masses` gives what each collider weighs: the engine's parts that ride with it, scaled to the body's weight.
 
+### A body the game's physics moves (the fourth round)
+
+From the fourth round ([ADR 0310](../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md))
+an actor can be *hosted* (`host`; Lua's `Host`, `Hosted`): the game's ragdoll is a simulated one, and each tick
+goes `sync`, `step`, `lead` (Lua's `Sync`, `Step`, `Lead`).
+
+- The engine runs the actor in its FOLLOW mode and steps it once a call for exactly the game's tick. FOLLOW mode
+  offers a host forces and torques; they are not used: the engine's muscles are tuned for the armature its own
+  integration has, and a host without it sinks or blows up (the engine's own Bullet example says so). What its
+  integrated step made of the body is used as a motion instead.
+- The engine keeps of a body its hips' place and motion and every part's turn and spin: it joins its parts again
+  from the hips at the start of each step (`rejoin` in its `ragdoll.rs`: a limb's place and its velocity are worked
+  out from its parent's and overwritten). So `sync` gives the engine, on top of what its own step left, the change
+  the game's physics made of every body's spin against what `lead` asked, and gives the hips the change of the
+  whole body's momentum over its weight, less what the spins' changes say of it (the game's solver closes a joint
+  with opposite nudges on its two bodies: with the hips' own change taken, a standing body gained an inch a second
+  each tick and walked aside). A part is turned as the game has its body where the game stopped or pushed it; a
+  body that arrived, or that did what it was told and is only still on its way, keeps the engine's own numbers, so
+  nothing of the way through inches, degrees and single precision gets into a body that stands, and the engine is
+  not set back to an uncorrected pose every tick after a takeover. The three parts whose bones have no body in the game (the lower spine's two, the neck's) keep what the
+  engine had them do against the body they ride with.
+- `lead` asks the same of the game's bodies, through the game's own joints: each body the spin that turns it to
+  the engine's pose in one step (what the engine did to put the pose right, an elbow onto its hinge, at no more than
+  a set pace over the motion it had), the hips the velocity that takes them to their place, and every other body the
+  velocity its joint has (its parent's at the joint as the game has the two bodies now, and its own turn about its
+  end of it; a joint the game let come apart is drawn together a little each step). Source joins a ragdoll's body
+  to its parent at the body's own bone, so a body's frame's origin is its end of the joint, and where that is in
+  the parent's frame is read from the skeleton the body was made of (`body_anchor`).
+- The first version exchanged every body's place and velocity instead. It passed its trials against a game whose
+  bodies had no joints and failed in the game: a body that had fallen never came to rest (16 seconds at 300 to 560
+  inches a second, the game's physics taking 230 to 480 N s out of it each tick). Each limb's own change of
+  velocity was asked for again in the next `lead`, although the game's joints had told every body of it already,
+  and each limb was sent to a place at a pace of its own. `tests/hosted.rs` has the game with joints that shows it.
+- **The seat.** The engine keeps its balance by what its feet feel of its own ground, and the game's floor is not
+  the engine's to the millimetre. Where the game's floor holds the feet over the engine's ground, the engine's
+  ground carries nothing and the body swayed a hand's width to a pace's (the trial, 0.5 to 5 cm). What tells is the
+  game taking from a foot's way down step after step: a foot on the engine's ground is not sent down. So while the
+  body keeps its balance and that goes on, the engine has the body a little lower than the game has it (at most
+  8 cm), and `pose` hands out the game's height. Lua's `Seated` reads it.
+- A get-up's clip holds every part, so `get_up` leaves the hosted mode by itself; the game's bodies are then led
+  to the clip's pose (`lead` with a pose given) and only looked at (`sync` with weight 0). Toward such a pose a
+  body is not pushed on: for six steps after the game's physics last changed what was asked of the hips' velocity
+  or of a body's spin, that way is cut to a light press, because the game's physics gives way a little to a body
+  pushed into the map every step.
+
 ### A pull
 
 `drag` pulls a part toward a point with a capped, damped spring applied each engine step, as the engine's own
@@ -162,8 +208,9 @@ tools\ci\build_delirium.ps1 -Source <a clone at the pin> -RustRoot <folder with 
 ```
 
 [`tools/ci/build_delirium.ps1`](../../tools/ci/build_delirium.ps1.md) lays the crate out beside the engine's source,
-makes the one change to the engine (its C entry points unwind instead of aborting, so a fault ends one body and
-not the game), cuts the playroom's get-up motions out of its `getup.rs` into `upstream/getup_own.rs`, builds with the
+makes the two changes to the engine (its C entry points unwind instead of aborting, so a fault ends one body and
+not the game; its extra behaviours' follow-up lines are sent on at the next step, as its playroom does), cuts the
+playroom's get-up motions out of its `getup.rs` into `upstream/getup_own.rs`, builds with the
 pinned toolchain and the C runtime linked in, runs the tests, and checks the module exports `gmod13_open` and
 `gmod13_close`, needs no redistributable and holds no folder of the machine that built it.
 

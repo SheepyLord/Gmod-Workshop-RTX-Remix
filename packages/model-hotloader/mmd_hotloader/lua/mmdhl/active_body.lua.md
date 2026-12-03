@@ -50,5 +50,10 @@ an NPC collides as one box, and the ragdoll that shows an engine-driven body is 
   collides by itself. **`B.Centres(set)`:** each shape's centre of mass in its own frame (54 numbers), for the
   module; given once, and again after a rebuild.
 
+From the fourth round ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)): `B.Follow` takes a `lead`, how far the NPC has moved since its
+bones were made, and puts each shadow that far ahead of its bone; and `B.ShouldCollide` answers for a ragdoll the
+game's physics moves for the engine (`MMDHLHosted`) too: it passes the glass add-on's panes, which are the engine's
+walls and break by the body's weight, and weapons on the ground.
+
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md),
-scenario `body_shapes`.
+scenarios `body_shapes` and `proposals`.

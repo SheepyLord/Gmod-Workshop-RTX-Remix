@@ -12110,3 +12110,90 @@ private file changed) took 343.6 s with 0.16.0 and 87.7 s with the batched renam
 The released 0.16.0's unchanged start measures 0.876 s in the first port's table above and 2.173 s and 1.77 s in
 ADR 0312's later tables: different sittings, on a machine loaded differently by other work, so compare builds only
 within one sitting.
+
+## A ragdoll the game's physics moves for an engine that integrates its own copy (2026-12-02, Claude; [ADR 0310](decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md), [report](handover/active-ragdoll-round4-report.md))
+
+Read in the engine's source at the pinned commit (`tools/ci/pins.json`, `delirium`; paths under the engine's
+`crates/`), measured in the module's offline trials and in the PoC install.
+
+**What the engine keeps of a body.**
+
+- Its step moves every part by the velocity and spin the part has (`delirium/src/ragdoll.rs`, `moved`), and then
+  joins the parts again from the hips (`ragdoll.rs`, `rejoin`, called right after; `delirium/src/rigid.rs`, `join`).
+  For each part after the root: its place is its parent's pivot less its own anchor, and its velocity is its
+  parent's at the pivot less its own spin about its anchor. Whatever place and velocity the part was given is
+  overwritten. A hinge's child is first turned so that its hinge axis is its parent's (`arc`), and of its spin
+  against its parent only the share about the hinge is kept.
+- So the engine's body is the hips' place, turn, velocity and spin, and every other part's turn and spin. What a
+  host hands it for a limb's place or velocity (`nm_agent_set_part_states`, 13 numbers a part) has no effect.
+- In its FOLLOW mode (`nm_agent_set_mode`, 1) the C interface's step returns before its own watchers: stairs, water,
+  a car's door, fire, a tackle, resting (`delirium-sdk/src/lib.rs`). A host that wants a body to roll down stairs or
+  float tells it so itself. The step still integrates the engine's own copy of the body.
+- A part's touch flags (`nm_agent_get_part_contact`): 0x20 is set on a part that touches the world or a box in this
+  step, 0x28 on both parts of a touch of the body with itself, and each step turns 0x20 into 0x04, "touched last
+  step". A foot within the engine's reach of its ground reads 0x24 whether or not the ground carries it: in the
+  trial below the feet read 0x24 while the game's floor held them 3 cm over the engine's ground.
+- The engine's extra behaviours (injured on the ground, the smart fall, the others in `delirium/src/extras*.rs`)
+  write the lines that keep them going into `agent.extras.outbox`. Only the playroom reads that list
+  (`delirium-room`); through the C interface each stopped after its first step. `delirium::learned::send_line` is
+  the engine's own function for sending one (the build's `relay` uses it).
+- `injury mask=.. amount=..` is queued and applied at the next step, and lost when a behaviour starts in that step
+  (`stopAllBehaviours` is the first line of most tasks). A fresh agent has none. Told again every half second it
+  holds.
+
+**What Source's ragdoll gives.**
+
+- `PhysObj:AddGameFlag(32768)` (`FVPHYSICS_NO_SELF_COLLISIONS`) keeps one entity's physics objects from meeting each
+  other. Without it a ragdoll whose bodies are told where to go is pushed apart wherever the model's own hulls
+  overlap: an arm that hangs by the trunk was 8 units off its place a tick after a takeover (PoC run r4a), and the
+  body fell within two seconds.
+- A ragdoll with its gravity off and every body's velocity and spin set each tick (`SetVelocityInstantaneous`,
+  `SetAngleVelocityInstantaneous`) keeps its joints and its collisions: the game's solver runs after the velocities
+  are set. What it changed shows as the difference between a body's velocity after the tick and the one it was
+  given.
+- The game's physics gives way a little to a body that is sent into the map every tick: a foot sent to a place under
+  the floor at up to 1200 units a second sank in over a few ticks (r4a, during a get-up), and a limb sent that fast
+  at a frozen plate was through it in one tick (18 units; r4b).
+- `Entity:RemoveInternalConstraint(-1)` takes a ragdoll's joints away. A driven body without them kept its balance
+  worse than one with them (r4c, seven pushes each): the engine's joints alone do not hold the game's bodies
+  together between ticks.
+- The game's own crushing and falling damage for a ragdoll's body counts the speed of the meeting: a hand's swing
+  into the floor read as a fall of 701 units a second (r4a).
+
+**Why the first loop failed, in numbers.** It added each limb's own change of velocity by the game's physics to the
+motion it asked of that limb next, and sent each limb to its place at up to 30 inches a second:
+
+- In the game (r4b, r4d): a body pushed over lay almost still after a second (18 to 27 inches a second, the game
+  taking 22 to 52 N s a tick), then gained: 78, 132, 190, 233 N s a tick half a second apart, and from there 300 to
+  560 inches a second for as long as it was watched (16 s), the hips up to 220 units over the floor.
+- Against 18 free bodies (the first offline trial) everything passed: nothing there answers a limb through a joint.
+- Against 18 bodies on ball joints with a floor and four solver passes (`delirium/native/tests/hosted.rs`): a lying
+  body's energy 0.1 J to 19 J in twelve seconds; a standing body 2.7 m from its place in eight seconds with the
+  game's floor 3 cm over the engine's; a body lifted by its chest 17,582 J and its joints 0.9 m apart.
+- The second loop (the hips' velocity and each body's spin; a limb's velocity from its joint) against the same
+  game: 0.3 J and lying still; standing still; 1.5 J and joints 1.9 cm apart.
+
+**The seat.** With the game's floor over the engine's ground by 0.5, 1, 2, 3 and 5 cm a standing body swayed 16, 18,
+44, 101 and 115 cm in eight seconds, and stood to the millimetre with the game's floor 5 cm *under* the engine's
+ground (the feet then stand that much over the game's floor). The game took 0.25 to 0.67 m/s from each foot's way
+down, evened out over a few steps, in the first case and under a ten-millionth of that in the second. With the
+engine's copy lowered by half of what was taken each step, the seat settled 0.8 cm over the difference (1.3, 1.8,
+2.8, 3.8 cm) and the body stood still; a seat of 5 cm for a difference of 5 was not enough, so the most is 8.
+
+**The cost of the first loop** (r4a, one body): 0.94 ms a tick standing (the step 607 µs, reading and syncing 195,
+leading 36, the state 79), 0.62 ms pushed.
+
+**What the game's solver does to the hips** (r4f). With every body told a motion its joints allow, the game still
+changed about 0.3 N s a tick on a body that stood, and 0.2 of it was the hips' 8.5 kg at an inch a second: its solver
+closes a joint that is a few hundredths of a unit apart by a nudge on each of the two bodies, equal and opposite in
+momentum. Taken at the hips alone (the engine works a limb's velocity out from its joint), that is a push on the
+whole body from nothing: the hips gained an inch a second every tick and the body walked 14 units aside. The sum over
+the 18 bodies of weight times change of velocity is zero for such a nudge, and is what a floor, a prop or a hand
+really did; the hips are given that sum over the body's weight, less what the bodies' changes of spin already say.
+
+**Water and a ragdoll with its gravity off** (r4f to r4h). The game's water lifts and slows a ragdoll's bodies
+whether or not their gravity is on, by a share of their weight that is under the whole of it for these bodies: with
+the engine floating the body at 1.16 of its weight as well, it rode with its hips 16 units out of the water and fell
+back, over and over. `util.PointContents` 300 units over a body that is deeper than that is water too, so a surface
+looked for only there is 300 over the body wherever it is. gm_construct's lake is 600 to 805 units deep and its
+surface is at -155 to -160.

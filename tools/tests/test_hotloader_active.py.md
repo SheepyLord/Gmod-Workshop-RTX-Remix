@@ -40,7 +40,9 @@ python tools\tests\test_hotloader_active.py
     files are the server's alone, read past `active.lua`'s client part; the fingers' file is sent and read in the
     client part, and its frame hook is the switch's; the shapes' class is made when the switch goes on), the
     library has the sub-tab, every setting the page shows is one `active.lua` makes and every one it makes but the
-    trial one is shown (29 with the switch), the switch is off by default, and the companion's render guard lists
-    the seven Lua files.
+    trial one is shown (35 with the switch), the switch is off by default, and the companion's render guard lists
+    the eight Lua files. The module has 64 functions, and the Lua asks for the fourth round's (`Host`, `Sync`,
+    `Lead`) before it switches on.
+- The fourth round's scenarios: `driven`, `lasting`, `proposals` (the harness's page says what each covers).
 
 Reads files of this repository only; writes nothing. Exit code 0 when every test passes, 1 otherwise.

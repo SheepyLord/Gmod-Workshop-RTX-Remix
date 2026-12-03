@@ -61,7 +61,17 @@ end
 -- the pane itself would crack it by the glass add-on's rule for props, part by part, whatever the body does.
 function B.ShouldCollide(a,b)
  local ap,bp=a.MMDHLActivePart==true,b.MMDHLActivePart==true
- if not (ap or bp) then return nil end
+ if not (ap or bp) then
+  -- A ragdoll the game's physics moves for the engine (active_drive.lua) meets everything a ragdoll meets, but: a
+  -- pane of glass is the engine's wall until the body breaks it by its weight (active_world.lua), and a weapon on
+  -- the ground is not kicked about by the feet of the character that dropped it.
+  local ah,bh=a.MMDHLHosted==true,b.MMDHLHosted==true
+  if ah or bh then
+   local other=ah and b or a
+   if other.NLGlassDefinition or other:IsWeapon() then return false end
+  end
+  return nil
+ end
  if ap and bp then
   if a.MMDHLSet==b.MMDHLSet then return false end
   return a.MMDHLLive==true or b.MMDHLLive==true
@@ -208,14 +218,20 @@ function B.Centres(set)
  return out
 end
 
--- Shadows: each follows its bone of `npc` (bones[i]: the bone of body i).
-function B.Follow(set,npc,bones,dt)
+-- Shadows: each follows its bone of `npc` (bones[i]: the bone of body i), `lead` ahead of it (a vector or nil:
+-- how far the NPC has moved since its bones were made, active_model.lua's M.ShapeLead).
+local ahead=Vector()
+function B.Follow(set,npc,bones,dt,lead)
  if set.parked then return end
  for i=0,17 do
   local b=set.bodies[i]
   if b and b.mode=='shadow' and IsValid(b.phys) then
    local m=npc:GetBoneMatrix(bones[i])
-   if m then b.phys:UpdateShadow(m:GetTranslation(),m:GetAngles(),dt) end
+   if m then
+    local at=m:GetTranslation()
+    if lead then ahead:Set(at) ahead:Add(lead) at=ahead end
+    b.phys:UpdateShadow(at,m:GetAngles(),dt)
+   end
   end
  end
 end

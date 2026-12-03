@@ -199,6 +199,11 @@
       "to": "extern \"C-unwind\" fn",
       "least": 191
     },
+    "relay": {
+     "file": "crates/delirium-sdk/src/lib.rs",
+     "from": "    more_step(a, w, dt);\n    a.clock += dt as f64 * 1000.0;",
+     "to": "    more_step(a, w, dt);\n    for line in std::mem::take(&mut a.agent.extras.outbox) {\n        if !line.starts_with(\"#say \") {\n            delirium::learned::send_line(&mut a.agent, &a.build, &w.0, &line);\n        }\n    }\n    a.clock += dt as f64 * 1000.0;"
+    },
     "getup": {
       "file": "crates/delirium-room/src/getup.rs",
       "out": "getup_own.rs",
@@ -214,10 +219,10 @@
       ]
     },
     "packaged": {
-      "sha256": "63ce67842f03922ca30c36edec7c8db5a9c80c7f24f769ffb399ad385768c766",
-      "built_from": "984e920f88892194a06d21d6de575ab8d86a26c15efd75f9429ee96bedf4b3bd"
+      "sha256": "70e0d870d7a5bc743f7aa724ac1dd39aeff7ad2be2f4e4006e6db17e15dac2ec",
+      "built_from": "9000995b1042450a794257d1eb4776f7ee17b736655f097e325a0b572cdac526"
     },
-    "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the one change to the engine's source is that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game. The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
+    "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the two changes to the engine's source are that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game, and that its step sends the follow-up lines of its extra behaviours on at the next step, as its playroom does (relay, ADR 0310). The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },
   "repository_builds": [
     {

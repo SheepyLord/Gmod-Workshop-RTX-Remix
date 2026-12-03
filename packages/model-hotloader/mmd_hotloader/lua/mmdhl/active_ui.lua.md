@@ -31,5 +31,9 @@ the add-on's autorun after [active.lua](active.lua.md), whose `M.SETTINGS` it sh
   of a listen server): for everyone else each row is greyed and takes no input (`serverRow`), and the status line
   says so.
 
+From the fourth round ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)) six more rows: under the living characters the flinch's share, the
+seconds a character stays unsteady, the share of health under which it stays down, and the hurt limbs; under what
+touches a character, whether the game's physics moves the body, and swimming.
+
 Every text comes from the add-on's catalogs (`mmdhl.active.*`, `mmdhl.physics.subtab.active`), in the seven
 languages.

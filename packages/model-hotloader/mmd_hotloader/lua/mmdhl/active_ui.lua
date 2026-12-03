@@ -70,7 +70,12 @@ local function rows(ui)
  serverRow(ui.check('mmdhl_active_ragdoll_variety',L'active.variety',L'active.variety.tooltip'))
  choice(ui,'mmdhl_active_ragdoll_near_miss',L'active.near_miss',L'active.near_miss.tooltip',
   {{L'active.near_miss.driven',1},{L'active.near_miss.all',2},{L'active.near_miss.none',0}})
+ -- What a hit leaves (ADR 0310): a flinch for a light one, the time it stays unsteady, and the wounds that last.
+ serverRow(slider(ui,'mmdhl_active_ragdoll_flinch',L'active.flinch',0,60,0,L'active.flinch.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_linger',L'active.linger',0,60,0,L'active.linger.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_knockdown',L'active.knockdown',0,95,0,L'active.knockdown.tooltip'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_wounded',L'active.wounded',0,95,0,L'active.wounded.tooltip'))
+ serverRow(ui.check('mmdhl_active_ragdoll_limbs',L'active.limbs',L'active.limbs.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_getup',L'active.getup',.5,30,1,L'active.getup.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_blend',L'active.blend',0,2,2,L'active.blend.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_corpse_time',L'active.corpse_time',0,600,0,L'active.corpse_time.tooltip'))
@@ -91,6 +96,9 @@ local function rows(ui)
  serverRow(slider(ui,'mmdhl_active_ragdoll_max',L'active.max',1,16,0,L'active.max.tooltip'))
  -- What touches a character: its body shapes, a player's run into it, the physics gun (ADR 0305).
  ui.text(L'active.contact',true)
+ -- The game's own physics moves the body, and what it does in deep water (ADR 0310).
+ serverRow(ui.check('mmdhl_active_ragdoll_drive',L'active.drive',L'active.drive.tooltip'))
+ serverRow(ui.check('mmdhl_active_ragdoll_swim',L'active.swim',L'active.swim.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_shapes',L'active.shapes',0,32,0,L'active.shapes.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_shape_range',L'active.shape_range',100,10000,0,L'active.shape_range.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_touch',L'active.touch',0,200,0,L'active.touch.tooltip'))

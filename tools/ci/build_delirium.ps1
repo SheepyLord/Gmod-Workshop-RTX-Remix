@@ -108,6 +108,16 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $upstream $pins.unwind.f
 }
 if ($changed -lt $pins.unwind.least) { throw "only $changed entry points were made to unwind, at least $($pins.unwind.least) expected" }
 "engine: $($pins.repository) at $($pins.commit); $changed entry points unwind"
+# And a second change (ADR 0310; said so in the part's NOTICE too): the engine's extra behaviours (injured on the
+# ground, the crawl, a body that hangs or is dragged, the smart fall) ask for other behaviours by lines they leave in
+# an outbox, which only the engine's playroom reads. Its C interface now sends them on at the next step, the way the
+# playroom does, with the engine's own function for it (pins.delirium.relay: one place, or the build stops).
+$relay = $pins.relay
+$relayFile = Join-Path $upstream ($relay.file -replace '/', '\')
+$relayText = [IO.File]::ReadAllText($relayFile).Replace("`r`n", "`n")
+if (([regex]::Matches($relayText, [regex]::Escape($relay.from))).Count -ne 1) { throw "the engine's step has not the one place the relay goes ($($relay.file))" }
+[IO.File]::WriteAllText($relayFile, $relayText.Replace($relay.from, $relay.to), [Text.UTF8Encoding]::new($false))
+"engine: its extras' follow-up lines are sent on at the next step ($($relay.file))"
 # The playroom's stand-in get-up clips and the way it plays them (ADR 0305), cut out of its getup.rs as they are into
 # one file the module includes (delirium/native/src/getup.rs says what it puts round them). Nothing else of the
 # playroom is built: the rest of that file reads a game's archives and draws a window.
@@ -196,7 +206,7 @@ New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
 Copy-Item -LiteralPath $built -Destination $target -Force
 $provenance[(Get-Sha256 $target)] = [ordered]@{
     part = $pins.part; path = $pins.file; repository = $pins.repository; commit = $pins.commit
-    patches = "$($pins.crate) of this repository (the module's own source), the engine's C entry points made to unwind ($changed of them), and its playroom's stand-in get-up clips with the methods that play them, cut out of $($g.file) as they are"
+    patches = "$($pins.crate) of this repository (the module's own source), the engine's C entry points made to unwind ($changed of them), its extras' follow-up lines sent on at the next step ($($relay.file)), and its playroom's stand-in get-up clips with the methods that play them, cut out of $($g.file) as they are"
     how = "compiled: cargo build --release --locked with $have, the C runtime linked in"; run = $RunUrl }
 "built $($pins.part)/$($pins.file) ($((Get-Item $target).Length) bytes); depends on $($dependents -join ', ')"
 $path = Join-Path $Out 'provenance-delirium.json'

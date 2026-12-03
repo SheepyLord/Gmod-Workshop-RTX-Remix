@@ -609,6 +609,7 @@ lua/mmd_vmd_npc/sv_commands.lua
 lua/mmd_vmd_npc/sv_skeletons.lua
 lua/mmdhl/active.lua
 lua/mmdhl/active_body.lua
+lua/mmdhl/active_drive.lua
 lua/mmdhl/active_hands.lua
 lua/mmdhl/active_model.lua
 lua/mmdhl/active_ui.lua

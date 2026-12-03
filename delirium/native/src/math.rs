@@ -93,6 +93,23 @@ pub fn spin(a: Q, b: Q, dt: f32) -> V3 {
     scale([d[0] / s, d[1] / s, d[2] / s], angle / dt)
 }
 
+/// Rotation `q` turned on by the rotation vector `r` (radians, world axes).
+pub fn turned(q: Q, r: V3) -> Q {
+    let angle = length(r);
+    if !(angle > 1e-9) || !angle.is_finite() {
+        return q;
+    }
+    let (s, c) = (angle * 0.5).sin_cos();
+    let axis = scale(r, s / angle);
+    qnorm(qmul([axis[0], axis[1], axis[2], c], q))
+}
+
+/// `v` no longer than `most`.
+pub fn capped(v: V3, most: f32) -> V3 {
+    let l = length(v);
+    if l > most && l > 0.0 { scale(v, most / l) } else { v }
+}
+
 /// Source's angles (degrees) as a quaternion.
 pub fn angles_quat(pitch: f32, yaw: f32, roll: f32) -> Q {
     let h = std::f32::consts::PI / 360.0;
@@ -151,6 +168,18 @@ mod tests {
         let w = spin(IDENTITY, angles_quat(0.0, 9.0, 0.0), 0.1);
         assert!(close(w[0], 0.0) && close(w[1], 0.0) && close(w[2], 90f32.to_radians()), "{w:?}");
         assert_eq!(spin(IDENTITY, IDENTITY, 0.1), [0.0; 3]);
+    }
+
+    #[test]
+    fn turned_is_spin_run_for_a_time() {
+        let a = angles_quat(10.0, 20.0, 30.0);
+        let w = [0.3, -1.1, 2.0];
+        let b = turned(a, scale(w, 0.02));
+        let back = spin(a, b, 0.02);
+        assert!(close(back[0], w[0]) && close(back[1], w[1]) && close(back[2], w[2]), "{back:?}");
+        assert_eq!(turned(a, [0.0; 3]), a);
+        assert!(close(length(capped([3.0, 4.0, 0.0], 2.5)), 2.5));
+        assert_eq!(capped([3.0, 4.0, 0.0], 6.0), [3.0, 4.0, 0.0]);
     }
 
     #[test]

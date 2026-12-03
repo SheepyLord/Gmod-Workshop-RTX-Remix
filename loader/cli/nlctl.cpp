@@ -5,6 +5,7 @@
 // install as it was), 2 bad usage or unreadable/malformed input, 3 bug.
 
 #include "catalog.h"
+#include "key_io.h"
 #include "nl/activate.h"
 #include "nl/core.h"
 #include "nl/deploy.h"
@@ -22,6 +23,7 @@
 #include "nl/reshade.h"
 #include "nl/startup.h"
 #include "nl/signatures.h"
+#include "nl/render_recipes.h"
 #include <fstream>
 
 #include <windows.h>
@@ -687,8 +689,42 @@ int cmd_status(const fs::path& game_root, bool json, bool verify) {
 
 int usage();
 
-using Arguments = std::vector<std::wstring>;
-std::optional<std::wstring> take_option(Arguments& args, std::wstring_view name) {
+int check_recipe_input() {
+  const auto input = GetStdHandle(STD_INPUT_HANDLE);
+  const auto read_exact = [input](void* destination, DWORD size) {
+    auto* p = static_cast<char*>(destination);
+    while (size) {
+      DWORD got{};
+      if (!ReadFile(input, p, size, &got, nullptr) || !got) throw std::runtime_error("incomplete recipe input");
+      p += got;
+      size -= got;
+    }
+  };
+  try {
+    DWORD sizes[2]{};
+    read_exact(sizes, sizeof(sizes));
+    if (sizes[0] > nl::render_recipes::kMaxFile || (sizes[1] != MAXDWORD && sizes[1] > nl::signatures::kMaxSidecar))
+      return kCheckFailed;
+    std::string data(sizes[0], '\0');
+    read_exact(data.data(), sizes[0]);
+    nl::render_recipes::parse(data);
+    if (sizes[1] != MAXDWORD) {
+      std::string sig(sizes[1], '\0');
+      read_exact(sig.data(), sizes[1]);
+      nl::signatures::verify({nl::signatures::Purpose::render_recipes, data}, sig);
+    }
+    char extra{};
+    DWORD got{};
+    if (ReadFile(input, &extra, 1, &got, nullptr) ? got != 0 : GetLastError() != ERROR_BROKEN_PIPE) return kCheckFailed;
+    return kOk;
+  } catch (const std::exception&) {
+    std::fputs("invalid public recipe document or signature\n", stderr);
+    return kCheckFailed;
+  }
+}
+
+using Arguments = std::vector<std::wstring_view>;
+std::optional<std::wstring_view> take_option(Arguments& args, std::wstring_view name) {
   const auto i = std::find(args.begin(), args.end(), name);
   if (i == args.end()) return std::nullopt;
   if (i + 1 == args.end() || (i + 1)->starts_with(L"--")) throw std::runtime_error("missing option value");
@@ -701,7 +737,7 @@ nl::signatures::FileDigest project_digest(nl::signatures::Purpose purpose, const
   if (!source) throw std::runtime_error("cannot open file to hash");
   return {purpose, source};
 }
-void write_key_material(const fs::path& path, std::string_view data, bool replace) {
+void write_sidecar(const fs::path& path, std::string_view data) {
   // Stage with CREATE_NEW. A failure preserves any prior key/sidecar and never removes someone else's temporary.
   const fs::path temp(path.wstring() + L".tmp-" + std::to_wstring(GetCurrentProcessId()));
   auto& disk = nl::fs::win32();
@@ -709,7 +745,7 @@ void write_key_material(const fs::path& path, std::string_view data, bool replac
   try {
     writer->write(data.data(), data.size());
     writer->close();
-    disk.move(temp, path, replace);
+    disk.move(temp, path, true);
   } catch (...) {
     writer.reset();
     disk.remove_file(temp);
@@ -723,26 +759,26 @@ int cmd_keygen(Arguments args) {
   if (!id || !out || (!args.empty() && !plain)) return usage();
   const auto identifier = utf8(*id);
   auto pair = nl::signatures::generate(identifier, plain);
-  write_key_material(*out, pair.private_json, false);
-  SecureZeroMemory(pair.private_json.data(), pair.private_json.size());
+  nl::key_io::create_private(*out, pair.private_json);
   print("{\"id\":" + nl::json::quote(identifier) + ",\"algorithm\":\"ecdsa-p256-sha256\",\"point\":" +
         nl::json::quote(pair.public_point) + "}\nNL_KEY(" + nl::json::quote(identifier) + ", both, " +
         nl::json::quote(pair.public_point) + ", development)\n");
   return kOk;
 }
-std::string environment_key(const std::wstring& name) {
+nl::signatures::Secret environment_key(std::wstring_view name) {
   // The environment holds base64 of the entire UTF-8 unprotected key file. Never log its value.
   if (name.empty() || name.find(L'=') != name.npos) throw std::runtime_error("invalid key environment variable name");
-  const DWORD needed = GetEnvironmentVariableW(name.c_str(), nullptr, 0);
+  const DWORD needed = GetEnvironmentVariableW(name.data(), nullptr, 0);
   if (!needed || needed > (nl::signatures::kMaxSidecar + 2) / 3 * 4 + 1) throw std::runtime_error("key environment variable missing or too large");
-  std::wstring text(needed, L'\0');
-  if (GetEnvironmentVariableW(name.c_str(), text.data(), needed) != needed - 1) throw std::runtime_error("key environment variable changed");
-  std::string encoded;
+  nl::signatures::SecretBuffer<wchar_t> text(needed);
+  if (GetEnvironmentVariableW(name.data(), text.data(), needed) != needed - 1) throw std::runtime_error("key environment variable changed");
+  nl::signatures::Secret encoded;
+  encoded.reserve(needed - 1);
   for (std::size_t i = 0; i + 1 < text.size(); ++i) {
-    if (text[i] > 127) throw std::runtime_error("key environment variable must be base64");
-    encoded += static_cast<char>(text[i]);
+    if (text.data()[i] > 127) throw std::runtime_error("key environment variable must be base64");
+    encoded.push_back(static_cast<char>(text.data()[i]));
   }
-  return nl::signatures::unbase64(encoded);
+  return nl::signatures::decode_secret(encoded);
 }
 int cmd_signature(Arguments args, bool signing) {
   const auto purpose = take_option(args, L"--purpose");
@@ -751,25 +787,23 @@ int cmd_signature(Arguments args, bool signing) {
   if (!purpose || args.size() != 1 || args.front().starts_with(L"--") ||
       (signing ? keyfile.has_value() == keyenv.has_value() : (keyfile || keyenv))) return usage();
   const auto use = nl::signatures::purpose(utf8(*purpose));
-  const auto hash = project_digest(use, args[0]);
-  const fs::path sidecar(args[0] + L".sig");
+
+  const fs::path sidecar(std::wstring(args[0]) + L".sig");
   if (!signing) {
-    const auto key = nl::signatures::verify(hash, nl::fs::read_file(sidecar, nl::signatures::kMaxSidecar));
+    std::vector<std::string> notes;
+    const auto key = nl::signatures::verify(project_digest(use, args[0]), nl::fs::read_file(sidecar, nl::signatures::kMaxSidecar), &notes);
+    for (const auto& note : notes) print(note + "\n");
     print("Verified by " + key + "\n");
     return kOk;
   }
-  auto secret = keyenv ? environment_key(*keyenv) : nl::fs::read_file(*keyfile, nl::signatures::kMaxSidecar);
+  const auto lock = nl::key_io::lock_sidecar(sidecar);
+  const auto input = nl::key_io::hold_input(args[0]);
+  const auto hash = nl::signatures::FileDigest::from_handle(use, input.value);
+  auto secret = keyenv ? environment_key(*keyenv) : nl::key_io::read_private(keyfile->data());
   const auto signature = nl::signatures::sign(hash, secret, keyenv.has_value());
-  SecureZeroMemory(secret.data(), secret.size());
-  // Serialize the whole read/merge/rename so simultaneous signers cannot discard one another's signatures.
-  const fs::path lock(sidecar.wstring() + L".lock");
-  const auto handle = CreateFileW(nl::fs::long_path(lock).c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
-                                  FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-  if (handle == INVALID_HANDLE_VALUE) throw std::runtime_error("cannot lock .sig for signing (Windows error " + std::to_string(GetLastError()) + ")");
-  struct Close { HANDLE h; ~Close() { CloseHandle(h); } } close{handle};
   std::vector<nl::signatures::Signature> entries;
   if (nl::fs::stat(sidecar).exists) entries = nl::signatures::parse_sidecar(nl::fs::read_file(sidecar, nl::signatures::kMaxSidecar));
-  write_key_material(sidecar, nl::signatures::sidecar_with(std::move(entries), signature), true);
+  write_sidecar(sidecar, nl::signatures::sidecar_with(std::move(entries), signature));
   print("Signed by " + signature.key + "\n");
   return kOk;
 }
@@ -778,8 +812,14 @@ int project_command(const Arguments& args) {
     Arguments options(args.begin() + 1, args.end());
     if (args[0] == L"keygen") return cmd_keygen(std::move(options));
     return cmd_signature(std::move(options), args[0] == L"sign");
-  } catch (const std::exception& e) {
-    std::fprintf(stderr, "error: %s\n", e.what());
+  } catch (const nl::key_io::Error& e) {
+    std::fprintf(stderr, "error: %s failed (Windows error %lu)\n", e.operation, e.code);
+    return kCheckFailed;
+  } catch (const nl::fs::Error& e) {
+    std::fprintf(stderr, "error: project file operation failed (Windows error %lu)\n", e.code());
+    return kCheckFailed;
+  } catch (const std::exception&) {
+    std::fputs("error: project signing operation failed\n", stderr);
     return kCheckFailed;
   }
 }
@@ -787,6 +827,8 @@ int project_command(const Arguments& args) {
 int usage() {
   std::fputs(
       "usage: nlctl <command> [--json]\n"
+      "  check-recipes        validate a framed recipe snapshot on stdin\n"
+      "  check-keys           import every compiled trust point through Windows CNG\n"
       "  keygen --id <id> --out <private key file> [--unprotected]\n"
       "  sign --purpose <purpose> (--key <private key file> | --key-env <NAME>) <file>\n"
       "  verify --purpose <purpose> <file>  verify the project's detached signature\n"
@@ -810,10 +852,16 @@ int usage() {
 int wmain(int argc, wchar_t** argv) {
   SetConsoleOutputCP(CP_UTF8);
   try {
+    if (argc == 2 && std::wstring_view(argv[1]) == L"check-keys") {
+      nl::signatures::validate_trusted_keys();
+      return kOk;
+    }
+    if (argc == 2 && std::wstring_view(argv[1]) == L"check-recipes") return check_recipe_input();
+    const Arguments view(argv + 1, argv + argc);
+    if (!view.empty() && (view[0] == L"keygen" || view[0] == L"sign" ||
+        (view[0] == L"verify" && std::find(view.begin(), view.end(), L"--purpose") != view.end())))
+      return project_command(view);
     std::vector<std::wstring> args(argv + 1, argv + argc);
-    if (!args.empty() && (args[0] == L"keygen" || args[0] == L"sign" ||
-        (args[0] == L"verify" && std::find(args.begin(), args.end(), L"--purpose") != args.end())))
-      return project_command(args);
     const auto flag = [&args](const wchar_t* name) {
       const auto it = std::find(args.begin(), args.end(), name);
       if (it == args.end()) return false;

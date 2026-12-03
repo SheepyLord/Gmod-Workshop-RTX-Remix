@@ -57,6 +57,8 @@ struct Session {
   std::string restore_exec;        // nativeloader_restore.cfg, or empty
   std::size_t patches = 0;         // patches of the patch sets this session applies (not the skipped ones)
   bool patches_allowed = false;
+  bool render_recipes_allowed = true;
+  std::vector<render_recipes::Inapplicable> render_recipe_not_applicable;
   std::optional<render_recipes::Receipt> render_recipes;  // signed file selected by this loader
   std::vector<std::string> overrides;  // module names
   std::string hooks;               // installed, not needed, or why not

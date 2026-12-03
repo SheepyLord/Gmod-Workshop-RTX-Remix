@@ -3,7 +3,7 @@ add_library(nl_engine_guard STATIC guard.cpp watchdog.cpp load_overlay.cpp load_
   colour_cap.cpp poster.cpp queue_check.cpp run_check.cpp target_check.cpp matrix_guard.cpp
   game_root.cpp render_recipes.cpp render_recipe_write.cpp)
 target_include_directories(nl_engine_guard PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(nl_engine_guard PRIVATE nl_build_options user32 gdi32)
+target_link_libraries(nl_engine_guard PRIVATE nl_core nl_build_options user32 gdi32)
 
 foreach(realm IN ITEMS client server)
   if(realm STREQUAL "client")

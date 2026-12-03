@@ -188,6 +188,8 @@ TEST_CASE("render recipes end to end: on the classic line's engine a loaded shad
   for (const auto outcome : r::install()) CHECK(outcome == r::Outcome::absent);
   CHECK(size(0) == 0);
   line("VEngineCvar004");
+  for (const auto outcome : r::install(false)) CHECK(outcome == r::Outcome::absent);
+  CHECK(size(0) == 0);
   const auto first = r::install();
   const auto next = r::install();
   FreeLibrary(renderer);

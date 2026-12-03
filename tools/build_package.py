@@ -26,6 +26,7 @@ def main(argv=None) -> int:
     parser.add_argument('--config', type=Path, default=pw.CONFIG, help='the package and its parts (default tools/workshop.json)')
     parser.add_argument('--out', type=Path, default=REPO / 'out' / 'dist', help='where the .gma and its summary go (default out/dist)')
     parser.add_argument('--version', help='package version (default 0.0.0-dev.<UTC time>+<input fingerprint>)')
+    parser.add_argument('--nlctl', type=Path, help='target reader used by both recipe packaging stages')
     parser.add_argument('--require-nlctl', action='store_true',
                         help='fail unless a built nlctl.exe checks every part and the result (what CI uses)')
     parser.add_argument('--compare', type=Path, metavar='RECORD',
@@ -41,7 +42,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         config = pw.load_config(args.config)
-        nlctl = find_nlctl()
+        nlctl = args.nlctl.resolve() if args.nlctl else find_nlctl()
         if args.require_nlctl and nlctl is None:
             raise pw.PublishError('no built nlctl.exe (run tools\\build.ps1 -Config Release first)')
         version = args.version or f'0.0.0-dev.{pw.stamp()}+{pw.fingerprint(config)[:8]}'
@@ -55,7 +56,7 @@ def main(argv=None) -> int:
         try:
             summary = pw.build(config, version, work, log, dest=args.out.resolve(),
                                overlay=args.built.resolve() if args.built else None,
-                               keep_packaged=tuple(args.keep_packaged))
+                               keep_packaged=tuple(args.keep_packaged), recipe_reader=nlctl)
         finally:
             if not args.keep_work:
                 shutil.rmtree(work, ignore_errors=True)

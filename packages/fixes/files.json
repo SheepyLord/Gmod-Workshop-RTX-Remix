@@ -938,14 +938,8 @@
    "imported": "2026-12-02T23:32:14+00:00"
   },
   "recipes/render-recipes.json": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\n1\\out\\next\\S\\render-recipes.json",
-   "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/n1",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "48248fff7f5321bb73bc95387eae52a1df8b208f",
-    "dirty": false
-   },
-   "imported": "2026-12-03T01:09:30+00:00"
+   "source": "recipes/render-recipes.json",
+   "imported": "2026-12-03T03:04:26+00:00"
   }
  },
  "files": {
@@ -4162,9 +4156,9 @@
    "stored_sha256": "1795b689e875fdd482558709397b1fc2607af3c00c5f07a73b52e6f1ba2e309b"
   },
   "recipes/render-recipes.json": {
-   "size": 2903,
-   "sha256": "f530616a1ee260b897c0c2cc66ace1c417840e4d3999983e9811588cffe46561",
-   "mtime_ns": 1796260165359066800,
+   "size": 4942,
+   "sha256": "e3431584b6f18823d87e818eca1af1e5bf811fb5ce83ca341231919eb14de9ae",
+   "mtime_ns": 1796266949520046700,
    "stored": "plain"
   },
   "source/debug/addon/lua/autorun/client/rtx_debug.lua": {

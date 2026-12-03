@@ -31,17 +31,26 @@ add_executable(nl_tests
   test_startup.cpp
   test_signatures.cpp
   test_render_recipes.cpp
+  test_patch_pages.cpp
   test_status.cpp
   test_vdf.cpp
   test_version.cpp)
 target_link_libraries(nl_tests PRIVATE nl_core nl_build_options)
-target_sources(nl_tests PRIVATE $<TARGET_OBJECTS:nl_test_keys>)
+target_sources(nl_tests PRIVATE ../core/src/pinned_file.cpp ../core/src/patch.cpp $<TARGET_OBJECTS:nl_test_keys>)
 target_compile_definitions(nl_tests PRIVATE NL_TEST_HOOKS NL_TEST_KEY_FILE="${CMAKE_CURRENT_SOURCE_DIR}/keys/test-only.json"
   NL_PACKAGE_RECIPES="${PROJECT_SOURCE_DIR}/packages/fixes/recipes/render-recipes.json")
 
 add_executable(nl_release_policy_tests test_main.cpp test_signatures.cpp $<TARGET_OBJECTS:nl_release_test_keys>)
 target_link_libraries(nl_release_policy_tests PRIVATE nl_core nl_build_options)
 target_compile_definitions(nl_release_policy_tests PRIVATE NL_TEST_HOOKS NL_RELEASE_BUILD NL_TEST_KEY_FILE="${CMAKE_CURRENT_SOURCE_DIR}/keys/test-only.json")
+# Independently import the whole project table, including development rows during a release CI run.
+add_executable(nl_all_enrolled_keys check_enrollment.cpp ../core/src/trusted_keys.cpp)
+target_link_libraries(nl_all_enrolled_keys PRIVATE nl_core nl_build_options)
+add_test(NAME nl_all_enrolled_keys COMMAND nl_all_enrolled_keys)
+add_executable(nl_unusable_key_tests test_main.cpp test_unusable_keys.cpp)
+target_compile_definitions(nl_unusable_key_tests PRIVATE NL_TEST_HOOKS NL_TEST_KEY_FILE="${CMAKE_CURRENT_SOURCE_DIR}/keys/test-only.json")
+target_link_libraries(nl_unusable_key_tests PRIVATE nl_core nl_build_options)
+add_test(NAME nl_unusable_keys COMMAND nl_unusable_key_tests)
 add_test(NAME nl_release_key_policy COMMAND nl_release_policy_tests)
 
 add_executable(nl_cmdline_host cmdline_host.cpp)

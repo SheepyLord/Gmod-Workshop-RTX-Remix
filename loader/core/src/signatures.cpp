@@ -1,10 +1,10 @@
 #include "signature_cng.h"
+#include "base64.h"
 #include <array>
 #include <istream>
 
 namespace nl::signatures {
 namespace {
-constexpr std::string_view kAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 constexpr std::string_view name(Purpose use) {
   switch (use) {
     case Purpose::render_recipes: return "render-recipes";
@@ -12,17 +12,26 @@ constexpr std::string_view name(Purpose use) {
   }
   throw std::runtime_error("unsupported signature purpose");
 }
-bool valid_signature(const PublicKey& trusted, const sha256::Digest& hash, std::string_view raw) {
+bool import_public(detail::Key& key, const PublicKey& trusted) {
   const auto point = unbase64(trusted.point);
   if (point.size() != 64) throw std::runtime_error("invalid compiled P-256 point");
   BCRYPT_ECCKEY_BLOB header{BCRYPT_ECDSA_PUBLIC_P256_MAGIC, 32};
   std::string blob(reinterpret_cast<const char*>(&header), sizeof(header));
   blob += point;
-  detail::Key key;
-  detail::import(key, BCRYPT_ECCPUBLIC_BLOB, blob);
+  static const auto import_key = detail::bind<decltype(&BCryptImportKeyPair)>(detail::bcrypt(), "BCryptImportKeyPair");
+  const auto status = import_key(BCRYPT_ECDSA_P256_ALG_HANDLE, nullptr, BCRYPT_ECCPUBLIC_BLOB, &key.handle,
+                                 reinterpret_cast<PUCHAR>(blob.data()), static_cast<ULONG>(blob.size()), 0);
+  if (static_cast<ULONG>(status) == 0xc000000du) return false;  // CNG rejected the public point
+  detail::checked(status, "Windows P-256 public key provider");
+  return true;
+}
+bool valid_signature(detail::Key& key, const sha256::Digest& hash, std::string_view raw) {
   static const auto check = detail::bind<decltype(&BCryptVerifySignature)>(detail::bcrypt(), "BCryptVerifySignature");
-  return BCRYPT_SUCCESS(check(key.handle, nullptr, const_cast<PUCHAR>(hash.data()), static_cast<ULONG>(hash.size()),
-                              reinterpret_cast<PUCHAR>(const_cast<char*>(raw.data())), static_cast<ULONG>(raw.size()), 0));
+  const auto status = check(key.handle, nullptr, const_cast<PUCHAR>(hash.data()), static_cast<ULONG>(hash.size()),
+                            reinterpret_cast<PUCHAR>(const_cast<char*>(raw.data())), static_cast<ULONG>(raw.size()), 0);
+  if (static_cast<ULONG>(status) == 0xc000a000u || static_cast<ULONG>(status) == 0xc000000du) return false;
+  detail::checked(status, "Windows P-256 signature provider");
+  return true;
 }
 }  // namespace
 
@@ -56,42 +65,21 @@ FileDigest::FileDigest(Purpose use, std::istream& file)
         if (file.bad() || !file.eof()) throw std::runtime_error("could not read file to hash");
       })) {}
 
-std::string base64(std::string_view bytes) {
-  std::string out;
-  out.reserve(4 * ((bytes.size() + 2) / 3));
-  for (std::size_t i = 0; i < bytes.size(); i += 3) {
-    const auto a = static_cast<unsigned char>(bytes[i]);
-    const unsigned b = i + 1 < bytes.size() ? static_cast<unsigned char>(bytes[i + 1]) : 0;
-    const unsigned c = i + 2 < bytes.size() ? static_cast<unsigned char>(bytes[i + 2]) : 0;
-    out += kAlphabet[a >> 2];
-    out += kAlphabet[((a & 3) << 4) | (b >> 4)];
-    out += i + 1 < bytes.size() ? kAlphabet[((b & 15) << 2) | (c >> 6)] : '=';
-    out += i + 2 < bytes.size() ? kAlphabet[c & 63] : '=';
-  }
-  return out;
+FileDigest FileDigest::from_handle(Purpose use, void* file) {
+  return {use, hash_file(use, [&](sha256::Hasher& h) {
+    std::array<char, 65536> buffer;
+    DWORD got{};
+    do {
+      if (!ReadFile(file, buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr))
+        throw std::runtime_error("could not read held signing input");
+      h.update(buffer.data(), got);
+    } while (got);
+  })};
 }
-std::string unbase64(std::string_view text) {
-  if (text.size() % 4) throw std::runtime_error("invalid base64 length");
-  std::string out;
-  out.reserve(text.size() / 4 * 3);
-  for (std::size_t i = 0; i < text.size(); i += 4) {
-    unsigned n = 0;
-    unsigned padding = 0;
-    for (unsigned j = 0; j < 4; ++j) {
-      n <<= 6;
-      const char c = text[i + j];
-      if (c == '=' && i + 4 == text.size() && j >= 2) { ++padding; continue; }
-      const auto digit = kAlphabet.find(c);
-      if (padding || digit == kAlphabet.npos) throw std::runtime_error("invalid base64");
-      n |= static_cast<unsigned>(digit);
-    }
-    if ((padding == 1 && (n & 0xff)) || (padding == 2 && (n & 0xffff))) throw std::runtime_error("invalid base64 padding");
-    out += static_cast<char>(n >> 16);
-    if (padding < 2) out += static_cast<char>(n >> 8);
-    if (!padding) out += static_cast<char>(n);
-  }
-  return out;
-}
+
+std::string base64(std::string_view bytes) { return detail::encode<std::string>(bytes); }
+std::string unbase64(std::string_view text) { return detail::decode<std::string>(text); }
+Secret decode_secret(std::string_view text) { return detail::decode<Secret>(text); }
 
 std::vector<Signature> parse_sidecar(std::string_view text) {
   const auto root = json::parse(text, {.max_bytes = kMaxSidecar});
@@ -127,16 +115,30 @@ bool trusts(Purpose use) noexcept {
   const auto keys = trusted_keys();
   return std::any_of(keys.begin(), keys.end(), [&](const PublicKey& k) { return k.purposes & static_cast<unsigned>(use); });
 }
-std::string verify(const FileDigest& file, std::string_view sidecar) {
+void validate_trusted_keys() {
+  for (const auto& k : trusted_keys()) {
+    detail::Key key;
+    if (!import_public(key, k)) throw std::runtime_error("unusable enrolled public key " + std::string(k.id));
+  }
+}
+std::string verify(const FileDigest& file, std::string_view sidecar, std::vector<std::string>* notes) {
   const auto entries = parse_sidecar(sidecar);  // validate the entire envelope before accepting any entry
   bool known = false;
+  std::string unusable;
   for (const auto& entry : entries) {
     for (const auto& trusted : trusted_keys()) {
       if (trusted.id != entry.key || !(trusted.purposes & static_cast<unsigned>(file.purpose))) continue;
       known = true;
-      if (valid_signature(trusted, file.hash, unbase64(entry.signature))) return entry.key;
+      detail::Key key;
+      if (!import_public(key, trusted)) {
+        unusable = "unusable enrolled signing key " + entry.key;
+        if (notes) notes->push_back(unusable);
+        continue;
+      }
+      if (valid_signature(key, file.hash, unbase64(entry.signature))) return entry.key;
     }
   }
+  if (!unusable.empty()) throw std::runtime_error(unusable + " (no valid co-signature)");
   throw std::runtime_error(known ? "signature did not verify" : "no signature by a key trusted for this purpose");
 }
 }  // namespace nl::signatures

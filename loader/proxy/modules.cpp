@@ -62,20 +62,30 @@ struct Hooked {
   void* original;
 };
 
-struct PatchResult {
-  patch::Result result;
-  std::string_view source;  // static, or pre-quoted before publishing the signed groups
+struct PreparedPatch { std::string name; patch::Compiled bytes; };
+struct PreparedGroup {
+  std::string module, source;
+  std::wstring basename, path;
+  std::vector<PreparedPatch> patches;
+  std::unique_ptr<std::atomic<std::uint64_t>[]> results;  // count, sticky early-map bit, last outcome
+  bool mapped = false, saw_event = false;
 };
-
-struct SignedGroups {
-  std::vector<PatchGroup> groups;
-  std::string receipt;
+struct Selection {
+  std::vector<PreparedGroup> groups;
+  std::string receipt = "null", skipped = "[]";
 };
-
 struct State {
   Setup setup;
-  SignedGroups signed_groups;  // written once by startup, immutable after the release store
+  Selection manifest, selected;
+  SRWLOCK phase = SRWLOCK_INIT;  // only mapping and publication, never reporting or file I/O
+  bool tracking = false;
   std::atomic<bool> signed_ready{false};
+  HANDLE wake = nullptr;
+  std::atomic<bool> writer_error{}, imports_full{};
+  std::atomic<int> search_count{-1}, read_count{-1};
+  std::atomic<unsigned> seen{};
+  struct Binding { std::string_view name; void* first; void* second; };
+  std::vector<Binding> bindings;
   // False once uninstall() has run: every hook then only calls the original function. A hook that a
   // slot still points at (its restore failed) or that another thread is running stays valid.
   std::atomic<bool> active{true};
@@ -91,10 +101,7 @@ struct State {
   LoadExW load_ex_w = nullptr;
   std::vector<Hooked> hooked;  // for uninstall
   SRWLOCK lock = SRWLOCK_INIT;
-  std::vector<PatchResult> patches;
   std::vector<std::string> overrides_done;  // JSON objects
-  std::vector<std::string> modules_seen;    // game modules the watcher handled
-  std::vector<std::string> notes;           // what did not work as planned
   // Sessions without a runtime (ADR 0013).
   std::vector<std::wstring> hidden;          // lower-case add-on folder names left out of searches
   std::wstring addons_folder;                // "<root>\garrysmod\addons" lower-case
@@ -106,7 +113,6 @@ struct State {
   FindCloseFn find_close = nullptr;
   std::vector<HANDLE> searches;              // open searches of the add-ons folder
   std::vector<std::string> hidden_seen;      // folders a search actually left out
-  std::vector<std::string> search_hooked;    // modules whose searches are filtered
   // Every session (ADR 0024): binary modules and what is loaded before them.
   std::vector<std::pair<std::wstring, std::vector<std::wstring>>> dependencies;  // lower-case module path -> paths
   std::vector<std::wstring> loaded_first;     // lower-case paths loaded once: not loaded again
@@ -122,13 +128,18 @@ struct State {
   CreateW create_w = nullptr;
   AttributesA attributes_a = nullptr;
   AttributesW attributes_w = nullptr;
-  std::vector<std::string> reads_seen, read_hooked;
+  std::vector<std::string> reads_seen;
 };
 // Published before the first import slot points at a hook, and never cleared or freed: a hook reads
 // it once and keeps using that state, even while uninstall() runs on another thread (R1-003). An
 // install() after uninstall() publishes a new state (a failed RTX activation followed by the add-on
 // hiding of a start without a runtime); the old one stays allocated.
 std::atomic<State*> g_state{nullptr};
+static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+#ifdef NL_TEST_HOOKS
+thread_local bool notifying = false;
+std::atomic<HANDLE> barrier_ready{}, barrier_resume{};
+#endif
 
 State* state() noexcept { return g_state.load(std::memory_order_acquire); }
 
@@ -163,11 +174,16 @@ std::string utc_now() {
   return timestamp;
 }
 
-void note(State& s, std::string text) {
-  AcquireSRWLockExclusive(&s.lock);
-  s.notes.push_back(std::move(text));
-  ReleaseSRWLockExclusive(&s.lock);
+struct Exclusive {
+  SRWLOCK* lock;
+  explicit Exclusive(SRWLOCK& l) noexcept : lock(&l) { AcquireSRWLockExclusive(lock); }
+  ~Exclusive() { ReleaseSRWLockExclusive(lock); }
+};
+
+void request_write(State& s) noexcept {
+  SetEvent(s.wake);
 }
+DWORD WINAPI writer_main(void* opaque) noexcept;
 
 // The override for a load of `requested`, if it names an overridden module in bin\win64.
 const std::pair<std::wstring, std::wstring>* override_for(const State& s, std::wstring_view requested) {
@@ -210,10 +226,8 @@ HMODULE load_replacement(State& s, std::wstring_view requested, const std::pair<
   std::string entry = "{\"module\": " + json::quote(narrow(item.first)) + ", \"requested\": " + json::quote(narrow(requested)) +
                       ", \"loaded\": " + json::quote(narrow(item.second)) + ", \"result\": " +
                       json::quote(module ? "redirected" : "failed") + ", \"windows_error\": " + std::to_string(error) + "}";
-  AcquireSRWLockExclusive(&s.lock);
-  s.overrides_done.push_back(std::move(entry));
-  ReleaseSRWLockExclusive(&s.lock);
-  write_session_json();
+  { Exclusive guard(s.lock); s.overrides_done.push_back(std::move(entry)); }
+  request_write(s);
   if (!module) SetLastError(error);
   return module;
 }
@@ -240,22 +254,23 @@ void load_first(State& s, std::wstring_view requested) {
       // Two threads can both get here; the second load only adds a reference to the same module.
       const HMODULE loaded = s.load_ex_w(file.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
       const DWORD error = loaded ? 0 : GetLastError();
-      AcquireSRWLockExclusive(&s.lock);
       bool report = false;
-      if (loaded && std::find(s.loaded_first.begin(), s.loaded_first.end(), key) == s.loaded_first.end()) {
-        s.loaded_first.push_back(key);
-        report = true;
-      } else if (!loaded && std::find(s.failed_first.begin(), s.failed_first.end(), key) == s.failed_first.end()) {
-        s.failed_first.push_back(key);
-        report = true;
+      {
+        Exclusive guard(s.lock);
+        if (loaded && std::find(s.loaded_first.begin(), s.loaded_first.end(), key) == s.loaded_first.end()) {
+          s.loaded_first.push_back(key);
+          report = true;
+        } else if (!loaded && std::find(s.failed_first.begin(), s.failed_first.end(), key) == s.failed_first.end()) {
+          s.failed_first.push_back(key);
+          report = true;
+        }
+        if (report) {
+          s.dependencies_done.push_back("{\"module\": " + json::quote(narrow(module)) + ", \"loaded_first\": " + json::quote(narrow(file)) +
+                                        ", \"result\": " + json::quote(loaded ? "loaded" : "failed") +
+                                        ", \"windows_error\": " + std::to_string(error) + "}");
+        }
       }
-      if (report) {
-        s.dependencies_done.push_back("{\"module\": " + json::quote(narrow(module)) + ", \"loaded_first\": " + json::quote(narrow(file)) +
-                                      ", \"result\": " + json::quote(loaded ? "loaded" : "failed") +
-                                      ", \"windows_error\": " + std::to_string(error) + "}");
-      }
-      ReleaseSRWLockExclusive(&s.lock);
-      if (report) write_session_json();
+      if (report) request_write(s);
     }
     return;
   }
@@ -310,20 +325,21 @@ bool hidden_name(State& s, std::wstring_view name) {
   for (const auto& hidden : s.hidden) {
     if (hidden != folded) continue;
     const std::string text = narrow(folded);
-    AcquireSRWLockExclusive(&s.lock);
-    const bool first = std::find(s.hidden_seen.begin(), s.hidden_seen.end(), text) == s.hidden_seen.end();
-    if (first) s.hidden_seen.push_back(text);
-    ReleaseSRWLockExclusive(&s.lock);
-    if (first) write_session_json();
+    bool first;
+    {
+      Exclusive guard(s.lock);
+      first = std::find(s.hidden_seen.begin(), s.hidden_seen.end(), text) == s.hidden_seen.end();
+      if (first) s.hidden_seen.push_back(text);
+    }
+    if (first) request_write(s);
     return true;
   }
   return false;
 }
 
 void track(State& s, HANDLE search) {
-  AcquireSRWLockExclusive(&s.lock);
+  Exclusive guard(s.lock);
   s.searches.push_back(search);
-  ReleaseSRWLockExclusive(&s.lock);
 }
 
 // A handle value Windows hands out again (its search was closed through a path we do not see) is
@@ -457,7 +473,7 @@ void record_read(State& s, const State::ReadRedirect& item) noexcept {
   }
   } catch (...) { ReleaseSRWLockExclusive(&s.lock); return; }
   ReleaseSRWLockExclusive(&s.lock);
-  if (added) write_session_json();
+  if (added) request_write(s);
   } catch (...) {}
 }
 
@@ -500,28 +516,36 @@ BOOL WINAPI hook_attributes_w(LPCWSTR name, GET_FILEEX_INFO_LEVELS level, LPVOID
   return s.attributes_w(name, level, data);
 }
 
-bool import_from_loader_dll(const char* dll) {
-  const auto starts = [&](const char* prefix) { return _strnicmp(dll, prefix, std::strlen(prefix)) == 0; };
-  return starts("kernel32") || starts("kernelbase") || starts("api-ms-win-core-libraryloader") || starts("api-ms-win-core-file");
+wchar_t folded(wchar_t c) noexcept {
+  return c >= L'A' && c <= L'Z' ? c + (L'a' - L'A') : c == L'/' ? L'\\' : c;
 }
-
-// The addresses an import of `function` from KERNEL32 or KERNELBASE (directly or through an api-ms-win
-// set) is bound to once the module is loaded.
-std::vector<void*> bound_addresses(const char* function) {
-  std::vector<void*> out;
-  for (const wchar_t* dll : {L"kernel32.dll", L"kernelbase.dll"}) {
-    if (const HMODULE module = GetModuleHandleW(dll)) {
-      if (void* address = reinterpret_cast<void*>(GetProcAddress(module, function))) out.push_back(address);
-    }
+bool same(std::wstring_view path, std::wstring_view normalized) noexcept {
+  if (path.size() != normalized.size()) return false;
+  for (std::size_t i = 0; i < path.size(); ++i) if (folded(path[i]) != normalized[i]) return false;
+  return true;
+}
+bool import_from_loader_dll(std::string_view dll) noexcept {
+  for (const std::string_view name : {"kernel32", "kernelbase", "api-ms-win-core-libraryloader", "api-ms-win-core-file"}) {
+    if (dll.size() < name.size()) continue;
+    std::size_t i = 0;
+    while (i < name.size() && folded(dll[i]) == name[i]) ++i;
+    if (i == name.size()) return true;
   }
-  return out;
+  return false;
+}
+State::Binding binding(const char* name) {
+  const auto address = [&](const wchar_t* dll) -> void* {
+    const auto module = GetModuleHandleW(dll);
+    return module ? reinterpret_cast<void*>(GetProcAddress(module, name)) : nullptr;
+  };
+  return {name, address(L"kernel32.dll"), address(L"kernelbase.dll")};
 }
 
 // Points `module`'s imports of `function` at `replacement`. Every RVA is checked against the mapped
 // image. A descriptor without an import name table (OriginalFirstThunk 0: its FirstThunk now holds
 // addresses, not names) is matched by the bound address instead (R1-006). The slot is recorded
 // before it is changed, so a record that cannot be stored leaves the slot alone (R1-002).
-int hook_imports_recorded(void* module, const char* function, void* replacement, std::vector<Hooked>* record) {
+int hook_imports_recorded(void* module, const char* function, void* replacement, State* record, const State::Binding* standalone = nullptr) {
   auto* image = static_cast<std::uint8_t*>(module);
   if (!image) return 0;
   const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
@@ -532,13 +556,25 @@ int hook_imports_recorded(void* module, const char* function, void* replacement,
   const auto inside = [&](std::uint64_t rva, std::uint64_t size) { return rva < image_size && size <= image_size - rva; };
   const auto& directory = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
   if (!directory.VirtualAddress || !directory.Size || !inside(directory.VirtualAddress, directory.Size)) return 0;
-  const std::vector<void*> bound = bound_addresses(function);
+  const auto* bound = standalone;
+  if (record) {
+    const auto found = std::find_if(record->bindings.begin(), record->bindings.end(),
+                                    [&](const auto& item) { return item.name == function; });
+    if (found == record->bindings.end()) return 0;
+    bound = &*found;
+  }
   int changed = 0;
   const auto change = [&](void** slot) {
-    if (record) record->push_back({slot, *slot});
+    if (record) {
+      if (record->hooked.size() == record->hooked.capacity()) {
+        record->imports_full.store(true, std::memory_order_relaxed);
+        return;
+      }
+      record->hooked.push_back({slot, *slot});
+    }
     DWORD previous = 0;
     if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &previous)) {
-      if (record) record->pop_back();
+      if (record) record->hooked.pop_back();
       return;
     }
     *slot = replacement;
@@ -554,14 +590,17 @@ int hook_imports_recorded(void* module, const char* function, void* replacement,
        ++d) {
     const IMAGE_IMPORT_DESCRIPTOR& entry = descriptor[d];
     if (!inside(entry.Name, 1) || !inside(entry.FirstThunk, sizeof(IMAGE_THUNK_DATA64))) continue;
-    if (!import_from_loader_dll(reinterpret_cast<const char*>(image + entry.Name))) continue;
+    const char* dll = reinterpret_cast<const char*>(image + entry.Name);
+    const auto room = static_cast<std::size_t>(image_size - entry.Name);
+    const auto length = strnlen(dll, room);
+    if (length == room || !import_from_loader_dll({dll, length})) continue;
     auto* slots = reinterpret_cast<IMAGE_THUNK_DATA64*>(image + entry.FirstThunk);
     if (!entry.OriginalFirstThunk) {
       for (std::uint64_t i = 0; inside(entry.FirstThunk + i * sizeof(IMAGE_THUNK_DATA64), sizeof(IMAGE_THUNK_DATA64)) &&
                                 slots[i].u1.Function;
            ++i) {
         void** slot = reinterpret_cast<void**>(&slots[i].u1.Function);
-        if (*slot != replacement && std::find(bound.begin(), bound.end(), *slot) != bound.end()) change(slot);
+        if (*slot != replacement && (*slot == bound->first || *slot == bound->second)) change(slot);
       }
       continue;
     }
@@ -575,9 +614,9 @@ int hook_imports_recorded(void* module, const char* function, void* replacement,
       const std::uint64_t name_rva = names[i].u1.AddressOfData;
       if (!inside(name_rva, sizeof(IMAGE_IMPORT_BY_NAME))) continue;
       const auto* by_name = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(image + name_rva);
-      const std::size_t room = static_cast<std::size_t>(image_size - name_rva - offsetof(IMAGE_IMPORT_BY_NAME, Name));
+      const std::size_t name_room = static_cast<std::size_t>(image_size - name_rva - offsetof(IMAGE_IMPORT_BY_NAME, Name));
       const char* text = reinterpret_cast<const char*>(by_name->Name);
-      if (strnlen(text, room) == room || std::strcmp(text, function) != 0) continue;
+      if (strnlen(text, name_room) == name_room || std::strcmp(text, function) != 0) continue;
       void** slot = reinterpret_cast<void**>(&slots[i].u1.Function);
       if (*slot != replacement) change(slot);
     }
@@ -587,110 +626,121 @@ int hook_imports_recorded(void* module, const char* function, void* replacement,
 
 void hook_loads(State& s, void* module) {
   if (s.overrides.empty() && s.dependencies.empty()) return;
-  hook_imports_recorded(module, "LoadLibraryA", reinterpret_cast<void*>(&hook_load_a), &s.hooked);
-  hook_imports_recorded(module, "LoadLibraryW", reinterpret_cast<void*>(&hook_load_w), &s.hooked);
-  hook_imports_recorded(module, "LoadLibraryExA", reinterpret_cast<void*>(&hook_load_ex_a), &s.hooked);
-  hook_imports_recorded(module, "LoadLibraryExW", reinterpret_cast<void*>(&hook_load_ex_w), &s.hooked);
+  hook_imports_recorded(module, "LoadLibraryA", reinterpret_cast<void*>(&hook_load_a), &s);
+  hook_imports_recorded(module, "LoadLibraryW", reinterpret_cast<void*>(&hook_load_w), &s);
+  hook_imports_recorded(module, "LoadLibraryExA", reinterpret_cast<void*>(&hook_load_ex_a), &s);
+  hook_imports_recorded(module, "LoadLibraryExW", reinterpret_cast<void*>(&hook_load_ex_w), &s);
 }
 
-void hook_searches(State& s, void* module, const std::wstring& base_name) {
-  if (s.hidden.empty() || lower(base_name) != kSearchModule) return;
-  int changed = hook_imports_recorded(module, "FindFirstFileA", reinterpret_cast<void*>(&hook_find_first_a), &s.hooked);
-  changed += hook_imports_recorded(module, "FindFirstFileW", reinterpret_cast<void*>(&hook_find_first_w), &s.hooked);
-  changed += hook_imports_recorded(module, "FindFirstFileExW", reinterpret_cast<void*>(&hook_find_first_ex_w), &s.hooked);
-  changed += hook_imports_recorded(module, "FindNextFileA", reinterpret_cast<void*>(&hook_find_next_a), &s.hooked);
-  changed += hook_imports_recorded(module, "FindNextFileW", reinterpret_cast<void*>(&hook_find_next_w), &s.hooked);
-  changed += hook_imports_recorded(module, "FindClose", reinterpret_cast<void*>(&hook_find_close), &s.hooked);
-  AcquireSRWLockExclusive(&s.lock);
-  s.search_hooked.push_back(narrow(lower(base_name)) + " (" + std::to_string(changed) + " imports)");
-  ReleaseSRWLockExclusive(&s.lock);
-  if (!changed) note(s, narrow(lower(base_name)) + ": no file-search imports found to hook; the RTX-only add-ons are not hidden");
+void hook_searches(State& s, void* module, std::wstring_view base_name) {
+  if (s.hidden.empty() || !same(base_name, kSearchModule)) return;
+  int changed = hook_imports_recorded(module, "FindFirstFileA", reinterpret_cast<void*>(&hook_find_first_a), &s);
+  changed += hook_imports_recorded(module, "FindFirstFileW", reinterpret_cast<void*>(&hook_find_first_w), &s);
+  changed += hook_imports_recorded(module, "FindFirstFileExW", reinterpret_cast<void*>(&hook_find_first_ex_w), &s);
+  changed += hook_imports_recorded(module, "FindNextFileA", reinterpret_cast<void*>(&hook_find_next_a), &s);
+  changed += hook_imports_recorded(module, "FindNextFileW", reinterpret_cast<void*>(&hook_find_next_w), &s);
+  changed += hook_imports_recorded(module, "FindClose", reinterpret_cast<void*>(&hook_find_close), &s);
+  s.search_count.store(changed, std::memory_order_release);
 }
 
-void hook_reads(State& s, void* module, const std::wstring& base_name) {
-  if (s.read_redirects.empty() || lower(base_name) != kSearchModule) return;
-  int changed = hook_imports_recorded(module, "CreateFileA", reinterpret_cast<void*>(&hook_create_a), &s.hooked);
-  changed += hook_imports_recorded(module, "CreateFileW", reinterpret_cast<void*>(&hook_create_w), &s.hooked);
-  changed += hook_imports_recorded(module, "GetFileAttributesExA", reinterpret_cast<void*>(&hook_attributes_a), &s.hooked);
-  changed += hook_imports_recorded(module, "GetFileAttributesExW", reinterpret_cast<void*>(&hook_attributes_w), &s.hooked);
-  auto entry = narrow(lower(base_name)) + " (" + std::to_string(changed) + " imports)";
-  AcquireSRWLockExclusive(&s.lock);
-  try { s.read_hooked.push_back(std::move(entry)); }
-  catch (...) { ReleaseSRWLockExclusive(&s.lock); throw; }
-  ReleaseSRWLockExclusive(&s.lock);
-  if (!changed) note(s, "native package presentation unavailable: no filesystem read imports found");
+void hook_reads(State& s, void* module, std::wstring_view base_name) {
+  if (s.read_redirects.empty() || !same(base_name, kSearchModule)) return;
+  int changed = hook_imports_recorded(module, "CreateFileA", reinterpret_cast<void*>(&hook_create_a), &s);
+  changed += hook_imports_recorded(module, "CreateFileW", reinterpret_cast<void*>(&hook_create_w), &s);
+  changed += hook_imports_recorded(module, "GetFileAttributesExA", reinterpret_cast<void*>(&hook_attributes_a), &s);
+  changed += hook_imports_recorded(module, "GetFileAttributesExW", reinterpret_cast<void*>(&hook_attributes_w), &s);
+  s.read_count.store(changed, std::memory_order_release);
 }
 
-bool game_module(const State& s, const std::wstring& path) {
-  return path.compare(0, s.root_prefix.size(), s.root_prefix) == 0 && path.compare(0, s.loader_prefix.size(), s.loader_prefix) != 0;
+bool game_module(const State& s, std::wstring_view path) noexcept {
+  return path.size() > s.root_prefix.size() && same(path.substr(0, s.root_prefix.size()), s.root_prefix) &&
+         !same(path.substr(0, s.loader_prefix.size()), s.loader_prefix);
 }
 
-void handle(State& s, void* base, const std::wstring& full_name, const std::wstring& base_name) {
-  const std::wstring path = lower(full_name);
+PreparedGroup prepare_group(const manifest::PatchSet& set, const std::wstring& bin, std::string source) {
+  PreparedGroup group;
+  group.module = set.module;
+  group.basename.assign(set.module.begin(), set.module.end());
+  group.path = bin + L"\\" + group.basename;
+  group.source = std::move(source);
+  group.results = std::make_unique<std::atomic<std::uint64_t>[]>(set.patches.size());
+  for (const auto& spec : set.patches) group.patches.push_back({spec.name, patch::compile(spec)});
+  return group;
+}
+
+void record(PreparedGroup& group, std::size_t i, patch::Code code) noexcept {
+  auto& slot = group.results[i];
+  const auto previous = slot.load(std::memory_order_relaxed);
+  const auto count = previous >> 9;
+  const bool missed = (previous & 256) || code == patch::Code::mapped_before_activation;
+  slot.store(((count + 1) << 9) | (missed ? 256 : 0) | static_cast<unsigned>(code), std::memory_order_release);
+}
+
+void handle(State& s, ULONG kind, void* base, std::size_t size, std::wstring_view path, std::wstring_view name) noexcept {
   if (!game_module(s, path)) return;
-  bool changed = false;
-  const std::string name = narrow(lower(base_name));
-  const auto& groups = s.signed_ready.load(std::memory_order_acquire) ? s.signed_groups.groups : s.setup.patch_sets;
-  for (const auto& set : groups) {
-    if (set.set.module != name) continue;
-    for (const auto& patch : set.set.patches) {
-      auto result = patch::apply(base, name, patch, !set.signed_source.empty());
-      const std::string_view source = set.signed_source.empty() ? R"(, "source": "manifest")" : std::string_view(set.signed_source);
-      AcquireSRWLockExclusive(&s.lock);
-      try { s.patches.push_back({std::move(result), source}); }
-      catch (...) { ReleaseSRWLockExclusive(&s.lock); throw; }
-      ReleaseSRWLockExclusive(&s.lock);
-      changed = true;
+  AcquireSRWLockExclusive(&s.phase);
+  const bool selected = s.signed_ready.load(std::memory_order_relaxed);
+  if (!selected && s.tracking) {
+    for (auto& group : s.selected.groups) {
+      if (!group.source.empty() && same(path, group.path)) {
+        group.saw_event = true;
+        group.mapped = kind == kLoaded;
+      }
     }
+  }
+  ReleaseSRWLockExclusive(&s.phase);
+  if (kind != kLoaded) {
+    const auto start = reinterpret_cast<std::uintptr_t>(base);
+    std::erase_if(s.hooked, [&](const Hooked& h) {
+      const auto address = reinterpret_cast<std::uintptr_t>(h.slot);
+      return address >= start && address - start < size;
+    });
+    return;
+  }
+  auto& selection = selected ? s.selected : s.manifest;
+  bool changed = false;
+  for (auto& group : selection.groups) {
+    if (!same(name, group.basename) || (!group.source.empty() && !same(path, group.path))) continue;
+    for (std::size_t i = 0; i < group.patches.size(); ++i)
+      record(group, i, patch::apply_compiled(base, size, group.patches[i].bytes).code);
+    changed = true;
   }
   if (!s.overrides.empty() || !s.dependencies.empty()) {
     hook_loads(s, base);
-    AcquireSRWLockExclusive(&s.lock);
-    s.modules_seen.push_back(name);
-    ReleaseSRWLockExclusive(&s.lock);
-  }
-  if (!s.hidden.empty() && lower(base_name) == kSearchModule) {
-    hook_searches(s, base, base_name);
+    s.seen.fetch_add(1, std::memory_order_relaxed);
     changed = true;
   }
-  if (!s.read_redirects.empty() && lower(base_name) == kSearchModule) {
-    hook_reads(s, base, base_name);
+  if (same(name, kSearchModule)) {
+    hook_searches(s, base, name);
+    hook_reads(s, base, name);
     changed = true;
   }
-  if (changed) write_session_json();
+  if (changed) request_write(s);
 }
-
-void handle_raw(const LdrData* data) noexcept {
-  try {
-    State* s = state();
-    if (!s || !s->active.load(std::memory_order_acquire)) return;
-    const std::wstring full(data->full_name->buffer, data->full_name->length / sizeof(wchar_t));
-    const std::wstring base(data->base_name->buffer, data->base_name->length / sizeof(wchar_t));
-    handle(*s, data->base, full, base);
-  } catch (...) {
-  }
-}
-
-// No C++ objects in this frame: MSVC forbids unwinding in a function with __try.
-VOID CALLBACK on_dll(ULONG reason, const LdrData* data, PVOID) {
-  if (reason != kLoaded || !data || !data->full_name || !data->base_name) return;
+VOID CALLBACK on_dll(ULONG reason, const LdrData* data, PVOID opaque) {
+  if ((reason != kLoaded && reason != 2) || !data || !data->full_name || !data->base_name) return;
+  auto& s = *static_cast<State*>(opaque);
+  if (!s.active.load(std::memory_order_acquire)) return;
+#ifdef NL_TEST_HOOKS
+  notifying = true;
+#endif
   __try {
-    handle_raw(data);
+    handle(s, reason, data->base, data->size, {data->full_name->buffer, data->full_name->length / sizeof(wchar_t)},
+           {data->base_name->buffer, data->base_name->length / sizeof(wchar_t)});
   } __except (EXCEPTION_EXECUTE_HANDLER) {
-    // Never fault inside the loader's notification; the module then loads unpatched.
+    s.imports_full.store(true, std::memory_order_release);
+    request_write(s);
   }
-}
-
-std::string patch_json(const PatchResult& item) {
-  const auto& r = item.result;
-  return "{\"module\": " + json::quote(r.module) + ", \"name\": " + json::quote(r.name) + ", \"result\": " + json::quote(r.result) +
-         ", \"reason\": " + json::quote(r.reason).append(item.source) + "}";
+#ifdef NL_TEST_HOOKS
+  notifying = false;
+#endif
 }
 
 // Undoes what install() changed: no more notifications, every hook a pass-through, every recorded
 // import slot back. The state stays published and allocated (see g_state).
 void deactivate(State& s) noexcept {
-  s.active.store(false, std::memory_order_release);
+  if (!s.active.exchange(false, std::memory_order_acq_rel)) return;
+  SetEvent(s.wake);
   if (s.cookie && s.unregister) {
     s.unregister(s.cookie);
     s.cookie = nullptr;
@@ -708,7 +758,8 @@ void deactivate(State& s) noexcept {
 }  // namespace
 
 int hook_imports(void* module, const char* function, void* replacement) {
-  return hook_imports_recorded(module, function, replacement, nullptr);
+  const auto addresses = binding(function);
+  return hook_imports_recorded(module, function, replacement, nullptr, &addresses);
 }
 
 bool install(Setup setup, std::string& error) {
@@ -777,8 +828,18 @@ bool install(Setup setup, std::string& error) {
     if (!info.exists || info.link || info.directory) continue;
     fresh->read_redirects.push_back({read_path(source.native()), normalized.native(), relative, info.size, info.mtime});
   }
-  fresh->hooked.reserve(64);
+  for (const auto& group : setup.patch_sets) fresh->manifest.groups.push_back(prepare_group(group.set, fresh->bin_folder, {}));
+  for (const auto* name : {"LoadLibraryA","LoadLibraryW","LoadLibraryExA","LoadLibraryExW","FindFirstFileA",
+       "FindFirstFileW","FindFirstFileExW","FindNextFileA","FindNextFileW","FindClose","CreateFileA","CreateFileW",
+       "GetFileAttributesExA","GetFileAttributesExW"}) fresh->bindings.push_back(binding(name));
   fresh->setup = std::move(setup);
+  // Slot rollback records are bounded before the first loader notification.
+  fresh->hooked.reserve(16384);
+  fresh->wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  if (!fresh->wake) { error = "cannot create session report event"; return false; }
+  const auto writer = CreateThread(nullptr, 0, writer_main, fresh.get(), 0, nullptr);
+  if (!writer) { CloseHandle(fresh->wake); error = "cannot start session report writer"; return false; }
+  CloseHandle(writer);
   State& s = *fresh;
   g_state.store(fresh.release(), std::memory_order_release);
 
@@ -797,7 +858,7 @@ bool install(Setup setup, std::string& error) {
       }
       CloseHandle(snapshot);
     }
-    const LONG status = reg(0, &on_dll, nullptr, &s.cookie);
+    const LONG status = reg(0, &on_dll, &s, &s.cookie);
     if (status < 0) {
       error = "LdrRegisterDllNotification failed (NTSTATUS " + std::to_string(static_cast<unsigned long>(status)) + ")";
       deactivate(s);
@@ -808,55 +869,89 @@ bool install(Setup setup, std::string& error) {
     deactivate(s);
     return false;
   }
-  write_session_json();
+  request_write(s);
   return true;
 }
 
-std::size_t select_signed(render_recipes::Verified verified) {
+std::size_t prepare_signed(const render_recipes::Verified& verified) {
   auto* s = state();
-  if (!s || !s->active.load(std::memory_order_acquire) || s->signed_ready.load(std::memory_order_acquire))
-    throw std::runtime_error("no available module watcher for signed recipes");
-  SignedGroups selection;
-  // Keep ordinary manifest behavior. Test membership before moving the signed patches into their watcher groups.
-  std::vector<PatchGroup> retained;
+  if (!s || !s->active.load() || s->tracking) throw std::runtime_error("no available module watcher for signed recipes");
+  Selection selection;
+  for (const auto& group : verified.file.sets)
+    if (group.applicable) selection.groups.push_back(prepare_group(group.set, s->bin_folder,
+        R"(, "source": "signed-file", "label": )" + json::quote(group.label)));
   for (const auto& original : s->setup.patch_sets) {
-    auto group = original;
-    if (group.reviewed_owner) {
-      std::erase_if(group.set.patches, [&](const manifest::Patch& patch) {
-        return render_recipes::contains(verified.file, group.set.module, patch);
+    auto set = original.set;
+    if (original.reviewed_owner) {
+      std::erase_if(set.patches, [&](const manifest::Patch& patch) {
+        return render_recipes::contains(verified.file, set.module, patch);
       });
     }
-    if (!group.set.patches.empty()) retained.push_back(std::move(group));
+    if (!set.patches.empty()) selection.groups.push_back(prepare_group(set, s->bin_folder, {}));
   }
-  for (auto& group : verified.file.sets) {
-    selection.groups.push_back({std::move(group.set), false, R"(, "source": "signed-file", "label": )" + json::quote(group.label)});
-  }
-  selection.groups.insert(selection.groups.end(), std::make_move_iterator(retained.begin()), std::make_move_iterator(retained.end()));
   selection.receipt = render_recipes::receipt_json(verified.receipt);
+  selection.skipped = render_recipes::skipped_json(verified.skipped);
   std::size_t count = 0;
-  for (const auto& group : selection.groups) count += group.set.patches.size();
-  s->signed_groups = std::move(selection);
-  s->signed_ready.store(true, std::memory_order_release);
-  write_session_json();
+  for (const auto& group : selection.groups) count += group.patches.size();
+  s->selected = std::move(selection);
+  AcquireSRWLockExclusive(&s->phase);
+  s->tracking = true;
+  ReleaseSRWLockExclusive(&s->phase);
+  // Register observation first. A map/unmap during this lookup supersedes the initial observation.
+  for (auto& group : s->selected.groups) {
+    if (group.source.empty()) continue;
+    const bool mapped = GetModuleHandleW(group.path.c_str()) != nullptr;
+    AcquireSRWLockExclusive(&s->phase);
+    if (!group.saw_event) group.mapped = mapped;
+    ReleaseSRWLockExclusive(&s->phase);
+  }
   return count;
+}
+void publish_signed() noexcept {
+  auto& s = *state();
+  AcquireSRWLockExclusive(&s.phase);
+  for (auto& group : s.selected.groups)
+    if (group.mapped) for (std::size_t i = 0; i < group.patches.size(); ++i)
+      record(group, i, patch::Code::mapped_before_activation);
+  s.signed_ready.store(true, std::memory_order_release);
+  ReleaseSRWLockExclusive(&s.phase);
+  request_write(s);
 }
 
 void uninstall() noexcept {
   if (State* s = state()) deactivate(*s);
 }
 
-std::string results_json() {
-  State* s = state();
-  if (!s) return "{}";
+namespace {
+std::string snapshot(State* s) {
   const std::string written = utc_now();
   AcquireSRWLockShared(&s->lock);
   struct Unlock { SRWLOCK* lock; ~Unlock() { ReleaseSRWLockShared(lock); } } unlock{&s->lock};
   std::string out = "{\n  \"schema\": 1,\n  \"utc\": " + json::quote(written) + ",\n" + s->setup.session_json_base +
                     "  \"render_recipes\": ";
-  out += s->signed_ready.load(std::memory_order_acquire) ? std::string_view(s->signed_groups.receipt) : std::string_view("null");
+  const bool selected = s->signed_ready.load(std::memory_order_acquire);
+  out += selected ? std::string_view(s->selected.receipt) : std::string_view("null");
+  out += ",\n  \"render_recipe_not_applicable\": ";
+  out += selected ? std::string_view(s->selected.skipped) : std::string_view("[]");
   out += ",\n  \"patches\": [";
-  for (std::size_t i = 0; i < s->patches.size(); ++i) out += (i ? ",\n    " : "\n    ") + patch_json(s->patches[i]);
-  out += s->patches.empty() ? "],\n" : "\n  ],\n";
+  bool first = true;
+  const auto append = [&](const Selection& selection) {
+    for (const auto& group : selection.groups) for (std::size_t i = 0; i < group.patches.size(); ++i) {
+      const auto value = group.results[i].load(std::memory_order_acquire);
+      if (!value) continue;
+      const bool signed_recipe = !group.source.empty();
+      const auto code = static_cast<patch::Code>(value & 255);
+      out += (first ? "\n    " : ",\n    ") + std::string("{\"module\":") + json::quote(group.module) +
+             ",\"name\":" + json::quote(group.patches[i].name) + ",\"result\":" + json::quote(patch::outcome(code, signed_recipe)) +
+             ",\"reason\":" + json::quote(patch::reason(code, signed_recipe)) + ",\"observations\":" + std::to_string(value >> 9) +
+             ((value & 256) ? ",\"missed_before_activation\":true" : "") +
+             (signed_recipe ? group.source : ",\"source\":\"manifest\"") + "}";
+      first = false;
+    }
+  };
+  append(s->manifest);
+  if (selected) append(s->selected);
+  out += "],\n";
   out += "  \"overrides\": [";
   for (std::size_t i = 0; i < s->overrides_done.size(); ++i) out += (i ? ",\n    " : "\n    ") + s->overrides_done[i];
   out += s->overrides_done.empty() ? "],\n" : "\n  ],\n";
@@ -867,8 +962,11 @@ std::string results_json() {
   };
   std::vector<std::string> configured;
   for (const auto& name : s->hidden) configured.push_back(narrow(name));
+  const auto counts = [&](int n) {
+    return n < 0 ? std::string("[]") : strings(std::vector<std::string>{"filesystem_stdio.dll (" + std::to_string(n) + " imports)"});
+  };
   out += "  \"hidden_addons\": {\"folders\": " + strings(configured) + ", \"left_out\": " + strings(s->hidden_seen) +
-         ", \"search_hooks\": " + strings(s->search_hooked) + "},\n";
+         ", \"search_hooks\": " + counts(s->search_count.load()) + "},\n";
   std::vector<std::string> dependent;
   for (const auto& item : s->dependencies) dependent.push_back(narrow(item.first));
   out += "  \"module_dependencies\": {\"modules\": " + strings(dependent) + ", \"loaded\": [";
@@ -877,25 +975,76 @@ std::string results_json() {
   std::vector<std::string> presented;
   for (const auto& item : s->read_redirects) presented.push_back(narrow(item.source));
   out += "  \"package_presentation\": {\"configured\": " + strings(presented) + ", \"read\": " + strings(s->reads_seen) +
-         ", \"hooks\": " + strings(s->read_hooked) + "},\n";
-  out += "  \"notes\": " + strings(s->notes) + ",\n";
-  out += "  \"hooked_modules\": " + std::to_string(s->modules_seen.size()) + "\n}\n";
+         ", \"hooks\": " + counts(s->read_count.load()) + "},\n";
+  std::vector<std::string> notes;
+  if (s->writer_error.load()) notes.emplace_back("an earlier session report write failed");
+  if (s->imports_full.load()) notes.emplace_back("module import hooks were incomplete");
+  if (s->search_count.load() == 0) notes.emplace_back("no file-search imports found to hook");
+  if (s->read_count.load() == 0) notes.emplace_back("no filesystem read imports found");
+  out += "  \"notes\": " + strings(notes) + ",\n";
+  out += "  \"hooked_modules\": " + std::to_string(s->seen.load()) + "\n}\n";
   return out;
 }
 
-void write_session_json() noexcept {
+// Serialize from snapshot capture through atomic rename, including across a rolled-back watcher.
+SRWLOCK disk_writer = SRWLOCK_INIT;
+void write_report(State& s) noexcept {
+  AcquireSRWLockExclusive(&disk_writer);
+  struct Release { ~Release() { ReleaseSRWLockExclusive(&disk_writer); } } release;
+  if (&s != state() || !s.active.load()) return;
   try {
-    State* s = state();
-    if (!s) return;
-    const auto folder = fs::join(s->setup.root, status::kDirectory);
-    if (!fs::stat(folder).directory) return;  // the start-up report creates it
-    // Never through a link anywhere below the game root (R1-005); fs::Error ends up below.
-    constexpr std::string_view kFile = "garrysmod/data/native-loader/session.json";
-    fs::refuse_links(s->setup.root, kFile);
-    const auto text = results_json();
-    fs::write_atomic(fs::win32(), fs::join(s->setup.root, kFile), text);
+    const auto folder = fs::join(s.setup.root, status::kDirectory);
+    if (!fs::stat(folder).directory) return;  // status::write signals again after creating it
+    constexpr std::string_view file = "garrysmod/data/native-loader/session.json";
+    const auto tmp = std::string(file) + ".tmp-" + std::to_string(GetCurrentProcessId());
+    fs::refuse_links(s.setup.root, file);
+    fs::refuse_links(s.setup.root, tmp);
+    auto& disk = fs::win32();
+    const auto path = fs::join(s.setup.root, tmp);
+    if (fs::stat(path).exists) disk.remove_file(path);
+    const auto json = snapshot(&s);
+#ifdef NL_TEST_HOOKS
+    if (auto ready = barrier_ready.exchange(nullptr)) {
+      SetEvent(ready);
+      WaitForSingleObject(barrier_resume.load(), 10000);
+    }
+#endif
+    auto stream = disk.create_file(path);
+    stream->write(json.data(), json.size());
+    stream->close();
+    disk.move(path, fs::join(s.setup.root, file), true);
   } catch (...) {
+    if (!s.writer_error.exchange(true)) {
+      try {
+        constexpr auto log = "native-loader/logs/loader.log";
+        fs::refuse_links(s.setup.root, log);
+        HANDLE h = CreateFileW(fs::long_path(fs::join(s.setup.root, log)).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                               nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+          constexpr char line[] = "session.report_error=could not write session.json\r\n";
+          DWORD n{}; WriteFile(h, line, sizeof(line) - 1, &n, nullptr); CloseHandle(h);
+        }
+      } catch (...) {}
+    }
   }
 }
-
+DWORD WINAPI writer_main(void* opaque) noexcept {
+  auto& s = *static_cast<State*>(opaque);
+  while (WaitForSingleObject(s.wake, INFINITE) == WAIT_OBJECT_0 && s.active.load()) {
+    write_report(s);
+  }
+  return 0;
+}
+}  // namespace
+#ifdef NL_TEST_HOOKS
+bool inside_notification_for_test() noexcept { return notifying; }
+void writer_barrier_for_test(void* ready, void* resume) noexcept {
+  barrier_resume.store(resume);
+  barrier_ready.store(ready);
+}
+#endif
+std::string results_json() { return state() ? snapshot(state()) : "{}"; }
+void write_session_json() noexcept {
+  if (auto* s = state(); s && s->active.load()) request_write(*s);
+}
 }  // namespace nl::proxy::modules

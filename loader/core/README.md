@@ -135,10 +135,10 @@ The full design is [ADR 0007](../../docs/decisions/0007-transactional-deployment
 
 ## Rules for code here
 
-No global state (the one exception: the CNG provider handle, opened once and never changed), no
-Windows UI, nothing that needs the loader lock to be free (this code also runs in the bootstrap's
-start-up step), and no `catch (...)`: the fault tests simulate a crash with an exception that
-nothing may catch. Every public function is covered in [`../tests`](../tests/README.md).
+Windows CNG providers are bound lazily. Hashing, signing, verification, key management and recipe or condition reads
+require an ordinary thread outside the loader lock. Startup preparation, RuntimeActivation::apply and nlctl are safe
+entry points. A DLL notification may use only the precompiled, allocation-free pre-attach patch operation.
+Core has no Windows UI. Fault injection exceptions must reach the deployer tests. Every public function is covered in [`../tests`](../tests/README.md).
 
 ## Project signing and render recipes
 
@@ -152,3 +152,5 @@ nothing may catch. Every public function is covered in [`../tests`](../tests/REA
 | `include/nl/capabilities.h`, `src/capabilities.cpp` | Capability names and the sorted list written by this build. |
 
 Signing and recipe authentication run in ordinary startup or CLI code. The module watcher consumes an immutable verified selection. [ADR 0310](../../docs/decisions/0310-signed-project-files.md) ? [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)
+
+`include/nl/secret.h` owns wiping storage for narrow and wide key material. `src/base64.h` uses the same codec with public or wiping output storage. `src/fixture_points.inc` supplies the compile-time production exclusion check and the test-only public rows. `include/nl/pinned_file.h` and `src/pinned_file.cpp` open components relative to pinned directory handles and read the leaf through one handle. `src/patch.cpp` compiles patterns before notification and checks mapped pages, protection restoration and instruction cache flushing.

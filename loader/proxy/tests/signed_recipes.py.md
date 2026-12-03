@@ -1,3 +1,5 @@
 # Signed render recipe sessions
 
 CTest runs this script once per bootstrap layout. Arguments identify the repository, test proxy, synthetic host, fixture runtime and engine, nlctl and an output scratch directory. The main-branch host also takes its fixture launcher. Each case uses a local schema-1 package inside a temporary synthetic library. It checks the engine's marker at attach, duplicate and ambiguous patterns, a second build's absent pattern, both switches, a different owner, missing metadata, unknown signers and changed bytes before and after deployment. An actual journal rollback from signed sequence 18 to 17 exercises the earlier recipes on the next start. The script exits nonzero on a failed assertion and removes its fixtures.
+
+The fixture runtime can import the engine while attaching. The early image receives a missed-before-activation result for each signed patch. Other cases check the exact signed target directory, engine predicates, a post-commit reporting fault and both reviewed byte sites at DLL attach. The probe waits for the expected asynchronous report observations before its process exits.

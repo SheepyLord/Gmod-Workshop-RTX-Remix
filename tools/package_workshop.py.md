@@ -66,3 +66,5 @@ Exit 0 on success, 1 when the parts cannot be combined, a file does not match, `
 `nlctl` refuses the result.
 
 Tests: [`tests/test_package_workshop.py`](tests/test_package_workshop.py.md).
+
+The combiner independently validates reserved recipe members of folders and prebuilt archives before writing them. The `--nlctl` reader must accept the strict document and its present signature. This check also runs with `--no-validate`, which controls the generic combined-manifest check.

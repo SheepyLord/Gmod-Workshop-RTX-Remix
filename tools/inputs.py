@@ -25,6 +25,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+import recipe_inputs
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGES = REPO / 'packages'
@@ -252,7 +253,7 @@ def read_inventory(path: Path) -> list[tuple[str, str, str]]:
 
 def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Path, str]], inventory: Path | None,
                  prune: bool, packages: Path = PACKAGES, log=print, workers: int | None = None,
-                 skip: list[Path] | None = None) -> dict:
+                 skip: list[Path] | None = None, nlctl: Path | None = None) -> dict:
     """Stores sources into packages/<part>/ and updates its index.
 
     roots: (source folder, target prefix) pairs; with an inventory, every inventory source must lie in
@@ -324,23 +325,58 @@ def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Pat
 
     prefixes = {dst for _, dst in roots} | {dst for _, dst in files}
     old = index['files']
+    snapshots = {}
+    if any(r.lower() in recipe_inputs.LIMITS for r in set(wanted) | set(old)):
+        pair = {}
+        touched = False
+        for rel in set(old) | set(wanted):
+            if rel.lower() not in recipe_inputs.LIMITS:
+                continue
+            if rel != rel.lower():
+                raise InputsError('noncanonical reserved recipe name')
+            removed = prune and rel not in wanted and any(not p or rel == p or rel.startswith(p + '/') for p in prefixes)
+            touched |= rel in wanted or removed
+            if not removed:
+                pair[rel] = wanted.get(rel, base / rel)
+        if touched:
+            try:
+                snapshots = {rel: recipe_inputs.capture(path, rel) for rel, path in pair.items()}
+                for rel, data in snapshots.items():
+                    if rel not in wanted and (old[rel]['size'] != len(data) or old[rel]['sha256'] != hashlib.sha256(data).hexdigest()):
+                        raise InputsError('existing reserved input differs from its index')
+                recipe_inputs.validate(snapshots, nlctl)
+            except recipe_inputs.RecipeError as error:
+                raise InputsError(str(error)) from error
     todo = []
     # Every source is hashed: a tool that keeps a file's size and time while changing its bytes must not
     # leave the old content in packages/. A source that differs from what the packager's inventory
     # says it read changed after the build, so the inventory no longer describes the part.
     for (rel, src), digest in zip(wanted.items(), hash_all(list(wanted.values()), workers)):
+        if rel in snapshots:
+            digest = hashlib.sha256(snapshots[rel]).hexdigest()
         known = listed.get(os.path.normcase(str(src)))
         if known and known != digest:
             raise InputsError(f'{src} changed since the packager read it (its SHA-256 is not the inventory\'s): '
                               'build the part again, then import its new inventory')
         entry = old.get(rel)
         stored = base / stored_name(rel, entry) if entry else None
-        if entry and entry['sha256'] == digest and stored.is_file():
+        if entry and entry['sha256'] == digest and stored.is_file() and (
+                rel not in snapshots or (stored.stat().st_size == len(snapshots[rel]) and sha256_file(stored) == digest)):
             continue  # the same content as the last import
         todo.append((rel, src))
+    def store_one(rel, src):
+        if rel not in snapshots:
+            return store(src, base, rel)
+        data = snapshots[rel]
+        target = base / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(target.suffix + '.tmp')
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
+        return {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'mtime_ns': src.stat().st_mtime_ns, 'stored': 'plain'}
     log(f'{part}: {len(wanted)} files, {len(todo)} to store')
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 2)) as pool:
-        futures = {pool.submit(store, src, base, rel): rel for rel, src in todo}
+        futures = {pool.submit(store_one, rel, src): rel for rel, src in todo}
         for future in concurrent.futures.as_completed(futures):
             rel = futures[future]
             entry = future.result()
@@ -360,7 +396,10 @@ def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Pat
     for src, dst in roots:
         index['origins'][dst or '.'] = {'source': str(src), 'git': git_origin(src), 'imported': now}
     for src, dst in files:
-        index['origins'][dst] = {'source': str(Path(os.path.abspath(src))), 'git': git_origin(Path(src)), 'imported': now}
+        if part == 'fixes' and dst in recipe_inputs.LIMITS:
+            index['origins'][dst] = {'source': dst, 'imported': now}
+        else:
+            index['origins'][dst] = {'source': str(Path(os.path.abspath(src))), 'git': git_origin(Path(src)), 'imported': now}
     write_index(index, packages)
     return {'part': part, 'files': len(old), 'stored': len(todo), 'removed': removed}
 
@@ -604,6 +643,7 @@ def main(argv=None) -> int:
     p.add_argument('--deep', action='store_true', help='also decompress xz content and check it')
     p = sub.add_parser('import', help='store files into packages/<part>/')
     p.add_argument('part')
+    p.add_argument('--nlctl', type=Path, help='target reader for reserved recipe inputs')
     p.add_argument('--inventory', type=Path, help="a packager's .inventory.txt: import exactly its sources")
     p.add_argument('--root', action='append', type=pair, default=[], metavar='SRC=DST',
                    help='a source folder and its place in the part (repeatable)')
@@ -624,7 +664,7 @@ def main(argv=None) -> int:
             print(f'{len(parts())} parts checked, {len(problems)} problems')
             return 1 if problems else 0
         elif args.command == 'import':
-            print(json.dumps(import_files(args.part, args.root, args.file, args.inventory, args.prune), indent=1))
+            print(json.dumps(import_files(args.part, args.root, args.file, args.inventory, args.prune, nlctl=args.nlctl), indent=1))
         elif args.command == 'list':
             for part in parts():
                 index = read_index(part)

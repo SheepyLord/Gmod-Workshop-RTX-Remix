@@ -64,3 +64,5 @@ slow cases: `nl_tests.exe "--skip=deploy faults:"`.
 To add tests, create `test_<area>.cpp`, add it to `CMakeLists.txt` and to this table.
 
 The signing and recipe tests are `test_signatures.cpp` and `test_render_recipes.cpp`. `nl_tests` links the fixture table from `keys/test_keys.inc` and signs with the unprotected fixture in `keys/test-only.json`. `nl_release_policy_tests` builds the same signature tests with release-only trust. [Test keys](keys/README.md)
+
+`check_enrollment.cpp` checks every project row, including development rows in tagged CI. `test_unusable_keys.cpp` links a deliberately unusable point beside a valid fixture and exercises co-signature recovery. `test_patch_pages.cpp` uses private pages and test-only fault injection to check unreadable ranges, differently protected pages, rollback and flush/restore errors. The signature suite also checks wiping on allocation release and a positive release-purpose signature. The recipe suite exercises condition parsing, shared file reads, ownership and pinned-path semantics.

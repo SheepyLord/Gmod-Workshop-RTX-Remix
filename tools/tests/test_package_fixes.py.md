@@ -55,3 +55,5 @@ The expected payload also includes the bundled-interface catalog sources and the
 The fixture supplies distinct X and classic client binaries. Tests check both file hashes and replace-owned roots, the existing X-based version suffix, and a named missing-input failure when the classic DLL is absent.
 
 Also builds combined archives with unsigned and test-signed render recipes. Each archive's schema-1 manifest and member bytes must match its inputs, with the seven reviewed manifest patches in both archives.
+
+The fixes builder must reject a private-key-shaped sidecar, a zero sequence and an unknown fixture signer before creating an output. The signed archive fixture explicitly selects its test reader.

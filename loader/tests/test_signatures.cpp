@@ -89,3 +89,34 @@ TEST_CASE("signatures: SHA-256, ECDSA and current-user protection use the Window
     CHECK(CompareStringOrdinal(loaded, -1, expected.c_str(), -1, TRUE) == CSTR_EQUAL);
   }
 }
+
+TEST_CASE("signatures: all enrolled points import and the release key validates its purpose") {
+  sig::validate_trusted_keys();
+  const auto sidecar = R"({"schema":1,"signatures":[{"key":"test-update-only","algorithm":"ecdsa-p256-sha256","signature":"h0aPiiUuPPMTjwfYMzM+1vTxH8af82g3kqpOFL2tNQOad4XTwRNUmHwFYZFT3SxvvD/0/Fb/7dGNbAdoN7AEHg=="}]})";
+  CHECK(sig::verify({update, "release policy fixture"}, sidecar) == "test-update-only");
+  CHECK_THROWS_AS(sig::verify({recipes, "release policy fixture"}, sidecar), std::runtime_error);
+}
+
+namespace {
+template<class T> struct InspectFree {
+  using value_type = T;
+  inline static unsigned frees = 0;
+  T* allocate(std::size_t n) { return std::allocator<T>{}.allocate(n); }
+  void deallocate(T* p, std::size_t n) noexcept {
+    const auto* erased = reinterpret_cast<const unsigned char*>(p);
+    for (std::size_t i = 0; i < n * sizeof(T); ++i) CHECK(erased[i] == 0);
+    ++frees;
+    std::allocator<T>{}.deallocate(p,n);
+  }
+};
+}
+TEST_CASE("signing secrets: narrow and wide allocations are erased on growth and exception") {
+  try {
+    sig::SecretBuffer<char, InspectFree<char>> decoded;
+    sig::SecretBuffer<wchar_t, InspectFree<wchar_t>> environment;
+    for (int i = 0; i < 160; ++i) { decoded.push_back('X'); environment.push_back(L'Y'); }
+    throw std::runtime_error("fixture");
+  } catch (const std::runtime_error&) {}
+  CHECK(InspectFree<char>::frees > 1);
+  CHECK(InspectFree<wchar_t>::frees > 1);
+}

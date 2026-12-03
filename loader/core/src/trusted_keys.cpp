@@ -16,6 +16,18 @@ constexpr PublicKey table[] = {
 #undef NL_KEY
   {}  // permits an empty table
 };
+#ifndef NL_TEST_HOOKS
+static_assert([] {
+  for (const auto& key : table) {
+    // Retired public QA point from the first review round.
+    if (key.point == "t/Zx0ucMmp/n0hsCmjmJ/E/W4Tv3hX654FDlkhu+olLJRE+gommkVXDmCWLpVjH7Ky6Pw0VCzY2qpA/4Mw8Yaw==") return false;
+#define NL_KEY(fixture_id, purposes, fixture_point, kind) if (key.id == fixture_id || key.point == fixture_point) return false;
+#include "fixture_points.inc"
+#undef NL_KEY
+  }
+  return true;
+}(), "A production key table must never enroll a fixture id or public point");
+#endif
 constexpr bool permitted(const PublicKey& key) {
 #ifdef NL_RELEASE_BUILD
   return !key.id.empty() && key.kind == Kind::release;
@@ -47,6 +59,34 @@ constexpr auto keys = [] {
   if constexpr (count > 0) std::copy_if(std::begin(table), std::end(table), out.begin(), permitted);
   return out;
 }();
+#ifdef NL_TEST_HOOKS
+constexpr std::string_view tier = "test";
+#elif defined(NL_RELEASE_BUILD)
+constexpr std::string_view tier = "release";
+#else
+constexpr std::string_view tier = "development";
+#endif
+constexpr std::string_view header = "NL-PROJECT-KEYS/1\n";
+constexpr auto mark = [] {
+  constexpr auto size = [] {
+    std::size_t len = header.size() + tier.size() + 1 + 4;
+    for (const auto& k : keys) len += k.id.size() + k.point.size() + 6;
+    return len;
+  }();
+  std::array<char, size> data{};
+  auto at = data.begin();
+  const auto append = [&](std::string_view value) { at = std::copy(value.begin(), value.end(), at); };
+  append(header); append(tier); append("\n");
+  for (const auto& k : keys) {
+    append(k.id); *at++ = '|'; *at++ = static_cast<char>('0' + k.purposes); *at++ = '|';
+    *at++ = k.kind == Kind::release ? 'R' : 'D'; *at++ = '|'; append(k.point); *at++ = '\n';
+  }
+  append("END\n");
+  return data;
+}();
 }  // namespace
+#pragma section(".nltrust", read)
+extern "C" { __declspec(allocate(".nltrust")) extern const decltype(mark) nl_linked_key_table = mark; }
+#pragma comment(linker, "/include:nl_linked_key_table")
 std::span<const PublicKey> trusted_keys() noexcept { return keys; }
 }  // namespace nl::signatures

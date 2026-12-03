@@ -18,6 +18,40 @@
           "offset": 0,
           "replace": "b80200000090"
         }
+      ],
+      "when": [
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "contains": "VEngineCvar007"
+        }
+      ]
+    },
+    {
+      "module": "engine.dll",
+      "label": "default, prerelease and dev",
+      "patches": [
+        {
+          "name": "mod_loadlighting_hdr_classic",
+          "find": "ff90????????85c0742b",
+          "offset": 0,
+          "replace": "b80200000090"
+        },
+        {
+          "name": "mod_loadworldlights_hdr_classic",
+          "find": "ff90????????85c00f84fc000000",
+          "offset": 0,
+          "replace": "b80200000090"
+        }
+      ],
+      "when": [
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "contains": "VEngineCvar004"
+        },
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "lacks": "VEngineCvar007"
+        }
       ]
     },
     {
@@ -42,41 +76,11 @@
           "offset": 3,
           "replace": "eb"
         }
-      ]
-    },
-    {
-      "module": "materialsystem.dll",
-      "label": "x86-64",
-      "patches": [
+      ],
+      "when": [
         {
-          "name": "zero_size_buffer_guard",
-          "find": "f77c24683bc10f4fc1488b8c24300100004833cce8????04004881c448010000",
-          "offset": 0,
-          "replace": "448b4424684585c0740341f7f839c80f4fc14881c448010000c3"
-        }
-      ]
-    },
-    {
-      "module": "datacache.dll",
-      "label": "x86-64",
-      "patches": [
-        {
-          "name": "dx80_vtx_to_dx90_vtx",
-          "find": "647838302e767478",
-          "offset": 0,
-          "replace": "647839302e767478"
-        }
-      ]
-    },
-    {
-      "module": "engine.dll",
-      "label": "default, prerelease and dev",
-      "patches": [
-        {
-          "name": "mod_loadworldlights_hdr_classic",
-          "find": "ff90????????85c00f84fc000000",
-          "offset": 0,
-          "replace": "b80200000090"
+          "file": "bin/win64/vstdlib.dll",
+          "contains": "VEngineCvar007"
         }
       ]
     },
@@ -91,10 +95,44 @@
           "replace": "85c07503b004904881c438010000c3"
         },
         {
+          "name": "shader_constants_return_0_classic",
+          "find": "4883ec084c",
+          "offset": 0,
+          "replace": "31c0c3"
+        },
+        {
           "name": "skip_invalid_vertex_format_error_classic",
           "find": "4885d275??488b4500",
           "offset": 3,
           "replace": "eb"
+        }
+      ],
+      "when": [
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "contains": "VEngineCvar004"
+        },
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "lacks": "VEngineCvar007"
+        }
+      ]
+    },
+    {
+      "module": "materialsystem.dll",
+      "label": "x86-64",
+      "patches": [
+        {
+          "name": "zero_size_buffer_guard",
+          "find": "f77c24683bc10f4fc1488b8c24300100004833cce8????04004881c448010000",
+          "offset": 0,
+          "replace": "448b4424684585c0740341f7f839c80f4fc14881c448010000c3"
+        }
+      ],
+      "when": [
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "contains": "VEngineCvar007"
         }
       ]
     },
@@ -107,6 +145,56 @@
           "find": "f77c24683bc10f4fc14881c438010000c3cccccccccccccc",
           "offset": 0,
           "replace": "837c2468007404f77c24683bc10f4fc14881c438010000c3"
+        }
+      ],
+      "when": [
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "contains": "VEngineCvar004"
+        },
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "lacks": "VEngineCvar007"
+        }
+      ]
+    },
+    {
+      "module": "datacache.dll",
+      "label": "x86-64",
+      "patches": [
+        {
+          "name": "dx80_vtx_to_dx90_vtx",
+          "find": "647838302e767478",
+          "offset": 0,
+          "replace": "647839302e767478"
+        }
+      ],
+      "when": [
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "contains": "VEngineCvar007"
+        }
+      ]
+    },
+    {
+      "module": "datacache.dll",
+      "label": "default, prerelease and dev",
+      "patches": [
+        {
+          "name": "dx80_vtx_to_dx90_vtx_classic",
+          "find": "647838302e767478",
+          "offset": 0,
+          "replace": "647839302e767478"
+        }
+      ],
+      "when": [
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "contains": "VEngineCvar004"
+        },
+        {
+          "file": "bin/win64/vstdlib.dll",
+          "lacks": "VEngineCvar007"
         }
       ]
     }

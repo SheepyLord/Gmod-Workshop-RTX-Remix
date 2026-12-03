@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import struct
 import zipfile
 from pathlib import Path
 
@@ -78,7 +79,66 @@ def write_zip(path: Path, members: dict[str, bytes]) -> None:
 BOOTSTRAPS = ('winmm', 'wsock32')
 
 
-def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = DIST) -> dict:
+def approved_table(tier, table=None):
+    table = table or (REPO / 'loader/core/src/project_keys.inc').read_text(encoding='ascii')
+    rows = []
+    for line in table.splitlines():
+        line = line.strip()
+        if not line or line.startswith('//'):
+            continue
+        match = re.fullmatch(r'NL_KEY\("([a-zA-Z0-9][a-zA-Z0-9_.-]{0,63})",\s*(both|render_recipes|loader_update),\s*"([A-Za-z0-9+/]{86}==)",\s*(development|release)\)', line)
+        if not match:
+            raise BundleError('unrecognized project key table row')
+        ident, purpose, point, kind = match.groups()
+        if kind == 'release' or tier == 'development':
+            rows.append(f"{ident}|{dict(both=3, render_recipes=1, loader_update=2)[purpose]}|{kind[0].upper()}|{point}\n")
+    if tier == 'release' and not rows:
+        raise BundleError('release public key missing')
+    return ('NL-PROJECT-KEYS/1\n' + tier + '\n' + ''.join(rows) + 'END\n').encode('ascii')
+
+
+def linked_table(image):
+    """Read precisely one table section in a PE32+ image. Resources alone cannot establish trust."""
+    try:
+        pe, = struct.unpack_from('<I', image, 60)
+        count, = struct.unpack_from('<H', image, pe + 6)
+        opt, = struct.unpack_from('<H', image, pe + 20)
+        if image[pe:pe + 4] != b'PE\0\0' or struct.unpack_from('<H', image, pe + 24)[0] != 0x20b:
+            raise ValueError
+        marks = []
+        for i in range(count):
+            at = pe + 24 + opt + i * 40
+            if image[at:at + 8] != b'.nltrust':
+                continue
+            size, _, stored, ptr = struct.unpack_from('<IIII', image, at + 8)
+            if size > stored or ptr + stored > len(image):
+                raise ValueError
+            marks.append(image[ptr:ptr + size])
+        mark, = marks
+        header, tier, _ = mark.split(b'\n', 2)
+        if header != b'NL-PROJECT-KEYS/1' or tier not in (b'release', b'development'):
+            raise ValueError
+        tier = tier.decode('ascii')
+        if mark != approved_table(tier):
+            raise ValueError
+        return tier, sha256(mark)
+    except (ValueError, struct.error):
+        raise BundleError('missing, test-only or unknown linked signing table identity') from None
+
+
+def validate_points(build_dir, identity):
+    # The verifier that accompanies the build must import every enrolled point before bundling.
+    candidates = [build_dir.parent / 'cli/nlctl.exe',
+                  *(REPO / 'out/build' / preset / 'loader/cli/nlctl.exe' for preset in ('win64-release', 'win64-debug'))]
+    for exe in candidates:
+        if exe.is_file() and linked_table(exe.read_bytes()) == identity:
+            if subprocess.run([str(exe), 'check-keys'], capture_output=True, timeout=20).returncode:
+                raise BundleError('an enrolled project public point is unusable')
+            return
+    raise BundleError('no matching nlctl for signing table validation')
+
+
+def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = DIST, require_release: bool = False) -> dict:
     images = {}
     for name in BOOTSTRAPS:
         dll = build_dir / f'{name}.dll'
@@ -89,10 +149,19 @@ def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = D
             raise BundleError(f'{dll} is not a Windows image')
         if 'NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le') in images[name]:
             raise BundleError(f'{name}.dll is a test build (NL_TEST_HOOKS); it cannot be bundled')
-    release_mark = 'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le')
-    tiers = {'release' if release_mark in image else 'development' for image in images.values()}
-    if len(tiers) != 1:
-        raise BundleError('the two loader DLLs have different signing trust tiers')
+    identities = set()
+    for image in images.values():
+        identity = linked_table(image)
+        if ('NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le') in image) != (identity[0] == 'release'):
+            raise BundleError('version resource and linked signing table disagree')
+        identities.add(identity)
+    if len(identities) != 1:
+        raise BundleError('the two loader DLLs have different signing table identities')
+    tier, identity = identities.pop()
+    if require_release and tier != 'release':
+        raise BundleError('a tagged bundle requires release signing identity')
+    if approved_table(tier).count(b'|'):
+        validate_points(build_dir, (tier, identity))
     config = (dist / 'native-loader' / 'config.json').read_text(encoding='utf-8')
     check_config(config)
     readme = (dist / 'README-native-loader.txt').read_text(encoding='utf-8')
@@ -102,7 +171,7 @@ def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = D
     members['native-loader/config.json'] = config.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8')
     members['README-native-loader.txt'] = readme.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8')
     write_zip(main_zip, members)
-    summary = {'version': version, 'commit': commit, 'build': tiers.pop()}
+    summary = {'version': version, 'commit': commit, 'build': tier, 'key_table_sha256': identity}
     for name, image in images.items():
         summary[f'{name}_sha256'] = sha256(image)
         summary[f'{name}_bytes'] = len(image)
@@ -122,11 +191,12 @@ def main(argv=None) -> int:
     parser.add_argument('--build-dir', type=Path,
                         help='folder holding winmm.dll, wsock32.dll and their .pdb files (default: the --config build)')
     parser.add_argument('--out', type=Path, default=REPO / 'out' / 'dist', help='where the zips go (default out\\dist)')
+    parser.add_argument('--require-release', action='store_true', help='refuse a development signing identity')
     parser.add_argument('--json', action='store_true', help='print the summary as JSON')
     args = parser.parse_args(argv)
     build_dir = args.build_dir or REPO / 'out' / 'build' / f'win64-{args.config.lower()}' / 'loader' / 'proxy'
     try:
-        summary = bundle(build_dir, args.out, project_version(), commit_id())
+        summary = bundle(build_dir, args.out, project_version(), commit_id(), require_release=args.require_release)
     except (BundleError, OSError) as error:
         print(f'package_loader: {error}', file=sys.stderr)
         return 1

@@ -56,3 +56,5 @@ cd tools; python -m unittest tests.test_publish_workshop
 Exit 0 when every test passes.
 
 The loader workflow check requires both the release trust flag and the release job to select a pushed version tag. A manual run of a tag uses development trust.
+
+The workflow test also checks that a tagged bundle invokes the packager's `--require-release` identity check.

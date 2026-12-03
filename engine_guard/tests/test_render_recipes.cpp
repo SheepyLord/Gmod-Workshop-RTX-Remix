@@ -1,6 +1,8 @@
 // The four actual rendering sites from the default, dev and x86-64 game DLLs (ADR 0309).
 #include "render_recipes.h"
 #include "nl/patch.h"
+#include "nl/memory.h"
+#include "nl/status.h"
 #include "nl_test.h"
 #include <windows.h>
 #include <algorithm>
@@ -296,7 +298,22 @@ TEST_CASE("render recipes: each realm publishes the outcomes of its own open") {
   const auto open = text.find("GMOD_MODULE_OPEN()");
   const auto realm = text.find("if (menu) {", open);
   REQUIRE(open != text.npos && realm != text.npos);
-  CHECK(text.find("recipes::install()", open) < realm);
+  CHECK(text.find("recipes::install(recipes_allowed)", open) < realm);
   CHECK(text.find("SetField(-2, \"render_recipes\")", open) < realm);
   CHECK(text.find("PushCClosure(Status,", open) < realm);
+}
+
+TEST_CASE("render guard: only this process's explicit recipe opt-out disables legacy fallback") {
+  const auto root = nl::test::scratch_dir("guard_recipe_policy");
+  const auto file = root / nl::status::kPath;
+  std::filesystem::create_directories(file.parent_path());
+  const auto write = [&](std::string token, std::string session) {
+    std::ofstream(file) << "{\"session_token\":\"" << token << "\",\"session\":" << session << "}";
+  };
+  CHECK(r::player_allows(root));
+  write(nl::memory::process_token(), "{}"); CHECK(r::player_allows(root));
+  write("stale", "{\"render_recipes_allowed\":false}"); CHECK(r::player_allows(root));
+  write(nl::memory::process_token(), "{\"render_recipes_allowed\":true}"); CHECK(r::player_allows(root));
+  write(nl::memory::process_token(), "{\"render_recipes_allowed\":false}"); CHECK(!r::player_allows(root));
+  std::filesystem::remove_all(root);
 }

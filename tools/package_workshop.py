@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import recipe_inputs
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools' / 'gmapack'))
@@ -235,13 +236,41 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
         try:
             folder = work / 'package'
             inside = os.path.normcase(str(folder.resolve())) + os.sep
+            # Reserved bytes are authenticated even when generic manifest validation is disabled.
+            reserved = {}
+            for part in opened:
+                for rel, info in part.manifest.get('files', {}).items():
+                    name = rel.lower().removeprefix(recipe_inputs.PREFIX)
+                    if rel.lower() != recipe_inputs.PREFIX + name or name not in recipe_inputs.LIMITS:
+                        continue
+                    if rel != recipe_inputs.PREFIX + name or name in reserved:
+                        raise CombineError('invalid or duplicate reserved recipe path')
+                    if part.gma:
+                        member = part.entries.get(rel)
+                        if not member or member['size'] > recipe_inputs.LIMITS[name]:
+                            raise CombineError('missing or oversized reserved recipe member')
+                        data = part._read(member)
+                    else:
+                        data = recipe_inputs.capture(part.path / rel, name)
+                    if len(data) != info['size'] or hashlib.sha256(data).hexdigest() != info['sha256']:
+                        raise CombineError('reserved recipe member differs from its manifest')
+                    reserved[name] = data
+            try:
+                recipe_inputs.validate(reserved, nlctl or find_nlctl())
+            except recipe_inputs.RecipeError as error:
+                raise CombineError(str(error)) from error
             for part in opened:
                 for rel, info in part.manifest.get('files', {}).items():
                     if rel != MANIFEST:
                         target = folder / check_file_path(rel)
                         if not os.path.normcase(str(target.resolve())).startswith(inside):
                             raise CombineError(f'{part.path}: {rel} would be written outside the package folder')
-                        part.copy(rel, target, info)
+                        name = rel.removeprefix(recipe_inputs.PREFIX)
+                        if rel == recipe_inputs.PREFIX + name and name in reserved:
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_bytes(reserved[name])
+                        else:
+                            part.copy(rel, target, info)
             (folder / 'native').mkdir(parents=True, exist_ok=True)
             # Compact (review finding 30): the loader's 1 MiB cap is a hard ceiling, and a union past it fails here
             # rather than in every player's loader.
@@ -315,7 +344,7 @@ def main(argv=None) -> int:
     try:
         summary = combine(args.part, args.id, args.version, args.name, addon, args.out, args.gma, args.force, args.nlctl,
                           not args.no_validate)
-    except CombineError as error:
+    except (CombineError, recipe_inputs.RecipeError, OSError) as error:
         print(f'package_workshop: {error}', file=sys.stderr)
         return 1
     if args.json:

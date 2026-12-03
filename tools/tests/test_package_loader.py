@@ -1,6 +1,8 @@
 """Tests for package_loader.py: the end-user bundle, and the shipped default config.json."""
 import json
 import shutil
+import struct
+from unittest import mock
 import subprocess
 import sys
 import tempfile
@@ -18,6 +20,20 @@ NLCTL = next((p for p in (REPO / 'out/build/win64-release/loader/cli/nlctl.exe',
               if p.is_file()), None)
 
 
+def image_with_table(table):
+    data = bytearray(512)
+    data[:2] = b'MZ'
+    struct.pack_into('<I', data, 60, 64)
+    data[64:68] = b'PE\0\0'
+    struct.pack_into('<H', data, 70, 1)
+    struct.pack_into('<H', data, 84, 240)
+    struct.pack_into('<H', data, 88, 0x20b)
+    at = 88 + 240
+    data[at:at + 8] = b'.nltrust'
+    struct.pack_into('<IIII', data, at + 8, len(table), 4096, len(table), len(data))
+    return bytes(data) + table
+
+
 class BundleTests(unittest.TestCase):
     def setUp(self):
         SCRATCH.mkdir(parents=True, exist_ok=True)
@@ -25,9 +41,9 @@ class BundleTests(unittest.TestCase):
         self.build = self.root / 'build'
         self.build.mkdir()
         # The loader's two files (ADR 0308): winmm.dll for the x86-64 branch, wsock32.dll for the others.
-        (self.build / 'winmm.dll').write_bytes(b'MZ' + b'\0' * 62 + b'fake loader')
+        (self.build / 'winmm.dll').write_bytes(image_with_table(pl.approved_table('development')))
         (self.build / 'winmm.pdb').write_bytes(b'Microsoft C/C++ MSF 7.00 fake')
-        (self.build / 'wsock32.dll').write_bytes(b'MZ' + b'\0' * 62 + b'fake loader, the other file')
+        (self.build / 'wsock32.dll').write_bytes(image_with_table(pl.approved_table('development')))
         (self.build / 'wsock32.pdb').write_bytes(b'Microsoft C/C++ MSF 7.00 fake, the other file')
 
     def tearDown(self):
@@ -53,13 +69,27 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(summary[name + '_bytes'], (self.build / (name + '.dll')).stat().st_size)
 
     def test_build_tier_and_test_hooks_come_from_each_image(self):
-        for name in pl.BOOTSTRAPS:
-            with (self.build / (name + '.dll')).open('ab') as image:
-                image.write('NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le'))
-        self.assertEqual(pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12')['build'], 'release')
-        (self.build / 'wsock32.dll').write_bytes(b'MZ development')
-        with self.assertRaisesRegex(pl.BundleError, 'different signing trust tiers'):
-            pl.bundle(self.build, self.root / 'mixed', '1.2.3', 'abcdef12')
+        with self.assertRaisesRegex(pl.BundleError, 'requires release signing identity'):
+            pl.bundle(self.build, self.root / 'dev', '1.2.3', 'abcdef12', require_release=True)
+        # Simulate the approved release enrollment for this packaging-only PE fixture.
+        row = 'NL_KEY("release-fixture", both, "' + 'A' * 86 + '==", release)'
+        approved = pl.approved_table
+        with mock.patch.object(pl, 'approved_table', side_effect=lambda tier: approved(tier, row)), mock.patch.object(pl, 'validate_points') as points:
+            for name in pl.BOOTSTRAPS:
+                (self.build / (name + '.dll')).write_bytes(image_with_table(approved('release', row)) +
+                                                          'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le'))
+            self.assertEqual(pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12', require_release=True)['build'], 'release')
+            points.assert_called_once()
+            (self.build / 'wsock32.dll').write_bytes(image_with_table(approved('development', row)))
+            with self.assertRaisesRegex(pl.BundleError, 'different signing table identities'):
+                pl.bundle(self.build, self.root / 'mixed', '1.2.3', 'abcdef12')
+        for bad in (b'MZ' + bytes(512), image_with_table(b'NL-PROJECT-KEYS/1\\ntest\\nEND\\n'),
+                    image_with_table(approved('development', row))):
+            (self.build / 'wsock32.dll').write_bytes(bad)
+            (self.build / 'winmm.dll').write_bytes(image_with_table(approved('development')))
+            with self.assertRaises(pl.BundleError):
+                pl.bundle(self.build, self.root / 'unknown', '1.2.3', 'abcdef12')
+
         for name in pl.BOOTSTRAPS:
             target = self.build / (name + '.dll')
             original = target.read_bytes()
@@ -77,6 +107,13 @@ class BundleTests(unittest.TestCase):
             self.assertIn('NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le'), (path / (name + '.dll')).read_bytes())
         with self.assertRaisesRegex(pl.BundleError, 'NL_TEST_HOOKS'):
             pl.bundle(path, self.root / 'bad', '1.2.3', 'abcdef12')
+        # A C++-only test definition or a stripped resource must still be refused by the linked table.
+        mark = 'NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le')
+        for name in pl.BOOTSTRAPS:
+            dll = name + '.dll'
+            (self.build / dll).write_bytes((path / dll).read_bytes().replace(mark, bytes(len(mark))))
+        with self.assertRaisesRegex(pl.BundleError, 'linked signing table'):
+            pl.bundle(self.build, self.root / 'stripped', '1.2.3', 'abcdef12')
 
     def test_two_bundles_of_the_same_files_are_the_same_bytes(self):
         first = pl.bundle(self.build, self.root / 'a', '1.2.3', 'abcdef12')

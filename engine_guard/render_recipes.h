@@ -4,6 +4,7 @@
 // install() does nothing unless the renderer is Remix and the engine is the classic line's (it registers
 // VEngineCvar004 and not VEngineCvar007): on the x86-64 branch every recipe reports absent, unread.
 #include <array>
+#include <filesystem>
 #include <cstddef>
 
 namespace nl::engine_guard::render_recipes {
@@ -16,6 +17,7 @@ const char* name(Recipe recipe) noexcept;
 const char* describe(Outcome outcome) noexcept;
 // Scan one mapped PE32+ image. The caller owns a reference to it through the scan and write.
 Outcome apply(Recipe recipe, void* image) noexcept;
-Report install() noexcept;
+bool player_allows(const std::filesystem::path& root) noexcept;
+Report install(bool allowed = true) noexcept;
 
 }  // namespace nl::engine_guard::render_recipes

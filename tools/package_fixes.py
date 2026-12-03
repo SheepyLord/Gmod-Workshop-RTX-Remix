@@ -20,6 +20,8 @@ import stat
 import subprocess
 import sys
 
+from pathlib import Path
+import recipe_inputs
 import companion_i18n
 from package_runtime import (GMAPACK, ID, SEMVER, PackageError, check_private, copy_hashed, inside, inventory_paths,
                              is_link, path_problem, replace_folder, write_inventories)
@@ -188,10 +190,15 @@ def add_to_addons(pairs, addons, files, junk):
     return added
 
 
-def patch_sets(source=PROJECT_RECIPES):
+def patch_sets(source=PROJECT_RECIPES, *, captured=None):
     """The original reviewed groups in manifest format. The signed file also carries other builds."""
-    with open(source, 'rb') as fh:
-        raw = fh.read(256 * 1024 + 1)
+    raw = captured if captured is not None else recipe_inputs.capture(source, recipe_inputs.DOCUMENT)
+    if captured is None:
+        pair = {recipe_inputs.DOCUMENT: raw}
+        sibling = Path(str(source) + '.sig')
+        if sibling.exists():
+            pair[recipe_inputs.SIDECAR] = recipe_inputs.capture(sibling, recipe_inputs.SIDECAR)
+        recipe_inputs.validate(pair)
     if len(raw) > 256 * 1024:
         raise PackageError('render recipes exceed 256 KiB')
     try:
@@ -460,6 +467,7 @@ def build(args):
     files[SHADER_FILE] = shader
 
     recipe_source = getattr(args, 'render_recipes', None)
+    snapshots = {}
     if recipe_source:
         if args.no_patch_sets:
             raise PackageError('--render-recipes needs the reviewed manifest patch sets')
@@ -468,6 +476,13 @@ def build(args):
         if os.path.lexists(recipe_source + '.sig'):
             regular_file(recipe_source + '.sig')
             files[RECIPE_PAYLOAD + '.sig'] = recipe_source + '.sig'
+        pair = {name: recipe_inputs.capture(files[recipe_inputs.PREFIX + name], name)
+                for name in recipe_inputs.LIMITS if recipe_inputs.PREFIX + name in files}
+        try:
+            recipe_inputs.validate(pair, getattr(args, 'nlctl', None))
+        except recipe_inputs.RecipeError as error:
+            raise PackageError(str(error)) from error
+        snapshots = {recipe_inputs.PREFIX + name: data for name, data in pair.items()}
 
     for rel, source in files.items():
         problem = path_problem(rel)
@@ -479,7 +494,7 @@ def build(args):
             raise PackageError('%s and %s differ only in case' % (folded[rel.lower()], rel))
         folded[rel.lower()] = rel
     allowed = check_private(files, args.allow_private)
-    sets = [] if args.no_patch_sets else patch_sets(recipe_source or PROJECT_RECIPES)
+    sets = [] if args.no_patch_sets else patch_sets(recipe_source or PROJECT_RECIPES, captured=snapshots.get(RECIPE_PAYLOAD))
     cvars, cvar_report = session_cvars(cvars_source) if cvars_source else ({}, None)
     used = {kind for _, kind in roots} | {'module-override'} | ({'patch-set'} if sets else set())
     kinds = [kind for kind in KINDS if kind in used]
@@ -496,7 +511,14 @@ def build(args):
     try:
         listed = {}
         for rel in sorted(files, key=str.lower):
-            size, digest = copy_hashed(files[rel], os.path.join(work, *rel.split('/')))
+            target = Path(work) / rel
+            if rel in snapshots:
+                data = snapshots[rel]
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                size, digest = len(data), hashlib.sha256(data).hexdigest()
+            else:
+                size, digest = copy_hashed(files[rel], str(target))
             listed[rel] = {'size': size, 'sha256': digest}
         main_sha256 = listed['native/root/garrysmod/lua/bin/' + MAIN_MODULE]['sha256']
         # 0.0.0-dev.<UTC time of the newest input>+<the main module's SHA-256, 8 digits>
@@ -725,6 +747,7 @@ def main(argv=None):
     ap.add_argument('--add-to-addon', action='append', default=[], nargs=2, metavar=('PATH', 'SOURCE'),
                     help='add SOURCE, a file or a folder, to an add-on as PATH (name/LICENSE), such as a licence text '
                          'the add-on folder does not have; never over a file it has (repeatable)')
+    ap.add_argument('--nlctl', help='target reader build for recipe authentication')
     ap.add_argument('--render-recipes', metavar='FILE', help='include the project recipes and their adjacent .sig when present')
     ap.add_argument('--no-patch-sets', action='store_true', help='leave out the seven patch sets')
     ap.add_argument('--cvars-from', metavar='FILE', help='take the session console variables from this .cfg '
@@ -743,7 +766,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         summary = build(args)
-    except (PackageError, OSError) as err:
+    except (PackageError, recipe_inputs.RecipeError, OSError) as err:
         print('error: %s' % err, file=sys.stderr)
         return 1
     if args.json:

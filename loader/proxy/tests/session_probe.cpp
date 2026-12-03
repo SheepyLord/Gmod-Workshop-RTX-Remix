@@ -18,6 +18,35 @@ std::string call_text(HMODULE module, const char* name) {
   const auto function = reinterpret_cast<const char* (*)()>(GetProcAddress(module, name));
   return function ? std::string(function()) : std::string{};
 }
+// The host exits immediately after its probe, unlike a playing game. Wait for the actual
+// observations requested by this fixture so process exit cannot kill the report writer mid-flush.
+void await_report(bool engine_loaded, bool dependency, bool retried, bool redirected) {
+  const auto root = std::filesystem::current_path();
+  const auto dir = root / "garrysmod/data/native-loader";
+  std::size_t patches = 0, deps = 0, hidden = 0;
+  try {
+    const auto start = nl::json::parse(nl::fs::read_file(dir / "status.json", 1 << 20));
+    if (start.find("process_id")->as_int() != GetCurrentProcessId()) return;
+    const auto& session = *start.find("session");
+    patches = engine_loaded && session.find("patches_allowed")->as_bool() ? 1 : 0;
+    if (dependency && !session.find("module_dependencies")->as_array().empty()) deps = retried ? 2 : 1;
+    if (!session.find("hidden_addons")->as_array().empty()) hidden = 1;
+  } catch (...) { return; }
+  wchar_t expected[12]{};
+  if (GetEnvironmentVariableW(L"NL_M5_EXPECT_PATCH_ROWS", expected, 12)) patches = wcstoul(expected, nullptr, 10);
+  if (!patches && !deps && !hidden && !redirected) return;
+  for (unsigned i = 0; i < 300; ++i) {
+    try {
+      const auto report = nl::json::parse(nl::fs::read_file(dir / "session.json", 4 << 20));
+      if (report.find("process_id")->as_int() == GetCurrentProcessId() &&
+          report.find("patches")->as_array().size() >= patches &&
+          report.find("module_dependencies")->find("loaded")->as_array().size() >= deps &&
+          report.find("hidden_addons")->find("left_out")->as_array().size() >= hidden &&
+          (!redirected || !report.find("overrides")->as_array().empty())) return;
+    } catch (...) {}
+    Sleep(10);
+  }
+}
 }  // namespace
 
 int session_probe(const wchar_t* output, const wchar_t* bin) {
@@ -61,6 +90,8 @@ int session_probe(const wchar_t* output, const wchar_t* bin) {
                     ",\n  \"command_line_w\": " + nl::json::quote(utf8(GetCommandLineW())) +
                     ",\n  \"engine_path\": " + nl::json::quote(module_path(engine)) +
                     ",\n  \"engine_at_attach\": " + nl::json::quote(call_text(engine, "nl_m5_at_attach")) +
+                    ",\n  \"reviewed_lighting_at_attach\": " + nl::json::quote(call_text(engine, "nl_lighting_seen")) +
+                    ",\n  \"reviewed_world_at_attach\": " + nl::json::quote(call_text(engine, "nl_world_seen")) +
                     ",\n  \"engine_now\": " + nl::json::quote(call_text(engine, "nl_m5_now")) +
                     ",\n  \"shader_path\": " + nl::json::quote(module_path(shader)) +
                     ",\n  \"shader_error\": " + std::to_string(shader_error) +
@@ -69,6 +100,7 @@ int session_probe(const wchar_t* output, const wchar_t* bin) {
                     ",\n  \"dep_retry\": " + nl::json::quote(dep_retry) +
                     ",\n  \"addons_a\": " + nl::json::quote(addons_a) + ",\n  \"addons_w\": " + nl::json::quote(addons_w) +
                     ",\n  \"other_a\": " + nl::json::quote(other_a) + ",\n  \"dep_module\": " + nl::json::quote(dep_module) + "\n}\n";
+  await_report(engine != nullptr, !dep_module.empty(), !dep_retry.empty(), shader && module_path(shader).find("native-loader") != std::string::npos);
   std::ofstream(std::filesystem::path(output), std::ios::binary) << out;
   return 0;
 }

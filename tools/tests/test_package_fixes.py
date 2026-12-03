@@ -304,6 +304,22 @@ class PackageFixesTests(unittest.TestCase):
         self.assertIn('garrysmod/lua/bin/gmcl_rtxdebug_win64.dll', [r['path'] for r in m['root_files']])
         self.assertIn('garrysmod/addons/rtx_debug', [r['path'] for r in m['root_files']])
 
+    def test_reserved_inputs_fail_before_the_fixes_part_is_written(self):
+        recipe = self.write(self.root / 'private-check/render-recipes.json', Path(package_fixes.PROJECT_RECIPES).read_bytes())
+        out = self.root / 'blocked'
+        private_marker = b'{"schema":1,"protection":"unprotected","secret":"DUMMY_PRIVATE_INPUT"}'
+        self.write(Path(str(recipe) + '.sig'), private_marker)
+        code, stdout, stderr = self.run_tool('--out', out, '--render-recipes', recipe)
+        self.assertEqual(code, 1)
+        self.assertNotIn('DUMMY_PRIVATE_INPUT', stdout + stderr)
+        self.assertFalse(out.exists())
+        Path(str(recipe) + '.sig').unlink()
+        book = json.loads(recipe.read_bytes())
+        book['sequence'] = 0
+        recipe.write_text(json.dumps(book), encoding='utf-8')
+        self.assertEqual(self.run_tool('--out', out, '--render-recipes', recipe)[0], 1)
+        self.assertFalse(out.exists())
+
     def test_combined_package_keeps_exact_recipe_bytes_and_optional_sidecar(self):
         import package_workshop
         recipe = self.write(self.root / 'inputs/render-recipes.json', Path(package_fixes.PROJECT_RECIPES).read_bytes())
@@ -316,14 +332,17 @@ class PackageFixesTests(unittest.TestCase):
         self.assertEqual(original['patch_sets'], package_fixes.patch_sets())
         book = json.loads(recipe.read_bytes())
         if book['sequence'] == 1:
-            self.assertEqual(sum(len(s['patches']) for s in book['sets']), 11)
+            self.assertEqual(sum(len(s['patches']) for s in book['sets']), 14)
         cli = built_nlctl()
         if not cli:
             self.skipTest('signing the package fixture needs a built nlctl')
         subprocess.run([str(cli), 'sign', '--purpose', 'render-recipes', '--key',
                         str(REPO / 'loader/tests/keys/test-only.json'), str(recipe)], check=True, capture_output=True)
         signed = self.root / 'signed'
-        self.build('--out', signed, '--render-recipes', recipe)
+        code, _, _ = self.run_tool('--out', signed, '--render-recipes', recipe)
+        self.assertEqual(code, 1)  # the normal reader rejects the fixture key
+        cli = cli.with_name('nlctl_test.exe')
+        self.build('--out', signed, '--render-recipes', recipe, '--nlctl', cli)
         # The same combining and packing path as build_package.py, with a small second part.
         part = self.root / 'content'
         content = self.write(part / 'native/root/rtx-remix/mods/recipe_fixture/mod.usda', b'#usda 1.0')

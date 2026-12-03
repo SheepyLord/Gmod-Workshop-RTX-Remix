@@ -385,7 +385,8 @@ void add_poster_hook(GarrysMod::Lua::ILuaBase* LUA) {
 #endif
 
 GMOD_MODULE_OPEN() {
-  const auto rendering = recipes::install();
+  static const bool recipes_allowed = recipes::player_allows(std::filesystem::path(nl::engine_guard::garrysmod_folder()).parent_path());
+  const auto rendering = recipes::install(recipes_allowed);
   const auto status = nl::engine_guard::install();
   const auto snapshots = nl::engine_guard::crash_report::disable_snapshots();
   const auto colours = nl::engine_guard::colour_cap::install();

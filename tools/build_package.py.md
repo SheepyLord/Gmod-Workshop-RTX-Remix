@@ -40,3 +40,5 @@ summary in `--out`.
 
 First run, 2026-10-30, from the parts imported that day: 877 files, 1,798,746,608 bytes, digest
 `942d0083...`, the same content as the item's upload from `bbab69e`.
+
+Use `--nlctl <exe>` to build specifically for a reader. The builder passes it to both the fixes part and the final combination so that both authenticate the exact recipe bytes against that reader's table. The normal reader is the built production nlctl.

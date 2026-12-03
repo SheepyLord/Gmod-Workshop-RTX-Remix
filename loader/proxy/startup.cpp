@@ -167,7 +167,9 @@ void finish_report(StartupContext& context) {
     if (!note.empty()) context.report.session.notes.emplace_back(note);
   }
   context.report.startup_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - context.began).count();
+  context.report.session.render_recipes_allowed = context.prepared.config.allow_secure_rtx_render_patches;
   status::write(context.root, context.report);
+  modules::write_session_json();
   const auto text = status::log_fields(context.report);
   if (!log_path_ordinary()) throw std::runtime_error("loader.log is reached through a link; not appended");
   const HANDLE file = CreateFileW(g_bootstrap.log_path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,

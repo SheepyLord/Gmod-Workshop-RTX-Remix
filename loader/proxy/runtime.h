@@ -45,6 +45,7 @@ class RuntimeActivation {
   bool touched_ = false;
   bool started_ = false;
   bool committed_ = false;
+  bool signed_prepared_ = false;
   std::chrono::steady_clock::time_point began_{};
 };
 bool rollback_guarded(RuntimeActivation& activation) noexcept;

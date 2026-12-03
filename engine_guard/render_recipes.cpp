@@ -1,5 +1,9 @@
 // The classic-line forms of four of the loader's seven rendering fixes (ADR 0309).
 #include "render_recipes.h"
+#include "nl/pinned_file.h"
+#include "nl/json.h"
+#include "nl/memory.h"
+#include "nl/status.h"
 #include "render_recipe_write.h"
 #include <windows.h>
 #include <algorithm>
@@ -194,8 +198,20 @@ Outcome apply(Recipe recipe, void* image) noexcept {
   }
 }
 
-Report install() noexcept {
+bool player_allows(const std::filesystem::path& root) noexcept {
+  try {
+    if (root.empty()) return true;
+    const auto report = json::parse(PinnedFile(root, status::kPath).read(1 << 20));
+    const auto token = report.find("session_token");
+    const auto session = report.find("session");
+    const auto allowed = session ? session->find("render_recipes_allowed") : nullptr;
+    return !token || token->as_string() != memory::process_token() || !allowed || allowed->as_bool();
+  } catch (...) { return true; }
+}
+
+Report install(bool allowed) noexcept {
   Report report{};  // absent until the renderer, the classic line's engine and the recipe's DLL are present
+  if (!allowed) return report;
   const auto renderer = GetModuleHandleW(L"d3d9.dll");
   if (!renderer || !GetProcAddress(renderer, "remixapi_InitializeLibrary")) return report;
   if (!classic_line()) return report;

@@ -300,3 +300,5 @@ repositories. `--uninstall-source-hooks REPO` removes them from another clone; i
 
 Tests: [`tests/test_publish_workshop.py`](tests/test_publish_workshop.py.md). They replace the upload
 step and never run `gmpublish`.
+
+The input fingerprint includes the shared recipe validator. The package build forwards an explicitly selected reader to both recipe-validation stages. Normal publication uses the checkout's production reader.

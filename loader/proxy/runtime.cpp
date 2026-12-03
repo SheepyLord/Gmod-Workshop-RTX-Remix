@@ -78,7 +78,8 @@ bool rollback_guarded(RuntimeActivation& activation) noexcept {
 }
 void RuntimeActivation::commit() noexcept {
   command_line_.commit();
-  committed_ = true;  // retain our module references and process settings for the game's lifetime
+  committed_ = true;  // no later reporting failure can roll back a signed write
+  if (signed_prepared_) modules::publish_signed();
 }
 
 std::vector<std::string> session_cvars(const std::filesystem::path& root, bool rtx, const session::Values& cvars,
@@ -187,9 +188,9 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
   bool recipe_owner = false;
   if (runtime->id == client::kPackage && config.from_file && config.enabled && config.remix_enabled) {
     try {
-      recipe_owner = client::allowed_runtime_source(root, config, *runtime);
+      recipe_owner = render_recipes::unique_owner(generation, *runtime, plan.runtime_dll) && client::allowed_runtime_source(root, config, *runtime);
       if (!recipe_owner && plan.allow_secure_rtx_render_patches)
-        session.notes.push_back("Render recipes: the runtime source is not allowlisted; using manifest patches");
+        session.notes.push_back("Render recipes: using manifest patches (ambiguous runtime ownership or source outside the allowlist)");
     } catch (const std::exception&) {
       session.notes.push_back("Render recipes: cannot identify the runtime source; using manifest patches");
     }
@@ -458,33 +459,6 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
   // d3d9.dll loaded before the entry point (from elsewhere) would win the binding instead.
   if (GetModuleHandleW(L"d3d9.dll") != runtime_)
     return fail("another d3d9.dll was already loaded; the engine would bind to it, not the runtime");
-  // The runtime is now the actual process d3d9. No signed file can affect a failed or vanilla start.
-  // Engine mapping, including DllMain, follows this startup callback. An earlier mapping sees the
-  // original manifest policy and is never revisited; subsequent mappings see one immutable selection.
-  if (recipe_owner && plan.allow_secure_rtx_render_patches) {
-    try {
-      auto verified = render_recipes::load(root, generation, *runtime);
-      if (!hooks_installed_) {
-        modules::Setup setup;
-        setup.root = std::filesystem::absolute(root);
-        setup.session_json_base = "  \"process_id\": " + std::to_string(GetCurrentProcessId()) + ",\n";
-        std::string error;
-        hooks_installed_ = true;  // include an interrupted install in activation rollback
-        if (!modules::install(std::move(setup), error)) {
-          hooks_installed_ = false;  // install undoes a normal refusal
-          throw std::runtime_error("module hooks: " + error);
-        }
-        session.hooks = "installed";
-      }
-      const auto receipt = verified.receipt;
-      session.patches = modules::select_signed(std::move(verified));
-      session.patches_allowed = session.patches != 0;
-      session.render_recipes = receipt;
-      session.notes.push_back("Render recipes: sequence " + std::to_string(receipt.sequence) + " verified by " + receipt.key);
-    } catch (const std::exception& error) {
-      session.notes.push_back(std::string("Render recipes: using manifest patches (") + error.what() + ")");
-    }
-  }
   // The runtime's late bare-name loads (ADR 0030): the fork probes its FSR DLL by name when it creates
   // the device, and NRC loads CUDA's runtime and compiler by name seconds later. By then no search finds
   // the runtime folder: the game's loads use the standard search, which never reads an AddDllDirectory
@@ -508,6 +482,38 @@ bool RuntimeActivation::apply(const std::filesystem::path& root, const journal::
   report.environment_set = plan.env;
   report.arguments_added = arguments;
   report.elapsed_ms = elapsed_ms();
+  // The runtime is now the actual process d3d9. No signed file can affect a failed or vanilla start.
+  // Engine mapping, including DllMain, follows this startup callback. An earlier mapping sees the
+  // original manifest policy and is never revisited; subsequent mappings see one immutable selection.
+  if (recipe_owner && plan.allow_secure_rtx_render_patches) {
+    try {
+      auto verified = render_recipes::load(root, generation, *runtime);
+      if (!hooks_installed_) {
+        modules::Setup setup;
+        setup.root = std::filesystem::absolute(root);
+        setup.session_json_base = "  \"process_id\": " + std::to_string(GetCurrentProcessId()) + ",\n";
+        std::string error;
+        hooks_installed_ = true;  // include an interrupted install in activation rollback
+        if (!modules::install(std::move(setup), error)) {
+          hooks_installed_ = false;  // install undoes a normal refusal
+          throw std::runtime_error("module hooks: " + error);
+        }
+        session.hooks = "installed";
+      }
+      auto ready = session;
+      ready.render_recipes = verified.receipt;
+      ready.render_recipe_not_applicable = verified.skipped;
+      ready.notes.insert(ready.notes.end(), verified.notes.begin(), verified.notes.end());
+      ready.notes.push_back("Render recipes: sequence " + std::to_string(verified.receipt.sequence) + " verified by " + verified.receipt.key);
+      ready.patches = modules::prepare_signed(verified);
+      ready.patches_allowed = ready.patches != 0;
+      static_assert(std::is_nothrow_move_assignable_v<status::Session>);
+      session = std::move(ready);
+      signed_prepared_ = true;
+    } catch (const std::exception& error) {
+      session.notes.push_back(std::string("Render recipes: using manifest patches (") + error.what() + ")");
+    }
+  }
   return true;
 }
 }  // namespace nl::proxy

@@ -71,7 +71,7 @@ BACKGROUND_FLAGS = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROC
 # companion_i18n.py builds the shipped i18n_data.lua (package_fixes.py imports it); package_fixes.py
 # ships LICENSE and third_party/gmod/LICENSE as notices; .gitattributes sets the bytes a checkout
 # gives some of these (/LICENSE, the guard).
-REPO_INPUTS = ('companion', 'packages', 'tools/inputs.py', 'tools/package_fixes.py', 'tools/package_runtime.py',
+REPO_INPUTS = ('companion', 'packages', 'tools/recipe_inputs.py', 'tools/inputs.py', 'tools/package_fixes.py', 'tools/package_runtime.py',
                'tools/package_workshop.py', 'tools/package_content.py', 'tools/package_reshade.py', 'third_party/reshade',
                'tools/gmapack/gmapack.py', 'tools/workshop.json', 'tools/companion_i18n.py', 'LICENSE',
                'third_party/gmod/LICENSE', '.gitattributes', 'glass/addon', 'third_party/jolt/LICENSE',
@@ -276,7 +276,7 @@ def input_parts(config: dict) -> list[str]:
 
 
 def build(config: dict, version: str, work: Path, log, dest: Path | None = None, overlay: Path | None = None,
-          keep_packaged: tuple[str, ...] = ()) -> dict:
+          keep_packaged: tuple[str, ...] = (), recipe_reader: Path | None = None) -> dict:
     """Unpacks the packages/ parts the config reads into out/inputs/, builds the parts (runs the
     packagers for "build" parts) and combines them into one .gma in `dest` (default: this checkout's
     shared out/workshop). Relative paths in the config are relative to this repository. With an
@@ -298,6 +298,8 @@ def build(config: dict, version: str, work: Path, log, dest: Path | None = None,
             continue
         folder = work / part.get('name', part['build'])
         command = [sys.executable, str(REPO / BUILDERS[part['build']]), *part.get('args', []), '--out', str(folder), '--force', '--json']
+        if recipe_reader and part['build'] == 'package_fixes' and '--render-recipes' in command:
+            command += ['--nlctl', str(recipe_reader)]
         log(f'building part {part.get("name")}: {" ".join(command[1:])}')
         done = subprocess.run(command, cwd=REPO, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if done.returncode:
@@ -313,6 +315,8 @@ def build(config: dict, version: str, work: Path, log, dest: Path | None = None,
         command += ['--name', package['name']]
     for tag in package.get('tags', []):
         command += ['--tag', tag]
+    if recipe_reader:
+        command += ['--nlctl', str(recipe_reader)]
     log('combining: ' + ' '.join(str(a) for a in command[1:]))
     done = subprocess.run(command, cwd=REPO, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if done.returncode:

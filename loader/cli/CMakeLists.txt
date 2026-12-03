@@ -1,16 +1,23 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-add_executable(nlctl nlctl.cpp)
-target_link_libraries(nlctl PRIVATE nl_core nl_client_catalog nl_build_options)
+add_executable(nlctl nlctl.cpp key_io.cpp)
+target_link_libraries(nlctl PRIVATE advapi32 nl_core nl_client_catalog nl_build_options)
+
+add_test(NAME nl_enrolled_project_keys COMMAND nlctl check-keys)
 
 # Never distributed. Only this CLI verifies the unprotected fixture key used by synthetic starts.
-add_executable(nlctl_test nlctl.cpp $<TARGET_OBJECTS:nl_test_keys>)
+add_executable(nlctl_test nlctl.cpp key_io.cpp $<TARGET_OBJECTS:nl_test_keys>)
 target_compile_definitions(nlctl_test PRIVATE NL_TEST_HOOKS)
-target_link_libraries(nlctl_test PRIVATE nl_core nl_client_catalog nl_build_options)
+target_link_libraries(nlctl_test PRIVATE advapi32 nl_core nl_client_catalog nl_build_options)
 add_test(NAME nlctl_signatures
   COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/signatures.py"
           "$<TARGET_FILE:nlctl>" "$<TARGET_FILE:nlctl_test>"
           "${PROJECT_SOURCE_DIR}/loader/tests/keys/test-only.json" "${CMAKE_CURRENT_BINARY_DIR}/scratch/signatures")
+
+add_test(NAME nlctl_key_lifecycle
+  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/key_lifecycle.py"
+          "$<TARGET_FILE:nlctl>" "$<TARGET_FILE:nlctl_test>"
+          "${PROJECT_SOURCE_DIR}/loader/tests/keys/test-only.json" "${CMAKE_CURRENT_BINARY_DIR}/scratch/key-lifecycle")
 
 # The Python reference reader (tools/gmapack) and nlctl must agree on every archive it writes.
 add_test(NAME nlctl_crosscheck_gmapack

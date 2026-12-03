@@ -1,6 +1,7 @@
 #pragma once
 // Detached signatures on project files (ADR 0310). Call only outside the Windows loader lock.
 #include "nl/sha256.h"
+#include "nl/secret.h"
 #include <cstddef>
 #include <iosfwd>
 #include <span>
@@ -18,8 +19,11 @@ class FileDigest {
  public:
   FileDigest(Purpose purpose, std::string_view file);
   FileDigest(Purpose purpose, std::istream& file);
+  static FileDigest from_handle(Purpose purpose, void* readable_file);
   const Purpose purpose;
   const sha256::Digest hash;
+ private:
+  FileDigest(Purpose use, sha256::Digest value) : purpose(use), hash(value) {}
 };
 
 enum class Kind { development, release };
@@ -32,7 +36,8 @@ struct PublicKey {
 // Defined by the trust table translation unit. Only keys permitted in this build are returned.
 std::span<const PublicKey> trusted_keys() noexcept;
 bool trusts(Purpose use) noexcept;
-std::string verify(const FileDigest& file, std::string_view sidecar);  // verified id, or throws
+void validate_trusted_keys();
+std::string verify(const FileDigest& file, std::string_view sidecar, std::vector<std::string>* notes = nullptr);  // verified id, or throws
 
 struct Signature {
   std::string key;
@@ -43,7 +48,7 @@ std::string sidecar_with(std::vector<Signature> entries, Signature signed_by);
 
 // Key management for nlctl. The bootstrap only links the verification path.
 struct KeyPair {
-  std::string private_json;
+  Secret private_json;
   std::string public_point;
 };
 KeyPair generate(std::string_view id, bool unprotected);

@@ -146,11 +146,25 @@ foreach(target IN ITEMS nl_m5_engine nl_m5_shader nl_m5_filesystem)
   set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/m5")
 endforeach()
 set_target_properties(nl_m5_engine PROPERTIES OUTPUT_NAME engine)
+add_library(nl_m4_early_runtime SHARED fixture_runtime.cpp)
+target_link_libraries(nl_m4_early_runtime PRIVATE nl_build_options nl_m4_static nl_m4_delay nl_m5_engine delayimp)
+target_link_options(nl_m4_early_runtime PRIVATE "/DELAYLOAD:nl_m4_delay.dll")
+target_compile_definitions(nl_m4_early_runtime PRIVATE NL_FIXTURE_IMPORT_ENGINE)
+set_target_properties(nl_m4_early_runtime PROPERTIES OUTPUT_NAME d3d9
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/early-runtime"
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/early-runtime" PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/early-runtime")
 set_target_properties(nl_m5_shader PROPERTIES OUTPUT_NAME stdshader_dx6)
 set_target_properties(nl_m5_filesystem PROPERTIES OUTPUT_NAME filesystem_stdio)
 target_compile_definitions(nl_proxy_tests PRIVATE NL_PRESENTATION_FIXTURE_PATH="$<TARGET_FILE:nl_m5_filesystem>")
 target_compile_definitions(nl_proxy_tests PRIVATE NL_ENGINE_FIXTURE_PATH="$<TARGET_FILE:nl_m5_engine>")
 add_dependencies(nl_proxy_tests nl_m5_filesystem nl_m5_engine)
+add_executable(nl_recipe_watcher_tests ../../tests/test_main.cpp test_recipe_watcher.cpp ../modules.cpp)
+target_include_directories(nl_recipe_watcher_tests PRIVATE .. ../../tests)
+target_link_libraries(nl_recipe_watcher_tests PRIVATE nl_core nl_build_options)
+target_compile_definitions(nl_recipe_watcher_tests PRIVATE NL_TEST_HOOKS NL_ENGINE_FIXTURE_PATH="$<TARGET_FILE:nl_m5_engine>")
+add_dependencies(nl_recipe_watcher_tests nl_m5_engine)
+add_test(NAME nl_recipe_watcher COMMAND nl_recipe_watcher_tests)
+set_tests_properties(nl_recipe_watcher PROPERTIES TIMEOUT 30)
 # ADR 0024: a lua_shared.dll that loads binary modules as GMod's does, and a module whose static import
 # (its runtime) lives only in garrysmod\lua\bin.
 add_library(nl_dep_runtime SHARED fixture_dep_runtime.cpp)
@@ -188,7 +202,7 @@ foreach(layout IN ITEMS bin main)
   add_test(NAME nl_signed_recipes_${layout}
     COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/signed_recipes.py" ${route}
       --repo "${PROJECT_SOURCE_DIR}" --runtime "$<TARGET_FILE_DIR:nl_m4_runtime>" --fixtures "$<TARGET_FILE_DIR:nl_m5_engine>"
-      --nlctl "$<TARGET_FILE:nlctl>" --scratch "${PROJECT_SOURCE_DIR}/out/tmp/signed-${layout}")
+      --nlctl "$<TARGET_FILE:nlctl>" --early-runtime "$<TARGET_FILE:nl_m4_early_runtime>" --scratch "${PROJECT_SOURCE_DIR}/out/tmp/signed-${layout}")
   set_tests_properties(nl_signed_recipes_${layout} PROPERTIES TIMEOUT 180)
 endforeach()
 

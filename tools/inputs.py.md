@@ -87,3 +87,5 @@ repository, origin URL, commit and whether the source had local changes, and `im
 
 **Writes:** `packages\<part>\` (import), `out\inputs\` (unpack), the given folder (extract). Reads only the given sources.
 Tests: [`tests/test_inputs.py`](tests/test_inputs.py.md).
+
+Importing either reserved recipe input validates the resulting document and any sidecar together, including a retained indexed counterpart. `--nlctl <exe>` selects the intended reader. Validation precedes storing any of the pair, and the importer stores exactly the captured bytes. An unsigned document is supported. A signature alone, private JSON, a stale signature or a signature outside the selected build's trust fails the import. The indexed recipe-file origins use part-relative paths.

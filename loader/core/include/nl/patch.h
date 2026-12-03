@@ -26,6 +26,22 @@ struct Section {
 // The sections of a module mapped at `base` (a PE32+ image). Empty if the headers are not valid.
 std::vector<Section> sections(void* base);
 
+enum class Code : unsigned char { pending, applied, absent, ambiguous, unreadable, invalid, protection, changed,
+                                  write_failed, restore_failed, flush_failed, mapped_before_activation };
+struct Compiled {
+  std::vector<int> pattern;
+  std::vector<std::uint8_t> replacement;
+  std::size_t offset{}, anchor{};
+};
+Compiled compile(const manifest::Patch& spec);
+struct Attempt { Code code; std::uintptr_t address = 0; };
+Attempt apply_compiled(void* image, std::size_t mapped_size, const Compiled& patch) noexcept;
+const char* outcome(Code code, bool signed_recipe) noexcept;
+const char* reason(Code code, bool signed_recipe) noexcept;
+#ifdef NL_TEST_HOOKS
+void fail_next_write_step(Code code) noexcept;
+#endif
+
 struct Result {
   std::string module;
   std::string name;

@@ -41,15 +41,19 @@ struct Setup {
 // installs afresh. No hooks' state is ever freed, so a hook running on another thread, or one an
 // import slot still points at, always reaches the original function.
 bool install(Setup setup, std::string& error);
-// After the selected runtime has loaded, publish all signed variants plus the retained manifest
-// patches to the same watcher. Returns the selected patch count. It never revisits a mapped DLL.
-std::size_t select_signed(render_recipes::Verified verified);
+// Prepare immutable matchers, result slots and initial mapped-target observations. Only commit publishes them.
+std::size_t prepare_signed(const render_recipes::Verified& verified);
+void publish_signed() noexcept;
+#ifdef NL_TEST_HOOKS
+bool inside_notification_for_test() noexcept;
+void writer_barrier_for_test(void* ready, void* resume) noexcept;
+#endif
 // Undoes install() (unregisters the watcher, makes every hook a pass-through, restores hooked
 // imports). Only before commit. Safe to call when install() failed or never ran.
 void uninstall() noexcept;
 // The results so far, as the JSON written to garrysmod/data/native-loader/session.json.
 std::string results_json();
-// Writes session.json now (best effort; also done after each module the watcher changes).
+// Wake the single report writer. No notification waits for or performs file I/O.
 void write_session_json() noexcept;
 
 // Points `module`'s imports of `function` (from KERNEL32, KERNELBASE or an api-ms-win-core-libraryloader

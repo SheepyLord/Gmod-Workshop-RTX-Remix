@@ -166,3 +166,5 @@ read-only previews. The JavaScript row requires a description and layer. High/cl
 have no tier row. The runtime's consent-controlled Sentry upload is unchanged.
 
 Signed render recipes pass through the existing module watcher once the selected runtime is active. Startup verifies the allowlisted owner's two journaled payload files and publishes a complete selection. Each subsequent mapping uses one selection. Results in `session.json` identify their source and signed engine label. Test proxies live under `test-hooks/` and carry a test-only version-resource mark. [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)
+
+Manifest and signed groups are compiled before use. The DLL notification matches counted path views, writes only preallocated result slots and signals the report worker. Signed groups target the exact game `bin/win64` image. Startup prepares the receipt, predicates, notes and initial mapping observations. Activation commit publishes without throwing. A serialized writer snapshots both policies outside the loader lock and records write failures. [ADR 0311](../../docs/decisions/0311-render-recipes-from-a-signed-file.md)

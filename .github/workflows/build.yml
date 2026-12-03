@@ -81,7 +81,9 @@ jobs:
 
       - name: End-user bundle (tools\package_loader.py)
         shell: pwsh
-        run: python tools/package_loader.py --config Release --out out/dist --json
+        run: |
+          $flags = if ($env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_REF -clike 'refs/tags/v*') { @('--require-release') } else { @() }
+          python tools/package_loader.py --config Release --out out/dist --json @flags
 
       - uses: actions/upload-artifact@v6
         with:

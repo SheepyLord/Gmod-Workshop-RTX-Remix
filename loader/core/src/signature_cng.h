@@ -37,7 +37,7 @@ struct Key {
   Key& operator=(const Key&) = delete;
   ~Key() { if (handle) destroy(handle); }
 };
-inline void import(Key& key, LPCWSTR type, std::string& blob) {
+template<class Buffer> void import(Key& key, LPCWSTR type, Buffer& blob) {
   static const auto import_key = bind<decltype(&BCryptImportKeyPair)>(bcrypt(), "BCryptImportKeyPair");
   checked(import_key(BCRYPT_ECDSA_P256_ALG_HANDLE, nullptr, type, &key.handle,
                      reinterpret_cast<PUCHAR>(blob.data()), static_cast<ULONG>(blob.size()), 0), "P-256 key import");

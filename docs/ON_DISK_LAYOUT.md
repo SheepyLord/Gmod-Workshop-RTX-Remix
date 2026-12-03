@@ -428,3 +428,21 @@ also applies the ADR 0056 recipe refusal. Its seven-language translations are
 agent-written and await review. No license/trust/path/off-switch or loader version change.
 
 The loader's `status.json` has a sorted `capabilities` array. A reader treats an absent array as empty. `session.render_recipes` is null or a verified `{sequence,key}` receipt. The module watcher's `session.json` also carries that receipt and records `source` on each patch, with `label` for a signed group. A signed pattern missing from the mapped build has result `absent`. [ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)
+
+### Render recipe reporting after the signing review
+
+| File and field | Meaning |
+| --- | --- |
+| `status.json capabilities[]` | Sorted build capabilities. Missing means empty. `signed-render-recipes` requires a compiled key authorized for recipes. |
+| `status.json session_token` | Existing PID and creation-time token. The mounted guard and client compare it to their own process before using its recipe settings. |
+| `status.json session.render_recipes_allowed` | The player's `patch_sets.allow_rtx_render_patches` setting for this process, including inactive or failed RTX starts. A 0.16.0 report has no field. The guard honors explicit false from its own process. |
+| `status.json session.render_recipes` and `session.json render_recipes` | Null for manifest policy. A committed signed selection records integer `sequence` and public signer ID `key`. A rollback may lower the sequence. |
+| `status.json session.render_recipe_not_applicable[]` and `session.json render_recipe_not_applicable[]` | One entry per excluded signed set. Each gives `module`, engine `label`, first failed `condition` (its `file` and `contains` or `lacks` text), and `reason`, including unreadable or excessive input. Empty for manifest policy. |
+| `status.json session.patches` and `session.patches_allowed` | Count of selected patches after filtering and deduplication, and whether that count is nonzero. These describe eligibility. The watcher records actual observations separately. |
+| `status.json session.notes[]` | Includes signing fallback or the successful sequence and signer, and a warning for an unusable enrolled candidate skipped before a valid co-signature. |
+| `session.json patches[].module`, `.name`, `.source`, `.label` | Target and recipe name. `source` is `manifest` or `signed-file`. Signed rows include the engine label. Observed pre-commit manifest rows are retained. |
+| `session.json patches[].result` and `.reason` | Latest observation for this prepared patch. Values include `applied`, `absent` for an unmatched signed pattern, `skipped` with a reason for ambiguity or a declined write, `unreadable` for an unknown match count, `write-failed`, `cache-flush-failed`, `protection-restore-failed` and `missed-before-activation`. |
+| `session.json patches[].observations`, `.missed_before_activation` | Number of observations for this bounded result slot, including a missed initial mapping. When present and true the early mapping was missed, even if a later mapping succeeded. |
+| `session.json notes[]`, `hidden_addons.search_hooks[]`, `package_presentation.read_hooks[]` | Diagnostics include an earlier report write failure or incomplete import hooks. Each hook-count array describes the latest observed filesystem module. The worker serializes snapshots for both policies. |
+
+The watcher writes asynchronously. Its single disk writer orders snapshots for manifest and signed selections. A write failure is logged once as `session.report_error`; a subsequent snapshot includes a note. An abrupt process exit can precede the last write. [ADR 0311](decisions/0311-render-recipes-from-a-signed-file.md)

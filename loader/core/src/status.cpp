@@ -35,6 +35,8 @@ std::string session_json(const Session& s) {
          ",\"recorded\":" + std::to_string(s.recorded) + ",\"restore_values\":" + std::to_string(s.restore_values) +
          ",\"restore_exec\":" + json::quote(s.restore_exec) + ",\"patches\":" + std::to_string(s.patches) +
          ",\"render_recipes\":" + render_recipes::receipt_json(s.render_recipes) +
+         ",\"render_recipes_allowed\":" + (s.render_recipes_allowed ? "true" : "false") +
+         ",\"render_recipe_not_applicable\":" + render_recipes::skipped_json(s.render_recipe_not_applicable) +
          ",\"patches_allowed\":" + (s.patches_allowed ? "true" : "false") + ",\"overrides\":" + strings(s.overrides) +
          ",\"hooks\":" + json::quote(s.hooks) + ",\"hidden_addons\":" + strings(s.hidden_addons) +
          ",\"module_dependencies\":" + strings(s.module_dependencies) + ",\"notes\":" + strings(s.notes) + "}";

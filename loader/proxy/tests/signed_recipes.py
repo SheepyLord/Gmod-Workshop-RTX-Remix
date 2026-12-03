@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('repo', 'host', 'proxy', 'runtime', 'fixtures', 'nlctl', 'scratch'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--early-runtime', required=True, type=Path)
     parser.add_argument('--launcher', type=Path)
     args = parser.parse_args()
     args.scratch.mkdir(parents=True, exist_ok=True)
@@ -49,13 +50,21 @@ def main():
         run([sys.executable, '-B', args.repo / 'tools/package_runtime.py', '--runtime', args.runtime, '--out', package,
              '--id', 'gmod-rtx-remix', '--version', '1.0.0', '--no-system-vulkan'])
         base_manifest = read(package / 'native/manifest.json')
+        dll_rel = 'native/payload/' + base_manifest['remix']['entry']
+        normal_dll = (package / dll_rel).read_bytes()
         case_names = ('signed', 'unsigned', 'tampered', 'missing', 'unknown', 'malformed', 'journal-file', 'journal-sig',
-                      'off', 'off-insecure', 'vanilla', 'attach-fails', 'foreign', 'general', 'signed-only', 'large-file', 'large-sig', 'bad-sig')
+                      'off', 'off-insecure', 'vanilla', 'attach-fails', 'foreign', 'general', 'signed-only', 'large-file', 'large-sig', 'bad-sig', 'early', 'post-commit', 'conditions', 'wrong-folder')
         for case in case_names:
             rel = 'native/payload/recipes/render-recipes.json'
             source = package / rel
             sidecar = Path(str(source) + '.sig')
-            write_json(source, dict(doc, unexpected=True) if case == 'malformed' else doc)
+            variant = dict(doc, unexpected=True) if case == 'malformed' else doc
+            if case == 'conditions':
+                variant = dict(doc, sets=[dict(doc['sets'][0], when=[{'file':'bin/win64/vstdlib.dll','contains':'004'},
+                    {'file':'bin/win64/vstdlib.dll','lacks':'007'}]), doc['sets'][1]])
+            write_json(source, variant)
+            dll_data = args.early_runtime.read_bytes() if case == 'early' else normal_dll
+            (package / dll_rel).write_bytes(dll_data)
             sidecar.unlink(missing_ok=True)
             if case not in ('unsigned', 'missing'):
                 run([args.nlctl, 'sign', '--purpose', 'render-recipes', '--key', key, source])
@@ -75,6 +84,7 @@ def main():
                 source.unlink()
             manifest = dict(base_manifest, kinds=[*base_manifest['kinds'], 'patch-set'], patch_sets=[reviewed],
                             files=base_manifest['files'].copy())
+            manifest['files'][dll_rel] = {'size': len(dll_data), 'sha256': hashlib.sha256(dll_data).hexdigest()}
             if case == 'signed-only':
                 manifest['kinds'] = base_manifest['kinds']
                 del manifest['patch_sets']
@@ -116,14 +126,30 @@ def main():
                 data[-1] ^= 1
                 deployed.write_bytes(data)
                 os.utime(deployed, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            if case == 'conditions':
+                (bin_folder / 'vstdlib.dll').write_bytes(b'VEngineCvar007')
+            if case == 'post-commit':
+                (root / 'garrysmod/data/native-loader/status.json').mkdir(parents=True)
             probe = root / 'probe.json'
             env = {k: v for k, v in os.environ.items() if k not in ('NATIVE_LOADER_DISABLE', 'DXVK_CONFIG_FILE', 'DXVK_RTX_CONFIG_FILE')}
             env['NATIVE_LOADER_EXIT_REPORT'] = 'off'
+            env['NL_M5_EXPECT_PATCH_ROWS'] = str({'signed':5, 'general':5, 'signed-only':4, 'early':6, 'wrong-folder':1,
+                'off':0, 'vanilla':0, 'foreign':0, 'attach-fails':0, 'post-commit':0}.get(case, 2))
+            if case == 'early':
+                env['PATH'] = str(bin_folder) + os.pathsep + env.get('PATH', '')
             if case == 'attach-fails':
                 env['NL_M4_FAIL_ATTACH'] = '1'
             extra = ['-insecure'] if case in ('off-insecure', 'general') else []
-            run([exe, '--m5-probe', probe, bin_folder, *extra], env=env, cwd=root)
+            probe_bin = bin_folder
+            if case == 'wrong-folder':
+                probe_bin = root / 'other'; probe_bin.mkdir()
+                shutil.copy2(args.fixtures / 'engine.dll', probe_bin / 'engine.dll')
+            run([exe, '--m5-probe', probe, probe_bin, *extra], env=env, cwd=root)
             observed = read(probe)
+            if case == 'post-commit':
+                assert observed['engine_at_attach'] == 'NLM5PATCH:AFTER!'
+                assert 'runtime stays active' in (root / 'native-loader/logs/loader.log').read_text(encoding='utf-8')
+                continue
             report = read(root / 'garrysmod/data/native-loader/status.json')
             assert report['process_id'] == observed['process_id'], case
             assert 'signed-render-recipes' in report.get('capabilities', []), case + ': missing test-build capability'
@@ -132,6 +158,9 @@ def main():
             expected = 'AFTER!' if case in ('signed', 'general', 'signed-only') else 'BEFORE'
             assert observed['engine_at_attach'] == 'NLM5PATCH:' + expected, (case, observed['engine_at_attach'])
             summary = report['session']
+            assert summary['render_recipes_allowed'] == (case not in ('off', 'off-insecure'))
+            if case in ('signed', 'unsigned', 'tampered'):
+                assert observed['reviewed_lighting_at_attach'] == observed['reviewed_world_at_attach'] == 'b80200000090', (case, observed)
             notes = [n for n in summary['notes'] if n.startswith('Render recipes:')]
             session_path = root / 'garrysmod/data/native-loader/session.json'
             session = read(session_path) if session_path.exists() else {}
@@ -146,6 +175,7 @@ def main():
                 assert indexed['ambiguous']['result'] == 'skipped' and 'more than once' in indexed['ambiguous']['reason']
                 assert indexed['same_bytes']['source'] == 'signed-file' and duplicate['name'] not in indexed
                 assert indexed[remaining['name']]['source'] == 'manifest'
+                assert indexed[remaining['name']]['result'] == indexed['same_bytes']['result'] == 'applied'
                 # Move to a newer signed generation, then let the journal restore the earlier one.
                 write_json(source, dict(doc, sequence=18))
                 run([args.nlctl, 'sign', '--purpose', 'render-recipes', '--key', key, source])
@@ -164,6 +194,19 @@ def main():
             elif case == 'signed-only':
                 assert summary['render_recipes'] == {'sequence': 17, 'key': 'test-only'} and len(patches) == 4
                 assert all(p['source'] == 'signed-file' for p in patches)
+            elif case == 'early':
+                assert summary['render_recipes']['sequence'] == 17
+                signed = [p for p in patches if p['source'] == 'signed-file']
+                assert len(signed) == 4 and all(p['result'] == 'missed-before-activation' for p in signed), patches
+                assert observed['engine_now'] == 'NLM5PATCH:BEFORE'
+            elif case == 'wrong-folder':
+                assert not any(p['source'] == 'signed-file' for p in patches), patches
+            elif case == 'conditions':
+                refused = summary['render_recipe_not_applicable']
+                assert len(refused) == 1 and refused == session['render_recipe_not_applicable']
+                assert refused[0]['condition']['contains'] == '004'
+                assert all(p['name'] not in ('fixture_marker','same_bytes','ambiguous') for p in patches)
+                assert observed['reviewed_lighting_at_attach'] == 'ff9001020304'
             elif case == 'general':
                 rows = [p for p in patches if p['name'] == 'general_marker']
                 assert len(rows) == 1 and rows[0]['source'] == 'manifest' and rows[0]['result'] == 'skipped', patches

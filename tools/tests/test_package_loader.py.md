@@ -21,3 +21,5 @@ cd tools; python -m unittest tests.test_package_loader
 Exit 0 when every test passes.
 
 Also checks the trust tier, mixed pairs and refusal of either marked proxy, including the actual synthetic targets when built.
+
+Covers missing and unknown linked sections, inconsistent tiers, resource-only or stripped test markers, positive release identity and the tag requirement.

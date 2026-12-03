@@ -904,6 +904,7 @@ class HookTests(unittest.TestCase):
                          ['push:', "tags: ['v*']", 'workflow_dispatch:'])
         tagged_push = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
         self.assertIn('if: ' + tagged_push, text)
+        self.assertIn("@('--require-release')", text)
         self.assertIn("NL_RELEASE_BUILD: ${{ " + tagged_push + " && '1' || '0' }}", text)
 
     def test_every_artifact_expires_after_two_days(self):

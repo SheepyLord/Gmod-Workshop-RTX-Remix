@@ -29,6 +29,7 @@ add_library(nl_core STATIC
   src/paths.cpp
   src/performance.cpp
   src/memory_profile.cpp
+  src/pinned_file.cpp
   src/planner.cpp
   src/render_recipes.cpp
   src/reshade.cpp

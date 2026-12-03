@@ -429,6 +429,18 @@ The tests below run on synthetic hosts and fixtures under `out`; the game sessio
   rehearsal, asserted that the checkout's own `nlctl` is never a release build, which a tag's build is. The lesson:
   rehearse the tagged build, and push a tag only after the workflow, started by hand on `main`, is green.
 
+- **A workflow line that only a tag runs.** With all of that green on the tagged commit, the first `v1.0.4` tag's
+  build (run 47078047216) passed its whole gate on GitHub with release trust and then stopped at the bundle. The step
+  said `$flags = if (...) { @('--require-release') } else { @() }` and splatted `@flags`: PowerShell hands a
+  one-element array out of an `if` as a plain string, and a splatted string is passed character by character, so the
+  bundler got `- - r e q u i r e ...` and refused. A manual run takes the line's other branch, where the value is
+  empty, and the local rehearsal called the bundler directly instead of through that line. No release was made from
+  that tag. [test_build_workflow.py](../../tools/tests/test_build_workflow.py.md) now runs every script line of the
+  workflow that only a tag reaches (the bundle, the signing step's choice between a first record and the published
+  one, the release itself) as it is written in the file, with stand-ins for `python` and `gh`, and fails on the
+  workflow as it was tagged. The lesson: a rehearsal that does not run the very lines of the workflow has not
+  rehearsed them.
+
 - **A defect only a game showed.** The early switch of Windows Error Reporting's snapshots (ADR 0314) passed every
   synthetic test and never applied in a real game. The switch read the process's flags before adding its two bits and
   skipped the write when they could not be read; a process that never set a flag has no flag word, and Windows answers

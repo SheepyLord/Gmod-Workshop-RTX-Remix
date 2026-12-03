@@ -95,8 +95,12 @@ jobs:
 
       - name: End-user bundle (tools\package_loader.py)
         shell: pwsh
+        # $flags is assigned as an array, never as the value of an if: PowerShell hands a one-element array out of
+        # an if as a plain string, and a splatted string is passed character by character (the first v1.0.4 tag's
+        # build stopped here; tools/tests/test_build_workflow.py runs these lines for a tag and for a manual run).
         run: |
-          $flags = if ($env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_REF -clike 'refs/tags/v*') { @('--require-release') } else { @() }
+          $flags = @()
+          if ($env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_REF -clike 'refs/tags/v*') { $flags = @('--require-release') }
           python tools/package_loader.py --config Release --out out/dist --json @flags
 
       - uses: actions/upload-artifact@v6

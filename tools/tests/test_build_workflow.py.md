@@ -1,0 +1,32 @@
+# test_build_workflow.py
+
+Runs the script steps of `.github/workflows/build.yml` that only a release tag reaches, with stand-ins for `python`
+and `gh`. GitHub runs these lines for the first time when a `v*` tag is pushed, and a failure there leaves a public
+tag without a release; no manual run of the workflow reaches them.
+
+```powershell
+cd tools; python -m unittest discover -s tests -p test_build_workflow.py
+```
+
+The tests take each step's `run:` block out of the workflow file as it is written, run it (Windows PowerShell, and
+PowerShell 7 where it is installed; Git for Windows' bash for the bash step, never WSL's launcher) and check how the
+stand-ins were called. The stand-ins are shell functions that write each call to a file, one argument in each pair
+of angle brackets, so an argument that arrives in pieces shows as pieces.
+
+| Test | What it holds |
+|---|---|
+| `test_the_bundle_of_a_tag_requires_a_release_build_and_a_manual_run_does_not` | The bundle step: for a pushed `v*` tag `package_loader.py` gets `--require-release` as one argument; started by hand (on a branch or on a tag) or for a pushed branch it gets none |
+| `test_the_update_record_continues_the_published_one_or_is_the_first` | The signing step: the latest release's list of files decides. No record there (or no file at all): `make --first`, nothing downloaded. A record there: it is downloaded and `make --previous out/previous` follows. A latest release that cannot be read, or a record that cannot be downloaded: the step fails with "Nothing was released" and nothing is signed |
+| `test_a_prerelease_gets_no_record_and_a_missing_secret_stops_the_release` | A tag with a prerelease part makes no record and calls nothing; a full release without the signing secret fails before anything is called |
+| `test_the_release_is_created_with_its_files_its_title_and_its_notes` | The release step: `release_notes_check.py` writes the body with the run's address, then `gh release create` gets the tag, the bundle, its symbols, the two DLL assets, the record and its signature, `--latest`, the title "Remix loader <tag>" and the notes file; a prerelease gets only the files that exist, `--prerelease --latest=false` |
+| `test_no_splatted_variable_takes_its_value_from_an_if` | In every workflow, a variable that is splatted (`@name`) is assigned as an array (`$name = @(...)`) |
+
+Why the last one: the first `v1.0.4` tag's build (2026-12-03) passed its whole gate on GitHub and then stopped at the
+bundle. The step said `$flags = if (...) { @('--require-release') } else { @() }`; PowerShell hands a one-element
+array out of an `if` as a plain string, and a splatted string is passed character by character, so the bundler got
+`- - r e q u i r e ...` and refused. A manual run takes the other branch, where the value is empty, so every
+rehearsal on GitHub had passed, and the local rehearsal called the bundler directly instead of through that line.
+
+Inputs: `.github/workflows/build.yml` (and every other workflow for the last test). Outputs: scratch under `out\tmp`,
+removed afterwards. No network, no real `gh`, nothing signed: the stand-ins do nothing. Skipped where PowerShell is
+missing; the bash test is skipped where Git for Windows' bash is missing. Exit status: unittest's.

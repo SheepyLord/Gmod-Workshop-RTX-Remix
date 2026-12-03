@@ -1004,6 +1004,16 @@
   "recipes/render-recipes.json.sig": {
    "source": "recipes/render-recipes.json.sig",
    "imported": "2026-12-03T06:44:15+00:00"
+  },
+  "loader": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\mb1\\out\\tmp\\tmp0vbp9aoi\\loader",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/mb1",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "02cc4602d394aa16f50fe1f95763ab68737129c4",
+    "dirty": false
+   },
+   "imported": "2026-12-03T10:55:55+00:00"
   }
  },
  "files": {
@@ -4179,6 +4189,34 @@
    "size": 4,
    "sha256": "50e1c70ff6acbb8a6c78e18ccc9428fb7b473a6be9320e52019a66cd32afba95",
    "mtime_ns": 1792912214521913000,
+   "stored": "plain"
+  },
+  "loader/gmod-native-loader-1.0.4-winmm.dll": {
+   "size": 2701824,
+   "sha256": "ce1d2a1f34bfdf1b1834c927008fe34d751067fadb10855731b69317d058beea",
+   "mtime_ns": 1796295354759757200,
+   "stored": "xz",
+   "stored_size": 810964,
+   "stored_sha256": "a6632407d34aa5afc19ac8955eb6f2ffb216d673f69a58b10f8bf3d19d2f1c63"
+  },
+  "loader/gmod-native-loader-1.0.4-wsock32.dll": {
+   "size": 2698240,
+   "sha256": "505405142c08a194c13ebcd26edd85e0b9c4ae5868d3526468d09718e3b165d0",
+   "mtime_ns": 1796295354761758100,
+   "stored": "xz",
+   "stored_size": 810164,
+   "stored_sha256": "0b594bf90d965094771cd3c3f984e812f507bf582625f28f96630c48d2bfecd6"
+  },
+  "loader/loader-update.json": {
+   "size": 918,
+   "sha256": "0b5bb58d2003553c29a32642b41039841208b268545165ad33b2433059ba4730",
+   "mtime_ns": 1796295354762758100,
+   "stored": "plain"
+  },
+  "loader/loader-update.json.sig": {
+   "size": 198,
+   "sha256": "c652aa76c3e444288f081e9f3d1d0be808a410c04f9ff7cc1d86f3c3d5306587",
+   "mtime_ns": 1796295354762758100,
    "stored": "plain"
   },
   "modules/gmcl_nlengineguard_win64.dll": {

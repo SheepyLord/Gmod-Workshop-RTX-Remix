@@ -647,10 +647,15 @@ environment `loader-release`, which only `v*` tags reach. `workshop.account` sta
 choice, open to the user. A proposed rule for AGENTS.md (tests run only through the gate, `ctest` or the launcher) is
 still unanswered and not added.
 
-**The package's next step**, after the tag: the release's four published files are imported into
-`packages/fixes/loader/` with `tools/loader_update_release.py import`, the package's record
-`companion/nativeloader/resource/loader-release.json` is set to 1.0.4 (it stays 0.16.0 until the release exists, so
-neither loader 0.16.0's reminder nor the notice points at a page that does not exist yet), and the package is published.
+**The release and the package.** Loader 1.0.4 was released on 2026-12-03 by run 47088560433 on the tag `v1.0.4`
+(`02cc4602`): the bundle, its symbols, the two DLL assets, the update record (the first one, valid until 2027-06-01)
+and its signature by `project-release-update-1`. The first tag, on `0f4e2c4f`, could not be released (the bundle step,
+above); it was deleted and pushed again on the fixed commit with the user's word ("Yes, move the tag"). After the
+release its four published files were imported into `packages/fixes/loader/` with
+`tools/loader_update_release.py import`, which checked them against the signed record with a release-tier `nlctl`, and
+the package's record `companion/nativeloader/resource/loader-release.json` was set to 1.0.4. It had stayed 0.16.0
+until the release existed, so that neither loader 0.16.0's reminder nor the notice pointed at a page that did not
+exist yet. The package with both is the one that turns the notice on for players on the x86-64 beta.
 The changelog's entry for loader 1.0.4 was held back while pushes still changed the package, and went in with the
 release commit, whose push left the package as it was: the Workshop's change note announces the loader with the
 package that carries it, when players can download it.

@@ -412,7 +412,7 @@ The tests below run on synthetic hosts and fixtures under `out`; the game sessio
 
 ## What went wrong in the round, and what was learned
 
-- **Tests that pass here and fail where the release is built.** Two rehearsals before the tag found six test
+- **Tests that pass here and fail where the release is built.** Three rehearsals before the tag found seven test
   failures the gate on the development machine had not shown. The first rehearsal of the tagged build, with release
   trust locally, built a release-tier bundle and an update record signed by `project-release-update-1`, and showed three
   bundler tests failing under release trust. The dry run of `build.yml` on GitHub's runner (run 47054267647, on `main`
@@ -424,7 +424,9 @@ The tests below run on synthetic hosts and fixtures under `out`; the game sessio
   times (the runner's clock advances every 15.6 ms) and also runs as a machine without Steam; the key file's privacy
   check reads the file's owner and access entries through the Windows API, not through a Windows PowerShell child
   that a PowerShell 7 step can leave unable to load `Get-Acl`. `tools\test.ps1 -Config Release -ReleaseTrust` now
-  rehearses the tag's gate on the development machine ([Testing](../TESTING.md#the-release-trust-gate)). The lesson:
+  rehearses the tag's gate on the development machine ([Testing](../TESTING.md#the-release-trust-gate)). The seventh
+  came from the last rehearsal, on the release commit: a test of the package import, written after the first
+  rehearsal, asserted that the checkout's own `nlctl` is never a release build, which a tag's build is. The lesson:
   rehearse the tagged build, and push a tag only after the workflow, started by hand on `main`, is green.
 
 - **A defect only a game showed.** The early switch of Windows Error Reporting's snapshots (ADR 0314) passed every

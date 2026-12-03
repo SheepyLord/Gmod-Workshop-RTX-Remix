@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -22,6 +23,23 @@ BUILD = ROOT/'out/build/win64-release/loader'
 SIGNER = BUILD/'cli/nlctl_test.exe'
 KEY = ROOT/'loader/tests/keys/test-only.json'
 NOW = datetime(2026, 12, 2, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def table_image(tier):
+    """A minimal image that carries a tier's approved key table as package_loader.linked_table reads it from a build
+    (a .nltrust section), with the release build's resource mark for the release tier. It is never run."""
+    table = package_loader.approved_table(tier)
+    data = bytearray(512)
+    data[:2] = b'MZ'
+    struct.pack_into('<I', data, 60, 64)
+    data[64:68] = b'PE\0\0'
+    struct.pack_into('<H', data, 70, 1)
+    struct.pack_into('<H', data, 84, 240)
+    struct.pack_into('<H', data, 88, 0x20b)
+    at = 88 + 240
+    data[at:at + 8] = b'.nltrust'
+    struct.pack_into('<IIII', data, at + 8, len(table), 4096, len(table), len(data))
+    return bytes(data) + table + ('NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le') if tier == 'release' else b'')
 
 
 class LoaderUpdateRelease(unittest.TestCase):
@@ -190,14 +208,39 @@ class LoaderUpdateRelease(unittest.TestCase):
             self.assertEqual(release.main(['import', '--release', str(good), '--nlctl', str(SIGNER)]), 1)
 
     def test_the_import_needs_a_release_build_nlctl(self):
-        # I2: a development or test build's nlctl trusts development keys; the import refuses it before writing.
+        # I2: a development or test build's nlctl trusts development keys; the import refuses it before writing. This
+        # checkout's own nlctl is a development build in the ordinary gate and a release build in a tag's gate (and
+        # under tools\build.ps1 -ReleaseTrust): there the import accepts its tier and stops at the folder, which
+        # holds no release. The test CLI is never a release build.
         packages = self.path/'packages'
-        for cli in (BUILD/'cli/nlctl.exe', SIGNER):
+        built = BUILD/'cli/nlctl.exe'
+        for cli in (built, SIGNER):
             if not cli.is_file():
                 self.skipTest('requires the built nlctl')
+            if cli == built and release.nlctl_tier(cli) == 'release':
+                with self.assertRaises(FileNotFoundError):
+                    release.import_release(self.path, cli, packages=packages)
+                continue
             self.assertNotEqual(release.nlctl_tier(cli), 'release')
             with self.assertRaisesRegex(ValueError, 'release build'):
                 release.import_release(self.path, cli, packages=packages)
+        self.assertFalse(packages.exists())
+
+    def test_the_tier_check_goes_by_the_nlctls_own_key_table(self):
+        # Whichever tier this checkout was built with: an nlctl image that carries the release key table passes the
+        # tier check (the import then stops at the folder, which holds no release; the image is never run), and one
+        # that carries the development table is refused before anything is read.
+        packages = self.path/'packages'
+        folder = self.path/'no-release'
+        folder.mkdir()
+        fake = {tier: self.path/(tier + '-nlctl.exe') for tier in ('release', 'development')}
+        for tier, path in fake.items():
+            path.write_bytes(table_image(tier))
+            self.assertEqual(release.nlctl_tier(path), tier)
+        with self.assertRaises(FileNotFoundError):
+            release.import_release(folder, fake['release'], packages=packages)
+        with self.assertRaisesRegex(ValueError, 'release build'):
+            release.import_release(folder, fake['development'], packages=packages)
         self.assertFalse(packages.exists())
 
     def test_the_packaged_delivered_update_is_a_signed_release(self):

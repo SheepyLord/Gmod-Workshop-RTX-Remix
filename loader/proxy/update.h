@@ -13,7 +13,6 @@ std::unique_ptr<update::Transport> source(const fs::Path& root);  // test target
 bool test_images() noexcept;
 void trial_checkpoint(const fs::Path& root);  // empty in production
 void trial_image_check(const fs::Path& root);  // empty in production; a test build can make the check fail
-void advertise(const fs::Path& root) noexcept;  // empty in production; see update_source.cpp
 void perform_swap(const fs::Path&, update::Store&, update::Journal&);
 std::string image_version(const fs::Path& root, std::string_view relative, std::size_t slot,
                           const std::string& expected_hash);

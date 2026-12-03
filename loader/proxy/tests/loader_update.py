@@ -186,10 +186,9 @@ def scenario(args, folder, case):
 
     assert start() == 0 and not updates.exists()  # no background check on the normal entry point
     if case == 'missing':
-        # The registry line for "self-update" is the lead's (capabilities.cpp); a test proxy can force the name in.
-        env['NATIVE_LOADER_TEST_SELF_UPDATE'] = '1'
-        assert start() == 0 and 'self-update' in json.loads(status.read_bytes())['capabilities'], case
-        env.pop('NATIVE_LOADER_TEST_SELF_UPDATE')
+        # capabilities.cpp names "self-update" when the build trusts a loader-update key (the test proxies' fixture
+        # key does) and System32 holds winhttp.dll.
+        assert 'self-update' in json.loads(status.read_bytes())['capabilities'], case
         (source / 'loader-update.json').unlink()
     if case == 'decline':
         (source / 'decline').touch()

@@ -778,7 +778,6 @@ void acknowledge() noexcept {
     delete counting;
     counting = nullptr;
     enabled = true;
-    advertise(root);
   } catch (...) {
   }
 }

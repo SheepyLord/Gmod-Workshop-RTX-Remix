@@ -66,31 +66,11 @@ void perform_swap(const fs::Path& root, update::Store& disk, update::Journal& jo
   const auto dir = root / L"native-loader/test-update-source";
   for (unsigned i = 0; i < 1200 && fs::stat(dir / L"hold-trial").exists; ++i) Sleep(50);
 }
-void advertise(const fs::Path& root) noexcept {
-  // Stands in for the registry line the lead adds to capabilities.cpp at integration (ADR 0317): with
-  // NATIVE_LOADER_TEST_SELF_UPDATE=1, a test proxy whose updater is available names "self-update" in its report.
-  try {
-    wchar_t flag[4]{};
-    if (GetEnvironmentVariableW(L"NATIVE_LOADER_TEST_SELF_UPDATE", flag, 4) != 1 || flag[0] != L'1' ||
-        !update::available())
-      return;
-    const auto path = fs::join(root, status::kPath);
-    auto text = fs::read_file(path, 1 << 20);
-    constexpr std::string_view key = "\"capabilities\":[";
-    const auto at = text.find(key);
-    if (at == std::string::npos || text.find("\"self-update\"") != std::string::npos) return;
-    const auto after = at + key.size();
-    text.insert(after, after < text.size() && text[after] == ']' ? "\"self-update\"" : "\"self-update\",");
-    fs::write_atomic(fs::win32(), path, text);
-  } catch (...) {
-  }
-}
 #else
 std::unique_ptr<update::Transport> source(const fs::Path&) { return std::make_unique<update::GitHub>(); }
 bool test_images() noexcept { return false; }
 void trial_checkpoint(const fs::Path&) {}
 void trial_image_check(const fs::Path&) {}
 void perform_swap(const fs::Path&, update::Store& disk, update::Journal& journal) { update::swap(disk, journal); }
-void advertise(const fs::Path&) noexcept {}
 #endif
 }  // namespace nl::proxy::updater

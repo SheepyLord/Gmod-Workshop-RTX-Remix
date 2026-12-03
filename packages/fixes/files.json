@@ -528,14 +528,14 @@
    "imported": "2026-10-30T21:44:41+00:00"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\n1\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\mb1\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/n1",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/mb1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "48248fff7f5321bb73bc95387eae52a1df8b208f",
+    "commit": "23497e0a79c6d14c97be40e2984ab9a7316762a1",
     "dirty": false
    },
-   "imported": "2026-12-03T01:41:07+00:00"
+   "imported": "2026-12-03T05:56:41+00:00"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "source": "<repo>\\out\\next\\W\\built\\fixes\\modules\\gmcl_rtxdebug_win64.dll",
@@ -682,20 +682,20 @@
    "git": {
     "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/mb1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "57cb84b54ac94d1f69db7162e8b0c168df876063",
+    "commit": "23497e0a79c6d14c97be40e2984ab9a7316762a1",
     "dirty": false
    },
-   "imported": "2026-12-02T23:25:03+00:00"
+   "imported": "2026-12-03T05:56:42+00:00"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\mb1\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
    "git": {
     "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/mb1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "57cb84b54ac94d1f69db7162e8b0c168df876063",
+    "commit": "23497e0a79c6d14c97be40e2984ab9a7316762a1",
     "dirty": false
    },
-   "imported": "2026-12-02T23:25:04+00:00"
+   "imported": "2026-12-03T05:56:43+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r25\\out\\r25\\fixes-lua\\cl_arc9.lua",
@@ -4182,12 +4182,12 @@
    "stored": "plain"
   },
   "modules/gmcl_nlengineguard_win64.dll": {
-   "size": 581120,
-   "sha256": "015434bfa5d90a22db5e30d70257b3501bc535c7dc6928039432f0b11829c8b4",
-   "mtime_ns": 1796252950229139200,
+   "size": 644096,
+   "sha256": "4eb6bbd627199b7d83b9361f4ed20424edaf8282b207ea2b8c38522650afac8f",
+   "mtime_ns": 1796277396854822600,
    "stored": "xz",
-   "stored_size": 186088,
-   "stored_sha256": "e3383a505d8516bde6a475cce5a686f522d72e343daf1fa21715a8b5b6de8de7"
+   "stored_size": 210928,
+   "stored_sha256": "65a2dcc56e66ad1ab08c03729e4e07519a9bed279c0355cfc43bea857069e3de"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "size": 442368,
@@ -4238,20 +4238,20 @@
    "stored_sha256": "f3ea9f58992c15231fc84222cb0e6c450224a49a1a69bb08caa676d9919983fb"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
-   "size": 579584,
-   "sha256": "11695b2815a4d48c719faeb644e7991b6f4fe58eb79aba99e12a4365353c338a",
-   "mtime_ns": 1796252950239148000,
+   "size": 642048,
+   "sha256": "ee5fc212f4a7b8b01a22fffb444e381c2bb0c2c2f914cdc0115d96d06ed40cb8",
+   "mtime_ns": 1796277396973119000,
    "stored": "xz",
-   "stored_size": 182956,
-   "stored_sha256": "acf2e00376ff9a63da8db6e576a8edaabfde6cfff5a5bb7b9c71a1e5954da317"
+   "stored_size": 207812,
+   "stored_sha256": "b62a7cdb84a155e631c3f693689bf59bf22b9cbb1d9210525b03d5eac800e431"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "size": 723456,
-   "sha256": "89ff389d8cc6a11366bac985c95056bda4c02fc554777c56dec3f1e9cd4d0a50",
-   "mtime_ns": 1796262037000872200,
+   "size": 843776,
+   "sha256": "e518070d0be9a8e0fc0f4903480ddaf747696fb15c6b4f0e182d5aa14c4520d7",
+   "mtime_ns": 1796277396339638700,
    "stored": "xz",
-   "stored_size": 271416,
-   "stored_sha256": "1795b689e875fdd482558709397b1fc2607af3c00c5f07a73b52e6f1ba2e309b"
+   "stored_size": 313676,
+   "stored_sha256": "f30696f258ede3937be447fef5fdbe74f479b555a677cb9b9302e8b422184bd8"
   },
   "recipes/render-recipes.json": {
    "size": 4942,

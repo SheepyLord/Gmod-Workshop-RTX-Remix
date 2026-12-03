@@ -34,3 +34,9 @@ The reader handles these source forms and the x64 branches of `#ifdef` and `#ifn
 Without a line-aware source or an explicit line, the tool retains its earlier first-match report. In that mode an unchecked mid-function detour is a problem. A missing match or a fallback refused by the module's entry guard is a note. In the December 2026 PoC audit the eighteen-patch source had one such mid-function detour. The nineteen-patch source resolved the corrected entry and refused the older fallback.
 
 Both the source and game are read only. Text and JSON go to standard output. Exit 0 means all applicable checks passed, 1 means the report contains a finding, and 2 means the inputs, selected line or source declarations could not be read.
+
+## Water render queue
+
+Pass the patched Water source directory containing water_queue.h to audit it alone. A fixes source tree containing
+that header includes the Water checks automatically. The auditor reads the same arrays as the DLL and compares the
+material getter and both render-context getters at their actual RTTI slots. The appender and runner must match the callees of the active queued context. The audit checks the call-site bytes, the signed displacement and the selected body offset. A missing getter, appender or runner reports a finding.

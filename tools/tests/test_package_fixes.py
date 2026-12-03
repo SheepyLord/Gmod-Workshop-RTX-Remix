@@ -104,7 +104,9 @@ FAKE = {
     'x86_64/Release/gmcl_RTXFixesBinaryMain_win64.dll': b'MZ classic fixes',
     'x86_64/Release/gmcl_RTXFixesBinary_win64.lib': b'lib',
     'x86_64/Release/gmcl_rtxwater_win64.dll': b'MZ water',
+    'x86_64/Release/gmcl_rtxwaterMain_win64.dll': b'MZ classic water',
     'x86_64/Release/gmcl_rtxdebug_win64.dll': b'MZ debug',
+    'x86_64/Release/gmcl_rtxdebugMain_win64.dll': b'MZ classic debug',
     'source/debug/addon/lua/autorun/client/rtx_debug.lua': b'require("rtxdebug")\n',
 }
 DEBUG_ADDON_FILE = 'source/debug/addon/lua/autorun/client/rtx_debug.lua'
@@ -114,7 +116,7 @@ EXPECTED_ROOTS = [
     'garrysmod/addons/remixbinary', 'garrysmod/addons/rtx_agent', 'garrysmod/data/remix_map_configs',
     'garrysmod/lua/bin/gmcl_RTXFixesBinary_win64.dll',
     'garrysmod/lua/bin/gmcl_RTXFixesBinaryMain_win64.dll',
-    'garrysmod/lua/bin/gmcl_rtxwater_win64.dll', 'rtx-remix/mods/base_mod', 'rtx-remix/mods/nativeloader_ui',
+    'garrysmod/lua/bin/gmcl_rtxwater_win64.dll', 'garrysmod/lua/bin/gmcl_rtxwaterMain_win64.dll', 'rtx-remix/mods/base_mod', 'rtx-remix/mods/nativeloader_ui',
     'rtx-remix/mods/~gmod_topbr',
 ]
 EXPECTED_LEFT_OUT = [
@@ -193,9 +195,11 @@ class PackageFixesTests(unittest.TestCase):
             'native/root/garrysmod/lua/bin/gmcl_RTXFixesBinary_win64.dll': 'x86_64/Release/gmcl_RTXFixesBinary_win64.dll',
             'native/root/garrysmod/lua/bin/gmcl_RTXFixesBinaryMain_win64.dll': 'x86_64/Release/gmcl_RTXFixesBinaryMain_win64.dll',
             'native/root/garrysmod/lua/bin/gmcl_rtxwater_win64.dll': 'x86_64/Release/gmcl_rtxwater_win64.dll',
+            'native/root/garrysmod/lua/bin/gmcl_rtxwaterMain_win64.dll': 'x86_64/Release/gmcl_rtxwaterMain_win64.dll',
         }
         if debug:
             files['native/root/garrysmod/lua/bin/gmcl_rtxdebug_win64.dll'] = 'x86_64/Release/gmcl_rtxdebug_win64.dll'
+            files['native/root/garrysmod/lua/bin/gmcl_rtxdebugMain_win64.dll'] = 'x86_64/Release/gmcl_rtxdebugMain_win64.dll'
             files['native/root/garrysmod/addons/rtx_debug/lua/autorun/client/rtx_debug.lua'] = DEBUG_ADDON_FILE
         for rel in FAKE:
             for area, target in (('garrysmod/garrysmod/addons/', 'native/root/garrysmod/addons/'),
@@ -301,7 +305,9 @@ class PackageFixesTests(unittest.TestCase):
             data = (out / rel).read_bytes()
             self.assertEqual(info, {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}, rel)
             self.assertEqual(data, expected[rel].read_bytes(), rel)
-        self.assertIn('garrysmod/lua/bin/gmcl_rtxdebug_win64.dll', [r['path'] for r in m['root_files']])
+        for module in ('rtxwater', 'rtxwaterMain', 'rtxdebug', 'rtxdebugMain'):
+            root = next(r for r in m['root_files'] if r['path'] == f'garrysmod/lua/bin/gmcl_{module}_win64.dll')
+            self.assertEqual(root, {'path': root['path'], 'policy': 'replace-owned'})
         self.assertIn('garrysmod/addons/rtx_debug', [r['path'] for r in m['root_files']])
 
     def test_reserved_inputs_fail_before_the_fixes_part_is_written(self):
@@ -583,9 +589,10 @@ class PackageFixesTests(unittest.TestCase):
         self.build('--out', self.root / 'x', '--exclude-addon', 'emptysub')
         (addons / 'emptysub').rmdir()
         for rel in ('x86_64/Release/gmcl_RTXFixesBinaryMain_win64.dll', 'x86_64/Release/gmcl_rtxwater_win64.dll',
+                    'x86_64/Release/gmcl_rtxwaterMain_win64.dll', 'x86_64/Release/gmcl_rtxdebugMain_win64.dll',
                     'garrysmod/bin/win64/stdshader_dx6.dll'):
             (self.repo / rel).unlink()
-            code, _, err = self.run_tool('--out', self.root / 'y')
+            code, _, err = self.run_tool('--out', self.root / 'y', '--with-debug-module')
             self.assertEqual(code, 1, rel)
             self.assertIn(Path(rel).name, err)
             self.write(self.repo / rel, FAKE[rel])
@@ -670,7 +677,7 @@ class PackageFixesTests(unittest.TestCase):
     @unittest.skipUnless(built_nlctl(), 'nlctl.exe 0.2.0 or newer is not built (tools\\build.ps1)')
     def test_nlctl_accepts_the_folder_and_the_archive(self):
         out, gma = self.root / 'pkg', self.root / 'pkg.gma'
-        self.build('--out', out, '--gma', gma)
+        self.build('--out', out, '--gma', gma, '--with-debug-module')
         for location in (out, gma):
             done = subprocess.run([str(built_nlctl()), 'manifest', str(location), '--json'], capture_output=True, text=True,
                                   encoding='utf-8')

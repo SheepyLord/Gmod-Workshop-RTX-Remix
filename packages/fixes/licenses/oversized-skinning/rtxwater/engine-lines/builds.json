@@ -1,0 +1,95 @@
+{
+  "previous_packaged": {
+    "size": 281088,
+    "sha256": "970f9dbdcb670a984cd64c798c2d31e9577af10f02502a289337684425afe5a9",
+    "text_bytes": 187040,
+    "text_sha256": "2f89a9c073522bb4b03b4c33101cfb76967c893ceb0575de505942a8e2a329b9"
+  },
+  "previous_recipe_control": {
+    "size": 281088,
+    "sha256": "4838a3046590b5121c35f7bc4e6e426e9f5236962fcefaf49fb353bb3b1ca6ba",
+    "text_bytes": 187040,
+    "text_sha256": "a5d38c7903722fb7786d95ec92a83b8055f8d825758f0aab5dc1b5e53669581c"
+  },
+  "delivery": {
+    "x86-64": {
+      "path": "modules/gmcl_rtxwater_win64.dll",
+      "size": 299520,
+      "sha256": "6e9cd2eef1ad84594b67b5bca3d829091d7a2d7e3a40287ba76a55bee1725e5d",
+      "text_bytes": 202096,
+      "text_sha256": "b96b0ccb706290f4daa32fd2686a38156e8e79ad0be501af893828dcb00bfbdc",
+      "commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
+      "patches": [
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
+        "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch"
+      ],
+      "patched_tree": {
+        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+      },
+      "sdk_pin": "garrysmod_common",
+      "shared_open_tree": {
+        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+      },
+      "fixes_tree": {
+        "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",
+        "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
+        "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
+      },
+      "garrysmod_common": "a854f237b79087826aa9a98a05de5e0d2b4502b6",
+      "sourcesdk_minimal": "61bf02ea6eaedcabf66784dfb0e54c9e3feefdcc",
+      "import_libraries": {},
+      "toolchain": {
+        "premake_sha256": "aa37bb2c174cea51be381b3378a5b54406fc3339dbfa4aaef9d50875e76b8c25",
+        "vc_tools": "14.44.35207",
+        "premake": "premake5 (Premake Build Script Generator) 5.0.0-beta2",
+        "windows_sdk": "10.0.26100.0"
+      },
+      "configuration": "Release"
+    },
+    "classic": {
+      "path": "modules/gmcl_rtxwaterMain_win64.dll",
+      "size": 300032,
+      "sha256": "8938c1df807c8a4939657f91fa86c7098b77c67bb256f04fd8946af5a8ff11bd",
+      "text_bytes": 202384,
+      "text_sha256": "adafc70b29144e00bf45a2097509abe4fa696f5f46da81cc254726a454d12472",
+      "commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
+      "patches": [
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
+        "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch"
+      ],
+      "patched_tree": {
+        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+      },
+      "sdk_pin": "garrysmod_common_classic",
+      "shared_open_tree": {
+        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+      },
+      "fixes_tree": {
+        "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",
+        "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
+        "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
+      },
+      "garrysmod_common": "d5d79f138fbef953aba8bc9c09edde65b6541af3",
+      "sourcesdk_minimal": "ab7be3ebe52c608bbf7b846f757fe18886b9f305",
+      "import_libraries": {
+        "tier0": {
+          "library_sha256": "a9b411e099be9edac10158123a997930a8a1f8e07872146b974152afcdad55db",
+          "definition": "tools/ci/classic-exports/tier0.def",
+          "definition_sha256": "f72a2e8231e6c6a655f168491aa02d866ee96eabe7a7542a301ae410213845fc"
+        },
+        "vstdlib": {
+          "library_sha256": "f440725f834783ebffeb6199e6429c4cf426da509c43e8d52e791f648194883a",
+          "definition": "tools/ci/classic-exports/vstdlib.def",
+          "definition_sha256": "4331645fd953fd841d78662d9902fc3e11555b66a4a956191955d6333a685ae2"
+        }
+      },
+      "toolchain": {
+        "premake_sha256": "aa37bb2c174cea51be381b3378a5b54406fc3339dbfa4aaef9d50875e76b8c25",
+        "vc_tools": "14.44.35207",
+        "premake": "premake5 (Premake Build Script Generator) 5.0.0-beta2",
+        "windows_sdk": "10.0.26100.0"
+      },
+      "configuration": "Release"
+    }
+  }
+}

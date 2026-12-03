@@ -156,6 +156,34 @@ def model_vtable_signatures(text: str, values: dict, arrays: dict) -> list[dict]
     return rows
 
 
+def water_signatures(path: Path, line: str) -> list[dict]:
+    """Read the live context slots, call sites and target offsets compiled into Water."""
+    source = without_comments(path.read_text(encoding='utf-8'))
+    arrays = {}
+    for name, body in re.findall(r'constexpr int (\w+)\[\]\s*=\s*\{([^}]+)\}', source):
+        values = [int(v.strip(), 0) for v in body.rstrip().rstrip(',').split(',')]
+        arrays[name] = ' '.join('??' if n == -1 else f'{n:02x}' for n in values)
+    slots = {k: int(v) for k, v in re.findall(r'constexpr int (\w+) = (\d+);', source)}
+    variant = 'Classic' if line == 'classic' else 'X'
+    sites = [('Context' + variant, 'CMaterialSystem', slots['ContextSlot' + variant]),
+             ('Queued', 'CMatQueuedRenderContext', slots['QueueSlot']),
+             ('Immediate', 'CMatRenderContext', slots['QueueSlot']),
+             ('Append' + variant, None, None), ('Runner', None, None)]
+    rows = []
+    for name, owner, slot in sites:
+        row = {'file': 'rtx_water/water_queue.h', 'name': name, 'signature': arrays[name], 'line': line,
+               'modules': ['materialsystem.dll'], 'hook': False, 'checked': False, 'scanner': 'WaterLayout'}
+        if owner:
+            row.update(owner='.?AV' + owner + '@@', slot=slot, prefix=True)
+        else:
+            stem = ('Append' if name.startswith('Append') else 'Runner') + variant
+            call = ('AppendCall' if name.startswith('Append') else 'RunCall') + variant
+            row.update(owner='.?AVCMatQueuedRenderContext@@', slot=slots[stem + 'Slot'],
+                       call_site=slots[stem + 'Site'], anchor=arrays[call], body_offset=slots[stem + 'Body'])
+        rows.append(row)
+    return rows
+
+
 def source_signatures(folder: Path, line: str | None = None) -> list[dict]:
     """Read the chosen line's scan calls, group locators and vtable guards. Earlier sources use the legacy inventory."""
     def source(path):
@@ -172,6 +200,8 @@ def source_signatures(folder: Path, line: str | None = None) -> list[dict]:
             shared.update((name, byte_list(value).hex(' ')) for name, value in BYTE_ARRAY.findall(text)
                           if name.endswith(('PrologueX', 'PrologueClassic')))
             header_values.update(selected_values(text, line))
+            if path.name == 'water_queue.h':
+                found.extend(water_signatures(path, line))
             if path.name == 'culling_sites.h':
                 found.extend(culling_signatures(text, line))
     files = {path: source(path) for path in sorted(folder.rglob('*.cpp'))
@@ -312,8 +342,8 @@ class Image:
         pattern = b''.join(b'.' if token.startswith('?') else re.escape(bytes([int(token, 16)])) for token in signature.split())
         return self.search(re.compile(pattern, re.S), executable)
 
-    def slot_targets(self, owner: str, slot: int) -> list[int]:
-        """Find primary MSVC x64 vtables of an exact RTTI class, then read their code pointer at slot."""
+    def slot_targets(self, owner: str, slot: int, subobject_offset: int = 0) -> list[int]:
+        """Find the MSVC x64 vtable of an exact RTTI class and base subobject, then read its slot."""
         def refs(value):
             return self.search(re.compile(re.escape(value)), False)
 
@@ -327,7 +357,7 @@ class Image:
                 if len(record) != 24:
                     continue
                 version, subobject, _, _, _, self_rva = struct.unpack('<6I', record)
-                if version != 1 or subobject or self_rva != locator:
+                if version != 1 or subobject != subobject_offset or self_rva != locator:
                     continue
                 for meta in refs(struct.pack('<Q', self.base + locator)):
                     size = 8 * (slot + 1)
@@ -403,6 +433,23 @@ def line_result(row: dict, image: Image, result: dict) -> None:
             result['error'] = f"slot {row['slot']} has {len(targets)} primary-table targets"
             return
     pattern = row['signature']
+    if 'call_site' in row:
+        site = targets[0] + row['call_site']
+        tokens = row['anchor'].split()
+        code = image.section_bytes(site, len(tokens) + 4, executable=True)
+        if len(code) != len(tokens) + 4 or any(
+                not t.startswith('?') and int(t, 16) != b for t, b in zip(tokens, code)):
+            result.update(matches=0, error='active context method has a different queue call')
+            return
+        destination = site + len(code) + struct.unpack_from('<i', code, len(tokens))[0]
+        at = destination + row['body_offset']
+        tokens = pattern.split()
+        code = image.section_bytes(at, len(tokens), executable=True)
+        if len(code) != len(tokens) or any(not t.startswith('?') and int(t, 16) != b for t, b in zip(tokens, code)):
+            result.update(matches=0, error='active context queue call reaches a different implementation')
+            return
+        result.update(matches=1, rva=at, place='linked from active context', method=targets[0], callee=destination)
+        return
     if row.get('prefix'):
         tokens = pattern.split()
         prefix = image.section_bytes(targets[0], len(tokens), executable=True)
@@ -411,7 +458,8 @@ def line_result(row: dict, image: Image, result: dict) -> None:
     else:
         if row.get('scanner') == 'ScanSign':
             pattern = pattern.replace('??', '? ?')  # this scanner advances once per question mark
-        found = image.matches(pattern, executable=row.get('scanner') in ('ScanUniqueSignature', 'ScanFunctionEntry'))
+        scanner = row.get('scanner')
+        found = image.matches(pattern, executable=scanner in ('ScanUniqueSignature', 'ScanFunctionEntry', 'WaterLayout'))
     result['matches'] = len(found)
     if len(found) != 1:
         result['error'] = f'expected 1 match, found {len(found)}'
@@ -605,7 +653,7 @@ def main(argv=None) -> int:
     folders = game_bins(args.game)
     line = None
     try:
-        if args.line or (args.source / 'engine_line.h').is_file():
+        if args.line or (args.source / 'engine_line.h').is_file() or (args.source / 'water_queue.h').is_file():
             line = detect_line(folders)
             if args.line and line != args.line:
                 raise ValueError(f'game cvar interface identifies {line}, --line requested {args.line}')

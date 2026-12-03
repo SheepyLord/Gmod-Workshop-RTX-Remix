@@ -20,9 +20,8 @@ cd tools; python -m unittest discover -s tests -p test_rtxdebug.py -v
 - `test_each_file_the_patches_touch_is_their_last_post_image`: each patch's `index` line for a file starts where the
   patch before left it, and every touched file in `checkout/` has the git object id of the last patch's result (an edit
   of a patched file that no patch carries fails here; the module's `.gitattributes` is `gitattributes.upstream`).
-- `test_the_stored_module_is_the_recorded_build`: `packages/fixes/files.json`'s `modules/gmcl_rtxdebug_win64.dll` has
-  the size and SHA-256 of the record's `built_artifact`, whose version is the module's `kVersion` and `Source.md`'s
-  title.
+- `test_the_source_checkout_has_the_recorded_pre_port_artifact` compares the original size, SHA-256 and version across
+  the historical source record and the engine-lines record.
 - `test_writes_follow_the_route_and_restores_the_ledger`: `remix_debug.cpp` asks `Policy::RouteConfig` with the
   native developer gate (`CanMutate()`) and the client rendering gate, records the route of each override
   (`Policy::RestoreThroughApi`), restores through it in `RestoreConfig`, `RestoreAll` and `Shutdown`, and calls
@@ -39,3 +38,8 @@ cd tools; python -m unittest discover -s tests -p test_rtxdebug.py -v
   `RemixConfig` (the module before patch 0004) and on one that sends every write to the API.
 
 Writes only a temporary folder under `out\tmp` (compiler output), removed afterwards. Exit: unittest's.
+
+The recorded upstream artifact is checked against the pre-port identity. test_optional_engine_lines.py verifies
+the corresponding-source records for the stored package and the provenance of both freshly linked builds.
+
+The current client and sidecar carry an additional Python-only patch. The test reverses it in scratch and checks both original files against the historical provenance.

@@ -60,7 +60,7 @@ def runtime() -> str:
 def modules() -> str:
     pins = json.loads(PINS.read_text(encoding='utf-8'))
     used = {key: pins[key] for key in ('garrysmod_common', 'garrysmod_common_classic', 'premake', 'fixes',
-                                       'rtxdebug', 'advmat_bridge')}
+                                       'rtxdebug', 'advmat_bridge', 'optional_module_lines')}
     classic = used['garrysmod_common_classic']
     sources = ['tools/ci/build_modules.ps1', 'tools/lib/VsDevEnv.psm1', *pins['fixes']['patches'],
                *used['garrysmod_common']['patches'], *classic['patches'], 'tools/ci/classic_exports.py',
@@ -68,7 +68,7 @@ def modules() -> str:
                *(item['definition'] for item in classic['import_libraries'].values()),
                *pins['fixes'].get('rtxwater_patches', []),  # R19: RTX Water's own patches
                pins['fixes']['client_build']['props'],  # ADR 0291: the client module's compiler settings
-               pins['rtxdebug']['source'], pins['advmat_bridge']['source']]
+               *pins['rtxdebug']['patches'], pins['rtxdebug']['source'], pins['advmat_bridge']['source']]
     return digest(files_under(*sources), used)
 
 

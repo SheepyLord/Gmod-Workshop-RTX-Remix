@@ -35,7 +35,7 @@ Sources are relative to the fixes repo's `garrysmod\` folder (its distributable 
 | `native/root/garrysmod/addons/nativeloader/lua/nativeloader/i18n_data.lua` | built from [`companion\i18n\*.po`](../companion/i18n/README.md) by [`companion_i18n.py`](companion_i18n.py.md) `build` into a scratch file under `out\tmp` (removed afterwards), with the newest `.po` file's time; the inventory names `companion\i18n` as its source. A `.po` that does not check stops the build | the same |
 | `native/root/rtx-remix/mods/<mod>/**` | every folder in `rtx-remix\mods\` that holds files | one entry `rtx-remix/mods/<mod>` per mod, kind `root-files`, `replace-owned`; `~gmod_topbr` `create-only`, because the fixes' ToPBR converter rewrites it at run time (a reinstall would otherwise find its files "not placed by the loader" and refuse the package) |
 | `native/root/garrysmod/data/<folder>/**` | every folder in `garrysmod\data\` that holds files, except `native-loader` (the loader's own reports): the fixes' seed data, today `remix_map_configs\default.txt` | one entry `garrysmod/data/<folder>` per folder, kind `root-files`, `create-only`, so what the fixes write there later at run time stays the user's ([M5 report](../docs/handover/M5-report.md), deviations) |
-| `native/root/garrysmod/lua/bin/<module>` | `gmcl_RTXFixesBinary_win64.dll`, `gmcl_RTXFixesBinaryMain_win64.dll`, `gmcl_rtxwater_win64.dll`, and with `--with-debug-module` `gmcl_rtxdebug_win64.dll`, from `--modules-from` | one entry per file, kind `lua-binary-module`, `replace-owned` |
+| `native/root/garrysmod/lua/bin/<module>` | `gmcl_RTXFixesBinary_win64.dll`, `gmcl_RTXFixesBinaryMain_win64.dll`, `gmcl_rtxwater_win64.dll`, `gmcl_rtxwaterMain_win64.dll`, and with `--with-debug-module` both `gmcl_rtxdebug_win64.dll` and `gmcl_rtxdebugMain_win64.dll`, from `--modules-from` | one entry per file, kind `lua-binary-module`, `replace-owned` |
 | `native/payload/shaders/stdshader_dx6.dll` | `bin\win64\stdshader_dx6.dll` | `module_overrides: [{"module": "stdshader_dx6.dll", "file": "native/payload/shaders/stdshader_dx6.dll"}]`, kind `module-override` |
 | none (manifest data) | the seven `patches64` patches, as data in the script | `patch_sets`, kind `patch-set` |
 | none (manifest data) | the RTX section of `garrysmod\cfg\autoexec.cfg` (below) | `session_cvars` |
@@ -102,11 +102,9 @@ left out of the fixes repo.
 
 ## Options
 
-- `--repo <folder>`: the fixes repo, read only. Default: `garrys-mod-rtx-remixed` beside this repo
-  (`H:\BACKUP_20260815\Modding\garrys-mod-rtx-remixed` on the main machine).
+- `--repo <folder>` selects the read-only fixes checkout. The default is `<modding>/garrys-mod-rtx-remixed`, beside this repository.
 - `--modules-from <folder>`: where the built modules are (default `<repo>\x86_64\Release`).
-- `--with-debug-module`: also package `gmcl_rtxdebug_win64.dll` and its add-on `rtx_debug` (one file,
-  `require("rtxdebug")`), from the fixes' debug submodule `source/debug/addon`, as the classic install has them.
+- `--with-debug-module`: also package both RTXDebug binaries and their shared add-on `rtx_debug`, from the fixes' debug submodule `source/debug/addon`, as the classic install has them.
 - `--client-bootstrap <DLL>`: package this project's menu-realm module as
   `garrysmod/lua/bin/gmsv_nlrtxclient_win64.dll`, with a hashed module root entry and its MIT/BSD
   notices under the companion's `resource/native-client`. Requires the companion. Loader 0.9.0

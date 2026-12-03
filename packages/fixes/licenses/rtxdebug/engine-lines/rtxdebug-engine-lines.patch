@@ -1,0 +1,444 @@
+diff --git a/premake5.lua b/premake5.lua
+index 79eb33d31189af2ce301f71a379f65f015f80ac9..3b903a937e677b6e52d5bf864282788ea76a28d3 100644
+--- a/premake5.lua
++++ b/premake5.lua
+@@ -5,6 +5,7 @@ newoption({
+     description = "Path to garrysmod_common",
+     value = "../garrysmod_common"
+ })
++newoption({trigger = "classic-fixes", description = "Name the classic SDK debug module rtxdebugMain"})
+ newoption({
+     trigger = "remixinclude",
+     description = "Path to the fork's public/include folder",
+diff --git a/premake_project.lua b/premake_project.lua
+index 04c870f7df6565bf5bdf7aea2ad9edf711dca25e..c89139a97f47c6174203574b94d591741a604e10 100644
+--- a/premake_project.lua
++++ b/premake_project.lua
+@@ -4,7 +4,7 @@ function CreateRTXDebugProject(sourcePath, remixIncludePath)
+     filter({})
+     CreateProject({
+         serverside = false,
+-        name = "rtxdebug",
++        name = _OPTIONS["classic-fixes"] and "rtxdebugMain" or "rtxdebug",
+         source_path = sourcePath,
+         manual_files = true
+     })
+@@ -23,8 +23,10 @@ function CreateRTXDebugProject(sourcePath, remixIncludePath)
+ 
+         cppdialect("C++17")
+         exceptionhandling("On")
+-        includedirs({sourcePath, remixIncludePath})
++        local engineOpen = path.getabsolute(path.translate(remixIncludePath, "/") .. "/../../source/rtx_water")
++        includedirs({sourcePath, remixIncludePath, engineOpen, engineOpen .. "/.."})
+         files({
++            engineOpen .. "/engine_open.cpp",
+             sourcePath .. "/*.cpp",
+             sourcePath .. "/*.h",
+             sourcePath .. "/engine/*.cpp",
+diff --git a/source/detours/detours.cpp b/source/detours/detours.cpp
+index 3b1aabe005cbd36ae1255274d32e6d9f74a797a7..05e22e5d5f86ffd80bb0aad0a86d177214d99b3a 100644
+--- a/source/detours/detours.cpp
++++ b/source/detours/detours.cpp
+@@ -247,8 +247,7 @@ LUA_FUNCTION_STATIC(DetoursEvents) {
+         LUA->SetField(-2, "tick_ms");
+         LUA->PushNumber(static_cast<double>(snapshot[i].threadId));
+         LUA->SetField(-2, "thread_id");
+-        LUA->PushString(snapshot[i].command);
+-        LUA->SetField(-2, "command");
++        SetString(LUA, "command", snapshot[i].command);
+         LUA->SetTable(-3);
+     }
+     return 1;
+diff --git a/source/engine/engine.cpp b/source/engine/engine.cpp
+index 68ed68730719c4281ee9b1c8d8c58f938c5fecd6..b21a292c9c26b6e88f07a2fe0e25d26496380ae2 100644
+--- a/source/engine/engine.cpp
++++ b/source/engine/engine.cpp
+@@ -1,4 +1,5 @@
+ #include "engine.h"
++#include "engine_line.h"
+ 
+ #include "../debug_context.h"
+ #include "../lua_bridge/lua_bridge.h"
+@@ -131,6 +132,20 @@ bool HasPrefix(const char* name, const std::string& prefix) {
+     return prefix.empty() || _strnicmp(name, prefix.c_str(), prefix.size()) == 0;
+ }
+ 
++// The classic base exposes IsFlagSet, and individual variables can inherit
++// their flags from a parent. Ask the object through the SDK on both lines.
++template<class Command>
++int ConsoleFlags(const Command* command) {
++    if constexpr (!EngineLine::IsClassic) {
++        return command->GetFlags();
++    } else {
++        unsigned result = 0;
++        for (unsigned bit = 1; bit; bit <<= 1)
++            if (command->IsFlagSet(static_cast<int>(bit))) result |= bit;
++        return static_cast<int>(result);
++    }
++}
++
+ LUA_FUNCTION_STATIC(ListConsole) {
+     if (!RTXDebug::IsMainThread()) return PushError(LUA, kGameThreadError);
+     // Enumerating every convar would let a remote server's client scripts read the whole console.
+@@ -154,7 +169,7 @@ LUA_FUNCTION_STATIC(ListConsole) {
+         LUA->CreateTable();
+         SetString(LUA, "name", name);
+         SetBool(LUA, "command", entry->IsCommand());
+-        SetNumber(LUA, "flags", entry->GetFlags());
++        SetNumber(LUA, "flags", ConsoleFlags(entry));
+         SetString(LUA, "help", entry->GetHelpText());
+         if (!entry->IsCommand()) {
+             ConVar* variable = static_cast<ConVar*>(entry);
+@@ -183,7 +198,7 @@ LUA_FUNCTION_STATIC(GetConVar) {
+     SetString(LUA, "value", variable->GetString());
+     SetString(LUA, "default", variable->GetDefault());
+     SetString(LUA, "help", variable->GetHelpText());
+-    SetNumber(LUA, "flags", variable->GetFlags());
++    SetNumber(LUA, "flags", ConsoleFlags(variable));
+     float boundary = 0;
+     if (variable->GetMin(boundary)) SetNumber(LUA, "min", boundary);
+     if (variable->GetMax(boundary)) SetNumber(LUA, "max", boundary);
+@@ -274,7 +289,7 @@ LUA_FUNCTION_STATIC(World) {
+     SetNumber(LUA, "local_player", engine->GetLocalPlayer());
+     SetNumber(LUA, "screen_width", width);
+     SetNumber(LUA, "screen_height", height);
+-    SetString(LUA, "game_directory", engine->GetGameDirectory());
++    if (RTXDebug::CanMutate()) SetString(LUA, "game_directory", engine->GetGameDirectory());
+     return 1;
+ }
+ 
+@@ -444,7 +459,7 @@ void PushMaterialParams(ILuaBase* lua, IMaterial* material) {
+         IMaterialVar* variable = params[i];
+         if (!variable || !variable->IsDefined()) continue;
+         const char* name = variable->GetName();
+-        if (!name || !*name) continue;
++        if (!name || !*name || (PrivateText(name) && !CanMutate())) continue;
+         const MaterialVarType_t type = variable->GetType();
+         lua->CreateTable();
+         SetString(lua, "type", MaterialVarTypeName(type));
+diff --git a/source/lua_bridge/lua_bridge.cpp b/source/lua_bridge/lua_bridge.cpp
+index e0b2e2d4c6ffbecd449787ffe0ba27a7f1195583..c6a7e98f312968a5195dabd941fcda6c9c5e8392 100644
+--- a/source/lua_bridge/lua_bridge.cpp
++++ b/source/lua_bridge/lua_bridge.cpp
+@@ -52,7 +52,7 @@ bool SameState(ILuaBase* first, ILuaBase* second) {
+ }
+ 
+ void CopyValue(ILuaBase* source, ILuaBase* destination,
+-               int index, int depth, int& nodes) {
++               int index, int depth, int& nodes, bool developer) {
+     if (++nodes > kMaxNodes || depth > kMaxDepth) {
+         destination->PushString("<truncated>");
+         return;
+@@ -70,26 +70,36 @@ void CopyValue(ILuaBase* source, ILuaBase* destination,
+         case String: {
+             unsigned int length = 0;
+             const char* value = source->GetString(index, &length);
+-            destination->PushString(value ? value : "", length);
++            if (!developer && value && PrivateText({value, length})) destination->PushNil();
++            else destination->PushString(value ? value : "", length);
+             return;
+         }
+         case Table: {
+             const int tableIndex = index > 0 ? index : source->Top() + index + 1;
+             destination->CreateTable();
++            const int output = destination->Top();
+             source->PushNil();
+             bool truncated = false;
+             while (source->Next(tableIndex) != 0) {
++                const int inputValue = source->Top();
+                 const int keyType = source->GetType(-2);
+                 if (keyType == String) {
+-                    destination->PushString(source->GetString(-2));
++                    unsigned length = 0;
++                    const char* key = source->GetString(-2, &length);
++                    if (!developer && PrivateText({key, length})) {
++                        source->Pop();
++                        if (++nodes >= kMaxNodes) { truncated = true; break; }
++                        continue;
++                    }
++                    destination->PushString(key, length);
+                 } else if (keyType == Number) {
+                     destination->PushNumber(source->GetNumber(-2));
+                 } else {
+                     const char* typeName = source->GetTypeName(keyType);
+                     destination->PushString(typeName ? typeName : "unknown");
+                 }
+-                CopyValue(source, destination, -1, depth + 1, nodes);
+-                destination->SetTable(-3);
++                CopyValue(source, destination, inputValue, depth + 1, nodes, developer);
++                destination->RawSet(output);
+                 source->Pop(); // Value; keep key for Next.
+                 if (nodes >= kMaxNodes) { truncated = true; break; }
+             }
+@@ -211,7 +221,7 @@ LUA_FUNCTION_STATIC(Hooks) {
+         "    for __id,__fn in pairs(__list) do\n"
+         "      __n=__n+1 if __n>2048 then break end\n"
+         "      local __item={id=tostring(__id),type=type(__fn)}\n"
+-        "      if type(__fn)=='function' and debug and debug.getinfo then\n"
++        "      if " + std::string(RTXDebug::CanMutate() ? "true" : "false") + " and type(__fn)=='function' and debug and debug.getinfo then\n"
+         "        local __info=debug.getinfo(__fn,'S')\n"
+         "        if __info then __item.source=__info.short_src __item.line=__info.linedefined end\n"
+         "      end\n"
+@@ -274,6 +284,12 @@ std::string QuoteLua(const std::string& text) {
+     return quoted;
+ }
+ 
++void FilterPublicResult(ILuaBase* lua) {
++    int nodes = 0;
++    CopyValue(lua, lua, lua->Top(), 0, nodes, false);
++    lua->Remove(-2);
++}
++
+ bool RunSnapshot(ILuaBase* caller, const char* realm,
+                  const std::string& statement, std::string* error) {
+     if (!RTXDebug::IsMainThread()) {
+@@ -345,10 +361,13 @@ bool RunSnapshot(ILuaBase* caller, const char* realm,
+         return false;
+     }
+     target->GetField(GarrysMod::Lua::INDEX_GLOBAL, kSnapshotName);
++    const bool developer = CanMutate();
+     if (!SameState(target, caller)) {
+         int nodes = 0;
+-        CopyValue(target, caller, -1, 0, nodes);
++        CopyValue(target, caller, target->Top(), 0, nodes, developer);
+         target->Pop();
++    } else if (!developer) {
++        FilterPublicResult(caller);
+     }
+     RestoreSnapshotGlobal(target, hadPrevious, previousRef);
+     return true;
+diff --git a/source/lua_bridge/lua_bridge.h b/source/lua_bridge/lua_bridge.h
+index ff90f565a7a65af7b4cba9eeaace49800812d28e..3f10183b63f65e63f3b8fba2ca9f0bde6ef9bfef 100644
+--- a/source/lua_bridge/lua_bridge.h
++++ b/source/lua_bridge/lua_bridge.h
+@@ -11,6 +11,7 @@ namespace RTXDebug::LuaBridge {
+ // RTXDebug table is on top of the caller's Lua stack. Leaves it there.
+ void Register(GarrysMod::Lua::ILuaBase* lua);
+ void Shutdown();
++void FilterPublicResult(GarrysMod::Lua::ILuaBase* lua);
+ 
+ // Runs a statement that assigns _G.__RTXDebugSnapshot and copies that plain
+ // result to the caller's stack. Used for snapshots in other Lua realms. On
+diff --git a/source/lua_util.h b/source/lua_util.h
+index e29b67e1d6c437b9b76f2e6d30474b513b23af32..3103bd45486cd35b35989808d7644a0456967f63 100644
+--- a/source/lua_util.h
++++ b/source/lua_util.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <GarrysMod/Lua/LuaBase.h>
++#include "private_text.h"
+ 
+ #include <cstdint>
+ #include <cstdio>
+@@ -12,7 +13,8 @@ namespace RTXDebug {
+ 
+ inline int PushError(GarrysMod::Lua::ILuaBase* lua, const char* message) {
+     lua->PushNil();
+-    lua->PushString(message ? message : "unknown error");
++    lua->PushString(message && PrivateText(message) && !CanMutate() ? "private diagnostic" :
++        (message ? message : "unknown error"));
+     return 2;
+ }
+ 
+@@ -27,12 +29,14 @@ inline void AddFunction(GarrysMod::Lua::ILuaBase* lua, const char* name,
+ }
+ 
+ inline void SetString(GarrysMod::Lua::ILuaBase* lua, const char* key, const char* value) {
+-    lua->PushString(value ? value : "");
++    if (value && PrivateText(value) && !CanMutate()) lua->PushNil();
++    else lua->PushString(value ? value : "");
+     lua->SetField(-2, key);
+ }
+ 
+ inline void SetString(GarrysMod::Lua::ILuaBase* lua, const char* key, const std::string& value) {
+-    lua->PushString(value.c_str(), static_cast<unsigned int>(value.size()));
++    if (PrivateText(value) && !CanMutate()) lua->PushNil();
++    else lua->PushString(value.c_str(), static_cast<unsigned int>(value.size()));
+     lua->SetField(-2, key);
+ }
+ 
+diff --git a/source/module.cpp b/source/module.cpp
+index d859ed1fe5b6d72622ad68e4fa643951c8bfbb21..dfdc2b5b67d680434c6fbc2a327cb098e9e70f85 100644
+--- a/source/module.cpp
++++ b/source/module.cpp
+@@ -1,4 +1,5 @@
+ #include "debug_context.h"
++#include "engine_open.h"
+ #include "detours/detours.h"
+ #include "engine/engine.h"
+ #include "lua_bridge/lua_bridge.h"
+@@ -34,8 +35,7 @@ ICvar* g_cvar = nullptr;
+ 
+ ICvar* ResolveCvar() {
+     if (g_cvar) return g_cvar;
+-    static SourceSDK::FactoryLoader loader("vstdlib");
+-    g_cvar = loader.GetInterface<ICvar>(CVAR_INTERFACE_VERSION);
++    g_cvar = static_cast<ICvar*>(OptionalEngine::RegisteredCvar());
+     return g_cvar;
+ }
+ 
+@@ -140,7 +140,12 @@ bool IsSinglePlayer() {
+ }
+ 
+ bool IsInsecureLaunch() {
+-    const ICommandLine* commandLine = CommandLine();
++    // Both DLLs must reach gmod13_open on either line, even when the other
++    // tier0 omits this export. The SDK supplies the matching FindParm slot.
++    const auto tier = GetModuleHandleW(L"tier0.dll");
++    const auto name = OptionalEngine::IsClassic() ? "CommandLine_Tier0" : "CommandLine";
++    const auto get = tier ? reinterpret_cast<decltype(&CommandLine)>(GetProcAddress(tier, name)) : nullptr;
++    const ICommandLine* commandLine = get ? get() : nullptr;
+     return commandLine && commandLine->FindParm("-insecure") != 0;
+ }
+ 
+@@ -181,7 +186,14 @@ bool CanConfigureRendering() {
+ } // namespace RTXDebug
+ 
+ GMOD_MODULE_OPEN() {
+-    if (g_open) return 0;
++    if (!OptionalEngine::VerifiedMaterials()) {
++        LUA->ThrowError("rtxdebug: engine line mismatch (cvar registration or VMaterialSystem080 table)");
++        return 0;
++    }
++    if (g_open) {
++        if (LUA != g_lua) LUA->ThrowError("rtxdebug: already open in another Lua state");
++        return 0;
++    }
+     g_lua = LUA;
+     g_mainThread = GetCurrentThreadId();
+     g_closing = false;
+@@ -237,6 +249,7 @@ GMOD_MODULE_OPEN() {
+ }
+ 
+ GMOD_MODULE_CLOSE() {
++    if (!g_open || LUA != g_lua) return 0;
+     Shutdown(LUA);
+     Msg("[RTXDebug] Module unloaded\n");
+     return 0;
+diff --git a/source/private_text.cpp b/source/private_text.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5422d00c019c6be0912bd2237495140626c28bf
+--- /dev/null
++++ b/source/private_text.cpp
+@@ -0,0 +1,18 @@
++#include "private_text.h"
++#include <Windows.h>
++#include <string>
++
++namespace RTXDebug {
++bool PrivateText(std::string_view value) {
++    struct Account { char bytes[1024]{}; };
++    static const Account account = [] {
++        Account name;
++        wchar_t wide[257]{};
++        const DWORD count = GetEnvironmentVariableW(L"USERNAME", wide, 257);
++        if (count && count < 257) WideCharToMultiByte(CP_UTF8, 0, wide, count, name.bytes, sizeof(name.bytes) - 1, nullptr, nullptr);
++        return name;
++    }();
++    return HostText(value, account.bytes);
++}
++}
++
+diff --git a/source/private_text.h b/source/private_text.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f916c8cfdc736da1184236016fa5a7ee9e54a23d
+--- /dev/null
++++ b/source/private_text.h
+@@ -0,0 +1,29 @@
++#pragma once
++
++#include <string_view>
++
++namespace RTXDebug {
++inline bool HostText(std::string_view value, std::string_view account) {
++    const auto letter = [](unsigned char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
++    const auto word = [&](unsigned char c) { return letter(c) || (c >= '0' && c <= '9') || c == '_' || c >= 128; };
++    const auto lower = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; };
++    for (size_t i = 0; i < value.size(); ++i) {
++        const auto c = value[i];
++        if ((letter(c) && value.substr(i + 1, 2) == ":\\") ||
++            (letter(c) && value.substr(i + 1, 2) == ":/") ||
++            value.substr(i, 2) == "\\\\" || value.substr(i, 2) == "//") return true;
++        if ((c == '/' || c == '\\') && (!i || value[i - 1] == '@' || value[i - 1] == '"' ||
++                value[i - 1] == '\'' || value[i - 1] == ' ')) return true;
++        if (account.empty() || (i && word(value[i - 1])) || account.size() > value.size() - i) continue;
++        const size_t end = i + account.size();
++        if (end != value.size() && word(value[end])) continue;
++        size_t j = 0;
++        while (j < account.size() && lower(value[i + j]) == lower(account[j])) ++j;
++        if (j == account.size()) return true;
++    }
++    return false;
++}
++bool PrivateText(std::string_view value);
++bool CanMutate();
++} // namespace RTXDebug
++
+diff --git a/source/remix/remix_debug.cpp b/source/remix/remix_debug.cpp
+index e1ac48325f383ddfc32c915cf50f9bf227925b0d..8fbe50b9f435c4a05b8704dc29f08c12b805e115 100644
+--- a/source/remix/remix_debug.cpp
++++ b/source/remix/remix_debug.cpp
+@@ -1,4 +1,6 @@
+ #include "remix_debug.h"
++#include "engine_open.h"
++#include "../lua_bridge/lua_bridge.h"
+ 
+ #include "../debug_context.h"
+ #include "../lua_util.h"
+@@ -39,7 +41,9 @@ struct ConfigOverride {
+ constexpr const char* kDebugViewKey = "rtx.debugView.debugViewIdx";
+ constexpr const char* kGameThreadError = "RTXDebug Remix calls require the game thread";
+ // RTXFixesBinary owns RemixConfig, RemixResource and RemixMaterial.
+-constexpr const char* kRemixModule = "gmcl_RTXFixesBinary_win64.dll";
++const char* FixesOwner() {
++    return OptionalEngine::IsClassic() ? "gmcl_RTXFixesBinaryMain_win64.dll" : "gmcl_RTXFixesBinary_win64.dll";
++}
+ std::vector<ConfigOverride> g_configOverrides;
+ 
+ // Behind the developer gate the module writes through the Remix API itself (render_policy.h,
+@@ -128,6 +132,7 @@ int Forward(ILuaBase* lua, const char* table, const char* function,
+     if (!IsMainThread()) return PushError(lua, kGameThreadError);
+     std::string error;
+     if (!CallRemix(lua, table, function, arguments, 1, error)) return PushError(lua, error);
++    if (!CanMutate()) LuaBridge::FilterPublicResult(lua);
+     return 1;
+ }
+ 
+@@ -323,6 +328,7 @@ LUA_FUNCTION_STATIC(RemixFindMaterialByHash) {
+     LUA->Insert(-3);
+     LUA->SetField(-3, "revision");
+     LUA->SetField(-2, "materials");
++    if (!CanMutate()) LuaBridge::FilterPublicResult(LUA);
+     return 1;
+ }
+ 
+@@ -383,7 +389,7 @@ void Shutdown(ILuaBase* lua) {
+     // are left, RemixConfig can only be called while RTXFixesBinary is loaded:
+     // after its own close it no longer has a config manager. A value written
+     // through the Remix API goes back through it: the API is the runtime's.
+-    const bool remixConfig = lua && GetModuleHandleA(kRemixModule);
++    const bool remixConfig = lua && GetModuleHandleA(FixesOwner());
+     for (auto it = g_configOverrides.rbegin(); it != g_configOverrides.rend(); ++it) {
+         if (!it->throughApi && !remixConfig) {
+             Warning("[RTXDebug] Remix config %s was not restored (RTXFixesBinary is gone); "
+diff --git a/source/transport/transport.cpp b/source/transport/transport.cpp
+index b205d867c2b3ddfb35de51ee944d92880c48eb23..fe44f306f15a1d185a71fc0135842e84e8e7491d 100644
+--- a/source/transport/transport.cpp
++++ b/source/transport/transport.cpp
+@@ -1,4 +1,5 @@
+ #include "transport.h"
++#include "engine_open.h"
+ 
+ #include "../debug_context.h"
+ 
+@@ -66,8 +67,7 @@ namespace RTXDebug::Transport {
+ 
+ bool Initialize(GarrysMod::Lua::ILuaBase* lua) {
+     if (!lua || g_requestCommand) return false;
+-    static SourceSDK::FactoryLoader loader("vstdlib");
+-    g_cvar = loader.GetInterface<ICvar>(CVAR_INTERFACE_VERSION);
++    g_cvar = static_cast<ICvar*>(OptionalEngine::RegisteredCvar());
+     if (!g_cvar || g_cvar->FindCommandBase("rtx_debug_request")) return false;
+     g_requestCommand = new ConCommand(
+         "rtx_debug_request", RequestCommand,

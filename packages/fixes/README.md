@@ -22,8 +22,7 @@ of it:
 
 The add-on's Lua asks for the one of the layout it finds (`garrysmod/bin/win64/lua_shared.dll` exists on the
 default, prerelease and dev branches; GMod's `BRANCH` says "x86-64" on both) and, when that one answers "engine line
-mismatch", for the other. RTX Water's native module and the debug module are opened only beside the x86-64 build
-until they are ported. RTX Water's Lua (`rtx_water/cl_core.lua`) reads a material's flags as none where the game
+mismatch", for the other. The optional Water and debug modules now use the same selector after either fixes client opens. [Optional module build record](licenses/rtxdebug/engine-lines/README.md) RTX Water's Lua (`rtx_water/cl_core.lua`) reads a material's flags as none where the game
 gives nil for them, as the default branch's game does for a material nothing has drawn yet: its start failed there
 on reading back what an earlier start had saved.
 [Patch, tests and build record](licenses/oversized-skinning/engine-lines/README.md)

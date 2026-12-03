@@ -8,3 +8,5 @@ are required for PID binding. Request/reply files are removed after completion o
 No console logs are read. Exceptions report unavailable/ambiguous targets, mismatched replies,
 timeouts or an unavailable module. The command exits zero for a successful API result, one for
 an API failure; transport exceptions produce a nonzero exit. It never enables client Lua.
+
+Window discovery accepts the root executable gmod_win64.exe and bin/win64/gmod.exe. The window class, process identity and installation root are checked before creating the request.

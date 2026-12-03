@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
 Builds the RTX package's native modules that come from other repositories (R16, ADR 0106): the RTX fixes'
-two gmcl_RTXFixesBinary variants, gmcl_rtxwater and gmcl_rtxdebug, and the Advanced Material Editor's RTX bridge, from
+two variants each of gmcl_RTXFixesBinary, gmcl_rtxwater and gmcl_rtxdebug, and the Advanced Material Editor's RTX bridge, from
 the sources and commits in tools\ci\pins.json. See build_modules.ps1.md.
 
 .EXAMPLE
@@ -21,8 +21,8 @@ param(
     [string] $Premake,
     # The workflow run that builds them (recorded with each module).
     [string] $RunUrl,
-    [ValidateSet('fixes','fixes-classic','rtxwater','rtxdebug','advmat')]
-    [string[]] $Only = @('fixes', 'fixes-classic', 'rtxwater', 'rtxdebug', 'advmat'),
+    [ValidateSet('fixes','fixes-classic','rtxwater','rtxwater-classic','rtxdebug','rtxdebug-classic','advmat')]
+    [string[]] $Only = @('fixes', 'fixes-classic', 'rtxwater', 'rtxwater-classic', 'rtxdebug', 'rtxdebug-classic', 'advmat'),
     # MSVC toolset and Windows SDK the recorded builds used (garrysmod_common projects).
     [string] $VCToolsVersion = '14.44.35207',
     [string] $WindowsSdk = '10.0.26100.0',
@@ -178,24 +178,107 @@ $fixes = $null
 $fixesSource = @{ repository = $pins.fixes.repository; commit = $pins.fixes.base
                   patches = ($pins.fixes.patches -join ', '); patched_native_tree = (Format-Tree $pins.fixes.patched_tree) }
 
-# Water, debug and the bridge retain their original SDK. Both fixes variants replay the same patch chain.
+# Water and debug compile the same open check against the same patched SDK as their fixes client.
+function Set-WaterSources([string] $checkout) {
+    if (-not (Get-Native { git -C $checkout cat-file -t $pins.fixes.rtxwater_commit })) {
+        Invoke-Native 'fetch RTX Water at its pin' { git -C $checkout fetch --quiet --depth=1 --no-tags $pins.fixes.repository $pins.fixes.rtxwater_commit }
+    }
+    Invoke-Native 'rtx_water at its pin' { git -C $checkout restore "--source=$($pins.fixes.rtxwater_commit)" --staged --worktree -- source/rtx_water }
+    foreach ($patch in @($pins.fixes.rtxwater_patches)) {
+        Invoke-Native "apply $patch" { git -C $checkout apply --cached '--include=source/rtx_water/*' (Join-Path $repo $patch) }
+    }
+    Invoke-Native 'write the patched rtx_water' { git -C $checkout checkout -- source/rtx_water }
+    Assert-Tree $checkout $pins.fixes.rtxwater_tree 'RTX Water'
+}
+
+function Build-FixesClient {
+    Push-Location -LiteralPath $checkout
+    try {
+        Invoke-Native "premake ($line fixes)" { & $Premake --os=windows "--gmcommon=$common" @rename vs2022 }
+        $project = Join-Path $checkout "$moduleName.vcxproj"
+        Invoke-Native "msbuild $moduleName" { msbuild $project /nologo /m:2 /v:minimal "/p:Configuration=$($client.configuration)" "/p:ForceImportAfterCppTargets=$clientProps" @msbuildProps }
+        $dll = Join-Path $checkout "x86_64/$($client.configuration)/$($moduleName)_win64.dll"
+        $recipe = $fixesSource + $lineRecipe + @{ configuration = $client.configuration; property_sheet = $client.props
+            how = "compiled: premake $($pins.premake.version) + MSBuild $($client.configuration) x64 with $($client.props)" }
+        Add-Built $dll 'fixes' "modules\$($moduleName)_win64.dll" $recipe
+        $symbols = Join-Path $Work 'symbols'
+        New-Item -ItemType Directory -Force $symbols | Out-Null
+        $pdb = [IO.Path]::ChangeExtension($dll, '.pdb')
+        Copy-Item -LiteralPath $pdb -Destination $symbols -Force
+    } finally { Pop-Location }
+}
+
+function Build-Water {
+    Push-Location -LiteralPath $checkout
+    try {
+        Invoke-Native "premake ($line Water)" { & $Premake --os=windows "--gmcommon=$common" @rename vs2022 }
+        $project = Join-Path $checkout "$waterName.vcxproj"
+        Invoke-Native "msbuild $waterName" { msbuild $project /nologo /m:2 /v:minimal /p:Configuration=Release @msbuildProps }
+        $file = "$($waterName)_win64.dll"
+        Add-Built (Join-Path $checkout "x86_64/Release/$file") 'fixes' "modules\$file" ($optionalRecipe + @{
+            repository = $pins.fixes.repository; commit = $pins.fixes.rtxwater_commit
+            patches = ($pins.fixes.rtxwater_patches -join ', '); patched_native_tree = (Format-Tree $pins.fixes.rtxwater_tree)
+            how = "compiled: Version 4 Water with its patches, premake + MSBuild Release x64" })
+    } finally { Pop-Location }
+}
+
+function Build-DebugModule {
+    $debug = Join-Path $lineDir 'debug'
+    Copy-Item -Recurse (Join-Path $repo $pins.rtxdebug.source) $debug
+    Invoke-Native 'prepare the recorded debug source' { git -C $debug init --quiet }
+    # The corresponding-source checkout contains the originating blob bytes, including line endings.
+    [IO.File]::WriteAllText((Join-Path $debug '.git/info/attributes'), ("* -text" + [Environment]::NewLine))
+    Invoke-Native 'stage the debug source' { git -C $debug add --all }
+    Set-RecordedTree $debug $pins.rtxdebug 'patched debug'
+    $remix = Join-Path $checkout 'public/include'
+    Push-Location -LiteralPath $debug
+    try {
+        Invoke-Native "premake ($line debug)" { & $Premake --os=windows "--gmcommon=$common" "--remixinclude=$remix" @rename vs2022 }
+        $solution = Find-One $debug 'RTXDebugModule.sln'
+        if ($debug.Contains('!')) {
+            # Under a path with "!" (this machine's repository path) the pinned generator writes a wrong
+            # absolute IntDir (packages/fixes/licenses/rtxdebug/Source.md): the helper libraries first,
+            # then the module itself with a relative IntDir.
+            $project = Find-One $debug "$debugName.vcxproj"
+            $references = @(([xml](Get-Content -LiteralPath $project -Raw)).Project.ItemGroup.ProjectReference.Include | Where-Object { $_ })
+            foreach ($reference in $references) {
+                $path = Join-Path (Split-Path $project) $reference
+                Invoke-Native "msbuild $reference" { msbuild $path /nologo /m:2 /v:minimal /p:Configuration=Release @msbuildProps }
+            }
+            Invoke-Native "msbuild $debugName" { msbuild $project /nologo /m:2 /v:minimal /p:Configuration=Release /p:BuildProjectReferences=false '/p:IntDir=obj\Release\' @msbuildProps }
+        } else {
+            Invoke-Native "msbuild $debugName" { msbuild $solution /nologo /m:2 /v:minimal "-t:$debugName" /p:Configuration=Release @msbuildProps }
+        }
+        $file = "$($debugName)_win64.dll"
+        Add-Built (Find-One $debug $file) 'fixes' "modules\$file" ($optionalRecipe + @{
+            repository = $pins.rtxdebug.repository; commit = $pins.rtxdebug.commit
+            patches = ($pins.rtxdebug.patches -join ', '); patched_native_tree = (Format-Tree $pins.rtxdebug.patched_tree)
+            how = "compiled: recorded debug checkout with its engine-line patch, premake + MSBuild Release x64" })
+    } finally { Pop-Location }
+}
+
 foreach ($line in 'x86-64','classic') {
     $classic = $line -eq 'classic'
-    if ($classic -and $Only -notcontains 'fixes-classic') { continue }
-    if (-not $classic -and -not @($Only | Where-Object { $_ -ne 'fixes-classic' }).Count) { continue }
+    $suffix = if ($classic) { '-classic' } else { '' }
+    $buildFixes = $Only -contains ("fixes" + $suffix)
+    $buildWater = $Only -contains ("rtxwater" + $suffix)
+    $buildDebug = $Only -contains ("rtxdebug" + $suffix)
+    if (-not ($buildFixes -or $buildWater -or $buildDebug -or (-not $classic -and $Only -contains 'advmat'))) { continue }
     $lineDir = (New-Item -ItemType Directory (Join-Path $stage $line)).FullName
     $checkout = Join-Path $lineDir 'fixes'
     $common = Join-Path $lineDir 'common'
     $definitions = [ordered]@{}
+    $targets = $pins.optional_module_lines.$line
+    $pin = $pins.($targets.sdk_pin)
+    $waterName = $targets.rtxwater
+    $debugName = $targets.rtxdebug
     if ($classic) {
-        $pin = $pins.garrysmod_common_classic
         New-Common $common $pin $GmodCommonClassic
         $lib = Join-Path (Find-VsInstallation) "VC/Tools/MSVC/$VCToolsVersion/bin/Hostx64/x64/lib.exe"
         New-ClassicImports $common $pin $lib $definitions
         $moduleName = 'gmcl_RTXFixesBinaryMain'
         $rename = @('--classic-fixes')
     } else {
-        $pin = $pins.garrysmod_common
         New-Common $common $pin $xSource
         $fixes = $checkout
         $GmodCommon = $common
@@ -206,77 +289,17 @@ foreach ($line in 'x86-64','classic') {
     if ($classic -and $fixes -and -not $donor) { $donor = $fixes }
     New-PinnedCheckout $checkout $pins.fixes.repository $pins.fixes.base $donor -FixesSources
     Set-RecordedTree $checkout $pins.fixes 'patched fixes' $pins.fixes.patch_paths
-    if (-not $classic -and $Only -notcontains 'fixes') { continue }
-    Push-Location -LiteralPath $checkout
-    try {
-        Invoke-Native "premake ($line fixes)" { & $Premake --os=windows "--gmcommon=$common" @rename vs2022 }
-        $project = Join-Path $checkout "$moduleName.vcxproj"
-        Invoke-Native "msbuild $moduleName" { msbuild $project /nologo /m:2 /v:minimal "/p:Configuration=$($client.configuration)" "/p:ForceImportAfterCppTargets=$clientProps" @msbuildProps }
-        $dll = Join-Path $checkout "x86_64/$($client.configuration)/$($moduleName)_win64.dll"
-        $recipe = $fixesSource + @{ engine_line = $line; garrysmod_common = $pin; toolchain = $toolsUsed
-            import_libraries = $definitions; configuration = $client.configuration; property_sheet = $client.props
-            how = "compiled: premake $($pins.premake.version) + MSBuild $($client.configuration) x64 with $($client.props)" }
-        Add-Built $dll 'fixes' "modules\$($moduleName)_win64.dll" $recipe
-        $symbols = Join-Path $Work 'symbols'
-        New-Item -ItemType Directory -Force $symbols | Out-Null
-        $pdb = [IO.Path]::ChangeExtension($dll, '.pdb')
-        Copy-Item -LiteralPath $pdb -Destination $symbols -Force
-    } finally { Pop-Location }
+    $lineRecipe = @{ engine_line = $line; garrysmod_common = $pin; toolchain = $toolsUsed
+                     import_libraries = $definitions }
+    if ($buildFixes) { Build-FixesClient }
+    if ($buildWater -or $buildDebug) {
+        Set-WaterSources $checkout
+        $optionalRecipe = $lineRecipe + @{ configuration = 'Release'; sdk_pin = $targets.sdk_pin; fixes_base = $pins.fixes.base; fixes_tree = $pins.fixes.patched_tree
+            open_check_tree = $pins.fixes.rtxwater_tree; open_check_patches = $pins.fixes.rtxwater_patches }
+        if ($buildWater) { Build-Water }
+        if ($buildDebug) { Build-DebugModule }
+    }
 }
-if ($Only -contains 'rtxwater') {
-    Push-Location $fixes
-    try {
-        # Version 4 of the native RTX Water, as shipped: that commit's source/rtx_water on the patched base,
-        # then its own GPL patches (index first, as above), and the recorded tree of source/rtx_water.
-        if (-not (Get-Native { git -C $fixes cat-file -t $pins.fixes.rtxwater_commit })) {
-            Invoke-Native 'fetch RTX Water at its pin' { git -C $fixes fetch --quiet --depth=1 --no-tags $pins.fixes.repository $pins.fixes.rtxwater_commit }
-        }
-        Invoke-Native 'rtx_water at its pin' { git -C $fixes restore "--source=$($pins.fixes.rtxwater_commit)" --staged --worktree -- source/rtx_water }
-        foreach ($patch in @($pins.fixes.rtxwater_patches)) {
-            Invoke-Native "apply $patch" { git -C $fixes apply --cached '--include=source/rtx_water/*' (Join-Path $repo $patch) }
-        }
-        Invoke-Native 'write the patched rtx_water' { git -C $fixes checkout -- source/rtx_water }
-        Assert-Tree $fixes $pins.fixes.rtxwater_tree 'RTX Water'
-        Invoke-Native 'premake (rtx_water)' { & $Premake --os=windows "--gmcommon=$GmodCommon" vs2022 }
-        $project = Find-One $fixes 'gmcl_rtxwater.vcxproj'
-        Invoke-Native 'msbuild gmcl_rtxwater' { msbuild $project /nologo /m:2 /v:minimal /p:Configuration=Release @msbuildProps }
-        $dll = Find-One $fixes 'gmcl_rtxwater_win64.dll'
-        Add-Built $dll 'fixes' 'modules\gmcl_rtxwater_win64.dll' @{ repository = $pins.fixes.repository; commit = $pins.fixes.rtxwater_commit
-            patches = (@($pins.fixes.rtxwater_patches) -join ', '); patched_native_tree = (Format-Tree $pins.fixes.rtxwater_tree)
-            how = "compiled: source/rtx_water of that commit (Version 4) with its patches, on the patched fixes base, premake + MSBuild Release x64" }
-    } finally { Pop-Location }
-}
-
-# --- the RTX debug module, from this repository's complete copy of its source -----------------------
-if ($Only -contains 'rtxdebug') {
-    $debug = Join-Path $stage 'rtxdebug'
-    Copy-Item -Recurse (Join-Path $repo $pins.rtxdebug.source) $debug
-    $remix = Join-Path $fixes 'public\include'
-    if (-not (Test-Path $remix)) { throw "the Remix headers ($remix) come from the fixes checkout: build 'fixes' or 'rtxwater' first" }
-    Push-Location $debug
-    try {
-        Invoke-Native 'premake (rtxdebug)' { & $Premake --os=windows "--gmcommon=$GmodCommon" "--remixinclude=$remix" vs2022 }
-        $solution = Find-One $debug 'RTXDebugModule.sln'
-        if ($debug.Contains('!')) {
-            # Under a path with "!" (this machine's repository path) the pinned generator writes a wrong
-            # absolute IntDir (packages/fixes/licenses/rtxdebug/Source.md): the helper libraries first,
-            # then the module itself with a relative IntDir.
-            $project = Find-One $debug 'gmcl_rtxdebug.vcxproj'
-            $references = @(([xml](Get-Content -LiteralPath $project -Raw)).Project.ItemGroup.ProjectReference.Include | Where-Object { $_ })
-            foreach ($reference in $references) {
-                $path = Join-Path (Split-Path $project) $reference
-                Invoke-Native "msbuild $reference" { msbuild $path /nologo /m:2 /v:minimal /p:Configuration=Release @msbuildProps }
-            }
-            Invoke-Native 'msbuild gmcl_rtxdebug' { msbuild $project /nologo /m:2 /v:minimal /p:Configuration=Release /p:BuildProjectReferences=false '/p:IntDir=obj\Release\' @msbuildProps }
-        } else {
-            Invoke-Native 'msbuild gmcl_rtxdebug' { msbuild $solution /nologo /m:2 /v:minimal -t:gmcl_rtxdebug /p:Configuration=Release @msbuildProps }
-        }
-        $dll = Find-One $debug 'gmcl_rtxdebug_win64.dll'
-        Add-Built $dll 'fixes' 'modules\gmcl_rtxdebug_win64.dll' @{ repository = $pins.rtxdebug.repository; commit = $pins.rtxdebug.commit
-            how = "compiled: this repository's complete copy of that source ($($pins.rtxdebug.source)), premake + MSBuild Release x64" }
-    } finally { Pop-Location }
-}
-
 # --- the Advanced Material Editor's RTX bridge, from this repository's copy of its source -----------
 if ($Only -contains 'advmat') {
     $build = Join-Path $stage 'advmat'

@@ -28,3 +28,5 @@ python -m unittest discover -s tools\tests -p test_hook_signature_audit.py
 
 The tests remove their fixtures on completion. They use a configured temporary directory inside the repository's
 `out` folder when available, falling back to `out/tmp`. Exit 0 means all tests passed.
+
+The Water regression checks each line's exact material slot, refuses a changed getter, rejects a matching appender or runner elsewhere when the active context points elsewhere.

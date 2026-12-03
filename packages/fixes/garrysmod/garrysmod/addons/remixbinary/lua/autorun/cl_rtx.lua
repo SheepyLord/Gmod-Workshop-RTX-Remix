@@ -3,39 +3,45 @@
 if not (NATIVELOADER_VERIFIED_MULTIPLAYER or NativeLoaderRTXStart and NativeLoaderRTXStart()) then return end
 if not CLIENT then return end
 
-local function engineLineMismatch(reason)
-    local prefix = "RTXFixesBinary: engine line mismatch"
+local function engineLineMismatch(reason, name)
+    local prefix = name .. ": engine line mismatch"
     -- Lua can prepend the calling source and line to a native error.
-    return type(reason) == "string" and (reason:find("^" .. prefix) or reason:find("^[^\n]-:%d+: " .. prefix))
+    if type(reason) ~= "string" then return false end
+    local message = reason:match("^[^:\n]+:%d+: (.*)") or reason:match("^%a:[/\\][^:\n]+:%d+: (.*)") or reason
+    return message:sub(1, #prefix) == prefix
 end
 
--- The layout chooses the first attempt. The native open check identifies the running engine.
-local function loadFixes()
-    local x, classic = "RTXFixesBinary", "RTXFixesBinaryMain"
-    local first, other = x, classic
-    if file.Exists("garrysmod/bin/win64/lua_shared.dll", "BASE_PATH") then first, other = classic, x end
-    if not game.SinglePlayer() and not util.IsBinaryModuleInstalled(first)
-        and not util.IsBinaryModuleInstalled(other) then
-        print("[gmRTX-cl] RTX Fixes binary module not installed, skipping client side code load.")
-        return false
+local function loadNative(name, checkInstalled)
+    local first, other = name, name .. "Main"
+    if file.Exists("garrysmod/bin/win64/lua_shared.dll", "BASE_PATH") then first, other = other, first end
+    if checkInstalled and not util.IsBinaryModuleInstalled(first) and not util.IsBinaryModuleInstalled(other) then
+        return nil, "not installed"
     end
     local ok, reason = pcall(require, first)
-    if not ok then
-        if not engineLineMismatch(reason) then error(reason, 0) end
-        ok, reason = pcall(require, other)
-        if not ok then
-            if engineLineMismatch(reason) then
-                print("[gmRTX-cl] Both modules reported an engine line mismatch. Tried " .. first .. " then " .. other .. ".")
-            end
-            error(reason, 0)
-        end
-        first = other
+    if ok then return first end
+    if not engineLineMismatch(reason, name) then error(reason, 0) end
+    ok, reason = pcall(require, other)
+    if ok then return other end
+    if engineLineMismatch(reason, name) then
+        print("[gmRTX-cl] Both modules reported an engine line mismatch. Tried " .. first .. " then " .. other .. ".")
     end
-    RTXFixesXNativeReady = first == x
-    return true
+    error(reason, 0)
 end
+
+-- The client autorun runs before either optional add-on. Publish the helper
+-- only after this Lua state actually opened a fixes client.
+RTXFixesLoadNative = nil
 RTXFixesXNativeReady = false
-if not loadFixes() then return end
+local fixesName = loadNative("RTXFixesBinary", not game.SinglePlayer())
+if not fixesName then
+    print("[gmRTX-cl] RTX Fixes binary module not installed, skipping client side code load.")
+    return
+end
+RTXFixesXNativeReady = fixesName == "RTXFixesBinary"
+RTXFixesLoadNative = function(name)
+    if name == "rtxwater" or name == "rtxdebug" then return loadNative(name, true) end
+    error("Unknown RTX native module", 2)
+end
 
 -- Tells the native loader's verified multiplayer initializer that normal loading already ran this
 -- payload (a listen host, sv_allowcslua 1, a server shipping these add-ons), so it is not run twice.

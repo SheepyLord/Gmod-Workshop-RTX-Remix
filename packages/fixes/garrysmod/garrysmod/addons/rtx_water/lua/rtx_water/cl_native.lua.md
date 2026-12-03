@@ -1,5 +1,11 @@
 # cl_native.lua
 
-The client adapter loads and initializes the X Windows native water core after the fixes autorun confirms that engine line. `N.Load()` returns false on the classic line, before checking for the DLL or calling its initializer. Water uses its existing Lua surface and ripple meshes in that case. The core provides persistent Remix meshes, worker-tessellated interaction, custom water material controls and underwater camera state.
+The client adapter initializes the native Water core through the helper the fixes client publishes after opening.
+The helper selects the installed engine's binary. A successful Init enables persistent Remix meshes, wave simulation
+and custom material settings. N.Frame flushes queued work and N.Stop releases the water state.
 
-On X, a missing or unavailable native module also selects the existing fallback. The adapter submits material, surface and frame updates while its native state is active, and releases that state on shutdown.
+A missing fixes client or Water binary leaves the Lua surface and ripple meshes active. N.Load returns the
+initializer's refusal through N.error. An unrelated require error reaches the caller, and N.Wanted reports it once
+before using the Lua meshes. A missing installation can be checked again. The adapter has no standalone command.
+
+The adapter accepts the preceding successful X handoff. Map geometry counts are checked before native submission. A refused surface or flush selects Lua meshes. Cleanup owns a separate draw hook until the material and delayed mesh retirements drain. An unsaved client convar carries pending retirement across a map change, even with native drawing off.

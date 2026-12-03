@@ -70,6 +70,18 @@
       }
     }
   },
+  "optional_module_lines": {
+    "x86-64": {
+      "sdk_pin": "garrysmod_common",
+      "rtxwater": "gmcl_rtxwater",
+      "rtxdebug": "gmcl_rtxdebug"
+    },
+    "classic": {
+      "sdk_pin": "garrysmod_common_classic",
+      "rtxwater": "gmcl_rtxwaterMain",
+      "rtxdebug": "gmcl_rtxdebugMain"
+    }
+  },
   "premake": {
     "version": "5.0.0-beta2",
     "url": "https://github.com/premake/premake-core/releases/download/v5.0.0-beta2/premake-5.0.0-beta2-windows.zip",
@@ -120,16 +132,25 @@
     "rtxwater_commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
     "rtxwater_why": "native RTX Water Version 4 as shipped; the base's source/rtx_water is Version 5 (SetCameraInWater), a behaviour change",
     "rtxwater_patches": [
-      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch"
+      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
+      "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch"
     ],
     "rtxwater_tree": {
-      "source/rtx_water": "7e707d242c863224814a29a0d3e838cbe295d579"
+      "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
     }
   },
   "rtxdebug": {
     "source": "packages/fixes/licenses/rtxdebug/checkout",
     "repository": "https://github.com/SheepyLord/garrys-mod-rtx-debug-module.git",
-    "commit": "4fa8ab6d59e3003a8e4b1b7fd15f6373a8656575"
+    "commit": "4fa8ab6d59e3003a8e4b1b7fd15f6373a8656575",
+    "patches": [
+      "packages/fixes/licenses/rtxdebug/engine-lines/rtxdebug-engine-lines.patch"
+    ],
+    "patched_tree": {
+      "source": "46144d532c0f10ad29721d76fc5c4b817c7e3920",
+      "premake5.lua": "3b903a937e677b6e52d5bf864282788ea76a28d3",
+      "premake_project.lua": "c89139a97f47c6174203574b94d591741a604e10"
+    }
   },
   "advmat_bridge": {
     "source": "packages/advanced-material-editor/source/rtx_bridge",

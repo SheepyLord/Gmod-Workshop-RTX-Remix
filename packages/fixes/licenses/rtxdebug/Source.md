@@ -12,7 +12,7 @@ module source, public external RPC client and tests are all included in checkout
   359b51bcd15eef18dfdb45482367ef43ffcf71c7, bc0c698c1b55f3ceb3ec4d2d573a81d100f52fea and
   6105f0b545145dc7781f7ae94af76619c2a6e3d4. None of the patched commits is on the origin; the four
   patches below reproduce them from the base.
-- checkout/ is the complete tracked text tree at the patched commit; it is already patched.
+- checkout/ contains the native files at the historical commit. The Python client and its sidecar also carry the client-layout patch.
   Its .gitattributes is stored byte-for-byte as gitattributes.upstream so that its rules cannot
   override this repository's no-conversion package policy. provenance.json records that path alias.
 - Apply the patches in order to the base, for review or rebuilding from the originating repository:
@@ -25,7 +25,7 @@ module source, public external RPC client and tests are all included in checkout
   - 0004-Write-Remix-options-through-the-Remix-API-behind-the.patch (359b51b to 4fa8ab6): behind
     the developer gate, Remix option writes go through the Remix API instead of RemixConfig, whose
     list refuses debug views since the native loader's ADR 0234 (see below), version 0.2.2.
-  Applied with `git apply` to the base's tree, the four reproduce checkout/ byte for byte
+  The four patches reconstruct the historical sources. Reversing the client-layout patch in scratch recovers the two historical client files.
   (`tools/tests/test_rtxdebug.py` checks it in the Release gate).
 - provenance.json lists the SHA-256 and size of every source file, all four patches, dependency
   pins, the tested DLL and the engine vtable slots the gate calls. No binaries, generated projects,
@@ -150,3 +150,9 @@ console logs and removes its own request/response files when finished.
 
 This directory can be shipped at rtx_debug/source using the packager's add-to-addon mapping.
 The checkout's Lua/test files are inside source/checkout, outside the add-on's executable lua root.
+
+The engine-line builds retain the checkout and four-patch history above as their starting point. Each uses the additional patch, complete changed files and matching SDK described in the [engine-line build record](engine-lines/README.md).
+
+The shipped client in checkout/tools discovers both executable layouts and binds the request and reply to the
+selected PID and installation. Its [source patch](client-layout/README.md) records the change. A per-build
+SHA-256 identifies the particular delivery. Independent links can produce different code-section and file hashes.

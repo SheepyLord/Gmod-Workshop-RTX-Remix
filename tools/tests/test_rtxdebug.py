@@ -17,8 +17,6 @@ FOLDER = REPO / 'packages/fixes/licenses/rtxdebug'
 CHECKOUT = FOLDER / 'checkout'
 RECORD = json.loads((FOLDER / 'provenance.json').read_text(encoding='utf-8'))
 PINS = json.loads((REPO / 'tools/ci/pins.json').read_text(encoding='utf-8'))['rtxdebug']
-FIXES_INDEX = json.loads((REPO / 'packages/fixes/files.json').read_text(encoding='utf-8'))['files']
-STORED = 'modules/gmcl_rtxdebug_win64.dll'
 # The checkout keeps the module's .gitattributes under another name (Source.md).
 ALIASES = {upstream: stored for stored, upstream in RECORD['checkout_path_aliases'].items()}
 INDEX_LINE = re.compile(r'^index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})(?: \d+)?$')
@@ -64,11 +62,33 @@ def checkout_file(name):
 
 
 class SourceCopy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        scratch = REPO / "out/tmp"
+        scratch.mkdir(parents=True, exist_ok=True)
+        cls.temp = tempfile.TemporaryDirectory(prefix="debug-client-base-", dir=scratch)
+        cls.restored = Path(cls.temp.name)
+        subprocess.run(["git", "init", "-q", cls.restored], check=True)
+        for name in ("tools/rtxdebug_client.py", "tools/rtxdebug_client.py.md"):
+            dst = cls.restored / name
+            dst.parent.mkdir(exist_ok=True)
+            shutil.copyfile(CHECKOUT / name, dst)
+        subprocess.run(["git", "-C", cls.restored, "-c", "core.autocrlf=false", "apply", "--reverse",
+                        FOLDER / "client-layout/client-layout.patch"], check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def historical(self, name):
+        restored = self.restored / name
+        return restored if restored.is_file() else checkout_file(name)
+
     def test_the_record_lists_every_checkout_file(self):
         files = {p.relative_to(CHECKOUT).as_posix() for p in CHECKOUT.rglob('*') if p.is_file()}
         self.assertEqual(files, set(RECORD['complete_checkout']))
         for name, entry in RECORD['complete_checkout'].items():
-            path = CHECKOUT / name
+            path = self.restored / name if (self.restored / name).is_file() else CHECKOUT / name
             self.assertEqual((path.stat().st_size, sha256(path)), (entry['size'], entry['sha256']), name)
 
     def test_the_patches_are_one_chain_from_the_base_to_the_pinned_commit(self):
@@ -107,12 +127,12 @@ class SourceCopy(unittest.TestCase):
             if set(after) == {'0'}:
                 self.assertFalse(checkout_file(name).exists(), f'{name} was deleted')
                 continue
-            self.assertTrue(blob_id(checkout_file(name)).startswith(after), f'{name} is not the patches\' result')
+            self.assertTrue(blob_id(self.historical(name)).startswith(after), f'{name} is not the patches\' result')
 
-    def test_the_stored_module_is_the_recorded_build(self):
-        built, stored = RECORD['built_artifact'], FIXES_INDEX[STORED]
-        self.assertEqual((built['size'], built['sha256']), (stored['size'], stored['sha256']),
-                         'packages/fixes stores the module provenance.json records')
+    def test_the_source_checkout_has_the_recorded_pre_port_artifact(self):
+        built = RECORD['built_artifact']
+        previous = json.loads((FOLDER / 'engine-lines/builds.json').read_bytes())['previous_packaged']
+        self.assertEqual((built['size'], built['sha256']), (previous['size'], previous['sha256']))
         module = text(CHECKOUT / 'source/module.cpp')
         self.assertIn(f'constexpr const char* kVersion = "{built["version"]}";', module)
         self.assertIn(f'RTXDebug {built["version"]} source', text(FOLDER / 'Source.md'))

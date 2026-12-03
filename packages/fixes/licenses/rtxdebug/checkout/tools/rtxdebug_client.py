@@ -66,13 +66,24 @@ def _process_image(pid: int) -> Path | None:
     return None
 
 
-def _select_game(candidates, *, pid: int | None = None, root: Path | str | None = None) -> tuple[int, Path]:
+def _game_root(exe: Path) -> Path | None:
+    name, parent = exe.name.casefold(), exe.parent
+    if name == "gmod_win64.exe":
+        root = parent
+    elif name == "gmod.exe" and parent.name.casefold() == "win64" and parent.parent.name.casefold() == "bin":
+        root = parent.parent.parent
+    else:
+        return None
+    return root if (root / "garrysmod").is_dir() else None
+
+
+def _select_target(candidates, *, pid: int | None = None, root: Path | str | None = None) -> tuple[int, Path, int]:
     wanted = Path(root).resolve() if root is not None else None
     selected = {}
     for hwnd, exe, process_id in candidates:
         if pid is not None and process_id != pid:
             continue
-        game_root = next((p for p in exe.parents if (p / 'garrysmod').is_dir()), None)
+        game_root = _game_root(exe)
         if game_root is None or (wanted is not None and game_root.resolve() != wanted):
             continue
         selected.setdefault(process_id, (hwnd, game_root))
@@ -81,11 +92,17 @@ def _select_game(candidates, *, pid: int | None = None, root: Path | str | None 
     if len(selected) != 1:
         raise RuntimeError("Multiple Garry's Mod clients match; select --pid or --root (PIDs: "
                            + ', '.join(map(str, sorted(selected))) + ')')
-    return next(iter(selected.values()))
+    process_id, (hwnd, game_root) = next(iter(selected.items()))
+    return hwnd, game_root, process_id
 
 
-def find_game(*, pid: int | None = None, root: Path | str | None = None) -> tuple[int, Path]:
-    """The Valve001 window of a running gmod.exe and that game's root folder."""
+def _select_game(candidates, *, pid=None, root=None) -> tuple[int, Path]:
+    hwnd, game_root, _ = _select_target(candidates, pid=pid, root=root)
+    return hwnd, game_root
+
+
+def _find_target(*, pid: int | None = None, root: Path | str | None = None) -> tuple[int, Path, int]:
+    """The client window and root of a supported 64-bit installation."""
     user32, _ = _windows_apis()
     found: list[tuple[int, Path, int]] = []
 
@@ -97,14 +114,19 @@ def find_game(*, pid: int | None = None, root: Path | str | None = None) -> tupl
             pid = wt.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             exe = _process_image(pid.value)
-            if exe and exe.name.lower() == "gmod.exe":
+            if exe is not None:
                 found.append((hwnd, exe, pid.value))
         return True
 
     user32.EnumWindows(visit, 0)
     if not found:
-        raise RuntimeError("Garry's Mod is not running (no Valve001 window owned by gmod.exe)")
-    return _select_game(found, pid=pid, root=root)
+        raise RuntimeError("Garry's Mod is not running (no matching Valve001 window)")
+    return _select_target(found, pid=pid, root=root)
+
+
+def find_game(*, pid: int | None = None, root: Path | str | None = None) -> tuple[int, Path]:
+    hwnd, game_root, _ = _find_target(pid=pid, root=root)
+    return hwnd, game_root
 
 
 def _window_pid(hwnd: int) -> int:
@@ -114,7 +136,7 @@ def _window_pid(hwnd: int) -> int:
     return process_id.value
 
 
-def send_console(hwnd: int, command: str) -> bool:
+def send_console(hwnd: int, command: str, *, expected_pid: int | None = None) -> bool:
     user32, _ = _windows_apis()
     payload = command.encode("utf-8") + b"\0"
     buffer = ctypes.create_string_buffer(payload, len(payload))
@@ -122,6 +144,8 @@ def send_console(hwnd: int, command: str) -> bool:
     result = ctypes.c_size_t(0)
     # A map load can stall the message loop for a few seconds; retry.
     for _ in range(3):
+        if expected_pid is not None and _window_pid(hwnd) != expected_pid:
+            return False
         if user32.SendMessageTimeoutW(hwnd, WM_COPYDATA, 0, ctypes.byref(data),
                                      SMTO_ABORTIFHUNG, 5000, ctypes.byref(result)):
             return True
@@ -144,9 +168,11 @@ def call(method: str, *args, timeout: float = 30.0,
 
     The result has ``ok`` and either ``result`` or ``error``.
     """
-    hwnd, root = find_game(pid=pid, root=root)
-    process_id = _window_pid(hwnd)
-    if not process_id or (pid is not None and process_id != pid):
+    hwnd, root, process_id = _find_target(pid=pid, root=root)
+    if _window_pid(hwnd) != process_id:
+        raise RuntimeError("The selected game window changed process")
+    image = _process_image(process_id) if process_id else None
+    if (not image or _game_root(image) != root or (pid is not None and process_id != pid)):
         raise RuntimeError('The selected game window changed process')
     data = root / "garrysmod" / "data" / "rtx_debug"
     request_id = "c" + uuid.uuid4().hex[:16]
@@ -156,7 +182,7 @@ def call(method: str, *args, timeout: float = 30.0,
     request.write_text(json.dumps({"id": request_id, "method": method, "args": list(args), "process_id": process_id}),
                        encoding="utf-8")
     try:
-        if not send_console(hwnd, f"rtx_debug_request {request_id}"):
+        if not send_console(hwnd, f"rtx_debug_request {request_id}", expected_pid=process_id):
             raise RuntimeError("the game window did not accept the console message")
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:

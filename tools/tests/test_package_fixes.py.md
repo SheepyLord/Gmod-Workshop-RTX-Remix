@@ -57,3 +57,5 @@ The fixture supplies distinct X and classic client binaries. Tests check both fi
 Also builds combined archives with unsigned and test-signed render recipes. Each archive's schema-1 manifest and member bytes must match its inputs, with the seven reviewed manifest patches in both archives.
 
 The fixes builder must reject a private-key-shaped sidecar, a zero sequence and an unknown fixture signer before creating an output. The signed archive fixture explicitly selects its test reader.
+
+The fixtures include both Water binaries and both optional debug binaries. The folder and archive reader test includes debug. All four use ordinary schema-1 replace-owned module paths.

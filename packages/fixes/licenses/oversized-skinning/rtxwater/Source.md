@@ -28,3 +28,5 @@ Release/x64. Built 2026-11-05 on this machine: 281,088 bytes, SHA-256
 
 **Tests:** `test/lua_input_test.cpp` (standard C++; the loader's `tools/tests/test_fixes_native_inputs.py`
 compiles and runs it from this copy).
+
+Both engine-line builds use this Version 4 input and its Lua input checks. The [engine-line patch](engine-lines/README.md) records the shared open check and the additional queue layout.

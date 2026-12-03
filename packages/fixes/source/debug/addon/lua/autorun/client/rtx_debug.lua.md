@@ -12,4 +12,8 @@ returned locally; oversized or unserializable results fail cleanly.
 
 Native loader (ADR 0206): before it loads the `rtxdebug` module it returns unless the companion's first autorun says this machine's loader activated RTX (`NativeLoaderRTXStart`) or the verified multiplayer initializer runs it, so a start through an off switch, a removed loader or files a loader left behind load no debug module.
 
-The packaged Lua adapter also requires RTXFixesXNativeReady, set by the fixes autorun after the X client opens. Other engine lines return before require, creating the request directories or registering hooks. This applies to the shipped adapter. The pinned historical source checkout remains the input for building the native debug module.
+The packaged adapter uses RTXFixesLoadNative after the fixes client opens. A missing debug installation reports a
+local require failure. An installed binary's initialization error reaches the caller before the adapter creates its
+directories or registers its shutdown hook. The native module enforces the developer gate.
+
+The preceding fixes autorun can authorize the X binary through its successful-X flag. Its compatibility include is supplied by Water, an owner the released bootstrap still serves.

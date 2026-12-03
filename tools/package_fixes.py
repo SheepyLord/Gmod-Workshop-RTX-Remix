@@ -40,8 +40,8 @@ REQUIRES_LOADER = '>=0.2.0'  # the first loader with lua-addon, patch sets, modu
 COMPANION_REQUIRES_LOADER = '>=0.10.0'  # the companion's V2 render guard needs the early view (ADR 0054, 0056)
 MAIN_MODULE = 'gmcl_RTXFixesBinary_win64.dll'
 CLASSIC_MODULE = 'gmcl_RTXFixesBinaryMain_win64.dll'
-MODULES = (MAIN_MODULE, CLASSIC_MODULE, 'gmcl_rtxwater_win64.dll')
-DEBUG_MODULE = 'gmcl_rtxdebug_win64.dll'
+MODULES = (MAIN_MODULE, CLASSIC_MODULE, 'gmcl_rtxwater_win64.dll', 'gmcl_rtxwaterMain_win64.dll')
+DEBUG_MODULES = ('gmcl_rtxdebug_win64.dll', 'gmcl_rtxdebugMain_win64.dll')
 DEBUG_ADDON = 'rtx_debug'
 # G1 owns the replacement. Keep Remix's glass materials and every other fixes add-on/mod.
 RETIRED_ADDONS = {'glass-rewrite-remix'}
@@ -430,7 +430,7 @@ def build(args):
                 files.update(found)
                 seeds.append(name)
                 roots.append(('garrysmod/data/' + name, 'root-files'))
-    modules = MODULES + ((DEBUG_MODULE,) if args.with_debug_module else ())
+    modules = MODULES + (DEBUG_MODULES if args.with_debug_module else ())
     bootstrap = getattr(args, 'client_bootstrap', None)
     if bootstrap:
         if COMPANION_NAME in excluded:
@@ -738,7 +738,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='Build the RTX fixes package from the fixes repo.')
     ap.add_argument('--repo', default=DEFAULT_FIXES, help='the fixes repo, read only (default %s)' % DEFAULT_FIXES)
     ap.add_argument('--modules-from', help='folder with the built gmcl_ modules (default <repo>\\x86_64\\Release)')
-    ap.add_argument('--with-debug-module', action='store_true', help='also package %s' % DEBUG_MODULE)
+    ap.add_argument('--with-debug-module', action='store_true', help='also package both debug modules and their add-on')
     ap.add_argument('--client-bootstrap', metavar='DLL', help='also package the verified RTX multiplayer bootstrap as %s' % CLIENT_BOOTSTRAP)
     ap.add_argument('--lua-bin', action='append', default=[], metavar='DLL',
                     help='also package this gmcl_/gmsv_ module into garrysmod/lua/bin, such as the engine guard '

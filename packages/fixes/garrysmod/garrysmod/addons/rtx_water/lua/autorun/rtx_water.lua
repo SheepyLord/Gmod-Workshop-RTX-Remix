@@ -15,6 +15,7 @@ local FILES = {
 }
 
 if SERVER then
+	AddCSLuaFile("rtx_water/previous_native.lua")
 	for _, f in ipairs(FILES) do AddCSLuaFile(f) end
 	include("rtx_water/sv_bullets.lua")
 	return

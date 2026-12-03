@@ -7,6 +7,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -128,6 +129,27 @@ class HookSignatureAuditTests(unittest.TestCase):
         (self.game / 'bin' / 'win64').mkdir(parents=True)
         self.dll = self.game / 'bin' / 'win64' / 'studiorender.dll'
         self.dll.write_bytes(image(TEXT, [(0x1000, 0x1040)]))
+
+    def test_water_requires_the_actual_getter_and_executable_queue_evidence(self):
+        header = REPO / "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/source/rtx_water/water_queue.h"
+        for line, slot in (("X", 102), ("classic", 98)):
+            getter, queued, immediate, append, runner = audit.water_signatures(header, line)
+            self.assertEqual((getter["slot"], queued["slot"], immediate["slot"]), (slot, 145, 145))
+            image = mock.Mock(spec=audit.Image)
+            image.slot_targets.return_value = [512]
+            image.section_bytes.return_value = b"changed"
+            result = {}
+            audit.line_result(getter, image, result)
+            self.assertIn("error", result)
+            image.slot_targets.assert_called_once_with(".?AVCMaterialSystem@@", slot)
+            for row in (append, runner):
+                # An image-wide match elsewhere must never authorize this context.
+                image.matches.return_value = [100, 240]
+                result = {}
+                audit.line_result(row, image, result)
+                self.assertEqual(result["matches"], 0)
+                self.assertIn("error", result)
+                image.matches.assert_not_called()
 
     def test_an_image_places_a_match(self):
         loaded = audit.Image(self.dll)

@@ -1,0 +1,97 @@
+{
+  "previous_packaged": {
+    "size": 430592,
+    "sha256": "29b1168932dcbe54210f19c36e329043f4aaef743e6ba3546f2e4fce8914abc3",
+    "text_bytes": 280332,
+    "text_sha256": "4bc69db63e480db94c1db25584611fe4850a6770b76cc929231dd6feab44e0ad"
+  },
+  "previous_recipe_control": {
+    "size": 431104,
+    "sha256": "387107a3aff518fb1a13a16e5d30b99a1a6ec941e2579e49645dce576a0d3542",
+    "text_bytes": 280524,
+    "text_sha256": "d626a9876afe8b39ecf829ca4e5bb07a20fba99b86376d0aa96bdb73d52ef567"
+  },
+  "delivery": {
+    "x86-64": {
+      "path": "modules/gmcl_rtxdebug_win64.dll",
+      "size": 442368,
+      "sha256": "e355606cd17ad94aadf77aad4ab2e95f925db8c1815745f4a29535c13b062df6",
+      "text_bytes": 290988,
+      "text_sha256": "9ca3e74c102bed846b81179f7542b3efa1b5afe281d8f7a9aacf4a5b0bf33067",
+      "commit": "4fa8ab6d59e3003a8e4b1b7fd15f6373a8656575",
+      "patches": [
+        "packages/fixes/licenses/rtxdebug/engine-lines/rtxdebug-engine-lines.patch"
+      ],
+      "patched_tree": {
+        "source": "46144d532c0f10ad29721d76fc5c4b817c7e3920",
+        "premake5.lua": "3b903a937e677b6e52d5bf864282788ea76a28d3",
+        "premake_project.lua": "c89139a97f47c6174203574b94d591741a604e10"
+      },
+      "sdk_pin": "garrysmod_common",
+      "shared_open_tree": {
+        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+      },
+      "fixes_tree": {
+        "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",
+        "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
+        "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
+      },
+      "garrysmod_common": "a854f237b79087826aa9a98a05de5e0d2b4502b6",
+      "sourcesdk_minimal": "61bf02ea6eaedcabf66784dfb0e54c9e3feefdcc",
+      "import_libraries": {},
+      "toolchain": {
+        "premake_sha256": "aa37bb2c174cea51be381b3378a5b54406fc3339dbfa4aaef9d50875e76b8c25",
+        "vc_tools": "14.44.35207",
+        "premake": "premake5 (Premake Build Script Generator) 5.0.0-beta2",
+        "windows_sdk": "10.0.26100.0"
+      },
+      "configuration": "Release"
+    },
+    "classic": {
+      "path": "modules/gmcl_rtxdebugMain_win64.dll",
+      "size": 414720,
+      "sha256": "78191fab5e10f60e9a7823216f2d4d026870242614e91234b2ff2cae32230112",
+      "text_bytes": 277320,
+      "text_sha256": "dcdf235a88eb17e41398faa39e7295875dba541dee2be2fed538cf0155ed1ba5",
+      "commit": "4fa8ab6d59e3003a8e4b1b7fd15f6373a8656575",
+      "patches": [
+        "packages/fixes/licenses/rtxdebug/engine-lines/rtxdebug-engine-lines.patch"
+      ],
+      "patched_tree": {
+        "source": "46144d532c0f10ad29721d76fc5c4b817c7e3920",
+        "premake5.lua": "3b903a937e677b6e52d5bf864282788ea76a28d3",
+        "premake_project.lua": "c89139a97f47c6174203574b94d591741a604e10"
+      },
+      "sdk_pin": "garrysmod_common_classic",
+      "shared_open_tree": {
+        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+      },
+      "fixes_tree": {
+        "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",
+        "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
+        "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
+      },
+      "garrysmod_common": "d5d79f138fbef953aba8bc9c09edde65b6541af3",
+      "sourcesdk_minimal": "ab7be3ebe52c608bbf7b846f757fe18886b9f305",
+      "import_libraries": {
+        "tier0": {
+          "library_sha256": "a9b411e099be9edac10158123a997930a8a1f8e07872146b974152afcdad55db",
+          "definition": "tools/ci/classic-exports/tier0.def",
+          "definition_sha256": "f72a2e8231e6c6a655f168491aa02d866ee96eabe7a7542a301ae410213845fc"
+        },
+        "vstdlib": {
+          "library_sha256": "f440725f834783ebffeb6199e6429c4cf426da509c43e8d52e791f648194883a",
+          "definition": "tools/ci/classic-exports/vstdlib.def",
+          "definition_sha256": "4331645fd953fd841d78662d9902fc3e11555b66a4a956191955d6333a685ae2"
+        }
+      },
+      "toolchain": {
+        "premake_sha256": "aa37bb2c174cea51be381b3378a5b54406fc3339dbfa4aaef9d50875e76b8c25",
+        "vc_tools": "14.44.35207",
+        "premake": "premake5 (Premake Build Script Generator) 5.0.0-beta2",
+        "windows_sdk": "10.0.26100.0"
+      },
+      "configuration": "Release"
+    }
+  }
+}

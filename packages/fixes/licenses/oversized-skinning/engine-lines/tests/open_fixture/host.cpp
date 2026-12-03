@@ -8,8 +8,15 @@
 #include <cstring>
 
 namespace {
+#ifdef NL_TEST_HOOKS
+bool optionalOpen = false;
+[[noreturn]] void Accepted() { std::puts("ACCEPT"); std::fflush(stdout); ExitProcess(0); }
+#endif
 [[noreturn]] void UnexpectedCall() { ExitProcess(24); }
 [[noreturn]] void ObserveError(void*, const char* reason) {
+#ifdef NL_TEST_HOOKS
+    if (optionalOpen) std::puts(reason); else
+#endif
     std::printf("ERROR %s\n", reason);
     std::fflush(stdout);
     ExitProcess(0);
@@ -29,9 +36,22 @@ Fn Export(HMODULE module, const char* name) {
 }
 }
 
+#ifdef NL_TEST_HOOKS
+#include "optional_behavior.h"
+#endif
+
 int main(int argc, char** argv) {
-    if (argc != 5 || !SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32))
+    if ((argc != 5 && argc != 6) || !SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32))
         return 26;
+#ifdef NL_TEST_HOOKS
+    optionalOpen = argc == 6;
+    if (optionalOpen && (std::strcmp(argv[4], "lifetime") == 0 || std::strcmp(argv[4], "flag") == 0 || std::strcmp(argv[4], "neighbor") == 0 || std::strcmp(argv[4], "privacy") == 0 ||
+        std::strcmp(argv[4], "restore") == 0 || std::strcmp(argv[4], "owner") == 0 || std::strcmp(argv[4], "surface") == 0 ||
+        std::strcmp(argv[4], "repeat") == 0 || std::strcmp(argv[4], "cleanup") == 0)) {
+        try { return behavior::run(argv); }
+        catch (const std::exception& e) { std::fprintf(stderr, "%s\n",e.what()); return 47; }
+    }
+#endif
     const auto cvar = LoadLibraryW(L"vstdlib.dll");
     const auto material = LoadLibraryW(L"materialsystem.dll");
     if (!LoadLibraryW(L"tier0.dll") || !material || !cvar) return 27;
@@ -41,7 +61,7 @@ int main(int argc, char** argv) {
     const void* replacement = nullptr;
     const int readOnly = 42;
     std::array<const void*, 154> copiedTable{};
-    if (std::strcmp(argv[4], "foreign") == 0) replacement = reinterpret_cast<const void*>(&UnexpectedCall);
+    if ((std::strcmp(argv[4], "foreign") == 0 || std::strcmp(argv[4], "external") == 0)) replacement = reinterpret_cast<const void*>(&UnexpectedCall);
     if (std::strcmp(argv[4], "private") == 0) {
         // An empty private executable page models a trampoline's protection; it is never run.
         replacement = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ);
@@ -57,6 +77,9 @@ int main(int argc, char** argv) {
     std::array<const void*, 64> errorOnly;
     errorOnly.fill(reinterpret_cast<const void*>(&UnexpectedCall));
     errorOnly[18] = reinterpret_cast<const void*>(&ObserveError);
+#ifdef NL_TEST_HOOKS
+    if (optionalOpen) errorOnly[std::strcmp(argv[5], "water") == 0 ? 38 : 0] = reinterpret_cast<const void*>(&Accepted);
+#endif
     auto luaTable = errorOnly.data();
     lua_State state{};
     state.luabase = reinterpret_cast<GarrysMod::Lua::ILuaBase*>(&luaTable);

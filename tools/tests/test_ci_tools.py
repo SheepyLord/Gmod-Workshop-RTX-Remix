@@ -221,8 +221,13 @@ class CiToolTests(unittest.TestCase):
         files, settings = digest.call_args.args
         self.assertEqual(settings['garrysmod_common_classic'], classic)
         self.assertEqual(settings['garrysmod_common'], PINS['garrysmod_common'])
+        self.assertEqual(settings['optional_module_lines'], {
+            'x86-64': {'sdk_pin': 'garrysmod_common', 'rtxwater': 'gmcl_rtxwater', 'rtxdebug': 'gmcl_rtxdebug'},
+            'classic': {'sdk_pin': 'garrysmod_common_classic', 'rtxwater': 'gmcl_rtxwaterMain', 'rtxdebug': 'gmcl_rtxdebugMain'},
+        })
         used = {path.relative_to(REPO).as_posix() for path in files}
         expected = PINS['garrysmod_common']['patches'] + classic['patches'] + PINS['fixes']['patches']
+        expected += PINS['fixes']['rtxwater_patches'] + PINS['rtxdebug']['patches']
         for child in classic['submodule_patches'].values():
             expected += child['patches']
         expected += [item['definition'] for item in classic['import_libraries'].values()]

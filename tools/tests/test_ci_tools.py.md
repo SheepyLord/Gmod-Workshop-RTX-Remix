@@ -36,3 +36,5 @@ without a package part), rejection of unknown pin names, and rejection of a corr
 wrong pinned size.
 
 The module cache test enumerates the X and classic helper patches, child-repository patches, export definitions and generator. Patch replay also verifies the twentieth source tree before applying engine-lines.
+
+The module-cache test also requires both optional module patch chains in the digest. Water and the debug build share the checked Water tree containing the native open check.

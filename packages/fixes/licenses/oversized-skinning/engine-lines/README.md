@@ -65,3 +65,5 @@ The clean Release x64 follow-up build produced these images. Each imports four t
 - [tests/test_studio_model.h](tests/test_studio_model.h)
 
 [Patch, source and native regression tests](../../../../../tools/tests/test_engine_lines.py.md) · [Lua selection tests](../../../../../tools/tests/test_fixes_selection.py.md) · [Build and corresponding SDK patches](../../../../../tools/ci/build_modules.ps1.md)
+
+The optional-module review extends GPL tests/open_fixture/host.cpp and provider.cpp. optional_behavior.h supplies the registered callback cases, optional_provider.cpp the synthetic services and fixture_context.asm the context getters. The optional host uses NL_TEST_HOOKS. The compiled fixes source and public tree pins are unaffected by these test-only patch blocks.

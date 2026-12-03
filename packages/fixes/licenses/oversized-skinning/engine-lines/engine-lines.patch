@@ -3334,141 +3334,6 @@ index 0000000000000000000000000000000000000000..c7055654586b83e9d66db59cd21f4adb
 +    assert(VirtualFree(privatePage, 0, MEM_RELEASE));
 +    std::puts("PASS live material tables and interposed model-cache slots");
 +}
-diff --git a/tests/open_fixture/host.cpp b/tests/open_fixture/host.cpp
-new file mode 100644
-index 0000000000000000000000000000000000000000..bcedbd3e0c664f4976a5ba5f2992af59d464eeaf
---- /dev/null
-+++ b/tests/open_fixture/host.cpp
-@@ -0,0 +1,65 @@
-+// SPDX-License-Identifier: GPL-2.0-only
-+// A separate process per open. Only our three fixture DLLs and the client under test are present.
-+#include <Windows.h>
-+#include <GarrysMod/Lua/Interface.h>
-+#include <array>
-+#include <cstdio>
-+#include <cstdlib>
-+#include <cstring>
-+
-+namespace {
-+[[noreturn]] void UnexpectedCall() { ExitProcess(24); }
-+[[noreturn]] void ObserveError(void*, const char* reason) {
-+    std::printf("ERROR %s\n", reason);
-+    std::fflush(stdout);
-+    ExitProcess(0);
-+}
-+template<typename Fn>
-+Fn Export(HMODULE module, const char* name) {
-+    const auto address = module ? GetProcAddress(module, name) : nullptr;
-+    if (!address) {
-+        std::fprintf(stderr, "Missing test export %s (%lu)\n", name, GetLastError());
-+        ExitProcess(25);
-+    }
-+    // FARPROC is untyped. Copy its representation into the declared Windows x64 ABI.
-+    Fn function;
-+    static_assert(sizeof(function) == sizeof(address));
-+    std::memcpy(&function, &address, sizeof(function));
-+    return function;
-+}
-+}
-+
-+int main(int argc, char** argv) {
-+    if (argc != 5 || !SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32))
-+        return 26;
-+    const auto cvar = LoadLibraryW(L"vstdlib.dll");
-+    const auto material = LoadLibraryW(L"materialsystem.dll");
-+    if (!LoadLibraryW(L"tier0.dll") || !material || !cvar) return 27;
-+    Export<void(*)(const char*)>(cvar, "SetCvarVersion")(argv[2]);
-+    const unsigned length = static_cast<unsigned>(std::strtoul(argv[3], nullptr, 10));
-+    const unsigned allowSlot = std::strcmp(argv[2], "VEngineCvar004") == 0 ? 118 : 122;
-+    const void* replacement = nullptr;
-+    const int readOnly = 42;
-+    std::array<const void*, 154> copiedTable{};
-+    if (std::strcmp(argv[4], "foreign") == 0) replacement = reinterpret_cast<const void*>(&UnexpectedCall);
-+    if (std::strcmp(argv[4], "private") == 0) {
-+        // An empty private executable page models a trampoline's protection; it is never run.
-+        replacement = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ);
-+        if (!replacement) return 28;
-+    }
-+    if (std::strcmp(argv[4], "data") == 0) replacement = &readOnly;
-+    Export<void(*)(unsigned, unsigned, const void*, const void**)>(material, "SetMaterialTable")(
-+        length, allowSlot, replacement, std::strcmp(argv[4], "copied") == 0 ? copiedTable.data() : nullptr);
-+
-+    const auto client = LoadLibraryA(argv[1]);
-+    if (!client || GetModuleHandleW(L"shaderapidx9.dll") || GetModuleHandleW(L"lua_shared.dll")) return 29;
-+    // The early failure calls only ILuaBase::ThrowError (slot 18 in both GMod Lua interfaces).
-+    std::array<const void*, 64> errorOnly;
-+    errorOnly.fill(reinterpret_cast<const void*>(&UnexpectedCall));
-+    errorOnly[18] = reinterpret_cast<const void*>(&ObserveError);
-+    auto luaTable = errorOnly.data();
-+    lua_State state{};
-+    state.luabase = reinterpret_cast<GarrysMod::Lua::ILuaBase*>(&luaTable);
-+    Export<int(*)(lua_State*)>(client, "gmod13_open")(&state);
-+    return 30; // Neither the next initialization step nor a mismatch was observed.
-+}
-diff --git a/tests/open_fixture/provider.cpp b/tests/open_fixture/provider.cpp
-new file mode 100644
-index 0000000000000000000000000000000000000000..eb712e99f2b6b1d490129de0fc73018acae0de37
---- /dev/null
-+++ b/tests/open_fixture/provider.cpp
-@@ -0,0 +1,58 @@
-+// SPDX-License-Identifier: GPL-2.0-only
-+// Stand-ins for tier0, vstdlib and materialsystem in the linked module-open test.
-+#include <Windows.h>
-+#include <algorithm>
-+#include <cstdio>
-+#include <cstdlib>
-+#include <cstring>
-+
-+namespace {
-+const char* cvarVersion = "";
-+const int typeRecord = 42;
-+#pragma section(".testvt", read)
-+__declspec(allocate(".testvt")) const void* slots[154]{};
-+const void** materialTable = slots;
-+void MaterialMethod() { ExitProcess(21); } // The gate must never dispatch through the table.
-+
-+class Allocator {
-+public:
-+    virtual void* AllocDebug(size_t size, const char*, int) { return std::malloc(size); }
-+    virtual void* Alloc(size_t size) { return std::malloc(size); }
-+    virtual void* ReallocDebug(void* p, size_t size, const char*, int) { return std::realloc(p, size); }
-+    virtual void* Realloc(void* p, size_t size) { return std::realloc(p, size); }
-+    virtual void FreeDebug(void* p, const char*, int) { std::free(p); }
-+    virtual void Free(void* p) { std::free(p); }
-+} allocator;
-+}
-+
-+extern "C" {
-+__declspec(dllexport) void* g_pMemAlloc = &allocator;
-+__declspec(dllexport) void Warning(const char*, ...) {}
-+__declspec(dllexport) void Error(const char*, ...) { ExitProcess(22); }
-+__declspec(dllexport) void Msg(const char* format, ...) {
-+    // This is the first log after CheckEngineLine succeeds. Stop before any device or game work.
-+    if (std::strcmp(format, "[gmRTX - Binary Module] - Module loaded!\n") == 0) {
-+        std::puts("ACCEPT");
-+        std::fflush(stdout);
-+        ExitProcess(0);
-+    }
-+}
-+__declspec(dllexport) void SetCvarVersion(const char* version) { cvarVersion = version; }
-+__declspec(dllexport) void SetMaterialTable(unsigned length, unsigned allowSlot, const void* replacement,
-+                                           const void** copy) {
-+    if (length > 152 || allowSlot >= length) ExitProcess(23);
-+    DWORD saved{}, unused{};
-+    if (!VirtualProtect(slots, sizeof(slots), PAGE_READWRITE, &saved) || saved != PAGE_READONLY) ExitProcess(31);
-+    std::fill_n(slots, 154, reinterpret_cast<const void*>(&MaterialMethod));
-+    slots[length] = &typeRecord;
-+    if (replacement) slots[allowSlot] = replacement;
-+    if (!VirtualProtect(slots, sizeof(slots), saved, &unused)) ExitProcess(32);
-+    if (copy) std::copy_n(slots, 154, copy);
-+    materialTable = copy ? copy : slots;
-+}
-+__declspec(dllexport) void* CreateInterface(const char* name, int*) {
-+    if (std::strcmp(name, cvarVersion) == 0) return &cvarVersion;
-+    if (std::strcmp(name, "VMaterialSystem080") == 0) return &materialTable;
-+    return nullptr;
-+}
-+}
 diff --git a/tests/test_culling.h b/tests/test_culling.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..db5387b6ee664994ef2dec13b1dd53aeef0dfe61
@@ -3770,4 +3635,577 @@ index 0000000000000000000000000000000000000000..f5866ba1e8ed2299ea3329f9476cba4a
 +    saved.Write(config);
 +    assert(config.bSoftwareSkin && config.bSoftwareLighting && !config.bDrawNormals && config.bDrawTangentFrame);
 +    assert(config.bFlex && config.bWireframe && config.drawEntities == 5);
++}
+diff --git a/tests/open_fixture/fixture_context.asm b/tests/open_fixture/fixture_context.asm
+new file mode 100644
+index 0000000000000000000000000000000000000000..3fc98ed3785c439f075e1987d2592a1adabf4ada
+--- /dev/null
++++ b/tests/open_fixture/fixture_context.asm
+@@ -0,0 +1,52 @@
++; SPDX-License-Identifier: GPL-2.0-only
++; Synthetic GetRenderContext implementations. The test TLS getter returns a
++; fixture context. The instructions model the two ABI witnesses checked by Water.
++EXTERN FixtureTlsGet:PROC
++EXTERN FixtureTlsSet:PROC
++.data
++fixtureKey QWORD 0
++readTls QWORD FixtureTlsGet
++writeTls QWORD FixtureTlsSet
++.code
++ContextX PROC
++    db 040h
++    push rbx
++    sub rsp,20h
++    mov rbx,rcx
++    lea rcx,fixtureKey
++    call qword ptr [readTls]
++    test rax,rax
++    jnz short xDone
++    lea rdx,[rbx+24c0h]
++    lea rcx,fixtureKey
++    call qword ptr [writeTls]
++    lea rax,[rbx+24c0h]
++xDone:
++    add rsp,20h
++    pop rbx
++    ret
++ContextX ENDP
++ContextClassic PROC
++    mov [rsp+8],rbx
++    push rdi
++    sub rsp,20h
++    mov rbx,rcx
++    add rcx,24c8h
++    call qword ptr [readTls]
++    test rax,rax
++    jnz short cDone
++    lea rdx,[rbx+24d0h]
++    lea rcx,[rbx+24c8h]
++    call qword ptr [writeTls]
++    lea rax,[rbx+24d0h]
++cDone:
++    mov rbx,[rsp+30h]
++    add rsp,20h
++    pop rdi
++    ret
++ContextClassic ENDP
++ImmediateQueue PROC
++    xor eax,eax
++    ret
++ImmediateQueue ENDP
++END
+diff --git a/tests/open_fixture/host.cpp b/tests/open_fixture/host.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d147eb8ce86dddb72190f74a93e0138f3758997
+--- /dev/null
++++ b/tests/open_fixture/host.cpp
+@@ -0,0 +1,88 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// A separate process per open. Only our three fixture DLLs and the client under test are present.
++#include <Windows.h>
++#include <GarrysMod/Lua/Interface.h>
++#include <array>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++namespace {
++#ifdef NL_TEST_HOOKS
++bool optionalOpen = false;
++[[noreturn]] void Accepted() { std::puts("ACCEPT"); std::fflush(stdout); ExitProcess(0); }
++#endif
++[[noreturn]] void UnexpectedCall() { ExitProcess(24); }
++[[noreturn]] void ObserveError(void*, const char* reason) {
++#ifdef NL_TEST_HOOKS
++    if (optionalOpen) std::puts(reason); else
++#endif
++    std::printf("ERROR %s\n", reason);
++    std::fflush(stdout);
++    ExitProcess(0);
++}
++template<typename Fn>
++Fn Export(HMODULE module, const char* name) {
++    const auto address = module ? GetProcAddress(module, name) : nullptr;
++    if (!address) {
++        std::fprintf(stderr, "Missing test export %s (%lu)\n", name, GetLastError());
++        ExitProcess(25);
++    }
++    // FARPROC is untyped. Copy its representation into the declared Windows x64 ABI.
++    Fn function;
++    static_assert(sizeof(function) == sizeof(address));
++    std::memcpy(&function, &address, sizeof(function));
++    return function;
++}
++}
++
++#ifdef NL_TEST_HOOKS
++#include "optional_behavior.h"
++#endif
++
++int main(int argc, char** argv) {
++    if ((argc != 5 && argc != 6) || !SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32))
++        return 26;
++#ifdef NL_TEST_HOOKS
++    optionalOpen = argc == 6;
++    if (optionalOpen && (std::strcmp(argv[4], "lifetime") == 0 || std::strcmp(argv[4], "flag") == 0 || std::strcmp(argv[4], "neighbor") == 0 || std::strcmp(argv[4], "privacy") == 0 ||
++        std::strcmp(argv[4], "restore") == 0 || std::strcmp(argv[4], "owner") == 0 || std::strcmp(argv[4], "surface") == 0 ||
++        std::strcmp(argv[4], "repeat") == 0 || std::strcmp(argv[4], "cleanup") == 0)) {
++        try { return behavior::run(argv); }
++        catch (const std::exception& e) { std::fprintf(stderr, "%s\n",e.what()); return 47; }
++    }
++#endif
++    const auto cvar = LoadLibraryW(L"vstdlib.dll");
++    const auto material = LoadLibraryW(L"materialsystem.dll");
++    if (!LoadLibraryW(L"tier0.dll") || !material || !cvar) return 27;
++    Export<void(*)(const char*)>(cvar, "SetCvarVersion")(argv[2]);
++    const unsigned length = static_cast<unsigned>(std::strtoul(argv[3], nullptr, 10));
++    const unsigned allowSlot = std::strcmp(argv[2], "VEngineCvar004") == 0 ? 118 : 122;
++    const void* replacement = nullptr;
++    const int readOnly = 42;
++    std::array<const void*, 154> copiedTable{};
++    if ((std::strcmp(argv[4], "foreign") == 0 || std::strcmp(argv[4], "external") == 0)) replacement = reinterpret_cast<const void*>(&UnexpectedCall);
++    if (std::strcmp(argv[4], "private") == 0) {
++        // An empty private executable page models a trampoline's protection; it is never run.
++        replacement = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ);
++        if (!replacement) return 28;
++    }
++    if (std::strcmp(argv[4], "data") == 0) replacement = &readOnly;
++    Export<void(*)(unsigned, unsigned, const void*, const void**)>(material, "SetMaterialTable")(
++        length, allowSlot, replacement, std::strcmp(argv[4], "copied") == 0 ? copiedTable.data() : nullptr);
++
++    const auto client = LoadLibraryA(argv[1]);
++    if (!client || GetModuleHandleW(L"shaderapidx9.dll") || GetModuleHandleW(L"lua_shared.dll")) return 29;
++    // The early failure calls only ILuaBase::ThrowError (slot 18 in both GMod Lua interfaces).
++    std::array<const void*, 64> errorOnly;
++    errorOnly.fill(reinterpret_cast<const void*>(&UnexpectedCall));
++    errorOnly[18] = reinterpret_cast<const void*>(&ObserveError);
++#ifdef NL_TEST_HOOKS
++    if (optionalOpen) errorOnly[std::strcmp(argv[5], "water") == 0 ? 38 : 0] = reinterpret_cast<const void*>(&Accepted);
++#endif
++    auto luaTable = errorOnly.data();
++    lua_State state{};
++    state.luabase = reinterpret_cast<GarrysMod::Lua::ILuaBase*>(&luaTable);
++    Export<int(*)(lua_State*)>(client, "gmod13_open")(&state);
++    return 30; // Neither the next initialization step nor a mismatch was observed.
++}
+diff --git a/tests/open_fixture/optional_behavior.h b/tests/open_fixture/optional_behavior.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1181e2f88fb5ee0df2ce92734ffdd981c0139329
+--- /dev/null
++++ b/tests/open_fixture/optional_behavior.h
+@@ -0,0 +1,212 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Included by the GPL module-open host only. Exercise registered Lua callbacks
++// from the actual DLLs with local, deterministic providers and a small Lua stack.
++#include <map>
++#include <memory>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++namespace behavior {
++using Fn = GarrysMod::Lua::CFunc;
++namespace Type = GarrysMod::Lua::Type;
++struct V {
++    int type = Type::Nil;
++    double n = 0;
++    std::string text;
++    Fn fn = nullptr;
++    std::shared_ptr<std::map<std::string,V>> fields;
++    static V number(double n) { V v; v.type=Type::Number; v.n=n; return v; }
++    static V boolean(bool b) { auto v=number(b); v.type=Type::Bool; return v; }
++    static V str(std::string s) { V v; v.type=Type::String; v.text=std::move(s); return v; }
++    static V function(Fn f) { V v; v.type=Type::Function; v.fn=f; return v; }
++    static V table() { V v; v.type=Type::Table; v.fields=std::make_shared<std::map<std::string,V>>(); return v; }
++    static V array(std::initializer_list<V> args) {
++        auto v=table(); int i=0;
++        for(const auto& a:args) (*v.fields)["#"+std::to_string(++i)]=a;
++        return v;
++    }
++    static std::string key(const V& k) { return k.type==Type::Number ? "#"+std::to_string(static_cast<int>(k.n)) : k.text; }
++    V get(const std::string& key) const {
++        if (fields) { auto it=fields->find(key); if(it!=fields->end()) return it->second; }
++        return {};
++    }
++};
++inline void check(bool ok,const char* what) { if (!ok) throw std::runtime_error(what); }
++struct Realm {
++    const void** table;
++    lua_State* stateptr;
++    lua_State state{};
++    std::array<const void*,64> methods{};
++    std::vector<V> stack;
++    V globals=V::table();
++    bool rawOnly=false;
++    std::string setting;
++    V& at(int i) {
++        if(i==GarrysMod::Lua::INDEX_GLOBAL) return globals;
++        return stack.at(i<0 ? stack.size()+i : static_cast<size_t>(i-1));
++    }
++    V take() { V v=stack.back(); stack.pop_back(); return v; }
++    static int top(Realm* r) { return static_cast<int>(r->stack.size()); }
++    static void push(Realm* r,int i) { V v=r->at(i); r->stack.push_back(v); }
++    static void pop(Realm* r,int n) { check(n>=0 && n<=top(r),"bad Lua pop");r->stack.resize(r->stack.size()-n); }
++    static void rawget(Realm* r,int i) { V t=r->at(i);V k=r->take();r->stack.push_back(t.get(V::key(k))); }
++    static void get(Realm* r,int i) { check(!r->rawOnly,"array lookup permitted metamethods");rawget(r,i); }
++    static void field(Realm* r,int i,const char* k) {
++        check(!r->rawOnly,"field lookup permitted metamethods"); V v=r->at(i).get(k);r->stack.push_back(v);
++    }
++    static void setfield(Realm* r,int i,const char* name) { auto t=r->at(i).fields; (*t)[name]=r->take(); }
++    static void create(Realm* r) { r->stack.push_back(V::table()); }
++    static void rawset(Realm* r,int i) { auto t=r->at(i).fields;V v=r->take(),k=r->take();(*t)[V::key(k)]=v; }
++    static void insert(Realm* r,int i) { auto pos=top(r)+i; V v=r->take(); r->stack.insert(r->stack.begin()+pos,v); }
++    static void remove(Realm* r,int i) { auto pos=i<0?top(r)+i:i-1; r->stack.erase(r->stack.begin()+pos); }
++    static void err(Realm*,const char* why) { throw std::runtime_error(why); }
++    static int type(Realm* r,int i) { if(i!=GarrysMod::Lua::INDEX_GLOBAL && (i>top(r)||i < -top(r)))return Type::None;return r->at(i).type; }
++    static bool is(Realm* r,int i,int t) {return type(r,i)==t;}
++    static void expect(Realm* r,int i,int t) {check(is(r,i,t),"unexpected Lua type");}
++    static const char* string(Realm* r,int i,unsigned* len) {
++        const auto& s=r->at(i).text;if(len)*len=static_cast<unsigned>(s.size());return s.c_str();
++    }
++    static double num(Realm* r,int i) { return r->at(i).n; }
++    static bool boolean(Realm* r,int i) { return num(r,i)!=0; }
++    static void nil(Realm* r) {r->stack.emplace_back();}
++    static void str(Realm* r,const char* s,unsigned n) { r->stack.push_back(V::str(n?std::string(s,n):s)); }
++    static void number(Realm* r,double n) {r->stack.push_back(V::number(n));}
++    static void flag(Realm* r,bool b) {r->stack.push_back(V::boolean(b));}
++    static void cfunc(Realm* r,Fn cb) {r->stack.push_back(V::function(cb));}
++    static void special(Realm* r,int) {r->stack.push_back(r->globals);}
++    static int length(Realm* r,int i) {
++        const auto& v=r->at(i); int n=0;
++        while(v.fields && v.fields->count("#"+std::to_string(n+1)))++n;
++        return n;
++    }
++    static void setstate(Realm* r,lua_State* s) {r->stateptr=s;}
++    static int setConfig(lua_State*) {return 0;}
++    static int pcall(Realm* r,int args,int results,int) {
++        check(args==2 && results==1 && r->at(-3).fn==&setConfig,"unexpected Lua protected call");
++        r->setting=r->at(-1).text;pop(r,3);flag(r,true);return 0;
++    }
++    Realm() : table(methods.data()), stateptr(&state) {
++        methods.fill(reinterpret_cast<const void*>(&UnexpectedCall));
++        auto bind=[&](size_t slot,auto f){methods[slot]=reinterpret_cast<const void*>(f);};
++        bind(0,&top);bind(1,&push);bind(2,&pop);bind(3,&get);bind(4,&field);bind(5,&setfield);bind(6,&create);
++        bind(7,&rawset);bind(11,&pcall);bind(14,&insert);bind(15,&remove);bind(18,&err);bind(19,&expect);
++        bind(21,&rawget);bind(22,&rawset);bind(23,&string);bind(24,&num);bind(25,&boolean);
++        bind(28,&nil);bind(29,&str);bind(30,&number);bind(31,&flag);bind(32,&cfunc);
++        bind(38,&special);bind(39,&is);bind(40,&type);bind(44,&num);bind(45,&length);bind(50,&setstate);
++        state.luabase=reinterpret_cast<GarrysMod::Lua::ILuaBase*>(this);
++        auto config=V::table();(*config.fields)["SetConfigVariable"]=V::function(&setConfig);
++        (*globals.fields)["RemixConfig"]=config;
++    }
++    std::vector<V> call(V api,const char* name,std::initializer_list<V> args={}) {
++        auto function=api.get(name).fn;check(function!=nullptr,name);
++        stack=args;int n=function(&state);
++        check(n>=0 && n<=top(this),"bad result count");
++        return {stack.end()-n,stack.end()};
++    }
++};
++inline bool yes(const std::vector<V>& v) { return !v.empty() && v[0].type==Type::Bool && v[0].n!=0; }
++
++inline int run(char** argv) {
++    const std::string family=argv[5],scenario=argv[4]; const bool classic=std::strcmp(argv[2],"VEngineCvar004")==0;
++    Realm lua,other;
++    auto load=[](const std::string& path) {
++        HMODULE m=LoadLibraryA(path.c_str());check(m!=nullptr,path.c_str());return m;
++    };
++    std::vector<HMODULE> all;
++    auto provider=[&](const char* path) {
++        HMODULE m=load(path);Export<void(*)(bool,void*)>(m,"ConfigureOptional")(classic,&lua);
++        all.push_back(m);return m;
++    };
++    auto tier=provider("bin\\win64\\tier0.dll"), cvar=provider("bin\\win64\\vstdlib.dll");
++    auto mat=provider("bin\\win64\\materialsystem.dll"), eng=provider("bin\\win64\\engine.dll");
++    auto api=provider("bin\\win64\\d3d9.dll");
++    provider(classic?"garrysmod\\bin\\win64\\lua_shared.dll":"bin\\win64\\lua_shared.dll");
++    load(classic?"garrysmod\\lua\\bin\\gmcl_RTXFixesBinaryMain_win64.dll":"garrysmod\\lua\\bin\\gmcl_RTXFixesBinary_win64.dll");
++    Export<void(*)(const char*)>(cvar,"SetCvarVersion")(argv[2]);
++    Export<void(*)(unsigned,unsigned,const void*,const void**)>(mat,"SetMaterialTable")(classic?147:151,100,nullptr,nullptr);
++    const auto dll=load(std::string("garrysmod\\lua\\bin\\")+argv[1]);
++    auto open=Export<int(*)(lua_State*)>(dll,"gmod13_open"),close=Export<int(*)(lua_State*)>(dll,"gmod13_close");
++    auto evidence=[](HMODULE m,int n) {return Export<int(*)(int)>(m,"Evidence")(n);};
++    auto session=[&](bool f,bool l,bool c) {for(auto m:all)Export<void(*)(bool,bool,bool)>(m,"SetSession")(f,l,c);};
++    auto waterContext=Export<void(*)(bool,bool)>(mat,"SetWaterContext");
++    auto setContext=[&](bool valid,bool fail) {waterContext(valid,false);Export<void(*)(bool,bool)>(api,"SetWaterContext")(true,fail);};
++    session(false,false,false);
++    check(open(&lua.state)==0,"open");
++    if(family=="debug") {
++        const auto debug=lua.globals.get("RTXDebug"), engine=debug.get("Engine"),remix=debug.get("Remix");
++        if(scenario=="flag" || scenario=="neighbor") {
++            if(scenario=="neighbor") Export<void(*)()>(tier,"UseNeighbor")();
++            for(bool f : {false,true,false}) {
++                session(f,true,true);int before=evidence(tier,0);
++                auto status=lua.call(debug,"Status").at(0);
++                check(evidence(tier,0)>before && bool(status.get("insecure_launch").n)==f,"native FindParm result");
++                check(bool(status.get("can_mutate").n)==f,"developer gate");
++            }
++        } else if(scenario=="lifetime") {
++            lua.call(debug,"Status");
++            close(&lua.state);
++            check(FreeLibrary(cvar) && !GetModuleHandleW(L"vstdlib.dll"),"provider reference survived native close");
++        } else if(scenario=="privacy") {
++            for(int i=0;i<8;++i) {
++                session(i&1,i&2,i&4);int before=evidence(eng,1);
++                auto world=lua.call(engine,"World").at(0);
++                check((world.get("game_directory").type==Type::String)==(i==7),"private World field");
++                check((world.get("map").type==Type::String)==(i==7),"private text in other diagnostic fields");
++                check(evidence(eng,1)-before==(i==7),"private engine method called");
++            }
++        } else if(scenario=="restore" || scenario=="owner") {
++            auto r=lua.call(remix,"SetConfig",{V::str("rtx.fixture"),V::str("changed"),V::str("baseline")});
++            check(yes(r) && lua.setting=="changed","override application");
++            if (scenario=="owner") {
++                check(open(&lua.state)==0,"repeat debug open");
++                bool refused=false;try { open(&other.state); } catch(const std::exception&) { refused=true; }
++                check(refused,"second debug owner accepted");
++                close(&other.state);check(lua.setting=="changed","foreign close restored the override");
++            }
++            close(&lua.state);check(lua.setting=="baseline","matching owner failed to restore on native close");
++        } else check(false,"unknown debug case");
++    } else {
++        auto water=lua.globals.get("RTXWaterNative");
++        check(yes(lua.call(water,"Init")),"Water.Init");
++        auto material=[&] {check(yes(lua.call(water,"SetMaterial",{V::table()})),"Water.SetMaterial");};
++        auto flush=[&](int frame) {return lua.call(water,"Flush",{V::number(frame)});};
++        auto surface=[&](double end) {
++            auto poly=V::array({V::number(end-64),V::number(0),V::number(end),V::number(0),
++                                V::number(end),V::number(64),V::number(end-64),V::number(64)});
++            auto plane=V::table();(*plane.fields)["polys"]=V::array({poly});
++            return lua.call(water,"SetSurface",{V::array({plane}),V::number(256)});
++        };
++        material();check(yes(flush(1)),"initial material flush");
++        if(scenario=="repeat") {
++            check(open(&lua.state)==0,"repeat Water open");
++            bool refused=false;try { open(&other.state); } catch(const std::exception&) { refused=true; }
++            check(refused,"second Water owner accepted");
++            close(&other.state);material();
++            check(yes(flush(2)) && evidence(api,2)==2,"repeat open or foreign close invalidated initialized surface");
++        } else if(scenario=="surface") {
++            lua.rawOnly=true;
++            auto n=surface(64);check(n.at(0).type==Type::Number && n[0].n==1,"bounded surface");
++            check(surface(65537).at(0).type==Type::Nil,"out-of-range coordinate");
++            auto settings=V::table();(*settings.fields)["strength"]=V::number(1.5);
++            check(lua.call(water,"SetWaves",{settings}).empty(),"raw wave options");
++            lua.rawOnly=false;setContext(true,true);
++            check(surface(128).at(0).type==Type::Nil,"renderer declined the replacement");
++            auto stats=lua.call(water,"Stats").at(0);
++            check(stats.get("tilesTotal").n==1 && stats.get("staticMeshes").n==1 && evidence(api,5)==0,"lost previous surface");
++        } else if(scenario=="cleanup") {
++            check(surface(64).at(0).n==1,"cleanup surface");
++            material();setContext(false,false);check(!yes(flush(2)),"expected refusal");
++            lua.call(water,"Shutdown");check(!yes(flush(3)),"unverified cleanup accepted");
++            setContext(true,false);std::vector<V> done;
++            for(int i=4;i<12;++i) done=flush(i);
++            check(yes(done) && done.size()==2 && done[1].n,"cleanup did not drain");
++            check(evidence(api,2)==1 && evidence(api,3)==1 && evidence(api,4)==1 && evidence(api,5)==1,
++                  "cleanup did not cancel the pending material update or retire every resource");
++        } else check(false,"unknown Water case");
++    }
++    close(&lua.state);
++    std::puts("PASS linked behavior");return 0;
++}
++}
++
+diff --git a/tests/open_fixture/optional_provider.cpp b/tests/open_fixture/optional_provider.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5369fdfddef9cdcdc3cb550ea854f74385d16e3
+--- /dev/null
++++ b/tests/open_fixture/optional_provider.cpp
+@@ -0,0 +1,117 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Only the synthetic host links this file. A wrong virtual call terminates the case.
++#include <Windows.h>
++#include <array>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++
++extern "C" void* ContextX(void*);
++extern "C" void* ContextClassic(void*);
++extern "C" void* ImmediateQueue(void*);
++namespace {
++using Slot = const void*;
++template<size_t N> struct Object {
++    std::array<Slot,N> methods{};
++    Slot* table = methods.data();
++    void* self() { return &table; }
++};
++Object<234> context;
++Object<16> commandLine;
++Object<48> cvars;
++Object<112> engine;
++Object<10> channel, luaShared;
++Object<32> varMethods;
++alignas(16) std::array<unsigned char,160> variable{};
++bool classic, flag, local, cheats, validContext = true, failMesh = false;
++int flagCalls, directoryCalls, creates, destroys, meshes, retired;
++void* clientLua;
++[[noreturn]] void Wrong() { ExitProcess(53); }
++void* Nothing() { return nullptr; }
++void Noop() {}
++int One() { return 1; }
++int FindParm(void*, const char* name) {
++    if (std::strcmp(name,"-insecure")) Wrong();
++    ++flagCalls; return flag ? 2 : 0;
++}
++void* FindVar(void*,const char* name) { return !std::strcmp(name,"sv_cheats") ? variable.data() : nullptr; }
++int GetInt() { return cheats ? 1 : 0; }
++bool Connected() { return true; }
++bool Loopback() { return local; }
++bool NoDemo() { return false; }
++void* Channel() { return channel.self(); }
++void Screen(void*,int& width,int& height) { width=800; height=600; }
++const char* Map() {
++    static const std::string diagnostic = std::string(1, 'Q') + ":/fixture/map.bsp";
++    return diagnostic.c_str();
++}
++const char* Directory() { ++directoryCalls; return "fixture-installation"; }
++void* Realm(void*,unsigned char realm) { return realm == 0 ? clientLua : nullptr; }
++int MakeMaterial(const void*,void** handle) { ++creates; *handle=&creates; return 0; }
++int DropMaterial(void*) { ++destroys; return 0; }
++int MakeMesh(const void*,void** handle) { if (failMesh) return 1; ++meshes; *handle=&meshes; return 0; }
++int DropMesh(void*) { ++retired; return 0; }
++template<size_t N> void Clear(Object<N>& o) { o.methods.fill(reinterpret_cast<Slot>(&Wrong)); }
++}
++
++extern "C" {
++void* FixtureTlsGet() { return validContext ? context.self() : nullptr; }
++void FixtureTlsSet() { Wrong(); }
++__declspec(dllexport) void ConfigureOptional(bool isClassic,void* lua) {
++    classic=isClassic; clientLua=lua;
++    Clear(commandLine); Clear(cvars); Clear(engine); Clear(channel); Clear(luaShared); Clear(context); Clear(varMethods);
++    commandLine.methods[classic ? 10 : 11] = reinterpret_cast<Slot>(&FindParm);
++    for (int i : {classic?10:14,classic?11:15}) cvars.methods[i]=reinterpret_cast<Slot>(&Nothing);
++    for (int i : {classic?12:16,classic?13:17}) cvars.methods[i]=reinterpret_cast<Slot>(&FindVar);
++    for (int i : {classic?6:10,classic?7:11}) cvars.methods[i]=reinterpret_cast<Slot>(&Noop);
++    varMethods.methods[13]=reinterpret_cast<Slot>(&GetInt);
++    auto table=varMethods.table; void* parent=variable.data();
++    std::memcpy(variable.data(),&table,sizeof(table)); std::memcpy(variable.data()+56,&parent,sizeof(parent));
++    engine.methods[5]=reinterpret_cast<Slot>(&Screen);
++    for (int i : {12,21,52}) engine.methods[i]=reinterpret_cast<Slot>(&One);
++    for (int i : {26,27}) engine.methods[i]=reinterpret_cast<Slot>(&Connected);
++    engine.methods[35]=reinterpret_cast<Slot>(&Directory); engine.methods[51]=reinterpret_cast<Slot>(&Map);
++    engine.methods[72]=reinterpret_cast<Slot>(&Channel); engine.methods[76]=reinterpret_cast<Slot>(&NoDemo);
++    channel.methods[6]=reinterpret_cast<Slot>(&Loopback); luaShared.methods[6]=reinterpret_cast<Slot>(&Realm);
++    context.methods[145]=reinterpret_cast<Slot>(&ImmediateQueue);
++}
++__declspec(dllexport) void UseNeighbor() {
++    // Model the neighboring parameter-count operation. It is executable, and
++    // its nonzero answer must never be interpreted as a flag match.
++    commandLine.methods[classic ? 10 : 11] = reinterpret_cast<Slot>(&One);
++}
++__declspec(dllexport) void SetSession(bool launch,bool loopback,bool allowCheats) {
++    flag=launch;local=loopback;cheats=allowCheats;
++    const int value=classic ? int(cheats) : (int(cheats)^static_cast<int>(reinterpret_cast<uintptr_t>(variable.data())));
++    std::memcpy(variable.data()+88,&value,sizeof(value));
++}
++__declspec(dllexport) int Evidence(int which) {
++    const int values[]={flagCalls,directoryCalls,creates,destroys,meshes,retired};
++    return values[which];
++}
++__declspec(dllexport) void SetWaterContext(bool valid,bool fail) {
++    // Leave the object readable in refusal tests. Its method simply has the wrong shape.
++    validContext=true; failMesh=fail;
++    context.methods[145]= valid ? reinterpret_cast<Slot>(&ImmediateQueue) : reinterpret_cast<Slot>(&Wrong);
++}
++__declspec(dllexport) void* CommandLine() { return classic ? nullptr : commandLine.self(); }
++__declspec(dllexport) void* CommandLine_Tier0() { return classic ? commandLine.self() : nullptr; }
++void* OptionalInterface(const char* name) {
++    if (!std::strcmp(name,classic?"VEngineCvar004":"VEngineCvar007")) return cvars.self();
++    if (!std::strcmp(name,"VEngineClient015")) return engine.self();
++    if (!std::strcmp(name,"LUASHARED003")) return luaShared.self();
++    return nullptr;
++}
++void* OptionalContextGetter() { return reinterpret_cast<void*>(classic ? &ContextClassic : &ContextX); }
++// First six entries of the pinned Remix C API 0.1000.1. The consumer zero-initializes the table.
++__declspec(dllexport) int remixapi_InitializeLibrary(const void*,Slot* out) {
++    out[1]=reinterpret_cast<Slot>(&MakeMaterial);out[2]=reinterpret_cast<Slot>(&DropMaterial);
++    out[4]=reinterpret_cast<Slot>(&MakeMesh);out[5]=reinterpret_cast<Slot>(&DropMesh);return 0;
++}
++__declspec(dllexport) int remixapi_CreatePersistentInstance(const void*,uint64_t* handle) { *handle=1; return 0; }
++__declspec(dllexport) int remixapi_UpdatePersistentInstance(uint64_t,const void*) { return 0; }
++__declspec(dllexport) int remixapi_DestroyPersistentInstance(uint64_t) { return 0; }
++}
++
+diff --git a/tests/open_fixture/provider.cpp b/tests/open_fixture/provider.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..33594889da96554847c07512b4f530615fdda714
+--- /dev/null
++++ b/tests/open_fixture/provider.cpp
+@@ -0,0 +1,74 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Stand-ins for tier0, vstdlib and materialsystem in the linked module-open test.
++#include <Windows.h>
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++#ifdef NL_TEST_HOOKS
++extern "C" void* OptionalInterface(const char*);
++extern "C" void* OptionalContextGetter();
++#endif
++namespace {
++const char* cvarVersion = "";
++const int typeRecord = 42;
++#pragma section(".testvt", read)
++__declspec(allocate(".testvt")) const void* slots[154]{};
++const void** materialTable = slots;
++void MaterialMethod() { ExitProcess(21); } // The gate must never dispatch through the table.
++
++class Allocator {
++public:
++    virtual void* AllocDebug(size_t size, const char*, int) { return std::malloc(size); }
++    virtual void* Alloc(size_t size) { return std::malloc(size); }
++    virtual void* ReallocDebug(void* p, size_t size, const char*, int) { return std::realloc(p, size); }
++    virtual void* Realloc(void* p, size_t size) { return std::realloc(p, size); }
++    virtual void FreeDebug(void* p, const char*, int) { std::free(p); }
++    virtual void Free(void* p) { std::free(p); }
++} allocator;
++}
++
++extern "C" {
++__declspec(dllexport) void* g_pMemAlloc = &allocator;
++__declspec(dllexport) void Warning(const char*, ...) {}
++__declspec(dllexport) void Error(const char*, ...) { ExitProcess(22); }
++__declspec(dllexport) void Msg(const char* format, ...) {
++    // This is the first log after CheckEngineLine succeeds. Stop before any device or game work.
++    if (std::strcmp(format, "[gmRTX - Binary Module] - Module loaded!\n") == 0) {
++        std::puts("ACCEPT");
++        std::fflush(stdout);
++        ExitProcess(0);
++    }
++}
++__declspec(dllexport) void SetCvarVersion(const char* version) { cvarVersion = version; }
++__declspec(dllexport) void SetMaterialTable(unsigned length, unsigned allowSlot, const void* replacement,
++                                           const void** copy) {
++    if (length > 152 || allowSlot >= length) ExitProcess(23);
++    DWORD saved{}, unused{};
++    if (!VirtualProtect(slots, sizeof(slots), PAGE_READWRITE, &saved) || saved != PAGE_READONLY) ExitProcess(31);
++    std::fill_n(slots, 154, reinterpret_cast<const void*>(&MaterialMethod));
++    slots[length] = &typeRecord;
++#ifdef NL_TEST_HOOKS
++    slots[length == 151 ? 102 : 98] = OptionalContextGetter();
++#endif
++    if (replacement) slots[allowSlot] = replacement;
++    if (!VirtualProtect(slots, sizeof(slots), saved, &unused)) ExitProcess(32);
++    if (copy) std::copy_n(slots, 154, copy);
++    materialTable = copy ? copy : slots;
++}
++__declspec(dllexport) void* CreateInterface(const char* name, int*) {
++#ifdef NL_TEST_HOOKS
++    if (std::strcmp(name, "VEngineCvar007") && std::strcmp(name, "VEngineCvar004"))
++        if (auto* value = OptionalInterface(name)) return value;
++    if (std::strcmp(name, cvarVersion) == 0) {
++        if (auto* value = OptionalInterface(name)) return value;
++        return &cvarVersion;
++    }
++#else
++    if (std::strcmp(name, cvarVersion) == 0) return &cvarVersion;
++#endif
++    if (std::strcmp(name, "VMaterialSystem080") == 0) return &materialTable;
++    return nullptr;
++}
 +}

@@ -1,6 +1,6 @@
 # build_modules.ps1
 
-The package workflow builds five Windows x64 DLLs with this script. The two fixes clients come from one patched source tree. The X client keeps the RTXFixesBinary Lua name. The classic client uses RTXFixesBinaryMain. Water, debug and the material editor bridge still use the X helper. [CI pins](pins.json)
+The package workflow builds seven Windows x64 DLLs with this script. The two fixes clients come from one patched source tree. The X client keeps the RTXFixesBinary Lua name. The classic client uses RTXFixesBinaryMain. Water and debug each have an X and a classic build. The material editor bridge uses the X helper. [CI pins](pins.json)
 
 ```powershell
 tools\ci\build_modules.ps1
@@ -10,9 +10,9 @@ tools\ci\build_modules.ps1 -Only fixes-classic -FixesClone <fixes-clone> -GmodCo
 
 | Parameter | Use |
 |---|---|
-| `-Only` | Select one or more of `fixes`, `fixes-classic`, `rtxwater`, `rtxdebug` and `advmat`. The default includes all five. |
+| `-Only` | Select one or more of `fixes`, `fixes-classic`, `rtxwater`, `rtxwater-classic`, `rtxdebug`, `rtxdebug-classic` and `advmat`. The default includes all seven. |
 | `-Work`, `-Out` | Build scratch and collected binaries. Defaults are `out/ci/work` and `out/ci/built`. Compiler temporary files use the work directory. |
-| `-FixesClone` | Local fixes clone containing the base and, for a Water build, its pinned revision. |
+| `-FixesClone` | Local fixes clone containing the base and, for an optional module build, its pinned revision. |
 | `-GmodCommon`, `-GmodCommonClassic` | Local X and classic helper repositories with their submodule checkouts. The script borrows Git objects into private checkouts. It fetches missing pinned revisions from their recorded sources. |
 | `-Premake` | Local premake5.exe 5.0.0-beta2. Without it the script verifies the pinned official archive. |
 | `-VCToolsVersion`, `-WindowsSdk` | MSVC toolset and Windows SDK. Recorded defaults are 14.44.35207 and 10.0.26100.0. |
@@ -28,7 +28,7 @@ On classic the builder verifies the SHA-256 of each [export definition](classic-
 
 Both clients apply the same twenty-one fixes patches to the base and check `fixes.patched_tree`. The classic build passes `--classic-fixes` to Premake. This explicitly changes the workspace, client target and Lua module name. Engine-specific C++ code derives its line from the SDK's own cvar interface version. Both builds use Release x64 and the [LTCG/full-PDB property sheet](../../packages/fixes/licenses/oversized-skinning/optimised-build/README.md).
 
-Water separately restores its Version 4 source and applies its existing patches. The debug module builds from its [recorded checkout](../../packages/fixes/licenses/rtxdebug/Source.md). The bridge uses its existing CMake build and tests. The script collects DLLs as `<Out>/<part>/<path>`, saves the two client PDBs in `<Work>/symbols` and records each binary by SHA-256 in `<Out>/provenance-modules.json`. Fixes records include the engine line, toolchain, selected dependency pins and patches, checked source identities and the hashes of any generated import libraries and their definitions. A subsequent selective build retains records for existing binaries whose hashes still match.
+For either optional module the builder restores the Version 4 Water tree, applies its two patches and verifies the result. The optional_module_lines pins bind both output names to the selected SDK record. Both modules compile engine_open.cpp from that tree. The debug module applies its separate patch in a private copy of its [recorded checkout](../../packages/fixes/licenses/rtxdebug/Source.md). The bridge uses its existing CMake build and tests. The script collects DLLs as `<Out>/<part>/<path>`, saves the two client PDBs in `<Work>/symbols` and records each binary by SHA-256 in `<Out>/provenance-modules.json`. Per-line records include the engine line, toolchain, selected dependency pins and patches, checked source identities and the hashes of any generated import libraries and their definitions. A subsequent selective build retains records for existing binaries whose hashes still match.
 
 Requires Git, MSBuild and MSVC x64. The bridge also needs CMake. Local donors and Premake allow an offline build when all selected revisions are available. Exit zero means all selected builds succeeded. A bad pin, patch, library definition or native tool failure stops the build.
 

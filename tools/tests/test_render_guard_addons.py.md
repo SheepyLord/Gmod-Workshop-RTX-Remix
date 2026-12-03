@@ -33,3 +33,5 @@ assertion/process makes unittest exit nonzero; zero means success. The combined 
 and one static test. [bench_render_guard.py](bench_render_guard.py.md) separately records timing.
 
 V2/F classifies the dormant server nativeloader_vr_server.lua alongside the VR page as ordinary policy. The server stub calls no rendering API and adds no production guard exemption. This is the one required test-inventory maintenance outside the task F path list.
+
+The compatibility include uses the ordinary Lua policy and requires no rendering exemption.

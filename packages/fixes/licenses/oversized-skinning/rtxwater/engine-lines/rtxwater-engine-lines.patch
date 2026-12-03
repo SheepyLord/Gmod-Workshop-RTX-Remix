@@ -1,0 +1,1743 @@
+diff --git a/source/rtx_water/README.md b/source/rtx_water/README.md
+index c094790bf377020daeceffb16e3b16bda4717b39..ef94f98931c73b751876d374f0b82f40b48e45e3 100644
+--- a/source/rtx_water/README.md
++++ b/source/rtx_water/README.md
+@@ -1,13 +1,13 @@
+ # RTX Water: native core, wave simulation and build tools
+ 
+-The addon is documented in [docs/RTX_WATER.md](../../docs/RTX_WATER.md) and its wave model in
+-[docs/rtx_water/wave_simulation.md](../../docs/rtx_water/wave_simulation.md). This folder holds
++The addon is documented in `docs/RTX_WATER.md` and its wave model in
++`docs/rtx_water/wave_simulation.md`. This folder holds
+ the parts that are built rather than shipped as they are:
+ 
+ - `rtxwater.cpp`, `wavesim.h`, `wavesim.cpp`: the native core, `gmcl_rtxwater_win64.dll`. The
+-  repository's premake workspace builds it (`premake_project.lua`); `build.bat` builds it alone.
++  native loader package builder selects the SDK. Use tools/ci/build_modules.ps1 -Only rtxwater,rtxwater-classic.
+ - `lua_input.h`: what `RTXWaterNative` takes from Lua, which any server's client Lua reaches:
+-  `SetSurface` skips a polygon that is not an even count of at least six finite numbers, and
++  `SetSurface` validates a complete replacement before committing it, and
+   `SetMaterial` keeps the current material when a texture path would leave the game folder.
+ - `test/`: offline wave scenarios (`build_test.bat`, `wavetest.cpp`, `view.py`), the Lua input
+   check (`lua_input_test.cpp`, standard C++ only) and scripted in-game tests on gm_poolrooms'
+@@ -16,3 +16,8 @@ the parts that are built rather than shipped as they are:
+   `presets.json` into `garrysmod/`; `fit_wave_kernel.py` fits the simulation's kernel.
+ 
+ `build/`, `test/build/` and `work/` are local outputs and are not in git.
++
++The package patch also compiles engine_open.cpp/engine_open.h. water_queue.h identifies the two render contexts,
++queue_arena.h validates each append, surface_limits.h bounds native preparation, and matrix_input.h checks the
++inline VMatrix payload. test/review_test.cpp exercises those boundaries. The standalone batch file prints the
++supported package build command.
+diff --git a/source/rtx_water/build.bat b/source/rtx_water/build.bat
+index f2225c4574a125d4ea9671f3a59aed57e665932c..8a8f3ad067cd114e512f73a3ead97fe1957bade6 100644
+GIT binary patch
+literal 146
+zcmXwxF%H5o3`O^z;vay5U}QpEfRUvVN*!0RFfnQzT5b;ob$fc!dncx3uwiI^aIT^e
+zIk>zS*Wf%tGCc9>)I$79N=$dFj!8Tn|1IEVS~`-hUpBXg#j0Gk&$35*$@<3V^R!Gi
+RE3~Ac6rqM^aqM~=nhz5>G-Ut)
+
+literal 1337
+zcmZ`(TTk0C6n@XIIEqv*0>#ixZ0gi$&=#nawuqL(gSE(Y+~U=VBirdkLi_ErodB%{
+zRUaH5pYMF<JC|RKK1-1Ed7xMZS0xvzhDAn2qReJZ3{%OP=NDh2RESeB&kXJ-Pw?mr
+zkQ2jK45(D>6xQ54d;4?@&9i2+!h(sELPs7PVCLYX88NW)^OqWUZX{?~D$1}8o%q<;
+z8}WbcJlBQ@;ZTUs(o!fm(>{DRjw>w3bwM(AX!9XTZFMG7EJ}iBJokXNjHFCy>zpx|
+zE16k;u0gRvYHp<3!cm1$J16#GCUel`%tDod0m)M+%9-F4^PGw@wK`ZAkABZGz5!L{
+zhI<Z|cm3lZa5ETnlg?-`7!8yDuoFLYdmiP!H|RgT-N+SFil@whWf4qlChx2cwZ|`P
+zy~vWmTB@Zk2xXPJl?dAA4Ni%p`dLya`G-*xSpkltKr<sGB_iN+2piLJe>k38#&IKT
+zx5E&u6~ed6cBh5!lw2s1!8I3F=A+H`i(@?CR7ox82But>M8MdTDVNw4ANxk~wGXQp
+zA0)mT?E`bW@i#5bq6pjnTLJ4DyvkjJ@2R&7yJy%1+^^a$$E*Hu7r_&=ckSC29veoo
+zn9meZTdds&DGH6Nw!k;O$p$h_?1Uuro%3tcg+X8?7kh%^X$N1H8!ouR^s3<%T@j`2
+z$k{;&;b&e7czFS~;RetQ&I6hPN-c_$$1~5Rab|6*7JzJ-a#fuJDgfnD$b|%?P1>R-
+zC+FV)jhcYwMQcv16YAY+3TQ9^6n6nVegV`Sc6(P3H}E^K6NdU><AeG%LT}lV*xq@U
+z*WD4(qJTA7G0ii7M%S_$X+YPkRUJRsHh=`rmzIld<GuWC&mwN~KX=_)Z-UURfGwbH
+hl{Wqiv(Cg7`Lj2*<Oc`fS7RN3rC|3{rGxVh{sGULw>JO)
+
+diff --git a/source/rtx_water/engine_open.cpp b/source/rtx_water/engine_open.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f6d91726536835d4a4a45175aa5a5431a24fbe8
+--- /dev/null
++++ b/source/rtx_water/engine_open.cpp
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include "engine_open.h"
++#include "../engine_line.h"
++#include "../live_vtable.h"
++
++namespace {
++void* Registered(HMODULE provider, const char* version) {
++    using Factory = void* (*)(const char*, int*);
++    const auto factory = provider ? reinterpret_cast<Factory>(GetProcAddress(provider, "CreateInterface")) : nullptr;
++    __try { return factory ? factory(version, nullptr) : nullptr; }
++    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
++}
++}
++
++namespace OptionalEngine {
++bool IsClassic() { return EngineLine::IsClassic; }
++
++void* RegisteredCvar() {
++    return Registered(GetModuleHandleW(L"vstdlib.dll"), CVAR_INTERFACE_VERSION);
++}
++void* VerifiedMaterials() {
++    if (!RegisteredCvar()) return nullptr;
++    const auto provider = GetModuleHandleW(L"materialsystem.dll");
++    void* materials = Registered(provider, "VMaterialSystem080");
++    return LiveVTable::HasLength<EngineLine::MaterialSystemSlots>(provider, materials) ? materials : nullptr;
++}
++}
+diff --git a/source/rtx_water/engine_open.h b/source/rtx_water/engine_open.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a418cde7b1179b15ac6f0b43a6f00e3265f2aa92
+--- /dev/null
++++ b/source/rtx_water/engine_open.h
+@@ -0,0 +1,8 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++namespace OptionalEngine {
++void* VerifiedMaterials();
++void* RegisteredCvar();
++bool IsClassic();
++}
+diff --git a/source/rtx_water/matrix_input.h b/source/rtx_water/matrix_input.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..4370396ea6164fded7be6ef0600bdae3f539f31a
+--- /dev/null
++++ b/source/rtx_water/matrix_input.h
+@@ -0,0 +1,25 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++#include "surface_limits.h"
++
++namespace WaterMatrix {
++// client.dll makes an 80-byte userdata. The typed pointer refers to the four
++// consecutive 16-byte rows stored immediately after its 16-byte wrapper.
++template<class Matrix34>
++bool Read(const void* userdata, size_t bytes, Matrix34& result) {
++    if (!userdata || bytes != 80) return false;
++    const auto* raw = static_cast<const unsigned char*>(userdata);
++    const void* payload = nullptr;
++    std::memcpy(&payload, raw, sizeof(payload));
++    if (raw[8] != 29 || payload != raw + 16) return false;
++    Matrix34 candidate{};
++    static_assert(sizeof(candidate.m) == 48);
++    std::memcpy(candidate.m, raw + 16, sizeof(candidate.m));
++    for (const auto& row : candidate.m)
++        for (float value : row)
++            if (!SurfaceLimits::InRange(value, -SurfaceLimits::Coordinate, SurfaceLimits::Coordinate)) return false;
++    result = candidate;
++    return true;
++}
++}
++
+diff --git a/source/rtx_water/premake_project.lua b/source/rtx_water/premake_project.lua
+index 367238002d9260cdfda67bf68a6d9ab92293c3c6..c7bb812eafec427bb10d73b3c84a2148197a0c03 100644
+--- a/source/rtx_water/premake_project.lua
++++ b/source/rtx_water/premake_project.lua
+@@ -1,24 +1,26 @@
+ -- Included by the RTXFixesBinary workspace (premake5.lua at the repository root).
+ -- gmcl_rtxwater_win64.dll, RTX Water's native core: the water surface and its wave
+ -- simulation, handed straight to Remix through its C API. It is 64-bit only, like the
+--- Remix runtime it talks to; build.bat next to this file builds the same DLL without
+--- premake.
++-- Remix runtime it talks to. Use tools/ci/build_modules.ps1 in the native loader repository.
+ function CreateRTXWaterProject(sourcePath, remixIncludePath)
+ 	filter({})
+ 	CreateProject({
+ 		serverside = false,
+-		name = "rtxwater",
++		name = _OPTIONS["classic-fixes"] and "rtxwaterMain" or "rtxwater",
+ 		source_path = sourcePath,
+ 		manual_files = true
+ 	})
+ 		removeplatforms({"x86"})
+ 
++		IncludeSDKCommon()
++		undefines("GMOD_USE_SOURCESDK") -- Water uses the Lua ABI; only engine_open.cpp includes the SDK.
+ 		cppdialect("C++17")
+ 		exceptionhandling("On")
+ 		floatingpoint("Fast")
+ 		includedirs({sourcePath, remixIncludePath})
+ 		files({
+ 			sourcePath .. "/rtxwater.cpp",
++			sourcePath .. "/engine_open.cpp",
+ 			sourcePath .. "/wavesim.cpp",
+ 			sourcePath .. "/wavesim.h"
+ 		})
+diff --git a/source/rtx_water/queue_arena.h b/source/rtx_water/queue_arena.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..da27de66f9fb543469c94280f7fd57c272612b95
+--- /dev/null
++++ b/source/rtx_water/queue_arena.h
+@@ -0,0 +1,56 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++#include <cstddef>
++#include <cstdint>
++#include <limits>
++
++namespace WaterArena {
++struct Node { Node* next; void* functor; };
++struct Header { Node* head; Node* tail; Node* cursor; };
++static_assert(sizeof(Header) == 24 && sizeof(Node) == 16);
++constexpr std::size_t Capacity = 0x1000000;
++enum class Space { Invalid, Full, Ready };
++
++// The engine allocates each link at an increasing, pointer-aligned arena address.
++// The caller supplies a readable header, and guards the inspection of link memory.
++inline Space Inspect(const Header& header, uintptr_t first, std::size_t capacity) {
++    const auto cursor = reinterpret_cast<uintptr_t>(header.cursor);
++    const auto head = reinterpret_cast<uintptr_t>(header.head);
++    const auto tail = reinterpret_cast<uintptr_t>(header.tail);
++    if (first % alignof(Node) || cursor % alignof(Node) || cursor < first ||
++        capacity > (std::numeric_limits<uintptr_t>::max)() - first || cursor - first > capacity ||
++        ((head == 0) != (tail == 0)) || (!head && cursor != first)) return Space::Invalid;
++    if (head) {
++        if (head < first || head > tail || tail >= cursor || cursor - tail < sizeof(Node)) return Space::Invalid;
++        auto at = head;
++        for (;;) {
++            if (at % alignof(Node) || at > tail) return Space::Invalid;
++            const auto next = reinterpret_cast<uintptr_t>(reinterpret_cast<const Node*>(at)->next);
++            if (at == tail) {
++                if (next) return Space::Invalid;
++                break;
++            }
++            if (next <= at || next - at < sizeof(Node)) return Space::Invalid;
++            at = next;
++        }
++    }
++    return capacity - (cursor - first) < sizeof(Node) ? Space::Full : Space::Ready;
++}
++template<class Validate, class MakeJob>
++bool Append(Header* header, Validate validate, MakeJob makeJob) {
++    const auto space = validate(header);
++    if (space == Space::Invalid) return false;
++    if (space == Space::Full) return true;
++    void* job = makeJob();
++    if (!job) return false;
++    auto* node = header->cursor;
++    *node = {nullptr, job};
++    if (header->tail) header->tail->next = node;
++    else header->head = node;
++    header->tail = node;
++    header->cursor = node + 1;
++    return true;
++}
++
++}
++
+diff --git a/source/rtx_water/rtxwater.cpp b/source/rtx_water/rtxwater.cpp
+index 398a3f2a91bfbf2034325507746dc50ec4d3c957..a5702c726640d163243533b779557cb4333594f1 100644
+--- a/source/rtx_water/rtxwater.cpp
++++ b/source/rtx_water/rtxwater.cpp
+@@ -38,6 +38,13 @@
+ #include <GarrysMod/Lua/Interface.h>
+ #include <remix/remix_c.h>
+ 
++#include "../game_root.h"
++#include "../live_vtable.h"
++#include "engine_open.h"
++#include "water_queue.h"
++#include "queue_arena.h"
++#include "surface_limits.h"
++#include "matrix_input.h"
+ #include "wavesim.h"
+ #include "lua_input.h"
+ 
+@@ -119,40 +126,31 @@ bool initApi() {
+ // vtable slot 3 and never touches it again (it then resets the queue's memory), so a job
+ // deletes itself once it has run. That layout is checked against materialsystem.dll's code
+ // before first use; if it does not match, the native core stays off.
+-constexpr int kSlotGetRenderContext = 102;  // IMaterialSystem
+-constexpr int kSlotGetCallQueue = 145;      // IMatRenderContext
+-constexpr size_t kQueueStack = 0x10;        // CMatCallQueue: head, tail, then the element stack
+-constexpr ptrdiff_t kQueueStackSize = 0x1000000;
+-
+-struct QueueElem {
+-	QueueElem* next;
+-	void* functor;
+-};
+-
++ILuaBase* g_owner = nullptr;
+ void* g_materials = nullptr;
+-int g_queueLayout = 0;  // 0 not checked yet, 1 recognised, -1 not
+-std::vector<std::function<void()>> g_jobs;  // waiting for the next flush
++using GetContext = void* (*)(void*);
++GetContext g_getContext = nullptr;
++struct PendingJob {
++	std::function<void()> run;
++	uint64_t material = 0;
++	bool firstMaterial = false;
++};
++std::vector<PendingJob> g_jobs;  // waiting for the next flush
+ // Stats: jobs queued and run, and the thread the last one ran on (vs Lua's).
+ std::atomic<int> g_jobsQueued { 0 }, g_jobsRun { 0 };
+ std::atomic<DWORD> g_jobThread { 0 };
+ DWORD g_luaThread = 0;
+ 
+-template <typename R, typename... A>
+-R vcall(void* object, int slot, A... args) {
+-	using Fn = R (*)(void*, A...);
+-	return (*reinterpret_cast<Fn**>(object))[slot](object, args...);
+-}
+-
+ // Laid out like tier1's CFunctor: IRefCounted (AddRef, Release), virtual destructor,
+ // operator(), user id. Only operator() is called.
+ class RenderJob {
+ public:
+-	explicit RenderJob(std::vector<std::function<void()>>&& fns) : fns_(std::move(fns)) {}
++	explicit RenderJob(std::vector<PendingJob>&& fns) : fns_(std::move(fns)) {}
+ 	virtual int AddRef() { return 1; }
+ 	virtual int Release() { return 1; }
+ 	virtual ~RenderJob() = default;
+ 	virtual void operator()() {
+-		for (auto& fn : fns_) fn();
++		for (auto& job : fns_) job.run();
+ 		g_jobThread = GetCurrentThreadId();
+ 		++g_jobsRun;
+ 		delete this;
+@@ -160,125 +158,149 @@ public:
+ 	unsigned userId = 0;
+ 
+ private:
+-	std::vector<std::function<void()>> fns_;
++	std::vector<PendingJob> fns_;
+ };
+ 
+-// Looks for code in a module's executable sections; -1 in the pattern matches any byte.
+-bool findCode(HMODULE module, const std::vector<int>& pattern) {
+-	auto* base = reinterpret_cast<const uint8_t*>(module);
+-	auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+-	const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+-	for (int s = 0; s < nt->FileHeader.NumberOfSections; ++s, ++sec) {
+-		if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+-		const uint8_t* p = base + sec->VirtualAddress;
+-		size_t n = sec->Misc.VirtualSize;
+-		for (size_t k = 0; k + pattern.size() <= n; ++k) {
+-			size_t j = 0;
+-			while (j < pattern.size() && (pattern[j] < 0 || p[k + j] == pattern[j])) ++j;
+-			if (j == pattern.size()) return true;
+-		}
+-	}
+-	return false;
+-}
+-
+-void pushLe32(std::vector<int>& v, uint32_t x) {
+-	for (int i = 0; i < 4; ++i) v.push_back(static_cast<int>((x >> (8 * i)) & 0xFF));
+-}
+-
+-// The queue sits where the queued context's GetCallQueue says, elements are appended as
+-// the material system's own inlined QueueCall does, and the render thread runs and then
+-// resets them as expected.
+-bool queueLayoutOk(void* rc, char* queue) {
+-	auto* getQueue = (*reinterpret_cast<const uint8_t***>(rc))[kSlotGetCallQueue];
+-	if (getQueue[0] != 0x48 || getQueue[1] != 0x8D || getQueue[2] != 0x81 || getQueue[7] != 0xC3) return false;
+-	uint32_t q;
+-	std::memcpy(&q, getQueue + 3, 4);  // lea rax, [rcx + q]; ret
+-	if (queue != static_cast<char*>(rc) + q) return false;
+-	HMODULE ms = GetModuleHandleW(L"materialsystem.dll");
+-	// lea rdx,[r10+10h] ... mov rcx,[rdx]; bounds check against 1000000h; bump by 10h;
+-	// link at the tail ([r10+8]) or the head ([r10]); elem = { 0, functor }
+-	const std::vector<int> append = {
+-		0x49, 0x8D, 0x52, 0x10, -1, -1, -1, -1, 0x48, 0x8B, 0x0A, 0x48, 0x8B, 0xC1, 0x48, 0x2B,
+-		0xC2, 0x48, 0x83, 0xC0, 0x08, 0x48, 0x3D, 0x00, 0x00, 0x00, 0x01, 0x77, -1, 0x48, 0x8D, 0x41,
+-		0x10, 0x48, 0x89, 0x02, 0x48, 0x85, 0xC9, 0x74, -1, 0x49, 0x8B, 0x42, 0x08, 0x48, 0x85, 0xC0,
+-		0x74, -1, 0x48, 0x89, 0x08, 0x49, 0x89, 0x4A, 0x08, 0x48, 0xC7, 0x01, 0x00, 0x00, 0x00, 0x00,
+-		0x4C, 0x89, 0x49, 0x08, 0xC3, 0x49, 0x89, 0x0A, 0x49, 0x89, 0x4A, 0x08, 0x48, 0xC7, 0x01, 0x00,
+-		0x00, 0x00, 0x00, 0x4C, 0x89, 0x49, 0x08, 0xC3,
+-	};
+-	// mov rcx,[rbx+8]; mov rax,[rcx]; call [rax+18h]; mov rbx,[rbx]; test rbx,rbx; jne;
+-	// then tail = 0, stack = its start, head = 0
+-	std::vector<int> runner = {
+-		0x48, 0x8B, 0x4B, 0x08, 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x18, 0x48, 0x8B, 0x1B, 0x48, 0x85, 0xDB,
+-		0x75, -1, 0x48, 0x8D, 0x87,
+-	};
+-	pushLe32(runner, q + 0x18);
+-	runner.insert(runner.end(), { 0x4C, 0x89, 0xA7 });
+-	pushLe32(runner, q + 0x08);
+-	runner.insert(runner.end(), { 0x48, 0x89, 0x87 });
+-	pushLe32(runner, q + 0x10);
+-	runner.insert(runner.end(), { 0x4C, 0x89, 0xA7 });
+-	pushLe32(runner, q);
+-	return ms && findCode(ms, append) && findCode(ms, runner);
++template<size_t N>
++bool matches(const uint8_t* bytes, const int (&pattern)[N]) {
++	for (size_t i = 0; i < N; ++i)
++		if (pattern[i] >= 0 && bytes[i] != pattern[i]) return false;
++	return true;
++}
++
++template<size_t N>
++bool codeAt(HMODULE module, const void* address, const int (&pattern)[N]) {
++	MEMORY_BASIC_INFORMATION page{};
++	if (!LiveVTable::ExecutableTarget(address, page) || page.AllocationBase != module || page.Type != MEM_IMAGE)
++		return false;
++	uint8_t bytes[N];
++	SIZE_T read = 0;
++	return ReadProcessMemory(GetCurrentProcess(), address, bytes, N, &read) && read == N && matches(bytes, pattern);
++}
++
++// Follow a witnessed call or tail jump from this queued context's own vtable.
++template<size_t N, size_t M>
++bool linkedCode(HMODULE module, const void* method, int site, const int (&call)[N], int body, const int (&pattern)[M]) {
++	const auto at = reinterpret_cast<uintptr_t>(method) + site;
++	if (!codeAt(module, reinterpret_cast<void*>(at), call)) return false;
++	int32_t delta = 0;
++	SIZE_T read = 0;
++	if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(at + N), &delta, sizeof(delta), &read) ||
++	    read != sizeof(delta)) return false;
++	return codeAt(module, reinterpret_cast<void*>(at + N + sizeof(delta) + delta + body), pattern);
++}
++
++void* renderContext() {
++	__try { return g_getContext ? g_getContext(g_materials) : nullptr; }
++	__except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
++}
++
++template<size_t Slot, size_t N>
++GetContext contextGetter(HMODULE module, const int (&pattern)[N]) {
++	const void* slots[Slot + 1]{};
++	if (!LiveVTable::ReadImageSlots(module, g_materials, slots) || !codeAt(module, slots[Slot], pattern))
++		return nullptr;
++	return reinterpret_cast<GetContext>(const_cast<void*>(slots[Slot]));
++}
++
++// A context can change when the engine switches threading modes. Decode only the
++// two witnessed getters. Calling an unknown method or running a job on an unknown thread is unsafe.
++bool currentQueue(char*& queue) {
++	queue = nullptr;
++	if (!g_getContext) return false;
++	void* context = renderContext();
++	const auto provider = GetModuleHandleW(L"materialsystem.dll");
++	const void* slots[WaterQueue::RunnerXSlot + 1]{};
++	if (!LiveVTable::ReadImageSlots(provider, context, slots)) return false;
++	const auto getter = slots[WaterQueue::QueueSlot];
++	if (codeAt(provider, getter, WaterQueue::Immediate)) return true;
++	if (!codeAt(provider, getter, WaterQueue::Queued)) return false;
++	using namespace WaterQueue;
++	const bool verified = OptionalEngine::IsClassic()
++		? linkedCode(provider, slots[AppendClassicSlot], AppendClassicSite, AppendCallClassic, AppendClassicBody, AppendClassic)
++		  && linkedCode(provider, slots[RunnerClassicSlot], RunnerClassicSite, RunCallClassic, RunnerClassicBody, Runner)
++		: linkedCode(provider, slots[AppendXSlot], AppendXSite, AppendCallX, AppendXBody, AppendX)
++		  && linkedCode(provider, slots[RunnerXSlot], RunnerXSite, RunCallX, RunnerXBody, Runner);
++	if (!verified) return false;
++	queue = static_cast<char*>(context) + WaterQueue::QueueOffset;
++	return true;
+ }
+ 
+ bool initMaterials() {
+-	if (!g_materials) {
+-		HMODULE ms = GetModuleHandleW(L"materialsystem.dll");
+-		using CreateInterfaceFn = void* (*)(const char*, int*);
+-		auto ci = ms ? reinterpret_cast<CreateInterfaceFn>(GetProcAddress(ms, "CreateInterface")) : nullptr;
+-		g_materials = ci ? ci("VMaterialSystem080", nullptr) : nullptr;
+-		if (!g_materials) {
+-			g_initError = "the material system interface (VMaterialSystem080) was not found";
+-			return false;
+-		}
+-	}
+-	// check the queue now if the material system is threaded (otherwise on first use)
+-	void* rc = vcall<void*>(g_materials, kSlotGetRenderContext);
+-	char* queue = rc ? vcall<char*>(rc, kSlotGetCallQueue) : nullptr;
+-	if (queue && g_queueLayout == 0) g_queueLayout = queueLayoutOk(rc, queue) ? 1 : -1;
+-	if (g_queueLayout < 0) {
++	const auto provider = GetModuleHandleW(L"materialsystem.dll");
++	g_getContext = OptionalEngine::IsClassic()
++		? contextGetter<WaterQueue::ContextSlotClassic>(provider, WaterQueue::ContextClassic)
++		: contextGetter<WaterQueue::ContextSlotX>(provider, WaterQueue::ContextX);
++	char* queue = nullptr;
++	if (!currentQueue(queue)) {
+ 		g_initError = "this build of GMod's material system is not recognised (render queue layout)";
+ 		return false;
+ 	}
++	if (!GameRoot::Get()) {
++		g_initError = "could not locate the game from the installed Water module";
++		return false;
++	}
+ 	return true;
+ }
+ 
+ // Runs fn on the thread that drives D3D9, at the next flush.
+-void onRenderThread(std::function<void()> fn) {
+-	g_jobs.push_back(std::move(fn));
++void onRenderThread(std::function<void()> fn, uint64_t material = 0, bool first = false) {
++	g_jobs.push_back({std::move(fn), material, first});
+ }
+ 
+ // Hands the waiting jobs to the render thread as one job, queued behind the frame being
+ // built, or runs them here when the material system is not threaded (Lua is then the
+ // render thread). Called while the frame is being drawn, when the queue takes calls.
+ // False if the queue cannot be used.
++bool writable(uintptr_t at, size_t size, void* allocation) {
++	while (size) {
++		MEMORY_BASIC_INFORMATION page{};
++		if (!VirtualQuery(reinterpret_cast<void*>(at), &page, sizeof(page)) || page.State != MEM_COMMIT || page.AllocationBase != allocation ||
++		    (page.Protect & PAGE_GUARD)) return false;
++		const DWORD protection = page.Protect & 0xff;
++		if (protection != PAGE_READWRITE && protection != PAGE_WRITECOPY &&
++		    protection != PAGE_EXECUTE_READWRITE && protection != PAGE_EXECUTE_WRITECOPY) return false;
++		const auto available = page.RegionSize - (at - reinterpret_cast<uintptr_t>(page.BaseAddress));
++		if (available >= size) return true;
++		size -= available;
++		at += available;
++	}
++	return true;
++}
++
++WaterArena::Space queueSpace(WaterArena::Header* live) {
++	using namespace WaterArena;
++	const auto address = reinterpret_cast<uintptr_t>(live);
++	MEMORY_BASIC_INFORMATION storage{};
++	if (address % alignof(Header) || !VirtualQuery(live, &storage, sizeof(storage)) ||
++	    !writable(address, sizeof(Header), storage.AllocationBase)) return Space::Invalid;
++	__try {
++		const uintptr_t first = address + sizeof(Header), next = reinterpret_cast<uintptr_t>(live->cursor);
++		if (next < first || next - first > Capacity ||
++		    !writable(first, next - first, storage.AllocationBase)) return Space::Invalid;
++		const auto status = Inspect(*live, first, Capacity);
++		if (status != Space::Ready) return status;
++		if (!writable(next, sizeof(Node), storage.AllocationBase)) return Space::Invalid;
++		return Space::Ready;
++	} __except (EXCEPTION_EXECUTE_HANDLER) { return Space::Invalid; }
++}
++
+ bool flushJobs() {
+-	if (g_jobs.empty()) return g_queueLayout >= 0;
+-	void* rc = g_materials ? vcall<void*>(g_materials, kSlotGetRenderContext) : nullptr;
+-	char* queue = rc ? vcall<char*>(rc, kSlotGetCallQueue) : nullptr;
++	if (g_jobs.empty()) return true;
++	char* queue = nullptr;
++	if (!currentQueue(queue)) return false;
+ 	if (!queue) {
+-		std::vector<std::function<void()>> jobs;
++		std::vector<PendingJob> jobs;
+ 		jobs.swap(g_jobs);
+-		for (auto& fn : jobs) fn();
++		for (auto& job : jobs) job.run();
+ 		return true;
+ 	}
+-	if (g_queueLayout == 0) g_queueLayout = queueLayoutOk(rc, queue) ? 1 : -1;
+-	if (g_queueLayout < 0) return false;
+-	char** stack = reinterpret_cast<char**>(queue + kQueueStack);
+-	char* e = *stack;
+-	if (!e || (e - reinterpret_cast<char*>(stack)) + 8 > kQueueStackSize) return true;  // full: next frame
+-	*stack = e + sizeof(QueueElem);
+-	auto* elem = reinterpret_cast<QueueElem*>(e);
+-	elem->next = nullptr;
+-	elem->functor = new RenderJob(std::move(g_jobs));
+-	g_jobs.clear();
+-	auto** head = reinterpret_cast<QueueElem**>(queue);
+-	auto** tail = reinterpret_cast<QueueElem**>(queue + 8);
+-	if (*tail) (*tail)->next = elem;
+-	else *head = elem;
+-	*tail = elem;
+-	++g_jobsQueued;
+-	return true;
++	auto* live = reinterpret_cast<WaterArena::Header*>(queue);
++	return WaterArena::Append(live, queueSpace, []() -> RenderJob* {
++		auto* job = new (std::nothrow) RenderJob(std::move(g_jobs));
++		if (job) ++g_jobsQueued;
++		return job;
++	});
+ }
+ 
+ // Queued jobs run after Lua may have closed this module, so it stays loaded for the
+@@ -297,19 +319,6 @@ std::wstring widen(const std::string& s) {
+ 	return w;
+ }
+ 
+-// Game root (the folder above bin\win64\gmod.exe); texture paths are relative to it.
+-std::wstring gameRoot() {
+-	wchar_t buf[MAX_PATH] {};
+-	GetModuleFileNameW(nullptr, buf, MAX_PATH);
+-	std::wstring p(buf);
+-	for (int up = 0; up < 3; ++up) {
+-		size_t s = p.find_last_of(L"\\/");
+-		if (s == std::wstring::npos) break;
+-		p.resize(s);
+-	}
+-	return p;
+-}
+-
+ // ---------------------------------------------------------------- polygons
+ 
+ using Poly = std::vector<float>;  // x1, y1, x2, y2, ... counter-clockwise
+@@ -326,7 +335,9 @@ float area(const Poly& p) {
+ }
+ 
+ // Sutherland-Hodgman against a convex counter-clockwise polygon.
+-Poly clip(const Poly& subject, const Poly& poly) {
++struct SurfaceRefusal { const char* reason; };
++
++Poly clip(const Poly& subject, const Poly& poly, size_t* work = nullptr) {
+ 	Poly out = subject;
+ 	size_t n = poly.size();
+ 	for (size_t i = 0; i < n && !out.empty(); i += 2) {
+@@ -336,6 +347,7 @@ Poly clip(const Poly& subject, const Poly& poly) {
+ 		Poly in;
+ 		in.swap(out);
+ 		size_t m = in.size();
++		if (work && !SurfaceLimits::Spend(*work, m / 2)) throw SurfaceRefusal{"native water clipping limit"};
+ 		float px = in[m - 2], py = in[m - 1];
+ 		float dp = ex * (py - ay) - ey * (px - ax);
+ 		for (size_t k = 0; k < m; k += 2) {
+@@ -413,7 +425,7 @@ std::vector<Plane> g_planes;
+ std::vector<Tile> g_tiles;
+ std::vector<Block> g_blocks;
+ std::vector<int> g_active;           // tiles drawn with waves
+-wave::Sim g_sim;
++std::unique_ptr<wave::Sim> g_sim;
+ float g_repeatInv = 1.0f / 256.0f;
+ 
+ remixapi_MaterialHandle g_material = nullptr;
+@@ -423,10 +435,10 @@ remixapi_MeshHandle g_rippleMesh = nullptr;
+ remixapi_PersistentInstanceHandle g_rippleInst = 0;
+ 
+ // Meshes waiting to be destroyed (filled under g_state, emptied by Flush).
+-struct Grave { int due; remixapi_MeshHandle mesh; };
++struct Grave { uint64_t due; remixapi_MeshHandle mesh; };
+ std::mutex g_graveMutex;
+-std::deque<Grave> g_graves;
+-std::atomic<int> g_frames { 0 };  // frames seen by Flush
++std::vector<Grave> g_graves;
++std::atomic<uint64_t> g_frames { 0 };  // frames seen by Flush
+ int g_lastFrame = -1;
+ 
+ struct Stats {
+@@ -442,7 +454,7 @@ void publishStats() {
+ 	g_published = g_stats;
+ }
+ 
+-int64_t key(int gx, int gy) { return (static_cast<int64_t>(gx) << 32) ^ static_cast<uint32_t>(gy); }
++int64_t key(int gx, int gy) { return static_cast<int64_t>((static_cast<uint64_t>(static_cast<uint32_t>(gx)) << 32) | static_cast<uint32_t>(gy)); }
+ 
+ int log2i(int n) { int k = 0; while ((1 << k) < n && k < 5) ++k; return k; }
+ 
+@@ -489,12 +501,12 @@ const CellLayout& layout(Tile& t, int n) {
+ 
+ // ---------------------------------------------------------------- meshes
+ 
+-remixapi_HardcodedVertex vert(float x, float y, float z, float nx, float ny, float nz) {
++remixapi_HardcodedVertex vert(float x, float y, float z, float nx, float ny, float nz, float repeatInv = g_repeatInv) {
+ 	remixapi_HardcodedVertex v {};
+ 	v.position[0] = x; v.position[1] = y; v.position[2] = z;
+ 	v.normal[0] = nx; v.normal[1] = ny; v.normal[2] = nz;
+-	v.texcoord[0] = x * g_repeatInv;
+-	v.texcoord[1] = y * g_repeatInv;
++	v.texcoord[0] = x * repeatInv;
++	v.texcoord[1] = y * repeatInv;
+ 	v.color = 0xFFFFFFFFu;
+ 	return v;
+ }
+@@ -528,18 +540,15 @@ void bury(remixapi_MeshHandle m) {
+ // at shutdown are kept (the module stays loaded) and reaped in the next map's frames: a
+ // mesh made in the last frame may still be waiting to be created.
+ void reap() {
+-	std::vector<remixapi_MeshHandle> due;
+-	{
+-		std::lock_guard lock(g_graveMutex);
+-		while (!g_graves.empty() && g_graves.front().due <= g_frames) {
+-			due.push_back(g_graves.front().mesh);
+-			g_graves.pop_front();
+-		}
+-	}
+-	if (due.empty() || !g_apiOk) return;
++	std::lock_guard lock(g_graveMutex);
++	const auto end = std::find_if(g_graves.begin(), g_graves.end(),
++		[](const Grave& grave) { return grave.due > g_frames; });
++	if (end == g_graves.begin() || !g_apiOk) return;
++	std::vector<Grave> due(g_graves.begin(), end);
+ 	onRenderThread([due = std::move(due)] {
+-		for (remixapi_MeshHandle m : due) g_api.DestroyMesh(m);
++		for (const auto& grave : due) g_api.DestroyMesh(grave.mesh);
+ 	});
++	g_graves.erase(g_graves.begin(), end);
+ }
+ 
+ remixapi_InstanceInfo instanceInfo(remixapi_MeshHandle mesh) {
+@@ -563,16 +572,22 @@ void showMesh(remixapi_PersistentInstanceHandle& inst, remixapi_MeshHandle mesh)
+ 	else g_createInst(&info, &inst);
+ }
+ 
+-remixapi_MeshHandle flatBlockMesh(const Block& b, bool skipActive) {
+-	std::vector<remixapi_HardcodedVertex> v;
+-	std::vector<uint32_t> idx;
++struct FlatGeometry {
++	std::vector<remixapi_HardcodedVertex> vertices;
++	std::vector<uint32_t> indices;
++};
++
++FlatGeometry flatGeometry(const Block& b, const std::vector<Tile>& tiles, float repeatInv, bool skipActive) {
++	FlatGeometry geometry;
++	auto& v = geometry.vertices;
++	auto& idx = geometry.indices;
+ 	for (int ti : b.tiles) {
+-		const Tile& t = g_tiles[ti];
++		const Tile& t = tiles[ti];
+ 		if (skipActive && t.active) continue;
+ 		for (const Poly& p : t.pieces) {
+ 			uint32_t base = static_cast<uint32_t>(v.size());
+ 			uint32_t m = static_cast<uint32_t>(p.size() / 2);
+-			for (uint32_t k = 0; k < m; ++k) v.push_back(vert(p[2 * k], p[2 * k + 1], b.z, 0, 0, 1));
++			for (uint32_t k = 0; k < m; ++k) v.push_back(vert(p[2 * k], p[2 * k + 1], b.z, 0, 0, 1, repeatInv));
+ 			for (uint32_t k = 1; k + 1 < m; ++k) {  // fan, reversed: clockwise from above
+ 				idx.push_back(base);
+ 				idx.push_back(base + k + 1);
+@@ -580,11 +595,16 @@ remixapi_MeshHandle flatBlockMesh(const Block& b, bool skipActive) {
+ 			}
+ 		}
+ 	}
+-	return createMesh(v, idx);
++	return geometry;
+ }
+ 
+-void destroyStatic() {
+-	for (Block& b : g_blocks) {
++remixapi_MeshHandle flatBlockMesh(const Block& b, bool skipActive) {
++	auto geometry = flatGeometry(b, g_tiles, g_repeatInv, skipActive);
++	return createMesh(geometry.vertices, geometry.indices);
++}
++
++void destroyStatic(std::vector<Block>& blocks = g_blocks) {
++	for (Block& b : blocks) {
+ 		if (b.inst && g_apiOk) g_destroyInst(b.inst);
+ 		b.inst = 0;
+ 		bury(b.full);
+@@ -623,10 +643,10 @@ int g_stamp = 0;
+ // first within the vertex budget; the rest stay in the flat block meshes.
+ void selectTiles(const View& v, std::vector<int>& out) {
+ 	std::vector<int> sim, keep;
+-	g_sim.simulatedTiles(sim);
++	g_sim->simulatedTiles(sim);
+ 	for (int ti : sim) {
+ 		Tile& t = g_tiles[ti];
+-		float amp = g_sim.amplitude(ti);
++		float amp = g_sim->amplitude(ti);
+ 		if (amp < (t.active ? kAmpMin * 0.5f : kAmpMin)) continue;  // hysteresis
+ 		float dx = t.x0 + kTile * 0.5f - v.ex, dy = t.y0 + kTile * 0.5f - v.ey, dz = g_planes[t.plane].z - v.ez;
+ 		float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+@@ -694,7 +714,7 @@ std::vector<float> g_h, g_nx, g_ny, g_nz;
+ void sampleTile(int ti, int n) {
+ 	size_t cnt = static_cast<size_t>(n + 1) * (n + 1);
+ 	if (g_h.size() < cnt) { g_h.resize(cnt); g_nx.resize(cnt); g_ny.resize(cnt); g_nz.resize(cnt); }
+-	g_sim.sampleNodes(ti, n, g_h.data(), g_nx.data(), g_ny.data());
++	g_sim->sampleNodes(ti, n, g_h.data(), g_nx.data(), g_ny.data());
+ 	for (size_t k = 0; k < cnt; ++k) {
+ 		float sx = g_nx[k], sy = g_ny[k];
+ 		float inv = 1.0f / std::sqrt(sx * sx + sy * sy + 1);
+@@ -765,7 +785,7 @@ void buildRipples() {
+ }
+ 
+ void clearRipples() {
+-	g_sim.clear();
++	g_sim->clear();
+ 	setActive({});
+ 	refreshBlocks();
+ 	if (g_rippleInst && g_apiOk) g_destroyInst(g_rippleInst);
+@@ -775,25 +795,37 @@ void clearRipples() {
+ }
+ 
+ void destroyAll() {
+-	clearRipples();
++	if (g_rippleInst && g_apiOk) g_destroyInst(g_rippleInst);
++	g_rippleInst = 0;
++	bury(g_rippleMesh);
++	g_rippleMesh = nullptr;
+ 	destroyStatic();
+ 	if (g_material && g_apiOk) {
+ 		remixapi_MaterialHandle m = g_material;
+-		onRenderThread([m] { g_api.DestroyMaterial(m); });
++		const bool unsubmitted = std::any_of(g_jobs.begin(), g_jobs.end(), [](const PendingJob& j) {
++			return j.material == g_materialHash && j.firstMaterial;
++		});
++		g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [](const PendingJob& j) {
++			return j.material == g_materialHash;
++		}), g_jobs.end());
++		if (!unsubmitted) onRenderThread([m] { g_api.DestroyMaterial(m); });
+ 	}
+ 	g_material = nullptr;
++	g_materialHash = 0;
+ 	g_planes.clear();
+ 	g_tiles.clear();
+ 	g_blocks.clear();
+ 	g_active.clear();
+-	g_sim.setSurface({}, {});
++	g_sim->setSurface({}, {});
+ 	g_stats = Stats {};
+ 	publishStats();
+ }
+ 
+ // ---------------------------------------------------------------- worker
+ 
++uint64_t g_generation = 0;  // changed under both request and state locks
+ struct Request {
++	uint64_t generation;
+ 	double now;
+ 	View view;
+ };
+@@ -818,10 +850,10 @@ void runUpdate(const Request& req, Input& in) {
+ 	LARGE_INTEGER f, t0, t1;
+ 	QueryPerformanceFrequency(&f);
+ 	QueryPerformanceCounter(&t0);
+-	for (auto& b : in.bodies) g_sim.setBodies(b.first, std::move(b.second));
+-	for (const Input::Impulse& im : in.impulses) g_sim.addImpulse(im.plane, im.x, im.y, im.depth, im.radius);
++	for (auto& b : in.bodies) g_sim->setBodies(b.first, std::move(b.second));
++	for (const Input::Impulse& im : in.impulses) g_sim->addImpulse(im.plane, im.x, im.y, im.depth, im.radius);
+ 	if (g_apiOk && g_material) {
+-		g_sim.advance(req.now);
++		g_sim->advance(req.now);
+ 		std::vector<int> list;
+ 		selectTiles(req.view, list);
+ 		setActive(list);
+@@ -829,7 +861,7 @@ void runUpdate(const Request& req, Input& in) {
+ 		if (!g_active.empty() || g_rippleMesh) buildRipples();
+ 	}
+ 	QueryPerformanceCounter(&t1);
+-	wave::Stats ss = g_sim.stats();
++	wave::Stats ss = g_sim->stats();
+ 	g_stats.ms = (t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart;
+ 	g_stats.simMs = ss.ms;
+ 	g_stats.simTiles = ss.tiles;
+@@ -853,7 +885,7 @@ void workerMain() {
+ 			std::swap(in, g_input);
+ 		}
+ 		std::lock_guard state(g_state);
+-		runUpdate(req, in);
++		if (req.generation == g_generation) runUpdate(req, in);
+ 	}
+ }
+ 
+@@ -934,7 +966,9 @@ LUA_FUNCTION(Native_SetMaterial) {
+ 	LUA->Pop();
+ 	float distance = static_cast<float>(field(LUA, 1, "distance", 150));
+ 	float ior = static_cast<float>(field(LUA, 1, "ior", 1.333));
+-	std::wstring root = gameRoot() + L"\\";
++	const auto& game = GameRoot::Get();
++	if (!game) { LUA->PushBool(false); return 1; }
++	std::wstring root = game->wstring() + L"\\";
+ 	std::string normalRel = fieldStr(LUA, 1, "normal"), diffuseRel = fieldStr(LUA, 1, "diffuse");
+ 	// R19 (the native loader's ADR 0112): any server's client Lua reaches this, and Remix opens
+ 	// these files. A path that would leave the game folder ("..", a drive, a network path) keeps
+@@ -948,146 +982,197 @@ LUA_FUNCTION(Native_SetMaterial) {
+ 	std::wstring diffuse = diffuseRel.empty() ? L"" : root + widen(diffuseRel);
+ 	bool animated = fieldBool(LUA, 1, "animated", false);
+ 
+-	std::lock_guard state(g_state);
+-	// The handle is the hash, so meshes can be made against it before the render thread
+-	// has created the material.
+-	if (!g_materialHash) g_materialHash = nextHash();
+-	remixapi_MaterialHandle h = reinterpret_cast<remixapi_MaterialHandle>(g_materialHash);
+-	bool replace = g_material != nullptr;
+-	onRenderThread([=, normal = std::move(normal), diffuse = std::move(diffuse)] {
+-		remixapi_MaterialInfoTranslucentEXT tr {};
+-		tr.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_EXT;
+-		tr.transmittanceTexture = diffuse.empty() ? nullptr : diffuse.c_str();
+-		tr.refractiveIndex = ior;
+-		tr.transmittanceColor = { static_cast<float>(r), static_cast<float>(g), static_cast<float>(b) };
+-		tr.transmittanceMeasurementDistance = distance;
+-		tr.thinWallThickness_hasvalue = 0;
+-		tr.useDiffuseLayer = diffuse.empty() ? 0 : 1;
+-		remixapi_MaterialInfo info {};
+-		info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
+-		info.pNext = &tr;
+-		info.hash = g_materialHash;
+-		info.normalTexture = normal.empty() ? nullptr : normal.c_str();
+-		info.emissiveIntensity = 0;
+-		info.spriteSheetRow = info.spriteSheetCol = 1;  // animated water samples through the sprite-sheet maths
+-		info.filterMode = 1;
+-		info.wrapModeU = info.wrapModeV = 1;  // repeat
+-		if (replace) g_api.DestroyMaterial(h);
+-		remixapi_MaterialHandle created = nullptr;
+-		g_api.CreateMaterial(&info, &created);
+-	});
+-	bool first = g_material == nullptr;
+-	g_material = h;
+-	remixapi_InstanceCategoryFlags cats = animated ? REMIXAPI_INSTANCE_CATEGORY_BIT_ANIMATED_WATER : 0;
+-	if (cats != g_categories) {
+-		g_categories = cats;
+-		refreshInstances();
++	{
++		std::lock_guard state(g_state);
++		// The handle is the hash, so meshes can be made against it before the render thread
++		// has created the material.
++		if (!g_materialHash) g_materialHash = nextHash();
++		remixapi_MaterialHandle h = reinterpret_cast<remixapi_MaterialHandle>(g_materialHash);
++		bool replace = g_material != nullptr;
++		onRenderThread([=, normal = std::move(normal), diffuse = std::move(diffuse)] {
++			remixapi_MaterialInfoTranslucentEXT tr {};
++			tr.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_EXT;
++			tr.transmittanceTexture = diffuse.empty() ? nullptr : diffuse.c_str();
++			tr.refractiveIndex = ior;
++			tr.transmittanceColor = { static_cast<float>(r), static_cast<float>(g), static_cast<float>(b) };
++			tr.transmittanceMeasurementDistance = distance;
++			tr.thinWallThickness_hasvalue = 0;
++			tr.useDiffuseLayer = diffuse.empty() ? 0 : 1;
++			remixapi_MaterialInfo info {};
++			info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
++			info.pNext = &tr;
++			info.hash = g_materialHash;
++			info.normalTexture = normal.empty() ? nullptr : normal.c_str();
++			info.emissiveIntensity = 0;
++			info.spriteSheetRow = info.spriteSheetCol = 1;  // animated water samples through the sprite-sheet maths
++			info.filterMode = 1;
++			info.wrapModeU = info.wrapModeV = 1;  // repeat
++			if (replace) g_api.DestroyMaterial(h);
++			remixapi_MaterialHandle created = nullptr;
++			g_api.CreateMaterial(&info, &created);
++		}, g_materialHash, !replace);
++		bool first = g_material == nullptr;
++		g_material = h;
++		remixapi_InstanceCategoryFlags cats = animated ? REMIXAPI_INSTANCE_CATEGORY_BIT_ANIMATED_WATER : 0;
++		if (cats != g_categories) {
++			g_categories = cats;
++			refreshInstances();
++		}
++		if (first && !g_blocks.empty()) buildStatic();
++		publishStats();
+ 	}
+-	if (first && !g_blocks.empty()) buildStatic();
+-	publishStats();
+ 	LUA->PushBool(true);
+ 	return 1;
+ }
+ 
+-// SetSurface(planes, repeatUnits): planes = { { z = z, polys = { {x1, y1, ...}, ... } }, ... }
+-// (polygons counter-clockwise from above). Returns the tile count.
+-LUA_FUNCTION(Native_SetSurface) {
+-	LUA->CheckType(1, Type::Table);
+-	dropRequests();
+-	std::lock_guard state(g_state);
+-	clearRipples();
+-	destroyStatic();
+-	g_planes.clear();
+-	g_tiles.clear();
+-	g_blocks.clear();
+-	g_active.clear();
+-	g_repeatInv = 1.0f / static_cast<float>(std::max(1.0, LUA->IsType(2, Type::Number) ? LUA->GetNumber(2) : 256.0));
+-	int np = LUA->ObjLen(1);
+-	std::unordered_map<int64_t, int> blockAt;
+-	for (int pi = 1; pi <= np; ++pi) {
+-		LUA->PushNumber(pi);
+-		LUA->GetTable(1);
+-		int pt = LUA->Top();
+-		Plane plane;
+-		plane.z = static_cast<float>(field(LUA, pt, "z", 0));
+-		int planeIndex = static_cast<int>(g_planes.size());
+-		g_planes.push_back(plane);
+-		blockAt.clear();
+-		LUA->GetField(pt, "polys");
+-		int polysIdx = LUA->Top();
+-		int npoly = LUA->IsType(polysIdx, Type::Table) ? LUA->ObjLen(polysIdx) : 0;
+-		for (int k = 1; k <= npoly; ++k) {
+-			LUA->PushNumber(k);
+-			LUA->GetTable(polysIdx);
+-			int polyIdx = LUA->Top();
+-			Poly poly;
+-			int nv = LUA->ObjLen(polyIdx);
+-			poly.reserve(nv);
+-			for (int q = 1; q <= nv; ++q) {
+-				LUA->PushNumber(q);
+-				LUA->GetTable(polyIdx);
+-				poly.push_back(static_cast<float>(LUA->GetNumber(-1)));
+-				LUA->Pop();
+-			}
+-			LUA->Pop();
+-			// R19 (F-01): coordinates are read in pairs, so an odd length read past the array
+-			// (any server's client Lua reaches this); a non-finite one has no extent to tile.
+-			if (!rtxwater_input::UsablePolygon(poly)) continue;
+-			float x0 = 1e30f, y0 = 1e30f, x1 = -1e30f, y1 = -1e30f;
+-			for (size_t q = 0; q < poly.size(); q += 2) {
+-				x0 = std::min(x0, poly[q]); x1 = std::max(x1, poly[q]);
+-				y0 = std::min(y0, poly[q + 1]); y1 = std::max(y1, poly[q + 1]);
++// Read raw arrays and named fields without invoking Lua metamethods. Every Lua access
++// finishes before the worker-state mutex is acquired.
++struct FaceInput { Poly points; SurfaceLimits::Bounds bounds{}; };
++struct PlaneInput { float z = 0; std::vector<FaceInput> faces; };
++struct SurfaceInput { std::vector<PlaneInput> planes; float repeatInv = 0; };
++struct PreparedSurface {
++	std::vector<Plane> planes;
++	std::vector<Tile> tiles;
++	std::vector<Block> blocks;
++	std::unique_ptr<wave::Sim> simulation;
++	std::vector<FlatGeometry> geometry;
++};
++
++int arrayLength(ILuaBase* L, int index, int max) {
++	if (!L->IsType(index, Type::Table)) throw SurfaceRefusal{"expected a water array"};
++	const int n = L->ObjLen(index);
++	if (n < 0 || n > max) throw SurfaceRefusal{"native water array limit"};
++	return n;
++}
++void rawItem(ILuaBase* L, int table, int i) {
++	L->PushNumber(i);
++	L->RawGet(table);
++}
++std::optional<double> rawNumber(ILuaBase* L, int table, const char* name, double lo, double hi) {
++	L->PushString(name);
++	L->RawGet(table);
++	if (L->IsType(-1, Type::Nil)) { L->Pop(); return {}; }
++	const bool numeric = L->IsType(-1, Type::Number);
++	const double value = numeric ? L->GetNumber(-1) : 0;
++	L->Pop();
++	if (!numeric || !SurfaceLimits::InRange(value, lo, hi)) throw SurfaceRefusal{"invalid water setting"};
++	return value;
++}
++SurfaceInput readSurface(ILuaBase* L) {
++	SurfaceInput input;
++	const double repeat = L->IsType(2, Type::Number) ? L->GetNumber(2) : 256;
++	if (!SurfaceLimits::InRange(repeat, 1, SurfaceLimits::Coordinate)) throw SurfaceRefusal{"invalid water repeat"};
++	input.repeatInv = static_cast<float>(1 / repeat);
++	size_t remainingFaces = SurfaceLimits::Faces, remainingVertices = SurfaceLimits::InputVertices;
++	size_t visits = SurfaceLimits::CandidateTiles;
++	const int planes = arrayLength(L, 1, SurfaceLimits::Planes);
++	for (int i = 1; i <= planes; ++i) {
++		rawItem(L, 1, i);
++		const int table = L->Top();
++		if (!L->IsType(table, Type::Table)) throw SurfaceRefusal{"invalid water plane"};
++		auto& plane = input.planes.emplace_back();
++		plane.z = static_cast<float>(rawNumber(L, table, "z", -SurfaceLimits::Coordinate, SurfaceLimits::Coordinate).value_or(0));
++		L->PushString("polys"); L->RawGet(table);
++		const int polygons = L->Top();
++		const int n = arrayLength(L, polygons, static_cast<int>(remainingFaces));
++		remainingFaces -= n;
++		for (int j = 1; j <= n; ++j) {
++			rawItem(L, polygons, j);
++			const int coords = L->Top();
++			const int count = arrayLength(L, coords, 2 * SurfaceLimits::VerticesPerFace);
++			if (count < 6 || count % 2 || !SurfaceLimits::Spend(remainingVertices, count / 2))
++				throw SurfaceRefusal{"invalid water polygon or vertex limit"};
++			auto& face = plane.faces.emplace_back();
++			face.points.reserve(count);
++			double lo[2] = {SurfaceLimits::Coordinate, SurfaceLimits::Coordinate};
++			double hi[2] = {-SurfaceLimits::Coordinate, -SurfaceLimits::Coordinate};
++			for (int k = 0; k < count; ++k) {
++				rawItem(L, coords, k + 1);
++				const bool numeric = L->IsType(-1, Type::Number);
++				const double value = numeric ? L->GetNumber(-1) : 0;
++				L->Pop();
++				if (!numeric || !SurfaceLimits::InRange(value, -SurfaceLimits::Coordinate, SurfaceLimits::Coordinate))
++					throw SurfaceRefusal{"invalid water coordinate"};
++				const float f = static_cast<float>(value);
++				face.points.push_back(f);
++				lo[k % 2] = (std::min)(lo[k % 2], double(f));
++				hi[k % 2] = (std::max)(hi[k % 2], double(f));
+ 			}
+-			for (int gx = static_cast<int>(std::floor(x0 / kTile)); gx <= static_cast<int>(std::floor((x1 - 1e-4f) / kTile)); ++gx) {
+-				for (int gy = static_cast<int>(std::floor(y0 / kTile)); gy <= static_cast<int>(std::floor((y1 - 1e-4f) / kTile)); ++gy) {
++			if (!SurfaceLimits::TileBounds(lo[0], lo[1], hi[0], hi[1], face.bounds, visits))
++				throw SurfaceRefusal{"native water candidate tile limit"};
++			L->Pop();
++		}
++		L->Pop(2);
++	}
++	return input;
++}
++
++PreparedSurface prepareSurface(const SurfaceInput& input) {
++	PreparedSurface result;
++	size_t clipSteps = SurfaceLimits::ClipSteps, maskSteps = SurfaceLimits::MaskSteps;
++	size_t outputVertices = SurfaceLimits::OutputVertices;
++	for (const auto& plane : input.planes) {
++		const int planeIndex = static_cast<int>(result.planes.size());
++		result.planes.emplace_back().z = plane.z;
++		std::unordered_map<int64_t, int> blockAt;
++		for (const auto& face : plane.faces) {
++			const Poly& poly = face.points;
++			for (int gx = face.bounds.x0; gx <= face.bounds.x1; ++gx) {
++				for (int gy = face.bounds.y0; gy <= face.bounds.y1; ++gy) {
+ 					float tx = gx * kTile, ty = gy * kTile;
+-					Poly piece = clip(Poly { tx, ty, tx + kTile, ty, tx + kTile, ty + kTile, tx, ty + kTile }, poly);
++					Poly piece = clip(Poly { tx, ty, tx + kTile, ty, tx + kTile, ty + kTile, tx, ty + kTile }, poly, &clipSteps);
+ 					if (piece.size() < 6 || area(piece) <= 0.05f) continue;
+-					Plane& pl = g_planes[planeIndex];
++					Plane& pl = result.planes[planeIndex];
+ 					auto it = pl.tileAt.find(key(gx, gy));
+ 					int ti;
+ 					if (it == pl.tileAt.end()) {
++						if (result.tiles.size() >= SurfaceLimits::Tiles) throw SurfaceRefusal{"native water tile limit"};
+ 						int64_t bk = key(static_cast<int>(std::floor(gx / static_cast<float>(kBlock))), static_cast<int>(std::floor(gy / static_cast<float>(kBlock))));
+ 						auto bit = blockAt.find(bk);
+ 						int bi;
+ 						if (bit == blockAt.end()) {
+-							bi = static_cast<int>(g_blocks.size());
++							bi = static_cast<int>(result.blocks.size());
+ 							Block b;
+ 							b.plane = planeIndex;
+ 							b.z = pl.z;
+-							g_blocks.push_back(std::move(b));
++							result.blocks.push_back(std::move(b));
+ 							blockAt[bk] = bi;
+ 						} else {
+ 							bi = bit->second;
+ 						}
+-						ti = static_cast<int>(g_tiles.size());
++						ti = static_cast<int>(result.tiles.size());
+ 						Tile t;
+ 						t.gx = gx; t.gy = gy; t.x0 = tx; t.y0 = ty; t.plane = planeIndex; t.block = bi;
+-						g_tiles.push_back(std::move(t));
++						result.tiles.push_back(std::move(t));
+ 						pl.tileAt[key(gx, gy)] = ti;
+-						g_blocks[bi].tiles.push_back(ti);
++						result.blocks[bi].tiles.push_back(ti);
+ 					} else {
+ 						ti = it->second;
+ 					}
+-					g_tiles[ti].pieces.push_back(std::move(piece));
++					auto& pieces = result.tiles[ti].pieces;
++					if (pieces.size() >= SurfaceLimits::PiecesPerTile || !SurfaceLimits::Spend(outputVertices, piece.size() / 2))
++						throw SurfaceRefusal{"native water clipped vertex or overlap limit"};
++					pieces.push_back(std::move(piece));
+ 				}
+ 			}
+ 		}
+-		LUA->Pop(2);  // polys, plane
+ 	}
+-	for (Tile& t : g_tiles) t.full = t.pieces.size() == 1 && area(t.pieces[0]) >= kTile * kTile - 0.5f;
++	for (Tile& t : result.tiles) t.full = t.pieces.size() == 1 && area(t.pieces[0]) >= kTile * kTile - 0.5f;
+ 	// the simulation's nodes are on the water where any piece of their tile covers them
+ 	std::vector<float> planeZ;
+-	for (const Plane& pl : g_planes) planeZ.push_back(pl.z);
+-	std::vector<wave::TileDesc> descs(g_tiles.size());
+-	for (size_t i = 0; i < g_tiles.size(); ++i) {
+-		const Tile& t = g_tiles[i];
++	for (const Plane& pl : result.planes) planeZ.push_back(pl.z);
++	std::vector<wave::TileDesc> descs(result.tiles.size());
++	for (size_t i = 0; i < result.tiles.size(); ++i) {
++		const Tile& t = result.tiles[i];
+ 		wave::TileDesc& d = descs[i];
+ 		d.plane = t.plane;
+ 		d.gx = t.gx;
+ 		d.gy = t.gy;
+ 		d.water.assign(wave::kN * wave::kN, t.full ? 1 : 0);
+ 		if (t.full) continue;
++		for (const auto& piece : t.pieces)
++			if (!SurfaceLimits::Spend(maskSteps, wave::kN * wave::kN * (piece.size() / 2)))
++				throw SurfaceRefusal{"native water mask work limit"};
+ 		for (int ly = 0; ly < wave::kN; ++ly)
+ 			for (int lx = 0; lx < wave::kN; ++lx) {
+ 				float x = t.x0 + lx * wave::kCell, y = t.y0 + ly * wave::kCell;
+@@ -1098,17 +1183,82 @@ LUA_FUNCTION(Native_SetSurface) {
+ 					}
+ 			}
+ 	}
+-	g_sim.setSurface(planeZ, descs);
+-	if (g_material) buildStatic();
++	result.simulation = std::make_unique<wave::Sim>();
++	if (!result.simulation->setSurface(planeZ, descs, SurfaceLimits::GhostSteps))
++		throw SurfaceRefusal{"native water simulation preparation limit"};
++	result.geometry.reserve(result.blocks.size());
++	for (const Block& block : result.blocks)
++		result.geometry.push_back(flatGeometry(block, result.tiles, input.repeatInv, false));
++	return result;
++}
++
++void commitSurface(PreparedSurface& ready, float repeatInv) {
++	std::lock_guard state(g_state);
++	// Reserve the retirement ledger before touching either set of handles, including rollback.
++	{
++		std::lock_guard graves(g_graveMutex);
++		g_graves.reserve(g_graves.size() + 2 * g_blocks.size() + ready.blocks.size() + 1);
++	}
++	if (g_material) {
++		for (size_t i = 0; i < ready.blocks.size(); ++i) {
++			Block& block = ready.blocks[i];
++			const auto& geometry = ready.geometry[i];
++			block.full = createMesh(geometry.vertices, geometry.indices);
++			if (block.full) showMesh(block.inst, block.full);
++			if (!block.full || !block.inst) {
++				destroyStatic(ready.blocks);
++				throw SurfaceRefusal{"the renderer could not create the water surface"};
++			}
++			block.shown = block.full;
++		}
++	}
++	{
++		std::lock_guard lock(g_requestMutex);
++		++g_generation;
++		g_request.reset();
++		g_input = {};
++	}
++	destroyStatic();
++	if (g_rippleInst && g_apiOk) g_destroyInst(g_rippleInst);
++	g_rippleInst = 0;
++	bury(g_rippleMesh);
++	g_rippleMesh = nullptr;
++	g_active.clear();
++	ready.simulation->inheritShapes(*g_sim);
++	g_sim.swap(ready.simulation);
++	g_planes.swap(ready.planes);
++	g_tiles.swap(ready.tiles);
++	g_blocks.swap(ready.blocks);
++	g_repeatInv = repeatInv;
++	g_stats = {};
+ 	g_stats.tilesTotal = static_cast<int>(g_tiles.size());
++	g_stats.staticMeshes = g_material ? static_cast<int>(g_blocks.size()) : 0;
+ 	publishStats();
+-	LUA->PushNumber(static_cast<double>(g_tiles.size()));
++}
++
++LUA_FUNCTION(Native_SetSurface) {
++	const int top = LUA->Top();
++	const char* failure = nullptr;
++	int count = 0;
++	try {
++		const auto input = readSurface(LUA);
++		auto ready = prepareSurface(input);
++		count = static_cast<int>(ready.tiles.size());
++		if (g_apiOk) startWorker();
++		commitSurface(ready, input.repeatInv);
++	} catch (const SurfaceRefusal& e) { failure = e.reason; }
++	catch (const std::bad_alloc&) { failure = "insufficient memory for the water surface"; }
++	LUA->Pop(LUA->Top() - top);
++	if (failure) { LUA->PushNil(); LUA->PushString(failure); return 2; }
++	LUA->PushNumber(count);
+ 	return 1;
+ }
+ 
+ // SetRepeat(units): texture repeat of the wave pattern (rebuilds the static meshes)
+ LUA_FUNCTION(Native_SetRepeat) {
+-	float inv = 1.0f / static_cast<float>(std::max(1.0, LUA->CheckNumber(1)));
++	const double repeat = LUA->CheckNumber(1);
++	if (!SurfaceLimits::InRange(repeat, 1, SurfaceLimits::Coordinate)) return 0;
++	float inv = static_cast<float>(1 / repeat);
+ 	std::lock_guard state(g_state);
+ 	if (std::fabs(inv - g_repeatInv) > 1e-9f) {
+ 		g_repeatInv = inv;
+@@ -1121,21 +1271,28 @@ LUA_FUNCTION(Native_SetRepeat) {
+ // SetShape(key, parts): parts = { {x1, y1, z1, x2, ...}, ... }, each a convex part as a
+ // triangle soup in the space of the matrix that places it (see SetBodies).
+ LUA_FUNCTION(Native_SetShape) {
+-	int key = static_cast<int>(LUA->CheckNumber(1));
++	const double id = LUA->CheckNumber(1);
++	if (!SurfaceLimits::InRange(id, 0, INT_MAX)) return 0;
++	int key = static_cast<int>(id);
+ 	LUA->CheckType(2, Type::Table);
+ 	std::vector<std::vector<float>> parts;
+ 	int np = LUA->ObjLen(2);
++	if (np < 0 || np > 512) return 0;
++	size_t shapeVertices = 196608;
+ 	for (int i = 1; i <= np; ++i) {
+ 		LUA->PushNumber(i);
+ 		LUA->GetTable(2);
+ 		std::vector<float> v;
+ 		if (LUA->IsType(-1, Type::Table)) {
+ 			int nv = LUA->ObjLen(-1);
++			if (nv < 0 || !SurfaceLimits::Spend(shapeVertices, nv)) return 0;
+ 			v.reserve(nv);
+ 			for (int k = 1; k <= nv; ++k) {
+ 				LUA->PushNumber(k);
+ 				LUA->GetTable(-2);
+-				v.push_back(static_cast<float>(LUA->GetNumber(-1)));
++				const double coord = LUA->GetNumber(-1);
++				if (!LUA->IsType(-1, Type::Number) || !SurfaceLimits::InRange(coord, -SurfaceLimits::Coordinate, SurfaceLimits::Coordinate)) return 0;
++				v.push_back(static_cast<float>(coord));
+ 				LUA->Pop();
+ 			}
+ 		}
+@@ -1144,14 +1301,11 @@ LUA_FUNCTION(Native_SetShape) {
+ 		if (!v.empty()) parts.push_back(std::move(v));
+ 	}
+ 	std::lock_guard state(g_state);
+-	g_sim.setShape(key, parts);
++	g_sim->setShape(key, parts);
+ 	return 0;
+ }
+ 
+-// The data of a GMod VMatrix userdata (row-major 4 x 4 floats).
+-const float* matrixData(ILuaBase* L, int index) {
+-	return L->GetUserType<float>(index, Type::Matrix);
+-}
++static_assert(Type::Matrix == 29, "unexpected Matrix userdata type");
+ 
+ // SetBodies(time, bodies): bodies = { { entityIndex, shapeKey, matrix [, matrix ...] }, ... },
+ // one matrix placing every part of the shape or one per part. Every body in or near the
+@@ -1161,6 +1315,8 @@ LUA_FUNCTION(Native_SetBodies) {
+ 	LUA->CheckType(2, Type::Table);
+ 	std::vector<wave::BodyInput> bodies;
+ 	int nb = LUA->ObjLen(2);
++	if (nb < 0 || nb > 8192 || !SurfaceLimits::InRange(time, -1e12, 1e12)) return 0;
++	size_t matrices = 16384;
+ 	bodies.reserve(nb);
+ 	for (int i = 1; i <= nb; ++i) {
+ 		LUA->PushNumber(i);
+@@ -1169,17 +1325,17 @@ LUA_FUNCTION(Native_SetBodies) {
+ 		if (LUA->IsType(bt, Type::Table)) {
+ 			wave::BodyInput b;
+ 			int n = LUA->ObjLen(bt);
+-			LUA->PushNumber(1); LUA->GetTable(bt); b.id = static_cast<int>(LUA->GetNumber(-1)); LUA->Pop();
+-			LUA->PushNumber(2); LUA->GetTable(bt); b.shape = static_cast<int>(LUA->GetNumber(-1)); LUA->Pop();
++			if (n < 3 || !SurfaceLimits::Spend(matrices, n - 2)) return 0;
++			rawItem(LUA, bt, 1); const double id = LUA->GetNumber(-1); LUA->Pop();
++			rawItem(LUA, bt, 2); const double shape = LUA->GetNumber(-1); LUA->Pop();
++			if (!SurfaceLimits::InRange(id, 0, INT_MAX) || !SurfaceLimits::InRange(shape, 0, INT_MAX)) return 0;
++			b.id = static_cast<int>(id); b.shape = static_cast<int>(shape);
+ 			for (int k = 3; k <= n; ++k) {
+ 				LUA->PushNumber(k);
+ 				LUA->GetTable(bt);
+-				if (const float* m = matrixData(LUA, -1)) {
+-					wave::Mat34 M;
+-					for (int r = 0; r < 3; ++r)
+-						for (int c = 0; c < 4; ++c) M.m[r][c] = m[r * 4 + c];
+-					b.parts.push_back(M);
+-				}
++				wave::Mat34 matrix{};
++				if (LUA->IsType(-1, Type::Matrix) && WaterMatrix::Read(
++				        LUA->GetUserdata(-1), LUA->ObjLen(-1), matrix)) b.parts.push_back(matrix);
+ 				LUA->Pop();
+ 			}
+ 			if (!b.parts.empty()) bodies.push_back(std::move(b));
+@@ -1196,11 +1352,21 @@ LUA_FUNCTION(Native_SetBodies) {
+ // AddImpulse(plane, x, y, depth, radius): a dent in the surface (bullets).
+ LUA_FUNCTION(Native_AddImpulse) {
+ 	Input::Impulse im;
+-	im.plane = static_cast<int>(LUA->CheckNumber(1)) - 1;
+-	im.x = static_cast<float>(LUA->CheckNumber(2));
+-	im.y = static_cast<float>(LUA->CheckNumber(3));
+-	im.depth = static_cast<float>(LUA->CheckNumber(4));
+-	im.radius = static_cast<float>(LUA->CheckNumber(5));
++	const double plane = LUA->CheckNumber(1);
++	if (!SurfaceLimits::InRange(plane, 1, SurfaceLimits::Planes)) return 0;
++	im.plane = static_cast<int>(plane) - 1;
++	const double x = LUA->CheckNumber(2);
++	if (!SurfaceLimits::InRange(x, -SurfaceLimits::Coordinate, SurfaceLimits::Coordinate)) return 0;
++	im.x = static_cast<float>(x);
++	const double y = LUA->CheckNumber(3);
++	if (!SurfaceLimits::InRange(y, -SurfaceLimits::Coordinate, SurfaceLimits::Coordinate)) return 0;
++	im.y = static_cast<float>(y);
++	const double depth = LUA->CheckNumber(4);
++	if (!SurfaceLimits::InRange(depth, -1024, 1024)) return 0;
++	im.depth = static_cast<float>(depth);
++	const double radius = LUA->CheckNumber(5);
++	if (!SurfaceLimits::InRange(radius, 0, 512)) return 0;
++	im.radius = static_cast<float>(radius);
+ 	std::lock_guard lock(g_requestMutex);
+ 	if (g_input.impulses.size() < kMaxImpulses) g_input.impulses.push_back(im);
+ 	return 0;
+@@ -1210,13 +1376,23 @@ LUA_FUNCTION(Native_AddImpulse) {
+ // stay as they are).
+ LUA_FUNCTION(Native_SetWaves) {
+ 	LUA->CheckType(1, Type::Table);
+-	std::lock_guard state(g_state);
+-	wave::Settings& w = g_sim.settings;
+-	w.damping = static_cast<float>(field(LUA, 1, "damping", w.damping));
+-	w.strength = static_cast<float>(field(LUA, 1, "strength", w.strength));
+-	w.headMax = static_cast<float>(field(LUA, 1, "headMax", w.headMax));
+-	w.tau = static_cast<float>(field(LUA, 1, "tau", w.tau));
+-	w.maxTiles = static_cast<int>(field(LUA, 1, "maxTiles", w.maxTiles));
++	const int top = LUA->Top();
++	const char* failure = nullptr;
++	try {
++		auto damping = rawNumber(LUA, 1, "damping", 0, 16);
++		auto strength = rawNumber(LUA, 1, "strength", 0, 16);
++		auto head = rawNumber(LUA, 1, "headMax", 0, 256);
++		auto tau = rawNumber(LUA, 1, "tau", 0.001, 60);
++		auto tiles = rawNumber(LUA, 1, "maxTiles", 1, 2048);
++		std::lock_guard lock(g_state);
++		auto& settings = g_sim->settings;
++		if (damping) settings.damping = static_cast<float>(*damping);
++		if (strength) settings.strength = static_cast<float>(*strength);
++		if (head) settings.headMax = static_cast<float>(*head);
++		if (tau) settings.tau = static_cast<float>(*tau);
++		if (tiles) settings.maxTiles = static_cast<int>(*tiles);
++	} catch (const SurfaceRefusal& e) { failure = e.reason; }
++	if (failure) { LUA->Pop(LUA->Top() - top); LUA->PushNil(); LUA->PushString(failure); return 2; }
+ 	return 0;
+ }
+ 
+@@ -1225,17 +1401,27 @@ LUA_FUNCTION(Native_SetWaves) {
+ // vertices, tiles and milliseconds (worker time).
+ LUA_FUNCTION(Native_Update) {
+ 	double now = LUA->CheckNumber(1);
+-	View v;
+-	v.ex = static_cast<float>(LUA->CheckNumber(2)); v.ey = static_cast<float>(LUA->CheckNumber(3)); v.ez = static_cast<float>(LUA->CheckNumber(4));
+-	v.fx = static_cast<float>(LUA->CheckNumber(5)); v.fy = static_cast<float>(LUA->CheckNumber(6)); v.fz = static_cast<float>(LUA->CheckNumber(7));
+-	v.cosView = static_cast<float>(LUA->CheckNumber(8));
+-	v.n = std::clamp(static_cast<int>(LUA->CheckNumber(9)), 2, 32);
+-	v.budget = static_cast<int>(LUA->CheckNumber(10));
+-	v.nearD = static_cast<float>(LUA->CheckNumber(11));
+-	v.farD = static_cast<float>(LUA->CheckNumber(12));
++	View v{};
++	if (!SurfaceLimits::InRange(now, -1e12, 1e12)) return 0;
++	float* fields[] = {&v.ex, &v.ey, &v.ez, &v.fx, &v.fy, &v.fz, &v.cosView};
++	for (int i = 0; i < 7; ++i) {
++		const double value = LUA->CheckNumber(2 + i);
++		const double limit = i < 3 ? SurfaceLimits::Coordinate : 2.0;
++		if (!SurfaceLimits::InRange(value, -limit, limit)) return 0;
++		*fields[i] = static_cast<float>(value);
++	}
++	const double cells = LUA->CheckNumber(9), budget = LUA->CheckNumber(10);
++	const double nearD = LUA->CheckNumber(11), farD = LUA->CheckNumber(12);
++	if (!SurfaceLimits::InRange(cells, 2, 32) || !SurfaceLimits::InRange(budget, 0, 150000) ||
++	    !SurfaceLimits::InRange(nearD, 0, SurfaceLimits::Coordinate) ||
++	    !SurfaceLimits::InRange(farD, nearD, 2 * SurfaceLimits::Coordinate)) return 0;
++	v.n = static_cast<int>(cells);
++	v.budget = static_cast<int>(budget);
++	v.nearD = static_cast<float>(nearD);
++	v.farD = static_cast<float>(farD);
+ 	{
+ 		std::lock_guard lock(g_requestMutex);
+-		g_request = Request { now, v };
++		g_request = Request { g_generation, now, v };
+ 	}
+ 	g_requestCv.notify_one();
+ 	Stats s;
+@@ -1253,14 +1439,23 @@ LUA_FUNCTION(Native_Update) {
+ // have been out of use long enough and hands waiting work to the render thread.
+ // Returns false if the render queue cannot be used (the native core must then stop).
+ LUA_FUNCTION(Native_Flush) {
+-	int frame = static_cast<int>(LUA->CheckNumber(1));
++	const double supplied = LUA->CheckNumber(1);
++	if (!SurfaceLimits::InRange(supplied, INT_MIN, INT_MAX)) { LUA->PushBool(false); return 1; }
++	int frame = static_cast<int>(supplied);
+ 	if (frame != g_lastFrame) {
+ 		g_lastFrame = frame;
+ 		++g_frames;
+ 		reap();
+ 	}
+-	LUA->PushBool(flushJobs());
+-	return 1;
++	const bool ok = (g_jobs.empty() || g_getContext || initMaterials()) && flushJobs();
++	bool drained;
++	{
++		std::lock_guard lock(g_graveMutex);
++		drained = g_jobs.empty() && g_graves.empty() && g_jobsRun.load() == g_jobsQueued.load();
++	}
++	LUA->PushBool(ok);
++	LUA->PushBool(drained);
++	return 2;
+ }
+ 
+ LUA_FUNCTION(Native_ClearRipples) {
+@@ -1272,6 +1467,7 @@ LUA_FUNCTION(Native_ClearRipples) {
+ }
+ 
+ LUA_FUNCTION(Native_Shutdown) {
++	stopWorker();
+ 	dropRequests();
+ 	std::lock_guard state(g_state);
+ 	destroyAll();
+@@ -1309,6 +1505,20 @@ LUA_FUNCTION(Native_Stats) {
+ }  // namespace
+ 
+ GMOD_MODULE_OPEN() {
++	void* verified = OptionalEngine::VerifiedMaterials();
++	if (!verified) {
++		LUA->ThrowError("rtxwater: engine line mismatch (cvar registration or VMaterialSystem080 table)");
++		return 0;
++	}
++	if (g_owner) {
++		if (g_owner != LUA) LUA->ThrowError("rtxwater: already open in another Lua state");
++		return 0;
++	}
++	try { g_sim = std::make_unique<wave::Sim>(); }
++	catch (const std::bad_alloc&) {}
++	if (!g_sim) { LUA->ThrowError("rtxwater: cannot allocate simulation"); return 0; }
++	g_materials = verified;
++	g_getContext = nullptr;
+ 	pinModule();
+ 	g_luaThread = GetCurrentThreadId();
+ 	LUA->PushSpecial(SPECIAL_GLOB);
+@@ -1329,13 +1539,19 @@ GMOD_MODULE_OPEN() {
+ 	LUA->PushNumber(4); LUA->SetField(-2, "Version");
+ 	LUA->SetField(-2, "RTXWaterNative");
+ 	LUA->Pop();
++	g_owner = LUA;
+ 	return 0;
+ }
+ 
+ GMOD_MODULE_CLOSE() {
++	if (g_owner != LUA) return 0;
+ 	stopWorker();
+ 	dropRequests();
+ 	std::lock_guard state(g_state);
+ 	destroyAll();
++	g_sim.reset();
++	g_owner = nullptr;
++	g_getContext = nullptr;
++	g_materials = nullptr;
+ 	return 0;
+ }
+diff --git a/source/rtx_water/surface_limits.h b/source/rtx_water/surface_limits.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c84a064ec23c5497d98ec1a44aba5aa4ceebf590
+--- /dev/null
++++ b/source/rtx_water/surface_limits.h
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++
++namespace SurfaceLimits {
++constexpr int Planes = 192, Faces = 6144, VerticesPerFace = 128;
++constexpr size_t InputVertices = 75000, Tiles = 12288, CandidateTiles = 49152, OutputVertices = 196608;
++constexpr size_t ClipSteps = 8 * 1024 * 1024, MaskSteps = 32 * 1024 * 1024;
++constexpr size_t GhostSteps = 64 * 1024 * 1024;
++constexpr int PiecesPerTile = 32;
++constexpr double Coordinate = 65536.0;
++inline bool InRange(double value, double low, double high) {
++    // The renderer is compiled with /fp:fast. Reject NaNs and infinities by their bits first.
++    uint64_t bits;
++    std::memcpy(&bits, &value, sizeof(bits));
++    return ((bits >> 52) & 0x7ff) != 0x7ff && value >= low && value <= high;
++}
++inline bool Spend(size_t& left, size_t cost) {
++    if (cost > left) return false;
++    left -= cost;
++    return true;
++}
++struct Bounds { int x0, y0, x1, y1; };
++inline bool TileBounds(double x0, double y0, double x1, double y1, Bounds& out, size_t& visits) {
++    if (!InRange(x0, -Coordinate, Coordinate) || !InRange(y0, -Coordinate, Coordinate) ||
++        !InRange(x1, x0, Coordinate) || !InRange(y1, y0, Coordinate)) return false;
++    out = {static_cast<int>(std::floor(x0 / 64)), static_cast<int>(std::floor(y0 / 64)),
++           static_cast<int>(std::floor((x1 - 0.0001) / 64)), static_cast<int>(std::floor((y1 - 0.0001) / 64))};
++    const size_t nx = out.x1 >= out.x0 ? static_cast<size_t>(out.x1 - out.x0 + 1) : 0;
++    const size_t ny = out.y1 >= out.y0 ? static_cast<size_t>(out.y1 - out.y0 + 1) : 0;
++    return !ny || (nx <= visits / ny && Spend(visits, nx * ny));
++}
++}
++
+diff --git a/source/rtx_water/test/review_test.cpp b/source/rtx_water/test/review_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3df33d81adf12f2b2d6af6f7cf4113b855c16f3
+--- /dev/null
++++ b/source/rtx_water/test/review_test.cpp
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include "../matrix_input.h"
++#include "../queue_arena.h"
++#include <array>
++#include <cassert>
++#include <cstdio>
++#include <limits>
++
++int main() {
++    using namespace WaterArena;
++    std::array<Node,6> nodes{};
++    const uintptr_t first = reinterpret_cast<uintptr_t>(nodes.data());
++    auto validate = [&](const Header* h){ return Inspect(*h, first, sizeof(nodes)); };
++    Header live{nullptr,nullptr,nodes.data()};
++    int moves = 0;
++    auto job = [&]() -> void* { ++moves; return &moves; };
++    assert(Append(&live,validate,job) && moves==1 && live.head==&nodes[0] && live.tail==&nodes[0]);
++    assert(Append(&live,validate,job) && moves==2 && live.head->next==&nodes[1]);
++    auto reject = [&](Header h) {
++        const auto snapshot=h;const auto data=nodes;
++        assert(!Append(&h,validate,job) && moves==2);
++        assert(!std::memcmp(&snapshot,&h,sizeof(h)) && !std::memcmp(data.data(),nodes.data(),sizeof(nodes)));
++    };
++    reject({nullptr,nullptr,live.cursor});reject({nullptr,live.tail,live.cursor});reject({live.head,nullptr,live.cursor});
++    reject({live.head,nodes.data()+5,live.cursor});reject({live.tail,live.head,live.cursor});
++    reject({live.head,live.tail,reinterpret_cast<Node*>(first+1)});
++    reject({reinterpret_cast<Node*>(first+1),live.tail,live.cursor});
++    nodes[1].next=&nodes[0];reject(live);nodes[1].next=nullptr;
++    nodes[0].next=nullptr;reject(live);nodes[0].next=&nodes[1];
++    Header full{live.head,live.tail,nodes.data()+nodes.size()};
++    assert(Append(&full,validate,job) && moves==2);
++
++    size_t visits=1; SurfaceLimits::Bounds bounds{};
++    assert(SurfaceLimits::TileBounds(-64,0,0,64,bounds,visits) && !visits && bounds.x0==-1 && bounds.x1==-1);
++    assert(!SurfaceLimits::TileBounds(0,0,64,64,bounds,visits));
++    visits=5;
++    assert(!SurfaceLimits::TileBounds(65537,0,65538,1,bounds,visits) && visits==5);
++    assert(!SurfaceLimits::InRange(std::numeric_limits<double>::quiet_NaN(),-1,1));
++    assert(!SurfaceLimits::InRange(std::numeric_limits<double>::infinity(),-1,1));
++    assert(!SurfaceLimits::Spend(visits,6) && visits==5);
++
++    struct Wrapper { float* pointer; unsigned char tag; unsigned char pad[7]; float data[16]; };
++    Wrapper u{nullptr,29,{}, {1,2,3,19, 4,5,6,-11, 7,8,10,13, 0,0,0,1}};
++    u.pointer=u.data;
++    struct M {float m[3][4];} m{};
++    assert(WaterMatrix::Read(&u,sizeof(u),m));
++    const float expected[3]={33,21,66}; // M * (1,2,3,1)
++    for(int i=0;i<3;++i) assert(m.m[i][0]+2*m.m[i][1]+3*m.m[i][2]+m.m[i][3]==expected[i]);
++    assert(!WaterMatrix::Read(&u,64,m));u.tag=0;assert(!WaterMatrix::Read(&u,sizeof(u),m));
++    u.tag=29;u.pointer=nullptr;assert(!WaterMatrix::Read(&u,sizeof(u),m));
++    std::puts("PASS Water surface, queue and matrix");
++}
++
+diff --git a/source/rtx_water/water_queue.h b/source/rtx_water/water_queue.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3f071ff478eb12e1d31be77f75b87c316cdfb53
+--- /dev/null
++++ b/source/rtx_water/water_queue.h
+@@ -0,0 +1,77 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#pragma once
++
++// Executable bytes of the method in the material-system slot. Only the
++// PC-relative addresses of the TLS operations vary. A moved slot stays unused.
++namespace WaterQueue {
++inline constexpr int ContextX[] = {
++	0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x8D, 0x0D, -1, -1, -1, -1, 0xFF, 0x15,
++	-1, -1, -1, -1, 0x48, 0x85, 0xC0, 0x75, 0x1B, 0x48, 0x8D, 0x93, 0xC0, 0x24, 0x00, 0x00, 0x48, 0x8D,
++	0x0D, -1, -1, -1, -1, 0xFF, 0x15, -1, -1, -1, -1, 0x48, 0x8D, 0x83, 0xC0, 0x24, 0x00, 0x00, 0x48,
++	0x83, 0xC4, 0x20, 0x5B, 0xC3
++};
++inline constexpr int ContextClassic[] = {
++	0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x81, 0xC1, 0xC8,
++	0x24, 0x00, 0x00, 0xFF, 0x15, -1, -1, -1, -1, 0x48, 0x85, 0xC0, 0x75, 0x1B, 0x48, 0x8D, 0x93, 0xD0,
++	0x24, 0x00, 0x00, 0x48, 0x8D, 0x8B, 0xC8, 0x24, 0x00, 0x00, 0xFF, 0x15, -1, -1, -1, -1, 0x48, 0x8D,
++	0x83, 0xD0, 0x24, 0x00, 0x00, 0x48, 0x8B, 0x5C, 0x24, 0x30, 0x48, 0x83, 0xC4, 0x20, 0x5F, 0xC3
++};
++inline constexpr int AppendX[] = {
++	0x49, 0x8D, 0x52, 0x10, -1, -1, -1, -1, 0x48, 0x8B, 0x0A, 0x48, 0x8B, 0xC1, 0x48, 0x2B, 0xC2, 0x48,
++	0x83, 0xC0, 0x08, 0x48, 0x3D, 0x00, 0x00, 0x00, 0x01, 0x77, -1, 0x48, 0x8D, 0x41, 0x10, 0x48, 0x89,
++	0x02, 0x48, 0x85, 0xC9, 0x74, -1, 0x49, 0x8B, 0x42, 0x08, 0x48, 0x85, 0xC0, 0x74, -1, 0x48, 0x89,
++	0x08, 0x49, 0x89, 0x4A, 0x08, 0x48, 0xC7, 0x01, 0x00, 0x00, 0x00, 0x00, 0x4C, 0x89, 0x49, 0x08, 0xC3,
++	0x49, 0x89, 0x0A, 0x49, 0x89, 0x4A, 0x08, 0x48, 0xC7, 0x01, 0x00, 0x00, 0x00, 0x00, 0x4C, 0x89, 0x49,
++	0x08, 0xC3,
++};
++inline constexpr int AppendClassic[] = {
++	0x4C, 0x8B, 0x41, 0x10, 0x4C, 0x8D, 0x49, 0x10, 0x49, 0x8B, 0xC0, 0x49, 0x2B, 0xC1, 0x48, 0x83, 0xC0,
++	0x08, 0x48, 0x3D, 0x00, 0x00, 0x00, 0x01, 0x77, 0x43, 0x49, 0x8D, 0x40, 0x10, 0x49, 0x89, 0x01, 0x4D,
++	0x85, 0xC0, 0x74, 0x37, 0x48, 0x8B, 0x41, 0x08, 0x48, 0x85, 0xC0, 0x74, 0x17, 0x4C, 0x89, 0x00, 0x4C,
++	0x89, 0x41, 0x08, 0x49, 0xC7, 0x00, 0x00, 0x00, 0x00, 0x00, 0x49, 0x89, 0x50, 0x08, 0x48, 0x83, 0xC4,
++	0x28, 0xC3, 0x4C, 0x89, 0x01, 0x4C, 0x89, 0x41, 0x08, 0x49, 0xC7, 0x00, 0x00, 0x00, 0x00, 0x00, 0x49,
++	0x89, 0x50, 0x08, 0x48, 0x83, 0xC4, 0x28, 0xC3
++};
++inline constexpr int Runner[] = {
++	0x48, 0x8B, 0x4B, 0x08, 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x18, 0x48, 0x8B, 0x1B, 0x48, 0x85, 0xDB, 0x75,
++	-1, 0x48, 0x8D, 0x87, 0xC8, 0x02, 0x00, 0x00, 0x4C, 0x89, 0xA7, 0xB8, 0x02, 0x00, 0x00, 0x48, 0x89,
++	0x87, 0xC0, 0x02, 0x00, 0x00, 0x4C, 0x89, 0xA7, 0xB0, 0x02, 0x00, 0x00
++};
++inline constexpr int Queued[] = {
++	0x48, 0x8D, 0x81, 0xB0, 0x02, 0x00, 0x00, 0xC3
++};
++inline constexpr int Immediate[] = {
++	0x33, 0xC0, 0xC3
++};
++inline constexpr int AppendCallX[] = {
++	0x48, 0x81, 0xC1, 0xB0, 0x02, 0x00, 0x00, 0xE8
++};
++inline constexpr int AppendCallClassic[] = {
++	0x48, 0x8D, 0x8B, 0xB0, 0x02, 0x00, 0x00, 0x48, 0x8D, 0x05, -1, -1, -1, -1, 0x48, 0x89, 0x7A, 0x20,
++	0x48, 0x89, 0x42, 0x10, 0x48, 0x8B, 0x5C, 0x24, 0x30, 0x48, 0x83, 0xC4, 0x20, 0x5F, 0xE9
++};
++inline constexpr int RunCallX[] = {
++	0x48, 0x8B, 0x8F, 0xA0, 0x02, 0x00, 0x00, 0x48, 0x8B, 0x01, 0xFF, 0x90, 0x50, 0x03, 0x00, 0x00,
++	0x33, 0xD2, 0x48, 0x8B, 0xCF, 0x48, 0x8B, 0xD8, 0xE8
++};
++inline constexpr int RunCallClassic[] = {
++	0x48, 0x8B, 0x8F, 0xA0, 0x02, 0x00, 0x00, 0x48, 0x8B, 0x01, 0xFF, 0x90, 0x30, 0x03, 0x00, 0x00,
++	0x33, 0xD2, 0x48, 0x8B, 0xCF, 0x48, 0x8B, 0xD8, 0xE8
++};
++inline constexpr int AppendXSlot = 195;
++inline constexpr int AppendXSite = 41;
++inline constexpr int AppendXBody = 57;
++inline constexpr int AppendClassicSlot = 3;
++inline constexpr int AppendClassicSite = 81;
++inline constexpr int AppendClassicBody = 4;
++inline constexpr int RunnerXSlot = 195;
++inline constexpr int RunnerXSite = 53;
++inline constexpr int RunnerXBody = 192;
++inline constexpr int RunnerClassicSlot = 195;
++inline constexpr int RunnerClassicSite = 18;
++inline constexpr int RunnerClassicBody = 214;
++inline constexpr int ContextSlotX = 102;
++inline constexpr int ContextSlotClassic = 98;
++inline constexpr int QueueSlot = 145;
++inline constexpr int QueueOffset = 0x2B0;
++}
+diff --git a/source/rtx_water/wavesim.cpp b/source/rtx_water/wavesim.cpp
+index 4cb1265cbf867d216024b5186d03aaa2c3fbbc86..8fbebe1f844fbedbd3ed5bd6a9434b3b3126dd76 100644
+--- a/source/rtx_water/wavesim.cpp
++++ b/source/rtx_water/wavesim.cpp
+@@ -1,6 +1,7 @@
+ // RTX Water wave simulation (see wavesim.h).
+ 
+ #include "wavesim.h"
++#include "surface_limits.h"
+ 
+ #define WIN32_LEAN_AND_MEAN
+ #define NOMINMAX
+@@ -292,7 +293,7 @@ struct Sim::Impl {
+ 	}
+ 
+ 	// Mirror positions for the dry pad cells of every tile next to land.
+-	void buildGhosts() {
++	bool buildGhosts(size_t remaining) {
+ 		const int search = kR + 2;
+ 		uint8_t wet[kPad * kPad];
+ 		for (Tile& t : tiles) {
+@@ -316,6 +317,9 @@ struct Sim::Impl {
+ 					// only what the kernel (radius kR + 0.5) of one of the tile's own cells reads
+ 					int ox = std::max({ kR - px, 0, px - (kR + kN - 1) }), oy = std::max({ kR - py, 0, py - (kR + kN - 1) });
+ 					if (ox * ox + oy * oy > (kR + 1) * (kR + 1)) continue;
++					constexpr size_t probes = (2 * (kR + 2) + 1) * (2 * (kR + 2) + 1);
++					if (remaining < probes) return false;
++					remaining -= probes;
+ 					int best = -1, bestD = 1 << 30;
+ 					for (int sy = -search; sy <= search; ++sy)
+ 						for (int sx = -search; sx <= search; ++sx) {
+@@ -336,6 +340,7 @@ struct Sim::Impl {
+ 					t.ghosts.push_back({ static_cast<int16_t>(py * kPad + px), static_cast<int16_t>(q) });
+ 				}
+ 		}
++		return true;
+ 	}
+ 
+ 	// ------------------------------------------------------------ bodies
+@@ -395,7 +400,11 @@ struct Sim::Impl {
+ 					z0 = std::min(z0, z); z1 = std::max(z1, z);
+ 				}
+ 			}
+-			for (int plane = 0; plane < static_cast<int>(planeZ.size()); ++plane) {
++			const bool bounded = SurfaceLimits::InRange(x0, -SurfaceLimits::Coordinate, SurfaceLimits::Coordinate) &&
++			    SurfaceLimits::InRange(x1, x0, SurfaceLimits::Coordinate) &&
++			    SurfaceLimits::InRange(y0, -SurfaceLimits::Coordinate, SurfaceLimits::Coordinate) &&
++			    SurfaceLimits::InRange(y1, y0, SurfaceLimits::Coordinate);
++			for (int plane = 0; bounded && plane < static_cast<int>(planeZ.size()); ++plane) {
+ 				const float zs = planeZ[plane];
+ 				if (z0 > zs + 1.0f || z1 < zs - settings.depthMax) continue;
+ 				// cell grid around the footprint, one cell of margin for the blur
+@@ -758,7 +767,7 @@ struct Sim::Impl {
+ Sim::Sim() : p_(std::make_unique<Impl>(settings)) {}
+ Sim::~Sim() = default;
+ 
+-void Sim::setSurface(const std::vector<float>& planeZ, const std::vector<TileDesc>& tiles) {
++bool Sim::setSurface(const std::vector<float>& planeZ, const std::vector<TileDesc>& tiles, size_t ghostSteps) {
+ 	Impl& I = *p_;
+ 	clear();
+ 	I.planeZ = planeZ;
+@@ -777,7 +786,12 @@ void Sim::setSurface(const std::vector<float>& planeZ, const std::vector<TileDes
+ 				t.nb[(dy + 1) * 3 + dx + 1] = it == I.tileAt.end() ? -1 : it->second;
+ 			}
+ 	}
+-	I.buildGhosts();
++	return I.buildGhosts(ghostSteps);
++}
++
++void Sim::inheritShapes(Sim& previous) noexcept {
++	p_->shapes.swap(previous.p_->shapes);
++	settings = previous.settings;
+ }
+ 
+ void Sim::setShape(int key, const std::vector<std::vector<float>>& parts) {
+diff --git a/source/rtx_water/wavesim.h b/source/rtx_water/wavesim.h
+index 2bc19d5cad108b8b279f183320968e55d201cd35..adfebc485f6123510081ab86fbdd9695280469f7 100644
+--- a/source/rtx_water/wavesim.h
++++ b/source/rtx_water/wavesim.h
+@@ -21,6 +21,7 @@
+ // simulated while it carries any and dropped when it settles.
+ #pragma once
+ 
++#include <cstddef>
+ #include <cstdint>
+ #include <memory>
+ #include <vector>
+@@ -74,7 +75,9 @@ public:
+ 	~Sim();
+ 
+ 	// planeZ: rest height of each water plane; tiles: in the caller's tile order.
+-	void setSurface(const std::vector<float>& planeZ, const std::vector<TileDesc>& tiles);
++	bool setSurface(const std::vector<float>& planeZ, const std::vector<TileDesc>& tiles,
++	                size_t ghostSteps = static_cast<size_t>(-1));
++	void inheritShapes(Sim& previous) noexcept;
+ 	// Convex parts, each a triangle soup (x, y, z per vertex, three vertices a triangle) in
+ 	// the space of the matrix that will place it.
+ 	void setShape(int key, const std::vector<std::vector<float>>& parts);

@@ -32,17 +32,26 @@ for _, c in ipairs({ N.cvNative, N.cvCustom, N.cvColor, N.cvClarity, N.cvIor }) 
 	cvars.AddChangeCallback(c:GetName(), function() if W.ScheduleRefresh then W.ScheduleRefresh() end end, "RTXWater")
 end
 
+local function selector()
+	return RTXFixesLoadNative or (RTXFixesXNativeReady == true and include("rtx_water/previous_native.lua"))
+end
+
 function N.Load()
-	if not RTXFixesXNativeReady then return false end
+	local load = selector()
+	if not load then return false end
 	if N.tried then return N.ok end
-	if not util.IsBinaryModuleInstalled("rtxwater") then
-		N.error = "not installed" -- checked again on the next start
+	local ok, name, why = pcall(load, "rtxwater")
+	if ok and not name then
+		N.error = why -- a missing installation can be retried later
 		return false
 	end
 	N.tried = true
-	local ok, err = pcall(require, "rtxwater")
-	if not ok or not RTXWaterNative then
-		N.error = tostring(err)
+	if not ok then
+		N.error = tostring(name)
+		error(name, 0)
+	end
+	if not RTXWaterNative then
+		N.error = "RTXWaterNative was not registered"
 		return false
 	end
 	local inited, why = RTXWaterNative.Init()
@@ -55,7 +64,11 @@ function N.Load()
 end
 
 function N.Wanted()
-	return N.cvNative:GetBool() and N.Load()
+	if not N.cvNative:GetBool() then return false end
+	local ok, loaded = pcall(N.Load)
+	if ok then return loaded end
+	ErrorNoHalt("[RTX Water] " .. tostring(loaded) .. "\n")
+	return false
 end
 
 local function customColor()
@@ -85,7 +98,19 @@ end
 -- The discovered water planes in the module's format (same order as S.planes).
 function N.SurfaceTable()
 	local planes = {}
+	local tiles, faces, vertices = 0, 0, 0
 	for i, plane in ipairs(W.Surface.planes) do
+		if i > 128 then return nil, "native water plane limit" end
+		faces = faces + #plane.polys
+		if faces > 4096 then return nil, "native water face limit" end
+		for _, poly in ipairs(plane.polys) do
+			vertices = vertices + #poly / 2
+			if vertices > 50000 then return nil, "native water vertex limit" end
+		end
+		for _ in pairs(plane.tiles) do
+			tiles = tiles + 1
+			if tiles > 8192 then return nil, "native water tile limit" end
+		end
 		plane.index = i
 		planes[i] = { z = plane.z, polys = plane.polys }
 	end
@@ -93,6 +118,7 @@ function N.SurfaceTable()
 end
 
 function N.Apply(s, surfaceChanged)
+	N.retiring = false
 	local mat = N.MaterialFor(s)
 	local key = table.concat({ mat.color[1], mat.color[2], mat.color[3], mat.distance, mat.ior, mat.normal, mat.diffuse, tostring(mat.animated) }, "|")
 	if key ~= N.materialKey then
@@ -101,7 +127,16 @@ function N.Apply(s, surfaceChanged)
 	end
 	local repeatUnits = (D.waves[s.waves].repeatUnits or 256) * s.scale
 	if surfaceChanged or not N.surfaceSet then
-		N.tiles = RTXWaterNative.SetSurface(N.SurfaceTable(), repeatUnits)
+		local planes, why = N.SurfaceTable()
+		local tiles
+		if planes then tiles, why = RTXWaterNative.SetSurface(planes, repeatUnits) end
+		if not tiles then
+			N.ok, N.error = false, why or "native surface limit"
+			N.Stop()
+			W.ScheduleRefresh()
+			return
+		end
+		N.tiles = tiles
 		N.surfaceSet = true
 		N.repeatUnits = repeatUnits
 	elseif math.abs((N.repeatUnits or 0) - repeatUnits) > 0.01 then
@@ -110,19 +145,40 @@ function N.Apply(s, surfaceChanged)
 	end
 end
 
+-- This unsaved client convar carries unfinished retirement across a Lua-state
+-- change. A never-started or already drained core costs no native open.
+local pending = CreateClientConVar("rtx_water_cleanup_pending", "0", false, false, "Native water retirement pending", 0, 1)
+local function retryCleanup()
+	hook.Add("PreDrawTranslucentRenderables", "RTXWater_NativeStop", function(depth, sky)
+		if depth or sky or not RTXWaterNative then return end
+		local ok, drained = RTXWaterNative.Flush(FrameNumber())
+		if not ok then return end
+		if drained == nil then
+			local stats = RTXWaterNative.Stats()
+			drained = stats.pendingDestroys == 0 and stats.jobsRun == stats.jobsQueued
+		end
+		if not drained then return end
+		N.retiring = false
+		pending:SetBool(false)
+		hook.Remove("PreDrawTranslucentRenderables", "RTXWater_NativeStop")
+	end)
+end
+
 function N.Stop()
-	if N.tried and RTXWaterNative then
+	if N.tried and RTXWaterNative and not N.retiring then
 		RTXWaterNative.Shutdown()
-		-- the draw hook may be gone with RTX Water: what the shutdown queued (the camera
-		-- leaving the water, the material going away) goes out with the next frame drawn
-		hook.Add("PreDrawTranslucentRenderables", "RTXWater_NativeStop", function(depth, sky)
-			if depth or sky then return end
-			hook.Remove("PreDrawTranslucentRenderables", "RTXWater_NativeStop")
-			if N.ok then RTXWaterNative.Flush(FrameNumber()) end
-		end)
+		N.retiring = true
+		pending:SetBool(true)
+		retryCleanup()
 	end
 	N.surfaceSet, N.materialKey, N.repeatUnits = false, nil, nil
 end
+
+hook.Add("InitPostEntity", "RTXWater_ResumeRetirement", function()
+	if not pending:GetBool() then return end
+	local load = selector()
+	if load and load("rtxwater") and RTXWaterNative then retryCleanup() end
+end)
 
 -- Once per drawn frame, from the draw hook: the core destroys meshes it no longer uses
 -- and hands its Remix calls to the render thread (Remix must not be called from here
@@ -139,5 +195,6 @@ function N.Frame()
 	end
 	if RTXWaterNative.Flush(frame) then return end
 	N.ok, N.error = false, "this GMod build's render queue is not recognised"
+	N.Stop()
 	W.ScheduleRefresh()
 end

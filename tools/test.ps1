@@ -10,14 +10,21 @@ folder with "python -m unittest discover -s tests", so tests import the scripts 
 tools\test.ps1
 tools\test.ps1 -SkipNative         # Python and convention checks only
 tools\test.ps1 -Config Release
+tools\test.ps1 -VisibleDesktop     # tests' windows on the screen (NL_TESTS_VISIBLE_DESKTOP=1)
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')] [string] $Config = 'Debug',
-    [switch] $SkipNative
+    [switch] $SkipNative,
+    [switch] $VisibleDesktop
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+# Test programs run on a desktop that is never shown (lib\hidden_desktop.py), so no window or console they open
+# reaches the screen or takes the keyboard focus. -VisibleDesktop runs them on the screen's desktop instead.
+$launcher = Join-Path $PSScriptRoot 'lib\hidden_desktop.py'
+$savedVisible = $env:NL_TESTS_VISIBLE_DESKTOP
+if ($VisibleDesktop) { $env:NL_TESTS_VISIBLE_DESKTOP = '1' }
 $failed = [System.Collections.Generic.List[string]]::new()
 # Test scratch stays inside the repo (AGENTS.md rule 9); tempfile and child processes use TEMP/TMP.
 $scratch = Join-Path $repo 'out\tmp'
@@ -47,7 +54,9 @@ Invoke-Step 'repo conventions (tools\check_repo.py)' { python (Join-Path $repo '
 # The native build first: some Python tests cross-check against nlctl and the bootstrap, and skip
 # those checks when nothing is built (R1-021).
 if (-not $SkipNative) {
-    Invoke-Step "C++ build and tests ($Config)" { & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config }
+    Invoke-Step "C++ build and tests ($Config)" {
+        & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -VisibleDesktop:$VisibleDesktop
+    }
 }
 
 $testDirs = Get-ChildItem (Join-Path $repo 'tools') -Recurse -Directory -Filter tests |
@@ -56,9 +65,10 @@ foreach ($dir in $testDirs) {
     $group = $dir.Parent.FullName
     Invoke-Step "python tests ($($group.Substring($repo.Length + 1)))" {
         Push-Location $group
-        try { python -m unittest discover -s tests -q } finally { Pop-Location }
+        try { python -I -B $launcher -- python -m unittest discover -s tests -q } finally { Pop-Location }
     }
 }
+$env:NL_TESTS_VISIBLE_DESKTOP = $savedVisible
 
 if ($failed.Count) {
     Write-Host ("{0} step(s) failed: {1}" -f $failed.Count, ($failed -join '; ')) -ForegroundColor Red

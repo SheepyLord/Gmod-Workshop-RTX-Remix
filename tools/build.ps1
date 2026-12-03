@@ -6,12 +6,14 @@ Configures, builds and tests the C++ loader with MSVC x64, CMake presets and Nin
 tools\build.ps1                          # Debug build, then CTest
 tools\build.ps1 -Config Release -NoTests
 tools\build.ps1 -Clean                   # delete out\build\<preset> first
+tools\build.ps1 -VisibleDesktop          # tests' windows on the screen (NL_TESTS_VISIBLE_DESKTOP=1)
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')] [string] $Config = 'Debug',
     [switch] $Clean,
-    [switch] $NoTests
+    [switch] $NoTests,
+    [switch] $VisibleDesktop
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -55,10 +57,18 @@ try {
     # Release optimisation is independent of the signing trust tier. Reset a cached option on every run.
     $releaseTrust = if ($env:NL_RELEASE_BUILD -eq '1' -and $env:GITHUB_ACTIONS -eq 'true' -and
                         $env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -clike 'refs/tags/v*') { 'ON' } else { 'OFF' }
-    Invoke-Tool 'CMake configure' cmake @('--preset', $preset, "-DNL_RELEASE_BUILD=$releaseTrust")
+    # Every registered test runs through lib\hidden_desktop.py, also under a plain `ctest` (lib\hidden_desktop_tests.cmake,
+    # read at the end of the root project() call; the root CMakeLists.txt is a source of the packaged modules' records).
+    $testLauncher = (Join-Path $PSScriptRoot 'lib\hidden_desktop_tests.cmake').Replace('\', '/')
+    Invoke-Tool 'CMake configure' cmake @('--preset', $preset, "-DNL_RELEASE_BUILD=$releaseTrust",
+                                          "-DCMAKE_PROJECT_native_loader_INCLUDE=$testLauncher")
     Invoke-Tool 'Build' cmake @('--build', '--preset', $preset)
     if (-not $NoTests) {
-        Invoke-Tool 'Tests' ctest @('--preset', $preset)
+        # CTest and every test it starts run on a desktop that is never shown (lib\hidden_desktop.py): no test
+        # window or console reaches the screen or takes the keyboard focus. -VisibleDesktop shows them.
+        if ($VisibleDesktop) { $env:NL_TESTS_VISIBLE_DESKTOP = '1' }
+        $launcher = Join-Path $PSScriptRoot 'lib\hidden_desktop.py'
+        Invoke-Tool 'Tests' python @('-I', '-B', $launcher, '--', 'ctest', '--preset', $preset)
     }
 } finally {
     Pop-Location

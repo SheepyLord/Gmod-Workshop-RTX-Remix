@@ -19,7 +19,16 @@ Run it before finishing any change (see [AGENTS.md](../AGENTS.md)).
 tools\test.ps1                  # everything, Debug build
 tools\test.ps1 -SkipNative      # conventions and Python tests only (no compiler needed)
 tools\test.ps1 -Config Release
+tools\test.ps1 -VisibleDesktop  # the tests' windows on the screen
 ```
+
+Every step that runs test programs runs them on a desktop that is never shown, through
+[`lib/hidden_desktop.py`](lib/hidden_desktop.py.md): the Python test folders here, CTest in `build.ps1`. No test
+window or console reaches the screen or takes the keyboard focus
+([docs/TESTING.md](../docs/TESTING.md#tests-on-a-hidden-desktop)). `-VisibleDesktop` sets
+`NL_TESTS_VISIBLE_DESKTOP=1` for the run (put back afterwards) and passes the switch to `build.ps1`, so everything
+runs on the screen's desktop as before. Where no hidden desktop can be made, each launcher says so in one line and
+runs its command directly.
 
 ## Outputs
 

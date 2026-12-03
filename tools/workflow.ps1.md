@@ -23,6 +23,9 @@ tools\workflow.ps1 -SkipTests -Install H:\SteamLibrary\steamapps\common\GarrysMo
 tools\workflow.ps1 -Install H:\SteamLibrary\steamapps\common\GarrysMod -AllowSteamManaged -ReplaceUntracked
 ```
 
+`-VisibleDesktop` passes on to `test.ps1`: the tests run on the screen's desktop instead of one that is never
+shown ([docs/TESTING.md](../docs/TESTING.md#tests-on-a-hidden-desktop)).
+
 ## Inputs
 
 - The repository: the CMake tree, the tests, [`dist/`](../dist/native-loader/config.json).

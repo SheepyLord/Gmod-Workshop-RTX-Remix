@@ -12,7 +12,16 @@ tools\build.ps1                            # Debug: configure, build, run CTest
 tools\build.ps1 -Config Release            # optimised build, PDBs included
 tools\build.ps1 -Clean                     # delete out\build\<preset> first
 tools\build.ps1 -NoTests                   # skip CTest
+tools\build.ps1 -VisibleDesktop            # the tests' windows on the screen
 ```
+
+CTest runs through [`lib/hidden_desktop.py`](lib/hidden_desktop.py.md) on a desktop that is never shown, and every
+test's command is put on it as well: the configure step passes
+`-DCMAKE_PROJECT_native_loader_INCLUDE=tools/lib/hidden_desktop_tests.cmake`, kept in the tree's cache, so a
+`ctest` started by hand in that tree is hidden too. No test window or console reaches the screen or
+takes the keyboard focus ([docs/TESTING.md](../docs/TESTING.md#tests-on-a-hidden-desktop)). `-VisibleDesktop`
+sets `NL_TESTS_VISIBLE_DESKTOP=1` for the run, so the launcher runs everything directly, for a person who wants to
+watch a window.
 
 ## Inputs and outputs
 

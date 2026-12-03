@@ -10,7 +10,8 @@ param(
     [switch] $Package,
     [string] $Install,
     [switch] $AllowSteamManaged,
-    [switch] $ReplaceUntracked
+    [switch] $ReplaceUntracked,
+    [switch] $VisibleDesktop   # the tests' windows on the screen (test.ps1 -VisibleDesktop)
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -24,7 +25,7 @@ if ($SkipTests) {
     & (Join-Path $PSScriptRoot 'build.ps1') -Config Release -NoTests
 } else {
     Write-Host '==> conventions, Release build, CTest and Python tests (tools\test.ps1 -Config Release)'
-    & (Join-Path $PSScriptRoot 'test.ps1') -Config Release
+    & (Join-Path $PSScriptRoot 'test.ps1') -Config Release -VisibleDesktop:$VisibleDesktop
 }
 if ($LASTEXITCODE) { throw "The checks failed (exit code $LASTEXITCODE); no bundle was made." }
 

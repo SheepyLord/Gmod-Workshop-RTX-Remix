@@ -136,6 +136,63 @@ mesh cost. Paired final quiet frames measure cached versus forced-uncached resol
 game-thread CPU/cycles. C's natural controller frames and the Index remain a separate required gate.
 See [ADR 0183](decisions/0183-vr-review-resource-and-physics-corrections.md).
 
+## Tests on a hidden desktop
+
+Test programs here open real windows (the loader's loading window, crash window and update consent window, the
+proxy tests' stand-in game windows) and consoles. Run over and over by agents on 2026-12-02 they appeared on the
+screen many times a second and kept taking the keyboard focus, so the person at the machine could not type. Every
+test program therefore runs on a Windows desktop that is never shown, through
+[`tools/lib/hidden_desktop.py`](../tools/lib/hidden_desktop.py.md):
+
+- `tools\test.ps1` runs each Python test folder through it, and `tools\build.ps1` runs CTest through it.
+- A build tree configured by `tools\build.ps1` puts it before every registered test's command, so `ctest
+  --test-dir out\build\<preset> -R <name>` started by hand is hidden as well. `build.ps1` configures with
+  `-DCMAKE_PROJECT_native_loader_INCLUDE=tools/lib/hidden_desktop_tests.cmake`, read at the end of the root
+  `project()` call; the root `CMakeLists.txt` and `CMakePresets.json` stay as they are, because they are sources of
+  the packaged modules' build records (`tools/ci/pins.json`, ADR 0126) and an edit would make all seven stale. A
+  test whose command is a target gets the launcher from CMake's `TEST_LAUNCHER` (CMake 3.29 or newer; the Build
+  Tools bring 3.31), set for every target through `CMAKE_TEST_LAUNCHER`; a test whose command is an absolute path or
+  a generator expression (the Python, PowerShell and LuaJIT drivers) gets it from a wrapper of `add_test` in that
+  file. Test names, properties, `WORKING_DIRECTORY` and `CONFIGURATIONS` are unchanged; `ctest -N` lists the same
+  57 tests. Not covered: a tree configured by hand without the setting (the cache keeps it once `build.ps1` has
+  configured the tree), one configured with `-DNL_TESTS_HIDDEN_DESKTOP=OFF`, and a test whose command is a bare
+  program name that is not a target (none is registered so).
+- A test program run completely by hand (the test executable or a Python driver itself) is not covered by
+  anything the repository can force: put the launcher in front of it.
+
+```powershell
+python tools\lib\hidden_desktop.py -- out\build\win64-release\loader\proxy\tests\nl_proxy_tests.exe "loading window:"
+python tools\lib\hidden_desktop.py -- python loader\proxy\tests\session_integration.py
+cd tools; python lib\hidden_desktop.py -- python -m unittest discover -s tests -p test_package_fixes.py
+```
+
+To watch a window, opt out for the run: `tools\test.ps1 -VisibleDesktop`, `tools\build.ps1 -VisibleDesktop` or
+`tools\workflow.ps1 -VisibleDesktop`, or `$env:NL_TESTS_VISIBLE_DESKTOP = '1'` before `ctest` or the launcher. Where
+no hidden desktop can be made (no right, an odd session), each launcher prints one line,
+`hidden_desktop: running on the visible desktop: <reason>`, and runs its command directly, as before.
+
+What differs on the hidden desktop: `GetForegroundWindow` returns no window there, so `nl_proxy_tests`' check that
+the loading window does not take the foreground (`test_loading.cpp`) passes without proving it; nothing in the
+tests sends input or depends on focus. Every test passed hidden in the gate of 2026-12-02 (the next-loader round,
+task H).
+
+"It is only a console program" is not safe either. An agent's shell, a CI step and anything else started without
+a console have no console of their own, so every console program a script or a Python driver starts from there the
+ordinary way gets a new console window on the screen, one per process: a fault harness that starts `nl_tests.exe`
+a few hundred times puts a few hundred console windows on the screen. The launcher is therefore needed for every
+test command, not only for tests that open real windows. On the hidden desktop the command gets a console without a
+window (`CREATE_NO_WINDOW`) that its console children share. On the direct paths (the opt-out and the fallback)
+the launcher starts the command the ordinary way, so it inherits whatever console its caller has.
+
+Do not change that to "a console of its own" (`CREATE_NEW_CONSOLE`). Measured on 2026-12-02 with Windows Terminal as
+the default terminal application: a new console asked for by a process on the hidden desktop is handed to Windows
+Terminal, whose window (`CASCADIA_HOSTING_WINDOW_CLASS`) opens on the screen's desktop, with a
+`PseudoConsoleWindow` there too; the hidden desktop holds nothing. The stop-gap launcher used before this one did this, and
+each call put a Terminal window on the screen while its command ran. The same happens to a test child further down that
+asks for a new console and to a console program started by a GUI process, so test code starts children with
+`CREATE_NO_WINDOW` (or from a console process). `test_hidden_desktop.py` checks that a console command and its
+console child open no console window of any of those classes on the test's desktop.
+
 ## The loader on the main branches: both layouts, both files ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md))
 
 What proves the two-file bootstrap, from the cheapest check to a game session.

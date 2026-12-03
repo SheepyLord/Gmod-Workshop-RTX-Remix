@@ -2756,3 +2756,208 @@ TEST_CASE("startup deployment: content comes only from subscriptions, not from i
   CHECK(has("rtx-remix/mods/test_mod_2/mod.usda"));
   sfs::remove_all(dir);
 }
+
+// --- User withdrawals that must not wait (ADR 0313): a source unavailable, a pruned backup, a hold ---
+
+namespace {
+
+// A start's deployment (keep-last-good on) of the Workshop items, with these items disabled in GMod's
+// addon list: a withdrawal by the user, as 0.16.0 already knows it.
+nl::deploy::Report start_apply(const sfs::path& root, const Workshop& w, const std::set<std::string>& disabled,
+                               nl::fs::FileSystem* disk = nullptr) {
+  const nl::config::Config config = nl::config::load(root);
+  nl::discovery::Environment env;
+  env.game_root = root;
+  env.workshop_content = w.content;
+  env.appworkshop_acf = w.acf;
+  env.disabled_workshop = disabled;
+  auto options = with(disk);
+  options.keep_last_good = true;
+  return nl::deploy::apply(root, nl::planner::consider(nl::discovery::discover(config, env)), config,
+                           *nl::manifest::parse_version(nl::version()), options);
+}
+
+// One package's records of a generation (its package record and every file record), serialized.
+std::string records_of(const nl::journal::Generation& g, const std::string& id) {
+  nl::journal::Journal j;
+  j.current = nl::journal::Generation{};
+  for (const auto& p : g.packages) if (p.id == id) j.current->packages.push_back(p);
+  for (const auto& f : g.files) if (f.package == id) j.current->files.push_back(f);
+  return nl::journal::serialize(j);
+}
+
+// Every file of one package as it is on disk: path -> SHA-256 and last write time.
+std::map<std::string, std::string> files_of(const sfs::path& root, const nl::journal::Generation& g, const std::string& id) {
+  std::map<std::string, std::string> out;
+  for (const auto& f : g.files) {
+    if (f.package != id) continue;
+    const auto s = nl::fs::stat(nl::fs::join(root, f.path));
+    out[f.path] = s.exists ? nl::fs::hash_file(nl::fs::join(root, f.path)).sha256 + "@" + std::to_string(s.mtime) : "missing";
+  }
+  return out;
+}
+
+// Two Workshop items: 123, a runtime with a payload and a root file, and 124, root files only, one of
+// them with the same bytes as 123's (no file is shared by accident). Deployed as generation 1.
+void two_items(const Game& g, const Workshop& w) {
+  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["123", "124"]}})");
+  w.record({"123", "124"});
+  Pkg rt = runtime("1.0.0", "MZ-one");
+  rt.kinds = "[\"remix-runtime\", \"root-files\"]";
+  rt.extra += ", \"root_files\": [{\"path\": \"rtx-remix/mods/rt_mod\"}]";
+  rt.files["native/root/rtx-remix/mods/rt_mod/same.dds"] = "SAME";
+  write_gma(w.content / "123" / "runtime.gma", rt);
+  write_gma(w.content / "124" / "mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda v1\n"}, {kMod + "same.dds", "SAME"}}));
+  REQUIRE(start_apply(g.root, w, {}).outcome == "deployed");
+}
+
+}  // namespace
+
+TEST_CASE("deploy: a withdrawal while another package's source is unavailable carries that package forward (ADR 0313)") {
+  Game g("deploy_carry_forward");
+  const Workshop w(g);
+  two_items(g, w);
+  const auto before = g.journal();
+  const auto carried_records = records_of(*before.current, "test-runtime");
+  const auto carried_files = files_of(g.root, *before.current, "test-runtime");
+  REQUIRE(carried_files.size() == 3);
+  // 123's archive is being downloaded again (its folder is there, without the archive); 124 is disabled.
+  sfs::remove(w.content / "123" / "runtime.gma");
+  const auto r = start_apply(g.root, w, {"124"});
+  if (!r.error.empty()) std::printf("  %s\n", r.error.c_str());
+  REQUIRE(r.outcome == "deployed");
+  CHECK(r.generation == 2);
+  CHECK(mentions(r.notes, "carried forward"));
+  const auto after = g.journal();
+  // The carried package: its records byte for byte, its files untouched, no move, nothing staged.
+  CHECK(records_of(*after.current, "test-runtime") == carried_records);
+  CHECK(files_of(g.root, *after.current, "test-runtime") == carried_files);
+  CHECK(g.read("rtx-remix/mods/rt_mod/same.dds") == "SAME");
+  // The withdrawn package: gone from the game, its copy kept for a rollback in the previous generation.
+  CHECK(!g.has(kModDir + "mod.usda"));
+  CHECK(!g.has(kModDir + "same.dds"));
+  CHECK(std::none_of(after.current->packages.begin(), after.current->packages.end(), [](const auto& p) { return p.id == "test-mods"; }));
+  REQUIRE(after.previous);
+  CHECK(records_of(*after.previous, "test-mods") == records_of(*before.current, "test-mods"));
+  CHECK(nl::fs::read_file(nl::fs::join(g.root, after.previous_backup + "/" + kModDir + "same.dds"), 16) == "SAME");
+  CHECK(!after.pending);
+  // The next start, the archive back: nothing to do for 123; 124 stays withdrawn.
+  write_gma(w.content / "123" / "runtime.gma", [] {
+    Pkg rt = runtime("1.0.0", "MZ-one");
+    rt.kinds = "[\"remix-runtime\", \"root-files\"]";
+    rt.extra += ", \"root_files\": [{\"path\": \"rtx-remix/mods/rt_mod\"}]";
+    rt.files["native/root/rtx-remix/mods/rt_mod/same.dds"] = "SAME";
+    return rt;
+  }());
+  const auto again = start_apply(g.root, w, {"124"});
+  CHECK(again.outcome == "unchanged");
+  CHECK(files_of(g.root, *g.journal().current, "test-runtime") == carried_files);
+}
+
+TEST_CASE("deploy: a carried-forward package is never placed over: a conflicting plan keeps the generation (ADR 0313)") {
+  Game g("deploy_carry_conflict");
+  const Workshop w(g);
+  two_items(g, w);
+  sfs::remove(w.content / "123" / "runtime.gma");
+  // A local package that would place a file where the carried package has one.
+  write_file(g.root / "native-loader" / "config.json",
+             R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["123", "124"], "local": ["garrysmod/addons/other.gma"]}})");
+  Pkg other{"other-mods", "1.0.0", "[\"root-files\"]", ", \"root_files\": [{\"path\": \"rtx-remix/mods/rt_mod\"}]",
+            {{"native/root/rtx-remix/mods/rt_mod/same.dds", "OTHER"}}};
+  g.add("other.gma", other);
+  const auto before = snapshot(g.root);
+  const auto r = start_apply(g.root, w, {"124"});
+  CHECK(r.outcome == "kept");
+  CHECK(mentions(r.notes, "the withdrawal waits for the next start"));
+  CHECK(snapshot(g.root) == before);
+}
+
+TEST_CASE("deploy: the rollback copy of a package whose item was unsubscribed is pruned while the current set stays (ADR 0313)") {
+  Game g("deploy_prune_previous");
+  const Workshop w(g);
+  two_items(g, w);
+  REQUIRE(start_apply(g.root, w, {"124"}).outcome == "deployed");  // 124 withdrawn: its copy in previous
+  const auto held = g.journal();
+  REQUIRE(held.previous);
+  REQUIRE(std::any_of(held.previous->packages.begin(), held.previous->packages.end(), [](const auto& p) { return p.id == "test-mods"; }));
+  const std::string kept_copy = held.previous_backup + "/" + kModDir + "mod.usda";
+  REQUIRE(g.has(kept_copy));
+  unsubscribe(w, "124", {"123"});  // and no longer listed as disabled
+  const auto r = start_apply(g.root, w, {});
+  if (!r.error.empty()) std::printf("  %s\n", r.error.c_str());
+  CHECK(r.outcome == "unchanged");
+  CHECK(has_change(r, "delete", kept_copy));
+  const auto after = g.journal();
+  CHECK(after.current->number == held.current->number);
+  CHECK(records_of(*after.current, "test-runtime") == records_of(*held.current, "test-runtime"));
+  CHECK((!after.previous || std::none_of(after.previous->packages.begin(), after.previous->packages.end(),
+                                         [](const auto& p) { return p.id == "test-mods"; })));
+  CHECK(!g.has(kept_copy));
+  CHECK(!after.pending && after.retired.empty());
+  // A dry run of the same would have planned it; the next start has nothing to do.
+  CHECK(start_apply(g.root, w, {}).operations == 0);
+}
+
+TEST_CASE("deploy: a rollback hold does not keep a withdrawn package in place (ADR 0313)") {
+  Game g("deploy_hold_withdrawal");
+  const Workshop w(g);
+  two_items(g, w);
+  REQUIRE(start_apply(g.root, w, {"124"}).outcome == "deployed");   // generation 2: 123 only
+  REQUIRE(nl::deploy::rollback(g.root, with(nullptr)).outcome == "rolled-back");  // back to 123 + 124
+  REQUIRE(g.has(kModDir + "mod.usda"));
+  REQUIRE(g.journal().hold);
+  // The plan without the withdrawn 124 is exactly the hold: before ADR 0313's change, "held".
+  const auto dry = start_apply(g.root, w, {"124"}, nullptr);
+  CHECK(dry.outcome == "deployed");
+  CHECK(!g.has(kModDir + "mod.usda"));
+  CHECK(!g.journal().hold);
+  CHECK(g.has("rtx-remix/mods/rt_mod/same.dds"));
+}
+
+TEST_CASE("deploy faults: user withdrawals that do not wait, interrupted, failing or cut off anywhere, end in the old or the new state") {
+  // Case 1: carried forward.
+  Game c("deploy_faults_carry");
+  const Workshop wc(c);
+  two_items(c, wc);
+  sfs::remove(wc.content / "123" / "runtime.gma");
+  const sfs::path carry = c.dir / "carry-before";
+  copy_tree(c.root, carry);
+  const Command carrying = [&wc](const sfs::path& root, nl::fs::FileSystem* disk) { return start_apply(root, wc, {"124"}, disk); };
+  const auto carry_kills = interrupt_everywhere(c.dir / "kill", carry, carrying, 2);
+  const auto carry_fails = fail_everywhere(c.dir / "fail", carry, carrying);
+  CHECK(cut_everywhere(c.dir / "cut", carry, carrying) > 2);
+
+  // Case 2: the pruned rollback copy.
+  Game p("deploy_faults_prune");
+  const Workshop wp(p);
+  two_items(p, wp);
+  REQUIRE(start_apply(p.root, wp, {"124"}).outcome == "deployed");
+  unsubscribe(wp, "124", {"123"});
+  const sfs::path prune = p.dir / "prune-before";
+  copy_tree(p.root, prune);
+  const Command pruning = [&wp](const sfs::path& root, nl::fs::FileSystem* disk) { return start_apply(root, wp, {}, disk); };
+  const auto prune_kills = interrupt_everywhere(p.dir / "kill", prune, pruning, 2);
+  const auto prune_fails = fail_everywhere(p.dir / "fail", prune, pruning);
+  CHECK(cut_everywhere(p.dir / "cut", prune, pruning) == 0);  // no rename: nothing a power cut can lose
+
+  // Case 3: the hold released by a withdrawal.
+  Game h("deploy_faults_hold");
+  const Workshop wh(h);
+  two_items(h, wh);
+  REQUIRE(start_apply(h.root, wh, {"124"}).outcome == "deployed");
+  REQUIRE(nl::deploy::rollback(h.root, with(nullptr)).outcome == "rolled-back");
+  const sfs::path hold = h.dir / "hold-before";
+  copy_tree(h.root, hold);
+  const Command releasing = [&wh](const sfs::path& root, nl::fs::FileSystem* disk) { return start_apply(root, wh, {"124"}, disk); };
+  const auto hold_kills = interrupt_everywhere(h.dir / "kill", hold, releasing, 2);
+  const auto hold_fails = fail_everywhere(h.dir / "fail", hold, releasing);
+  CHECK(cut_everywhere(h.dir / "cut", hold, releasing) > 2);
+  std::printf("  interrupted / failed at every change: carried forward %llu / %llu, pruned copy %llu / %llu, released hold %llu / %llu\n",
+              carry_kills, carry_fails, prune_kills, prune_fails, hold_kills, hold_fails);
+  CHECK(carry_kills > 10);
+  CHECK(carry_fails > 10);
+  CHECK(prune_kills > 5);
+  CHECK(prune_fails > 5);
+  CHECK(hold_kills > 10);
+  CHECK(hold_fails > 10);
+}

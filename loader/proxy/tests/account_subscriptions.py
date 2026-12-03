@@ -43,8 +43,6 @@ def main():
     parser.add_argument('--launcher', type=Path)
     parser.add_argument('--reference-cli', type=Path, help='locally built v0.16.0 nlctl for a same-fixture plan comparison')
     parser.add_argument('--reference-proxy', type=Path, help='locally built v0.16.0 winmm for the synthetic bin/win64 route')
-    parser.add_argument('--check-combined-transactions', action='store_true',
-                        help='check the deployer integration cases that still need the reworked deployer')
     args = parser.parse_args()
     assert args.scratch.resolve().is_relative_to(args.repo.resolve() / 'out')
     args.scratch.mkdir(parents=True, exist_ok=True)
@@ -431,52 +429,44 @@ def main():
         (game / 'garrysmod/cfg/addonnomount.txt').unlink()
         cfg['allow'] = {'workshop': [item]}
         write_json(config, cfg)
-        # Hand-over case 1, made harmless: RTX's own item waits for its download while another item is
-        # switched off. The withdrawal waits for the next clean start; RTX stays on.
+        # Hand-over case 1: RTX's own item waits for its download while another item is switched off.
+        # The withdrawal happens at once; RTX's package is carried forward unchanged and RTX stays on.
         subscriptions(first, [(item, False), (content_id, False)])
         launch(first, active=True, capability=True)
         archive(item).rename(saved)
         subscriptions(first, [(item, False), (content_id, True)])
-        waiting = launch(first, active=True, capability=True)
-        assert waiting['deployment']['outcome'] == 'kept' and content.is_file() and (game / ordinary).is_file()
-        assert any('withdrawal deferred' in note for note in waiting['deployment']['notes']), waiting['deployment']['notes']
+        carried = launch(first, active=True, capability=True)
+        at_once = carried['deployment']['outcome'] == 'deployed' and not content.exists() and (game / ordinary).is_file()
+        assert any('carried forward' in note for note in carried['deployment']['notes']), carried['deployment']['notes']
         saved.rename(archive(item))
         launch(first, active=True, capability=True)
         assert not content.exists() and (game / ordinary).is_file()
-        if args.check_combined_transactions:
-            # 1: the withdrawal at once, the downloading package kept (needs the deployer to carry it forward).
-            subscriptions(first, [(item, False), (content_id, False)])
-            launch(first, active=True, capability=True)
-            archive(item).rename(saved)
-            subscriptions(first, [(item, False), (content_id, True)])
-            launch(first, active=True, capability=True)
-            at_once = not content.exists() and (game / ordinary).exists()
-            saved.rename(archive(item))
-            # 2: switched off, then unsubscribed by 0.16.0's rule (no record, no folder): the backup in previous.
-            subscriptions(first, [(item, False)])
-            subscriptions(second, [(item, True)])
-            launch(first, active=True, capability=True)
-            launch(second, active=False, capability=True)
-            item_folder = archive(item).parent
-            parked = case / 'parked-item'
-            item_folder.rename(parked)
-            shared_record((content_id, server_id, other_id))
-            subscriptions(second, [])
-            launch(second, active=False, capability=True)
-            pruned = 'gmod-rtx-remix' not in previous_ids()
-            parked.rename(item_folder)
-            shared_record((item, content_id, server_id, other_id))
-            # 3: a rollback hold that matches the filtered plan.
-            launch(first, active=True, capability=True)
-            subscriptions(second, [(item, True)])
-            launch(second, active=False, capability=True)
-            assert cli(first, 'rollback')['outcome'] == 'rolled-back'
-            hold = launch(second, active=False, capability=True)
-            withdrawn = not (game / ordinary).exists()
-            print(f'1. Withdrawal at once while another package downloads, that package kept: {at_once}')
-            print(f'2. Confirmed unsubscribe pruned the previous-only Workshop package: {pruned}')
-            print(f'3. Withdrawal after a matching rollback hold removed the owned root: {withdrawn} ({hold["deployment"]["outcome"]})')
-            assert at_once and pruned and withdrawn, 'combined transactions need the reworked deployer (FIX-REPORT.md)'
+        # Hand-over case 2: switched off, then unsubscribed by 0.16.0's rule (no record, no folder): the
+        # backup in previous is pruned while the current generation stays.
+        subscriptions(first, [(item, False)])
+        subscriptions(second, [(item, True)])
+        launch(first, active=True, capability=True)
+        launch(second, active=False, capability=True)
+        item_folder = archive(item).parent
+        parked = case / 'parked-item'
+        item_folder.rename(parked)
+        shared_record((content_id, server_id, other_id))
+        subscriptions(second, [])
+        launch(second, active=False, capability=True)
+        pruned = 'gmod-rtx-remix' not in previous_ids()
+        parked.rename(item_folder)
+        shared_record((item, content_id, server_id, other_id))
+        # Hand-over case 3: a rollback hold that matches the filtered plan does not keep a withdrawal waiting.
+        launch(first, active=True, capability=True)
+        subscriptions(second, [(item, True)])
+        launch(second, active=False, capability=True)
+        assert cli(first, 'rollback')['outcome'] == 'rolled-back'
+        hold = launch(second, active=False, capability=True)
+        withdrawn = not (game / ordinary).exists()
+        print(f'1. Withdrawal at once while another package downloads, that package kept: {at_once}')
+        print(f'2. Confirmed unsubscribe pruned the previous-only Workshop package: {pruned}')
+        print(f'3. Withdrawal after a matching rollback hold removed the owned root: {withdrawn} ({hold["deployment"]["outcome"]})')
+        assert at_once and pruned and withdrawn, 'a withdrawal by the user must not wait (ADR 0313)'
     print('PASS Workshop account deployment, recovery, two accounts, the three settings, contention, rollback and privacy')
 
 

@@ -24,31 +24,82 @@ bool same_source(const journal::Package& deployed, const discovery::Candidate& c
 }
 }  // namespace
 
-std::optional<std::string> keep_last_good_reason(const journal::Generation& current, const planner::Plan& proposed) {
-  // An account withdrawal is the user's decision like a disable (ADR 0025): when a still-eligible
-  // package's source is unavailable, the whole generation is kept and the withdrawal waits for the
-  // next clean start, so a download in progress never costs that package (ADR 0313).
-  for (const auto& deployed : current.packages) {
-    const bool remains = std::any_of(proposed.decisions.begin(), proposed.decisions.end(), [&](const auto& decision) {
-      return decision.active && decision.item.package && decision.item.package->manifest.id == deployed.id &&
-             decision.item.package->manifest_sha256 == deployed.manifest_sha256;
-    });
-    if (remains) continue;
-    for (const auto& decision : proposed.decisions) {
-      const auto& item = decision.item;
-      // A disabled or unsubscribed Workshop item is the user's decision, not a source failure (ADR 0025).
-      if (!same_source(deployed, item.candidate) || item.candidate.disabled_by_user || item.candidate.unsubscribed) continue;
-      const auto loader = manifest::parse_version(nl::version());
-      const bool incompatible = item.package && item.package->manifest.requires_loader && loader &&
-          manifest::compare(*loader, *item.package->manifest.requires_loader) < 0;
-      if (!item.problem.empty() || !item.package || incompatible) {
-        const auto problem = !item.problem.empty() ? item.problem : incompatible ? "requires a newer loader" : "not loaded";
-        return "kept " + deployed.id + " " + deployed.version + ": allowlisted source " + item.candidate.label +
-               " is unavailable or invalid (" + problem + ")";
-      }
+namespace {
+// An active decision deploys exactly this package (same id and manifest).
+bool remains(const journal::Package& deployed, const planner::Plan& proposed) {
+  return std::any_of(proposed.decisions.begin(), proposed.decisions.end(), [&](const auto& decision) {
+    return decision.active && decision.item.package && decision.item.package->manifest.id == deployed.id &&
+           decision.item.package->manifest_sha256 == deployed.manifest_sha256;
+  });
+}
+
+bool withdrawal(const discovery::Candidate& candidate) {
+  return candidate.account_withdrawal || candidate.disabled_by_user || candidate.unsubscribed;
+}
+
+// Why the deployed package's still-eligible source cannot deploy it now, if it cannot.
+std::optional<std::string> source_problem(const journal::Package& deployed, const planner::Plan& proposed) {
+  if (remains(deployed, proposed)) return std::nullopt;
+  for (const auto& decision : proposed.decisions) {
+    const auto& item = decision.item;
+    // A disabled or unsubscribed Workshop item is the user's decision, not a source failure (ADR 0025).
+    if (!same_source(deployed, item.candidate) || item.candidate.disabled_by_user || item.candidate.unsubscribed) continue;
+    const auto loader = manifest::parse_version(nl::version());
+    const bool incompatible = item.package && item.package->manifest.requires_loader && loader &&
+        manifest::compare(*loader, *item.package->manifest.requires_loader) < 0;
+    if (!item.problem.empty() || !item.package || incompatible) {
+      const auto problem = !item.problem.empty() ? item.problem : incompatible ? "requires a newer loader" : "not loaded";
+      return "allowlisted source " + item.candidate.label + " is unavailable or invalid (" + problem + ")";
     }
   }
   return std::nullopt;
+}
+}  // namespace
+
+std::optional<std::string> keep_last_good_reason(const journal::Generation& current, const planner::Plan& proposed) {
+  // When a still-eligible package's source is unavailable, the whole generation is kept, so a
+  // download in progress never costs that package. A deployment that also withdraws a package
+  // instead carries it forward (deploy::apply, carried_forward; ADR 0313).
+  for (const auto& deployed : current.packages) {
+    if (const auto why = source_problem(deployed, proposed)) return "kept " + deployed.id + " " + deployed.version + ": " + *why;
+  }
+  return std::nullopt;
+}
+
+std::set<std::string> withdrawn_packages(const journal::Generation& current, const planner::Plan& proposed) {
+  std::set<std::string> out;
+  for (const auto& deployed : current.packages) {
+    if (remains(deployed, proposed)) continue;
+    const bool withdrawn = std::any_of(proposed.decisions.begin(), proposed.decisions.end(), [&](const auto& decision) {
+      return withdrawal(decision.item.candidate) && same_source(deployed, decision.item.candidate);
+    });
+    if (withdrawn) out.insert(deployed.id);
+  }
+  return out;
+}
+
+std::set<std::string> carried_forward(const journal::Generation& current, const planner::Plan& proposed) {
+  const auto withdrawn = withdrawn_packages(current, proposed);
+  std::set<std::string> out;
+  for (const auto& deployed : current.packages) {
+    if (!withdrawn.contains(deployed.id) && source_problem(deployed, proposed)) out.insert(deployed.id);
+  }
+  return out;
+}
+
+std::set<std::string> unsubscribed_previous(const journal::Generation& previous, const journal::Generation& current,
+                                            const planner::Plan& proposed) {
+  std::set<std::string> out;
+  for (const auto& kept : previous.packages) {
+    const bool in_current = std::any_of(current.packages.begin(), current.packages.end(),
+                                        [&](const journal::Package& p) { return p.id == kept.id; });
+    if (in_current) continue;
+    const bool unsubscribed = std::any_of(proposed.decisions.begin(), proposed.decisions.end(), [&](const auto& decision) {
+      return decision.item.candidate.unsubscribed && same_source(kept, decision.item.candidate);
+    });
+    if (unsubscribed) out.insert(kept.id);
+  }
+  return out;
 }
 
 std::set<std::string> deployed_workshop_items(const std::optional<journal::Journal>& journal) {

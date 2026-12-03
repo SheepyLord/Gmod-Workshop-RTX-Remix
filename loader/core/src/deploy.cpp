@@ -748,6 +748,19 @@ void follow_moves(std::map<std::string, File>& entries, const std::vector<Step>&
 
 // Files `before` refers to that `after` no longer does once `steps` moved them: they are retired.
 // `left` are current files the loader stops tracking and leaves in place.
+// Drops packages `ids` from the previous generation (their package and file records). The files
+// no generation refers to any more are then retired by retired_after, and the clean-up deletes only
+// those that are still as recorded (ADR 0313).
+void prune_previous(Journal& next, const std::set<std::string>& ids) {
+  if (!next.previous || ids.empty()) return;
+  std::erase_if(next.previous->files, [&](const File& f) { return ids.count(f.package) > 0; });
+  std::erase_if(next.previous->packages, [&](const journal::Package& p) { return ids.count(p.id) > 0; });
+  if (next.previous->packages.empty()) {
+    next.previous.reset();  // nothing is left to roll back to
+    next.previous_backup.clear();
+  }
+}
+
 std::vector<File> retired_after(const Journal& before, const std::vector<Step>& steps, const Journal& after,
                                 const std::set<std::string>& left) {
   std::map<std::string, File> old = locations(before);
@@ -1220,7 +1233,8 @@ RootPlan decide(Run& run, const Planned::Root& r, const File* current, std::uint
 }
 
 // Decides every root file: the plan's, and the current generation's that the plan no longer has.
-std::vector<RootPlan> check_roots(Run& run, const std::vector<Planned>& planned, std::uint64_t tx) {
+std::vector<RootPlan> check_roots(Run& run, const std::vector<Planned>& planned, std::uint64_t tx,
+                                  const std::set<std::string>& carried) {
   std::map<std::string, const File*> current;
   if (run.journal.current) {
     for (const File& f : run.journal.current->files) {
@@ -1249,7 +1263,8 @@ std::vector<RootPlan> check_roots(Run& run, const std::vector<Planned>& planned,
   }
   if (run.journal.current) {
     for (const File& f : run.journal.current->files) {
-      if (is_payload(f.path) || wanted.count(fold(f.path))) continue;
+      // A carried-forward package's files stay exactly as they are (ADR 0313).
+      if (is_payload(f.path) || wanted.count(fold(f.path)) || carried.count(f.package)) continue;
       RootPlan rp;
       rp.path = f.path;
       rp.current = &f;
@@ -1470,10 +1485,32 @@ legacy::Migration plan_migration(Run& run, std::uint64_t tx) {
   }
 }
 
+// Why carrying `carried` forward is not safe with this plan: a package of the same id planned from
+// another source, or a planned root file where a carried package has one. The generation is then
+// kept as before, and the withdrawal waits for the next start (ADR 0313).
+std::optional<std::string> carry_conflict(const Generation& current, const planner::Plan& plan,
+                                          const std::set<std::string>& carried) {
+  if (carried.empty()) return std::string("no package to carry forward");
+  std::set<std::string> held;
+  for (const File& f : current.files) if (carried.count(f.package)) held.insert(fold(f.path));
+  for (const planner::Decision& d : plan.decisions) {
+    if (!d.active || !d.item.package) continue;
+    const manifest::Manifest& m = d.item.package->manifest;
+    if (carried.count(m.id)) return m.id + " is also planned from another source";
+    for (const auto& file : m.files) {
+      if (!paths::within(file.first, "native/root")) continue;
+      const std::string target = file.first.substr(kRootPrefix.size());
+      if (held.count(fold(target))) return m.id + " would place " + target + ", which a carried-forward package holds";
+    }
+  }
+  return std::nullopt;
+}
+
 // One planning pass of apply. Throws Broken to have a package re-planned as broken. `release_hold`:
 // a rollback's hold is in place and the plan no longer names the packages it came from, so the hold
 // ends with this run, which therefore writes the journal even when it changes nothing else.
-void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedByPackage& staged, bool release_hold) {
+void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedByPackage& staged, bool release_hold,
+                 const std::set<std::string>& carried = {}) {
   run.staging_space = {};
   run.staging_space.installing_runtime = plan.runtime() != nullptr;
   run.payload_handles.clear();
@@ -1488,11 +1525,23 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       throw Broken{i, e.what()};
     }
   }
-  std::vector<RootPlan> roots = check_roots(run, planned, tx);
+  std::vector<RootPlan> roots = check_roots(run, planned, tx, carried);
   legacy::Migration migration;
   if (std::any_of(plan.decisions.begin(), plan.decisions.end(),
                   [](const planner::Decision& d) { return d.active && d.activate_runtime; })) {
     migration = plan_migration(run, tx);
+    // A carried-forward package's files are never archived; the migration waits for its next run.
+    const bool touches_carried = run.journal.current && std::any_of(migration.files.begin(), migration.files.end(),
+        [&](const legacy::SavedFile& saved) {
+          return std::any_of(run.journal.current->files.begin(), run.journal.current->files.end(), [&](const File& f) {
+            return carried.count(f.package) && fold(f.path) == fold(saved.path);
+          });
+        });
+    if (touches_carried) {
+      migration = {};
+      migration.notes.push_back("the previous RTX Remix installation is left as it is while a package is carried forward; "
+                                "the next start migrates it");
+    }
     // Archiving a legacy file is permanent. It must not become a normal original that uninstall
     // puts back, which would silently re-enable the former RTX installation, nor stay adopted, which
     // uninstall leaves in place: the package's copy goes in as the loader's own.
@@ -1506,12 +1555,28 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       }
     }
   }
-  std::vector<journal::Package> records;
-  for (const Planned& p : planned) records.push_back(p.record);
   const Generation none;
   const Generation& cur = run.journal.current ? *run.journal.current : none;
+  // Carried forward (ADR 0313): a current package whose source is unavailable keeps its record and
+  // every file record as they are, in the next generation too; nothing of it is staged or moved.
+  const auto add_carried = [&](std::vector<journal::Package>& out) {
+    for (const journal::Package& p : cur.packages) if (carried.count(p.id)) out.push_back(p);
+  };
+  std::vector<journal::Package> records;
+  for (const Planned& p : planned) records.push_back(p.record);
+  add_carried(records);
   std::vector<std::string> notes = notes_for(roots);
   append(notes, migration.notes);
+  for (const journal::Package& p : cur.packages) {
+    if (carried.count(p.id))
+      notes.push_back(p.id + " " + p.version + ": carried forward unchanged while its source is unavailable");
+  }
+  // The rollback copy of a package whose Workshop item Steam no longer records goes too (ADR 0313).
+  const std::set<std::string> pruned = run.journal.previous
+      ? startup::unsubscribed_previous(*run.journal.previous, cur, plan) : std::set<std::string>{};
+  for (const std::string& id : pruned) {
+    notes.push_back(id + ": its Workshop item was unsubscribed, so its rollback copy is deleted");
+  }
   // A package removed because its Workshop item was unsubscribed keeps no rollback copy (ADR 0025).
   const std::set<std::string> unsubscribed = startup::unsubscribed_packages(cur, plan);
   for (const journal::Package& p : cur.packages) {
@@ -1533,6 +1598,30 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     run.report.generation = cur.number;
     list_packages(run.report, cur.packages);
     append(run.report.notes, notes);
+    if (!pruned.empty()) {
+      // The current generation stays; only the previous one loses those packages, in a transaction
+      // of its own (no step: the intent, then the commit record), and the clean-up after the commit
+      // deletes their files that no generation refers to any more, unchanged ones only.
+      Journal next = run.journal;
+      prune_previous(next, pruned);
+      if (release_hold) next.hold.reset();
+      next.loader = std::string(nl::version());
+      next.next = tx + 1;
+      append(next.retired, retired_after(run.journal, {}, next, {}));
+      for (const File& f : next.retired) {
+        if (std::none_of(run.journal.retired.begin(), run.journal.retired.end(),
+                         [&](const File& r) { return fold(r.path) == fold(f.path); }))
+          run.report.changes.push_back({"delete", f.path});
+      }
+      if (run.dry_run) {
+        run.report.outcome = "planned";
+        return;
+      }
+      if (!transact(run, std::move(next), {}, tx, "apply")) return;
+      if (release_hold) run.note("the hold after the rollback has ended: the planned packages are no longer the ones it rolled back from");
+      finish(run);
+      return;
+    }
     if (release_hold && !run.dry_run) {
       run.journal.hold.reset();
       journal::save(run.disk, run.root, run.journal);
@@ -1552,6 +1641,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     if (!p.payload.empty() && !reuse_payload(run, p, true)) fresh_payload(run, p, tx);
     records.push_back(p.record);
   }
+  add_carried(records);
 
   std::vector<Change> changes;
   for (const auto& file : migration.files) {
@@ -1753,6 +1843,9 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       }
     }
   }
+  for (const File& f : cur.files) {
+    if (carried.count(f.package)) next_gen.files.push_back(f);  // the very records, payload and root
+  }
   std::set<std::string> left;  // current files the loader stops tracking because they changed or are gone
   for (const RootPlan& r : roots) {
     switch (r.act) {
@@ -1809,6 +1902,8 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       next.previous.reset();
     }
     next.previous_backup = aside.empty() || !next.previous ? std::string() : backup;
+  } else {
+    prune_previous(next, pruned);  // a repair keeps the previous generation: without those packages
   }
   next.hold.reset();
   next.pending.reset();
@@ -2154,7 +2249,10 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
     if (!begin(run, lock)) return;
     bool release_hold = false;
     if (run.journal.hold) {
-      if (plan_set(first) == *run.journal.hold) {
+      // A package the user withdraws (account, GMod's addon list, unsubscribe) is not held in place by
+      // a rollback: the hold ends with this run, which removes it (ADR 0313).
+      const bool withdrawing = run.journal.current && !startup::withdrawn_packages(*run.journal.current, first).empty();
+      if (plan_set(first) == *run.journal.hold && !withdrawing) {
         run.report.outcome = "held";
         if (run.journal.current) {
           run.report.generation = run.journal.current->number;
@@ -2172,8 +2270,21 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
     StagedByPackage staged;  // kept across planning passes
     for (;;) {
       const planner::Plan plan = planner::make_plan(considered, config, loader);
+      std::set<std::string> carried;
       if (options.keep_last_good && run.journal.current) {
-        if (const auto reason = startup::keep_last_good_reason(*run.journal.current, plan)) {
+        const auto reason = startup::keep_last_good_reason(*run.journal.current, plan);
+        // A withdrawal by the user is not kept waiting for another package's source: that package is
+        // carried forward unchanged and the rest deploys (ADR 0313), unless the plan would touch it.
+        if (reason && !startup::withdrawn_packages(*run.journal.current, plan).empty()) {
+          carried = startup::carried_forward(*run.journal.current, plan);
+          if (const auto why = carry_conflict(*run.journal.current, plan, carried)) {
+            run.note("the withdrawal waits for the next start: " + *why);
+            carried.clear();
+          } else {
+            run.note(*reason + "; carried forward while a withdrawn package is removed");
+          }
+        }
+        if (reason && carried.empty()) {
           run.report.outcome = "kept";
           run.report.generation = run.journal.current->number;
           list_packages(run.report, run.journal.current->packages);
@@ -2184,7 +2295,7 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
         }
       }
       try {
-        deploy_plan(run, plan, tx, staged, release_hold);
+        deploy_plan(run, plan, tx, staged, release_hold, carried);
         report_skipped(run.report, plan);
         return;
       } catch (const Broken& broken) {

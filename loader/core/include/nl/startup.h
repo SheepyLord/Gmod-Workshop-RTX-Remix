@@ -42,6 +42,23 @@ inline constexpr std::string_view kItemNote = "Workshop item ";
 // Workshop item. The deployer keeps no rollback copy of them, so all their files go (ADR 0025).
 std::set<std::string> unsubscribed_packages(const journal::Generation& current, const planner::Plan& proposed);
 
+// Pure: the current packages the plan withdraws by the user's decision, a mandatory withdrawal: a
+// candidate from the same source the account switched off or does not list (`account_withdrawal`),
+// GMod's addon list disabled (`disabled_by_user`) or Steam no longer records (`unsubscribed`), with
+// no active decision keeping the package (ADR 0313).
+std::set<std::string> withdrawn_packages(const journal::Generation& current, const planner::Plan& proposed);
+
+// Pure: the current packages keep_last_good_reason would keep the whole generation for (no active
+// decision keeps them and their still-eligible source is unavailable or invalid), minus the withdrawn
+// ones. A deployment that withdraws a package carries these forward unchanged (ADR 0313).
+std::set<std::string> carried_forward(const journal::Generation& current, const planner::Plan& proposed);
+
+// Pure: the packages of the previous generation that the current one does not have and whose Workshop
+// item Steam no longer records (an `unsubscribed` candidate of the same source). Their rollback copy is
+// pruned in its own transaction, as ADR 0025 deletes an unsubscribed current package's (ADR 0313).
+std::set<std::string> unsubscribed_previous(const journal::Generation& previous, const journal::Generation& current,
+                                            const planner::Plan& proposed);
+
 // Pure: may start-up activate the committed generation after this deployment result? Not while the
 // journal has a pending transaction. Otherwise yes: after a deployment, a deferral (contention or
 // keep-last-good) or a failure M3 has undone, the committed generation is the last good one.

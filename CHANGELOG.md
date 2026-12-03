@@ -24,6 +24,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
   release's files with Defender's command-line scanner, nothing removed, after they were marked as a browser download
   and given time for a cloud verdict; a release is marked latest and goes into the RTX package only once it passes.
 
+### The RTX fixes on the public branch (2026-12-03)
+
+- **The Lights pages, ToPBR, Imported game PBR and Auto-Categorization are back on the public branch.** Since you
+  could play RTX on Garry's Mod's public branch, the RTX fixes took its 64-bit game for the old 32-bit one: the
+  RTX Remix tab's Lights category was empty, those pages were missing from Rendering, the old flashlight ran instead
+  of the Remix API one, and the Remix API lights were switched off at every start. They now check that the game is
+  64-bit instead of the branch's name, and put the light setting back once
+  ([ADR 0329](docs/decisions/0329-the-rtx-fixes-tell-the-64-bit-game-by-its-architecture.md)).
+
 ### A smooth first minute on a map (2026-12-03)
 
 - **No more freezes every few seconds after a map starts.** In single-player and on a server you host, the Model

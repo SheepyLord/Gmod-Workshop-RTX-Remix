@@ -5,7 +5,7 @@ local NL = bundle_i18n and bundle_i18n.A or function(text) return text end
 local NP = bundle_i18n and bundle_i18n.P or function(text) return text end
 local function NN(text) return text end
 -- Tool Menu for RTX DynamicLight Wrapper
-if not (BRANCH == "x86-64" or BRANCH == "chromium") then return end
+if not (jit.arch == "x64") then return end
 if not CLIENT then return end
 
 hook.Add("PopulateToolMenu", "RTXDynamicLightWrapper_Menu", function()

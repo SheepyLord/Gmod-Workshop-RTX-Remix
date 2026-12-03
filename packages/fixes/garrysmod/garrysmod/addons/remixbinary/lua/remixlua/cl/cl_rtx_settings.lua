@@ -18,9 +18,19 @@ local function IsHL2RTXMounted()
 end
 
 -- Force enable lightupdaters on 32-bit (API lights not available)
-local is32Bit = not (BRANCH == "x86-64" or BRANCH == "chromium")
+-- Native loader (ADR 0329): the 64-bit game is told by jit.arch, not by BRANCH, which says "unknown" on the public
+-- branch. Until then that branch's 64-bit game was taken for 32-bit and this line saved rtx_lightupdater 1 (the Remix
+-- API lights off) at every start; off the x86-64 beta, where nobody could have chosen it, the default comes back once.
+local is32Bit = not (jit.arch == "x64")
 if is32Bit then
     RunConsoleCommand("rtx_lightupdater", "1")
+elseif BRANCH ~= "x86-64" and BRANCH ~= "chromium" then
+    local reset = CreateClientConVar("rtx_lightupdater_branch_reset", "0", true, false)
+    if not reset:GetBool() then
+        local updaters = GetConVar("rtx_lightupdater")
+        if updaters and updaters:GetBool() then RunConsoleCommand("rtx_lightupdater", "0") end
+        RunConsoleCommand("rtx_lightupdater_branch_reset", "1")
+    end
 end
 
 hook.Add( "PopulateToolMenu", "RTXOptionsClient_BaseOptions", function()
@@ -46,7 +56,7 @@ hook.Add( "PopulateToolMenu", "RTXOptionsClient_BaseOptions", function()
         panel:ControlHelp( NL("Also breaks HDRIs."))
 
         -- Only show lightupdater option on 64-bit (32-bit must use lightupdaters)
-        local is64Bit = (BRANCH == "x86-64" or BRANCH == "chromium")
+        local is64Bit = (jit.arch == "x64")
         if is64Bit then
             panel:CheckBox( NL("Disable Remix API Lights"), "rtx_lightupdater" )
             panel:ControlHelp( NL("Enables lightupdaters, which will make Remix use the detected d3d9 lights from the game instead of API lights.") )
@@ -352,7 +362,7 @@ hook.Add("InitPostEntity", "RTX_ApplyLightupdaterState", function()
 end)
 
 -- ToPBR Conversion Settings (Only show for 64-bit client)
-if BRANCH == "x86-64" or BRANCH == "chromium" then
+if jit.arch == "x64" then
     hook.Add( "PopulateToolMenu", "RTXOptionsClient_ToPBR", function()
         -- Issue 6 (ADR 0212): what ToPBR does, next to Imported game PBR. Its metallic switch is gone from the page:
         -- since R11 darkness never makes a material metal, so rtx_topbr_metallic changes nothing.
@@ -417,7 +427,7 @@ if BRANCH == "x86-64" or BRANCH == "chromium" then
 end
 
 -- Auto-Categorization Settings (Only show for 64-bit client)
-if BRANCH == "x86-64" or BRANCH == "chromium" then
+if jit.arch == "x64" then
     hook.Add( "PopulateToolMenu", "RTXOptionsClient_AutoCategorization", function()
         spawnmenu.AddToolMenuOption( "Utilities", "RTX Remix", "RTX_Client_AutoCategorization", NL("Auto-Categorization"), "", "", function( panel )
             panel:ClearControls()

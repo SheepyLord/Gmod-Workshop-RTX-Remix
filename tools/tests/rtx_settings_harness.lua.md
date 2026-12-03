@@ -14,3 +14,5 @@ panel, builds two of its Utilities > RTX Remix pages and checks their text
 Usage: `luajit tools/tests/rtx_settings_harness.lua <cl_rtx_settings.lua>`. Reads only its argument. Prints
 `PASS RTX settings pages: ...` and exits 0, nonzero on a failed assertion. Run by
 [test_topbr_publish.py](test_topbr_publish.py.md).
+
+It then loads the file again as the public branch's 64-bit game, where `BRANCH` says "unknown" ([ADR 0329](../../docs/decisions/0329-the-rtx-fixes-tell-the-64-bit-game-by-its-architecture.md)): the ToPBR, Auto-Categorization and Base Options pages are registered, a saved `rtx_lightupdater 1` is set back to 0 with `rtx_lightupdater_branch_reset 1`, a saved 0 only gets the reset recorded, and after the reset nothing is changed. On the x86-64 beta no `rtx_lightupdater` command is sent.

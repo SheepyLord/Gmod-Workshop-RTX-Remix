@@ -4,7 +4,7 @@ local bundle_i18n = CLIENT and file.Exists("nativeloader/i18n.lua", "LUA")
 local NL = bundle_i18n and bundle_i18n.A or function(text) return text end
 local NP = bundle_i18n and bundle_i18n.P or function(text) return text end
 local function NN(text) return text end
-if not (BRANCH == "x86-64" or BRANCH == "chromium") then return end
+if not (jit.arch == "x64") then return end
 if not CLIENT then return end
 
 -- RTX Remix Flashlight Replacement

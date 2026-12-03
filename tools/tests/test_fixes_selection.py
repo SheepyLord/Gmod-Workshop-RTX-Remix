@@ -17,6 +17,18 @@ class SelectionTests(unittest.TestCase):
                 code = "\n".join(line.partition("--")[0] for line in lines)
                 self.assertNotRegex(code, r"\bBRANCH\b")
 
+    def test_the_64_bit_game_is_told_by_its_architecture(self):
+        # ADR 0329: BRANCH says "unknown" in the public branch's 64-bit game, so a test of BRANCH for the 64-bit
+        # features turned the Lights pages, ToPBR and the API flashlight off there. Only the one-time reset of the
+        # light updaters may name the branch.
+        root = REPO / "packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua"
+        for path in sorted(root.rglob("*.lua")):
+            with self.subTest(path=path.relative_to(root).as_posix()):
+                text = path.read_text(encoding="utf-8")
+                self.assertNotIn('BRANCH == "x86-64" or BRANCH == "chromium"', text)
+                if path.name != "cl_rtx_settings.lua":
+                    self.assertNotIn('BRANCH == "x86-64"', text)
+
     @unittest.skipUnless(LUAJIT, "LuaJIT is not installed")
     def test_client_autoruns(self):
         harness = Path(__file__).with_name("fixes_selection_harness.lua")

@@ -1,4 +1,4 @@
-if (BRANCH == "x86-64" or BRANCH == "chromium") then return end
+if (jit.arch == "x64") then return end
 if not CLIENT then return end
 
 -- Create a minimal config system if FlashlightOverride doesn't exist

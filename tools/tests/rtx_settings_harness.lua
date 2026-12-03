@@ -1,6 +1,7 @@
 -- Regression for the RTX fixes' Utilities > RTX Remix pages (ADR 0212, 0213), without a game: the ToPBR page says
 -- what it does next to Imported game PBR and has no switch that does nothing; the Auto-Categorization page's World
 -- Geometry help names what it covers and the player's own rtx.conf choices.
+-- ADR 0329: the pages and the light updater's switch on the public branch too, where BRANCH says "unknown".
 -- Usage: luajit tools/tests/rtx_settings_harness.lua <cl_rtx_settings.lua>
 local path = assert(arg[1], "usage: rtx_settings_harness.lua <cl_rtx_settings.lua>")
 BRANCH, CLIENT = "x86-64", true
@@ -74,4 +75,35 @@ local world = assert(Has(items, "check", "label", "World Geometry"))
 assert(world.convar == "rtx_auto_categorize_world")
 assert(Has(items, "help", "text", "walls, floors, ceilings, displacements and static props"))
 assert(Has(items, "help", "text", "save to rtx.conf is never put back in it"))
-io.write("PASS RTX settings pages: ToPBR is marked experimental, its range starts at the map's own surfaces, names Imported game PBR, no dead metallic switch, no map reload; World Geometry help and the rtx.conf rule\n")
+-- The x86-64 beta: no light updater command at all.
+for _, command in ipairs(commands) do assert(command[1] ~= "rtx_lightupdater", "x86-64: rtx_lightupdater left alone") end
+
+-- The public branch (ADR 0329): BRANCH is "unknown" in its 64-bit game. The pages are there, and a saved
+-- rtx_lightupdater 1, which earlier packages forced there at every start, goes back to 0 once.
+local function PublicBranch(updaters, done)
+    BRANCH, pages, hooks, commands = "unknown", {}, {}, {}
+    function CreateClientConVar(name)
+        if name == "rtx_lightupdater_branch_reset" then return {GetBool = function() return done end} end
+        return {GetBool = function() return true end}
+    end
+    function GetConVar(name)
+        if name == "rtx_lightupdater" then return {GetBool = function() return updaters end} end
+        return {GetBool = function() return false end, GetInt = function() return 0 end}
+    end
+    dofile(path)
+    for _, fn in pairs(hooks) do if type(fn) == "function" then pcall(fn) end end
+    assert(pages.RTX_Client_ToPBR and pages.RTX_Client_AutoCategorization and pages.RTX_Client_BaseOptions,
+        "the public branch keeps the 64-bit pages")
+    local sent = {}
+    for _, command in ipairs(commands) do
+        if command[1]:find("^rtx_lightupdater") then sent[#sent + 1] = command[1] .. "=" .. command[2] end
+    end
+    return table.concat(sent, " ")
+end
+local sent = PublicBranch(true, false)
+assert(sent == "rtx_lightupdater=0 rtx_lightupdater_branch_reset=1", sent)
+sent = PublicBranch(false, false)
+assert(sent == "rtx_lightupdater_branch_reset=1", sent)
+sent = PublicBranch(true, true)
+assert(sent == "", "after the reset the player's choice stays: " .. sent)
+io.write("PASS RTX settings pages: ToPBR is marked experimental, its range starts at the map's own surfaces, names Imported game PBR, no dead metallic switch, no map reload; World Geometry help and the rtx.conf rule; on the public branch the pages, and the forced light updaters reset once\n")

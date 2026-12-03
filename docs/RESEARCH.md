@@ -12046,6 +12046,22 @@ zero-based places in a class's first virtual table; addresses are RVAs.
 - **GMod's `BRANCH` global says "x86-64" in the default branch's 64-bit game** (build 25375506, LuaJIT
   2.1.0-beta3), as on the x86-64 branch. The layout tells the lines apart from Lua:
   `file.Exists("garrysmod/bin/win64/lua_shared.dll", "BASE_PATH")`.
+- **Correction (2026-12-03): `BRANCH` names the beta the Steam account chose, not the build.** With the account on
+  the public branch, a copy of build 25375506 without the loader says `BRANCH` "unknown" and `jit.arch` "x64"
+  (`out/gwen/ev/vanilla`); the "x86-64" above was read while the account was on the x86-64 beta. Every 64-bit game
+  has `jit.arch` "x64" (ADR 0329).
+- **`IMaterial:GetTexture` reads nil now and then under queued rendering with the RTX fixes' module loaded**
+  (2026-12-03, a copy of the public build 25375506 with the classic fixes build, gm_construct, a probe each `Think`):
+  4-17 single reads of `nil` in about 4,000 frames, on any material (the Derma skin's `gwenskin/GModDefault.png`,
+  `vgui/white`, `gui/gradient`, `concrete/concretefloor001a`, `models/debug/debugwhite`), each at its own moment,
+  while `GetString("$basetexture")` still names the texture; no Lua call touched those materials. None with the
+  module refused (`require` blocked), none with `mat_queue_mode 0` for the whole run, none without the package's
+  add-ons. The Derma error `lua/derma/derma_gwen.lua:14: attempt to index local 'tex' (a nil value)` (a
+  notification, a button or a menu bar painted in such a frame) is this. Suspected: the module's texture tracker,
+  which hooks the render thread's `IMatRenderContext::Bind` and reads material variables (`FindVar`,
+  `GetTextureValue`) there for every bind (`d3d9_texture_tracker.cpp`, `EnsureBindHook`, `GetMaterialTexture`);
+  not proven, and the x86-64 build not probed ([branch-gates-report.md](handover/branch-gates-report.md)).
+
 - **Building a module for classic**: garrysmod_common's `main` at `d5d79f1` with sourcesdk-minimal at `ab7be3e`
   (not the commit its gitlink names, `6ddf32f`), detouring `4ee4fef` and MinHook `5168188`. They have no 64-bit
   Windows build of their own yet: a Premake patch, a patch of nine SDK headers that corrects the declarations which

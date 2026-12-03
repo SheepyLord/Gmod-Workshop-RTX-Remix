@@ -12,7 +12,7 @@
     BlueFlyTrap fix and the auto-categorisation (decal, emissive, particle). Each material once per session.
 ]]
 if not CLIENT then return end
-if not (BRANCH == "x86-64" or BRANCH == "chromium") then return end
+if not (jit.arch == "x64") then return end
 
 local cvEnabled = CreateClientConVar("rtx_viewmodel_materials", "1", true, false,
     "Send view model and weapon attachment materials through the RTX material pipeline")

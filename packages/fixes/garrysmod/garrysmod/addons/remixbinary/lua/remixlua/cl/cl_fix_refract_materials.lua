@@ -6,7 +6,7 @@
 -- This module provides ProcessMaterial() - called by the unified MaterialPipeline.
 -- All material discovery is handled by RTXMaterialPipeline.
 
-if not (BRANCH == "x86-64" or BRANCH == "chromium") then return end
+if not (jit.arch == "x64") then return end
 
 -- Global module table
 RTXFixRefract = RTXFixRefract or {}

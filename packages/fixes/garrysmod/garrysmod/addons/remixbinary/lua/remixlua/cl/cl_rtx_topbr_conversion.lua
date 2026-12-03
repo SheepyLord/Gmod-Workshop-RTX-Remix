@@ -17,7 +17,7 @@
 
 if SERVER then return end
 
-if not (BRANCH == "x86-64" or BRANCH == "chromium") then return end
+if not (jit.arch == "x64") then return end
 
 -- ConVars for configuration
 -- NOTE: Material discovery is handled by RTXMaterialPipeline. ToPBR only processes individual materials.
@@ -930,7 +930,7 @@ end
 -- BEGIN R12 IMPORTED GAME PBR PANEL
 do
 -- GPL-2.0. Imported-game PBR choices, shared by the actual base texture.
-if SERVER or not (BRANCH == "x86-64" or BRANCH == "chromium") then return end
+if SERVER or not (jit.arch == "x64") then return end
 RTXGamePBRPanel = RTXGamePBRPanel or {}
 local P = RTXGamePBRPanel
 local i18n = file.Exists("nativeloader/i18n.lua", "LUA") and include("nativeloader/i18n.lua") or nil

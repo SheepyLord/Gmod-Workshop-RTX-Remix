@@ -1,4 +1,4 @@
-if not (BRANCH == "x86-64" or BRANCH == "chromium") then return end
+if not (jit.arch == "x64") then return end
 if not SERVER then return end
 
 -- Server-side multiplayer flashlight state management

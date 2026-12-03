@@ -64,11 +64,24 @@ M.SETTINGS={
  {'mmdhl_active_ragdoll_wounded','20',0,95,'Active ragdolls: a character with less than this share of its health left that goes down stays down, wounded, percent (0: every character gets up again)'},
  {'mmdhl_active_ragdoll_limbs','1',0,1,'Active ragdolls: 1 has a hit in an arm or a leg weaken that limb for the rest of the character\'s life (an arm hangs, a leg gives way; with a leg too weak to carry it a character stays down); 0 leaves every limb its strength'},
  {'mmdhl_active_ragdoll_swim','1',0,1,'Active ragdolls: 1 has a character in deep water tread water and swim to where it can stand; 0 leaves it to float'},
- {'mmdhl_active_ragdoll_flinch','12',0,60,'Active ragdolls: a living character hit for less than this share of its full health only flinches and keeps its animation, percent; a burst of such hits, or a harder one, hands it to the engine (0: every hit does)'},
+ {'mmdhl_active_ragdoll_flinch','0',0,60,'Active ragdolls: 0 hands a living character to the engine at every hit that counts; above it, a hit for less than this share of its full health only makes it flinch on its own animation, percent (a burst of such hits, or a harder one, still hands it over)'},
  {'mmdhl_active_ragdoll_drive','1',0,1,'Active ragdolls: 1 has the game\'s own physics move a body the engine drives, so the map, props and the physics gun meet it as they meet any ragdoll; 0 places it where the engine has it, as before'},
 }
 local settingVars={}
 for _,d in ipairs(M.SETTINGS) do settingVars[d[1]]=CreateConVar(d[1],d[2],FCVAR_ARCHIVE+FCVAR_REPLICATED,d[5],d[3],d[4]) end
+-- The game keeps every archived console variable's value (cfg/server.vdf), changed or not, so a new default never
+-- reaches a server that ran the old one. Once per server (mmdhl_active_ragdoll_defaults, archived), a setting still
+-- at an old default moves to the new one: the flinch's share 12 (ADR 0310) to 0 (ADR 0321). A value set after that
+-- stays, and so does one that was never the default.
+M.DEFAULTS_VERSION=1
+M.OLD_DEFAULTS={{'mmdhl_active_ragdoll_flinch','12','0'}}
+if SERVER then
+ local version=CreateConVar('mmdhl_active_ragdoll_defaults','0',FCVAR_ARCHIVE,'Active ragdolls: the version of the defaults the settings were moved to (set by the game)',0,100)
+ if (tonumber(version:GetString()) or 0)<M.DEFAULTS_VERSION then
+  for _,d in ipairs(M.OLD_DEFAULTS) do local c=settingVars[d[1]] if c and c:GetString()==d[2] then RunConsoleCommand(d[1],d[3]) end end
+  RunConsoleCommand('mmdhl_active_ragdoll_defaults',tostring(M.DEFAULTS_VERSION))
+ end
+end
 local function setting(name,default) local c=settingVars['mmdhl_active_ragdoll_'..name] local v=c and tonumber(c:GetString()) return v or default end
 M.Setting=setting
 
@@ -142,6 +155,45 @@ M.FEEL_GATE,M.FEEL_TURN,M.SHAPE_SPEED,M.SHAPE_FAR=3,30,800,10
 -- The physics gun's pull, for a body of the engine's own weight: newtons a metre and the most newtons. The engine's
 -- playroom drags with 1500 and 1500; a player's gun should lift what the playroom's pointer only tugs at.
 M.PULL,M.PULL_MOST,M.PULL_WHEEL=2500,2500,1.5
+-- A driven body the gun takes is held by the game's physics at the point aimed at, which goes with the beam's end
+-- (active_drive.lua's hold), and what the character does about it goes by whether it is on its feet. The user's
+-- report of 2026-12-02 on the fourth round's first hold, which had every body hang: "can't stand and instantly
+-- dropped to the ground [...] the leans, steps and resists behavior completely gone"; and their word the same day
+-- on the first answer to it, a spring whose end was led at a walk: "the character should more closely be grabbed by
+-- physics gun, which means that if the physics gun get moved too fast, the character can not keep up and could lost
+-- balance. The character's physics gun active location should be more attached to the physics gun."
+--  * On its feet (the engine balancing, its hips between M.GUN_UP and M.GUN_LIFTED of standing height over the
+--    ground; higher, its feet are off the ground: a living character stands at up to 1.17 of the bind pose's
+--    height, the lift of its ground and the engine's stance on top, and at 1.12 one set on its feet by the gun was
+--    taken for lifted again and again, the run of the package as built) it keeps its balance: the point goes with
+--    the beam, and the character leans and steps after it, and loses its feet when the beam goes faster than it can.
+--  * Off them for M.GUN_OFF seconds, fallen or lifted, it is carried: it hangs from the body the gun has. (Not in
+--    the first M.GUN_GRACE seconds of a takeover: a character taken as it crouched stands up first.)
+-- The point is taken to the beam's end no faster than M.GUN_STAND_MOST inches a second while the character is on its
+-- feet (a sprint, 5 m/s), and a carried one's at the hold's own most (active_drive.lua's D.HOLD_MOST); one just
+-- taken off its feet keeps the slower pace until the point has caught up with the beam's end (within M.GUN_CAUGHT
+-- inches, or M.GUN_EASE seconds on), so it is not whipped there as it goes limp. Against a made-up game with joints
+-- (the module's tests) a body held that way stood while the beam was still, kept its feet with the point within 20
+-- cm of the beam's end while the beam went at up to 2.5 m/s, and lost them at 3 m/s and more and at a flick of 2.5
+-- m; with the hold's own most the same flick threw it, its chest at 16 m/s and its hips 0.9 m off the ground.
+-- Along the ground the point is on the beam's end. Up and down a character on its feet is the engine's: it stands,
+-- steps and stumbles at its own height, and the beam's end takes it up or down only by what that has been raised
+-- or lowered since the gun took it beyond a band (M.GunRise: M.GUN_BAND inches, or M.GUN_BAND_REACH of the beam's
+-- length when that is more: two and a half degrees of the gun), from where the point was when it went beyond.
+-- Held at the beam's height, which stays as it is while the gun turns, a character drawn across a dip of 5 inches
+-- was lifted off its feet and one drawn up a slope pressed into it (the PoC run of the first attached hold); held at
+-- the height its standing pose gave the point, a character stood with its feet 3 inches off the ground and was
+-- taken for lifted as it walked (the run of the package as built); and every tremble of the gun was a lift.
+-- A carried body set down so that it could stand (its hips between M.GUN_STAND_LOW and M.GUN_STAND_HIGH of standing
+-- height, its trunk upright: the head at least M.GUN_TRUNK of its distance over the hips, no faster than M.GUN_SLOW
+-- inches a second) for M.GUN_ON seconds stands again, no sooner than M.GUN_AGAIN seconds after it was taken off its
+-- feet; one that then fell again within M.GUN_FAILED seconds has failed, and after M.GUN_TRIES failures it is carried
+-- until the gun lets go.
+M.GUN_UP,M.GUN_LIFTED,M.GUN_OFF,M.GUN_GRACE=.75,1.3,.3,.5
+M.GUN_STAND_MOST,M.GUN_CAUGHT,M.GUN_EASE=200,6,2
+M.GUN_BAND,M.GUN_BAND_REACH=6,.045
+M.GUN_STAND_LOW,M.GUN_STAND_HIGH,M.GUN_TRUNK,M.GUN_SLOW=.5,1.25,.85,45
+M.GUN_ON,M.GUN_AGAIN,M.GUN_FAILED,M.GUN_TRIES=.4,1,1.5,2
 -- How long after a thing last touched a character's shapes hard enough to hurt a new touch of the same thing is the
 -- same meeting, seconds.
 M.IMPACT_AGAIN=.4
@@ -187,6 +239,8 @@ end
 -- Limp at once. The engine's relax task alone leaves a balancing body on its feet for seconds: its behaviours stop first.
 local function limp(st)
  N.Unleash(st.id,-1) N.Undrag(st.id) N.StopTask(st.id) N.Send(st.id,'stopAllBehaviours') N.Relax(st.id,-1,-1)
+ -- (Nothing of the physics gun's carrying is left to undo: st.carried.)
+ st.carried=nil
 end
 -- What a fresh agent is told of its character: its strength, the extra reactions it has this time (the setting's,
 -- and with varied reactions each of the others by chance), and whether it dives when shot at twice.
@@ -200,7 +254,7 @@ local function afresh(st)
  if bits~=0 then N.Reactions(id,bits) end
  if vary and st.dodges then N.Dive(id,M.DIVE_GAP) end
  st.aiming=nil st.falling=nil st.water=nil st.waterAt=nil st.burning=nil st.burnHealth=nil st.staged=nil
- st.hurtNext=nil st.rolled=nil st.rolling=nil st.level=nil st.stairs=nil st.braceUntil=nil
+ st.hurtNext=nil st.rolled=nil st.rolling=nil st.level=nil st.stairs=nil st.braceUntil=nil st.carried=nil
 end
 -- A living character's body stands as its animation stood: leant that much forward (M.StanceLean), the way its hips
 -- face now. Told again every half second while it reacts: a shot's reaction drops the lean, and with it told again
@@ -270,11 +324,17 @@ local function unpull(st)
   if pulling[d.ply]==st then pulling[d.ply]=nil end
   if IsValid(d.ply) then d.ply:SetNW2Bool('MMDHLActivePulling',false) end
  end
- -- A driven body: the body the gun's other button froze (st.frozen) moves again, and the character is no longer
- -- carried.
+ -- A driven body: the body the gun's other button froze (st.frozen) moves again, and a character that let itself
+ -- be carried (st.carried: gunCarry told the engine so) no longer does. A limp one was never told, and is told
+ -- nothing now: a dead body does not look for its feet.
  if st.frozen then local p=st.bodies[st.frozen] if IsValid(p) then p:EnableMotion(true) p:Wake() end end
- if st.host and st.held and ((d and d.body) or st.frozen) then D.Held(st,false) end
- st.drag=nil st.tie=nil st.held=nil st.frozen=nil
+ -- (And the body the gun held weighs what it did.)
+ if st.host then D.Ungrip(st) end
+ if st.carried then
+  st.carried=nil
+  if st.host and st.id then D.Held(st,false) end
+ end
+ st.drag=nil st.tie=nil st.held=nil st.frozen=nil st.tiedBy=nil
 end
 -- The engine's hold on a body ends; its state stays (a body that lies down keeps it).
 local function disengage(st)
@@ -581,6 +641,8 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
  if health<=0 then
   -- A killing shot has the engine's own dying reaction; anything else drops the body limp.
   if kind~='shot' then limp(st) end
+  -- (A body that dies in the gun's hold is let go as it is: its dying is not stopped for a balance.)
+  st.carried=nil
   unpull(st)
   N.Dead(id,true)
   if st.phase~='limp' then st.phase='limp' st.phaseAt=now st.quietAt=nil end
@@ -1101,11 +1163,60 @@ end
 -- gun pulls the engine's part it is aimed at toward the beam's end with a spring, as the engine's own playroom
 -- drags a character, for as long as the player keeps firing.
 -- A driven body is the game's own physics', and the gun holds it by the body it is aimed at, as it holds any
--- ragdoll: that body goes with the beam's end (active_drive.lua's hold), the rest hangs from it by the game's own
--- joints with the weight the engine's parts have, and the character lets itself be carried (D.Held).
--- Either way the wheel is the beam's length, and the gun's other button leaves the part where it is (a driven body's
--- is frozen, as the gun freezes a prop) until the body is taken again or the player reloads the gun at it. A body
--- that lies as the game's ragdoll is the gun's as any ragdoll is.
+-- ragdoll: the point aimed at goes with the beam's end (active_drive.lua's hold; st.drag.body, .at, .to, .most), and
+-- the rest of the body is drawn along by the game's own joints with the weight the engine's parts have. What the
+-- character does meanwhile goes by whether it is on its feet:
+--  * on its feet it keeps its balance (gunHold; st.drag.stand): held still it stands, drawn along it leans and
+--    steps after the beam, and when the beam goes faster than it can it loses its feet;
+--  * off its feet, lifted, fallen or taken where it lay, it lets itself be carried and hangs (gunCarry; D.Held,
+--    st.carried);
+--  * and a carried one that is set down so that it could stand gets a fresh agent on its feet, as one that got up
+--    does, and keeps its balance again (gunStand).
+-- Which of the two it is is looked at every tick after the engine's word (gunMode).
+-- Either way the wheel is the beam's length, and the gun's other button leaves the part where it is (a driven
+-- body's is frozen, as the gun freezes a prop) until the body is taken again or the player reloads the gun at it. A
+-- body that lies as the game's ragdoll is the gun's as any ragdoll is.
+local function onItsFeet(st)
+ local up=st.upright or 1
+ return st.phase=='react' and not st.swim and not st.rolling and st.onFeet~=false and up>=M.GUN_UP and up<=M.GUN_LIFTED
+end
+-- Whether a carried body is where it could stand (st.upright, st.trunk and st.speed are the last tick's).
+local function standable(st)
+ local up=st.upright or 0
+ return st.phase=='react' and not st.swim and not st.dead and up>=M.GUN_STAND_LOW and up<=M.GUN_STAND_HIGH
+  and (st.trunk or 0)>=M.GUN_TRUNK and (st.speed or 0)<=M.GUN_SLOW
+end
+-- The body the gun holds: the one aimed at, but not the hips: they are the engine's root, and a point held off them
+-- turns the whole character over (a character taken by its hips as it crouched stood up and was upside down in a
+-- second, the PoC run; one carried by its hips swung with twenty times the energy of one carried by its chest, the
+-- module's trials): the body over them has the point then. It weighs a share of the character while the gun has
+-- it (active_drive.lua's D.Grip), so that the point stays on the beam's end however light the body is.
+local function gunBody(st,d)
+ local b=d.body or d.grab
+ if b==0 and IsValid(st.bodies[0]) and IsValid(st.bodies[1]) then
+  local point=st.bodies[0]:LocalToWorld(d.at)
+  b=1 d.at=st.bodies[1]:WorldToLocal(point)
+ end
+ if st.host then D.Grip(st,b) end
+ return b
+end
+-- On its feet: the game's physics has the point, at a pace the character has a chance at, and the character has its
+-- balance: nothing of the engine's is stopped.
+local function gunHold(st,d,now)
+ local b=gunBody(st,d)
+ d.body,d.stand,d.most,d.easeAt,d.modeAt,d.offAt,d.onAt=b,true,M.GUN_STAND_MOST,nil,now,nil,nil
+ -- Up and down it is the engine's (st.drag.free) until the beam's end goes beyond the band (pulled), counted from the
+ -- beam's height in the first tick.
+ d.free,d.z0,d.zAt=true,nil,nil
+end
+-- Off its feet: the game's physics has the point, and the character hangs from it.
+local function gunCarry(st,d,now)
+ -- (Just taken off its feet, the point keeps the slower pace until it has caught up with the beam's end: pulled.)
+ if d.stand then d.easeAt=now else d.easeAt,d.most=nil,nil end
+ d.body,d.stand,d.modeAt,d.offAt,d.onAt,d.free,d.zAt=gunBody(st,d),nil,now,nil,nil,nil,nil
+ -- (A limp body, dying or put down, hangs as it is: the engine is told nothing.)
+ if st.phase~='limp' then D.Held(st,true) st.carried=true end
+end
 local function startPull(st,ply,at)
  if not st.id then return false end
  if st.drag and st.drag.ply==ply then return true end
@@ -1116,16 +1227,18 @@ local function startPull(st,ply,at)
   if not readBodies(st,flatNow) then return false end
   local i=M.NearestBody(flatNow,pos.x,pos.y,pos.z)
   local p=st.bodies[i]
-  st.drag={ply=ply,reach=math.Clamp(ply:EyePos():Distance(pos),30,4000),body=i,at=p:WorldToLocal(pos),to=Vector(pos)} st.held=true
+  local d={ply=ply,reach=math.Clamp(ply:EyePos():Distance(pos),30,4000),grab=i,at=p:WorldToLocal(pos),to=Vector(pos)}
+  st.drag=d st.held=true
   pulling[ply]=st ply:SetNW2Bool('MMDHLActivePulling',true)
   if st.steadyUntil then st.steadyUntil=nil N.Unleash(st.id,-1) end
-  if st.phase=='rise' or st.phase=='floor' then
+  local lay=st.phase=='rise' or st.phase=='floor'
+  if lay then
    if st.clip then N.GetUpStop(st.id) st.clip=nil end
    N.Unleash(st.id,-1) st.phase='react' st.phaseAt=CurTime()
    D.Sync(st,true)
   end
-  D.Held(st,true)
-  say(st,'held by its %s',M.BODIES[i])
+  if not lay and onItsFeet(st) then gunHold(st,d,CurTime()) say(st,'held by its %s: it keeps its feet',M.BODIES[d.body])
+  else gunCarry(st,d,CurTime()) say(st,'held by its %s: carried',M.BODIES[d.body]) end
   return true
  end
  local k=setting('pull',100)/100
@@ -1149,11 +1262,25 @@ local function pulled(st,now)
   local gun=IsValid(ply) and ply:Alive() and ply:GetActiveWeapon()
   if gun and IsValid(gun) and gun:GetClass()=='weapon_physgun' and ply:KeyDown(IN_ATTACK) then
    local to=ply:EyePos()+ply:GetAimVector()*d.reach
-   if d.body then d.to=to
-   else
+   if d.part then
     local k=setting('pull',100)/100
     N.Drag(st.id,to.x,to.y,to.z,nil,nil,nil,nil,M.PULL*k,M.PULL_MOST*k)
+   elseif d.stand then
+    -- Up and down a character on its feet is the engine's, and the beam's end takes it up or down only by what that
+    -- has been raised or lowered since the gun took it beyond the band, from where the point was when it went beyond.
+    d.z0=d.z0 or to.z
+    local rise=M.GunRise(to.z-d.z0,math.max(M.GUN_BAND,d.reach*M.GUN_BAND_REACH))
+    if rise==0 then d.free,d.zAt=true,nil
+    else
+     if not d.zAt then local p=st.bodies[d.body] d.zAt=IsValid(p) and p:LocalToWorld(d.at).z or to.z end
+     d.free=nil to.z=d.zAt+rise
+    end
+   elseif d.easeAt then
+    -- Just taken off its feet: the point is drawn no faster than before until it has caught up with the beam.
+    local p=st.bodies[d.body]
+    if not IsValid(p) or now-d.easeAt>=M.GUN_EASE or to:Distance(p:LocalToWorld(d.at))<=M.GUN_CAUGHT then d.easeAt,d.most=nil,nil end
    end
+   d.to=to
    st.hitAt=now
    -- The gun's other button: tied there (a driven body's held body is frozen where it is).
    local right=ply:KeyDown(IN_ATTACK2)
@@ -1166,14 +1293,53 @@ local function pulled(st,now)
      st.frozen=d.body
     end
     st.drag=nil st.tie=to
+    -- (The trigger is still held: the gun does not take the body again until it has been let go, as the game's
+    -- gun does not take again what it has just frozen. Without this a tie lasted one tick.)
+    st.tiedBy=ply
     say(st,'tied')
    end
    d.right=right
   else
-   if not d.body then N.Undrag(st.id) end
+   if d.part then N.Undrag(st.id) end
+   -- A carried body let go where it could stand: it finds its feet (after, with this tick's pose).
+   if d.body and not d.stand and st.host and standable(st) then st.standNow=true end
    unpull(st) st.hitAt=now
   end
- elseif st.tie then st.hitAt=now end
+ elseif st.tie then
+  st.hitAt=now
+  local by=st.tiedBy
+  if by and not (IsValid(by) and by:KeyDown(IN_ATTACK)) then st.tiedBy=nil end
+ end
+end
+-- A carried body on its feet again: a fresh agent standing where it hangs (risen), held by the gun as one that
+-- never left its feet. In the tick's second half: risen works from this tick's pose.
+local function gunStand(st,now)
+ local d=st.drag
+ local again={ply=d.ply,reach=d.reach,grab=d.grab,body=d.body,at=d.at,to=d.to,failed=d.failed,stoodAt=now}
+ unpull(st)
+ risen(st)
+ if not (IsValid(again.ply) and st.id and st.host) then return end
+ gunHold(st,again,now)
+ st.drag=again st.held=true
+ pulling[again.ply]=st again.ply:SetNW2Bool('MMDHLActivePulling',true)
+ say(st,'set on its feet: held by its %s',M.BODIES[again.body])
+end
+-- Which hold the gun has on a driven body, each tick after the engine's word.
+local function gunMode(st,now)
+ local d=st.drag
+ if not d.body then return end
+ if d.stand then
+  local up=st.upright or 1
+  if (st.onFeet and up>=M.DOWN_UPRIGHT and up<=M.GUN_LIFTED) or now-(st.born or 0)<M.GUN_GRACE then d.offAt=nil return end
+  d.offAt=d.offAt or now
+  if now-d.offAt<M.GUN_OFF then return end
+  if d.stoodAt and now-d.stoodAt<M.GUN_FAILED then d.failed=(d.failed or 0)+1 end
+  gunCarry(st,d,now)
+  say(st,'off its feet: carried by its %s',M.BODIES[d.body])
+ else
+  if (d.failed or 0)<M.GUN_TRIES and now-d.modeAt>=M.GUN_AGAIN and standable(st) then d.onAt=d.onAt or now else d.onAt=nil end
+  if d.onAt and now-d.onAt>=M.GUN_ON then gunStand(st,now) end
+ end
 end
 local function physgun(ply,ent)
  if setting('physgun',1)==0 then return end
@@ -1181,6 +1347,7 @@ local function physgun(ply,ent)
  local st=actors[ent]
  if st then
   if not st.id then return end
+  if st.tiedBy==ply then return false end
   local tr=ply:GetEyeTrace()
   startPull(st,ply,tr.Entity==ent and tr.HitPos or nil)
   return false
@@ -1675,6 +1842,19 @@ local function after(st,now,o)
  local S=M.S
  st.onFeet=stateOut[S.balancing]~=0 and stateOut[S.fallen]==0
  st.speed=math.sqrt(stateOut[S.velX]^2+stateOut[S.velY]^2+stateOut[S.velZ]^2)
+ -- How upright its trunk is: how much of the way from its hips to its head is upward.
+ local hx,hy,hz=poseOut[19]-poseOut[1],poseOut[20]-poseOut[2],poseOut[21]-poseOut[3]
+ st.trunk=hz/math.max(math.sqrt(hx*hx+hy*hy+hz*hz),1)
+ -- The physics gun's hold on a driven body: pulled on its feet, carried off them (gunMode); and one let go where it
+ -- could stand finds its feet.
+ if st.host then
+  if st.drag then gunMode(st,now)
+  elseif st.standNow then
+   st.standNow=nil
+   if st.phase=='react' and not st.dead then risen(st) end
+  end
+ end
+ st.standNow=nil
  -- A long fall: the engine braces for the landing (once a fall).
  if st.phase=='react' and setting('variety',1)~=0 then
   local vz=stateOut[S.velZ]
@@ -1791,7 +1971,7 @@ local function unflinch(c,npc)
  for _,b in ipairs(f.bones) do npc:ManipulateBoneAngles(b[1],angle_zero) end
 end
 local function flinch(c,npc,dmg,amount,now)
- local limit=setting('flinch',12)/100
+ local limit=setting('flinch',0)/100
  if limit<=0 then return false end
  local full=math.max(npc:GetMaxHealth(),1)
  local sum=M.FlinchDecay(c.light or 0,now-(c.lightAt or now))

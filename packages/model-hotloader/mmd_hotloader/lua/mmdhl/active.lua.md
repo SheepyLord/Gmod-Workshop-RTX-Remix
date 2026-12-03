@@ -45,6 +45,10 @@ after `anatomy.lua`.
   flinches at shots that pass it; 2 also takes a living NPC a player shoots past; 0 nothing), `_weapons` (1: a held
   weapon is kept or dropped by its size; 0 always kept, 2 always dropped), `_aim` (1: a kept gun is pointed at who
   hit it; 2 also fired; 0 it looks at no one) and `_fingers` (1).
+- **Old defaults** (`M.DEFAULTS_VERSION`, `M.OLD_DEFAULTS`, `mmdhl_active_ragdoll_defaults`): the game keeps every
+  archived console variable's value whether or not it was changed, so a new default does not reach a game that ran
+  the old one. Once per server, at load, a setting still at an old default is moved to the new one (the flinch's
+  share, 12 in the fourth round, to 0; [ADR 0321](../../../../../docs/decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)), and the version is kept; a value set after that stays.
 - **Whose characters:** only the citizens and Combine soldiers spawned while the switch is on are the engine's to
   take (the user's limit for the second round): `OnEntityCreated` looks at each new NPC 0.3 and 1.5 seconds later,
   once the Hotloader has made it its own, and keeps a record of it (`M.Characters()`). What stood in the map before
@@ -213,12 +217,49 @@ after `anatomy.lua`.
   health left, or a leg that does not carry it, `M.LegsOut`) is told the engine's injured-on-the-ground with its
   wound and who hit it, for `M.FloorTime`; then it gets up, or, staying down, rests as the game's ragdoll for
   `M.RestTime` and stirs again (`lying`). Hit again on the ground it is busy with that hit.
-- **The physics gun** on a driven body holds the nearest of its 18 bodies (`st.drag.body`, the point in that body's
-  frame, the beam's end; `D.After` does the holding and `D.Held` tells the engine). The gun's other button freezes
-  that body (`st.frozen`), reload frees it, a punt is the game's own.
+- **The physics gun** on a driven body ([ADR 0321](../../../../../docs/decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)): the game's physics
+  holds the point aimed at on the beam's end (`st.drag.body`, the point in that body's frame, the beam's end;
+  `D.After` does the holding), and what the character does in that hold goes by whether it is on its feet. The
+  fourth round's first hold had every body hang, and a standing character dropped to the ground the moment the gun
+  took it; a spring led at a walk, the first answer to that, left the point a body's length from the beam.
+  - **on its feet** (`onItsFeet`: in the phase `react`, the engine balancing, its hips between `M.GUN_UP` and
+    `M.GUN_LIFTED` of standing height) it keeps its balance (`gunHold`; `st.drag.stand`): nothing of the engine's is
+    stopped. The point is taken to the beam's end no faster than `M.GUN_STAND_MOST` inches a second
+    (`st.drag.most`). Held still it stands; drawn along it leans and steps after the beam; when the beam goes
+    faster than it can, it loses its feet. Along the ground the point is on the beam's end; up and down it is the
+    engine's (`st.drag.free`: the hold sets the point's velocity along the ground and leaves the engine's word for
+    the rest), until the beam's end has been raised or lowered since the gun took the character (`st.drag.z0`) by
+    more than a band (`M.GunRise`; `M.GUN_BAND` inches, or `M.GUN_BAND_REACH` of the beam's length): from then on
+    the point goes up or down by what is over the band, from where it was when the beam went beyond
+    (`st.drag.zAt`), and back within the band it is the engine's again.
+  - **the body held** (`gunBody`): the one aimed at, but never the hips, the engine's root: the body over them has
+    the point then, standing or carried. While the gun has it, it weighs `D.GRIP_SHARE` of the character (`D.Grip`,
+    put back by `unpull`'s `D.Ungrip`), so that the game's joints draw the body after it;
+    A character taken by its hips is held by the body over them, at the same point: the hips are the engine's
+    root, and a point held off them turns the whole character over;
+  - **off its feet** it is carried (`gunCarry`): `D.Held` tells the engine to hang (`st.carried`), the point is
+    on the beam's end in height too, and it keeps the slower pace until it has caught up with the beam's end
+    (`st.drag.easeAt`; within `M.GUN_CAUGHT` inches, or `M.GUN_EASE` seconds on). A body taken where it lay or while
+    it got up is carried from the start; a limp one, dying or put down, is held the same way and the engine is told
+    nothing;
+  - `gunMode` looks every tick, after the engine's word: a character off its feet (not balancing, its hips under
+    `M.DOWN_UPRIGHT` or over `M.GUN_LIFTED`, 1.3 of standing height: a living character stands at up to 1.17) for
+    `M.GUN_OFF` seconds is carried (not in the first `M.GUN_GRACE`
+    seconds of a takeover: one taken as it crouched stands up first); a carried one that could stand
+    (`standable`: its hips between `M.GUN_STAND_LOW` and `M.GUN_STAND_HIGH`, its trunk upright, `st.trunk`, and
+    slow) for `M.GUN_ON` seconds, no sooner than `M.GUN_AGAIN` after it was taken off its feet, gets a fresh agent
+    on its feet as one that got up does (`gunStand`, `risen`) and keeps its balance again. One that falls again
+    within `M.GUN_FAILED` seconds has failed, and after `M.GUN_TRIES` failures it is carried until the gun lets go;
+  - let go, a character on its feet stands on and is handed back when it has stood steady; a carried one that could
+    stand finds its feet (`st.standNow`, `risen`), and one that could not breaks its fall.
+  The gun's other button freezes the body the gun has (`st.frozen`); the trigger that made the tie, still held,
+  does not take the body again (`st.tiedBy`, until it is let go: without it a tie lasted a tick); reload frees it, a
+  punt is the game's own.
 - **Water** (`wet`, `lying`): a living character that stands in deep water is handed to the engine, and a body that
   rests in deep water is the engine's again; [active_world.lua](active_world.lua.md) does the swimming.
-- **A flinch** (`flinch`, `flinching`, `unflinch`; `mmdhl_active_ragdoll_flinch`): a shot on a living character
+- **A flinch** (`flinch`, `flinching`, `unflinch`; `mmdhl_active_ragdoll_flinch`, 0 by default: every hit that
+  counts hands the character to the engine, and a flinch is the player's choice,
+  [ADR 0321](../../../../../docs/decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md)): with the setting over 0, a shot on a living character
   that `M.Flinches` calls light is not a takeover. Its spine's and head's bones (`M.FLINCH_BONES`) are turned on the
   server (`ManipulateBoneAngles`) about the level axis across the hit's way and, for a hit to one side, the upright
   one, each by its share of `M.FlinchLean` and `M.FLINCH_TWIST` over `M.FlinchCourse`; each bone's two axes are

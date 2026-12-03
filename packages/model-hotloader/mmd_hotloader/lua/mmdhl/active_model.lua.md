@@ -54,6 +54,9 @@ degrees, as the game has them; body `i` (0 to 17) is PhysObj `i`, as in `anatomy
     closes on it; `M.Shove(speed, least, scale)`: the push of a player who ran into it (48 N s at 250 units a
     second, 76 at a sprint), nil under the least speed;
   - `M.NearestBody(pose, x, y, z)`: the body nearest a point, for where a hit landed.
+  - `M.GunRise(rise, band)`: how far the point the physics gun holds goes up or down for a beam's end raised or
+    lowered by `rise` since the gun took a character that is on its feet (nothing within the band, what is over it
+    beyond; ADR 0321).
 - **Decisions:** `M.S` names the module's 35 state numbers. `M.Decide(st, s, now, o)` says what to do with a body
   the engine moves: nothing, `fault`, `release` (a limp body at rest, slow for a while, or driven too long, and not
   pulled at), `down` (not balancing, fallen or lower than `M.DOWN_UPRIGHT` of its standing height, slow for the

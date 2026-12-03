@@ -36,10 +36,18 @@ between it and the engine:
   (`false`: it holds every part on a motion of its own, a get-up's clip), or takes them from a time on.
 - **The physics gun's hold**: with `st.drag` set by `active.lua` (`body`: which of the 18, `at`: the held point in
   that body's frame, `to`: where the gun has it), that body is given, after the engine's word, the velocity that
-  takes the held point to the gun's (`D.HOLD_RATE` of the way a second, at most `D.HOLD_MOST`) and `D.HOLD_SPIN` of
-  its spin. The game's joints carry the rest of the body along, as they carry any ragdoll's. `D.Held(st, on)` tells
-  the engine: held, a character hangs as one that is carried, its trunk firm and its limbs loose (the engine's
-  `carried` without its own spring); let go, it finds its feet if it stands and breaks its fall if it does not.
+  takes the held point to the gun's (`D.HOLD_RATE` of the way a second, at most `D.HOLD_MOST`, or `st.drag.most`
+  when `active.lua` asks for a slower pace; along the ground only when `st.drag.free` is set, up and down keeping
+  the engine's word) and `D.HOLD_SPIN` of its spin. The game's joints carry the rest of the
+  body along, as they carry any ragdoll's. `D.Held(st, on)` tells the engine: held, a character hangs as one that is
+  carried, its trunk firm and its limbs loose (the engine's `carried` without its own spring); let go, it finds its
+  feet if it stands and breaks its fall if it does not. A character that is on its feet is held by the same hold,
+  at a pace it has a chance at, and is told nothing: it keeps its balance
+  ([active.lua](active.lua.md)'s `gunHold`, `gunCarry`, `gunMode`).
+- **`D.Grip(st, body)`, `D.Ungrip(st)`**: while the physics gun has a body, it weighs `D.GRIP_SHARE` of the
+  character (the engine's parts' weights), or its own weight when that is more, and what it weighed is kept in
+  `st.grip`; one body at a time, and `D.End` lets go of it with the rest. A hand of a third of a kilogram was 1.2 m
+  from the beam's end it was carried by; at a fifth of the body every body was within 0.11 m (the module's trials).
 - **`D.Collide(st, data)`**: what one of the bodies met (not the ragdoll itself) goes into `D.touches`, at most
   `D.MOST_TOUCHES` a tick, with the other thing, its weight, how fast the body itself came and where; `active.lua`'s
   `met` takes and empties the list each tick (a prop that hits hard hurts, a long fall hurts).
@@ -67,6 +75,7 @@ came to rest.
 | `D.GATE_V`, `D.GATE_W` | 0.05 in/s, 0.5 deg/s | The least change by the game's physics the engine is told of |
 | `D.SAME_PLACE`, `D.SAME_TURN` | 0.02 in, 0.1 deg | How near where it was sent a body is where it was sent |
 | `D.HOLD_RATE`, `D.HOLD_MOST`, `D.HOLD_SPIN` | 14 /s, 1200 in/s, 0.5 | The physics gun's hold |
+| `D.GRIP_SHARE` | 0.2 | What the body the gun holds weighs, of the character |
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (scenarios `driven`, `lasting`, `proposals`); the loop itself, against a made-up game with joints, by the module's

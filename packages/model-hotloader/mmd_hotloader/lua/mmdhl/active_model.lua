@@ -440,6 +440,13 @@ function M.Shove(speed,least,scale)
  if least<=0 or speed<least then return nil end
  return speed*M.SHOVE_GAIN*(tonumber(scale) or 1)
 end
+-- The physics gun's hold on a character that is on its feet (ADR 0321): how far the point goes up or down for a
+-- beam's end raised or lowered by `rise` since the gun took the character: nothing within `band`, and only what is
+-- over it beyond.
+function M.GunRise(rise,band)
+ if rise>band then return rise-band elseif rise<-band then return rise+band end
+ return 0
+end
 -- The body (0..17) whose place is nearest a point, in a pose of 108 numbers (Pose's).
 function M.NearestBody(pose,x,y,z)
  local best,which=math.huge,0

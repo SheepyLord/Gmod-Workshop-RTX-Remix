@@ -2,6 +2,23 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · The Dynamic Active Ragdoll after the user's report on round four (experimental, off by
+  default)**, the user's report of 2026-12-02 on the fourth round ("The round's result needs adjustment, currently it
+  is very buggy": a hit was "just a minor body lean and return within a second", and a character the physics gun
+  took "can't stand and instantly dropped to the ground") and their word on the first answer to the second point
+  ("the character should more closely be grabbed by physics gun [...] if the physics gun get moved too fast, the
+  character can not keep up and could lost balance"); still not on the Workshop page, in the changelog or the
+  README; on `delirium-physics`. [The report's last section](active-ragdoll-round4-report.md#the-users-report-on-the-round-and-the-fix) and
+  [ADR 0321](../decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md):
+  the lean was the round's flinch at its default of 12 %, which is off by default now, and a game that kept 12 in
+  `server.vdf` is moved to 0 once; the round's hold told every body the gun took to hang, and now the game's
+  physics holds the point aimed at on the beam's end while a character on its feet keeps its balance, steps after
+  the beam, loses its feet when the beam outruns it, is carried off its feet and stands again with a fresh agent
+  when it is set down; four versions of that hold and what the PoC showed of each (a spring led at a walk, which
+  the user's second word turned down; the game's hold, which hung a character over a dip of 5 units and turned one
+  held by its hips upside down; the same at the height the standing pose gives, which held the packaged run's
+  character 3 units off the ground; along the ground only, up and down the engine's, and not by the hips); the
+  tie that lasted a tick; stray mouse clicks in two runs, and the probe that shuts them out.
 - **2026-12-02 · Claude · The next loader's features (unreleased, unannounced)**, the user's approval of
   2026-12-02 of the five designs ("With Codex, please built all items recorded in the loader-next-designs.md"), with
   their request to port RTX Water's native core and the debug module ("Also delegate CodeX to port it"); seven Codex

@@ -12197,3 +12197,90 @@ the engine floating the body at 1.16 of its weight as well, it rode with its hip
 back, over and over. `util.PointContents` 300 units over a body that is deeper than that is water too, so a surface
 looked for only there is 300 over the body wherever it is. gm_construct's lake is 600 to 805 units deep and its
 surface is at -155 to -160.
+
+## The physics gun on a body the game's physics moves, and a default the game keeps (2026-12-02, Claude; [ADR 0321](decisions/0321-active-ragdolls-every-hit-the-engines-and-a-gun-that-holds-a-character-on-its-feet.md), [report](handover/active-ragdoll-round4-report.md#the-users-report-on-the-round-and-the-fix))
+
+**The game keeps an archived console variable's value, changed or not.** `garrysmod/cfg/server.vdf` lists every
+`FCVAR_ARCHIVE` variable a server's Lua made, with its value: the PoC's had `"mmdhl_active_ragdoll_npcs" "2"`, which is
+that variable's default, and `"mmdhl_active_ragdoll_flinch" "12"`, the fourth round's default, after the round's
+runs. A new default in `CreateConVar` therefore never reaches a game that ran the old code; the first PoC run with the
+default changed to 0 still read 12. And `CreateConVar` for a variable that exists returns the one there is: a
+development copy of a file loaded after the packaged one has the packaged default. A setting that still holds an
+old default is moved once per server, with the version kept in an archived variable of its own
+(`mmdhl_active_ragdoll_defaults`, as `mmdhl_realistic_ragdoll_defaults` before it); in the next run the same
+`server.vdf` came up as 0.
+
+**The physics gun asks again at every tick.** While a player holds the trigger over an entity the gun does not hold
+(the `PhysgunPickup` hook answered false), the game calls the hook again each tick. A tie made with the gun's other
+button while the trigger was held (the hold given up, the body left where it was) was taken again in the next tick
+and untied: in the PoC the tie lasted one tick. The hook now refuses the player who made the tie until that trigger
+has been let go.
+
+**A hosted body held by a point, three ways** (the module's made-up game with joints,
+`delirium/native/tests/hosted.rs`; a body of 77 kg standing, the beam's end put 2.5 m aside):
+
+| How it is held | The beam's end 2.5 m aside at once | What it does at a steady pull |
+|---|---|---|
+| The engine's spring (2500 N a metre, at most 2500 N) with its far end at the beam's | falls in 0.16 to 0.23 s, its chest at 9.4 to 10 m/s, its hips 0.68 to 0.75 m up | steps after a far end that goes at 0.25, 0.7 and 1.5 m/s |
+| The same, its far end led there at 2.9 m/s | keeps its feet, its chest at 3.6 to 4 m/s, its trunk down to 0.60 to 0.72 of upright (a lunge) | |
+| The same, led, and never more than 0.15 m ahead of the point along the ground | walks there in 1.7 to 1.9 s, its chest under 2 m/s, its trunk at 0.90 and more | the point up to a body's length from the beam's end |
+| The game's hold on the point (14 of the way a second, half its spin a tick) at 1200 inches a second at the most, the engine balancing | falls in 0.08 s, its chest at 16 m/s, its hips 0.68 to 0.88 m up, upside down | stands while the beam is still; keeps its feet up to 1.5 m/s with the point 0.13 m behind; falls sideways at 3 m/s |
+| The same at 200 inches a second at the most | falls in 0.22 to 0.43 s, its chest under 4.9 m/s | keeps its feet up to 2.5 m/s, the point at most 0.20 m behind; loses them at 3 m/s (sideways) and 4 m/s |
+| The same at 10 of the way a second | falls in 0.22 to 0.96 s, its hips 0.04 to 0.27 m up | keeps its feet up to 2 m/s, the point 0.23 m behind |
+
+Held still by any of its 18 bodies with the game's hold, the body stood (energy under 2 J throughout).
+
+**The engine's balance does not notice a lift.** A body whose chest is raised 0.8 m at 0.5 m/s, by the spring or by
+the game's hold, hangs with its feet 0.4 to 0.65 m over the floor, and `nm_agent_is_balancing` still answers 1 and
+`nm_agent_has_fallen` 0. Whether a held character is on its feet is read from how high its hips are over the ground.
+
+**A carried agent set down.** After `stopAllBehaviours` and `carried start=true hold=false`, lifted 5 to 70 cm by its
+chest and set down in three seconds, the same agent told to balance stood in 2 or 3 of 5 trials, and not the same
+ones from one run of the tests to the next. A fresh agent (`renew` in the standing pose under the hips, 0.4 s of the
+game's bodies led to it, hosted again) stood in every one.
+
+**The hips are the engine's root.** A citizen was crouching to pick up a weapon that lay where it was spawned (its
+hips 13 units over a foot, its bind pose's 34) when the gun took it, by a point 17 units from its hips' body's
+origin. The engine stood it up, the hold kept that point where it was, the hips' body turned about it, and the whole
+character with it: its trunk was at 0.30 of upright half a second on and at -0.86 a second on. The engine takes the
+hips' turn from the game and builds every other part on from there. Held by the body over the hips nothing of the
+kind happened.
+
+**The beam's end keeps its height.** `ply:EyePos()+ply:GetAimVector()*reach` stays as high as it is while the gun
+turns. gm_construct's ground between the spawn building and the grass differs by 5 to 8 units over 100: a character
+drawn across it with its chest held at the beam's height had its hips at 1.13 to 1.25 of standing height, its feet
+10 to 38 units off the ground, and one drawn up the grass slope hung by its head with its hips at 0.58.
+
+**The game's joints draw a light held body back to the body.** Held by the game's hold (a velocity to the beam's
+end, 14 of the way a second), a body's point stays on the beam only when the body is heavy against the rest
+(the module's trials, a body of 54 kg carried up 1.2 m by one of its bodies at its own weight and heavier):
+
+| Held body | Own weight | Behind the beam at its own weight | at 10 % of the body | at 20 % |
+|---|---|---|---|---|
+| Hand | 0.32 kg | 1.18 m, the body not lifted | 0.14 m | 0.06 m |
+| Forearm | 0.90 kg | 0.59 m | 0.10 m | 0.05 m |
+| Upper arm | 1.16 kg | 0.49 m | 0.11 m | 0.05 m |
+| Foot | 0.93 kg | 0.34 m | 0.09 m | 0.05 m |
+| Head | 3.14 kg | 0.19 m | 0.10 m | 0.05 m |
+| Chest | 7.24 kg | 0.07 m | 0.07 m | 0.04 m |
+| Hips | 9.72 kg | 0.14 m, the body swinging at 2283 J | | 0.31 m, at 1826 J |
+
+A standing body drawn 2.5 m aside by its hand at 1.5 m/s had the hand up to 0.71 m behind at its own weight and
+0.11 m at a fifth of the body, on its feet both times. The engine's sync still counts its own weights: the
+difference did not trouble its balance in these trials. In the game, at a fifth, a hand held on its feet was 5 units
+from the beam's end, and one carried 1 to 4.
+
+**A standing pose's height is not where the game's body stands.** Held at the height its standing pose gives the
+point over the ground, plus the lift the engine's ground gets under a living character (`st.lift`, 2.2 to 2.6 units),
+the citizen of the package as built stood with its hips 41 to 43 units over the ground instead of 39.8 and its feet
+3 units up, its hips at 1.07 to 1.12 of standing height, and as it walked after the beam it crossed 1.12 and counted
+as lifted. The game's body stands where the engine's balance and the game's floor put it (39.8 in every run, 1.03 of
+the bind pose's standing height). The hold now leaves the height to the engine while the beam's end is within a band
+of where it was.
+
+**Someone at the computer reaches a test's game.** Two PoC runs had characters taken by the physics gun with no
+command of the probe's (the sandbox player's weapon in hand is the physics gun, and a click of the mouse in the
+game's window fires it), and a view that was not where the probe had put it. The lines the feature prints with debug
+on name the body the gun took, which the probe's own aim does not reach. A probe keeps the mouse and every bound key
+out of the game with two client hooks, `InputMouseApply` and `PlayerBindPress` answering true; `RunConsoleCommand`
+with `+attack` still presses the trigger.

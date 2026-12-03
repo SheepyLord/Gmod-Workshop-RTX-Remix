@@ -48,9 +48,16 @@ D.NO_SELF=32768
 -- run).
 D.TRACK_V,D.TRACK_W=260,520
 -- The physics gun's hold (active.lua): the body it has is given, after the engine's word, the velocity that takes
--- the held point to the gun's: D.HOLD_RATE of the way a second, no faster than D.HOLD_MOST, and D.HOLD_SPIN of the
--- spin it has (a thing the gun holds does not turn freely).
+-- the held point to the gun's: D.HOLD_RATE of the way a second, no faster than D.HOLD_MOST (or than the pace
+-- active.lua asks for meanwhile, st.drag.most: a character on its feet is drawn at a pace it has a chance at), and
+-- D.HOLD_SPIN of the spin it has (a thing the gun holds does not turn freely).
 D.HOLD_RATE,D.HOLD_MOST,D.HOLD_SPIN=14,1200,.5
+-- And the body the gun holds weighs D.GRIP_SHARE of the character (the engine's parts' weights), or what it weighs
+-- when that is more, until the gun lets go (D.Grip, D.Ungrip): the game's joints draw the rest of the body after it
+-- instead of drawing it back. A hand of a third of a kilogram on a body of 54 was 1.2 m from the beam's end it was
+-- carried by, and a character drawn by its hand had it up to 0.7 m behind; at a fifth of the body both were within
+-- 0.11 m, and every other body within 0.06 (the module's trials against a made-up game with joints).
+D.GRIP_SHARE=.2
 -- What the bodies met since the last tick (active.lua takes and empties it), at most D.MOST_TOUCHES.
 D.touches=D.touches or {}
 D.MOST_TOUCHES=96
@@ -117,6 +124,8 @@ end
 -- The body is the game's own again, as it was: its weight, its gravity, its damping. It moves on as it moves.
 function D.End(st)
  if not st.host then return end
+ -- (The body the gun held is put back with the rest.)
+ st.grip=nil
  st.host=nil st.sync=nil st.syncAt=nil st.grab=nil
  local N=K.N
  if st.id and N then N.Host(st.id,false) end
@@ -190,22 +199,42 @@ function D.After(st,dt,target)
   end
  end
  -- The physics gun's hold: st.drag (body: which of the 18, at: the held point in that body's own frame, to: where
- -- the gun has it).
+ -- the gun has it, most: the fastest it is taken there, when that is not the hold's own, free: along the ground
+ -- only, up and down being the engine's).
  local d=st.drag
  local p=d and d.body and d.to and st.bodies[d.body]
  if p and IsValid(p) and p:IsMotionEnabled() then
   local v=(d.to-p:LocalToWorld(d.at))*D.HOLD_RATE
-  local speed=v:Length()
-  if speed>D.HOLD_MOST then v:Mul(D.HOLD_MOST/speed) end
+  -- (Up and down as the engine has it, where active.lua leaves that to the character: st.drag.free.)
+  if d.free then v.z=0 end
+  local speed,most=v:Length(),d.most or D.HOLD_MOST
+  if speed>most then v:Mul(most/speed) end
+  if d.free then v.z=cmd[d.body*7+3] end
   p:SetVelocityInstantaneous(v)
   p:SetAngleVelocityInstantaneous(p:GetAngleVelocity()*D.HOLD_SPIN)
  end
  return true
 end
--- Held by the gun, a character hangs as one that is carried: its trunk firm, its limbs loose (the engine's carried,
--- without its own spring: the game's physics holds the body). The user's report of 2026-12-02 on the pull of the
--- rounds before: "too active and unstable, or might even feel too light". Let go, it finds its feet if it stands,
--- and breaks its fall if it does not.
+function D.Grip(st,body)
+ D.Ungrip(st)
+ local p,masses=st.bodies[body],st.bind and st.bind.masses
+ if not (IsValid(p) and masses) then return end
+ local total=0 for i=1,18 do total=total+(tonumber(masses[i]) or 0) end
+ local own=p:GetMass()
+ local heavy=math.Clamp(math.max(own,total*D.GRIP_SHARE),.5,500)
+ if heavy>own then p:SetMass(heavy) st.grip={body=body,mass=own} end
+end
+function D.Ungrip(st)
+ local g=st.grip st.grip=nil
+ local p=g and st.bodies[g.body]
+ if IsValid(p) then p:SetMass(g.mass) end
+end
+-- Held by the gun off its feet, lifted, fallen or taken where it lay, a character hangs as one that is carried: its
+-- trunk firm, its limbs loose (the engine's carried, without its own spring: the game's physics holds the body). The
+-- user's report of 2026-12-02 on the pull of the rounds before: "too active and unstable, or might even feel too
+-- light". One that is on its feet when the gun takes it is held by the same hold and is told nothing: it keeps its
+-- balance (active.lua's gunHold). Let go, a carried one finds its feet if it stands, and breaks its fall if it does
+-- not.
 function D.Held(st,on)
  local N,id=K.N,st.id
  if not id then return end

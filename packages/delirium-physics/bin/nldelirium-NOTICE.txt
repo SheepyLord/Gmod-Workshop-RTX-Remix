@@ -16,6 +16,8 @@ below) are built, on the fork's own stand-in numbers and character. No game file
 Changed here (2026-12-02, the RTX Remix for Garry's Mod package):
   - the C interface's entry points unwind instead of aborting the process, so that a fault inside the engine
     ends one body and not the game;
+  - the C interface's step sends the follow-up lines of the engine's extra behaviours on at the next step, with
+    the engine's own function for it, as the engine's playroom does (crates/delirium-sdk/src/lib.rs, one place);
   - of the playroom (crates/delirium-room, which is not built) one part is taken as it is: from its getup.rs,
     the stand-in get-up motions, their key poses, and the four methods that lay a motion onto a body, with the
     two recorded motions beside that file (getup-front-kimodo.txt, getup-back-kimodo.txt);

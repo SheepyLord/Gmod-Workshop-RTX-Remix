@@ -239,24 +239,238 @@ end
 -- The engine floats a body whose hips are near the surface of water and leaves one that stands in the shallows
 -- alone; told of shallow water, the body it stood in went down and floated (the offline trial). So only water at
 -- least W.WATER_DEEP of the standing hips' height deep is told to it. Looked at every W.WATER_EVERY seconds.
-W.WATER_EVERY,W.WATER_DEEP,W.WATER_ABOVE=.5,.8,300
+W.WATER_EVERY,W.WATER_DEEP,W.WATER_ABOVE,W.WATER_STEPS=.5,.8,300,16
 -- The surface of the deep water a point is under, or nil. h: how high the body's hips stand.
-function W.DeepWater(point,h)
- if bit.band(util.PointContents(point),CONTENTS_WATER+CONTENTS_SLIME)==0 then return nil end
- from:SetUnpacked(point.x,point.y,point.z+W.WATER_ABOVE) to:SetUnpacked(point.x,point.y,point.z)
+-- The surface is looked for upward, W.WATER_ABOVE at a time for W.WATER_STEPS steps, and then from the first place
+-- out of the water down to the last one in it. A single look W.WATER_ABOVE over the point, as the third round
+-- had it, took that height for the surface whenever it was under water itself: a body that had sunk 500 units into
+-- a lake was told the surface was 300 over it, floated up to there and stayed, 250 under the real one (the game
+-- run r4f).
+local function isWet(x,y,z)
+ from:SetUnpacked(x,y,z)
+ return bit.band(util.PointContents(from),CONTENTS_WATER+CONTENTS_SLIME)~=0
+end
+function W.Surface(x,y,z)
+ if not isWet(x,y,z) then return nil end
+ local low,high=z,nil
+ for _=1,W.WATER_STEPS do
+  local up=low+W.WATER_ABOVE
+  if isWet(x,y,up) then low=up else high=up break end
+ end
+ if not high then return nil end
+ -- From the first height out of the water down: the surface itself, where the air is open over it.
+ from:SetUnpacked(x,y,high) to:SetUnpacked(x,y,low)
  util.TraceLine(wet)
- local top=(result.StartSolid or result.Fraction==0) and from.z or result.Hit and result.HitPos.z or nil
+ if result.Hit and not result.StartSolid and result.Fraction>0 then return result.HitPos.z end
+ -- (Something solid over the water: the surface is where the water ends under it.)
+ for _=1,8 do
+  local mid=(low+high)*.5
+  if isWet(x,y,mid) then low=mid else high=mid end
+ end
+ return (low+high)*.5
+end
+function W.DeepWater(point,h)
+ local top=W.Surface(point.x,point.y,point.z)
  if not top then return nil end
  local ground=W.GroundUnder(point.x,point.y,point.z)
  if ground and top-ground<W.WATER_DEEP*h then return nil end
  return top
 end
+-- Round four (ADR 0310): a driven body swims. In the rounds before a character that fell into water floated while
+-- the engine had it and, once it was the game's own ragdoll, sank and lay on the bottom for good (the user's report
+-- of 2026-12-02). Now, in deep water, a driven body stays the engine's:
+--  * it floats: the engine's buoyancy, told from here (a hosted actor is not looked after by the engine's own water
+--    watch), with its chest lighter than the rest, so its head is the part that is up;
+--  * it treads water: its legs pedal and its arms circle;
+--  * it swims to the nearest place where it can stand (W.Shore: ground no deeper under the surface than
+--    W.STAND_DEPTH of its standing hips' height, with nothing in the way at the surface), by a gentle push that way
+--    each tick, to W.SWIM_SPEED inches a second; with no such place in reach it treads water where it is;
+--  * in the shallows it finds its feet again (the engine's balance), and from there it is as any character that
+--    stands.
+-- It neither lies down nor is handed back while it swims (M.Decide, st.swim).
+W.BUOYANCY,W.CHEST,W.DAMPING=.7,2,2.5
+-- (Under the weight, not over it: the game's own water lifts the game's bodies too, by a share of their weight that
+-- is the model's, and with the two together a body rode with its hips 16 units out of the water and fell back, over
+-- and over (the game run r4g). What keeps a swimmer up is the push in W.Swim.)
+-- A swimmer stays a swimmer until the water is no deeper than W.WADE of its standing hips' height: with the one
+-- depth for both ways, as it first was, a body at the edge of the shallows was told to swim and to stand in turns,
+-- eight times in ten seconds (the same run).
+W.WADE=.45
+W.WADE_ON=4
+W.STAND_DEPTH,W.SWIM_EVERY,W.SWIM_REACH,W.SWIM_STEP,W.SWIM_DIRS=.55,1,1400,70,16
+W.SWIM_SPEED,W.SWIM_GAIN=42,.07
+-- A body that is under: its hips more than W.RISE_UNDER below the surface. It is pushed up toward W.RISE_SPEED as it
+-- is pushed toward the shore (the engine's float alone brings a body up at 25 units a second).
+W.RISE_UNDER,W.RISE_SPEED=18,70
+local INCH=.0254
+local probe=Vector()
+-- The nearest place a body that swims can stand, or nil.
+function W.Shore(st,surface)
+ local hips=st.hips
+ local deep=W.STAND_DEPTH*(st.bind.hips+st.bind.ankle)
+ mins:SetUnpacked(-6,-6,-2) maxs:SetUnpacked(6,6,2)
+ for ring=1,math.floor(W.SWIM_REACH/W.SWIM_STEP) do
+  local r=ring*W.SWIM_STEP
+  for dir=0,W.SWIM_DIRS-1 do
+   local a=(dir+ring*.5)/W.SWIM_DIRS*math.pi*2
+   local x,y=hips.x+math.cos(a)*r,hips.y+math.sin(a)*r
+   local ground=W.GroundUnder(x,y,surface+8)
+   if ground and surface-ground<=deep then
+    -- Nothing in the way at the surface (a pool's wall, a pier's post).
+    from:SetUnpacked(hips.x,hips.y,surface+6) to:SetUnpacked(x,y,math.max(surface,ground)+6)
+    util.TraceHull(hull)
+    if not result.StartSolid and (not result.Hit or result.Fraction>.9) then return Vector(x,y,ground) end
+   end
+  end
+ end
+ return nil
+end
+local function swimStart(st,surface,now)
+ local N,id=K.N,st.id
+ local k=INCH/(st.bind.scale or 1)
+ N.StopTask(id) N.Send(id,'stopAllBehaviours')
+ local c=st.hips
+ local ok,why=N.Send(id,string.format('buoyancy start=true buoyancy=%.2f chestBuoyancy=%.2f damping=%.1f surfacePoint=%.3f,%.3f,%.3f righting=false',
+  W.BUOYANCY,W.CHEST,W.DAMPING,c.x*k,c.y*k,surface*k))
+ if ok==false then K.say(st,'buoyancy: %s',tostring(why)) return end
+ N.Send(id,'pedalLegs start=true legStiffness=8 radius=0.2 angularSpeed=7')
+ N.Send(id,'armsWindmill start=true')
+ st.swim={surface=surface,since=now,look=0}
+ st.water=surface
+ -- What it holds falls from its hand (unless weapons are always kept).
+ M.Guns.Event(st,'down')
+ K.say(st,'in deep water: it swims')
+end
+local function swimEnd(st,now,why)
+ local N,id=K.N,st.id
+ local to=st.swim and st.swim.to
+ N.Send(id,'buoyancy start=false') N.Send(id,'stopAllBehaviours')
+ st.swim=nil st.water=nil st.hitAt=now
+ if (st.upright or 0)>=M.DOWN_UPRIGHT then
+  N.Balance(id)
+  K.say(st,'out of the deep water (%s): it finds its feet',why)
+ else
+  -- It lies in the shallows: it breaks its fall onto the bed and gets up from there without lying long (active.lua's
+  -- floor reads st.waded). And it is pushed on the way it swam for W.WADE_ON seconds while it is in the water: on
+  -- a bed that slopes, a body that only lay there slid back into the deep and swam in again, three times in
+  -- eighteen seconds (the run with the package as built).
+  N.CatchFall(id) st.waded=now
+  if to then st.wade={to=to,till=now+W.WADE_ON} end
+  K.say(st,'out of the deep water (%s): it lands in the shallows',why)
+ end
+end
 function W.Water(st,now)
  if now<(st.waterAt or 0) then return end
  st.waterAt=now+W.WATER_EVERY
- local surface=W.DeepWater(st.hips,st.bind.hips+st.bind.ankle)
+ local h=st.bind.hips+st.bind.ankle
+ local hips=st.hips
+ if not (st.host and K.setting('swim',1)~=0) then
+  -- A placed body, or swimming off: the engine's own float.
+  local surface=W.DeepWater(hips,h)
+  if surface then
+   if not st.water or math.abs(st.water-surface)>1 then K.N.Water(st.id,surface) st.water=surface end
+  elseif st.water then K.N.Water(st.id) st.water=nil end
+  return
+ end
+ -- (A body that swims has its hips at the surface: the water is looked for a little under them.)
+ probe:SetUnpacked(hips.x,hips.y,hips.z-(st.swim and h*.4 or 0))
+ -- Whether any of it is in water at all: a get-up there is slower than the clip (active.lua).
+ st.inWater=W.Surface(probe.x,probe.y,probe.z)~=nil
+ local surface=W.DeepWater(probe,st.swim and h*W.WADE/W.WATER_DEEP or h)
  if surface then
-  if not st.water or math.abs(st.water-surface)>1 then K.N.Water(st.id,surface) st.water=surface end
- elseif st.water then K.N.Water(st.id) st.water=nil end
+  if st.phase=='limp' or st.kind=='corpse' then return end
+  if not st.swim then swimStart(st,surface,now) else st.swim.surface=surface end
+ elseif st.swim then swimEnd(st,now,'shallow') end
+end
+-- Each tick for a body that swims: the way to where it can stand, looked for every W.SWIM_EVERY seconds, and the
+-- push that way.
+-- Stairs. The engine starts its roll down stairs by itself after each of its own steps, and leaves that out for a
+-- body a host moves (its FOLLOW mode), so its rule is kept here: a body that moves over W.STAIRS_SPEED along ground
+-- that lies more than W.STAIRS_DROP lower W.STAIRS_AHEAD further on rolls down it, tucked and slowing itself with
+-- its arms, instead of sliding down as it fell: at once when it is off its feet, at the W.STAIRS_STEPS-th such
+-- look in a row while it still keeps its balance (onFeet). Once a fall; looked for every W.STAIRS_EVERY seconds.
+-- Two things are this file's own. The ground has to go on down: as much again, less a third, another
+-- W.STAIRS_AHEAD further on. By the engine's rule alone a body that slid off a kerb four units high rolled, and
+-- went on rolling over the level ground beyond it (the game run r4f: six units a second for as long as it lay).
+-- And the roll ends: after W.STAIRS_END looks in a row at which the body is slow or the ground ahead level, the
+-- engine is told so and the body breaks its fall as after any other.
+W.STAIRS_SPEED,W.STAIRS_AHEAD,W.STAIRS_DROP,W.STAIRS_STEPS,W.STAIRS_EVERY,W.STAIRS_END=20,20,4,2,.1,3
+function W.Stairs(st,now,onFeet)
+ if not (st.host and st.sync and st.id) or st.swim then return end
+ if not st.rolling and (st.rolled or st.phase~='react') then return end
+ if now<(st.stairsAt or 0) then return end
+ st.stairsAt=now+W.STAIRS_EVERY
+ local hips=st.bodies[0]
+ if not IsValid(hips) then return end
+ local at,v=hips:GetPos(),hips:GetVelocity()
+ local speed=math.sqrt(v.x*v.x+v.y*v.y)
+ local drop,more
+ if speed>=W.STAIRS_SPEED then
+  local dx,dy=v.x/speed*W.STAIRS_AHEAD,v.y/speed*W.STAIRS_AHEAD
+  local here=W.GroundUnder(at.x,at.y,at.z)
+  local there=W.GroundUnder(at.x+dx,at.y+dy,at.z)
+  local beyond=W.GroundUnder(at.x+dx*2,at.y+dy*2,at.z)
+  if here and there then drop=here-there more=beyond and there-beyond or drop end
+ end
+ local down=drop and drop>W.STAIRS_DROP
+ if st.rolling then
+  -- (A roll goes on over one level step: stairs have landings.)
+  st.level=down and 0 or (st.level or 0)+1
+  if st.level>=W.STAIRS_END then
+   st.rolling=nil st.level=nil
+   K.N.Send(st.id,'rollDownStairs start=false')
+   if not onFeet then K.N.CatchFall(st.id) end
+   K.say(st,'the ground is level again: the roll is over')
+  end
+  return
+ end
+ if not (down and more>W.STAIRS_DROP*.67) then st.stairs=nil return end
+ st.stairs=(st.stairs or 0)+1
+ if onFeet and st.stairs<W.STAIRS_STEPS then return end
+ st.rolled=true st.rolling=true st.level=0 st.stairs=nil
+ K.N.Send(st.id,'rollDownStairs start=true')
+ K.say(st,'the ground is %.0f units lower %.0f further on, and %.0f more beyond: it rolls down',drop,W.STAIRS_AHEAD,more)
+end
+
+function W.Swim(st,now)
+ local s=st.swim
+ local wade=st.wade
+ if wade and st.id and not s then
+  -- Landed in the shallows, lying: on up the shore.
+  local hips=st.bodies[0]
+  if now>=wade.till or not st.inWater or not IsValid(hips) or st.phase=='rise' then st.wade=nil return end
+  local at,v=hips:GetPos(),hips:GetVelocity()
+  local dx,dy=wade.to.x-at.x,wade.to.y-at.y
+  local l=math.sqrt(dx*dx+dy*dy)
+  if l>=8 then K.N.Velocity(st.id,(dx/l*W.SWIM_SPEED-v.x)*W.SWIM_GAIN,(dy/l*W.SWIM_SPEED-v.y)*W.SWIM_GAIN,0) end
+  return
+ end
+ if not (s and st.id) then return end
+ st.wade=nil
+ local N=K.N
+ if st.phase=='limp' or st.kind=='corpse' then st.swim=nil return end
+ if now>=s.look then
+  s.look=now+W.SWIM_EVERY
+  local to=W.Shore(st,s.surface)
+  if to and not s.to then K.say(st,'it swims for the shallows %.0f units off',math.sqrt((to.x-st.hips.x)^2+(to.y-st.hips.y)^2)) end
+  s.to=to
+  if to then
+   local k=INCH/(st.bind.scale or 1)
+   N.Send(st.id,string.format('headLook start=true pos=%.3f,%.3f,%.3f',to.x*k,to.y*k,(s.surface+20)*k))
+  end
+ end
+ local to=s.to
+ local hips=st.bodies[0]
+ if not IsValid(hips) then return end
+ local at,v=hips:GetPos(),hips:GetVelocity()
+ local up=0
+ if s.surface-at.z>W.RISE_UNDER then up=(W.RISE_SPEED-v.z)*W.SWIM_GAIN end
+ local dx,dy,l=0,0,0
+ if to then dx,dy=to.x-at.x,to.y-at.y l=math.sqrt(dx*dx+dy*dy) end
+ if l<8 then
+  if up~=0 then N.Velocity(st.id,0,0,up) end
+  return
+ end
+ N.Velocity(st.id,(dx/l*W.SWIM_SPEED-v.x)*W.SWIM_GAIN,(dy/l*W.SWIM_SPEED-v.y)*W.SWIM_GAIN,up)
 end
 return W

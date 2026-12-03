@@ -479,6 +479,83 @@ fn f_drive(s: &Stack, e: &mut Option<Engine>) -> Reply {
     yes()
 }
 
+/// The game's 18 bodies as Lua reads them: 12 numbers each, x, y, z (in), pitch, yaw, roll (deg), the velocity of the
+/// centre of mass (in/s) and the spin in the body's own axes (deg/s): PhysObj's GetPos, GetAngles, GetVelocity and
+/// GetAngleVelocity.
+fn seen(flat: &[f32]) -> Result<Vec<bridge::Seen>, String> {
+    if flat.len() != BODIES * 12 {
+        return Err("12 numbers for each of 18 bodies".into());
+    }
+    let rad = std::f32::consts::PI / 180.0;
+    Ok(flat
+        .chunks(12)
+        .map(|c| {
+            let rot = angles_quat(c[3], c[4], c[5]);
+            bridge::Seen { pos: metres([c[0], c[1], c[2]]), rot, vel: metres([c[6], c[7], c[8]]), spin: qrot(rot, [c[9] * rad, c[10] * rad, c[11] * rad]) }
+        })
+        .collect())
+}
+
+/// Host(id, on) -> true: the game's physics has the actor's body from now on (on), or the engine again (see
+/// bridge.rs). Hosted(id) is the question.
+fn f_host(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.host(s.id(1)?, s.flag(2))?;
+    yes()
+}
+
+fn f_hosted(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(vec![Value::Bool(open(e)?.hosted(s.id(1)?))])
+}
+
+/// Seated(id) -> how far the engine has a hosted body under where the game has it (in), what the game's physics
+/// takes of late from the left and the right foot's way down (in/s), and for how many steps it has held one up
+/// (bridge.rs's sync says what the seat is). Nothing for an actor that is not there.
+fn f_seated(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    Ok(match open(e)?.seated(s.id(1)?) {
+        Some((seat, hold, steps, _)) => vec![Value::Number((seat / INCH) as f64), Value::Number((hold[0] / INCH) as f64), Value::Number((hold[1] / INCH) as f64), Value::Number(steps as f64)],
+        None => vec![],
+    })
+}
+
+/// Sync(id, flat, weight, gate, turn gate, same place, same turn) -> the changes of momentum the game's physics made
+/// (N s), the body that got the most (0..17, or -1), how far the furthest body ended from where the engine has it
+/// (in). flat: the game's 18 bodies (216 numbers, as Feel's); weight: over 0 the engine takes them (a hosted actor),
+/// 0 only looks; the gates: the least change of velocity (in/s, 2 when left out) and of spin (deg/s, 20) that
+/// counts; same place (in, 0.02) and same turn (deg, 0.1): a body that near where it was sent is where it was sent.
+fn f_sync(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let bodies = seen(&s.numbers(2, BODIES * 12)?)?;
+    let rad = std::f32::consts::PI / 180.0;
+    let (total, which, far) = open(e)?.sync(id, bodies, s.float_or(3, 1.0)?, s.float_or(4, 2.0)?.max(0.0) * INCH, s.float_or(5, 20.0)?.max(0.0) * rad,
+                                              s.float_or(6, 0.02)?.max(0.0) * INCH, s.float_or(7, 0.1)?.max(0.0) * rad)?;
+    Ok(vec![Value::Number(total as f64), Value::Number(which as f64), Value::Number((far / INCH) as f64)])
+}
+
+/// Lead(id, out, dt, target or nil, most speed, most spin, closing speed, settling spin): out[1..126], 7 numbers a
+/// body: the velocity to give its centre of mass (in/s), the spin in its own axes (deg/s), and 1 when the game
+/// never showed the body (the six are 0: Sync first). target: 108 numbers as Pose gives them, or nil for the
+/// actor's own. most speed in/s for the hips (1200 when left out), most spin deg/s (2400); closing speed in/s
+/// (30): the most at which a joint the game has let come apart is drawn together and a hosted actor's hips are
+/// put right; settling spin deg/s (360): the most at which a hosted actor's body is turned to where the engine
+/// put its pose right, over the motion it had. Every other body's velocity is its joint's.
+fn f_lead(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let id = s.id(1)?;
+    let dt = s.float(3)?;
+    let target = if s.given(4) { Some(frames(&s.numbers(4, BODIES * 6)?)?) } else { None };
+    let rad = std::f32::consts::PI / 180.0;
+    let sent = open(e)?.lead(id, dt, target.as_deref(), s.float_or(5, 1200.0)? * INCH, s.float_or(6, 2400.0)? * rad, s.float_or(7, 30.0)?.max(0.0) * INCH,
+                             s.float_or(8, 360.0)?.max(0.0) * rad)?;
+    let deg = 180.0 / std::f32::consts::PI;
+    let mut out = [0.0f32; BODIES * 7];
+    for (i, c) in sent.iter().enumerate() {
+        out[i * 7..i * 7 + 3].copy_from_slice(&inches([c[0], c[1], c[2]]));
+        out[i * 7 + 3..i * 7 + 6].copy_from_slice(&[c[3] * deg, c[4] * deg, c[5] * deg]);
+        out[i * 7 + 6] = c[6];
+    }
+    s.fill(2, &out)?;
+    yes()
+}
+
 /// Drag(id, tx, ty, tz, part or nil, ax, ay, az or nil, stiffness, most) -> the part pulled. Pulls a part toward
 /// the target (in) from now on: the part given, or the one nearest the point a (in), or the one already pulled; the
 /// point pulled is a, or the part's middle. stiffness N/m (1500 when left out) and most N (1500), for a body of the
@@ -592,7 +669,8 @@ exported! {
     c"GetUp" => l_get_up => f_get_up, c"GetUpStop" => l_get_up_stop => f_get_up_stop,
     c"Near" => l_near => f_near, c"FallDown" => l_fall_down => f_fall_down, c"Ease" => l_ease => f_ease,
     c"Attacker" => l_attacker => f_attacker, c"GunReady" => l_gun_ready => f_gun_ready,
-    c"Dive" => l_dive => f_dive,
+    c"Dive" => l_dive => f_dive, c"Host" => l_host => f_host, c"Hosted" => l_hosted => f_hosted,
+    c"Sync" => l_sync => f_sync, c"Lead" => l_lead => f_lead, c"Seated" => l_seated => f_seated,
 }
 
 /// The module's version, for the Lua side's check.

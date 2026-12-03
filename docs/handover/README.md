@@ -2,6 +2,20 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-02 · Claude · The Dynamic Active Ragdoll, round four (experimental, off by default)**, the user's message
+  of 2026-12-02 on the third round ("Your proposals for a next round are accepted [...] A driven source ragdoll is
+  preferred if we currently don't have it", with four points: clipping, the physics gun's drag, water, and states
+  that last as in the engine's playroom); still not on the Workshop page, in the changelog or the README; on
+  `delirium-physics`. The [report](active-ragdoll-round4-report.md): the stand-in ragdoll is simulated by the game
+  and the engine runs in its FOLLOW mode; the first version of the loop between them exchanged every body's place
+  and velocity, passed its trials against a game without joints and never let a fallen body rest in the game (16
+  seconds at 300 to 560 inches a second); the engine joins its parts again from the hips each step, so the second
+  version exchanges the hips' motion and each body's turn and spin, through the game's own joints, and passes the
+  trials against a made-up game with joints, which are now the module's tests; the seat (the engine's copy a little
+  lower where the game's floor holds the feet up); the physics gun's hold on the game's body; swimming; lingering,
+  hurt limbs, wounded on the ground; a flinch on the character's own animation, shapes ahead of stale bones, stairs,
+  a brace before a vehicle; the module 0.4.0 and the build's second change to the engine's source; what the game
+  runs found; what was not tested, the limits, and the grab when falling left for a next round. ADR 0310.
 - **2026-12-02 · Claude · The loader on Garry's Mod's main branches (unreleased, unannounced)**, the user's request of
   2026-12-02 for the next loader release ("make the loader adapt to the main branch 64 bit version [...] don't make the
   release yet", and "our loader should be update resistance"), a side session's work with Codex workers for research,

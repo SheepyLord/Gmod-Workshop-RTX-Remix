@@ -4,6 +4,17 @@
 //! engine's guide tells hosts to do: a game's own joints lack the armature its muscles are tuned for. Everything
 //! here is in metres and quaternions; lib.rs converts from and to inches and Source's angles.
 //!
+//! From the fourth round (ADR 0310) the game's ragdoll that follows is a simulated one: an actor can be *hosted*
+//! (`Engine::host`). The game's physics then has the body: each tick the engine's parts are set from the game's
+//! bodies as its step left them (`sync`: the engine's FOLLOW mode, which wants every part's state before each
+//! step), the engine steps exactly that tick from there, with its own muscles, joints and world, and what that step
+//! made of the body is handed back as the motion the game's bodies are to have in the game's next step (`lead`):
+//! the hips' velocity and every body's spin, and for each limb the velocity its joint in the game has.
+//! The engine's own forces and torques, which FOLLOW mode offers a host, are not used: its muscles' stiffness is
+//! armature, and a host without it sinks or blows up (the engine's own Bullet example says so). Its integrated step
+//! has the armature in it, so the game is given motions, not forces, and adds what only it knows: the map as it
+//! is, props, players, vehicles, its own joints' limits, the physics gun.
+//!
 //! A carrier is an 18-body ValveBiped skeleton, the engine's body has 21 parts. Every physical bone is on a part,
 //! the spine's and the neck's other bones are on parts too so that a takeover places every part where the bones
 //! are, and the pose handed back turns only the 18 physical bones: the others stay rigid on their parent, as
@@ -82,11 +93,20 @@ struct Body {
     /// The physical body each of the engine's 21 parts rides with: its own bone's, or the nearest one above it
     /// (the spine's and the neck's bones without a body ride their parent's, as Source's ragdoll holds them).
     part_body: [usize; PARTS],
+    /// For a part whose own bone has no physical body (the lower spine's, the neck's): the part of the body it rides
+    /// with. The game's ragdoll holds such a bone rigid; the engine's joint there is the engine's own (`sync`).
+    part_rides: [Option<usize>; PARTS],
     /// Each part's mass (kg) and inertia about its own axes (kg m^2), and each physical body's mass: the sum of its
     /// parts'. The host's units.
     part_mass: [f32; PARTS],
     part_inertia: [V3; PARTS],
     body_mass: [f32; BODIES],
+    /// The game's ragdoll: the body each physical body hangs on (none: the hips), where its joint is in that body's
+    /// frame (Source joins a body to its parent at the body's own bone: its frame's origin), and the bodies with
+    /// each one's parent before it.
+    body_parent: [Option<usize>; BODIES],
+    body_anchor: [V3; BODIES],
+    body_order: [usize; BODIES],
     /// Its get-up clips, made when one of its actors first gets up (or why it has none).
     clips: std::sync::OnceLock<Result<getup::Clips, String>>,
     users: usize,
@@ -125,6 +145,40 @@ struct Actor {
     /// The boxes of its world (`Engine::set_boxes`: the 13 numbers each, the kinds, the spins): a world made again
     /// for it gets them again.
     boxes: (Vec<f32>, Vec<i32>, Vec<f32>),
+    /// Hosted (`Engine::host`): the game's physics has the body. Whether the game's bodies were handed over since
+    /// the last step (`sync`), and the seconds the last hosted step took.
+    hosted: bool,
+    synced: bool,
+    span: f32,
+    /// What the last hosted step began with, as `sync` gave it: each body's spin and the hips' centre of mass's
+    /// velocity (world). None when the step began from the engine's own state.
+    into: Option<Box<([V3; BODIES], V3)>>,
+    /// What `lead` last asked of each of the game's bodies.
+    led: [Option<Led>; BODIES],
+    /// Which way the game's physics last changed each body's velocity and spin against what `lead` asked (unit
+    /// vectors, world), and for how many more steps that counts: see `Engine::lead`.
+    held: [(V3, u8, V3, u8); BODIES],
+    /// How far (metres) the engine has a hosted body under where the game has it (see `Engine::sync`), how much the
+    /// game's physics has of late taken from each foot's way down (m/s, evened out), and for how many steps neither
+    /// foot has been on the engine's ground while the game held one up.
+    seat: f32,
+    seat_hold: [f32; 2],
+    seat_off: u8,
+}
+
+/// What `lead` asked of one of the game's bodies: the velocity of its centre of mass and its spin (world), the
+/// frame the body was to turn to (and, the hips, to be at), and whether that is the engine's own pose of a hosted
+/// actor.
+#[derive(Clone, Copy, Debug)]
+struct Led {
+    v: V3,
+    w: V3,
+    to: V3,
+    turn: Q,
+    own: bool,
+    /// How fast it was pressed against what held it (m/s, rad/s; 0: it was not).
+    pv: f32,
+    pw: f32,
 }
 
 /// A takeover's ease. The engine's joints cannot hold every pose a game hands it: its elbow is a hinge, and a
@@ -197,6 +251,35 @@ const CREEP_MOST: f32 = 0.06;
 /// A collider this far (metres) from where it was sent was not pushed there in one step of the game's physics: it
 /// was removed, built again or put somewhere, and how it moves says nothing about a push.
 const LOST: f32 = 0.6;
+/// The shortest and the longest step a hosted actor takes, seconds (the game's tick: a sixty-sixth of a second in
+/// Garry's Mod; the engine's own is a sixtieth).
+const HOSTED_LEAST: f32 = 1.0 / 240.0;
+const HOSTED_MOST: f32 = 1.0 / 20.0;
+/// A body counts as held back when the game's physics took this much (m/s, rad/s) from the motion it was given. It
+/// stays held for HELD_STEPS steps after the last time, is pressed on meanwhile at no more than PRESS_V and PRESS_W,
+/// and is held again for as long as the game takes half of that press away: see `Engine::lead`.
+const HELD_V: f32 = 0.2;
+const HELD_W: f32 = 1.5;
+const HELD_STEPS: u8 = 6;
+const PRESS_V: f32 = 0.05;
+const PRESS_W: f32 = 0.3;
+/// The share of the gap of a joint the game has let come apart that `lead` closes in a step.
+const CLOSE: f32 = 0.3;
+/// A body did what it was told when the game's physics changed its spin by no more than TOLD_W rad/s (and, the
+/// hips, their velocity by no more than TOLD_V m/s): see `Engine::sync`. What stops or pushes a body shows as
+/// several times that in one step (a limb's own weight on a floor is half a radian a second a step).
+const TOLD_V: f32 = 0.03;
+const TOLD_W: f32 = 0.1;
+/// Seating (`Engine::sync`): a foot counts as held up by the game when its physics takes this much (m/s, evened out
+/// over a few steps) from the foot's way down; after SEAT_AFTER steps of that the engine's body is put lower by
+/// SEAT_SHARE of what the game took in the step, no more than SEAT_STEP metres a step and SEAT_MOST in all; and it
+/// comes back up by SEAT_LEAK metres a step while nothing is taken, so a wrong reading does not stay.
+const SEAT_HELD: f32 = 0.05;
+const SEAT_AFTER: u8 = 4;
+const SEAT_SHARE: f32 = 0.5;
+const SEAT_STEP: f32 = 0.0015;
+const SEAT_LEAK: f32 = 0.00002;
+const SEAT_MOST: f32 = 0.08;
 
 /// A patch of ground as heights on a grid: `heights[x + y * nx]` at (x0 + x * cell, y0 + y * cell), metres.
 pub struct Ground<'a> {
@@ -514,6 +597,31 @@ impl Engine {
             for k in 0..PARTS {
                 body_mass[part_body[k]] += part_mass[k];
             }
+            let mut part_rides = [None; PARTS];
+            for (k, slot) in part_rides.iter_mut().enumerate() {
+                let rides = bones[phys[part_body[k]]].part as usize;
+                if rides != k && !bones.iter().any(|b| b.part == k as i32 && b.physics >= 0) {
+                    *slot = Some(rides);
+                }
+            }
+            let mut body_parent = [None; BODIES];
+            let mut body_anchor = [[0.0f32; 3]; BODIES];
+            for i in 0..BODIES {
+                let own = &bones[phys[i]];
+                let mut at = own.parent;
+                while at >= 0 {
+                    let above = &bones[at as usize];
+                    if above.physics >= 0 {
+                        body_parent[i] = Some(above.physics as usize);
+                        body_anchor[i] = qrot(qconj(qnorm(above.rot)), sub(own.pos, above.pos));
+                        break;
+                    }
+                    at = above.parent;
+                }
+            }
+            // Bones come after their parents, so the bodies in their bones' order do too.
+            let mut body_order: [usize; BODIES] = std::array::from_fn(|i| i);
+            body_order.sort_by_key(|&i| phys[i]);
             let mut local = Vec::with_capacity(n);
             let mut offset = Vec::with_capacity(n);
             for bone in &bones {
@@ -528,7 +636,7 @@ impl Engine {
                 }
             }
             let id = self.id();
-            self.bodies.insert(id, Body { build, scale, bones, local, offset, phys, part_body, part_mass, part_inertia, body_mass, clips: std::sync::OnceLock::new(), users: 0 });
+            self.bodies.insert(id, Body { build, scale, bones, local, offset, phys, part_body, part_rides, part_mass, part_inertia, body_mass, body_parent, body_anchor, body_order, clips: std::sync::OnceLock::new(), users: 0 });
             Ok((id, scale, weight, low))
         }
     }
@@ -711,6 +819,15 @@ impl Engine {
                 ease: None,
                 feet: None,
                 boxes: (vec![], vec![], vec![]),
+                hosted: false,
+                synced: false,
+                span: 0.0,
+                into: None,
+                led: [None; BODIES],
+                held: [([0.0; 3], 0, [0.0; 3], 0); BODIES],
+                seat: 0.0,
+                seat_hold: [0.0; 2],
+                seat_off: 0,
             };
             Self::ease_to(body, &mut actor, now);
             actor.cur = Self::read(body, &actor);
@@ -764,6 +881,16 @@ impl Engine {
             ease: None,
             feet: None,
             boxes: actor.boxes.clone(),
+            // A fresh agent is the engine's own to move: host it again once it is to follow the game's bodies.
+            hosted: false,
+            synced: false,
+            span: actor.span,
+            into: None,
+            led: [None; BODIES],
+            held: [([0.0; 3], 0, [0.0; 3], 0); BODIES],
+            seat: 0.0,
+            seat_hold: [0.0; 2],
+            seat_off: 0,
         };
         let mut fresh = fresh;
         // In the pose and the motion the body has: it begins as it was seen. (In a pose given, the caller fades.)
@@ -928,6 +1055,12 @@ impl Engine {
                 continue;
             }
             let Some(body) = bodies.get(&actor.body) else { continue };
+            if actor.hosted {
+                // The game's tick, whole: the game's bodies are where one tick took them.
+                actor.span = dt.clamp(HOSTED_LEAST, HOSTED_MOST);
+                due.push((body, actor));
+                continue;
+            }
             actor.bank = (actor.bank + dt).min(MAX_STEPS as f32 * body.tick());
             if actor.bank >= body.tick() {
                 due.push((body, actor));
@@ -957,7 +1090,64 @@ impl Engine {
         }
     }
 
+    /// The parts' states as the engine has them: 13 numbers each (place, rotation, velocity, spin).
+    fn states(actor: &Actor) -> Option<[f32; PARTS * 13]> {
+        let mut flat = [0.0f32; PARTS * 7];
+        let mut out = [0.0f32; PARTS * 13];
+        unsafe {
+            if nm::nm_agent_get_part_transforms(actor.agent, flat.as_mut_ptr(), PARTS as i32) < PARTS as i32 {
+                return None;
+            }
+            for k in 0..PARTS {
+                let (mut v, mut w) = ([0.0f32; 3], [0.0f32; 3]);
+                if nm::nm_agent_get_part_velocity(actor.agent, k as i32, v.as_mut_ptr(), w.as_mut_ptr()) < 0 {
+                    return None;
+                }
+                let s = &mut out[k * 13..k * 13 + 13];
+                s[..7].copy_from_slice(&flat[k * 7..k * 7 + 7]);
+                s[7..10].copy_from_slice(&v);
+                s[10..13].copy_from_slice(&w);
+            }
+        }
+        finite(&out).then_some(out)
+    }
+
+    /// One step of a hosted actor: the game's tick, from the state the game's bodies gave it (`sync`; with none
+    /// since the last step, from where the engine itself left it).
+    fn advance_hosted(body: &Body, actor: &mut Actor) -> u32 {
+        let dt = actor.span;
+        if !actor.synced {
+            actor.into = None;
+            // The engine's FOLLOW mode wants every part's state before each step: its own, then.
+            if !Self::states(actor).is_some_and(|s| unsafe { nm::nm_agent_set_part_states(actor.agent, s.as_ptr(), PARTS as i32) } >= 0) {
+                actor.broken = Some(format!("the parts' states: {}", last_error()));
+                return 0;
+            }
+        }
+        actor.synced = false;
+        Self::pull(body, actor, dt);
+        let code = unsafe { nm::nm_agent_step(actor.agent, actor.world, dt) };
+        if code < 0 {
+            actor.broken = Some(format!("the step: {} ({code})", last_error()));
+            return 0;
+        }
+        actor.steps += 1;
+        Self::plant(actor, dt);
+        actor.ease = None;
+        let next = Self::read(body, actor);
+        if next.iter().any(|f| !finite(&f.0) || !finite(&f.1)) {
+            actor.broken = Some("the body left the numbers".into());
+            return 0;
+        }
+        actor.prev = std::mem::replace(&mut actor.cur, next);
+        Self::gather(actor);
+        1
+    }
+
     fn advance(body: &Body, actor: &mut Actor) -> u32 {
+        if actor.hosted {
+            return Self::advance_hosted(body, actor);
+        }
         let mut total = 0;
         let tick = body.tick();
         while actor.bank >= tick {
@@ -1176,6 +1366,13 @@ impl Engine {
         }
         let rise = clips.start(&lay);
         let mask = text("fb")?;
+        // A get-up holds every part on its clip: the engine's own to move, whoever had the body.
+        if actor.hosted {
+            check(unsafe { nm::nm_agent_set_mode(actor.agent, nm::NM_MODE_LEAD) }, "the mode")?;
+            actor.hosted = false;
+            actor.synced = false;
+            actor.bank = 0.0;
+        }
         unsafe {
             nm::nm_agent_task_stop(actor.agent);
             nm::nm_agent_unleash(actor.agent, -1);
@@ -1405,6 +1602,373 @@ impl Engine {
         Ok(out)
     }
 
+    /// Hands an actor's body to the game's physics (`on`), or takes it back.
+    ///
+    /// Hosted, the actor steps once a `step` call, for exactly the seconds given (the game's tick), from the state
+    /// `sync` gave it, and `lead` says what the game's bodies are to do next. Not hosted, it steps by its own clock
+    /// and its pose is the body's (the rounds before the fourth; a get-up's clip, which holds every part, still is).
+    /// A fresh agent (`renew`) and a get-up (`get_up`) are never hosted: host again when the game's bodies are to
+    /// have the say.
+    pub fn host(&mut self, id: u32, on: bool) -> Result<(), String> {
+        let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
+        if actor.hosted == on {
+            return Ok(());
+        }
+        if on && actor.getup.is_some() {
+            return Err("a get-up holds every part on its clip: stop it first".into());
+        }
+        check(unsafe { nm::nm_agent_set_mode(actor.agent, if on { nm::NM_MODE_FOLLOW } else { nm::NM_MODE_LEAD }) }, "the mode")?;
+        actor.hosted = on;
+        actor.synced = false;
+        actor.bank = 0.0;
+        actor.sent = [None; BODIES];
+        actor.led = [None; BODIES];
+        actor.into = None;
+        actor.held = [([0.0; 3], 0, [0.0; 3], 0); BODIES];
+        (actor.seat, actor.seat_hold, actor.seat_off) = (0.0, [0.0; 2], 0);
+        if on {
+            // A takeover's ease is for a pose that is only shown: fed back as the game's bodies' state every tick,
+            // what it adds to the pose would be added again each time (the offline trial: a standing body leant
+            // further every tick and fell in three seconds). `lead` takes the game's bodies to the engine's pose at
+            // a set pace instead.
+            actor.ease = None;
+        }
+        if !on {
+            // Its own clock starts at the pose it has: a pose is between the last two steps.
+            actor.prev = actor.cur.clone();
+        }
+        Ok(())
+    }
+
+    pub fn hosted(&self, id: u32) -> bool {
+        self.actors.get(&id).is_some_and(|a| a.hosted)
+    }
+
+    /// The game's 18 bodies as its physics left them, for a hosted actor the engine's parts from now on.
+    ///
+    /// The engine's body is its hips' place and motion and every part's turn and spin: it joins its parts again
+    /// from the hips at the start of each step, so a limb's place and its velocity follow from those and from
+    /// nothing else. `lead` asks the same of the game's bodies, through the game's own joints. So of what the
+    /// game's physics did against what was asked, the engine takes what it keeps:
+    ///  * every body's spin gets the change the game made of it (how the body turns now against how it was told
+    ///    to, where that is over the gate `gate_w` rad/s) on top of what the engine's own step left it with. The
+    ///    engine moves its parts by the velocity they had before a step and then changes it, so what a body was
+    ///    told is the motion before the step: handed back as it is, every step's acceleration was lost (the
+    ///    offline trial: a shot body floated off). A hand the floor stopped needs no word of its own: the game's
+    ///    joints have turned its arm's bodies less;
+    ///  * the hips' velocity gets what the game's physics changed of the *whole body's* momentum (the sum over
+    ///    the 18 bodies of each one's weight times its change of velocity), less what the changes of spin already
+    ///    say of it, over the whole weight. Not the hips' own change of velocity: the game's solver closes a joint
+    ///    that is a fraction of a unit apart by a nudge on each of its two bodies, opposite and equal in momentum,
+    ///    and with the hips' nudge taken and the limb's left to its joint the engine was pushed a little every
+    ///    tick by nothing at all. A body taken over with no push drifted an inch a second faster each tick and
+    ///    walked 14 units aside (the game run r4f; the game changed 0.3 N s a tick, and 0.2 of it was the hips'
+    ///    8.5 kg at an inch a second). The whole body's momentum only changes by what is outside it: a floor, a
+    ///    prop, a hand;
+    ///  * a body that turned to where it was sent (within `same_turn` radians; the hips also within `same_place`
+    ///    metres of their place) leaves its part as the engine has it: nothing of the way to the game and back
+    ///    (inches, degrees, single precision far from the map's origin) gets into a body that stands. So does a
+    ///    body that did what it was told (TOLD_V, TOLD_W) and is only still on its way: `lead` takes a body to
+    ///    where the engine put its pose right at a set pace, and with the engine set back to the game's pose every
+    ///    tick meanwhile its knees were pulled onto their hinges again each step, its feet moved under it, and it
+    ///    stepped aside at every takeover (the game run r4e: the hips 5.6 units to one side and a foot 11 in the
+    ///    first 0.4 s, where the third round's placed body stayed within 0.3). Any other part is turned as the
+    ///    game has its body, and the hips are where the game has them: stopped by the map, a prop or the range of
+    ///    one of the game's joints, pulled by a tool.
+    /// The first hosted version also took each limb's own change of velocity, and its place, and `lead` asked for
+    /// both again: what a limb's joints had already told every body was said a second time outright, and each limb
+    /// was sent to a place at a pace of its own, whatever its joint did. A body that lay on the game's floor was told
+    /// to rise by as much as the floor had just stopped it, every tick: in the game one never came to rest (16
+    /// seconds at 300 to 560 inches a second, the game's physics taking 230 to 480 N s out of it each tick), and
+    /// against a jointed game in the offline trial a body lifted by its chest flew apart.
+    ///
+    /// A part whose bone has no body (the lower spine's two, the neck's: the game's ragdoll holds those bones rigid)
+    /// keeps what the engine had it do against the body it rides with. Made rigid on it at every sync instead, the
+    /// engine's own joints there were put back to the bind pose sixty-six times a second, and a standing body sank
+    /// 13 cm in a second and fell in two (the offline trial). A body `lead` never sent anywhere (the first sync
+    /// after `host`) keeps the pose the engine has it in (the agent was made from the game's bodies, and has its
+    /// joints right already) and moves as the game has it.
+    ///
+    /// `weight` 0 only looks (an actor that is not hosted is only ever looked at). Returns what the game's physics
+    /// did against what `lead` asked: the sum of the bodies' changes of momentum (N s), the body that got the most
+    /// (-1 none), and the furthest it kept a body from where it was sent (metres): one sent to a pose, from its
+    /// place there; one of a hosted actor's own, the hips from their place and any other from its joint.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sync(&mut self, id: u32, seen: Vec<Seen>, weight: f32, gate_v: f32, gate_w: f32, same_place: f32, same_turn: f32) -> Result<(f32, i32, f32), String> {
+        let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
+        let Some(body) = self.bodies.get(&actor.body) else { return Err("no such body".into()) };
+        if seen.len() != BODIES || seen.iter().any(|s| !finite(&s.pos) || !finite(&s.rot) || !finite(&s.vel) || !finite(&s.spin)) {
+            return Err("18 bodies that are numbers".into());
+        }
+        let (mut total, mut most, mut which, mut far) = (0.0f32, 0.0f32, -1i32, 0.0f32);
+        let mut change: [Option<(V3, V3)>; BODIES] = [None; BODIES];
+        let mut there = [false; BODIES];
+        let gated = |d: V3, gate: f32| if length(d) >= gate { d } else { [0.0; 3] };
+        for i in 0..BODIES {
+            let Some(l) = actor.led[i] else {
+                there[i] = true;
+                continue;
+            };
+            let off = match body.body_parent[i].filter(|_| l.own) {
+                Some(p) => length(sub(add(seen[p].pos, qrot(qnorm(seen[p].rot), body.body_anchor[i])), seen[i].pos)),
+                None => length(sub(seen[i].pos, l.to)),
+            };
+            far = far.max(off);
+            // Which way the game changed what was asked, for the next `lead` to a pose.
+            let (raw_v, raw_w) = (sub(seen[i].vel, l.v), sub(seen[i].spin, l.w));
+            let h = &mut actor.held[i];
+            match length(raw_v) {
+                a if a >= HELD_V => (h.0, h.1) = (scale(raw_v, 1.0 / a), HELD_STEPS),
+                _ if h.1 > 0 && l.pv > 0.0 && dot(raw_v, h.0) >= 0.5 * l.pv => h.1 = HELD_STEPS,
+                _ => h.1 = h.1.saturating_sub(1),
+            }
+            match length(raw_w) {
+                a if a >= HELD_W => (h.2, h.3) = (scale(raw_w, 1.0 / a), HELD_STEPS),
+                _ if h.3 > 0 && l.pw > 0.0 && dot(raw_w, h.2) >= 0.5 * l.pw => h.3 = HELD_STEPS,
+                _ => h.3 = h.3.saturating_sub(1),
+            }
+            let felt = length(gated(raw_v, gate_v)) * body.body_mass[i];
+            total += felt;
+            if felt > most {
+                most = felt;
+                which = i as i32;
+            }
+            if l.own {
+                change[i] = Some((gated(raw_v, gate_v), gated(raw_w, gate_w)));
+                let turn = qmul(qnorm(seen[i].rot), qconj(l.turn));
+                let hips = body.body_parent[i].is_none();
+                let arrived = 2.0 * turn[3].abs().min(1.0).acos() <= same_turn && (!hips || length(sub(seen[i].pos, l.to)) <= same_place);
+                let as_told = length(raw_w) <= TOLD_W && (!hips || length(raw_v) <= TOLD_V);
+                there[i] = arrived || as_told;
+            }
+        }
+        // The hips' share: the whole body's change of momentum, less what the spins' changes carry.
+        if change.iter().all(|c| c.is_some()) {
+            let rots: [Q; BODIES] = std::array::from_fn(|i| qnorm(seen[i].rot));
+            let coms: [V3; BODIES] = std::array::from_fn(|i| add(seen[i].pos, qrot(rots[i], actor.centres[i])));
+            let (mut gained, mut carried, mut mass) = ([0.0f32; 3], [0.0f32; 3], 0.0f32);
+            let mut swung = [[0.0f32; 3]; BODIES];
+            for &i in &body.body_order {
+                let Some(l) = actor.led[i] else { continue };
+                gained = add(gained, scale(sub(seen[i].vel, l.v), body.body_mass[i]));
+                mass += body.body_mass[i];
+                if let (Some(p), Some((_, own))) = (body.body_parent[i], change[i]) {
+                    let above = change[p].map_or([0.0; 3], |c| c.1);
+                    let joint = add(seen[p].pos, qrot(rots[p], body.body_anchor[i]));
+                    swung[i] = add(add(swung[p], cross(above, sub(joint, coms[p]))), cross(own, sub(coms[i], seen[i].pos)));
+                    carried = add(carried, scale(swung[i], body.body_mass[i]));
+                }
+            }
+            let hips = body.body_order[0];
+            if let Some(c) = change[hips].as_mut() {
+                c.0 = gated(scale(sub(gained, carried), 1.0 / mass.max(1e-3)), gate_v);
+            }
+        }
+        if actor.hosted && weight > 0.0 && actor.getup.is_none() {
+            // Seated: the engine keeps its balance by what its feet feel of its own ground. The game's floor is
+            // not the engine's to the millimetre (a height grid under a hull of the game's own shape, a step, a
+            // slope), and where the game's holds the feet over the engine's, the engine's ground carries nothing:
+            // the body was held up by what the game's physics sent back alone, a step late, and swayed a hand's
+            // width to a pace's (the offline trial, the game's floor 0.5 to 5 cm over the engine's; the engine
+            // counts a foot within reach of its ground as touching, so its own flags do not tell). What tells is
+            // the game taking from a foot's way down, step after step: a foot on the engine's ground is not sent
+            // down. So while the body keeps its balance and the game holds a foot up, the engine has the body a
+            // little lower than the game has it, by a share of what was taken, until its own ground carries it.
+            // The other way needs nothing: the engine's ground over the game's floor has the feet stand that much
+            // over the floor, steady, as the character they were taken from stood.
+            let standing = unsafe { nm::nm_agent_is_balancing(actor.agent) > 0 && nm::nm_agent_has_fallen(actor.agent) <= 0 };
+            let mut up = 0.0f32;
+            for (f, &foot) in FEET.iter().enumerate() {
+                let i = body.part_body[foot as usize];
+                let took = actor.led[i].filter(|l| l.own).map_or(0.0, |l| seen[i].vel[2] - l.v[2]);
+                actor.seat_hold[f] += 0.3 * (took - actor.seat_hold[f]);
+                up = up.max(actor.seat_hold[f]);
+            }
+            actor.seat_off = if standing && up >= SEAT_HELD { actor.seat_off.saturating_add(1) } else { 0 };
+            let was = actor.seat;
+            if actor.seat_off >= SEAT_AFTER {
+                let span = if actor.span > 0.0 { actor.span } else { STEP };
+                actor.seat = (actor.seat + (up * span * SEAT_SHARE).min(SEAT_STEP)).min(SEAT_MOST);
+            } else if standing && up < 0.5 * SEAT_HELD {
+                actor.seat = (actor.seat - SEAT_LEAK).max(0.0);
+            }
+            if actor.seat != was {
+                // The hips are then where the game has them, by the new measure.
+                there[body.body_order[0]] = false;
+            }
+            let seat = [0.0, 0.0, actor.seat];
+            let Some(own) = Self::states(actor) else { return Err(format!("the parts' states: {}", last_error())) };
+            let now: Vec<Frame> = seen.iter().map(|s| (s.pos, qnorm(s.rot))).collect();
+            let to = Self::flat(&Self::fill(body, &now));
+            check(unsafe { nm::rig::nm_rig_take(actor.rig, actor.agent, to.as_ptr(), std::ptr::null(), 0.0) }, "the bodies")?;
+            let Some(game) = Self::states(actor) else { return Err("the bodies gave the parts no state".into()) };
+            let part = |s: &[f32; PARTS * 13], k: usize| -> (V3, Q, V3, V3) {
+                let s = &s[k * 13..k * 13 + 13];
+                ([s[0], s[1], s[2]], qnorm([s[3], s[4], s[5], s[6]]), [s[7], s[8], s[9]], [s[10], s[11], s[12]])
+            };
+            let put = |s: &mut [f32; PARTS * 13], k: usize, x: V3, q: Q, v: V3, w: V3| {
+                let s = &mut s[k * 13..k * 13 + 13];
+                s[..3].copy_from_slice(&x);
+                s[3..7].copy_from_slice(&q);
+                s[7..10].copy_from_slice(&v);
+                s[10..13].copy_from_slice(&w);
+            };
+            let mut states = own;
+            let mut into = ([[0.0f32; 3]; BODIES], [0.0f32; 3]);
+            for k in (0..PARTS).filter(|&k| body.part_rides[k].is_none()) {
+                let i = body.part_body[k];
+                let (ox, oq, ov, ow) = part(&own, k);
+                let (x, q) = if there[i] { (ox, oq) } else { let g = part(&game, k); (sub(g.0, seat), g.1) };
+                let s = &seen[i];
+                let centre = sub(add(s.pos, qrot(qnorm(s.rot), actor.centres[i])), seat);
+                let (v, w) = match change[i] {
+                    // A limb's velocity is its joint's (the engine joins its parts again): only the hips' is theirs.
+                    Some((dv, dw)) if body.body_parent[i].is_none() => (add(add(ov, dv), cross(dw, sub(x, centre))), add(ow, dw)),
+                    Some((_, dw)) => (ov, add(ow, dw)),
+                    None => (add(s.vel, cross(s.spin, sub(x, centre))), s.spin),
+                };
+                if body.bones[body.phys[i]].part == k as i32 {
+                    into.0[i] = w;
+                    if body.body_parent[i].is_none() {
+                        into.1 = add(v, cross(w, sub(centre, x)));
+                    }
+                }
+                put(&mut states, k, x, q, v, w);
+            }
+            for k in 0..PARTS {
+                let Some(c) = body.part_rides[k] else { continue };
+                // What part k did against the part it rides with, in that part's frame, before; and the same
+                // against where that part is now.
+                let ((kx, kq, kv, kw), (cx, cq, cv, cw)) = (part(&own, k), part(&own, c));
+                let back = qconj(cq);
+                let (arm, turn) = (qrot(back, sub(kx, cx)), qmul(back, kq));
+                let slide = qrot(back, sub(sub(kv, cv), cross(cw, sub(kx, cx))));
+                let twist = qrot(back, sub(kw, cw));
+                let (gx, gq, gv, gw) = part(&states, c);
+                let reach = qrot(gq, arm);
+                put(&mut states, k, add(gx, reach), qnorm(qmul(gq, turn)), add(add(gv, cross(gw, reach)), qrot(gq, slide)), add(gw, qrot(gq, twist)));
+            }
+            if !finite(&states) {
+                return Err("the bodies gave the parts a state that is not a number".into());
+            }
+            check(unsafe { nm::nm_agent_set_part_states(actor.agent, states.as_ptr(), PARTS as i32) }, "the parts")?;
+            actor.into = Some(Box::new(into));
+            actor.synced = true;
+        }
+        actor.seen = seen;
+        Ok((total, which, far))
+    }
+
+    /// What each of the game's bodies is to do in the game's next step of `dt` seconds: the velocity of its centre
+    /// of mass (m/s), its spin in its own axes (rad/s), and 1 when the game never showed it (`sync` first).
+    ///
+    /// The bodies are taken to a pose (a hosted actor's own, as its step left it, or a `target` the caller blends:
+    /// a get-up's clip) the way the game's ragdoll can go there, through its joints. Each body gets the spin that
+    /// turns it to the pose in one step, the hips the velocity that takes them to their place, and every other body
+    /// the velocity its joint has: its parent's at the joint, as the game has the two bodies now, and its own turn
+    /// about it. What is asked is then a motion the game's joints allow whatever the bodies are doing, and the
+    /// game's physics is left with what only it knows (the map, props, a joint's range). A joint the game has let
+    /// come apart is drawn together at CLOSE of the gap a step, no faster than `close_v` m/s. No spin over `most_w`
+    /// rad/s, and the hips no faster than `most_v` m/s.
+    ///
+    /// A hosted actor's own pose is where the motion the body had going into the engine's step took it from where
+    /// `sync` put it, so a shot's push is one step's work, and a body the game's physics stopped is taken from where
+    /// it stopped by the next `sync`. That motion is passed on whole. What the pose asks beyond it is the engine
+    /// putting the pose right, not moving it: an elbow pulled onto its hinge, a joint into its range (up to 14 cm
+    /// and 80 degrees at a hand, measured at a takeover in the second round), the hips onto their seat. Done in one
+    /// step that is a jump, so it is followed at no more than `settle_w` rad/s a body and `close_v` m/s at the
+    /// hips, and the next `sync` takes the body from where that got it. A pose the caller gives is not the
+    /// engine's physics, and a body is not pushed on toward it: for HELD_STEPS steps after the game last changed
+    /// what was asked of the hips' velocity or of a body's spin, that way is cut to a light press (PRESS_V,
+    /// PRESS_W). The game's physics gives way a little to a body that is pushed into the map every step, and the
+    /// body would sink in. Nothing is ever put in place. What is sent is kept for that `sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn lead(&mut self, id: u32, dt: f32, target: Option<&[Frame]>, most_v: f32, most_w: f32, close_v: f32, settle_w: f32) -> Result<[[f32; 7]; BODIES], String> {
+        if !(dt > 0.0) || !(most_v > 0.0) || !(most_w > 0.0) || !(close_v >= 0.0) || !(settle_w >= 0.0) {
+            return Err("a time and most speeds over 0".into());
+        }
+        if target.is_some_and(|t| t.len() != BODIES || t.iter().any(|f| !finite(&f.0) || !finite(&f.1))) {
+            return Err("18 frames that are numbers".into());
+        }
+        let own = if target.is_none() { self.pose(id) } else { None };
+        let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
+        let Some(body) = self.bodies.get(&actor.body) else { return Err("no such body".into()) };
+        let pose: &[Frame] = match (target, own.as_ref()) {
+            (Some(t), _) => t,
+            (None, Some(p)) => p,
+            (None, None) => return Err("the actor has no pose".into()),
+        };
+        let physical = actor.hosted && target.is_none();
+        let mut out = [[0.0f32; 7]; BODIES];
+        if actor.seen.len() != BODIES {
+            out.iter_mut().for_each(|o| o[6] = 1.0);
+            actor.led = [None; BODIES];
+            return Ok(out);
+        }
+        let rot: [Q; BODIES] = std::array::from_fn(|i| qnorm(actor.seen[i].rot));
+        let here: [V3; BODIES] = std::array::from_fn(|i| add(actor.seen[i].pos, qrot(rot[i], actor.centres[i])));
+        // What is sent: what takes each body to the pose, less what would press on a body that is held, the
+        // engine's putting right at its own pace, and nothing over the most speeds.
+        let (mut send_v, mut send_w) = ([[0.0f32; 3]; BODIES], [[0.0f32; 3]; BODIES]);
+        let mut press = [(0.0f32, 0.0f32); BODIES];
+        let into = actor.into.as_deref().filter(|_| physical);
+        for i in 0..BODIES {
+            let mut w = spin(rot[i], qnorm(pose[i].1), dt);
+            if let Some(into) = into {
+                w = add(into.0[i], capped(sub(w, into.0[i]), settle_w));
+            }
+            let h = actor.held[i];
+            if !physical && h.3 > 0 {
+                let into = -dot(w, h.2);
+                if into > PRESS_W {
+                    w = add(w, scale(h.2, into - PRESS_W));
+                }
+                press[i].1 = into.clamp(0.0, PRESS_W);
+            }
+            send_w[i] = capped(w, most_w);
+        }
+        for &i in &body.body_order {
+            match body.body_parent[i] {
+                None => {
+                    let there = add(pose[i].0, qrot(qnorm(pose[i].1), actor.centres[i]));
+                    let mut v = scale(sub(there, here[i]), 1.0 / dt);
+                    if let Some(into) = into {
+                        v = add(into.1, capped(sub(v, into.1), close_v));
+                    }
+                    let h = actor.held[i];
+                    if !physical && h.1 > 0 {
+                        let into = -dot(v, h.0);
+                        if into > PRESS_V {
+                            v = add(v, scale(h.0, into - PRESS_V));
+                        }
+                        press[i].0 = into.clamp(0.0, PRESS_V);
+                    }
+                    send_v[i] = capped(v, most_v);
+                }
+                Some(p) => {
+                    // The joint as the parent has it, and the body's own end of it: its frame's origin (Source's
+                    // ragdoll joins a body to its parent at the body's bone).
+                    let (joint, end) = (add(actor.seen[p].pos, qrot(rot[p], body.body_anchor[i])), actor.seen[i].pos);
+                    let carried = add(send_v[p], cross(send_w[p], sub(joint, here[p])));
+                    let close = capped(scale(sub(joint, end), CLOSE / dt), close_v);
+                    let v = add(add(carried, close), cross(send_w[i], sub(here[i], end)));
+                    send_v[i] = capped(v, 2.0 * most_v);
+                }
+            }
+        }
+        for i in 0..BODIES {
+            if !finite(&send_v[i]) || !finite(&send_w[i]) {
+                out[i][6] = 1.0;
+                actor.led[i] = None;
+                continue;
+            }
+            let local = qrot(qconj(rot[i]), send_w[i]);
+            out[i] = [send_v[i][0], send_v[i][1], send_v[i][2], local[0], local[1], local[2], 0.0];
+            actor.led[i] = Some(Led { v: send_v[i], w: send_w[i], to: pose[i].0, turn: qnorm(pose[i].1), own: physical, pv: press[i].0, pw: press[i].1 });
+        }
+        Ok(out)
+    }
+
     /// A shot that passed the actor by, from `from` along `dir`: within a metre and a half of its head or its chest
     /// it flinches from where the shot passed and looks there (one that has fallen only curls up, with that reaction
     /// on). Returns whether it was near enough.
@@ -1493,16 +2057,18 @@ impl Engine {
         self.actors.get(&id).and_then(|a| a.broken.clone())
     }
 
-    /// The 18 physical bodies' frames now, between the last two steps by the time kept.
+    /// The 18 physical bodies' frames now, between the last two steps by the time kept (a hosted actor's: as its
+    /// last step left them, where the game is to have them: over the engine's own by its seat, see `sync`).
     pub fn pose(&self, id: u32) -> Option<[Frame; BODIES]> {
         let actor = self.actors.get(&id)?;
         let body = self.bodies.get(&actor.body)?;
-        let t = (actor.bank / body.tick()).clamp(0.0, 1.0);
+        let t = if actor.hosted { 1.0 } else { (actor.bank / body.tick()).clamp(0.0, 1.0) };
+        let seat = if actor.hosted { actor.seat } else { 0.0 };
         let mut out = [([0.0f32; 3], IDENTITY); BODIES];
         for (i, slot) in out.iter_mut().enumerate() {
             let b = body.phys[i];
             let (p, c) = (actor.prev.get(b)?, actor.cur.get(b)?);
-            *slot = (lerp(p.0, c.0, t), qnlerp(p.1, c.1, t));
+            *slot = (add(lerp(p.0, c.0, t), [0.0, 0.0, seat]), qnlerp(p.1, c.1, t));
         }
         Some(out)
     }
@@ -1511,11 +2077,12 @@ impl Engine {
     pub fn motion(&self, id: u32) -> Option<[(V3, V3); BODIES]> {
         let actor = self.actors.get(&id)?;
         let body = self.bodies.get(&actor.body)?;
+        let tick = if actor.hosted && actor.span > 0.0 { actor.span } else { body.tick() };
         let mut out = [([0.0f32; 3], [0.0f32; 3]); BODIES];
         for (i, slot) in out.iter_mut().enumerate() {
             let b = body.phys[i];
             let (p, c) = (actor.prev.get(b)?, actor.cur.get(b)?);
-            *slot = (scale(sub(c.0, p.0), 1.0 / body.tick()), spin(p.1, c.1, body.tick()));
+            *slot = (scale(sub(c.0, p.0), 1.0 / tick), spin(p.1, c.1, tick));
         }
         Some(out)
     }
@@ -1757,6 +2324,14 @@ impl Engine {
     pub fn set_water(&mut self, id: u32, level: Option<f32>) -> Result<(), String> {
         let a = self.actor(id)?;
         check(unsafe { nm::nm_agent_set_water(a.agent, a.world, level.unwrap_or(f32::NAN)) }, "the water").map(|_| ())
+    }
+
+    /// A hosted actor's seat (see `sync`): how far the engine has its body under the game's (metres), what the
+    /// game's physics takes of late from each foot's way down (m/s), the steps neither foot has been on the engine's
+    /// ground while the game held one up, and each foot's touch flags.
+    pub fn seated(&self, id: u32) -> Option<(f32, [f32; 2], u8, [i32; 2])> {
+        let a = self.actors.get(&id)?;
+        Some((a.seat, a.seat_hold, a.seat_off, FEET.map(|f| unsafe { nm::nm_agent_get_part_contact(a.agent, f) })))
     }
 
     /// Why a character only falls limp, one line a problem.

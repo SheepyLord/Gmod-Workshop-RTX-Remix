@@ -3,7 +3,8 @@
 The engine of the Model Hotloader's second ragdoll sub-menu, the Dynamic Active Ragdoll
 ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md); its second round,
 [ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md); its third,
-[ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)): experimental and off by default.
+[ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md); its fourth,
+[ADR 0310](../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)): experimental and off by default.
 While its switch (`mmdhl_active_ragdoll`) is off the module is not loaded.
 
 | File | What |
@@ -31,8 +32,9 @@ runs on its own stand-in numbers and character, and so does this module. Nothing
 
 `tools/ci/pins.json`, `delirium`, names the engine's repository, the commit, the paths of it that are built and the
 Rust toolchain. [`tools/ci/build_delirium.ps1`](../../tools/ci/build_delirium.ps1.md) fetches that commit, makes the
-one change to the engine's source (its C entry points unwind instead of aborting the process, so a fault inside it
-ends one body and not the game), cuts the stand-in get-up motions out of the playroom's `getup.rs` as they are
+two changes to the engine's source (its C entry points unwind instead of aborting the process, so a fault inside it
+ends one body and not the game; its step sends the follow-up lines of its extra behaviours on, as its playroom
+does), cuts the stand-in get-up motions out of the playroom's `getup.rs` as they are
 (the playroom itself is not built), builds the module with the lock file as it is, and runs the crate's tests. The
 package workflow's `delirium` job runs it for a release; for development the module is built here and stored:
 

@@ -43,5 +43,29 @@ The engine moves each body in a world of its own, which this file reads from the
   to it (the module's `Water`), looked at twice a second. `active.lua` asks `W.DeepWater` before a lying character
   gets up: nobody stands up in deep water.
 
+From the fourth round ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)), for a body the game's physics moves:
+
+- **Swimming** (`W.Water`, `W.Swim`, `W.Shore`, `W.Surface`; `mmdhl_active_ragdoll_swim`): in water at least
+  `W.WATER_DEEP` (0.8) of its standing hips' height deep a driven body is told the engine's buoyancy (`W.BUOYANCY`
+  0.7 of its weight and `W.CHEST` 2, a fifth of its weight more at the chest, `W.DAMPING`; under the weight because
+  the game's water lifts the game's bodies too), pedals its legs and works its arms, and `st.swim` is set, which
+  keeps it from being put down or handed back. Every `W.SWIM_EVERY` seconds `W.Shore` looks for the nearest ground
+  it can stand on (`W.SWIM_DIRS` ways, `W.SWIM_STEP` units at a time, `W.SWIM_REACH` far); it looks there and is
+  pushed that way toward `W.SWIM_SPEED`, and up toward `W.RISE_SPEED` while its hips are more than `W.RISE_UNDER`
+  below the surface (the module's `Velocity`, `W.SWIM_GAIN` of what is missing a tick). It stays a swimmer until
+  the water is no deeper than `W.WADE` (0.45): there the floating ends and it finds its feet, or, lying, breaks its
+  fall, is pushed on the way it swam for `W.WADE_ON` seconds while it is in the water (`st.wade`: a sloping bed took
+  a body that only lay there back into the deep) and gets up within `M.WADE_UP` (`st.waded`). `W.Surface` finds the surface from any depth: upward
+  `W.WATER_ABOVE` at a time until a place is out of the water, then down from there by a trace (by halving under a
+  roof). `st.inWater` says whether the body is in water at all (a get-up there is given `M.RISE_WET` times the
+  room). The engine's own watcher for water does not run for a body a host moves; a placed body is floated as
+  before.
+- **Stairs** (`W.Stairs`): the engine's roll down stairs by the engine's own rule, which its step leaves out for a
+  body a host moves: ground more than `W.STAIRS_DROP` units lower `W.STAIRS_AHEAD` units ahead of a body that moves
+  over `W.STAIRS_SPEED` along it; at once off its feet, at the `W.STAIRS_STEPS`-th look in a row on them; once a
+  fall, looked for every `W.STAIRS_EVERY` seconds. Two things are this file's own: the ground has to go on down
+  another `W.STAIRS_AHEAD` further on (a kerb is not stairs), and the roll ends after `W.STAIRS_END` looks in a row
+  at which the body is slow or the ground ahead level (`st.rolling`).
+
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
-(scenarios `walls`, `glass`, `lift`, `variety`).
+(scenarios `walls`, `glass`, `lift`, `variety`, `lasting`, `proposals`).

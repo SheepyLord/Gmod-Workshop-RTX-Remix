@@ -3,7 +3,7 @@
 # cargo run in this folder as it is in the repository finds no engine and stops.
 [package]
 name = "nldelirium"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 # This crate's own source is MIT, like the repository. The module built from it links Delirium Physics
 # (GPL-3.0-only), so the built module is conveyed under GPL-3.0-only: see README.md.

@@ -487,6 +487,8 @@ function M.Decide(st,s,now,o)
  end
  if st.phase=='rise' then
   if st.clip then
+   -- Something has been in the way of it for M.RISE_BLOCKED_FOR seconds (st.blockedAt; a driven body's).
+   if st.blockedAt and now-st.blockedAt>=M.RISE_BLOCKED_FOR then return 'rise_blocked' end
    -- Getting up by the engine's clip (st.riseFor seconds): the module says when it is over.
    if s[S.rising]==2 then return 'risen' end
    if s[S.rising]~=1 or now-st.phaseAt>=(st.riseFor or 0)+o.rise then return 'rise_failed' end
@@ -497,10 +499,20 @@ function M.Decide(st,s,now,o)
   return nil
  end
  if st.phase=='return' then return nil end
+ if st.phase=='floor' then
+  -- Busy with itself on the ground (st.floorFor seconds; round four): then it gets up, or rests.
+  if st.held or st.swim then return nil end
+  if now-st.phaseAt>=(st.floorFor or 0) then return 'floor_done' end
+  return nil
+ end
+ -- (st.swim: in deep water it neither lies down nor is handed back.)
+ if st.swim then return nil end
  if not st.held and s[S.balancing]==0 and (s[S.fallen]~=0 or (st.upright or 0)<M.DOWN_UPRIGHT) and quiet>=o.down then return 'down' end
  local settle=st.settle or o.settle
- if st.kind=='npc' and not st.held and s[S.balancing]~=0 and s[S.fallen]==0 and (st.upright or 0)>=.82
-  and now-st.born>=o.least and now-(st.hitAt or st.born)>=settle and (s[S.settled]~=0 or quiet>=settle) then
+ -- st.linger: this character's own seconds in the engine's hands after its last hit (M.Linger); st.stay: it is not
+ -- handed back at all (a leg that does not carry it).
+ if st.kind=='npc' and not st.held and not st.stay and s[S.balancing]~=0 and s[S.fallen]==0 and (st.upright or 0)>=.82
+  and now-st.born>=o.least and now-(st.hitAt or st.born)>=max(settle,st.linger or 0) and (s[S.settled]~=0 or quiet>=settle) then
   return 'handback'
  end
  return nil
@@ -806,6 +818,137 @@ end
 -- A character the engine moves keeps the weapon it holds in its hand, or lets it go. Small: one hand holds it through
 -- a stagger; big: it takes two, and the engine's body has only the one on it. By the weapon's class, else by how the
 -- game says it is held, else by its length (inches).
+-- Round four (ADR 0310) -------------------------------------------------------------------------------------------
+-- A long fall. A body the game's physics moves meets the ground as fast as it fell: at M.FALL_SPEED inches a second
+-- (the speed the game begins to hurt a player at) nothing, at M.FALL_FATAL (the speed that kills one) all the health
+-- a character has when whole. speed: how fast the part met the ground; full: its health when whole; scale: the
+-- impact setting.
+M.FALL_SPEED,M.FALL_FATAL,M.FALL_AGAIN=580,1024,.5
+-- The shapes of a living character that runs (active.lua's idle). The server makes an NPC's bones when the NPC
+-- thinks, ten times a second, and by the next time a running one is a tenth of a second further on: shapes put at
+-- its bones trailed it by up to a pace (the third round's report). M.ShapeLead: how far the NPC has moved since its
+-- bones were made is how far its shapes are put ahead of them, unless that is more than a run's worth (M.LEAD_MOST
+-- units: the NPC was put somewhere else).
+M.LEAD_MOST=48
+function M.ShapeLead(dx,dy,dz)
+ if dx*dx+dy*dy+dz*dz>M.LEAD_MOST*M.LEAD_MOST then return 0,0,0 end
+ return dx,dy,dz
+end
+-- A vehicle about to hit a character (active.lua's vehicles): the character's place against the vehicle's (px, py),
+-- the vehicle's velocity (vx, vy, units a second) and how far from the vehicle's line the character is still hit
+-- (reach). The seconds until it is there, or nothing for a vehicle slower than M.CAR_SPEED, one that will pass by,
+-- one that has passed, and one more than M.CAR_AHEAD seconds off. A character the engine moves braces then, and
+-- again no sooner than M.CAR_AGAIN later; a living one is handed to the engine M.CAR_TAKE before the hit.
+M.CAR_SPEED,M.CAR_AHEAD,M.CAR_AGAIN,M.CAR_TAKE=150,.7,1.5,.35
+function M.CarHits(px,py,vx,vy,reach)
+ local speed=sqrt(vx*vx+vy*vy)
+ if speed<M.CAR_SPEED then return nil end
+ local along=(px*vx+py*vy)/speed
+ if along<=0 or abs(px*vy-py*vx)/speed>reach then return nil end
+ local t=along/speed
+ if t>M.CAR_AHEAD then return nil end
+ return t
+end
+
+-- A flinch (active.lua): a light hit on a living character that keeps its animation. Its trunk leans from the hit
+-- and comes back, the head less the other way, and nothing of its walk, its aim or its shooting stops.
+--  * M.Flinches: whether a hit is that light: it took less than `limit` (a share of the character's full health),
+--    it does not kill, and with the light hits before it (`sum`, which halves every M.FLINCH_HALF seconds:
+--    M.FlinchDecay) it stays under M.FLINCH_SUM times the limit. So one bullet of a small gun is flinched off and a
+--    burst of them staggers, as a harder hit does at once;
+--  * M.FlinchLean: how far the trunk leans (degrees) for a hit that took `share` of the full health;
+--  * M.FlinchCourse: how much of the lean shows `t` seconds after the hit: there in M.FLINCH_RISE, held
+--    M.FLINCH_HOLD, gone again M.FLINCH_BACK later;
+--  * M.FLINCH_BONES: the bones that lean (the ends of their ValveBiped names) and each one's share; the head's is
+--    the other way, so it stays on what it looked at;
+--  * M.FLINCH_TWIST, M.FLINCH_ARM: a hit to one side also turns the trunk: this many degrees at most, all of them
+--    for a hit this far (units) from the middle.
+M.FLINCH_LEAST,M.FLINCH_MOST,M.FLINCH_RISE,M.FLINCH_HOLD,M.FLINCH_BACK=5,24,.07,.05,.5
+M.FLINCH_SUM,M.FLINCH_HALF=1.5,.5
+M.FLINCH_TWIST,M.FLINCH_ARM=14,9
+M.FLINCH_BONES={{'Spine',.2},{'Spine1',.25},{'Spine2',.3},{'Spine4',.25},{'Head1',-.45}}
+function M.Flinches(amount,sum,health,full,limit)
+ if not (limit>0 and full>0 and amount>0) then return false end
+ if amount>=health then return false end
+ return amount<limit*full and sum+amount<M.FLINCH_SUM*limit*full
+end
+function M.FlinchDecay(sum,dt) return sum*.5^(max(dt,0)/M.FLINCH_HALF) end
+function M.FlinchLean(share,limit)
+ if not (limit>0) then return 0 end
+ return M.FLINCH_LEAST+(M.FLINCH_MOST-M.FLINCH_LEAST)*min(max(share/limit,0),1)
+end
+function M.FlinchTime() return M.FLINCH_RISE+M.FLINCH_HOLD+M.FLINCH_BACK end
+function M.FlinchCourse(t)
+ if t<0 then return 0 end
+ if t<M.FLINCH_RISE then local k=1-t/M.FLINCH_RISE return 1-k*k end
+ t=t-M.FLINCH_RISE if t<M.FLINCH_HOLD then return 1 end
+ t=(t-M.FLINCH_HOLD)/M.FLINCH_BACK if t>=1 then return 0 end
+ return 1-t*t*(3-2*t)
+end
+
+-- Water (active_world.lua): a body that swam ashore within M.WADE_SOON seconds of going down lies no longer than
+-- M.WADE_UP before it gets up, and a get-up in water may be M.RISE_WET times as far behind its clip as one on land
+-- before it counts as blocked.
+M.WADE_SOON,M.WADE_UP,M.RISE_WET=6,.5,2.5
+
+function M.FallDamage(speed,full,scale)
+ speed=tonumber(speed) or 0
+ if speed<=M.FALL_SPEED then return 0 end
+ return (speed-M.FALL_SPEED)/(M.FALL_FATAL-M.FALL_SPEED)*max(tonumber(full) or 0,1)*(tonumber(scale) or 1)
+end
+-- The least a thing takes from or gives to a driven body (newton seconds) to count as a touch: the character is
+-- the engine's a while longer.
+M.MET_LEAST=2
+-- Lasting states (the user's request of 2026-12-02: "the character can spend more time on being driven by active
+-- ragdoll state instead of in hurry to return to the source animated state") ---------------------------------------
+-- How long a character stays the engine's after its last hit before it is handed back, once it stands steady: `base`
+-- seconds (the setting) for an ordinary hit at full health, half of that for a touch, up to three times for a hard
+-- hit on a character with little left. damage: the hit's; share: the health left (0 to 1).
+M.LINGER_LEAST,M.LINGER_MOST=.5,3
+function M.Linger(base,damage,share)
+ base=tonumber(base) or 0
+ if base<=0 then return 0 end
+ share=min(max(tonumber(share) or 1,0),1)
+ return base*min(max(M.LINGER_LEAST+(tonumber(damage) or 0)/40+(1-share)*1.5,M.LINGER_LEAST),M.LINGER_MOST)
+end
+-- How long the hand stays on the wound: nearly as long as the character lingers, no less than the engine's own 3
+-- seconds and no more than M.HOLD_MOST.
+M.HOLD_LEAST,M.HOLD_MOST=3,25
+function M.WoundHold(linger) return min(max((tonumber(linger) or 0)-.8,M.HOLD_LEAST),M.HOLD_MOST) end
+-- The limb a body of the carrier belongs to, by the engine's name for it: the arms and the legs.
+M.LIMB_OF_BODY={[4]='ul',[5]='ul',[6]='ul',[7]='ul',[8]='ur',[9]='ur',[10]='ur',[11]='ur',[12]='ll',[13]='ll',[14]='ll',[15]='lr',[16]='lr',[17]='lr'}
+M.LIMBS={'ul','ur','ll','lr'}
+-- A hit in a limb weakens it, as the engine's own playroom has it: by the share of half its health the hit took, no
+-- less than M.INJURY_LEAST and no more than M.INJURY_STEP a hit, and never past M.INJURY_MOST in all (a limb is
+-- never wholly dead). has: how weak the limb is already (0 whole); returns how weak it is now.
+M.INJURY_LEAST,M.INJURY_STEP,M.INJURY_MOST=.15,.5,.8
+function M.Injure(has,damage,full)
+ local by=min(max(2*(tonumber(damage) or 0)/max(tonumber(full) or 0,1),M.INJURY_LEAST),M.INJURY_STEP)
+ return min((tonumber(has) or 0)+by,M.INJURY_MOST)
+end
+-- A leg this weak does not carry a character: it stays down, and is not handed back to an animation that walks.
+M.LEG_OUT=.7
+function M.LegsOut(hurt) return hurt~=nil and ((hurt.ll or 0)>=M.LEG_OUT or (hurt.lr or 0)>=M.LEG_OUT) end
+-- A character that went down is busy with itself on the ground before it gets up: for its get-up wait (M.GetUpWait)
+-- when it only lost its footing, M.FLOOR_HURT times that when it went down hurt (under the knock-down share of its
+-- health). One that stays down (too little health left, a leg that does not carry it) is so for M.FLOOR_SPELL
+-- seconds at a time, a quarter either way by chance, and rests between two spells for M.REST_LEAST to M.REST_MOST.
+M.FLOOR_HURT,M.FLOOR_SPELL,M.REST_LEAST,M.REST_MOST=2.5,10,4,10
+-- And how long after a hit a wounded character on the ground is busy with itself again.
+M.FLOOR_AGAIN=1.8
+function M.FloorTime(wait,hurt,stays,roll)
+ roll=tonumber(roll) or .5
+ if stays then return M.FLOOR_SPELL*(.75+.5*roll) end
+ return (tonumber(wait) or 2)*(hurt and M.FLOOR_HURT or 1)
+end
+function M.RestTime(roll) return M.REST_LEAST+(M.REST_MOST-M.REST_LEAST)*(tonumber(roll) or .5) end
+
+-- A get-up's clip knows nothing of what stands round the body. A driven body is taken to where the clip has it by the
+-- game's physics, which does not go through a wall: a body part kept M.RISE_BLOCKED inches or more from its place in
+-- the clip for M.RISE_BLOCKED_FOR seconds means something is in the way. The body then lies down again and tries
+-- M.RISE_AGAIN seconds later for each try so far; after M.RISE_TRIES a living character is stood where it lies.
+M.RISE_BLOCKED,M.RISE_BLOCKED_FOR,M.RISE_AGAIN,M.RISE_TRIES=8,.25,1.5,3
+
 M.WEAPON_SMALL={weapon_pistol=true,weapon_357=true,weapon_smg1=true,weapon_alyxgun=true,weapon_stunstick=true,weapon_crowbar=true}
 M.WEAPON_BIG={weapon_ar2=true,weapon_shotgun=true,weapon_rpg=true,weapon_annabelle=true,weapon_crossbow=true}
 M.WEAPON_HOLD_SMALL={pistol=true,revolver=true,melee=true,knife=true,grenade=true,slam=true,fist=true,normal=true,duel=true}

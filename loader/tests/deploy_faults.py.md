@@ -1,7 +1,7 @@
 # deploy_faults.py
 
 CTest `nl_deploy_faults` (registered in [`CMakeLists.txt`](CMakeLists.txt)). It kills the deployer
-for real at every point of four deployments, and checks that the next run always leaves a
+for real at every point of six deployment scenarios, and checks that the next run always leaves a
 consistent install: exactly as before the deployment, or exactly as after it.
 
 For each scenario it builds the state before the command, then runs the command once without faults
@@ -12,20 +12,30 @@ fresh copy of the "before" state:
    (exit 99) just before its Nth file-system change.
 2. Runs `nl_fault_host recover <copy>`, which undoes the interrupted transaction and finishes the
    clean-up.
-3. Compares every file (SHA-256) and folder of the copy with the two states; the journal and the
-   lock are left out. It also requires that nothing is pending, nothing waits to be deleted, and no
-   staging folder is left.
+3. Compares every file's SHA-256, every directory, private hard-link groups and the complete normalized
+   journal with both reference states. This includes every file record, owner, package field, generation,
+   previous backup, original, directory and rollback hold. Fixture archive locations are relative to the
+   known scratch replicas. A fresh timestamp is normalized only after checking its actual on-disk value,
+   size and hash. The next counter must equal a reference value and exceed both selected generations.
+   A recovered empty first-install journal is equivalent to initial absence. A control removes one
+   ownership record and changes just the hold and proves the comparison rejects each. Recovery must
+   settle intent, retirement and staging. Replicas preserve hard links within each copy.
 
 Scenarios, on packages built with [`gmapack.py`](../../tools/gmapack/gmapack.py.md) (a runtime with
 a payload folder, and a root-files package):
 
 - a first deployment;
-- an upgrade: a new runtime folder, and root files replaced, added and removed;
+- an upgrade: a new runtime folder, and root files replaced, added and removed; the runtime's
+  `shared.dll`, the same in every version, is linked into the new folder (ADR 0312);
+- the same update with the fault host's `--no-links` flag, extracting after the link fails;
 - a rollback of that upgrade;
-- an uninstall.
+- an uninstall;
+- an upgrade whose runtime payload did not change (a new runtime version, new root files): its
+  payload folder is kept (ADR 0312).
 
-On 2026-10-27 these made 54, 59, 26 and 35 changes. The test fails if a scenario makes fewer than 5,
-since it would then no longer test what it should.
+The host reports the operation numbers of its hard-link attempts. The test checks that linked and
+fallback upgrades actually attempted a link, and that whole-folder reuse needed none. Each scenario
+must perform at least five operations.
 
 ```powershell
 python -I -B loader\tests\deploy_faults.py --host out\build\win64-debug\loader\tests\nl_fault_host.exe `

@@ -99,6 +99,25 @@ std::string serialize(const Journal& journal);
 // <root>\native-loader\state.json: nullopt if there is none; throws Error if it cannot be read or is invalid.
 std::optional<Journal> load(const std::filesystem::path& root);
 
+// While one lives, load() keeps the last journal it parsed, with the bytes it was parsed from, and a
+// file read later with the same bytes gives a copy of it instead of a second parse: start-up reads the
+// journal three times (ADR 0312). The file is read every time; only identical bytes are reused.
+// Without one, load() keeps nothing; the last one to go drops what was kept.
+class KeepParsed {
+ public:
+  KeepParsed();
+  ~KeepParsed();
+  KeepParsed(const KeepParsed&) = delete;
+  KeepParsed& operator=(const KeepParsed&) = delete;
+  std::size_t parses() const;  // actual parses in this thread's outer scope
+ private:
+  friend std::optional<Journal> load(const std::filesystem::path&);
+  KeepParsed* prior_;
+  std::string bytes_;
+  std::optional<Journal> parsed_;
+  std::size_t parses_ = 0;
+};
+
 // Writes the journal atomically through `disk`.
 void save(fs::FileSystem& disk, const std::filesystem::path& root, const Journal& journal);
 

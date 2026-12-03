@@ -213,6 +213,25 @@ cannot update the installed `winmm.dll`.
 
 ## state.json (schema 1)
 
+Both startup routes and released loader 0.16.0 use the same schema. Two generations can name the
+same private `payload` directory. Different version directories of one package can contain hard links
+to identical files. Each generation records its own paths, sizes, SHA-256s and FILETIMEs. A staged
+link becomes visible through the existing `move` intent. Rollback verifies its target, including the
+private directory inventory, and retirement unlinks a name only after checking its contents. Root files
+continue to use ordinary copies and backups. [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md)
+
+A version directory can end in an additional numeric suffix if a same-version reinstall finds a
+preserved edit. Readers use the journal's `payload` value. The staging transaction number may
+advance past a directory whose cleanup is blocked. Each `native-loader/staging/<transaction>/dir-claims/<step-index>`
+is an empty reserved directory. Before publishing intent, the loader flushes `dir-claims/ids`,
+with one 48-character ASCII record per `make_dir` step in intent order. Each record encodes the
+eight-byte volume serial and 16-byte file ID in hexadecimal, or 48 hyphens for unavailable
+identity. A no-replace rename places the reserved directory. On interruption, an unused slot,
+unverified identity, or a missing receipt prevents the recovering loader from claiming a foreign
+directory. If both ends of a file move exist, recovery preserves both. These files are private
+staging data. The released schema-1 reader continues to see the original `make_dir` and `move`
+operations and applies its original recovery rules. [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md)
+
 The deployer's journal, implemented by `nl::journal` (`loader/core/src/journal.cpp`); `nlctl status
 <game root> --json` prints it. Written only by the deployer, atomically (temporary file, flush,
 rename). It is parsed as strictly as a manifest (unknown keys, unsafe paths and paths outside the

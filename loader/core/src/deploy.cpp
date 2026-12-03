@@ -1,7 +1,6 @@
 #include "nl/deploy.h"
 
 #include "nl/core.h"
-#include "nl/game_claim.h"
 #include "nl/discovery.h"
 #include "nl/gma.h"
 #include "nl/legacy_migrate.h"
@@ -12,6 +11,7 @@
 #include "nl/status.h"
 
 #include <windows.h>
+#include <tlhelp32.h>
 
 #include <algorithm>
 #include <array>
@@ -71,8 +71,15 @@ std::vector<std::string> ancestors(std::string_view path) {
   return out;
 }
 
+// paths::within(path, kPackages), without its folded copies: it is asked about every file of a run.
 bool is_payload(std::string_view path) {
-  return paths::within(path, kPackages);
+  if (path.size() < kPackages.size() || (path.size() > kPackages.size() && path[kPackages.size()] != '/')) return false;
+  for (std::size_t i = 0; i < kPackages.size(); ++i) {
+    char c = path[i];
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    if (c != kPackages[i]) return false;
+  }
+  return true;
 }
 
 // A generation's packages as a comparable set.
@@ -126,11 +133,89 @@ class Lock {
   unsigned long error_ = 0;
 };
 
+// True if this folder's game is running, or a game whose folder cannot be read is. The game is gmod.exe
+// (the x86-64 branch's bin\win64\gmod.exe and its launcher in the game folder, which on the main branches
+// is the 32-bit game) or the main branches' gmod_win64.exe in the game folder (ADR 0308). Chromium's
+// helpers are processes of the same executables.
+bool game_running(const Path& root, std::uint32_t excluded_process) {
+  // The second entry is the one a game's own parent may be: see `parent` below.
+  const std::wstring targets[] = {std::filesystem::absolute(root / L"bin" / L"win64" / L"gmod.exe").lexically_normal().native(),
+                                  std::filesystem::absolute(root / L"gmod.exe").lexically_normal().native(),
+                                  std::filesystem::absolute(root / L"gmod_win64.exe").lexically_normal().native()};
+  const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return false;
+  std::vector<PROCESSENTRY32W> entries;
+  PROCESSENTRY32W entry{};
+  entry.dwSize = sizeof(entry);
+  for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) entries.push_back(entry);
+  CloseHandle(snapshot);
+  // The game started through the root gmod.exe (the 32-bit launcher) may find its parent still
+  // alive for a moment; that launcher is part of this start, not another game.
+  std::uint32_t launcher = 0;
+  // Inside a game (excluded_process is that game) another process of the same executable is a game of this
+  // folder too, or one of its helpers, whatever a game update calls the executable (ADR 0308).
+  std::wstring own_image, own_name;
+  if (excluded_process) {
+    for (const auto& item : entries) {
+      if (item.th32ProcessID != excluded_process) continue;
+      launcher = item.th32ParentProcessID;
+      own_name = item.szExeFile;
+    }
+    if (const HANDLE own = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, excluded_process)) {
+      std::wstring image(32768, L'\0');
+      DWORD size = static_cast<DWORD>(image.size());
+      if (QueryFullProcessImageNameW(own, 0, image.data(), &size)) {
+        image.resize(size);
+        // Only an executable of this game folder: nlctl and the tests' hosts run from elsewhere.
+        const auto folder = std::filesystem::absolute(root).lexically_normal().native();
+        const bool inside = image.size() > folder.size() + 1 && (image[folder.size()] == L'\\' || folder.back() == L'\\') &&
+            CompareStringOrdinal(image.c_str(), static_cast<int>(folder.size()), folder.c_str(), static_cast<int>(folder.size()), TRUE) == CSTR_EQUAL;
+        if (inside) own_image = std::move(image);
+      }
+      CloseHandle(own);
+    }
+    if (own_image.empty()) own_name.clear();
+  }
+  bool running = false;
+  for (const auto& item : entries) {
+    if (running) break;
+    if (item.th32ProcessID == excluded_process) continue;
+    const bool known = CompareStringOrdinal(item.szExeFile, -1, L"gmod.exe", -1, TRUE) == CSTR_EQUAL ||
+                       CompareStringOrdinal(item.szExeFile, -1, L"gmod_win64.exe", -1, TRUE) == CSTR_EQUAL;
+    const bool same_name = !own_name.empty() && CompareStringOrdinal(item.szExeFile, -1, own_name.c_str(), -1, TRUE) == CSTR_EQUAL;
+    if (!known && !same_name) continue;
+    const bool parent = launcher && item.th32ProcessID == launcher;
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, item.th32ProcessID);
+    if (!process) {
+      // Access denied: it cannot be told where it runs from, so assume here. Anything else: it has
+      // exited since the snapshot.
+      if (GetLastError() == ERROR_ACCESS_DENIED) running = true;
+      continue;
+    }
+    std::wstring image(32768, L'\0');
+    DWORD size = static_cast<DWORD>(image.size());
+    if (QueryFullProcessImageNameW(process, 0, image.data(), &size)) {
+      image.resize(size);
+      for (std::size_t i = 0; i < std::size(targets); ++i) {
+        if (parent && i == 1) continue;  // our own launcher, root\gmod.exe
+        if (CompareStringOrdinal(image.c_str(), -1, targets[i].c_str(), -1, TRUE) == CSTR_EQUAL) running = true;
+      }
+      if (!own_image.empty() && CompareStringOrdinal(image.c_str(), -1, own_image.c_str(), -1, TRUE) == CSTR_EQUAL) running = true;
+    } else {
+      DWORD code = 0;
+      if (!parent && GetExitCodeProcess(process, &code) && code == STILL_ACTIVE) running = true;  // alive, place unknown
+    }
+    CloseHandle(process);
+  }
+  return running;
+}
+
 // Everything one command works with.
 struct Run {
   Run(Path game_root, const Options& options, const char* action)
       : root(std::move(game_root)),
-        disk(options.filesystem ? *options.filesystem : fs::win32()),
+        listings(root),
+        disk(options.filesystem ? *options.filesystem : fs::win32(), [this](std::uint64_t, std::string_view) { changed(); }),
         dry_run(options.dry_run),
         allow_running_game(options.allow_running_game),
         exclude_process_id(options.exclude_process_id),
@@ -146,8 +231,45 @@ struct Run {
     if (progress) progress->phase.store(value, std::memory_order_relaxed);
   }
 
+  // The checks of a start read one listing per folder instead of asking Windows about every path
+  // (ADR 0312). A change to the disk makes the listings out of date: they are dropped, and paths are
+  // asked of Windows again until the next stretch of work that only reads (planning, a rollback's
+  // checks) takes them up again with use_listings(). Payload files are always asked of Windows: they
+  // may have other names (hard links between payload folders), whose changes a listing can miss.
+  void changed() noexcept {
+    listings.forget();
+    listed = false;
+  }
+  void use_listings() noexcept { listed = true; }
+  fs::Stat stat(std::string_view relative) {
+    return listed && !is_payload(relative) ? listings.stat(relative) : fs::stat(at(relative));
+  }
+  void refuse_links(std::string_view relative) {
+    if (listed && !is_payload(relative)) {
+      listings.refuse_links(relative);
+    } else {
+      fs::refuse_links(root, relative);
+    }
+  }
+  bool empty_directory(std::string_view relative) {
+    return listed ? listings.empty_directory(relative) : fs::empty_directory(at(relative));
+  }
+
   Path root;
-  fs::Counting disk;  // every change goes through it, so the report can count them
+  fs::Listings listings;
+  bool listed = true;  // the listings may answer: nothing has changed since they were taken
+  fs::Counting disk;   // every change goes through it, so the report can count them
+  // Sources verified for a new generation or rollback stay closed to writers through the commit.
+  std::vector<std::unique_ptr<fs::StableFile>> payload_handles;
+  std::map<std::string, std::unique_ptr<fs::StableFile>> fresh_files, staged_links;
+  using PackageHash = std::pair<std::string, std::string>;
+  std::map<PackageHash, std::set<std::string>> private_names;
+  std::set<PackageHash> damaged;
+  std::set<std::string> unsafe_folders;
+  std::set<unsigned long> sharing_errors;
+  std::map<std::string, std::string> shared_targets;
+  bool try_links = true;
+  bool staging_blocked = false;
   bool dry_run;
   bool allow_running_game;
   std::uint32_t exclude_process_id;
@@ -155,22 +277,28 @@ struct Run {
   const legacy::Catalog* legacy_catalog;
   Progress* progress;  // may be null
   Report report;
-  SpaceFailure staging_space;
   Journal journal;
 };
 
-void record_space_error(Run& run, DWORD code) noexcept;
-void record_space_error(Run& run, const std::exception& error) noexcept {
-  if (const auto* failure = dynamic_cast<const fs::Error*>(&error)) record_space_error(run, failure->code());
-}
-
-// The file is as the loader recorded it: the same size and either the same time or, failing that
-// (or always, with `hash`), the same SHA-256.
-bool unchanged(const Path& file, const File& record, bool hash) {
-  const fs::Stat s = fs::stat(file);
+// The file, described by `s`, is as the loader recorded it: the same size and either the same time
+// or, failing that (or always, with `hash`), the same SHA-256.
+bool unchanged(const Path& file, const fs::Stat& s, const File& record, bool hash) {
   if (!s.exists || s.directory || s.link || s.size != record.size) return false;
   if (!hash && s.mtime == record.mtime) return true;
   return fs::hash_file(file).sha256 == record.sha256;
+}
+
+bool unchanged(const Path& file, const File& record, bool hash) {
+  return unchanged(file, fs::stat(file), record, hash);
+}
+
+// The same for a path below the root, described by the run (its folder's listing, ADR 0312).
+bool unchanged(Run& run, std::string_view relative, const File& record, bool hash) {
+  if (hash) {
+    fs::refuse_links(run.root, relative);
+    return unchanged(run.at(relative), record, true);
+  }
+  return unchanged(run.at(relative), run.stat(relative), record, hash);
 }
 
 bool refuse(Run& run, std::string why) {
@@ -184,73 +312,97 @@ void list_packages(Report& report, const std::vector<journal::Package>& packages
   for (const journal::Package& p : packages) report.packages.push_back(p.id + " " + p.version + (p.remix ? " (runtime)" : ""));
 }
 
-// Undoes one step if it happened. Idempotent, so recovery can itself be interrupted and run again.
-// It never follows a link and never moves a file other than the one the step moved (its hash).
-// What it cannot put back stays known to the journal, so clean-up removes it later.
-void undo(Run& run, const Step& step) {
+using DirClaims = std::map<std::size_t, std::string>;
+constexpr std::size_t kIdentityChars = 48;
+std::string claims_base(std::uint64_t tx) { return std::string(kStaging) + "/" + std::to_string(tx) + "/dir-claims"; }
+
+// The intent stays schema 1. For new intents a private, flushed receipt identifies the exact
+// empty directories reserved before intent. A released make_dir without proof is ambiguous.
+DirClaims read_claims(Run& run, const journal::Pending& pending) {
+  DirClaims claims;
+  const auto receipt = claims_base(pending.transaction) + "/ids";
+  try {
+    fs::refuse_links(run.root, receipt);
+    if (!fs::stat(run.at(receipt)).exists) return {};
+    const auto bytes = fs::read_file(run.at(receipt), pending.steps.size() * kIdentityChars);
+    std::size_t pos = 0;
+    for (std::size_t i = 0; i < pending.steps.size(); ++i) {
+      if (pending.steps[i].op != Step::Op::make_dir) continue;
+      if (bytes.size() - pos < kIdentityChars) return {};
+      claims.emplace(i, bytes.substr(pos, kIdentityChars));
+      pos += kIdentityChars;
+    }
+    if (pos != bytes.size()) return {};
+  } catch (const fs::Error& e) {
+    run.note("Cannot identify the interrupted directory claims: " + std::string(e.what()));
+    return {};
+  }
+  return claims;
+}
+
+void undo(Run& run, const Step& step, std::size_t i, const DirClaims& claims, bool completed) {
+  const auto to = run.at(step.to);
+  fs::Parents parents(run.root);
+  try {
+    fs::refuse_links(run.root, step.to);
+    if (!fs::stat(to).exists) return;
+    parents.pin(to);
+    if (step.op == Step::Op::move) fs::refuse_links(run.root, step.from);
+  } catch (const fs::Error& e) {
+    if (e.code()) throw;
+    run.note("Cannot undo an interrupted change: " + std::string(e.what()));
+    return;
+  }
   if (step.op == Step::Op::make_dir) {
-    const Path dir = run.at(step.to);
-    const fs::Stat s = fs::stat(dir);
-    if (!s.exists || !s.directory || s.link) return;
-    if (fs::list(dir).empty()) {
-      run.disk.remove_directory(dir);
-    } else {
-      add_dir(run.journal.dirs, step.to);  // something else is in it now: removed once empty
+    if (!fs::stat(to).directory) return;
+    fs::StableFile dir(to, fs::StableFile::Access::directory);
+    const auto claim = claims.find(i);
+    if (claim == claims.end() || (!completed && fs::stat(run.at(claims_base(run.journal.pending->transaction) +
+        "/" + std::to_string(i))).exists) || (!completed && claim->second.empty()) ||
+        (!claim->second.empty() && run.disk.identity(dir) != claim->second)) {
+      run.note("Uncertain ownership after interruption. Leaving directory " + step.to);
+      return;
+    }
+    if (fs::empty_directory(to)) run.disk.erase(dir, parents);
+    else {
+      add_dir(run.journal.dirs, step.to);
       sort_dirs(run.journal.dirs);
     }
     return;
   }
-  for (const std::string* path : {&step.from, &step.to}) {
-    try {
-      fs::refuse_links(run.root, *path);
-    } catch (const fs::Error& e) {
-      run.note(std::string("an interrupted change was not undone: ") + e.what());
-      return;
-    }
-  }
-  const Path from = run.at(step.from);
-  const Path to = run.at(step.to);
-  const fs::Stat at_to = fs::stat(to);
-  if (!at_to.exists) return;  // never moved
+  const auto from = run.at(step.from);
   if (fs::stat(from).exists) {
-    // Moved, and something else has taken its old place since. A copy the step put into the
-    // loader's own folders (a file moved aside) is retired: deleted once clean-up finds it unchanged.
-    if (!step.sha256.empty() && !at_to.directory && paths::within(step.to, kLoaderDir) &&
-        fs::hash_file(to).sha256 == step.sha256) {
-      if (paths::within(step.to, journal::kOriginals) || paths::within(step.to, journal::kEdits) ||
-          paths::within(step.to, legacy::kBackups)) {
-        // Someone else's file the loader had moved out of the way: never deleted (ADR 0035).
-        run.note(step.from + " changed while a deployment was interrupted; the file the loader had moved from there stays at " +
-                 step.to);
-      } else {
-        run.journal.retired.push_back({step.to, "", step.sha256, at_to.size, at_to.mtime, false});
-        run.note(step.from + " changed while a deployment was interrupted; the loader's earlier copy of it is deleted");
-      }
-    }
+    run.note("Both names exist during recovery. Leaving " + step.from + " and " + step.to + " in place.");
     return;
   }
-  if (!step.sha256.empty() && (at_to.directory || fs::hash_file(to).sha256 != step.sha256)) {
-    run.note(step.to + ": left in place while undoing an interrupted change; it is not the file the loader moved there");
+  parents.pin(from);
+  const bool directory = step.sha256.empty();
+  if (directory != fs::stat(to).directory || (directory && !fs::empty_directory(to))) return;
+  fs::StableFile source(to, directory ? fs::StableFile::Access::directory : fs::StableFile::Access::mutate);
+  if (!directory && source.hash().sha256 != step.sha256) {
+    run.note("Changed file left in place during recovery: " + step.to);
     return;
   }
-  run.disk.move(to, from, false);
+  run.disk.rename(source, from, parents);
 }
 
 // Undoes the transaction an earlier run did not commit.
 void recover_pending(Run& run) {
   if (!run.journal.pending) return;
   const std::vector<Step> steps = run.journal.pending->steps;
-  for (auto it = steps.rbegin(); it != steps.rend(); ++it) undo(run, *it);
+  const auto claims = read_claims(run, *run.journal.pending);
+  for (auto i = steps.size(); i > 0; --i) undo(run, steps[i-1], i-1, claims, false);
   run.journal.pending.reset();
   journal::save(run.disk, run.root, run.journal);
   run.report.recovered = true;
 }
 
-bool through_link(const Run& run, std::string_view relative) {
+bool through_link(Run& run, std::string_view relative) {
   try {
-    fs::refuse_links(run.root, relative);
+    run.refuse_links(relative);
     return false;
-  } catch (const fs::Error&) {
+  } catch (const fs::Error& e) {
+    if (e.code()) throw;
     return true;
   }
 }
@@ -258,31 +410,36 @@ bool through_link(const Run& run, std::string_view relative) {
 // True if nothing can be moved to `relative`, a place in the loader's own folders: something is there
 // already, a folder above it is a file, or the path passes through a link. Moves never replace
 // (fs.cpp), so a move there would fail; at a place without a transaction number, every later run too.
-bool occupied(const Run& run, std::string_view relative) {
+bool occupied(Run& run, std::string_view relative) {
   if (through_link(run, relative)) return true;
   for (const std::string& dir : ancestors(relative)) {
-    const fs::Stat s = fs::stat(run.at(dir));
+    const fs::Stat s = run.stat(dir);
     if (s.exists && !s.directory) return true;
   }
-  return fs::stat(run.at(relative)).exists;
+  return run.stat(relative).exists;
 }
 
 // Where a file the loader displaces is kept as a changed copy (ADR 0035): backup/edits/<tx>/<path>,
 // or, if that place is taken (copies kept before an uninstall reset the journal's numbering), the
 // first free backup/edits/<tx>-<n>/<path>. The loader never deletes these copies.
-std::string free_edits_path(const Run& run, std::uint64_t tx, std::string_view path) {
+std::string free_edits_path(Run& run, std::uint64_t tx, std::string_view path) {
   const std::string base = std::string(journal::kEdits) + "/" + std::to_string(tx);
   std::string kept = base + "/" + std::string(path);
   for (unsigned n = 2; n < 1000 && occupied(run, kept); ++n) kept = base + "-" + std::to_string(n) + "/" + std::string(path);
   return kept;
 }
 
-void make_parents(Run& run, std::string_view file);
+void make_parents(Run& run, std::string_view file, fs::Parents& pins);
+void make_parents(Run& run, std::string_view file) {
+  fs::Parents pins(run.root);
+  make_parents(run, file, pins);
+}
 
 // Puts back the originals (ADR 0035) whose path no generation refers to any more: a package
 // stopped placing the file, or everything was uninstalled. One whose path is taken again, or whose
 // kept copy changed, stays where it is. Returns false if one could not be moved yet.
 bool restore_originals(Run& run, bool& changed) {
+  if (run.journal.originals.empty()) return true;  // nothing kept: no need to index every path
   std::set<std::string> managed;
   for (const std::optional<Generation>* g : {&run.journal.current, &run.journal.previous}) {
     if (!*g) continue;
@@ -302,18 +459,26 @@ bool restore_originals(Run& run, bool& changed) {
       continue;
     }
     try {
+      fs::refuse_links(run.root, kept);
       if (!unchanged(run.at(kept), o, true)) {
         run.note(o.path + ": its original at " + kept + " is gone or changed, so the loader no longer puts it back");
         changed = true;
         continue;
       }
-      if (fs::stat(run.at(o.path)).exists) {
+      if (run.stat(o.path).exists) {
         run.note(o.path + ": its original stays at " + kept + ", because another file is there now");
         originals.push_back(o);
         continue;
       }
       make_parents(run, o.path);
-      run.disk.move(run.at(kept), run.at(o.path), false);
+      fs::refuse_links(run.root, kept);
+      fs::refuse_links(run.root, o.path);
+      fs::Parents parents(run.root);
+      parents.pin(run.at(kept));
+      parents.pin(run.at(o.path));
+      fs::StableFile original(run.at(kept), fs::StableFile::Access::mutate);
+      if (original.hash().sha256 != o.sha256) throw fs::Error("the kept original changed before restoration", 0);
+      run.disk.rename(original, run.at(o.path), parents);
       run.report.changes.push_back({"restore-original", o.path});
       changed = true;
     } catch (const fs::Error& e) {
@@ -335,8 +500,10 @@ bool collect(Run& run) {
   bool complete = true;
   if (fs::stat(run.at(kStaging)).exists) {
     try {
-      fs::remove_tree(run.disk, run.at(kStaging));
+      fs::refuse_links(run.root, kStaging);
+      fs::discard_staging(run.disk, run.root, run.at(kStaging));
     } catch (const fs::Error& e) {
+      run.staging_blocked = true;
       run.note(std::string("the staging folder could not be removed yet (") + e.what() + "); the next run tries again");
       complete = false;
     }
@@ -344,21 +511,31 @@ bool collect(Run& run) {
   std::vector<File> retired;  // what stays to be deleted
   for (const File& f : run.journal.retired) {
     const Path file = run.at(f.path);
-    if (through_link(run, f.path)) {
-      run.note(f.path + ": not deleted, because its path now passes through a link");
-      continue;
-    }
     try {
+      try {
+        fs::refuse_links(run.root, f.path);
+      } catch (const fs::Error& e) {
+        if (e.code()) throw;
+        run.note(f.path + ": not deleted, because its path now passes through a link");
+        continue;
+      }
       const fs::Stat s = fs::stat(file);
       if (!s.exists) continue;
-      if (!unchanged(file, f, true)) {
+      if (s.directory || s.size != f.size) {
         run.note(f.path + ": not deleted, because it changed after the loader placed it");
-      } else if (s.readonly) {
+        continue;
+      }
+      fs::Parents parents(run.root);
+      parents.pin(file);
+      fs::StableFile held(file, fs::StableFile::Access::mutate);
+      if (held.hash().sha256 != f.sha256) {
+        run.note(f.path + ": not deleted, because it changed after the loader placed it");
+      } else if (held.info().readonly) {
         run.note(f.path + ": not deleted, because it is read-only; clear the flag and the next run deletes it");
         retired.push_back(f);
         complete = false;
       } else {
-        run.disk.remove_file(file);
+        run.disk.erase(held, parents);
         run.report.changes.push_back({"delete", f.path});
       }
     } catch (const fs::Error& e) {
@@ -381,11 +558,14 @@ bool collect(Run& run) {
       continue;
     }
     try {
-      const fs::Stat s = fs::stat(path);
+      const fs::Stat s = run.stat(dir);
       if (!s.exists || !s.directory) {
         changed = true;  // gone, or replaced by a file
-      } else if (fs::list(path).empty()) {
-        run.disk.remove_directory(path);
+      } else if (run.empty_directory(dir)) {
+        fs::Parents parents(run.root);
+        parents.pin(path);
+        fs::StableFile empty(path, fs::StableFile::Access::directory);
+        run.disk.erase(empty, parents);  // NTFS checks that this very directory is still empty
         changed = true;
       } else {
         kept.push_back(dir);
@@ -406,6 +586,9 @@ bool collect(Run& run) {
 
 // Clean-up after a commit: a failure there does not undo the deployment, the next run finishes it.
 void finish(Run& run) {
+  run.fresh_files.clear();
+  run.staged_links.clear();
+  run.payload_handles.clear();
   try {
     collect(run);
   } catch (const std::exception& e) {
@@ -433,12 +616,11 @@ bool begin(Run& run, Lock& lock) {
     }
   }
   if (!run.dry_run) {
-    if (const auto reason = run.allow_running_game ? std::string{} : game_claim::blocker(run.root, run.exclude_process_id); !reason.empty()) {
+    if (!run.allow_running_game && game_running(run.root, run.exclude_process_id)) {
       run.report.blocked_by = Report::BlockedBy::running_game;
-      return refuse(run, reason);
+      return refuse(run, "Garry's Mod is running from this folder; close it first");
     }
     if (!lock.acquire(run.at(kLock))) {
-      record_space_error(run, lock.error());
       if (lock.error() == ERROR_SHARING_VIOLATION) run.report.blocked_by = Report::BlockedBy::deployer_lock;
       return refuse(run, lock.error() == ERROR_SHARING_VIOLATION
                              ? std::string("another deployment is running in this folder")
@@ -458,56 +640,101 @@ bool begin(Run& run, Lock& lock) {
   return true;
 }
 
-// The legacy migration's moves (ADR 0042) are checked by SHA-256 just before they happen: a file
-// they archive is not the loader's, and a staged stock copy is what rule 2's exception rests on.
-// So are the files a deployment displaces into backup/originals and backup/edits (ADR 0035): they
-// were hashed when the run planned, possibly minutes of extraction earlier, and the journal records
-// that hash; a file someone changed meanwhile would be kept under a hash that no longer matches it,
-// so the loader could neither put it back nor undo its move. Such a run fails and undoes itself, and
-// the next one plans with the file as it is then (NLCORE-03).
-// Package files were hashed as they were staged; hashing the whole shipment again at every update
-// (about 1.7 GB for the RTX package) would buy nothing but time (docs/RESEARCH.md).
-bool checked_before_move(const Step& step, std::uint64_t tx) {
-  return paths::within(step.to, legacy::kBackups) || paths::within(step.to, journal::kOriginals) ||
-         paths::within(step.to, journal::kEdits) ||
-         paths::within(step.from, std::string(kStaging) + "/" + std::to_string(tx) + "/legacy");
+void check_before_commit(Run& run, const Generation& next);
+
+DirClaims reserve_dirs(Run& run, const std::vector<Step>& steps, std::uint64_t tx) {
+  DirClaims claims;
+  std::string receipt;
+  const auto base = claims_base(tx);
+  for (std::size_t i = 0; i < steps.size(); ++i) {
+    if (steps[i].op != Step::Op::make_dir) continue;
+    if (claims.empty()) make_parents(run, base + "/ids");
+    const auto slot = run.at(base + "/" + std::to_string(i));
+    run.disk.create_directory(slot);
+    fs::StableFile dir(slot, fs::StableFile::Access::directory);
+    auto id = run.disk.identity(dir);
+    receipt += id.empty() ? std::string(kIdentityChars, '-') : id;
+    claims.emplace(i, std::move(id));
+  }
+  if (!claims.empty()) fs::write_atomic(run.disk, run.at(base + "/ids"), receipt);
+  return claims;
+}
+
+void place_step(Run& run, const Step& step, std::size_t i, std::uint64_t tx, const DirClaims& claims, fs::Parents& parents) {
+  const auto target = run.at(step.to);
+  parents.pin(target);
+  if (step.op == Step::Op::make_dir) {
+    const auto slot = run.at(claims_base(tx) + "/" + std::to_string(i));
+    parents.pin(slot);
+    fs::StableFile reserved(slot, fs::StableFile::Access::directory);
+    const auto& id = claims.at(i);
+    if ((!id.empty() && run.disk.identity(reserved) != id) || !fs::empty_directory(slot))
+      throw fs::Error("reserved directory changed before placement: " + step.to, 0);
+    run.disk.rename(reserved, target, parents);
+    return;
+  }
+  const auto from = run.at(step.from);
+  parents.pin(from);
+  const auto fresh = run.fresh_files.find(step.from);
+  if (fresh != run.fresh_files.end()) {
+    // This is the same non-write-shared kernel file that received and flushed the hashed bytes.
+    run.disk.rename(*fresh->second, target, parents);
+    run.fresh_files.erase(fresh);
+    return;
+  }
+  fs::StableFile source(from, step.sha256.empty() ? fs::StableFile::Access::directory : fs::StableFile::Access::mutate);
+  if (!step.sha256.empty() && source.hash().sha256 != step.sha256)
+    throw fs::Error("transaction source changed before its move: " + step.from, 0);
+  const auto linked = run.staged_links.find(step.from);
+  if (linked != run.staged_links.end()) {
+    const auto id = run.disk.identity(*linked->second);
+    if (id.empty() || id != run.disk.identity(source)) throw fs::Error("staged link changed before placement: " + step.from, 0);
+    run.shared_targets.emplace(step.to, id);
+  }
+  run.disk.rename(source, target, parents);
 }
 
 // Makes the steps, then commits `next`. Any failure before the commit undoes them, so the install
 // is as it was; a crash instead leaves `pending` in the journal for the next run to undo.
 bool transact(Run& run, Journal next, const std::vector<Step>& steps, std::uint64_t tx, const char* action) {
   Journal& j = run.journal;
+  const auto claims = reserve_dirs(run, steps, tx);
+  std::size_t completed = 0;
   j.pending = journal::Pending{tx, action, steps};
   j.next = tx + 1;  // a number is never reused, even if this transaction is undone
   journal::save(run.disk, run.root, j);
   try {
-    for (const Step& step : steps) {
-      fs::refuse_links(run.root, step.to);
-      if (step.op == Step::Op::make_dir) {
-        run.disk.create_directory(run.at(step.to));
-      } else {
-        fs::refuse_links(run.root, step.from);
-        if (!step.sha256.empty() && checked_before_move(step, tx) && fs::hash_file(run.at(step.from)).sha256 != step.sha256)
-          throw std::runtime_error("transaction source changed before its move: " + step.from);
-        run.disk.move(run.at(step.from), run.at(step.to), false);
+    fs::Parents parents(run.root, true);
+    for (; completed < steps.size(); ++completed) {
+      try {
+        place_step(run, steps[completed], completed, tx, claims, parents);
+      } catch (const fs::Changed&) {
+        ++completed;  // the rename happened before its durability barrier failed
+        throw;
       }
     }
+    run.disk.flush(parents);  // fresh placements and both of their namespaces precede the commit
+    if (parents.reopen_error()) run.note("Used immediate directory flushes for extracted files. The filesystem refused "
+        "a write-through reopen (Windows error " + std::to_string(parents.reopen_error()) + ").");
+    if (next.current) check_before_commit(run, *next.current);
     journal::save(run.disk, run.root, next);
   } catch (const std::exception& e) {
+    run.payload_handles.clear();
+    run.staged_links.clear();
+    run.fresh_files.clear();
     run.report.outcome = "failed";
     run.report.error = e.what();
-    record_space_error(run, e);
     try {
-      for (auto it = steps.rbegin(); it != steps.rend(); ++it) undo(run, *it);
+      while (completed) { --completed; undo(run, steps[completed], completed, claims, true); }
       j.pending.reset();
       journal::save(run.disk, run.root, j);
       run.report.error += "; the change was undone";
     } catch (const std::exception& again) {
-      if (!run.report.space_failure) record_space_error(run, again);
       run.report.error += std::string("; undoing it failed too (") + again.what() + "), so the next run finishes undoing it";
     }
     return false;
   }
+  run.payload_handles.clear();  // a retired generation may name a file we held via another link
   run.journal = std::move(next);
   return true;
 }
@@ -543,15 +770,17 @@ void follow_moves(std::map<std::string, File>& entries, const std::vector<Step>&
   for (const Step& step : steps) {
     if (step.op != Step::Op::move) continue;
     std::vector<File> moved;
-    for (auto it = entries.begin(); it != entries.end();) {
-      if (paths::within(it->first, step.from)) {
-        File f = it->second;
-        f.path = step.to + f.path.substr(step.from.size());
-        moved.push_back(std::move(f));
-        it = entries.erase(it);
-      } else {
-        ++it;
-      }
+    const std::string from = fold(step.from);
+    const auto take = [&](auto it) {
+      File f = std::move(it->second);
+      f.path = step.to + f.path.substr(step.from.size());
+      moved.push_back(std::move(f));
+      return entries.erase(it);
+    };
+    if (auto it = entries.find(from); it != entries.end()) take(it);
+    if (step.sha256.empty()) {  // a folder move also relocates its descendants
+      const std::string prefix = from + "/";
+      for (auto it = entries.lower_bound(prefix); it != entries.end() && it->first.starts_with(prefix);) it = take(it);
     }
     for (File& f : moved) {
       std::string key = fold(f.path);
@@ -591,8 +820,16 @@ std::string staging_base(std::uint64_t tx, std::size_t index) {
 }
 
 // Creates the missing folders above `file` (relative). Staging only, so no journal entry is needed.
-void make_parents(Run& run, std::string_view file) {
+void make_parents(Run& run, std::string_view file, fs::Parents& pins) {
+  const auto target = run.at(file);
+  try {
+    pins.pin(target);
+    return;
+  } catch (const fs::Error& e) {
+    if (e.code() != ERROR_PATH_NOT_FOUND && e.code() != ERROR_FILE_NOT_FOUND) throw;
+  }
   for (const std::string& dir : ancestors(file)) {
+    pins.pin(run.at(dir));
     const fs::Stat s = fs::stat(run.at(dir));
     if (!s.exists) {
       run.disk.create_directory(run.at(dir));
@@ -600,13 +837,14 @@ void make_parents(Run& run, std::string_view file) {
       throw fs::Error(dir + " is not an ordinary folder", 0);
     }
   }
+  pins.pin(target);
 }
 
 // Writes the files a package delivers into staging, checking each against its manifest entry.
 class StagingSink final : public package::Sink {
  public:
   StagingSink(Run& run, const manifest::Manifest& manifest, const std::map<std::string, std::string>& targets, StagedFiles& out)
-      : run_(&run), targets_(&targets), out_(&out) {
+      : run_(&run), parents_(run.root), targets_(&targets), out_(&out) {
     for (const auto& file : manifest.files) infos_.emplace(fold(file.first), &file);
   }
 
@@ -617,8 +855,8 @@ class StagingSink final : public package::Sink {
     if (info == infos_.end() || target == targets_->end()) throw PackageProblem("it delivered an unexpected file " + entry.path);
     file_ = info->second;
     to_ = target->second;
-    make_parents(*run_, to_);
-    writer_ = run_->disk.create_file(run_->at(to_));
+    make_parents(*run_, to_, parents_);
+    writer_ = run_->disk.create_staged_file(run_->at(to_));
     hasher_ = std::make_unique<sha256::Hasher>();
     written_ = 0;
   }
@@ -635,14 +873,17 @@ class StagingSink final : public package::Sink {
     if (written_ != file_->second.size) throw PackageProblem(file_->first + " is smaller than its manifest says");
     const std::string sha = hasher_->finish_hex();
     if (sha != file_->second.sha256) throw PackageProblem(file_->first + " does not match its SHA-256 in the manifest");
-    writer_->close();
+    auto proof = writer_->seal();
     writer_.reset();
-    (*out_)[key_] = {to_, sha, written_, fs::stat(run_->at(to_)).mtime};
+    const auto time = proof ? proof->info().mtime : fs::stat(run_->at(to_)).mtime;
+    if (proof) run_->fresh_files.emplace(to_, std::move(proof));
+    (*out_)[key_] = {to_, sha, written_, time};
   }
 
  private:
   using ManifestFile = std::pair<std::string, manifest::FileInfo>;
   Run* run_;
+  fs::Parents parents_;
   const std::map<std::string, std::string>* targets_;
   StagedFiles* out_;
   std::map<std::string, const ManifestFile*> infos_;
@@ -674,33 +915,211 @@ const Generation* generation(const std::optional<Generation>& g) {
   return g ? &*g : nullptr;
 }
 
-// Reuses an intact payload folder of this package version from the current or previous generation.
-bool reuse_payload(const Run& run, Planned& p) {
+// The files of a generation's payload folder `folder`.
+std::vector<const File*> files_in(const Generation& gen, const std::string& folder) {
+  std::vector<const File*> out;
+  for (const File& f : gen.files) {
+    if (f.path.size() > folder.size() && paths::within(f.path, folder)) out.push_back(&f);
+  }
+  return out;
+}
+
+// Only files of this package in one of its own version folders may be shared.
+bool private_folder(const journal::Package& p) {
+  const std::string owner = std::string(kPackages) + "/" + p.id + "/";
+  return p.payload.starts_with(owner) && p.payload.size() > owner.size() &&
+         p.payload.find('/', owner.size()) == std::string::npos;
+}
+
+bool placed(const fs::Stat& s, const File& f) {
+  return s.exists && !s.directory && !s.link && s.size == f.size && s.mtime == f.mtime;
+}
+
+// Keep only journal names inside the owning package's private version directories. A normalized
+// name and file ID from each opened handle prevent two spellings of one name from counting twice.
+void index_private_names(Run& run, const Generation& gen) {
+  std::map<std::string, std::string> folders;
+  for (const auto& p : gen.packages) if (private_folder(p)) folders.emplace(p.id, p.payload);
+  for (const auto& f : gen.files) {
+    if (!is_payload(f.path) || f.adopted) continue;
+    const auto dir = folders.find(f.package);
+    if (dir != folders.end() && f.path.size() > dir->second.size() && paths::within(f.path, dir->second))
+      run.private_names[{f.package, f.sha256}].insert(f.path);
+  }
+}
+
+bool known_names(Run& run, const File& f, const fs::StableFile& file) {
+  const auto id = run.disk.identity(file);
+  const auto count = file.links();
+  if (id.empty() || !count) return false;
+  if (count == 1) return true;
+  const auto candidates = run.private_names.find({f.package, f.sha256});
+  if (candidates == run.private_names.end() || count > candidates->second.size()) return false;
+  std::set<std::wstring> names;
+  for (const auto& path : candidates->second) {
+    fs::refuse_links(run.root, path);
+    if (!fs::stat(run.at(path)).exists) continue;
+    fs::StableFile other(run.at(path));
+    if (run.disk.identity(other) == id) {
+      auto name = other.canonical_name();
+      if (name.empty()) return false;
+      names.insert(std::move(name));
+    }
+  }
+  return names.size() == count && file.links() == count;
+}
+
+bool check_payload(Run& run, const File& f, bool verify, bool for_link = false) {
+  fs::refuse_links(run.root, f.path);
+  const Path path = run.at(f.path);
+  if (!placed(fs::stat(path), f)) {
+    run.damaged.insert({f.package, f.sha256});
+    return false;
+  }
+  if (!verify) return true;
+  auto handle = std::make_unique<fs::StableFile>(path, for_link);
+  const auto info = handle->info();
+  if (!placed(info, f) || handle->hash().sha256 != f.sha256) {
+    run.damaged.insert({f.package, f.sha256});
+    return false;
+  }
+  if (info.readonly && run.report.action == "apply") return false;
+  if (!known_names(run, f, *handle)) {
+    if (run.sharing_errors.insert(ERROR_INVALID_DATA).second)
+      run.note("Cannot account for every private name of " + f.path + ". This file cannot be shared.");
+    return false;
+  }
+  run.payload_handles.push_back(std::move(handle));
+  return true;
+}
+
+// Enumerate only directories named by the records, checking each component before looking inside.
+// A matching record count alone says nothing about extra DLLs beside the recorded ones.
+struct FoldLess {
+  bool operator()(const std::string& a, const std::string& b) const { return fold(a) < fold(b); }
+};
+using Inventory = std::map<std::string, fs::Listings::Children, FoldLess>;
+
+bool expected_children(const journal::Package& p, const std::vector<const File*>& files, Inventory& dirs) {
+  if (!private_folder(p) || files.empty()) return false;
+  for (const File* f : files) {
+    if (f->adopted || f->package != p.id || !f->path.starts_with(p.payload + "/")) return false;
+    std::string dir = p.payload;
+    for (std::size_t begin = dir.size() + 1;;) {
+      const auto slash = f->path.find('/', begin);
+      const auto name = f->path.substr(begin, slash - begin);
+      const bool subdir = slash != std::string::npos;
+      const auto [entry, added] = dirs[dir].emplace(fold(name), subdir);
+      if (!added && (!subdir || !entry->second)) return false;
+      if (!subdir) break;
+      dir += "/" + name;
+      begin = slash + 1;
+    }
+  }
+  return true;
+}
+
+bool exact_folder(Run& run, const journal::Package& p, const std::vector<const File*>& files, fs::Listings& listings) {
+  Inventory dirs;
+  if (!expected_children(p, files, dirs)) return false;
+  for (const auto& [dir, children] : dirs) {
+    fs::refuse_links(run.root, dir);
+    try {
+      if (!listings.exactly(dir, children)) return false;
+    } catch (const fs::Error& e) {
+      throw fs::Error("Cannot verify private directory " + dir + " (Windows error " + std::to_string(e.code()) + ")", e.code());
+    }
+  }
+  return true;
+}
+
+void sharing_unavailable(Run& run, const fs::Error& e, bool creating_link = false) {
+  const bool volume = creating_link && (e.code() == ERROR_NOT_SUPPORTED || e.code() == ERROR_INVALID_FUNCTION);
+  if (volume) run.try_links = false;
+  if (run.sharing_errors.insert(e.code()).second)
+    run.note("private payload sharing unavailable (" + std::string(e.what()) + "). Extracting " +
+             (volume ? "remaining files on this volume." : "the affected file from the package."));
+}
+
+bool reuse_payload(Run& run, Planned& p, bool verify) {
+  std::map<std::string, const manifest::FileInfo*> by_path;
+  for (const auto& [path, info] : p.package->manifest.files) {
+    if (paths::within(path, "native/payload")) by_path.emplace(path.substr(kPayloadPrefix.size()), &info);
+  }
+  std::set<std::string> tried;
   for (const Generation* gen : {generation(run.journal.current), generation(run.journal.previous)}) {
     if (!gen) continue;
     for (const journal::Package& kept : gen->packages) {
-      if (kept.id != p.record.id || kept.manifest_sha256 != p.record.manifest_sha256 || kept.payload.empty()) continue;
-      std::vector<File> files;
-      bool intact = true;
-      for (const File& f : gen->files) {
-        if (!paths::within(f.path, kept.payload)) continue;
-        if (!unchanged(run.at(f.path), f, false)) {
-          intact = false;
-          break;
+      if (kept.id != p.record.id || !private_folder(kept) || !tried.insert(kept.payload).second) continue;
+      const auto held = files_in(*gen, kept.payload);
+      if (held.size() != by_path.size()) continue;
+      const bool same = std::all_of(held.begin(), held.end(), [&](const File* f) {
+        const auto want = by_path.find(f->path.substr(kept.payload.size() + 1));
+        return want != by_path.end() && want->second->size == f->size && want->second->sha256 == f->sha256;
+      });
+      if (!same) continue;
+      const auto before = run.payload_handles.size();
+      try {
+        const bool exact = exact_folder(run, kept, held, run.listings);
+        if (!exact) run.unsafe_folders.insert(kept.payload);
+        if (exact && std::all_of(held.begin(), held.end(), [&](const File* f) { return check_payload(run, *f, verify); })) {
+          p.record.payload = kept.payload;
+          p.payload.clear();
+          for (std::size_t n = 0; n < held.size(); ++n) {
+            p.payload.push_back(*held[n]);
+            if (verify) run.shared_targets[held[n]->path] = run.disk.identity(*run.payload_handles[before + n]);
+          }
+          return true;
         }
-        files.push_back(f);
+      } catch (const fs::Error& e) {
+        sharing_unavailable(run, e);
       }
-      if (intact && !files.empty()) {
-        p.record.payload = kept.payload;
-        p.payload = std::move(files);
-        return true;
-      }
+      run.payload_handles.resize(before);
     }
   }
   return false;
 }
 
-Planned work_out(const Run& run, const planner::Decision& decision, std::size_t index, std::uint64_t tx) {
+void check_before_commit(Run& run, const Generation& next) {
+  // Recheck activation's own view after the last move. Reused names must still make an
+  // exact folder. New private folders were claimed by an exclusive make_dir in this intent.
+  run.listings.forget();
+  index_private_names(run, next);
+  for (const auto& p : next.packages) {
+    if (p.payload.empty()) continue;
+    const auto files = files_in(next, p.payload);
+    if (!exact_folder(run, p, files, run.listings))
+      throw fs::Error("private payload folder changed before commit: " + p.payload, 0);
+    for (const File* f : files) {
+      const auto shared = run.shared_targets.find(f->path);
+      if (shared != run.shared_targets.end()) {
+        auto pinned = std::make_unique<fs::StableFile>(run.at(f->path), false);
+        if (run.disk.identity(*pinned) != shared->second || !known_names(run, *f, *pinned))
+          throw fs::Error("private link has an unverified name before commit: " + f->path, 0);
+        run.payload_handles.push_back(std::move(pinned));
+      }
+      if (!check_payload(run, *f, false))
+        throw fs::Error("private payload file changed before commit: " + f->path, 0);
+    }
+  }
+}
+
+void fresh_payload(Run& run, Planned& p, std::uint64_t tx) {
+  p.payload.clear();
+  p.record.payload = std::string(kPackages) + "/" + p.record.id + "/" +
+                     p.record.version.substr(0, kMaxVersionInFolderName) + "_" + std::to_string(tx);
+  if (const std::string why = paths::problem(p.record.payload); !why.empty())
+    throw PackageProblem("its payload cannot go to " + p.record.payload + ": " + why);
+  fs::refuse_links(run.root, std::string(kPackages) + "/" + p.record.id);
+  const std::string base = p.record.payload;
+  for (unsigned n = 2; fs::stat(run.at(p.record.payload)).exists; ++n) {
+    if (n > 65536) throw fs::Error("cannot find an unused private folder beside " + base, 0);
+    p.record.payload = base + "-" + std::to_string(n);
+  }
+  p.stage_payload = true;
+}
+
+Planned work_out(Run& run, const planner::Decision& decision, std::size_t index, std::uint64_t tx) {
   const package::Package& pkg = *decision.item.package;
   const manifest::Manifest& m = pkg.manifest;
   Planned p;
@@ -731,14 +1150,7 @@ Planned work_out(const Run& run, const planner::Decision& decision, std::size_t 
     }
     p.roots.push_back(std::move(target));
   }
-  if (has_payload && !reuse_payload(run, p)) {
-    p.record.payload = std::string(kPackages) + "/" + m.id + "/" + m.version.text.substr(0, kMaxVersionInFolderName) + "_" +
-                       std::to_string(tx);
-    if (const std::string why = paths::problem(p.record.payload); !why.empty()) {
-      throw PackageProblem("its payload cannot go to " + p.record.payload + ": " + why);
-    }
-    p.stage_payload = true;
-  }
+  if (has_payload && !reuse_payload(run, p, false)) fresh_payload(run, p, tx);
   return p;
 }
 
@@ -782,10 +1194,12 @@ bool places(Act act) {
 
 // Where the file at `path` goes when the loader displaces it (ADR 0035): it becomes the path's
 // original unless one is kept already, in which case it is kept as a changed copy.
-void displace(const Run& run, RootPlan& rp, const Path& target, std::uint64_t tx) {
-  const fs::Hash h = fs::hash_file(target);
+void displace(Run& run, RootPlan& rp, const Path& target, std::uint64_t tx) {
+  fs::refuse_links(run.root, rp.path);
+  fs::StableFile source(target);
+  const fs::Hash h = source.hash();
   rp.found = {h.size, h.sha256};
-  rp.mtime = fs::stat(target).mtime;
+  rp.mtime = source.info().mtime;
   const bool kept = std::any_of(run.journal.originals.begin(), run.journal.originals.end(),
                                 [&](const File& o) { return fold(o.path) == fold(rp.path); });
   rp.original = rp.act == Act::take_over && !kept;
@@ -801,20 +1215,20 @@ void displace(const Run& run, RootPlan& rp, const Path& target, std::uint64_t tx
 }
 
 // What happens to one root file of the plan. Throws PackageProblem if its package cannot place it.
-RootPlan decide(const Run& run, const Planned::Root& r, const File* current, std::uint64_t tx) {
+RootPlan decide(Run& run, const Planned::Root& r, const File* current, std::uint64_t tx) {
   RootPlan rp;
   rp.path = r.path;
   rp.package_path = r.package_path;
   rp.info = r.info;
   rp.current = current;
-  fs::refuse_links(run.root, r.path);
+  run.refuse_links(r.path);
   for (const std::string& dir : ancestors(r.path)) {
-    const fs::Stat above = fs::stat(run.at(dir));
+    const fs::Stat above = run.stat(dir);
     if (!above.exists) break;
     if (!above.directory) throw PackageProblem(dir + " is a file, so " + r.path + " cannot be placed");
   }
   const Path target = run.at(r.path);
-  const fs::Stat s = fs::stat(target);
+  const fs::Stat s = run.stat(r.path);
   if (s.exists && (s.directory || s.link)) throw PackageProblem(r.path + " exists as a folder or a link");
   // A replace-owned path holds the package's file (ADR 0035): whatever else is found there is kept
   // aside and the package's copy goes in. Create-only files belong to the user once they exist.
@@ -823,7 +1237,7 @@ RootPlan decide(const Run& run, const Planned::Root& r, const File* current, std
     rp.act = Act::install;
   } else if (current) {
     if (current->sha256 == r.info.sha256) {
-      if (unchanged(target, *current, false)) {
+      if ((s.size == current->size && s.mtime == current->mtime) || unchanged(run, r.path, *current, true)) {
         rp.act = Act::keep;
       } else {
         rp.act = create_only ? Act::keep_edited : current->adopted ? Act::take_over : Act::put_back;
@@ -833,22 +1247,23 @@ RootPlan decide(const Run& run, const Planned::Root& r, const File* current, std
     } else if (current->adopted) {
       rp.act = Act::take_over;  // the user's file, which the package no longer matches
     } else {
-      rp.act = unchanged(target, *current, true) ? Act::replace : Act::put_back;
+      rp.act = unchanged(run, r.path, *current, true) ? Act::replace : Act::put_back;
     }
-  } else if (fs::hash_file(target).sha256 == r.info.sha256) {
-    rp.act = Act::adopt;
-    rp.mtime = s.mtime;
-  } else if (create_only) {
-    rp.act = Act::skip;
   } else {
-    rp.act = Act::take_over;
+    fs::refuse_links(run.root, r.path);
+    if (fs::hash_file(target).sha256 == r.info.sha256) {
+      rp.act = Act::adopt;
+      rp.mtime = fs::stat(target).mtime;
+    } else {
+      rp.act = create_only ? Act::skip : Act::take_over;
+    }
   }
   if (rp.act == Act::put_back || rp.act == Act::take_over) displace(run, rp, target, tx);
   return rp;
 }
 
 // Decides every root file: the plan's, and the current generation's that the plan no longer has.
-std::vector<RootPlan> check_roots(const Run& run, const std::vector<Planned>& planned, std::uint64_t tx) {
+std::vector<RootPlan> check_roots(Run& run, const std::vector<Planned>& planned, std::uint64_t tx) {
   std::map<std::string, const File*> current;
   if (run.journal.current) {
     for (const File& f : run.journal.current->files) {
@@ -869,6 +1284,8 @@ std::vector<RootPlan> check_roots(const Run& run, const std::vector<Planned>& pl
       } catch (const PackageProblem& e) {
         throw Broken{planned[i].index, e.what()};
       } catch (const fs::Error& e) {
+        if (e.code()) throw fs::Error(r.path + " could not be checked. The next start will try again (" +
+                                     std::string(e.what()) + ")", e.code());
         throw Broken{planned[i].index, e.what()};
       }
     }
@@ -881,8 +1298,8 @@ std::vector<RootPlan> check_roots(const Run& run, const std::vector<Planned>& pl
       rp.current = &f;
       rp.info = {f.size, f.sha256};
       rp.linked = through_link(run, f.path);
-      rp.missing = !rp.linked && !fs::stat(run.at(f.path)).exists;
-      rp.act = !rp.linked && !f.adopted && unchanged(run.at(f.path), f, true) ? Act::remove : Act::drop;
+      rp.missing = !rp.linked && !run.stat(f.path).exists;
+      rp.act = !rp.linked && !f.adopted && unchanged(run, f.path, f, true) ? Act::remove : Act::drop;
       out.push_back(std::move(rp));
     }
   }
@@ -937,63 +1354,69 @@ std::map<std::string, std::string> staging_targets(const Planned& p, std::size_t
   return targets;
 }
 
+// Successful links are disposable staging entries until their normal journaled file moves.
+void link_unchanged(Run& run, const Planned& p, std::uint64_t tx, StagedFiles& done) {
+  if (!p.stage_payload || !run.try_links) return;
+  std::map<std::string, std::vector<const File*>> held;
+  for (const Generation* gen : {generation(run.journal.current), generation(run.journal.previous)}) {
+    if (!gen) continue;
+    for (const journal::Package& kept : gen->packages) {
+      if (kept.id != p.record.id || !private_folder(kept)) continue;
+      for (const File* f : files_in(*gen, kept.payload)) {
+        if (!f->adopted && f->package == kept.id && f->path.starts_with(kept.payload + "/"))
+          held[f->path.substr(kept.payload.size() + 1)].push_back(f);
+      }
+    }
+  }
+  for (const auto& [path, info] : p.package->manifest.files) {
+    if (!paths::within(path, "native/payload")) continue;
+    const auto candidates = held.find(path.substr(kPayloadPrefix.size()));
+    const auto key = fold(path);
+    if (candidates == held.end() || done.count(key)) continue;
+    // Keep a proposed link separate from the extraction destination. Even a filesystem that
+    // creates a name and then reports failure cannot obstruct extraction of the archive bytes.
+    const std::string to = staging_base(tx, p.index) + "/links/" + path.substr(kPayloadPrefix.size());
+    for (const File* f : candidates->second) {
+      if (f->size != info.size || f->sha256 != info.sha256) continue;
+      bool linking = false;
+      try {
+        if (!check_payload(run, *f, true, true)) continue;
+        auto proof = std::move(run.payload_handles.back());
+        run.payload_handles.pop_back();
+        make_parents(run, to);
+        fs::Parents parents(run.root);
+        parents.pin(run.at(f->path));
+        parents.pin(run.at(to));
+        linking = true;
+        run.disk.link(run.at(f->path), run.at(to));
+        linking = false;
+        fs::StableFile linked(run.at(to));
+        if (!placed(linked.info(), *f) || run.disk.identity(linked) != run.disk.identity(*proof))
+          throw fs::Error("the proposed link differs from its verified source: " + to, 0);
+        run.private_names[{f->package, f->sha256}].insert(to);
+        run.staged_links.emplace(to, std::move(proof));
+      } catch (const fs::Error& e) {
+        sharing_unavailable(run, e, linking);
+        if (!run.try_links) return;
+        break;  // the archive supplies this file; subsequent files can still link
+      }
+      done.emplace(key, Staged{to, f->sha256, f->size, f->mtime});
+      break;
+    }
+  }
+}
+
 // Declared sizes are untrusted: a manifest and an archive index may each say up to 2^63 - 1 bytes per
 // file, so sums saturate instead of wrapping around to a size that passes the space check (NLCORE-05).
 std::uint64_t add_size(std::uint64_t a, std::uint64_t b) {
   return a > std::numeric_limits<std::uint64_t>::max() - b ? std::numeric_limits<std::uint64_t>::max() : a + b;
 }
 
-struct Space {
-  std::uint64_t available = 0;  // free for this user
-  std::uint64_t total = 0;      // the whole volume
-};
+using Space = fs::Space;
 
-std::optional<Space> disk_space(const Run& run) {
-  std::wstring dir = std::filesystem::absolute(run.root).native();
-  if (dir.back() != L'\\') dir += L'\\';
-  ULARGE_INTEGER available{}, total{};
-  if (!GetDiskFreeSpaceExW(dir.c_str(), &available, &total, nullptr)) return std::nullopt;  // cannot tell
-  return Space{available.QuadPart, total.QuadPart};
-}
-
-void remember_space_failure(Run& run, const SpaceFailure& failure) noexcept {
-  if (!run.report.space_failure || !run.report.space_failure->runtime_too_large)
-    run.report.space_failure = failure;
-}
-
-void check_package_capacity(Run& run, const Planned& p, const std::optional<Space>& space, std::uint64_t own) {
-  if (!space || !own) return;
-  const bool runtime = p.record.remix.has_value();
-  if (own <= space->total && (!runtime || kSpareBytes <= space->total - own)) return;
-  if (runtime) remember_space_failure(run, {true, 0, own, space->available, kSpareBytes, space->total, true});
-  throw Broken{p.index, "its files declare " + std::to_string(own >> 20) +
-      (runtime ? " MiB and the loader must reserve 64 MiB, more than this disk holds (" :
-                 " MiB, more than this disk holds (") + std::to_string(space->total >> 20) + " MiB)"};
-}
-
-void record_space_error(Run& run, DWORD code) noexcept {
-  if (code != ERROR_DISK_FULL && code != ERROR_HANDLE_DISK_FULL) return;
-  auto figures = run.staging_space;
-  figures.windows_error = code;
-  figures.reserve = kSpareBytes;
-  figures.available.reset();  // preflight space can be stale after a failed write
-  try {
-    if (const auto space = disk_space(run)) {
-      figures.available = space->available;
-      figures.capacity = space->total;
-    }
-  } catch (...) { }  // a diagnostic must never interrupt the transaction's undo
-  remember_space_failure(run, figures);
-}
-
-void ensure_space(Run& run, const std::optional<Space>& space, std::uint64_t needed) {
-  run.staging_space.staging = needed;
-  run.staging_space.reserve = kSpareBytes;
-  if (space) run.staging_space.capacity = space->total;
+void ensure_space(const std::optional<Space>& space, std::uint64_t needed) {
   if (!needed || !space) return;  // nothing new, or cannot tell: go ahead
   if (space->available < needed || space->available - needed < kSpareBytes) {
-    run.staging_space.available = space->available;
-    remember_space_failure(run, run.staging_space);
     throw std::runtime_error("not enough free disk space: the new files need " + std::to_string(needed >> 20) + " MiB and " +
                              std::to_string(kSpareBytes >> 20) + " MiB should stay free, but only " +
                              std::to_string(space->available >> 20) + " MiB are free");
@@ -1023,7 +1446,7 @@ void report_skipped(Report& report, const planner::Plan& plan) {
 // deployment or loader 0.7.0) can still be part of the former installation, so it is planned like the
 // rest. A migration that cannot be planned never stops the packages: they deploy as they did before
 // loader 0.8.0, the installation stays as it is, and the next apply plans it again.
-legacy::Migration plan_migration(const Run& run, std::uint64_t tx) {
+legacy::Migration plan_migration(Run& run, std::uint64_t tx) {
   try {
     std::set<std::string> owned;
     if (run.journal.current) {
@@ -1039,7 +1462,7 @@ legacy::Migration plan_migration(const Run& run, std::uint64_t tx) {
       for (const File& original : run.journal.originals) {
         if (!legacy::installed_path(original.path)) continue;
         const std::string from = std::string(journal::kOriginals) + "/" + original.path;
-        if (!through_link(run, from) && unchanged(run.at(from), original, true)) {
+        if (!through_link(run, from) && unchanged(run, from, original, true)) {
           migration.files.push_back({from, {original.sha256, original.size}, {}, {}, original.path});
         }
       }
@@ -1057,8 +1480,9 @@ legacy::Migration plan_migration(const Run& run, std::uint64_t tx) {
 // a rollback's hold is in place and the plan no longer names the packages it came from, so the hold
 // ends with this run, which therefore writes the journal even when it changes nothing else.
 void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedByPackage& staged, bool release_hold) {
-  run.staging_space = {};
-  run.staging_space.installing_runtime = plan.runtime() != nullptr;
+  run.payload_handles.clear();
+  run.shared_targets.clear();
+  run.use_listings();  // planning only reads, until the first file is staged
   std::vector<Planned> planned;
   for (std::size_t i = 0; i < plan.decisions.size(); ++i) {
     if (!plan.decisions[i].active) continue;
@@ -1124,6 +1548,15 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     return;
   }
 
+  // A no-op needs only activation's direct size/time checks. A new generation using an old
+  // folder needs its actual bytes, even if an edit preserved both of those attributes.
+  run.listings.forget();
+  records.clear();
+  for (Planned& p : planned) {
+    if (!p.payload.empty() && !reuse_payload(run, p, true)) fresh_payload(run, p, tx);
+    records.push_back(p.record);
+  }
+
   std::vector<Change> changes;
   for (const auto& file : migration.files) {
     changes.push_back({"archive-legacy", file.path});
@@ -1149,19 +1582,38 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     return;
   }
 
-  // Extract everything new. Every check happens here, before anything in place changes.
+  // Extract everything new. Every check happens here, before anything in place changes. Payload files
+  // an intact payload folder already holds are linked from there first, and not extracted (ADR 0312).
   std::vector<std::map<std::string, std::string>> targets;
   std::uint64_t needed = 0;
-  const std::optional<Space> space = disk_space(run);
+  const bool known_volume = run.disk.space(run.root).has_value();
+  if (!known_volume) {
+    run.try_links = false;
+    run.note("volume space information unavailable; staging by extraction with the filesystem's write checks");
+  }
   for (std::size_t i = 0; i < planned.size(); ++i) {
     targets.push_back(staging_targets(planned[i], i, roots, tx));
-    const StagedFiles& done = staged[planned[i].index];
+    link_unchanged(run, planned[i], tx, staged[planned[i].index]);
+  }
+  // Link errors, including partial success, are now known. Charge every unlinked file and
+  // query the space left after creating the links. The reserve and saturated sums still apply.
+  const auto space = run.disk.space(run.root);
+  if (!space && known_volume)
+    run.note("volume space information became unavailable; extracting remaining files with the filesystem's write checks");
+  for (std::size_t i = 0; i < planned.size(); ++i) {
+    const StagedFiles& done = staged.at(planned[i].index);
     std::uint64_t own = 0;
     for (const auto& file : planned[i].package->manifest.files) {
       const std::string key = fold(file.first);
-      if (targets.back().count(key) && !done.count(key)) own = add_size(own, file.second.size);
+      if (targets[i].count(key) && !done.count(key)) own = add_size(own, file.second.size);
     }
-    check_package_capacity(run, planned[i], space, own);
+    // More than the whole volume holds: no amount of freed space lets it deploy, so it is the
+    // package that is wrong, and it must not stop the others. One that only needs more free space
+    // than there is stops the run below, as it always did.
+    if (space && space->total && own > space->total) {
+      throw Broken{planned[i].index, "its files declare " + std::to_string(own >> 20) + " MiB, more than this disk holds (" +
+                                         std::to_string(space->total >> 20) + " MiB)"};
+    }
     needed = add_size(needed, own);
   }
   // The loading window's total: what the packages' files still to unpack hold. A later planning pass
@@ -1171,7 +1623,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     run.phase(Progress::unpacking);
   }
   for (const auto& file : migration.files) needed = add_size(needed, file.stock.size);
-  ensure_space(run, space, needed);
+  ensure_space(space, needed);
   for (std::size_t i = 0; i < planned.size(); ++i) {
     StagedFiles& done = staged[planned[i].index];
     std::set<std::string> missing;
@@ -1272,6 +1724,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   }
   for (const Planned& p : planned) {
     if (!p.stage_payload) continue;
+    make.emplace(fold(p.record.payload), p.record.payload);  // never merge into a pre-existing folder
     const StagedFiles& done = staged.at(p.index);
     for (const auto& file : p.package->manifest.files) {
       if (!paths::within(file.first, "native/payload")) continue;
@@ -1391,6 +1844,17 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   finish(run);
 }
 
+std::uint64_t next_transaction(Run& run) {
+  auto tx = run.journal.next;
+  while (fs::stat(run.at(std::string(kStaging) + "/" + std::to_string(tx))).exists) {
+    if (tx >= static_cast<std::uint64_t>(INT64_MAX) - 1) throw fs::Error("staging numbers exhausted", 0);
+    ++tx;
+  }
+  if (run.staging_blocked || tx != run.journal.next)
+    run.note("Earlier staging is still occupied. A fresh staging location is available at staging/" + std::to_string(tx));
+  return tx;
+}
+
 // --- rollback, uninstall, recover -----------------------------------------------------------------
 
 void roll_back(Run& run) {
@@ -1399,6 +1863,7 @@ void roll_back(Run& run) {
     if (run.report.outcome == "unchanged") refuse(run, "nothing has been deployed here, so there is nothing to roll back to");
     return;
   }
+  run.use_listings();  // its checks only read, until the transaction
   const Journal& j = run.journal;
   if (!j.previous) {
     refuse(run, "there is no previous generation to roll back to");
@@ -1407,12 +1872,37 @@ void roll_back(Run& run) {
   const Generation none;
   const Generation& prev = *j.previous;
   const Generation& cur = j.current ? *j.current : none;
-  const std::uint64_t tx = j.next;
+  const std::uint64_t tx = next_transaction(run);
   const std::string backup = std::string(kBackup) + "/" + std::to_string(tx);
 
+  index_private_names(run, cur);
+  index_private_names(run, prev);
   for (const File& f : prev.files) {
-    if (is_payload(f.path) && !unchanged(run.at(f.path), f, false)) {
-      refuse(run, f.path + " is missing or changed, so the previous generation cannot be restored");
+    if (!is_payload(f.path)) continue;
+    const auto owners = std::count_if(prev.packages.begin(), prev.packages.end(), [&](const auto& p) {
+      return private_folder(p) && p.id == f.package && f.path.size() > p.payload.size() && paths::within(f.path, p.payload);
+    });
+    if (owners != 1 || f.adopted) {
+      refuse(run, f.path + " is not owned by exactly one matching private payload. Cannot roll back.");
+      return;
+    }
+  }
+  for (const auto& p : prev.packages) {
+    if (p.payload.empty()) continue;
+    try {
+      const auto files = files_in(prev, p.payload);
+      if (!exact_folder(run, p, files, run.listings)) {
+        refuse(run, p.payload + " has missing, extra or unsafe entries; cannot restore the previous generation");
+        return;
+      }
+      for (const File* f : files) {
+        if (!check_payload(run, *f, true)) {
+          refuse(run, f->path + " is missing or changed, so the previous generation cannot be restored");
+          return;
+        }
+      }
+    } catch (const fs::Error& e) {
+      refuse(run, "cannot verify the previous generation's private payload: " + std::string(e.what()));
       return;
     }
   }
@@ -1428,7 +1918,7 @@ void roll_back(Run& run) {
   std::map<std::string, std::string> make;
   const auto parents_of = [&](std::string_view file) {
     for (const std::string& dir : ancestors(file)) {
-      if (!make.count(fold(dir)) && !fs::stat(run.at(dir)).exists) make.emplace(fold(dir), dir);
+      if (!make.count(fold(dir)) && !run.stat(dir).exists) make.emplace(fold(dir), dir);
     }
   };
   std::vector<Step> aside;
@@ -1445,8 +1935,8 @@ void roll_back(Run& run) {
       refuse(run, mine->path + ": its path now passes through a link, so the rollback does not move it");
       return;
     }
-    if (!unchanged(run.at(mine->path), *mine, true)) {
-      if (fs::stat(run.at(mine->path)).exists) run.note(mine->path + ": left in place; it changed after the loader placed it");
+    if (!unchanged(run, mine->path, *mine, true)) {
+      if (run.stat(mine->path).exists) run.note(mine->path + ": left in place; it changed after the loader placed it");
       left.insert(key);
       continue;
     }
@@ -1463,7 +1953,7 @@ void roll_back(Run& run) {
       // The same file in both generations stays where it is, and the restored generation records it
       // as placed: it has to be there as placed. No copy of it is kept anywhere (NLCORE-04).
       if (!theirs->adopted && !mine->second->adopted &&
-          (through_link(run, theirs->path) || !unchanged(run.at(theirs->path), *mine->second, false))) {
+          (through_link(run, theirs->path) || !unchanged(run, theirs->path, *mine->second, true))) {
         refuse(run, theirs->path + " is missing or changed, so the previous generation cannot be restored as it was; "
                                    "apply puts the package's copy back, then roll back");
         return;
@@ -1476,11 +1966,11 @@ void roll_back(Run& run) {
       refuse(run, theirs->path + ": its path, or its kept copy's, now passes through a link, so the rollback does not restore it");
       return;
     }
-    if (from.empty() || !unchanged(run.at(from), *theirs, true)) {
+    if (from.empty() || !unchanged(run, from, *theirs, true)) {
       refuse(run, "the kept copy of " + theirs->path + " is missing or changed, so the previous generation cannot be restored");
       return;
     }
-    if (fs::stat(run.at(theirs->path)).exists && !freed.count(key)) {
+    if (run.stat(theirs->path).exists && !freed.count(key)) {
       refuse(run, theirs->path + " is in the way: it changed, or the loader did not place it");
       return;
     }
@@ -1503,7 +1993,7 @@ void roll_back(Run& run) {
     }
   }
   std::erase_if(target.files, [&](const File& f) {
-    if (!f.adopted || unchanged(run.at(f.path), f, false)) return false;
+    if (!f.adopted || unchanged(run, f.path, f, false)) return false;
     run.note(f.path + ": no longer there as it was; the restored generation does without it");
     return true;
   });
@@ -1611,6 +2101,34 @@ void recover_only(Run& run) {
   }
 }
 
+// Revalidate only evidence discovered by this run against the generation actually selected.
+void check_last_good(Run& run) {
+  if (!run.report.ok() && run.journal.current) {
+    run.report.generation = run.journal.current->number;
+    list_packages(run.report, run.journal.current->packages);
+  }
+  if (!run.journal.current || (run.damaged.empty() && run.unsafe_folders.empty())) return;
+  const auto& gen = *run.journal.current;
+  for (const File& f : gen.files) {
+    if (!is_payload(f.path) || !run.damaged.contains({f.package, f.sha256})) continue;
+    try {
+      fs::refuse_links(run.root, f.path);
+      fs::StableFile file(run.at(f.path));
+      if (placed(file.info(), f) && file.hash().sha256 == f.sha256) continue;
+    } catch (const fs::Error&) { }
+    run.report.activation_error = "Cannot activate the selected generation: unrepaired private file " + f.path;
+    return;
+  }
+  for (const auto& p : gen.packages) {
+    if (!run.unsafe_folders.contains(p.payload)) continue;
+    try {
+      if (exact_folder(run, p, files_in(gen, p.payload), run.listings)) continue;
+    } catch (const fs::Error&) { }
+    run.report.activation_error = "Cannot activate the selected generation: unverified private directory " + p.payload;
+    return;
+  }
+}
+
 // Runs a command; anything that goes wrong (other than an invalid journal) becomes a failed report.
 template <class Body>
 Report guarded(Run& run, Body&& body) {
@@ -1621,8 +2139,10 @@ Report guarded(Run& run, Body&& body) {
   } catch (const std::exception& e) {
     run.report.outcome = "failed";
     run.report.error = e.what();
-    record_space_error(run, e);
   }
+  check_last_good(run);
+  if (!run.report.activation_error.empty()) run.note(run.report.activation_error);
+  if (!run.listings.fallback_note().empty()) run.note(run.listings.fallback_note());
   run.report.operations = run.disk.operations();
   return std::move(run.report);
 }
@@ -1633,13 +2153,11 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
              const manifest::Version& loader, const Options& options) {
   Run run(root, options, "apply");
   return guarded(run, [&] {
+    Lock lock;
+    if (!begin(run, lock)) return;
     // A rollback's hold is compared with the plan as it stands, before any package is re-planned as
     // broken: a package that cannot be deployed must not turn a held set into one that is deployed.
     const planner::Plan first = planner::make_plan(considered, config, loader);
-    // Creating the lock or recovering an interrupted write can itself encounter a full volume.
-    run.staging_space.installing_runtime = first.runtime() != nullptr;
-    Lock lock;
-    if (!begin(run, lock)) return;
     bool release_hold = false;
     if (run.journal.hold) {
       if (plan_set(first) == *run.journal.hold) {
@@ -1654,7 +2172,9 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
       }
       release_hold = true;
     }
-    const std::uint64_t tx = run.journal.next;
+    if (run.journal.current) index_private_names(run, *run.journal.current);
+    if (run.journal.previous) index_private_names(run, *run.journal.previous);
+    const auto tx = next_transaction(run);
     StagedByPackage staged;  // kept across planning passes
     for (;;) {
       const planner::Plan plan = planner::make_plan(considered, config, loader);
@@ -1705,12 +2225,57 @@ Status status(const std::filesystem::path& root, bool hashes) {
   Status s;
   s.journal = journal::load(root);
   if (!s.journal || !s.journal->current) return s;
+  // Root files from their folders' listings, payload files from Windows (ADR 0312, Run::stat).
+  fs::Listings listings(root);
   for (const File& f : s.journal->current->files) {
     const Path file = fs::join(root, f.path);
-    if (!fs::stat(file).exists) {
-      s.drift.push_back({f.path, "missing"});
-    } else if (!unchanged(file, f, hashes)) {
-      s.drift.push_back({f.path, "changed"});
+    try {
+      const bool direct = hashes || is_payload(f.path);
+      if (direct) fs::refuse_links(root, f.path);
+      else listings.refuse_links(f.path);
+      const fs::Stat now = direct ? fs::stat(file) : listings.stat(f.path);
+      if (!now.exists) {
+        s.drift.push_back({f.path, "missing"});
+      } else if (now.directory || now.link) {
+        s.drift.push_back({f.path, "changed"});
+      } else if (hashes) {
+        const auto h = fs::hash_file(file);
+        if (h.sha256 != f.sha256 || h.size != f.size || (is_payload(f.path) && !placed(now, f)))
+          s.drift.push_back({f.path, "changed"});
+      } else if (is_payload(f.path) ? !placed(now, f) : !unchanged(file, now, f, false)) {
+        s.drift.push_back({f.path, "changed"});
+      }
+    } catch (const fs::Error& e) {
+      s.drift.push_back({f.path, e.code() ? "unreadable" : "changed"});
+    }
+  }
+  if (hashes) {
+    for (const auto& p : s.journal->current->packages) {
+      if (p.payload.empty()) continue;
+      Inventory dirs;
+      if (!expected_children(p, files_in(*s.journal->current, p.payload), dirs)) {
+        s.drift.push_back({p.payload, "invalid inventory"});
+        continue;
+      }
+      for (const auto& [dir, expected] : dirs) {
+        try {
+          fs::refuse_links(root, dir);
+          const auto path = fs::join(root, dir);
+          if (!fs::stat(path).directory) continue;  // the file checks already reported the missing paths
+          std::set<std::string> seen;
+          fs::visit(path, [&](const fs::Item& entry) {
+            const auto name = fs::utf8(entry.name);
+            const auto key = fold(name);
+            if (expected.contains(key) && seen.insert(key).second) return true;
+            s.drift.push_back({dir + "/" + name, "unexpected"});
+            return true;  // the explicit status audit reports every extra; promotion stops on the first
+          });
+        } catch (const std::system_error&) {
+          s.drift.push_back({dir, "unreadable name"});
+        } catch (const fs::Error&) {
+          s.drift.push_back({dir, "unreadable inventory"});
+        }
+      }
     }
   }
   return s;

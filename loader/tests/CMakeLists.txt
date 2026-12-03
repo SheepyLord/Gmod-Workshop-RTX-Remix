@@ -74,10 +74,12 @@ add_test(NAME nl_tests_faults_errors COMMAND nl_tests "deploy faults: a failure"
 add_test(NAME nl_tests_faults_unsubscribe COMMAND nl_tests "deploy faults: an unsubscribe" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME nl_tests_faults_legacy COMMAND nl_tests "deploy faults: legacy migration" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME nl_tests_faults_legacy_stock COMMAND nl_tests "deploy faults: legacy stock" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME nl_tests_faults_reuse COMMAND nl_tests "deploy faults: updates that keep or link" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 
 # Test-only host for the kill tests: one deployer command that can end itself before any change.
 add_executable(nl_fault_host fault_host.cpp)
 target_link_libraries(nl_fault_host PRIVATE nl_core nl_build_options)
+target_compile_definitions(nl_fault_host PRIVATE NL_TEST_HOOKS)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME nl_deploy_faults

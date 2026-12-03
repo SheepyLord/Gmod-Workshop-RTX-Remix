@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "loader": "0.16.0",
+  "next": 4,
+  "current": {
+    "generation": 3,
+    "packages": [
+      {"id": "e2e-runtime", "version": "1.0.1", "manifest_sha256": "0bd8205371c1dcf705b3c2e7bf3905b5df10b77eaeb4d94b7d68015d8b592351", "source": "local", "location": "@ARCHIVE@", "payload": "native-loader/packages/e2e-runtime/1.0.1_1", "remix": {"entry": "runtime/d3d9.dll", "rtx_conf_layers": ["config/rtx.conf"], "dxvk_conf_layers": [], "env": {}, "launch_args": [], "prefer_system_vulkan_loader": false}, "session": null}
+    ],
+    "files": [
+      {"path": "native-loader/packages/e2e-runtime/1.0.1_1/runtime/d3d9.dll", "package": "e2e-runtime", "sha256": "35c4dfd04287a5c1313529fb9807c4de509d84aff83fc81cda6b58b69558cd9a", "size": 7, "mtime": 134407379605701944, "adopted": false},
+      {"path": "native-loader/packages/e2e-runtime/1.0.1_1/Runtime/keep.dll", "package": "e2e-runtime", "sha256": "6ca7ea2feefc88ecb5ed6356ed963f47dc9137f82526fdd25d618ea626d0803f", "size": 4, "mtime": 134407379605741953, "adopted": false},
+      {"path": "native-loader/packages/e2e-runtime/1.0.1_1/config/rtx.conf", "package": "e2e-runtime", "sha256": "69cb9767100281bc353d89b513fed8ec616f9e4702514234be7415f9be71f90c", "size": 10, "mtime": 134407379605570287, "adopted": false}
+    ]
+  },
+  "previous": {
+    "generation": 2,
+    "packages": [
+      {"id": "e2e-runtime", "version": "1.0.2", "manifest_sha256": "45466610bb06f2377c06358e0310d9a93b81cea7573c778d71e528aaefdfa520", "source": "local", "location": "@ARCHIVE@", "payload": "native-loader/packages/e2e-runtime/1.0.2_2", "remix": {"entry": "runtime/d3d9.dll", "rtx_conf_layers": ["config/rtx.conf"], "dxvk_conf_layers": [], "env": {}, "launch_args": [], "prefer_system_vulkan_loader": false}, "session": null}
+    ],
+    "files": [
+      {"path": "native-loader/packages/e2e-runtime/1.0.2_2/runtime/d3d9.dll", "package": "e2e-runtime", "sha256": "98f65a9157b2d1a171cdf4fa03960b2169aa9d327922931e216edf2a48c84eea", "size": 7, "mtime": 134407379607479173, "adopted": false},
+      {"path": "native-loader/packages/e2e-runtime/1.0.2_2/Runtime/keep.dll", "package": "e2e-runtime", "sha256": "6ca7ea2feefc88ecb5ed6356ed963f47dc9137f82526fdd25d618ea626d0803f", "size": 4, "mtime": 134407379607529199, "adopted": false},
+      {"path": "native-loader/packages/e2e-runtime/1.0.2_2/config/rtx.conf", "package": "e2e-runtime", "sha256": "69cb9767100281bc353d89b513fed8ec616f9e4702514234be7415f9be71f90c", "size": 10, "mtime": 134407379607414018, "adopted": false}
+    ]
+  },
+  "previous_backup": "",
+  "retired": [],
+  "dirs": ["native-loader/packages", "native-loader/packages/e2e-runtime", "native-loader/packages/e2e-runtime/1.0.1_1", "native-loader/packages/e2e-runtime/1.0.1_1/config", "native-loader/packages/e2e-runtime/1.0.1_1/runtime", "native-loader/packages/e2e-runtime/1.0.2_2", "native-loader/packages/e2e-runtime/1.0.2_2/config", "native-loader/packages/e2e-runtime/1.0.2_2/runtime"],
+  "hold": ["e2e-runtime@45466610bb06f2377c06358e0310d9a93b81cea7573c778d71e528aaefdfa520"],
+  "pending": null
+}

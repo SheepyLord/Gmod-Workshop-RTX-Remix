@@ -1,6 +1,6 @@
 // nl_fault_host: runs one deployer command with fault injection, for deploy_faults.py (a CTest).
 //
-//   nl_fault_host <apply|rollback|uninstall|recover> <game root> [--kill-at N | --fail-at N]
+//   nl_fault_host <apply|rollback|uninstall|recover> <game root> [--kill-at N | --fail-at N] [--no-links]
 //
 // --kill-at N ends the process (exit code 99) just before the Nth file-system change, as a crash or a
 // power cut at that moment would; --fail-at N makes that change fail with an error instead. Prints
@@ -23,10 +23,14 @@
 #include <string>
 #include <vector>
 
+#ifndef NL_TEST_HOOKS
+#error The deployment fault host is a test-only target
+#endif
+
 namespace {
 
 int usage() {
-  std::fputs("usage: nl_fault_host <apply|rollback|uninstall|recover> <game root> [--kill-at N | --fail-at N]\n", stderr);
+  std::fputs("usage: nl_fault_host <apply|rollback|uninstall|recover> <game root> [--kill-at N | --fail-at N] [--no-links]\n", stderr);
   return 2;
 }
 
@@ -34,6 +38,8 @@ int usage() {
 
 int wmain(int argc, wchar_t** argv) {
   std::vector<std::wstring> args(argv + 1, argv + argc);
+  const bool no_links = std::erase(args, std::wstring(L"--no-links")) != 0;
+  std::vector<std::uint64_t> link_steps;
   std::optional<std::uint64_t> kill_at;
   std::optional<std::uint64_t> fail_at;
   for (std::size_t i = 0; i + 1 < args.size();) {
@@ -53,6 +59,10 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (fail_at && change == *fail_at) {
       throw nl::fs::Error("injected failure before change " + std::to_string(change) + " (" + std::string(what) + ")", 0);
+    }
+    if (what == "link") {
+      link_steps.push_back(change);
+      if (no_links) throw nl::fs::Error("test volume refused a hard link", ERROR_NOT_SUPPORTED);
     }
   });
   nl::deploy::Options options;
@@ -74,8 +84,11 @@ int wmain(int argc, wchar_t** argv) {
     } else {
       return usage();
     }
+    std::string links;
+    for (const auto n : link_steps) links += (links.empty() ? "" : ",") + std::to_string(n);
     const std::string line = "{\"outcome\": " + nl::json::quote(report.outcome) + ", \"operations\": " +
-                             std::to_string(disk.operations()) + ", \"error\": " + nl::json::quote(report.error) + "}\n";
+                             std::to_string(disk.operations()) + ", \"link_steps\":[" + links +
+                             "], \"error\": " + nl::json::quote(report.error) + "}\n";
     std::fwrite(line.data(), 1, line.size(), stdout);
     return report.ok() ? 0 : 1;
   } catch (const std::exception& e) {

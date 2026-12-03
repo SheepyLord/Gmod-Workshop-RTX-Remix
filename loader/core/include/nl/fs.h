@@ -8,10 +8,13 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace nl::fs {
@@ -30,11 +33,21 @@ class Error : public std::runtime_error {
 
 // A new file being written. close() flushes it to disk and closes it; a writer destroyed without
 // close() only closes the handle.
+class StableFile;
+class Parents;
 class Writer {
  public:
   virtual ~Writer() = default;
   virtual void write(const void* data, std::size_t size) = 0;
   virtual void close() = 0;
+  // Flush the verified output and transfer its original handle for placement. A filesystem
+  // without handle transfer returns null; placement must then verify the reopened file.
+  virtual std::unique_ptr<StableFile> seal();
+};
+
+struct Space {
+  std::uint64_t available;
+  std::uint64_t total;
 };
 
 class FileSystem {
@@ -47,6 +60,17 @@ class FileSystem {
   // may replace an existing file, atomically.
   virtual void move(const Path& from, const Path& to, bool replace) = 0;
   virtual std::unique_ptr<Writer> create_file(const Path& file) = 0;  // fails if it exists
+  virtual std::unique_ptr<Writer> create_staged_file(const Path& file) { return create_file(file); }
+  // Operate on the opened source. Pin its parents before opening it for verification.
+  // Rename never replaces. Changed means the rename completed before a flush error.
+  virtual void rename(StableFile& file, const Path& destination, Parents& parents);
+  virtual void erase(StableFile& file, Parents& parents, bool disposable = false);
+  virtual void flush(Parents& parents);
+  virtual std::string identity(const StableFile& file);
+  // Makes `link` a second name (a hard link) of the file `existing`, on the same volume; fails if
+  // `link` exists, and on volumes without hard links (FAT32, exFAT). ADR 0312.
+  virtual void link(const Path& existing, const Path& link) = 0;
+  virtual std::optional<Space> space(const Path& dir);
 };
 
 // The real file system. While another process has a file open (typically an antivirus scanner
@@ -67,6 +91,13 @@ class Counting final : public FileSystem {
   void remove_file(const Path& file) override;
   void move(const Path& from, const Path& to, bool replace) override;
   std::unique_ptr<Writer> create_file(const Path& file) override;
+  std::unique_ptr<Writer> create_staged_file(const Path& file) override;
+  void rename(StableFile& file, const Path& destination, Parents& parents) override;
+  void erase(StableFile& file, Parents& parents, bool disposable = false) override;
+  void flush(Parents& parents) override;
+  std::string identity(const StableFile& file) override { return inner_.identity(file); }
+  void link(const Path& existing, const Path& link) override;
+  std::optional<Space> space(const Path& dir) override { return inner_.space(dir); }
 
  private:
   FileSystem& inner_;
@@ -80,6 +111,8 @@ void write_atomic(FileSystem& disk, const Path& file, std::string_view bytes);
 
 // Deletes `dir` and everything below it. Links inside are removed, never followed.
 void remove_tree(FileSystem& disk, const Path& dir);
+// Dispose of scratch names below an anchored root, including read-only hard links.
+void discard_staging(FileSystem& disk, const Path& root, const Path& dir);
 
 struct Stat {
   bool exists = false;
@@ -99,11 +132,66 @@ struct Hash {
 // SHA-256 of a file's contents, read with full sharing. Links and folders are refused.
 Hash hash_file(const Path& file);
 
+// An owned Win32 handle. The read and mutation constructors exclude concurrent writers.
+// Mutations request DELETE access and write-through. A disposable entry instead opens the
+// name itself, including a reparse point, with deletion access and full sharing. A sealed
+// writer transfers the original data handle to the deployer.
+class StableFile {
+ public:
+  enum class Access { mutate, directory, disposable_entry };
+  explicit StableFile(const Path& file, bool allow_rename = true);
+  StableFile(const Path& file, Access access);
+  StableFile(Path file, void* owned_handle);
+  ~StableFile();
+  StableFile(const StableFile&) = delete;
+  StableFile& operator=(const StableFile&) = delete;
+  Stat info() const;
+  Hash hash() const;  // reads this handle from its beginning
+  std::string identity() const;  // volume and 128-bit file ID, empty if unavailable
+  unsigned long links() const;
+  std::wstring canonical_name() const;
+  const Path& path() const { return path_; }
+ private:
+  friend class FileSystem;
+  Path path_;
+  void* handle_;
+  bool sealed_writer_ = false;
+};
+
+// Pin the install root and each parent below it before opening a mutation source. A parent
+// cannot be renamed/deleted during the operation. Writable directory handles provide the
+// namespace flushes after a same-volume rename. Release pins before undoing directories.
+class Parents {
+ public:
+  explicit Parents(const Path& root, bool publishing_fresh_files = false);
+  ~Parents();
+  Parents(const Parents&) = delete;
+  Parents& operator=(const Parents&) = delete;
+  void pin(const Path& file);
+  void* barrier(const Path& file);
+  void flush();
+  bool needs_flush() const { return needs_flush_; }
+  unsigned long reopen_error() const { return reopen_error_; }
+ private:
+  friend class FileSystem;
+  Path root_;
+  std::map<Path, void*> dirs_, barriers_;
+  void* root_link_ = nullptr;
+  bool publishing_fresh_files_;
+  bool needs_flush_ = false;
+  unsigned long reopen_error_ = 0;
+};
+
+// The kernel mutation succeeded, but the subsequent durability barrier failed.
+class Changed : public Error { public: using Error::Error; };
+
 struct Item {
   std::wstring name;
   bool directory = false;
   bool link = false;
 };
+// Stream entries until the callback rejects one (false) or enumeration completes (true).
+bool visit(const Path& dir, const std::function<bool(const Item&)>& accept);
 std::vector<Item> list(const Path& dir);  // the folder's entries, not recursive
 bool empty_directory(const Path& dir);    // an ordinary folder that holds nothing
 
@@ -115,6 +203,63 @@ Path join(const Path& root, std::string_view relative);
 // Throws Error if `root`/`relative` passes through a link at any level below `root`, so a junction
 // cannot redirect what the loader writes out of the game folder. Missing components are fine.
 void refuse_links(const Path& root, std::string_view relative);
+
+// One snapshot per folder during read-only checks. Ambiguous or absent names, non-ASCII paths
+// and incomplete listings use direct queries. Call forget() before a mutation. An entry's size
+// and time can lag an open writer or an edit through another hard link. Callers query private
+// payload files directly and verify bytes before moving or retiring a file (ADR 0312).
+class Listings {
+ public:
+  explicit Listings(Path root);
+  Listings(const Listings&) = delete;
+  Listings& operator=(const Listings&) = delete;
+
+  Stat stat(std::string_view relative);           // as stat(join(root, relative))
+  void refuse_links(std::string_view relative);   // as fs::refuse_links(root, relative)
+  bool empty_directory(std::string_view relative);  // as list(join(root, relative)).empty()
+  // Exact membership and types under schema 1's ASCII case rules. A repeated folded name,
+  // a reparse point or an unrecorded entry disqualifies the folder at that entry.
+  using Children = std::map<std::string, bool>;  // folded child name -> directory
+  bool exactly(std::string_view relative, const Children& expected);
+  void forget() noexcept;                         // drops every listing
+  const std::string& fallback_note() const noexcept { return fallback_; }
+
+  struct Counts {
+    std::uint64_t listings = 0;  // folders listed
+    std::uint64_t answers = 0;   // stat() answered from a listing
+    std::uint64_t asked = 0;     // stat() asked of Windows instead
+    std::uint64_t inventory_entries = 0;
+  };
+  const Counts& counts() const noexcept { return counts_; }
+
+ private:
+  struct Entry {
+    std::uint32_t attributes = 0;
+    std::uint64_t size = 0;
+    std::uint64_t mtime = 0;
+  };
+  struct TextHash {
+    using is_transparent = void;
+    std::size_t operator()(std::string_view text) const noexcept { return std::hash<std::string_view>{}(text); }
+  };
+  using Names = std::unordered_map<std::string, Entry, TextHash, std::equal_to<>>;
+  struct Folder {
+    bool listed = false;        // false: it could not be listed, so Windows answers for its names
+    std::vector<Item> other_names;  // exact wide spellings for inventory, including non-UTF-8 names
+    Names names;                // ASCII names, exactly as listed
+    std::unordered_map<std::string, unsigned, TextHash, std::equal_to<>> lowered;
+  };
+  Folder& folder(std::string_view relative);
+  void failed(std::string_view relative, unsigned long code);
+  Stat ask(std::string_view relative);
+
+  Path root_;
+  std::unordered_map<std::string, Folder, TextHash, std::equal_to<>> folders_;
+  Counts counts_;
+  Folder unavailable_;
+  std::size_t cached_entries_ = 0, cached_name_bytes_ = 0;
+  std::string fallback_;
+};
 
 // The \\?\ form of a path, made absolute and normalised, for Win32 calls.
 std::wstring long_path(const Path& path);

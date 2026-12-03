@@ -11,9 +11,12 @@ when the report is missing/invalid. This is a read-only view; it never collects 
 |---|---|
 | `CMakeLists.txt` | Builds `nlctl`; registers the `nlctl_crosscheck_gmapack`, `nlctl_e2e_plan`, `nlctl_e2e_deploy` and `nlctl_uninstall_loader` CTests |
 | `nlctl.cpp` | Command parsing (`wmain`, Unicode paths) and the commands below |
+| `journal_scope.cpp` | Keeps an identical journal parse available to discovery and deployment for the lifetime of the CLI command. |
 | `tests/crosscheck_gmapack.py` | CTest: `nlctl` must agree with the Python reference reader ([doc](tests/crosscheck_gmapack.py.md)) |
 | `tests/e2e_plan.py` | CTest: the whole M2 chain on gmapack-built packages in a fake Steam library ([doc](tests/e2e_plan.py.md)) |
 | `tests/e2e_deploy.py` | CTest: `apply`, `status`, `rollback` and `uninstall` end to end, refusals included ([doc](tests/e2e_deploy.py.md)) |
+| `tests/shared_payload.py` | Exercises payload sharing, damaged files and `status --verify`. Accepts a v0.16.0 CLI for journal checks in both directions. [Test instructions](tests/shared_payload.py.md) |
+| `tests/fixtures/v0.16.0/state.json`, `private-files.json` | The released writer's frozen two-generation journal, hold and private files restored by the standard CLI gate. [Fixture provenance](tests/fixtures/v0.16.0/README.md) |
 | `tests/uninstall_tests.ps1` | CTest: `tools\uninstall-loader.ps1` end to end in synthetic game folders ([doc](tests/uninstall_tests.ps1.md)) |
 
 ## Commands

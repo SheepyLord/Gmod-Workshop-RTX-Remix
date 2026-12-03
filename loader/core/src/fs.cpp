@@ -5,6 +5,9 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstring>
+#include <cwchar>
+#include <set>
 #include <utility>
 
 namespace nl::fs {
@@ -73,6 +76,17 @@ class Win32Writer final : public Writer {
     handle_ = INVALID_HANDLE_VALUE;
     if (!flushed) fail("cannot flush", path_, code);
   }
+  std::unique_ptr<StableFile> seal() override {
+    FILETIME time{};
+    GetSystemTimeAsFileTime(&time);
+    // The journal needs the final timestamp while this writer is still open. Assign it after
+    // the last write; it survives rename and close. Flush before publishing any intent.
+    if (!SetFileTime(handle_, nullptr, nullptr, &time) || !FlushFileBuffers(handle_))
+      fail("cannot seal staged file", path_, GetLastError());
+    auto file = std::make_unique<StableFile>(path_, static_cast<void*>(handle_));
+    handle_ = INVALID_HANDLE_VALUE;
+    return file;
+  }
 
  private:
   HANDLE handle_;
@@ -110,6 +124,22 @@ class Win32 final : public FileSystem {
     if (handle == INVALID_HANDLE_VALUE) fail("cannot create", file, GetLastError());
     return std::make_unique<Win32Writer>(handle, file);
   }
+  std::unique_ptr<Writer> create_staged_file(const Path& file) override {
+    const HANDLE h = CreateFileW(long_path(file).c_str(), GENERIC_WRITE | DELETE,
+        FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) fail("cannot create staged file", file, GetLastError());
+    return std::make_unique<Win32Writer>(h, file);
+  }
+
+  // A new name in a folder's index. The file's data is already on disk; the move that places the
+  // new name later is write-through, which makes the index change durable too.
+  void link(const Path& existing, const Path& link) override {
+    const std::wstring source = long_path(existing);
+    const std::wstring target = long_path(link);
+    if (const DWORD code = with_retries([&] { return CreateHardLinkW(target.c_str(), source.c_str(), nullptr) != 0; })) {
+      throw Error(message("cannot link " + utf8(link) + " to", existing, code), code);
+    }
+  }
 };
 
 class CountingWriter final : public Writer {
@@ -122,6 +152,10 @@ class CountingWriter final : public Writer {
   void close() override {
     owner_->note("close");
     inner_->close();
+  }
+  std::unique_ptr<StableFile> seal() override {
+    owner_->note("close");
+    return inner_->seal();
   }
 
  private:
@@ -167,6 +201,37 @@ std::unique_ptr<Writer> Counting::create_file(const Path& file) {
   note("create_file");
   return std::make_unique<CountingWriter>(*this, inner_.create_file(file));
 }
+std::unique_ptr<Writer> Counting::create_staged_file(const Path& file) {
+  note("create_file");
+  return std::make_unique<CountingWriter>(*this, inner_.create_staged_file(file));
+}
+std::unique_ptr<StableFile> Writer::seal() { close(); return nullptr; }
+void Counting::rename(StableFile& file, const Path& to, Parents& parents) {
+  note("move");
+  inner_.rename(file, to, parents);
+}
+void Counting::erase(StableFile& file, Parents& parents, bool disposable) {
+  note("remove_file");
+  inner_.erase(file, parents, disposable);
+}
+void Counting::flush(Parents& parents) {
+  if (parents.needs_flush()) note("flush_directories");
+  inner_.flush(parents);
+}
+void FileSystem::flush(Parents& parents) { parents.flush(); }
+
+void Counting::link(const Path& existing, const Path& link) {
+  note("link");
+  inner_.link(existing, link);
+}
+
+std::optional<Space> FileSystem::space(const Path& dir) {
+  std::wstring path = long_path(dir);
+  if (path.back() != L'\\') path += L'\\';
+  ULARGE_INTEGER available{}, total{};
+  if (!GetDiskFreeSpaceExW(path.c_str(), &available, &total, nullptr)) return std::nullopt;
+  return Space{available.QuadPart, total.QuadPart};
+}
 
 void write_atomic(FileSystem& disk, const Path& file, std::string_view bytes) {
   Path temp = file;
@@ -181,41 +246,83 @@ void write_atomic(FileSystem& disk, const Path& file, std::string_view bytes) {
 }
 
 void remove_tree(FileSystem& disk, const Path& dir) {
+  const Stat top = stat(dir);
+  if (!top.exists) return;
+  if (!top.directory || top.link) throw Error(utf8(dir) + " is not an ordinary folder; contents left in place", 0);
   for (const Item& item : list(dir)) {
     const Path child = dir / item.name;
-    if (item.directory && !item.link) {
-      remove_tree(disk, child);
-    } else if (item.directory) {
-      disk.remove_directory(child);  // a junction or directory link: removes the link only
-    } else {
-      disk.remove_file(child);
-    }
+    const Stat now = stat(child);
+    if (!now.exists) continue;
+    if (!now.directory) disk.remove_file(child);
+    else if (now.link) disk.remove_directory(child);
+    else remove_tree(disk, child);
   }
   disk.remove_directory(dir);
 }
 
-Stat stat(const Path& path) {
+namespace {
+void discard_entry(FileSystem& disk, const Path& root, const Path& path, bool top) {
+  Parents parents(root);
+  parents.pin(path);
+  const auto s = stat(path);
+  if (!s.exists) return;
+  if (top && (!s.directory || s.link)) throw Error("staging is not an ordinary directory", 0);
+  if (s.directory && !s.link) {
+    // Pin this directory too while reading its child names. Never descend into a reparse entry.
+    Parents traversal(root);
+    traversal.pin(path / L"child");
+    visit(path, [&](const Item& item) {
+      discard_entry(disk, root, path / item.name, false);
+      return true;
+    });
+  }
+  StableFile entry(path, StableFile::Access::disposable_entry);
+  const auto actual = entry.info();
+  if (top && (!actual.directory || actual.link)) throw Error("staging was replaced during cleanup", 0);
+  disk.erase(entry, parents, true);  // a nonempty directory cannot be removed
+}
+}  // namespace
+
+void discard_staging(FileSystem& disk, const Path& root, const Path& dir) {
+  discard_entry(disk, root, dir, true);
+}
+
+namespace {
+
+// What stat() reports for an entry with these attributes, size and last write time.
+Stat described(std::uint32_t attributes, std::uint64_t size, std::uint64_t mtime) {
   Stat s;
+  s.exists = true;
+  s.directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+  s.link = (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+  s.readonly = (attributes & FILE_ATTRIBUTE_READONLY) != 0;
+  s.size = size;
+  s.mtime = mtime;
+  return s;
+}
+
+std::uint64_t join_halves(DWORD high, DWORD low) {
+  return std::uint64_t{high} << 32 | low;
+}
+
+}  // namespace
+
+Stat stat(const Path& path) {
   WIN32_FILE_ATTRIBUTE_DATA data{};
   if (!GetFileAttributesExW(long_path(path).c_str(), GetFileExInfoStandard, &data)) {
     const DWORD code = GetLastError();
-    if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) return s;
+    if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) return Stat{};
     fail("cannot read the attributes of", path, code);
   }
-  s.exists = true;
-  s.directory = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-  s.link = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-  s.readonly = (data.dwFileAttributes & FILE_ATTRIBUTE_READONLY) != 0;
-  s.size = std::uint64_t{data.nFileSizeHigh} << 32 | data.nFileSizeLow;
-  s.mtime = std::uint64_t{data.ftLastWriteTime.dwHighDateTime} << 32 | data.ftLastWriteTime.dwLowDateTime;
-  return s;
+  return described(data.dwFileAttributes, join_halves(data.nFileSizeHigh, data.nFileSizeLow),
+                   join_halves(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime));
 }
 
 namespace {
 
 // Opens an existing file for reading with full sharing, refusing links and folders.
-HANDLE open_for_reading(const Path& file) {
-  const HANDLE handle = CreateFileW(long_path(file).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+HANDLE open_for_reading(const Path& file, DWORD sharing = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE) {
+  const HANDLE handle = CreateFileW(long_path(file).c_str(), GENERIC_READ, sharing,
                                     nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
   if (handle == INVALID_HANDLE_VALUE) fail("cannot open", file, GetLastError());
   BY_HANDLE_FILE_INFORMATION info{};
@@ -231,16 +338,13 @@ HANDLE open_for_reading(const Path& file) {
   return handle;
 }
 
-}  // namespace
-
-Hash hash_file(const Path& file) {
-  const Handle handle{open_for_reading(file)};
+Hash read_hash(HANDLE handle, const Path& file) {
   sha256::Hasher hasher;
-  std::vector<unsigned char> buffer(std::size_t{1} << 20);
+  std::vector<unsigned char> buffer(64 * 1024);
   Hash out;
   for (;;) {
     DWORD got = 0;
-    if (!ReadFile(handle.value, buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr)) {
+    if (!ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr)) {
       fail("cannot read", file, GetLastError());
     }
     if (got == 0) break;
@@ -251,34 +355,236 @@ Hash hash_file(const Path& file) {
   return out;
 }
 
-std::vector<Item> list(const Path& dir) {
-  std::vector<Item> items;
+}  // namespace
+
+Hash hash_file(const Path& file) {
+  const Handle handle{open_for_reading(file)};
+  return read_hash(handle.value, file);
+}
+
+StableFile::StableFile(const Path& file, bool allow_rename)
+    : path_(file), handle_(open_for_reading(file, FILE_SHARE_READ | (allow_rename ? FILE_SHARE_DELETE : 0))) {}
+
+StableFile::StableFile(Path path, void* h) : path_(std::move(path)), handle_(h), sealed_writer_(true) {}
+
+StableFile::StableFile(const Path& file, Access access) : path_(file) {
+  const bool directory = access == Access::directory;
+  const bool disposable = access == Access::disposable_entry;
+  const DWORD flags = FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_WRITE_THROUGH |
+                      (directory || disposable ? FILE_FLAG_BACKUP_SEMANTICS : FILE_FLAG_SEQUENTIAL_SCAN);
+  handle_ = CreateFileW(long_path(file).c_str(), DELETE | (directory || disposable ? FILE_READ_ATTRIBUTES : GENERIC_READ),
+                        FILE_SHARE_READ | FILE_SHARE_DELETE | (disposable ? FILE_SHARE_WRITE : 0),
+                        nullptr, OPEN_EXISTING, flags, nullptr);
+  if (handle_ == INVALID_HANDLE_VALUE) fail("cannot open for a verified change", file, GetLastError());
+  BY_HANDLE_FILE_INFORMATION data{};
+  const bool read = GetFileInformationByHandle(handle_, &data) != 0;
+  if (!read || (!disposable && ((data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+      bool(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != directory))) {
+    const DWORD code = read ? ERROR_INVALID_DATA : GetLastError();
+    CloseHandle(handle_);
+    fail("cannot verify type for", file, code);
+  }
+}
+
+StableFile::~StableFile() { CloseHandle(handle_); }
+
+Stat StableFile::info() const {
+  BY_HANDLE_FILE_INFORMATION data{};
+  if (!GetFileInformationByHandle(handle_, &data)) fail("cannot read file information for", path_, GetLastError());
+  return described(data.dwFileAttributes, join_halves(data.nFileSizeHigh, data.nFileSizeLow),
+                   join_halves(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime));
+}
+
+Hash StableFile::hash() const {
+  if (!SetFilePointerEx(handle_, {}, nullptr, FILE_BEGIN)) fail("cannot seek in", path_, GetLastError());
+  return read_hash(handle_, path_);
+}
+
+std::string StableFile::identity() const {
+  FILE_ID_INFO id{};
+  if (!GetFileInformationByHandleEx(handle_, FileIdInfo, &id, sizeof(id)) ||
+      std::all_of(std::begin(id.FileId.Identifier), std::end(id.FileId.Identifier), [](BYTE b) { return b == 0; })) return {};
+  static constexpr char hex[] = "0123456789abcdef";
+  std::string result;
+  const auto append = [&](const BYTE* p, std::size_t n) {
+    for (std::size_t i = 0; i < n; ++i) { result += hex[p[i] >> 4]; result += hex[p[i] & 15]; }
+  };
+  append(reinterpret_cast<const BYTE*>(&id.VolumeSerialNumber), sizeof(id.VolumeSerialNumber));
+  append(id.FileId.Identifier, sizeof(id.FileId.Identifier));
+  return result;
+}
+std::string FileSystem::identity(const StableFile& file) { return file.identity(); }
+
+unsigned long StableFile::links() const {
+  BY_HANDLE_FILE_INFORMATION info{};
+  if (!GetFileInformationByHandle(handle_, &info)) fail("cannot count names of", path_, GetLastError());
+  return info.nNumberOfLinks;
+}
+
+std::wstring StableFile::canonical_name() const {
+  const DWORD flags = VOLUME_NAME_NONE | FILE_NAME_NORMALIZED;
+  const DWORD n = GetFinalPathNameByHandleW(handle_, nullptr, 0, flags);
+  if (!n || n > 32768) return {};
+  std::wstring name(n, L'\0');
+  const DWORD got = GetFinalPathNameByHandleW(handle_, name.data(), n, flags);
+  if (!got || got >= n) return {};
+  name.resize(got);
+  return name;
+}
+
+namespace {
+void* open_parent(const Path& dir, DWORD access, bool follow_root = false) {
+  const auto path = long_path(dir);
+  const HANDLE h = CreateFileW(path.c_str(), access | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | (follow_root ? 0 : FILE_FLAG_OPEN_REPARSE_POINT), nullptr);
+  if (h == INVALID_HANDLE_VALUE) fail("cannot pin parent directory", dir, GetLastError());
+  BY_HANDLE_FILE_INFORMATION info{};
+  const bool read = GetFileInformationByHandle(h, &info) != 0;
+  if (!read || !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+    const DWORD code = read ? ERROR_INVALID_DATA : GetLastError();
+    CloseHandle(h);
+    fail("unsafe parent directory", dir, code);
+  }
+  return h;
+}
+void flush_directory(HANDLE h, const Path& file) {
+  if (!FlushFileBuffers(h)) {
+    const DWORD code = GetLastError();
+    throw Changed(message("cannot flush directory after changing", file, code), code);
+  }
+}
+}  // namespace
+
+Parents::Parents(const Path& root, bool publishing_fresh_files)
+    : root_(std::filesystem::absolute(root).lexically_normal()), publishing_fresh_files_(publishing_fresh_files) {
+  if (!root_.has_filename() && root_ != root_.root_path()) root_ = root_.parent_path();
+}
+
+void Parents::flush() {
+  if (!needs_flush_) return;
+  for (const auto& [dir, handle] : barriers_) flush_directory(handle, dir);
+  needs_flush_ = false;
+}
+
+Parents::~Parents() {
+  for (const auto& dir : barriers_) CloseHandle(dir.second);
+  for (const auto& dir : dirs_) CloseHandle(dir.second);
+  if (root_link_) CloseHandle(root_link_);
+}
+
+void Parents::pin(const Path& file) {
+  const Path parent = std::filesystem::absolute(file).lexically_normal().parent_path();
+  if (dirs_.contains(parent)) return;
+  const Path rel = parent.lexically_relative(root_);
+  if (rel.empty() || *rel.begin() == L"..") throw Error("mutation parent outside the install", 0);
+  if (parent != root_) pin(parent);
+  else if (stat(root_).link) {
+    // The explicitly chosen install may itself be a junction. Pin its reparse entry against
+    // edits and removal as well as the directory it denotes. Children still refuse all links.
+    HANDLE h = CreateFileW(long_path(root_).c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) fail("cannot pin the install junction", root_, GetLastError());
+    root_link_ = h;
+  }
+  dirs_.emplace(parent, open_parent(parent, 0, parent == root_ && root_link_));
+}
+
+void* Parents::barrier(const Path& file) {
+  const auto parent = std::filesystem::absolute(file).lexically_normal().parent_path();
+  const auto found = barriers_.find(parent);
+  if (found != barriers_.end()) return found->second;
+  const bool follow = parent == root_ && root_link_;
+  HANDLE h;
+  try {
+    h = open_parent(parent, FILE_ADD_FILE, follow);
+  } catch (const Error& e) {
+    if (e.code() != ERROR_ACCESS_DENIED) throw;
+    h = open_parent(parent, FILE_ADD_SUBDIRECTORY, follow);  // append access also permits FlushFileBuffers
+  }
+  return barriers_.emplace(parent, h).first->second;
+}
+
+void FileSystem::rename(StableFile& file, const Path& destination, Parents& parents) {
+  parents.pin(file.path_);
+  parents.pin(destination);
+  const HANDLE from_dir = parents.barrier(file.path_), to_dir = parents.barrier(destination);
+  Path next_path(destination);
+  const auto name = long_path(destination);
+  const auto bytes = name.size() * sizeof(wchar_t);
+  std::vector<unsigned char> buffer(sizeof(FILE_RENAME_INFO) + bytes);
+  auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+  info->ReplaceIfExists = FALSE;
+  info->RootDirectory = nullptr;
+  info->FileNameLength = static_cast<DWORD>(bytes);
+  std::memcpy(info->FileName, name.data(), bytes);
+  // ReOpenFile identifies the already-open object. The writer still excludes writers and
+  // its data was flushed before intent. Request write-through for the namespace operation
+  // without imposing write-through on every archive chunk during extraction.
+  Handle write_through;
+  if (file.sealed_writer_ && parents.publishing_fresh_files_) {
+    write_through.value = ReOpenFile(file.handle_, DELETE | FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_FLAG_WRITE_THROUGH);
+    if (write_through.value == INVALID_HANDLE_VALUE) parents.reopen_error_ = GetLastError();
+  }
+  const bool fresh = write_through.value != INVALID_HANDLE_VALUE;
+  const HANDLE source = fresh ? write_through.value : file.handle_;
+  if (const DWORD code = with_retries([&] {
+        return SetFileInformationByHandle(source, FileRenameInfo, info, static_cast<DWORD>(buffer.size())) != 0;
+      })) fail("cannot rename verified file to", destination, code);
+  file.path_.swap(next_path);
+  if (fresh) {
+    parents.needs_flush_ = true;
+    return;
+  }
+  flush_directory(to_dir, destination);
+  if (to_dir != from_dir) flush_directory(from_dir, next_path);
+}
+
+void FileSystem::erase(StableFile& file, Parents& parents, bool disposable) {
+  parents.pin(file.path_);
+  if (disposable && file.info().readonly) {
+    FILE_DISPOSITION_INFO_EX info{FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS |
+                                  FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE};
+    if (!SetFileInformationByHandle(file.handle_, FileDispositionInfoEx, &info, sizeof(info)))
+      fail("cannot unlink read-only staging name", file.path_, GetLastError());
+    return;
+  }
+  FILE_DISPOSITION_INFO info{TRUE};
+  if (!SetFileInformationByHandle(file.handle_, FileDispositionInfo, &info, sizeof(info)))
+    fail("cannot delete verified file", file.path_, GetLastError());
+}
+
+bool visit(const Path& dir, const std::function<bool(const Item&)>& accept) {
   std::wstring pattern = long_path(dir);
   if (pattern.back() != L'\\') pattern += L'\\';
   pattern += L'*';
   WIN32_FIND_DATAW data{};
-  const HANDLE find = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr,
-                                       FIND_FIRST_EX_LARGE_FETCH);
+  const HANDLE find = FindFirstFileW(pattern.c_str(), &data);
   if (find == INVALID_HANDLE_VALUE) {
     const DWORD code = GetLastError();
-    if (code == ERROR_FILE_NOT_FOUND) return items;
+    if (code == ERROR_FILE_NOT_FOUND) return true;
     fail("cannot list", dir, code);
   }
+  struct CloseFind { HANDLE h; ~CloseFind() { FindClose(h); } } close{find};
   do {
     const std::wstring name = data.cFileName;
     if (name == L"." || name == L"..") continue;
-    items.push_back({name, (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0,
-                     (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0});
+    if (!accept({name, (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0,
+                       (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0})) return false;
   } while (FindNextFileW(find, &data));
   const DWORD code = GetLastError();
-  FindClose(find);
   if (code != ERROR_NO_MORE_FILES) fail("cannot list", dir, code);
+  return true;
+}
+std::vector<Item> list(const Path& dir) {
+  std::vector<Item> items;
+  visit(dir, [&](const Item& item) { items.push_back(item); return true; });
   return items;
 }
 
 bool empty_directory(const Path& dir) {
   const Stat s = stat(dir);
-  return s.exists && s.directory && !s.link && list(dir).empty();
+  return s.exists && s.directory && !s.link && visit(dir, [](const Item&) { return false; });
 }
 
 std::string read_file(const Path& file, std::size_t max_bytes) {
@@ -316,6 +622,189 @@ void refuse_links(const Path& root, std::string_view relative) {
     if (slash == std::string_view::npos) return;
     start = slash + 1;
   }
+}
+
+namespace {
+
+// A relative path the listings answer for: '/'-separated ASCII components, none empty, "." or "..",
+// none ending in a dot or a space (Windows drops those in ordinary paths), and no character Windows
+// reserves in names. Anything else is asked of Windows as it is.
+bool plain(std::string_view relative) {
+  if (relative.empty()) return false;
+  std::size_t start = 0;
+  for (std::size_t i = 0; i <= relative.size(); ++i) {
+    if (i == relative.size() || relative[i] == '/') {
+      const std::string_view part = relative.substr(start, i - start);
+      if (part.empty() || part == "." || part == ".." || part.back() == '.' || part.back() == ' ') return false;
+      start = i + 1;
+      continue;
+    }
+    const auto c = static_cast<unsigned char>(relative[i]);
+    if (c < 0x20 || c > 0x7E || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::string ascii_lower(std::string_view name) {
+  std::string out(name);
+  for (char& c : out) {
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  return out;
+}
+
+}  // namespace
+
+Listings::Listings(Path root) : root_(std::move(root)) {}
+
+void Listings::failed(std::string_view relative, unsigned long code) {
+  if (fallback_.empty() && code != ERROR_FILE_NOT_FOUND && code != ERROR_PATH_NOT_FOUND) {
+    fallback_ = "folder listing unavailable for " + std::string(relative.empty() ? "." : relative) +
+                " (Windows error " + std::to_string(code) + "); using direct filesystem queries";
+  }
+}
+
+// One folder's listing, taken on first use. A folder that cannot be listed (missing, a file, access
+// denied, a listing cut short) stays unlisted, and Windows answers for the names in it.
+Listings::Folder& Listings::folder(std::string_view relative) {
+  if (const auto found = folders_.find(relative); found != folders_.end()) return found->second;
+  constexpr std::size_t per_directory = 1024, total_entries = 32768, total_names = 2u << 20;
+  if (folders_.size() >= 2048 || cached_entries_ >= total_entries || cached_name_bytes_ >= total_names) {
+    failed(relative, ERROR_BUFFER_OVERFLOW);
+    return unavailable_;
+  }
+  Folder& out = folders_.emplace(std::string(relative), Folder{}).first->second;
+  std::wstring pattern = long_path(relative.empty() ? root_ : join(root_, relative));
+  if (pattern.back() != L'\\') pattern += L'\\';
+  pattern += L'*';
+  WIN32_FIND_DATAW data{};
+  const HANDLE find = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr,
+                                       FIND_FIRST_EX_LARGE_FETCH);
+  if (find == INVALID_HANDLE_VALUE) {
+    failed(relative, GetLastError());
+    return out;
+  }
+  ++counts_.listings;
+  std::size_t count = 0, name_bytes = 0;
+  do {
+    const wchar_t* name = data.cFileName;
+    if (name[0] == L'.' && (name[1] == L'\0' || (name[1] == L'.' && name[2] == L'\0'))) continue;
+    name_bytes += std::wcslen(name) * sizeof(wchar_t);
+    if (++count > per_directory || count + cached_entries_ > total_entries || name_bytes + cached_name_bytes_ > total_names) {
+      FindClose(find);
+      out = Folder{};
+      failed(relative, ERROR_BUFFER_OVERFLOW);
+      return out;
+    }
+    std::string narrow;
+    for (const wchar_t* c = name; *c; ++c) {
+      if (*c >= 0x80) {
+        narrow.clear();
+        out.other_names.push_back({name, (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0,
+                                   (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0});
+        break;
+      }
+      narrow.push_back(static_cast<char>(*c));
+    }
+    if (narrow.empty()) continue;
+    ++out.lowered[ascii_lower(narrow)];
+    const Entry entry{data.dwFileAttributes, join_halves(data.nFileSizeHigh, data.nFileSizeLow),
+                      join_halves(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime)};
+    if (!out.names.emplace(std::move(narrow), entry).second) {
+      FindClose(find);
+      out = Folder{};
+      failed(relative, ERROR_INVALID_DATA);
+      return out;  // an inconsistent enumeration cannot establish membership or absence
+    }
+  } while (FindNextFileW(find, &data));
+  const DWORD code = GetLastError();
+  FindClose(find);
+  if (code != ERROR_NO_MORE_FILES) {
+    failed(relative, code);
+    out.names.clear();
+    out.lowered.clear();
+    out.other_names.clear();
+    return out;
+  }
+  out.listed = true;
+  cached_entries_ += count;
+  cached_name_bytes_ += name_bytes;
+  return out;
+}
+
+Stat Listings::ask(std::string_view relative) {
+  ++counts_.asked;
+  return fs::stat(join(root_, relative));
+}
+
+Stat Listings::stat(std::string_view relative) {
+  if (!plain(relative)) return ask(relative);
+  const std::size_t slash = relative.rfind('/');
+  const std::string_view parent = slash == std::string_view::npos ? std::string_view() : relative.substr(0, slash);
+  const std::string_view name = slash == std::string_view::npos ? relative : relative.substr(slash + 1);
+  Folder& f = folder(parent);
+  if (!f.listed || !f.other_names.empty()) return ask(relative);
+  if (const auto found = f.names.find(name); found != f.names.end()) {
+    if (f.lowered.at(ascii_lower(name)) != 1) return ask(relative);
+    ++counts_.answers;
+    return described(found->second.attributes, found->second.size, found->second.mtime);
+  }
+  // Not under this exact name. Windows may still find it under another case (folders compare without
+  // case unless made case-sensitive), as a short name, or by a case rule for names that are not ASCII:
+  // only Windows can tell.
+  return ask(relative);  // even a manually assigned short name need not contain '~'
+}
+
+void Listings::refuse_links(std::string_view relative) {
+  if (!plain(relative)) return fs::refuse_links(root_, relative);
+  for (std::size_t start = 0;;) {
+    const std::size_t slash = relative.find('/', start);
+    const Stat s = stat(relative.substr(0, slash));
+    if (!s.exists) return;
+    if (s.link) {
+      // Named as fs::refuse_links names it: the root, then one component at a time.
+      Path current = root_;
+      const std::string_view through = relative.substr(0, slash);
+      for (std::size_t from = 0;;) {
+        const std::size_t next = through.find('/', from);
+        current = join(current, through.substr(from, next == std::string_view::npos ? std::string_view::npos : next - from));
+        if (next == std::string_view::npos) break;
+        from = next + 1;
+      }
+      throw Error(utf8(current) + " is a link or junction; the loader does not write through links", 0);
+    }
+    if (slash == std::string_view::npos) return;
+    start = slash + 1;
+  }
+}
+
+bool Listings::empty_directory(std::string_view relative) {
+  if (plain(relative)) {
+    const Folder& f = folder(relative);
+    if (f.listed) return f.names.empty() && f.other_names.empty();
+  }
+  return visit(join(root_, relative), [](const Item&) { return false; });
+}
+
+bool Listings::exactly(std::string_view relative, const Children& expected) {
+  std::set<std::string> seen;
+  const bool complete = visit(join(root_, relative), [&](const Item& item) {
+    ++counts_.inventory_entries;
+    std::string key;
+    try {
+      key = ascii_lower(utf8(item.name));
+    } catch (const std::system_error&) { return false; }  // an unrepresentable name is an extra
+    const auto it = expected.find(key);
+    return !item.link && it != expected.end() && it->second == item.directory && seen.insert(key).second;
+  });
+  return complete && seen.size() == expected.size();
+}
+
+void Listings::forget() noexcept {
+  folders_.clear();
+  cached_entries_ = cached_name_bytes_ = 0;
 }
 
 std::wstring long_path(const Path& path) {

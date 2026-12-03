@@ -152,3 +152,41 @@ TEST_CASE("journal: save and load through the game folder") {
   CHECK_THROWS_AS(nl::journal::load(dir), nl::journal::Error);
   std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("journal: within a KeepParsed, a read of the same bytes gives the journal parsed before (ADR 0312)") {
+  const auto dir = nl::test::scratch_dir("journal_keep");
+  std::filesystem::create_directories(dir / "native-loader");
+  const std::string written = nl::journal::serialize(sample());
+  {
+    const nl::journal::KeepParsed keep;
+    nl::journal::save(nl::fs::win32(), dir, sample());
+    const auto first = nl::journal::load(dir);
+    const auto again = nl::journal::load(dir);  // the same bytes: the kept journal, copied
+    REQUIRE(first.has_value() && again.has_value());
+    CHECK(nl::journal::serialize(*first) == written);
+    CHECK(nl::journal::serialize(*again) == written);
+    CHECK(keep.parses() == 1);
+    // Other bytes are parsed: never the kept journal.
+    nl::journal::Journal changed = sample();
+    changed.next = 9;
+    nl::journal::save(nl::fs::win32(), dir, changed);
+    const auto third = nl::journal::load(dir);
+    REQUIRE(third.has_value());
+    CHECK(third->next == 9);
+    CHECK(keep.parses() == 2);
+    {
+      const nl::journal::KeepParsed nested;  // a second keeper changes nothing
+      CHECK(nl::journal::load(dir)->next == 9);
+      CHECK(nested.parses() == 2);
+    }
+    CHECK(nl::journal::load(dir)->next == 9);
+    // Bytes that do not parse still fail, after a kept parse too.
+    std::ofstream(dir / "native-loader" / "state.json", std::ios::binary | std::ios::trunc) << "{}";
+    CHECK_THROWS_AS(nl::journal::load(dir), nl::journal::Error);
+  }
+  // Without one, every read parses: the same answers.
+  nl::journal::save(nl::fs::win32(), dir, sample());
+  CHECK(nl::journal::serialize(*nl::journal::load(dir)) == written);
+  CHECK(nl::journal::serialize(*nl::journal::load(dir)) == written);
+  std::filesystem::remove_all(dir);
+}

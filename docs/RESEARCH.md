@@ -12064,3 +12064,26 @@ zero-based places in a class's first virtual table; addresses are RVAs.
 In the two synthetic Steam-account starts for ADR 0313, the same shared archives produced different committed package sets on the two accounts. The local v0.16.0 loader and the new loader with `workshop.account` off selected the same packages. A separate transaction check found that a matching rollback hold can retain a disabled item's root, an unsubscribe after a disable can retain the older backup, and a simultaneous withdrawal can remove an enabled package whose download is incomplete. The held generation failed the new activation check. These observations come from generated roots and private list fixtures. [ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)
 
 After the review round of ADR 0313 (2026-12-02), the same synthetic starts gave: with `workshop.account` "auto" and the fixture account 0 (Steam closed), an unreadable list or an account that changed between its reads, the packages and activation of 0.16.0's policy and no `account-subscriptions` capability; with "required" in the same situations, the journal unchanged byte for byte and no activation. A list replaced between the read and the second look at it was known at the second read. A withdrawal that coincided with RTX's own incomplete download left the generation `kept` and RTX active, and the withdrawal happened at the next clean start. The three remaining deployer cases still reproduce (`--check-combined-transactions`: withdrawal at once while another package downloads, the backup of an item switched off and then unsubscribed by 0.16.0's rule left in `previous`, a matching rollback hold). [ADR 0313](decisions/0313-workshop-packages-follow-the-signed-in-account.md)
+
+## Faster deployment checks and package updates on a replica (2026-12-02)
+
+Release builds of `nlctl apply` from tag `v0.16.0` (`a4e7ba78`) and the implementation of ADR 0312 ran
+back to back on a machine shared with two other workers' builds. Each cell gives the median of three
+warm-cache process timings. Executable order alternated. Before each invocation the replica received
+the same released journal, private files and FILETIMEs. Both CLIs verified every result outside the timer.
+
+| One committed generation before apply | Released 0.16.0 | ADR 0312 | Filesystem operations, released → new |
+|---|---:|---:|---:|
+| Unchanged start | 0.876 s | 0.267 s | 0 → 0 |
+| Updated package, identical payload | 5.805 s | 0.802 s | 9,055 → 8 |
+| Updated 224 MiB runtime DLL | 6.395 s | 2.515 s | 9,055 → 4,033 |
+
+Sixteen synthetic GMA archives deployed 16,000 small root textures across 640 leaf folders. A
+seventeenth supplied 210 private files, including four DLLs totaling 512 MiB. One update changed
+only its manifest version. The other changed one DLL. Counting file lengths once per volume/file ID,
+the released loader added 536,873,480 private bytes in each update. The new loader added zero and
+234,881,024 bytes (224 MiB), respectively. These timings include process launch,
+discovery and journal reads. Cold starts, an older generation's retirement and in-game starts were
+outside this measurement. [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md)
+
+The figures above are from the first port. The reviewed implementation was measured again on the same replica, including three paired first installs. Its cache limits, durability decisions, revised medians and observed first-install cost are in [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md#measurements-after-independent-review).

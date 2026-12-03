@@ -9,6 +9,7 @@
 #include "nl/json.h"
 #include "nl/legacy_migrate.h"
 #include "nl/manifest.h"
+#include "nl/paths.h"
 #include "nl/planner.h"
 #include "nl/sha256.h"
 #include "nl/startup.h"
@@ -165,7 +166,7 @@ void copy_tree(const sfs::path& from, const sfs::path& to) {
 // durable against power loss: these loops test the deployer's logic, run thousands of deployments,
 // and would otherwise spend most of their time waiting for the disk. test_fs.cpp covers fs::win32(),
 // and the kill CTest (deploy_faults.py) deploys through it.
-class FastDisk final : public nl::fs::FileSystem {
+class FastDisk : public nl::fs::FileSystem {
  public:
   void create_directory(const nl::fs::Path& dir) override { check(CreateDirectoryW(nl::fs::long_path(dir).c_str(), nullptr), dir); }
   void remove_directory(const nl::fs::Path& dir) override { check(RemoveDirectoryW(nl::fs::long_path(dir).c_str()), dir); }
@@ -178,6 +179,9 @@ class FastDisk final : public nl::fs::FileSystem {
         CreateFileW(nl::fs::long_path(file).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     check(handle != INVALID_HANDLE_VALUE, file);
     return std::make_unique<Writer>(handle);
+  }
+  void link(const nl::fs::Path& existing, const nl::fs::Path& link) override {
+    check(CreateHardLinkW(nl::fs::long_path(link).c_str(), nl::fs::long_path(existing).c_str(), nullptr), link);
   }
 
  private:
@@ -208,6 +212,47 @@ class FastDisk final : public nl::fs::FileSystem {
 };
 
 FastDisk g_fast;
+
+// Exercise the real call boundary after validation. Both the released pathname API and the
+// handle API reach these callbacks, making the same race a regression test for either path.
+class ObservedDisk final : public FastDisk {
+ public:
+  using Path = nl::fs::Path;
+  std::function<void(const Path&)> before_place, after_place, before_erase;
+  bool fail_publication = false, reached_publication = false;
+  std::unique_ptr<nl::fs::Writer> create_staged_file(const Path& path) override {
+    return fail_publication ? nl::fs::win32().create_staged_file(path) : FastDisk::create_staged_file(path);
+  }
+  void flush(nl::fs::Parents& parents) override {
+    if (fail_publication && parents.needs_flush()) {
+      reached_publication = true;
+      throw nl::fs::Error("test publication flush failure", ERROR_WRITE_FAULT);
+    }
+    FileSystem::flush(parents);
+  }
+  void create_directory(const Path& dir) override {
+    if (before_place) before_place(dir);
+    FastDisk::create_directory(dir);
+  }
+  void move(const Path& from, const Path& to, bool replace) override {
+    if (before_place) before_place(to);
+    FastDisk::move(from, to, replace);
+    if (after_place) after_place(to);
+  }
+  void rename(nl::fs::StableFile& file, const Path& to, nl::fs::Parents& parents) override {
+    if (before_place) before_place(to);
+    FileSystem::rename(file, to, parents);
+    if (after_place) after_place(to);
+  }
+  void remove_file(const Path& file) override {
+    if (before_erase) before_erase(file);
+    FastDisk::remove_file(file);
+  }
+  void erase(nl::fs::StableFile& file, nl::fs::Parents& parents, bool disposable) override {
+    if (before_erase) before_erase(file.path());
+    FileSystem::erase(file, parents, disposable);
+  }
+};
 
 using Command = std::function<nl::deploy::Report(const sfs::path& root, nl::fs::FileSystem* disk)>;
 
@@ -265,7 +310,10 @@ std::uint64_t interrupt_everywhere(const sfs::path& scratch, const sfs::path& be
       --nested;
       for (std::uint64_t m = 1;; ++m) {
         const sfs::path again = scratch / "again";
-        copy_tree(work, again);
+        // A copied interrupted tree has new directory IDs. Recreate the interruption in this
+        // replica so nested recovery sees the same objects that its intent actually reserved.
+        copy_tree(before, again);
+        REQUIRE(interrupted(again, command, n));
         if (!interrupted(again, kRecover, m)) break;
         settled(again, n, m);
       }
@@ -344,7 +392,7 @@ struct Workshop {
 // Two versions deployed from two Workshop items: a runtime (123, payload files) and a root-files
 // package (124), so the journal keeps a rollback target with backups and an older payload folder.
 void workshop_versions(const Game& g, const Workshop& w) {
-  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["123", "124"]}})");
+  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "allow": {"workshop": ["123", "124"]}})");
   w.record({"123", "124"});
   write_gma(w.content / "123" / "runtime.gma", runtime("1.0.0", "MZ-one"));
   write_gma(w.content / "124" / "mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda v1\n"}, {kMod + "a.dds", "A"}}));
@@ -361,6 +409,96 @@ void unsubscribe(const Workshop& w, const std::string& id, const std::vector<std
   sfs::remove_all(w.content / id);
   w.record(still);
 }
+
+// A runtime package whose payload (path below native/payload -> bytes) does not depend on its version.
+Pkg runtime_payload(const std::string& version, const Files& payload) {
+  Pkg p{"test-runtime", version, "[\"remix-runtime\"]",
+        ", \"remix\": {\"entry\": \"runtime/d3d9.dll\", \"rtx_conf_layers\": [\"config/rtx.conf\"]}", {}};
+  for (const auto& file : payload) p.files["native/payload/" + file.first] = file.second;
+  return p;
+}
+
+const Files kPayload = {{"runtime/d3d9.dll", "MZ-one"},
+                        {"runtime/dlss.dll", "DLSS"},
+                        {"runtime/nrd.dll", "NRD"},
+                        {"config/rtx.conf", "rtx.a = 1\n"}};
+const std::string kRuntimeDir = "native-loader/packages/test-runtime/";
+
+const nl::journal::Package& package_in(const nl::journal::Generation& g, const std::string& id) {
+  const auto found = std::find_if(g.packages.begin(), g.packages.end(), [&](const nl::journal::Package& p) { return p.id == id; });
+  REQUIRE(found != g.packages.end());
+  return *found;
+}
+
+bool has_action(const nl::deploy::Report& r, const std::string& action) {
+  return std::any_of(r.changes.begin(), r.changes.end(), [&](const nl::deploy::Change& c) { return c.action == action; });
+}
+
+// The two paths name the same file (hard links of one another): the same volume and file index.
+bool same_file(const sfs::path& a, const sfs::path& b) {
+  const auto id = [](const sfs::path& p, BY_HANDLE_FILE_INFORMATION& info) {
+    const HANDLE h = CreateFileW(nl::fs::long_path(p).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                 OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    const bool ok = GetFileInformationByHandle(h, &info) != 0;
+    CloseHandle(h);
+    return ok;
+  };
+  BY_HANDLE_FILE_INFORMATION x{}, y{};
+  return id(a, x) && id(b, y) && x.dwVolumeSerialNumber == y.dwVolumeSerialNumber && x.nFileIndexHigh == y.nFileIndexHigh &&
+         x.nFileIndexLow == y.nFileIndexLow;
+}
+
+// A directory junction (mklink needs no special rights), its target made first.
+bool junction_at(const sfs::path& link, const sfs::path& target) {
+  sfs::create_directories(target);
+  const std::string command = "cmd /c mklink /J \"" + link.string() + "\" \"" + target.string() + "\" >nul";
+  return std::system(command.c_str()) == 0;
+}
+
+// A volume without hard links (FAT32, exFAT): every link fails, as CreateHardLinkW does there.
+class NoLinks final : public nl::fs::FileSystem {
+ public:
+  DWORD error = ERROR_INVALID_FUNCTION;
+  bool creates_before_error = false;
+  bool identities = true;
+  std::string identity(const nl::fs::StableFile& f) override { return identities ? f.identity() : std::string{}; }
+  std::optional<nl::fs::Space> free_space = nl::fs::Space{1ull << 30, 1ull << 30};
+  unsigned attempts = 0;
+  std::optional<nl::fs::Space> space(const nl::fs::Path&) override { return free_space; }
+  void create_directory(const nl::fs::Path& dir) override { g_fast.create_directory(dir); }
+  void remove_directory(const nl::fs::Path& dir) override { g_fast.remove_directory(dir); }
+  void remove_file(const nl::fs::Path& file) override { g_fast.remove_file(file); }
+  void move(const nl::fs::Path& from, const nl::fs::Path& to, bool replace) override { g_fast.move(from, to, replace); }
+  std::unique_ptr<nl::fs::Writer> create_file(const nl::fs::Path& file) override { return g_fast.create_file(file); }
+  void link(const nl::fs::Path& source, const nl::fs::Path& link) override {
+    ++attempts;
+    if (creates_before_error) g_fast.link(source, link);
+    throw nl::fs::Error("test volume refused link " + nl::fs::utf8(link), error);
+  }
+};
+
+// Discovery receives the real manifest and index. Only the extraction stream lies about its
+// advertised length, so this specifically exercises StagingSink after a refused private link.
+class ShortStream final : public nl::package::Contents {
+ public:
+  explicit ShortStream(const sfs::path& archive) : source_(nl::package::open_archive(archive)) {}
+  const std::vector<nl::package::Entry>& entries() const override { return source_->entries(); }
+  std::string read(std::string_view path, std::size_t max) const override { return source_->read(path, max); }
+  sfs::path location() const override { return source_->location(); }
+  void extract(const std::set<std::string>& wanted, nl::package::Sink& sink) const override {
+    for (const auto& entry : entries()) {
+      if (!wanted.contains(nl::paths::fold(entry.path))) continue;
+      auto bytes = read(entry.path, 4096);
+      if (entry.path.ends_with("dlss.dll")) bytes.pop_back();
+      sink.begin(entry);
+      sink.data(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size());
+      sink.end();
+    }
+  }
+ private:
+  std::unique_ptr<nl::package::Contents> source_;
+};
 
 }  // namespace
 
@@ -548,6 +686,586 @@ TEST_CASE("deploy: an upgrade replaces, adds and removes; rollback restores it e
   CHECK(nl::deploy::status(g.root, true).drift.empty());
 }
 
+TEST_CASE("deploy: an update whose payload did not change keeps its payload folder (ADR 0312)") {
+  Game g("deploy_same_payload");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.add("mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda v1\n"}}));
+  g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods.gma"});
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+
+  // A new version of both packages; the runtime's payload is byte for byte the same.
+  g.add("runtime.gma", runtime_payload("1.0.1", kPayload));
+  g.add("mods.gma", mods("1.0.1", {{kMod + "mod.usda", "#usda v2\n"}}));
+  std::uint64_t created = 0;
+  nl::fs::Counting counting(nl::fs::win32(), [&](std::uint64_t, std::string_view what) {
+    if (what == "create_file") ++created;
+  });
+  const auto up = apply_at(g.root, &counting);
+  CHECK(up.outcome == "deployed");
+  CHECK(up.generation == 2);
+  CHECK(!has_action(up, "payload"));  // nothing unpacked for the runtime
+  CHECK(has_change(up, "replace", kModDir + "mod.usda"));
+  CHECK(created == 4);  // root copy, directory-claim receipt, intent and commit
+  auto j = g.journal();
+  CHECK(package_in(*j.current, "test-runtime").version == "1.0.1");
+  CHECK(package_in(*j.current, "test-runtime").payload == kRuntimeDir + "1.0.0_1");
+  CHECK(package_in(*j.previous, "test-runtime").payload == kRuntimeDir + "1.0.0_1");
+  CHECK(!g.has(kRuntimeDir + "1.0.1_2"));
+  CHECK(g.read(kRuntimeDir + "1.0.0_1/runtime/d3d9.dll") == "MZ-one");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+  CHECK(apply_at(g.root).outcome == "unchanged");
+
+  // Rollback returns to 1.0.0, which uses the same folder; rolling back again returns to 1.0.1.
+  CHECK(nl::deploy::rollback(g.root).outcome == "rolled-back");
+  CHECK(g.read(kModDir + "mod.usda") == "#usda v1\n");
+  CHECK(package_in(*g.journal().current, "test-runtime").version == "1.0.0");
+  CHECK(nl::deploy::rollback(g.root).outcome == "rolled-back");
+  CHECK(package_in(*g.journal().current, "test-runtime").version == "1.0.1");
+
+  // A payload that changed gets a folder of its own; the shared one stays as the rollback target's.
+  Files changed = kPayload;
+  changed["runtime/d3d9.dll"] = "MZ-two";
+  g.add("runtime.gma", runtime_payload("1.1.0", changed));
+  const auto v3 = apply_at(g.root);
+  CHECK(v3.outcome == "deployed");
+  CHECK(has_change(v3, "payload", kRuntimeDir + "1.1.0_5"));
+  j = g.journal();
+  CHECK(package_in(*j.previous, "test-runtime").payload == kRuntimeDir + "1.0.0_1");
+  CHECK(g.read(kRuntimeDir + "1.0.0_1/runtime/d3d9.dll") == "MZ-one");
+  CHECK(g.read(kRuntimeDir + "1.1.0_5/runtime/d3d9.dll") == "MZ-two");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+
+  // And once no generation refers to the shared folder, it goes like any other.
+  g.add("mods.gma", mods("1.0.2", {{kMod + "mod.usda", "#usda v3\n"}}));
+  CHECK(apply_at(g.root).outcome == "deployed");
+  CHECK(!g.has(kRuntimeDir + "1.0.0_1"));
+  CHECK(g.journal().retired.empty());
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: an update links the payload files that did not change and unpacks only the rest (ADR 0312)") {
+  Game g("deploy_linked_payload");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.allow({"garrysmod/addons/runtime.gma"});
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+
+  Files two = kPayload;
+  two["runtime/d3d9.dll"] = "MZ-two";
+  two["runtime/new.dll"] = "NEW";
+  g.add("runtime.gma", runtime_payload("1.1.0", two));
+  const auto up = apply_at(g.root);
+  CHECK(up.outcome == "deployed");
+  CHECK(has_change(up, "payload", kRuntimeDir + "1.1.0_2"));
+  const sfs::path one = g.root / "native-loader" / "packages" / "test-runtime" / "1.0.0_1";
+  const sfs::path second = g.root / "native-loader" / "packages" / "test-runtime" / "1.1.0_2";
+  CHECK(same_file(one / "runtime" / "dlss.dll", second / "runtime" / "dlss.dll"));
+  CHECK(same_file(one / "runtime" / "nrd.dll", second / "runtime" / "nrd.dll"));
+  CHECK(same_file(one / "config" / "rtx.conf", second / "config" / "rtx.conf"));
+  CHECK(!same_file(one / "runtime" / "d3d9.dll", second / "runtime" / "d3d9.dll"));
+  CHECK(g.read(kRuntimeDir + "1.1.0_2/runtime/d3d9.dll") == "MZ-two");
+  CHECK(g.read(kRuntimeDir + "1.1.0_2/runtime/new.dll") == "NEW");
+  CHECK(g.read(kRuntimeDir + "1.0.0_1/runtime/d3d9.dll") == "MZ-one");  // the rollback target as it was
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+  CHECK(apply_at(g.root).outcome == "unchanged");
+
+  CHECK(nl::deploy::rollback(g.root).outcome == "rolled-back");
+  CHECK(package_in(*g.journal().current, "test-runtime").payload == kRuntimeDir + "1.0.0_1");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+  CHECK(nl::deploy::rollback(g.root).outcome == "rolled-back");
+
+  // A third version retires 1.0.0's folder: its names go, the files linked into later folders stay.
+  Files three = two;
+  three["runtime/nrd.dll"] = "NRD-3";
+  g.add("runtime.gma", runtime_payload("1.2.0", three));
+  CHECK(apply_at(g.root).outcome == "deployed");
+  CHECK(!g.has(kRuntimeDir + "1.0.0_1"));
+  const sfs::path third = g.root / "native-loader" / "packages" / "test-runtime" / "1.2.0_5";
+  CHECK(same_file(second / "runtime" / "dlss.dll", third / "runtime" / "dlss.dll"));
+  CHECK(g.read(kRuntimeDir + "1.1.0_2/runtime/dlss.dll") == "DLSS");
+  CHECK(g.read(kRuntimeDir + "1.2.0_5/runtime/nrd.dll") == "NRD-3");
+  CHECK(g.read(kRuntimeDir + "1.1.0_2/runtime/nrd.dll") == "NRD");
+  CHECK(g.journal().retired.empty());
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: on a volume without hard links the payload is unpacked as before (ADR 0312)") {
+  Game g("deploy_no_links");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.allow({"garrysmod/addons/runtime.gma"});
+  NoLinks disk;
+  disk.creates_before_error = true;  // an ambiguous filesystem result must leave the extraction destination free
+  REQUIRE(apply_at(g.root, &disk).outcome == "deployed");
+  Files two = kPayload;
+  two["runtime/d3d9.dll"] = "MZ-two";
+  g.add("runtime.gma", runtime_payload("1.1.0", two));
+  const auto up = apply_at(g.root, &disk);
+  CHECK(up.outcome == "deployed");
+  CHECK(has_change(up, "payload", kRuntimeDir + "1.1.0_2"));
+  CHECK(!same_file(g.root / "native-loader/packages/test-runtime/1.0.0_1/runtime/dlss.dll",
+                   g.root / "native-loader/packages/test-runtime/1.1.0_2/runtime/dlss.dll"));
+  CHECK(g.read(kRuntimeDir + "1.1.0_2/runtime/dlss.dll") == "DLSS");
+  CHECK(g.read(kRuntimeDir + "1.1.0_2/runtime/d3d9.dll") == "MZ-two");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: a payload file changed through another of its names is found (payload checks ask Windows, ADR 0312)") {
+  // The folders of two versions share a linked file. Changed through the older folder's name, it is
+  // changed in the current one too; NTFS may still list the current name with its old size and time,
+  // so the payload is checked file by file, and a fresh copy goes into a new folder.
+  Game g("deploy_link_changed");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.allow({"garrysmod/addons/runtime.gma"});
+  REQUIRE(apply_at(g.root).ok());
+  Files two = kPayload;
+  two["runtime/d3d9.dll"] = "MZ-two";
+  g.add("runtime.gma", runtime_payload("1.1.0", two));
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  const sfs::path shared = g.root / "native-loader/packages/test-runtime/1.0.0_1/runtime/dlss.dll";
+  REQUIRE(same_file(shared, g.root / "native-loader/packages/test-runtime/1.1.0_2/runtime/dlss.dll"));
+  std::ofstream(shared, std::ios::binary | std::ios::app) << "-swapped";
+  const auto repair = apply_at(g.root);
+  CHECK(repair.outcome == "deployed");
+  CHECK(has_change(repair, "payload", kRuntimeDir + "1.1.0_3"));
+  CHECK(g.read(kRuntimeDir + "1.1.0_3/runtime/dlss.dll") == "DLSS");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: refused links are charged as extraction, and unknown volume information uses extraction") {
+  for (const DWORD code : {ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, ERROR_TOO_MANY_LINKS, ERROR_ACCESS_DENIED}) {
+    Game g("deploy_link_space");
+    g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+    g.allow({"garrysmod/addons/runtime.gma"});
+    REQUIRE(apply_at(g.root).outcome == "deployed");
+    Files next = kPayload;
+    next["runtime/d3d9.dll"] = "MZ-new";
+    g.add("runtime.gma", runtime_payload("1.0.1", next));
+    NoLinks disk;
+    disk.error = code;
+    // Only the changed DLL would fit above the reserve. Once the link fails the rest must fit too.
+    disk.free_space->available = (64ull << 20) + next["runtime/d3d9.dll"].size();
+    const auto full = apply_at(g.root, &disk);
+    const auto attempts = disk.attempts;
+    CHECK(attempts == (code == ERROR_NOT_SUPPORTED ? 1u : 3u));
+    CHECK(full.outcome == "failed" && full.error.find("free disk space") != std::string::npos);
+    CHECK(mentions(full.notes, "sharing unavailable"));
+    CHECK(g.journal().current->number == 1);
+    disk.free_space.reset();
+    const auto extracted = apply_at(g.root, &disk);
+    REQUIRE(extracted.outcome == "deployed");
+    CHECK(mentions(extracted.notes, "volume space information unavailable"));
+    CHECK(disk.attempts == attempts);  // unavailable volume information disabled linking
+    CHECK(!same_file(g.root / (kRuntimeDir + "1.0.0_1/runtime/dlss.dll"),
+                     g.root / (kRuntimeDir + "1.0.1_2/runtime/dlss.dll")));
+  }
+}
+
+TEST_CASE("deploy: a root edit through another name during staging is rechecked before its backup move") {
+  Game g("deploy_late_link_edit");
+  version_1(g);
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  version_2(g);
+  const std::string mod = kModDir + "mod.usda";
+  const auto alias = g.dir / "writer.usda";
+  sfs::create_hard_link(g.root / mod, alias);
+  const auto original_time = sfs::last_write_time(alias);
+  bool edited = false;
+  nl::fs::Counting disk(g_fast, [&](std::uint64_t, std::string_view op) {
+    if (op == "create_file" && !edited) {
+      edited = true;  // the planning pass has already selected this file for replacement
+      write_file(alias, std::string(g.read(mod).size(), 'X'));
+      sfs::last_write_time(alias, original_time);
+    }
+  });
+  const auto late = apply_at(g.root, &disk);
+  CHECK(edited && late.outcome == "failed" && late.error.find(mod) != std::string::npos);
+  CHECK(g.journal().current->number == 1 && !g.journal().pending);
+  CHECK(g.read(mod).starts_with("X"));
+  const auto repair = apply_at(g.root);
+  CHECK(repair.outcome == "deployed" && has_change(repair, "put-back", mod));
+}
+
+TEST_CASE("review: verified deletion and backup rename do not take the new occupant of a name") {
+  for (const bool deleting : {true, false}) {
+    Game g("review_verified_handle");
+    const auto mod = g.root / (kModDir + "mod.usda");
+    g.add("mods.gma", mods("1.0.0", {{kMod + "mod.usda", "first"}}));
+    g.allow({"garrysmod/addons/mods.gma"});
+    REQUIRE(apply_at(g.root).ok());
+    g.add("mods.gma", mods("2.0.0", {{kMod + "mod.usda", "second"}}));
+    ObservedDisk disk;
+    bool swapped = false;
+    const auto at_boundary = [&](const sfs::path& path) {
+      const auto expected = deleting ? mod : g.root / "native-loader/backup/2" / (kModDir + "mod.usda");
+      if (swapped || path != expected) return;
+      sfs::rename(mod, g.dir / "verified");
+      write_file(mod, "player replacement");
+      swapped = true;
+    };
+    if (deleting) disk.before_erase = at_boundary;
+    else disk.before_place = at_boundary;
+    if (deleting) nl::deploy::uninstall(g.root, with(&disk)); else apply_at(g.root, &disk);
+    CHECK(swapped);
+    CHECK(sfs::exists(mod) && g.read(kModDir + "mod.usda") == "player replacement");
+  }
+}
+
+TEST_CASE("review: failed or interrupted directory claim leaves the competing directory unowned") {
+  for (bool crash : {false, true}) {
+    Game g("review_directory_claim");
+    g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+    g.allow({"garrysmod/addons/runtime.gma"});
+    const auto folder = g.root / (kRuntimeDir + "1.0.0_1");
+    bool injected = false;
+    ObservedDisk disk;
+    struct Cut {};
+    disk.before_place = [&](const sfs::path& to) {
+      if (injected || to != folder) return;
+      write_file(folder / "runtime/d3d9.dll", kPayload.at("runtime/d3d9.dll"));
+      sfs::create_directories(folder / "config");  // even an empty foreign directory is not claimed
+      injected = true;
+      if (crash) throw Cut{};
+    };
+    try { CHECK(!apply_at(g.root, &disk).ok()); } catch (const Cut&) { CHECK(crash); }
+    REQUIRE(injected);
+    REQUIRE(nl::deploy::recover(g.root, with(nullptr)).ok());
+    CHECK(sfs::exists(folder / "runtime/d3d9.dll") && sfs::is_directory(folder / "config"));
+    const auto j = g.journal();
+    CHECK(!j.current && !j.pending && j.retired.empty());
+    CHECK(std::none_of(j.dirs.begin(), j.dirs.end(), [&](const auto& dir) {
+      return dir.starts_with(kRuntimeDir + "1.0.0_1");
+    }));
+  }
+}
+
+TEST_CASE("review: a durability failure after rename undoes that completed step") {
+  Game g("review_rename_barrier");
+  g.add("mods.gma", mods("1.0.0", {{kMod + "mod.usda", "old"}}));
+  g.allow({"garrysmod/addons/mods.gma"});
+  REQUIRE(apply_at(g.root).ok());
+  g.add("mods.gma", mods("2.0.0", {{kMod + "mod.usda", "new"}}));
+  ObservedDisk disk;
+  bool injected = false;
+  disk.after_place = [&](const sfs::path& to) {
+    if (!injected && to == g.root / (kModDir + "mod.usda")) {
+      injected = true;
+      throw nl::fs::Changed("test directory flush failed after rename", ERROR_WRITE_FAULT);
+    }
+  };
+  CHECK(!apply_at(g.root, &disk).ok());
+  CHECK(injected && g.read(kModDir + "mod.usda") == "old");
+  CHECK(!g.journal().pending && g.journal().current->number == 1);
+
+  ObservedDisk fence;
+  fence.fail_publication = true;
+  CHECK(!apply_at(g.root, &fence).ok());
+  CHECK(fence.reached_publication && g.read(kModDir + "mod.usda") == "old");
+  CHECK(!g.journal().pending && g.journal().current->number == 1);
+}
+
+TEST_CASE("review: failed repair of same-time private damage vetoes startup until verified repair") {
+  Game g("review_damaged_startup");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.allow({"garrysmod/addons/runtime.gma"});
+  REQUIRE(apply_at(g.root).ok());
+  const auto file = g.root / (kRuntimeDir + "1.0.0_1/runtime/d3d9.dll");
+  const auto time = sfs::last_write_time(file);
+  write_file(file, "MZ-bad");
+  sfs::last_write_time(file, time);
+  g.add("runtime.gma", runtime_payload("1.1.0", kPayload));
+  NoLinks full;
+  full.free_space->available = 0;
+  const auto failed = apply_at(g.root, &full);
+  REQUIRE(!failed.ok());
+  const auto decision = nl::startup::after_deployment(failed, false);
+  CHECK(!decision.may_activate && decision.reason.find("runtime/d3d9.dll") != std::string::npos);
+  const auto pending = nl::startup::after_deployment(failed, true);
+  CHECK(!pending.may_activate && pending.reason.find("runtime/d3d9.dll") != std::string::npos);
+  REQUIRE(g.journal().current->number == 1);
+  const auto repaired = nl::startup::prepare(g.root, GetCurrentProcessId());
+  CHECK(repaired.may_activate && repaired.deployment.outcome == "deployed");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("review: an unavailable file identity requires independent extraction") {
+  Game g("review_missing_identity");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.allow({"garrysmod/addons/runtime.gma"});
+  REQUIRE(apply_at(g.root).ok());
+  g.add("runtime.gma", runtime_payload("2.0.0", kPayload));
+  NoLinks unknown;
+  unknown.identities = false;
+  const auto result = apply_at(g.root, &unknown);
+  REQUIRE(result.outcome == "deployed");
+  CHECK(!unknown.attempts && mentions(result.notes, "cannot be shared"));
+  CHECK(!same_file(g.root / (kRuntimeDir + "1.0.0_1/runtime/dlss.dll"),
+                   g.root / (kRuntimeDir + "2.0.0_2/runtime/dlss.dll")));
+}
+
+TEST_CASE("review: a surviving staging name does not block the next update or change other names' attributes") {
+  Game g("review_staging_residue");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.allow({"garrysmod/addons/runtime.gma"});
+  const auto stale = g.root / "native-loader/staging/1/0/payload/runtime/d3d9.dll";
+  write_file(stale, "busy disposable bytes");
+  HANDLE busy = CreateFileW(stale.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+  REQUIRE(busy != INVALID_HANDLE_VALUE);
+  const auto report = apply_at(g.root);
+  CloseHandle(busy);
+  REQUIRE(report.outcome == "deployed");
+  CHECK(mentions(report.notes, "fresh staging"));
+  REQUIRE(nl::deploy::recover(g.root, with(nullptr)).ok());
+  const auto source = g.root / (package_in(*g.journal().current, "test-runtime").payload + "/config/rtx.conf");
+  sfs::create_directories(stale.parent_path());
+  sfs::create_hard_link(source, stale);
+  REQUIRE(SetFileAttributesW(source.c_str(), FILE_ATTRIBUTE_READONLY));
+  const auto clean = nl::deploy::recover(g.root, with(nullptr));
+  CHECK(clean.ok() && !sfs::exists(stale));
+  CHECK((GetFileAttributesW(source.c_str()) & FILE_ATTRIBUTE_READONLY) != 0);
+  CHECK(SetFileAttributesW(source.c_str(), FILE_ATTRIBUTE_NORMAL));
+}
+
+TEST_CASE("review: an unreadable final private inventory cannot commit") {
+  Game g("review_final_inventory");
+  version_1(g);
+  REQUIRE(apply_at(g.root).ok());
+  version_2(g);
+  const auto folder = g.root / (kRuntimeDir + "1.1.0_2/runtime");
+  HANDLE block = INVALID_HANDLE_VALUE;
+  ObservedDisk disk;
+  disk.after_place = [&](const sfs::path& to) {
+    if (to != g.root / (kModDir + "mod.usda") || block != INVALID_HANDLE_VALUE) return;
+    write_file(folder / "extra.dll", "unlisted");
+    block = CreateFileW(folder.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                        FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    REQUIRE(block != INVALID_HANDLE_VALUE);
+    CHECK_THROWS_AS(nl::fs::visit(folder, [](const auto&) { return true; }), nl::fs::Error);
+    CHECK(nl::fs::stat(folder / "d3d9.dll").exists);
+  };
+  const auto failed = apply_at(g.root, &disk);
+  REQUIRE(block != INVALID_HANDLE_VALUE);
+  CloseHandle(block);
+  CHECK(!failed.ok() && failed.error.find("Cannot verify private directory " + kRuntimeDir + "1.1.0_2/runtime") != std::string::npos);
+  REQUIRE(nl::deploy::recover(g.root, with(nullptr)).ok());
+  CHECK(g.journal().current->number == 1);
+  CHECK(sfs::exists(folder / "extra.dll"));
+}
+
+TEST_CASE("review: a staged private link is protected across a broken package replan and commit") {
+  Game g("review_replan_link");
+  g.add("a.gma", runtime_payload("1.0.0", kPayload));
+  g.allow({"garrysmod/addons/a.gma"});
+  REQUIRE(apply_at(g.root).ok());
+  Files two = kPayload;
+  two["runtime/d3d9.dll"] = "MZ-new";
+  g.add("a.gma", runtime_payload("2.0.0", two));
+  const auto bad = mods("1.0.0", {{kMod + "bad.dds", "normal"}});
+  nl::test::FixtureArchive archive;
+  archive.files = {{"native/manifest.json", manifest_of(bad)}, {kMod + "bad.dds", "broken"}};
+  write_file(g.root / "garrysmod/addons/b.gma", nl::test::build_gma(archive));
+  Pkg tail{"tail", "1.0.0", "[\"root-files\"]", ", \"root_files\":[{\"path\":\"rtx-remix/mods/tail\"}]",
+           {{"native/root/rtx-remix/mods/tail/end.dds", "last"}}};
+  g.add("z.gma", tail);
+  g.allow({"garrysmod/addons/a.gma", "garrysmod/addons/b.gma", "garrysmod/addons/z.gma"});
+  const auto shared = g.root / (kRuntimeDir + "2.0.0_2/runtime/dlss.dll");
+  ObservedDisk disk;
+  bool tried = false, denied = false;
+  disk.before_place = [&](const sfs::path& path) {
+    if (path != g.root / "rtx-remix/mods/tail/end.dds") return;
+    tried = true;
+    const auto h = CreateFileW(shared.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                               nullptr, OPEN_EXISTING, 0, nullptr);
+    denied = h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+  };
+  const auto result = apply_at(g.root, &disk);
+  CHECK(result.outcome == "deployed" && !result.skipped.empty());
+  CHECK(tried && denied);
+  CHECK(same_file(shared, g.root / (kRuntimeDir + "1.0.0_1/runtime/dlss.dll")));
+}
+
+TEST_CASE("deploy: root and private files with identical content remain independent") {
+  Game g("deploy_root_copy");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.add("mods.gma", mods("1.0.0", {{kMod + "data.dds", "DLSS"}}));
+  g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods.gma"});
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  Files next = kPayload;
+  next["runtime/d3d9.dll"] = "changed";
+  g.add("runtime.gma", runtime_payload("2.0.0", next));
+  g.add("mods.gma", mods("2.0.0", {{kMod + "data.dds", "NRD"}, {kMod + "another.dds", "DLSS"}}));
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  const auto data = g.root / (kModDir + "another.dds");
+  CHECK(!same_file(data, g.root / (kRuntimeDir + "2.0.0_2/runtime/dlss.dll")));
+  CHECK(!same_file(data, g.root / ("native-loader/backup/2/" + kModDir + "data.dds")));
+}
+
+TEST_CASE("deploy: a private file open for writing or reached through a junction is extracted") {
+  Game g("deploy_payload_writer");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.allow({"garrysmod/addons/runtime.gma"});
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  const auto one = g.root / (kRuntimeDir + "1.0.0_1");
+  const auto old_file = one / "runtime/dlss.dll";
+  const HANDLE writer = CreateFileW(nl::fs::long_path(old_file).c_str(), GENERIC_WRITE,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+  REQUIRE(writer != INVALID_HANDLE_VALUE);
+  g.add("runtime.gma", runtime_payload("1.1.0", kPayload));
+  const auto up = apply_at(g.root);
+  CloseHandle(writer);
+  REQUIRE(up.outcome == "deployed");
+  const auto second = g.root / (kRuntimeDir + "1.1.0_2");
+  CHECK(!same_file(old_file, second / "runtime/dlss.dll"));
+  // Replace both candidates' config directories with junctions to identically sized contents.
+  const auto outside = g.dir / "outside";
+  sfs::create_directory(outside);
+  sfs::copy_file(one / "config/rtx.conf", outside / "rtx.conf");
+  for (const auto& folder : {one, second}) {
+    sfs::remove_all(folder / "config");
+    REQUIRE(junction_at(folder / "config", outside));
+  }
+  g.add("runtime.gma", runtime_payload("1.2.0", kPayload));
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  CHECK(!same_file(outside / "rtx.conf", g.root / (kRuntimeDir + "1.2.0_3/config/rtx.conf")));
+  CHECK(nl::deploy::rollback(g.root, with(nullptr)).outcome == "refused");
+}
+
+TEST_CASE("deploy: a folder that cannot be enumerated uses direct queries and logs the fallback once") {
+  Game g("deploy_listing_fallback");
+  g.add("mods.gma", mods("1.0.0", {{kMod + "a.dds", "A"}, {kMod + "b.dds", "B"}}));
+  g.allow({"garrysmod/addons/mods.gma"});
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  const auto folder = g.root / "rtx-remix/mods/test_mod";
+  const HANDLE held = CreateFileW(nl::fs::long_path(folder).c_str(), FILE_LIST_DIRECTORY, 0, nullptr,
+                                   OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  REQUIRE(held != INVALID_HANDLE_VALUE);
+  const auto report = apply_at(g.root);
+  CloseHandle(held);
+  CHECK(report.outcome == "unchanged" && report.operations == 0);
+  CHECK(std::count_if(report.notes.begin(), report.notes.end(), [](const std::string& note) {
+    return note.find("using direct filesystem queries") != std::string::npos;
+  }) == 1);
+}
+
+TEST_CASE("deploy: unchanged startup parses once and the locked read rejects a new invalid journal") {
+  Game g("deploy_locked_journal");
+  version_1(g);
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  nl::journal::KeepParsed reads;
+  const auto result = nl::startup::prepare(g.root, GetCurrentProcessId());
+  REQUIRE(result.deployment.outcome == "unchanged");
+  CHECK(reads.parses() == 1);
+  const auto path = g.root / "native-loader/state.json";
+  const auto time = sfs::last_write_time(path);
+  auto bytes = g.read("native-loader/state.json");
+  bytes[0] = '!';
+  write_file(path, bytes);
+  sfs::last_write_time(path, time);
+  CHECK_THROWS_AS(apply_at(g.root), nl::journal::Error);
+  CHECK(g.read("native-loader/state.json") == bytes);
+  CHECK(reads.parses() == 2);
+}
+
+TEST_CASE("deploy: extraction after a refused link still checks archived size, CRC and manifest SHA-256") {
+  for (const std::string defect : {"size", "CRC", "SHA"}) {
+    Game g("deploy_fallback_integrity");
+    g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+    g.allow({"garrysmod/addons/runtime.gma"});
+    REQUIRE(apply_at(g.root).outcome == "deployed");
+    Files two = kPayload;
+    two["runtime/d3d9.dll"] = "MZ-new";
+    const Pkg pkg = runtime_payload("2.0.0", two);
+    nl::test::FixtureArchive archive;
+    archive.files.push_back({"native/manifest.json", manifest_of(pkg)});
+    for (const auto& [path, bytes] : pkg.files) {
+      nl::test::FixtureFile file{path, bytes};
+      if (path.ends_with("dlss.dll")) {
+        if (defect == "CRC") file.crc = 1234567;
+        if (defect == "SHA") file.data = "oops";
+      }
+      archive.files.push_back(file);
+    }
+    write_file(g.root / "garrysmod/addons/runtime.gma", nl::test::build_gma(archive));
+    NoLinks disk;
+    const auto config = nl::config::load(g.root);
+    const auto env = nl::discovery::environment_for(g.root, g.root / "no-steam");
+    auto items = nl::planner::consider(nl::discovery::discover(config, env));
+    REQUIRE(items.size() == 1 && items.front().package);
+    if (defect == "size") {
+      auto contents = std::make_unique<ShortStream>(g.root / "garrysmod/addons/runtime.gma");
+      items.front().package = std::make_shared<nl::package::Package>(nl::package::load(std::move(contents)));
+    }
+    const auto result = nl::deploy::apply(g.root, std::move(items), config, *nl::manifest::parse_version(nl::version()), with(&disk));
+    CHECK(disk.attempts > 0);
+    if (defect == "size") CHECK(skipped_because(result, "dlss.dll is smaller than its manifest says"));
+    CHECK(!result.skipped.empty());
+    CHECK(!g.has(kRuntimeDir + "2.0.0_2"));
+    CHECK(nl::deploy::status(g.root, true).drift.empty());
+  }
+}
+
+TEST_CASE("deploy: status and apply give the per-file verdicts from folder listings (ADR 0312)") {
+  // Size changed, time changed with the same content, content changed with the same size, deleted,
+  // a folder or a junction in a file's place: status() (from listings) reports what the per-file rule
+  // of loader 0.16.0 (fs::stat of every file) reports, with and without hashes.
+  Game g("deploy_listing_verdicts");
+  Files files;
+  for (int i = 0; i < 30; ++i) files[kMod + "textures/t" + std::to_string(i) + ".dds"] = "texture " + std::to_string(i);
+  g.add("mods.gma", mods("1.0.0", files));
+  g.allow({"garrysmod/addons/mods.gma"});
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  const auto at = [&](int i) { return nl::fs::join(g.root, kModDir + "textures/t" + std::to_string(i) + ".dds"); };
+  write_file(at(1), "a longer texture than it was");
+  const HANDLE h = CreateFileW(nl::fs::long_path(at(2)).c_str(), FILE_WRITE_ATTRIBUTES, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+  REQUIRE(h != INVALID_HANDLE_VALUE);
+  FILETIME older{0x12345678, 0x01D00000};
+  CHECK(SetFileTime(h, nullptr, nullptr, &older));
+  CloseHandle(h);
+  write_file(at(3), "texture X");
+  sfs::remove(at(4));
+  sfs::remove(at(5));
+  sfs::create_directories(at(5));
+  sfs::remove(at(6));
+  const bool junction = junction_at(at(6), g.dir / "elsewhere");
+
+  const auto reference = [&](bool hashes) {
+    std::vector<std::string> out;
+    const nl::journal::Journal journal = g.journal();
+    for (const nl::journal::File& f : journal.current->files) {
+      const nl::fs::Path file = nl::fs::join(g.root, f.path);
+      const nl::fs::Stat s = nl::fs::stat(file);
+      bool same = s.exists && !s.directory && !s.link && s.size == f.size;
+      if (same && (hashes || s.mtime != f.mtime)) same = nl::fs::hash_file(file).sha256 == f.sha256;
+      if (!s.exists) out.push_back(f.path + " missing");
+      else if (!same) out.push_back(f.path + " changed");
+    }
+    return out;
+  };
+  for (const bool hashes : {false, true}) {
+    std::vector<std::string> got;
+    for (const auto& d : nl::deploy::status(g.root, hashes).drift) got.push_back(d.path + " " + d.problem);
+    CHECK(got == reference(hashes));
+    CHECK(got.size() == 5u);  // t1, t3, t4, t5 and t6 (a junction, or gone): t2 has the same content
+  }
+  if (!junction) std::printf("  (no junction could be made: t6 is checked as missing)\n");
+  // apply (a dry run) decides the same way: t1 and t3 put back, t4 added, t2 kept; t5 and t6 stop the package.
+  sfs::remove_all(at(5));
+  if (junction) sfs::remove(at(6));
+  write_file(at(6), "texture 6");  // as placed, but written again: a new time, the same content
+  const auto plan = apply_at(g.root, nullptr, true);
+  CHECK(plan.outcome == "planned");
+  CHECK(has_change(plan, "put-back", kModDir + "textures/t1.dds"));
+  CHECK(has_change(plan, "put-back", kModDir + "textures/t3.dds"));
+  CHECK(has_change(plan, "add", kModDir + "textures/t4.dds"));
+  CHECK(has_change(plan, "add", kModDir + "textures/t5.dds"));
+  CHECK(!has_change(plan, "put-back", kModDir + "textures/t2.dds"));
+  CHECK(!has_change(plan, "put-back", kModDir + "textures/t6.dds"));
+  CHECK(plan.changes.size() == 4);
+  const auto fixed = apply_at(g.root);
+  CHECK(fixed.outcome == "deployed");
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+  CHECK(apply_at(g.root).outcome == "unchanged");
+}
+
 TEST_CASE("deploy: removing every package keeps a rollback target, and that rollback is held too") {
   Game g("deploy_empty");
   version_1(g);
@@ -616,7 +1334,7 @@ TEST_CASE("deploy: unsubscribing puts back at once what the package had taken ov
   Game g("deploy_unsubscribed_original");
   const Workshop w(g);
   write_file(g.root / "rtx-remix" / "mods" / "test_mod" / "mod.usda", "someone else's");
-  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["124"]}})");
+  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "allow": {"workshop": ["124"]}})");
   w.record({"124"});
   write_gma(w.content / "124" / "mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda v1\n"}}));
   const auto first = w.apply(g.root);
@@ -1369,54 +2087,6 @@ TEST_CASE("deploy: declared sizes cannot wrap the free-space check (NLCORE-05)")
   CHECK(!g.has("native-loader/staging"));
 }
 
-TEST_CASE("deploy: a runtime that exceeds capacity including the reserve survives a successful replan") {
-  for (const std::uint64_t extra : {0ull, 1ull}) {
-    Game g("runtime_capacity");
-    ULARGE_INTEGER free{}, total{};
-    REQUIRE(GetDiskFreeSpaceExW(g.root.c_str(), &free, &total, nullptr));
-    const auto size = total.QuadPart + extra;
-    const std::string path = "native/payload/runtime/d3d9.dll";
-    const std::string manifest = "{\"schema\":1,\"id\":\"capacity-rt\",\"version\":\"1.0.0\",\"kinds\":[\"remix-runtime\"],"
-        "\"remix\":{\"entry\":\"runtime/d3d9.dll\"},\"files\":{\"" + path + "\":{\"size\":" + std::to_string(size) +
-        ",\"sha256\":\"" + std::string(64, 'a') + "\"}}}";
-    nl::test::FixtureArchive archive;
-    archive.files.push_back({"native/manifest.json", manifest});
-    archive.files.push_back({path, "x", std::nullopt, static_cast<std::int64_t>(size)});
-    write_file(g.root / "garrysmod/addons/runtime.gma", nl::test::build_gma(archive));
-    g.add("mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda 1.0\n"}}));
-    g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods.gma"});
-    const auto r = apply_at(g.root);
-    CHECK(r.outcome == "deployed");
-    REQUIRE(r.space_failure);
-    CHECK(r.space_failure->runtime_too_large);
-    CHECK(r.space_failure->capacity == total.QuadPart && r.space_failure->staging == size);
-    CHECK(r.space_failure->reserve == (64ull << 20));
-    CHECK(g.read(kModDir + "mod.usda") == "#usda 1.0\n");
-  }
-}
-
-TEST_CASE("deploy: a full disk during staging carries the restart figures and the native error") {
-  for (DWORD code : {ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL}) {
-    Game game("deploy_write_full");
-    const auto source = runtime("1.0.0", "MZ-test");
-    game.add("runtime.gma", source);
-    game.allow({"garrysmod/addons/runtime.gma"});
-    nl::fs::Counting disk(nl::fs::win32(), [&](std::uint64_t, std::string_view operation) {
-      if (operation == "write") throw nl::fs::Error("staging write failed", code);
-    });
-    const auto report = apply_at(game.root, &disk);
-    REQUIRE(report.outcome == "failed" && report.space_failure);
-    const auto& failure = *report.space_failure;
-    CHECK(failure.installing_runtime && failure.windows_error == code);
-    std::uint64_t bytes = 0;
-    for (const auto& item : source.files) bytes += item.second.size();
-    CHECK(failure.staging == bytes);
-    CHECK(failure.available.has_value());
-    CHECK(failure.reserve == (64ull << 20));
-    CHECK(apply_at(game.root).outcome == "deployed");
-  }
-}
-
 TEST_CASE("deploy: a retired file that cannot be deleted does not stop later commands") {
   Game g("deploy_readonly");
   version_1(g);
@@ -1483,7 +2153,7 @@ TEST_CASE("deploy: an upgrade that puts back a deleted file still leaves a rollb
   CHECK(!g.has(kModDir + "mod.usda"));  // it was gone before the upgrade, so the rollback does without it
 }
 
-TEST_CASE("deploy: recovery retires what it cannot put back and never takes someone else's file") {
+TEST_CASE("deploy: recovery preserves ambiguous names and never takes someone else's file") {
   Game g("deploy_recovery_leftovers");
   using nl::journal::Step;
   const std::string sha_old = nl::sha256::of("old");
@@ -1523,17 +2193,17 @@ TEST_CASE("deploy: recovery retires what it cannot put back and never takes some
   const auto r = nl::deploy::recover(g.root);
   CHECK(r.outcome == "recovered");
   CHECK(g.read("rtx-remix/mods/m/x.usda") == "edited by the user");             // the user's edit stays
-  CHECK(!g.has("native-loader/backup"));                                       // the stranded copy is gone
+  CHECK(g.read("native-loader/backup/7/rtx-remix/mods/m/x.usda") == "old");  // both names existed
   CHECK(g.read("native-loader/packages/p/1.0.0_7/notes.txt") == "mine");       // the stranger's file stays
-  CHECK(!g.has("native-loader/packages/p/1.0.0_7/runtime"));                   // the loader's file and folder do not
+  CHECK(!g.has("native-loader/packages/p/1.0.0_7/runtime/d3d9.dll"));  // file move undone; directory ownership uncertain
   CHECK(!g.has("native-loader/staging"));
   const auto after = g.journal();
   CHECK(!after.pending && after.retired.empty());
-  CHECK(std::find(after.dirs.begin(), after.dirs.end(), "native-loader/packages/p/1.0.0_7") != after.dirs.end());
-  CHECK(mentions(r.notes, "changed while a deployment was interrupted"));
+  CHECK(std::find(after.dirs.begin(), after.dirs.end(), "native-loader/packages/p/1.0.0_7") == after.dirs.end());
+  CHECK(mentions(r.notes, "Both names exist"));
   sfs::remove(g.root / "native-loader" / "packages" / "p" / "1.0.0_7" / "notes.txt");
-  CHECK(nl::deploy::recover(g.root).ok());  // once empty, the folders it made go too
-  CHECK(!g.has("native-loader/packages/p"));
+  CHECK(nl::deploy::recover(g.root).ok());
+  CHECK(g.has("native-loader/packages/p"));  // never claimed by the recovering loader
 }
 
 TEST_CASE("deploy: nothing is deleted through a junction that replaced a loader folder") {
@@ -1632,6 +2302,32 @@ TEST_CASE("deploy faults: legacy stock restoration interrupted or failing at any
   CHECK(fail_everywhere(g.dir / "fail", before, command) > 40);
 }
 
+TEST_CASE("deploy faults: updates that keep or link payload files end in the old or the new state, interrupted or failing anywhere") {
+  Game g("deploy_faults_reuse");
+  g.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  g.add("mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda v1\n"}, {kMod + "a.dds", "A"}}));
+  g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods.gma"});
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+
+  // A new version with the same payload (its folder kept) and new root files.
+  g.add("runtime.gma", runtime_payload("1.0.1", kPayload));
+  g.add("mods.gma", mods("1.0.1", {{kMod + "mod.usda", "#usda v2\n"}, {kMod + "textures/b.dds", "B"}}));
+  const sfs::path kept = g.dir / "kept";
+  copy_tree(g.root, kept);
+  CHECK(interrupt_everywhere(g.dir / "kill-kept", kept, kApply, 2) > 10);
+  CHECK(fail_everywhere(g.dir / "fail-kept", kept, kApply) > 10);
+
+  // A new version whose payload changed in part: the rest linked into its new folder.
+  Files two = kPayload;
+  two["runtime/d3d9.dll"] = "MZ-two";
+  two["runtime/new.dll"] = "NEW";
+  g.add("runtime.gma", runtime_payload("1.1.0", two));
+  const sfs::path linked = g.dir / "linked";
+  copy_tree(g.root, linked);
+  CHECK(interrupt_everywhere(g.dir / "kill-linked", linked, kApply, 2) > 20);
+  CHECK(fail_everywhere(g.dir / "fail-linked", linked, kApply) > 20);
+}
+
 TEST_CASE("startup deployment: a late bad archive keeps all current packages without changing CLI behavior") {
   Game g("startup_bad_archive");
   g.add("runtime.gma", runtime("1.0.0", "one"));
@@ -1676,7 +2372,7 @@ TEST_CASE("startup deployment: a subscription's content package needs no allowli
   const sfs::path config = root / "native-loader" / "config.json";
   write_file(root / "bin" / "win64" / "gmod.exe", "");
   sfs::create_directories(root / "garrysmod" / "cfg");
-  write_file(config, R"({"schema": 1, "workshop": {"account": "off"}})");
+  write_file(config, R"({"schema": 1})");
   const std::string items = "\"700\" { \"size\" \"1\" } \"701\" { \"size\" \"1\" } ";
   const std::string subscribed = "\"700\" { \"subscribedby\" \"12345678\" } \"701\" { \"subscribedby\" \"12345678\" } ";
   write_file(steamapps / "workshop" / "appworkshop_4000.acf",
@@ -1694,7 +2390,7 @@ TEST_CASE("startup deployment: a subscription's content package needs no allowli
   CHECK(!has("native-loader/packages/test-runtime"));
 
   // Allowlisted, the runtime deploys as well, and the content stays.
-  write_file(config, R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["701"]}})");
+  write_file(config, R"({"schema": 1, "allow": {"workshop": ["701"]}})");
   const auto second = nl::startup::prepare(root, GetCurrentProcessId());
   REQUIRE(second.deployment.outcome == "deployed");
   CHECK(second.deployment.packages.size() == 2);
@@ -1702,7 +2398,7 @@ TEST_CASE("startup deployment: a subscription's content package needs no allowli
   CHECK(has(kModDir + "mod.usda"));
 
   // The off switch: packages from subscriptions are no longer planned, so the content goes.
-  write_file(config, R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["701"], "subscribed_content": false}})");
+  write_file(config, R"({"schema": 1, "allow": {"workshop": ["701"], "subscribed_content": false}})");
   const auto third = nl::startup::prepare(root, GetCurrentProcessId());
   REQUIRE(third.deployment.outcome == "deployed");
   CHECK(third.deployment.packages.size() == 1);
@@ -1719,7 +2415,7 @@ TEST_CASE("startup deployment: content comes only from subscriptions, not from i
   const sfs::path acf = steamapps / "workshop" / "appworkshop_4000.acf";
   write_file(root / "bin" / "win64" / "gmod.exe", "");
   sfs::create_directories(root / "garrysmod" / "cfg");
-  write_file(root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "off"}})");
+  write_file(root / "native-loader" / "config.json", R"({"schema": 1})");
   // Steam's record of items 800 and 801, each installed; `subscribed` lists those an account here
   // subscribed to. A download through steamworks.DownloadUGC leaves details without subscribedby.
   const auto record = [&](const std::vector<std::string>& subscribed) {

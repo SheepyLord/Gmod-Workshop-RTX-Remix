@@ -1,12 +1,12 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-add_executable(nlctl nlctl.cpp key_io.cpp)
+add_executable(nlctl nlctl.cpp key_io.cpp journal_scope.cpp)
 target_link_libraries(nlctl PRIVATE advapi32 nl_core nl_client_catalog nl_build_options)
 
 add_test(NAME nl_enrolled_project_keys COMMAND nlctl check-keys)
 
 # Never distributed. Only this CLI verifies the unprotected fixture key used by synthetic starts.
-add_executable(nlctl_test nlctl.cpp key_io.cpp $<TARGET_OBJECTS:nl_test_keys>)
+add_executable(nlctl_test nlctl.cpp key_io.cpp journal_scope.cpp $<TARGET_OBJECTS:nl_test_keys>)
 target_compile_definitions(nlctl_test PRIVATE NL_TEST_HOOKS)
 target_sources(nlctl_test PRIVATE $<TARGET_OBJECTS:nl_test_account>)
 target_link_libraries(nlctl_test PRIVATE advapi32 nl_core nl_client_catalog nl_build_options)
@@ -45,6 +45,12 @@ add_test(NAME nlctl_e2e_deploy
           --nlctl "$<TARGET_FILE:nlctl>"
           --gmapack "${PROJECT_SOURCE_DIR}/tools/gmapack/gmapack.py"
           --scratch "${CMAKE_CURRENT_BINARY_DIR}/scratch/e2e_deploy")
+
+add_test(NAME nlctl_shared_payload
+  COMMAND "${Python3_EXECUTABLE}" -I -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/shared_payload.py"
+          --nlctl "$<TARGET_FILE:nlctl>"
+          --gmapack "${PROJECT_SOURCE_DIR}/tools/gmapack/gmapack.py"
+          --scratch "${CMAKE_CURRENT_BINARY_DIR}/scratch/shared_payload")
 
 # tools\uninstall-loader.ps1 with the bootstrap and nlctl of this build, in synthetic game folders.
 find_program(NL_POWERSHELL NAMES pwsh powershell REQUIRED)

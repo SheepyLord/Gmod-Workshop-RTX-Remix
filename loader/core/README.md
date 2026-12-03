@@ -140,6 +140,18 @@ require an ordinary thread outside the loader lock. Startup preparation, Runtime
 entry points. A DLL notification may use only the precompiled, allocation-free pre-attach patch operation.
 Core has no Windows UI. Fault injection exceptions must reach the deployer tests. Every public function is covered in [`../tests`](../tests/README.md).
 
+`fs::Parents` pins mutation parents, and `FileSystem::rename` and `erase` act on open file handles.
+A sealed writer transfers the original extraction handle. The deployer hashes other sources through
+their mutation handles, verifies private link ownership and completes directory flushes before journal
+publication. The directory reservations and their interruption receipts live in staging.
+[ADR 0312](../../docs/decisions/0312-faster-unchanged-starts-and-package-updates.md)
+
+The CNG provider handle lives for the process. A thread-local pointer refers to the journal parse
+owned by the current startup scope. Other state belongs to the caller. Keep Windows UI out of the
+core and keep the bootstrap's loader-lock restrictions. The fault tests simulate a crash with an
+exception that must propagate, so avoid `catch (...)`. Every public function is covered in
+[`../tests`](../tests/README.md).
+
 ## Project signing and render recipes
 
 | Files | Responsibility |

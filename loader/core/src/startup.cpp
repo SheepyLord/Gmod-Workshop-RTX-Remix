@@ -165,6 +165,9 @@ std::set<std::string> unsubscribed_packages(const journal::Generation& current, 
 }
 
 AfterDeployment after_deployment(const deploy::Report& deployment, bool pending) {
+  if (!deployment.activation_error.empty()) {
+    return {false, deployment.activation_error + (pending ? ". The interrupted transaction also needs recovery." : "")};
+  }
   if (pending) return {false, "journal has a pending transaction; activation is unsafe until recovery"};
   if (deployment.ok()) return {true, "deployment state is ready"};
   if (deployment.blocked_by != deploy::Report::BlockedBy::none)
@@ -181,6 +184,7 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
   result.deployment.action = "apply";
   result.deployment.outcome = "skipped";
   const auto started = std::chrono::steady_clock::now();
+  const journal::KeepParsed keep;  // its three reads of the journal parse it once (ADR 0312)
   bool account_in_use = false;  // the account's list (or its absence under "required") decided this start
   try {
     fs::refuse_links(root, config::kConfigPath);

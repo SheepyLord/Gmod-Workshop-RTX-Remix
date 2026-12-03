@@ -1,0 +1,8 @@
+{
+  "native-loader/packages/e2e-runtime/1.0.1_1/config/rtx.conf": "rtx.a = 1\n",
+  "native-loader/packages/e2e-runtime/1.0.1_1/runtime/d3d9.dll": "MZ-DLL1",
+  "native-loader/packages/e2e-runtime/1.0.1_1/runtime/keep.dll": "keep",
+  "native-loader/packages/e2e-runtime/1.0.2_2/config/rtx.conf": "rtx.a = 1\n",
+  "native-loader/packages/e2e-runtime/1.0.2_2/runtime/d3d9.dll": "MZ-DLL2",
+  "native-loader/packages/e2e-runtime/1.0.2_2/runtime/keep.dll": "keep"
+}

@@ -428,19 +428,41 @@ std::string serialize(const Journal& j) {
   return out + "\n}\n";
 }
 
+namespace {
+
+// Startup's three reads run on one thread. The pointer is constant-initialized; retained memory
+// belongs to the outer command's stack object, never to the DLL or a thread-exit destructor.
+constinit thread_local KeepParsed* active = nullptr;
+
+}  // namespace
+
+KeepParsed::KeepParsed() : prior_(active) {
+  if (!prior_) active = this;
+}
+KeepParsed::~KeepParsed() { active = prior_; }
+std::size_t KeepParsed::parses() const { return prior_ ? prior_->parses_ : parses_; }
+
 std::optional<Journal> load(const std::filesystem::path& root) {
   const std::filesystem::path file = fs::join(root, kPath);
   std::string text;
   try {
+    fs::refuse_links(root, kPath);
     if (!fs::stat(file).exists) return std::nullopt;
     text = fs::read_file(file, kMaxBytes);
   } catch (const fs::Error& e) {
     throw Error(std::string("native-loader/state.json cannot be read: ") + e.what());
   }
-  return parse(text);
+  if (!active) return parse(text);
+  if (active->parsed_ && active->bytes_ == text) return *active->parsed_;
+  ++active->parses_;
+  Journal parsed = parse(text);
+  active->parsed_.emplace(parsed);  // a copy that throws leaves no cached value for the previous bytes
+  active->bytes_ = std::move(text);
+  return parsed;
 }
 
 void save(fs::FileSystem& disk, const std::filesystem::path& root, const Journal& journal) {
+  fs::refuse_links(root, kPath);
   fs::write_atomic(disk, fs::join(root, kPath), serialize(journal));
 }
 

@@ -5,6 +5,17 @@ Unit tests for [`nl_core`](../core/README.md), registered with CTest and run by
 self-registering harness. M1's proxy tests compile `test_main.cpp` too, so keep both files
 backward compatible.
 
+ADR 0312 adds directory listing and journal parse coverage in `test_fs.cpp` and `test_journal.cpp`.
+`test_fs.cpp` also checks bounded directory snapshots, short-circuit inventory reads, parent pins
+and a write-only extraction handle through publication. The `review:` cases in `test_deploy.cpp`
+exercise namespace changes at the mutation boundary, occupied and unverifiable directory claims,
+failed repair and publication, and link protection through replanning. The fallback stream-size
+case passes the real discovery index and delivers fewer bytes only during extraction.
+`test_deploy.cpp` checks whole-folder reuse, private hard links, direct checks during writes, free-space
+fallbacks, archive integrity and rollback. `nl_tests_faults_reuse` interrupts both kinds of update and
+their recovery. `fault_host.cpp` also records link operation numbers and simulates a refused hard link
+for the process-kill tests. [Fault scenarios](deploy_faults.py.md)
+
 R7-B adds ten `test_evidence.cpp` exit cases: concrete/generic status precedence, fatal zero
 exits, recent commit inference and CSV fallback, clean silence, archived JSON, next-start reuse,
 stale/different/edited markers, malformed metadata and retention of edited reports. Existing

@@ -3,7 +3,7 @@
 // as one transaction, with a journal that lets it verify, roll back and remove exactly what it placed.
 // nlctl runs it outside the game; from M4 the bootstrap runs it in its start-up step.
 //
-// Every command locks native-loader\lock, refuses while this folder's Garry's Mod is running, undoes
+// Every write locks native-loader\lock, defers for this folder's game or an unidentified game, undoes
 // a transaction an earlier run left unfinished, and finishes pending clean-up before its own work.
 
 #include "nl/config.h"

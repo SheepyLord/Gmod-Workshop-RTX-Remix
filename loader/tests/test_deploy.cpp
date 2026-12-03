@@ -392,7 +392,7 @@ struct Workshop {
 // Two versions deployed from two Workshop items: a runtime (123, payload files) and a root-files
 // package (124), so the journal keeps a rollback target with backups and an older payload folder.
 void workshop_versions(const Game& g, const Workshop& w) {
-  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "allow": {"workshop": ["123", "124"]}})");
+  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["123", "124"]}})");
   w.record({"123", "124"});
   write_gma(w.content / "123" / "runtime.gma", runtime("1.0.0", "MZ-one"));
   write_gma(w.content / "124" / "mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda v1\n"}, {kMod + "a.dds", "A"}}));
@@ -1334,7 +1334,7 @@ TEST_CASE("deploy: unsubscribing puts back at once what the package had taken ov
   Game g("deploy_unsubscribed_original");
   const Workshop w(g);
   write_file(g.root / "rtx-remix" / "mods" / "test_mod" / "mod.usda", "someone else's");
-  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "allow": {"workshop": ["124"]}})");
+  write_file(g.root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["124"]}})");
   w.record({"124"});
   write_gma(w.content / "124" / "mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda v1\n"}}));
   const auto first = w.apply(g.root);
@@ -2634,7 +2634,7 @@ TEST_CASE("startup deployment: a subscription's content package needs no allowli
   const sfs::path config = root / "native-loader" / "config.json";
   write_file(root / "bin" / "win64" / "gmod.exe", "");
   sfs::create_directories(root / "garrysmod" / "cfg");
-  write_file(config, R"({"schema": 1})");
+  write_file(config, R"({"schema": 1, "workshop": {"account": "off"}})");
   const std::string items = "\"700\" { \"size\" \"1\" } \"701\" { \"size\" \"1\" } ";
   const std::string subscribed = "\"700\" { \"subscribedby\" \"12345678\" } \"701\" { \"subscribedby\" \"12345678\" } ";
   write_file(steamapps / "workshop" / "appworkshop_4000.acf",
@@ -2652,7 +2652,7 @@ TEST_CASE("startup deployment: a subscription's content package needs no allowli
   CHECK(!has("native-loader/packages/test-runtime"));
 
   // Allowlisted, the runtime deploys as well, and the content stays.
-  write_file(config, R"({"schema": 1, "allow": {"workshop": ["701"]}})");
+  write_file(config, R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["701"]}})");
   const auto second = nl::startup::prepare(root, GetCurrentProcessId());
   REQUIRE(second.deployment.outcome == "deployed");
   CHECK(second.deployment.packages.size() == 2);
@@ -2660,7 +2660,7 @@ TEST_CASE("startup deployment: a subscription's content package needs no allowli
   CHECK(has(kModDir + "mod.usda"));
 
   // The off switch: packages from subscriptions are no longer planned, so the content goes.
-  write_file(config, R"({"schema": 1, "allow": {"workshop": ["701"], "subscribed_content": false}})");
+  write_file(config, R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["701"], "subscribed_content": false}})");
   const auto third = nl::startup::prepare(root, GetCurrentProcessId());
   REQUIRE(third.deployment.outcome == "deployed");
   CHECK(third.deployment.packages.size() == 1);
@@ -2677,7 +2677,7 @@ TEST_CASE("startup deployment: content comes only from subscriptions, not from i
   const sfs::path acf = steamapps / "workshop" / "appworkshop_4000.acf";
   write_file(root / "bin" / "win64" / "gmod.exe", "");
   sfs::create_directories(root / "garrysmod" / "cfg");
-  write_file(root / "native-loader" / "config.json", R"({"schema": 1})");
+  write_file(root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "off"}})");
   // Steam's record of items 800 and 801, each installed; `subscribed` lists those an account here
   // subscribed to. A download through steamworks.DownloadUGC leaves details without subscribedby.
   const auto record = [&](const std::vector<std::string>& subscribed) {

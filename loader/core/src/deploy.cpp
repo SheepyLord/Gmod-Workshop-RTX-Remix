@@ -1,6 +1,7 @@
 #include "nl/deploy.h"
 
 #include "nl/core.h"
+#include "nl/game_claim.h"
 #include "nl/discovery.h"
 #include "nl/gma.h"
 #include "nl/legacy_migrate.h"
@@ -11,7 +12,6 @@
 #include "nl/status.h"
 
 #include <windows.h>
-#include <tlhelp32.h>
 
 #include <algorithm>
 #include <array>
@@ -132,83 +132,6 @@ class Lock {
   HANDLE handle_ = INVALID_HANDLE_VALUE;
   unsigned long error_ = 0;
 };
-
-// True if this folder's game is running, or a game whose folder cannot be read is. The game is gmod.exe
-// (the x86-64 branch's bin\win64\gmod.exe and its launcher in the game folder, which on the main branches
-// is the 32-bit game) or the main branches' gmod_win64.exe in the game folder (ADR 0308). Chromium's
-// helpers are processes of the same executables.
-bool game_running(const Path& root, std::uint32_t excluded_process) {
-  // The second entry is the one a game's own parent may be: see `parent` below.
-  const std::wstring targets[] = {std::filesystem::absolute(root / L"bin" / L"win64" / L"gmod.exe").lexically_normal().native(),
-                                  std::filesystem::absolute(root / L"gmod.exe").lexically_normal().native(),
-                                  std::filesystem::absolute(root / L"gmod_win64.exe").lexically_normal().native()};
-  const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snapshot == INVALID_HANDLE_VALUE) return false;
-  std::vector<PROCESSENTRY32W> entries;
-  PROCESSENTRY32W entry{};
-  entry.dwSize = sizeof(entry);
-  for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) entries.push_back(entry);
-  CloseHandle(snapshot);
-  // The game started through the root gmod.exe (the 32-bit launcher) may find its parent still
-  // alive for a moment; that launcher is part of this start, not another game.
-  std::uint32_t launcher = 0;
-  // Inside a game (excluded_process is that game) another process of the same executable is a game of this
-  // folder too, or one of its helpers, whatever a game update calls the executable (ADR 0308).
-  std::wstring own_image, own_name;
-  if (excluded_process) {
-    for (const auto& item : entries) {
-      if (item.th32ProcessID != excluded_process) continue;
-      launcher = item.th32ParentProcessID;
-      own_name = item.szExeFile;
-    }
-    if (const HANDLE own = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, excluded_process)) {
-      std::wstring image(32768, L'\0');
-      DWORD size = static_cast<DWORD>(image.size());
-      if (QueryFullProcessImageNameW(own, 0, image.data(), &size)) {
-        image.resize(size);
-        // Only an executable of this game folder: nlctl and the tests' hosts run from elsewhere.
-        const auto folder = std::filesystem::absolute(root).lexically_normal().native();
-        const bool inside = image.size() > folder.size() + 1 && (image[folder.size()] == L'\\' || folder.back() == L'\\') &&
-            CompareStringOrdinal(image.c_str(), static_cast<int>(folder.size()), folder.c_str(), static_cast<int>(folder.size()), TRUE) == CSTR_EQUAL;
-        if (inside) own_image = std::move(image);
-      }
-      CloseHandle(own);
-    }
-    if (own_image.empty()) own_name.clear();
-  }
-  bool running = false;
-  for (const auto& item : entries) {
-    if (running) break;
-    if (item.th32ProcessID == excluded_process) continue;
-    const bool known = CompareStringOrdinal(item.szExeFile, -1, L"gmod.exe", -1, TRUE) == CSTR_EQUAL ||
-                       CompareStringOrdinal(item.szExeFile, -1, L"gmod_win64.exe", -1, TRUE) == CSTR_EQUAL;
-    const bool same_name = !own_name.empty() && CompareStringOrdinal(item.szExeFile, -1, own_name.c_str(), -1, TRUE) == CSTR_EQUAL;
-    if (!known && !same_name) continue;
-    const bool parent = launcher && item.th32ProcessID == launcher;
-    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, item.th32ProcessID);
-    if (!process) {
-      // Access denied: it cannot be told where it runs from, so assume here. Anything else: it has
-      // exited since the snapshot.
-      if (GetLastError() == ERROR_ACCESS_DENIED) running = true;
-      continue;
-    }
-    std::wstring image(32768, L'\0');
-    DWORD size = static_cast<DWORD>(image.size());
-    if (QueryFullProcessImageNameW(process, 0, image.data(), &size)) {
-      image.resize(size);
-      for (std::size_t i = 0; i < std::size(targets); ++i) {
-        if (parent && i == 1) continue;  // our own launcher, root\gmod.exe
-        if (CompareStringOrdinal(image.c_str(), -1, targets[i].c_str(), -1, TRUE) == CSTR_EQUAL) running = true;
-      }
-      if (!own_image.empty() && CompareStringOrdinal(image.c_str(), -1, own_image.c_str(), -1, TRUE) == CSTR_EQUAL) running = true;
-    } else {
-      DWORD code = 0;
-      if (!parent && GetExitCodeProcess(process, &code) && code == STILL_ACTIVE) running = true;  // alive, place unknown
-    }
-    CloseHandle(process);
-  }
-  return running;
-}
 
 // Everything one command works with.
 struct Run {
@@ -622,9 +545,9 @@ bool begin(Run& run, Lock& lock) {
     }
   }
   if (!run.dry_run) {
-    if (!run.allow_running_game && game_running(run.root, run.exclude_process_id)) {
+    if (const auto reason = run.allow_running_game ? std::string{} : game_claim::blocker(run.root, run.exclude_process_id); !reason.empty()) {
       run.report.blocked_by = Report::BlockedBy::running_game;
-      return refuse(run, "Garry's Mod is running from this folder; close it first");
+      return refuse(run, reason);
     }
     if (!lock.acquire(run.at(kLock))) {
       record_space_error(run, lock.error());

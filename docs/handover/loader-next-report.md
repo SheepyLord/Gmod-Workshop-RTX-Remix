@@ -635,8 +635,9 @@ still unanswered and not added.
 `packages/fixes/loader/` with `tools/loader_update_release.py import`, the package's record
 `companion/nativeloader/resource/loader-release.json` is set to 1.0.4 (it stays 0.16.0 until the release exists, so
 neither loader 0.16.0's reminder nor the notice points at a page that does not exist yet), and the package is published.
-The changelog's entry for loader 1.0.4 goes in with that commit, so the Workshop's change note announces the loader
-when players can download it.
+The changelog's entry for loader 1.0.4 was held back while pushes still changed the package, and went in with the
+release commit, whose push left the package as it was: the Workshop's change note announces the loader with the
+package that carries it, when players can download it.
 
 Loader 0.16.0 cannot update itself: its players install 1.0.4 by hand once. It keeps working on the x86-64 beta with
 the current package.

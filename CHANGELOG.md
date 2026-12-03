@@ -6,6 +6,62 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Loader 1.0.4: Garry's Mod's default branch, and loader updates through the Workshop (2026-12-03)
+
+- **RTX Remix now runs on Garry's Mod's default branch.** Loader 1.0.4 starts in the default branch's 64-bit game
+  (`gmod_win64.exe` in your Garry's Mod folder) as well as on the x86-64 beta. It is two files, `bin\win64\winmm.dll`
+  and `bin\win64\wsock32.dll`: on the default branch you need both. Loader 0.16.0 keeps working on the x86-64 beta
+  with this package; to move, copy both files from the release zip into `bin\win64`, keep your
+  `native-loader\config.json`, set Steam's Beta Participation to None and start the 64-bit game
+  ([ADR 0308](docs/decisions/0308-the-loader-on-the-main-branches.md)).
+- **A notice for players on the x86-64 beta.** The main menu shows a box below the game's own warning about the beta:
+  the three steps to move and a button to the loader's latest release page. It shows only in the x86-64 beta's own
+  game and can be hidden until the next start; when your loader is already 1.0.4 it leaves out the download step and
+  the button ([ADR 0322](docs/decisions/0322-a-notice-for-players-on-the-x86-64-branch.md)).
+- **Loader updates come with the RTX package.** From 1.0.4 on, the package carries the newest released loader, signed
+  by the project. When it brings one, the main menu's reminder offers Review update: the window shows the version and
+  its files, and Install on restart replaces them after you close the game. The new loader checks its own first
+  starts; if it fails twice, your previous loader is put back. Nothing is downloaded unless you click Check for a
+  loader update in the diagnostics panel, which also asks GitHub. Loader 0.16.0 cannot update itself: install 1.0.4 by
+  hand once ([ADR 0317](docs/decisions/0317-the-loader-updates-itself.md),
+  [ADR 0323](docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)).
+- **Faster starts and package updates.** A start with nothing new checks the installed files faster, and a package
+  update reuses the runtime files that did not change instead of unpacking them again. In our test install an
+  unchanged start took 0.57 s instead of 1.77 s, an update that only changes the package version 1.4 s instead of
+  7.7 s, and a first install 82 s instead of 106 s
+  ([ADR 0312](docs/decisions/0312-faster-unchanged-starts-and-package-updates.md)).
+- **Workshop packages follow the Steam account you are signed in with.** On a computer shared by several Steam
+  accounts, each account gets the Workshop items it subscribes to and has switched on; switching RTX off in one account
+  no longer switches it off for the others. If Steam is closed or the account's list cannot be read, the loader works
+  as before. `"workshop": { "account": "required" }` or `"off"` in `native-loader\config.json` changes that; `"auto"`
+  is the default ([ADR 0313](docs/decisions/0313-workshop-packages-follow-the-signed-in-account.md)).
+- **A first install that does not fit says why.** A window shows how much space the drive needs, has and lacks, or that
+  the drive is too small for RTX, with Continue without RTX
+  ([ADR 0314](docs/decisions/0314-small-fixes-of-the-next-loader.md)).
+- **Clearer crashes.** Windows no longer takes a full memory snapshot of a crashed game, now also during start-up, and
+  the crash window says where the game stopped when the loader can prove it.
+- **Cards with up to 8 GB keep the low-memory setting; larger ones keep full texture detail.** On the automatic low
+  performance tier, a card with more than 8 GB of video memory (such as a 12 GB RTX 3060) no longer gets Remix's
+  low-memory mode.
+- **Deep folders.** Packages in folders with very long paths are found and read as they should be; Steam libraries
+  and Workshop folders moved to another drive with a link keep working as before.
+- **A game running from another Garry's Mod folder no longer blocks this one** from installing its updates; a game of
+  this folder, under any spelling of its path, still does
+  ([ADR 0315](docs/decisions/0315-a-running-game-that-is-known-does-not-block-deployment.md)).
+- **Fixes for a new game build can come with the package.** The package carries the RTX rendering fixes for each game
+  build in a file the project signs, so a game update that moves them needs a package update, not a new loader
+  ([ADR 0320](docs/decisions/0320-signed-project-files.md),
+  [ADR 0311](docs/decisions/0311-render-recipes-from-a-signed-file.md)).
+- **RTX Water and the debug module on the default branch.** Their native parts now open in the default branch's game
+  too, so water draws with its native core there instead of its Lua meshes
+  ([ADR 0319](docs/decisions/0319-rtx-water-and-the-debug-module-on-both-engine-lines.md)).
+- **Two optional settings, off by default.** `"performance": { "processor_set": "one-cache" }` asks Windows to keep the
+  game on one group of cores, which helps some scenes and slows others
+  ([ADR 0316](docs/decisions/0316-an-optional-processor-set-for-the-game.md)), and
+  `"load_accelerator": { "without_rtx": true }` speeds up file lookups in starts with RTX off
+  ([ADR 0318](docs/decisions/0318-the-load-accelerator-without-rtx-as-an-opt-in.md)). Loader 0.16.0 refuses a config
+  with these sections: leave them out until you have 1.0.4.
+
 ### Dynamic Ragdoll Collision Joint: ragdolls rest on the floor (2026-12-02)
 
 - **A ragdoll on the floor no longer slides by itself.** With the Dynamic Ragdoll Collision Joint on and "Freeze

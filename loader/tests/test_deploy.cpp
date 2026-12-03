@@ -2764,14 +2764,19 @@ namespace {
 // A start's deployment (keep-last-good on) of the Workshop items, with these items disabled in GMod's
 // addon list: a withdrawal by the user, as 0.16.0 already knows it.
 nl::deploy::Report start_apply(const sfs::path& root, const Workshop& w, const std::set<std::string>& disabled,
-                               nl::fs::FileSystem* disk = nullptr) {
+                               nl::fs::FileSystem* disk = nullptr, bool dry_run = false) {
   const nl::config::Config config = nl::config::load(root);
   nl::discovery::Environment env;
   env.game_root = root;
   env.workshop_content = w.content;
   env.appworkshop_acf = w.acf;
   env.disabled_workshop = disabled;
-  auto options = with(disk);
+  // As start-up does: the deployed items, then the account's list (when the config and the test's
+  // Steam fixture allow one), with the previous generation's items.
+  const auto journal = nl::journal::load(root);
+  env.deployed_workshop = nl::startup::deployed_workshop_items(journal);
+  nl::discovery::read_account(config, env, journal ? nl::startup::workshop_items(journal->previous) : std::set<std::string>{});
+  auto options = with(disk, dry_run);
   options.keep_last_good = true;
   return nl::deploy::apply(root, nl::planner::consider(nl::discovery::discover(config, env)), config,
                            *nl::manifest::parse_version(nl::version()), options);
@@ -2894,26 +2899,325 @@ TEST_CASE("deploy: the rollback copy of a package whose item was unsubscribed is
                                          [](const auto& p) { return p.id == "test-mods"; })));
   CHECK(!g.has(kept_copy));
   CHECK(!after.pending && after.retired.empty());
-  // A dry run of the same would have planned it; the next start has nothing to do.
+  // The next start has nothing to do.
   CHECK(start_apply(g.root, w, {}).operations == 0);
 }
 
-TEST_CASE("deploy: a rollback hold does not keep a withdrawn package in place (ADR 0313)") {
-  Game g("deploy_hold_withdrawal");
-  const Workshop w(g);
-  two_items(g, w);
-  REQUIRE(start_apply(g.root, w, {"124"}).outcome == "deployed");   // generation 2: 123 only
-  REQUIRE(nl::deploy::rollback(g.root, with(nullptr)).outcome == "rolled-back");  // back to 123 + 124
-  REQUIRE(g.has(kModDir + "mod.usda"));
-  REQUIRE(g.journal().hold);
-  // The plan without the withdrawn 124 is exactly the hold: before ADR 0313's change, "held".
-  const auto dry = start_apply(g.root, w, {"124"}, nullptr);
-  CHECK(dry.outcome == "deployed");
-  CHECK(!g.has(kModDir + "mod.usda"));
-  CHECK(!g.journal().hold);
-  CHECK(g.has("rtx-remix/mods/rt_mod/same.dds"));
+namespace {
+
+// 123's runtime with its root file, at a version (the same root file in every version).
+Pkg item_123(const std::string& version, const std::string& dll) {
+  Pkg rt = runtime(version, dll);
+  rt.kinds = "[\"remix-runtime\", \"root-files\"]";
+  rt.extra += ", \"root_files\": [{\"path\": \"rtx-remix/mods/rt_mod\"}]";
+  rt.files["native/root/rtx-remix/mods/rt_mod/same.dds"] = "SAME";
+  return rt;
 }
 
+// Generation N updates 123 to 1.1 while 124 is disabled; a rollback returns to 123 1.0 and 124, and
+// holds the plan {123 1.1}. 124 stays disabled: the plan equals the hold.
+void rolled_back_from_update(const Game& g, const Workshop& w) {
+  two_items(g, w);
+  write_gma(w.content / "123" / "runtime.gma", item_123("1.1.0", "MZ-two"));
+  REQUIRE(start_apply(g.root, w, {"124"}).outcome == "deployed");
+  REQUIRE(nl::deploy::rollback(g.root, with(nullptr)).outcome == "rolled-back");
+  REQUIRE(g.has(kModDir + "mod.usda"));
+  REQUIRE(g.journal().hold);
+  REQUIRE(package_in(*g.journal().current, "test-runtime").version == "1.0.0");
+}
+
+}  // namespace
+
+TEST_CASE("deploy: a withdrawal under a rollback hold removes only the withdrawn package; the hold stays (ADR 0313)") {
+  Game g("deploy_hold_withdrawal");
+  const Workshop w(g);
+  rolled_back_from_update(g, w);
+  const auto rolled = g.journal();
+  const auto kept = records_of(*rolled.current, "test-runtime");
+  const auto kept_files = files_of(g.root, *rolled.current, "test-runtime");
+  const auto r = start_apply(g.root, w, {"124"});
+  CHECK(r.outcome == "deployed");
+  CHECK(r.carried);
+  const auto after = g.journal();
+  // The rollback stands: 123 1.0 exactly as it left it, 1.1 not deployed again, the hold unchanged.
+  CHECK(records_of(*after.current, "test-runtime") == kept);
+  CHECK(files_of(g.root, *after.current, "test-runtime") == kept_files);
+  CHECK(nl::fs::read_file(nl::fs::join(g.root, kRuntimeDir + "1.0.0_1/runtime/d3d9.dll"), 16) == "MZ-one");
+  CHECK(after.hold == rolled.hold);
+  // Only 124 went, with its copy kept for a rollback.
+  CHECK(!g.has(kModDir + "mod.usda"));
+  CHECK(std::none_of(after.current->packages.begin(), after.current->packages.end(), [](const auto& p) { return p.id == "test-mods"; }));
+  REQUIRE(after.previous);
+  CHECK(records_of(*after.previous, "test-mods") == records_of(*rolled.current, "test-mods"));
+  // The next start is held as before.
+  CHECK(start_apply(g.root, w, {"124"}).outcome == "held");
+}
+
+TEST_CASE("deploy: dry runs of a withdrawal under a hold and of a pruned copy change nothing and say what would happen (ADR 0313)") {
+  {
+    Game g("deploy_hold_dry");
+    const Workshop w(g);
+    rolled_back_from_update(g, w);
+    const auto bytes = g.read("native-loader/state.json");
+    const auto disk = snapshot(g.root);
+    const auto dry = start_apply(g.root, w, {"124"}, nullptr, true);
+    CHECK(dry.outcome == "planned");
+    CHECK(has_change(dry, "remove", kModDir + "mod.usda"));
+    CHECK(!has_action(dry, "add"));
+    CHECK(!has_action(dry, "payload"));
+    CHECK(dry.operations == 0);
+    CHECK(g.read("native-loader/state.json") == bytes);
+    CHECK(snapshot(g.root) == disk);
+  }
+  {
+    Game g("deploy_prune_dry");
+    const Workshop w(g);
+    two_items(g, w);
+    REQUIRE(start_apply(g.root, w, {"124"}).outcome == "deployed");
+    const std::string copy = g.journal().previous_backup + "/" + kModDir + "mod.usda";
+    unsubscribe(w, "124", {"123"});
+    const auto bytes = g.read("native-loader/state.json");
+    const auto disk = snapshot(g.root);
+    const auto dry = start_apply(g.root, w, {}, nullptr, true);
+    CHECK(dry.outcome == "planned");
+    CHECK(has_change(dry, "delete", copy));
+    CHECK(dry.operations == 0);
+    CHECK(g.read("native-loader/state.json") == bytes);
+    CHECK(snapshot(g.root) == disk);
+  }
+}
+
+namespace {
+
+// The signed-in account of a test Steam folder (the hooks of NL_TEST_HOOKS builds), for one scope.
+struct Account {
+  Account(const sfs::path& steam, const std::string& id) : steam(steam), id(id) {
+    SetEnvironmentVariableW(L"NL_TEST_STEAM_FOLDER", steam.wstring().c_str());
+    SetEnvironmentVariableW(L"NL_TEST_STEAM_ACCOUNT", std::wstring(id.begin(), id.end()).c_str());
+  }
+  ~Account() {
+    SetEnvironmentVariableW(L"NL_TEST_STEAM_FOLDER", nullptr);
+    SetEnvironmentVariableW(L"NL_TEST_STEAM_ACCOUNT", nullptr);
+  }
+  Account(const Account&) = delete;
+  Account& operator=(const Account&) = delete;
+  // The account's list: each item and whether it is switched off.
+  void list(const std::vector<std::pair<std::string, bool>>& items) const {
+    std::string entries;
+    for (std::size_t i = 0; i < items.size(); ++i)
+      entries += std::to_string(i) + " { \"publishedfileid\" \"" + items[i].first + "\"" +
+                 (items[i].second ? " \"disabled_locally\" \"1\"" : "") + " } ";
+    write_file(steam / "userdata" / id / "ugc" / "4000_subscriptions.vdf",
+               "\"subscribedfiles\" { \"appid\" \"4000\" " + entries + "}");
+  }
+  sfs::path steam;
+  std::string id;
+};
+
+// Steam's shared record, every listed item subscribed by an account of this computer.
+void subscribed_record(const sfs::path& acf, const std::vector<std::string>& ids) {
+  std::string installed, details;
+  for (const auto& id : ids) {
+    installed += "\"" + id + "\" { \"size\" \"1\" } ";
+    details += "\"" + id + "\" { \"subscribedby\" \"77\" } ";
+  }
+  write_file(acf, "\"AppWorkshop\" { \"WorkshopItemsInstalled\" { " + installed + "} \"WorkshopItemDetails\" { " + details + "} }");
+}
+
+// 123 allowlisted (runtime), 125 a subscribed content item, not allowlisted. Generation 1 holds both;
+// generation 2 withdraws 125 (switched off for the account, or disabled in GMod with `disabled`),
+// so its copy is in previous; then the player unsubscribes from 125.
+void content_switched_off_then_unsubscribed(const Game& g, const Workshop& w, const std::string& mode, const Account* account) {
+  write_file(g.root / "native-loader" / "config.json",
+             R"({"schema": 1, "workshop": {"account": ")" + mode + R"("}, "allow": {"workshop": ["123"]}})");
+  subscribed_record(w.acf, {"123", "125"});
+  if (account) account->list({{"123", false}, {"125", false}});
+  write_gma(w.content / "123" / "runtime.gma", item_123("1.0.0", "MZ-one"));
+  const Pkg content{"test-content", "1.0.0", "[\"root-files\"]", ", \"root_files\": [{\"path\": \"rtx-remix/mods/test_content\"}]",
+                    {{"native/root/rtx-remix/mods/test_content/mod.usda", "#usda content\n"}}};
+  write_gma(w.content / "125" / "content.gma", content);
+  REQUIRE(start_apply(g.root, w, {}).outcome == "deployed");
+  REQUIRE(g.has("rtx-remix/mods/test_content/mod.usda"));
+  if (account) account->list({{"123", false}, {"125", true}});
+  const auto off = start_apply(g.root, w, account ? std::set<std::string>{} : std::set<std::string>{"125"});
+  REQUIRE(off.outcome == "deployed");
+  REQUIRE(!g.has("rtx-remix/mods/test_content/mod.usda"));
+  REQUIRE(g.journal().previous);
+  REQUIRE(std::any_of(g.journal().previous->packages.begin(), g.journal().previous->packages.end(),
+                      [](const auto& p) { return p.id == "test-content"; }));
+  sfs::remove_all(w.content / "125");
+  subscribed_record(w.acf, {"123"});
+  if (account) account->list({{"123", false}});
+}
+
+bool previous_has(const Game& g, const std::string& id) {
+  const auto j = g.journal();
+  return j.previous && std::any_of(j.previous->packages.begin(), j.previous->packages.end(), [&](const auto& p) { return p.id == id; });
+}
+
+}  // namespace
+
+TEST_CASE("deploy: a switched-off content item later unsubscribed: its copy is pruned with a readable account list only (ADR 0313)") {
+  {
+    // "auto" with the account's list: the account switches 125 off (an account-list withdrawal), then
+    // the player unsubscribes; the previous-only item enters discovery through the list (not listed),
+    // its candidate is unsubscribed, and the copy goes.
+    Game g("deploy_prune_content_account");
+    const Workshop w(g);
+    const Account account(g.dir / "steam", "1001");
+    content_switched_off_then_unsubscribed(g, w, "auto", &account);
+    const std::string copy = g.journal().previous_backup + "/rtx-remix/mods/test_content/mod.usda";
+    REQUIRE(g.has(copy));
+    const auto r = start_apply(g.root, w, {});
+    CHECK(r.outcome == "unchanged");
+    CHECK(has_change(r, "delete", copy));
+    CHECK(!previous_has(g, "test-content"));
+    CHECK(!g.has(copy));
+  }
+  for (const std::string mode : {"off", "auto"}) {
+    // "off", and "auto" without a readable list (no signed-in account here): as loader 0.16.0, the
+    // item is not a candidate, so its copy stays in previous until the next generation change.
+    Game g(mode == "off" ? "deploy_prune_content_off" : "deploy_prune_content_unread");
+    const Workshop w(g);
+    content_switched_off_then_unsubscribed(g, w, mode, nullptr);
+    const std::string copy = g.journal().previous_backup + "/rtx-remix/mods/test_content/mod.usda";
+    const auto bytes = g.read("native-loader/state.json");
+    const auto r = start_apply(g.root, w, {});
+    CHECK(r.outcome == "unchanged");
+    CHECK(r.operations == 0);
+    CHECK(previous_has(g, "test-content"));
+    CHECK(g.has(copy));
+    CHECK(g.read("native-loader/state.json") == bytes);
+  }
+}
+
+TEST_CASE("deploy: a carried package whose files are missing or edited is left alone; rollback refuses; its update plans normally (ADR 0313)") {
+  Game g("deploy_carry_damaged");
+  const Workshop w(g);
+  two_items(g, w);
+  sfs::remove(w.content / "123" / "runtime.gma");
+  write_file(g.root / "rtx-remix/mods/rt_mod/same.dds", "EDITED");                // edited by the player
+  sfs::remove(nl::fs::join(g.root, kRuntimeDir + "1.0.0_1/config/rtx.conf"));    // gone
+  const auto before = g.journal();
+  const auto r = start_apply(g.root, w, {"124"});
+  CHECK(r.outcome == "deployed");
+  CHECK(records_of(*g.journal().current, "test-runtime") == records_of(*before.current, "test-runtime"));
+  CHECK(g.read("rtx-remix/mods/rt_mod/same.dds") == "EDITED");
+  CHECK(!g.has(kRuntimeDir + "1.0.0_1/config/rtx.conf"));
+  CHECK(!g.has(kModDir + "mod.usda"));
+  // A rollback to the generation before refuses: the carried package is not as that generation placed it.
+  const auto journal_bytes = g.read("native-loader/state.json");
+  const auto back = nl::deploy::rollback(g.root, with(nullptr));
+  CHECK(back.outcome == "refused");
+  CHECK(g.read("native-loader/state.json") == journal_bytes);
+  // Its source returns as an update: planned like any update, the edit kept aside, the files whole.
+  write_gma(w.content / "123" / "runtime.gma", item_123("1.1.0", "MZ-two"));
+  const auto update = start_apply(g.root, w, {"124"});
+  CHECK(update.outcome == "deployed");
+  CHECK(package_in(*g.journal().current, "test-runtime").version == "1.1.0");
+  CHECK(g.read("rtx-remix/mods/rt_mod/same.dds") == "SAME");
+  CHECK(nl::fs::stat(nl::fs::join(g.root, package_in(*g.journal().current, "test-runtime").payload + "/config/rtx.conf")).exists);
+  CHECK(mentions(update.notes, "same.dds"));
+}
+
+TEST_CASE("deploy: an unsubscribed package goes without a copy while a downloading one is carried forward (ADR 0313)") {
+  Game g("deploy_carry_unsubscribed");
+  const Workshop w(g);
+  two_items(g, w);
+  const auto before = g.journal();
+  sfs::remove(w.content / "123" / "runtime.gma");   // 123 downloading: its folder stays, Steam still records it
+  unsubscribe(w, "124", {"123"});                   // 124 unsubscribed: no record, no folder
+  const auto r = start_apply(g.root, w, {});
+  CHECK(r.outcome == "deployed");
+  CHECK(r.carried);
+  CHECK(records_of(*g.journal().current, "test-runtime") == records_of(*before.current, "test-runtime"));
+  CHECK(!g.has(kModDir + "mod.usda"));
+  CHECK(!previous_has(g, "test-mods"));  // ADR 0025: no rollback copy of an unsubscribed package
+  CHECK(!g.has("native-loader/backup"));
+}
+
+TEST_CASE("deploy: a carried runtime is not joined by another runtime: the generation is kept (ADR 0313)") {
+  Game g("deploy_carry_two_runtimes");
+  const Workshop w(g);
+  two_items(g, w);
+  sfs::remove(w.content / "123" / "runtime.gma");
+  write_file(g.root / "native-loader" / "config.json",
+             R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["123", "124"], "local": ["garrysmod/addons/other.gma"]}})");
+  Pkg other = runtime("2.0.0", "MZ-local");
+  other.id = "other-runtime";
+  g.add("other.gma", other);
+  const auto disk = snapshot(g.root);
+  const auto r = start_apply(g.root, w, {"124"});
+  CHECK(r.outcome == "kept");
+  CHECK(mentions(r.notes, "is a runtime"));
+  CHECK(snapshot(g.root) == disk);
+}
+
+TEST_CASE("deploy: the carry decision is noted once, whatever the re-planning passes (ADR 0313)") {
+  Game g("deploy_carry_notes");
+  const Workshop w(g);
+  two_items(g, w);
+  sfs::remove(w.content / "123" / "runtime.gma");
+  // A local package whose archive fails its manifest: re-planned as broken, a second planning pass.
+  write_file(g.root / "native-loader" / "config.json",
+             R"({"schema": 1, "workshop": {"account": "off"}, "allow": {"workshop": ["123", "124"], "local": ["garrysmod/addons/broken.gma"]}})");
+  Pkg broken{"broken-mods", "1.0.0", "[\"root-files\"]", ", \"root_files\": [{\"path\": \"rtx-remix/mods/broken\"}]",
+             {{"native/root/rtx-remix/mods/broken/a.dds", "A"}}};
+  nl::test::FixtureArchive archive;
+  archive.files.push_back({"native/manifest.json", manifest_of(broken)});
+  archive.files.push_back({"native/root/rtx-remix/mods/broken/a.dds", "B"});  // not the manifest's bytes
+  write_file(g.root / "garrysmod/addons/broken.gma", nl::test::build_gma(archive));
+  const auto r = start_apply(g.root, w, {"124"});
+  CHECK(r.outcome == "deployed");
+  CHECK(skipped_because(r, "SHA-256"));
+  CHECK(std::count_if(r.notes.begin(), r.notes.end(), [](const std::string& n) {
+          return n.find("carried forward while a withdrawn package is removed") != std::string::npos;
+        }) == 1);
+}
+TEST_CASE("startup deployment: a carried deployment that fails is undone and activation decides as when it was kept (ADR 0313)") {
+  const auto dir = nl::test::scratch_dir("startup_carry_fails");
+  const sfs::path steamapps = dir / "lib" / "steamapps";
+  const sfs::path root = steamapps / "common" / "game";
+  const sfs::path content = steamapps / "workshop" / "content" / "4000";
+  write_file(root / "bin" / "win64" / "gmod.exe", "");
+  sfs::create_directories(root / "garrysmod" / "cfg");
+  const Account account(dir / "steam", "1002");
+  // Two subscribed content items, no allowlist: 126 will download again, 125 will be switched off.
+  write_file(root / "native-loader" / "config.json", R"({"schema": 1, "workshop": {"account": "auto"}})");
+  subscribed_record(steamapps / "workshop" / "appworkshop_4000.acf", {"125", "126"});
+  account.list({{"125", false}, {"126", false}});
+  const auto content_item = [](const std::string& id, const std::string& mod) {
+    return Pkg{id, "1.0.0", "[\"root-files\"]", ", \"root_files\": [{\"path\": \"rtx-remix/mods/" + mod + "\"}]",
+               {{"native/root/rtx-remix/mods/" + mod + "/mod.usda", "#usda " + mod + "\n"}}};
+  };
+  write_gma(content / "125" / "content.gma", content_item("test-content", "test_content"));
+  write_gma(content / "126" / "other.gma", content_item("test-other", "test_other"));
+  REQUIRE(nl::startup::prepare(root, GetCurrentProcessId()).deployment.outcome == "deployed");
+  REQUIRE(nl::fs::stat(root / "rtx-remix/mods/test_content/mod.usda").exists);
+  // 126 downloads again (its folder without the archive), the account switches 125 off, and another
+  // program holds 125's file so that it cannot be moved aside: the carried deployment fails, undone.
+  sfs::remove(content / "126" / "other.gma");
+  account.list({{"125", true}, {"126", false}});
+  const HANDLE busy = CreateFileW(nl::fs::long_path(root / "rtx-remix/mods/test_content/mod.usda").c_str(), GENERIC_READ,
+                                  FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+  REQUIRE(busy != INVALID_HANDLE_VALUE);
+  const auto start = nl::startup::prepare(root, GetCurrentProcessId());
+  CloseHandle(busy);
+  CHECK(start.deployment.outcome == "failed");
+  CHECK(start.deployment.carried);
+  CHECK(start.journal && !start.journal->pending);
+  // As the kept generation did before ADR 0313's change: the content item's withdrawal waits and
+  // start-up may activate.
+  CHECK(start.may_activate);
+  CHECK(mentions(start.deployment.notes, "withdrawal deferred"));
+  // The next start, nothing in the way: 125 goes, 126 is carried as it is.
+  const auto next = nl::startup::prepare(root, GetCurrentProcessId());
+  CHECK(next.deployment.outcome == "deployed");
+  CHECK(!nl::fs::stat(root / "rtx-remix/mods/test_content/mod.usda").exists);
+  CHECK(nl::fs::stat(root / "rtx-remix/mods/test_other/mod.usda").exists);
+  std::error_code ignored;
+  sfs::remove_all(dir, ignored);
+}
 TEST_CASE("deploy faults: user withdrawals that do not wait, interrupted, failing or cut off anywhere, end in the old or the new state") {
   // Case 1: carried forward.
   Game c("deploy_faults_carry");
@@ -2940,19 +3244,18 @@ TEST_CASE("deploy faults: user withdrawals that do not wait, interrupted, failin
   const auto prune_fails = fail_everywhere(p.dir / "fail", prune, pruning);
   CHECK(cut_everywhere(p.dir / "cut", prune, pruning) == 0);  // no rename: nothing a power cut can lose
 
-  // Case 3: the hold released by a withdrawal.
+  // Case 3: a withdrawal under a rollback hold (the rolled-away-from generation had also updated 123):
+  // only the withdrawn package goes, the rest is carried, the hold stays.
   Game h("deploy_faults_hold");
   const Workshop wh(h);
-  two_items(h, wh);
-  REQUIRE(start_apply(h.root, wh, {"124"}).outcome == "deployed");
-  REQUIRE(nl::deploy::rollback(h.root, with(nullptr)).outcome == "rolled-back");
+  rolled_back_from_update(h, wh);
   const sfs::path hold = h.dir / "hold-before";
   copy_tree(h.root, hold);
   const Command releasing = [&wh](const sfs::path& root, nl::fs::FileSystem* disk) { return start_apply(root, wh, {"124"}, disk); };
   const auto hold_kills = interrupt_everywhere(h.dir / "kill", hold, releasing, 2);
   const auto hold_fails = fail_everywhere(h.dir / "fail", hold, releasing);
   CHECK(cut_everywhere(h.dir / "cut", hold, releasing) > 2);
-  std::printf("  interrupted / failed at every change: carried forward %llu / %llu, pruned copy %llu / %llu, released hold %llu / %llu\n",
+  std::printf("  interrupted / failed at every change: carried forward %llu / %llu, pruned copy %llu / %llu, withdrawal under a hold %llu / %llu\n",
               carry_kills, carry_fails, prune_kills, prune_fails, hold_kills, hold_fails);
   CHECK(carry_kills > 10);
   CHECK(carry_fails > 10);

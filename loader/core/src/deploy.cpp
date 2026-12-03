@@ -201,6 +201,7 @@ struct Run {
   Progress* progress;  // may be null
   Report report;
   SpaceFailure staging_space;
+  std::set<std::string> carried;  // packages this run carries forward unchanged (ADR 0313)
   Journal journal;
 };
 
@@ -1056,7 +1057,8 @@ void check_before_commit(Run& run, const Generation& next) {
   run.listings.forget();
   index_private_names(run, next);
   for (const auto& p : next.packages) {
-    if (p.payload.empty()) continue;
+    // A carried package is not this run's placement: its records and files are as they were (ADR 0313).
+    if (p.payload.empty() || run.carried.count(p.id)) continue;
     const auto files = files_in(next, p.payload);
     if (!exact_folder(run, p, files, run.listings))
       throw fs::Error("private payload folder changed before commit: " + p.payload, 0);
@@ -1493,10 +1495,19 @@ std::optional<std::string> carry_conflict(const Generation& current, const plann
   if (carried.empty()) return std::string("no package to carry forward");
   std::set<std::string> held;
   for (const File& f : current.files) if (carried.count(f.package)) held.insert(fold(f.path));
+  bool carried_runtime = false, carried_reshade = false;
+  for (const journal::Package& p : current.packages) {
+    if (!carried.count(p.id)) continue;
+    carried_runtime = carried_runtime || p.remix.has_value();
+    carried_reshade = carried_reshade || p.reshade.has_value();
+  }
   for (const planner::Decision& d : plan.decisions) {
     if (!d.active || !d.item.package) continue;
     const manifest::Manifest& m = d.item.package->manifest;
     if (carried.count(m.id)) return m.id + " is also planned from another source";
+    // A generation has at most one runtime and one ReShade package.
+    if (carried_runtime && m.remix) return m.id + " is a runtime, and a carried-forward package is one too";
+    if (carried_reshade && m.reshade) return m.id + " brings ReShade, and a carried-forward package does too";
     for (const auto& file : m.files) {
       if (!paths::within(file.first, "native/root")) continue;
       const std::string target = file.first.substr(kRootPrefix.size());
@@ -1510,14 +1521,17 @@ std::optional<std::string> carry_conflict(const Generation& current, const plann
 // a rollback's hold is in place and the plan no longer names the packages it came from, so the hold
 // ends with this run, which therefore writes the journal even when it changes nothing else.
 void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedByPackage& staged, bool release_hold,
-                 const std::set<std::string>& carried = {}) {
+                 const std::set<std::string>& carried = {}, bool withdraw_only = false) {
   run.staging_space = {};
+  run.report.carried = !carried.empty() || withdraw_only;
+  run.carried = carried;
   run.staging_space.installing_runtime = plan.runtime() != nullptr;
   run.payload_handles.clear();
   run.shared_targets.clear();
   run.use_listings();  // planning only reads, until the first file is staged
   std::vector<Planned> planned;
-  for (std::size_t i = 0; i < plan.decisions.size(); ++i) {
+  // Withdrawing only (a rollback's hold stays): nothing of the plan is deployed (ADR 0313).
+  for (std::size_t i = 0; i < plan.decisions.size() && !withdraw_only; ++i) {
     if (!plan.decisions[i].active) continue;
     try {
       planned.push_back(work_out(run, plan.decisions[i], i, tx));
@@ -1527,7 +1541,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   }
   std::vector<RootPlan> roots = check_roots(run, planned, tx, carried);
   legacy::Migration migration;
-  if (std::any_of(plan.decisions.begin(), plan.decisions.end(),
+  if (!withdraw_only && std::any_of(plan.decisions.begin(), plan.decisions.end(),
                   [](const planner::Decision& d) { return d.active && d.activate_runtime; })) {
     migration = plan_migration(run, tx);
     // A carried-forward package's files are never archived; the migration waits for its next run.
@@ -1905,7 +1919,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   } else {
     prune_previous(next, pruned);  // a repair keeps the previous generation: without those packages
   }
-  next.hold.reset();
+  if (!withdraw_only) next.hold.reset();  // withdrawing only keeps the rollback's hold
   next.pending.reset();
   for (const RootPlan& r : roots) {
     if (r.act == Act::take_over && r.original) {
@@ -2247,30 +2261,59 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
     run.staging_space.installing_runtime = first.runtime() != nullptr;
     Lock lock;
     if (!begin(run, lock)) return;
-    bool release_hold = false;
-    if (run.journal.hold) {
-      // A package the user withdraws (account, GMod's addon list, unsubscribe) is not held in place by
-      // a rollback: the hold ends with this run, which removes it (ADR 0313).
-      const bool withdrawing = run.journal.current && !startup::withdrawn_packages(*run.journal.current, first).empty();
-      if (plan_set(first) == *run.journal.hold && !withdrawing) {
-        run.report.outcome = "held";
-        if (run.journal.current) {
-          run.report.generation = run.journal.current->number;
-          list_packages(run.report, run.journal.current->packages);
-        }
-        run.note("held after a rollback: the packages it rolled back from are not deployed again while the plan names them");
-        report_skipped(run.report, first);
-        return;
+    const auto held = [&](const planner::Plan& plan) {
+      run.report.outcome = "held";
+      if (run.journal.current) {
+        run.report.generation = run.journal.current->number;
+        list_packages(run.report, run.journal.current->packages);
       }
-      release_hold = true;
+      run.note("held after a rollback: the packages it rolled back from are not deployed again while the plan names them");
+      report_skipped(run.report, plan);
+    };
+    bool release_hold = false, withdraw_only = false;
+    if (run.journal.hold) {
+      if (plan_set(first) == *run.journal.hold) {
+        // A withdrawal never deploys the plan a rollback held away from: the hold stays, the withdrawn
+        // packages leave and every other current package is carried as it is (ADR 0313).
+        withdraw_only = run.journal.current && !startup::withdrawn_packages(*run.journal.current, first).empty();
+        if (!withdraw_only) {
+          held(first);
+          return;
+        }
+      } else {
+        release_hold = true;
+      }
     }
     if (run.journal.current) index_private_names(run, *run.journal.current);
     if (run.journal.previous) index_private_names(run, *run.journal.previous);
     const auto tx = next_transaction(run);
     StagedByPackage staged;  // kept across planning passes
+    std::set<std::string> noted;  // each note of the carry decision once, whatever the planning passes
+    const auto note_once = [&](const std::string& text) {
+      if (noted.insert(text).second) run.note(text);
+    };
     for (;;) {
       const planner::Plan plan = planner::make_plan(considered, config, loader);
       std::set<std::string> carried;
+      if (withdraw_only) {
+        const auto withdrawn = startup::withdrawn_packages(*run.journal.current, plan);
+        if (withdrawn.empty()) {
+          held(plan);
+          return;
+        }
+        for (const journal::Package& p : run.journal.current->packages)
+          if (!withdrawn.count(p.id)) carried.insert(p.id);
+        note_once("held after a rollback: only the withdrawn packages are removed, the others stay as the rollback left them");
+        try {
+          deploy_plan(run, plan, tx, staged, false, carried, true);
+          report_skipped(run.report, plan);
+          return;
+        } catch (const Broken&) {
+          // Nothing of the plan is deployed, so no package of it can be broken; stay held.
+          held(plan);
+          return;
+        }
+      }
       if (options.keep_last_good && run.journal.current) {
         const auto reason = startup::keep_last_good_reason(*run.journal.current, plan);
         // A withdrawal by the user is not kept waiting for another package's source: that package is
@@ -2278,10 +2321,10 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
         if (reason && !startup::withdrawn_packages(*run.journal.current, plan).empty()) {
           carried = startup::carried_forward(*run.journal.current, plan);
           if (const auto why = carry_conflict(*run.journal.current, plan, carried)) {
-            run.note("the withdrawal waits for the next start: " + *why);
+            note_once("the withdrawal waits for the next start: " + *why);
             carried.clear();
           } else {
-            run.note(*reason + "; carried forward while a withdrawn package is removed");
+            note_once(*reason + "; carried forward while a withdrawn package is removed");
           }
         }
         if (reason && carried.empty()) {

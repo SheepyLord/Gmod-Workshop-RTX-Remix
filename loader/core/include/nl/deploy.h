@@ -84,6 +84,10 @@ struct Report {
   std::uint64_t operations = 0;       // file-system changes made; 0 means nothing was written
   BlockedBy blocked_by = BlockedBy::none;
   std::optional<SpaceFailure> space_failure;
+  // This run withdrew packages instead of keeping the generation (ADR 0313): other packages were
+  // carried forward, or a rollback hold stayed and only the withdrawn packages were removed. A
+  // failure of such a run leaves the generation start-up would otherwise have kept.
+  bool carried = false;
   bool ok() const { return outcome != "failed" && outcome != "refused"; }
 };
 

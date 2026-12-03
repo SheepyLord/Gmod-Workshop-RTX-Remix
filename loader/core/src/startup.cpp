@@ -331,7 +331,8 @@ Prepared prepare(const std::filesystem::path& root, std::uint32_t process_id, de
                               current.number != result.deployment.generation;
         // A deferred start needs both the start's permission and a fresh check of the actual
         // committed generation. A concurrent deployment may have changed it since discovery.
-        const bool deferred = result.deployment.outcome == "kept";
+        // A carried run that failed and was undone left the generation the old "kept" kept (ADR 0313).
+        const bool deferred = result.deployment.outcome == "kept" || (result.deployment.carried && !result.deployment.ok());
         auto why = stored_workshop_refusal(current, result.config, environment, candidates, false, fallback, deferred,
                                            &result.deployment.notes);
         if (!why && fallback && (account_in_use || !environment.checked_account))

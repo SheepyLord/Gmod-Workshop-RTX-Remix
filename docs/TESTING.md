@@ -205,9 +205,10 @@ right on both, from the cheapest check to a game session.
   `--line classic`): every signature of that line resolves once and every detour starts at a function's entry (23
   sites on the x86-64 build, 28 on the public and dev builds). Run it after a game update, on each line.
 - **Sessions on a copy of each line** with the package under test (`tools\poc_session.py ... run --addons --lua
-  <probe>`), holding the shared game lock. A copy of the dev build (27072695) needs a `steam_appid.txt` holding
-  `4000` in its root: without it the game exits with code 1 within seconds, with no `console.log`, and the session
-  tool reports the run with `early_exit` and no failure. What the console and a probe must show:
+  <probe>`), holding the shared game lock. A copy needs `steam_appid.txt` (`4000`) in its root to start outside
+  Steam: the game writes that file at every start, but reads it first, and a copy without it stops at a Steamworks
+  error window on the screen. `poc_session.py` and `smoke_test.ps1` write the file before a launch when it is
+  missing, and `make_vanilla_copy.py` writes it into every copy it makes. What the console and a probe must show:
 
   | | Classic line (public, dev) | x86-64 branch |
   |---|---|---|
@@ -1739,7 +1740,10 @@ Built on 2026-10-27 from the field install: the 2,877 files that GMod's depots 4
 for build 26229091 (x86-64 branch), each copied only after its SHA-1 matched Steam's cached manifest.
 That makes it byte-identical to a fresh download. Missing on purpose: `garrysmod\cfg\autoexec.cfg`
 (a user-config file the field install has customised; GMod runs without it). Added:
-`steam_appid.txt` (`4000`), needed to launch a copy Steam does not manage.
+`steam_appid.txt` (`4000`), needed to launch a copy Steam does not manage. The copy tool writes it into every copy,
+also one made from manifests given by hand, and the session tool and the smoke test write it before a launch when a
+copy lacks it: the game writes the file itself only once Steam is initialised, and a copy that never had it stops
+at a Steamworks error window (the dev-branch copy, 2026-12-02).
 
 Check that it is still vanilla (everything we deploy is extra, so this stays green until a GMod update):
 

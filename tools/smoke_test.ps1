@@ -23,6 +23,11 @@ if (-not (Test-Path -LiteralPath $gameExe -PathType Leaf) -and (Test-Path -Liter
 $consolePath = Join-Path $resolvedRoot 'garrysmod\console.log'
 $loaderLog = Join-Path $resolvedRoot 'native-loader\logs\loader.log'
 $disablePath = Join-Path $resolvedRoot 'native-loader\disable'
+# A game started outside Steam finds its app id in <root>\steam_appid.txt. The game writes the file itself at
+# every start, but only once Steam is initialised: a copy that never had one (the dev-branch copy of 2026-12-02)
+# stops at a Steamworks error window ("No appID found") that stays on the screen. Written below when absent, with
+# the bytes the game writes, before the first start, and left there afterwards.
+$appIdFile = Join-Path $resolvedRoot 'steam_appid.txt'
 $install = Join-Path $PSScriptRoot 'install-loader.ps1'
 if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Steam must be running and logged in before the PoC smoke test.' }
 if (Get-Process gmod, gmod_win64 -ErrorAction SilentlyContinue) { throw 'Close existing GMod processes before running the smoke test.' }
@@ -115,6 +120,12 @@ function Invoke-GameRun([string] $Name, [string] $Extra = '', [bool] $Environmen
                 break
             }
             if ($script:process.HasExited) { throw "Game exited before map load ($Name), exit $($script:process.ExitCode)." }
+            # The engine's own fatal message box ("Error!" for a failed Steamworks start, "Engine Error") waits for
+            # OK with the game behind it: the finally below ends the game instead of leaving it on the screen.
+            $script:process.Refresh()
+            if ($script:process.MainWindowTitle -in @('Error!', 'Engine Error')) {
+                throw "The game stopped at an error window ('$($script:process.MainWindowTitle)') before map load ($Name); it was ended."
+            }
             Start-Sleep -Milliseconds 500
         }
         if (-not $loaded) { throw "Timed out waiting for gm_construct ($Name, ${TimeoutSeconds}s)." }
@@ -182,6 +193,11 @@ foreach ($relative in $paths) {
         New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
         Copy-Item -LiteralPath $path -Destination $destination -Recurse -Force
     }
+}
+Assert-LocalPath $appIdFile
+if (-not (Test-Path -LiteralPath $appIdFile)) {
+    [IO.File]::WriteAllBytes($appIdFile, [byte[]](0x34, 0x30, 0x30, 0x30, 0x0A, 0x00))  # "4000", a newline, a NUL
+    $summary['wrote_app_id_file'] = $true
 }
 try {
     & $install -GameRoot $resolvedRoot -Config $Config -Uninstall

@@ -59,6 +59,11 @@ EXIT_NAMES = {
     0x60D0DEAD: "Remix GPU-crash exit",
     0xCFFFFFFF: "Windows closed a not-responding program",
 }
+# What the game itself writes into <root>\steam_appid.txt at every start: the id, a newline and a NUL. A game
+# started directly, not by Steam, finds its app id there, and reads it before it writes it.
+APP_ID_FILE = b"4000\n\x00"
+# The titles of the engine's own fatal message boxes: "Engine Error", and "Error!" for a failed Steamworks start.
+ERROR_WINDOW_TITLES = ("Error!", "Engine Error")
 
 
 class Failure(Exception):
@@ -202,6 +207,36 @@ def game_processes(root: Path) -> list[int]:
             if name.lower() == executable.name.lower() and os.path.normcase(process_path(pid) or "") == target]
 
 
+def steam_managed(root: Path) -> bool:
+    """Whether Steam's own record of Garry's Mod in this library names this folder: the user's install, which
+    Steam starts with the app id in the environment and which this tool adds no file to."""
+    try:
+        text = (root.parent.parent / "appmanifest_4000.acf").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    match = re.search(r'"installdir"\s+"([^"]*)"', text)
+    return bool(match) and match.group(1).lower() == root.name.lower()
+
+
+def ensure_app_id(root: Path, may_write: bool = True) -> bool:
+    """Makes sure a game started directly from `root` finds its app id in <root>\\steam_appid.txt before it is
+    launched. The game writes that file itself at every start, but only once Steam is initialised: a copy that
+    never had one (the dev-branch copy of 2026-12-02, made from manifests given by hand) stops at a Steamworks
+    error window ("No appID found") that stays on the user's screen. When the file is absent it is written with
+    the bytes the game writes, and never removed again.
+    A file that is there is left as it is. True when it was written. Where nothing may be added (a reference
+    run, an install Steam manages) a missing file is a Failure before any launch."""
+    path = root / "steam_appid.txt"
+    if path.exists():
+        return False
+    if not may_write or steam_managed(root):
+        raise Failure("steam_appid.txt is missing in the game's folder and this run adds no file to it: a direct "
+                      "start would stop at a Steamworks error window. Start that game from Steam once, or put "
+                      "the file there (4000)")
+    path.write_bytes(APP_ID_FILE)
+    return True
+
+
 def process_parents() -> dict[int, int]:
     """{PID: parent PID} of every running process."""
     return {pid: parent for pid, parent, _ in process_entries()}
@@ -325,6 +360,7 @@ WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.IsHungAppWindow.argtypes = [wintypes.HWND]
 user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -410,6 +446,27 @@ def crash_prompts(pid: int) -> list[int]:
     return found
 
 
+def error_window(pid: int) -> str | None:
+    """The title of an engine error message box ("Error!", "Engine Error") open in the game process `pid`. A
+    start that ends at one leaves it on the user's screen until somebody presses OK, with the process behind it."""
+    found = []
+
+    def visit(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            kind = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(hwnd, kind, 64)
+            title = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, title, 256)
+            if kind.value == "#32770" and title.value in ERROR_WINDOW_TITLES:
+                found.append(title.value)
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(visit), 0)
+    return found[0] if found else None
+
+
 def decline_crash_prompts(pid: int) -> int:
     """Answers the runtime's crash-report prompts after a crash with No, never with Yes: the start
     after a crash otherwise waits on "upload crash data?" (and then on a notice that pending reports
@@ -450,10 +507,14 @@ def keep_crash_reports(root: Path, target: Path, errors: list[str] | None = None
 
 
 class CrashPromptWatchdog:
-    """Declines prompts throughout a run, including console sends, captures and the exit grace."""
+    """Declines prompts throughout a run, including console sends, captures and the exit grace. A game that stops
+    at an engine error window is ended (`end_game`) instead of being left on the user's screen."""
 
-    def __init__(self, process, root: Path, evidence: Path):
+    def __init__(self, process, root: Path, evidence: Path, end_game=None):
         self.process, self.root, self.evidence = process, root, evidence
+        self.end_game = end_game
+        self.error_window: str | None = None
+        self.ended: list[int] = []
         self.answered = 0
         self.reports: set[str] = set()
         self.errors: list[str] = []
@@ -471,6 +532,10 @@ class CrashPromptWatchdog:
                     self.reports.update(keep_crash_reports(self.root, self.evidence / "crash-reports", self.errors))
                 if not self.stopped.is_set() and self.process.poll() is None:
                     self.answered += decline_crash_prompts(self.process.pid)
+                if self.error_window is None and self.process.poll() is None:
+                    self.error_window = error_window(self.process.pid)
+                    if self.error_window and self.end_game:
+                        self.ended = self.end_game()
             except Exception as error:
                 self.errors.append(str(error))
             if self.stopped.wait(WATCHDOG_INTERVAL):
@@ -963,6 +1028,8 @@ def step_run(args) -> dict:
     environment["NATIVE_LOADER_EXIT_REPORT"] = "quiet"  # keep JSON/evidence; no post-exit loader window
     environment.pop("RTX_AUTOMATION_DISABLE_BLOCKING_DIALOG_BOXES", None)  # would grant upload consent
     record = {"step": "run", "name": args.name, "root": str(root), "started": now(), "arguments": arguments}
+    if ensure_app_id(root, may_write=not keep_log):
+        record["app_id_file"] = "written"
     settings = field_settings()
     record["settings_source"] = hashlib.sha256(settings).hexdigest() if settings is not None else None
     # This start declines the crash-report prompt of an earlier crash, and Remix then deletes the report:
@@ -1095,7 +1162,7 @@ def step_run(args) -> dict:
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     record["pid"] = process.pid
     health = RunHealth(process, remix_log, remix_before, record, args.hang_grace)
-    watchdog = CrashPromptWatchdog(process, root, evidence)
+    watchdog = CrashPromptWatchdog(process, root, evidence, end_game=stop)
     modules = []
     watchdog.start()
     try:
@@ -1280,6 +1347,11 @@ def step_run(args) -> dict:
         record.setdefault("failed", str(error))
         record["normal_quit"] = False
     describe_exit(record)
+    if watchdog.error_window:
+        record["error_window"] = watchdog.error_window
+        record["error_window_ended"] = watchdog.ended
+        record.setdefault("failed", f'the game stopped at an error window ("{watchdog.error_window}") and was ended')
+        record["normal_quit"] = False
     if watchdog.answered:
         record["declined_crash_prompts"] = watchdog.answered
     if watchdog.errors:

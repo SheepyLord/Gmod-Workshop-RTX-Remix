@@ -257,6 +257,17 @@ PowerShell then cannot find `Get-FileHash`, which `install-loader.ps1` needs.
   not save or restore them.
 - Refuses to launch while the selected game executable or one of its helpers runs from that install. Other installs may run. Ends only
   the game it launched and that game's helpers (see `run`).
+- **`steam_appid.txt`.** Before every launch, `run` makes sure `<root>\steam_appid.txt` exists: a game started
+  directly, not by Steam, finds its app id there, and without it stops at an error window ("Failed to initialize
+  Steamworks API. No appID found") that stays on the user's screen. The game writes the file itself at every
+  start, but only once Steam is initialised, so a copy that never had one cannot make its first start (the
+  dev-branch copy of 2026-12-02, made from manifests given by hand). When the file is absent it is written with the
+  bytes the game writes (`4000`, a newline, a NUL; the record says `app_id_file: written`) and never removed. A
+  file that is there is left as it is. With `--reference` or `--allow-steam-managed`, or in a folder Steam's own
+  `appmanifest_4000.acf` names, nothing is added: a missing file fails the step before any launch.
+- **An engine error window ends the game.** If the launched game shows one of the engine's own fatal message
+  boxes (a dialog titled `Error!` or `Engine Error`), the watchdog ends that game and its helpers at once instead
+  of leaving the window on the screen; the record gets `error_window`, `error_window_ended` and `failed`.
 
 ## Requirements and exit codes
 

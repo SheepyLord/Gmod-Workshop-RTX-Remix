@@ -19,6 +19,10 @@ kind: vanilla, edited in place, resized, missing, a customised user-config file,
 - `clone` leaves out a non-empty depot file without a hash, from the source and from a fallback, and
   lists it as `unverified`; the CLI exits 1. An empty file and a user-config file without a hash are
   copied (review R19, F-05).
+- The copy tool's command line writes `steam_appid.txt` as the game does (`4000`, a newline, a NUL) also when the
+  manifests are given by hand: with `--appid`, from the source folder's own file, from the `app_<id>` folder of a
+  Steam console download. With nothing to go by it writes none, says so in the report and warns; `--no-appid-file`
+  writes none without a warning; an `--appid` that is no number is refused.
 - The fixture folder is created under the repo's `out\tmp` whatever `TEMP` says (AGENTS.md rule 9;
   R1-028). A test points `tempfile` at a folder that does not exist and checks the fixture still
   starts there.

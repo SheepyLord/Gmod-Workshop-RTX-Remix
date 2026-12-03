@@ -39,6 +39,13 @@ newly generated versions are removed. Reparse points in touched paths are refuse
 targets are checked inside the game root before removal. The game may update its own normal
 config/cache files, as on any launch. Does not restore those game-authored files.
 
+Before the first start it writes `<root>\steam_appid.txt` when the file is absent (`4000`, a newline and a NUL, as
+the game writes it; `summary.json` then says `wrote_app_id_file`), and leaves it there: a game started outside Steam
+finds its app id in it, and reads it before it writes it: the dev-branch copy of 2026-12-02 never had one, so its
+start stopped at a Steamworks error window ("No appID found") that stayed on the screen. A game that stops at one of the engine's
+fatal message boxes (`Error!`, `Engine Error`) before the map is ended and the run fails, instead of the window
+waiting for somebody to press OK.
+
 Exit 0 when all comparisons pass and restoration completes. A terminating error/nonzero separate
 PowerShell exit on missing Steam, existing game, timeout, installation failure, missing proof,
 unexplained output differences or restoration failure. Inspect `summary.json` and `before/` if

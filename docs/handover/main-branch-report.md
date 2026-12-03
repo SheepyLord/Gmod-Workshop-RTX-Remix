@@ -39,6 +39,35 @@ Nothing a player reads was changed: the release record stays at 0.16.0, the load
 front README, the bundle's README, the reminder and the leftover texts still speak of one file, and the changelog has
 no line about any of it.
 
+## The test copies and what was downloaded
+
+The user's game and its Steam branch were not touched: every start was in a separate copy.
+
+| What | Where from | Size | Where it is |
+|---|---|---|---|
+| The public build's two depots (25375506: depot 4001 manifest 2904029089870460835, depot 4002 manifest 8456439456790142762) | Steam's console, `download_depot 4000 <depot> <manifest>`, by this session with the user's leave | 2,902 files, 7.33 GB | Steam's download folder, and copied from there to `<SteamLibrary>\steamapps\common\GarrysMod_Main` |
+| The dev build's depot 4001 (27072695: manifest 2778894733808170608) | the same command, typed by the user; Steam refused this session the dev manifests while the user's game was on another branch | 2,713 files, 6.84 GB | Steam's download folder, in the place of the public build's depot 4001 |
+| The dev build as a game (depot 4002 manifest 9000239144122972045, which the console did not deliver: "No connection") | no download of this work: the user had Steam switch their own game to the dev branch for a while, and the copy was made from that install's files, read only, against the two dev manifests | 2,870 files, 7.34 GB | the copy `<overflow>\nl\gmod\GarrysMod_Dev` |
+| The released loader 0.16.0's bundle | this project's GitHub release | 766,603 bytes | unzipped under the side session's `out`, for the runs with the released loader |
+
+Steam's download folder is `<Steam>\steamapps\content\app_4000`. It still holds 2,909 files, 7.34 GB: `depot_4001`
+as the dev build has it and `depot_4002` as the public build has it, so it is no game of either build. Nothing was
+removed from it. Both copies verify against their manifests and are vanilla again after the sessions.
+
+**`steam_appid.txt`.** A copy that Steam does not start needs that file (`4000`) in its root before its first start:
+the game writes it at every start, but initialises Steam first. The dev copy was made without one, and its first
+starts ended at the engine's window "Failed to initialize Steamworks API. No appID found" on the user's screen. The
+cause was in the copy tool, which wrote the file only when it had found the manifests itself. Now:
+
+- `tools\steam\make_vanilla_copy.py` writes the file into every copy, also with `--manifest`, with the six bytes the
+  game writes (`4000`, a newline, a NUL); `--appid` names the id where nothing else says it, and a copy that gets
+  no file says so.
+- `tools\poc_session.py` (`run`) and `tools\smoke_test.ps1` write the file before every launch when it is missing,
+  and never remove it. A reference run and an install Steam manages get nothing added: there a missing file fails
+  the step before any launch.
+- Both end a game that stops at one of the engine's fatal message boxes (`Error!`, `Engine Error`) instead of
+  leaving the window on the screen.
+
 ## How it was tested
 
 - **The gate** (`tools\test.ps1 -Config Release`) passes: 40 CTest tests and 2,468 Python tests at the loader's
@@ -142,7 +171,7 @@ cloud configuration).
 | Public copy (25375506) | the new two | A, B | `phase=launcher_main`, `proxy=wsock32.dll`; 2,099 changes deployed in 25.9 s; the loader applied 3 of its 7 recipes and the engine guard the other 4 in their classic form; the classic fixes binary opened ("Remix API: ready"), resolved every culling patch (two box functions, five brush branches) and hooked the file system at 69 and 81; ToPBR's folder inside the game, nothing above it; RTX Water on its Lua meshes, and its second start read back what the first had saved; the x86-64 binary, asked for, refused with "engine line mismatch (VEngineCvar007, VMaterialSystem080)" and changed nothing; path traced; no Lua error; normal quits |
 | x86-64 PoC | the new two | A, B | `phase=exe_entry_point`, `proxy=winmm.dll`; the loader applied 7 of 7, the guard reported its four `absent`; the x86-64 fixes binary opened; RTX Water on its native core; the classic binary, asked for, refused with "(VEngineCvar004, VMaterialSystem080)"; path traced; no Lua error; normal quits |
 | x86-64 PoC | the released 0.16.0 `winmm.dll` alone | A | the same as with the new files |
-| Dev copy (27072695) | the new two | A, B | as on the public copy (2,099 changes in 18.4 s, 3 of 7 and 4 of 4, the classic binary, Water on its Lua meshes, the x86-64 binary refused, path traced, normal quits), with one Lua error in each start from the game's own skin script (`lua/derma/derma_gwen.lua:14`, the skin's texture nil when the first hint is painted). The copy first would not start at all, with or without the loader: that build does not write `steam_appid.txt` as the others do, and a copy outside Steam needs one |
+| Dev copy (27072695) | the new two | A, B | as on the public copy (2,099 changes in 18.4 s, 3 of 7 and 4 of 4, the classic binary, Water on its Lua meshes, the x86-64 binary refused, path traced, normal quits), with one Lua error in each start from the game's own skin script (`lua/derma/derma_gwen.lua:14`, the skin's texture nil when the first hint is painted). The copy first would not start at all, with or without the loader: it had been made without a `steam_appid.txt`, and a copy outside Steam needs one before its first start |
 
 The signature audit (`tools\qa\hook_signature_audit.py`, the final fixes source): 23 live sites on the x86-64 PoC's
 build, 28 on the public and 28 on the dev build, ten detours at function entries and eight complete patch groups on
@@ -207,7 +236,8 @@ The user decides when; these are the steps that were deliberately not done:
   prints, and only when asked).
 - The skills' tools (`rpai`'s game bridge and hash helper, the content-pack scripts) look for `bin\win64\gmod.exe`.
 - `tools\poc_session.py` reports a run whose game exited before the map as `early_exit` with exit code 0. The dev
-  copy's first runs looked passed that way.
+  copy's first runs looked passed that way. (A game that stops at an engine error window now fails the run; other
+  early exits still do not.)
 - The PoC is the x86-64 branch's build of 2026-11-12; the branch's builds of 2026-12-02 rebuilt the engine DLLs.
   It wants refreshing, and with it `docs/ENVIRONMENT.md`'s build and manifests.
 - "[HWSkin] Invalid VTX mesh header" lines in every RTX session, on both lines, also with the released loader and

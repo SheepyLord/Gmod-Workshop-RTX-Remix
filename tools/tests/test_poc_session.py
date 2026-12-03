@@ -217,8 +217,9 @@ class StepRunTests(unittest.TestCase):
         base = scratch(self, 'poc-session-run-')
         self.root, self.evidence = base / 'game', base / 'evidence'
         (self.root / 'garrysmod').mkdir(parents=True)
+        (self.root / 'steam_appid.txt').write_bytes(ps.APP_ID_FILE)  # as a game folder that has run once holds it
         # Every window and prompt in these session tests is fake, including background lookups.
-        for name, value in (('window_hung', False), ('crash_prompts', []),
+        for name, value in (('window_hung', False), ('crash_prompts', []), ('error_window', None),
                             ('console_window', None), ('game_window', None)):
             patch = mock.patch.object(ps, name, return_value=value)
             patch.start()
@@ -240,6 +241,52 @@ class StepRunTests(unittest.TestCase):
         self.assertEqual(launch.call_args.kwargs['env']['NATIVE_LOADER_EXIT_REPORT'], 'quiet')
         self.assertEqual(user.read_text(encoding='utf-8'), 'USER DATA')
         self.assertEqual(tree(self.root), before)
+
+    def test_a_copy_without_its_app_id_file_gets_it_before_the_launch(self):
+        # The game writes steam_appid.txt at every start, but only once Steam is initialised: a copy that never had
+        # one stopped at "Failed to initialize Steamworks API. No appID found" on the user's screen (2026-12-02).
+        (self.root / 'steam_appid.txt').unlink()
+        seen = []
+
+        def launch(*args, **kwargs):
+            seen.append((self.root / 'steam_appid.txt').read_bytes())
+            return FakeGame(running=False)
+
+        with mock.patch.object(ps, 'game_processes', return_value=[]), \
+                mock.patch.object(ps, 'terminate', return_value=[]), \
+                mock.patch.object(ps.subprocess, 'Popen', side_effect=launch), \
+                mock.patch.object(ps.time, 'sleep'):
+            record = ps.step_run(run_args(self.root, self.evidence))
+        self.assertEqual(seen, [b'4000\n\x00'])  # there before the game starts, with the bytes the game writes
+        self.assertEqual(record['app_id_file'], 'written')
+        self.assertEqual((self.root / 'steam_appid.txt').read_bytes(), b'4000\n\x00')  # and left there
+
+    def test_a_run_that_may_add_nothing_refuses_to_start_without_the_app_id_file(self):
+        (self.root / 'steam_appid.txt').unlink()
+        before = tree(self.root)
+        for changes in ({'reference': True}, {'allow_steam_managed': True}):
+            with mock.patch.object(ps, 'game_processes', return_value=[]), \
+                    mock.patch.object(ps.subprocess, 'Popen') as launch, \
+                    self.assertRaisesRegex(ps.Failure, 'steam_appid.txt is missing'):
+                ps.step_run(run_args(self.root, self.evidence, **changes))
+            launch.assert_not_called()
+        self.assertEqual(tree(self.root), before)
+
+    def test_a_game_that_stops_at_an_engine_error_window_is_ended_and_the_run_fails(self):
+        # Such a window waits for OK with the game behind it: nobody is at the keyboard in a session.
+        game, pause = FakeGame(quits=False), ps.time.sleep
+        with mock.patch.object(ps, 'WATCHDOG_INTERVAL', 0.001), \
+                mock.patch.object(ps, 'error_window', return_value='Error!'), \
+                mock.patch.object(ps, 'game_processes', return_value=[]), \
+                mock.patch.object(ps, 'process_parents', return_value={}), \
+                mock.patch.object(ps, 'terminate', return_value=[]), \
+                mock.patch.object(ps.subprocess, 'Popen', return_value=game), \
+                mock.patch.object(ps.time, 'sleep', lambda seconds: pause(0.001)):
+            record = ps.step_run(run_args(self.root, self.evidence, timeout=20))
+        self.assertTrue(game.killed)
+        self.assertEqual((record['error_window'], record['error_window_ended']), ('Error!', [game.pid]))
+        self.assertIn('error window', record['failed'])
+        self.assertFalse(record['normal_quit'])
 
     def test_camera_lua_goes_through_the_console_only(self):
         clock, game, sent = Clock(), FakeGame(), []
@@ -868,7 +915,59 @@ class StepRunTests(unittest.TestCase):
         console.assert_not_called()
 
 
+class AppIdFileTests(unittest.TestCase):
+    def test_a_copy_gets_the_file_and_an_install_steam_manages_never_does(self):
+        base = scratch(self, 'poc-appid-')
+        common = base / 'steamapps' / 'common'
+        field, copy = common / 'GarrysMod', common / 'GarrysMod_PoC'
+        field.mkdir(parents=True)
+        copy.mkdir()
+        (base / 'steamapps' / 'appmanifest_4000.acf').write_text(
+            '"AppState"\n{\n\t"appid"\t\t"4000"\n\t"installdir"\t\t"GarrysMod"\n}\n', encoding='utf-8')
+        self.assertTrue(ps.steam_managed(field))
+        self.assertFalse(ps.steam_managed(copy))  # beside it in the same library, not Steam's
+        self.assertFalse(ps.steam_managed(base / 'elsewhere' / 'deep' / 'copy'))
+        self.assertTrue(ps.ensure_app_id(copy))
+        self.assertEqual((copy / 'steam_appid.txt').read_bytes(), b'4000\n\x00')
+        self.assertFalse(ps.ensure_app_id(copy))  # there: nothing to do
+        with self.assertRaisesRegex(ps.Failure, 'steam_appid.txt is missing'):
+            ps.ensure_app_id(field)
+        self.assertFalse((field / 'steam_appid.txt').exists())
+        (field / 'steam_appid.txt').write_bytes(b'4000')
+        self.assertFalse(ps.ensure_app_id(field))
+        self.assertEqual((field / 'steam_appid.txt').read_bytes(), b'4000')  # a file that is there is never replaced
+        with self.assertRaises(ps.Failure):
+            ps.ensure_app_id(base / 'elsewhere', may_write=False)
+
+
 class WatchdogTests(unittest.TestCase):
+    def setUp(self):
+        # No real window is looked for on behalf of a fake game's process id.
+        patch = mock.patch.object(ps, 'error_window', return_value=None)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_game_at_an_engine_error_window_is_ended_once(self):
+        base, game, ended = scratch(self, 'poc-watchdog-error-'), FakeGame(quits=False), []
+
+        def end():
+            ended.append(game.pid)
+            game.kill()
+            return [game.pid]
+
+        with mock.patch.object(ps, 'WATCHDOG_INTERVAL', 0.001), \
+                mock.patch.object(ps, 'crash_prompts', return_value=[]), \
+                mock.patch.object(ps, 'decline_crash_prompts', return_value=0), \
+                mock.patch.object(ps, 'error_window', return_value='Engine Error'):
+            watchdog = ps.CrashPromptWatchdog(game, base / 'game', base / 'evidence', end_game=end)
+            watchdog.start()
+            try:
+                watchdog.thread.join(2)
+                self.assertFalse(watchdog.thread.is_alive())
+            finally:
+                watchdog.close()
+        self.assertEqual((watchdog.error_window, watchdog.ended, ended), ('Engine Error', [game.pid], [game.pid]))
+
     def test_a_failed_dump_retry_does_not_damage_an_already_preserved_copy(self):
         base = scratch(self, 'poc-dump-retry-')
         source = base / 'game' / 'rtx-remix' / 'logs' / '.sentry-native' / 'reports'

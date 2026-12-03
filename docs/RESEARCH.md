@@ -12036,11 +12036,21 @@ zero-based places in a class's first virtual table; addresses are RVAs.
   gives a number; later in the same session the same call gave 2097200.
 - **"[HWSkin] Invalid VTX mesh header" lines are not the port's**: 44 of them in an x86-64 session with the released
   loader and the published package, 72 in a classic session that spawned more models.
-- **The dev build (27072695) does not write `steam_appid.txt`.** The public and x86-64 builds write `4000` into that
-  file in the game's root at every start, which is what lets a copy outside Steam's care start. The dev copy never
-  got one: started outside Steam it exits with code 1 two to fourteen seconds in, before `console.log` exists and
-  before Steam's log names the process, with the loader or without it. With the file written by hand it starts.
-  `tools\poc_session.py` reports such a run as `early_exit` with exit code 0, not as a failure.
+- **A copy cannot make its first start without `steam_appid.txt`.** The game writes `4000`, a newline and a NUL
+  into that file in its root at every start (the x86-64, public and dev builds all do: the dev copy's hand-written
+  five bytes were six after its next start), but it initialises Steam first, and that needs the file when Steam did
+  not start the game. The dev copy never got one: started outside Steam it exits with code 1 two to fourteen
+  seconds in, before `console.log` exists and before Steam's log names the process, with the loader or without it.
+  With the file written by hand it starts. (An earlier line of this work's records, in the commit that ported the
+  package, says the dev build does not write the file: wrong, it only cannot start without it.)
+  `tools\poc_session.py` reports such a run as `early_exit` with exit code 0, not as a failure. What the user saw
+  of it: the engine's message box "Error!", "Failed to initialize Steamworks API. No appID found. Either launch the
+  game from Steam, or put the file steam_appid.txt containing the correct appID in your game folder" (`engine.dll`
+  shows it with `MessageBoxA`; the reason is `steam_api64.dll`'s). The cause in the tools:
+  `tools\steam\make_vanilla_copy.py` wrote the file only when it had looked the install up itself, not when the
+  manifests were given with `--manifest`, as for another branch's build. Since then the copy tool writes it in
+  both cases (the game's own six bytes: `4000`, a newline, a NUL), and `poc_session.py` and `smoke_test.ps1` write
+  it before every launch when it is missing and end a game that stops at an engine error window.
 - **The x86-64 branch moved three times on 2026-12-02** (Steam's `logs\content_log.txt`, "finished update ...
   (BuildID n)"): 27092001 at 09:52, 27093271 at 10:11, and 27098851 (depot 4001 manifest 1786282325688139884, 4002
   manifest 6948025963967890365) when the user's game came back to that branch at 14:42, after 82 minutes on dev.

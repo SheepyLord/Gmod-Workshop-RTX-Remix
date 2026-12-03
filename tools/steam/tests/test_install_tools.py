@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -175,6 +176,53 @@ class InstallToolTests(unittest.TestCase):
         report = make_vanilla_copy.clone(self.src, self.root / 'dst', [self.manifest], [fallback])
         self.assertEqual(report['unverified'], [])
         self.assertEqual(len(report['from_fallback']), 4)  # client, server, gmod.exe, autoexec.cfg
+
+    def copy_cli(self, src, name, *options):
+        """make_vanilla_copy's command line with this fixture's manifest: (exit code, copy, report, stderr)."""
+        dst, report, errors = self.root / name, self.root / (name + '.json'), io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+            code = make_vanilla_copy.main([str(src), str(dst), '--manifest', str(self.manifest), '--quiet',
+                                           '--report', str(report), *options])
+        return code, dst, json.loads(report.read_text(encoding='utf-8')), errors.getvalue()
+
+    def test_a_copy_from_given_manifests_gets_its_app_id_file(self):
+        # Manifests passed by hand (another branch's build) used to leave the copy without steam_appid.txt,
+        # silently, and a game started from it stopped at "Failed to initialize Steamworks API. No appID
+        # found" on the user's screen (the dev-branch copy, 2026-12-02).
+        src = self.root / 'clean-src'
+        write_tree(src, VANILLA)
+        code, dst, report, errors = self.copy_cli(src, 'given', '--appid', '4000')
+        self.assertEqual((code, errors), (0, ''))
+        self.assertEqual((dst / 'steam_appid.txt').read_bytes(), b'4000\n\x00')  # as the game writes it
+        self.assertEqual((report['wrote_appid_file'], report['appid_file']), ('4000', 'written'))
+
+    def test_the_app_id_comes_from_the_source_when_no_option_names_it(self):
+        src = self.root / 'clean-src'
+        write_tree(src, VANILLA)
+        (src / 'steam_appid.txt').write_bytes(b'4000\n\x00')
+        code, dst, report, _ = self.copy_cli(src, 'from-file')
+        self.assertEqual((code, (dst / 'steam_appid.txt').read_bytes()), (0, b'4000\n\x00'))
+        # Steam's console downloads a depot into ...\steamapps\content\app_<id>\depot_<depot>.
+        download = self.root / 'content' / 'app_4000' / 'depot_4001'
+        write_tree(download, VANILLA)
+        code, dst, report, _ = self.copy_cli(download, 'from-folder')
+        self.assertEqual((code, (dst / 'steam_appid.txt').read_bytes()), (0, b'4000\n\x00'))
+        self.assertEqual(report['wrote_appid_file'], '4000')
+
+    def test_a_copy_without_a_known_app_id_says_so(self):
+        src = self.root / 'clean-src'
+        write_tree(src, VANILLA)
+        code, dst, report, errors = self.copy_cli(src, 'unknown')
+        self.assertEqual(code, 0)
+        self.assertFalse((dst / 'steam_appid.txt').exists())
+        self.assertEqual(report['appid_file'], 'not written: no app id known')
+        self.assertIn('--appid', errors)
+        code, dst, report, errors = self.copy_cli(src, 'unwanted', '--appid', '4000', '--no-appid-file')
+        self.assertFalse((dst / 'steam_appid.txt').exists())
+        self.assertEqual((report['appid_file'], errors), ('not written: --no-appid-file', ''))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            make_vanilla_copy.main([str(src), str(self.root / 'bad'), '--manifest', str(self.manifest), '--appid', 'gmod'])
+        self.assertFalse((self.root / 'bad').exists())
 
     def test_clone_refuses_unsafe_destinations(self):
         busy = self.root / 'busy'

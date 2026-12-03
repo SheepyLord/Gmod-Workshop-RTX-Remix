@@ -25,6 +25,12 @@ Covers:
 - **`step_run` writes nothing into the game folder for client Lua.** A reference run leaves an
   existing `garrysmod\data\nl_session\` (R1-015's repro) and the rest of the folder exactly as it was.
   A run with `--camera` sends exactly the expected console lines and creates no `garrysmod\data`.
+- **`steam_appid.txt` before every launch.** A copy without the file has it, with the bytes the game writes, at the
+  moment the game is started, and keeps it; a reference run and a run declared Steam-managed add nothing and refuse
+  to start without it; a folder Steam's own `appmanifest_4000.acf` names is told from a copy beside it, and a file
+  that is there is never replaced.
+- **An engine error window ends the game.** With a window titled `Error!` or `Engine Error` in the launched game,
+  the watchdog ends the game once, and the run's record has `error_window` and `failed`.
 - **A Lua file that paces its own screenshots.**
   - `--lua` sends the file through the console, behind a first line that prints `NL_SESSION_LUA 1`.
   - With `--lua-shots`, each `NL_SHOT <label>` line it prints gives one screenshot, named

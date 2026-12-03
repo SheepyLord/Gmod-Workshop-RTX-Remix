@@ -12,7 +12,9 @@ own Enhanced Entity Animation and Expression Response (EEER, Workshop 3667904171
 off. The head and its variety, the face and the eyes work in the game; the elbows hold their bend in the engine and
 where the engine places the body, but in the body the game's physics moves (the default) the left elbow still reads
 nearly straight: open, with what was ruled out. Nothing is said of it on the Workshop page, in the changelog or in the
-README, by the user's instruction of 2026-12-02. EEER's code is not changed.
+README, by the user's instruction of 2026-12-02. EEER's code is not changed. On `main` as `25250677`, published to the
+project's item as `0.0.0-dev.20261203205037+612cf80c` (the change note is the version line with the commit's neutral subject).
+The gate: the 63 C++ tests, 2,604 Python tests and the conventions.
 
 ## What each point was made of, and what was built
 

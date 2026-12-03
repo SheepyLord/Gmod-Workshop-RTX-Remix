@@ -7,10 +7,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "22e879002728cba54f2792afc67b84a586121c73",
+    "commit": "550455fb49b1616313b2346073066d9742183ba0",
     "dirty": false
    },
-   "imported": "2026-12-03T20:37:46+00:00"
+   "imported": "2026-12-03T20:39:12+00:00"
   },
   "bin/nldelirium-LICENSE.txt": {
    "source": "<repo>\\out\\dlr\\stage\\nldelirium-LICENSE.txt",
@@ -27,10 +27,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "22e879002728cba54f2792afc67b84a586121c73",
+    "commit": "550455fb49b1616313b2346073066d9742183ba0",
     "dirty": false
    },
-   "imported": "2026-12-03T20:37:46+00:00"
+   "imported": "2026-12-03T20:39:12+00:00"
   }
  },
  "files": {

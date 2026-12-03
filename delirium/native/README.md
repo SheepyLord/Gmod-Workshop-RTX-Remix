@@ -4,7 +4,7 @@
 Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md); its second
 round, [ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md); its third,
 [ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)). A Rust crate,
-`nldelirium` (version 0.6.0 from the sixth round, ADR 0329), linked with the engine's own crates (`delirium`, `delirium-data`,
+`nldelirium` (version 0.6.0 from the sixth round, ADR 0330), linked with the engine's own crates (`delirium`, `delirium-data`,
 `delirium-sdk`) at the commit [`tools/ci/pins.json`](../../tools/ci/pins.json) names, and with the get-up motions of
 the engine's playroom, which the build cuts out of the same commit.
 
@@ -210,7 +210,7 @@ drew its arms there, twice as far as without. A failure leaves the bind pose's a
 events. `zero_angles` reads the zero pose, and sets some of it, for trials. The engine offers neither: the build puts
 both functions into its C interface (`pins.delirium.zero`).
 
-### Bent elbows, a level head and a shot's look (the sixth round, ADR 0329)
+### Bent elbows, a level head and a shot's look (the sixth round, ADR 0330)
 
 The arms at rest were not enough: the engine's reactions aim an arm they have nothing for straight (the balance's
 arms in a stagger, the arm left out of a wound grab, the arm that points a gun), and an elbow read 0 degrees for

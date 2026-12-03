@@ -12451,3 +12451,60 @@ The game's humans have no collarbone hitbox; a Model Hotloader carrier has a col
   `RPE_PlayerCorpseSuperseded`).
 - Its flex names are ASCII aliases (`flex_mapping.json`); the Model Hotloader names a character's native flex
   controllers from SCMI's table (`blink`, `eye_blink_left`, ...), which EEER's aliases match.
+
+## The engine's idle elbows, its neck, a shot's look, and a face on a stand-in body (2026-12-03, Claude; [ADR 0330](decisions/0330-active-ragdolls-bent-elbows-a-level-head-a-look-and-a-face-of-its-own.md), [report](handover/active-ragdoll-round6-report.md))
+
+The module's trials (scratch) on a citizen's rig with its arms at rest, standing on the engine's balance, each case
+read every 0.25 s for 3 to 6 s; a shot of 154 engine health and 4 N s from 2 m ahead unless said.
+
+- **Idle elbows are the engine's aim.** An elbow that read 0 degrees in a reaction had its effector's aim
+  (`Effector::desired[0]`) at 0.00 rad with strength 91 and no injury (a thigh's shot: the left arm's aim went 0.39,
+  0.20, 0.02 and stayed at 0 from 1.0 s; the arm pointing a gun, strength 225, aim -0.07 to 0.00; a blow, aims 0.87
+  to -0.09). The hinge's limits are 0 to 2.5 rad; bent is positive on both sides. Both hands clutching a chest wound
+  aim 2.5. A floor on the aim (after the holds, before the muscles are made) gave the left arm in a thigh's
+  reaction, on average: 2 degrees with no floor, 9 to 10 with 12, 13 with 16, 15 with 20; the pointing arm 0, 11 to
+  12, 16, 19; standing still nothing changes (the rest's aim is 0.39).
+- **The neck the engine reads as bent.** The neck joint's zero pose (axis 0) of an agent made in a citizen's bind pose
+  is -0.336 rad, the head joint's 0. A shot's reaction looking at a shooter 5 m ahead at eye height set the neck's aim
+  to 0.08 to 0.11, looking at the chest wound 0.71 to 0.75, and the face then read 25 to 33 and 50 to 55 degrees down
+  while the chest was upright (pitch 0 to 3). After the look ended the neck rested at 0, and the face 18 degrees down.
+  Recentred at the bind pose with its zero 0: standing -3 degrees (as before), looking at a level target with the
+  balance's head look -11 (-30 before), at the shooter in a shot's reaction 18 of 24 looks within 30 degrees (2
+  before), more than 30 down in 3 (19 before); the zero kept at -0.336 after recentring tilted the head 16 degrees up.
+- **A shot through the C interface knows no attacker.** `nm_agent_task_shot_force` and the step's update build the
+  hit with `Hit::ragdoll` (no `attacker_head`), so the shot task never sends `useHeadLook` and `nm_agent_set_attacker`'s
+  look reaches only a balance task (`task_look` is `None` for the shot). The shot behaviour's own look then runs only
+  while a hand grabs a front wound, at the wound. Its turns between the wound and the attacker are the shot message's
+  `headLookAtWoundMin/MaxTimer` and `headLookAtHeadPosMin/MaxTimer` (task parameters; `nm_agent_set_override` takes
+  them). The attacker's four places are hips, spine, chest and head; an unarmed attacker uses only the head's (the
+  look and a flinch's place: bones 1205 and 1204).
+- **Recentring a joint.** The engine's `Agent::recentre_joint` makes the joint's current turn its 0 (`rage_child`
+  and the rigid joint's child frame `cm`, through `Ragdoll::centred_cm`, which needs each body's own turn `l`, private
+  to the ragdoll). Turning the parts with `Ragdoll::set_body` to recentre at another pose wakes the body: a standing
+  body the game hosts then made 1.09 J of motion 3.7 s later (0.2 J at the hips, 0.1 a leg; 0.00 to 0.01 without, and
+  with the edit that reads the turns from the pose).
+- **Chaotic edges in the module's tests.** A test body pushed at the chest from the front lands on its back or its
+  front by a few N s near 180 (clips with the module's rest and floor, pushes -130 to -320 at the chest and the belly:
+  no push size gave one side every time across the three builds). Yanked by the physics gun's hold at 5 m/s, 30 of 32
+  yanks of 2 to 4 m, four ways, two paces, threw the body; 2.5 m forward at once and 2 m backward at once did not.
+- **The elbows of a hosted body in the game** (the PoC, gm_construct, the debug build reading each elbow's aim,
+  strength and injury; `drive` 1): the left elbow's aim 0.28 (the floor) to 1.0 rad, strength 67 to 91, no injury, and
+  the game's body and the engine's own pose (read back from the game each tick) at 0 to 3 degrees through 3 s of
+  reactions; the right reached a wound after about a second (70 to 110). Placed where the engine has it (`drive` 0):
+  the left 14 to 26, both hands on a chest wound at 0.5 s (99 to 143). No difference with gravity off on the forearms
+  and hands (the drive turns every hosted body's gravity off already, `active_drive.lua` D.Begin), with the drive's
+  `SETTLE_W` at 1440 or 5000 deg/s, or with an engine hold on the arms (stiffness 12, 25). A plain ragdoll of the same
+  carrier bent either elbow 50 to 72 degrees spun both ways about the axis across the upper arm and the chest's front.
+  Offline, the made-up game with the arms' inertia 25 times keeps the floor (11 to 13 degrees). Letting an arm's bodies
+  keep the engine's own turn and spin through differences under 6 degrees and 1.5 rad/s brought the left to 1 to 18.
+  Offline the engine bends both elbows forward and inward (40 to 50 degrees off straight ahead), alike.
+- **Expression morphs to build a face from** (the 1,225 PMX of the field's corpus, `out/r10/morph_stats.tsv`):
+  `あ` 1,020, `い` 1,017, `まばたき` 1,016, `笑い` 1,009, `困る` 997, `怒り` 990, `びっくり` 928, `真面目` 908, `じと目` 880,
+  `口角下げ` 815, `瞳小` 729, `涙` 477, `▲` 429, `はぅ` 281, `∧` 243. The Model Hotloader's names for them (SCMI's table):
+  `mouth_a`, `mouth_i`, `blink`, `eyes_blink_smile`, `brows_worry`, `brows_angry`, `eyes_surprised`, `brows_serious`,
+  `eyes_stare`, `mouth_down`, `eyes_pupil_small`, `misc_tears`, `mouth_tri`, `eyes_sqeeze` (sic), `mouth_closed_tri`.
+  A morph record is `{mmd, name, original, displayName, namingSource, native}`; a name may be missing.
+- **EEER's eye target on an NPC.** EEER aims eyes with `EyePoser_MakeLookAt` → `SetEyeTarget`, a world place for an
+  NPC; the Model Hotloader's eye adapter (`native_tools.lua`) keeps it as `ent.MMDEyeTarget` and turns the eye bones.
+  For a ragdoll the target is in the eyes attachment's frame. EEER's living expressions start from a function local to
+  its file (`trigger_expression`): another add-on cannot start one.

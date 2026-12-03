@@ -86,7 +86,7 @@ local function rows(ui)
  choice(ui,'mmdhl_active_ragdoll_aim',L'active.aim',L'active.aim.tooltip',
   {{L'active.aim.point',1},{L'active.aim.fire',2},{L'active.aim.look',0}})
  serverRow(ui.check('mmdhl_active_ragdoll_fingers',L'active.fingers',L'active.fingers.tooltip'))
- -- Its face and its eyes (ADR 0329).
+ -- Its face and its eyes (ADR 0330).
  serverRow(ui.check('mmdhl_active_ragdoll_face',L'active.face',L'active.face.tooltip'))
  ui.text(L'active.ragdolls',true)
  ui.text(L'active.ragdolls.help')

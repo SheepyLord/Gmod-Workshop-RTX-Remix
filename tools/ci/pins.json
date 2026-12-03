@@ -212,11 +212,11 @@
     "edits": [
       {
         "name": "recentre-at",
-        "why": "The engine's recentring of a joint at the turns a pose gives the parts, the parts left as they are (ADR 0329).",
+        "why": "The engine's recentring of a joint at the turns a pose gives the parts, the parts left as they are (ADR 0330).",
         "file": "crates/delirium/src/nm.rs",
         "count": 1,
         "from": "    pub fn recentre_joint(&mut self, k: usize) -> bool {\n",
-        "to": "    /// recentre_joint at the turns `f` gives the parts (each part's frame, as frames() has them) instead of the turns\n    /// they are in; the parts are left as they are (the build's edit, ADR 0329).\n    pub fn recentre_joint_at(&mut self, k: usize, f: &[Transform]) -> bool {\n        if f.len() != self.doll.frames().count() {\n            return false;\n        }\n        let rows = crate::nmrs::incoming_rows(&self.doll.links, f);\n        let Some(ch) = self.ch.as_mut() else { return false };\n        let Some(i) = ch.joints.iter().position(|j| j.child == k && j.rigid.is_some()) else { return false };\n        let bend = if ch.joints[i].three { Quat::IDENTITY } else {\n            let (lo, hi) = ch.joints[i].limits[0];\n            crate::nmrs::rotation([ch.incoming_angle(i, &rows)[0].clamp(lo.min(hi), hi.max(lo)), 0.0, 0.0])\n        };\n        let j = &mut ch.joints[i];\n        let jc = j.rigid.as_mut().unwrap();\n        jc.cm = self.doll.centred_cm_at(j.parent, j.child, &jc.pm, bend, f[j.parent].rotation, f[j.child].rotation);\n        j.rage_child = f[j.child].rotation.inverse() * f[j.parent].rotation * j.rage_parent * bend;\n        true\n    }\n\n    pub fn recentre_joint(&mut self, k: usize) -> bool {\n"
+        "to": "    /// recentre_joint at the turns `f` gives the parts (each part's frame, as frames() has them) instead of the turns\n    /// they are in; the parts are left as they are (the build's edit, ADR 0330).\n    pub fn recentre_joint_at(&mut self, k: usize, f: &[Transform]) -> bool {\n        if f.len() != self.doll.frames().count() {\n            return false;\n        }\n        let rows = crate::nmrs::incoming_rows(&self.doll.links, f);\n        let Some(ch) = self.ch.as_mut() else { return false };\n        let Some(i) = ch.joints.iter().position(|j| j.child == k && j.rigid.is_some()) else { return false };\n        let bend = if ch.joints[i].three { Quat::IDENTITY } else {\n            let (lo, hi) = ch.joints[i].limits[0];\n            crate::nmrs::rotation([ch.incoming_angle(i, &rows)[0].clamp(lo.min(hi), hi.max(lo)), 0.0, 0.0])\n        };\n        let j = &mut ch.joints[i];\n        let jc = j.rigid.as_mut().unwrap();\n        jc.cm = self.doll.centred_cm_at(j.parent, j.child, &jc.pm, bend, f[j.parent].rotation, f[j.child].rotation);\n        j.rage_child = f[j.child].rotation.inverse() * f[j.parent].rotation * j.rage_parent * bend;\n        true\n    }\n\n    pub fn recentre_joint(&mut self, k: usize) -> bool {\n"
       },
       {
         "name": "recentre-at-cm",
@@ -224,11 +224,11 @@
         "file": "crates/delirium/src/ragdoll.rs",
         "count": 1,
         "from": "    pub fn centred_cm(&self, parent: usize, child: usize, pm: &[Vec3; 3], bend: Quat) -> [Vec3; 3] {\n",
-        "to": "    /// centred_cm with the two parts turned as given (world turns, as frames() has them; the build's edit, ADR 0329).\n    pub fn centred_cm_at(&self, parent: usize, child: usize, pm: &[Vec3; 3], bend: Quat, qp: Quat, qc: Quat) -> [Vec3; 3] {\n        let pm = Quat::from_mat3(&Mat3::from_cols(pm[0], pm[1], pm[2]).transpose());\n        let (p, c) = (&self.bodies[parent], &self.bodies[child]);\n        let m = Mat3::from_quat((qc * c.l).inverse() * (qp * p.l) * pm * bend);\n        [m.row(0), m.row(1), m.row(2)]\n    }\n\n    pub fn centred_cm(&self, parent: usize, child: usize, pm: &[Vec3; 3], bend: Quat) -> [Vec3; 3] {\n"
+        "to": "    /// centred_cm with the two parts turned as given (world turns, as frames() has them; the build's edit, ADR 0330).\n    pub fn centred_cm_at(&self, parent: usize, child: usize, pm: &[Vec3; 3], bend: Quat, qp: Quat, qc: Quat) -> [Vec3; 3] {\n        let pm = Quat::from_mat3(&Mat3::from_cols(pm[0], pm[1], pm[2]).transpose());\n        let (p, c) = (&self.bodies[parent], &self.bodies[child]);\n        let m = Mat3::from_quat((qc * c.l).inverse() * (qp * p.l) * pm * bend);\n        [m.row(0), m.row(1), m.row(2)]\n    }\n\n    pub fn centred_cm(&self, parent: usize, child: usize, pm: &[Vec3; 3], bend: Quat) -> [Vec3; 3] {\n"
       },
       {
         "name": "elbow-floor",
-        "why": "An agent's elbows aimed no straighter than a floor it is given: the engine's reactions aim an arm they have nothing for straight. (ADR 0329)",
+        "why": "An agent's elbows aimed no straighter than a floor it is given: the engine's reactions aim an arm they have nothing for straight. (ADR 0330)",
         "file": "crates/delirium/src/nm.rs",
         "count": 1,
         "from": "            for (mask, s, d, og) in &self.hold {\n                for i in crate::nmrs::Character::mask(mask) {\n                    let e = &mut ch.eff[i];\n                    (e.strength, e.damping, e.oppose_gravity) = (e.strength.max(s * s), e.damping.max(2.0 * s * d), e.oppose_gravity.max(*og));\n                }\n            }\n",
@@ -267,7 +267,7 @@
     },
     "packaged": {
       "sha256": "b3f34eec9ec04be9d43ce07b181877f5bd6f0793c2db0d611669b3582f6d2771",
-      "built_from": "d2cd10704dc9d312cf8b33a4c7b76746fd13789440488d652857951cdca7c199"
+      "built_from": "2c2b942365781c625b6186881fa3fd41d0e6ea3b4480ddf7c3b0288543327184"
     },
     "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the two changes to the engine's source are that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game, and that its step sends the follow-up lines of its extra behaviours on at the next step, as its playroom does (relay, ADR 0310). The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },

@@ -1,7 +1,7 @@
 # active_face.lua
 
 The face and the eyes of a body the Dynamic Active Ragdoll's engine moves
-([ADR 0329](../../../../../docs/decisions/0329-active-ragdolls-bent-elbows-a-level-head-a-look-and-a-face-of-its-own.md)):
+([ADR 0330](../../../../../docs/decisions/0330-active-ragdolls-bent-elbows-a-level-head-a-look-and-a-face-of-its-own.md)):
 experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part and calls
 it for each body it drives, every tick, from its `face` (with the setting `mmdhl_active_ragdoll_face`, on by default
 while the feature is on, the body's own face and eyes; off, the NPC's face alone). It is never sent to a client.

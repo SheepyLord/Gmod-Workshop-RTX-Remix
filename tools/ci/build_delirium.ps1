@@ -106,7 +106,7 @@ $zeroText = [IO.File]::ReadAllText($zeroFile).Replace("`r`n", "`n")
 if (([regex]::Matches($zeroText, [regex]::Escape($zero.before))).Count -ne 1) { throw "the C interface has not the one place its zero pose's functions go ($($zero.file))" }
 [IO.File]::WriteAllText($zeroFile, $zeroText.Replace($zero.before, $zero.insert + $zero.before), [Text.UTF8Encoding]::new($false))
 "engine: its C interface reads and sets an agent's zero pose ($($zero.file))"
-# And exact edits of its source after that (ADR 0329; said so in the part's NOTICE too), before the unwind below,
+# And exact edits of its source after that (ADR 0330; said so in the part's NOTICE too), before the unwind below,
 # which the functions they add get too: an agent's elbows aimed no straighter than a floor it is given, its joints
 # recentred at a pose it is given (its neck at the carrier's bind pose), and a shot's reaction that knows the attacker
 # the agent was given (pins.delirium.edits: each text as many times as its count says, or the build stops).

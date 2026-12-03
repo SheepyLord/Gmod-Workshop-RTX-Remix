@@ -1080,7 +1080,7 @@ function M.HandTarget(state,joint,rest,lo,hi,bindFlex)
 end
 -- An angle a step of dt nearer its target.
 function M.HandEase(theta,target,rate,dt) return theta+(target-theta)*(1-math.exp(-rate*dt)) end
--- Round six (ADR 0329) -----------------------------------------------------------------------------------------------
+-- Round six (ADR 0330) -----------------------------------------------------------------------------------------------
 -- Where a hit makes a character look (active.lua's look): at whoever hit it, away from them, or only at the wound
 -- (the engine's shot reaction then looks there alone). Shares of a hundred; a timid character turns away more. Until
 -- the sixth round the engine was never told who hit it, and its shot reaction only looked down at the wound (the

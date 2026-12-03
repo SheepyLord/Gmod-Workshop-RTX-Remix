@@ -40,7 +40,7 @@ Relative `-Out`, `-Work`, `-Source` and `-RustRoot` folders are taken from where
    nothing else for it), and `nm_agent_zero_from_incoming`, which sets it for a mask of joints from the pose the
    agent was given, read as the engine reads such a pose. The engine takes the zero pose from the pose its agent is
    made in, a carrier's bind pose, and has no other way to set it. Next the exact edits of `pins.delirium.edits`
-   (ADR 0329), each text replaced in as many places as its `count` says, or the build stops: `recentre-at` and
+   (ADR 0330), each text replaced in as many places as its `count` says, or the build stops: `recentre-at` and
    `recentre-at-cm` (the engine's recentring of a joint at the turns a given pose has, the parts left as they are),
    `elbow-floor` (an agent's elbows aimed no straighter than a floor it is given), `elbow-floor-c` (the C functions
    `nm_agent_elbow_floor` and `nm_agent_recentre_from_incoming`) and `shot-look` (a shot's reaction knows the attacker

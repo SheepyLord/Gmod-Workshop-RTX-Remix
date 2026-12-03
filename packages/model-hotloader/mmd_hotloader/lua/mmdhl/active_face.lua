@@ -1,4 +1,4 @@
--- The face and the eyes of a body the Dynamic Active Ragdoll's engine moves (ADR 0329). The server's, and only while
+-- The face and the eyes of a body the Dynamic Active Ragdoll's engine moves (ADR 0330). The server's, and only while
 -- the switch is on: active.lua includes this file and calls it for each body it drives, every tick (F.Tick, F.Eyes).
 --
 -- A living character's waiting NPC is the one the game, its scenes and other add-ons give expressions to (Enhanced

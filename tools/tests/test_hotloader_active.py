@@ -143,7 +143,7 @@ class ActiveTests(unittest.TestCase):
         self.run_lua('round5')
 
     def test_a_hits_look_and_the_bodys_own_face_and_eyes(self):
-        # ADR 0329: a hit makes a character look at the one who hit it, away or at the wound alone, told to the engine
+        # ADR 0330: a hit makes a character look at the one who hit it, away or at the wound alone, told to the engine
         # before the hit's reaction with its turns between the wound and the other drawn for it, and again as the
         # shooter moves; the body has a pained face of its own over its NPC's and its eyes on the shooter, the NPC's face
         # alone with the setting off; a dead body has a dying face for a while and is then left as it is.

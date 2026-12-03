@@ -606,7 +606,7 @@ end
 -- by the weak set of the same (M.ShotSet); a blow is a timid character's or a fighter's; a shock lasts as long as it
 -- was strong; and hit hard beside a drop a character may go over the edge.
 local hitBody
--- Where a hit makes it look (ADR 0329): at whoever hit it, away from them, or only at the wound (M.LookChoice). The
+-- Where a hit makes it look (ADR 0330): at whoever hit it, away from them, or only at the wound (M.LookChoice). The
 -- engine is told the place as its attacker (unarmed: only its look), before the hit's reaction starts, so the
 -- reaction looks there and at the wound by turns, and again every M.LOOK_EVERY seconds while the look lasts (the one
 -- who hit it moves, and a fresh agent knows nothing of it). A character pointing a gun it kept looks where it points

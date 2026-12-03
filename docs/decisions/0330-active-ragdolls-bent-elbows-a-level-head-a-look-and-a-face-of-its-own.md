@@ -1,4 +1,4 @@
-# 0329: Active ragdolls: bent elbows, a level head, a look of its own at each hit, and a face and eyes on the body
+# 0330: Active ragdolls: bent elbows, a level head, a look of its own at each hit, and a face and eyes on the body
 
 - Status: Accepted 2026-12-03. The user's message of 2026-12-03 on the fifth round
   ([ADR 0325](0325-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md)):

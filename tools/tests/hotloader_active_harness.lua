@@ -2361,7 +2361,7 @@ function scenarios.weapons()
  w.advance(1) w.gunReady=false tick() check(#w.bullets==1,'only when the engine says so')
  w.gunReady=nil
  -- With the setting at 0 it looks at no one; a friend is not looked at either; nor anyone for long.
- -- (What is told then is the hit's look, ADR 0329: unarmed, a place to look at and no gun pointed.)
+ -- (What is told then is the hit's look, ADR 0330: unarmed, a place to look at and no gun pointed.)
  w.set('mmdhl_active_ragdoll_aim',0) tick() check(w.last('Attacker')[4]~=true and st.aiming==nil,'the setting at 0')
  w.set('mmdhl_active_ragdoll_aim',1) tick() check(w.last('Attacker')[4]==true,'again')
  npc.hates=nil tick() check(w.last('Attacker')[4]~=true and st.aiming==nil,'not a friend') npc.hates=ply
@@ -2728,7 +2728,7 @@ function scenarios.lasting()
  npc:TakeDamageInfo(w.damage(5))
  local rag=w.created[1] local st=A.Driven()[rag]
  near(st.linger,M.Linger(5,5,35/40),1e-6,'it lingers by the hit and by what it has left')
- -- (The hit's look's turns between the wound and the one who hit it are told after it, ADR 0329.)
+ -- (The hit's look's turns between the wound and the one who hit it are told after it, ADR 0330.)
  local over for i=#w.calls,1,-1 do local c=w.calls[i] if c[1]=='Override' and c[2]==st.id and c[4]=='grabHoldTime' then over=c break end end
  check(over and over[3]=='shot' and over[4]=='grabHoldTime','its hand stays on the wound') near(over[5],M.WoundHold(st.linger))
  check(st.wound==10,'where it was hit')
@@ -3266,7 +3266,7 @@ function scenarios.round5()
 end
 
 function scenarios.round6()
- -- The sixth round (ADR 0329). Where a hit makes a character look (the one who hit it, away, the wound alone), told to
+ -- The sixth round (ADR 0330). Where a hit makes a character look (the one who hit it, away, the wound alone), told to
  -- the engine as its attacker before the hit's reaction with the reaction's turns drawn for it; a body's own face for
  -- its mood over its NPC's, and its eyes on what it looks at.
  check(M.LookChoice(0)=='shooter' and M.LookChoice(.549)=='shooter' and M.LookChoice(.56)=='away' and M.LookChoice(.76)=='wound','the shares')

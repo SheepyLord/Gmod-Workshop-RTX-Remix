@@ -388,6 +388,7 @@ local function game(realm,installed,options)
  vmeta.__sub=function(a,b) return Vector(a.x-b.x,a.y-b.y,a.z-b.z) end
  vmeta.__mul=function(a,b) if type(b)=='number' then return Vector(a.x*b,a.y*b,a.z*b) end return Vector(a*b.x,a*b.y,a*b.z) end
  vmeta.__unm=function(a) return Vector(-a.x,-a.y,-a.z) end
+vmeta.__div=function(a,b) return Vector(a.x/b,a.y/b,a.z/b) end
  function vmeta:SetUnpacked(x,y,z) self.x,self.y,self.z=x,y,z end
  function vmeta:Set(o) self.x,self.y,self.z=o.x,o.y,o.z end
  function vmeta:Dot(o) return self.x*o.x+self.y*o.y+self.z*o.z end
@@ -397,6 +398,8 @@ local function game(realm,installed,options)
  function vmeta:LengthSqr() return self.x^2+self.y^2+self.z^2 end
  function vmeta:Distance(o) return (self-o):Length() end
  function vmeta:DistToSqr(o) return (self-o):LengthSqr() end
+function vmeta:IsZero() return self.x==0 and self.y==0 and self.z==0 end
+function isvector(v) return getmetatable(v)==vmeta end
  function vmeta:IsZero() return self.x==0 and self.y==0 and self.z==0 end
  function vmeta:GetNormalized() local l=self:Length() if l<1e-9 then return Vector() end return Vector(self.x/l,self.y/l,self.z/l) end
  function vmeta:Normalize() local l=self:Length() if l>1e-9 then self.x,self.y,self.z=self.x/l,self.y/l,self.z/l end end
@@ -409,6 +412,7 @@ local function game(realm,installed,options)
  vector_up=Vector(0,0,1)
  -- (Turns about an axis as small ones add up: enough to see a bone lean and come back.)
  function ameta:Zero() self.p,self.y,self.r=0,0,0 end
+function ameta:Forward() local p,y=math.rad(self.p),math.rad(self.y) return Vector(math.cos(p)*math.cos(y),math.cos(p)*math.sin(y),-math.sin(p)) end
  function ameta:RotateAroundAxis(axis,degrees) self.p,self.y,self.r=self.p+axis.y*degrees,self.y+axis.z*degrees,self.r+axis.x*degrees end
  function VectorRand() return Vector(.5,-.5,.25) end
  -- (A frame turned about the upright only: what the scenarios need.)
@@ -422,6 +426,7 @@ local function game(realm,installed,options)
  _G.game={GetAmmoName=function(id) return w.ammo and w.ammo[id] or nil end}
  function IsValid(e) return type(e)=='table' and e~=NULL and e.valid==true end
  function istable(t) return type(t)=='table' end
+function isstring(s) return type(s)=='string' end
  function isfunction(f) return type(f)=='function' end
  math.Clamp=function(v,a,b) return math.max(a,math.min(b,v)) end
  math.Rand=function(a,b) return (a+b)/2 end
@@ -616,6 +621,11 @@ local function game(realm,installed,options)
   function e:WorldSpaceCenter() return Vector(self.pos.x,self.pos.y,self.pos.z+30) end
   function e:OBBMaxs() return self.maxs or Vector(16,16,72) end
   function e:IsPlayerHolding() return self.heldByPlayer==true end
+  -- Its eyes (a carrier's eyes attachment: e.eyes, or every carrier's with w.eyes), at its eye height facing as it
+  -- faces; the eye target it is given.
+  function e:LookupAttachment(name) return name=='eyes' and (self.eyes or (w.eyes and self.asset~=nil)) and 1 or 0 end
+  function e:GetAttachment(i) if i~=1 then return nil end return {Pos=self:EyePos(),Ang=Angle(0,self.ang.y,0)} end
+  function e:SetEyeTarget(v) self.eyeTarget=Vector(v) w.eyed=(w.eyed or 0)+1 end
   function e:GetPhysicsAttacker() return self.thrower or NULL end
   -- What a shape's physics is made with.
   function e:PhysicsInitConvex(points)
@@ -852,7 +862,8 @@ function scenarios.off_is_inert()
   check(next(w.sents)==nil and #w.parts==0,'no entity class, no entity')
   check(w.M.active==false,'inactive')
   for _,d in ipairs(w.M.SETTINGS) do check(w.cvars[d[1]]==d[2],d[1]) check(d[1]:find('^mmdhl_active_ragdoll_'),d[1]) end
-  check(#w.M.SETTINGS==34,'34 settings, got '..#w.M.SETTINGS)
+  check(#w.M.SETTINGS==35,'35 settings, got '..#w.M.SETTINGS)
+  check(w.cvars.mmdhl_active_ragdoll_face=='1','the sixth round\'s face and eyes on')
   check(w.cvars.mmdhl_active_ragdoll_drive=='1','the fourth round\'s defaults')
   check(w.cvars.mmdhl_active_ragdoll_walls=='1' and w.cvars.mmdhl_active_ragdoll_glass=='100' and w.cvars.mmdhl_active_ragdoll_variety=='1' and w.cvars.mmdhl_active_ragdoll_near_miss=='1'
    and w.cvars.mmdhl_active_ragdoll_weapons=='1' and w.cvars.mmdhl_active_ragdoll_aim=='1' and w.cvars.mmdhl_active_ragdoll_fingers=='1','the third round\'s defaults')
@@ -2350,10 +2361,11 @@ function scenarios.weapons()
  w.advance(1) w.gunReady=false tick() check(#w.bullets==1,'only when the engine says so')
  w.gunReady=nil
  -- With the setting at 0 it looks at no one; a friend is not looked at either; nor anyone for long.
- w.set('mmdhl_active_ragdoll_aim',0) tick() check(w.last('Attacker')[3]==nil and st.aiming==nil,'the setting at 0')
- w.set('mmdhl_active_ragdoll_aim',1) tick() check(w.last('Attacker')[3]~=nil,'again')
- npc.hates=nil tick() check(w.last('Attacker')[3]==nil,'not a friend') npc.hates=ply
- tick() w.advance(G.AIM_FOR+.01) tick() check(w.last('Attacker')[3]==nil,'not for ever')
+ -- (What is told then is the hit's look, ADR 0329: unarmed, a place to look at and no gun pointed.)
+ w.set('mmdhl_active_ragdoll_aim',0) tick() check(w.last('Attacker')[4]~=true and st.aiming==nil,'the setting at 0')
+ w.set('mmdhl_active_ragdoll_aim',1) tick() check(w.last('Attacker')[4]==true,'again')
+ npc.hates=nil tick() check(w.last('Attacker')[4]~=true and st.aiming==nil,'not a friend') npc.hates=ply
+ tick() w.advance(G.AIM_FOR+.01) tick() check(w.last('Attacker')[4]~=true and st.aiming==nil,'not for ever')
  -- A second hit: kept. The third: it falls, from the body's hand and moving as the hand moved.
  hit(rag) check(st.gun.kept and st.gun.hits==2,'a second hit: kept')
  tick() check(w.last('Attacker')[4]==true,'pointed again')
@@ -2716,7 +2728,8 @@ function scenarios.lasting()
  npc:TakeDamageInfo(w.damage(5))
  local rag=w.created[1] local st=A.Driven()[rag]
  near(st.linger,M.Linger(5,5,35/40),1e-6,'it lingers by the hit and by what it has left')
- local over=w.lastOf('Override',st.id)
+ -- (The hit's look's turns between the wound and the one who hit it are told after it, ADR 0329.)
+ local over for i=#w.calls,1,-1 do local c=w.calls[i] if c[1]=='Override' and c[2]==st.id and c[4]=='grabHoldTime' then over=c break end end
  check(over and over[3]=='shot' and over[4]=='grabHoldTime','its hand stays on the wound') near(over[5],M.WoundHold(st.linger))
  check(st.wound==10,'where it was hit')
  near(c.hurt.lr,M.Injure(0,5,40),1e-6,'its right leg is hurt') check(st.hurt==c.hurt,'(a living character\'s limbs are its own record\'s)')
@@ -3249,6 +3262,126 @@ function scenarios.round5()
 
  -- Without EEER nothing is wrapped.
  w.set('mmdhl_active_ragdoll',1) tick() check(E.Present()==false and E.Wrapped()==0,'no EEER, nothing wrapped')
+ w.set('mmdhl_active_ragdoll',0)
+end
+
+function scenarios.round6()
+ -- The sixth round (ADR 0329). Where a hit makes a character look (the one who hit it, away, the wound alone), told to
+ -- the engine as its attacker before the hit's reaction with the reaction's turns drawn for it; a body's own face for
+ -- its mood over its NPC's, and its eyes on what it looks at.
+ check(M.LookChoice(0)=='shooter' and M.LookChoice(.549)=='shooter' and M.LookChoice(.56)=='away' and M.LookChoice(.76)=='wound','the shares')
+ check(M.LookChoice(.36,true)=='away' and M.LookChoice(.34,true)=='shooter' and M.LookChoice(.8,true)=='wound','a timid character turns away more')
+ local a1,a2,a3,a4=M.LookTimes('shooter',.5)
+ near(a1,.2) near(a2,.7) near(a3,1.5) near(a4,3.5,1e-6,'the times as they are at the middle draw')
+ near(select(4,M.LookTimes('wound',1)),1.2*1.25,1e-6,'the most a draw makes them')
+ local x,y,z=M.LookAway(0,0,60,100,0,1,90)
+ near(x,0,1e-6,'turned a quarter') near(y,M.LOOK_AWAY_FAR,1e-6,'to the left') near(z,60-M.LOOK_AWAY_DOWN,1e-6,'and down')
+ x,y=M.LookAway(0,0,60,100,0,-1,90) near(y,-M.LOOK_AWAY_FAR,1e-6,'to the right')
+ check(M.FaceMood({dead=true,held=true})=='dying','dead: dying')
+ check(M.FaceMood({held=true})=='held' and M.FaceMood({held=true,carried=true})=='carried','in the physics gun')
+ check(M.FaceMood({phase='rise'})=='effort','getting up')
+ check(M.FaceMood({phase='own'})==nil,'its own animation: none of its own')
+ local m1,p1=M.FaceMood({phase='react',hit=0,amount=30,hurt=.5})
+ local m2,p2=M.FaceMood({phase='react',hit=10,amount=30,hurt=.5})
+ local m3,p3=M.FaceMood({phase='react',hit=10,amount=30,hurt=0})
+ check(m1=='pain' and m2=='pain' and p1>p2 and p2>p3 and p3>=.3 and p1<=1,'pain, more for a fresh hit and less health')
+ local f=M.FaceTargets('pain',1,0,.5)
+ check(f.worry>0 and f.i>0 and f.down>0 and f.blink>0 and f.surprised==nil,'a pained face')
+ for _,mood in ipairs({'pain','held','carried','effort','dying'}) do
+  for t=0,10,.37 do for k,v in pairs(M.FaceTargets(mood,1,t,.3)) do check(v>=0 and v<=1,mood..' '..k) end end
+ end
+ local blinks,deadBlinks=0,0
+ for t=0,10,.05 do
+  if M.FaceTargets('held',0,t,.5).blink==1 then blinks=blinks+1 end
+  if M.FaceTargets('dying',0,t,.5).blink==1 then deadBlinks=deadBlinks+1 end
+ end
+ check(blinks>=2 and blinks<=12 and deadBlinks==0,'blinks now and then, none when dying: '..blinks)
+ check(next(M.FaceTargets(nil,1,0,.5))==nil,'no mood, nothing of its own')
+
+ local w=game('server',true,{drive=true,linger=5,limbs=true})
+ -- A carrier with the morphs of a pained face, by the Hotloader's name or by the MMD one (the third: "i"), and eyes.
+ mmdhl.GetMorphs=function(e) return e.asset and {{name='brows_worry'},{name='blink'},{original='\227\129\132'}} or {} end
+ w.eyes=true
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local tick=w.tick
+ local ply=w.player({pos=Vector(-300,6,100)})
+ local function shoot(target,amount) local d=w.damage(amount or 5) d.attacker=ply target:TakeDamageInfo(d) end
+ local function index(name,id,from) for k=(from or 0)+1,#w.calls do local c=w.calls[k] if c[1]==name and c[2]==id then return k,c end end end
+ -- (math.Rand gives the middle of its range: a soldier's look is at the shooter.)
+ local npc=w.char({asset='asset',health=40,full=40,pos=Vector(10,20,30)},'npc_combine_s')
+ local before=#w.calls
+ shoot(npc)
+ local rag=w.created[1] local st=A.Driven()[rag]
+ check(st and st.look and st.look.kind=='shooter' and st.look.by==ply,'it looks at who shot it')
+ local shot=index('Shot',st.id,before)
+ local told,attacker=index('Attacker',st.id,before)
+ check(told and shot and told<shot and attacker[4]==false,'told before the shot\'s reaction, with no gun to point')
+ near(attacker[3][10],-300) near(attacker[3][12],160,1e-6,'at the shooter\'s eyes') near(attacker[3][3],130,1e-6,'its middle first')
+ local timers={}
+ for k=before+1,shot do local c=w.calls[k] if c[1]=='Override' and c[2]==st.id and c[3]=='shot' then timers[c[4]]=c[5] end end
+ near(timers.headLookAtWoundMinTimer,.2) near(timers.headLookAtWoundMaxTimer,.7) near(timers.headLookAtHeadPosMinTimer,1.5)
+ near(timers.headLookAtHeadPosMaxTimer,3.5,1e-6,'its reaction\'s turns between the wound and the shooter')
+ -- Told again as the shooter moves, every M.LOOK_EVERY seconds.
+ ply.pos=Vector(-300,206,100) tick()
+ local n=w.called('Attacker')
+ w.advance(M.LOOK_EVERY+.01) tick()
+ check(w.called('Attacker')==n+1 and w.last('Attacker')[3][11]==206,'told again where the shooter is now')
+ -- Its face: pain of its own, over the NPC's.
+ w.advance(.3) tick()
+ check(rag.morphs and rag.morphs[1]>.05 and rag.morphs[2]>.05 and rag.morphs[3]>.05,'a pained face: '..tostring(rag.morphs and rag.morphs[1]))
+ npc.morphs={.95,0,0} w.advance(M.FACE_EVERY+.01) tick()
+ near(rag.morphs[1],.95,1e-6,'where the NPC\'s face has more, the NPC\'s')
+ -- Its eyes: on the shooter, in its eyes attachment's frame.
+ local eyes=rag.eyeTarget
+ local want=WorldToLocal(ply:EyePos(),angle_zero,rag:EyePos(),Angle(0,rag.ang.y,0))
+ check(eyes and eyes:Distance(want)<1,'its eyes on the shooter')
+ -- With the setting off: the NPC's face alone, and its eyes are left as they are.
+ npc.morphs={0,0,0}
+ w.set('mmdhl_active_ragdoll_face',0)
+ local eyed=w.eyed
+ for _=1,10 do w.advance(M.FACE_EVERY+.01) tick() end
+ check(A.Driven()[rag]==st,'still the engine\'s')
+ check(rag.morphs[1]==0 and rag.morphs[2]==0 and rag.morphs[3]==0 and w.eyed==eyed,'the setting off: the NPC\'s face, no eyes of its own')
+ w.set('mmdhl_active_ragdoll_face',1)
+ -- The look ends: the engine is told it has no one.
+ st.look.untill=CurTime() tick()
+ check(st.look==nil and w.last('Attacker')[3]==nil,'the look over, the engine told')
+
+ -- The same draw for a citizen, timid: away from the shooter, a turn of a quarter and more to one side.
+ local rand=math.Rand
+ local n2=w.char({asset='asset',health=40,full=40,pos=Vector(10,300,30)})
+ before=#w.calls
+ shoot(n2)
+ local st2=A.Driven()[w.created[2]]
+ check(st2 and st2.look.kind=='away','it looks away')
+ local _,away=index('Attacker',st2.id,before)
+ local head=st2.bodies[3]:GetPos()
+ local hx,hy=M.LookAway(head.x,head.y,head.z,ply:EyePos().x,ply:EyePos().y,st2.look.side,st2.look.turn)
+ near(away[3][10],hx,1e-3) near(away[3][11],hy,1e-3,'there')
+ local to,there=Vector(ply.pos.x-head.x,ply.pos.y-head.y,0),Vector(away[3][10]-head.x,away[3][11]-head.y,0)
+ local turn=math.deg(math.acos(to:Dot(there)/(to:Length()*there:Length())))
+ check(turn>60 and turn<120,'turned from the shooter: '..turn)
+ -- And a third: only at the wound, nothing told.
+ math.Rand=function(a,b) return a+(b-a)*.9 end
+ local n3=w.char({asset='asset',health=40,full=40,pos=Vector(10,600,30)})
+ before=#w.calls
+ shoot(n3)
+ local st3=A.Driven()[w.created[3]]
+ check(st3 and st3.look.kind=='wound' and index('Attacker',st3.id,before)==nil,'the wound alone: no one to look at')
+ math.Rand=rand
+
+ -- Killed (the third, still the engine's): a dying face for a while, then the body is left as it is.
+ w.created[3]:TakeDamageInfo(w.damage(500))
+ check(st3.kind=='corpse','killed')
+ local dead=w.created[3]
+ for _=1,10 do w.advance(M.FACE_EVERY+.01) tick() end
+ check(dead.morphs and math.abs(dead.morphs[2]-.55)<.05,'a dying face: the eyes half shut')
+ w.advance(A.DYING_FACE) tick()
+ local kept={dead.morphs[1],dead.morphs[2],dead.morphs[3]}
+ dead.morphs[2]=.9
+ for _=1,5 do w.advance(M.FACE_EVERY+.01) tick() end
+ check(dead.morphs[1]==kept[1] and dead.morphs[2]==.9 and dead.morphs[3]==kept[3],'then left as it is (another add-on\'s face stays)')
+ check(w.errors==nil,w.errors)
  w.set('mmdhl_active_ragdoll',0)
 end
 

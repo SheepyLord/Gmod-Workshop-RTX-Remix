@@ -46,6 +46,10 @@ const MOST_DROP: f32 = 0.4;
 pub const REST_OUT: f32 = 11.0;
 pub const REST_AHEAD: f32 = 9.0;
 pub const REST_ELBOW: f32 = 32.0;
+/// The least an upright agent's elbows are aimed bent, degrees (`Engine::elbow_floor`): the engine's reactions aim an
+/// arm they have nothing for (the one left out of a wound grab, the balance's arms in a stagger, the arm that points
+/// a gun) straight, which held a citizen's elbow at 0 for seconds (the module's trial).
+pub const REST_FLOOR: f32 = 16.0;
 /// The physical bodies of a carrier.
 pub const BODIES: usize = 18;
 /// How many numbers `Engine::state` writes.
@@ -282,6 +286,16 @@ const CLOSE: f32 = 0.3;
 /// several times that in one step (a limb's own weight on a floor is half a radian a second a step).
 const TOLD_V: f32 = 0.03;
 const TOLD_W: f32 = 0.1;
+/// An arm's bodies (the upper arms, forearms and hands) keep the engine's own turn and spin unless the game took them
+/// more than ARM_SAME_TURN from where they were sent or changed their spin by ARM_TOLD_W, a push's size (HELD_W).
+/// Taking the game's for every difference over TOLD_W undid what the engine's muscles did to an arm in a step: in the
+/// PoC (the sixth round; the user's report of 2026-12-03, "Fix the straight elbows in reactions too") an elbow the
+/// engine aimed 16 to 57 degrees bent read 0 to 3 in the hosted body, where the engine placing the body read 14 to
+/// 143; with this, 1 to 18, and a hand starts for a wound sooner. Bends past the tolerance the game's body still does
+/// not take (open: the report of the round).
+const ARMS: [usize; 6] = [5, 6, 7, 9, 10, 11];
+const ARM_SAME_TURN: f32 = 6.0 * std::f32::consts::PI / 180.0;
+const ARM_TOLD_W: f32 = HELD_W;
 /// Seating (`Engine::sync`): a foot counts as held up by the game when its physics takes this much (m/s, evened out
 /// over a few steps) from the foot's way down; after SEAT_AFTER steps of that the engine's body is put lower by
 /// SEAT_SHARE of what the game took in the step, no more than SEAT_STEP metres a step and SEAT_MOST in all; and it
@@ -935,14 +949,20 @@ impl Engine {
     /// pose's arms as its own, which spoils how it looks and nothing else: a failure is kept among its events. One
     /// made lying (a body that is to get up, or stirs where it lies) keeps them until a fresh agent stands: given its
     /// arms' rest as it lay, it drew them there in the first steps of its get-up (twice as far as without, the
-    /// module's test).
+    /// module's test). Its elbows are kept from straightening past `REST_FLOOR` with them. Every agent, lying or
+    /// not, has its neck recentred at the bind pose (`level_head`).
     fn rest(&mut self, id: u32, upright: bool) {
-        if !self.arms_at_rest || !upright {
+        if !self.arms_at_rest {
             return;
         }
-        if let Err(why) = self.rest_arms(id, REST_OUT, REST_AHEAD, REST_ELBOW) {
-            if let Some(a) = self.actors.get_mut(&id) {
+        let head = self.level_head(id);
+        let arms = if upright { self.rest_arms(id, REST_OUT, REST_AHEAD, REST_ELBOW).and_then(|_| self.elbow_floor(id, REST_FLOOR)) } else { Ok(()) };
+        if let Some(a) = self.actors.get_mut(&id) {
+            if let Err(why) = arms {
                 a.events.push(format!("the arms at rest: {why}"));
+            }
+            if let Err(why) = head {
+                a.events.push(format!("the head: {why}"));
             }
         }
     }
@@ -1744,6 +1764,7 @@ impl Engine {
         let (mut total, mut most, mut which, mut far) = (0.0f32, 0.0f32, -1i32, 0.0f32);
         let mut change: [Option<(V3, V3)>; BODIES] = [None; BODIES];
         let mut there = [false; BODIES];
+        let mut own_spin = [false; BODIES];
         let gated = |d: V3, gate: f32| if length(d) >= gate { d } else { [0.0; 3] };
         for i in 0..BODIES {
             let Some(l) = actor.led[i] else {
@@ -1778,9 +1799,14 @@ impl Engine {
                 change[i] = Some((gated(raw_v, gate_v), gated(raw_w, gate_w)));
                 let turn = qmul(qnorm(seen[i].rot), qconj(l.turn));
                 let hips = body.body_parent[i].is_none();
+                // An arm's bodies keep the engine's own turn and spin through what the game's joints do to them
+                // every step, and take the game's only for a clear push (ARM_SAME_TURN, ARM_TOLD_W): see ARMS.
+                let arm = ARMS.contains(&i);
+                let (same_turn, told_w) = if arm { (same_turn.max(ARM_SAME_TURN), ARM_TOLD_W) } else { (same_turn, TOLD_W) };
                 let arrived = 2.0 * turn[3].abs().min(1.0).acos() <= same_turn && (!hips || length(sub(seen[i].pos, l.to)) <= same_place);
-                let as_told = length(raw_w) <= TOLD_W && (!hips || length(raw_v) <= TOLD_V);
+                let as_told = length(raw_w) <= told_w && (!hips || length(raw_v) <= TOLD_V);
                 there[i] = arrived || as_told;
+                own_spin[i] = arm && there[i];
             }
         }
         // The hips' share: the whole body's change of momentum, less what the spins' changes carry.
@@ -1865,6 +1891,7 @@ impl Engine {
                 let (v, w) = match change[i] {
                     // A limb's velocity is its joint's (the engine joins its parts again): only the hips' is theirs.
                     Some((dv, dw)) if body.body_parent[i].is_none() => (add(add(ov, dv), cross(dw, sub(x, centre))), add(ow, dw)),
+                    Some((_, _)) if own_spin[i] => (ov, ow),
                     Some((_, dw)) => (ov, add(ow, dw)),
                     None => (add(s.vel, cross(s.spin, sub(x, centre))), s.spin),
                 };
@@ -2390,6 +2417,39 @@ impl Engine {
         let n = set?;
         cleared?;
         Ok(n)
+    }
+
+    /// The neck and the head's joints recentred at the carrier's bind pose, which is then their zero (the angles 0):
+    /// the bind pose holds the head level over a neck bent forward, where the engine's head looks and its reactions
+    /// take a neck at 0 for a level head. Without it a reaction that looked at anything, or set the neck straight,
+    /// held the head 19 to 30 degrees low, and a shot's look at the shooter came out as a look at the floor before them
+    /// (the user's report of 2026-12-03: "the character always point their head down"; the module's trial). Uses the
+    /// engine's own recentring (its playroom's), at the pose given (the build's own function, added by
+    /// tools/ci/build_delirium.ps1). Returns how many joints it recentred.
+    pub fn level_head(&mut self, id: u32) -> Result<i32, String> {
+        let a = self.actor(id)?;
+        let Some(body) = self.bodies.get(&a.body) else { return Err("no such body".into()) };
+        let frames: Vec<Frame> = body.phys.iter().map(|&b| (body.bones[b].pos, qnorm(body.bones[b].rot))).collect();
+        self.incoming(id, Some(&frames))?;
+        let mask = text("un")?;
+        let done = check(unsafe { nm::nm_agent_recentre_from_incoming(self.actor(id)?.agent, mask.as_ptr()) }, "the neck");
+        let cleared = self.incoming(id, None);
+        let n = done?;
+        cleared?;
+        Ok(n)
+    }
+
+    /// The least the agent's elbows are aimed bent, degrees; 0 lets them straighten as the engine aims them. The
+    /// engine's reactions aim an arm they have nothing for straight (the user's report of 2026-12-03: "Fix the
+    /// straight elbows in reactions too"); a person's elbow rests bent. An arm hit hard still swings straight, and one
+    /// the engine points or reaches with bends no less than this (the build's own function, added by
+    /// tools/ci/build_delirium.ps1).
+    pub fn elbow_floor(&mut self, id: u32, degrees: f32) -> Result<(), String> {
+        if !degrees.is_finite() {
+            return Err("an angle that is not a number".into());
+        }
+        let a = self.actor(id)?;
+        check(unsafe { nm::nm_agent_elbow_floor(a.agent, degrees.clamp(0.0, 90.0).to_radians()) }, "the elbows' floor").map(|_| ())
     }
 
     /// The pose an animation has the carrier's 18 bodies in (world, metres), or none.

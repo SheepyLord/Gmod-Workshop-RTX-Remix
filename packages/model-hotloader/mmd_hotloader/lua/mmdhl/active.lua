@@ -66,6 +66,7 @@ M.SETTINGS={
  {'mmdhl_active_ragdoll_swim','1',0,1,'Active ragdolls: 1 has a character in deep water tread water and swim to where it can stand; 0 leaves it to float'},
  {'mmdhl_active_ragdoll_flinch','0',0,60,'Active ragdolls: 0 hands a living character to the engine at every hit that counts; above it, a hit for less than this share of its full health only makes it flinch on its own animation, percent (a burst of such hits, or a harder one, still hands it over)'},
  {'mmdhl_active_ragdoll_drive','1',0,1,'Active ragdolls: 1 has the game\'s own physics move a body the engine drives, so the map, props and the physics gun meet it as they meet any ragdoll; 0 places it where the engine has it, as before'},
+ {'mmdhl_active_ragdoll_face','1',0,1,'Active ragdolls: 1 gives a body the engine moves a face of its own over its NPC\'s (pain when hit and while it lingers or lies hurt, strain in the physics gun, effort as it gets up) and eyes that look at whoever hit it or holds it; 0 gives it its NPC\'s face alone'},
 }
 local settingVars={}
 for _,d in ipairs(M.SETTINGS) do settingVars[d[1]]=CreateConVar(d[1],d[2],FCVAR_ARCHIVE+FCVAR_REPLICATED,d[5],d[3],d[4]) end
@@ -210,7 +211,8 @@ include('mmdhl/active_world.lua')
 include('mmdhl/active_weapon.lua')
 include('mmdhl/active_drive.lua')
 include('mmdhl/active_eeer.lua')
-local W,G,D,E=M.World,M.Guns,M.Drive,M.EEER
+include('mmdhl/active_face.lua')
+local W,G,D,E,F=M.World,M.Guns,M.Drive,M.EEER,M.Face
 
 local function load()
  if not N then
@@ -256,6 +258,7 @@ local function afresh(st)
  if vary and st.dodges then N.Dive(id,M.DIVE_GAP) end
  st.aiming=nil st.falling=nil st.water=nil st.waterAt=nil st.burning=nil st.burnHealth=nil st.staged=nil
  st.hurtNext=nil st.rolled=nil st.rolling=nil st.level=nil st.stairs=nil st.braceUntil=nil st.carried=nil
+ st.lookNext=nil
 end
 -- A living character's body stands as its animation stood: leant that much forward (M.StanceLean), the way its hips
 -- face now. Told again every half second while it reacts: a shot's reaction drops the lean, and with it told again
@@ -603,6 +606,62 @@ end
 -- by the weak set of the same (M.ShotSet); a blow is a timid character's or a fighter's; a shock lasts as long as it
 -- was strong; and hit hard beside a drop a character may go over the edge.
 local hitBody
+-- Where a hit makes it look (ADR 0329): at whoever hit it, away from them, or only at the wound (M.LookChoice). The
+-- engine is told the place as its attacker (unarmed: only its look), before the hit's reaction starts, so the
+-- reaction looks there and at the wound by turns, and again every M.LOOK_EVERY seconds while the look lasts (the one
+-- who hit it moves, and a fresh agent knows nothing of it). A character pointing a gun it kept looks where it points
+-- (active_weapon.lua's G.Aim): that is told instead.
+local lookPlaces={}
+local function lookAt(st,look)
+ if look.kind=='wound' then return nil end
+ local by=look.by
+ local at=IsValid(by) and by:EyePos() or look.from
+ if look.kind=='away' then
+  local head=st.bodies[3]
+  local h=IsValid(head) and head:GetPos() or st.hips
+  local x,y,z=M.LookAway(h.x,h.y,h.z,at.x,at.y,look.side,look.turn)
+  return Vector(x,y,z)
+ end
+ return at
+end
+local function lookTick(st,now)
+ local look=st.look
+ if not (look and st.id) or st.aiming then return end
+ if now>=look.untill or st.dead or st.kind=='corpse' then
+  st.look=nil
+  if look.told then N.Attacker(st.id,nil) end
+  return
+ end
+ if now<(st.lookNext or 0) then return end
+ st.lookNext=now+M.LOOK_EVERY
+ local at=lookAt(st,look)
+ if not at then
+  if look.told then N.Attacker(st.id,nil) look.told=nil end
+  return
+ end
+ local by=look.kind=='shooter' and IsValid(look.by) and look.by or nil
+ local hips=by and by:WorldSpaceCenter() or at
+ for k=0,3 do
+  local f=k/3
+  lookPlaces[k*3+1],lookPlaces[k*3+2],lookPlaces[k*3+3]=hips.x+(at.x-hips.x)*f,hips.y+(at.y-hips.y)*f,hips.z+(at.z-hips.z)*f
+ end
+ N.Attacker(st.id,lookPlaces,false)
+ look.told=true
+end
+-- A hit's look: drawn (the same every time without varied reactions), with the engine's shot reaction's turns between
+-- it and the wound drawn for it (M.LookTimes), and told at once. from: where the hit came from when nobody is known.
+local function startLook(st,attacker,from,part,now)
+ local kind=setting('variety',1)~=0 and M.LookChoice(math.Rand(0,1),st.timid==true) or 'shooter'
+ local by=IsValid(attacker) and attacker~=st.ent and attacker~=st.npc and (attacker:IsPlayer() or attacker:IsNPC()) and attacker or nil
+ st.look={kind=kind,by=by,from=from,part=part,side=math.Rand(0,1)<.5 and 1 or -1,turn=math.Rand(70,110),
+  untill=now+math.max(M.LOOK_FOR,st.linger or 0),told=st.look and st.look.told}
+ local wmin,wmax,smin,smax=M.LookTimes(kind,math.Rand(0,1))
+ N.Override(st.id,'shot','headLookAtWoundMinTimer',wmin) N.Override(st.id,'shot','headLookAtWoundMaxTimer',wmax)
+ N.Override(st.id,'shot','headLookAtHeadPosMinTimer',smin) N.Override(st.id,'shot','headLookAtHeadPosMaxTimer',smax)
+ st.lookNext=nil
+ lookTick(st,now)
+ return st.look
+end
 local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
  local id=st.id if not id then return end
  if st.phase=='return' then resume(st) end
@@ -611,7 +670,7 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
  local scale=setting('force',100)/100
  local vary=setting('variety',1)~=0
  local now=CurTime()
- st.hitAt=now
+ st.hitAt=now st.hitAmount=amount
  -- The seconds it then stands steady before it is handed back: by how hard the hit was and how much it has left.
  st.settle=M.SettleTime(M.SETTLE_TIME,amount,health/200)
  -- And the seconds it stays in the engine's hands at all (M.Linger; the longest of its hits' counts).
@@ -623,6 +682,7 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
   local body=(st.hitBodyAt==now and st.hitBody) or ((kind=='shot' or kind=='blow') and hitBody(st,pos,force:GetNormalized())) or M.NearestBody(flatNow,pos.x,pos.y,pos.z)
   local limb=M.LIMB_OF_BODY[body]
   if limb then injure(st,limb,amount) end
+  st.woundBody=body
  end
  -- Who did it: the character looks there, and points a gun it kept (active_weapon.lua).
  if st.npc and IsValid(attacker) and attacker~=st.npc and (attacker:IsPlayer() or attacker:IsNPC()) then st.threat=attacker st.threatAt=now end
@@ -634,6 +694,7 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
   set=vary and M.ShotSet(bits,amount,ammo,st.weak) or (amount>=30 and 'POWERFUL_WEAPON' or '*')
   -- Its hand stays on the wound for nearly as long as it lingers (the engine's own count is 3 seconds).
   if st.linger and st.linger>0 then N.Override(id,'shot','grabHoldTime',M.WoundHold(st.linger)) end
+  if health>0 then startLook(st,attacker,pos-dir*400,st.woundBody,now) end
   local part,why=N.Shot(id,from.x,from.y,from.z,dir.x,dir.y,dir.z,health,M.ShotPush(force:Length(),amount,scale),set,0)
   if not part then say(st,'shot: %s',tostring(why)) else st.wound=part end
   way=dir
@@ -644,6 +705,10 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
   local dir=force:GetNormalized() if dir:LengthSqr()<.5 then dir=(st.hips-pos):GetNormalized() end
   local ns=M.BlowImpulse(force:Length(),amount,scale)
   local head=IsValid(attacker) and attacker:EyePos() or pos-dir*40
+  if health>0 then
+   local look=startLook(st,attacker,pos-dir*200,st.woundBody,now)
+   head=lookAt(st,look) or pos
+  end
   N.Melee(id,pos.x,pos.y,pos.z,dir.x*ns,dir.y*ns,dir.z*ns,head.x,head.y,head.z,vary and st.timid==true)
   way=dir
  elseif kind=='shock' then
@@ -1781,6 +1846,7 @@ local function before(st,now)
  if st.lean and st.phase=='react' and now-(st.leanAt or 0)>=M.LEAN_EVERY then leanNow(st) end
  if st.phase=='react' and st.kind~='corpse' and setting('variety',1)~=0 then incoming(st,now) end
  G.Aim(st,now)
+ lookTick(st,now)
  if st.steadyUntil and now>=st.steadyUntil then st.steadyUntil=nil N.Unleash(st.id,-1) end
  pulled(st,now)
  if st.phase=='rise' and not st.clip then
@@ -1807,22 +1873,53 @@ local function before(st,now)
   if total and total>2 then st.hitAt=now st.felt=total if st.phase=='return' then resume(st) end end
  end
 end
--- The face. A living character's waiting NPC is the one the game, its scenes and other add-ons give expressions to
--- (Enhanced Entity Animation and Expression Response among them: the pain of a hit), and the body that stands in for
--- it is the one that is seen; it had the NPC's face at the takeover (InheritCorpse) and nothing after. What changes
--- on the NPC's face goes to the body's now, M.FACE_EVERY seconds apart at most.
-local function face(st,now)
- local npc,rag=st.npc,st.ent
- if not (npc and IsValid(npc) and IsValid(rag)) or now<(st.faceNext or 0) or not mmdhl.GetMorphs then return end
- st.faceNext=now+M.FACE_EVERY
- local n=#mmdhl.GetMorphs(npc)
- -- (What the body has is what it was given at the takeover.)
- local was=st.faceWas
- if not was then was={} st.faceWas=was for i=1,n do was[i]=mmdhl.GetMorphWeight(rag,i-1) or 0 end end
- for i=1,n do
-  local v=mmdhl.GetMorphWeight(npc,i-1) or 0
-  if math.abs(v-(was[i] or 0))>M.FACE_CHANGE then was[i]=v mmdhl.SetMorphWeight(rag,i-1,v) end
+-- The face (active_face.lua). A living character's waiting NPC is the one the game, its scenes and other add-ons give
+-- expressions to (Enhanced Entity Animation and Expression Response among them: the pain of a hit), and the body that
+-- stands in for it is the one that is seen: the body has the NPC's face, and with the setting on a face of its own on
+-- top for as long as the engine has it (M.FaceMood), going as its picture goes back to the animation. A dead body has
+-- a dying face for M.DYING_FACE seconds, then is left as it is (EEER gives a corpse of its own a face later).
+-- Its eyes look at whoever holds it in the physics gun, at the place its hit's look is at (the wound itself for a
+-- look at the wound), at the one EEER's eye tracking picks for its NPC, or at someone in front of it.
+M.DYING_FACE=3
+local mood={}
+local function eyeTarget(st,now)
+ local d=st.drag
+ if d and IsValid(d.ply) then return d.ply:EyePos() end
+ local look=st.look
+ if look and now<look.untill then
+  if look.kind=='wound' then
+   local b=look.part and st.bodies[look.part]
+   if IsValid(b) then return b:GetPos() end
+  else
+   local at=lookAt(st,look)
+   if at then return at end
+  end
  end
+ local npc=st.npc
+ local t=npc and IsValid(npc) and npc.MMDEyeTarget
+ if isvector(t) and not t:IsZero() and st.hips and t:DistToSqr(st.hips)<M.EYE_RANGE*M.EYE_RANGE then return t end
+ return F.Someone(st)
+end
+local function face(st,now)
+ if not mmdhl.GetMorphs then return end
+ local dead=st.dead or st.kind=='corpse'
+ if dead then
+  st.deadAt=st.deadAt or now
+  if now-st.deadAt>M.DYING_FACE then return end
+ end
+ local on=setting('face',1)~=0
+ -- (Each worked out only when it is due: M.FACE_EVERY, M.EYES_EVERY.)
+ if now>=(st.faceNext or 0) then
+  local m,p,fade
+  if on then
+   mood.phase,mood.dead,mood.held,mood.carried=st.phase,dead,st.drag~=nil,st.carried==true
+   mood.hit,mood.amount,mood.hurt=st.hitAt and now-st.hitAt or 99,st.hitAmount or 0,1-healthShare(st)
+   m,p=M.FaceMood(mood)
+   fade=st.phase=='return' and 1-math.min(1,(now-(st.phaseAt or now))/math.max(st.returnFor or .35,.01)) or 1
+  end
+  F.Tick(st,now,m,p,fade or 0)
+ end
+ if on and now>=(st.eyesNext or 0) then F.Eyes(st,now,not dead and eyeTarget(st,now) or nil) end
 end
 local function after(st,now,o)
  local ent=st.ent

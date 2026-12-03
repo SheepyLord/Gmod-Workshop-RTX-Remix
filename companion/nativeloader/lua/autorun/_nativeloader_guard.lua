@@ -611,6 +611,7 @@ lua/mmdhl/active.lua
 lua/mmdhl/active_body.lua
 lua/mmdhl/active_drive.lua
 lua/mmdhl/active_eeer.lua
+lua/mmdhl/active_face.lua
 lua/mmdhl/active_hands.lua
 lua/mmdhl/active_model.lua
 lua/mmdhl/active_ui.lua

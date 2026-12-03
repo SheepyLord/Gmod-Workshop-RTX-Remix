@@ -209,6 +209,48 @@
       "before": "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_keyframe(",
       "insert": "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_zero_angles(a: *mut NmAgent, get: *mut f32, set: *const f32, n: i32) -> i32 {\n    let a = agent!(a);\n    let Some(count) = a.agent.character().map(|c| c.eff.len()) else { return fail(NM_E_STATE, \"nm_agent_zero_angles: no character\") };\n    let n = (n.max(0) as usize).min(count);\n    let mut zero: Vec<[f32; 3]> = a.agent.character().map(|c| c.eff.iter().map(|e| e.zero).collect()).unwrap_or_default();\n    if !get.is_null() {\n        for (i, z) in zero.iter().take(n).enumerate() {\n            for k in 0..3 {\n                unsafe { *get.add(i * 3 + k) = z[k] };\n            }\n        }\n    }\n    if !set.is_null() && n > 0 {\n        for (i, z) in zero.iter_mut().take(n).enumerate() {\n            for k in 0..3 {\n                let v = unsafe { *set.add(i * 3 + k) };\n                if !v.is_finite() {\n                    return fail(NM_E_ARG, \"nm_agent_zero_angles: an angle that is not a number\");\n                }\n                z[k] = v;\n            }\n        }\n        a.agent.set_zero_angles(&zero);\n    }\n    count as i32\n}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_zero_from_incoming(a: *mut NmAgent, mask: *const c_char) -> i32 {\n    let a = agent!(a);\n    let Some(mask) = (unsafe { text(mask) }).map(|m| m.to_string()) else { return fail(NM_E_ARG, \"nm_agent_zero_from_incoming: no mask\") };\n    let joints = delirium::nmrs::Character::mask(&mask);\n    if joints.is_empty() {\n        return fail(NM_E_ARG, format!(\"nm_agent_zero_from_incoming: no such mask {mask:?}\"));\n    }\n    if a.agent.incoming.is_empty() {\n        return fail(NM_E_STATE, \"nm_agent_zero_from_incoming: no incoming pose\");\n    }\n    let Some(mut zero) = a.agent.character().map(|c| c.eff.iter().map(|e| e.zero).collect::<Vec<_>>()) else {\n        return fail(NM_E_STATE, \"nm_agent_zero_from_incoming: no character\");\n    };\n    // The angles as the engine reads a pose it is given (its activePose), without setting them as the joints' aims.\n    let rows = delirium::nmrs::incoming_rows(&a.agent.doll.links, &a.agent.incoming);\n    let Some(c) = a.agent.character() else { return fail(NM_E_STATE, \"nm_agent_zero_from_incoming: no character\") };\n    let (mut n, len) = (0, zero.len());\n    for j in joints.into_iter().filter(|&j| j < len) {\n        zero[j] = c.incoming_angle(j, &rows);\n        n += 1;\n    }\n    a.agent.set_zero_angles(&zero);\n    n\n}\n\n"
     },
+    "edits": [
+      {
+        "name": "recentre-at",
+        "why": "The engine's recentring of a joint at the turns a pose gives the parts, the parts left as they are (ADR 0329).",
+        "file": "crates/delirium/src/nm.rs",
+        "count": 1,
+        "from": "    pub fn recentre_joint(&mut self, k: usize) -> bool {\n",
+        "to": "    /// recentre_joint at the turns `f` gives the parts (each part's frame, as frames() has them) instead of the turns\n    /// they are in; the parts are left as they are (the build's edit, ADR 0329).\n    pub fn recentre_joint_at(&mut self, k: usize, f: &[Transform]) -> bool {\n        if f.len() != self.doll.frames().count() {\n            return false;\n        }\n        let rows = crate::nmrs::incoming_rows(&self.doll.links, f);\n        let Some(ch) = self.ch.as_mut() else { return false };\n        let Some(i) = ch.joints.iter().position(|j| j.child == k && j.rigid.is_some()) else { return false };\n        let bend = if ch.joints[i].three { Quat::IDENTITY } else {\n            let (lo, hi) = ch.joints[i].limits[0];\n            crate::nmrs::rotation([ch.incoming_angle(i, &rows)[0].clamp(lo.min(hi), hi.max(lo)), 0.0, 0.0])\n        };\n        let j = &mut ch.joints[i];\n        let jc = j.rigid.as_mut().unwrap();\n        jc.cm = self.doll.centred_cm_at(j.parent, j.child, &jc.pm, bend, f[j.parent].rotation, f[j.child].rotation);\n        j.rage_child = f[j.child].rotation.inverse() * f[j.parent].rotation * j.rage_parent * bend;\n        true\n    }\n\n    pub fn recentre_joint(&mut self, k: usize) -> bool {\n"
+      },
+      {
+        "name": "recentre-at-cm",
+        "why": "The joint frame that recentring needs, at those turns.",
+        "file": "crates/delirium/src/ragdoll.rs",
+        "count": 1,
+        "from": "    pub fn centred_cm(&self, parent: usize, child: usize, pm: &[Vec3; 3], bend: Quat) -> [Vec3; 3] {\n",
+        "to": "    /// centred_cm with the two parts turned as given (world turns, as frames() has them; the build's edit, ADR 0329).\n    pub fn centred_cm_at(&self, parent: usize, child: usize, pm: &[Vec3; 3], bend: Quat, qp: Quat, qc: Quat) -> [Vec3; 3] {\n        let pm = Quat::from_mat3(&Mat3::from_cols(pm[0], pm[1], pm[2]).transpose());\n        let (p, c) = (&self.bodies[parent], &self.bodies[child]);\n        let m = Mat3::from_quat((qc * c.l).inverse() * (qp * p.l) * pm * bend);\n        [m.row(0), m.row(1), m.row(2)]\n    }\n\n    pub fn centred_cm(&self, parent: usize, child: usize, pm: &[Vec3; 3], bend: Quat) -> [Vec3; 3] {\n"
+      },
+      {
+        "name": "elbow-floor",
+        "why": "An agent's elbows aimed no straighter than a floor it is given: the engine's reactions aim an arm they have nothing for straight. (ADR 0329)",
+        "file": "crates/delirium/src/nm.rs",
+        "count": 1,
+        "from": "            for (mask, s, d, og) in &self.hold {\n                for i in crate::nmrs::Character::mask(mask) {\n                    let e = &mut ch.eff[i];\n                    (e.strength, e.damping, e.oppose_gravity) = (e.strength.max(s * s), e.damping.max(2.0 * s * d), e.oppose_gravity.max(*og));\n                }\n            }\n",
+        "to": "            for (mask, s, d, og) in &self.hold {\n                for i in crate::nmrs::Character::mask(mask) {\n                    let e = &mut ch.eff[i];\n                    (e.strength, e.damping, e.oppose_gravity) = (e.strength.max(s * s), e.damping.max(2.0 * s * d), e.oppose_gravity.max(*og));\n                }\n            }\n            // An elbow aimed no straighter than the floor its agent was given (nm_agent_elbow_floor): the behaviours that\n            // have nothing for an arm aim its elbow straight, where a person's rests bent.\n            if let Some(floor) = self.hold.iter().find(|h| h.0 == \"@elbow\").map(|h| h.1) {\n                for &j in crate::nmrs::ELBOW().iter() {\n                    if let Some(e) = ch.eff.get_mut(j) {\n                        e.desired[0] = e.desired[0].max(floor);\n                    }\n                }\n            }\n"
+      },
+      {
+        "name": "elbow-floor-c",
+        "why": "The C interface sets that floor (nm_agent_elbow_floor), and recentres an agent's joints at the pose it is given (nm_agent_recentre_from_incoming), with the engine's own recentring (its playroom's recentre_joints) and zero angles there: a carrier's neck rests bent where the engine's head looks take 0 for level.",
+        "file": "crates/delirium-sdk/src/lib.rs",
+        "count": 1,
+        "from": "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_keyframe(",
+        "to": "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_elbow_floor(a: *mut NmAgent, radians: f32) -> i32 {\n    let a = agent!(a);\n    if !radians.is_finite() {\n        return fail(NM_E_ARG, \"nm_agent_elbow_floor: an angle that is not a number\");\n    }\n    // Kept with the agent's holds under a name no mask has, so that nothing else of the engine sees it.\n    a.agent.hold.retain(|h| h.0 != \"@elbow\");\n    if radians > 0.0 {\n        a.agent.hold.push((\"@elbow\".into(), radians, 0.0, 0.0));\n    }\n    0\n}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_recentre_from_incoming(a: *mut NmAgent, mask: *const c_char) -> i32 {\n    let a = agent!(a);\n    let Some(mask) = (unsafe { text(mask) }).map(|m| m.to_string()) else { return fail(NM_E_ARG, \"nm_agent_recentre_from_incoming: no mask\") };\n    let joints = delirium::nmrs::Character::mask(&mask);\n    if joints.is_empty() {\n        return fail(NM_E_ARG, format!(\"nm_agent_recentre_from_incoming: no such mask {mask:?}\"));\n    }\n    let n = a.agent.doll.frames().count();\n    if a.agent.incoming.len() != n {\n        return fail(NM_E_STATE, \"nm_agent_recentre_from_incoming: no incoming pose\");\n    }\n    let Some(c) = a.agent.character() else { return fail(NM_E_STATE, \"nm_agent_recentre_from_incoming: no character\") };\n    let three: Vec<usize> = joints.into_iter().filter(|&j| c.joints.get(j).is_some_and(|d| d.three)).collect();\n    let children: Vec<usize> = three.iter().map(|&j| c.joints[j].child).collect();\n    // The engine's own recentring (its playroom's recentre_joints), at the turns the incoming pose gives the parts\n    // instead of the ones they are in (recentre_joint_at): the parts are left as they are.\n    let frames = a.agent.incoming.clone();\n    let done = children.into_iter().filter(|&k| a.agent.recentre_joint_at(k, &frames)).count();\n    // A three-axis joint's angles at the pose it is recentred at are 0, and so is its zero pose then.\n    let mut zero: Vec<[f32; 3]> = a.agent.character().map(|c| c.eff.iter().map(|e| e.zero).collect()).unwrap_or_default();\n    for j in three {\n        if let Some(z) = zero.get_mut(j) {\n            *z = [0.0; 3];\n        }\n    }\n    a.agent.set_zero_angles(&zero);\n    done as i32\n}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_keyframe("
+      },
+      {
+        "name": "shot-look",
+        "why": "A shot's reaction knows the attacker the agent was given (nm_agent_set_attacker) and looks there between looks at the wound, as the engine's own shot task does; through the C interface it knew only the wound.",
+        "file": "crates/delirium-sdk/src/lib.rs",
+        "count": 3,
+        "from": "let hit = nm::Hit { health, ..nm::Hit::ragdoll(&a.agent) };",
+        "to": "let hit = nm::Hit { health, attacker_head: a.more.attacker.as_ref().map(|x| x.0[3]), ..nm::Hit::ragdoll(&a.agent) };"
+      }
+    ],
     "getup": {
       "file": "crates/delirium-room/src/getup.rs",
       "out": "getup_own.rs",
@@ -224,8 +266,8 @@
       ]
     },
     "packaged": {
-      "sha256": "deae4e50714b97bffceae2d2c9618eaed9660e826cefdd60c62e302d7d7d4a1e",
-      "built_from": "d06f1f89ec195a70a9a929bf68fa57ad14f2b4ee68f2de65806dbec8b12085a3"
+      "sha256": "b3f34eec9ec04be9d43ce07b181877f5bd6f0793c2db0d611669b3582f6d2771",
+      "built_from": "d2cd10704dc9d312cf8b33a4c7b76746fd13789440488d652857951cdca7c199"
     },
     "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the two changes to the engine's source are that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game, and that its step sends the follow-up lines of its extra behaviours on at the next step, as its playroom does (relay, ADR 0310). The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },

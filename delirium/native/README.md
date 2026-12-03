@@ -4,7 +4,7 @@
 Dynamic Active Ragdoll ([ADR 0303](../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md); its second
 round, [ADR 0305](../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md); its third,
 [ADR 0307](../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)). A Rust crate,
-`nldelirium` (version 0.5.0 from the fifth round, ADR 0325), linked with the engine's own crates (`delirium`, `delirium-data`,
+`nldelirium` (version 0.6.0 from the sixth round, ADR 0329), linked with the engine's own crates (`delirium`, `delirium-data`,
 `delirium-sdk`) at the commit [`tools/ci/pins.json`](../../tools/ci/pins.json) names, and with the get-up motions of
 the engine's playroom, which the build cuts out of the same commit.
 
@@ -18,8 +18,8 @@ while its switch is on: nothing loads the module otherwise.
 | File | What |
 |---|---|
 | `Cargo.toml`, `Cargo.lock` | The crate. The engine is a path dependency at `../upstream`, which exists only in the build script's work folder: `cargo` run here as it is stops. The lock started from the engine's own, so its crates stay at the versions the engine was made with; `rayon`, which the engine uses itself, is named for the module's own thread pool, and `bevy_math` and `bevy_transform`, at the engine's versions, for the types the playroom's get-up code is written with |
-| `src/lib.rs` | The module's entry points (`gmod13_open`, `gmod13_close`) and the 66 functions of the `nldelirium` table (from the fifth round `Zero` and `RestArms`, which read the zero pose and set the arms' rest, for trials): unit conversion, argument checks, and the catch that turns a fault inside the engine (a Rust panic) into `false, text` |
-| `src/bridge.rs` | The engine's side: a body fitted to a carrier skeleton (`Engine::create_body`, with `seat` and the ankles' `drop`), actors (`spawn`, `renew`, `step`, `pose`, `state`), their world (a patch of ground heights; boxes, which stay through a world made again), the engine's reactions (a shot, a blow, a blast, fire, going limp, a leash; from the third round a shot that passes by, a dive, a staged fall, an attacker to look at and point a gun at, a thing thrown), what the game's physics did to a body's shapes (`feel`, `drive`, `masses`), a pull at a part (`drag`), a get-up (`get_up`), a takeover's ease, a standing body's planted feet (`plant`), the pool several bodies are stepped on, and from the fifth round the arms at rest every agent made upright is given (`rest_arms`, `zero_angles`) |
+| `src/lib.rs` | The module's entry points (`gmod13_open`, `gmod13_close`) and the 67 functions of the `nldelirium` table (from the fifth round `Zero` and `RestArms`, which read the zero pose and set the arms' rest, for trials; from the sixth `ElbowFloor`): unit conversion, argument checks, and the catch that turns a fault inside the engine (a Rust panic) into `false, text` |
+| `src/bridge.rs` | The engine's side: a body fitted to a carrier skeleton (`Engine::create_body`, with `seat` and the ankles' `drop`), actors (`spawn`, `renew`, `step`, `pose`, `state`), their world (a patch of ground heights; boxes, which stay through a world made again), the engine's reactions (a shot, a blow, a blast, fire, going limp, a leash; from the third round a shot that passes by, a dive, a staged fall, an attacker to look at and point a gun at, a thing thrown), what the game's physics did to a body's shapes (`feel`, `drive`, `masses`), a pull at a part (`drag`), a get-up (`get_up`), a takeover's ease, a standing body's planted feet (`plant`), the pool several bodies are stepped on, from the fifth round the arms at rest every agent made upright is given (`rest_arms`, `zero_angles`), and from the sixth its elbow floor (`elbow_floor`) and every agent's neck recentred at the bind pose (`level_head`) |
 | `src/getup.rs` | The engine's get-up motions for one of our bodies: it includes the file the build cuts out of the playroom's `getup.rs` (`../upstream/getup_own.rs`: the stand-in motions, their key poses and four methods), gives it the few names it expects, lays a carrier's body into the motions' space (`Clips::new`), starts a motion from the pose a body lies in (`start`) and gives the 21 parts' places at a time into it, blended from where each part lay (`frames`) |
 | `src/lua.rs` | The part of Lua's C API the module uses, taken from the game's `lua_shared.dll` when the module opens; only calls that cannot raise a Lua error |
 | `src/math.rs` | Vectors and quaternions as arrays, and Source's angles |
@@ -209,6 +209,33 @@ lying keeps the bind pose's arms until a fresh agent stands: given the rest wher
 drew its arms there, twice as far as without. A failure leaves the bind pose's arms and is kept among the actor's
 events. `zero_angles` reads the zero pose, and sets some of it, for trials. The engine offers neither: the build puts
 both functions into its C interface (`pins.delirium.zero`).
+
+### Bent elbows, a level head and a shot's look (the sixth round, ADR 0329)
+
+The arms at rest were not enough: the engine's reactions aim an arm they have nothing for straight (the balance's
+arms in a stagger, the arm left out of a wound grab, the arm that points a gun), and an elbow read 0 degrees for
+seconds (the user's report of 2026-12-03 on the fifth round: "Fix the straight elbows in reactions too"; the trial
+read the elbow's aim at 0 with the muscle at full strength, so it was the engine's aim and not gravity). Every agent
+made upright is given an elbow floor with its arms' rest (`elbow_floor`, `REST_FLOOR`, 16 degrees): the build's edit
+`elbow-floor` keeps each elbow's aim no straighter than that after the behaviours and the holds have set it, so a
+hanging arm reads 12 to 19 degrees and a pointing one 16, and a hit can still swing an arm past it. Lua's `ElbowFloor`
+changes it. In a hosted body (`sync`) an arm's bodies (`ARMS`) keep the engine's own turn and spin through differences
+with the game's under `ARM_SAME_TURN` (6 degrees) and `ARM_TOLD_W` (a push's size), where every other body takes the
+game's for anything over `TOLD_W`: taking the game's undid the engine's muscles on an arm each step. In the PoC that took
+the left elbow of a hosted body from 0 to 3 degrees to 1 to 18; past that the game's body does not take the engine's
+bend yet (open; the sixth round's report).
+
+The engine's head looks, and several reactions, take a neck at 0 for a level head, where a carrier's bind pose holds
+the head level over a neck bent forward (a citizen's zero pose had the neck at -0.34 rad): a reaction that looked at
+anything, or set the neck straight, held the head 19 to 30 degrees low, and a shot's look at the shooter came out as a
+look at the floor before them. Every agent, lying or not, has its neck and head joints recentred at the carrier's bind
+pose (`level_head`): the engine's own recentring (its playroom's `recentre_joints`), with the parts turned as the bind
+pose has them for that call (`nm_agent_recentre_from_incoming`), and those joints' zero is then 0. And a shot through
+the C interface never knew who fired it: the edit `shot-look` gives a shot's reaction the attacker the agent was given
+(`set_attacker`, Lua's `Attacker`, unarmed for a look alone), so it looks at the wound and at the attacker by turns,
+as the engine's own shot task does. The module's trial on a citizen, a shot in the chest with the shooter 5 m ahead:
+the face within 30 degrees of the shooter in 18 of 24 looks (2 before), more than 30 degrees down in 3 (19 before).
+The test `the_elbows_stay_bent_and_the_head_looks_up` checks both, with the rest and without it.
 
 ### Several bodies
 

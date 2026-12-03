@@ -142,6 +142,13 @@ class ActiveTests(unittest.TestCase):
         # back when the switch goes off.
         self.run_lua('round5')
 
+    def test_a_hits_look_and_the_bodys_own_face_and_eyes(self):
+        # ADR 0329: a hit makes a character look at the one who hit it, away or at the wound alone, told to the engine
+        # before the hit's reaction with its turns between the wound and the other drawn for it, and again as the
+        # shooter moves; the body has a pained face of its own over its NPC's and its eyes on the shooter, the NPC's face
+        # alone with the setting off; a dead body has a dying face for a while and is then left as it is.
+        self.run_lua('round6')
+
     def test_every_scenario_of_the_harness_is_run_here(self):
         harness = Path(__file__).with_name('hotloader_active_harness.lua').read_text(encoding='utf-8')
         scenarios = set(re.findall(r'^function scenarios\.(\w+)\(', harness, re.M))
@@ -173,7 +180,7 @@ class ActivePiecesTests(unittest.TestCase):
     def test_every_function_the_lua_calls_is_one_the_module_has(self):
         lib = (REPO / 'delirium/native/src/lib.rs').read_text(encoding='utf-8')
         exported = set(re.findall(r'c"(\w+)" => l_\w+ => f_\w+', lib))
-        self.assertEqual(len(exported), 66)
+        self.assertEqual(len(exported), 67)
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
         # The server's files: active.lua and the two it shares the module with (as K.N).
         called = set()
@@ -373,11 +380,11 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertLessEqual(shown, made, sorted(shown - made))
         # (But for the one that is for trials: the engine's extra reactions.)
         self.assertEqual(made - shown, {'mmdhl_active_ragdoll_reactions'}, sorted(made - shown))
-        self.assertEqual(len(made), 35)
+        self.assertEqual(len(made), 36)
         self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
         # The companion's render guard knows every Lua file of the package (ADR 0086).
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')
-        for name in ('active', 'active_body', 'active_drive', 'active_eeer', 'active_hands', 'active_model', 'active_ui', 'active_weapon', 'active_world'):
+        for name in ('active', 'active_body', 'active_drive', 'active_eeer', 'active_face', 'active_hands', 'active_model', 'active_ui', 'active_weapon', 'active_world'):
             self.assertIn(f'\nlua/mmdhl/{name}.lua\n', guard)
 
 

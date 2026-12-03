@@ -106,6 +106,18 @@ $zeroText = [IO.File]::ReadAllText($zeroFile).Replace("`r`n", "`n")
 if (([regex]::Matches($zeroText, [regex]::Escape($zero.before))).Count -ne 1) { throw "the C interface has not the one place its zero pose's functions go ($($zero.file))" }
 [IO.File]::WriteAllText($zeroFile, $zeroText.Replace($zero.before, $zero.insert + $zero.before), [Text.UTF8Encoding]::new($false))
 "engine: its C interface reads and sets an agent's zero pose ($($zero.file))"
+# And exact edits of its source after that (ADR 0329; said so in the part's NOTICE too), before the unwind below,
+# which the functions they add get too: an agent's elbows aimed no straighter than a floor it is given, its joints
+# recentred at a pose it is given (its neck at the carrier's bind pose), and a shot's reaction that knows the attacker
+# the agent was given (pins.delirium.edits: each text as many times as its count says, or the build stops).
+foreach ($e in @($pins.edits)) {
+    $editFile = Join-Path $upstream ($e.file -replace '/', '\')
+    $editText = [IO.File]::ReadAllText($editFile).Replace("`r`n", "`n")
+    $found = ([regex]::Matches($editText, [regex]::Escape($e.from))).Count
+    if ($found -ne $e.count) { throw "the engine's source has $found places for the edit $($e.name), $($e.count) expected ($($e.file))" }
+    [IO.File]::WriteAllText($editFile, $editText.Replace($e.from, $e.to), [Text.UTF8Encoding]::new($false))
+    "engine: $($e.name) ($($e.file), $found)"
+}
 # And the build's first change (GPL-3.0 section 5, as above): its C entry points unwind instead of aborting the
 # process, so that a fault inside the engine ends one body and not the game. The module catches it
 # (delirium/native/src/lib.rs, bridge.rs).
@@ -218,7 +230,7 @@ New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
 Copy-Item -LiteralPath $built -Destination $target -Force
 $provenance[(Get-Sha256 $target)] = [ordered]@{
     part = $pins.part; path = $pins.file; repository = $pins.repository; commit = $pins.commit
-    patches = "$($pins.crate) of this repository (the module's own source), the engine's C entry points made to unwind ($changed of them), its extras' follow-up lines sent on at the next step ($($relay.file)), two functions that read and set an agent's zero pose put into its C interface ($($zero.file)), and its playroom's stand-in get-up clips with the methods that play them, cut out of $($g.file) as they are"
+    patches = "$($pins.crate) of this repository (the module's own source), the engine's C entry points made to unwind ($changed of them), its extras' follow-up lines sent on at the next step ($($relay.file)), two functions that read and set an agent's zero pose put into its C interface ($($zero.file)), the edits $(@($pins.edits | ForEach-Object { $_.name }) -join ', ') of its source, and its playroom's stand-in get-up clips with the methods that play them, cut out of $($g.file) as they are"
     how = "compiled: cargo build --release --locked with $have, the C runtime linked in"; run = $RunUrl }
 "built $($pins.part)/$($pins.file) ($((Get-Item $target).Length) bytes); depends on $($dependents -join ', ')"
 $path = Join-Path $Out 'provenance-delirium.json'

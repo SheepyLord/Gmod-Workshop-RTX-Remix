@@ -1080,4 +1080,120 @@ function M.HandTarget(state,joint,rest,lo,hi,bindFlex)
 end
 -- An angle a step of dt nearer its target.
 function M.HandEase(theta,target,rate,dt) return theta+(target-theta)*(1-math.exp(-rate*dt)) end
+-- Round six (ADR 0329) -----------------------------------------------------------------------------------------------
+-- Where a hit makes a character look (active.lua's look): at whoever hit it, away from them, or only at the wound
+-- (the engine's shot reaction then looks there alone). Shares of a hundred; a timid character turns away more. Until
+-- the sixth round the engine was never told who hit it, and its shot reaction only looked down at the wound (the
+-- user's report of 2026-12-03: "the character always point their head down, this needs more variety").
+M.LOOK_SHARE={shooter=55,away=20,wound=25}
+M.LOOK_SHARE_TIMID={shooter=35,away=40,wound=25}
+function M.LookChoice(roll,timid)
+ local s=timid and M.LOOK_SHARE_TIMID or M.LOOK_SHARE
+ local r=(tonumber(roll) or 0)*100
+ if r<s.shooter then return 'shooter' end
+ if r<s.shooter+s.away then return 'away' end
+ return 'wound'
+end
+-- How long a hit's look lasts at least (seconds; a longer linger makes it longer), and how often the engine is told
+-- the place again (the one who hit it moves).
+M.LOOK_FOR,M.LOOK_EVERY=5,.25
+-- The engine's shot reaction looks at the wound and at the other place by turns: how long each look lasts (seconds:
+-- the least and most at the wound, the least and most at the other), all of them times a draw of 0.75 to 1.25 per hit.
+M.LOOK_TIMES={shooter={.2,.7,1.5,3.5},away={.3,.8,1.2,3},wound={.6,1.5,.6,1.2}}
+function M.LookTimes(kind,roll)
+ local t=M.LOOK_TIMES[kind] or M.LOOK_TIMES.shooter
+ local k=.75+.5*math.min(math.max(tonumber(roll) or .5,0),1)
+ return t[1]*k,t[2]*k,t[3]*k,t[4]*k
+end
+-- A place to look away to: from the head (hx,hy,hz), the way to whoever hit it (ax,ay) turned `turn` degrees (side
+-- 1 to the left, -1 to the right), M.LOOK_AWAY_FAR units out and M.LOOK_AWAY_DOWN down.
+M.LOOK_AWAY_FAR,M.LOOK_AWAY_DOWN=80,12
+function M.LookAway(hx,hy,hz,ax,ay,side,turn)
+ local dx,dy=ax-hx,ay-hy
+ if dx*dx+dy*dy<1e-6 then dx,dy=1,0 end
+ local a=math.atan2(dy,dx)+math.rad((side or 1)*(tonumber(turn) or 90))
+ return hx+math.cos(a)*M.LOOK_AWAY_FAR,hy+math.sin(a)*M.LOOK_AWAY_FAR,hz-M.LOOK_AWAY_DOWN
+end
+
+-- The face of a body the engine moves (active_face.lua). Each key is an expression morph by the Model Hotloader's
+-- name for it (its flexes are named from SCMI's table) or its standard MMD name; a model without one goes without.
+M.FACE_MORPHS={
+ worry={'brows_worry','\229\155\176\227\130\139'},
+ angry={'brows_angry','\230\128\146\227\130\138'},
+ serious={'brows_serious','\231\156\159\233\157\162\231\155\174'},
+ blink={'blink','\227\129\190\227\129\176\227\129\159\227\129\141'},
+ squeeze={'eyes_sqeeze','\227\129\175\227\129\133'},
+ stare={'eyes_stare','\227\129\152\227\129\168\231\155\174'},
+ surprised={'eyes_surprised','\227\129\179\227\129\163\227\129\143\227\130\138'},
+ pupil={'eyes_pupil_small','\231\158\179\229\176\143'},
+ a={'mouth_a','\227\129\130'},
+ i={'mouth_i','\227\129\132'},
+ down={'mouth_down','\229\143\163\232\167\146\228\184\139\227\129\146'},
+ tri={'mouth_closed_tri','\226\136\167'},
+}
+-- How fast the shown face goes to the one wanted (a share of the way e-fold, a second), and how often the eyes are
+-- aimed again (seconds), how far they look for someone and how far off straight ahead (the cosine).
+M.FACE_EASE,M.EYES_EVERY,M.EYE_RANGE,M.EYE_COS=15,.1,900,.5
+-- The mood of a body's face and its strength (0 to 1). o.phase: the body's; o.dead; o.held: the physics gun has it,
+-- o.carried: off its feet; o.hit: seconds since it was last hit, o.amount: that hit's damage; o.hurt: the share of its
+-- health it has lost. Pain while it reacts and lies hurt, more the harder and the more recently it was hit and the
+-- less health it has; strain in the physics gun, fear when carried; effort while it gets up.
+function M.FaceMood(o)
+ if o.dead then return 'dying',1 end
+ local hurt=math.min(math.max(tonumber(o.hurt) or 0,0),1)
+ if o.held then return o.carried and 'carried' or 'held',.3+.5*hurt end
+ if o.phase=='rise' then return 'effort',.7 end
+ if o.phase=='react' or o.phase=='floor' or o.phase=='down' or o.phase=='limp' or o.phase=='return' then
+  local since=tonumber(o.hit) or 99
+  local fresh=since<60 and math.exp(-since/2.5)*math.min(1,.4+(tonumber(o.amount) or 0)/30) or 0
+  return 'pain',math.min(1,.3+.45*hurt+.45*fresh)
+ end
+ return nil,0
+end
+local sin,max,min=math.sin,math.max,math.min
+-- The weights a mood asks of each key at time t (seconds), p its strength, seed the character's own (0 to 1: one
+-- frowns more, another worries more). It moves: slow swells, a grimace now and then, breath through the mouth,
+-- blinks.
+function M.FaceTargets(mood,p,t,seed,out)
+ out=out or {}
+ for k in pairs(out) do out[k]=nil end
+ if not mood then return out end
+ local s=tonumber(seed) or .5
+ p=min(max(tonumber(p) or 0,0),1)
+ local v1,v2=.5+.5*sin(t*1.3+s*6.283),.5+.5*sin(t*.7+s*3.1+1.7)
+ local g=max(0,sin(t*2.1+s*9))^4
+ local breath=.5+.5*sin(t*(2+s))
+ if mood=='pain' then
+  out.worry=p*(.5+.25*v1)*(1.2-.5*s)
+  out.angry=p*(.2+.2*v2)*(.5+s)
+  out.blink=p*(.25+.15*v2+.3*g)
+  out.squeeze=p*.6*g
+  out.i=p*(.2+.2*v1+.35*g)
+  out.down=p*(.3+.2*v2)
+  out.a=p*(.08+.12*breath)
+ elseif mood=='held' or mood=='carried' then
+  local c=mood=='carried' and 1 or 0
+  out.worry=.45+.2*p+.1*v1
+  out.surprised=c*(.15+.15*v2)
+  out.pupil=.1+.2*c
+  out.blink=.1+.1*v2
+  out.i=.1+.15*p+.1*g
+  out.down=.3+.15*v1
+  out.a=.06+.1*breath+.1*c
+ elseif mood=='effort' then
+  out.angry=p*(.45+.2*v1)
+  out.serious=p*.3
+  out.blink=p*(.4+.15*v2)
+  out.i=p*(.5+.2*g)
+  out.down=p*.2
+ elseif mood=='dying' then
+  out.blink=.55
+  out.a=.2
+  out.worry=.2
+ end
+ -- A blink every 2.6 to 4.6 seconds, by the character.
+ if mood~='dying' and (t+s*7)%(2.6+2*s)<.15 then out.blink=1 end
+ for k,v in pairs(out) do out[k]=min(max(v,0),1) end
+ return out
+end
 return M

@@ -272,6 +272,78 @@ fn a_carrier_stands_is_shot_and_falls() {
     the_ease_lasts_as_the_poses_differ(&mut engine);
     it_points_its_gun_dives_and_goes_over_an_edge(&mut engine);
     the_arms_rest_bent_by_the_sides(&mut engine);
+    the_elbows_stay_bent_and_the_head_looks_up(&mut engine);
+}
+
+/// What a reaction does with an arm it has nothing for and with the head, with the bridge's rest (an elbow floor and
+/// the neck recentred at the bind pose, `Engine::rest`) and without it (`arms_at_rest` off): over 5 s after a shot,
+/// the least and the mean bend of the arm on the side of a thigh that is shot, and after a shot in the chest with
+/// the shooter's head given, how many of 20 looks had the face within 35 degrees of the shooter and how many had it
+/// more than 30 degrees down. The skeleton faces +X.
+fn reaction_arm_and_head(engine: &mut Engine, body: u32, bones: &[Bone], low: f32, at: [f32; 2], rest: bool) -> (f32, f32, usize, usize, f32) {
+    let floor = [at[0], at[1], 1.0f32];
+    let head0 = standing(bones, [0.0; 3], 0.0)[3].1;
+    let stand = |engine: &mut Engine| {
+        engine.arms_at_rest = rest;
+        let actor = engine.spawn(body, &standing(bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("an actor");
+        engine.arms_at_rest = true;
+        engine.set_world(actor, Some([floor[0], floor[1], floor[2], 30.0]), None).unwrap();
+        engine.balance(actor, None).unwrap();
+        run(engine, 2.0);
+        actor
+    };
+    let face = |p: &[Frame; BODIES]| qrot(qmul(p[3].1, qconj(head0)), [1.0, 0.0, 0.0]);
+    // The arm on the left, when the left thigh is shot from the front: the right hand goes to the wound.
+    let actor = stand(engine);
+    let level = face(&engine.pose(actor).unwrap())[2].asin().to_degrees();
+    let thigh = engine.pose(actor).unwrap()[12].0;
+    engine.shot(actor, add(thigh, [0.4, 0.0, 0.0]), [-1.0, 0.0, 0.0], 154.0, 4.0, "*", 0.0).expect("the shot");
+    let (mut least, mut sum) = (180.0f32, 0.0f32);
+    for _ in 0..20 {
+        run(engine, 0.25);
+        let bend = arm_angles(engine, actor)[0][2];
+        (least, sum) = (least.min(bend), sum + bend / 20.0);
+    }
+    assert!(engine.destroy(actor));
+    // The head, shot in the chest by someone standing 5 m ahead.
+    let actor = stand(engine);
+    let shooter = [floor[0] + 5.0, floor[1], floor[2] + 1.5];
+    let place = |up: f32| [shooter[0], shooter[1], shooter[2] - up];
+    engine.set_attacker(actor, Some([place(0.7), place(0.45), place(0.25), shooter]), false).unwrap();
+    let chest = engine.pose(actor).unwrap()[2].0;
+    engine.shot(actor, add(chest, [0.4, 0.0, 0.0]), [-1.0, 0.0, 0.0], 154.0, 4.0, "*", 0.0).expect("the shot");
+    let (mut at_shooter, mut down) = (0, 0);
+    for _ in 0..20 {
+        run(engine, 0.25);
+        let p = engine.pose(actor).unwrap();
+        let f = face(&p);
+        let to = sub(shooter, p[3].0);
+        let to = scale(to, 1.0 / length(to));
+        if dot(f, to).clamp(-1.0, 1.0).acos().to_degrees() < 35.0 { at_shooter += 1; }
+        if f[2].asin().to_degrees() < -30.0 { down += 1; }
+    }
+    assert!(engine.broken(actor).is_none());
+    assert!(engine.destroy(actor));
+    (least, sum, at_shooter, down, level)
+}
+
+/// The engine's reactions aim an arm they have nothing for straight, and its head looks and several reactions take a
+/// neck at 0 for a level head where a carrier's bind pose holds the neck bent forward: an arm hung straight for
+/// seconds, and the head stayed down, at the shooter too (the user's report of 2026-12-03 on the fifth round). With
+/// the rest the arm stays bent and the head comes up to the shooter. (Called at the end of the one ordered test.)
+fn the_elbows_stay_bent_and_the_head_looks_up(engine: &mut Engine) {
+    let bones = skeleton(1.0);
+    let (body, _, _, low) = engine.create_body(bones.clone(), BodyOptions::default()).expect("the body");
+    let (least, mean, at_shooter, down, level) = reaction_arm_and_head(engine, body, &bones, low, [40.0, -30.0], true);
+    let (least0, mean0, at_shooter0, down0, level0) = reaction_arm_and_head(engine, body, &bones, low, [40.0, -30.0], false);
+    println!("with the rest: the left elbow at least {least:.1} degrees, {mean:.1} on average; the face at the shooter {at_shooter} of 20, down {down}; level {level:.1}");
+    println!("without: the left elbow at least {least0:.1} degrees, {mean0:.1} on average; the face at the shooter {at_shooter0} of 20, down {down0}; level {level0:.1}");
+    assert!(mean >= 9.0 && mean > mean0 + 4.0, "the arm left out of a thigh's wound grab: {mean} degrees on average (without the floor: {mean0})");
+    assert!(least >= 3.0, "the arm left out of a thigh's wound grab straightened to {least} degrees");
+    assert!(level.abs() < 10.0, "standing, the face is {level} degrees from level");
+    assert!(at_shooter >= 8 && at_shooter > at_shooter0, "shot in the chest, the face was at the shooter {at_shooter} of 20 times (without: {at_shooter0})");
+    assert!(down <= 8 && down < down0, "shot in the chest, the face was down {down} of 20 times (without: {down0})");
+    assert!(engine.destroy_body(body));
 }
 
 /// Each arm of a body standing on the engine's balance: how far the upper arm is out from the side and ahead of
@@ -594,18 +666,18 @@ fn it_gets_up(engine: &mut Engine) {
     let floor = [4.0f32, 9.0, 1.5];
     let hips_standing = bones[0].pos[2] - low;
     let mut clips = vec![];
-    // (From the front 130 N s until the fifth round: with its arms at rest a body so pushed was still upright when it
-    // went limp, and folded forward onto its face.)
-    for (push, how) in [([130.0f32, 0.0, 0.0], "pushed from behind"), ([-180.0, 0.0, 0.0], "pushed from the front")] {
-        let actor = engine.spawn(body, &standing(&bones, [floor[0], floor[1], floor[2] - low], 0.0), None, 0.3).expect("the actor");
+    // Laid on its front and on its back, limp, and left to settle. (Until the sixth round each was pushed over, from
+    // behind and from the front: which side a pushed body lands on is a chaotic edge, and the push that gave each side
+    // changed with every change to how the body stands, 130 N s, 180, 260.)
+    for (pitch, how) in [(90.0f32, "laid on its front"), (-90.0, "laid on its back")] {
+        let turn = angles_quat(pitch, 0.0, 0.0);
+        let hips = [floor[0], floor[1], floor[2] + 0.16];
+        let laid: Vec<Frame> = standing(&bones, [0.0; 3], 0.0).iter().map(|f| {
+            let from_hips = sub(f.0, bones[0].pos);
+            (add(hips, qrot(turn, from_hips)), qnorm(qmul(turn, f.1)))
+        }).collect();
+        let actor = engine.spawn(body, &laid, None, 0.3).expect("the actor");
         engine.set_world(actor, Some([floor[0], floor[1], floor[2], 40.0]), None).unwrap();
-        engine.balance(actor, None).unwrap();
-        run(engine, 0.5);
-        let chest = engine.pose(actor).unwrap()[2].0;
-        engine.push(actor, chest, push).unwrap();
-        run(engine, 0.4);
-        engine.stop_task(actor).ok();
-        engine.send(actor, "stopAllBehaviours").ok();
         engine.relax(actor, -1.0, -1.0).unwrap();
         run(engine, 4.0);
         let lying = engine.pose(actor).unwrap();

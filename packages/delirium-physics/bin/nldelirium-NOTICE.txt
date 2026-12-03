@@ -21,6 +21,11 @@ Changed here (2026-12-02, the RTX Remix for Garry's Mod package):
   - the C interface has two functions more, which read and set the zero pose of an agent's joints, the second from
     a pose the agent is given, read as the engine reads such a pose (crates/delirium-sdk/src/lib.rs, before
     nm_agent_keyframe; 2026-12-03);
+  - and three edits of its source (2026-12-03, the sixth round): an agent's elbows are aimed no straighter than a
+    floor it is given (crates/delirium/src/nm.rs, after the joints' holds); its C interface has two functions more,
+    which set that floor and recentre an agent's joints at a pose it is given with the engine's own recentring
+    (crates/delirium-sdk/src/lib.rs, before nm_agent_keyframe); and a shot's reaction knows the attacker the agent
+    was given (crates/delirium-sdk/src/lib.rs, the three places a shot's hit is made);
   - of the playroom (crates/delirium-room, which is not built) one part is taken as it is: from its getup.rs,
     the stand-in get-up motions, their key poses, and the four methods that lay a motion onto a body, with the
     two recorded motions beside that file (getup-front-kimodo.txt, getup-back-kimodo.txt);

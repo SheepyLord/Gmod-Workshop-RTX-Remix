@@ -12,6 +12,12 @@ sinks and lay at the bottom"; and, "an important enhancement", more time in the 
 playroom has it ("holding wound for longer"), characters that need not go back to their animation ("injured on
 ground but not in fully source ragdoll state yet"), limbs that are disabled.
 
+**Where it stands:** built, tested outside the game and in the PoC install (five runs with the development build
+of the loop as it is now, one with the package as built), off by default, inert while off. Nothing is said of it on
+the Workshop page, in the changelog or in the README, by the user's instruction of 2026-12-02. On `main` as
+`1a446f85`, published to the project's item as `0.0.0-dev.20261203020626+58b1146c` (the change note is the version line
+with the commit's neutral subject).
+
 ## What the four points became
 
 | The user's point | What was built |

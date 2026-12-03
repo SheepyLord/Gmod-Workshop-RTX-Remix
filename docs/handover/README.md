@@ -6,7 +6,8 @@
   of 2026-12-02 on the third round ("Your proposals for a next round are accepted [...] A driven source ragdoll is
   preferred if we currently don't have it", with four points: clipping, the physics gun's drag, water, and states
   that last as in the engine's playroom); still not on the Workshop page, in the changelog or the README; on
-  `delirium-physics`. The [report](active-ragdoll-round4-report.md): the stand-in ragdoll is simulated by the game
+  `delirium-physics`, committed on `main` as `1a446f85` and published as
+  `0.0.0-dev.20261203020626+58b1146c`. The [report](active-ragdoll-round4-report.md): the stand-in ragdoll is simulated by the game
   and the engine runs in its FOLLOW mode; the first version of the loop between them exchanged every body's place
   and velocity, passed its trials against a game without joints and never let a fallen body rest in the game (16
   seconds at 300 to 560 inches a second); the engine joins its parts again from the hips each step, so the second

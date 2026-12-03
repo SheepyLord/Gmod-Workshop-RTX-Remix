@@ -62,10 +62,16 @@ class FileSystem {
   virtual std::unique_ptr<Writer> create_file(const Path& file) = 0;  // fails if it exists
   virtual std::unique_ptr<Writer> create_staged_file(const Path& file) { return create_file(file); }
   // Operate on the opened source. Pin its parents before opening it for verification.
-  // Rename never replaces. Changed means the rename completed before a flush error.
+  // Rename never replaces. Its durability follows `parents` (see Parents). Changed means the
+  // rename completed before a flush error.
   virtual void rename(StableFile& file, const Path& destination, Parents& parents);
   virtual void erase(StableFile& file, Parents& parents, bool disposable = false);
+  // The durability barrier of a transaction: every directory a deferred rename changed since the
+  // last barrier is flushed, once each.
   virtual void flush(Parents& parents);
+  // Whether the volume holding this open directory makes each rename atomic through a metadata
+  // log (NTFS). Anything else, or a volume that cannot say, is treated as not journaled.
+  virtual bool journaled_volume(void* directory);
   virtual std::string identity(const StableFile& file);
   // Makes `link` a second name (a hard link) of the file `existing`, on the same volume; fails if
   // `link` exists, and on volumes without hard links (FAT32, exFAT). ADR 0312.
@@ -95,6 +101,7 @@ class Counting final : public FileSystem {
   void rename(StableFile& file, const Path& destination, Parents& parents) override;
   void erase(StableFile& file, Parents& parents, bool disposable = false) override;
   void flush(Parents& parents) override;
+  bool journaled_volume(void* directory) override { return inner_.journaled_volume(directory); }
   std::string identity(const StableFile& file) override { return inner_.identity(file); }
   void link(const Path& existing, const Path& link) override;
   std::optional<Space> space(const Path& dir) override { return inner_.space(dir); }
@@ -133,7 +140,7 @@ struct Hash {
 Hash hash_file(const Path& file);
 
 // An owned Win32 handle. The read and mutation constructors exclude concurrent writers.
-// Mutations request DELETE access and write-through. A disposable entry instead opens the
+// Mutations request DELETE access; their durability is the Parents' (below). A disposable entry instead opens the
 // name itself, including a reparse point, with deletion access and full sharing. A sealed
 // writer transfers the original data handle to the deployer.
 class StableFile {
@@ -159,26 +166,36 @@ class StableFile {
 };
 
 // Pin the install root and each parent below it before opening a mutation source. A parent
-// cannot be renamed/deleted during the operation. Writable directory handles provide the
-// namespace flushes after a same-volume rename. Release pins before undoing directories.
+// cannot be renamed/deleted during the operation. Release pins before undoing directories.
+//
+// Durability of renames (ADR 0312). By default a rename flushes both of its directories before it
+// returns. A transaction's Parents (`deferred`) leaves that to its barriers instead: a rename only
+// records its two directories, and flush() writes every recorded directory once, so the
+// transaction can make a batch of independent renames durable with one barrier before its commit
+// record. That relies on each rename being atomic on disk, which a metadata log gives (NTFS). On
+// any other volume, or one that cannot say, a deferred rename is also write-through, as every move
+// of loader 0.16.0 was, and its directories are still flushed at the barrier.
 class Parents {
  public:
-  explicit Parents(const Path& root, bool publishing_fresh_files = false);
+  explicit Parents(const Path& root, bool deferred = false);
   ~Parents();
   Parents(const Parents&) = delete;
   Parents& operator=(const Parents&) = delete;
   void pin(const Path& file);
-  void* barrier(const Path& file);
   void flush();
-  bool needs_flush() const { return needs_flush_; }
+  bool needs_flush() const { return !dirty_.empty(); }
+  std::uint64_t flushed() const { return flushed_; }  // directory flushes made so far
   unsigned long reopen_error() const { return reopen_error_; }
  private:
   friend class FileSystem;
+  void* writable(const Path& file);  // the flushable handle of the file's parent
   Path root_;
-  std::map<Path, void*> dirs_, barriers_;
+  std::map<Path, void*> dirs_, writable_;
+  std::map<Path, void*> dirty_;  // directories changed since the last flush
   void* root_link_ = nullptr;
-  bool publishing_fresh_files_;
-  bool needs_flush_ = false;
+  bool deferred_;
+  int journaled_ = -1;  // the volume's answer, once asked: 1 journaled, 0 not
+  std::uint64_t flushed_ = 0;
   unsigned long reopen_error_ = 0;
 };
 

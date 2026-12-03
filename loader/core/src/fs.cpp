@@ -131,8 +131,8 @@ class Win32 final : public FileSystem {
     return std::make_unique<Win32Writer>(h, file);
   }
 
-  // A new name in a folder's index. The file's data is already on disk; the move that places the
-  // new name later is write-through, which makes the index change durable too.
+  // A new name in a staging folder's index. The file's data is already on disk; the transaction's
+  // barrier flushes this folder after the rename that places the name (ADR 0312).
   void link(const Path& existing, const Path& link) override {
     const std::wstring source = long_path(existing);
     const std::wstring target = long_path(link);
@@ -370,7 +370,8 @@ StableFile::StableFile(Path path, void* h) : path_(std::move(path)), handle_(h),
 StableFile::StableFile(const Path& file, Access access) : path_(file) {
   const bool directory = access == Access::directory;
   const bool disposable = access == Access::disposable_entry;
-  const DWORD flags = FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_WRITE_THROUGH |
+  // No write-through on the handle: a rename through it is as durable as its Parents make it.
+  const DWORD flags = FILE_FLAG_OPEN_REPARSE_POINT |
                       (directory || disposable ? FILE_FLAG_BACKUP_SEMANTICS : FILE_FLAG_SEQUENTIAL_SCAN);
   handle_ = CreateFileW(long_path(file).c_str(), DELETE | (directory || disposable ? FILE_READ_ATTRIBUTES : GENERIC_READ),
                         FILE_SHARE_READ | FILE_SHARE_DELETE | (disposable ? FILE_SHARE_WRITE : 0),
@@ -455,19 +456,23 @@ void flush_directory(HANDLE h, const Path& file) {
 }
 }  // namespace
 
-Parents::Parents(const Path& root, bool publishing_fresh_files)
-    : root_(std::filesystem::absolute(root).lexically_normal()), publishing_fresh_files_(publishing_fresh_files) {
+Parents::Parents(const Path& root, bool deferred)
+    : root_(std::filesystem::absolute(root).lexically_normal()), deferred_(deferred) {
   if (!root_.has_filename() && root_ != root_.root_path()) root_ = root_.parent_path();
 }
 
 void Parents::flush() {
-  if (!needs_flush_) return;
-  for (const auto& [dir, handle] : barriers_) flush_directory(handle, dir);
-  needs_flush_ = false;
+  // A directory leaves the set only once its flush succeeded, so a failed barrier is retried whole.
+  while (!dirty_.empty()) {
+    const auto first = dirty_.begin();
+    flush_directory(first->second, first->first);
+    ++flushed_;
+    dirty_.erase(first);
+  }
 }
 
 Parents::~Parents() {
-  for (const auto& dir : barriers_) CloseHandle(dir.second);
+  for (const auto& dir : writable_) CloseHandle(dir.second);
   for (const auto& dir : dirs_) CloseHandle(dir.second);
   if (root_link_) CloseHandle(root_link_);
 }
@@ -489,10 +494,10 @@ void Parents::pin(const Path& file) {
   dirs_.emplace(parent, open_parent(parent, 0, parent == root_ && root_link_));
 }
 
-void* Parents::barrier(const Path& file) {
+void* Parents::writable(const Path& file) {
   const auto parent = std::filesystem::absolute(file).lexically_normal().parent_path();
-  const auto found = barriers_.find(parent);
-  if (found != barriers_.end()) return found->second;
+  const auto found = writable_.find(parent);
+  if (found != writable_.end()) return found->second;
   const bool follow = parent == root_ && root_link_;
   HANDLE h;
   try {
@@ -501,13 +506,23 @@ void* Parents::barrier(const Path& file) {
     if (e.code() != ERROR_ACCESS_DENIED) throw;
     h = open_parent(parent, FILE_ADD_SUBDIRECTORY, follow);  // append access also permits FlushFileBuffers
   }
-  return barriers_.emplace(parent, h).first->second;
+  return writable_.emplace(parent, h).first->second;
+}
+
+bool FileSystem::journaled_volume(void* directory) {
+  wchar_t name[MAX_PATH + 1] = {};
+  if (!GetVolumeInformationByHandleW(directory, nullptr, 0, nullptr, nullptr, nullptr, name, MAX_PATH + 1)) return false;
+  // A share reports its server's file system; the server's ordering is not this machine's to know.
+  FILE_REMOTE_PROTOCOL_INFO remote{};
+  if (GetFileInformationByHandleEx(directory, FileRemoteProtocolInfo, &remote, sizeof(remote))) return false;
+  return std::wcscmp(name, L"NTFS") == 0;  // ReFS, FAT32, exFAT and unknown volumes: write-through
 }
 
 void FileSystem::rename(StableFile& file, const Path& destination, Parents& parents) {
   parents.pin(file.path_);
   parents.pin(destination);
-  const HANDLE from_dir = parents.barrier(file.path_), to_dir = parents.barrier(destination);
+  const HANDLE from_dir = parents.writable(file.path_), to_dir = parents.writable(destination);
+  if (parents.deferred_ && parents.journaled_ < 0) parents.journaled_ = journaled_volume(to_dir) ? 1 : 0;
   Path next_path(destination);
   const auto name = long_path(destination);
   const auto bytes = name.size() * sizeof(wchar_t);
@@ -517,27 +532,26 @@ void FileSystem::rename(StableFile& file, const Path& destination, Parents& pare
   info->RootDirectory = nullptr;
   info->FileNameLength = static_cast<DWORD>(bytes);
   std::memcpy(info->FileName, name.data(), bytes);
-  // ReOpenFile identifies the already-open object. The writer still excludes writers and
-  // its data was flushed before intent. Request write-through for the namespace operation
-  // without imposing write-through on every archive chunk during extraction.
+  // A deferred rename on a volume without a metadata log is write-through, as loader 0.16.0's
+  // MOVEFILE_WRITE_THROUGH moves were. ReOpenFile requests that on the already-open object, which
+  // still excludes writers (a sealed writer's data was flushed before the intent).
   Handle write_through;
-  if (file.sealed_writer_ && parents.publishing_fresh_files_) {
+  const bool through = parents.deferred_ && parents.journaled_ == 0;
+  if (through) {
     write_through.value = ReOpenFile(file.handle_, DELETE | FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_FLAG_WRITE_THROUGH);
     if (write_through.value == INVALID_HANDLE_VALUE) parents.reopen_error_ = GetLastError();
   }
-  const bool fresh = write_through.value != INVALID_HANDLE_VALUE;
-  const HANDLE source = fresh ? write_through.value : file.handle_;
+  const HANDLE source = write_through.value != INVALID_HANDLE_VALUE ? write_through.value : file.handle_;
   if (const DWORD code = with_retries([&] {
         return SetFileInformationByHandle(source, FileRenameInfo, info, static_cast<DWORD>(buffer.size())) != 0;
       })) fail("cannot rename verified file to", destination, code);
   file.path_.swap(next_path);
-  if (fresh) {
-    parents.needs_flush_ = true;
-    return;
-  }
-  flush_directory(to_dir, destination);
-  if (to_dir != from_dir) flush_directory(from_dir, next_path);
+  const auto parent = [](const Path& p) { return std::filesystem::absolute(p).lexically_normal().parent_path(); };
+  parents.dirty_.emplace(parent(destination), to_dir);
+  parents.dirty_.emplace(parent(next_path), from_dir);
+  // Not deferred, or write-through refused on a volume that needs it: durable before returning.
+  if (!parents.deferred_ || (through && write_through.value == INVALID_HANDLE_VALUE)) parents.flush();
 }
 
 void FileSystem::erase(StableFile& file, Parents& parents, bool disposable) {

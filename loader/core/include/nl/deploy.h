@@ -56,6 +56,17 @@ struct Skipped {
   std::string reason;
 };
 
+// Exact staging figures for the first-install window. The error string remains the interface
+// to the installed companion. A mid-write failure may have no trustworthy restart shortfall.
+struct SpaceFailure {
+  bool installing_runtime = false;
+  unsigned long windows_error = 0;  // 0 for the preflight refusal
+  std::optional<std::uint64_t> staging, available;
+  std::uint64_t reserve = 0;
+  std::optional<std::uint64_t> capacity = {};
+  bool runtime_too_large = false;  // retained when the runtime is skipped and other packages can deploy
+};
+
 struct Report {
   enum class BlockedBy { none, running_game, deployer_lock };
   std::string action;   // apply, rollback, uninstall or recover
@@ -72,6 +83,7 @@ struct Report {
   std::string activation_error;       // this start found damage in the generation still selected
   std::uint64_t operations = 0;       // file-system changes made; 0 means nothing was written
   BlockedBy blocked_by = BlockedBy::none;
+  std::optional<SpaceFailure> space_failure;
   bool ok() const { return outcome != "failed" && outcome != "refused"; }
 };
 

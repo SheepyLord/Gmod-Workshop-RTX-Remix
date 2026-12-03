@@ -277,8 +277,14 @@ struct Run {
   const legacy::Catalog* legacy_catalog;
   Progress* progress;  // may be null
   Report report;
+  SpaceFailure staging_space;
   Journal journal;
 };
+
+void record_space_error(Run& run, DWORD code) noexcept;
+void record_space_error(Run& run, const std::exception& error) noexcept {
+  if (const auto* failure = dynamic_cast<const fs::Error*>(&error)) record_space_error(run, failure->code());
+}
 
 // The file, described by `s`, is as the loader recorded it: the same size and either the same time
 // or, failing that (or always, with `hash`), the same SHA-256.
@@ -621,6 +627,7 @@ bool begin(Run& run, Lock& lock) {
       return refuse(run, "Garry's Mod is running from this folder; close it first");
     }
     if (!lock.acquire(run.at(kLock))) {
+      record_space_error(run, lock.error());
       if (lock.error() == ERROR_SHARING_VIOLATION) run.report.blocked_by = Report::BlockedBy::deployer_lock;
       return refuse(run, lock.error() == ERROR_SHARING_VIOLATION
                              ? std::string("another deployment is running in this folder")
@@ -704,18 +711,43 @@ bool transact(Run& run, Journal next, const std::vector<Step>& steps, std::uint6
   j.next = tx + 1;  // a number is never reused, even if this transaction is undone
   journal::save(run.disk, run.root, j);
   try {
+    // The renames are deferred: each barrier makes every rename since the one before durable
+    // (fs::Parents). A step waits for a barrier only when an earlier step since the last one
+    // changed its source, its target or a folder above or below either; the last barrier comes
+    // before the commit record. So at any power cut the renames since the last barrier are
+    // independent of each other, and recovery can undo or keep each on its own (ADR 0312).
     fs::Parents parents(run.root, true);
+    std::set<std::string> unflushed;  // folded paths changed since the last barrier
+    const auto waits = [&](const std::string& path) {
+      if (path.empty()) return false;
+      const std::string key = fold(path);
+      for (std::string up = key;;) {
+        if (unflushed.count(up)) return true;
+        const auto slash = up.rfind('/');
+        if (slash == std::string::npos) break;
+        up.resize(slash);
+      }
+      const auto below = unflushed.lower_bound(key + "/");
+      return below != unflushed.end() && below->starts_with(key + "/");
+    };
     for (; completed < steps.size(); ++completed) {
+      const Step& step = steps[completed];
+      if (waits(step.to) || waits(step.from)) {
+        run.disk.flush(parents);
+        unflushed.clear();
+      }
       try {
-        place_step(run, steps[completed], completed, tx, claims, parents);
+        place_step(run, step, completed, tx, claims, parents);
       } catch (const fs::Changed&) {
         ++completed;  // the rename happened before its durability barrier failed
         throw;
       }
+      unflushed.insert(fold(step.to));
+      if (!step.from.empty()) unflushed.insert(fold(step.from));
     }
-    run.disk.flush(parents);  // fresh placements and both of their namespaces precede the commit
-    if (parents.reopen_error()) run.note("Used immediate directory flushes for extracted files. The filesystem refused "
-        "a write-through reopen (Windows error " + std::to_string(parents.reopen_error()) + ").");
+    run.disk.flush(parents);  // every placement and both of its folders precede the commit record
+    if (parents.reopen_error()) run.note("The volume refused a write-through rename (Windows error " +
+        std::to_string(parents.reopen_error()) + "); its folders were flushed after each rename instead.");
     if (next.current) check_before_commit(run, *next.current);
     journal::save(run.disk, run.root, next);
   } catch (const std::exception& e) {
@@ -724,12 +756,14 @@ bool transact(Run& run, Journal next, const std::vector<Step>& steps, std::uint6
     run.fresh_files.clear();
     run.report.outcome = "failed";
     run.report.error = e.what();
+    record_space_error(run, e);
     try {
       while (completed) { --completed; undo(run, steps[completed], completed, claims, true); }
       j.pending.reset();
       journal::save(run.disk, run.root, j);
       run.report.error += "; the change was undone";
     } catch (const std::exception& again) {
+      if (!run.report.space_failure) record_space_error(run, again);
       run.report.error += std::string("; undoing it failed too (") + again.what() + "), so the next run finishes undoing it";
     }
     return false;
@@ -1414,9 +1448,46 @@ std::uint64_t add_size(std::uint64_t a, std::uint64_t b) {
 
 using Space = fs::Space;
 
-void ensure_space(const std::optional<Space>& space, std::uint64_t needed) {
+void remember_space_failure(Run& run, const SpaceFailure& failure) noexcept {
+  if (!run.report.space_failure || !run.report.space_failure->runtime_too_large)
+    run.report.space_failure = failure;
+}
+
+void check_package_capacity(Run& run, const Planned& p, const std::optional<Space>& space, std::uint64_t own) {
+  if (!space || !own) return;
+  const bool runtime = p.record.remix.has_value();
+  if (own <= space->total && (!runtime || kSpareBytes <= space->total - own)) return;
+  if (runtime) remember_space_failure(run, {true, 0, own, space->available, kSpareBytes, space->total, true});
+  throw Broken{p.index, "its files declare " + std::to_string(own >> 20) +
+      (runtime ? " MiB and the loader must reserve 64 MiB, more than this disk holds (" :
+                 " MiB, more than this disk holds (") + std::to_string(space->total >> 20) + " MiB)"};
+}
+
+void record_space_error(Run& run, DWORD code) noexcept {
+  if (code != ERROR_DISK_FULL && code != ERROR_HANDLE_DISK_FULL) return;
+  auto figures = run.staging_space;
+  figures.windows_error = code;
+  figures.reserve = kSpareBytes;
+  figures.available.reset();  // preflight space can be stale after a failed write
+  try {
+    if (const auto space = run.disk.space(run.root)) {
+      figures.available = space->available;
+      figures.capacity = space->total;
+    }
+  } catch (...) { }  // a diagnostic must never interrupt the transaction's undo
+  remember_space_failure(run, figures);
+}
+
+// The check of every planning pass, links already made: what still has to be unpacked (a refused
+// link included) against what is free. The refusal text is the companion's interface.
+void ensure_space(Run& run, const std::optional<Space>& space, std::uint64_t needed) {
+  run.staging_space.staging = needed;
+  run.staging_space.reserve = kSpareBytes;
+  if (space) run.staging_space.capacity = space->total;
   if (!needed || !space) return;  // nothing new, or cannot tell: go ahead
   if (space->available < needed || space->available - needed < kSpareBytes) {
+    run.staging_space.available = space->available;
+    remember_space_failure(run, run.staging_space);
     throw std::runtime_error("not enough free disk space: the new files need " + std::to_string(needed >> 20) + " MiB and " +
                              std::to_string(kSpareBytes >> 20) + " MiB should stay free, but only " +
                              std::to_string(space->available >> 20) + " MiB are free");
@@ -1480,6 +1551,8 @@ legacy::Migration plan_migration(Run& run, std::uint64_t tx) {
 // a rollback's hold is in place and the plan no longer names the packages it came from, so the hold
 // ends with this run, which therefore writes the journal even when it changes nothing else.
 void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedByPackage& staged, bool release_hold) {
+  run.staging_space = {};
+  run.staging_space.installing_runtime = plan.runtime() != nullptr;
   run.payload_handles.clear();
   run.shared_targets.clear();
   run.use_listings();  // planning only reads, until the first file is staged
@@ -1607,13 +1680,8 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       const std::string key = fold(file.first);
       if (targets[i].count(key) && !done.count(key)) own = add_size(own, file.second.size);
     }
-    // More than the whole volume holds: no amount of freed space lets it deploy, so it is the
-    // package that is wrong, and it must not stop the others. One that only needs more free space
-    // than there is stops the run below, as it always did.
-    if (space && space->total && own > space->total) {
-      throw Broken{planned[i].index, "its files declare " + std::to_string(own >> 20) + " MiB, more than this disk holds (" +
-                                         std::to_string(space->total >> 20) + " MiB)"};
-    }
+    // Net of the links made above, so a refused link's file is charged here like any other.
+    check_package_capacity(run, planned[i], space, own);
     needed = add_size(needed, own);
   }
   // The loading window's total: what the packages' files still to unpack hold. A later planning pass
@@ -1623,7 +1691,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     run.phase(Progress::unpacking);
   }
   for (const auto& file : migration.files) needed = add_size(needed, file.stock.size);
-  ensure_space(space, needed);
+  ensure_space(run, space, needed);
   for (std::size_t i = 0; i < planned.size(); ++i) {
     StagedFiles& done = staged[planned[i].index];
     std::set<std::string> missing;
@@ -2139,6 +2207,7 @@ Report guarded(Run& run, Body&& body) {
   } catch (const std::exception& e) {
     run.report.outcome = "failed";
     run.report.error = e.what();
+    record_space_error(run, e);
   }
   check_last_good(run);
   if (!run.report.activation_error.empty()) run.note(run.report.activation_error);
@@ -2153,11 +2222,13 @@ Report apply(const std::filesystem::path& root, std::vector<planner::Considered>
              const manifest::Version& loader, const Options& options) {
   Run run(root, options, "apply");
   return guarded(run, [&] {
-    Lock lock;
-    if (!begin(run, lock)) return;
     // A rollback's hold is compared with the plan as it stands, before any package is re-planned as
     // broken: a package that cannot be deployed must not turn a held set into one that is deployed.
     const planner::Plan first = planner::make_plan(considered, config, loader);
+    // Creating the lock or recovering an interrupted write can itself encounter a full volume.
+    run.staging_space.installing_runtime = first.runtime() != nullptr;
+    Lock lock;
+    if (!begin(run, lock)) return;
     bool release_hold = false;
     if (run.journal.hold) {
       if (plan_set(first) == *run.journal.hold) {

@@ -2087,6 +2087,99 @@ TEST_CASE("deploy: declared sizes cannot wrap the free-space check (NLCORE-05)")
   CHECK(!g.has("native-loader/staging"));
 }
 
+TEST_CASE("deploy: a runtime that exceeds capacity including the reserve survives a successful replan") {
+  for (const std::uint64_t extra : {0ull, 1ull}) {
+    Game g("runtime_capacity");
+    ULARGE_INTEGER free{}, total{};
+    REQUIRE(GetDiskFreeSpaceExW(g.root.c_str(), &free, &total, nullptr));
+    const auto size = total.QuadPart + extra;
+    const std::string path = "native/payload/runtime/d3d9.dll";
+    const std::string manifest = "{\"schema\":1,\"id\":\"capacity-rt\",\"version\":\"1.0.0\",\"kinds\":[\"remix-runtime\"],"
+        "\"remix\":{\"entry\":\"runtime/d3d9.dll\"},\"files\":{\"" + path + "\":{\"size\":" + std::to_string(size) +
+        ",\"sha256\":\"" + std::string(64, 'a') + "\"}}}";
+    nl::test::FixtureArchive archive;
+    archive.files.push_back({"native/manifest.json", manifest});
+    archive.files.push_back({path, "x", std::nullopt, static_cast<std::int64_t>(size)});
+    write_file(g.root / "garrysmod/addons/runtime.gma", nl::test::build_gma(archive));
+    g.add("mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda 1.0\n"}}));
+    g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods.gma"});
+    const auto r = apply_at(g.root);
+    CHECK(r.outcome == "deployed");
+    REQUIRE(r.space_failure);
+    CHECK(r.space_failure->runtime_too_large);
+    CHECK(r.space_failure->capacity == total.QuadPart && r.space_failure->staging == size);
+    CHECK(r.space_failure->reserve == (64ull << 20));
+    CHECK(g.read(kModDir + "mod.usda") == "#usda 1.0\n");
+  }
+}
+
+TEST_CASE("deploy: a full disk during staging carries the restart figures and the native error") {
+  for (DWORD code : {ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL}) {
+    Game game("deploy_write_full");
+    const auto source = runtime("1.0.0", "MZ-test");
+    game.add("runtime.gma", source);
+    game.allow({"garrysmod/addons/runtime.gma"});
+    nl::fs::Counting disk(nl::fs::win32(), [&](std::uint64_t, std::string_view operation) {
+      if (operation == "write") throw nl::fs::Error("staging write failed", code);
+    });
+    const auto report = apply_at(game.root, &disk);
+    REQUIRE(report.outcome == "failed" && report.space_failure);
+    const auto& failure = *report.space_failure;
+    CHECK(failure.installing_runtime && failure.windows_error == code);
+    std::uint64_t bytes = 0;
+    for (const auto& item : source.files) bytes += item.second.size();
+    CHECK(failure.staging == bytes);
+    CHECK(failure.available.has_value());
+    CHECK(failure.reserve == (64ull << 20));
+    CHECK(apply_at(game.root).outcome == "deployed");
+  }
+}
+
+namespace {
+// The real calls and hard links, on a volume with this much free space.
+class TightDisk final : public FastDisk {
+ public:
+  explicit TightDisk(nl::fs::Space s) : free_space(s) {}
+  std::optional<nl::fs::Space> space(const nl::fs::Path&) override { return free_space; }
+  nl::fs::Space free_space;
+};
+}  // namespace
+
+TEST_CASE("deploy: a refused link is charged to the same space check, with the same figures and refusal") {
+  Game g("deploy_link_space");
+  Files one = kPayload;
+  one["runtime/big.dll"] = std::string(1u << 20, 'B');  // unchanged in the update: linked if it can be
+  g.add("runtime.gma", runtime_payload("1.0.0", one));
+  g.allow({"garrysmod/addons/runtime.gma"});
+  REQUIRE(apply_at(g.root).ok());
+  Files two = one;
+  two["runtime/d3d9.dll"] = "MZ-two";
+  g.add("runtime.gma", runtime_payload("1.1.0", two));
+  // Room for what changed and the reserve, not for the unchanged megabyte as well.
+  const nl::fs::Space tight{(64ull << 20) + (512u << 10), 1ull << 40};
+  NoLinks refusing;
+  refusing.error = ERROR_NOT_SUPPORTED;
+  refusing.free_space = tight;
+  const auto refused = apply_at(g.root, &refusing);
+  CHECK(refusing.attempts >= 1);
+  CHECK(refused.outcome == "failed");
+  CHECK(refused.error.find("not enough free disk space: the new files need 1 MiB and 64 MiB should stay free, but only 64 MiB are free") !=
+        std::string::npos);
+  REQUIRE(refused.space_failure);
+  CHECK(refused.space_failure->installing_runtime);
+  CHECK(refused.space_failure->windows_error == 0);
+  CHECK(refused.space_failure->staging >= (1u << 20));
+  CHECK(refused.space_failure->available == tight.available);
+  CHECK(refused.space_failure->reserve == (64ull << 20));
+  CHECK(g.journal().current->number == 1);
+  CHECK(g.read("native-loader/packages/test-runtime/1.0.0_1/runtime/d3d9.dll") == "MZ-one");
+
+  TightDisk linking(tight);  // links work: only the changed file is unpacked, and it fits
+  const auto linked = apply_at(g.root, &linking);
+  CHECK(linked.outcome == "deployed");
+  CHECK(!linked.space_failure);
+}
+
 TEST_CASE("deploy: a retired file that cannot be deleted does not stop later commands") {
   Game g("deploy_readonly");
   version_1(g);
@@ -2283,6 +2376,175 @@ TEST_CASE("deploy faults: an unsubscribe interrupted or failing at any change en
   const Command removal = [&w](const sfs::path& root, nl::fs::FileSystem* disk) { return w.apply(root, disk); };
   CHECK(interrupt_everywhere(g.dir / "kill", before, removal, 2) > 10);
   CHECK(fail_everywhere(g.dir / "fail", before, removal) > 10);
+}
+
+// A volume that keeps a rename only once a barrier made it durable, and until then may lose any of
+// them, in any order: a power cut, which a process kill cannot show (the page cache survives one).
+// Deliberately weaker than NTFS, whose metadata log loses only the newest operations. Each rename
+// stays atomic: it is lost or kept whole. What is modelled: the transaction's deferred renames and
+// its barriers. Not modelled: writes before the intent (staging, whose loss only means unpacking
+// again; the files are flushed and the intent is a flushed write-through move), and the deletes of
+// the clean-up after the commit, which the next run redoes.
+class PowerCutDisk final : public FastDisk {
+ public:
+  struct Rename {
+    nl::fs::Path from, to;
+  };
+  std::vector<Rename> unflushed;
+  std::uint64_t barriers = 0;
+  void rename(nl::fs::StableFile& file, const nl::fs::Path& to, nl::fs::Parents& parents) override {
+    const nl::fs::Path from = file.path();
+    FileSystem::rename(file, to, parents);
+    if (parents.needs_flush()) unflushed.push_back({from, to});  // an immediate rename flushed before it returned
+  }
+  void flush(nl::fs::Parents& parents) override {
+    FileSystem::flush(parents);
+    if (!unflushed.empty()) ++barriers;
+    unflushed.clear();
+  }
+};
+
+struct PowerCut {};  // like Killed: nothing in the deployer catches it
+
+// Runs `command` on `work` with the power cut just before change n. False if it finished first.
+bool power_cut(const sfs::path& work, const Command& command, std::uint64_t n, std::vector<PowerCutDisk::Rename>& unflushed,
+               std::uint64_t* barriers = nullptr) {
+  PowerCutDisk volume;
+  nl::fs::Counting disk(volume, [n](std::uint64_t change, std::string_view) {
+    if (change == n) throw PowerCut{};
+  });
+  try {
+    command(work, &disk);
+  } catch (const PowerCut&) {
+    unflushed = volume.unflushed;
+    return true;
+  }
+  if (barriers) *barriers = volume.barriers;
+  return false;
+}
+
+// The disk as the power comes back without the renames in `lost`: each one undone, newest first.
+// Where a kept rename took the name it came from, the object has no name left: it is lost, as a
+// file whose directory entry never reached the disk is.
+void lose(const sfs::path& work, const std::vector<PowerCutDisk::Rename>& lost, const sfs::path& gone) {
+  for (auto it = lost.rbegin(); it != lost.rend(); ++it) {
+    if (!sfs::exists(it->to)) continue;
+    sfs::path back = it->from;
+    if (sfs::exists(back) || !sfs::exists(back.parent_path())) {
+      sfs::create_directories(gone);
+      back = gone / std::to_string(std::distance(lost.rbegin(), it));
+    }
+    REQUIRE(MoveFileExW(nl::fs::long_path(it->to).c_str(), nl::fs::long_path(back).c_str(), 0));
+  }
+  (void)work;
+}
+
+// Cuts the power before each change of `command` in turn and, at each cut, lets the disk lose all
+// unflushed renames, each one alone, and all but each one. Recovery must then leave exactly the old
+// or the new state, nothing pending, no staging. Returns how many cuts found renames to lose.
+std::uint64_t cut_everywhere(const sfs::path& scratch, const sfs::path& before, const Command& command) {
+  sfs::create_directories(scratch);
+  const sfs::path done = scratch / "after";
+  copy_tree(before, done);
+  REQUIRE(command(done, nullptr).ok());
+  const State old_state = snapshot(before);
+  const State new_state = snapshot(done);
+  std::uint64_t exposed = 0, cuts = 0, recoveries = 0;
+  for (std::uint64_t n = 1;; ++n) {
+    const sfs::path work = scratch / "work";
+    copy_tree(before, work);
+    std::vector<PowerCutDisk::Rename> pending;
+    if (!power_cut(work, command, n, pending)) break;
+    ++cuts;
+    std::vector<std::vector<bool>> subsets;  // true: this rename never reached the disk
+    if (!pending.empty()) {
+      ++exposed;
+      subsets.push_back(std::vector<bool>(pending.size(), true));
+      for (std::size_t i = 0; i < pending.size() && pending.size() > 1; ++i) {
+        std::vector<bool> only(pending.size(), false), all_but(pending.size(), true);
+        only[i] = true;
+        all_but[i] = false;
+        subsets.push_back(only);
+        subsets.push_back(all_but);
+      }
+    } else {
+      subsets.push_back({});
+    }
+    for (std::size_t s = 0; s < subsets.size(); ++s) {
+      // A copied tree gets new file IDs, which the directory claims check: cut this replica itself.
+      if (s > 0) {
+        copy_tree(before, work);
+        REQUIRE(power_cut(work, command, n, pending));
+      }
+      std::vector<PowerCutDisk::Rename> lost;
+      for (std::size_t i = 0; i < subsets[s].size(); ++i) {
+        if (subsets[s][i]) lost.push_back(pending[i]);
+      }
+      sfs::remove_all(scratch / "gone");
+      lose(work, lost, scratch / "gone");
+      const auto report = kRecover(work, &g_fast);
+      const State state = snapshot(work);
+      const auto j = nl::journal::load(work);
+      const bool ok = report.ok() && (state == old_state || state == new_state) && (!j || (!j->pending && j->retired.empty())) &&
+                      !nl::fs::stat(work / "native-loader" / "staging").exists;
+      if (!ok) {
+        std::printf("  power cut before change %llu, %zu of %zu unflushed renames lost: %s\n", n, lost.size(), pending.size(),
+                    report.error.c_str());
+        for (const auto& r : lost) std::printf("    lost %s -> %s\n", nl::fs::utf8(r.from).c_str(), nl::fs::utf8(r.to).c_str());
+      }
+      CHECK(ok);
+      ++recoveries;
+    }
+  }
+  std::printf("  %s: %llu power cuts, %llu with unflushed renames, %llu recoveries checked\n",
+              nl::fs::utf8(scratch.filename()).c_str(), cuts, exposed, recoveries);
+  return exposed;
+}
+
+TEST_CASE("deploy faults: a power cut that loses any unflushed renames ends in exactly the old or the new state") {
+  Game g("deploy_power_cut");
+  version_1(g);
+  const sfs::path fresh = g.dir / "fresh";
+  copy_tree(g.root, fresh);
+  CHECK(cut_everywhere(g.dir / "first", fresh, kApply) > 3);
+  REQUIRE(apply_at(g.root).ok());
+  version_2(g);  // replaces, adds and removes root files: some placements take a name another step frees
+  const sfs::path before = g.dir / "before";
+  copy_tree(g.root, before);
+  CHECK(cut_everywhere(g.dir / "upgrade", before, kApply) > 3);
+  REQUIRE(apply_at(g.root).ok());
+  const sfs::path upgraded = g.dir / "upgraded";
+  copy_tree(g.root, upgraded);
+  CHECK(cut_everywhere(g.dir / "rollback", upgraded, kRollback) > 2);
+
+  // A payload changed in part: unchanged files linked into the new folder, the rest unpacked.
+  Game r("deploy_power_cut_links");
+  r.add("runtime.gma", runtime_payload("1.0.0", kPayload));
+  r.allow({"garrysmod/addons/runtime.gma"});
+  REQUIRE(apply_at(r.root).ok());
+  Files two = kPayload;
+  two["runtime/d3d9.dll"] = "MZ-two";
+  r.add("runtime.gma", runtime_payload("1.1.0", two));
+  const sfs::path linked = r.dir / "linked";
+  copy_tree(r.root, linked);
+  CHECK(cut_everywhere(r.dir / "linked-cut", linked, kApply) > 3);
+}
+
+TEST_CASE("deploy: a transaction's renames wait for a barrier only where one step depends on another") {
+  Game g("deploy_barriers");
+  version_1(g);
+  std::vector<PowerCutDisk::Rename> unused;
+  std::uint64_t first = 0, upgrade = 0;
+  REQUIRE(!power_cut(g.root, kApply, ~0ull, unused, &first));
+  version_2(g);
+  REQUIRE(!power_cut(g.root, kApply, ~0ull, unused, &upgrade));
+  // Nested new folders each wait for their parent; a placement waits for the step that freed its
+  // name. Neither needs a barrier per file: the counts stay far below the number of renames.
+  CHECK(g.journal().current->number == 2);
+  CHECK(first >= 2);
+  CHECK(upgrade >= 2);
+  CHECK(first < 12);
+  CHECK(upgrade < 12);
 }
 
 TEST_CASE("deploy faults: legacy stock restoration interrupted or failing at any change ends in the old or the new state") {

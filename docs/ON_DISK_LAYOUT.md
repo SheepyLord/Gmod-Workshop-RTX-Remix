@@ -232,6 +232,17 @@ directory. If both ends of a file move exist, recovery preserves both. These fil
 staging data. The released schema-1 reader continues to see the original `make_dir` and `move`
 operations and applies its original recovery rules. [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md)
 
+The intent and the commit record are written as before: a flushed temporary file moved over
+`state.json` write-through. The `make_dir` and `move` steps between them are renames made durable in
+batches: on NTFS a step's rename is not write-through, and the loader flushes every folder the
+renames since the last flush changed (both folders of each) before a step that moves into, out of,
+above or below a path an earlier unflushed step changed, and before the commit record. Between two
+flushes the renames are therefore independent of each other, and an interruption, a power cut
+included, leaves each step done or not done on its own, which is what recovery reads. On other
+volumes (FAT32, exFAT, ReFS, network shares, or a volume that cannot say) every rename is also
+write-through, as every move of loader 0.16.0 was. The journal's format and the steps it records are
+unchanged. [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md#durability-of-a-transaction)
+
 The deployer's journal, implemented by `nl::journal` (`loader/core/src/journal.cpp`); `nlctl status
 <game root> --json` prints it. Written only by the deployer, atomically (temporary file, flush,
 rename). It is parsed as strictly as a manifest (unknown keys, unsafe paths and paths outside the

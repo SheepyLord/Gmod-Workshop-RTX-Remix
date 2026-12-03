@@ -12087,3 +12087,13 @@ discovery and journal reads. Cold starts, an older generation's retirement and i
 outside this measurement. [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md)
 
 The figures above are from the first port. The reviewed implementation was measured again on the same replica, including three paired first installs. Its cache limits, durability decisions, revised medians and observed first-install cost are in [ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md#measurements-after-independent-review).
+
+Per-operation costs on this machine's NVMe volume (Samsung 980 PRO, NTFS), from one instrumented first
+install of each build under heavy load from other work, 2026-12-02: `FlushFileBuffers` of a freshly
+written small file 4.5-5.3 ms (16,210 of them, 72-86 s, the bulk of a first install in every build,
+0.16.0 included); a write-through rename by handle 0.49 ms; a rename without write-through 0.16 ms;
+`FlushFileBuffers` of a folder 0.9-1.7 ms. Batching the renames of a transaction behind barriers
+(each changed folder flushed once, a barrier only before a dependent step and before the commit) took
+the replica's transaction from 17.1 s to 5.0 s. A full update of the replica (every root file and
+private file changed) took 343.6 s with 0.16.0 and 87.7 s with the batched renames.
+[ADR 0312](decisions/0312-faster-unchanged-starts-and-package-updates.md#durability-rework-measured)

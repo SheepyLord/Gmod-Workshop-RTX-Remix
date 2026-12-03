@@ -363,3 +363,71 @@ TEST_CASE("review: verified extraction transfers a write-only handle through ren
   CHECK(nl::fs::stat(to).mtime == stamp.mtime);
   sfs::remove_all(dir);
 }
+
+namespace {
+// The real calls, on a volume that says it has no metadata log (FAT32, exFAT, a share).
+class Unjournaled final : public nl::fs::FileSystem {
+ public:
+  void create_directory(const nl::fs::Path& dir) override { nl::fs::win32().create_directory(dir); }
+  void remove_directory(const nl::fs::Path& dir) override { nl::fs::win32().remove_directory(dir); }
+  void remove_file(const nl::fs::Path& file) override { nl::fs::win32().remove_file(file); }
+  void move(const nl::fs::Path& from, const nl::fs::Path& to, bool replace) override { nl::fs::win32().move(from, to, replace); }
+  std::unique_ptr<nl::fs::Writer> create_file(const nl::fs::Path& file) override { return nl::fs::win32().create_file(file); }
+  void link(const nl::fs::Path& existing, const nl::fs::Path& link) override { nl::fs::win32().link(existing, link); }
+  bool journaled_volume(void*) override { return false; }
+};
+}  // namespace
+
+TEST_CASE("fs: a transaction's renames are flushed at its barrier, each directory once (ADR 0312)") {
+  const auto dir = nl::test::scratch_dir("fs_barrier");
+  sfs::create_directories(dir / "stage");
+  sfs::create_directories(dir / "placed");
+  for (const char* name : {"a", "b", "c", "d"}) write(dir / "stage" / name, name);
+  Unjournaled unjournaled;
+  for (nl::fs::FileSystem* disk : {&nl::fs::win32(), static_cast<nl::fs::FileSystem*>(&unjournaled)}) {
+    {
+      // Deferred: two renames between the same two folders leave both folders to one barrier.
+      nl::fs::Parents pins(dir, true);
+      for (const char* name : {"a", "b"}) {
+        pins.pin(dir / "stage" / name);
+        pins.pin(dir / "placed" / name);
+        nl::fs::StableFile file(dir / "stage" / name, nl::fs::StableFile::Access::mutate);
+        disk->rename(file, dir / "placed" / name, pins);
+        CHECK(file.path() == dir / "placed" / name);
+      }
+      CHECK(pins.needs_flush());
+      CHECK(pins.flushed() == (pins.reopen_error() ? 4u : 0u));
+      disk->flush(pins);
+      CHECK(!pins.needs_flush());
+      CHECK(pins.flushed() == (pins.reopen_error() ? 4u : 2u));
+      disk->flush(pins);  // nothing changed since: no flush
+      CHECK(pins.flushed() == (pins.reopen_error() ? 4u : 2u));
+    }
+    {
+      // Not deferred (clean-up, undo): both folders are flushed before the rename returns.
+      nl::fs::Parents pins(dir);
+      pins.pin(dir / "stage" / "c");
+      pins.pin(dir / "placed" / "c");
+      nl::fs::StableFile file(dir / "stage" / "c", nl::fs::StableFile::Access::mutate);
+      disk->rename(file, dir / "placed" / "c", pins);
+      CHECK(!pins.needs_flush());
+      CHECK(pins.flushed() == 2);
+    }
+    for (const char* name : {"a", "b", "c"}) {
+      CHECK(nl::fs::read_file(dir / "placed" / name, 1) == name);
+      sfs::rename(dir / "placed" / name, dir / "stage" / name);
+    }
+  }
+  // The scratch folder is on NTFS (the build's out folder): a journaled volume. A share or another
+  // file system would take the write-through path above.
+  const HANDLE h = CreateFileW(dir.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  REQUIRE(h != INVALID_HANDLE_VALUE);
+  wchar_t name[MAX_PATH + 1] = {};
+  const bool ntfs = GetVolumeInformationByHandleW(h, nullptr, 0, nullptr, nullptr, nullptr, name, MAX_PATH + 1) &&
+                    std::wstring(name) == L"NTFS";
+  CHECK(nl::fs::win32().journaled_volume(h) == ntfs);
+  CHECK(!unjournaled.journaled_volume(h));
+  CloseHandle(h);
+  sfs::remove_all(dir);
+}

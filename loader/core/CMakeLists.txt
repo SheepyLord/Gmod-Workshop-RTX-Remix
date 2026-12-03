@@ -29,7 +29,6 @@ add_library(nl_core STATIC
   src/update_files.cpp
   src/update_disk.cpp
   src/update_http.cpp
-  src/update_depots.cpp
   src/manifest.cpp
   src/memory.cpp
   src/package.cpp

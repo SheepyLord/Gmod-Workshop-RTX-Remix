@@ -1,13 +1,15 @@
 #include "nl/loader_update.h"
 #include "nl/fs.h"
 #include "nl/signatures.h"
+#include "nl/update_http.h"
+#include <windows.h>
 #include "nl_test.h"
 #include <map>
 
 namespace {
 namespace u = nl::update;
 using nl::json::quote;
-const std::string a(64, 'a'), b(64, 'b'), c(64, 'c'), d(64, 'd');
+const std::string a(64, 'a'), b(64, 'b'), c(64, 'c'), d(64, 'd'), e(64, 'e');
 std::string asset(std::string name, const std::string& hash) {
   return "{\"asset\":" + quote(name) + ",\"size\":17,\"sha256\":" + quote(hash) + "}";
 }
@@ -18,8 +20,8 @@ std::string record() {
          quote(std::string(u::releases) + "/tag/v0.18.0") + ",\"zip\":" + asset(stem + "+1234abcd.zip", a) +
          ",\"files\":{\"bin/win64/winmm.dll\":" + asset(stem + "-winmm.dll", c) +
          ",\"bin/win64/wsock32.dll\":" + asset(stem + "-wsock32.dll", d) +
-         "}},\"revoked\":[],\"known\":[{\"version\":\"0.16.0\",\"winmm\":" + quote(a) +
-         "},{\"version\":\"0.17.0\",\"winmm\":" + quote(a) + ",\"wsock32\":" + quote(b) + "}]}";
+         "}},\"revoked\":[],\"known\":[{\"version\":\"0.17.0-rc.1\",\"winmm\":" + quote(a) + ",\"wsock32\":" +
+         quote(e) + "},{\"version\":\"0.17.0\",\"winmm\":" + quote(a) + ",\"wsock32\":" + quote(b) + "}]}";
 }
 std::string changed(std::string from, std::string to) {
   auto s = record();
@@ -62,7 +64,7 @@ TEST_CASE("loader update: exact signed record, closed schema and limits") {
                                                         {"bin/win64/wsock32.dll", "wsock32.dll"},
                                                         {c, std::string(64, 'A')},
                                                         {"\"revoked\":[]", "\"revoked\":[\"bad\"]"},
-                                                        {"\"version\":\"0.16.0\"", "\"version\":\"0.16.1\""},
+                                                        {"\"version\":\"0.17.0-rc.1\"", "\"version\":\"0.18.0\""},
                                                         {"\"size\":17", "\"size\":17,\"extra\":1"}})
     CHECK_THROWS_AS(u::parse_record(changed(from, to)), std::exception);
   CHECK_THROWS_AS(u::parse_record(changed("-winmm.dll\",\"size\":17", "-winmm.dll\",\"size\":16777217")),
@@ -71,7 +73,7 @@ TEST_CASE("loader update: exact signed record, closed schema and limits") {
   CHECK_THROWS_AS(u::parse_record(changed("\"revoked\":[]", "\"revoked\":[" + quote(a) + "," + quote(a) + "]")),
                   std::exception);
   CHECK_THROWS_AS(
-      u::parse_record(changed("\"known\":[", "\"known\":[{\"version\":\"0.16.0\",\"winmm\":" + quote(a) + "},")),
+      u::parse_record(changed("\"known\":[", "\"known\":[{\"version\":\"0.16.0\",\"winmm\":" + quote(d) + "},")),
       std::exception);
   CHECK_THROWS_AS(u::parse_record(changed("2026-12-01T00:00:00Z", "2026-12-01T24:00:00Z")), std::exception);
   CHECK_THROWS_AS(u::parse_record(changed("+1234abcd.zip", "+bad.zip")), std::exception);
@@ -90,7 +92,9 @@ TEST_CASE("loader update: installed ownership, freshness and consent bind the ex
   const u::Pair old{a, b}, lone{a, ""}, target{c, d};
   CHECK(u::installed_version(old, {}, r) == "0.17.0");
   CHECK(u::installed_version(target, {}, r) == r.version);
-  CHECK(u::installed_version(lone, {}, r) == "0.16.0");
+  CHECK(u::installed_version(u::Pair{a, e}, {}, r) == "0.17.0-rc.1");
+  // 0.16.0 cannot update itself: its one winmm.dll is never an installed pair a record names (manual way only).
+  CHECK_THROWS_AS(u::installed_version(lone, {}, r), std::exception);
   const auto receipt = u::parse_receipt("{\"schema\":1,\"version\":\"0.17.0\",\"dll_sha256\":" + quote(a) +
                                         ",\"pdb_sha256\":null,\"wsock32\":{\"dll_sha256\":" + quote(b) +
                                         ",\"pdb_sha256\":null},\"installed_utc\":\"2026-11-01T00:00:00Z\"}");
@@ -104,8 +108,8 @@ TEST_CASE("loader update: installed ownership, freshness and consent bind the ex
   u::History h;
   CHECK(u::offer(r, h, now, "0.17.0").empty());
   CHECK(!u::offer(r, h, now, "0.18.0").empty());
-  CHECK(!u::offer(r, h, "2027-01-01T00:00:00Z", "0.17.0").empty());
-  CHECK(!u::offer(r, h, "2026-11-30T23:59:59Z", "0.17.0").empty());
+  CHECK(u::offer(r, h, "2027-01-01T00:00:00Z", "0.17.0") == u::no_information);  // expired: no information
+  CHECK(u::offer(r, h, "2026-11-30T23:59:59Z", "0.17.0") == u::no_information);
   u::Consent consent{r.version, 3, target, now, r.digest};
   CHECK(u::online(r, h, consent, now) == u::Decision::proceed);
   CHECK(u::online({}, h, consent, now) == u::Decision::defer);
@@ -124,7 +128,10 @@ TEST_CASE("loader update: installed ownership, freshness and consent bind the ex
   CHECK(!u::offer(r, h, now, "0.17.0").empty());
   h.sequence = r.sequence;
   h.digest = a;
-  CHECK_THROWS_AS(u::online(r, h, consent, now), std::exception);
+  CHECK(u::online(r, h, consent, now) == u::Decision::cancel);  // equivocation cancels (M6)
+  h.sequence = r.sequence + 1;
+  h.digest = d;
+  CHECK(u::online(r, h, consent, now) == u::Decision::cancel);  // older than one accepted
   h.sequence = 0;
   h.digest.clear();
   r.version = "0.18.1";
@@ -132,7 +139,10 @@ TEST_CASE("loader update: installed ownership, freshness and consent bind the ex
   CHECK(u::online(r, h, consent, now) == u::Decision::cancel);
   h.sequence = 0;
   h.failed.insert(r.version);
-  CHECK(!u::offer(r, h, now, "0.17.0").empty());
+  CHECK(u::offer(r, h, now, "0.17.0") == u::rolled_back_before);  // not offered by itself again (M2)
+  CHECK(u::offer(r, h, now, "0.17.0", true).empty());              // the player may choose it deliberately
+  r.disabled = true;
+  CHECK(!u::offer(r, h, now, "0.17.0", true).empty());  // nothing else is waived
 }
 
 TEST_CASE("loader update: transport refuses redirects outside release hosts and bounds response bodies") {
@@ -158,4 +168,21 @@ TEST_CASE("loader update: transport refuses redirects outside release hosts and 
   source.replies["https://github.com/redirected"] = {200, {}, "x"};
   CHECK(u::download(source, url, 1) == "x");
   CHECK_THROWS_AS(u::check_bytes({"x", 4, nl::sha256::of("data")}, "dat"), std::exception);
+}
+
+TEST_CASE("loader update: the released 0.16.0 is offered nothing but the manual way") {
+  // Its single winmm.dll has no updater, and no record may list a release without both DLLs.
+  CHECK_THROWS_AS(u::parse_record(changed(",\"wsock32\":" + quote(e), "")), std::exception);
+  const auto r = u::parse_record(record());
+  const auto receipt016 = u::parse_receipt("{\"schema\":1,\"version\":\"0.16.0\",\"dll_sha256\":" + quote(d) +
+                                           ",\"pdb_sha256\":null}");
+  CHECK_THROWS_AS(u::installed_version(u::Pair{d, ""}, receipt016, r), std::exception);
+  CHECK_THROWS_AS(u::installed_version(u::Pair{d, ""}, {}, r), std::exception);
+}
+
+TEST_CASE("loader update: the capability is decided without loading WinHTTP") {
+  // M3: every start may ask (acknowledge, the capability registry); only a click binds WinHTTP.
+  const bool loaded_before = GetModuleHandleW(L"winhttp.dll") != nullptr;
+  (void)nl::update::available();
+  if (!loaded_before) CHECK(GetModuleHandleW(L"winhttp.dll") == nullptr);
 }

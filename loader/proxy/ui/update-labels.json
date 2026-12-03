@@ -17,7 +17,12 @@
     "ready": "Both files are ready. Close the game when you are finished playing. The next start will test the update.",
     "stopped": "The loader update stopped.",
     "previous": "Last update result",
-    "close": "Close"
+    "close": "Close",
+    "waiting": "You approved this update. It is waiting for the game to close. You can withdraw the approval; nothing has been replaced yet.",
+    "withdraw": "Withdraw the approval",
+    "withdrawn": "The approval was withdrawn. Nothing was replaced.",
+    "again": "This version was rolled back after its startup trial on this computer, so it is not offered by itself. You can choose to try it again.",
+    "reinstall": "Try this version again"
   },
   "zh-CN": {
     "title": "加载器更新",
@@ -37,7 +42,12 @@
     "ready": "两个文件已就绪。玩完后请关闭游戏。下次启动时将测试更新。",
     "stopped": "加载器更新已停止。",
     "previous": "上次更新结果",
-    "close": "关闭"
+    "close": "关闭",
+    "waiting": "你已批准此更新，它正在等待游戏关闭。你可以撤回批准；目前尚未替换任何文件。",
+    "withdraw": "撤回批准",
+    "withdrawn": "已撤回批准。未替换任何文件。",
+    "again": "此版本在这台电脑上的启动测试后已被回滚，因此不会自动提供。你可以选择再试一次。",
+    "reinstall": "再次尝试此版本"
   },
   "zh-TW": {
     "title": "載入器更新",
@@ -57,7 +67,12 @@
     "ready": "兩個檔案都已就緒。遊玩完畢後請關閉遊戲。下次啟動時會測試更新。",
     "stopped": "載入器更新已停止。",
     "previous": "上次更新結果",
-    "close": "關閉"
+    "close": "關閉",
+    "waiting": "你已核准此更新，正在等待遊戲關閉。你可以撤回核准；目前尚未替換任何檔案。",
+    "withdraw": "撤回核准",
+    "withdrawn": "已撤回核准。沒有替換任何檔案。",
+    "again": "此版本在這台電腦上的啟動測試後已被還原，因此不會自動提供。你可以選擇再試一次。",
+    "reinstall": "再次嘗試此版本"
   },
   "ja": {
     "title": "ローダーの更新",
@@ -77,7 +92,12 @@
     "ready": "準備ができました。プレイが終わったらゲームを終了してください。次回起動時に更新をテストします。",
     "stopped": "ローダーの更新を停止しました。",
     "previous": "前回の更新結果",
-    "close": "閉じる"
+    "close": "閉じる",
+    "waiting": "この更新は承認済みで、ゲームの終了を待っています。承認は取り消せます。まだ何も置き換えていません。",
+    "withdraw": "承認を取り消す",
+    "withdrawn": "承認を取り消しました。何も置き換えていません。",
+    "again": "このバージョンはこのPCでの起動テスト後に元に戻されたため、自動では提示されません。もう一度試すこともできます。",
+    "reinstall": "このバージョンをもう一度試す"
   },
   "ko": {
     "title": "로더 업데이트",
@@ -97,7 +117,12 @@
     "ready": "두 파일이 준비됐습니다. 플레이를 마치면 게임을 종료하세요. 다음 실행 시 업데이트를 테스트합니다.",
     "stopped": "로더 업데이트가 중지됐습니다.",
     "previous": "지난 업데이트 결과",
-    "close": "닫기"
+    "close": "닫기",
+    "waiting": "이 업데이트를 승인했으며 게임이 종료되기를 기다리고 있습니다. 승인을 철회할 수 있으며, 아직 아무것도 교체되지 않았습니다.",
+    "withdraw": "승인 철회",
+    "withdrawn": "승인을 철회했습니다. 아무것도 교체되지 않았습니다.",
+    "again": "이 버전은 이 컴퓨터에서 시작 테스트 후 되돌려졌기 때문에 자동으로 제공되지 않습니다. 다시 시도하도록 선택할 수 있습니다.",
+    "reinstall": "이 버전 다시 시도"
   },
   "fr": {
     "title": "Mise à jour du chargeur",
@@ -117,7 +142,12 @@
     "ready": "Les deux fichiers sont prêts. Fermez le jeu à la fin de votre partie. La mise à jour sera testée au prochain démarrage.",
     "stopped": "La mise à jour du chargeur s’est arrêtée.",
     "previous": "Dernier résultat",
-    "close": "Fermer"
+    "close": "Fermer",
+    "waiting": "Vous avez approuvé cette mise à jour. Elle attend la fermeture du jeu. Vous pouvez retirer votre approbation : rien n’a encore été remplacé.",
+    "withdraw": "Retirer l’approbation",
+    "withdrawn": "L’approbation a été retirée. Rien n’a été remplacé.",
+    "again": "Cette version a été annulée après son essai de démarrage sur cet ordinateur ; elle n’est donc pas proposée d’elle-même. Vous pouvez choisir de la réessayer.",
+    "reinstall": "Réessayer cette version"
   },
   "ru": {
     "title": "Обновление загрузчика",
@@ -137,6 +167,11 @@
     "ready": "Оба файла готовы. Закройте игру, когда закончите играть. Обновление будет проверено при следующем запуске.",
     "stopped": "Обновление загрузчика остановлено.",
     "previous": "Результат предыдущего обновления",
-    "close": "Закрыть"
+    "close": "Закрыть",
+    "waiting": "Вы одобрили это обновление. Оно ждёт закрытия игры. Одобрение можно отозвать: пока ничего не заменено.",
+    "withdraw": "Отозвать одобрение",
+    "withdrawn": "Одобрение отозвано. Ничего не заменено.",
+    "again": "Эта версия была откачена после пробного запуска на этом компьютере, поэтому сама она больше не предлагается. Вы можете выбрать её снова.",
+    "reinstall": "Попробовать эту версию снова"
   }
 }

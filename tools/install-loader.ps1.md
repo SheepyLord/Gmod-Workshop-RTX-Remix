@@ -64,6 +64,13 @@ left in `native-loader`, including user edits, a deployment journal still needed
 unrecorded originals and ReShade settings. The removal target must resolve to the game's own
 `native-loader` directory. [ADR 0036](../docs/decisions/0036-remix-layers-as-short-copies.md)
 
+## Loader update journal
+
+After an install or uninstall that did not remove the state folder, a loader update journal
+(`native-loader\updates\journal.json`) is moved to `last-journal.json` beside it: it belonged to the loader
+just replaced or removed, so no start consults it again and the next approval starts clean
+([ADR 0317](../docs/decisions/0317-the-loader-updates-itself.md)).
+
 ## File access and failure handling
 
 Both operations check delete access and Windows delete sharing on every file they must remove,

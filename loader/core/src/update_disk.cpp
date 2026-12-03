@@ -26,8 +26,9 @@ struct PinnedPath {
                     "An update path is invalid.");
     for (const auto& part : rel) detail::require(part != ".." && part != ".", "An update path escapes its folder.");
     file = root / rel;
-    auto folder = file.root_path();
-    for (const auto& part : file.parent_path().relative_path()) {
+    // From the game root down: folders above it (a library moved with a junction) are not the updater's.
+    auto folder = root;
+    for (const auto& part : rel.parent_path()) {
       folder /= part;
       const auto path = fs::long_path(folder);
       auto open = [&] {
@@ -115,11 +116,28 @@ class Temporary {
     detail::require(file_ && scan(file_.get(), cap) == expected,
                     "The temporary update file changed before publication.");
   }
-  void move(const Path& to, bool replace) {
-    if (!MoveFileExW(fs::long_path(path_.file).c_str(), fs::long_path(to).c_str(),
-                     MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)))
-      failure("Windows could not replace the update file. It may still be in use.");
+  // A reader that has the destination open for a moment (a virus scanner, a backup or indexing service, a
+  // player's editor; any open handle, even one shared for deletion) makes a replacing MoveFileEx fail with a
+  // sharing error. Such a refusal is retried for up to two seconds; `still` runs before each retry and throws
+  // when the destination is no longer the file that was checked. A file that stays open (a running game's
+  // mapped DLL) still fails after the last try.
+  template <class Check>
+  void move(const Path& to, bool replace, Check still) {
+    for (unsigned attempt = 0;; ++attempt) {
+      if (MoveFileExW(fs::long_path(path_.file).c_str(), fs::long_path(to).c_str(),
+                      MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)))
+        break;
+      const auto code = GetLastError();
+      if (attempt >= 40 ||
+          (code != ERROR_ACCESS_DENIED && code != ERROR_SHARING_VIOLATION && code != ERROR_LOCK_VIOLATION))
+        failure("Windows could not replace the update file. It may still be in use.");
+      Sleep(50);
+      still();
+    }
     moved_ = true;
+  }
+  void move(const Path& to, bool replace) {
+    move(to, replace, [] {});
   }
 
  private:
@@ -154,6 +172,37 @@ struct Lease::Data {
                     "The update lock or image is not an ordinary file.");
   }
 };
+std::vector<std::string> WindowsStore::list(std::string_view folder) {
+  std::vector<std::string> entries;
+  PinnedPath path(root_, std::string(folder) + "x", false);
+  if (!path.parents_exist) return entries;
+  WIN32_FIND_DATAW found{};
+  const auto pattern = fs::long_path(path.file.parent_path()) + L"\\*";
+  const HANDLE find =
+      FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &found, FindExSearchNameMatch, nullptr, 0);
+  if (find == INVALID_HANDLE_VALUE) return entries;
+  do {
+    const std::wstring_view name = found.cFileName;
+    if (name == L"." || name == L".." || (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+    auto entry = fs::utf8(fs::Path(name));
+    if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) entry += '/';
+    entries.push_back(std::move(entry));
+  } while (FindNextFileW(find, &found) && entries.size() < 4096);
+  FindClose(find);
+  return entries;
+}
+void WindowsStore::remove_folder(std::string_view folder) noexcept {
+  try {
+    std::wstring target;
+    {
+      PinnedPath path(root_, std::string(folder) + "x", false);  // checks the chain, then lets go of it
+      if (!path.parents_exist) return;
+      target = fs::long_path(path.file.parent_path());
+    }
+    RemoveDirectoryW(target.c_str());  // fails, harmlessly, unless the folder is empty
+  } catch (...) {
+  }
+}
 Lease::Lease(const Path& root, std::string_view rel, bool shared, bool create)
     : data_(std::make_unique<Data>(root, rel, shared, create)) {}
 Lease::~Lease() = default;
@@ -213,6 +262,11 @@ void WindowsStore::place(std::string_view from, std::string_view to, const std::
                     "The destination was moved during the update.");
   }
   current.reset();
-  temp.move(dest.file, replace);
+  temp.move(dest.file, replace, [&] {
+    if (!replace) return;
+    // Between tries the destination must still hold the bytes that were checked above.
+    auto again = open_read(dest.file);
+    detail::require(scan(again.get(), cap) == before, "The destination changed before an update file could be placed.");
+  });
 }
 }  // namespace nl::update

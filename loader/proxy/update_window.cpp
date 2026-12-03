@@ -22,6 +22,8 @@ struct UI {
   NL_UI(user, SetTimer);
   NL_UI(user, KillTimer);
   NL_UI(user, SetThreadDpiAwarenessContext);
+  NL_UI(user, GetForegroundWindow);
+  NL_UI(user, GetWindowThreadProcessId);
   NL_UI(gdi, CreateSolidBrush);
   NL_UI(gdi, DeleteObject);
   NL_UI(gdi, SetBkColor);
@@ -70,7 +72,7 @@ struct Dialog {
   json::Value labels;
   Review reviewed;
   std::future<Review> work;
-  bool installing = false;
+  bool installing = false, withdrawing = false;
   std::string previous;
   HBRUSH brush{};
   ~Dialog() {
@@ -89,7 +91,7 @@ struct Dialog {
     if (!work.valid() || work.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     reviewed = work.get();
     if (installing) {
-      show(h, label("ready"));
+      show(h, withdrawing ? label("withdrawn") : label("ready"));
       buttons(h, false, reviewed.record.has_value());
       api().SetDlgItemTextW(h, IDCANCEL, wide(label("close")).c_str());
       api().EnableWindow(api().GetDlgItem(h, IDCANCEL), TRUE);
@@ -106,6 +108,13 @@ struct Dialog {
       info += "\r\nbin\\win64\\" + std::string(update::names[i]) + ".dll     " + std::to_string(r.files[i].size) + " " +
               label("bytes");
     info += "\r\n\r\n" + label("signed") + " " + r.key + "\r\n\r\n";
+    if (reviewed.pending || reviewed.again) {
+      // The same button withdraws a waiting approval, or installs a version rolled back here before, deliberately.
+      show(h, info + (reviewed.pending ? label("waiting") : label("again")));
+      api().SetDlgItemTextW(h, install_id, wide(reviewed.pending ? label("withdraw") : label("reinstall")).c_str());
+      buttons(h, true, true);
+      return;
+    }
     if (reviewed.message.empty())
       info += label("explain");
     else if (r.disabled)
@@ -153,13 +162,18 @@ INT_PTR CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l) noexcept {
           open_page(d->reviewed);
           return TRUE;
         }
-        if (LOWORD(w) == install_id && !d->installing && d->reviewed.record && d->reviewed.message.empty()) {
+        if (LOWORD(w) == install_id && !d->installing && d->reviewed.record &&
+            (d->reviewed.message.empty() || d->reviewed.pending || d->reviewed.again)) {
           d->installing = true;
+          d->withdrawing = d->reviewed.pending;
           d->buttons(h, false, false);
-          d->show(h, d->label("downloading"));
+          d->show(h, d->withdrawing ? d->label("checking") : d->label("downloading"));
           u.EnableWindow(u.GetDlgItem(h, IDCANCEL), FALSE);
           d->work = std::async(std::launch::async, [r = d->reviewed] {
-            install(r);
+            if (r.pending)
+              withdraw();
+            else
+              install(r, r.again);
             return r;
           });
           return TRUE;
@@ -200,7 +214,13 @@ void window() {
   }
   Layout t;
   t.dword(WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_CENTER | DS_SETFONT | DS_MODALFRAME);
-  t.dword(WS_EX_APPWINDOW);
+  // The window answers the player's click in the game's menu, so the game is the foreground application and the
+  // window takes the focus from the game. If anything else is in front (a request that did not come from a click
+  // in the game), it opens without taking the focus from that application.
+  DWORD front = 0;
+  if (u.GetForegroundWindow && u.GetWindowThreadProcessId)
+    if (const auto window = u.GetForegroundWindow()) u.GetWindowThreadProcessId(window, &front);
+  t.dword(WS_EX_APPWINDOW | (front == GetCurrentProcessId() ? 0 : WS_EX_NOACTIVATE));
   t.words.insert(t.words.end(), {4, 0, 0, 390, 202, 0, 0});
   t.text(wide(d.label("title")));
   t.words.push_back(10);

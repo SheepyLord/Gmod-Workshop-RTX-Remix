@@ -55,7 +55,17 @@ std::string header(HINTERNET h, DWORD name) {
   return value;
 }
 }  // namespace
-bool available() noexcept { return signatures::trusts(signatures::Purpose::loader_update) && api().complete(); }
+// Decided without loading anything: a trusted key and System32's winhttp.dll on disk. WinHTTP itself is bound
+// only when a player's click asks for the release record (GitHub::get), never at an ordinary start.
+bool available() noexcept {
+  if (!signatures::trusts(signatures::Purpose::loader_update)) return false;
+  wchar_t path[MAX_PATH]{};
+  const auto n = GetSystemDirectoryW(path, MAX_PATH);
+  if (!n || n + 13 >= MAX_PATH) return false;
+  wcscat_s(path, L"\\winhttp.dll");
+  const auto attributes = GetFileAttributesW(path);
+  return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
 Response GitHub::get(const std::string& url, std::size_t cap) {
   detail::require(api().complete() && redirect_allowed(url),
                   "Windows HTTPS or the requested release host is unavailable.");

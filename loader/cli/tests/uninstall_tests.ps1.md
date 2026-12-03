@@ -9,6 +9,7 @@ built with [`gmapack.py`](../../../tools/gmapack/gmapack.py.md) that has a paylo
 |---|---|
 | `-WhatIf` | Nothing is removed |
 | The bootstrap DLL edited | The script refuses (`changed or untracked`) before any deployed file is removed |
+| An update journal, then the installer run again, then the uninstaller | Each moves `updates\journal.json` to `last-journal.json` (ADR 0317) |
 | Default run | The deployed files, the folders the loader made, the journal, the lock and the bootstrap are gone; `config.json` stays |
 | `-RemoveConfig` after a fresh deployment | The game folder is file for file (size, time) as before the first install |
 | A folder Steam manages, without `-AllowSteamManaged` | Refused, nothing removed; with the flag, everything removed |

@@ -128,12 +128,9 @@ Record parse_record(std::string_view bytes) {
   std::set<std::string> versions;
   std::set<Pair> pairs;
   for (const auto& item : field(top, "known").as_array()) {
+    // Every release that can update itself has both DLLs; 0.16.0 and earlier never appear here.
     keys(item, {"version", "winmm", "wsock32"});
-    Known k{version(field(item, "version")), {hash(field(item, "winmm")), {}}};
-    if (const auto* socket = item.find("wsock32"))
-      k.hashes[1] = hash(*socket);
-    else
-      require(k.version == "0.16.0", "Only the released single-DLL loader may omit wsock32.");
+    Known k{version(field(item, "version")), {hash(field(item, "winmm")), hash(field(item, "wsock32"))}};
     require(newer(r.version, k.version) && versions.insert(k.version).second && pairs.insert(k.hashes).second,
             "The release history contains a duplicate or a version that is not earlier.");
     r.known.push_back(std::move(k));
@@ -150,6 +147,9 @@ Record authenticate(std::string_view bytes, std::string_view sidecar) {
   return r;
 }
 std::string installed_version(const Pair& files, const std::optional<Receipt>& receipt, const Record& r) {
+  // Every loader that can update itself has both DLLs; 0.16.0's single winmm.dll is updated by hand.
+  require(!files[0].empty() && !files[1].empty(),
+          "The installed loader cannot update itself. Install the new release by hand.");
   if (receipt) {
     require(receipt->installed.hashes == files, "The installed DLLs differ from the install receipt.");
     return receipt->installed.version;
@@ -169,25 +169,26 @@ void accept(History& h, const Record& r) {
   h.digest = r.digest;
   h.revoked.insert(r.revoked.begin(), r.revoked.end());
 }
-std::string offer(const Record& r, const History& h, std::string_view now, std::string_view installed) {
+std::string offer(const Record& r, const History& h, std::string_view now, std::string_view installed,
+                  bool deliberate) {
   try {
     check_sequence(r, h);
   } catch (const std::exception& e) {
     return e.what();
   }
-  if (!valid_time(now) || now < r.issued || now >= r.expires)
-    return "The update record is outside its validity period.";
+  if (!valid_time(now) || now < r.issued || now >= r.expires) return std::string(no_information);
   if (r.disabled) return "Loader updates have been disabled by the project.";
   if (revoked(r, h)) return "The project has revoked a DLL in this release.";
-  if (h.failed.contains(r.version)) return "This version previously failed its startup trial.";
+  if (h.failed.contains(r.version) && !deliberate) return std::string(rolled_back_before);
   if (!newer(r.version, installed)) return "The installed loader is already up to date.";
   return {};
 }
 Decision online(const std::optional<Record>& r, const History& h, const Consent& c, std::string_view now) {
   if (!r) return Decision::defer;
-  check_sequence(*r, h);
-  require(r->sequence >= c.sequence && (r->sequence != c.sequence || r->digest == c.digest),
-          "The online record is older than the consent or reuses its sequence.");
+  // An older record, or another record with a sequence already seen, is evidence of a signing problem.
+  if (!(r->sequence > h.sequence || (r->sequence == h.sequence && r->digest == h.digest)) ||
+      r->sequence < c.sequence || (r->sequence == c.sequence && r->digest != c.digest))
+    return Decision::cancel;
   if (!valid_time(now) || now < r->issued || now >= r->expires) return Decision::defer;
   if (r->disabled || revoked(*r, h) || r->version != c.version || r->hashes() != c.hashes ||
       h.failed.contains(c.version))
@@ -195,22 +196,29 @@ Decision online(const std::optional<Record>& r, const History& h, const Consent&
   return Decision::proceed;
 }
 Start start(const Journal& j, const Pair& installed, bool off) {
-  if (off) return Start::plain;
+  const auto& old = j.old.hashes;
+  const auto& next = j.consent.hashes;
+  // Each slot holds the old or the new file of this update; anything else was put there by someone else.
+  const bool ours = (installed[0] == old[0] || installed[0] == next[0]) &&
+                    (installed[1] == old[1] || installed[1] == next[1]);
   switch (j.phase) {
     case Phase::pending:
-      return installed == j.old.hashes ? Start::retry_after_exit : Start::plain;
+      return installed == old ? Start::retry_after_exit : Start::retire;
     case Phase::swapping:
+      if (!ours) return Start::retire;
+      return installed == old || installed == next ? Start::recover_after_exit : Start::plain;
     case Phase::restoring:
-      return Start::plain;
+      if (!ours) return Start::retire;
+      return installed == old ? Start::recover_after_exit : Start::plain;
     case Phase::trial:
-      if (installed != j.consent.hashes || j.attempts >= 2) return Start::rollback;
-      return Start::count;
+      if (installed != next) return Start::retire;
+      if (j.attempts >= 2) return Start::rollback;
+      return off ? Start::normal : Start::count;  // a start with an off switch spends no attempt
     case Phase::committed:
-      return installed == j.consent.hashes ? Start::normal : Start::plain;
-    case Phase::cancelled:
     case Phase::rolled_back:
-      return installed == j.old.hashes ? Start::normal : Start::plain;
+    case Phase::cancelled:
+      return Start::retire;
   }
-  return Start::plain;
+  return Start::normal;
 }
 }  // namespace nl::update

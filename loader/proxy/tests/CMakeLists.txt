@@ -224,7 +224,7 @@ foreach(layout IN ITEMS bin main)
     ${update_route} --repo "${PROJECT_SOURCE_DIR}" --old "$<TARGET_FILE_DIR:nl_winmm_signed_test>"
     --new "$<TARGET_FILE_DIR:nl_winmm_update_fixture>" --nlctl "$<TARGET_FILE:nlctl_test>"
     --scratch "${PROJECT_SOURCE_DIR}/out/tmp/update-${layout}")
-  set_tests_properties(nl_loader_update_${layout} PROPERTIES TIMEOUT 240)
+  set_tests_properties(nl_loader_update_${layout} PROPERTIES TIMEOUT 480)
 endforeach()
 
 add_test(NAME nl_running_game_claims

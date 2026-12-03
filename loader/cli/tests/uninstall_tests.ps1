@@ -69,6 +69,13 @@ try {
     Install-All $game $gma
     Check (Test-Path -LiteralPath $mod) 'apply did not place mod.usda'
 
+    # An update journal belongs to the loader being replaced or removed: install and uninstall retire it (ADR 0317).
+    $journal = Join-Path $state 'updates\journal.json'
+    $retired = Join-Path $state 'updates\last-journal.json'
+    Write-Utf8 $journal '{"phase":"committed"}'
+    & $installer -GameRoot $game -Config $Config | Out-Null
+    Check (-not (Test-Path -LiteralPath $journal) -and (Test-Path -LiteralPath $retired)) 'install kept the update journal'
+
     # -WhatIf: checks and a dry run only.
     & $uninstaller -GameRoot $game -Config $Config -WhatIf | Out-Null
     Check ((Test-Path -LiteralPath $mod) -and (Test-Path -LiteralPath $dll)) 'WhatIf removed something'
@@ -81,7 +88,10 @@ try {
     [IO.File]::WriteAllBytes($dll, $bytes)
 
     # Default: everything the loader deployed and the bootstrap go; config.json stays.
+    Write-Utf8 $journal '{"phase":"pending"}'
     & $uninstaller -GameRoot $game -Config $Config
+    Check (-not (Test-Path -LiteralPath $journal)) 'uninstall kept the update journal'
+    Remove-Item -LiteralPath (Join-Path $state 'updates') -Recurse -Force  # this test's own stand-in, not the loader's
     Check (-not (Test-Path -LiteralPath $mod) -and -not (Test-Path -LiteralPath (Join-Path $game 'rtx-remix'))) 'deployed files left'
     Check (-not (Test-Path -LiteralPath $dll)) 'bootstrap left'
     Check (-not (Test-Path -LiteralPath (Join-Path $state 'state.json')) -and -not (Test-Path -LiteralPath (Join-Path $state 'lock'))) 'journal or lock left'

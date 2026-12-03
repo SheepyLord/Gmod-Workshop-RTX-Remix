@@ -115,6 +115,9 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: windows-2022
+    # The loader-update signing secret lives in this environment only. Creating it, storing the secret there and
+    # protecting it with required reviewers is a repository setting the project owner makes (ADR 0317).
+    environment: loader-release
     permissions:
       contents: write
     steps:
@@ -128,29 +131,43 @@ jobs:
           name: gmod-native-loader
           path: dist
 
+      # A tag with a prerelease part (v1.2.3-rc.1) is published as a prerelease, never as "latest", and carries no
+      # update record: players are offered only full releases. A full release's record is made from the record
+      # now published at "latest" (verified before it is believed), or as the first one when none exists yet.
       - name: Sign the loader update for this tag
         shell: pwsh
         env:
           NL_LOADER_UPDATE_KEY: ${{ secrets.NL_LOADER_UPDATE_KEY }}
           RELEASE_TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if ($env:RELEASE_TAG.Contains('-')) { 'A prerelease tag: no loader-update record.'; exit 0 }
           if (-not $env:NL_LOADER_UPDATE_KEY) { throw 'The loader-update signing secret is missing. Nothing was released.' }
           $bundle = @(Get-ChildItem dist -Filter '*.zip' | Where-Object Name -NotLike '*-symbols.zip')
           if ($bundle.Count -ne 1) { throw 'Expected one end-user bundle.' }
-          python tools/loader_update_release.py --bundle ($bundle[0].FullName) --out dist --tag $env:RELEASE_TAG --nlctl out/release-tools/nlctl.exe --require-release
+          $history = @('--first')
+          gh release download --repo $env:REPOSITORY --pattern 'loader-update.json*' --dir out/previous
+          if ($LASTEXITCODE -eq 0) { $history = @('--previous', 'out/previous') }
+          else { 'No published loader-update record: this is the first release that can update itself.' }
+          python tools/loader_update_release.py make @history --bundle ($bundle[0].FullName) --out dist --tag $env:RELEASE_TAG --nlctl out/release-tools/nlctl.exe --require-release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # The tag's name and the repository reach the shell only as environment variables, never pasted into
       # the script: a tag name is text whoever pushes it chooses, and a name such as v$(...) would run in
       # this job, which holds a token that can write releases (review R19, F-01).
+      # DRAFT notes (review M8): the wording awaits the project owner's confirmation before any tag.
       - name: GitHub release with the bundle
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
-        run: >-
-          gh release create "$RELEASE_TAG" dist/*.zip dist/*.dll dist/loader-update.json dist/loader-update.json.sig
-          --repo "$REPOSITORY"
-          --title "Native loader $RELEASE_TAG"
-          --notes "For a manual install, close Garry's Mod and copy both DLLs from the main zip to bin/win64. Keep your existing native-loader/config.json. The symbols zip is optional."
+        run: |
+          kind=(--latest)
+          case "$RELEASE_TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
+          shopt -s nullglob
+          gh release create "$RELEASE_TAG" dist/*.zip dist/*.dll dist/loader-update.json* "${kind[@]}" \
+            --repo "$REPOSITORY" \
+            --title "Native loader $RELEASE_TAG" \
+            --notes "For a manual install, close Garry's Mod and copy both DLLs from the main zip to bin/win64. Keep your existing native-loader/config.json. The symbols zip is optional."

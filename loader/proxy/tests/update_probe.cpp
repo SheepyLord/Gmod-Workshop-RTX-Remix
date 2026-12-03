@@ -16,7 +16,9 @@ int update_probe(const wchar_t* marker) {
   request();  // a duplicate request must leave just one window
   bool clicked = false;
   std::wstring text;
-  for (int i = 0; i < 500; ++i) {
+  bool done = false, seen = false;
+  // Up to 90 seconds by the clock: downloads and checks are slow on a busy machine.
+  for (const auto end = GetTickCount64() + 90000; !done && GetTickCount64() < end;) {
     HWND window = nullptr;
     while ((window = FindWindowExW(nullptr, window, L"#32770", L"Loader update"))) {
       DWORD pid{};
@@ -24,6 +26,7 @@ int update_probe(const wchar_t* marker) {
       if (pid == GetCurrentProcessId()) break;
     }
     if (window) {
+      seen = true;
       wchar_t line[2048]{};
       GetWindowTextW(GetDlgItem(window, 100), line, 2048);
       text = line;
@@ -32,25 +35,36 @@ int update_probe(const wchar_t* marker) {
         if (GetFileAttributesW(L"native-loader/test-update-source/decline") != INVALID_FILE_ATTRIBUTES) {
           SendMessageW(window, WM_COMMAND, IDCANCEL, 0);
           text = L"Declined.";
-          break;
+          done = true;
+          continue;
         }
         if (text.find(L"test-only") == text.npos || text.find(L"wsock32.dll") == text.npos) return 72;
-        SendMessageW(button, BM_CLICK, 0, 0);
+        // The button's own notification to the dialog: BM_CLICK goes through simulated mouse input, which a
+        // person using the machine at the same moment can take away.
+        SendMessageW(window, WM_COMMAND, MAKEWPARAM(101, BN_CLICKED), reinterpret_cast<LPARAM>(button));
         clicked = true;
       }
       if (text.starts_with(L"Both files are ready.") || text.starts_with(L"No update information") ||
+          text.starts_with(L"The approval was withdrawn.") ||
           text.starts_with(L"The loader update stopped.") || text.find(L"project has paused") != text.npos) {
         SendMessageW(window, WM_COMMAND, IDCANCEL, 0);
-        break;
+        done = true;
+        continue;
       }
     }
     Sleep(30);
   }
+  if (!done)  // says what the probe saw, for the test's failure message
+    text = std::wstring(L"PROBE TIMEOUT window=") + (seen ? L"1" : L"0") + L" clicked=" + (clicked ? L"1" : L"0") +
+           L" text=" + text;
   const auto length =
       WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
   std::string utf8(length, 0);
   WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), utf8.data(), length, nullptr, nullptr);
-  std::ofstream(std::filesystem::path(marker), std::ios::binary) << utf8;
+  // Written aside and renamed: the test reads the marker as soon as it exists, never half-written.
+  const auto partial = std::filesystem::path(marker).concat(L".partial");
+  std::ofstream(partial, std::ios::binary) << utf8;
+  MoveFileExW(partial.c_str(), marker, MOVEFILE_REPLACE_EXISTING);
   for (int i = 0; i < 1200 && GetFileAttributesW(L"native-loader/test-update-source/hold") != INVALID_FILE_ATTRIBUTES;
        ++i)
     Sleep(50);

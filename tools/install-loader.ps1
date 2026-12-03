@@ -418,6 +418,13 @@ try {
         }
     }
 }
+# An update journal belongs to the loader just replaced or removed: retired, it is never consulted again and the
+# next approval starts clean (ADR 0317). With -RemoveState the whole state folder is already gone.
+$updateJournal = Join-Path $stateDir 'updates\journal.json'
+if (Test-Path -LiteralPath $updateJournal -PathType Leaf) {
+    Move-Item -LiteralPath $updateJournal -Destination (Join-Path $stateDir 'updates\last-journal.json') -Force
+    Write-Host "Retired the loader update journal: $updateJournal"
+}
 if ($Uninstall) {
     foreach ($path in $restored) { Write-Host "Put back the original $path" }
     Write-Host "Bootstrap uninstalled: $resolvedRoot (state retained: $(-not $RemoveState))"

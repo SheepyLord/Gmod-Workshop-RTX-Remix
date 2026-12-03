@@ -103,13 +103,13 @@ std::string encode(const Journal& j) {
          "},\"old_version\":" + quote(j.old.version) + ",\"old\":" + pair_json(j.old.hashes) +
          ",\"symbols\":" + pair_json(j.symbols) + ",\"old_receipt\":" + nullable(j.old_receipt) +
          ",\"new_receipt\":" + quote(j.new_receipt) + ",\"helper\":" + quote(j.helper) +
-         ",\"attempts\":" + std::to_string(j.attempts) + "}\n";
+         ",\"attempts\":" + std::to_string(j.attempts) + ",\"tries\":" + std::to_string(j.tries) + "}\n";
 }
 Journal journal(std::string_view bytes) {
   const auto v = document(bytes);
   schema(v);
   keys(v, {"schema", "phase", "consent", "old_version", "old", "symbols", "old_receipt", "new_receipt", "helper",
-           "attempts"});
+           "attempts", "tries"});
   Journal j;
   const auto phase = field(v, "phase").as_string();
   const auto it = std::find(phases.begin(), phases.end(), phase);
@@ -122,8 +122,7 @@ Journal journal(std::string_view bytes) {
   require(!j.consent.hashes[0].empty() && !j.consent.hashes[1].empty(), "The consent must name both replacement DLLs.");
   j.old = {version(field(v, "old_version")), read_pair(field(v, "old"))};
   j.symbols = read_pair(field(v, "symbols"));
-  require(!j.old.hashes[0].empty() && (!j.old.hashes[1].empty() || j.old.version == "0.16.0"),
-          "The journal has an invalid original pair.");
+  require(!j.old.hashes[0].empty() && !j.old.hashes[1].empty(), "The journal has an invalid original pair.");
   j.old_receipt = maybe_hash(field(v, "old_receipt"));
   j.new_receipt = hash(field(v, "new_receipt"));
   j.helper = hash(field(v, "helper"));
@@ -132,6 +131,9 @@ Journal journal(std::string_view bytes) {
   const auto attempts = field(v, "attempts").as_int();
   require(attempts >= 0 && attempts <= 2, "The update journal has an invalid trial count.");
   j.attempts = static_cast<unsigned>(attempts);
+  const auto tries = field(v, "tries").as_int();
+  require(tries >= 0 && tries <= max_tries, "The update journal has an invalid retry count.");
+  j.tries = static_cast<unsigned>(tries);
   return j;
 }
 }  // namespace nl::update

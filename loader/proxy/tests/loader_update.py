@@ -8,12 +8,12 @@ import json
 import os
 from pathlib import Path
 import shutil
-import struct
 import subprocess
 import tempfile
 import time
 
 FILES = ('winmm', 'wsock32')
+FINISHED = 'loader.update=The update helper has finished.'
 K = ctypes.WinDLL('kernel32', use_last_error=True)
 K.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
                           wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
@@ -30,7 +30,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def wait(check, label, seconds=24):
+def wait(check, label, seconds=40):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if check():
@@ -44,24 +44,18 @@ def write(path, value):
     path.write_bytes((json.dumps(value) + '\n').encode('utf-8'))
 
 
-def setup(args, folder):
+def setup(args, folder, case):
     apps = folder / 'steamapps'
+    if case == 'junction':
+        # Players move Steam libraries with junctions; the updater pins only what lies below the game root.
+        real = folder / 'moved-library'
+        real.mkdir(parents=True)
+        subprocess.run(['cmd', '/d', '/c', 'mklink', '/J', str(apps), str(real)], check=True, capture_output=True)
     root = apps / 'common/Synthetic Game'
     bin_dir = root / 'bin/win64'
     bin_dir.mkdir(parents=True)
     source = root / 'native-loader/test-update-source'
     source.mkdir(parents=True)
-    # One installed depot, one ordinary file. The test never consults a Steam installation.
-    (apps / 'appmanifest_4000.acf').write_text('"AppState" { "appid" "4000" "installdir" "Synthetic Game" "StateFlags" "4"'
-                                               ' "InstalledDepots" { "1" { "manifest" "2" } } }', encoding='ascii')
-    cache = folder / 'depotcache'
-    cache.mkdir()
-    entry = b'\x0a\x08game.txt'
-    payload = b'\x0a' + bytes([len(entry)]) + entry
-    meta = b'\x08\x01\x10\x02\x20\x00'
-    (cache / '1_2.manifest').write_bytes(struct.pack('<II', 0x71F617D0, len(payload)) + payload +
-                                          struct.pack('<II', 0x1F4812BE, len(meta)) + meta +
-                                          struct.pack('<III', 0x1B81B817, 0, 0x32C415AB))
     exe = (root / 'gmod_win64.exe') if args.launcher else (bin_dir / 'gmod.exe')
     shutil.copyfile(args.host, exe)
     if args.launcher:
@@ -83,10 +77,11 @@ def setup(args, folder):
         files['bin/win64/' + dll] = dict(asset=asset, size=len(image), sha256=digest(image))
     now = datetime.now(timezone.utc)
     stamp = lambda dt: dt.strftime('%Y-%m-%dT%H:%M:%SZ')
-    record = dict(schema=1, sequence=7, issued=stamp(now-timedelta(days=1)), expires=stamp(now+timedelta(days=1)),
-                  disabled=False, known=[dict(version='0.16.0', **old)], revoked=[],
-                  release=dict(version='0.17.0', url='https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v0.17.0',
-                               zip=dict(asset=stem+'+1234abcd.zip', size=20, sha256='e'*64), files=files))
+    record = dict(schema=1, sequence=int(now.timestamp()), issued=stamp(now-timedelta(days=1)),
+                  expires=stamp(now+timedelta(days=1)), disabled=False, known=[dict(version='0.16.0', **old)],
+                  revoked=[], release=dict(version='0.17.0',
+                                           url='https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v0.17.0',
+                                           zip=dict(asset=stem+'+1234abcd.zip', size=20, sha256='e'*64), files=files))
     publish(args, source, record)
     return root, exe, source, record
 
@@ -99,124 +94,199 @@ def publish(args, source, record):
 
 
 def scenario(args, folder, case):
-    root, exe, source, record = setup(args, folder)
+    root, exe, source, record = setup(args, folder, case)
     state = root / 'native-loader'
     updates = state / 'updates'
+    status = root / 'garrysmod/data/native-loader/status.json'
     before_config = (state / 'config.json').read_bytes()
     marker = root / 'review.txt'
+    rundll32 = Path(os.environ['SystemRoot']) / 'System32/rundll32.exe'
     env = dict(os.environ, NATIVE_LOADER_EXIT_REPORT='quiet', NATIVE_LOADER_LOADING_WINDOW='off')
     env.pop('NATIVE_LOADER_DISABLE', None)
+    old_helper = digest((args.old / ('wsock32.dll' if args.launcher else 'winmm.dll')).read_bytes())
+
     def game(*argv):
         return subprocess.Popen([str(exe), *map(str, argv), '+gmod_language', 'en'], env=env, cwd=root,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
+
     def start(*extra):
         return game(root / 'entry.txt', state / 'logs/loader.log', *extra).wait(timeout=35)
+
+    def journal():
+        # A finished update is retired to last-journal.json at once; no start reads it.
+        for name, prefix in (('journal.json', ''), ('last-journal.json', 'retired:')):
+            try:
+                value = json.loads((updates / name).read_bytes())
+                value['phase'] = prefix + value['phase']
+                return value
+            except (OSError, ValueError):
+                continue
+        return {}
+
     def phase():
+        return journal().get('phase', '')
+
+    def log_text():
         try:
-            return json.loads((updates / 'journal.json').read_bytes())['phase']
-        except (OSError, ValueError):
+            return (updates / 'update.log').read_text(encoding='utf-8')
+        except OSError:
             return ''
+
+    def finished():
+        return log_text().count(FINISHED)
+
+    def wait_helper(before, label):
+        # Synchronised with the helper's exit (its last line), never with a journal phase it may still be writing.
+        try:
+            wait(lambda: finished() > before, label, 60)
+        except AssertionError as e:
+            # Which processes of this scenario still run (and so may hold the loader's files).
+            ps = subprocess.run(['powershell', '-NoProfile', '-Command',
+                                 'Get-CimInstance Win32_Process | Where-Object CommandLine -like "*' + str(folder) +
+                                 '*" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }'],
+                                capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            raise AssertionError((case, label, phase(), log_text(), ps.stdout)) from e
+
+    def helper_running():
+        lock = exclusive(updates / 'helper.lock')
+        if lock == INVALID:
+            return True
+        K.CloseHandle(lock)
+        return False
+
+    def read_marker():
+        # The probe renames its finished marker into place; a scanner may still hold it for a moment.
+        found = []
+
+        def readable():
+            try:
+                found.append(marker.read_text(encoding='utf-8'))
+                return True
+            except PermissionError:
+                return False
+        wait(readable, 'the review marker to be readable', 10)
+        return found[-1]
+
+    def staged():
+        return list((updates / 'stage').iterdir()) if (updates / 'stage').exists() else []
+
     def check_files(expected):
         for name in FILES:
             dll = name + '.dll'
             assert (root / 'bin/win64' / dll).read_bytes() == (expected / dll).read_bytes(), (case, dll)
-    def wait_phase(wanted):
-        try:
-            wait(lambda: phase() == wanted, wanted)
-        except AssertionError as e:
-            log = updates / 'update.log'
-            raise AssertionError((case, wanted, phase(), log.read_text(encoding='utf-8') if log.exists() else 'no log')) from e
+
+    def review(clicked='Both files are ready.'):
+        p = game('--review-update', marker)
+        wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
+        assert marker.exists(), (case, p.poll())
+        message = read_marker()
+        marker.unlink()
+        assert message.startswith(clicked), (case, message)
+        return p
+
     assert start() == 0 and not updates.exists()  # no background check on the normal entry point
     if case == 'missing':
+        # The registry line for "self-update" is the lead's (capabilities.cpp); a test proxy can force the name in.
+        env['NATIVE_LOADER_TEST_SELF_UPDATE'] = '1'
+        assert start() == 0 and 'self-update' in json.loads(status.read_bytes())['capabilities'], case
+        env.pop('NATIVE_LOADER_TEST_SELF_UPDATE')
         (source / 'loader-update.json').unlink()
     if case == 'decline':
         (source / 'decline').touch()
     if case == 'truncated':
         (source / record['release']['files']['bin/win64/wsock32.dll']['asset']).write_bytes(b'MZ')
-    if case in ('wrong-name','wrong-version','wrong-pe'):
+    if case in ('wrong-name', 'wrong-version', 'wrong-pe'):
         image = b'not a PE file' if case == 'wrong-pe' else (args.old / ('wsock32.dll' if case == 'wrong-name' else 'winmm.dll')).read_bytes()
         entry = record['release']['files']['bin/win64/winmm.dll']
-        entry.update(sha256=digest(image),size=len(image))
+        entry.update(sha256=digest(image), size=len(image))
         (source / entry['asset']).write_bytes(image)
         publish(args, source, record)
     if case == 'repair':
         hashes = record['known'][0]
-        foreign = state/'original/winmm.dll'
+        foreign = state / 'original/winmm.dll'
         foreign.parent.mkdir()
         foreign.write_bytes(b'original sound mod')
         original = {'dll_sha256': digest(foreign.read_bytes()).upper(), 'pdb_sha256': None}
-        receipt_before = dict(schema=1,version='0.16.0',dll_sha256=hashes['winmm'].upper(),pdb_sha256=digest(b'winmm').upper(),
-                              wsock32=dict(dll_sha256=hashes['wsock32'].upper(),pdb_sha256=digest(b'wsock32').upper()),original=original)
-        write(state/'bootstrap-install.json',receipt_before)
-        saved_receipt = (state/'bootstrap-install.json').read_bytes()
+        receipt_before = dict(schema=1, version='0.16.0', dll_sha256=hashes['winmm'].upper(), pdb_sha256=digest(b'winmm').upper(),
+                              wsock32=dict(dll_sha256=hashes['wsock32'].upper(), pdb_sha256=digest(b'wsock32').upper()), original=original)
+        write(state / 'bootstrap-install.json', receipt_before)
+        saved_receipt = (state / 'bootstrap-install.json').read_bytes()
     (source / 'hold').touch()
-    p = game('--review-update', marker)
     lock = INVALID
+    p = None
     try:
-        wait(lambda: marker.exists() or p.poll() is not None, 'review window', 40)
+        p = game('--review-update', marker)
+        wait(lambda: marker.exists() or p.poll() is not None, 'review window', 110)
         assert marker.exists(), (case, p.poll())
-        message = marker.read_text(encoding='utf-8')
-        if case in ('missing', 'decline', 'truncated','wrong-name','wrong-version','wrong-pe'):
+        message = read_marker()
+        marker.unlink()
+        if case in ('missing', 'decline', 'truncated', 'wrong-name', 'wrong-version', 'wrong-pe'):
             expected = {'missing': 'No update information', 'decline': 'Declined.', 'truncated': 'wrong length',
-                        'wrong-name':'identity','wrong-version':'version','wrong-pe':'image header'}[case]
+                        'wrong-name': 'identity', 'wrong-version': 'version', 'wrong-pe': 'image header'}[case]
             assert expected in message and not phase(), (case, message)
             check_files(args.old)
             return
         assert message.startswith('Both files are ready.'), (case, message)
-        wait_phase('pending')
+        assert phase() == 'pending', (case, phase())
         check_files(args.old)
-        if case in ('race','edited'):
+        helpers = finished()
+        if case == 'withdraw':
+            # I5: a second game's review shows the waiting approval and withdraws it. Nothing is replaced.
+            other = review('The approval was withdrawn.')
+            assert phase() == 'retired:cancelled', phase()
+            (source / 'hold').unlink()
+            assert other.wait(timeout=40) == 0 and p.wait(timeout=20) == 0
+            wait(lambda: not helper_running(), 'the waiting helper to leave')
+            check_files(args.old)
+            assert not staged(), 'staging left behind'
+            return
+        if case in ('race', 'edited'):
             assert start() == 0 and phase() == 'pending'
             lock = exclusive(state / 'lock')
             assert lock != INVALID, 'could not hold the deployment lock'
         if case == 'offline':
             (source / 'loader-update.json').unlink()
-        if case in ('kill', 'renew','revoked'):
+        if case in ('kill', 'renew', 'revoked'):
             record['sequence'] += 1
             record['disabled'] = case == 'kill'
             if case == 'revoked':
                 record['revoked'].append(record['release']['files']['bin/win64/wsock32.dll']['sha256'])
             publish(args, source, record)
-        if case in ('mid-swap','interrupted'):
-            (source/('hold-swap' if case == 'mid-swap' else 'interrupt-swap')).touch()
-        if case == 'steam-owned':
-            path = b'bin/win64/wsock32.dll'
-            entry = b'\x0a'+bytes([len(path)])+path
-            payload = b'\x0a'+bytes([len(entry)])+entry
-            depot = folder/'depotcache/1_2.manifest'
-            previous = depot.read_bytes()
-            offset = 8+struct.unpack_from('<I',previous,4)[0]
-            depot.write_bytes(struct.pack('<II',0x71F617D0,len(payload))+payload+previous[offset:])
+        if case in ('mid-swap', 'interrupted'):
+            (source / ('hold-swap' if case == 'mid-swap' else 'interrupt-swap')).touch()
+        if case == 'busy':
+            (source / 'busy-swap').touch()
         (source / 'hold').unlink()
         assert p.wait(timeout=20) == 0
         if case == 'edited':
-            dll = root/'bin/win64/winmm.dll'
+            dll = root / 'bin/win64/winmm.dll'
+
             def replace_with_foreign():
                 try:
                     dll.write_bytes(b'someone else installed a sound mod')
                     return True
                 except PermissionError:
                     return False
-            wait(replace_with_foreign,'observer to release the old winmm')
+            wait(replace_with_foreign, 'observer to release the old winmm')
             K.CloseHandle(lock)
             lock = INVALID
-            wait_phase('cancelled')
-            assert dll.read_bytes()==b'someone else installed a sound mod'
-            assert (root/'bin/win64/wsock32.dll').read_bytes()==(args.old/'wsock32.dll').read_bytes()
-            return
-        if case == 'steam-owned':
-            wait(lambda: (updates/'last-result.txt').is_file(),'Steam ownership refusal')
-            assert 'Steam owns' in (updates/'last-result.txt').read_text(encoding='utf-8')
-            assert phase()=='pending'
-            check_files(args.old)
+            wait_helper(helpers, 'the helper to set the update aside')
+            # The files are no longer this update's: its journal is retired, nothing of the player's is touched.
+            # The helper may see the new file at its first look (set aside as it is) or while it verifies the
+            # approval (cancelled with the reason): the file only becomes writable once the game has gone, so the
+            # two moments race; both end the update without touching the player's file.
+            assert phase() in ('retired:pending', 'retired:cancelled'), phase()
+            assert dll.read_bytes() == b'someone else installed a sound mod'
+            assert (root / 'bin/win64/wsock32.dll').read_bytes() == (args.old / 'wsock32.dll').read_bytes()
             return
         if case == 'race':
             # The helper has its own mapped copy and is waiting for the deployment lock.
             file = next(updates.glob('helper-*.dll'))
-            command = '"{}" "{}",NativeLoaderUpdate'.format(Path(os.environ['SystemRoot']) / 'System32/rundll32.exe',file)
+            command = '"{}" "{}",NativeLoaderUpdate'.format(rundll32, file)
             assert subprocess.run(command, timeout=8, check=True, creationflags=subprocess.CREATE_NO_WINDOW).returncode == 0
             for name in FILES:
                 dll = root / 'bin/win64' / (name + '.dll')
+
                 def rename():
                     try:
                         dll.rename(dll.with_suffix('.aside'))
@@ -228,74 +298,171 @@ def scenario(args, folder, case):
             assert phase() == 'pending'
             K.CloseHandle(lock)
             lock = INVALID
-        if case in ('kill','revoked'):
-            wait_phase('cancelled')
+        if case in ('kill', 'revoked'):
+            wait_helper(helpers, 'the withdrawal')
+            assert phase() == 'retired:cancelled', phase()
             check_files(args.old)
             return
         if case == 'offline':
-            wait(lambda: (updates/'last-result.txt').exists(), 'offline deferral')
-            assert phase() == 'pending'
+            wait_helper(helpers, 'offline deferral')
+            assert phase() == 'pending' and journal()['tries'] == 1, journal()
             check_files(args.old)
             publish(args, source, record)
-            assert start() == 0
-        if case in ('mid-swap','interrupted'):
-            winmm = root/'bin/win64/winmm.dll'
-            target = digest((args.new/'winmm.dll').read_bytes())
-            wait(lambda: phase()=='swapping' and digest(winmm.read_bytes())==target, 'first real rename')
-            assert (root/'bin/win64/wsock32.dll').read_bytes()==(args.old/'wsock32.dll').read_bytes()
-            status = root/'garrysmod/data/native-loader/status.json'
-            previous_status = status.read_bytes()
-            assert start() == 0 and status.read_bytes()==previous_status, 'a mixed start performed loader work'
+            helpers = finished()
+            assert start() == 0  # the next start relaunches the saved helper, which installs after this exit
+        if case in ('mid-swap', 'interrupted'):
+            winmm = root / 'bin/win64/winmm.dll'
+            target = digest((args.new / 'winmm.dll').read_bytes())
+            def renamed():
+                try:  # the helper may be renaming the file at this very moment
+                    return phase() == 'swapping' and digest(winmm.read_bytes()) == target
+                except PermissionError:
+                    return False
+            wait(renamed, 'first real rename')
+            assert (root / 'bin/win64/wsock32.dll').read_bytes() == (args.old / 'wsock32.dll').read_bytes()
             if case == 'interrupted':
-                wait_phase('rolled_back')
-                check_files(args.old)
+                wait(lambda: not helper_running(), 'the interrupted helper to end')
+                (source / 'interrupt-swap').unlink()
+            previous_status = status.read_bytes()
+            # The one start that does no loader work: the journal says swapping and the pair is the mixed one.
+            assert start() == 0 and status.read_bytes() == previous_status, 'a mixed start performed loader work'
+            if case == 'mid-swap':
+                (source / 'hold-trial').touch()
+                (source / 'hold-swap').unlink()
+                wait(lambda: phase() == 'trial', 'trial published under the game lock')
+                # The helper has published "trial" and still holds the game lock. A start now waits for it, then
+                # counts and acknowledges the trial; it does not start without the loader and leave it open.
+                racer = game(root / 'entry.txt', state / 'logs/loader.log')
+                time.sleep(.5)
+                assert racer.poll() is None, 'a start did not wait for the helper to let go'
+                (source / 'hold-trial').unlink()
+                assert racer.wait(timeout=35) == 0
+                wait_helper(helpers, 'the mid-swap helper')
+                assert phase() == 'retired:committed' and journal()['attempts'] == 1, journal()
+                check_files(args.new)
                 return
-            (source/'hold-swap').unlink()
-        wait_phase('trial')
+        wait_helper(helpers, 'the installation')
+        assert phase() == 'trial', (case, phase(), log_text())
+        held = [line.split('game lock for ')[1].split(' ms')[0] for line in log_text().splitlines()
+                if 'game lock for ' in line]
+        print(case, 'swap held the game lock (ms):', ' '.join(held), flush=True)
         check_files(args.new)
+        if case == 'interrupted':
+            # The interrupted swap was undone and installed again under the same approval (one more try).
+            assert journal()['tries'] == 1, journal()
+            assert 'The interrupted installation was undone.' in log_text()
+        if case == 'busy':
+            # The first rename met a mapped DLL with nothing replaced: the approval waited and was installed after.
+            assert 'Nothing was replaced' in log_text() and journal()['tries'] == 1, (journal(), log_text())
         for name in FILES:
-            assert not (root / 'bin/win64' / (name+'.pdb')).exists()
-            assert (updates / 'backup/0.16.0' / (name+'.pdb')).read_bytes() == name.encode()
+            pdb = root / 'bin/win64' / (name + '.pdb')
+            if case == 'repair':  # the receipt proves these symbols are the loader's: retired with the DLLs
+                assert not pdb.exists()
+                assert (updates / 'backup/0.16.0' / (name + '.pdb')).read_bytes() == name.encode()
+            else:  # nobody vouched for them: left where they are
+                assert pdb.read_bytes() == name.encode()
+        if case == 'image':
+            # M7: a start whose image check fails is a counted, failed attempt: two of them roll the update back.
+            (source / 'fail-image').touch()
+            assert start() == 0 and journal()['attempts'] == 1, journal()
+            assert start() == 0 and journal()['attempts'] == 2, journal()
+            (source / 'fail-image').unlink()
+            helpers = finished()
+            assert start() == 0
+            wait_helper(helpers, 'the rollback after failed image checks')
+            assert phase() == 'retired:rolled_back', phase()
+            check_files(args.old)
+            return
         if case in ('rollback', 'retry'):
             for switch in ('command', 'file', 'environment'):
-                if switch == 'file': (state/'disable').touch()
-                if switch == 'environment': env['NATIVE_LOADER_DISABLE'] = '1'
+                if switch == 'file':
+                    (state / 'disable').touch()
+                if switch == 'environment':
+                    env['NATIVE_LOADER_DISABLE'] = '1'
                 assert start(*(['-nonativeloader'] if switch == 'command' else [])) == 0
-                (state/'disable').unlink(missing_ok=True)
+                (state / 'disable').unlink(missing_ok=True)
                 env.pop('NATIVE_LOADER_DISABLE', None)
-                assert json.loads((updates/'journal.json').read_bytes())['attempts'] == 0
-            (source/'fail-trial').touch()
+                assert journal()['attempts'] == 0
+            (source / 'fail-trial').touch()
             assert start() == 83
-            if case == 'rollback': assert start() == 83
-            (source/'fail-trial').unlink()
+            if case == 'rollback':
+                assert start() == 83
+            (source / 'fail-trial').unlink()
+        helpers = finished()
         assert start() == 0
         if case == 'rollback':
-            wait_phase('rolled_back')
+            wait_helper(helpers, 'the rollback')
+            assert phase() == 'retired:rolled_back', phase()
             check_files(args.old)
-            assert '0.17.0' in json.loads((updates/'history.json').read_bytes())['failed']
-            assert not (state/'bootstrap-install.json').exists()
-        else:
-            wait_phase('committed')
-            check_files(args.new)
-            receipt = json.loads((state/'bootstrap-install.json').read_bytes())
-            assert receipt['dll_sha256'] == digest((args.new/'winmm.dll').read_bytes()).upper()
-            assert receipt['wsock32']['pdb_sha256'] is None
-            if case == 'repair':
-                assert receipt['original'] == original
-                journal = json.loads((updates/'journal.json').read_bytes())
-                helper = updates / ('helper-'+journal['helper']+'.dll')
-                command = '"{}" "{}",NativeLoaderRepair'.format(Path(os.environ['SystemRoot'])/'System32/rundll32.exe',helper)
-                subprocess.run(command,
-                               check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
-                wait_phase('rolled_back')
-                check_files(args.old)
-                assert (state/'bootstrap-install.json').read_bytes() == saved_receipt
-                assert foreign.read_bytes()==b'original sound mod'
-        assert (state/'config.json').read_bytes() == before_config
+            assert '0.17.0' in json.loads((updates / 'history.json').read_bytes())['failed']
+            assert not (state / 'bootstrap-install.json').exists()
+            # I2: every helper that ran was the saved copy of the loader that approved the update, never the new one.
+            ran = [line for line in log_text().splitlines() if line.startswith('loader.update=The update helper ') and
+                   line.endswith(' is running.')]
+            assert ran and all(old_helper in line for line in ran), ran
+            # M2: the version is not offered by itself again, but the player may choose it deliberately.
+            (source / 'hold').touch()
+            again = review('Both files are ready.')
+            assert phase() == 'pending'
+            assert '0.17.0' not in json.loads((updates / 'history.json').read_bytes())['failed']
+            helpers = finished()
+            (source / 'hold').unlink()
+            assert again.wait(timeout=20) == 0
+            wait_helper(helpers, 'the deliberate reinstallation')
+            assert phase() == 'trial'
+            assert start() == 0
+        assert phase() == 'retired:committed', (case, phase(), log_text())
+        check_files(args.new)
+        receipt = json.loads((state / 'bootstrap-install.json').read_bytes())
+        assert receipt['dll_sha256'] == digest((args.new / 'winmm.dll').read_bytes()).upper()
+        assert receipt['wsock32']['pdb_sha256'] is None
+        # M5: nothing of the update is left but its one backup and the helper that can restore it.
+        assert not staged(), staged()
+        assert [f.name for f in updates.glob('helper-*.dll')] == ['helper-' + journal()['helper'] + '.dll']
+        if case == 'manual':
+            # B1: a pair installed by hand after an update starts normally, even with a journal left in place.
+            shutil.copyfile(updates / 'last-journal.json', updates / 'journal.json')
+            for name in FILES:
+                def copy_by_hand():
+                    try:
+                        shutil.copyfile(args.old / (name + '.dll'), root / 'bin/win64' / (name + '.dll'))
+                        return True
+                    except PermissionError:
+                        return False
+                wait(copy_by_hand, 'observer to release ' + name)
+            previous_status = status.read_bytes()
+            assert start() == 0 and status.read_bytes() != previous_status, 'the hand-installed loader did not run'
+            assert not (updates / 'journal.json').exists() and not helper_running()
+            assert start() == 0
+            # M1: the repair command says why it does nothing.
+            command = '"{}" "{}",NativeLoaderRepair'.format(rundll32, updates / ('helper-' + journal()['helper'] + '.dll'))
+            subprocess.run(command, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+            assert (updates / 'last-result.txt').read_text(encoding='utf-8').startswith(
+                'There is no installed loader update to undo.')
+            check_files(args.old)
+        if case == 'repair':
+            assert receipt['original'] == original
+            # M1: an off switch does not stop the player's explicit repair command.
+            (state / 'disable').touch()
+            helper = updates / ('helper-' + journal()['helper'] + '.dll')
+            command = '"{}" "{}",NativeLoaderRepair'.format(rundll32, helper)
+            subprocess.run(command, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+            (state / 'disable').unlink()
+            assert phase() == 'retired:rolled_back', (phase(), log_text())
+            assert (updates / 'last-result.txt').read_text(encoding='utf-8').startswith('The previous loader')
+            check_files(args.old)
+            for name in FILES:  # the receipt's symbols are back
+                assert (root / 'bin/win64' / (name + '.pdb')).read_bytes() == name.encode()
+            assert (state / 'bootstrap-install.json').read_bytes() == saved_receipt
+            assert foreign.read_bytes() == b'original sound mod'
+        assert (state / 'config.json').read_bytes() == before_config
     finally:
-        (source/'hold').unlink(missing_ok=True)
-        if lock != INVALID: K.CloseHandle(lock)
-        p.wait(timeout=40)
+        for name in ('hold', 'hold-trial', 'hold-swap', 'interrupt-swap', 'busy-swap', 'fail-image'):
+            (source / name).unlink(missing_ok=True)
+        if lock != INVALID:
+            K.CloseHandle(lock)
+        if p:
+            p.wait(timeout=40)
 
 
 def main():
@@ -303,18 +470,34 @@ def main():
     for name in ('host', 'old', 'new', 'repo', 'nlctl', 'scratch'):
         p.add_argument('--' + name, type=Path, required=True)
     p.add_argument('--launcher', type=Path)
+    p.add_argument('--cases', help='comma-separated subset, for focused runs')
     args = p.parse_args()
     assert args.scratch.resolve().is_relative_to((args.repo/'out').resolve())
     args.scratch.mkdir(parents=True, exist_ok=True)
     # Retain a failed library for inspection. The observer can hold an image briefly after a successful test.
     base = Path(tempfile.mkdtemp(dir=args.scratch, prefix='run-'))
-    for case in ('missing', 'decline', 'truncated', 'wrong-name','wrong-version','wrong-pe',
-                 'race', 'retry', 'rollback', 'offline', 'kill', 'renew','revoked','edited','steam-owned','mid-swap',
-                 'interrupted','repair'):
-        scenario(args, base / case, case)
+    cases = ('missing', 'decline', 'truncated', 'wrong-name', 'wrong-version', 'wrong-pe', 'race', 'retry',
+             'rollback', 'offline', 'kill', 'renew', 'revoked', 'edited', 'withdraw', 'mid-swap', 'interrupted',
+             'busy', 'image', 'repair', 'manual', 'junction')
+    for case in (args.cases.split(',') if args.cases else cases):
+        try:
+            scenario(args, base / case, case)
+        except AssertionError:
+            # Which processes of this scenario still run (and so may hold the loader's files), and its update log.
+            ps = subprocess.run(['powershell', '-NoProfile', '-Command',
+                                 'Get-CimInstance Win32_Process | Where-Object CommandLine -like "*' + str(base / case) +
+                                 '*" | ForEach-Object { "$($_.ProcessId) $($_.CreationDate) $($_.CommandLine)" }'],
+                                capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            print('processes:', ps.stdout, flush=True)
+            for log in (base / case).glob('**/native-loader/updates/update.log'):
+                print('update.log:', log.read_text(encoding='utf-8'), flush=True)
+            raise
         print(case, 'passed', flush=True)
+
         def cleanup():
             try:
+                if case == 'junction' and (base / case / 'steamapps').exists():
+                    os.rmdir(base / case / 'steamapps')  # the junction itself, not what it points to
                 shutil.rmtree(base / case)
                 return True
             except (PermissionError, OSError):

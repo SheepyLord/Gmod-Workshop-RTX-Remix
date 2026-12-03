@@ -3,7 +3,6 @@
 #include "observer.h"
 #include "nl/config.h"
 #include "nl/signatures.h"
-#include "nl/update_depots.h"
 #include "nl/update_http.h"
 #include <atomic>
 #include <cstdio>
@@ -16,6 +15,11 @@ using Path = fs::Path;
 constexpr auto game_lock = "native-loader/updates/game.lock";
 constexpr auto state_lock = "native-loader/updates/state.lock";
 constexpr auto worker_lock = "native-loader/updates/helper.lock";
+// How long a start waits for a lock the helper holds. The helper holds the game lock only for the swap itself
+// (backups are made before, the online check before that): checking the five files again and renaming them takes
+// tens of milliseconds, a few hundred on a slow disk with symbols. Two seconds covers that with room; a start that
+// still finds the lock held reads the journal and goes on normally unless the pair on disk is the mixed one.
+constexpr ULONGLONG lock_wait_ms = 2000;
 std::atomic<bool> enabled{}, showing{};
 std::atomic<ULONGLONG> last{};
 u::Lease* lifetime = nullptr;  // shared by game starts and consent, released by Windows on process exit
@@ -49,10 +53,20 @@ Path module() {
   path.resize(n);
   return path;
 }
-bool game_lease(const Path& root) {
+using Held = std::unique_ptr<u::Lease>;
+// Tries a lock for up to `ms`; null if it stays taken.
+Held hold(const Path& root, std::string_view rel, bool shared, ULONGLONG ms) {
+  for (const auto end = GetTickCount64() + ms;;) {
+    auto lease = std::make_unique<u::Lease>(root, rel, shared, true);
+    if (*lease) return lease;
+    if (GetTickCount64() >= end) return nullptr;
+    Sleep(25);
+  }
+}
+bool game_lease(const Path& root, ULONGLONG ms = 0) {
   if (lifetime) return true;
-  auto file = std::make_unique<u::Lease>(root, game_lock, true, true);
-  if (!*file) return false;
+  auto file = hold(root, game_lock, true, ms);
+  if (!file) return false;
   lifetime = file.release();
   return true;
 }
@@ -120,12 +134,27 @@ void launch(const Path& root, u::WindowsStore& store, const std::string& hash) {
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
 }
+// The helper of the loader that gave consent does every later step, the rollback of a failed trial included:
+// never the copy of a loader whose start-up just failed.
+void launch_saved(const Path& root, u::WindowsStore& disk, const u::Journal& j) {
+  if (disk.digest(helper_path(j.helper), u::dll_cap) == j.helper) {
+    launch(root, disk, j.helper);
+    return;
+  }
+  // Only a pending consent may save the running copy again: the running loader is then the consenting one.
+  if (j.phase == u::Phase::pending) {
+    need(copy_self(root, disk) == j.helper, "The running loader is not the one that approved this update.");
+    launch(root, disk, j.helper);
+    return;
+  }
+  throw std::runtime_error("The saved helper of the previous loader is missing. Follow the manual repair steps.");
+}
 Review fetch(const Path& root) {
   Review result;
   auto net = source(root);
   auto bytes = u::download(*net, std::string(u::record_url), u::record_cap);
   if (!bytes) {
-    result.message = "No update information is available yet.";
+    result.message = u::no_information;
     return result;
   }
   auto sig = u::download(*net, std::string(u::record_url) + ".sig", signatures::kMaxSidecar);
@@ -135,9 +164,9 @@ Review fetch(const Path& root) {
   result.signature = std::move(*sig);
   return result;
 }
-void fresh(const u::Record& r) {
+bool current(const u::Record& r) {
   const auto now = utc();
-  need(r.issued <= now && now < r.expires, "The signed update record is outside its validity period.");
+  return r.issued <= now && now < r.expires;
 }
 void remember(u::WindowsStore& disk, u::History& h, const Review& signed_record) {
   const auto& r = *signed_record.record;
@@ -151,7 +180,6 @@ void remember(u::WindowsStore& disk, u::History& h, const Review& signed_record)
 }
 void images(const Path& root, const std::string& dir, const u::Journal& j, bool original) {
   for (std::size_t i = 0; i < 2; ++i) {
-    if (original && j.old.hashes[i].empty()) continue;
     const auto rel = dir + std::string(u::names[i]) + ".dll";
     need(image_version(root, rel, i, original ? j.old.hashes[i] : j.consent.hashes[i]) ==
              (original ? j.old.version : j.consent.version),
@@ -179,11 +207,77 @@ bool released(const Path& root) {
   }
   return true;
 }
+// M5: what an update leaves behind once it is over, except the one backup (and the helper that can restore it)
+// that a committed update keeps until the next one. Best effort: whatever is busy stays for the next time.
+void cleanup(u::WindowsStore& disk, const u::Journal& j) noexcept {
+  const auto drop = [&](const std::string& rel, std::size_t cap) {
+    try {
+      u::remove_checked(disk, rel, cap);
+    } catch (...) {
+    }
+  };
+  try {
+    const auto keep_record = u::load_history(disk).digest;
+    const std::string base(u::base);
+    if (j.phase == u::Phase::committed) {
+      // The repair command authenticates the backup against this update's signed record: keep it with the backup.
+      const auto from = u::stage(j.consent), to = base + "records/" + j.consent.digest + "/";
+      for (const char* name : {"loader-update.json", "loader-update.json.sig"})
+        if (const auto bytes = disk.read(from + name, u::record_cap); bytes && !disk.read(to + name, u::record_cap))
+          disk.write(to + name, *bytes);
+    }
+    for (const auto& name : disk.list(base + "stage/"))
+      if (name.ends_with('/')) {
+        const auto dir = base + "stage/" + name;
+        for (const auto& file : disk.list(dir))
+          if (!file.ends_with('/')) drop(dir + file, u::dll_cap);
+        disk.remove_folder(dir);
+      }
+    for (const auto& name : disk.list(base + "records/"))
+      if (name.ends_with('/') && name != keep_record + "/" &&
+          (j.phase != u::Phase::committed || name != j.consent.digest + "/")) {
+        const auto dir = base + "records/" + name;
+        for (const auto& file : disk.list(dir))
+          if (!file.ends_with('/')) drop(dir + file, u::record_cap);
+        disk.remove_folder(dir);
+      }
+    const bool keep_helper = j.phase == u::Phase::committed;
+    for (const auto& name : disk.list(base))
+      if (name.starts_with("helper-") && name.ends_with(".dll") && (!keep_helper || name != "helper-" + j.helper + ".dll"))
+        drop(base + name, u::dll_cap);  // the running helper's own file is mapped and stays
+    for (const auto& name : disk.list(base + "work/"))
+      if (name.ends_with(".tmp")) drop(base + "work/" + name, u::dll_cap);
+    if (j.phase != u::Phase::committed) {
+      // Nothing was installed (cancelled) or the old files are back (rolled back): their copies are not needed.
+      const auto dir = u::backup(j);
+      for (std::size_t i = 0; i < 2; ++i) {
+        const auto rel = dir + std::string(u::names[i]) + ".dll";
+        if (disk.digest(rel, u::dll_cap) == j.old.hashes[i]) drop(rel, u::dll_cap);
+        const auto pdb = dir + std::string(u::names[i]) + ".pdb";
+        if (!j.symbols[i].empty() && disk.digest(pdb, u::symbol_cap) == j.symbols[i]) drop(pdb, u::symbol_cap);
+      }
+      if (!j.old_receipt.empty() && disk.digest(dir + "bootstrap-install.json", u::record_cap) == j.old_receipt)
+        drop(dir + "bootstrap-install.json", u::record_cap);
+      disk.remove_folder(dir);
+    }
+  } catch (...) {
+  }
+}
+// A journal that reached its end (or whose files are no longer this update's) is set aside: no start reads it.
+void finish(u::WindowsStore& disk, const u::Journal& j) {
+  u::retire(disk, j);
+  cleanup(disk, j);
+}
+void cancel(const Path& root, u::WindowsStore& disk, u::Journal& j, std::string_view why) {
+  j.phase = u::Phase::cancelled;
+  u::save(disk, j);
+  finish(disk, j);
+  log(root, why);
+}
 void recover(const Path& root, u::WindowsStore& disk, u::Journal& j, u::History& history) {
-  u::Lease inventory(root.parent_path().parent_path(), "appmanifest_4000.acf", true);
-  need(static_cast<bool>(inventory), "Steam is changing the app inventory. Recovery was deferred.");
-  check_ownership(root);
-  const auto staged = u::stage(j.consent);
+  auto staged = u::stage(j.consent);
+  if (!disk.read(staged + "loader-update.json", u::record_cap))
+    staged = std::string(u::base) + "records/" + j.consent.digest + "/";  // kept there after a commit
   const auto raw = disk.read(staged + "loader-update.json", u::record_cap),
              sig = disk.read(staged + "loader-update.json.sig", signatures::kMaxSidecar);
   need(raw && sig, "The signed record for this backup is missing.");
@@ -199,10 +293,10 @@ void recover(const Path& root, u::WindowsStore& disk, u::Journal& j, u::History&
   for (const auto& hash : j.old.hashes)
     need(!history.revoked.contains(hash), "A previous DLL has been revoked. Restore a verified release manually.");
   u::undo(disk, j, history);
-  log(root, "The previous loader and its receipt were restored.");
 }
-void verify_staging(const Path& root, u::WindowsStore& disk, const u::Journal& j, const u::History& h,
-                    const std::string& dir) {
+// The local checks of a pending consent, all from disk. Throws a sentence for the player.
+void verify_staging(const Path& root, u::WindowsStore& disk, const u::Journal& j, const u::History& h) {
+  const auto dir = u::stage(j.consent);
   const auto raw = disk.read(dir + "loader-update.json", u::record_cap),
              sig = disk.read(dir + "loader-update.json.sig", signatures::kMaxSidecar);
   need(raw && sig, "The saved signed record is missing.");
@@ -214,9 +308,10 @@ void verify_staging(const Path& root, u::WindowsStore& disk, const u::Journal& j
            local.version == j.consent.version && local.sequence == j.consent.sequence &&
            j.consent.time >= local.issued && j.consent.time < local.expires,
        "The consent and the signed release no longer agree.");
+  need(current(local),
+       "The approved release's information expired before it could be installed. Review the update again.");
   // Consent stays tied to its original signed record. If a later review already accepted a newer policy,
   // authenticate that exact high-water record too, including a withdrawal, even after an offline restart.
-  fresh(local);
   auto authority = local;
   if (h.sequence > local.sequence) {
     const auto cached = std::string(u::base) + "records/" + h.digest + "/";
@@ -227,72 +322,188 @@ void verify_staging(const Path& root, u::WindowsStore& disk, const u::Journal& j
     if (u::online(authority, h, j.consent, utc()) == u::Decision::cancel)
       throw std::runtime_error("A newer accepted record withdrew this update.");
   }
-  const auto reason = u::offer(authority, h, utc(), installed);
+  const auto reason = u::offer(authority, h, utc(), installed, true);  // a deliberate choice was made at consent
   if (!reason.empty()) throw std::runtime_error(reason);
   for (std::size_t i = 0; i < 2; ++i) {
-    const auto rel = dir + std::string(u::names[i]) + ".dll";
-    const auto data = disk.read(rel, u::dll_cap);
+    const auto data = disk.read(dir + std::string(u::names[i]) + ".dll", u::dll_cap);
     need(data.has_value(), "A staged bootstrap file is missing.");
     u::check_bytes(local.files[i], *data);
   }
   images(root, dir, j, false);
   images(root, "bin/win64/", j, true);
 }
-void process(const Path& root, u::WindowsStore& disk, u::Journal& j, bool repair) {
-  auto h = u::load_history(disk);
-  need(!off(root), "A loader off switch is set. The update was deferred.");
-  check_ownership(root);
-  if (j.phase == u::Phase::swapping || j.phase == u::Phase::restoring ||
-      (j.phase == u::Phase::trial && (j.attempts >= 2 || u::installed_pair(disk) != j.consent.hashes)) ||
-      (j.phase == u::Phase::committed && u::installed_pair(disk) != j.consent.hashes) ||
-      (repair && (j.phase == u::Phase::trial || j.phase == u::Phase::committed))) {
-    recover(root, disk, j, h);
-    return;
+enum class Step { done, again };
+// Records one more helper run without installing; max_tries ends the consent with the reason.
+Step retry_later(const Path& root, u::WindowsStore& disk, std::string_view why) {
+  auto state = hold(root, state_lock, false, lock_wait_ms);
+  if (!state) return Step::done;
+  auto j = u::load_journal(disk);
+  if (!j || j->phase != u::Phase::pending) return Step::done;
+  u::back_to_pending(disk, *j);
+  if (j->phase == u::Phase::cancelled) {
+    finish(disk, *j);
+    log(root, std::string(why) + " The approval was cancelled after repeated attempts. Review the update again.");
+  } else {
+    log(root, std::string(why) + " Installation was deferred to the next exit.");
   }
-  if (repair || j.phase != u::Phase::pending) return;
-  const auto cancel = [&](std::string_view why) {
-    j.phase = u::Phase::cancelled;
-    u::save(disk, j);
-    log(root, why);
-  };
-  const auto dir = u::stage(j.consent);
+  return Step::done;
+}
+// Everything slow (the local verification, the online check, the backups) happens before the game lock is
+// taken; under it, only the files are checked again and swapped, and the lock is let go the moment "trial" is
+// written. A game started meanwhile waits lock_wait_ms for it (before_start).
+Step install_step(const Path& root, u::WindowsStore& disk, u::Journal j) {
+  const auto h = u::load_history(disk);
   try {
-    verify_staging(root, disk, j, h, dir);
-  } catch (const fs::Error&) {
-    throw;
-  }  // a temporarily inaccessible file can be checked on another exit
-  catch (const std::exception& e) {
-    cancel(e.what());
-    return;
+    verify_staging(root, disk, j, h);
+  } catch (const fs::Error& e) {
+    return retry_later(root, disk, e.what());  // a file that is busy now may be free at the next exit
+  } catch (const std::exception& e) {
+    auto state = hold(root, state_lock, false, lock_wait_ms);
+    if (state) cancel(root, disk, j, e.what());
+    return Step::done;
   }
-  // No background retry loop for an offline or missing record: a later enabled start arranges one more exit.
-  const auto latest = fetch(root);
-  if (!latest.record) {
-    log(root, "No update information is available yet. Installation was deferred.");
-    return;
+  Review latest;
+  try {
+    latest = fetch(root);
+  } catch (const std::exception& e) {
+    return retry_later(root, disk, std::string("The release record could not be checked: ") + e.what());
   }
-  fresh(*latest.record);
-  const auto action = u::online(latest.record, h, j.consent, utc());
-  remember(disk, h, latest);
-  if (action == u::Decision::cancel) {
-    cancel("The project withdrew or changed this update. Its consent was cancelled.");
-    return;
+  if (!latest.record || !current(*latest.record)) return retry_later(root, disk, u::no_information);
+  {
+    auto state = hold(root, state_lock, false, lock_wait_ms);
+    if (!state) return Step::again;
+    auto now = u::load_history(disk);
+    const auto action = u::online(latest.record, now, j.consent, utc());
+    if (action == u::Decision::cancel) {
+      cancel(root, disk, j, "The project withdrew or changed this update. Its approval was cancelled.");
+      return Step::done;
+    }
+    if (action == u::Decision::proceed) remember(disk, now, latest);
+    if (action != u::Decision::proceed) state.reset();
+    if (action != u::Decision::proceed) return retry_later(root, disk, u::no_information);
   }
-  if (action != u::Decision::proceed) return;
   need(!off(root), "A loader off switch was set during the online check.");
-  u::Lease inventory(root.parent_path().parent_path(), "appmanifest_4000.acf", true);
-  need(static_cast<bool>(inventory), "Steam is changing the app inventory. Installation was deferred.");
-  check_ownership(root);
+  u::back_up(disk, j);
+  // The swap: the game, deployment and state locks, the files checked again, then the renames.
+  auto game = hold(root, game_lock, false, 0);
+  if (!game) return Step::again;  // a game is starting or running: wait for it
+  auto deploy = hold(root, "native-loader/lock", false, 0), state = hold(root, state_lock, false, lock_wait_ms);
+  if (!deploy || !state || !released(root)) return Step::again;
+  auto live = u::load_journal(disk);
+  if (!live || live->phase != u::Phase::pending || live->consent.digest != j.consent.digest) return Step::again;
+  j = *live;
+  need(!off(root), "A loader off switch was set before the swap.");
   const auto old_receipt = disk.read(u::receipt_path, u::record_cap);
   need((old_receipt ? sha256::of(*old_receipt) : "") == j.old_receipt, "The installer receipt changed after consent.");
+  need(u::installed_pair(disk) == j.old.hashes, "An installed DLL changed after consent.");
+  const auto dir = u::stage(j.consent);
   auto installed_at = j.consent;
   installed_at.time = utc();
   const auto next_receipt = u::make_receipt(installed_at, old_receipt ? u::parse_receipt(*old_receipt).original : "");
   disk.write(dir + "bootstrap-install.json", next_receipt);
   j.new_receipt = sha256::of(next_receipt);
   u::save(disk, j);
-  perform_swap(root, disk, j);
-  log(root, "The new loader is installed and awaiting its startup trial.");
+  const auto began = GetTickCount64();
+  try {
+    perform_swap(root, disk, j);
+  } catch (const u::Deferred& e) {
+    game.reset();
+    log(root, std::string(e.what()) + " The update waits for the game to close.");
+    return j.phase == u::Phase::cancelled ? (finish(disk, j), Step::done) : Step::again;
+  }
+  game.reset();  // the trial is written: a start may go on now
+  deploy.reset();
+  state.reset();
+  log(root, "The new loader is installed and awaiting its startup trial (the swap held the game lock for " +
+                std::to_string(GetTickCount64() - began) + " ms).");
+  return Step::done;
+}
+Step recover_step(const Path& root, u::WindowsStore& disk, bool repair) {
+  auto game = hold(root, game_lock, false, 0);
+  if (!game) return Step::again;
+  auto deploy = hold(root, "native-loader/lock", false, 0), state = hold(root, state_lock, false, lock_wait_ms);
+  if (!deploy || !state || !released(root)) return Step::again;
+  auto j = u::load_journal(disk);
+  if (!j) {
+    log(root, "There is no loader update to undo. Nothing was changed.");
+    return Step::done;
+  }
+  auto h = u::load_history(disk);
+  recover(root, disk, *j, h);
+  game.reset();
+  if (j->phase == u::Phase::rolled_back) {
+    finish(disk, *j);
+    log(root, "The previous loader and its receipt were restored.");
+    return Step::done;
+  }
+  if (j->phase == u::Phase::cancelled) {
+    finish(disk, *j);
+    log(root, "The interrupted installation was undone and, after repeated attempts, its approval cancelled.");
+    return Step::done;
+  }
+  if (repair) {
+    cancel(root, disk, *j, "The interrupted installation was undone and its approval withdrawn.");
+    return Step::done;
+  }
+  log(root, "The interrupted installation was undone. The approved update will be installed again.");
+  return Step::again;
+}
+Step repair_step(const Path& root, u::WindowsStore& disk) {
+  auto j = u::load_journal(disk);
+  if (!j) {
+    // A committed update is retired at once; its journal is kept as last-journal.json for this command.
+    auto kept = u::load_retired(disk);
+    if (kept && kept->phase == u::Phase::committed && u::installed_pair(disk) == kept->consent.hashes) {
+      auto state = hold(root, state_lock, false, lock_wait_ms);
+      need(static_cast<bool>(state), "Another game is changing the update state. Try the repair again.");
+      u::save(disk, *kept);
+      j = kept;
+    }
+  }
+  if (!j) {
+    log(root, "There is no installed loader update to undo. Nothing was changed.");
+    return Step::done;
+  }
+  switch (j->phase) {
+    case u::Phase::pending: {
+      auto state = hold(root, state_lock, false, lock_wait_ms);
+      need(static_cast<bool>(state), "Another game is changing the update state. Try the repair again.");
+      cancel(root, disk, *j, "The approved update was withdrawn. Nothing had been installed.");
+      return Step::done;
+    }
+    case u::Phase::rolled_back:
+    case u::Phase::cancelled:
+      finish(disk, *j);
+      log(root, "The update was already undone. Nothing was changed.");
+      return Step::done;
+    default:
+      return recover_step(root, disk, true);
+  }
+}
+Step update_step(const Path& root, u::WindowsStore& disk) {
+  auto j = u::load_journal(disk);
+  if (!j) return Step::done;
+  if (off(root)) {
+    log(root, "A loader off switch is set. The approved update waits.");
+    return Step::done;
+  }
+  switch (u::start(*j, u::installed_pair(disk), false)) {
+    case u::Start::retire: {
+      auto state = hold(root, state_lock, false, lock_wait_ms);
+      if (!state) return Step::again;
+      finish(disk, *j);
+      log(root, "The loader files are no longer this update's. Its journal was set aside.");
+      return Step::done;
+    }
+    case u::Start::retry_after_exit:
+      return install_step(root, disk, *j);
+    case u::Start::recover_after_exit:
+    case u::Start::plain:
+    case u::Start::rollback:
+      return recover_step(root, disk, false);
+    default:
+      return Step::done;  // a trial is judged by the new loader's own start
+  }
 }
 void run_helper(bool repair) noexcept {
   Path root;
@@ -300,49 +511,46 @@ void run_helper(bool repair) noexcept {
     root = helper_root();
     u::WindowsStore disk(root);
     u::Lease worker(root, worker_lock, false, true);
-    if (!worker) return;
+    if (!worker) {
+      if (repair)
+        log(root, "Another update helper is still running. Close the game, wait a minute and run the repair again.");
+      return;
+    }
+    // Names the copy that runs: the saved helper of the loader that approved the update (I2).
+    log(root, "The update helper " + fs::utf8(module().filename()).substr(7, 64) + " is running.");
     const auto end = GetTickCount64() + 12ULL * 60 * 60 * 1000;
     while (GetTickCount64() < end) {
-      {
-        u::Lease game(root, game_lock, false, true);
-        if (game && released(root)) {
-          u::Lease deploy(root, "native-loader/lock", false, true);
-          u::Lease state(root, state_lock, false, true);
-          if (deploy && state) {
-            auto j = u::load_journal(disk);
-            if (!j) return;
-            try {
-              process(root, disk, *j, repair);
-              return;
-            } catch (const std::exception& e) {
-              // If the first replacement already happened, return to the waiting loop for an offline undo.
-              // A recovery itself that encounters an unknown file must stop and keep it for inspection.
-              const auto interrupted = u::load_journal(disk);
-              if (j->phase != u::Phase::swapping || !interrupted || interrupted->phase != u::Phase::swapping) throw;
-              log(root, e.what());
-              if (released(root)) {
-                auto h = u::load_history(disk);
-                recover(root, disk, *j, h);
-                return;
-              }
-            }
+      if (released(root)) {
+        try {
+          if ((repair ? repair_step(root, disk) : update_step(root, disk)) == Step::done) {
+            log(root, "The update helper has finished.");
+            return;
           }
+        } catch (const fs::Error& e) {
+          log(root, e.what());  // a file busy for a moment: try again on the next round
         }
       }
       Sleep(500);
     }
     log(root, "The game, its observer or a deployment is still using the loader. Installation was deferred.");
+    log(root, "The update helper has finished.");
   } catch (const std::exception& e) {
-    if (!root.empty()) log(root, e.what());
+    if (!root.empty()) {
+      log(root, e.what());
+      log(root, "The update helper has finished.");
+    }
   } catch (...) {
-    if (!root.empty()) log(root, "The updater stopped after an unexpected failure.");
+    if (!root.empty()) {
+      log(root, "The updater stopped after an unexpected failure.");
+      log(root, "The update helper has finished.");
+    }
   }
 }
 }  // namespace
 void log(const Path& root, std::string_view message) noexcept {
   try {
     std::string text = "loader.update=" + std::string(message.substr(0, 1024)) + "\r\n";
-    if (observer::host()) {
+    if (observer::host() && !message.starts_with("The update helper ")) {
       try {
         u::WindowsStore(root).write("native-loader/updates/last-result.txt", message.substr(0, 1024));
       } catch (...) {
@@ -351,8 +559,8 @@ void log(const Path& root, std::string_view message) noexcept {
     for (const char* rel : {"native-loader/updates/update.log", "native-loader/logs/loader.log"}) {
       fs::refuse_links(root, rel);
       Handle f{CreateFileW(fs::long_path(fs::join(root, rel)).c_str(), FILE_APPEND_DATA,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT,
-                           nullptr)};
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
+                           FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
       BY_HANDLE_FILE_INFORMATION info{};
       if (f.h == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(f.h, &info) || info.nNumberOfLinks != 1 ||
           (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) || info.nFileSizeHigh ||
@@ -367,38 +575,55 @@ void log(const Path& root, std::string_view message) noexcept {
 Review review() {
   const Path root(g_bootstrap.root);
   need(enabled && u::available() && !off(root), "Loader updating is unavailable for this start.");
-  auto result = fetch(root);
+  auto result = fetch(root);  // no lock is held over the network
   if (!result.record) {
     log(root, result.message);
     return result;
   }
+  if (!current(*result.record)) {
+    // An expired record is no information, never an error (the project renews it; see the release tool).
+    result = Review{};
+    result.message = u::no_information;
+    log(root, result.message);
+    return result;
+  }
   const auto& r = *result.record;
-  fresh(r);
   u::WindowsStore disk(root);
-  u::Lease state(root, state_lock, false, true);
-  need(static_cast<bool>(state), "Another update is using this game folder.");
+  auto state = hold(root, state_lock, false, lock_wait_ms);
+  need(static_cast<bool>(state), "Another game is changing the update state. Try again in a moment.");
   auto h = u::load_history(disk);
   remember(disk, h, result);
   const auto receipt = disk.read(u::receipt_path, u::record_cap);
-  result.installed = u::installed_version(u::installed_pair(disk),
-                                          receipt ? std::optional(u::parse_receipt(*receipt)) : std::nullopt, r);
-  result.message = u::offer(r, h, utc(), result.installed);
-  if (auto j = u::load_journal(disk); j && (j->phase == u::Phase::pending || j->phase == u::Phase::swapping ||
-                                            j->phase == u::Phase::trial || j->phase == u::Phase::restoring))
-    result.message = "An update is already waiting for an exit or startup trial.";
+  try {
+    result.installed = u::installed_version(u::installed_pair(disk),
+                                            receipt ? std::optional(u::parse_receipt(*receipt)) : std::nullopt, r);
+    result.message = u::offer(r, h, utc(), result.installed);
+  } catch (const std::exception& e) {
+    result.message = e.what();
+  }
+  result.again = result.message == u::rolled_back_before;
+  if (auto j = u::load_journal(disk)) {
+    if (j->phase == u::Phase::pending) {
+      result.pending = true;
+      result.message = "An approved update is waiting for the game to close.";
+    } else if (j->phase == u::Phase::swapping || j->phase == u::Phase::trial || j->phase == u::Phase::restoring) {
+      result.message = "An update is already being installed or tested.";
+    }
+    if (result.pending || !result.message.empty()) result.again = false;
+  }
   if (!result.message.empty()) log(root, result.message);
   return result;
 }
-void install(const Review& reviewed) {
+void install(const Review& reviewed, bool deliberate) {
   const Path root(g_bootstrap.root);
-  need(enabled && reviewed.record && reviewed.message.empty() && !off(root), "This loader update cannot be installed.");
+  need(enabled && reviewed.record && !reviewed.pending &&
+           (reviewed.message.empty() || (deliberate && reviewed.again)) && !off(root),
+       "This loader update cannot be installed.");
   u::WindowsStore disk(root);
-  u::Lease state(root, state_lock, false, true);
-  need(state && game_lease(root), "Another update is using this game folder.");
   const auto& r = *reviewed.record;
-  fresh(r);
+  need(current(r), "The release information expired. Review the update again.");
   u::check_sequence(r, u::load_history(disk));
-  auto net = source(root);
+  auto net = source(root);  // downloads hold no lock: other starts and reviews go on meanwhile
   for (std::size_t i = 0; i < 2; ++i) {
     auto bytes = u::download(*net, u::asset_url(r, r.files[i]), r.files[i].size);
     need(bytes.has_value(), "The release asset is missing.");
@@ -409,15 +634,25 @@ void install(const Review& reviewed) {
   }
   need(!off(root), "A loader off switch was set during the download.");
   const auto hash = copy_self(root, disk);
-  auto j = u::prepare_consent(disk, r, reviewed.bytes, reviewed.signature, utc(), hash);
+  auto state = hold(root, state_lock, false, lock_wait_ms);
+  need(state && game_lease(root, lock_wait_ms), "Another game is changing the update state. Try again in a moment.");
+  auto j = u::prepare_consent(disk, r, reviewed.bytes, reviewed.signature, utc(), hash, deliberate);
   try {
     launch(root, disk, j.helper);
   } catch (...) {
-    j.phase = u::Phase::cancelled;
-    u::save(disk, j);
+    cancel(root, disk, j, "Windows could not start the updater helper. The approval was cancelled.");
     throw;
   }
   log(root, "The player approved the two verified DLLs for installation after exit.");
+}
+void withdraw() {
+  const Path root(g_bootstrap.root);
+  u::WindowsStore disk(root);
+  auto state = hold(root, state_lock, false, lock_wait_ms);
+  need(static_cast<bool>(state), "Another game is changing the update state. Try again in a moment.");
+  auto j = u::load_journal(disk);
+  need(j && j->phase == u::Phase::pending, "No approved update is waiting. Nothing was changed.");
+  cancel(root, disk, *j, "The player withdrew the approved update. Nothing was replaced.");
 }
 void open_page(const Review& reviewed) {
   need(reviewed.record.has_value(), "No verified release page is available.");
@@ -433,78 +668,118 @@ void open_page(const Review& reviewed) {
   if (shell) FreeLibrary(shell);
   need(result > 32, "Windows could not open the project release page.");
 }
+// The update machinery never costs a normal start. With no journal this is one existence check. With one, the
+// only starts that do no loader work are a swap or restore provably under way (the journal says so and the pair
+// on disk is the mixed one) and a trial that failed twice. Every error in here is a line in the log and a start
+// that goes on as if the feature did not exist.
 bool before_start() noexcept {
+  const Path root(g_bootstrap.root);
   try {
-    const Path root(g_bootstrap.root);
-    u::WindowsStore disk(root);
-    // With no journal this is a single local existence check, including in builds without a signing key.
-    fs::refuse_links(root, u::journal_path);
     if (!fs::stat(fs::join(root, u::journal_path)).exists) return true;
-    if (!game_lease(root)) {
-      log(root, "The updater owns the bootstrap files. This start is vanilla.");
-      return false;
-    }
-    u::Lease state(root, state_lock, false, true);
-    need(static_cast<bool>(state), "An update is changing the journal. This start is vanilla.");
-    auto j = u::load_journal(disk);
-    need(j.has_value(), "The update journal disappeared. This start is vanilla.");
-    const auto actual = u::installed_pair(disk);
-    const auto action = u::start(*j, actual, off(root));
-    if (action == u::Start::normal) return true;
-    if (j->phase == u::Phase::trial && action != u::Start::plain) {
-      auto attempt = std::make_unique<u::Lease>(root, "native-loader/updates/trial.lock", false, true);
-      if (!*attempt) {
-        log(root, "Another game is judging this loader trial. This start is vanilla.");
-        return false;
-      }
-      counting = attempt.release();
-    }
-    if (action == u::Start::count) {
-      images(root, "bin/win64/", *j, false);
-      ++j->attempts;
-      u::save(disk, *j);
-      trial_id = j->consent.digest;
-      trial_checkpoint(root);
-      return true;
-    }
-    if (!off(root) &&
-        (j->phase == u::Phase::pending || j->phase == u::Phase::trial || j->phase == u::Phase::committed ||
-         j->phase == u::Phase::swapping || j->phase == u::Phase::restoring)) {
-      launch(root, disk, copy_self(root, disk));
-    }
-    if (action == u::Start::retry_after_exit) return true;
-    log(root, "The update journal requires recovery. This start is vanilla.");
-  } catch (const std::exception& e) {
-    log(g_bootstrap.root, e.what());
   } catch (...) {
-    log(g_bootstrap.root, "The loader could not check its update journal. This start is vanilla.");
+    return true;
   }
-  return false;
+  try {
+    u::WindowsStore disk(root);
+    // The helper takes the game lock only for the swap and lets go the moment the trial is written. Reading the
+    // journal without the state lock is safe: its writes are atomic renames that wait out a reader.
+    const bool leased = game_lease(root, lock_wait_ms);
+    auto state = hold(root, state_lock, false, leased ? lock_wait_ms : 0);  // at most one wait in all
+    const auto j = u::load_journal(disk);
+    if (!j) return true;
+    const auto action = u::start(*j, u::installed_pair(disk), off(root));
+    const auto saved_helper = [&] {
+      if (off(root)) return;
+      try {
+        launch_saved(root, disk, *j);
+      } catch (const std::exception& e) {
+        log(root, e.what());
+      }
+    };
+    switch (action) {
+      case u::Start::normal:
+        return true;
+      case u::Start::retire:
+        if (state) {
+          finish(disk, *j);
+          log(root, "The loader files are no longer this update's, or the update is over. Its journal was set aside.");
+        }
+        return true;
+      case u::Start::retry_after_exit:
+      case u::Start::recover_after_exit:
+        saved_helper();
+        return true;
+      case u::Start::plain:
+        saved_helper();
+        log(root, "A loader swap is under way. This start is vanilla; the swap finishes after the game closes.");
+        return false;
+      case u::Start::rollback:
+        saved_helper();
+        log(root, "The new loader failed its startup trial twice. This start is vanilla; the previous loader is "
+                  "restored after the game closes.");
+        return false;
+      case u::Start::count: {
+        if (!leased || !state) {
+          log(root, "The startup trial could not be counted in this start. It goes on normally.");
+          return true;
+        }
+        auto attempt = std::make_unique<u::Lease>(root, "native-loader/updates/trial.lock", false, true);
+        if (!*attempt) {
+          log(root, "Another game is judging this loader trial. This start goes on normally.");
+          return true;
+        }
+        counting = attempt.release();
+        auto counted = *j;
+        ++counted.attempts;
+        u::save(disk, counted);  // counted first: a check that fails below is a failed attempt (M7)
+        try {
+          images(root, "bin/win64/", counted, false);
+          trial_image_check(root);
+        } catch (const std::exception& e) {
+          log(root, std::string(e.what()) + " The startup trial counts this start as failed.");
+          return true;
+        }
+        trial_id = counted.consent.digest;
+        trial_checkpoint(root);
+        return true;
+      }
+    }
+  } catch (const std::exception& e) {
+    log(root, std::string(e.what()) + " This start goes on normally.");
+  } catch (...) {
+    log(root, "The loader could not check its update journal. This start goes on normally.");
+  }
+  return true;
 }
 void acknowledge() noexcept {
+  const Path root(g_bootstrap.root);
   try {
-    const Path root(g_bootstrap.root);
     if (!trial_id.empty()) {
       u::WindowsStore disk(root);
-      u::Lease state(root, state_lock, false, true);
+      auto state = hold(root, state_lock, false, lock_wait_ms);
       need(static_cast<bool>(state), "The startup trial could not be acknowledged.");
       auto j = u::load_journal(disk);
       if (j && j->phase == u::Phase::trial && j->consent.digest == trial_id && !off(root)) {
         j->phase = u::Phase::committed;
         u::save(disk, *j);
+        finish(disk, *j);
         log(root, "The loader completed its startup trial.");
       }
     }
+  } catch (const std::exception& e) {
+    log(root, e.what());
+  } catch (...) {
+    log(root, "The startup trial could not be acknowledged.");
+  }
+  try {
     if (u::available())
       SetEnvironmentVariableW(L"NATIVE_LOADER_UPDATE_PROXY",
                               g_bootstrap.proxy == Proxy::winmm ? L"winmm.dll" : L"wsock32.dll");
     delete counting;
     counting = nullptr;
     enabled = true;
-  } catch (const std::exception& e) {
-    log(g_bootstrap.root, e.what());
+    advertise(root);
   } catch (...) {
-    log(g_bootstrap.root, "The startup trial could not be acknowledged.");
   }
 }
 void request() noexcept {
@@ -544,6 +819,8 @@ extern "C" __declspec(dllexport) void WINAPI NativeLoaderReviewUpdate() { nl::pr
 extern "C" __declspec(dllexport) void CALLBACK NativeLoaderUpdateW(HWND, HINSTANCE, LPWSTR args, int) {
   if (!args || !*args) nl::proxy::updater::run_helper(false);
 }
+// The player's explicit repair command: it works whatever the off switches say and always leaves a sentence
+// in native-loader\updates\last-result.txt.
 extern "C" __declspec(dllexport) void CALLBACK NativeLoaderRepairW(HWND, HINSTANCE, LPWSTR args, int) {
   if (!args || !*args) nl::proxy::updater::run_helper(true);
 }

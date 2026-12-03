@@ -23,7 +23,6 @@ add_executable(nl_tests
   test_lzma.cpp
   test_loader_update.cpp
   test_update_files.cpp
-  test_update_depots.cpp
   test_m5.cpp
   test_manifest.cpp
   test_memory.cpp

@@ -41,12 +41,16 @@ add_custom_target(nl_check_proxy_exports
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_exports.py" --name all --check
   VERBATIM)
 
-# One bootstrap DLL: a proxy of System32's <name>.dll, built from the generated files in `generated_dir`.
-#   nl_winmm    bin\win64\winmm.dll    starts the loader in <root>\bin\win64\gmod.exe (the x86-64 branch)
-#   nl_wsock32  bin\win64\wsock32.dll  starts it in <root>\gmod_win64.exe (the main, prerelease and dev branches)
+# One bootstrap DLL: a proxy of System32's <name>.dll, built from the generated files in `generated_dir`, with the
+# whole loader. Since loader 1.0.5 that is winmm.dll alone (ADR 0324):
+#   nl_winmm    bin\win64\winmm.dll    the loader: starts it in <root>\bin\win64\gmod.exe (the x86-64 branch) at the
+#                                      executable's entry point, and takes the launcher route when wsock32.dll asks
+#   nl_wsock32  bin\win64\wsock32.dll  nl_add_forwarder below: forwards System32's wsock32.dll and hands the start in
+#                                      <root>\gmod_win64.exe (the main, prerelease and dev branches) to winmm.dll
 function(nl_add_proxy target name generated_dir)
   # The installer knows the loader's files by this name in their version resource (nl_winmm.dll, nl_wsock32.dll).
   set(NL_PROXY_TARGET "nl_${name}")
+  set(NL_FILE_DESCRIPTION "GMod native loader bootstrap")
   # A bootstrap that marks the process it starts (bootstrap.cpp, "One start for each process") says so in its
   # version resource: the other file reads that from the mapped image to tell it from a loader up to 0.16.0.
   # ARGV3 "before-claim" leaves it out, for the tests' stand-in of such a loader.
@@ -74,8 +78,32 @@ function(nl_add_proxy target name generated_dir)
   set_source_files_properties("${generated_dir}/thunks.asm" PROPERTIES COMPILE_OPTIONS "/nologo")
   add_dependencies(${target} nl_check_proxy_exports)
 endfunction()
+
+# bin\win64\wsock32.dll from loader 1.0.5 on (ADR 0324): System32's wsock32.dll forwarded, and the launcher route
+# handed to the loader's winmm.dll beside it. None of the loader is linked into it (forwarder.cpp alone, with the
+# generated export table). Its version resource is the loader's second file's, nl_wsock32.dll, as the installer, the
+# updater and the package know it. ARGV1 "test-hooks" marks a test build in that resource, as nl_add_proxy does.
+function(nl_add_forwarder target)
+  set(NL_PROXY_TARGET "nl_wsock32")
+  set(NL_FILE_DESCRIPTION "GMod native loader: wsock32.dll forwarder")
+  set(NL_PROXY_CLAIM_VALUE "\n      VALUE \"Comments\", \"Forwards to System32's wsock32.dll; the loader is winmm.dll\\0\"")
+  configure_file(version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/${target}/version.rc" @ONLY)
+  add_library(${target} SHARED forwarder.cpp generated/wsock32/thunks.asm generated/wsock32/wsock32.def
+    "${CMAKE_CURRENT_BINARY_DIR}/${target}/version.rc")
+  if(ARGC GREATER 1 AND "${ARGV1}" STREQUAL "test-hooks")
+    target_compile_definitions(${target} PRIVATE NL_TEST_HOOKS)
+  elseif(NL_RELEASE_BUILD)
+    target_compile_definitions(${target} PRIVATE NL_RELEASE_BUILD)
+  endif()
+  set_target_properties(${target} PROPERTIES OUTPUT_NAME wsock32)
+  target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/generated/wsock32")
+  target_link_libraries(${target} PRIVATE nl_build_options)
+  set_source_files_properties(generated/wsock32/thunks.asm PROPERTIES COMPILE_OPTIONS "/nologo")
+  add_dependencies(${target} nl_check_proxy_exports)
+endfunction()
+
 nl_add_proxy(nl_winmm winmm generated)
-nl_add_proxy(nl_wsock32 wsock32 generated/wsock32)
+nl_add_forwarder(nl_wsock32)
 # For the tests only, never shipped: a winmm.dll that takes the start without saying so, as every loader up
 # to 0.16.0 does. wsock32.dll must still leave such a process alone (bootstrap.cpp, "One start for each process").
 nl_add_proxy(nl_winmm_before_claim winmm generated before-claim)
@@ -85,13 +113,13 @@ set_target_properties(nl_winmm_before_claim PROPERTIES
   PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/before-claim")
 target_compile_definitions(nl_winmm_before_claim PRIVATE NL_TEST_NO_CLAIM)
 
+# The test pair with test hooks: the loader's winmm.dll and the forwarder beside it, in one folder as the bundle has them.
 foreach(name IN ITEMS winmm wsock32)
   if(name STREQUAL "winmm")
-    set(export_dir generated)
+    nl_add_proxy(nl_winmm_signed_test winmm generated test-hooks)
   else()
-    set(export_dir generated/wsock32)
+    nl_add_forwarder(nl_wsock32_signed_test test-hooks)
   endif()
-  nl_add_proxy(nl_${name}_signed_test ${name} ${export_dir} test-hooks)
   set_target_properties(nl_${name}_signed_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks"
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-hooks"
@@ -105,7 +133,11 @@ function(nl_update_fixture name generated_dir)
   set(PROJECT_VERSION_PATCH 0)
   set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.0")
   set(target nl_${name}_update_fixture)
-  nl_add_proxy(${target} ${name} ${generated_dir} test-hooks)
+  if(name STREQUAL "wsock32")
+    nl_add_forwarder(${target} test-hooks)
+  else()
+    nl_add_proxy(${target} ${name} ${generated_dir} test-hooks)
+  endif()
   set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/update-fixture"
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/update-fixture" PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/update-fixture")
 endfunction()

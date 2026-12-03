@@ -198,6 +198,8 @@ def main():
             folder.mkdir(parents=True)
             shutil.copy2(args.host, root / exe)
             shutil.copy2(args.proxy, folder / 'wsock32.dll')
+            # The forwarding wsock32.dll hands the start to the loader's winmm.dll beside it (ADR 0324).
+            shutil.copy2(Path(args.proxy).with_name('winmm.dll'), folder / 'winmm.dll')
             shutil.copy2(args.launcher, folder / 'launcher.dll')
             (root / 'native-loader').mkdir()
             (root / 'garrysmod').mkdir()

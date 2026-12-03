@@ -189,6 +189,8 @@ jobs:
       # the script: a tag name is text whoever pushes it chooses, and a name such as v$(...) would run in
       # this job, which holds a token that can write releases (review R19, F-01). The title is "Remix loader <tag>";
       # the body is docs/releases/<tag>.md, checked again here, then this run's link (tools/release_notes_check.py).
+      # No release is marked "latest" here: a person does that once Windows Defender on a test computer has passed the
+      # published files (tools/av_check.py, ADR 0324), so the release that players are sent to is one that was checked.
       - name: GitHub release with the bundle
         shell: bash
         env:
@@ -200,7 +202,7 @@ jobs:
           set -euo pipefail
           body="$RUNNER_TEMP/release-notes.md"
           python -I tools/release_notes_check.py --body "$body" --run-url "$RUN_URL"
-          kind=(--latest)
+          kind=(--latest=false)
           case "$RELEASE_TAG" in *-*) kind=(--prerelease --latest=false) ;; esac
           shopt -s nullglob
           gh release create "$RELEASE_TAG" dist/*.zip dist/*.dll dist/loader-update.json* "${kind[@]}" \

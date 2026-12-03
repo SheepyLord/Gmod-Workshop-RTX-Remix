@@ -123,7 +123,8 @@ def scenario(args, folder, case):
     rundll32 = Path(os.environ['SystemRoot']) / 'System32/rundll32.exe'
     env = dict(os.environ, NATIVE_LOADER_EXIT_REPORT='quiet', NATIVE_LOADER_LOADING_WINDOW='off')
     env.pop('NATIVE_LOADER_DISABLE', None)
-    old_helper = digest((args.old / ('wsock32.dll' if args.launcher else 'winmm.dll')).read_bytes())
+    # The helper is a copy of the running loader, winmm.dll on both routes: the forwarding wsock32.dll holds none of it (ADR 0324).
+    old_helper = digest((args.old / 'winmm.dll').read_bytes())
 
     def game(*argv):
         return subprocess.Popen([str(exe), *map(str, argv), '+gmod_language', 'en'], env=env, cwd=root,

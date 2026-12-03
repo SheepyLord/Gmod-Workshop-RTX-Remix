@@ -137,7 +137,11 @@ def main():
     proxy_name = 'wsock32.dll' if main_layout else 'winmm.dll'
 
     def install(root, other=False):
-        """The game's executable and the loader's file of this layout in a new game folder: (host, dll)."""
+        """The game's executable and the loader's files of this layout in a new game folder: (host, the observer's DLL).
+
+        The observer runs from winmm.dll on both layouts: in the main layout the forwarding wsock32.dll holds none of
+        the loader and hands the start to winmm.dll beside it (ADR 0324).
+        """
         (root / 'bin/win64').mkdir(parents=True)
         dll = root / 'bin/win64' / proxy_name
         if main_layout:
@@ -147,7 +151,9 @@ def main():
             host = root / ('bin/win64/other.exe' if other else 'bin/win64/gmod.exe')
         shutil.copy2(args.host, host)
         shutil.copy2(args.proxy, dll)
-        return host, dll
+        if main_layout:
+            shutil.copy2(Path(args.proxy).with_name('winmm.dll'), root / 'bin/win64/winmm.dll')
+        return host, root / 'bin/win64/winmm.dll'
     repo = Path(__file__).resolve().parents[3]
     scratch = args.scratch.resolve()
     assert scratch.is_relative_to(repo / 'out') and scratch != repo / 'out', scratch
@@ -184,13 +190,17 @@ def main():
     root = scratch / ('forwarding-' + str(time.time_ns()))
     (root / 'bin/win64').mkdir(parents=True)
     shutil.copy2(args.proxy, root / 'bin/win64' / proxy_name)
+    # The observer is winmm.dll's on both layouts: the forwarding wsock32.dll holds none of the loader (ADR 0324).
+    observer_dll = root / 'bin/win64/winmm.dll'
+    if main_layout:
+        shutil.copy2(Path(args.proxy).with_name('winmm.dll'), observer_dll)
     # A forwarded export that takes no argument: winmm's timeGetTime, wsock32's WSAGetLastError.
     forwarded = subprocess.run([str(rundll), str(root / 'bin/win64' / proxy_name) + (',WSAGetLastError' if main_layout else ',timeGetTime')],
                                env=env, timeout=20)
     assert forwarded.returncode == 0, 'forwarded export in rundll32: exit %#x' % (forwarded.returncode & 0xFFFFFFFF)
     assert not (root / 'native-loader').exists()  # the observer host still runs no loader work
     if args.check_image_folders:
-        check_outside_image(root, root / 'bin/win64' / proxy_name, rundll, env)
+        check_outside_image(root, observer_dll, rundll, env)
         print('PASS observer refuses outside image path', flush=True)
     assert root.resolve().is_relative_to(scratch) and root.resolve() != scratch
     shutil.rmtree(root)

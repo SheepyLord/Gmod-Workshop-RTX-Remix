@@ -224,6 +224,20 @@ the payload in a schema-1 manifest; `menu_diagnostics_harness.js` the reminder w
 key) that a release build refuses an update record signed only by a development key, with a one-line reason; the
 `review-only` case that Review update does not ask GitHub.
 
+## The forwarding wsock32.dll and the local antivirus check ([ADR 0324](decisions/0324-wsock32-forwards-and-winmm-starts-the-loader.md))
+
+From loader 1.0.5 `wsock32.dll` holds none of the loader: it forwards Winsock and hands the launcher route to the
+`winmm.dll` beside it. Every main-layout test therefore puts **both** files in `bin\win64` (the harnesses copy the
+`winmm.dll` that sits beside the `--proxy` they are given; `TempGame(kMainLayout)` does the same), and the main layout's
+`loader.log` says `proxy=wsock32.dll` with `system_winmm=` lines and the forwarder's own
+`forwarder.exports.resolved=75`. `test_proxy.cpp` checks that the forwarder exports none of the loader's functions and
+stays small, and that a `winmm.dll` without the route (another program's, a loader up to 1.0.4, none) starts nothing
+on the main layout while Winsock still works. The fallback host checks that `winmm.dll`, not the forwarder, stays
+pinned when the forwarder is freed.
+
+Before a release is announced, Windows Defender on a test computer checks its files with
+[`tools/av_check.py`](../tools/av_check.py.md): the candidate before the tag, the published files (marked as a browser
+download, after a wait) before the release is marked latest and packaged ([docs/releases/README.md](releases/README.md)).
 ## The loader on the main branches: both layouts, both files ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md))
 
 What proves the two-file bootstrap, from the cheapest check to a game session.

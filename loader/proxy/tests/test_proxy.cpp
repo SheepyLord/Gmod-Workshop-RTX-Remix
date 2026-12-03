@@ -63,8 +63,11 @@ struct TempGame {
     make(fs::path(directory) / name, fs::path(NL_PROXY_HOST_PATH));
     install([&] { fs::copy_file(fs::path(NL_PROXY_DLL_PATH), host.parent_path() / L"winmm.dll"); });
   }
-  // The main layout: the executable in the game root, its launcher.dll and the loader's wsock32.dll in bin\win64.
-  explicit TempGame(MainLayout layout, const wchar_t* name = L"gmod_win64.exe") : TempGame(Setup{name, layout.launcher, nullptr, NL_PROXY_WSOCK32_PATH}) {}
+  // The main layout: the executable in the game root, its launcher.dll and the loader's two files in bin\win64, as the
+  // bundle installs them: the forwarding wsock32.dll that launcher.dll imports, and winmm.dll, which it hands the start
+  // to (ADR 0324).
+  explicit TempGame(MainLayout layout, const wchar_t* name = L"gmod_win64.exe")
+      : TempGame(Setup{name, layout.launcher, NL_PROXY_DLL_PATH, NL_PROXY_WSOCK32_PATH}) {}
   explicit TempGame(const Setup& setup, const char* program = nullptr) {
     make(setup.host, fs::path(program ? program : (setup.launcher ? NL_MAIN_HOST_PATH : NL_PROXY_HOST_PATH)));
     install([&] {
@@ -82,10 +85,11 @@ struct TempGame {
   TempGame(const TempGame&) = delete;
   TempGame& operator=(const TempGame&) = delete;
 
-  // Puts the other file of the bootstrap beside the one that is there, as the bundle installs both.
+  // Puts whichever file of the bootstrap is missing beside the one that is there, as the bundle installs both.
   void add_other_proxy() {
-    const bool main = fs::exists(root / L"bin/win64/wsock32.dll");
-    fs::copy_file(fs::path(main ? NL_PROXY_DLL_PATH : NL_PROXY_WSOCK32_PATH), root / L"bin/win64" / (main ? L"winmm.dll" : L"wsock32.dll"));
+    const auto bin = root / L"bin/win64";
+    if (!fs::exists(bin / L"wsock32.dll")) fs::copy_file(fs::path(NL_PROXY_WSOCK32_PATH), bin / L"wsock32.dll");
+    if (!fs::exists(bin / L"winmm.dll")) fs::copy_file(fs::path(NL_PROXY_DLL_PATH), bin / L"winmm.dll");
   }
 
   DWORD run(const std::wstring& arguments = L"", const std::wstring& disable_env = L"", const std::wstring& extra_env = L"") {
@@ -196,6 +200,7 @@ TEST_CASE("the wsock32 proxy exports every system name and ordinal") {
 }
 
 TEST_CASE("the version resource identifies the loader and whether it claims a process") {
+  // The forwarding wsock32.dll is the loader's file too, and claims nothing: winmm.dll takes both routes (ADR 0324).
   for (const char* path : {NL_PROXY_DLL_PATH, NL_PROXY_WSOCK32_PATH, NL_PROXY_BEFORE_CLAIM_PATH}) {
     Module module{fs::path(path)};
     REQUIRE(module.handle);
@@ -219,7 +224,7 @@ TEST_CASE("the version resource identifies the loader and whether it claims a pr
       }
     }
     REQUIRE(!resources.empty());
-    const bool claims = std::string_view(path) != NL_PROXY_BEFORE_CLAIM_PATH;
+    const bool claims = std::string_view(path) == NL_PROXY_DLL_PATH;
     for (const auto text : {std::wstring_view(data, bytes / sizeof(wchar_t)), resources}) {
       CHECK(text.find(L"GMod Native Loader") != text.npos);
       CHECK((text.find(L"NATIVE_LOADER_CLAIM") != text.npos) == claims);
@@ -253,6 +258,20 @@ TEST_CASE("forwarded socket calls reach the separate system module") {
   CHECK(getsockopt(static_cast<UINT_PTR>(~0ull), 0xffff, 0x1008, reinterpret_cast<char*>(&value), &size) == -1);
   CHECK(last_error() == 10038);
   CHECK(cleanup() == 0);
+}
+
+// ADR 0324: the shipped wsock32.dll is a forwarder. The loader, its exports and its route decisions are winmm.dll's.
+TEST_CASE("the forwarding wsock32.dll holds none of the loader") {
+  Module forwarder{fs::path(NL_PROXY_WSOCK32_PATH)};
+  Module loader{fs::path(NL_PROXY_DLL_PATH)};
+  REQUIRE(forwarder.handle && loader.handle && forwarder.handle != loader.handle);
+  for (const char* name : {"NativeLoaderLauncherRoute", "NativeLoaderReviewUpdate", "NativeLoaderCheckForUpdate",
+                           "NativeLoaderObserveW", "NativeLoaderUpdateW", "NativeLoaderRepairW"}) {
+    CHECK(GetProcAddress(forwarder.handle, name) == nullptr);
+    CHECK(GetProcAddress(loader.handle, name) != nullptr);
+  }
+  CHECK(fs::file_size(fs::path(NL_PROXY_WSOCK32_PATH)) < 512 * 1024);
+  CHECK(fs::file_size(fs::path(NL_PROXY_DLL_PATH)) > 1024 * 1024);
 }
 
 TEST_CASE("forwarded multimedia calls reach the separate system module") {
@@ -353,18 +372,22 @@ void check_launcher_start(const TempGame& game) {
   CHECK(number(log, "startup_filetime") <= number(marker, "host_main_filetime"));
   CHECK(log.find("phase=launcher_main\nentry_point_restored=1") != std::string::npos);
   CHECK(log.find("\nproxy=wsock32.dll\n") != std::string::npos);
-  CHECK(log.find("\nsystem_wsock32=") != std::string::npos);
-  CHECK(log.find("\nsystem_wsock32.load_error=0\n") != std::string::npos);
+  // The loader runs from winmm.dll on this route too (ADR 0324): its own system DLL's lines, then the forwarder's.
+  CHECK(log.find("\nsystem_winmm=") != std::string::npos);
+  CHECK(log.find("\nsystem_winmm.load_error=0\n") != std::string::npos);
   CHECK(log.find("module.engine.dll=0\nmodule.shaderapidx9.dll=0\nmodule.d3d9.dll=0") != std::string::npos);
   CHECK(number(log, "exports.resolved") == number(log, "exports.total"));
-  CHECK(number(log, "exports.total") == 75);
+  CHECK(number(log, "exports.total") == 181);
+  CHECK(log.find("\nforwarder.system_wsock32.load_error=0\n") != std::string::npos);
+  CHECK(number(log, "forwarder.exports.resolved") == 75);
+  CHECK(number(log, "forwarder.exports.total") == 75);
   CHECK(log.find("off_switch.command_line=0\noff_switch.environment=0\noff_switch.disable_file=0") != std::string::npos);
   CHECK(log.find("startup.complete=1") != std::string::npos);
-  // The launcher's own Winsock call went through the proxy to System32's, and LauncherMain was given the
+  // The launcher's own Winsock call went through the forwarder to System32's, and LauncherMain was given the
   // command line as it is now.
   CHECK(number(marker, "wsa_startup") == 0);
   CHECK(number(marker, "launcher_arguments_current") == 1);
-  // The executable's own WINMM.dll import is System32's: nothing in bin\win64 loads with it.
+  // The executable's own WINMM.dll import is System32's: the loader's winmm.dll came in later, with wsock32.dll.
   CHECK(number(marker, "winmm_from_system32") == 1);
 }
 
@@ -438,8 +461,9 @@ void check_vanilla_launcher(TempGame& game, const char* refusal) {
   check_refusal(game, refusal);
 }
 
-TempGame fallback_game(const wchar_t* image, const char* launcher = nullptr, const char* proxy = NL_PROXY_WSOCK32_PATH) {
-  return TempGame(Setup{image, launcher, nullptr, proxy}, NL_FALLBACK_HOST_PATH);
+// `loader` is the winmm.dll that the forwarding wsock32.dll hands the launcher route to (ADR 0324).
+TempGame fallback_game(const wchar_t* image, const char* launcher = nullptr, const char* loader = NL_PROXY_DLL_PATH) {
+  return TempGame(Setup{image, launcher, loader, NL_PROXY_WSOCK32_PATH}, NL_FALLBACK_HOST_PATH);
 }
 
 std::set<fs::path> tree(const fs::path& root) {
@@ -677,40 +701,54 @@ TEST_CASE("bootstrap fallback: the refusal writer leaves junction targets empty"
 
 TEST_CASE("both entry names select the expected starts for each winmm") {
   constexpr auto entry = "exe_entry_point";
-  constexpr auto launcher = "launcher_main";
-  // The before-claim stand-in has today's two entry names but never claims. The older-loader exception
-  // applies only to gmod.exe: the renamed stand-in therefore leaves two distinguishable logs.
-  struct Row { const wchar_t* name; const char* winmm; const char* first; const char* second; };
+  // The forwarding wsock32.dll starts nothing itself (ADR 0324): it asks the winmm.dll beside it for the launcher
+  // route. The loader's winmm.dll starts once, at the entry. The before-claim stand-in, which never claims, starts at
+  // the entry as a loader up to 0.16.0 does and, like those, has no launcher route to offer, so the start stays one.
+  // Another program's winmm.dll, or none, starts nothing, and wsock32.dll is still a working Winsock.
+  struct Row { const wchar_t* name; const char* winmm; const char* start; };
   const Row rows[] = {
-      {L"gmod.exe", NL_PROXY_DLL_PATH, entry, nullptr}, {L"gmod_win64.exe", NL_PROXY_DLL_PATH, entry, nullptr},
-      {L"gmod.exe", NL_PROXY_BEFORE_CLAIM_PATH, entry, nullptr}, {L"gmod_win64.exe", NL_PROXY_BEFORE_CLAIM_PATH, entry, launcher},
-      {L"gmod.exe", NL_OTHER_WINMM_PATH, launcher, nullptr}, {L"gmod_win64.exe", NL_OTHER_WINMM_PATH, launcher, nullptr},
-      {L"gmod.exe", nullptr, launcher, nullptr}, {L"gmod_win64.exe", nullptr, launcher, nullptr},
+      {L"gmod.exe", NL_PROXY_DLL_PATH, entry}, {L"gmod_win64.exe", NL_PROXY_DLL_PATH, entry},
+      {L"gmod.exe", NL_PROXY_BEFORE_CLAIM_PATH, entry}, {L"gmod_win64.exe", NL_PROXY_BEFORE_CLAIM_PATH, entry},
+      {L"gmod.exe", NL_OTHER_WINMM_PATH, nullptr}, {L"gmod_win64.exe", NL_OTHER_WINMM_PATH, nullptr},
+      {L"gmod.exe", nullptr, nullptr}, {L"gmod_win64.exe", nullptr, nullptr},
   };
   for (const auto& row : rows) {
-    std::printf("  %ls, winmm=%s: %s%s%s\n", row.name, row.winmm ? row.winmm : "none", row.first,
-                row.second ? " then " : "", row.second ? row.second : "");
+    std::printf("  %ls, winmm=%s: %s\n", row.name, row.winmm ? row.winmm : "none", row.start ? row.start : "no start");
     TempGame game(Setup{fs::path(L"bin/win64") / row.name, NL_MAIN_LAUNCHER_PATH, row.winmm, NL_PROXY_WSOCK32_PATH});
     REQUIRE(game.run(L"", L"", L"NL_TEST_LOAD_WSOCK32=1") == 0);
     const auto marker = read(game.marker);
     CHECK(number(marker, "launcher_main") == 1);
-    CHECK(number(marker, "log_present_at_main") == 1);
+    CHECK(number(marker, "log_present_at_main") == (row.start ? 1 : 0));
     CHECK(number(marker, "wsa_startup") == 0);
     CHECK(number(marker, "wsock32_from_system32") == 0);
     CHECK(number(marker, "wsock32_htonl") == 0x04030201ul);
     CHECK(number(marker, "winmm_from_system32") == (row.winmm == nullptr));
-    const bool unclaimed = row.winmm && std::string_view(row.winmm) == NL_PROXY_BEFORE_CLAIM_PATH && !row.second;
-    if (unclaimed) CHECK(marker.find("\nclaim=unset\n") != std::string::npos);
-    else CHECK(number(marker, "claim") == number(marker, "host_pid"));
-    const auto previous = fs::path(game.log.wstring() + L".1");
-    check_start_log(game.log, row.second ? row.second : row.first);
-    if (row.second) check_start_log(previous, row.first);
-    else CHECK(!fs::exists(previous));
-    CHECK(!fs::exists(fs::path(game.log.wstring() + L".2")));
+    if (row.winmm && std::string_view(row.winmm) == NL_PROXY_DLL_PATH) CHECK(number(marker, "claim") == number(marker, "host_pid"));
+    else CHECK(marker.find("\nclaim=unset\n") != std::string::npos);
+    if (row.start) check_start_log(game.log, row.start);
+    else CHECK(!fs::exists(game.root / L"native-loader"));
+    CHECK(!fs::exists(fs::path(game.log.wstring() + L".1")));
   }
   TempGame off(Setup{L"bin/win64/gmod.exe", NL_MAIN_LAUNCHER_PATH, NL_PROXY_BEFORE_CLAIM_PATH, NL_PROXY_WSOCK32_PATH});
   CHECK(off.run(L"-nonativeloader") == 0);
   CHECK(!fs::exists(off.root / L"native-loader"));
+}
+
+// A winmm.dll without the launcher route beside the forwarder: a loader up to 1.0.4 (the before-claim stand-in has
+// no route to offer either), another program's, or none. The forwarder reads that from the file's export table without
+// running it, and the game of the main layout runs as Steam ships it.
+TEST_CASE("on the main layout a winmm.dll without the launcher route starts nothing") {
+  for (const char* winmm : {NL_PROXY_BEFORE_CLAIM_PATH, NL_OTHER_WINMM_PATH, static_cast<const char*>(nullptr)}) {
+    std::printf("  winmm=%s\n", winmm ? winmm : "none");
+    TempGame game(Setup{L"gmod_win64.exe", NL_MAIN_LAUNCHER_PATH, winmm, NL_PROXY_WSOCK32_PATH});
+    REQUIRE(game.run() == 0);
+    const auto marker = read(game.marker);
+    CHECK(number(marker, "launcher_main") == 1);
+    CHECK(number(marker, "log_present_at_main") == 0);
+    CHECK(number(marker, "wsa_startup") == 0);  // the launcher's Winsock call still reached System32's
+    CHECK(marker.find("\nclaim=unset\n") != std::string::npos);
+    CHECK(!fs::exists(game.root / L"native-loader"));
+  }
 }
 
 TEST_CASE("a child replaces its parent's claim in both layouts") {
@@ -757,7 +795,8 @@ TEST_CASE("with both files installed each layout starts the loader once") {
     CHECK(!fs::exists(fs::path(game.log.wstring() + L".1")));  // one start, one log
   }
   {
-    // The main layout: wsock32.dll starts the loader; winmm.dll in bin\win64 is never loaded.
+    // The main layout: wsock32.dll brings the loader's winmm.dll in and hands it the launcher route; the executable's
+    // own WINMM.dll import stays System32's.
     TempGame game(kMainLayout);
     game.add_other_proxy();
     REQUIRE(game.run() == 0);

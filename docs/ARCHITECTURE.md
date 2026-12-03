@@ -8,7 +8,9 @@ are in [decisions/](decisions/README.md).
 
 - One bootstrap installed by the user, as two files: `GarrysMod\bin\win64\winmm.dll` and
   `GarrysMod\bin\win64\wsock32.dll`. Which of them the game loads first depends on the branch
-  ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md)). Everything else arrives in packages.
+  ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md)). The loader is `winmm.dll`; from loader 1.0.5
+  `wsock32.dll` is a small forwarder that hands the start to it
+  ([ADR 0324](decisions/0324-wsock32-forwards-and-winmm-starts-the-loader.md)). Everything else arrives in packages.
 - Steam's files stay byte-identical on disk, so updates and "verify integrity" never fight us.
 - With RTX off, or anything going wrong, the game runs exactly as vanilla.
 - Native code only from allowlisted packages until signed packages exist
@@ -34,10 +36,12 @@ default, prerelease and dev branches (the launcher route, ADR 0308):
 Steam ─► GarrysMod\gmod_win64.exe ─► LoadLibraryEx(bin\win64\launcher.dll) ─► LauncherMain
                                               │ launcher.dll's static import WSOCK32.dll, searched in bin\win64 first
                                               ▼
-1. wsock32.dll (ours) DllMain ── loader lock held: do almost nothing
+1. wsock32.dll (ours, a forwarder: ADR 0324) DllMain ── loader lock held: do almost nothing
      • resolve the real %SystemRoot%\System32\wsock32.dll for the forwarded exports
+     • read the export table of bin\win64\winmm.dll without running it; if it offers the launcher
+       route, load it by its full path and call NativeLoaderLauncherRoute (winmm.dll from here on)
      • the executable must be in the game root or beside the file, whatever its name; the same off
-       switches; never in a Chromium helper (--type=), never when the other file claimed the process
+       switches; never in a Chromium helper (--type=), never when the entry route claimed the process
      • claim the process, patch the export LauncherMain of the launcher.dll beside the file
 
 Both routes: the game root is the folder two levels above the proxy file.
@@ -94,7 +98,7 @@ continues vanilla. A broken deployment is rolled back from the journal on the ne
 | Mechanism | Reason |
 |---|---|
 | `winmm.dll` proxy | `bin\win64\gmod.exe` imports `WINMM.dll` and `dbghelp.dll`, neither a KnownDLL, so a copy in `bin\win64` loads first and earlier than any engine DLL ([ADR 0001](decisions/0001-bootstrap-winmm-proxy.md)) |
-| `wsock32.dll` proxy | On the default, prerelease and dev branches the executable is `<root>\gmod_win64.exe` and takes System32's `winmm.dll`; it loads `bin\win64\launcher.dll` with an altered search path, and the launcher imports `WSOCK32.dll`, not a KnownDLL and loaded by nothing earlier, so a copy in `bin\win64` loads with the launcher and earlier than any engine DLL ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md)) |
+| `wsock32.dll` proxy | On the default, prerelease and dev branches the executable is `<root>\gmod_win64.exe` and takes System32's `winmm.dll`; it loads `bin\win64\launcher.dll` with an altered search path, and the launcher imports `WSOCK32.dll`, not a KnownDLL and loaded by nothing earlier, so a copy in `bin\win64` loads with the launcher and earlier than any engine DLL ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md)). From loader 1.0.5 it only forwards and hands the launcher route to `winmm.dll`: Windows Defender's cloud took 1.0.4's, built from the whole loader, for a trojan ([ADR 0324](decisions/0324-wsock32-forwards-and-winmm-starts-the-loader.md)) |
 | Entry-point hook | Real work (file I/O, `LoadLibrary`) is unsafe under the loader lock in `DllMain`; at the EXE entry point all static imports are loaded and the lock is free |
 | `LauncherMain` hook | When `wsock32.dll` loads, the entry point has already run. The launcher's export `LauncherMain` is the next call the executable makes: found by name in the export table, checked against the exception table, patched and restored like the entry point |
 | Preloading `d3d9.dll` | Windows binds an import to an already-loaded module of the same name, wherever it came from, so the runtime lives in a versioned folder and `bin\win64` stays clean ([ADR 0004](decisions/0004-runtime-in-versioned-folder.md)) |

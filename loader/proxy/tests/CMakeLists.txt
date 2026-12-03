@@ -14,7 +14,7 @@ target_compile_definitions(nl_proxy_tests PRIVATE
   NL_PROXY_WSOCK32_PATH="$<TARGET_FILE:nl_wsock32>"
   NL_PROXY_BEFORE_CLAIM_PATH="$<TARGET_FILE:nl_winmm_before_claim>"
   NL_OTHER_WINMM_PATH="$<TARGET_FILE:nl_other_winmm>"
-  NL_NO_NOTIFICATION_PATH="$<TARGET_FILE:nl_wsock32_no_notification>"
+  NL_NO_NOTIFICATION_PATH="$<TARGET_FILE:nl_winmm_no_notification>"
   NL_PROXY_HOST_PATH="$<TARGET_FILE:nl_proxy_host>"
   NL_FALLBACK_HOST_PATH="$<TARGET_FILE:nl_fallback_host>"
   NL_MAIN_HOST_PATH="$<TARGET_FILE:nl_main_host>"
@@ -44,12 +44,14 @@ target_link_libraries(nl_fallback_host PRIVATE nl_proxy_host_logic nl_build_opti
 add_library(nl_other_winmm SHARED fixture_other_winmm.def)
 set_target_properties(nl_other_winmm PROPERTIES LINKER_LANGUAGE CXX)
 target_link_options(nl_other_winmm PRIVATE /NOENTRY)
-# Exercise the missing Windows notification API without changing the system or the shipped proxy.
-set(wsock_exports "${CMAKE_CURRENT_SOURCE_DIR}/../generated/wsock32")
-add_library(nl_wsock32_no_notification SHARED fixture_no_notification.cpp "${wsock_exports}/thunks.asm" "${wsock_exports}/wsock32.def")
-target_include_directories(nl_wsock32_no_notification PRIVATE "${wsock_exports}")
-target_link_libraries(nl_wsock32_no_notification PRIVATE nl_proxy_common nl_build_options)
-set_target_properties(nl_wsock32_no_notification PROPERTIES OUTPUT_NAME wsock32
+# Exercise the missing Windows notification API without changing the system or the shipped proxy: the loader's
+# winmm.dll, which takes the launcher route for the forwarding wsock32.dll beside it (ADR 0324), built with a failing
+# lookup of that API.
+set(winmm_exports "${CMAKE_CURRENT_SOURCE_DIR}/../generated")
+add_library(nl_winmm_no_notification SHARED fixture_no_notification.cpp "${winmm_exports}/thunks.asm" "${winmm_exports}/winmm.def")
+target_include_directories(nl_winmm_no_notification PRIVATE "${winmm_exports}")
+target_link_libraries(nl_winmm_no_notification PRIVATE nl_proxy_common nl_build_options)
+set_target_properties(nl_winmm_no_notification PROPERTIES OUTPUT_NAME winmm
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/no-notification"
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/no-notification")
 # The main branches' pair (ADR 0308): <root>\gmod_win64.exe, which takes winmm.dll from System32, and the
@@ -80,7 +82,7 @@ target_compile_definitions(nl_main_launcher_external PRIVATE NL_TEST_EXTERNAL_JU
 target_link_libraries(nl_main_launcher_external PRIVATE nl_main_launcher_missing)
 add_dependencies(nl_proxy_tests nl_winmm nl_wsock32 nl_winmm_before_claim nl_proxy_host nl_main_host nl_main_launcher
   nl_main_launcher_e9 nl_main_launcher_ff25 nl_main_launcher_chain nl_main_launcher_short
-  nl_main_launcher_missing nl_main_launcher_external nl_late_launcher nl_other_winmm nl_fallback_host nl_wsock32_no_notification)
+  nl_main_launcher_missing nl_main_launcher_external nl_late_launcher nl_other_winmm nl_fallback_host nl_winmm_no_notification)
 add_test(NAME nl_proxy_tests COMMAND nl_proxy_tests "--skip=bootstrap fallback:")
 add_test(NAME nl_proxy_fallbacks COMMAND nl_proxy_tests "bootstrap fallback:")
 set_tests_properties(nl_proxy_tests nl_proxy_fallbacks PROPERTIES TIMEOUT 120)

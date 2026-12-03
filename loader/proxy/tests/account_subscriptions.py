@@ -63,6 +63,8 @@ def main():
         shutil.copy2(args.proxy, bin_dir / ('wsock32.dll' if args.launcher else 'winmm.dll'))
         if args.launcher:
             shutil.copy2(args.launcher, bin_dir / 'launcher.dll')
+            # The forwarding wsock32.dll hands the start to the loader's winmm.dll beside it (ADR 0324).
+            shutil.copy2(Path(args.proxy).with_name('winmm.dll'), bin_dir / 'winmm.dll')
         config = game / 'native-loader/config.json'
         journal = game / 'native-loader/state.json'
         status = game / 'garrysmod/data/native-loader/status.json'

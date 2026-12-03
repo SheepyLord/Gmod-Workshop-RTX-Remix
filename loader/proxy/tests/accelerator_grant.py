@@ -85,6 +85,8 @@ def main():
             proxy = bin_dir / 'winmm.dll'
         shutil.copy2(args.host, exe)
         shutil.copy2(args.proxy, proxy)
+        if args.launcher:  # the forwarding wsock32.dll hands the start to the loader's winmm.dll beside it (ADR 0324)
+            shutil.copy2(Path(args.proxy).with_name('winmm.dll'), bin_dir / 'winmm.dll')
         shutil.copy2(args.fixtures / 'filesystem_stdio.dll', bin_dir)
         (root / 'garrysmod/addons/user_addon').mkdir(parents=True)
         config = root / 'native-loader/config.json'

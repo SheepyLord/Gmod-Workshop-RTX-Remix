@@ -8,7 +8,9 @@
 int update_probe(const wchar_t* marker, bool check) {
   wchar_t name[16]{};
   if (!GetEnvironmentVariableW(L"NATIVE_LOADER_UPDATE_PROXY", name, 16)) return 70;
-  auto module = GetModuleHandleW(name);
+  // By its full path in the game, as the RTX client module asks: in the main layout the executable's own WINMM.dll
+  // import is System32's, loaded first under the same name as the loader's winmm.dll (ADR 0324).
+  auto module = GetModuleHandleW((std::filesystem::current_path() / L"bin" / L"win64" / name).c_str());
   const auto request =
       module ? reinterpret_cast<void(WINAPI*)()>(GetProcAddress(module, check ? "NativeLoaderCheckForUpdate" : "NativeLoaderReviewUpdate")) : nullptr;
   if (!request) return 71;

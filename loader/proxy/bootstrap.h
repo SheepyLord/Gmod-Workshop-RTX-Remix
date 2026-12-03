@@ -25,6 +25,13 @@ struct BootstrapState {
   // Where start-up ran: "exe_entry_point" (the executable's entry point, winmm.dll) or "launcher_main"
   // (launcher.dll's LauncherMain, wsock32.dll). Empty until a hook is installed.
   const char* phase{""};
+  // The file whose route this process took: "winmm.dll" (the entry route) or "wsock32.dll" (the launcher route,
+  // which the forwarding wsock32.dll hands to winmm.dll from loader 1.0.5 on, ADR 0324). Null until a route is taken.
+  const wchar_t* route_file{};
+  // What the forwarding wsock32.dll reported when it handed over the launcher route; all 0 on the entry route.
+  DWORD forwarder_resolved{};
+  DWORD forwarder_total{};
+  DWORD forwarder_load_error{};
 };
 extern BootstrapState g_bootstrap;
 void startup_guarded() noexcept;

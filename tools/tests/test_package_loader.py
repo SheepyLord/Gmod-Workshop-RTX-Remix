@@ -36,7 +36,13 @@ def tier_image(tier):
     return image_with_table(pl.approved_table(tier)) + (RELEASE_MARK if tier == 'release' else b'')
 
 
-def image_with_table(table):
+def forwarder_image(tier):
+    """The forwarding wsock32.dll of either tier (ADR 0324): a PE32+ image with no signing table, and the release build's
+    resource mark for release."""
+    return image_with_table(b'', section=b'.rdata\0\0') + (RELEASE_MARK if tier == 'release' else b'')
+
+
+def image_with_table(table, section=b'.nltrust'):
     data = bytearray(512)
     data[:2] = b'MZ'
     struct.pack_into('<I', data, 60, 64)
@@ -45,7 +51,7 @@ def image_with_table(table):
     struct.pack_into('<H', data, 84, 240)
     struct.pack_into('<H', data, 88, 0x20b)
     at = 88 + 240
-    data[at:at + 8] = b'.nltrust'
+    data[at:at + 8] = section
     struct.pack_into('<IIII', data, at + 8, len(table), 4096, len(table), len(data))
     return bytes(data) + table
 
@@ -61,10 +67,11 @@ class BundleTests(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(prefix='test-package-loader-', dir=SCRATCH))
         self.build = self.root / 'build'
         self.build.mkdir()
-        # The loader's two files (ADR 0308): winmm.dll for the x86-64 branch, wsock32.dll for the others.
+        # The loader's two files (ADR 0308): winmm.dll, the loader, and wsock32.dll, from 1.0.5 a forwarder without the
+        # loader's signing table (ADR 0324).
         (self.build / 'winmm.dll').write_bytes(tier_image(self.TIER))
         (self.build / 'winmm.pdb').write_bytes(b'Microsoft C/C++ MSF 7.00 fake')
-        (self.build / 'wsock32.dll').write_bytes(tier_image(self.TIER))
+        (self.build / 'wsock32.dll').write_bytes(forwarder_image(self.TIER))
         (self.build / 'wsock32.pdb').write_bytes(b'Microsoft C/C++ MSF 7.00 fake, the other file')
         patcher = mock.patch.object(pl, 'validate_points')
         self.points = patcher.start()
@@ -102,14 +109,17 @@ class BundleTests(unittest.TestCase):
         row = 'NL_KEY("release-fixture", both, "' + 'A' * 86 + '==", release)'
         approved = pl.approved_table
         with mock.patch.object(pl, 'approved_table', side_effect=lambda tier: approved(tier, row)), mock.patch.object(pl, 'validate_points') as points:
-            for name in pl.BOOTSTRAPS:
-                (self.build / (name + '.dll')).write_bytes(image_with_table(approved('release', row)) +
-                                                          'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le'))
+            (self.build / 'winmm.dll').write_bytes(image_with_table(approved('release', row)) + RELEASE_MARK)
+            (self.build / 'wsock32.dll').write_bytes(forwarder_image('release'))
             self.assertEqual(pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12', require_release=True)['build'], 'release')
             points.assert_called_once()
-            (self.build / 'wsock32.dll').write_bytes(image_with_table(approved('development', row)))
-            with self.assertRaisesRegex(pl.BundleError, 'different signing table identities'):
+            # The forwarder of another kind of build, or one that carries a signing table, is not this loader's.
+            (self.build / 'wsock32.dll').write_bytes(forwarder_image('development'))
+            with self.assertRaisesRegex(pl.BundleError, 'not the same kind of build'):
                 pl.bundle(self.build, self.root / 'mixed', '1.2.3', 'abcdef12')
+            (self.build / 'wsock32.dll').write_bytes(image_with_table(approved('release', row)) + RELEASE_MARK)
+            with self.assertRaisesRegex(pl.BundleError, 'carries a signing table'):
+                pl.bundle(self.build, self.root / 'full', '1.2.3', 'abcdef12')
         for bad in (b'MZ' + bytes(512), image_with_table(b'NL-PROJECT-KEYS/1\\ntest\\nEND\\n'),
                     image_with_table(approved('development', row))):
             (self.build / 'wsock32.dll').write_bytes(bad)
@@ -202,9 +212,13 @@ class ReleaseTierBundleTests(BundleTests):
     test_the_shipped_config_is_accepted_by_the_loader = None
 
     def test_a_release_bundle_needs_both_files_marked_as_release_builds(self):
-        (self.build / 'wsock32.dll').write_bytes(image_with_table(pl.approved_table('release')))  # no resource mark
-        with self.assertRaisesRegex(pl.BundleError, 'version resource and linked signing table disagree'):
+        (self.build / 'wsock32.dll').write_bytes(forwarder_image('development'))  # no resource mark
+        with self.assertRaisesRegex(pl.BundleError, 'not the same kind of build'):
             pl.bundle(self.build, self.root / 'unmarked', '1.2.3', 'abcdef12', require_release=True)
+        (self.build / 'wsock32.dll').write_bytes(forwarder_image('release'))
+        (self.build / 'winmm.dll').write_bytes(image_with_table(pl.approved_table('release')))  # no resource mark
+        with self.assertRaisesRegex(pl.BundleError, 'version resource and linked signing table disagree'):
+            pl.bundle(self.build, self.root / 'unmarked-loader', '1.2.3', 'abcdef12', require_release=True)
 
     def test_a_local_rehearsal_build_is_never_bundled_by_the_command_line(self):
         (self.build.parent / pl.REHEARSAL_MARK).write_text('rehearsal', encoding='ascii')
@@ -261,8 +275,8 @@ class NlctlValidationTests(unittest.TestCase):
         tier, identity = pl.linked_table(cli.read_bytes())
         build = self.root / 'build'
         build.mkdir()
-        for name in pl.BOOTSTRAPS:
-            (build / (name + '.dll')).write_bytes(tier_image(tier))
+        (build / 'winmm.dll').write_bytes(tier_image(tier))
+        (build / 'wsock32.dll').write_bytes(forwarder_image(tier))
         with mock.patch.object(pl, 'nlctl_candidates', return_value=[cli]):
             summary = pl.bundle(build, self.root / 'out', '1.2.3', 'abcdef12', require_release=tier == 'release')
         self.assertEqual((summary['build'], summary['key_table_sha256']), (tier, identity))

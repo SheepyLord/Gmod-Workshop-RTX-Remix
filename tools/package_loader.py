@@ -74,9 +74,12 @@ def write_zip(path: Path, members: dict[str, bytes]) -> None:
     os.replace(temporary, path)
 
 
-# The loader's files, both in bin\win64 (ADR 0308): winmm.dll starts it on Garry's Mod's x86-64 branch,
-# wsock32.dll on the main, prerelease and dev branches. Each is a plain proxy where the other one starts.
+# The loader's files, both in bin\win64 (ADR 0308). winmm.dll is the loader: it starts at the executable's entry point on
+# Garry's Mod's x86-64 branch, and takes the launcher route that wsock32.dll hands it on the main, prerelease and dev
+# branches. wsock32.dll (from loader 1.0.5, ADR 0324) is a forwarder that holds none of the loader, its signing table
+# included: only winmm.dll carries one, and both carry the same build's resource mark.
 BOOTSTRAPS = ('winmm', 'wsock32')
+LOADER, FORWARDER = 'winmm', 'wsock32'
 
 
 def approved_table(tier, table=None):
@@ -97,24 +100,29 @@ def approved_table(tier, table=None):
     return ('NL-PROJECT-KEYS/1\n' + tier + '\n' + ''.join(rows) + 'END\n').encode('ascii')
 
 
+def trust_sections(image):
+    """The .nltrust sections of a PE32+ image (raises ValueError or struct.error when its headers do not hold)."""
+    pe, = struct.unpack_from('<I', image, 60)
+    count, = struct.unpack_from('<H', image, pe + 6)
+    opt, = struct.unpack_from('<H', image, pe + 20)
+    if image[pe:pe + 4] != b'PE\0\0' or struct.unpack_from('<H', image, pe + 24)[0] != 0x20b:
+        raise ValueError
+    marks = []
+    for i in range(count):
+        at = pe + 24 + opt + i * 40
+        if image[at:at + 8] != b'.nltrust':
+            continue
+        size, _, stored, ptr = struct.unpack_from('<IIII', image, at + 8)
+        if size > stored or ptr + stored > len(image):
+            raise ValueError
+        marks.append(image[ptr:ptr + size])
+    return marks
+
+
 def linked_table(image):
     """Read precisely one table section in a PE32+ image. Resources alone cannot establish trust."""
     try:
-        pe, = struct.unpack_from('<I', image, 60)
-        count, = struct.unpack_from('<H', image, pe + 6)
-        opt, = struct.unpack_from('<H', image, pe + 20)
-        if image[pe:pe + 4] != b'PE\0\0' or struct.unpack_from('<H', image, pe + 24)[0] != 0x20b:
-            raise ValueError
-        marks = []
-        for i in range(count):
-            at = pe + 24 + opt + i * 40
-            if image[at:at + 8] != b'.nltrust':
-                continue
-            size, _, stored, ptr = struct.unpack_from('<IIII', image, at + 8)
-            if size > stored or ptr + stored > len(image):
-                raise ValueError
-            marks.append(image[ptr:ptr + size])
-        mark, = marks
+        mark, = trust_sections(image)
         header, tier, _ = mark.split(b'\n', 2)
         if header != b'NL-PROJECT-KEYS/1' or tier not in (b'release', b'development'):
             raise ValueError
@@ -165,15 +173,20 @@ def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = D
             raise BundleError(f'{dll} is not a Windows image')
         if 'NATIVE_LOADER_TEST_HOOKS'.encode('utf-16-le') in images[name]:
             raise BundleError(f'{name}.dll is a test build (NL_TEST_HOOKS); it cannot be bundled')
-    identities = set()
-    for image in images.values():
-        identity = linked_table(image)
-        if ('NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le') in image) != (identity[0] == 'release'):
-            raise BundleError('version resource and linked signing table disagree')
-        identities.add(identity)
-    if len(identities) != 1:
-        raise BundleError('the two loader DLLs have different signing table identities')
-    tier, identity = identities.pop()
+    # The signing table is the loader's, winmm.dll's; the forwarder must hold none (ADR 0324), and both files must be the
+    # same kind of build: a tag's release build marks both in their version resources.
+    tier, identity = linked_table(images[LOADER])
+    release_mark = 'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le')
+    if (release_mark in images[LOADER]) != (tier == 'release'):
+        raise BundleError('version resource and linked signing table disagree')
+    try:
+        forwarder_tables = trust_sections(images[FORWARDER])
+    except (ValueError, struct.error):
+        raise BundleError(f'{FORWARDER}.dll is not a 64-bit Windows image') from None
+    if forwarder_tables:
+        raise BundleError(f'{FORWARDER}.dll carries a signing table: it must be the forwarder, which holds none of the loader')
+    if (release_mark in images[FORWARDER]) != (tier == 'release'):
+        raise BundleError(f'{FORWARDER}.dll and {LOADER}.dll are not the same kind of build (release or not)')
     if require_release and tier != 'release':
         raise BundleError('a tagged bundle requires release signing identity')
     if refuse_rehearsal and tier == 'release' and rehearsal(build_dir):

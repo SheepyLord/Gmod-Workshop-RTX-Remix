@@ -117,6 +117,8 @@ def main():
         game_exe = root / 'gmod_win64.exe'
         shutil.copy2(args.launcher, bin_folder / 'launcher.dll')
         shutil.copy2(args.proxy, bin_folder / 'wsock32.dll')
+        # The forwarding wsock32.dll hands the start to the loader's winmm.dll beside it (ADR 0324).
+        shutil.copy2(Path(args.proxy).with_name('winmm.dll'), bin_folder / 'winmm.dll')
     else:
         game_exe = bin_folder / 'gmod.exe'
         shutil.copy2(args.proxy, bin_folder / 'winmm.dll')

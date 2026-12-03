@@ -1,31 +1,36 @@
 # loader/proxy
 
-**Two files, two routes** ([ADR 0308](../../docs/decisions/0308-the-loader-on-the-main-branches.md), not yet
-released). The bootstrap is built twice from the same sources, each a proxy of the system DLL it is named after,
-and both files go into `bin\win64`:
+**Two files, two routes** ([ADR 0308](../../docs/decisions/0308-the-loader-on-the-main-branches.md), released as
+loader 1.0.4), **one loader** ([ADR 0324](../../docs/decisions/0324-wsock32-forwards-and-winmm-starts-the-loader.md),
+loader 1.0.5). Both files go into `bin\win64`, each a proxy of the system DLL it is named after. The loader is
+`winmm.dll` alone; `wsock32.dll` is a small forwarder (`forwarder.cpp`) that holds none of it:
 
 | File | How it gets into the game | Where start-up runs |
 |---|---|---|
 | `winmm.dll` | The x86-64 branch's `bin\win64\gmod.exe` imports `WINMM.dll`, so it loads with the executable | The entry route: the executable's entry point (`phase=exe_entry_point`), as since M1 |
-| `wsock32.dll` | The main, prerelease and dev branches' `gmod_win64.exe`, in the game folder, takes `winmm.dll` from System32. It loads `bin\win64\launcher.dll`, which imports `WSOCK32.dll` by name | The launcher route: `launcher.dll`'s export `LauncherMain` (`phase=launcher_main`), the first thing the executable calls in it and where the engine reads its command line |
+| `wsock32.dll` | The main, prerelease and dev branches' `gmod_win64.exe`, in the game folder, takes `winmm.dll` from System32. It loads `bin\win64\launcher.dll`, which imports `WSOCK32.dll` by name. The forwarder then loads the `winmm.dll` beside it by its full path and calls its export `NativeLoaderLauncherRoute` | The launcher route, taken by `winmm.dll` for the forwarder: `launcher.dll`'s export `LauncherMain` (`phase=launcher_main`), the first thing the executable calls in it and where the engine reads its command line |
 
+- **The forwarder** (`forwarder.cpp`, loader 1.0.5): fills its 75 exports from System32's `wsock32.dll` as the loader
+  fills its own, then asks the `winmm.dll` in its folder for the launcher route (`handover.h`: the struct it hands
+  over only grows at its end). It reads that file's export table from a mapping of it as an image resource before it
+  loads it, so a `winmm.dll` of another program or of a loader up to 1.0.4 is never run by it, and nothing starts. It
+  frees a `winmm.dll` it loaded when the route is not for this process. Loader 1.0.4 built this file from the whole
+  loader, and Windows Defender's cloud took that build for a trojan.
 - **Update resistance** (the user's requirement of 2026-12-02): the game root is where the bootstrap's own file is
   (`<root>\bin\win64`), never the executable's name. On the launcher route what marks the game is the call of
   `LauncherMain` in that folder's `launcher.dll`, so an executable that a game update renames or moves within the
   game folder still starts the loader. The entry route needs a name, since the tools of `bin\win64` import
   `WINMM.dll` too and nothing of the game has run when the choice is made: `gmod.exe` or `gmod_win64.exe`.
-- **One start for each process.** On the x86-64 branch both files load. A file marks the process before it puts
-  its hook in, with a variable of the process's own environment (`NATIVE_LOADER_CLAIM=<process id>`: nothing outside
-  the process can set it, and a child that inherits it has another id), and takes the mark off again when the hook
-  cannot go in. Each file asks before it takes a route, and `wsock32.dll` asks again when a `launcher.dll` it
-  waited for arrives, so the other stays a plain proxy; a file that only waits marks nothing. A loader up to
-  0.16.0 makes no mark: `wsock32.dll` knows such a `winmm.dll` by the product name in its version resource without
-  the word a marking build adds there (`NATIVE_LOADER_CLAIM`, in the resource's comments), and leaves
-  `bin\win64\gmod.exe` to it. Without a loader's `winmm.dll` there, `wsock32.dll` starts the x86-64 branch's game
-  too.
-- **Never unmapped.** A file that takes or waits for a route pins itself first: the loader notification, the jump
-  in a patched function and the thread that writes a refusal may all be reached after whatever imported the file
-  has been freed.
+- **One start for each process.** On the x86-64 branch both files load, and both routes run in `winmm.dll`. A route
+  marks the process before it puts its hook in, with a variable of the process's own environment
+  (`NATIVE_LOADER_CLAIM=<process id>`: nothing outside the process can set it, and a child that inherits it has
+  another id), and takes the mark off again when the hook cannot go in; a route that is not for the process leaves
+  the state of the one that is alone. A loader up to 0.16.0 makes no mark, and neither it nor 1.0.4 has the export
+  the forwarder asks for, so beside them the forwarder starts nothing. The `NATIVE_LOADER_CLAIM` word in the version
+  resource's comments still tells a marking `winmm.dll` from an older one.
+- **Never unmapped.** `winmm.dll` pins itself before it takes or waits for a route: the loader notification, the jump
+  in a patched function and the thread that writes a refusal may all be reached after whatever imported the files
+  has been freed. The forwarder pins nothing: nothing calls into it later but its own forwarded exports.
 - **The launcher hook** restores `LauncherMain`'s first 14 bytes, runs the same start-up as the entry hook, then
   calls `LauncherMain` with the command line as it is now (the executable read its own pointer before start-up
   could add arguments). `launcher.dll`'s export is read by hand under the loader lock (`GetProcAddress`
@@ -40,9 +45,9 @@ and both files go into `bin\win64`:
   starts only once the loader lock is free (`refusal_log` in `startup.cpp`), and never past a megabyte.
 - **Chromium's helpers**: `gmod_win64.exe --type=...` never loads `launcher.dll`, so `wsock32.dll` is not in them
   at all; the `--type` check stays for a host that would.
-- `loader.log` names the file and the route (`proxy=`, `phase=`), and the system DLL's lines carry its name
-  (`system_winmm=`, `system_wsock32=`).
-
+- `loader.log` names the file whose route started the session and the route (`proxy=`, `phase=`). The system DLL's
+  lines are `winmm.dll`'s on both routes (`system_winmm=`); on the launcher route the forwarder's own lines follow
+  (`forwarder.system_wsock32.load_error=`, `forwarder.exports.resolved=`, `forwarder.exports.total=`).
 Loader 0.16.0 (R22): `loading.h`, `loading_text.cpp` and `loading_window.cpp` show the loading window
 while start-up unpacks a package (the first start after installing or updating it took a minute with
 nothing on screen). `startup.cpp` starts it before deployment with the deployer's `deploy::Progress`
@@ -121,12 +126,14 @@ See [ADR 0008](../../docs/decisions/0008-activation-at-startup.md) and
 | `loader_release.h`, `loader_release.cpp` | R20-A: bounded release-record JSON/URL validation and exact active runtime-owner, allowlist, journal size/hash verification; unavailable records produce no update reminder |
 | `telemetry.h`, `telemetry.cpp` | R6 process-lifetime background worker, outside loader lock after evidence collection; flushes memory history every ten seconds and supplies the latest system-commit snapshot. Holds a bootstrap reference while running; no shutdown join under loader lock. History off queries only system commit; disabled loader starts no worker |
 | `presentation.h`, `presentation.cpp` | Loader 0.7.0: validate current Workshop package identities, build inert display GMAs and a targeted addon-menu overlay under `native-loader/presentation`; exact read redirects give GMod blue native-package cards and normal Workshop descriptions without changing depot or Workshop files ([ADR 0039](../../docs/decisions/0039-native-package-addon-presentation.md)). Loader 0.10.1: when the stock main menu controller changed, the main menu view still carries the multiplayer bootstrap trigger alone ([ADR 0056](../../docs/decisions/0056-guard-and-startup-fallbacks.md)) |
-| `CMakeLists.txt` | MASM/RC, `nl_proxy_logic`, `nl_proxy_common` (everything the bootstrap does once its hook runs, compiled once), the two DLLs through `nl_add_proxy` (`nl_winmm`, `nl_wsock32`; `nl_winmm_before_claim` is a test stand-in for a loader up to 0.16.0, never shipped), the export consistency check and tests |
+| `CMakeLists.txt` | MASM/RC, `nl_proxy_logic`, `nl_proxy_common` (everything the bootstrap does once its hook runs, compiled once), the loader's `winmm.dll` through `nl_add_proxy` (`nl_winmm`; `nl_winmm_before_claim` is a test stand-in for a loader up to 0.16.0, never shipped) and the forwarding `wsock32.dll` through `nl_add_forwarder` (`nl_wsock32`, ADR 0324; its test copies beside the test builds of `winmm.dll`), the export consistency check and tests |
 | `activation.h`, `activation.cpp` | Pure decisions, allocation-free: the game root from the bootstrap file's own place (`module_root`), which proxy takes which route in which process (`should_activate`: the entry route, the launcher route, the claim and the older loader beside it), quoted arguments and the off switches |
 | `backend.h`, `backend.cpp` | RTX-only stock D3D9 process selection: rewrite every explicit `-shaderapi` choice, including duplicate/case/quoted-path forms, while preserving unrelated raw arguments. RTX-off launches stay unchanged. `runtime.cpp` uses the reversible W/A/PEB swap and reports the compatibility choice only after successful activation; Steam launch options and graphics DLL files are never edited |
 | `bootstrap.h` | Fixed process state shared by the hook and logger, the same for both proxies: the export table and the system DLL's name are reached through pointers `bootstrap.cpp` sets |
 | `export_spec.h` | One export of a system DLL (name, ordinal): what each proxy's generated `exports.h` lists |
-| `bootstrap.cpp` | Compiled once per proxy, with that proxy's `exports.h`: the system forwarding table, `DllMain`, the patch and its restore, the entry hook and (ADR 0308) the launcher hook with its reads of `launcher.dll`, the DLL notification for a launcher that loads later, the claim and the check for an older loader's `winmm.dll`. R19: the table is filled in every host, the observer's rundll32 too, where any module that imports `winmm.dll` by name binds to this proxy (proxy F-06). Loading System32's `winmm.dll` under the loader lock stays, with the reason no lock cycle can form beside the call (its static imports are ntdll and API sets; the rest is delay-loaded; proxy F-08) |
+| `forwarder.cpp` | Loader 1.0.5 (ADR 0324): the whole of the shipped `wsock32.dll`. `DllMain` fills the forwarding table of the generated `wsock32` exports from System32's file, reads the export table of the `winmm.dll` beside it from an image-resource mapping, loads it by its full path when it offers `NativeLoaderLauncherRoute`, calls that export with a `handover.h` struct, and frees what it loaded when the route is not for the process. Imports KERNEL32 alone; no loader code is linked into it |
+| `handover.h` | The struct the forwarder hands `winmm.dll` with the launcher route (its own path, its exports resolved and total, the load error of System32's file): `size` first, fields only ever added at the end; and the export's name and type |
+| `bootstrap.cpp` | Compiled into `winmm.dll` (and the test builds of the loader), with its `exports.h`: the system forwarding table, `DllMain`, the patch and its restore, the entry hook and (ADR 0308) the launcher hook, which since loader 1.0.5 runs for the forwarding `wsock32.dll` through the export `NativeLoaderLauncherRoute` (`launcher_route`, then `take` with the forwarder's path: the same decisions as the route had in its own file) with its reads of `launcher.dll`, the DLL notification for a launcher that loads later, the claim and the check for an older loader's `winmm.dll`. R19: the table is filled in every host, the observer's rundll32 too, where any module that imports `winmm.dll` by name binds to this proxy (proxy F-06). Loading System32's `winmm.dll` under the loader lock stays, with the reason no lock cycle can form beside the call (its static imports are ntdll and API sets; the rest is delay-loaded; proxy F-08) |
 | `startup.cpp` | Entry log/proof/rotation, config→discovery→deployment→activation orchestration, atomic status and final logging, C++/SEH containment. Loader 0.10.1: an early render guard view that cannot be prepared is a note, never a refusal; the rendering-recipe opt-out without `-insecure` stays vanilla with its reason (ADR 0056). R19: an RTX start holds the session marker `garrysmod/data/native-loader/rtx-session.txt` until the process ends (a session note says so, or why not), and any other start removes one a power loss left (proxy F-02) |
 | `modules.h`, `modules.cpp` | M5 module hooks: the `LdrRegisterDllNotification` watcher that applies patch sets as engine DLLs are mapped, and the `LoadLibrary*` import hooks that load an overridden module's replacement ([ADR 0010](../../docs/decisions/0010-rtx-session-extras.md)); in sessions without a runtime, the `FindFirstFile*`/`FindNextFile*` import hooks on `filesystem_stdio.dll` that leave `requires_remix` packages' add-on folders out of searches of `garrysmod\addons` ([ADR 0013](../../docs/decisions/0013-rtx-only-addons-hidden-without-rtx.md)); in every session (loader 0.3.0), the same `LoadLibrary*` hooks load the files a package's binary module needs (its runtime DLL in `garrysmod\lua\bin`) by absolute path just before the game loads it ([ADR 0024](../../docs/decisions/0024-bundled-addons-and-module-dependencies.md)); results in `session.json` (never written through a link). Since R1: the hooks' state is published once and never freed, and `uninstall()` turns every hook into a pass-through, so a hook running on another thread stays safe; slots are recorded before they change; import descriptors without a name table are matched by bound address; every RVA is checked against the image. R19: a file loaded first counts as done only once it loaded, so a failed one is tried again at the module's next load (its first failure and its success reported once each; proxy F-04); a caller's `LOAD_LIBRARY_SEARCH_*` flags stay as they are and never meet `LOAD_WITH_ALTERED_SEARCH_PATH`, which Windows refuses with them (proxy F-05) |
 | `runtime.h`, `runtime.cpp` | M4 activation preconditions, reversible environment/command-line/Vulkan/DLL-search steps (the runtime folder on `PATH` and, from loader 0.5.0, an `AddDllDirectory` folder), the copies of the package's Remix layers the runtime reads (ADR 0036), the non-NVIDIA Remix layer (ADR 0030), ReShade's layer and settings (ADR 0028), absolute runtime preload, then the runtime's late bare-name DLLs by absolute path (ADR 0030); state remains outside the SEH frame until reporting succeeds |

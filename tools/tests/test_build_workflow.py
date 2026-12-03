@@ -234,10 +234,11 @@ class TagOnlySteps(unittest.TestCase):
             given = line[len(head):-len(' ' + kind + tail % tag)]
             self.assertEqual(sorted(given[1:-1].split('> <')), sorted('dist/' + name for name in names), line)
 
-        # A full release: the bundle, its symbols, the two DLL assets, the record and its signature, as the latest.
+        # A full release: the bundle, its symbols, the two DLL assets, the record and its signature, not yet the latest:
+        # a person marks it once the local antivirus check has passed its published files (ADR 0324).
         code, calls, out = self.release_step('v9.9.9', bundle + update)
         self.assertEqual((code, len(calls)), (0, 2), out)
-        created(calls, 'v9.9.9', '<--latest>', bundle + update)
+        created(calls, 'v9.9.9', '<--latest=false>', bundle + update)
         # A prerelease: no record was made, the patterns without a file vanish, and it is never the latest.
         code, calls, out = self.release_step('v9.9.9-rc.1', bundle)
         self.assertEqual((code, len(calls)), (0, 2), out)

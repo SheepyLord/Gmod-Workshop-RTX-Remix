@@ -12,7 +12,7 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "CompanyName", "Native Loader Project\0"
-      VALUE "FileDescription", "GMod native loader bootstrap\0"
+      VALUE "FileDescription", "@NL_FILE_DESCRIPTION@\0"
       VALUE "FileVersion", "@PROJECT_VERSION@\0"
       VALUE "InternalName", "@NL_PROXY_TARGET@.dll\0"
       VALUE "OriginalFilename", "@NL_PROXY_TARGET@.dll\0"

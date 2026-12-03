@@ -1,7 +1,9 @@
 #include "bootstrap.h"
 #include "observer.h"
-#include "exports.h"  // this proxy's generated table: generated/ (winmm.dll) or generated/wsock32/
+#include "handover.h"
+#include "exports.h"  // this proxy's generated table: generated/ (winmm.dll)
 #include <winternl.h>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <cwchar>
@@ -477,41 +479,42 @@ bool older_loader_beside(std::wstring_view folder) noexcept {
   return winmm && resource_holds(winmm, L"GMod Native Loader") && !resource_holds(winmm, L"NATIVE_LOADER_CLAIM");
 }
 
-void attach(HMODULE module) noexcept {
-  g_bootstrap.proxy = kProxy;
-  g_bootstrap.system_name = kSystemName;
-  g_bootstrap.exports = kExports;
-  g_bootstrap.export_count = kExportCount;
-  g_bootstrap.missing_exports = g_missing_exports;
-  // Every host first: rundll32 runs the observer from this DLL, and any module there that imports
-  // this proxy's system DLL by name binds to this one, already loaded, so no export may jump through an
-  // empty slot (R19, proxy F-06).
-  resolve_exports();
-  if (observer::host()) return;  // rundll32 runs only the exported observer/preview, never the loader
-  const auto exe_length = GetModuleFileNameW(nullptr, g_bootstrap.exe, kPathCapacity);
-  const auto dll_length = GetModuleFileNameW(module, g_bootstrap.module, kPathCapacity);
-  if (!exe_length || exe_length >= kPathCapacity || !dll_length || dll_length >= kPathCapacity) return;
-  const std::wstring_view dll(g_bootstrap.module, dll_length);
-  // The game root is where this file is, <root>\bin\win64: a game update may rename or move the executable.
-  const auto root = module_root(dll, g_bootstrap.proxy);
-  if (root.empty() || !append_path(g_bootstrap.root, root, L"")) return;
+// The executable's and this DLL's paths, once DllMain has read them; false in a process no route is for.
+bool g_paths_read{};
+
+// The route that the bootstrap file `file` takes in this process, and everything it sets up: `file` is this DLL
+// (winmm.dll's entry route) or, for the launcher route, the forwarding wsock32.dll beside it (ADR 0324), which
+// holds none of the loader and hands the start to this DLL. Under the loader lock, as DllMain. True when this
+// process keeps something of the route: then this DLL is pinned.
+bool take(Proxy as, std::wstring_view file) noexcept {
+  // The game root is where the file is, <root>\bin\win64: a game update may rename or move the executable.
+  const auto root = module_root(file, as);
+  if (!g_paths_read || root.empty()) return false;
+  const std::wstring_view dll(g_bootstrap.module);
   const std::wstring_view folder = dll.substr(0, dll.find_last_of(L"\\/"));
-  g_folder_length = folder.size();
+  // Both files of the bootstrap are in the same folder: this DLL's.
+  if (!path_equal(file.substr(0, file.find_last_of(L"\\/")), folder)) return false;
   wchar_t environment[4]{};
   const auto env_length = GetEnvironmentVariableW(L"NATIVE_LOADER_DISABLE", environment, 4);
-  wchar_t disable_path[kPathCapacity]{};
-  if (!append_path(disable_path, root, L"\\native-loader\\disable")) return;
+  static wchar_t disable_path[kPathCapacity];
+  if (!append_path(disable_path, root, L"\\native-loader\\disable")) return false;
   Process process;
-  process.exe = {g_bootstrap.exe, exe_length};
-  process.module = dll;
+  process.exe = g_bootstrap.exe;
+  process.module = file;
   process.command_line = GetCommandLineW();
   process.environment = env_length && env_length < 4 ? std::wstring_view(environment, env_length) : std::wstring_view{};
   process.disable_file_exists = GetFileAttributesW(disable_path) != INVALID_FILE_ATTRIBUTES;
   process.claimed = claimed();
-  if (g_bootstrap.proxy == Proxy::wsock32) process.older_loader_beside = !process.claimed && older_loader_beside(folder);
-  g_bootstrap.activation = should_activate(process, g_bootstrap.proxy);
-  if (!g_bootstrap.activation.active()) return;
-  if (!append_path(g_bootstrap.log_path, root, L"\\native-loader\\logs\\loader.log")) return;
+  if (as == Proxy::wsock32) process.older_loader_beside = !process.claimed && older_loader_beside(folder);
+  // Both routes run in this one DLL: a route that is not for this process leaves the state of the one that is alone
+  // (on the x86-64 branch the entry route has started the loader when the forwarder asks for the launcher route).
+  const Activation activation = should_activate(process, as);
+  if (!activation.active()) return false;
+  if (!append_path(g_bootstrap.root, root, L"") || !append_path(g_bootstrap.log_path, root, L"\\native-loader\\logs\\loader.log"))
+    return false;
+  g_bootstrap.activation = activation;
+  g_bootstrap.route_file = as == Proxy::winmm ? L"winmm.dll" : L"wsock32.dll";
+  g_folder_length = folder.size();
   g_in_root = in_folder(process.exe, root);
   // From here on Windows may call into this DLL after whatever imported it is gone: the loader notification,
   // the jump in a patched function, the thread that writes a refusal. It must never be unmapped.
@@ -519,7 +522,7 @@ void attach(HMODULE module) noexcept {
   if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                           reinterpret_cast<LPCWSTR>(&g_bootstrap), &pinned)) {
     OutputDebugStringW(L"Native Loader: this DLL could not be pinned; continuing as pass-through.\n");
-    return;
+    return false;
   }
   if (g_bootstrap.activation.route == Route::entry_point) {
     take_route([]() noexcept { return install_entry_hook(); });
@@ -535,6 +538,54 @@ void attach(HMODULE module) noexcept {
     if (g_in_root) refuse("there is no launcher.dll in the process and Windows gives no notice of one");
     else OutputDebugStringW(L"Native Loader: no notification for launcher.dll; continuing as pass-through.\n");
   }
+  return true;
+}
+
+void attach(HMODULE module) noexcept {
+  g_bootstrap.proxy = kProxy;
+  g_bootstrap.system_name = kSystemName;
+  g_bootstrap.exports = kExports;
+  g_bootstrap.export_count = kExportCount;
+  g_bootstrap.missing_exports = g_missing_exports;
+  // Every host first: rundll32 runs the observer from this DLL, and any module there that imports
+  // this proxy's system DLL by name binds to this one, already loaded, so no export may jump through an
+  // empty slot (R19, proxy F-06).
+  resolve_exports();
+  if (observer::host()) return;  // rundll32 runs only the exported observer/preview, never the loader
+  const auto exe_length = GetModuleFileNameW(nullptr, g_bootstrap.exe, kPathCapacity);
+  const auto dll_length = GetModuleFileNameW(module, g_bootstrap.module, kPathCapacity);
+  if (!exe_length || exe_length >= kPathCapacity || !dll_length || dll_length >= kPathCapacity) return;
+  g_paths_read = true;
+  take(kProxy, {g_bootstrap.module, dll_length});
+}
+
+// The launcher route for the forwarding wsock32.dll beside this DLL (ADR 0324). It reads what the forwarder hands
+// over inside a guard: the struct comes from another module, perhaps of another release.
+bool launcher_route(const NativeLoaderHandover* handover) noexcept {
+  static wchar_t forwarder[kPathCapacity];
+  std::size_t length = 0;
+  DWORD resolved{}, total{}, load_error{};
+  __try {
+    if (!handover || handover->size < offsetof(NativeLoaderHandover, exports_resolved) || !handover->forwarder) return false;
+    while (length < kPathCapacity && handover->forwarder[length]) {
+      forwarder[length] = handover->forwarder[length];
+      ++length;
+    }
+    if (!length || length >= kPathCapacity) return false;
+    forwarder[length] = L'\0';
+    if (handover->size >= offsetof(NativeLoaderHandover, system_load_error) + sizeof(DWORD)) {
+      resolved = handover->exports_resolved;
+      total = handover->exports_total;
+      load_error = handover->system_load_error;
+    }
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+  if (!take(Proxy::wsock32, {forwarder, length})) return false;
+  g_bootstrap.forwarder_resolved = resolved;
+  g_bootstrap.forwarder_total = total;
+  g_bootstrap.forwarder_load_error = load_error;
+  return true;
 }
 }  // namespace
 }  // namespace nl::proxy
@@ -545,3 +596,10 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID) {
   // written by a thread, which starts once the lock is free).
   return TRUE;
 }
+
+#ifndef NL_TEST_NO_CLAIM  // the tests' stand-in for a loader up to 0.16.0 has no such export, as those loaders have none
+// The forwarding wsock32.dll calls this from its DllMain, under the loader lock (handover.h).
+extern "C" __declspec(dllexport) BOOL WINAPI NativeLoaderLauncherRoute(const NativeLoaderHandover* handover) {
+  return nl::proxy::launcher_route(handover) ? TRUE : FALSE;
+}
+#endif

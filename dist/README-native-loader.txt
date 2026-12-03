@@ -4,7 +4,8 @@ GMod native loader: RTX Remix for Garry's Mod (64-bit)
 This zip holds the loader and its settings:
 
   bin\win64\winmm.dll          the loader on the x86-64 beta
-  bin\win64\wsock32.dll        the loader on the default branch (both files go together)
+  bin\win64\wsock32.dll        starts the loader on the default branch: it hands the start to the
+                               winmm.dll beside it, so both files go together
   native-loader\config.json    its settings: allows the RTX Remix Workshop item 3829070317
 
 Install

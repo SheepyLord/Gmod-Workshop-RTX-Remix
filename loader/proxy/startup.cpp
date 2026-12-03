@@ -99,11 +99,13 @@ HANDLE write_log(const status::Report& report) {
   }
   wchar_t working_directory[kPathCapacity]{};
   const DWORD cwd_length = GetCurrentDirectoryW(kPathCapacity, working_directory);
-  // The proxy this is (ADR 0308): winmm.dll starts at the executable's entry point, wsock32.dll at
-  // launcher.dll's LauncherMain. "entry_point_restored" is the patched entry of either phase; the system
-  // DLL's lines are named after it (system_winmm, system_wsock32).
-  const std::string proxy = utf8(g_bootstrap.system_name);
-  const std::string system = "system_" + proxy.substr(0, proxy.find('.'));
+  // The file whose route started this session (ADR 0308): winmm.dll at the executable's entry point, wsock32.dll at
+  // launcher.dll's LauncherMain. "entry_point_restored" is the patched entry of either phase. From loader 1.0.5 the
+  // code runs from winmm.dll on both routes (ADR 0324): the system DLL's lines are this DLL's (system_winmm), and the
+  // forwarding wsock32.dll's own exports have lines of their own.
+  const std::string proxy = utf8(g_bootstrap.route_file ? g_bootstrap.route_file : g_bootstrap.system_name);
+  const std::string code = utf8(g_bootstrap.system_name);
+  const std::string system = "system_" + code.substr(0, code.find('.'));
   std::ostringstream log;
   log << "native_loader_version=" NL_VERSION_STRING "\nutc=" << report.utc
       << "\nprocess_id=" << GetCurrentProcessId()
@@ -124,6 +126,11 @@ HANDLE write_log(const status::Report& report) {
     const auto& spec = g_bootstrap.exports[i];
     if (g_bootstrap.missing_exports[i]) log << "missing_export=" << (spec.name ? spec.name : "<ordinal-only>")
                                           << " @" << spec.ordinal << " (zero-return stub)\n";
+  }
+  if (g_bootstrap.forwarder_total) {
+    log << "forwarder.system_wsock32.load_error=" << g_bootstrap.forwarder_load_error
+        << "\nforwarder.exports.resolved=" << g_bootstrap.forwarder_resolved
+        << "\nforwarder.exports.total=" << g_bootstrap.forwarder_total << '\n';
   }
   LARGE_INTEGER end{};
   QueryPerformanceCounter(&end);
@@ -577,7 +584,8 @@ void refusal_log(const char* why) noexcept {
   GetSystemTime(&now);
   const int length = std::snprintf(buffer, sizeof(buffer),
       "refusal=\"%s\"\nrefusal.proxy=%ls\nrefusal.pid=%lu\nrefusal.utc=%04u-%02u-%02uT%02u:%02u:%02uZ\n",
-      why ? why : "", g_bootstrap.system_name ? g_bootstrap.system_name : L"", GetCurrentProcessId(),
+      why ? why : "", g_bootstrap.route_file ? g_bootstrap.route_file : g_bootstrap.system_name ? g_bootstrap.system_name : L"",
+      GetCurrentProcessId(),
       now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
   if (!g_bootstrap.log_path[0] || length <= 0 || static_cast<std::size_t>(length) >= sizeof(buffer)) return;
   // No session may have run here yet: make <root>\native-loader and its logs folder, as a start's own log

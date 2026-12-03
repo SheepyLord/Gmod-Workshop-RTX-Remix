@@ -45,6 +45,9 @@ int wmain(int argc, wchar_t** argv) {
   const std::wstring_view mode = argv[3];
   const auto bin = std::filesystem::current_path() / L"bin" / L"win64";
   const auto proxy = bin / L"wsock32.dll";
+  // The loader's code: the forwarding wsock32.dll hands it the launcher route, and it is the file that waits for
+  // launcher.dll and writes a refusal (ADR 0324). It pins itself; the forwarder holds nothing that runs later.
+  const auto loader = bin / L"winmm.dll";
   const auto launcher = bin / L"launcher.dll";
   if (GetModuleHandleW(launcher.c_str()) || GetModuleHandleW(proxy.c_str())) return 41;
   if (mode == L"free-launcher") {
@@ -54,7 +57,7 @@ int wmain(int argc, wchar_t** argv) {
     const HMODULE loaded = LoadLibraryW(proxy.c_str());
     if (!loaded) return 43;
     if (mode == L"free-proxy") {
-      if (!FreeLibrary(loaded) || GetModuleHandleW(proxy.c_str()) != loaded) return 44;
+      if (!FreeLibrary(loaded) || !GetModuleHandleW(loader.c_str())) return 44;
       if (!LoadLibraryW((bin / L"notice.dll").c_str())) return 45;
     } else if (mode == L"engine") {
       if (!LoadLibraryW((bin / L"engine.dll").c_str())) return 46;
@@ -62,7 +65,7 @@ int wmain(int argc, wchar_t** argv) {
       return 47;
     }
   }
-  const HMODULE retained = GetModuleHandleW(proxy.c_str());
+  const HMODULE retained = GetModuleHandleW(loader.c_str());
   if (!retained || !wait_for_proxy_workers(retained)) return 48;
   return host_main(argc, argv, "proxy_mapped=1\n");
 }

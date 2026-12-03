@@ -647,10 +647,27 @@ environment `loader-release`, which only `v*` tags reach. `workshop.account` sta
 choice, open to the user. A proposed rule for AGENTS.md (tests run only through the gate, `ctest` or the launcher) is
 still unanswered and not added.
 
-**The package's next step**, after the tag: the release's four published files are imported into
-`packages/fixes/loader/` with `tools/loader_update_release.py import`, the package's record
-`companion/nativeloader/resource/loader-release.json` is set to 1.0.4 (it stays 0.16.0 until the release exists, so
-neither loader 0.16.0's reminder nor the notice points at a page that does not exist yet), and the package is published.
+**The release, and what the package carries of it.** Loader 1.0.4 was released on 2026-12-03 by run 47088560433 on
+the tag `v1.0.4` (`02cc4602`): the bundle, its symbols, the two DLL assets, the update record (the first one, valid
+until 2027-06-01) and its signature by `project-release-update-1`. The first tag, on `0f4e2c4f`, could not be
+released (the bundle step, above); it was deleted and pushed again on the fixed commit with the user's word ("Yes,
+move the tag").
+
+Minutes after the release **Windows Defender's cloud reported the released `wsock32.dll` as
+`Trojan:Win32/Tecabans.ST!cl`** and removed it: from the release's zip in a Downloads folder (04:09), from a game's
+`bin\win64` (04:11), and from wherever a loader had put the package's copy. `winmm.dll`, built from the same code, is
+not reported, and the same `wsock32.dll` had loaded in a game at 04:06, before the verdict. The package with the
+release's four files (imported with `tools/loader_update_release.py import`, published at 04:12) was therefore taken
+back two and a half minutes later (`fb2aa5d3`): on the test copy loader 0.16.0 could not deploy it (Defender took the
+file out of the loader's staging folder) and RTX did not start. Sessions with the released files before the verdict
+had passed on the x86-64 build (0.16.0 with the reminder and the notice, 1.0.4 with the recipes verified by
+`project-release-recipes-1`) and on the default branch (1.0.4 through `wsock32.dll`).
+
+By the user's word ("While you can keep the dll out, please still ask user to upgrade to 1.0.4") the package's record
+`companion/nativeloader/resource/loader-release.json` names 1.0.4, so loader 0.16.0's reminder and the notice for the
+x86-64 beta point at the release, and `packages/fixes/loader/` stays empty: no loader file is delivered until
+Defender's report is gone. Open: a false-positive report to Microsoft, and a `wsock32.dll` that Defender does not
+take for a trojan (a file that only forwards and starts the loader from `winmm.dll`, or code signing).
 The changelog's entry for loader 1.0.4 was held back while pushes still changed the package, and went in with the
 release commit, whose push left the package as it was: the Workshop's change note announces the loader with the
 package that carries it, when players can download it.

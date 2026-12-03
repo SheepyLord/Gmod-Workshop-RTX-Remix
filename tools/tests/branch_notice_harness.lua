@@ -166,11 +166,18 @@ scenarios["old-record"] = function()
         reset(); record(value); loader("0.16.0"); run()
         silent("record " .. value)
     end
-    -- The record this tree ships: nothing new until the release changes it.
+end
+
+scenarios["shipped-record"] = function()
+    -- The record this tree ships names a released loader that runs on the Default Public Version (1.0.4 since its
+    -- release on 2026-12-03; before, it named 0.16.0 and the notice stayed off): with it the notice shows to a player
+    -- on the x86-64 beta, with the download step for a loader older than that.
     reset()
     state.disk[RECORD] = assert(io.open(root .. "/companion/nativeloader/resource/loader-release.json", "rb")):read("*a")
-    run()
-    silent("the shipped record")
+    loader("0.16.0"); run()
+    eq(#state.calls, 1, "the shipped record shows the notice")
+    check(state.timers.NativeLoaderBranchNotice, "and keeps it")
+    eq(#config().steps, 3, "with the download step")
 end
 
 scenarios["other-branches"] = function()
@@ -289,7 +296,7 @@ end
 
 scenarios["preview"] = function()
     reset(); record("0.16.0"); loader("0.16.0"); run()
-    silent("the shipped record")
+    silent("an older record")
     state.commands.nativeloader_branch_notice_preview()
     eq(#state.calls, 1, "the preview shows it")
     check(state.timers.NativeLoaderBranchNotice, "and keeps it")

@@ -63,8 +63,11 @@ class BranchNoticeMenuTests(unittest.TestCase):
     def test_a_newer_record_shows_it_and_a_prerelease_does_not(self):
         self.run_case('newer-record')
 
-    def test_never_while_the_record_names_an_older_loader_such_as_the_shipped_one(self):
+    def test_never_while_the_record_names_an_older_loader(self):
         self.run_case('old-record')
+
+    def test_the_shipped_record_names_a_loader_for_the_default_branch_and_shows_it(self):
+        self.run_case('shipped-record')
 
     def test_never_on_another_branch_or_an_unexpected_branch_value(self):
         self.run_case('other-branches')

@@ -8,6 +8,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Loader 1.0.4: Garry's Mod's default branch, and loader updates through the Workshop (2026-12-03)
 
+- **The package asks you to move to loader 1.0.4; install it by hand for now.** Loader 0.16.0's reminder and the
+  notice on the x86-64 beta point at the release page. The package does not deliver the loader's files yet: Windows
+  Defender currently reports the release's `wsock32.dll` as `Trojan:Win32/Tecabans.ST!cl` and removes it. That is a
+  false positive: the file is this project's loader, built from this repository by the release workflow. `winmm.dll`
+  is not reported, so on the x86-64 beta loader 1.0.4 runs as before; the default branch needs `wsock32.dll` too. We
+  are working on it.
 - **RTX Remix now runs on Garry's Mod's default branch.** Loader 1.0.4 starts in the default branch's 64-bit game
   (`gmod_win64.exe` in your Garry's Mod folder) as well as on the x86-64 beta. It is two files, `bin\win64\winmm.dll`
   and `bin\win64\wsock32.dll`: on the default branch you need both. Loader 0.16.0 keeps working on the x86-64 beta

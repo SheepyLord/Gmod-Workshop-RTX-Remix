@@ -13,6 +13,7 @@ tools\build.ps1 -Config Release            # optimised build, PDBs included
 tools\build.ps1 -Clean                     # delete out\build\<preset> first
 tools\build.ps1 -NoTests                   # skip CTest
 tools\build.ps1 -VisibleDesktop            # the tests' windows on the screen
+tools\build.ps1 -Config Release -ReleaseTrust   # rehearsal of a v* tag's build: release trust, never bundled
 ```
 
 CTest runs through [`lib/hidden_desktop.py`](lib/hidden_desktop.py.md) on a desktop that is never shown, and every
@@ -43,4 +44,8 @@ watch a window.
 - Never touches a game install. Deploying a build into an install is a separate script (M1).
 - [`test.ps1`](test.ps1.md) calls this script right after the convention check.
 
-The optimized Release configuration is also used for development. Only a pushed `v*` tag in the loader workflow supplies release signing trust. The script checks the event, ref and `NL_RELEASE_BUILD=1`, and explicitly configures the CMake option on or off at every run. Compilation stops if a release build lacks an enrolled release public key. [ADR 0320](../docs/decisions/0320-signed-project-files.md)
+The optimized Release configuration is also used for development. Only a pushed `v*` tag in the loader workflow supplies release signing trust for a build that is bundled. The script checks the event, ref and `NL_RELEASE_BUILD=1`, and explicitly configures the CMake option on or off at every run.
+
+`-ReleaseTrust` configures the same release trust locally, without setting GitHub's variables: a rehearsal of the tag's build, so its gate can be run before a tag is pushed ([test.ps1](test.ps1.md) `-ReleaseTrust`). It writes `out\build\<preset>\release-trust-rehearsal.txt` before configuring, and [`package_loader.py`](package_loader.py.md) refuses to bundle a release-tier build that carries it: a rehearsal never makes a releasable bundle by itself, the tag's workflow does. The next run without the switch builds the development tier over it and then removes the file. A marked build folder and an unmarked one built with GitHub's four variables are otherwise the same.
+
+ Compilation stops if a release build lacks an enrolled release public key. [ADR 0320](../docs/decisions/0320-signed-project-files.md)

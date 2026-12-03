@@ -24,17 +24,87 @@ def call(*args, ok=True, env=None):
     return p.stdout + p.stderr
 
 
+advapi = ctypes.WinDLL('advapi32', use_last_error=True)
+advapi.GetNamedSecurityInfoW.argtypes = (wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p),
+                                         ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+                                         ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p))
+advapi.GetNamedSecurityInfoW.restype = wintypes.DWORD
+advapi.GetSecurityDescriptorControl.argtypes = (ctypes.c_void_p, ctypes.POINTER(wintypes.WORD), ctypes.POINTER(wintypes.DWORD))
+advapi.GetAclInformation.argtypes = (ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_int)
+advapi.GetAce.argtypes = (ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p))
+advapi.ConvertSidToStringSidW.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p))
+advapi.OpenProcessToken.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
+advapi.GetTokenInformation.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD))
+kernel.GetCurrentProcess.restype = wintypes.HANDLE
+kernel.LocalFree.argtypes = (ctypes.c_void_p,)
+
+
+def sid_text(sid):
+    text = ctypes.c_wchar_p()
+    if not advapi.ConvertSidToStringSidW(sid, ctypes.byref(text)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return text.value
+    finally:
+        kernel.LocalFree(text)
+
+
+def account_sid():
+    """The SID of the account this test runs as (the token's user), as text."""
+    token = wintypes.HANDLE()
+    if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        size = wintypes.DWORD()
+        advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # TokenUser
+        buffer = ctypes.create_string_buffer(size.value)
+        if not advapi.GetTokenInformation(token, 1, buffer, size, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return sid_text(ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p))[0])
+    finally:
+        kernel.CloseHandle(token)
+
+
+def file_security(path):
+    """The file's owner, whether its DACL is protected, and every ACE as (type, flags, mask, SID), straight from Windows
+    (no PowerShell: a Windows PowerShell started from a PowerShell 7 step inherits a module path it may not load from)."""
+    owner, dacl, descriptor = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+    # SE_FILE_OBJECT; OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION
+    error = advapi.GetNamedSecurityInfoW(str(path), 1, 0x1 | 0x4, ctypes.byref(owner), None, ctypes.byref(dacl), None,
+                                         ctypes.byref(descriptor))
+    if error:
+        raise ctypes.WinError(error)
+    try:
+        control, revision = wintypes.WORD(), wintypes.DWORD()
+        if not advapi.GetSecurityDescriptorControl(descriptor, ctypes.byref(control), ctypes.byref(revision)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        entries = []
+        if dacl:
+            info = (wintypes.DWORD * 3)()  # ACL_SIZE_INFORMATION: AceCount, AclBytesInUse, AclBytesFree
+            if not advapi.GetAclInformation(dacl, info, ctypes.sizeof(info), 2):  # AclSizeInformation
+                raise ctypes.WinError(ctypes.get_last_error())
+            for index in range(info[0]):
+                ace = ctypes.c_void_p()
+                if not advapi.GetAce(dacl, index, ctypes.byref(ace)):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                kind, flags = ctypes.string_at(ace.value, 2)
+                mask = int.from_bytes(ctypes.string_at(ace.value + 4, 4), 'little')
+                # The SID follows the header and mask in the ACCESS_ALLOWED and ACCESS_DENIED ACEs; other kinds keep None.
+                entries.append((kind, flags, mask, sid_text(ace.value + 8) if kind in (0, 1) else None))
+        return {'owner': sid_text(owner), 'protected': bool(control.value & 0x1000), 'dacl_present': bool(dacl),
+                'entries': entries}  # SE_DACL_PROTECTED
+    finally:
+        kernel.LocalFree(descriptor)
+
+
 def private_acl(path):
-    cmd = """
-$ErrorActionPreference='Stop'
-$a=Get-Acl -LiteralPath $env:NL_ACL_FILE
-$id=[Security.Principal.WindowsIdentity]::GetCurrent().User
-$r=@($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
-if (!$a.AreAccessRulesProtected -or $a.GetOwner([Security.Principal.SecurityIdentifier]) -ne $id -or
-    $r.Count -ne 1 -or $r[0].IdentityReference -ne $id -or $r[0].IsInherited -or
-    $r[0].AccessControlType -ne 'Allow') {exit 1}
-"""
-    call('powershell', '-NoProfile', '-NonInteractive', '-Command', cmd, env=dict(os.environ, NL_ACL_FILE=str(path)))
+    """keygen's promise: the account that made the key owns it, and its protected DACL has one explicit Allow entry,
+    for that account. Owner, flags and entries (SIDs and masks; nothing secret) are printed when it does not hold."""
+    me, found = account_sid(), file_security(path)
+    entries = found['entries']
+    private = (found['owner'] == me and found['protected'] and found['dacl_present'] and len(entries) == 1 and
+               entries[0][0] == 0 and not entries[0][1] & 0x10 and entries[0][3] == me)  # ACCESS_ALLOWED, not INHERITED
+    assert private, f'{path.name} is not private to {me}: {found}'
 
 
 class Paused:

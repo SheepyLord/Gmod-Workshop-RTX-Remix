@@ -7,13 +7,18 @@ tools\build.ps1                          # Debug build, then CTest
 tools\build.ps1 -Config Release -NoTests
 tools\build.ps1 -Clean                   # delete out\build\<preset> first
 tools\build.ps1 -VisibleDesktop          # tests' windows on the screen (NL_TESTS_VISIBLE_DESKTOP=1)
+tools\build.ps1 -Config Release -ReleaseTrust   # rehearsal of a v* tag's build: release signing trust, never bundled
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')] [string] $Config = 'Debug',
     [switch] $Clean,
     [switch] $NoTests,
-    [switch] $VisibleDesktop
+    [switch] $VisibleDesktop,
+    # Builds with the release trust tier a v* tag's GitHub build gets (only release keys in the loader and nlctl),
+    # without pretending to be GitHub. The build folder is marked as a rehearsal; package_loader.py refuses to bundle
+    # it, and the next build without this switch builds the development tier again and removes the mark.
+    [switch] $ReleaseTrust
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -55,14 +60,26 @@ try {
     $env:TEMP = $scratch
     $env:TMP = $scratch
     # Release optimisation is independent of the signing trust tier. Reset a cached option on every run.
-    $releaseTrust = if ($env:NL_RELEASE_BUILD -eq '1' -and $env:GITHUB_ACTIONS -eq 'true' -and
-                        $env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -clike 'refs/tags/v*') { 'ON' } else { 'OFF' }
+    $trustOption = if ($ReleaseTrust -or ($env:NL_RELEASE_BUILD -eq '1' -and $env:GITHUB_ACTIONS -eq 'true' -and
+                        $env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -clike 'refs/tags/v*')) { 'ON' } else { 'OFF' }
+    # The rehearsal's mark goes in before anything is built, so a rehearsal that fails half way is still marked; an
+    # ordinary build removes it only once it has built the development tier over it (package_loader.py.md).
+    $buildDir = Join-Path $repo "out\build\$preset"
+    $rehearsalMark = Join-Path $buildDir 'release-trust-rehearsal.txt'
+    if ($ReleaseTrust) {
+        New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+        Set-Content -LiteralPath $rehearsalMark -Encoding ascii -Value @(
+            'Built by tools\build.ps1 -ReleaseTrust: a local rehearsal of a v* tag''s release-trust build.',
+            'tools\package_loader.py refuses to bundle it. Build without -ReleaseTrust to return to the development tier.')
+        Write-Host 'Release-trust rehearsal: this build trusts only the release keys and is never bundled.' -ForegroundColor Yellow
+    }
     # Every registered test runs through lib\hidden_desktop.py, also under a plain `ctest` (lib\hidden_desktop_tests.cmake,
     # read at the end of the root project() call; the root CMakeLists.txt is a source of the packaged modules' records).
     $testLauncher = (Join-Path $PSScriptRoot 'lib\hidden_desktop_tests.cmake').Replace('\', '/')
-    Invoke-Tool 'CMake configure' cmake @('--preset', $preset, "-DNL_RELEASE_BUILD=$releaseTrust",
+    Invoke-Tool 'CMake configure' cmake @('--preset', $preset, "-DNL_RELEASE_BUILD=$trustOption",
                                           "-DCMAKE_PROJECT_native_loader_INCLUDE=$testLauncher")
     Invoke-Tool 'Build' cmake @('--build', '--preset', $preset)
+    if (-not $ReleaseTrust -and (Test-Path -LiteralPath $rehearsalMark)) { Remove-Item -LiteralPath $rehearsalMark -Force }
     if (-not $NoTests) {
         # CTest and every test it starts run on a desktop that is never shown (lib\hidden_desktop.py): no test
         # window or console reaches the screen or takes the keyboard focus. -VisibleDesktop shows them.

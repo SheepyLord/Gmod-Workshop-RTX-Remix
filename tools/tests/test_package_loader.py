@@ -16,9 +16,24 @@ REPO = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 import package_loader as pl  # noqa: E402
 
+# The bundle tests below replace the nlctl check with a mock; NlctlValidationTests test the real one.
+VALIDATE_POINTS = pl.validate_points
+RELEASE_MARK = 'NATIVE_LOADER_RELEASE_BUILD'.encode('utf-16-le')
+
 SCRATCH = REPO / 'out' / 'tmp'
 NLCTL = next((p for p in (REPO / 'out/build/win64-release/loader/cli/nlctl_test.exe', REPO / 'out/build/win64-debug/loader/cli/nlctl_test.exe')
               if p.is_file()), None)
+
+
+def built_cli():
+    """This checkout's built nlctl.exe, whichever trust tier the build was configured with, or None."""
+    return next((p for p in (REPO / 'out/build' / preset / 'loader/cli/nlctl.exe' for preset in ('win64-release', 'win64-debug'))
+                 if p.is_file()), None)
+
+
+def tier_image(tier):
+    """A packaging fixture of either tier: the approved table, and the release build's resource mark for release."""
+    return image_with_table(pl.approved_table(tier)) + (RELEASE_MARK if tier == 'release' else b'')
 
 
 def image_with_table(table):
@@ -36,23 +51,34 @@ def image_with_table(table):
 
 
 class BundleTests(unittest.TestCase):
+    """The bundle from packaging fixtures of one trust tier. Which nlctl vouches for the table is NlctlValidationTests'
+    concern: here it is a mock, so these tests do not depend on the tier this checkout's own build was configured with
+    (a build with release trust made the development fixtures find no matching nlctl, and the tag's gate failed)."""
+    TIER = 'development'
+
     def setUp(self):
         SCRATCH.mkdir(parents=True, exist_ok=True)
         self.root = Path(tempfile.mkdtemp(prefix='test-package-loader-', dir=SCRATCH))
         self.build = self.root / 'build'
         self.build.mkdir()
         # The loader's two files (ADR 0308): winmm.dll for the x86-64 branch, wsock32.dll for the others.
-        (self.build / 'winmm.dll').write_bytes(image_with_table(pl.approved_table('development')))
+        (self.build / 'winmm.dll').write_bytes(tier_image(self.TIER))
         (self.build / 'winmm.pdb').write_bytes(b'Microsoft C/C++ MSF 7.00 fake')
-        (self.build / 'wsock32.dll').write_bytes(image_with_table(pl.approved_table('development')))
+        (self.build / 'wsock32.dll').write_bytes(tier_image(self.TIER))
         (self.build / 'wsock32.pdb').write_bytes(b'Microsoft C/C++ MSF 7.00 fake, the other file')
+        patcher = mock.patch.object(pl, 'validate_points')
+        self.points = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def test_the_bundle_holds_the_loader_the_default_config_and_the_readme(self):
-        summary = pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12')
-        self.assertEqual(summary["build"], "development")
+        summary = pl.bundle(self.build, self.root / 'out', '1.2.3', 'abcdef12', require_release=self.TIER == 'release')
+        self.assertEqual(summary["build"], self.TIER)
+        # The table has rows, so an nlctl of the same identity must vouch for it before anything is written.
+        self.points.assert_called_once_with(self.build, (self.TIER, pl.sha256(pl.approved_table(self.TIER))))
+        self.assertEqual(summary['key_table_sha256'], pl.sha256(pl.approved_table(self.TIER)))
         self.assertTrue(summary['bundle'].endswith('gmod-native-loader-1.2.3+abcdef12.zip'))
         with zipfile.ZipFile(summary['bundle']) as archive:
             self.assertEqual(sorted(archive.namelist()),
@@ -165,6 +191,81 @@ class BundleTests(unittest.TestCase):
         plan = json.loads(done.stdout)
         self.assertEqual(plan['workshop_account']['state'], 'known')
         self.assertTrue(any(item['label'] == '3829070317' and item['account_state'] == 'not listed' for item in plan['decisions']))
+
+
+class ReleaseTierBundleTests(BundleTests):
+    """The same bundle tests on release-tier fixtures of the enrolled release keys: the tag's build is one."""
+    TIER = 'release'
+    # Tier-specific or tier-independent tests run once, in BundleTests.
+    test_build_tier_and_test_hooks_come_from_each_image = None
+    test_the_compiled_test_proxies_cannot_be_bundled = None
+    test_the_shipped_config_is_accepted_by_the_loader = None
+
+    def test_a_release_bundle_needs_both_files_marked_as_release_builds(self):
+        (self.build / 'wsock32.dll').write_bytes(image_with_table(pl.approved_table('release')))  # no resource mark
+        with self.assertRaisesRegex(pl.BundleError, 'version resource and linked signing table disagree'):
+            pl.bundle(self.build, self.root / 'unmarked', '1.2.3', 'abcdef12', require_release=True)
+
+    def test_a_local_rehearsal_build_is_never_bundled_by_the_command_line(self):
+        (self.build.parent / pl.REHEARSAL_MARK).write_text('rehearsal', encoding='ascii')
+        self.assertEqual(pl.bundle(self.build, self.root / 'programmatic', '1.2.3', 'abcdef12')['build'], 'release')
+        with self.assertRaisesRegex(pl.BundleError, 'rehearsal'):
+            pl.bundle(self.build, self.root / 'cli', '1.2.3', 'abcdef12', refuse_rehearsal=True)
+        with mock.patch('sys.stderr'):
+            self.assertEqual(pl.main(['--build-dir', str(self.build), '--out', str(self.root / 'main'), '--require-release']), 1)
+        self.assertFalse((self.root / 'main').exists())
+
+
+class NlctlValidationTests(unittest.TestCase):
+    """validate_points: only an nlctl whose own linked table is the bundle's identity vouches for it, in both tiers."""
+
+    def setUp(self):
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        self.root = Path(tempfile.mkdtemp(prefix='test-package-loader-points-', dir=SCRATCH))
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def identity(self, tier):
+        return tier, pl.sha256(pl.approved_table(tier))
+
+    def fake_cli(self, name, tier):
+        path = self.root / name / 'nlctl.exe'
+        path.parent.mkdir()
+        path.write_bytes(tier_image(tier))
+        return path
+
+    def test_only_an_nlctl_of_the_same_tier_and_table_vouches(self):
+        for tier, other in (('development', 'release'), ('release', 'development')):
+            mismatched, matching = self.fake_cli(tier + '-other', other), self.fake_cli(tier + '-same', tier)
+            ran = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+            with mock.patch.object(pl, 'nlctl_candidates', return_value=[mismatched]), mock.patch.object(pl.subprocess, 'run', ran):
+                with self.assertRaisesRegex(pl.BundleError, 'no matching nlctl'):
+                    VALIDATE_POINTS(self.root, self.identity(tier))
+                ran.assert_not_called()
+            with mock.patch.object(pl, 'nlctl_candidates', return_value=[mismatched, matching]), mock.patch.object(pl.subprocess, 'run', ran):
+                VALIDATE_POINTS(self.root, self.identity(tier))
+            self.assertEqual(ran.call_args.args[0], [str(matching), 'check-keys'])
+            ran = mock.Mock(return_value=subprocess.CompletedProcess([], 1))
+            with mock.patch.object(pl, 'nlctl_candidates', return_value=[matching]), mock.patch.object(pl.subprocess, 'run', ran):
+                with self.assertRaisesRegex(pl.BundleError, 'unusable'):
+                    VALIDATE_POINTS(self.root, self.identity(tier))
+
+    def test_the_nlctl_built_beside_the_loader_comes_first(self):
+        build = self.root / 'loader' / 'proxy'
+        self.assertEqual(pl.nlctl_candidates(build)[0], self.root / 'loader' / 'cli' / 'nlctl.exe')
+
+    @unittest.skipUnless(built_cli(), 'nlctl.exe is not built (tools\\build.ps1)')
+    def test_this_checkouts_nlctl_vouches_for_its_own_tier(self):
+        """Whichever tier this checkout was built with (the ordinary gate: development; the tag's gate and
+        tools\\build.ps1 -ReleaseTrust: release), a bundle of that tier's table passes the real check-keys."""
+        cli = built_cli()
+        tier, identity = pl.linked_table(cli.read_bytes())
+        build = self.root / 'build'
+        build.mkdir()
+        for name in pl.BOOTSTRAPS:
+            (build / (name + '.dll')).write_bytes(tier_image(tier))
+        with mock.patch.object(pl, 'nlctl_candidates', return_value=[cli]):
+            summary = pl.bundle(build, self.root / 'out', '1.2.3', 'abcdef12', require_release=tier == 'release')
+        self.assertEqual((summary['build'], summary['key_table_sha256']), (tier, identity))
 
 
 if __name__ == '__main__':

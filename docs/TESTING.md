@@ -4859,3 +4859,14 @@ shipped record, another branch, an unexpected value, the default version's layou
 only with a Baidu link) and its page's half under Node against the x86-64 build's right-hand column (below the game's
 warning, the news column and the fixed place as fallbacks, the loader's diagnostics panel moved aside), and checks the
 seven languages and that the record keeps its two fields.
+
+## The release-trust gate
+
+A `v*` tag's GitHub build (`build.yml`) configures the loader with release signing trust: `winmm.dll`, `wsock32.dll` and `nlctl.exe` trust only the release keys of `loader/core/src/project_keys.inc`, and then the whole gate runs on that build before anything is bundled. Run the same gate locally before pushing a tag:
+
+```powershell
+tools\test.ps1 -Config Release -ReleaseTrust   # the tag's gate, rehearsed
+tools\test.ps1 -Config Release                 # afterwards: the development tier again
+```
+
+`-ReleaseTrust` does what GitHub's four variables do for `tools\build.ps1` (`NL_RELEASE_BUILD=1`, `GITHUB_ACTIONS`, `GITHUB_EVENT_NAME=push`, `GITHUB_REF=refs/tags/v...`) without setting them, and marks the build folder as a rehearsal, which `tools\package_loader.py` refuses to bundle; the next ordinary build removes the mark. It is safer than setting the variables by hand: nothing else in the shell believes it runs on GitHub, and no local bundle ever says `"build": "release"`. The rehearsal of 2026-12-03 found the bundle tests checking development fixtures against the release-tier `nlctl` (three errors, "no matching nlctl"); they now run on fixtures of both tiers and do not depend on the tier the checkout was built with ([test_package_loader.py](../tools/tests/test_package_loader.py.md)). What the rehearsal cannot show: the release job itself (the protected environment's signing secret, `gh release download` of the published record, `gh release create`), and a GitHub runner's toolchain.

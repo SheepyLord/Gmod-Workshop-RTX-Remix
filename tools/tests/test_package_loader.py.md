@@ -23,3 +23,7 @@ Exit 0 when every test passes.
 Also checks the trust tier, mixed pairs and refusal of either marked proxy, including the actual synthetic targets when built.
 
 Covers missing and unknown linked sections, inconsistent tiers, resource-only or stripped test markers, positive release identity and the tag requirement.
+
+## Both trust tiers (the release rehearsal of 2026-12-03)
+
+The bundle tests run twice, on development-tier fixtures (`BundleTests`) and on release-tier fixtures of the enrolled release keys with the release build's resource mark (`ReleaseTierBundleTests`). The nlctl check is a mock there, asserted to be called with the bundle's tier and table hash: before, the development fixtures were checked against this checkout's built nlctl, and a build with release trust (the tag's) failed three tests with "no matching nlctl". `NlctlValidationTests` test the real `validate_points`: a candidate of the other tier never vouches and `check-keys` is not run, one of the same tier does, a failing `check-keys` is refused, in both directions; the nlctl beside the build comes first; and, when this checkout is built, its own nlctl vouches for a bundle of its own tier, whichever tier the build was configured with. A release bundle with one unmarked file is refused, and a release-tier build marked as a `-ReleaseTrust` rehearsal is refused by the command line.

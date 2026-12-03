@@ -11,14 +11,19 @@ tools\test.ps1
 tools\test.ps1 -SkipNative         # Python and convention checks only
 tools\test.ps1 -Config Release
 tools\test.ps1 -VisibleDesktop     # tests' windows on the screen (NL_TESTS_VISIBLE_DESKTOP=1)
+tools\test.ps1 -Config Release -ReleaseTrust   # the gate a v* tag's build runs, with release signing trust (a rehearsal)
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')] [string] $Config = 'Debug',
     [switch] $SkipNative,
-    [switch] $VisibleDesktop
+    [switch] $VisibleDesktop,
+    # Builds with tools\build.ps1 -ReleaseTrust, then runs every check against that build: the gate of a v* tag's
+    # GitHub build, rehearsed locally. Its build is never bundled; the next ordinary run builds the development tier.
+    [switch] $ReleaseTrust
 )
 $ErrorActionPreference = 'Stop'
+if ($ReleaseTrust -and $SkipNative) { throw '-ReleaseTrust rehearses the release build: it cannot be combined with -SkipNative.' }
 $repo = Split-Path -Parent $PSScriptRoot
 # Test programs run on a desktop that is never shown (lib\hidden_desktop.py), so no window or console they open
 # reaches the screen or takes the keyboard focus. -VisibleDesktop runs them on the screen's desktop instead.
@@ -55,7 +60,7 @@ Invoke-Step 'repo conventions (tools\check_repo.py)' { python (Join-Path $repo '
 # those checks when nothing is built (R1-021).
 if (-not $SkipNative) {
     Invoke-Step "C++ build and tests ($Config)" {
-        & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -VisibleDesktop:$VisibleDesktop
+        & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -VisibleDesktop:$VisibleDesktop -ReleaseTrust:$ReleaseTrust
     }
 }
 

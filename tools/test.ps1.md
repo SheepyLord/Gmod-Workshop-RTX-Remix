@@ -20,7 +20,10 @@ tools\test.ps1                  # everything, Debug build
 tools\test.ps1 -SkipNative      # conventions and Python tests only (no compiler needed)
 tools\test.ps1 -Config Release
 tools\test.ps1 -VisibleDesktop  # the tests' windows on the screen
+tools\test.ps1 -Config Release -ReleaseTrust   # the gate of a v* tag's build, rehearsed locally
 ```
+
+`-ReleaseTrust` passes the switch to `build.ps1`, so the build trusts only the release keys, as a `v*` tag's GitHub build does, and every check then runs against that build: CTest, and the Python tests that cross-check the built `nlctl.exe` and bootstrap. Its build is marked as a rehearsal and never bundled; the next run without the switch builds the development tier again. It cannot be combined with `-SkipNative`. Run it, with `-Config Release`, before a release tag ([docs/TESTING.md](../docs/TESTING.md#the-release-trust-gate)).
 
 Every step that runs test programs runs them on a desktop that is never shown, through
 [`lib/hidden_desktop.py`](lib/hidden_desktop.py.md): the Python test folders here, CTest in `build.ps1`. No test

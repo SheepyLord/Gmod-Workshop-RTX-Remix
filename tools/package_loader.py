@@ -126,11 +126,26 @@ def linked_table(image):
         raise BundleError('missing, test-only or unknown linked signing table identity') from None
 
 
+def nlctl_candidates(build_dir):
+    """The nlctl.exe files that may vouch for a build's table: the one built beside it first, then this checkout's."""
+    return [build_dir.parent / 'cli/nlctl.exe',
+            *(REPO / 'out/build' / preset / 'loader/cli/nlctl.exe' for preset in ('win64-release', 'win64-debug'))]
+
+
+# tools\build.ps1 -ReleaseTrust writes this file into the build folder it configures (out\build\<preset>), and every
+# other build.ps1 run removes it: a local rehearsal of the tag's release-trust gate, which the command line never
+# bundles (package_loader.py.md).
+REHEARSAL_MARK = 'release-trust-rehearsal.txt'
+
+
+def rehearsal(build_dir):
+    return any((folder / REHEARSAL_MARK).is_file() for folder in (build_dir, *list(build_dir.parents)[:3]))
+
+
 def validate_points(build_dir, identity):
-    # The verifier that accompanies the build must import every enrolled point before bundling.
-    candidates = [build_dir.parent / 'cli/nlctl.exe',
-                  *(REPO / 'out/build' / preset / 'loader/cli/nlctl.exe' for preset in ('win64-release', 'win64-debug'))]
-    for exe in candidates:
+    # The verifier that accompanies the build must import every enrolled point before bundling. Only an nlctl whose
+    # own linked table is this identity (the same tier and rows) can vouch for it.
+    for exe in nlctl_candidates(build_dir):
         if exe.is_file() and linked_table(exe.read_bytes()) == identity:
             if subprocess.run([str(exe), 'check-keys'], capture_output=True, timeout=20).returncode:
                 raise BundleError('an enrolled project public point is unusable')
@@ -138,7 +153,8 @@ def validate_points(build_dir, identity):
     raise BundleError('no matching nlctl for signing table validation')
 
 
-def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = DIST, require_release: bool = False) -> dict:
+def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = DIST, require_release: bool = False,
+           refuse_rehearsal: bool = False) -> dict:
     images = {}
     for name in BOOTSTRAPS:
         dll = build_dir / f'{name}.dll'
@@ -160,6 +176,9 @@ def bundle(build_dir: Path, out: Path, version: str, commit: str, dist: Path = D
     tier, identity = identities.pop()
     if require_release and tier != 'release':
         raise BundleError('a tagged bundle requires release signing identity')
+    if refuse_rehearsal and tier == 'release' and rehearsal(build_dir):
+        raise BundleError('this build is a local release-trust rehearsal (tools\\build.ps1 -ReleaseTrust) and is never '
+                          'bundled: build again without -ReleaseTrust, or let the tag\'s workflow make the release')
     if approved_table(tier).count(b'|'):
         validate_points(build_dir, (tier, identity))
     config = (dist / 'native-loader' / 'config.json').read_text(encoding='utf-8')
@@ -196,7 +215,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     build_dir = args.build_dir or REPO / 'out' / 'build' / f'win64-{args.config.lower()}' / 'loader' / 'proxy'
     try:
-        summary = bundle(build_dir, args.out, project_version(), commit_id(), require_release=args.require_release)
+        summary = bundle(build_dir, args.out, project_version(), commit_id(), require_release=args.require_release,
+                         refuse_rehearsal=True)
     except (BundleError, OSError) as error:
         print(f'package_loader: {error}', file=sys.stderr)
         return 1

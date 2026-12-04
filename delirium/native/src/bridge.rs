@@ -1609,6 +1609,9 @@ impl Engine {
         if seen.len() != BODIES || seen.iter().any(|s| !finite(&s.pos) || !finite(&s.rot) || !finite(&s.vel) || !finite(&s.spin)) {
             return Err("18 colliders that are numbers".into());
         }
+        // Parked proxy colliders have zero frames. A hosted actor's `seen` comes from
+        // its actual ragdoll, including the orientation and pivot used by the next lead.
+        if actor.hosted { return Ok((0.0, -1)); }
         let (mut total, mut most, mut which) = (0.0f32, 0.0f32, -1i32);
         for i in 0..BODIES {
             let Some((v, w, to)) = actor.sent[i] else { continue };
@@ -1754,6 +1757,43 @@ impl Engine {
 
     pub fn hosted(&self, id: u32) -> bool {
         self.actors.get(&id).is_some_and(|a| a.hosted)
+    }
+
+    /// A gun or a frozen joint supports the body. Source owns its contacts and gravity.
+    /// Start the next muscle step from measured motion. A held joint did not execute the
+    /// previous motor command, so subtracting that command would invent an external impulse.
+    pub fn observe(&mut self, id: u32, seen: Vec<Seen>) -> Result<(), String> {
+        let actor = self.actors.get_mut(&id).ok_or("no such actor")?;
+        let body = self.bodies.get(&actor.body).ok_or("no such body")?;
+        if !actor.hosted || seen.len() != BODIES || seen.iter().any(|s| !finite(&s.pos) || !finite_q(&s.rot) || !finite(&s.vel) || !finite(&s.spin)) {
+            return Err("expected a hosted actor and 18 finite body states".into());
+        }
+        let frames: Vec<_> = seen.iter().map(|s| (s.pos, qnorm(s.rot))).collect();
+        let bones = Self::flat(&Self::fill(body, &frames));
+        unsafe {
+            check(nm::rig::nm_rig_take(actor.rig, actor.agent, bones.as_ptr(), std::ptr::null(), 0.0), "the supported pose")?;
+            let mut placed = [0.0; PARTS * 7];
+            check(nm::nm_agent_get_part_transforms(actor.agent, placed.as_mut_ptr(), PARTS as i32), "the supported parts")?;
+            let mut states = [0.0; PARTS * 13];
+            for (k, (frame, part)) in placed.chunks_exact(7).zip(states.chunks_exact_mut(13)).enumerate() {
+                let i = body.part_body[k];
+                let s = &seen[i];
+                let pos = [frame[0], frame[1], frame[2]];
+                let com = add(s.pos, qrot(frames[i].1, actor.centres[i]));
+                part[..7].copy_from_slice(frame);
+                part[7..10].copy_from_slice(&add(s.vel, cross(s.spin, sub(pos, com))));
+                part[10..].copy_from_slice(&s.spin);
+            }
+            check(nm::nm_agent_set_part_states(actor.agent, states.as_ptr(), PARTS as i32), "the supported motion")?;
+        }
+        actor.seen = seen;
+        actor.synced = true;
+        actor.into = None;
+        actor.led = [None; BODIES];
+        actor.held = [([0.0; 3], 0, [0.0; 3], 0); BODIES];
+        actor.feet = None;
+        (actor.seat, actor.seat_hold, actor.seat_off) = (0.0, [0.0; 2], 0);
+        Ok(())
     }
 
     /// The game's 18 bodies as its physics left them, for a hosted actor the engine's parts from now on.

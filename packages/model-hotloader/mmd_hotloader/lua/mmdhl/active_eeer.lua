@@ -48,15 +48,43 @@ function E.Wrap()
    held[name]={f,w} _G[name]=w
   end
  end
+ -- EEER normally writes both the eye target and the eye bones in this function. For a
+ -- living active body, pass its world aim to the same smoothed writer as the gun and look.
+ local tracking=apply_eye_tracking
+ if isfunction(tracking) and not (held.apply_eye_tracking and held.apply_eye_tracking[2]==tracking) then
+  local where=debug.getinfo(tracking,'S')
+  if where and (where.short_src or ''):find('ragdoll_pain_expression_transition_sv.lua',1,true) then
+   local function gaze(ent,cache,state,now)
+    local st=M.Driven and M.Driven()[ent]
+    if not st or st.dead or st.kind=='corpse' or M.Setting('face',1)==0 or M.Setting('eyes',1)==0 then
+     return tracking(ent,cache,state,now)
+    end
+    local at=state.overrideLookPos and now<(state.overrideLookUntil or 0) and state.overrideLookPos
+    if not at and IsValid(state.target) then at=state.target:EyePos() end
+    if state.overrideControlActive then
+     local id=ent:LookupAttachment('eyes')
+     local att=id and id>0 and ent:GetAttachment(id)
+     if att then
+      local yaw=math.rad(20*math.Clamp(state.overrideControlL or 0,-1,1))
+      local up=math.rad(15*math.Clamp(state.overrideControlU or 0,-1,1))
+      at=LocalToWorld(Vector(128,128*math.tan(yaw),128*math.tan(up)/math.cos(yaw)),angle_zero,att.Pos,att.Ang)
+     end
+    end
+    st.eeerGaze=at or nil st.eeerGazeAt=now
+   end
+   held.apply_eye_tracking={tracking,gaze} apply_eye_tracking=gaze
+  end
+ end
  -- Remember custom flex names that EEER actually writes. A carrier may expose clothing
  -- controls beside its facial flexes; copying all its weights onto the body changes its outfit.
  local setter=RPE_SetExpressionFlex
  if isfunction(setter) and not (held.RPE_SetExpressionFlex and held.RPE_SetExpressionFlex[2]==setter) then
-  local function note(ent,index,...)
-   local result=setter(ent,index,...)
-   if IsValid(ent) and ((M.Waiting and M.Waiting(ent)) or engineHas(ent)) then
+  local function note(ent,index,value,...)
+   local result=setter(ent,index,value,...)
+   if IsValid(ent) and (engineHas(ent) or (M.Characters and M.Characters()[ent])) then
     written[ent]=written[ent] or {}
-    written[ent][index]=true
+    local actual=ent.GetFlexWeight and ent:GetFlexWeight(index) or value or 0
+    written[ent][index]=math.abs(actual)>.04 and CurTime() or nil
    end
    return result
   end

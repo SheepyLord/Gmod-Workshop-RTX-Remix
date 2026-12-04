@@ -70,6 +70,21 @@ function M.QuatAngles(x,y,z,w)
 end
 M.QMul,M.QRot,M.QArc,M.QNorm=qmul,qrot,qarc,qnorm
 
+-- Rotational error in the body's axes (degrees). The shortest arc also works across +/-180.
+function M.GunSpin(current,goal)
+ local x,y,z,w=M.AngleQuat(current.p,current.y,current.r)
+ local a,b,c,d=qmul(-x,-y,-z,w,M.AngleQuat(goal.p,goal.y,goal.r))
+ if d<0 then a,b,c,d=-a,-b,-c,-d end
+ local nx,ny,nz,l=norm(a,b,c)
+ local degrees=2*atan2(l,d)*DEG
+ return nx*degrees,ny*degrees,nz*degrees
+end
+function M.HoldFatigue(elapsed,delay,duration)
+ if duration<=0 then return 0 end
+ local t=min(max((elapsed-delay)/duration,0),1)
+ return t*t*(3-2*t)
+end
+
 local function short(name) return type(name)=='string' and name:match('^ValveBiped%.Bip01_(.+)$') or nil end
 local function number3(t) return tonumber(t and t[1]) or 0,tonumber(t and t[2]) or 0,tonumber(t and t[3]) or 0 end
 
@@ -223,7 +238,7 @@ end
 
 -- The lowest rotated point of each supporting hull against the map. Sample heel and toe
 -- separately so a foot crossing a step can rest on either. All lengths are Source units.
-function M.SupportGap(bind,rig,pose,ground,feetOnly)
+function M.SupportGap(bind,rig,pose,ground,group)
  if not bind.support then
   local groups={}
   for _,b in ipairs(rig.bodies or {}) do
@@ -253,7 +268,7 @@ function M.SupportGap(bind,rig,pose,ground,feetOnly)
  end
  local lowest,left,right
  for _,g in ipairs(bind.support) do
-  if g.foot or not feetOnly then
+  if group==nil or (group==true and g.foot) or (group=='trunk' and g.i<=3) then
    local k=g.i*6
    local qx,qy,qz,qw=M.AngleQuat(pose[k+4],pose[k+5],pose[k+6])
    local x,y,z
@@ -1235,17 +1250,29 @@ end
 -- The face of a body the engine moves (active_face.lua). Each key is an expression morph by the Model Hotloader's
 -- name for it (its flexes are named from SCMI's table) or its standard MMD name; a model without one goes without.
 M.FACE_MORPHS={
- worry={'困る','brows_worry','眉困る'},
- angry={'怒り','brows_angry'},
+ worry={'困る','brows_worry','B_Sad','brows_sad','眉困る','brows_down','下'},
+ angry={'怒り','brows_angry','B_Anger','B_Sad'},
  sad={'悲しい目','eyes_sad','じと目','eyes_stare'},
  surprised={'びっくり','eyes_surprised'},
  blink={'まばたき','blink'},
- tight={'∧','mouth_closed_tri','い','mouth_i'},
- open={'あ','mouth_a'},
+ tight={'い','mouth_i','∧','mouth_closed_tri','口角下げ','mouth_down'},
+ open={'あ','mouth_a','あ２','mouth_a_2','お','mouth_o','え','mouth_e'},
 }
 -- How fast the shown face goes to the one wanted (a share of the way e-fold, a second), and how often the eyes are
 -- aimed again (seconds), how far they look for someone and how far off straight ahead (the cosine).
-M.FACE_EASE,M.EYES_EVERY,M.EYE_RANGE,M.EYE_COS=15,.1,900,.5
+M.FACE_EASE,M.EYES_EVERY,M.EYE_RANGE,M.EYE_COS=15,1/30,900,.5
+-- Limits match the carrier eye adapter. Scale angles, since scaling a target vector leaves its direction unchanged.
+function M.EyeAngles(x,y,z,horizontal,vertical)
+ local yaw=atan2(y,x)*DEG
+ local up=atan2(z,sqrt(x*x+y*y))*DEG
+ return min(max(min(max(yaw,-20),20)*horizontal,-20),20),min(max(min(max(up,-15),15)*vertical,-15),15)
+end
+function M.MoveGaze(yaw,up,wantYaw,wantUp,step)
+ local dx,dy=wantYaw-yaw,wantUp-up
+ local dist=sqrt(dx*dx+dy*dy)
+ if dist<=step or dist==0 then return wantYaw,wantUp end
+ return yaw+dx*step/dist,up+dy*step/dist
+end
 -- The mood of a body's face and its strength (0 to 1). o.phase: the body's; o.dead; o.held: the physics gun has it,
 -- o.carried: off its feet; o.hit: seconds since it was last hit, o.amount: that hit's damage; o.hurt: the share of its
 -- health it has lost. Pain while it reacts and lies hurt, more the harder and the more recently it was hit and the
@@ -1263,13 +1290,16 @@ function M.FaceMood(o)
  return nil,0
 end
 -- Only the expression channels each mood needs. Ordinary blinks, pupils and speech belong to the character.
-function M.FaceTargets(mood,p,t,seed,out)
+function M.FaceTargets(mood,p,t,seed,out,impact)
  out=out or {}
  for k in pairs(out) do out[k]=nil end
  p=min(max(tonumber(p) or 0,0),1)
  if p<=0 then return out end
  local pulse=.9+.1*sin(t*1.6+(seed or .5)*6.283)
- if mood=='pain' then out.worry=.62*p*pulse out.tight=.36*p
+ if mood=='pain' then
+  local hit=min(max(impact or 0,0),1)
+  out.worry=min(1,.68*p*pulse+.35*hit)
+  if hit>.08 then out.open=.78*hit else out.tight=.45*p end
  elseif mood=='strain' then out.sad=.35*p out.tight=.42*p*pulse
  elseif mood=='fear' then out.worry=.48*p out.surprised=.35*p
  elseif mood=='effort' then out.angry=.38*p out.tight=.32*p*pulse

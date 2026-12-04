@@ -548,6 +548,12 @@ fn f_seated(s: &Stack, e: &mut Option<Engine>) -> Reply {
     })
 }
 
+/// Observe(id, flat): absolute Source frames and velocities while a held or frozen joint carries the body.
+fn f_observe(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    open(e)?.observe(s.id(1)?, seen(&s.numbers(2, BODIES * 12)?)?)?;
+    yes()
+}
+
 /// Sync(id, flat, weight, gate, turn gate, same place, same turn) -> the changes of momentum the game's physics made
 /// (N s), the body that got the most (0..17, or -1), how far the furthest body ended from where the engine has it
 /// (in). flat: the game's 18 bodies (216 numbers, as Feel's); weight: over 0 the engine takes them (a hosted actor),
@@ -702,7 +708,7 @@ exported! {
     c"GetUp" => l_get_up => f_get_up, c"GetUpStop" => l_get_up_stop => f_get_up_stop,
     c"Near" => l_near => f_near, c"FallDown" => l_fall_down => f_fall_down, c"Ease" => l_ease => f_ease,
     c"Attacker" => l_attacker => f_attacker, c"GunReady" => l_gun_ready => f_gun_ready,
-    c"Dive" => l_dive => f_dive, c"Host" => l_host => f_host, c"Hosted" => l_hosted => f_hosted,
+    c"Dive" => l_dive => f_dive, c"Observe" => l_observe => f_observe, c"Host" => l_host => f_host, c"Hosted" => l_hosted => f_hosted,
     c"Sync" => l_sync => f_sync, c"Lead" => l_lead => f_lead, c"Seated" => l_seated => f_seated,
 }
 

@@ -158,6 +158,21 @@ class ActiveTests(unittest.TestCase):
     def test_eeer_owns_its_expression_and_other_morphs_survive(self):
         self.run_lua('face_ownership')
 
+    def test_continuous_gun_rotation_freeze_fatigue_and_overlapping_feet(self):
+        self.run_lua('gun_support')
+
+    def test_hosted_npc_with_existing_shapes_keeps_its_measured_pose(self):
+        self.run_lua('parked_collider_pose')
+
+    def test_death_yields_to_world_contacts_preserving_linear_momentum(self):
+        self.run_lua('death_contact')
+
+    def test_gaze_hysteresis_travel_and_real_bone_moveback(self):
+        self.run_lua('gaze')
+
+    def test_hit_face_reaches_visible_pmx_during_a_flinch_and_after_takeover(self):
+        self.run_lua('visible_hit')
+
     def test_every_scenario_of_the_harness_is_run_here(self):
         harness = Path(__file__).with_name('hotloader_active_harness.lua').read_text(encoding='utf-8')
         scenarios = set(re.findall(r'^function scenarios\.(\w+)\(', harness, re.M))
@@ -189,7 +204,7 @@ class ActivePiecesTests(unittest.TestCase):
     def test_every_function_the_lua_calls_is_one_the_module_has(self):
         lib = (REPO / 'delirium/native/src/lib.rs').read_text(encoding='utf-8')
         exported = set(re.findall(r'c"(\w+)" => l_\w+ => f_\w+', lib))
-        self.assertEqual(len(exported), 67)
+        self.assertEqual(len(exported), 68)
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
         # The server's files: active.lua and the two it shares the module with (as K.N).
         called = set()
@@ -207,7 +222,7 @@ class ActivePiecesTests(unittest.TestCase):
         # walls, near misses and pointed gun, the fourth's driven body.
         check = re.search(r"if not \(((?:N\.\w+ and )+N\.\w+)\) then\s+return false,'the engine\\'s module is an older one", active)
         needed = set(re.findall(r'N\.(\w+)', check.group(1)))
-        self.assertEqual(needed, {'Feel', 'Drive', 'Drag', 'Masses', 'Boxes', 'Near', 'Ease', 'Attacker', 'Dive', 'Host', 'Sync', 'Lead'})
+        self.assertEqual(needed, {'Feel', 'Drive', 'Drag', 'Masses', 'Boxes', 'Near', 'Ease', 'Attacker', 'Dive', 'Host', 'Sync', 'Lead', 'Observe'})
         self.assertLessEqual(needed, exported)
         # The client's fingers never touch the module.
         self.assertNotRegex((LUA / 'active_hands.lua').read_text(encoding='utf-8'), r'\bN\.\w+\(|nldelirium')
@@ -357,6 +372,7 @@ class ActivePiecesTests(unittest.TestCase):
         for name in ('active_body', 'active_world', 'active_weapon'):
             self.assertNotIn(name, autorun)
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
+        self.assertIn("AddCSLuaFile('mmdhl/active_face.lua')", active)
         server = active.index('-- The server ---')
         self.assertLess(active.index("include('mmdhl/active_hands.lua')"), server)
         self.assertLess(server, active.index("include('mmdhl/active_world.lua')"))
@@ -389,7 +405,7 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertLessEqual(shown, made, sorted(shown - made))
         # (But for the one that is for trials: the engine's extra reactions.)
         self.assertEqual(made - shown, {'mmdhl_active_ragdoll_reactions'}, sorted(made - shown))
-        self.assertEqual(len(made), 45)
+        self.assertEqual(len(made), 52)
         self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
         # The companion's render guard knows every Lua file of the package (ADR 0086).
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')

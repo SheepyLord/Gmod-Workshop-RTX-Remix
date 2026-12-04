@@ -52,6 +52,9 @@ D.TRACK_V,D.TRACK_W=260,520
 -- active.lua asks for meanwhile, st.drag.most: a character on its feet is drawn at a pace it has a chance at), and
 -- D.HOLD_SPIN of the spin it has (a thing the gun holds does not turn freely).
 D.HOLD_RATE,D.HOLD_MOST,D.HOLD_SPIN=14,1200,.5
+-- Linear speed/acceleration in Source units and angular speed/acceleration in degrees.
+D.CARRY_SPEED,D.CARRY_ACCEL=360,1200
+D.ROTATE_SPEED,D.ROTATE_ACCEL=240,720
 -- And the body the gun holds weighs D.GRIP_SHARE of the character (the engine's parts' weights), or what it weighs
 -- when that is more, until the gun lets go (D.Grip, D.Ungrip): the game's joints draw the rest of the body after it
 -- instead of drawing it back. A hand of a third of a kilogram on a body of 54 was 1.2 m from the beam's end it was
@@ -149,7 +152,7 @@ function D.End(st)
  if not st.host then return end
  -- (The body the gun held is put back with the rest.)
  st.grip=nil
- st.host=nil st.sync=nil st.syncAt=nil st.grab=nil
+ st.host=nil st.sync=nil st.syncAt=nil st.grab=nil st.supported=nil st.observeOnce=nil st.checkFeet=nil
  local N=K.N
  if st.id and N then N.Host(st.id,false) end
  local keep=st.keep
@@ -197,10 +200,56 @@ function D.Read(st,out)
  end
  return true
 end
+-- VPhysics owns gravity, linear momentum and leg contacts while the body is hanging.
+-- Only a bounded angular correction on the upper body and the gun itself may do work.
+local function feetApart(st)
+ local shapes=M.Bodies.Shapes(st.rig)
+ if not shapes then return false end
+ local function bounds(i)
+  local p=st.bodies[i] if not IsValid(p) then return end
+  local lo,hi=Vector(math.huge,math.huge,math.huge),Vector(-math.huge,-math.huge,-math.huge)
+  for _,v in ipairs(shapes[i].points) do
+   local w=p:LocalToWorld(v)
+   lo.x,lo.y,lo.z=math.min(lo.x,w.x),math.min(lo.y,w.y),math.min(lo.z,w.z)
+   hi.x,hi.y,hi.z=math.max(hi.x,w.x),math.max(hi.y,w.y),math.max(hi.z,w.z)
+  end
+  return lo,hi
+ end
+ local a,b=bounds(14) local c,d=bounds(17)
+ return a and c and (b.x+.25<c.x or d.x+.25<a.x or b.y+.25<c.y or d.y+.25<a.y or b.z+.25<c.z or d.z+.25<a.z)
+end
+function D.Support(st,on)
+ on=on==true
+ if not st.host or (st.supported==true)==on then return end
+ if on and not st.sync then D.Sync(st,true) end
+ st.supported=on or nil
+ st.observeOnce=not on st.checkFeet=on and 0 or nil
+ for i=0,17 do
+  local p,k=st.bodies[i],st.keep and st.keep[i]
+  if IsValid(p) and k then
+   if not on and (i==14 or i==17) then p:AddGameFlag(D.NO_SELF) end
+   p:EnableGravity(on and k.gravity or false)
+   p:SetDamping(on and k.linear or 0,on and math.max(k.angular,2) or 0)
+  end
+ end
+end
 -- Before the engine's step: the game's bodies to the engine. Returns false when a body is gone.
 function D.Before(st,now)
  if st.syncAt and now>=st.syncAt then D.Sync(st,true) end
  if not D.Read(st,seen) then return false end
+ if st.checkFeet and now>=st.checkFeet then
+  st.checkFeet=now+.1
+  -- Enabling an overlapping pair would ask the solver to eject it immediately.
+  if feetApart(st) then
+   for _,i in ipairs({14,17}) do if not st.keep[i].self then st.bodies[i]:ClearGameFlag(D.NO_SELF) end end
+   st.ent:CollisionRulesChanged() st.checkFeet=nil
+  end
+ end
+ if st.supported or st.observeOnce then
+  st.observeOnce=nil
+  st.gameFelt,st.gameWhich,st.gameFar=0,-1,0
+  return K.N.Observe(st.id,seen)
+ end
  local felt,which,far=K.N.Sync(st.id,seen,st.sync and 1 or 0,D.GATE_V,D.GATE_W,D.SAME_PLACE,D.SAME_TURN)
  if felt==false then K.say(st,'sync: %s',tostring(which)) return true end
  st.gameFelt,st.gameWhich,st.gameFar=felt or 0,which or -1,far or 0
@@ -210,15 +259,45 @@ end
 -- of the engine's own (108 numbers), or nil. Returns false when the engine has no word.
 function D.After(st,dt,target)
  local taken=target~=nil or not st.sync
- if not K.N.Lead(st.id,cmd,dt,target,taken and D.TRACK_V or D.MOST_V,taken and D.TRACK_W or D.MOST_W,D.CLOSE_V,D.SETTLE_W) then return false end
- for i=0,17 do
-  local p=st.bodies[i]
-  local k=i*7
-  -- (One the game never showed has no word yet; one a tool froze stays frozen: the engine takes it as held.)
-  if IsValid(p) and cmd[k+7]==0 and p:IsMotionEnabled() then
-   vec:SetUnpacked(cmd[k+1],cmd[k+2],cmd[k+3]) p:SetVelocityInstantaneous(vec)
-   vec:SetUnpacked(cmd[k+4],cmd[k+5],cmd[k+6]) p:SetAngleVelocityInstantaneous(vec)
-   if p:IsAsleep() then p:Wake() end
+ local resistance=1-(st.fatigue or 0)
+ if not st.supported or resistance>0 then
+  if not K.N.Lead(st.id,cmd,dt,target,taken and D.TRACK_V or D.MOST_V,taken and D.TRACK_W or D.MOST_W,D.CLOSE_V,D.SETTLE_W) then return false end
+  if st.held and not st.supported then
+   -- Between lifting the beam and the balance reporting a fall, the fitted feet can already
+   -- intersect. Reject a separation kick before it reaches even one Source body.
+   local hips=st.bodies[0]:GetVelocity()
+   for i=12,17 do
+    local k=i*7 local p=st.bodies[i]
+    if IsValid(p) and cmd[k+7]==0 then
+     local requested=Vector(cmd[k+1]-cmd[1],cmd[k+2]-cmd[2],cmd[k+3]-cmd[3])
+     local change=requested-(p:GetVelocity()-hips)
+     local turn=Vector(cmd[k+4],cmd[k+5],cmd[k+6])-p:GetAngleVelocity()
+     if (change:LengthSqr()>240^2 or turn:LengthSqr()>480^2) and not feetApart(st) then
+      st.contactHang=true D.Support(st,true)
+      K.say(st,'overlapping feet: the game takes the suspended joints')
+      break
+     end
+    end
+   end
+  end
+  for i=0,17 do
+   local p=st.bodies[i]
+   local k=i*7
+   if IsValid(p) and cmd[k+7]==0 and p:IsMotionEnabled() then
+    if not st.supported then
+     vec:SetUnpacked(cmd[k+1],cmd[k+2],cmd[k+3]) p:SetVelocityInstantaneous(vec)
+     vec:SetUnpacked(cmd[k+4],cmd[k+5],cmd[k+6]) p:SetAngleVelocityInstantaneous(vec)
+     if p:IsAsleep() then p:Wake() end
+    elseif i<12 and not st.externalGrip and i~=st.frozen and not (st.drag and i==st.drag.body) then
+     local spin=p:GetAngleVelocity()
+     local wanted=Vector(cmd[k+4],cmd[k+5],cmd[k+6])
+     local rate=wanted:Length()
+     if rate>100 then wanted:Mul(100/rate) end
+     local change=wanted-spin
+     local magnitude=change:Length()
+     if magnitude>0 then p:SetAngleVelocityInstantaneous(spin+change*(math.min(1,200*dt/magnitude)*resistance)) end
+    end
+   end
   end
  end
  -- The physics gun's hold: st.drag (body: which of the 18, at: the held point in that body's own frame, to: where
@@ -227,16 +306,66 @@ function D.After(st,dt,target)
  local d=st.drag
  local p=d and d.body and d.to and st.bodies[d.body]
  if p and IsValid(p) and p:IsMotionEnabled() then
-  local v=(d.to-p:LocalToWorld(d.at))*D.HOLD_RATE
-  -- (Up and down as the engine has it, where active.lua leaves that to the character: st.drag.free.)
+  local point=p:LocalToWorld(d.at)
+  local v=(d.to-point)*D.HOLD_RATE
+  local spin=p:GetAngleVelocity()*D.HOLD_SPIN
+  if d.angle then
+   local a=p:GetAngles()
+   spin=Vector(M.GunSpin(a,d.angle))*8
+   local speed=spin:Length()
+   if speed>D.ROTATE_SPEED then spin:Mul(D.ROTATE_SPEED/speed) end
+   local was=p:GetAngleVelocity()
+   local change=spin-was local amount=change:Length()
+   if amount>D.ROTATE_ACCEL*dt then spin=was+change*(D.ROTATE_ACCEL*dt/amount) end
+   -- The beam holds the point clicked, which can be offset from the centre of mass.
+   local qx,qy,qz,qw=M.AngleQuat(a.p,a.y,a.r)
+   local omega=Vector(M.QRot(qx,qy,qz,qw,spin.x,spin.y,spin.z))*(math.pi/180)
+   v=v+omega:Cross(p:LocalToWorld(p:GetMassCenter())-point)
+  end
   if d.free then v.z=0 end
-  local speed,most=v:Length(),d.most or D.HOLD_MOST
+  local speed,most=v:Length(),d.most or (st.supported and D.CARRY_SPEED or D.HOLD_MOST)
   if speed>most then v:Mul(most/speed) end
-  if d.free then v.z=cmd[d.body*7+3] end
+  if d.free then v.z=st.supported and p:GetVelocity().z or cmd[d.body*7+3] end
+  if st.supported then
+   local was=p:GetVelocity()
+   local dv=v-was
+   local length=dv:Length()
+   if length>D.CARRY_ACCEL*dt then v=was+dv*(D.CARRY_ACCEL*dt/length) end
+  end
   p:SetVelocityInstantaneous(v)
-  p:SetAngleVelocityInstantaneous(p:GetAngleVelocity()*D.HOLD_SPIN)
+  p:SetAngleVelocityInstantaneous(spin)
  end
  return true
+end
+-- Retain the body's centre-of-mass motion at death. A solver can store the same spin as
+-- angular velocity and as opposite linear velocities at the extremities. Limit both once.
+function D.SettleCorpse(st,grounded)
+ local mean,mass=Vector(),0
+ for i=0,17 do
+  local p=st.bodies[i]
+  if IsValid(p) then local m=p:GetMass() mean:Add(p:GetVelocity()*m) mass=mass+m end
+ end
+ if mass<=0 then return end
+ mean:Mul(1/mass)
+ local cap=grounded and 24 or 100
+ local residual=Vector()
+ local motion={}
+ for i=0,17 do
+  local p=st.bodies[i]
+  if IsValid(p) then
+   local v=p:GetVelocity()-mean
+   local l=v:Length() if l>cap then v:Mul(cap/l) end
+   motion[i]=v residual:Add(v*p:GetMass())
+  end
+ end
+ residual:Mul(1/mass)
+ for i,v in pairs(motion) do
+  local p=st.bodies[i]
+  p:SetVelocityInstantaneous(mean+v-residual)
+  local spin=p:GetAngleVelocity() local speed=spin:Length()
+  local limit=grounded and 55 or 150
+  if speed>limit then p:SetAngleVelocityInstantaneous(spin*(limit/speed)) end
+ end
 end
 function D.Grip(st,body)
  D.Ungrip(st)

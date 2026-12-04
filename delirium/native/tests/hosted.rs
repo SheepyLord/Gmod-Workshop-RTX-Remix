@@ -606,3 +606,30 @@ fn a_carried_body_set_down_stands_again_with_a_fresh_agent() {
     }
     println!("set down with the agent it had, it stood in {alone} of 5");
 }
+
+#[test]
+fn an_externally_supported_body_uses_the_measured_velocity_at_a_foot_contact() {
+    let mut trial = Trial::new();
+    let (actor, mut game, _) = trial.actor(0.0);
+    tick(&mut trial.engine, actor, &mut game);
+    // Deliberately put the feet together while an external support moves the entire body.
+    game.pos[14] = game.pos[17];
+    let measured = [0.32, -0.17, -0.8];
+    game.vel.fill(measured);
+    game.spin.fill([0.0; 3]);
+    for _ in 0..60 {
+        trial.engine.observe(actor, game.seen()).unwrap();
+        let state = trial.engine.state(actor, 1.0).unwrap();
+        assert!(length(sub([state[17], state[18], state[19]], measured)) < 0.002);
+        trial.engine.step(TICK);
+        let command = trial.engine.lead(actor, TICK, None, 30.0, 40.0, 1.0, 6.0).unwrap();
+        assert!(command.iter().flatten().all(|v| v.is_finite()));
+        let parked = vec![Seen { pos: [0.0; 3], rot: IDENTITY, vel: [0.0; 3], spin: [0.0; 3] }; BODIES];
+        assert_eq!(trial.engine.feel(actor, parked, 0.0, 0.0).unwrap(), (0.0, -1));
+        assert_eq!(command, trial.engine.lead(actor, TICK, None, 30.0, 40.0, 1.0, 6.0).unwrap());
+        // These commands were never applied to the supported legs.
+    }
+    assert!(trial.engine.observe(actor, Vec::new()).is_err());
+    trial.engine.host(actor, false).unwrap();
+    assert!(trial.engine.observe(actor, game.seen()).is_err());
+}

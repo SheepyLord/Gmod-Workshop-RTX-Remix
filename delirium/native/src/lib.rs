@@ -107,7 +107,7 @@ fn f_switches(s: &Stack, e: &mut Option<Engine>) -> Reply {
     yes()
 }
 
-/// Body(parents, positions, rotations, parts, joints, physics, size, weight, neck, head_raise, head_grow)
+/// Body(parents, positions, rotations, parts, joints, physics, size, weight, neck, head_raise, head_grow, drop, left elbow limits or nil, right elbow limits or nil)
 fn f_body(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let parents = whole(&s.numbers(1, 512)?, "parents")?;
     let n = parents.len();
@@ -129,6 +129,12 @@ fn f_body(s: &Stack, e: &mut Option<Engine>) -> Reply {
             physics: physics[b],
         })
         .collect();
+    let elbow = |index| -> Result<Option<bridge::JointLimits>, String> {
+        if !s.given(index) { return Ok(None); }
+        let v = s.numbers(index, 6)?;
+        let [x, y, z, a, b, c] = v[..] else { return Err("six elbow limits expected".into()) };
+        Ok(Some(bridge::JointLimits { lower: [x, y, z], upper: [a, b, c] }))
+    };
     let options = BodyOptions {
         size_mode: if s.given(7) { s.int(7)?.clamp(0, 2) } else { 2 },
         weight: s.float_or(8, 0.0)?,
@@ -136,6 +142,7 @@ fn f_body(s: &Stack, e: &mut Option<Engine>) -> Reply {
         head_raise: s.float_or(10, 0.0)? * INCH,
         head_grow: s.float_or(11, 1.0)?,
         drop: s.float_or(12, 0.0)? * INCH,
+        elbows: [elbow(13)?, elbow(14)?],
     };
     let (id, scale, weight, low) = open(e)?.create_body(bones, options)?;
     Ok(vec![Value::Number(id as f64), Value::Number(scale as f64), Value::Number(weight as f64), Value::Number((low / INCH) as f64)])
@@ -597,13 +604,14 @@ fn f_undrag(s: &Stack, e: &mut Option<Engine>) -> Reply {
     Ok(vec![Value::Bool(open(e)?.undrag(s.id(1)?))])
 }
 
-/// GetUp(id, lying or nil) -> the get-up's seconds, 0 from its front or 1 from its back. The body gets up by the
+/// GetUp(id, lying or nil, traced floor in inches or nil) -> the get-up's seconds, 0 from its front or 1 from its back. The body gets up by the
 /// engine's playroom's clip for how it lies (lying: the 18 bodies as the game has them now, 108 numbers as Spawn's;
 /// nil: as the agent has them); State's 35th number says when it is over. Renew then gives it a fresh agent.
 fn f_get_up(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let id = s.id(1)?;
     let lying = if s.given(2) { Some(frames(&s.numbers(2, BODIES * 6)?)?) } else { None };
-    let (seconds, clip) = open(e)?.get_up(id, lying.as_deref())?;
+    let floor = if s.given(3) { Some(s.float(3)? * INCH) } else { None };
+    let (seconds, clip) = open(e)?.get_up_on(id, lying.as_deref(), floor)?;
     Ok(vec![Value::Number(seconds as f64), Value::Number(clip as f64)])
 }
 

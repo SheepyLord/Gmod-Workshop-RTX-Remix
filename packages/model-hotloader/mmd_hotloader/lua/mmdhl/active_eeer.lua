@@ -25,6 +25,16 @@ E.CLAMP_EVENT,E.CLAMP_NAME='CreateEntityRagdoll','RPE_VelClamp_Register'
 local held={} -- what is wrapped: name -> {EEER's own, the wrapper}
 
 function E.Present() return isfunction(RPE_RegisterSpawnedRagdollSupport) and isfunction(RPE_ConfirmRagdollOrigin) end
+local written=setmetatable({},{__mode='k'})
+function E.Written(ent) return written[ent] end
+-- EEER leases a waiting NPC's face for its expression and exposes its ragdoll reaction separately.
+function E.FaceBusy(ent)
+ if not IsValid(ent) then return false end
+ local living=RPE_LIVING_FACE
+ if living and living.leases and living.leases[ent] then return true end
+ local rag=RPE_PASSIVE_REACTION and RPE_PASSIVE_REACTION.states
+ return rag and rag[ent] and rag[ent].face~=nil or false
+end
 local function engineHas(rag) return IsValid(rag) and M.EngineHas~=nil and M.EngineHas(rag) end
 
 -- Wraps what is not wrapped yet (EEER may load after the switch goes on, and may define its functions again on a
@@ -37,6 +47,20 @@ function E.Wrap()
    local w=function(rag,...) if engineHas(rag) then return false end return f(rag,...) end
    held[name]={f,w} _G[name]=w
   end
+ end
+ -- Remember custom flex names that EEER actually writes. A carrier may expose clothing
+ -- controls beside its facial flexes; copying all its weights onto the body changes its outfit.
+ local setter=RPE_SetExpressionFlex
+ if isfunction(setter) and not (held.RPE_SetExpressionFlex and held.RPE_SetExpressionFlex[2]==setter) then
+  local function note(ent,index,...)
+   local result=setter(ent,index,...)
+   if IsValid(ent) and ((M.Waiting and M.Waiting(ent)) or engineHas(ent)) then
+    written[ent]=written[ent] or {}
+    written[ent][index]=true
+   end
+   return result
+  end
+  held.RPE_SetExpressionFlex={setter,note} RPE_SetExpressionFlex=note
  end
  local grab=istable(RPE_WOUND_GRAB) and RPE_WOUND_GRAB.trigger
  if isfunction(grab) and not (held.grab and held.grab[2]==grab) then
@@ -53,6 +77,7 @@ function E.Wrap()
 end
 -- EEER's own functions back, where they are still the wrappers.
 function E.Unwrap()
+ written=setmetatable({},{__mode='k'})
  for name,pair in pairs(held) do
   if name=='clamp' then
    local hooks=hook.GetTable()[E.CLAMP_EVENT]

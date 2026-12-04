@@ -711,7 +711,7 @@ function isstring(s) return type(s)=='string' end
  w.rig=rig
  mmdhl={IsMMD=function(e) return e.asset~=nil end,GetRig=function(e) return e.asset and rig or nil end,L=function(k) return k end,
   -- A character's morphs: three, each a weight on the entity (e.morphs).
-  GetMorphs=function(e) return e.asset and {{},{},{}} or {} end,GetMorphWeight=function(e,i) return e.morphs and e.morphs[i+1] or 0 end,
+  GetMorphs=function(e) return e.asset and {{name='eye_blink_left'},{name='brows_flat'},{name='mouth_o'}} or {} end,GetMorphWeight=function(e,i) return e.morphs and e.morphs[i+1] or 0 end,
   SetMorphWeight=function(e,i,v) e.morphs=e.morphs or {} e.morphs[i+1]=v w.faced=(w.faced or 0)+1 return true end,
   InheritCorpse=function(source,corpse) corpse.asset=source.asset corpse.inherited=source end,
   -- What a client draws (w.shown), and what it does not.
@@ -862,7 +862,7 @@ function scenarios.off_is_inert()
   check(next(w.sents)==nil and #w.parts==0,'no entity class, no entity')
   check(w.M.active==false,'inactive')
   for _,d in ipairs(w.M.SETTINGS) do check(w.cvars[d[1]]==d[2],d[1]) check(d[1]:find('^mmdhl_active_ragdoll_'),d[1]) end
-  check(#w.M.SETTINGS==35,'35 settings, got '..#w.M.SETTINGS)
+  check(#w.M.SETTINGS==44,'44 settings, got '..#w.M.SETTINGS)
   check(w.cvars.mmdhl_active_ragdoll_face=='1','the sixth round\'s face and eyes on')
   check(w.cvars.mmdhl_active_ragdoll_drive=='1','the fourth round\'s defaults')
   check(w.cvars.mmdhl_active_ragdoll_walls=='1' and w.cvars.mmdhl_active_ragdoll_glass=='100' and w.cvars.mmdhl_active_ragdoll_variety=='1' and w.cvars.mmdhl_active_ragdoll_near_miss=='1'
@@ -1997,7 +1997,7 @@ function scenarios.hands_model()
  l,r=M.HandStates({phase='react',dead=true,holding=true}) check(l==H.limp and r==H.limp,'dead')
  l,r=M.HandStates({phase='return',holding=true,two=true}) check(l==H.grip and r==H.grip,'on its way back: as its own animation has them')
  -- A joint's angle for a state: its angle in a relaxed hand scaled, within its limits, less what the bind pose has.
- near(M.HandTarget(H.grip,1,49,-30,90,5),49*1.5-5) near(M.HandTarget(H.clench,2,38,0,100,0),100) near(M.HandTarget(H.splay,1,49,-30,90,0),-49*.25) near(M.HandTarget(H.splay,1,49,0,90,0),0)
+ near(M.HandTarget(H.grip,1,49,-30,90,5),49*1.25-5) near(M.HandTarget(H.clench,2,38,0,100,0),38*1.85) near(M.HandTarget(H.splay,1,49,-30,90,0),-49*.12) near(M.HandTarget(H.splay,1,49,0,90,0),0)
  near(M.HandTarget(99,1,40,-30,90,0),40,1e-6,'an unknown state is a relaxed hand: the rest itself')
  check(M.HandTarget(H.relaxed,2,38,0,100,0)>0 and M.HandTarget(H.tense,2,38,0,100,0)>M.HandTarget(H.relaxed,2,38,0,100,0)
   and M.HandTarget(H.grip,2,38,0,100,0)>M.HandTarget(H.tense,2,38,0,100,0),'relaxed, tense, a grip: each more curled')
@@ -2047,8 +2047,8 @@ function scenarios.lift()
  check(st2.phase=='rise' and st2.raised==0,'it gets up from the ground itself')
  w.states[st2.id]={[S.rising]=2}
  w.ground=7 w.advance(3) tick()
- check(st2.phase=='react','on its feet') near(st2.raised,lift,1e-6,'and stands raised again')
- near(w.last('Renew')[3][3],7+lift+38,1e-3,'as high over the ground as its animation has it')
+ check(st2.phase=='react','on its feet') near(st2.raised,0,1e-6,'the recovered body stands on the map')
+ near(w.last('Renew')[3][3],7+38,1e-3,'the soles rest on the traced ground')
  -- A rig without hulls: the ankle less its height over the sole.
  w.rig.bodies={} A.Bodies.Forget()
  w.ground=30+21-3-.2
@@ -2503,13 +2503,13 @@ function scenarios.hands()
  check(hands.Holds(e) and c.letFingers==e,'held; the collision joints\' fingers let go of it first')
  c.advance(.05) think()
  -- First seen: in its state at once. The right hand's grip, the left hand relaxed and never quite still.
- near(yaw(e,'R',0,1),40*1.5-5,1e-3,'a grip at once') near(yaw(e,'R',0,2),90-5,1e-3,'within the joint\'s range') near(yaw(e,'R',1,3),90-5,1e-3)
- near(yaw(e,'L',0,3),40-5,1e-3,'a relaxed hand: its rest') check(math.abs(yaw(e,'L',0,1)-(40-5))<=hands.IDLE+1e-6,'which never holds quite still')
+ near(yaw(e,'R',0,1),18-5,1e-3,'a thumb opposed to the grip') near(yaw(e,'R',0,2),25-5,1e-3,'a modest thumb MCP bend') near(yaw(e,'R',1,3),40*1.4-5,1e-3)
+ near(yaw(e,'L',0,3),6-5,1e-3,'a relaxed hand: its rest') check(math.abs(yaw(e,'L',0,1)-(8-5))<=hands.IDLE+1e-6,'which never holds quite still')
  -- Another state: each joint eases there at that state's speed.
  e.nw.MMDHLActiveHands=M.HandCode(H.relaxed,H.splay)
  c.advance(.05) think()
  local a1=yaw(e,'R',0,3)
- near(a1,85+(-5-85)*(1-math.exp(-M.HAND_RATE[H.splay]*.05)),1e-3,'it eases there at its state\'s speed')
+ near(a1,10+(-4-10)*(1-math.exp(-M.HAND_RATE[H.splay]*.05)),1e-3,'it eases there at its state\'s speed')
  -- The body that stands in for it starts where the NPC's fingers were (the NPC is hidden meanwhile, and not moved).
  local body=c.ragdoll({pos=Vector(100,0,0)})
  body.nw.MMDHLFormerActor=e body.nw.MMDHLActiveHands=M.HandCode(H.limp,H.limp)
@@ -2517,12 +2517,12 @@ function scenarios.hands()
  e.nodraw=true
  c.advance(.3) think()
  local b1=yaw(body,'R',0,3)
- near(b1,a1+(40*M.HAND_CURL[H.limp][3]-5-a1)*(1-math.exp(-M.HAND_RATE[H.limp]*.1)),1e-3,'from where the NPC\'s fingers were')
+ near(b1,a1+(8-5-a1)*(1-math.exp(-M.HAND_RATE[H.limp]*.1)),1e-3,'from where the NPC\'s fingers were')
  near(yaw(e,'R',0,3),a1,1e-9,'the hidden NPC is left as it was')
  -- And the NPC, seen again, where the body's were.
  e.nodraw=false body.nodraw=true e.nw.MMDHLFormerActor=body
  c.advance(.05) think()
- near(yaw(e,'R',0,3),b1+(-5-b1)*(1-math.exp(-M.HAND_RATE[H.splay]*.05)),1e-3,'from where the body\'s fingers were')
+ near(yaw(e,'R',0,3),b1+(-4-b1)*(1-math.exp(-M.HAND_RATE[H.splay]*.05)),1e-3,'from where the body\'s fingers were')
  -- Far from the eye nothing is moved.
  local far=c.entity('npc_citizen',{asset='asset',pos=Vector(hands.RANGE+100,0,0)}) far.nw.MMDHLActiveHands=M.HandCode(H.grip,H.grip)
  c.shown={e,body,far} c.advance(.3) think() check(not hands.Holds(far) and far.manipulated==nil,'not far from the eye')
@@ -2534,12 +2534,12 @@ function scenarios.hands()
  local theirs=c.boneIndex['ValveBiped.Bip01_L_Finger0']
  posed.manipulated={[theirs]=Angle(0,30,0)}
  c.shown={posed} c.advance(.3) think() c.advance(.05) think()
- check(posed.manipulated[theirs].y==30 and yaw(posed,'L',1,1)==nil and yaw(posed,'R',0,1)~=nil and yaw(posed,'R',0,1)>50,'a hand something else posed is left alone')
+ check(posed.manipulated[theirs].y==30 and yaw(posed,'L',1,1)==nil and yaw(posed,'R',0,1)~=nil and yaw(posed,'R',0,1)>10,'a hand something else posed is left alone')
  -- Changed by something else afterwards: that hand is theirs from then on.
- local right=c.boneIndex['ValveBiped.Bip01_R_Finger0']
+ local right=c.boneIndex['ValveBiped.Bip01_R_Finger02']
  posed.manipulated[right]=Angle(0,-20,0)
  posed.nw.MMDHLActiveHands=M.HandCode(H.grip,H.splay) c.advance(.05) think() c.advance(.05) think()
- check(posed.manipulated[right].y==-20,'and one taken over afterwards')
+ check(posed.manipulated[right].y==-20 and yaw(posed,'R',0,1)==0,'a single edited tip takes ownership and the other joints are released')
  -- A character with no fingers is remembered as one.
  c.noFingers=true
  local bare=c.entity('npc_citizen',{asset='other',pos=Vector(60,0,0)}) bare.nw.MMDHLActiveHands=M.HandCode(H.grip,H.grip)
@@ -2549,7 +2549,7 @@ function scenarios.hands()
  -- Off: the hook goes and every finger it moved is put back.
  local last=c.entity('npc_citizen',{asset='asset',pos=Vector(70,0,0)}) last.nw.MMDHLActiveHands=M.HandCode(H.clench,H.clench)
  c.shown={last} c.advance(.3) think() c.advance(.05) think()
- check(hands.Holds(last) and yaw(last,'L',0,1)>50,'a clench')
+ check(hands.Holds(last) and yaw(last,'L',0,1)>15,'a clench')
  c.incoming=false c.receive.mmdhl_active()
  check(c.hooks.Think['MMDHL.ActiveHands']==nil and not hands.Holds(last) and yaw(last,'L',0,1)==0 and yaw(last,'R',1,2)==0,'off: every finger put back')
  check(c.errors==nil,c.errors)
@@ -2569,7 +2569,7 @@ function scenarios.driven()
   local p=rag.bodies[i]
   check(p.motion==true and p.collide==true and p.gravity==false,'body '..i..' is simulated, with no gravity of the game\'s')
   check(p.damping[1]==0 and p.damping[2]==0 and p.mass==2+i,'and no damping, at the engine\'s weight')
-  check(p:HasGameFlag(32768),'and it does not meet the body\'s other bodies')
+  check(p:HasGameFlag(32768)==(i>3 and i~=6 and i~=7 and i~=10 and i~=11),'authored forearm, hand and trunk contacts on body '..i)
  end
  check(rag.customCheck==true and rag.MMDHLHosted==true and rag.callbacks.PhysicsCollide~=nil,'its meetings are asked about and told')
  check(#w.parts==0 and st.set==nil,'no shapes: its own bodies collide')
@@ -2649,7 +2649,7 @@ function scenarios.driven()
  w.advance(st.floorFor+.01) tick()
  check(st.phase=='rise' and st.clip==true and st.host==true and st.sync==false,'getting up: '..tostring(st.phase))
  w.states[st.id]={[S.rising]=1} tick()
- check(w.lastOf('Sync',st.id)[4]==0 and w.lastOf('Lead',st.id)[5]==nil,'led to the clip\'s pose, only looked at')
+ check(w.lastOf('Sync',st.id)[4]==0 and type(w.lastOf('Lead',st.id)[5])=='table','led to the grounded clip, only looked at')
  -- On its feet: a fresh agent, the picture goes to its pose, and then the game's bodies have the say again.
  w.states[st.id]={[S.rising]=2} w.advance(3.3) tick()
  check(st.phase=='react' and st.sync==false and st.syncAt~=nil and st.blendAt~=nil,'on its feet, the picture on its way')
@@ -2678,7 +2678,7 @@ function scenarios.driven()
   local p=rag2.bodies[i]
   check(p.gravity==true and p.mass==1 and p.damping[1]==.1 and p.damping[2]==1.5 and not p:HasGameFlag(32768),'body '..i..' is the game\'s own again, as it was')
  end
- check(rag2.customCheck==false and rag2.MMDHLHosted==nil and rag2.callbacks.PhysicsCollide==nil,'and nothing is asked or told any more')
+ check(rag2.customCheck==false and rag2.MMDHLHosted==nil and rag2.callbacks.PhysicsCollide~=nil,'its loose body still reports landings')
  w.syncFar=nil
  for i=0,17 do rag2.bodies[i].vel=Vector() end
  tick() w.advance(st2.getup+.01) tick()
@@ -3278,7 +3278,7 @@ function scenarios.round6()
  near(x,0,1e-6,'turned a quarter') near(y,M.LOOK_AWAY_FAR,1e-6,'to the left') near(z,60-M.LOOK_AWAY_DOWN,1e-6,'and down')
  x,y=M.LookAway(0,0,60,100,0,-1,90) near(y,-M.LOOK_AWAY_FAR,1e-6,'to the right')
  check(M.FaceMood({dead=true,held=true})=='dying','dead: dying')
- check(M.FaceMood({held=true})=='held' and M.FaceMood({held=true,carried=true})=='carried','in the physics gun')
+ check(M.FaceMood({held=true})=='strain' and M.FaceMood({held=true,carried=true})=='fear','in the physics gun')
  check(M.FaceMood({phase='rise'})=='effort','getting up')
  check(M.FaceMood({phase='own'})==nil,'its own animation: none of its own')
  local m1,p1=M.FaceMood({phase='react',hit=0,amount=30,hurt=.5})
@@ -3286,16 +3286,11 @@ function scenarios.round6()
  local m3,p3=M.FaceMood({phase='react',hit=10,amount=30,hurt=0})
  check(m1=='pain' and m2=='pain' and p1>p2 and p2>p3 and p3>=.3 and p1<=1,'pain, more for a fresh hit and less health')
  local f=M.FaceTargets('pain',1,0,.5)
- check(f.worry>0 and f.i>0 and f.down>0 and f.blink>0 and f.surprised==nil,'a pained face')
- for _,mood in ipairs({'pain','held','carried','effort','dying'}) do
+ check(f.worry>0 and f.tight>0 and f.blink==nil and f.surprised==nil,'only the pained brow and mouth')
+ for _,mood in ipairs({'pain','strain','fear','effort','dying'}) do
+  check(next(M.FaceTargets(mood,0,0,.5))==nil,'zero strength clears '..mood)
   for t=0,10,.37 do for k,v in pairs(M.FaceTargets(mood,1,t,.3)) do check(v>=0 and v<=1,mood..' '..k) end end
  end
- local blinks,deadBlinks=0,0
- for t=0,10,.05 do
-  if M.FaceTargets('held',0,t,.5).blink==1 then blinks=blinks+1 end
-  if M.FaceTargets('dying',0,t,.5).blink==1 then deadBlinks=deadBlinks+1 end
- end
- check(blinks>=2 and blinks<=12 and deadBlinks==0,'blinks now and then, none when dying: '..blinks)
  check(next(M.FaceTargets(nil,1,0,.5))==nil,'no mood, nothing of its own')
 
  local w=game('server',true,{drive=true,linger=5,limbs=true})
@@ -3328,7 +3323,7 @@ function scenarios.round6()
  check(w.called('Attacker')==n+1 and w.last('Attacker')[3][11]==206,'told again where the shooter is now')
  -- Its face: pain of its own, over the NPC's.
  w.advance(.3) tick()
- check(rag.morphs and rag.morphs[1]>.05 and rag.morphs[2]>.05 and rag.morphs[3]>.05,'a pained face: '..tostring(rag.morphs and rag.morphs[1]))
+ check(rag.morphs and rag.morphs[1]>.05 and not rag.morphs[2] and rag.morphs[3]>.05,'a pained face: '..tostring(rag.morphs and rag.morphs[1]))
  npc.morphs={.95,0,0} w.advance(M.FACE_EVERY+.01) tick()
  near(rag.morphs[1],.95,1e-6,'where the NPC\'s face has more, the NPC\'s')
  -- Its eyes: on the shooter, in its eyes attachment's frame.
@@ -3341,8 +3336,16 @@ function scenarios.round6()
  local eyed=w.eyed
  for _=1,10 do w.advance(M.FACE_EVERY+.01) tick() end
  check(A.Driven()[rag]==st,'still the engine\'s')
- check(rag.morphs[1]==0 and rag.morphs[2]==0 and rag.morphs[3]==0 and w.eyed==eyed,'the setting off: the NPC\'s face, no eyes of its own')
+ check(rag.morphs[1]==0 and not rag.morphs[2] and rag.morphs[3]==0 and w.eyed==eyed+1,'the setting off: the NPC\'s face, no eyes of its own')
  w.set('mmdhl_active_ragdoll_face',1)
+ -- Every target, including an attacker, obeys the distance and the eye switch.
+ w.set('mmdhl_active_ragdoll_eye_range',10) w.advance(.12) tick()
+ check(rag.eyeTarget:IsZero(),'an attacker out of range is released')
+ w.set('mmdhl_active_ragdoll_eye_range',900) w.advance(.12) tick()
+ check(not rag.eyeTarget:IsZero(),'tracking resumes in range')
+ w.set('mmdhl_active_ragdoll_eyes',0) w.advance(.12) tick()
+ check(rag.eyeTarget:IsZero(),'the eyes can be released with face corrections on')
+ w.set('mmdhl_active_ragdoll_eyes',1)
  -- The look ends: the engine is told it has no one.
  st.look.untill=CurTime() tick()
  check(st.look==nil and w.last('Attacker')[3]==nil,'the look over, the engine told')
@@ -3374,9 +3377,11 @@ function scenarios.round6()
  w.created[3]:TakeDamageInfo(w.damage(500))
  check(st3.kind=='corpse','killed')
  local dead=w.created[3]
+ w.states[st3.id]={[M.S.velX]=100}
  for _=1,10 do w.advance(M.FACE_EVERY+.01) tick() end
  check(dead.morphs and math.abs(dead.morphs[2]-.55)<.05,'a dying face: the eyes half shut')
  w.advance(A.DYING_FACE) tick()
+ near(dead.morphs[2],0,1e-6,'the dying correction was restored')
  local kept={dead.morphs[1],dead.morphs[2],dead.morphs[3]}
  dead.morphs[2]=.9
  for _=1,5 do w.advance(M.FACE_EVERY+.01) tick() end
@@ -3544,6 +3549,117 @@ function scenarios.proposals()
  check(taken and sent(taken.id,'braceForImpact start=true',before)~=nil,'and braces')
  w.set('mmdhl_active_ragdoll',0)
  check(next(A.Driven())==nil,'off: everyone is back')
+ check(w.errors==nil,w.errors)
+end
+
+function scenarios.rise_support()
+ local w=game('server',true)
+ local rig=w.rig
+ local bind=M.Bind(rig)
+ local p=M.Place(bind,bind.frames,0,0,12,0,{})
+ -- Uneven support. The pitch changes which end of each foot is lower.
+ p[14*6+4]=26 p[17*6+4]=-12
+ local function ground(x,y) return y>0 and 4 or 2 end
+ local before=M.SupportGap(bind,rig,p,ground)
+ check(before and math.abs(before)>1,'an initial gap')
+ M.SeatRise(bind,rig,p,ground,1)
+ near(M.SupportGap(bind,rig,p,ground),0,1e-6,'lowest supporting hull seated on the step')
+ local _,l,r=M.SupportGap(bind,rig,p,ground,true)
+ check(l>=-1e-6 and r>=-1e-6,'both soles clear the ground')
+ local z=p[3]
+ M.SeatRise(bind,rig,p,function() return nil end,1)
+ near(p[3],z,1e-6,'no hit never creates a floor')
+ check(not w.errors,w.errors)
+end
+
+function scenarios.landings()
+ -- Feet-first impact, glancing wall contact and repeated callbacks within one physics step.
+ local w=game('server',true,{drive=true})
+ local old=w.ragdoll()
+ w.set('mmdhl_active_ragdoll',1)
+ check(not w.M.Wake(old,NULL),'only newly spawned characters can be driven')
+ local function hitBody(npc)
+  npc:TakeDamageInfo(w.damage(1))
+  local rag=w.created[#w.created]
+  return rag,w.M.Driven()[rag]
+ end
+ local npc=w.char({asset='asset',health=100,full=100,pos=Vector(0,0,100)})
+ local rag,st=hitBody(npc)
+ local wall=w.entity('worldspawn',{world=true})
+ local function contact(part,speed,normal)
+  rag.callbacks.PhysicsCollide(rag,{HitEntity=wall,PhysObject=rag.bodies[part],Speed=speed,
+   OurOldVelocity=Vector(0,0,-speed),HitNormal=normal,HitPos=Vector()})
+ end
+ rag.bodies[0].vel=Vector(0,0,-660)
+ contact(14,660,Vector(1,0,0)) w.tick() near(npc.health,99)
+ rag.bodies[0].vel=Vector(0,0,-660)
+ contact(14,660,Vector(0,0,1)) contact(17,660,Vector(0,0,1)) w.tick()
+ near(npc.health,49,.01,'feet first, one charge')
+ contact(0,860,Vector(0,0,1)) w.tick()
+ check(npc.dead and st.corpse and w.called('Dead')>0,'a harder contact completes the same fatal hit route')
+ w.set('mmdhl_active_ragdoll',0)
+
+ -- The engine stops a fall without a single Source collision. Its velocity changes at the
+ -- map surface. A slowdown with the same speed in midair leaves health intact.
+ w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ npc=w.char({asset='asset',health=100,full=100,pos=Vector(0,0,40)})
+ rag,st=hitBody(npc)
+ local id=st.id
+ w.poseAt=M.Place(st.bind,st.bind.frames,0,0,100,0,{})
+ w.states[id]={[M.S.velZ]=-860} w.tick()
+ w.states[id]={[M.S.velZ]=0} w.tick()
+ near(npc.health,99,.01,'no surface met in midair')
+ w.poseAt=M.Place(st.bind,st.bind.frames,0,0,0,0,{})
+ w.states[id]={[M.S.velZ]=-900} w.tick()
+ w.states[id]={[M.S.velZ]=0} w.tick()
+ check(npc.dead and st.corpse,'a fatal engine landing reaches NPC death')
+ w.set('mmdhl_active_ragdoll',0)
+
+ -- A body resting under Source has no native actor ID. Its shins hitting the floor are
+ -- still its NPC's hit, including with impact damage disabled and then enabled again.
+ w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ npc=w.char({asset='asset',health=100,full=100,pos=Vector(0,0,0)})
+ rag,st=hitBody(npc)
+ w.states[st.id]={[M.S.fallen]=1} w.tick() w.advance(w.M.DOWN_TIME+.01) w.tick()
+ check(st.phase=='down' and not st.id,'loose')
+ w.set('mmdhl_active_ragdoll_impact',0)
+ rag.bodies[0].vel=Vector(0,0,-900) contact(16,900,Vector(0,0,1)) w.tick() near(npc.health,99)
+ w.set('mmdhl_active_ragdoll_impact',100)
+ rag.bodies[0].vel=Vector(0,0,-900) contact(16,900,Vector(0,0,1)) w.tick()
+ check(npc.dead and st.corpse,'a dropped loose body can die')
+ check(w.errors==nil,w.errors)
+ w.set('mmdhl_active_ragdoll',0)
+end
+
+function scenarios.face_ownership()
+ local w=game('server',true,{drive=true})
+ RPE_RegisterSpawnedRagdollSupport=function() end RPE_ConfirmRagdollOrigin=function() end
+ RPE_LIVING_FACE={leases={}}
+ RPE_SetExpressionFlex=function(ent,i,v) ent.morphs=ent.morphs or {} ent.morphs[i+1]=v end
+ mmdhl.GetMorphs=function() return {{original='困る',name='brows_worry',native=0},{original='∧',name='mouth_closed_tri',native=1},
+  {name='outfit',native=2},{name='custom_smile',native=3}} end
+ w.set('mmdhl_active_ragdoll',1)
+ local npc=w.char({asset='asset',health=100,full=100})
+ npc:TakeDamageInfo(w.damage(5))
+ local rag=w.created[1] local st=w.M.Driven()[rag]
+ npc.morphs={.12,0,.4,0} rag.morphs={.12,0,.9,0}
+ local function step() w.advance(.09) w.tick() end
+ step()
+ near(rag.morphs[1],.12) near(rag.morphs[2],0) near(rag.morphs[3],.9)
+ npc.morphs[1]=0 step() step()
+ check(rag.morphs[1]>0 and rag.morphs[2]>0,'pain fills an idle face')
+ RPE_LIVING_FACE.leases[npc]={kind='damage'} RPE_SetExpressionFlex(npc,3,.72)
+ step() near(rag.morphs[1],0) near(rag.morphs[2],0) near(rag.morphs[3],.9) near(rag.morphs[4],.72)
+ w.set('mmdhl_active_ragdoll_face_eeer',0) step()
+ check(rag.morphs[1]>0 and rag.morphs[2]>0 and rag.morphs[4]==.72,'optional overlay preserves the EEER flex')
+ rag.morphs[2]=.87
+ w.set('mmdhl_active_ragdoll_face_pain',0) step()
+ near(rag.morphs[1],0) near(rag.morphs[2],.87,1e-6,'external edit stays')
+ w.set('mmdhl_active_ragdoll_face_pain',100) w.set('mmdhl_active_ragdoll_face_strength',0) step()
+ near(rag.morphs[1],0) near(rag.morphs[3],.9)
+ w.set('mmdhl_active_ragdoll',0)
  check(w.errors==nil,w.errors)
 end
 

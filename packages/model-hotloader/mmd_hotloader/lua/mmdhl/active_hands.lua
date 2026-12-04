@@ -31,25 +31,28 @@ local function handModels(rig)
  local m=models[key]
  if m==nil then
   m={}
-  for _,side in ipairs({1,-1}) do local hand=A.SetupHand(rig,side) if hand then m[side]=hand end end
+  for _,side in ipairs({1,-1}) do
+   local hand=A.SetupHand(rig,side)
+   if hand then M.FitDigits(rig,hand,A.Palm and A.Palm(rig,side)) m[side]=hand end
+  end
   if not (m[1] or m[-1]) then m=false end
   models[key]=m
  end
  return m or nil
 end
 -- Puts an entity's finger bones back as they were before this moved them (if nothing else has changed them since).
-local function letGo(ent,rec)
- if not IsValid(ent) then return end
- for _,h in pairs(rec.hands) do
-  if not h.posed then
-   for _,f in ipairs(h.fingers) do
-    for k=1,3 do
-     local b,set=f.bones[k],f.set[k]
-     if b and set and close(ent:GetManipulateBoneAngles(b),set[1],set[2],set[3],.5) then ent:ManipulateBoneAngles(b,zero) end
-    end
-   end
+local function releaseHand(ent,h)
+ for _,f in ipairs(h.fingers) do
+  for k,set in pairs(f.set) do
+   local b=f.bones[k]
+   if b and close(ent:GetManipulateBoneAngles(b),set[1],set[2],set[3],.01) then ent:ManipulateBoneAngles(b,zero) end
+   f.set[k]=nil
   end
  end
+end
+local function letGo(ent,rec)
+ if not IsValid(ent) then return end
+ for _,h in pairs(rec.hands) do if not h.posed then releaseHand(ent,h) end end
 end
 -- An entity's hands: nil when it has no rig yet, false when its rig has no fingers.
 local function setup(ent)
@@ -90,13 +93,19 @@ local function inherit(ent,rec)
  return true
 end
 local function apply(ent,h)
+ -- Check the entire hand before writing a single joint. A tool can pose just the thumb tip.
+ for _,f in ipairs(h.fingers) do
+  for k,b in ipairs(f.bones) do
+   local set=f.set[k]
+   if b and not close(ent:GetManipulateBoneAngles(b),set and set[1] or 0,set and set[2] or 0,set and set[3] or 0,.01) then
+    releaseHand(ent,h) h.posed=true return
+   end
+  end
+ end
  for _,f in ipairs(h.fingers) do
   for k,c in ipairs(f.model.chain) do
    local b,set=f.bones[k],f.set[k]
    if b then
-    -- Changed by something else since this set it (the Finger Poser sets a whole hand: each finger's first bone
-    -- tells): the hand is someone else's now.
-    if set and k==1 and not close(ent:GetManipulateBoneAngles(b),set[1],set[2],set[3],.5) then h.posed=true return end
     local a=c.axis local x,y,z,w=A.QAxis(a[1],a[2],a[3],f.theta[k]*RAD)
     local p,yw,r=A.QuatAngles(x,y,z,w)
     if not set then ent:ManipulateBoneAngles(b,Angle(p,yw,r)) f.set[k]={p,yw,r}
@@ -117,7 +126,7 @@ local function step(ent,rec,code,dt,now,idle)
    for _,f in ipairs(h.fingers) do
     local sway=idle and state==M.HAND.relaxed and math.sin(now*H.IDLE_RATE*2*math.pi+f.turn)*H.IDLE or 0
     for k,c in ipairs(f.model.chain) do
-     local target=M.HandTarget(state,k,c.rest,c.lo,c.hi,c.bindFlex)+(k<3 and sway/k or 0)
+     local target=M.HandTarget(state,k,c.rest,c.lo,c.hi,c.bindFlex,f.model.index,k<3 and sway/k or 0)
      -- (One first seen is in its state at once: nobody saw its hand flat.)
      f.theta[k]=fresh and target or M.HandEase(f.theta[k],target,rate,dt)
     end

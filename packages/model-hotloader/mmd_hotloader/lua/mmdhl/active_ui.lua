@@ -52,6 +52,24 @@ local function statusText()
  if said=='' or said=='off' then return L'active.status.starting',false end
  return L('active.status.error',{reason=said}),false
 end
+local faceLabels={
+ face={'Face corrections','Add a small expression while the active ragdoll reacts. Turning this off restores the underlying face and gaze.'},
+ face_strength={'Overall expression strength','Scale all facial corrections. Zero restores the underlying expression.'},
+ face_pain={'Pain','Strength of the expression after an injury.'},
+ face_strain={'Strain','Strength of the expression while held by the physics gun.'},
+ face_fear={'Fear','Strength of the expression when carried off the ground.'},
+ face_effort={'Effort','Strength of the expression while getting up.'},
+ face_dying={'Dying','Strength of the final expression before the face is released.'},
+ eyes={'Track with the eyes','Let the eyes follow a nearby target during a reaction.'},
+ eye_range={'Eye tracking range','Maximum distance to any eye target, in Source units.'},
+ face_eeer={'Give EEER expressions priority','Show EEER’s expression on its own while it controls the face.'},
+}
+local function faceText(name,tooltip)
+ local key='active.'..name..(tooltip and '.tooltip' or '')
+ local value=L(key)
+ if not value or value=='mmdhl.'..key or value==key then return faceLabels[name][tooltip and 2 or 1] end
+ return value
+end
 local function rows(ui)
  if not ui.form then ui.text(L'active.title',true) end
  ui.text(L'active.intro')
@@ -87,7 +105,16 @@ local function rows(ui)
   {{L'active.aim.point',1},{L'active.aim.fire',2},{L'active.aim.look',0}})
  serverRow(ui.check('mmdhl_active_ragdoll_fingers',L'active.fingers',L'active.fingers.tooltip'))
  -- Its face and its eyes (ADR 0330).
- serverRow(ui.check('mmdhl_active_ragdoll_face',L'active.face',L'active.face.tooltip'))
+ serverRow(ui.check('mmdhl_active_ragdoll_face',faceText('face'),faceText('face',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_strength',faceText('face_strength'),0,100,0,faceText('face_strength',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_pain',faceText('face_pain'),0,100,0,faceText('face_pain',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_strain',faceText('face_strain'),0,100,0,faceText('face_strain',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_fear',faceText('face_fear'),0,100,0,faceText('face_fear',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_effort',faceText('face_effort'),0,100,0,faceText('face_effort',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_dying',faceText('face_dying'),0,100,0,faceText('face_dying',true)))
+ serverRow(ui.check('mmdhl_active_ragdoll_eyes',faceText('eyes'),faceText('eyes',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_eye_range',faceText('eye_range'),0,4000,0,faceText('eye_range',true)))
+ serverRow(ui.check('mmdhl_active_ragdoll_face_eeer',faceText('face_eeer'),faceText('face_eeer',true)))
  ui.text(L'active.ragdolls',true)
  ui.text(L'active.ragdolls.help')
  serverRow(slider(ui,'mmdhl_active_ragdoll_health',L'active.health',0,1000,0,L'active.health.tooltip'))

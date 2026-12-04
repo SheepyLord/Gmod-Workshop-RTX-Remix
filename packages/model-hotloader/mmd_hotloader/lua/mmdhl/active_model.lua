@@ -129,6 +129,15 @@ function M.Skeleton(rig)
  return out
 end
 
+-- The carrier's actual physical joint limits, including ranges from Physics Editor.
+function M.ElbowLimits(rig,name)
+ for _,b in ipairs(rig.bodies or {}) do
+  if b.name=='ValveBiped.Bip01_'..name and b.lower and b.upper and #b.lower==3 and #b.upper==3 then
+   return {b.lower[1],b.lower[2],b.lower[3],b.upper[1],b.upper[2],b.upper[3]}
+  end
+ end
+end
+
 -- The model's own ground in the rig's space (z): the lowest point of its foot bodies' hulls (rig.bodies, as the
 -- importer made them: a hull's points are in its bone's frame). A carrier's bind pose need not stand on z=0: an NPC
 -- carrier's is 2.4 inches up. Returns the height and true; with no hull, or one that puts the ankles under the
@@ -210,6 +219,66 @@ function M.Bind(rig)
  return {frames=frames,F={fx,fy,fz},L={lx,ly,lz},U={ux,uy,uz},skeleton=skeleton,
   -- How high the hips stand over the ankles, the ankles over the model's ground, and where that ground is.
   hips=frames[0][3]-feet,ankle=max(feet-sole,0),sole=sole,soleMeasured=measured}
+end
+
+-- The lowest rotated point of each supporting hull against the map. Sample heel and toe
+-- separately so a foot crossing a step can rest on either. All lengths are Source units.
+function M.SupportGap(bind,rig,pose,ground,feetOnly)
+ if not bind.support then
+  local groups={}
+  for _,b in ipairs(rig.bodies or {}) do
+   for i=0,17 do
+    if type(b)=='table' and b.name=='ValveBiped.Bip01_'..M.BODIES[i] and type(b.hull)=='table' and #b.hull>0 then
+     local points={}
+     for _,h in ipairs(b.hull) do
+      if type(h)=='table' and tonumber(h[1]) and tonumber(h[2]) and tonumber(h[3]) then points[#points+1]={number3(h)} end
+     end
+     if #points==0 then break end
+     local foot=i==14 or i==17
+     if not foot then groups[#groups+1]={i=i,points=points}
+     else
+      local f=bind.frames[i]
+      local x,y,z=qrot(-f[4],-f[5],-f[6],f[7],unpack(bind.F))
+      local heel,toe={},{}
+      local lo,hi=math.huge,-math.huge
+      for _,v in ipairs(points) do local d=dot(x,y,z,unpack(v)) lo=min(lo,d) hi=max(hi,d) end
+      for _,v in ipairs(points) do local g=dot(x,y,z,unpack(v))<(lo+hi)*.5 and heel or toe g[#g+1]=v end
+      for _,g in ipairs({heel,toe}) do if #g>0 then groups[#groups+1]={i=i,points=g,foot=true} end end
+     end
+     break
+    end
+   end
+  end
+  bind.support=groups
+ end
+ local lowest,left,right
+ for _,g in ipairs(bind.support) do
+  if g.foot or not feetOnly then
+   local k=g.i*6
+   local qx,qy,qz,qw=M.AngleQuat(pose[k+4],pose[k+5],pose[k+6])
+   local x,y,z
+   for _,v in ipairs(g.points) do
+    local a,b,c=qrot(qx,qy,qz,qw,unpack(v))
+    if not z or c<z then x,y,z=a,b,c end
+   end
+   local bottom=z+pose[k+3]
+   local floor=ground(x+pose[k+1],y+pose[k+2],bottom,8)
+   if floor then
+    local gap=bottom-floor
+    if not lowest or gap<lowest then lowest=gap end
+    if g.i==14 and (not left or gap<left) then left=gap end
+    if g.i==17 and (not right or gap<right) then right=gap end
+   end
+  end
+ end
+ return lowest,left,right
+end
+function M.SeatRise(bind,rig,pose,ground,weight)
+ local gap=M.SupportGap(bind,rig,pose,ground)
+ -- No support in reach (for example, the floor was removed under the clip).
+ if gap and abs(gap)<bind.hips*.5 then
+  for z=3,108,6 do pose[z]=pose[z]-gap*weight end
+ end
 end
 
 -- A standing pose from the bind pose: each arm hanging down, a little out, instead of the model's A or T pose (the
@@ -1040,7 +1109,9 @@ M.HAND_DRIVEN=64
 -- hand is the rest itself, a limp one a little more curled, a tense one a loose fist: until the fifth round a relaxed
 -- hand was at 0.7 of the rest and a hit spread every hand for half a second, and the user saw the palms always open
 -- ("no gripping or so", 2026-12-03).
-M.HAND_CURL={[0]={1,1,1},{1.5,2.3,2.4},{1.85,2.7,3.4},{-.25,.05,0},{1.05,1,1},{.1,2.2,2.6},{1.3,1.75,1.7}}
+M.HAND_CURL={[0]={1,1,1},{1.25,1.65,1.4},{1.45,1.85,1.9},{-.12,.05,0},{.85,.9,.8},{.12,1.5,1.75},{1.1,1.27,1.35}}
+local thumbPose={[0]={8,12,6},{18,25,15},{24,35,22},{-4,2,1},{7,12,8},{12,22,17},{13,19,12}}
+local fingerMax={78,91,58}
 M.HAND_RATE={[0]=7,16,22,20,5,12,14}
 -- How long the hands of a character that was hit stay tense (seconds).
 M.HAND_TENSE=2.5
@@ -1073,10 +1144,56 @@ function M.HandStates(o)
 end
 -- A joint's angle for a state, as a turn from the bind pose (degrees): joint 1 to 3; rest, lo, hi and bindFlex as
 -- anatomy_model.lua's finger chains have them.
-function M.HandTarget(state,joint,rest,lo,hi,bindFlex)
+function M.HandTarget(state,joint,rest,lo,hi,bindFlex,finger,sway)
  local t=rest*((M.HAND_CURL[state] or M.HAND_CURL[0])[joint] or 1)
- if t<lo then t=lo elseif t>hi then t=hi end
- return t-bindFlex
+ if finger==0 then t=(thumbPose[state] or thumbPose[0])[joint]
+ else hi=min(hi,fingerMax[joint]) end
+ return min(max(t+(sway or 0),lo),hi)-bindFlex
+end
+-- The imported carrier tracks X to the *next* finger bone. Its terminal frame comes from
+-- the Source reference and need not point down the last phalanx. Use the PMX landmarks
+-- and the palm instead. The thumb opposes at its base and bends across the palm at MCP/IP.
+function M.FitDigits(rig,hand,palm)
+ if not palm then return end
+ local bones={} for _,b in ipairs(rig.bones) do bones[b.name]=b end
+ local wrist=bones[hand.handBone]
+ local middle=bones['ValveBiped.Bip01_'..(hand.side>0 and 'L_' or 'R_')..'Finger2']
+ if not (wrist and middle) then return end
+ for _,finger in ipairs(hand.fingers) do
+  local c=finger.chain
+  local a,b,d=bones[c[1].bone],bones[c[2].bone],bones[c[3].bone]
+  if a and b and d then
+   local function direction(from,to)
+    return norm(to[1]-from[1],to[2]-from[2],to[3]-from[3])
+   end
+   local x,y,z=direction(a.position,b.position)
+   local u,v,w=direction(b.position,d.position)
+   local width=select(4,direction(wrist.position,middle.position))
+   local axisX,axisY,axisZ
+   for k,j in ipairs(c) do
+    local tx,ty,tz=unpack(palm)
+    if finger.index==0 then
+     local from=k==1 and a.position or b.position
+     local across=middle.position
+     local depth=(k==1 and .55 or .18)*width
+     tx,ty,tz=across[1]-from[1]+tx*depth,across[2]-from[2]+ty*depth,across[3]-from[3]+tz*depth
+    end
+    local dx,dy,dz=x,y,z
+    if k>1 then dx,dy,dz=u,v,w end
+    local ax,ay,az,size=norm(cross(dx,dy,dz,tx,ty,tz))
+    if k==3 then ax,ay,az=axisX,axisY,axisZ end
+    if size>1e-5 and ax then
+     local q=bones[j.bone].rotation
+     j.axis={qrot(-q[1],-q[2],-q[3],q[4],ax,ay,az)}
+     if k==2 then
+      local cx,cy,cz=cross(x,y,z,u,v,w)
+      j.bindFlex=atan2(dot(cx,cy,cz,ax,ay,az),dot(x,y,z,u,v,w))*DEG
+     elseif k==3 or finger.index==0 then j.bindFlex=0 end
+    end
+    axisX,axisY,axisZ=ax,ay,az
+   end
+  end
+ end
 end
 -- An angle a step of dt nearer its target.
 function M.HandEase(theta,target,rate,dt) return theta+(target-theta)*(1-math.exp(-rate*dt)) end
@@ -1118,18 +1235,13 @@ end
 -- The face of a body the engine moves (active_face.lua). Each key is an expression morph by the Model Hotloader's
 -- name for it (its flexes are named from SCMI's table) or its standard MMD name; a model without one goes without.
 M.FACE_MORPHS={
- worry={'brows_worry','\229\155\176\227\130\139'},
- angry={'brows_angry','\230\128\146\227\130\138'},
- serious={'brows_serious','\231\156\159\233\157\162\231\155\174'},
- blink={'blink','\227\129\190\227\129\176\227\129\159\227\129\141'},
- squeeze={'eyes_sqeeze','\227\129\175\227\129\133'},
- stare={'eyes_stare','\227\129\152\227\129\168\231\155\174'},
- surprised={'eyes_surprised','\227\129\179\227\129\163\227\129\143\227\130\138'},
- pupil={'eyes_pupil_small','\231\158\179\229\176\143'},
- a={'mouth_a','\227\129\130'},
- i={'mouth_i','\227\129\132'},
- down={'mouth_down','\229\143\163\232\167\146\228\184\139\227\129\146'},
- tri={'mouth_closed_tri','\226\136\167'},
+ worry={'困る','brows_worry','眉困る'},
+ angry={'怒り','brows_angry'},
+ sad={'悲しい目','eyes_sad','じと目','eyes_stare'},
+ surprised={'びっくり','eyes_surprised'},
+ blink={'まばたき','blink'},
+ tight={'∧','mouth_closed_tri','い','mouth_i'},
+ open={'あ','mouth_a'},
 }
 -- How fast the shown face goes to the one wanted (a share of the way e-fold, a second), and how often the eyes are
 -- aimed again (seconds), how far they look for someone and how far off straight ahead (the cosine).
@@ -1141,7 +1253,7 @@ M.FACE_EASE,M.EYES_EVERY,M.EYE_RANGE,M.EYE_COS=15,.1,900,.5
 function M.FaceMood(o)
  if o.dead then return 'dying',1 end
  local hurt=math.min(math.max(tonumber(o.hurt) or 0,0),1)
- if o.held then return o.carried and 'carried' or 'held',.3+.5*hurt end
+ if o.held then return o.carried and 'fear' or 'strain',.3+.5*hurt end
  if o.phase=='rise' then return 'effort',.7 end
  if o.phase=='react' or o.phase=='floor' or o.phase=='down' or o.phase=='limp' or o.phase=='return' then
   local since=tonumber(o.hit) or 99
@@ -1150,50 +1262,18 @@ function M.FaceMood(o)
  end
  return nil,0
 end
-local sin,max,min=math.sin,math.max,math.min
--- The weights a mood asks of each key at time t (seconds), p its strength, seed the character's own (0 to 1: one
--- frowns more, another worries more). It moves: slow swells, a grimace now and then, breath through the mouth,
--- blinks.
+-- Only the expression channels each mood needs. Ordinary blinks, pupils and speech belong to the character.
 function M.FaceTargets(mood,p,t,seed,out)
  out=out or {}
  for k in pairs(out) do out[k]=nil end
- if not mood then return out end
- local s=tonumber(seed) or .5
  p=min(max(tonumber(p) or 0,0),1)
- local v1,v2=.5+.5*sin(t*1.3+s*6.283),.5+.5*sin(t*.7+s*3.1+1.7)
- local g=max(0,sin(t*2.1+s*9))^4
- local breath=.5+.5*sin(t*(2+s))
- if mood=='pain' then
-  out.worry=p*(.5+.25*v1)*(1.2-.5*s)
-  out.angry=p*(.2+.2*v2)*(.5+s)
-  out.blink=p*(.25+.15*v2+.3*g)
-  out.squeeze=p*.6*g
-  out.i=p*(.2+.2*v1+.35*g)
-  out.down=p*(.3+.2*v2)
-  out.a=p*(.08+.12*breath)
- elseif mood=='held' or mood=='carried' then
-  local c=mood=='carried' and 1 or 0
-  out.worry=.45+.2*p+.1*v1
-  out.surprised=c*(.15+.15*v2)
-  out.pupil=.1+.2*c
-  out.blink=.1+.1*v2
-  out.i=.1+.15*p+.1*g
-  out.down=.3+.15*v1
-  out.a=.06+.1*breath+.1*c
- elseif mood=='effort' then
-  out.angry=p*(.45+.2*v1)
-  out.serious=p*.3
-  out.blink=p*(.4+.15*v2)
-  out.i=p*(.5+.2*g)
-  out.down=p*.2
- elseif mood=='dying' then
-  out.blink=.55
-  out.a=.2
-  out.worry=.2
- end
- -- A blink every 2.6 to 4.6 seconds, by the character.
- if mood~='dying' and (t+s*7)%(2.6+2*s)<.15 then out.blink=1 end
- for k,v in pairs(out) do out[k]=min(max(v,0),1) end
+ if p<=0 then return out end
+ local pulse=.9+.1*sin(t*1.6+(seed or .5)*6.283)
+ if mood=='pain' then out.worry=.62*p*pulse out.tight=.36*p
+ elseif mood=='strain' then out.sad=.35*p out.tight=.42*p*pulse
+ elseif mood=='fear' then out.worry=.48*p out.surprised=.35*p
+ elseif mood=='effort' then out.angry=.38*p out.tight=.32*p*pulse
+ elseif mood=='dying' then out.blink=.55*p out.open=.16*p end
  return out
 end
 return M

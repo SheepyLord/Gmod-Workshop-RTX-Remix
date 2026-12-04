@@ -70,18 +70,42 @@ local vec=Vector()
 -- What the game says of a collision of one of a driven body's 18 bodies.
 function D.Collide(st,data)
  local list=D.touches
- if not st.host or #list>=D.MOST_TOUCHES then return end
+ if (st.id and not st.host) or st.dead or st.corpse then return end
  local other=data.HitEntity
  if other==st.ent then return end
- local index=0
+ local index
  local ours=data.PhysObject
  for i=0,17 do if st.bodies[i]==ours then index=i break end end
- local world=other==nil or other==NULL or other:IsWorld()
+ if index==nil then return end
+ local world=not IsValid(other) or other:IsWorld()
  local theirs=data.HitObject
  local was,now,own=data.TheirOldVelocity,data.TheirNewVelocity,data.OurOldVelocity
- -- (own: how fast the body itself came: the speed of the meeting, data.Speed, is a limb's own swing as often as not.)
- list[#list+1]={st=st,index=index,other=other,world=world,mass=(not world and IsValid(theirs)) and theirs:GetMass() or 0,speed=data.Speed or 0,
-  own=own and own:Length() or 0,pos=Vector(data.HitPos),was=was and Vector(was) or Vector(),now=now and Vector(now) or (was and Vector(was) or Vector())}
+ -- A foot can land first or swing fast on a stationary character. Only the former carries the
+ -- body's momentum. Project on the contact normal so a glancing scrape is not a wall hit.
+ local normal=data.HitNormal
+ local function closing(v)
+  if not v then return 0 end
+  local relative=was and v-was or v
+  return normal and math.abs(relative:Dot(normal)) or relative:Length()
+ end
+ local hips=st.bodies[0]
+ local speed=math.max(closing(st.travel),IsValid(hips) and closing(hips:GetVelocity()) or 0,index<=3 and closing(own) or 0)
+ local still=world or (IsValid(theirs) and not theirs:IsMotionEnabled())
+ -- Rest contacts from the first actor must not exhaust the queue before another actor lands.
+ if still and speed<=M.FALL_SPEED then return end
+ local touch={st=st,index=index,other=other,world=world,still=still,mass=(not world and IsValid(theirs)) and theirs:GetMass() or 0,
+  speed=data.Speed or 0,own=speed,floor=not normal or math.abs(normal.z)>.6,
+  pos=Vector(data.HitPos),was=was and Vector(was) or Vector(),now=now and Vector(now) or (was and Vector(was) or Vector())}
+ if still then
+  if not st.contact or touch.own>st.contact.own then st.contact=touch end
+ elseif #list<D.MOST_TOUCHES then list[#list+1]=touch end
+end
+function D.Watch(st)
+ if not st.collide then st.collide=st.ent:AddCallback('PhysicsCollide',function(_,data) D.Collide(st,data) end) end
+end
+function D.Unwatch(st)
+ if st.collide and IsValid(st.ent) then st.ent:RemoveCallback('PhysicsCollide',st.collide) end
+ st.collide=nil st.contact=nil
 end
 
 -- The game's physics has the body from here on. Returns true, or false and why.
@@ -101,10 +125,9 @@ function D.Begin(st)
     keep[i]={mass=p:GetMass(),gravity=p:IsGravityEnabled(),linear=linear or 0,angular=angular or 0,self=p:HasGameFlag(D.NO_SELF)}
    end
    p:EnableMotion(true) p:EnableCollisions(true) p:EnableGravity(false) p:SetDamping(0,0)
-   -- Its own bodies do not meet each other meanwhile: an arm that hangs by the trunk is inside the trunk's hull by
-   -- the model's own shape, and the game's physics pushed the two apart at every step the engine brought them
-   -- together (the first PoC run: a hand 8 units off its place a tick after the takeover, and the body fell).
-   p:AddGameFlag(D.NO_SELF)
+   -- Leave the forearms, hands and trunk their authored collision pairs. Upper arms touch their
+   -- shoulder hulls at bind, so those and the legs still use Delirium's self contacts.
+   if i>3 and i~=6 and i~=7 and i~=10 and i~=11 then p:AddGameFlag(D.NO_SELF) end
    local mass=masses and tonumber(masses[i+1])
    if mass then p:SetMass(math.Clamp(mass,.5,500)) end
    p:Wake()
@@ -114,7 +137,7 @@ function D.Begin(st)
  end
  N.Centres(st.id,centres)
  st.host=true st.sync=true st.syncAt=nil
- if not st.collide then st.collide=ent:AddCallback('PhysicsCollide',function(_,data) D.Collide(st,data) end) end
+ D.Watch(st)
  -- Which pairs with it collide is asked of active_body.lua's ShouldCollide (a pane of glass is the engine's wall, a
  -- weapon on the ground is not kicked about).
  ent.MMDHLHosted=true
@@ -141,7 +164,7 @@ function D.End(st)
  st.keep=nil
  local ent=st.ent
  if IsValid(ent) then
-  if st.collide then ent:RemoveCallback('PhysicsCollide',st.collide) end
+  D.Unwatch(st)
   ent.MMDHLHosted=nil
   ent:SetCustomCollisionCheck(false) ent:CollisionRulesChanged()
  end

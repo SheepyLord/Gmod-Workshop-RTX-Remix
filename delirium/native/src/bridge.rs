@@ -75,6 +75,33 @@ pub struct Bone {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct JointLimits {
+    pub lower: V3,
+    pub upper: V3,
+}
+impl JointLimits {
+    // Source stores roll (X), pitch (Y) and yaw (Z) in the model's joint frame.
+    fn bend_axis(self) -> V3 {
+        let span = sub(self.upper, self.lower);
+        let k = if span[1] > span[2] { 1 } else { 2 };
+        let mut axis = [0.0; 3];
+        if span[k] > 0.0 { axis[k] = if -self.lower[k] > self.upper[k] { -1.0 } else { 1.0 }; }
+        axis
+    }
+
+    fn limit(self, bind: Q, parent: Q, wanted: Q) -> Q {
+        let zero = qmul(parent, bind);
+        let [pitch, yaw, roll] = quat_angles(qnorm(qmul(qconj(zero), wanted)));
+        let allowed = angles_quat(
+            pitch.clamp(self.lower[1], self.upper[1]),
+            yaw.clamp(self.lower[2], self.upper[2]),
+            roll.clamp(self.lower[0], self.upper[0]),
+        );
+        qnorm(qmul(zero, allowed))
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct BodyOptions {
     /// NM_SIZE_REAL 0, NM_SIZE_BASE 1, NM_SIZE_AUTO 2.
     pub size_mode: i32,
@@ -89,11 +116,13 @@ pub struct BodyOptions {
     /// one, and a model in shoes or heels stands higher over its sole than that. Its legs are that much longer to
     /// the engine, as a person's in heels are.
     pub drop: f32,
+    /// The Source elbow limits, in bone-local degrees, when supplied by the carrier.
+    pub elbows: [Option<JointLimits>; 2],
 }
 
 impl Default for BodyOptions {
     fn default() -> Self {
-        BodyOptions { size_mode: 2, weight: 0.0, neck: 1.0, head_raise: 0.0, head_grow: 1.0, drop: 0.0 }
+        BodyOptions { size_mode: 2, weight: 0.0, neck: 1.0, head_raise: 0.0, head_grow: 1.0, drop: 0.0, elbows: [None; 2] }
     }
 }
 
@@ -106,6 +135,9 @@ struct Body {
     offset: Vec<V3>,
     /// The bone of each physical body.
     phys: [usize; BODIES],
+    /// Carrier bone orientations bound to the engine's rest frames (including elbow roll).
+    bind_turn: [Q; BODIES],
+    elbows: [Option<JointLimits>; 2],
     /// The physical body each of the engine's 21 parts rides with: its own bone's, or the nearest one above it
     /// (the spine's and the neck's bones without a body ride their parent's, as Source's ragdoll holds them).
     part_body: [usize; PARTS],
@@ -214,7 +246,7 @@ struct Ease {
 }
 
 /// A get-up under way: the clip, the seconds into it, whether it is over (the body is held in its last pose), and
-/// how low the lowest joint of the carrier was as it lay.
+/// the traced ground height, or the lowest lying joint for callers without terrain data.
 struct Getup {
     rise: getup::Rise,
     t: f32,
@@ -286,16 +318,6 @@ const CLOSE: f32 = 0.3;
 /// several times that in one step (a limb's own weight on a floor is half a radian a second a step).
 const TOLD_V: f32 = 0.03;
 const TOLD_W: f32 = 0.1;
-/// An arm's bodies (the upper arms, forearms and hands) keep the engine's own turn and spin unless the game took them
-/// more than ARM_SAME_TURN from where they were sent or changed their spin by ARM_TOLD_W, a push's size (HELD_W).
-/// Taking the game's for every difference over TOLD_W undid what the engine's muscles did to an arm in a step: in the
-/// PoC (the sixth round; the user's report of 2026-12-03, "Fix the straight elbows in reactions too") an elbow the
-/// engine aimed 16 to 57 degrees bent read 0 to 3 in the hosted body, where the engine placing the body read 14 to
-/// 143; with this, 1 to 18, and a hand starts for a wound sooner. Bends past the tolerance the game's body still does
-/// not take (open: the report of the round).
-const ARMS: [usize; 6] = [5, 6, 7, 9, 10, 11];
-const ARM_SAME_TURN: f32 = 6.0 * std::f32::consts::PI / 180.0;
-const ARM_TOLD_W: f32 = HELD_W;
 /// Seating (`Engine::sync`): a foot counts as held up by the game when its physics takes this much (m/s, evened out
 /// over a few steps) from the foot's way down; after SEAT_AFTER steps of that the engine's body is put lower by
 /// SEAT_SHARE of what the game took in the step, no more than SEAT_STEP metres a step and SEAT_MOST in all; and it
@@ -500,6 +522,11 @@ impl Engine {
     /// A body for one carrier skeleton. Returns its id, the scale it runs at, its weight in kilograms, and how low it
     /// reaches standing in the bind pose (the skeleton's z, metres): where its soles are.
     pub fn create_body(&mut self, bones: Vec<Bone>, options: BodyOptions) -> Result<(u32, f32, f32, f32), String> {
+        for limits in options.elbows.into_iter().flatten() {
+            if !finite(&limits.lower) || !finite(&limits.upper) || (0..3).any(|k| limits.lower[k] > limits.upper[k]) {
+                return Err("invalid carrier elbow limits".into());
+            }
+        }
         let n = bones.len();
         if n == 0 || n > 512 {
             return Err("a skeleton of 1 to 512 bones".into());
@@ -580,7 +607,7 @@ impl Engine {
             let weight = nm::nm_build_get_weight(build);
             // An agent is made with its lowest point at the height asked for: where that is in the skeleton's space.
             // The same agent says what each part weighs.
-            let (low, mut part_mass, mut part_inertia) = {
+            let (low, mut part_mass, mut part_inertia, bind_turn) = {
                 let agent = nm::nm_agent_create(build, [0.0f32; 3].as_ptr(), 0.0, 0.5);
                 if agent.is_null() {
                     let why = last_error();
@@ -598,8 +625,28 @@ impl Engine {
                         inertias[k] = i;
                     }
                 }
+                let mut turns = phys.map(|b| qnorm(bones[b].rot));
+                for (side, (upper, fore, hand)) in [(5, 6, 7), (9, 10, 11)].into_iter().enumerate() {
+                    let Some(limits) = options.elbows[side] else { continue };
+                    let mut joint = IDENTITY;
+                    let kind = nm::nm_agent_get_joint(agent, bones[phys[fore]].part, std::ptr::null_mut(),
+                        std::ptr::null_mut(), joint.as_mut_ptr(), std::ptr::null_mut(), std::ptr::null_mut());
+                    if kind != 2 { continue; }
+                    let source = qrot(turns[fore], limits.bend_axis());
+                    let engine = qrot(joint, [0.0, 0.0, 1.0]);
+                    // Roll about the limb, preserving the joint locations and bind-relative wrist rotation.
+                    // The rig uses the same frames to read a Source pose and to send a Delirium pose back.
+                    let along = unit(sub(bones[phys[hand]].pos, bones[phys[upper]].pos));
+                    let plane = |v| unit(sub(v, math::scale(along, dot(v, along))));
+                    let (a, b) = (plane(source), plane(engine));
+                    if length(a) < 0.5 || length(b) < 0.5 { continue; }
+                    let half = 0.5 * dot(along, cross(a, b)).atan2(dot(a, b));
+                    let xyz = math::scale(along, half.sin());
+                    let roll = [xyz[0], xyz[1], xyz[2], half.cos()];
+                    for i in [upper, fore, hand] { turns[i] = qnorm(qmul(roll, turns[i])); }
+                }
                 nm::nm_agent_destroy(agent);
-                (was[2] * scale - at[2], masses, inertias)
+                (was[2] * scale - at[2], masses, inertias, turns)
             };
             // The parts' masses are the engine's own body's (a person-sized one when the scale is not 1): as shares
             // of the weight the host sees, and the inertias with them (a length's square more at the host's size).
@@ -664,7 +711,7 @@ impl Engine {
                 }
             }
             let id = self.id();
-            self.bodies.insert(id, Body { build, scale, bones, local, offset, phys, part_body, part_rides, part_mass, part_inertia, body_mass, body_parent, body_anchor, body_order, clips: std::sync::OnceLock::new(), users: 0 });
+            self.bodies.insert(id, Body { build, scale, bones, local, offset, phys, bind_turn, elbows: options.elbows, part_body, part_rides, part_mass, part_inertia, body_mass, body_parent, body_anchor, body_order, clips: std::sync::OnceLock::new(), users: 0 });
             Ok((id, scale, weight, low))
         }
     }
@@ -772,7 +819,7 @@ impl Engine {
             nm::nm_agent_get_part_transform(agent, 0, at.as_mut_ptr(), std::ptr::null_mut());
             nm::nm_build_part_frame(body.build, 0, was.as_mut_ptr(), std::ptr::null_mut());
             let shift = sub(at, scale(was, body.scale));
-            let rest: Vec<Frame> = body.bones.iter().map(|b| (add(b.pos, shift), qnorm(b.rot))).collect();
+            let rest: Vec<Frame> = body.bones.iter().map(|b| (add(b.pos, shift), if b.physics >= 0 { body.bind_turn[b.physics as usize] } else { qnorm(b.rot) })).collect();
             let parents: Vec<i32> = body.bones.iter().map(|b| b.parent).collect();
             let map: Vec<i32> = body.bones.iter().map(|b| b.part).collect();
             let rig = nm::rig::nm_rig_create(agent, n as i32, parents.as_ptr(), Self::flat(&rest).as_ptr(), map.as_ptr());
@@ -1230,9 +1277,7 @@ impl Engine {
                 }
             }
             let mut next = Self::read(body, actor);
-            // Getting up, no joint of the carrier goes lower than its lowest joint lay: the whole skeleton is lifted
-            // by what one would (a carrier's bones keep to their joints, the clip's parts need not, and between the
-            // pose it lay in and the clip's a knee or a hand can pass under the floor).
+            // Keep the carrier joints above the supplied ground as the clip blends out of its lying pose.
             if let Some(g) = actor.getup.as_ref() {
                 let lowest = body.phys.iter().filter_map(|&b| next.get(b)).map(|f| f.0[2]).fold(f32::INFINITY, f32::min);
                 let under = g.low - JOINT_SLACK - lowest;
@@ -1401,6 +1446,12 @@ impl Engine {
     /// nothing meanwhile, and a hit does not move it: stop the get-up first (`get_up_stop`), or let a fresh agent
     /// take over once it is over (`renew`).
     pub fn get_up(&mut self, id: u32, lying: Option<&[Frame]>) -> Result<(f32, usize), String> {
+        self.get_up_on(id, lying, None)
+    }
+
+    /// The map's traced support height in metres, when the host has it.
+    pub fn get_up_on(&mut self, id: u32, lying: Option<&[Frame]>, floor: Option<f32>) -> Result<(f32, usize), String> {
+        if floor.is_some_and(|z| !z.is_finite()) { return Err("the floor must be finite".into()); }
         let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
         let Some(body) = self.bodies.get(&actor.body) else { return Err("no such body".into()) };
         let clips = match body.clips.get_or_init(|| unsafe { Self::clips_of(body) }) {
@@ -1425,7 +1476,7 @@ impl Engine {
         if lay.iter().any(|f| !finite(&f.0) || !finite(&f.1)) {
             return Err("the body left the numbers".into());
         }
-        let rise = clips.start(&lay);
+        let rise = clips.start(&lay, floor);
         let mask = text("fb")?;
         // A get-up holds every part on its clip: the engine's own to move, whoever had the body.
         if actor.hosted {
@@ -1456,7 +1507,7 @@ impl Engine {
         }
         actor.cur = Self::read(body, actor);
         actor.prev = actor.cur.clone();
-        actor.getup = Some(Getup { rise, t: 0.0, over: false, low });
+        actor.getup = Some(Getup { rise, t: 0.0, over: false, low: floor.unwrap_or(low) });
         Ok(out)
     }
 
@@ -1764,7 +1815,6 @@ impl Engine {
         let (mut total, mut most, mut which, mut far) = (0.0f32, 0.0f32, -1i32, 0.0f32);
         let mut change: [Option<(V3, V3)>; BODIES] = [None; BODIES];
         let mut there = [false; BODIES];
-        let mut own_spin = [false; BODIES];
         let gated = |d: V3, gate: f32| if length(d) >= gate { d } else { [0.0; 3] };
         for i in 0..BODIES {
             let Some(l) = actor.led[i] else {
@@ -1799,14 +1849,9 @@ impl Engine {
                 change[i] = Some((gated(raw_v, gate_v), gated(raw_w, gate_w)));
                 let turn = qmul(qnorm(seen[i].rot), qconj(l.turn));
                 let hips = body.body_parent[i].is_none();
-                // An arm's bodies keep the engine's own turn and spin through what the game's joints do to them
-                // every step, and take the game's only for a clear push (ARM_SAME_TURN, ARM_TOLD_W): see ARMS.
-                let arm = ARMS.contains(&i);
-                let (same_turn, told_w) = if arm { (same_turn.max(ARM_SAME_TURN), ARM_TOLD_W) } else { (same_turn, TOLD_W) };
                 let arrived = 2.0 * turn[3].abs().min(1.0).acos() <= same_turn && (!hips || length(sub(seen[i].pos, l.to)) <= same_place);
-                let as_told = length(raw_w) <= told_w && (!hips || length(raw_v) <= TOLD_V);
+                let as_told = length(raw_w) <= TOLD_W && (!hips || length(raw_v) <= TOLD_V);
                 there[i] = arrived || as_told;
-                own_spin[i] = arm && there[i];
             }
         }
         // The hips' share: the whole body's change of momentum, less what the spins' changes carry.
@@ -1891,7 +1936,6 @@ impl Engine {
                 let (v, w) = match change[i] {
                     // A limb's velocity is its joint's (the engine joins its parts again): only the hips' is theirs.
                     Some((dv, dw)) if body.body_parent[i].is_none() => (add(add(ov, dv), cross(dw, sub(x, centre))), add(ow, dw)),
-                    Some((_, _)) if own_spin[i] => (ov, ow),
                     Some((_, dw)) => (ov, add(ow, dw)),
                     None => (add(s.vel, cross(s.spin, sub(x, centre))), s.spin),
                 };
@@ -1966,6 +2010,17 @@ impl Engine {
             (None, Some(p)) => p,
             (None, None) => return Err("the actor has no pose".into()),
         };
+        // Request a pose the authored joint can actually reach. Apply its correction to the
+        // wrist as well, so clipping the elbow never introduces an opposite twist at the hand.
+        let mut turns: [Q; BODIES] = std::array::from_fn(|i| qnorm(pose[i].1));
+        for (side, (upper, fore, hand)) in [(5, 6, 7), (9, 10, 11)].into_iter().enumerate() {
+            if let Some(limits) = body.elbows[side] {
+                let neutral = qmul(qconj(body.bones[body.phys[upper]].rot), body.bones[body.phys[fore]].rot);
+                let legal = limits.limit(neutral, turns[upper], turns[fore]);
+                turns[hand] = qnorm(qmul(qmul(legal, qconj(turns[fore])), turns[hand]));
+                turns[fore] = legal;
+            }
+        }
         let physical = actor.hosted && target.is_none();
         let mut out = [[0.0f32; 7]; BODIES];
         if actor.seen.len() != BODIES {
@@ -1981,7 +2036,7 @@ impl Engine {
         let mut press = [(0.0f32, 0.0f32); BODIES];
         let into = actor.into.as_deref().filter(|_| physical);
         for i in 0..BODIES {
-            let mut w = spin(rot[i], qnorm(pose[i].1), dt);
+            let mut w = spin(rot[i], turns[i], dt);
             if let Some(into) = into {
                 w = add(into.0[i], capped(sub(w, into.0[i]), settle_w));
             }
@@ -2032,7 +2087,7 @@ impl Engine {
             }
             let local = qrot(qconj(rot[i]), send_w[i]);
             out[i] = [send_v[i][0], send_v[i][1], send_v[i][2], local[0], local[1], local[2], 0.0];
-            actor.led[i] = Some(Led { v: send_v[i], w: send_w[i], to: pose[i].0, turn: qnorm(pose[i].1), own: physical, pv: press[i].0, pw: press[i].1 });
+            actor.led[i] = Some(Led { v: send_v[i], w: send_w[i], to: pose[i].0, turn: turns[i], own: physical, pv: press[i].0, pw: press[i].1 });
         }
         Ok(out)
     }
@@ -2384,7 +2439,7 @@ impl Engine {
         }
         let a = self.actor(id)?;
         let Some(body) = self.bodies.get(&a.body) else { return Err("no such body".into()) };
-        let mut frames: Vec<Frame> = body.phys.iter().map(|&b| (body.bones[b].pos, qnorm(body.bones[b].rot))).collect();
+        let mut frames: Vec<Frame> = body.phys.iter().zip(body.bind_turn).map(|(&b, turn)| (body.bones[b].pos, turn)).collect();
         // The carrier's model space has z up; its left is from the right shoulder to the left one.
         let up: V3 = [0.0, 0.0, 1.0];
         let across = sub(frames[5].0, frames[9].0);
@@ -2570,4 +2625,26 @@ pub fn mesh(g: &Ground) -> Result<(Vec<f32>, Vec<u32>), String> {
         }
     }
     Ok((verts, tris))
+}
+
+#[cfg(test)]
+mod carrier_joints {
+    use super::*;
+
+    #[test]
+    fn a_hosted_elbow_uses_its_authored_axes_under_a_turned_shoulder() {
+        let limits = JointLimits { lower: [-40.0, 0.0, -120.0], upper: [15.0, 0.0, 10.0] };
+        assert_eq!(limits.bend_axis(), [0.0, 0.0, -1.0]);
+        for roll in [-75.0, 75.0] {
+            let bind = angles_quat(11.0, -6.0, roll);
+            let parent = angles_quat(22.0, 54.0, -20.0);
+            let zero = qnorm(qmul(parent, bind));
+            for (raw, expected) in [([28.0, -65.0, -14.0], [0.0, -65.0, -14.0]),
+                                    ([-12.0, -136.0, 25.0], [0.0, -120.0, 15.0])] {
+                let target = qmul(zero, angles_quat(raw[0], raw[1], raw[2]));
+                let local = qmul(qconj(zero), limits.limit(bind, parent, target));
+                assert!(length(sub(quat_angles(qnorm(local)), expected)) < 0.001);
+            }
+        }
+    }
 }

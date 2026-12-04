@@ -58,14 +58,17 @@ GMod's `BRANCH` is "unknown" on its default branch: its own menu names a branch 
 (`html/menu.html:40` of build 27124575). The diagnostics panel is the loader's own (`loader/proxy/ui/mainmenu.js`,
 compiled into `winmm.dll`), so the label cannot change without a loader release. The fix (the panel says "main" for
 "unknown"; other branches keep their names) is commit `1db57e8a` on the local branch `loader-diagnostics-main`, with a
-check in `menu_diagnostics_harness.js` that fails without it. Not merged, pushed or released: the user's approval of a
-loader release decides (memory rule since 2026-11-08).
+check in `menu_diagnostics_harness.js` that fails without it. Not merged, pushed or released. The user's answer:
+"Bookmark it and release in the loader update in the future, currently the main label is not causing any issue." It
+is listed in the ROADMAP's row of bookmarked changes for the next loader release.
 
 ## 4. The Problems window
 
 The 2026-11-30 work (GMod's eight warnings left out of the Problems window in RTX starts and an RTX Remix tab with the
-minimum specification, the user's "Tab only") had never been committed. See [requirements-report.md](requirements-report.md)
-for its port onto `main`.
+minimum specification, the user's "Tab only") had never been committed. An Opus subagent brought it onto today's
+`main` as ADR 0335 (commit `eddf49bd`, the RTX client module rebuilt with its `system()` facts) and checked it in a
+copy of the public build 27124575; it was merged with this round's work for one publish. See
+[requirements-report.md](requirements-report.md#brought-onto-main-2026-12-03).
 
 ## Evidence
 
@@ -108,6 +111,6 @@ for its port onto `main`.
 - **The user's own game.** The fixes reach it with the next package; nothing was run in it. Their field case (the
   remaster's haze sun) was reproduced with their installed item in the test copy, on the x86-64 build, not on the
   public build 27124575 their game runs (the sky's Lua is the same on both).
-- **The diagnostics label** waits for the user's approval of a loader release.
+- **The diagnostics label** waits for the next loader release (bookmarked at the user's word).
 - **Light2RTX's sun under the map's own sky** keeps the map's own brightness and direction, as before: the map's own sky
   is the player's choice of the map's look.

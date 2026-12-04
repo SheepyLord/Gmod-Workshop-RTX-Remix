@@ -140,6 +140,15 @@ about that sky, for a later round:
   setting also writes): its first shot was still sunlit, the next four were not. The remaster undoes in the same frame
   any change of its visibility convars by another script; `cfrtx_vis` is its switch.
 
+## Published
+
+After the rebase onto `main` the full Release gate passed in the worktree (conventions, CTest 63/63, Python 29 + 29 + 2,632
+tests, "All checks passed"). Pushed to `main` as `09acf8f6` and published as `0.0.0-dev.20261204023041+2c75aa6b`,
+content digest `83b0499afab1abe5…`. Its entries equal those of the package the live runs used
+(`0.0.0-dev.20261204012638`) but for the manifest's version and `nativeloader_debug.lua`'s line endings (CRLF from the
+checkout, as its neighbours; the same text). Both test copies verify against their builds' depot manifests afterwards
+(2,878 and 2,901 files, nothing missing or changed, no extra file in `bin/win64` or `garrysmod/addons`).
+
 ## 5. Not done or not verified
 
 - **The user's own game on a community server**: the change reaches it with the next package; nothing was run there

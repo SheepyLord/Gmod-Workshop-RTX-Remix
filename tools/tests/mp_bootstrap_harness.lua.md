@@ -40,3 +40,8 @@ server_entity makes scripted_ents.GetStored return a server definition for the o
 owned cl_init.lua is not run, the class is not re-registered and status lists it. Every scenario that
 loads also replays owned OnGamemodeLoaded, PostGamemodeLoaded and Initialize callbacks once, in that
 order, before InitPostEntity, while pre-existing callbacks of those events are not replayed.
+
+other_package (ADR 0336): the API's `packages` names a second verified RTX package (`gm-construct-rtx`) whose
+catalog keys are `gm_construct_rtx/...`: its shared autorun runs once among the RTX package's autoruns, includes its own
+`cl_main.lua`, which reads `gm_construct_rtx/skybox.lua` through the scoped `file.Read` on the LUA path; the payload's
+`packages` lists it. Every other scenario checks that no other package ran and that `packages` is empty.

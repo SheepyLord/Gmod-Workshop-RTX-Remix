@@ -392,6 +392,19 @@ ENT.FromClient = true
     ['alpha/entities/owned_entity/shared.lua'] = [=[ENT.Shared = true ENT.Base = 'base_anim']=],
 }
 if scenario == 'script_error' then scripts['alpha/autorun/c_failure.lua'] = [=[error('intentional owned failure')]=] end
+if scenario == 'other_package' then
+    -- ADR 0336: another verified RTX package (the gm_construct remaster's shape): its shared autorun includes its own
+    -- file, which reads its own data through file.Read on the LUA path, as the remaster's sky data is read.
+    scripts['gm_construct_rtx/autorun/gm_construct_rtx.lua'] = [=[
+assert(NATIVELOADER_VERIFIED_MULTIPLAYER == true and _G.NATIVELOADER_VERIFIED_MULTIPLAYER == nil)
+include('gm_construct_rtx/cl_main.lua')
+]=]
+    scripts['gm_construct_rtx/gm_construct_rtx/cl_main.lua'] = [=[
+assert(file.Read('gm_construct_rtx/skybox.lua', 'LUA') == 'return {tris = 3}', 'its own data through the LUA path')
+OTHER_PACKAGE_RAN = (OTHER_PACKAGE_RAN or 0) + 1
+]=]
+    scripts['gm_construct_rtx/gm_construct_rtx/skybox.lua'] = [=[return {tris = 3}]=]
+end
 if scenario == 'normal_load_server' then
     scripts['remixfix/autorun/cl_rtx.lua'] = [=[REMIXFIX_RUNS = (REMIXFIX_RUNS or 0) + 1]=]
     scripts['remixfix/remixlua/shared_helper.lua'] = [=[REMIXFIX_HELPER_RUNS = (REMIXFIX_HELPER_RUNS or 0) + 1 return 'catalog-copy']=]
@@ -497,6 +510,7 @@ local keys = {}
 for key in pairs(scripts) do keys[#keys + 1] = key end
 table.sort(keys)
 local api = {identity = 'verified-fixture'}
+if scenario == 'other_package' then api.packages = {'gm-construct-rtx'} end
 api.list = function() listed = listed + 1 return keys end
 api.read = function(key)
     assert(scripts[key], 'native read escaped the verified catalog: ' .. tostring(key))
@@ -608,6 +622,14 @@ else
         equal(networkMessage, nil, 'network fixture left an active engine message')
     else
         equal(#networkCalls, 0, 'non-network scenarios did not send traffic')
+    end
+    if scenario == 'other_package' then
+        equal(OTHER_PACKAGE_RAN, 1, 'another verified package ran once')
+        equal(#NATIVELOADER_CLIENT_PAYLOAD.packages, 1, 'the package is reported')
+        equal(NATIVELOADER_CLIENT_PAYLOAD.packages[1], 'gm-construct-rtx', 'reported by its id')
+    else
+        equal(OTHER_PACKAGE_RAN, nil, 'no other package ran')
+        equal(#NATIVELOADER_CLIENT_PAYLOAD.packages, 0, 'no other package reported')
     end
     if expectedErrors == 1 then
         assert(NATIVELOADER_CLIENT_PAYLOAD.errors[1]:find('intentional owned failure', 1, true))

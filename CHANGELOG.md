@@ -6,6 +6,22 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Map remasters' Lua on servers, and debugging any client (2026-12-03)
+
+- **Map remasters and other RTX packages now work on multiplayer servers.** On a server that blocks client Lua
+  (`sv_allowcslua 0`, most community servers), only the RTX package's own Lua ran, so a remaster such as gm_construct
+  RTX lost its lights, its settings and its sky handling there and the map looked different from single player. The
+  RTX client module now also runs the Lua of every RTX package the loader installed from a Workshop item you
+  subscribe to, each file checked against what the loader installed. Packages from local or development folders and
+  ordinary add-ons in `garrysmod/addons` still never run this way
+  ([ADR 0336](docs/decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md)).
+- **Two console commands for reporting and debugging problems, also on servers.** `nativeloader_debug_report` writes
+  read-only reports (the session, the sky, the map lights, Remix settings) to `garrysmod/data/nativeloader_debug/
+  reports/`, ready to attach to a bug report; it names no other player. `nativeloader_debug_run <name>` runs a probe
+  you or an AI agent wrote to `garrysmod/data/nativeloader_debug/probes/<name>.txt` and writes what it prints to
+  `.../out/<name>.txt`. A probe runs only when you give the command, only from that folder, and only if it was written
+  while the game runs: one left over from an earlier start is refused.
+
 ### The weather and the sun at night (2026-12-03)
 
 - **No more sunlight at night on gm_construct and other maps.** With the RTX sky, a map could stay lit at night as if

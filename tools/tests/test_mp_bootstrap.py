@@ -62,3 +62,8 @@ class MPBootstrapTests(unittest.TestCase):
 
     def test_server_delivered_entity_definitions_are_kept(self):
         self.run_case('server_entity')
+
+    def test_another_verified_packages_lua_runs_and_is_reported(self):
+        # ADR 0336: a subscribed Workshop RTX package's Lua (the gm_construct remaster's shape) joins the payload: its
+        # autorun includes its own file, which reads its own data on the LUA path; the payload names the package.
+        self.run_case('other_package')

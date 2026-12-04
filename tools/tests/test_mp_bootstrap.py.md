@@ -22,3 +22,8 @@ actual file) finishes without a second run on a listen host or an sv_allowcslua 
 elsewhere leaves out only the add-on that set it; a realm without hook/CompileString finishes instead of
 being recompiled on every poll; a server-delivered entity class keeps its definition; and owned
 OnGamemodeLoaded, PostGamemodeLoaded and Initialize callbacks are replayed before InitPostEntity.
+
+[ADR 0336](../../docs/decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md): `test_another_verified_packages_lua_runs_and_is_reported`
+runs `other_package`: a second verified RTX package's Lua (the gm_construct remaster's shape) runs with the RTX
+package's, its autorun includes its own file, which reads its own data through `file.Read` on the LUA path, and the
+payload's `packages` names it.

@@ -1,0 +1,46 @@
+"""The companion's debug commands (ADR 0336): read-only reports and unsigned probes, run in LuaJIT."""
+from pathlib import Path
+import subprocess
+import unittest
+
+from test_leftovers_lua import LUAJIT, REPO
+
+SCRIPT = REPO / "companion/nativeloader/lua/autorun/client/nativeloader_debug.lua"
+HARNESS = Path(__file__).with_name("debug_commands_harness.lua")
+
+
+@unittest.skipUnless(LUAJIT, "LuaJIT is not installed")
+class DebugCommandTests(unittest.TestCase):
+    def run_case(self, scenario):
+        result = subprocess.run([LUAJIT, str(HARNESS), str(SCRIPT), scenario], cwd=REPO, capture_output=True,
+                                encoding="utf-8", errors="replace", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS " + scenario, result.stdout)
+
+    def test_a_probe_written_while_the_game_runs_runs_once_with_its_output(self):
+        self.run_case("probe")
+
+    def test_a_probe_from_before_this_game_started_is_refused(self):
+        # The user's "when game running only": a probe kept from an earlier start never runs.
+        self.run_case("stale")
+
+    def test_only_named_files_of_the_probes_folder_are_read(self):
+        # The user's "but not ones in addons/": a name never reaches another folder.
+        self.run_case("names")
+
+    def test_failures_are_reported_and_the_console_functions_restored(self):
+        self.run_case("errors")
+
+    def test_reports_are_read_only_and_name_no_player(self):
+        self.run_case("reports")
+
+    def test_nothing_without_an_rtx_start(self):
+        self.run_case("no_rtx")
+
+    def test_the_render_guard_lists_the_script_as_the_package_own(self):
+        guard = (REPO / "companion/nativeloader/lua/autorun/_nativeloader_guard.lua").read_text(encoding="utf-8")
+        self.assertIn("lua/autorun/client/nativeloader_debug.lua", guard)
+
+
+if __name__ == "__main__":
+    unittest.main()

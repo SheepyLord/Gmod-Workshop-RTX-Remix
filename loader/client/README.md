@@ -1,11 +1,14 @@
 # loader/client
 
-Native client-payload support for this project's allowlisted RTX package. It does not change
-sv_allowcslua, widen the native source allowlist, or create a general source-execution API.
+Native client-payload support for this project's allowlisted RTX package and, since
+[ADR 0336](../../docs/decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md), the other RTX packages the
+loader deployed from subscribed Workshop items. It does not change sv_allowcslua or widen the native source allowlist;
+the source it runs is the verified packages' add-on Lua (the companion's own debug probes, ADR 0336, are the
+companion's Lua, not the module's).
 
 | File | Purpose |
 |---|---|
-| `catalog.h`, `catalog.cpp` | Validate the enabled RTX owner/source, bind the bootstrap module to its journaled SHA-256, and snapshot only owned add-on Lua whose exact bytes match the committed generation |
+| `catalog.h`, `catalog.cpp` | Validate the enabled RTX owner/source, bind the bootstrap module to its journaled SHA-256, and snapshot only owned add-on Lua whose exact bytes match the committed generation. ADR 0336: then the add-on Lua of every other package of the generation that is an RTX package (`requires_remix`) deployed from `workshop/content/4000/<item>/` (`allowed_content_source`; local and development sources never), each file checked the same way, up to 8 MiB a file and 128 MiB in all; a package that fails a check, uses one of the RTX package's add-on folders or collides is left out whole (`Catalog::skipped`), the RTX package's payload never; packages without add-on Lua are not reported. Each `Script` names its `package` |
 | `module.cpp` | Menu-realm module entry, active-owned-runtime and committed-journal checks, the companion's menu scripts (R24), client-realm lifecycle polling, private catalog callbacks, completion/status and cleanup. `client_root` uses `nl::game::layout_of_image` to match this process to the module's game folder in either layout. From loader 0.10.1 every client-realm access is raw and runs inside one protected call on that realm, the temporary API is raw-set, and the module pins itself while its callbacks stay reachable ([ADR 0056](../../docs/decisions/0056-guard-and-startup-fallbacks.md)) |
 | `former_rtx.h`, `former_rtx.cpp` | [ADR 0188](../../docs/decisions/0188-unsubscribing-with-the-loader-already-installed.md): the RTX package's former files below `garrysmod/addons/` and `garrysmod/lua/bin/` (an earlier RTX installation) into `native-loader/backup/former-rtx/<UTC stamp>/` with an `index.json`, under the deployer's lock: in a verified RTX start the originals from `native-loader/backup/originals` (`archive_former_rtx`), at the end of the session the adopted files from the game (`release_adopted`). `another_game_running` uses `nl::game` to check for another `gmod.exe` or `gmod_win64.exe` of that folder (`-multirun`) |
 | `leftovers.h`, `leftovers.cpp` | [ADR 0206](../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md): RTX a removed loader left in the game. `loader_installed` checks both `nl::game` bootstrap paths. A `winmm.dll` or `wsock32.dll` in `bin/win64`, or still loaded in this process from that exact path, counts as installed. `another_game` checks both game layouts and leaves out this game's own Chromium helpers. `leftovers_refusal` and `remove_leftovers` cover an interrupted deployment, ADR 0188's two moves, `deploy::uninstall` with this process excluded from its game check, files the game holds open moved to `native-loader/backup/in-use/<UTC stamp>/` (`set_aside_in_use` in `former_rtx.cpp`) and a second uninstall, and the console settings to put back, planned as the loader plans them |
@@ -29,7 +32,10 @@ and `identity` the manifest digest, and `disk_space()` the game drive's free spa
 (ADR 0260), and `system()` this computer's Windows build, processor, memory and graphics adapters (ADR 0335); the
 global is removed afterwards, and `read` answers only in the menu realm. The
 multiplayer notice is one such script, so its text and behaviour change with the package, not the loader. The status
-line ends with `menu scripts <n>` (how many ran without an error). The module takes the menu's part only in the
+line ends with `menu scripts <n>` (how many ran without an error). ADR 0336: the menu scripts, `read` and the client
+prelude take the RTX package's files alone, whatever another package's key; the status line also says `other packages
+<n>` (and how many were left out), `NativeLoaderRTXClient.Status()` has `packages` and `skipped`, and the client API's
+`packages` reaches the bootstrap's `NATIVELOADER_CLIENT_PAYLOAD.packages`. The module takes the menu's part only in the
 engine's own menu Lua state (`lua_shared`'s `GetLuaInterface(MENU)`): any realm's Lua can set `MENU_DLL`, and a
 listen server's realm that passed for the menu would have taken over the catalog and ended it when it closed (the R24
 review).

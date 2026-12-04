@@ -134,7 +134,8 @@ LUA_FUNCTION_STATIC(MenuRead) {
   const auto* name = LUA->GetString(1, &length);
   const std::string key(name, length);
   const auto found = key.starts_with(kMenuReadable) ? catalog->scripts.find(key) : catalog->scripts.end();
-  if (found == catalog->scripts.end()) {
+  // ADR 0336: another verified package's file is never the companion's, whatever its key.
+  if (found == catalog->scripts.end() || found->second.package != nl::client::kPackage) {
     LUA->PushNil(); LUA->PushString("File is outside the verified companion"); return 2;
   }
   LUA->PushString(found->second.text.data(), static_cast<unsigned>(found->second.text.size()));
@@ -298,6 +299,7 @@ unsigned run_menu_scripts(ILuaBase* lua) {
   unsigned ran = 0;
   for (const auto& [name, script] : catalog->scripts) {
     if (!name.starts_with(kMenuScripts) || !name.ends_with(".lua") || name.find('/', kMenuScripts.size()) != std::string::npos) continue;
+    if (script.package != nl::client::kPackage) continue;  // ADR 0336: the menu realm runs the companion's alone
     const std::string chunk = "@" + name;
     if (state->RunStringEx(chunk.c_str(), "", script.text.c_str(), true, true, true, true)) ++ran;
   }
@@ -317,6 +319,7 @@ bool run_prelude(void* state) noexcept {
     raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, nl::client::prelude::kMarker);
     for (const auto& [name, script] : catalog->scripts) {
       if (!nl::client::prelude::is_prelude_script(name)) continue;
+      if (script.package != nl::client::kPackage) continue;  // ADR 0336: the prelude is the companion's alone
       const std::string chunk = "@lua/" + script.path;
       lua->RunStringEx(chunk.c_str(), "", script.text.c_str(), true, true, true, true);
     }
@@ -344,6 +347,17 @@ LUA_FUNCTION_STATIC(Status) {
   LUA->PushBool(catalog.has_value()); LUA->SetField(-2, "verified");
   LUA->PushBool(catalog && catalog->signed_render_recipes); LUA->SetField(-2, "signed_render_recipes");
   LUA->PushNumber(catalog ? static_cast<double>(catalog->scripts.size()) : 0); LUA->SetField(-2, "scripts");
+  // ADR 0336: the other verified packages whose Lua is in the snapshot, and those left out with why.
+  LUA->CreateTable();
+  if (catalog) for (std::size_t i = 0; i < catalog->packages.size(); ++i) {
+    LUA->PushNumber(static_cast<double>(i + 1)); LUA->PushString(catalog->packages[i].c_str()); LUA->RawSet(-3);
+  }
+  LUA->SetField(-2, "packages");
+  LUA->CreateTable();
+  if (catalog) for (std::size_t i = 0; i < catalog->skipped.size(); ++i) {
+    LUA->PushNumber(static_cast<double>(i + 1)); LUA->PushString(catalog->skipped[i].c_str()); LUA->RawSet(-3);
+  }
+  LUA->SetField(-2, "skipped");
   LUA->PushBool(nl::client::prelude::installed()); LUA->SetField(-2, "prelude");
   LUA->PushNumber(static_cast<double>(nl::client::prelude::runs())); LUA->SetField(-2, "prelude_runs");
   return 1;
@@ -372,6 +386,13 @@ LUA_FUNCTION_STATIC(InitializeClient) {
   LUA->PushString("list"); LUA->PushCFunction(List); LUA->RawSet(-3);
   LUA->PushString("finish"); LUA->PushCFunction(Finish); LUA->RawSet(-3);
   LUA->PushString("identity"); LUA->PushString(catalog->identity.c_str()); LUA->RawSet(-3);
+  // ADR 0336: the other verified packages whose Lua the snapshot holds, for the payload's record.
+  LUA->PushString("packages");
+  LUA->CreateTable();
+  for (std::size_t i = 0; i < catalog->packages.size(); ++i) {
+    LUA->PushNumber(static_cast<double>(i + 1)); LUA->PushString(catalog->packages[i].c_str()); LUA->RawSet(-3);
+  }
+  LUA->RawSet(-3);
   raw_set(LUA, GarrysMod::Lua::SPECIAL_GLOB, kApi);
   const bool ok = client->RunStringEx("@nativeloader/verified-client-bootstrap", "", kClientBootstrap.data(), true, false, true, true);
   LUA->PushNil();
@@ -603,6 +624,9 @@ GMOD_MODULE_OPEN() {
     footprints = nl::client::package_footprints(*journal->current);
     listed_by_us = false;
     status = "verified; waiting for the client realm";
+    // ADR 0336: the other verified packages whose Lua joins the RTX package's in a server's client realm.
+    status += "; other packages " + std::to_string(catalog->packages.size());
+    if (!catalog->skipped.empty()) status += " (" + std::to_string(catalog->skipped.size()) + " left out)";
     status += archive_former_rtx(root, *journal);
     hook(LUA, true);
     status += "; menu scripts " + std::to_string(run_menu_scripts(LUA));

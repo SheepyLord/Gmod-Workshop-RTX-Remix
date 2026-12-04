@@ -64,6 +64,23 @@ TEST_CASE("client module: the helper pins itself before handing out callbacks") 
   CHECK(pin < hook);
 }
 
+TEST_CASE("client module: other verified packages never reach the menu realm or the prelude (ADR 0336)") {
+  const auto text = module_source();
+  const auto read = body(text, "LUA_FUNCTION_STATIC(MenuRead)");
+  REQUIRE(!read.empty());
+  CHECK(read.find("found->second.package != nl::client::kPackage") != std::string::npos);
+  const auto run = body(text, "unsigned run_menu_scripts(ILuaBase* lua)");
+  REQUIRE(!run.empty());
+  CHECK(run.find("script.package != nl::client::kPackage") != std::string::npos);
+  const auto prelude = body(text, "bool run_prelude(void* state) noexcept");
+  REQUIRE(!prelude.empty());
+  CHECK(prelude.find("script.package != nl::client::kPackage") != std::string::npos);
+  // The client realm's bootstrap is told which packages joined.
+  const auto initialize = body(text, "LUA_FUNCTION_STATIC(InitializeClient)");
+  REQUIRE(!initialize.empty());
+  CHECK(initialize.find("\"packages\"") != std::string::npos);
+}
+
 TEST_CASE("client module: menu scripts are the companion's own verified files, run once with a narrow API (R24)") {
   const auto text = module_source();
   CHECK(text.find("kMenuScripts = \"nativeloader/nativeloader/menu/\"") != std::string::npos);

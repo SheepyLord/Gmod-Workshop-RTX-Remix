@@ -68,6 +68,20 @@ struct Fixture {
   }
   nl::client::Catalog prepare() const { return nl::client::prepare(root, config, generation); }
   nl::journal::Package& package() { return generation.packages.front(); }
+  // ADR 0336: another package of the committed generation.
+  void other(std::string id, std::string source, std::string location, bool requires_remix = true) {
+    nl::journal::Package package;
+    package.id = std::move(id);
+    package.version = "1.0.0";
+    package.manifest_sha256 = std::string(64, 'c');
+    package.source = std::move(source);
+    package.location = std::move(location);
+    package.requires_remix = requires_remix;
+    generation.packages.push_back(std::move(package));
+  }
+  std::string workshop(std::string_view item, std::string_view file = "package.gma") const {
+    return nl::fs::utf8(folder / "workshop/content/4000" / std::string(item) / std::string(file));
+  }
 };
 
 bool junction(const fs::path& path, const fs::path& target) {
@@ -288,6 +302,99 @@ TEST_CASE("client catalog: malformed raw-generation paths cannot escape the owne
   CHECK_THROWS_AS(f.prepare(), std::runtime_error);
   f.generation.files.back().path = "garrysmod/addons/nativeloader/lua/owned.lua:stream";
   CHECK_THROWS_AS(f.prepare(), std::runtime_error);
+}
+
+TEST_CASE("client catalog: a subscribed Workshop RTX package's Lua joins the RTX package's (ADR 0336)") {
+  Fixture f("client_catalog_other_rtx");
+  f.other("gm-construct-rtx", "workshop", f.workshop("3837739056", "gm-construct-rtx.gma"));
+  f.add("garrysmod/addons/gm_construct_rtx/lua/autorun/gm_construct_rtx.lua", "CFRTX = {}\n", "gm-construct-rtx");
+  // Over the RTX package's 2 MiB a file, as the remaster's sky data read through file.Read is.
+  const std::string sky((std::size_t{2} << 20) + 4096, 'x');
+  f.add("garrysmod/addons/gm_construct_rtx/lua/gm_construct_rtx/skybox.lua", sky, "gm-construct-rtx");
+  f.add("garrysmod/addons/gm_construct_rtx/materials/rtx/x.vmt", "\"x\" {}\n", "gm-construct-rtx");
+  const auto catalog = f.prepare();
+  CHECK(catalog.scripts.size() == 3);
+  const auto own = catalog.scripts.find("nativeloader/autorun/client/owned.lua");
+  REQUIRE(own != catalog.scripts.end());
+  CHECK(own->second.package == kPackage);
+  const auto autorun = catalog.scripts.find("gm_construct_rtx/autorun/gm_construct_rtx.lua");
+  REQUIRE(autorun != catalog.scripts.end());
+  CHECK(autorun->second.package == "gm-construct-rtx");
+  CHECK(autorun->second.addon == "gm_construct_rtx");
+  CHECK(autorun->second.path == "autorun/gm_construct_rtx.lua");
+  CHECK(catalog.scripts.at("gm_construct_rtx/gm_construct_rtx/skybox.lua").text.size() == sky.size());
+  REQUIRE(catalog.packages.size() == 1);
+  CHECK(catalog.packages.front() == "gm-construct-rtx");
+  CHECK(catalog.skipped.empty());
+  // The RTX package's own limit is unchanged.
+  CHECK(nl::client::allowed_content_source(f.root, f.config, f.generation.packages.back()));
+  CHECK(!nl::client::allowed_content_source(f.root, f.config, f.package()));
+}
+
+TEST_CASE("client catalog: local, development and non-RTX packages' Lua stays out (ADR 0336)") {
+  Fixture f("client_catalog_other_sources");
+  f.config.local.push_back("pack-local.gma");
+  f.config.dev_folders.push_back("pack-dev");
+  f.other("pack-local", "local", "pack-local.gma");
+  f.other("pack-dev", "dev_folder", "pack-dev");
+  f.other("pack-plain", "workshop", f.workshop("1111111111"), false);
+  f.other("pack-elsewhere", "workshop", nl::fs::utf8(f.folder / "elsewhere/content/4000/2222222222/package.gma"));
+  f.other("pack-relative", "workshop", "workshop/content/4000/3333333333/package.gma");
+  f.other("pack-letters", "workshop", f.workshop("44a4"));
+  for (const std::string id : {"pack-local", "pack-dev", "pack-plain", "pack-elsewhere", "pack-relative", "pack-letters"})
+    f.add("garrysmod/addons/" + id + "/lua/autorun/client/" + id + ".lua", "RUN_ME = true\n", id);
+  const auto catalog = f.prepare();
+  CHECK(catalog.scripts.size() == 1);
+  CHECK(catalog.packages.empty());
+  CHECK(catalog.skipped.size() == 6);
+  for (const auto& reason : catalog.skipped)
+    CHECK(reason.find("not an RTX package from a subscribed Workshop item") != std::string::npos);
+}
+
+TEST_CASE("client catalog: a package that fails a check is left out whole and the RTX payload stays (ADR 0336)") {
+  Fixture f("client_catalog_other_refusals");
+  f.other("changed", "workshop", f.workshop("1001"));
+  f.add("garrysmod/addons/changed/lua/autorun/a.lua", "GOOD = true\n", "changed");
+  f.add("garrysmod/addons/changed/lua/autorun/b.lua", "ORIGINAL = true\n", "changed");
+  write(nl::fs::join(f.root, "garrysmod/addons/changed/lua/autorun/b.lua"), "SWAPPED = true\n");
+  // The RTX package's add-on folders, its menu scripts' among them, are its own.
+  f.other("companion-folder", "workshop", f.workshop("1002"));
+  f.add("garrysmod/addons/nativeloader/lua/nativeloader/menu/extra.lua", "MENU = true\n", "companion-folder");
+  f.other("unsafe", "workshop", f.workshop("1003"));
+  f.add("garrysmod/addons/unsafe/lua/autorun/ok.lua", "OK = true\n", "unsafe");
+  nl::journal::File escape;
+  escape.path = "garrysmod/addons/unsafe/lua/../escape.lua";
+  escape.package = "unsafe";
+  escape.sha256 = std::string(64, 'd');
+  escape.size = 1;
+  f.generation.files.push_back(escape);
+  f.other("oversized", "workshop", f.workshop("1004"));
+  f.add("garrysmod/addons/oversized/lua/big.lua", std::string((std::size_t{8} << 20) + 1, 'x'), "oversized");
+  f.other("good", "workshop", f.workshop("1005"));
+  f.add("garrysmod/addons/good/lua/autorun/good.lua", "GOOD = true\n", "good");
+  const auto catalog = f.prepare();
+  CHECK(catalog.scripts.count("nativeloader/autorun/client/owned.lua") == 1);
+  CHECK(catalog.scripts.count("good/autorun/good.lua") == 1);
+  CHECK(catalog.scripts.count("changed/autorun/a.lua") == 0);
+  CHECK(catalog.scripts.count("nativeloader/nativeloader/menu/extra.lua") == 0);
+  CHECK(catalog.scripts.count("unsafe/autorun/ok.lua") == 0);
+  CHECK(catalog.scripts.count("oversized/big.lua") == 0);
+  REQUIRE(catalog.packages.size() == 1);
+  CHECK(catalog.packages.front() == "good");
+  CHECK(catalog.skipped.size() == 4);
+}
+
+TEST_CASE("client catalog: packages without add-on Lua are neither loaded nor reported (ADR 0336)") {
+  Fixture f("client_catalog_other_content");
+  f.other("models", "workshop", f.workshop("1006"));
+  f.add("garrysmod/addons/models/models/a.mdl", "MDL", "models");
+  f.add("rtx-remix/mods/models/mod.usda", "#usda 1.0\n", "models");
+  f.other("plain-materials", "local", "plain.gma", false);
+  f.add("garrysmod/addons/plain/materials/a.vmt", "\"a\" {}\n", "plain-materials");
+  const auto catalog = f.prepare();
+  CHECK(catalog.scripts.size() == 1);
+  CHECK(catalog.packages.empty());
+  CHECK(catalog.skipped.empty());
 }
 
 TEST_CASE("secure render patches: exact shipped recipes require the exact RTX owner") {

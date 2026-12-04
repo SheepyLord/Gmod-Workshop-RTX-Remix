@@ -429,6 +429,10 @@ choice, `nativeloader_sky` and the add-on's answer stay the same.
 - **`NATIVELOADER_SKY.mapSky()`**: `shown` (`rtx`, `own`, `addon`, `taken`), `sky`, `reason`, `threeD`, `package` (the
   title of the map's RTX version's sky), `choice`, `own`, `own3D`, `scale`, `files` (ids).
   **`NATIVELOADER_SKY.line(translate)`**: the chat line's words now.
+- **`NATIVELOADER_SKY.status()`** (ADR 0336): the lines `nativeloader_sky_status` prints, as a table, and
+  **`NATIVELOADER_SKY.sentOptions()`**: a copy of every option this sky last gave Remix (option, text), the live side
+  `RemixConfig.GetConfigVariable` cannot read; the debug report's sky section
+  ([`client/nativeloader_debug.lua`](client/nativeloader_debug.lua.md)) reads both.
 - **The panel** (Sky and weather, from the top): a line saying what the map shows (kept current while the panel is
   open, with the 3D skybox's limit where there is one); This map (`nativeloader_sky_here`: Automatic, RTX sky, The
   map's own sky where it has one, Sky of the add-on and of each sky file), its help line, and "This map has no sky of

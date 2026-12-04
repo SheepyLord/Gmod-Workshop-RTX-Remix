@@ -1405,7 +1405,10 @@ concommand.Add("nativeloader_sky_night_reset", function()
     print("[nativeloader] Night sky editor settings back to their defaults.")
 end)
 
-concommand.Add("nativeloader_sky_status", function()
+-- The lines nativeloader_sky_status prints; ADR 0336: the debug report's sky section reads them too.
+local function statusLines()
+    local out = {}
+    local function print(text) out[#out + 1] = text end
     local sky = now()
     local who = owner()
     print(string.format("[nativeloader] sky: %s; Remix API %s%s", physicalWanted() and "physical" or "the map's own",
@@ -1455,6 +1458,11 @@ concommand.Add("nativeloader_sky_status", function()
             or ((isfunction(library.EnvMuted) and library.EnvMuted()) and "muted by another light" or "on"))))
     print(string.format("[nativeloader] weather %s%s", weather.name or "left to Remix",
         enhanced.editor.own() and "; the Enhanced sky editor's own look" or ""))
+    return out
+end
+
+concommand.Add("nativeloader_sky_status", function()
+    for _, line in ipairs(statusLines()) do print(line) end
 end)
 
 ---------------------------------------------------------------- the panel
@@ -1483,6 +1491,14 @@ NATIVELOADER_SKY = {
     end,
     -- The chat line's words for the sky now, in English (the console's) or translated.
     line = function(translate) return message(translate == true) end,
+    -- ADR 0336, for the debug report: nativeloader_sky_status's lines, and a copy of every option this sky last gave
+    -- Remix (option -> text), the live side RemixConfig.GetConfigVariable cannot read.
+    status = statusLines,
+    sentOptions = function()
+        local out = {}
+        for option, text in pairs(sent) do out[option] = text end
+        return out
+    end,
     ready = ready,
     model = model,
     presets = presets,

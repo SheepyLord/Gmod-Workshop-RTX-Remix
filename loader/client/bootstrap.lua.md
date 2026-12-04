@@ -32,3 +32,5 @@ Owned OnGamemodeLoaded, PostGamemodeLoaded, Initialize and InitPostEntity regist
 the payload loads are tracked and, if still registered with the same function, replayed once each
 in that order (those events happened before this late initialization). Registrations of other code
 are never replayed.
+
+ADR 0336: the catalog may hold other verified RTX packages' add-on Lua (their own add-on folders); the initializer runs every owned key in the same order and scope, so a package's Lua meets the RTX package's globals as in single player, and `NATIVELOADER_CLIENT_PAYLOAD.packages` copies the API's `packages`, the ids of the other packages that joined.

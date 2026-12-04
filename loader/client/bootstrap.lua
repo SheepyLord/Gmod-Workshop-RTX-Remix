@@ -220,7 +220,11 @@ for _, event in ipairs(replayed) do
         end
     end
 end
+-- ADR 0336: the other verified RTX packages whose Lua joined the RTX package's here.
+local packages = {}
+for i, id in ipairs(type(api.packages) == 'table' and api.packages or {}) do packages[i] = id end
 NATIVELOADER_CLIENT_PAYLOAD = {identity = api.identity, loaded = loaded, errors = errors, multiplayer = true,
-    missing_server_channels = missingChannels, server_entities = delivered, normally_loaded = normallyLoadedList}
+    missing_server_channels = missingChannels, server_entities = delivered, normally_loaded = normallyLoadedList,
+    packages = packages}
 for _, reason in ipairs(errors) do MsgN('[NativeLoader RTX client] ' .. reason) end
 api.finish(loaded, #errors, 'verified client payload loaded')

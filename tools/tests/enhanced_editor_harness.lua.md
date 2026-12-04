@@ -16,6 +16,11 @@ coefficients and checks that density and tint keep their values. A version-1 fil
 line both acquire the library default. Copying either back as version 2 preserves every original field.
 Invalid absorption vectors and incomplete version-2 looks are rejected as a whole.
 
+The Preset weather case (ADR 0333) picks a weather there and on a production Sky and weather page: the weather setting
+follows, the weather's look fills the controls, My own look goes off, the box shows the weather, the editor's choice
+blends in two seconds and the Sky page's in the Weather change time; after an edit, the weather the sky already has,
+chosen again on either page or by Reset to current weather, ends the own look; "(leave to Remix)" turns it off too.
+
 In-memory DATA files and a clipboard stand in for the game's I/O. The JSON double emits compact canonical fixtures
 and returns their decoded values, including native decoder cases that collapse duplicates or nulls. The harness
 checks atomic validation, strict names, failed replacement, selection, saving, sharing, loading and deletion.

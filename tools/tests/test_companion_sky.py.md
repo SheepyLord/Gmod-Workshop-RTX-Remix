@@ -2,6 +2,13 @@
 
 The ADR 0249 map-choice and Enhanced ownership cases also check the physical-sky ownership snapshot consumed by the issue 18 render guard.
 
+ADR 0333: a chosen weather is followed (the weather's look in the editor's controls, My own look off), so a first edit
+starts from the sky shown and another weather replaces an own look; the editor harness drives the Preset weather box
+and the Sky page's Weather box. ADR 0334: with a stand-in Light2RTX, the RTX sky (Enhanced and Standard) mutes the map
+lights' sun under its own name, the map's own sky and a map add-on's sky (fixed from the start, or claimed later) lift
+that mute, another asker's mute stays, and a reloaded library is asked again; under Enhanced the night and noon sun
+also go out on `rtx.atmosphere.sunElevation`/`sunRotation`, equal to the NUMOS sun.
+
 Task NC checks the archived Enhanced star-source choice through startup, live edits, reset, provider changes,
 VR and map ownership. It exercises every night editor option at its native key, the image layer scales, Moon
 size, disc gain and glow, shooting stars, and the isolation of physical night lighting from Standard's

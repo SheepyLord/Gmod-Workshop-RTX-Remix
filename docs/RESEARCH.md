@@ -12521,3 +12521,31 @@ read every 0.25 s for 3 to 6 s; a shot of 154 engine health and 4 N s from 2 m a
   NPC; the Model Hotloader's eye adapter (`native_tools.lua`) keeps it as `ent.MMDEyeTarget` and turns the eye bones.
   For a ragdoll the target is in the eyes attachment's frame. EEER's living expressions start from a function local to
   its file (`trigger_expression`): another add-on cannot start one.
+
+## The map's sun under the RTX sky, the Weather box and the editor, GMod's default branch name (2026-12-03, Claude; [ADR 0333](decisions/0333-the-weather-setting-and-the-editors-preset-weather-are-one-choice.md), [ADR 0334](decisions/0334-the-rtx-sky-keeps-the-maps-sun-dark-at-night.md), [report](handover/sky-qol-report.md))
+
+- **The RTX fixes' map lights make the map's sun a light without a time of day.** With the light updater off
+  (`rtx_lightupdater` 0, its default, `cl_rtx_light_updater.lua:17`), `ApplyLightupdaterState` (`cl_rtx_settings.lua`,
+  0.5 s after `InitPostEntity`) sets `rtx_api_map_lights_autospawn 1` and the game's lights ignored; Light2RTX
+  (`cl_remix_api_map_lights.lua`) processes the map's lights 1.5 s after `InitPostEntity`
+  (`rtx_api_map_lights_autospawn_delay`) and turns `light_environment` into `RemixLight.CreateDistant` with radiance
+  `pow(C/255, 2.2) * I * hdrScale * vrad_scale * env_brightness_mult` along the entity's angles. `envBrightnessMult()`
+  answers 0 while any asker holds `Light2RTX.SetEnvMuted` (lines 26-33, 2546-2551), at creation and update alike.
+- **The Standard sky's sun options make no light under the Enhanced sky.** `RtxAtmosphere::updateFrame`
+  (`rtx_atmosphere.cpp:3160-3172` of the runtime's patched tree) returns before its LUTs, `getAtmosphereArgs` and
+  `syncDistantLights` unless the sky mode is `SkyMode::Numos` (Standard, `rtx.skyMode 1`); `syncDistantLights`
+  (3511-3515) drops the sun light in any other mode. `getAtmosphereArgs` (1027-1045) is where
+  `rtx.atmosphere.sunElevation` and `sunRotation` are read.
+- **gm_construct RTX's sun** (the installed item's Lua equals its fork source, `garrysmod/addons/gm_construct_rtx`):
+  `cl_main.lua:154-176` wraps `RemixConfig.SetConfigVariable` to see the companion's `rtx.atmosphere.sunElevation`
+  and `sunRotation`; `M.Sun()` (182-188) falls back to its own sun, 40 degrees at azimuth 126 (`sh_config.lua:84-92`),
+  when it has seen none. Its haze sun (`UpdateHazeSun`, 202-224, radiance 0.22, volumetric scale 10, the mapper's
+  `light_environment` bearing) fades out only below -2 degrees, and its fixtures' night lights follow
+  `NightLevel()` (190-196) of the same sun. It claims the sky with Follow the map's sun ticked (87-89) and clears
+  Light2RTX's lights at its start and three more times, 20 s apart (396-402).
+- **The Enhanced editor's own look before ADR 0333.** `E.selectWeather` (`enhanced_sky.lua`) kept an own look on
+  across a weather change, so the weather changed only the host's rain, snow and sand; any edit and every Start from
+  pick turned the own look on.
+- **GMod's default branch says "unknown".** In build 27124575, `garrysmod/html/js/menu/control.Menu.js:330` sets
+  `gScope.Branch` from `BRANCH`, and `garrysmod/html/menu.html:40` shows "You are on the ... branch" only when it is not
+  `'unknown'`; the loader's diagnostics panel (`loader/proxy/ui/mainmenu.js`) printed it as it came.

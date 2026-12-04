@@ -27,233 +27,233 @@ msgstr ""
 msgid "Effect categories: %d observed materials"
 msgstr "효과 분류: 관찰된 머티리얼 %d개"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1417
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1492
 msgid "Clear"
 msgstr "맑음"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1417
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1492
 msgid "Partly cloudy"
 msgstr "구름 조금"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1417
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1492
 msgid "Overcast"
 msgstr "흐림"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1418
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1493
 msgid "Hazy"
 msgstr "연무"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1418
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1493
 msgid "Foggy"
 msgstr "안개"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1418
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1493
 msgid "Drizzle"
 msgstr "이슬비"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1418
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1493
 msgid "Rain"
 msgstr "비"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1419
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1494
 msgid "Thunderstorm"
 msgstr "뇌우"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1419
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1494
 msgid "Snow"
 msgstr "눈"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1419
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1494
 msgid "Blizzard"
 msgstr "눈보라"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1420
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1495
 msgid "Sandstorm"
 msgstr "모래폭풍"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1420
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1495
 msgid "Smog"
 msgstr "스모그"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1422
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1497
 msgid "Spring"
 msgstr "봄"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1422
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1497
 msgid "Summer"
 msgstr "여름"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1422
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1497
 msgid "Autumn"
 msgstr "가을"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1422
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1497
 msgid "Winter"
 msgstr "겨울"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1423
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1498
 msgid "New moon"
 msgstr "신월"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1423
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1498
 msgid "Waxing crescent"
 msgstr "초승달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1424
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1499
 msgid "First quarter"
 msgstr "상현달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1424
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1499
 msgid "Waxing gibbous"
 msgstr "차오르는 볼록달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1424
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1499
 msgid "Full moon"
 msgstr "보름달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1425
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1500
 msgid "Waning gibbous"
 msgstr "기우는 볼록달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1425
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1500
 msgid "Last quarter"
 msgstr "하현달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1426
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1501
 msgid "Waning crescent"
 msgstr "그믐달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1427
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1502
 msgid "No eclipse"
 msgstr "식 없음"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1427
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1502
 msgid "Lunar eclipse"
 msgstr "월식"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1427
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1502
 msgid "Solar eclipse"
 msgstr "일식"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1428
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1429
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1503
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1504
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1656
 msgid "Night sky image"
 msgstr "밤하늘 이미지"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1428
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1591
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1503
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1669
 msgid "Simulated stars"
 msgstr "절차적으로 생성한 별"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1429
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1504
 msgid "Real stars"
 msgstr "실제 별"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1431
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1506
 msgid "Sunrise"
 msgstr "일출"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1431
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1506
 msgid "Morning"
 msgstr "아침"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1431
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1506
 msgid "Noon"
 msgstr "정오"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1432
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1507
 msgid "Sunset"
 msgstr "일몰"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1432
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1507
 msgid "Night"
 msgstr "밤"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1442
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1517
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1645
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:276
 msgid "The Remix API is not available in this session, so these settings cannot be applied. Run nativeloader_status for details."
 msgstr "이번 세션에서는 Remix API를 사용할 수 없어 이 설정들을 적용할 수 없습니다. 자세한 내용은 nativeloader_status를 실행하세요."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1446
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1521
 #, c-format
 msgid "On this map %s keeps a sky of its own, such as space, that no time of day or weather fits. It keeps that sky until a setting here is changed; your settings then replace it until the next map."
 msgstr "이 맵에서는 %s이(가) 우주처럼 시간대나 날씨가 어울리지 않는 고유한 하늘을 유지합니다. 여기서 설정을 변경할 때까지 그 하늘을 유지하며, 변경하면 다음 맵까지 이 메뉴의 설정으로 대체합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1448
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1523
 #, c-format
 msgid "On this map %s also sets the sky. It keeps its sky while Follow the map's sun is ticked and nothing here is changed; otherwise your settings here replace it."
 msgstr "이 맵의 하늘도 %s이(가) 설정합니다. '맵의 태양 따르기'가 선택되어 있고 여기서 설정을 변경하지 않은 동안에는 해당 하늘을 유지하며, 그렇지 않으면 이 메뉴의 설정으로 대체합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1456
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:130
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1531
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:133
 msgid "Enhanced sky is unavailable in VR. The RTX sky uses Standard."
 msgstr "VR에서는 향상 모드를 사용할 수 없습니다. RTX 하늘은 표준 모드로 표시됩니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1481
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1556
 msgid "This map"
 msgstr "이 맵"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1485
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1560
 msgid "Remembered for this map. Automatic shows the sky of the map's RTX version where it has one, else the choice under Other maps."
 msgstr "이 맵에 대해 기억됩니다. '자동'은 맵의 RTX 버전에 고유한 하늘이 있으면 그 하늘을, 없으면 '다른 맵'의 선택을 표시합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1486
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1561
 msgid "This map has no sky of its own to switch to."
 msgstr "이 맵에는 전환할 고유한 하늘이 없습니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1487
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1562
 msgid "Other maps"
 msgstr "다른 맵"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1488
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "RTX sky"
 msgstr "RTX 하늘"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1489
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1564
 msgid "Their own sky"
 msgstr "맵 고유의 하늘"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1490
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1565
 msgid "The RTX sky has a sun, clouds, stars and a moon, and lights the map from them. A map's own sky shows its sky textures and, where it has one, its 3D skybox."
 msgstr "RTX 하늘에는 태양, 구름, 별, 달이 있고, 이것들이 맵을 비춥니다. 맵 고유의 하늘은 하늘 텍스처와, 있다면 3D 스카이박스를 표시합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1491
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1566
 msgid "Say which sky shows"
 msgstr "표시되는 하늘 알리기"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1492
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
 msgid "A chat line at each map's start says which sky shows and how to switch."
 msgstr "각 맵이 시작될 때 채팅에 어떤 하늘이 표시되는지와 전환 방법을 한 줄로 알립니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1493
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1568
 msgid "Sky quality"
 msgstr "하늘 품질"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1493
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1568
 msgid "Standard"
 msgstr "표준"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1493
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1568
 msgid "Enhanced"
 msgstr "향상"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1494
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1569
 msgid "Enhanced, the default, adds denser clouds, sun rays and lit mist. Both skies use the Night sky editor for image layers and shooting stars."
 msgstr "기본값인 향상 모드에서는 더 짙은 구름과 햇살 기둥, 빛을 받는 안개가 나타납니다. 두 하늘 모두 밤하늘 편집기에서 이미지 레이어와 별똥별을 조절할 수 있습니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1495
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1570
 msgid "Enhanced detail"
 msgstr "향상 모드 품질"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1496
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1571
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "Automatic"
 msgstr "자동"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1496
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1571
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:221
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:244
@@ -262,13 +262,13 @@ msgstr "자동"
 msgid "High"
 msgstr "높음"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1496
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1571
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:221
 msgid "Medium"
 msgstr "중간"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1496
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1571
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:221
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:314
@@ -276,286 +276,287 @@ msgstr "중간"
 msgid "Low"
 msgstr "낮음"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1497
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
 msgid "Automatic uses the loader's performance tier for clouds and mist."
 msgstr "자동으로 설정하면 로더의 성능 등급에 따라 구름과 안개의 품질이 결정됩니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1498
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
 msgid "Shape clouds, air and light in the Enhanced sky editor. Set the Moon's size, brightness and glow in the Night sky editor for either sky."
 msgstr "향상 하늘 편집기에서 구름과 대기, 빛을 조절하세요. 두 하늘 모두 밤하늘 편집기에서 달의 크기와 밝기, 달 주위의 광채를 설정합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1503
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
 msgid "Time of day, weather and the night sky are the RTX sky's. On a map that shows another sky, changing one of them shows the RTX sky until the next map starts."
 msgstr "시각, 날씨, 밤하늘은 RTX 하늘의 설정입니다. 다른 하늘을 표시하는 맵에서 이 중 하나를 변경하면 다음 맵이 시작될 때까지 RTX 하늘이 표시됩니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1504
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1579
 msgid "No horizon"
 msgstr "지평선 없음"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1505
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1580
 msgid "For maps that float in the sky or in space: below the horizon the sky goes on, with clouds, the stars and the moon, instead of the haze of a ground."
 msgstr "하늘이나 우주에 떠 있는 맵용입니다. 지평선 아래에는 지면의 연무 대신 하늘이 이어지고, 구름과 별과 달이 보입니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1506
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1581
 msgid "Follow the map's sun"
 msgstr "맵의 태양 따르기"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1507
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1582
 msgid "Puts the sun where the map's own sun is; on a map whose add-on sets its own sky, such as Modern House RTX, keeps that sky. Moving Time of day or Sun direction turns this off."
 msgstr "태양을 맵 자체의 태양 위치에 맞춥니다. Modern House RTX처럼 애드온이 자체 하늘을 설정하는 맵에서는 해당 하늘을 유지합니다. 시각이나 태양 방향을 변경하면 이 옵션이 꺼집니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1508
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1583
 msgid "Time of day"
 msgstr "시각"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1512
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
 #, c-format
 msgid "Now %s"
 msgstr "현재 %s"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1530
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1605
 msgid "Sun direction"
 msgstr "태양 방향"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1531
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1606
 msgid "Turns the sun's path around the sky."
 msgstr "태양의 이동 경로를 수평으로 회전합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1532
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1571
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1607
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1649
 msgid "Time passes"
 msgstr "시간 흐름"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1533
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1608
 msgid "Day length (min)"
 msgstr "하루 길이(분)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1534
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1609
 msgid "Time passes is on by default. A whole day takes 20 real minutes; untick Time passes to stop the clock."
 msgstr "시간 흐름은 기본으로 켜져 있습니다. 하루는 실제 시간으로 20분입니다. 시간 흐름을 끄면 시계가 멈춥니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1535
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1610
 msgid "Sky update interval (s)"
 msgstr "하늘 갱신 간격(초)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1536
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1611
 msgid "How often the sun, moon, stars and weather move, in seconds: 0.02 is 50 times a second, 0 is every frame. A longer interval costs a little less frame time, but the sky moves in steps."
 msgstr "해, 달, 별, 날씨를 갱신하는 간격(초)입니다. 0.02는 초당 50번, 0은 매 프레임입니다. 간격을 늘리면 프레임 시간이 조금 줄지만 하늘이 끊기듯 움직입니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1537
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1612
 msgid "Season"
 msgstr "계절"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1538
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1597
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1613
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1675
 msgid "Moon"
 msgstr "달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1539
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1614
 msgid "Moon by day"
 msgstr "낮의 달"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1540
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1615
 msgid "How bright the moon is while the sun is up. At 1 it is as bright as the real Moon: a pale disc over the blue sky, a quarter clear in the afternoon, a crescent faint near the sun. Higher makes it stand out; 0 hides it by day."
 msgstr "해가 떠 있는 동안 달의 밝기입니다. 1이면 실제 달과 같은 밝기로, 파란 하늘 위에 연한 원반으로 보입니다. 상현달은 오후에 또렷이 보이고, 초승달은 해 가까이에서 희미하게 보입니다. 값을 높이면 더 눈에 띄고, 0이면 낮에는 달을 숨깁니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1541
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1616
 msgid "Eclipse"
 msgstr "일식·월식"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1542
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1617
 msgid "Eclipse progress"
 msgstr "식 진행"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1543
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1618
 msgid "At 0 the eclipse begins. Lunar totality starts at 70. At 90 a solar eclipse is total or leaves a ring if the Moon looks smaller than the Sun. At 100 the discs are centred. Choosing an eclipse sets the phase and moves the clock if needed."
 msgstr "0에서 식이 시작되고 70에서 개기월식에 이릅니다. 일식은 90에서 개기일식이 되며, 달이 해보다 작게 보이면 빛의 고리가 남습니다. 100에서는 중심이 일치합니다. 식을 선택하면 달의 위상이 정해지고 필요할 때 시각도 바뀝니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1544
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1575
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1619
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1653
 msgid "Night sky"
 msgstr "밤하늘"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1545
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1620
 msgid "This choice sets the stars in Standard. For Enhanced, use Stars in the Night sky editor."
 msgstr "이 선택은 표준 하늘의 별에 적용됩니다. 향상 모드에서는 밤하늘 편집기의 ‘별’을 사용하세요."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1546
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1621
 msgid "The Night sky editor, next to this page, sets how each part of the night sky looks."
 msgstr "이 페이지 옆의 ‘밤하늘 편집기’에서 밤하늘의 각 요소가 어떻게 보일지 설정합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1547
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1622
 msgid "Weather"
 msgstr "날씨"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1548
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1623
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:285
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:289
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:186
 msgid "(leave to Remix)"
 msgstr "(Remix에 맡김)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1550
-msgid "Clouds, haze, fog, rain and snow, from Remix's own weather presets."
-msgstr "Remix 자체의 날씨 프리셋으로 표현하는 구름, 연무, 안개, 비, 눈입니다."
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1628
+msgid "Clouds, haze, fog, rain and snow. The Enhanced sky editor's Preset weather is the same setting: choosing a weather fills the editor with its settings and turns My own look off."
+msgstr "구름, 연무, 안개, 비, 눈입니다. 향상 하늘 편집기의 ‘프리셋 날씨’와 같은 설정으로, 날씨를 선택하면 그 값이 편집기에 채워지고 ‘내 하늘 설정 사용’이 꺼집니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1551
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1629
 msgid "Weather change (s)"
 msgstr "날씨 전환(초)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1552
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1630
 msgid "How long a change of weather takes."
 msgstr "날씨가 바뀌는 데 걸리는 시간."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1553
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1631
 msgid "Reset the sky and weather"
 msgstr "하늘과 날씨 초기화"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1569
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1647
 msgid "How each part of the night sky looks. Brightness: 1 is as drawn, 0 hides it. Colour: 0 is grey, 1 as drawn, 2 stronger. Look up at the night sky while you drag."
 msgstr "밤하늘 각 요소의 모습입니다. 밝기: 1은 원래대로, 0은 숨김. 색: 0은 회색, 1은 원래대로, 2는 더 진하게. 슬라이더를 움직이면서 밤하늘을 올려다보세요."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1570
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1648
 msgid "Go to night"
 msgstr "밤으로 이동"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1650
 msgid "Untick Time passes to keep the night while you edit."
 msgstr "‘시간 흐름’을 해제하면 편집하는 동안 밤이 유지됩니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1580
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1651
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1658
 msgid "Stars"
 msgstr "별"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1652
 msgid "For Enhanced, choose Night sky image for the four editable layers or Real stars for the star catalogue and Milky Way."
 msgstr "향상 모드용 설정입니다. ‘밤하늘 이미지’를 선택하면 네 레이어를 편집할 수 있고, ‘실제 별’을 선택하면 별 목록에 실린 별과 은하수가 보입니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1654
 msgid "Standard uses this choice for its night sky image or simulated stars."
 msgstr "표준 모드에서 밤하늘 이미지와 절차적으로 생성한 별 중 하나를 고릅니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1579
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1657
 msgid "All layers"
 msgstr "모든 레이어"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1581
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1659
 msgid "Star colour"
 msgstr "별 색"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1582
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1660
 msgid "Constellations"
 msgstr "별자리"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1583
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1661
 msgid "Constellation colour"
 msgstr "별자리 색"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1584
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1662
 msgid "The constellations' bright blue and violet stars. They come out with the first stars at dusk; the Milky Way and the nebulae wait for full darkness."
 msgstr "별자리를 이루는 밝은 파란색과 보라색 별입니다. 해 질 녘 첫 별들과 함께 나타나며, 은하수와 성운은 완전히 어두워진 뒤에 나타납니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1663
 msgid "Milky Way"
 msgstr "은하수"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1586
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1664
 msgid "Milky Way colour"
 msgstr "은하수 색"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1665
 msgid "Nebulae"
 msgstr "성운"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1666
 msgid "Nebula colour"
 msgstr "성운 색"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1589
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1667
 msgid "Set a layer's brightness to 0 to hide it. Standard also releases its texture from video memory."
 msgstr "레이어 밝기를 0으로 설정하면 숨겨집니다. 표준 모드에서는 해당 텍스처의 비디오 메모리도 해제됩니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1592
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1670
 msgid "These sliders change Standard's simulated stars. For real stars in Enhanced, use Starlight and Star twinkle in the Enhanced sky editor."
 msgstr "이 슬라이더는 표준 모드의 절차적으로 생성한 별을 조절합니다. 향상 모드의 실제 별은 향상 하늘 편집기의 ‘별빛’과 ‘별의 반짝임’으로 조절하세요."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1593
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1598
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1608
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1612
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1671
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1676
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1686
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1690
 msgid "Brightness"
 msgstr "밝기"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1594
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1672
 msgid "Density"
 msgstr "밀도"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1595
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1673
 msgid "Twinkle"
 msgstr "반짝임"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1599
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1677
 msgid "Brightness changes the lunar disc in both skies and its light on the map in Standard. In Enhanced, use Moonlight in the Enhanced sky editor for light on the ground."
 msgstr "밝기는 두 하늘의 달 표면에 적용되며 표준 모드에서는 맵을 비추는 달빛도 바뀝니다. 향상 모드에서 지면을 비추는 빛은 향상 하늘 편집기의 ‘달빛’으로 조절하세요."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1600
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1678
 msgid "Size (degrees)"
 msgstr "크기(도)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1601
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1679
 msgid "How wide the moon looks: the real Moon is about 0.5 degrees. Its light on the map stays the same. A larger moon passes further from Earth's shadow, so it moves a little in the sky; eclipses follow its size."
 msgstr "달이 보이는 크기입니다. 실제 달은 약 0.5도입니다. 맵을 비추는 빛은 그대로입니다. 큰 달은 지구 그림자에서 더 멀리 지나가므로 하늘에서 위치가 조금 움직입니다. 일식·월식은 크기에 맞춰 바뀝니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1602
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1680
 msgid "Glow"
 msgstr "빛무리"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1603
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1681
 msgid "Earthshine"
 msgstr "지구조"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1604
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1682
 msgid "Glow surrounds the Moon in both skies. Earthshine adjusts its dark side in Standard. Enhanced calculates earthshine from the Moon's phase."
 msgstr "두 하늘 모두 달 주위에 광채가 생깁니다. ‘지구조’는 표준 모드에서 달의 어두운 면을 조절합니다. 향상 모드에서는 달의 위상으로 지구조를 계산합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1606
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1684
 msgid "Shooting stars"
 msgstr "별똥별"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1607
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1685
 msgid "Per minute"
 msgstr "분당"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1609
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1687
 msgid "Shooting stars work with either star source in both skies. Set the rate to 0 to turn them off."
 msgstr "두 모드 모두 어떤 별을 선택하든 별똥별이 나타납니다. 분당 횟수를 0으로 설정하면 꺼집니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1611
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1689
 msgid "Night glow"
 msgstr "대기광"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1613
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1691
 msgid "Night glow changes Standard's airglow between the stars. Enhanced keeps its physical airglow and zodiacal light."
 msgstr "‘대기광’은 표준 모드에서 별 사이에 보이는 대기의 빛을 조절합니다. 향상 모드는 물리적으로 계산한 대기광과 황도광을 유지합니다."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1614
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1692
 msgid "Reset the night sky"
 msgstr "밤하늘 초기화"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1626
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1626
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1627
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1629
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1704
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1704
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1705
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1707
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/nativeloader/guide_pages.lua:108
 msgid "Sky and weather"
 msgstr "하늘과 날씨"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1627
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1705
 msgid "Night sky editor"
 msgstr "밤하늘 편집기"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1629
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1707
 msgid "Enhanced sky editor"
 msgstr "향상 하늘 편집기"
 
@@ -1537,7 +1538,7 @@ msgid "End"
 msgstr "끝"
 
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:272
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:214
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:242
 msgid "Delete"
 msgstr "삭제"
 
@@ -2499,19 +2500,19 @@ msgstr "안갯속 조명"
 msgid "Lets lamps light Enhanced mist. Expect longer frame times near many lamps or with the flashlight on."
 msgstr "조명이 향상 안개를 비춥니다. 가까이에 조명이 많거나 손전등을 켜면 프레임 렌더링 시간이 길어집니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:240
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:252
 msgid "Invalid look. Check the file version, setting names and ranges."
 msgstr "유효하지 않은 하늘 설정입니다. 파일 버전과 설정 이름, 값의 범위를 확인하세요."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:262
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:274
 msgid "Use 1 to 32 letters, digits, hyphens or underscores. Choose a name that Windows can use for a file."
 msgstr "영문자, 숫자, 하이픈, 밑줄로 1~32자를 입력하세요. Windows 파일에 쓸 수 있는 이름이어야 합니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:263
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:275
 msgid "The look file could not be written or removed."
 msgstr "하늘 설정 파일을 쓰거나 삭제할 수 없습니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor.lua:303
+#: nativeloader/lua/nativeloader/enhanced_editor.lua:315
 msgid "A look with that name already exists."
 msgstr "같은 이름의 하늘 설정이 이미 있습니다."
 
@@ -2527,124 +2528,119 @@ msgstr "향상 안개"
 msgid "Remix fog near you"
 msgstr "가까운 곳에 Remix 안개"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:120
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:122
 msgid "Switch to Enhanced"
 msgstr "향상 모드로 전환"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:123
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:125
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:183
 msgid "My own look"
 msgstr "내 하늘 설정 사용"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:131
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:134
 msgid "These settings shape the Enhanced sky. Switch to Enhanced to see your edits."
 msgstr "이 설정은 향상 하늘에 적용됩니다. 변경을 보려면 향상 모드로 전환하세요."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:134
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:137
 msgid "A Remix fog preset is active. Clear it on the Remix settings page to see this look's fog."
 msgstr "Remix 안개 프리셋이 적용되어 있습니다. 이 하늘의 안개를 보려면 Remix 설정 페이지에서 프리셋을 해제하세요."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:156
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:160
 msgid "Editing a cloud or air setting turns on your look. Turn it off to follow the weather again. The weather always controls rain, snow and sand."
 msgstr "구름이나 대기를 편집하면 내 하늘 설정이 켜집니다. 끄면 다시 날씨를 따릅니다. 비, 눈, 모래는 항상 날씨가 결정합니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:157
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:161
 msgid "Light and mist"
 msgstr "빛과 안개"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:159
-msgid "Start from"
-msgstr "시작 설정"
-
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:165
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:189
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:233
-msgid "Choose a look"
-msgstr "하늘 설정 선택"
+msgid "Preset weather"
+msgstr "프리셋 날씨"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:171
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:197
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:177
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:183
 #, c-format
 msgid "My look (%s)"
 msgstr "내 설정 (%s)"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:173
-msgid "Choosing a starting look copies it into the controls. Light and mist settings apply to every look."
-msgstr "시작 설정을 선택하면 각 값이 편집기에 복사됩니다. 빛과 안개 설정은 모든 하늘에 공통입니다."
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:196
+msgid "Choosing a weather here also sets the Weather on the Sky and weather page: the sky changes to it, its settings fill the controls, and My own look turns off. Save your own look first if you want to keep it. Choosing a look fills the controls as your own look. Light and mist settings apply to every look."
+msgstr "여기서 날씨를 선택하면 ‘하늘과 날씨’ 페이지의 ‘날씨’도 바뀝니다. 하늘이 그 날씨로 바뀌고, 그 값이 편집기에 채워지며, ‘내 하늘 설정 사용’이 꺼집니다. 내 설정을 유지하려면 먼저 저장하세요. 설정을 선택하면 그 값이 내 설정으로 편집기에 채워집니다. 빛과 안개 설정은 모든 하늘에 공통입니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:177
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:207
 msgid "The look could not be loaded."
 msgstr "하늘 설정을 불러올 수 없습니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:183
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:213
 msgid "Reset to current weather"
 msgstr "현재 날씨로 재설정"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:185
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:215
 msgid "Choose a weather on the Sky page to reset to its look."
 msgstr "하늘 페이지에서 날씨를 선택하면 해당 설정으로 재설정할 수 있습니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:199
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:227
 #, c-format
 msgid "Look saved as %s."
 msgstr "하늘 설정을 %s 이름으로 저장했습니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:201
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:202
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:204
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:229
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:230
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:232
 msgid "Save as"
 msgstr "다른 이름으로 저장"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:202
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:230
 msgid "Use letters A to Z, numbers, hyphens or underscores, up to 32 characters."
 msgstr "영문자 A~Z, 숫자, 하이픈, 밑줄로 최대 32자까지 입력하세요."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:204
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:232
 #, c-format
 msgid "Replace saved look %s?"
 msgstr "저장된 하늘 설정 %s을(를) 바꿀까요?"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:205
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:233
 msgid "Replace"
 msgstr "바꾸기"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:205
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:221
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:233
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:249
 msgid "Cancel"
 msgstr "취소"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:209
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:214
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:237
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:242
 msgid "Delete saved look"
 msgstr "저장된 설정 삭제"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:214
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:242
 #, c-format
 msgid "Delete saved look %s?"
 msgstr "저장된 하늘 설정 %s을(를) 삭제할까요?"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:220
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:248
 #, c-format
 msgid "Deleted %s. Your current settings are still in the editor."
 msgstr "%s을(를) 삭제했습니다. 현재 값은 편집기에 남아 있습니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:223
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:251
 msgid "Copy look as text"
 msgstr "설정을 텍스트로 복사"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:225
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:253
 msgid "Look copied. Paste the line into another Enhanced sky editor to use it."
 msgstr "하늘 설정을 복사했습니다. 다른 향상 하늘 편집기에 이 한 줄을 붙여 넣으면 사용할 수 있습니다."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:227
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:228
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:255
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:256
 msgid "Paste a look"
 msgstr "하늘 설정 붙여넣기"
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:228
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:256
 msgid "Paste the line from Copy look as text."
 msgstr "‘설정을 텍스트로 복사’로 복사한 줄을 붙여 넣으세요."
 
-#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:235
+#: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:262
 msgid "Pasted look loaded. Use Save as to keep a named copy."
 msgstr "붙여 넣은 설정을 불러왔습니다. ‘다른 이름으로 저장’으로 이름을 붙여 보관하세요."
 
@@ -3886,44 +3882,44 @@ msgstr "전환할 고유한 하늘이 없습니다. 시각과 날씨: 생성 메
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "이 맵의 3D 스카이박스(배율 %d)는 아직 RTX에서 표시할 수 없습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
 msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
 msgstr "RTX Remix for Garry's Mod: Default Public Version으로 옮기기"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:41
 msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
 msgstr "Garry's Mod가 x86-64 베타를 종료합니다. RTX Remix for Garry's Mod는 이제 새 로더로 Default Public Version의 64비트 게임에서 실행됩니다. 옮기는 방법:"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:42
 msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
 msgstr "릴리스 페이지에서 새 로더를 다운로드하고, 페이지의 안내대로 그 파일들을 Garry's Mod 폴더의 bin\\win64에 넣으세요."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:43
 msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
 msgstr "Steam에서 Garry's Mod의 속성을 열고 베타에서 베타 참여를 '없음'(Default Public Version)으로 설정하세요."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:44
 msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
 msgstr "64비트 게임(Garry's Mod 폴더의 gmod_win64.exe)을 실행하세요. RTX Remix는 32비트 게임에서는 실행되지 않습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:45
 #, c-format
 msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 msgstr "사용 중인 로더(%s)는 이미 Default Public Version에서 실행됩니다. 다운로드할 것이 없습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:46
 msgid "Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are."
 msgstr "설치된 로더는 Garry's Mod가 x86-64 베타를 없앨 때까지 그 베타에서 계속 작동합니다. 설정, 애드온, 저장 파일은 그대로 남습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:38
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:47
 msgid "Download the new loader (GitHub)"
 msgstr "새 로더 다운로드(GitHub)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:39
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:48
 msgid "Download in China (Baidu)"
 msgstr "중국에서 다운로드(Baidu)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:49
 msgid "Hide until the next start"
 msgstr "다음 시작까지 숨기기"
 

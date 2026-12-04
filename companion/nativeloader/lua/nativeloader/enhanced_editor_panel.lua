@@ -115,13 +115,16 @@ local function group(panel, title, fields, ed, readers, open)
     return form
 end
 
-return function(panel, ed, weathers, weatherName, inVR, quality)
+-- chooseWeather(name): the weather chosen as Preset weather, the same choice as the Sky and weather page's Weather
+-- (ADR 0333); nativeloader_sky.lua sets it and has the editor follow it.
+return function(panel, ed, weathers, weatherName, inVR, quality, chooseWeather)
     local state = panel:Help("")
     local switch = panel:Button(L("Switch to Enhanced"), "nativeloader_sky_enhanced", "1")
     -- DForm docks a padded DSizeToContents row around each control. The row owns the space.
     local stateRow, switchRow = state:GetParent(), switch:GetParent()
     local own = panel:CheckBox(L("My own look"), "nativeloader_sky_own_look")
     local readers, lastState, lastFog, revision = {}, nil, nil, nil
+    local showChoice -- below: what Preset weather shows
     local function refresh()
         local status = inVR() and "vr" or (not quality:GetBool() and "standard" or
             (NATIVELOADER_SKY.enhanced() and "enhanced" or "map"))
@@ -149,6 +152,7 @@ return function(panel, ed, weathers, weatherName, inVR, quality)
             for _, read in ipairs(readers) do read() end
             revision = ed.revision
         end
+        if showChoice then showChoice() end
     end
     -- The checkbox lives as long as these controls, including when the page is rebuilt.
     local think = own.Think
@@ -156,22 +160,48 @@ return function(panel, ed, weathers, weatherName, inVR, quality)
     panel:ControlHelp(L("Editing a cloud or air setting turns on your look. Turn it off to follow the weather again. The weather always controls rain, snow and sand."))
     group(panel, N("Light and mist"), ed.style, ed, readers, false)
 
-    local start = panel:ComboBox(L("Start from"))
+    -- Preset weather (ADR 0333): the twelve weathers are the Sky and weather page's Weather, one choice; the built-in
+    -- looks and the saved looks below them fill the controls as the player's own look, as before.
+    local start = panel:ComboBox(L("Preset weather"))
     start:SetSortItems(false)
-    local selected, feedback, remove
+    local selected, feedback, remove, shown
     local function say(message) if IsValid(feedback) then feedback:SetText(message or "") end end
     local function choices()
         start:Clear()
-        start:SetValue(L("Choose a look"))
-        for _, w in ipairs(weathers) do start:AddChoice(L(w[1]), {values = ed.weather(w[2])}) end
+        shown = nil
+        for _, w in ipairs(weathers) do start:AddChoice(L(w[1]), {weather = w[2]}) end
         start:AddSpacer()
         for _, item in ipairs(ed.builtins) do start:AddChoice(L(item.name), {values = ed.builtin(item)}) end
         local names = ed.names()
         if #names > 0 then start:AddSpacer() end
         for _, id in ipairs(names) do start:AddChoice(string.format(L("My look (%s)"), id), {id = id}) end
     end
-    panel:ControlHelp(L("Choosing a starting look copies it into the controls. Light and mist settings apply to every look."))
+    -- What the sky shows: the weather it follows, or the player's own look (a saved one by its name).
+    function showChoice()
+        local text
+        if ed.own() then
+            text = selected and string.format(L("My look (%s)"), selected) or L("My own look")
+        else
+            local name = weatherName()
+            text = L("(leave to Remix)")
+            for _, w in ipairs(weathers) do
+                if w[2] == name then text = L(w[1]) break end
+            end
+        end
+        if text ~= shown then
+            shown = text
+            start:SetValue(text)
+        end
+    end
+    panel:ControlHelp(L("Choosing a weather here also sets the Weather on the Sky and weather page: the sky changes to it, its settings fill the controls, and My own look turns off. Save your own look first if you want to keep it. Choosing a look fills the controls as your own look. Light and mist settings apply to every look."))
     start.OnSelect = function(_, _, _, item)
+        if item.weather then
+            selected = nil
+            remove:SetEnabled(false)
+            say("")
+            chooseWeather(item.weather, true)
+            return
+        end
         local values, err = item.values, nil
         if item.id then values, err = ed.read(item.id) end
         if not values or not ed.load(values) then say(err or L("The look could not be loaded.")) return end
@@ -183,10 +213,9 @@ return function(panel, ed, weathers, weatherName, inVR, quality)
     panel:Button(L("Reset to current weather")).DoClick = function()
         local name = weatherName()
         if not name then say(L("Choose a weather on the Sky page to reset to its look.")) return end
-        ed.load(ed.weather(name))
         selected = nil
         remove:SetEnabled(false)
-        start:SetValue(L("Choose a look"))
+        chooseWeather(name, true)
         say("")
     end
     local function save(name, replace)
@@ -194,7 +223,6 @@ return function(panel, ed, weathers, weatherName, inVR, quality)
         if not id then say(err) return end
         selected = id
         choices()
-        start:SetValue(string.format(L("My look (%s)"), id))
         remove:SetEnabled(true)
         say(string.format(L("Look saved as %s."), id))
     end
@@ -230,7 +258,6 @@ return function(panel, ed, weathers, weatherName, inVR, quality)
             if not values then say(err) return end
             ed.load(values)
             selected = nil
-            start:SetValue(L("Choose a look"))
             remove:SetEnabled(false)
             say(L("Pasted look loaded. Use Save as to keep a named copy."))
         end)

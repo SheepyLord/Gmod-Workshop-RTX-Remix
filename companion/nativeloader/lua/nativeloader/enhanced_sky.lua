@@ -121,6 +121,8 @@ return function(model, set, configured, remixDefaults, forget)
     end
 
     function E.editLook(action, key, t)
+        -- Following a chosen weather (ADR 0333): the weather's change blends the sky (selectWeather), at its own pace.
+        if action == "follow" then return end
         if action ~= "edit" then
             transition(editor.own() and editor.look() or weather.presets[selected], t, 2)
         end

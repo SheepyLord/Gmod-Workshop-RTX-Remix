@@ -192,7 +192,7 @@ cmd("nativeloader_remix_fog","heavyFog") ctrl:Think()
 header(true,false)
 assert(stateLabel.text:find("A Remix fog preset is active",1,true))
 cmd("nativeloader_remix_fog","") ctrl:Think() header(false,false)
-local start=widgets["Start from"]
+local start=widgets["Preset weather"]
 local vis=widgets["Visibility (m)"]
 assert(vis.min==0 and vis.max==50000)
 local a=vis:TranslateSliderValues(0.1,0) assert(vis.val==50 and math.abs(a-0.1)<1e-6)
@@ -359,4 +359,43 @@ assert(not files[path] and not start.choices["My look (my-sky_1)"] and numos("ra
 files[folder.."my-sky_1.old.txt"]=text
 NATIVELOADER_SKY.buildEnhancedPanel(form())
 assert(files[path]==text and not files[folder.."my-sky_1.old.txt"])
-assert(widgets["Start from"].choices["My look (my-sky_1)"])
+assert(widgets["Preset weather"].choices["My look (my-sky_1)"])
+-- ADR 0333: Preset weather and the Sky and weather page's Weather are one choice. A weather chosen as Preset weather
+-- is the weather, its look fills the controls, My own look goes off and the sky follows in the editor's two seconds.
+local preset,own2=widgets["Preset weather"],widgets["My own look"]
+cmd("nativeloader_weather_seconds","30")
+assert(convars.nativeloader_sky_own_look:GetBool())
+own2:Think() assert(preset.val=="My own look",tostring(preset.val))
+preset:pick("Overcast")
+assert(convars.nativeloader_weather.value=="overcast" and not convars.nativeloader_sky_own_look:GetBool())
+assert(tonumber(convars.nativeloader_sky_look_cloud_density.value)==looks.overcast.cloudDensity)
+tick(2) assert(numos("cloudDensity")==M.optionText(looks.overcast.cloudDensity))
+own2:Think() assert(preset.val=="Overcast",tostring(preset.val))
+-- The Sky page's Weather: the same choice, in the Weather change time.
+local sky=form() NATIVELOADER_SKY.buildPanel(sky)
+local page=widgets.Weather
+page:pick("Rain")
+assert(convars.nativeloader_weather.value=="rainstorm" and not convars.nativeloader_sky_own_look:GetBool())
+assert(tonumber(convars.nativeloader_sky_look_cloud_density.value)==looks.rainstorm.cloudDensity)
+tick(2) assert(numos("cloudDensity")~=M.optionText(looks.rainstorm.cloudDensity))
+tick(29) assert(numos("cloudDensity")==M.optionText(looks.rainstorm.cloudDensity))
+own2:Think() assert(preset.val=="Rain",tostring(preset.val))
+-- After an edit, the weather the sky already has, chosen again on either page, ends the own look.
+cmd("nativeloader_sky_look_cloud_density","9")
+assert(convars.nativeloader_sky_own_look:GetBool() and numos("cloudDensity")=="9")
+own2:Think() assert(preset.val=="My own look")
+page:pick("Rain")
+assert(not convars.nativeloader_sky_own_look:GetBool() and convars.nativeloader_weather.value=="rainstorm")
+assert(tonumber(convars.nativeloader_sky_look_cloud_density.value)==looks.rainstorm.cloudDensity)
+tick(30) assert(numos("cloudDensity")==M.optionText(looks.rainstorm.cloudDensity))
+cmd("nativeloader_sky_look_cloud_density","9")
+preset:pick("Rain") assert(not convars.nativeloader_sky_own_look:GetBool())
+tick(2) assert(numos("cloudDensity")==M.optionText(looks.rainstorm.cloudDensity))
+-- Reset to current weather is the same: the weather's look, the own look off.
+cmd("nativeloader_sky_look_cloud_density","9")
+widgets["Reset to current weather"]:DoClick()
+assert(not convars.nativeloader_sky_own_look:GetBool() and convars.nativeloader_sky_look_cloud_density.value~="9")
+-- Left to Remix: the own look goes off and Preset weather says so.
+page:pick("(leave to Remix)") own2:Think()
+assert(convars.nativeloader_weather.value=="" and not convars.nativeloader_sky_own_look:GetBool())
+assert(preset.val=="(leave to Remix)",tostring(preset.val))

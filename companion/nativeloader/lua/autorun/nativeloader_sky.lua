@@ -576,9 +576,10 @@ local function weatherNow(t)
     return values, progress
 end
 
-local function setWeather(instantly)
+-- seconds: how long the change takes, instead of the Weather change setting (the editor's quick choice, ADR 0333).
+local function setWeather(instantly, seconds)
     local name = weatherName()
-    local seconds = instantly and 0 or math.max(cv.nativeloader_weather_seconds:GetFloat(), 0)
+    seconds = instantly and 0 or (seconds or math.max(cv.nativeloader_weather_seconds:GetFloat(), 0))
     enhanced.rain(name, name and presets.presets[name].precipitationIntensity or 0, CurTime(), seconds)
     if enhanced.active then enhanced.selectWeather(name, CurTime(), seconds) end
     if not name then
@@ -592,6 +593,15 @@ local function setWeather(instantly)
     weather.from = (not instantly and weather.values) or target
     weather.to, weather.name, weather.began = target, name, t
     weather.seconds = seconds
+end
+
+-- The Weather setting and the Enhanced sky editor's Preset weather are one choice (ADR 0333): a weather the player
+-- chooses on either page puts its look in the editor's controls and turns My own look off, and its change blends the
+-- sky (setWeather). Before, an own look stayed on and a new weather changed only the rain and snow, so after any edit
+-- in the editor the Weather setting seemed to do nothing (the user's report of 2026-12-03).
+local function followWeather()
+    local name = weatherName()
+    enhanced.editor.follow(name and enhanced.editor.weather(name) or nil)
 end
 
 ---------------------------------------------------------------- whose sky it is
@@ -779,6 +789,22 @@ end
 
 local physical -- what the sky is now: true physical, false the map's own sky, nil not set yet
 local ownsSkyDraws = false
+
+-- The map's sun as the RTX fixes' map lights make it (ADR 0334, GitHub issue 22): with Remix API lights (the light
+-- updater off, the 64-bit game's default) Light2RTX turns the map's light_environment into a distant light of the
+-- map's own direction and brightness that knows no time of day, so at night it lit the map "from nowhere", and by day
+-- it was a second sun beside the RTX sky's. While the companion shows the RTX sky, whose own sun lights the map by day
+-- and sets at night, that light is muted for this session (Light2RTX.SetEnvMuted, per asker; the RT light tool's
+-- distant light asks under its own name); the map's own sky, or another add-on's, keeps it.
+local MAP_SUN_KEY = "nativeloader_sky"
+local mapSunMuted, mapSunLibrary = false, nil
+local function muteMapSun(muted)
+    local library = Light2RTX
+    if not (istable(library) and isfunction(library.SetEnvMuted)) then return end
+    if mapSunMuted == muted and mapSunLibrary == library then return end
+    library.SetEnvMuted(MAP_SUN_KEY, muted)
+    mapSunMuted, mapSunLibrary = muted, library
+end
 local function pushStarSources()
     set("rtx.atmosphere.starMapEnable", standardNightImage() and "True" or "False")
     if enhanced.active then
@@ -789,6 +815,7 @@ end
 
 local function pushSky()
     local want = physicalWanted()
+    muteMapSun(enhanced.active or want)
     if enhanced.active then
         enhanced.pushSky(cv.nativeloader_sky_enhanced_quality:GetString(), nightValue("nativeloader_sky_moon_size"),
             nightValue("nativeloader_sky_moon_brightness"))
@@ -816,6 +843,12 @@ local function pushCelestial()
     local sky = now()
     if enhanced.active then
         enhanced.celestial(sky, clock or 12, season(), north(), eclipse(), moonByDay())
+        -- The same sun on the Standard sky's two options (ADR 0334): map add-ons made before the Enhanced sky follow the
+        -- companion's clock by watching RemixConfig.SetConfigVariable for them (the gm_construct and gm_flatgrass
+        -- remasters' night lights and haze sun did, and under Enhanced kept their own daytime sun all night). The
+        -- runtime draws the Enhanced sky without them: the Standard sky's sun light exists in Standard alone.
+        set("rtx.atmosphere.sunElevation", string.format("%.3f", sky.sun.elevation))
+        set("rtx.atmosphere.sunRotation", string.format("%.3f", sky.sun.bearing))
         return
     end
     set("rtx.atmosphere.sunElevation", string.format("%.3f", sky.sun.elevation))
@@ -884,7 +917,11 @@ local function apply()
     selectProvider()
     pushHorizon(false)
     pushNightSky(nil)
-    if not inCharge() then ownsSkyDraws = false return end
+    if not inCharge() then
+        ownsSkyDraws = false
+        muteMapSun(false)
+        return
+    end
     pushSky()
     if physical then
         pushCelestial()
@@ -1071,7 +1108,11 @@ timer.Create("nativeloader_sky", interval(), 0, function()
     followMapAddon()
     if not clock or leaving then return end
     if wantEnhanced() ~= enhanced.active or enhanced.hasSavedVolume() then apply() end
-    if not inCharge() then ownsSkyDraws = false return end
+    if not inCharge() then
+        ownsSkyDraws = false
+        muteMapSun(false)
+        return
+    end
     local t = RealTime()
     local dt = lastTick and math.max(t - lastTick, 0) or 0
     lastTick = t
@@ -1108,7 +1149,10 @@ end
 hook.Add("NativeLoaderSkySet", "nativeloader_sky", function()
     if overruled() and owner() and ready() then applyAll() end
     if enhanced.active and not wantEnhanced() then apply() end
-    if not inCharge() then ownsSkyDraws = false end
+    if not inCharge() then
+        ownsSkyDraws = false
+        muteMapSun(false)
+    end
 end)
 
 hook.Add("NativeLoaderRemixFogChanged", "nativeloader_sky", function()
@@ -1125,6 +1169,28 @@ timer.Create("nativeloader_sky_owned", 10, 0, function()
 end)
 
 ---------------------------------------------------------------- settings changing
+
+-- A weather chosen on the Sky and weather page or as the editor's Preset weather (ADR 0333). A new one goes through
+-- its setting (changed, below); the one the sky already has ends the player's own look the same way. Chosen in the
+-- editor (quick), the sky changes in the editor's two seconds, as its looks do, not in the Weather change time.
+local EDITOR_SECONDS = 2
+local quickWeather -- the weather the editor just chose, until its setting's change arrives
+local function chooseWeather(name, quick)
+    name = isstring(name) and name or ""
+    if cv.nativeloader_weather:GetString() ~= name then
+        quickWeather = quick and name or nil
+        RunConsoleCommand("nativeloader_weather", name)
+        return
+    end
+    if not enhanced.editor.own() then return end
+    followWeather()
+    if not clock then return end
+    takenOver = true
+    setWeather(false, quick and EDITOR_SECONDS or nil)
+    apply()
+    syncEngine()
+    syncSkyname()
+end
 
 local function changed(name, _, value)
     if name == "nativeloader_sky_enhanced_stars" then
@@ -1210,7 +1276,10 @@ local function changed(name, _, value)
         or name == "nativeloader_sky_eclipse_amount") and followNorth then
         startClock()
     elseif name == "nativeloader_weather" then
-        setWeather(false)
+        local quick = quickWeather ~= nil and quickWeather == value
+        quickWeather = nil
+        followWeather()
+        setWeather(false, quick and EDITOR_SECONDS or nil)
     end
     apply()
     -- A map's own sky gives way to the RTX sky until the next map's start (ADR 0249, as ADR 0248 for an add-on's).
@@ -1379,7 +1448,13 @@ concommand.Add("nativeloader_sky_status", function()
     local info = mapInfo or {}
     print(string.format("[nativeloader] map sky %q%s; map sun %s", info.skyname or "", info.mood and (" (" .. info.mood .. ")") or "",
         info.sun and string.format("%.1f deg high at bearing %.1f", info.sun.elevation, info.sun.bearing) or "none"))
-    print(string.format("[nativeloader] weather %s", weather.name or "left to Remix"))
+    -- ADR 0334: whether the RTX fixes' map lights' sun (Light2RTX's light_environment) is muted for the RTX sky.
+    local library = istable(Light2RTX) and Light2RTX or nil
+    print(string.format("[nativeloader] map lights' sun: %s", not library and "no map lights"
+        or ((mapSunMuted and mapSunLibrary == library) and "muted for the RTX sky"
+            or ((isfunction(library.EnvMuted) and library.EnvMuted()) and "muted by another light" or "on"))))
+    print(string.format("[nativeloader] weather %s%s", weather.name or "left to Remix",
+        enhanced.editor.own() and "; the Enhanced sky editor's own look" or ""))
 end)
 
 ---------------------------------------------------------------- the panel
@@ -1547,7 +1622,10 @@ local function buildPanel(panel)
     local box = panel:ComboBox(L("Weather"), "nativeloader_weather")
     box:AddChoice(L("(leave to Remix)"), "")
     for _, choice in ipairs(WEATHERS) do box:AddChoice(L(choice[1]), choice[2]) end
-    panel:ControlHelp(L("Clouds, haze, fog, rain and snow, from Remix's own weather presets."))
+    -- One choice with the Enhanced sky editor's Preset weather (ADR 0333): the weather the sky already has, chosen
+    -- again, also ends My own look there.
+    box.OnSelect = function(_, _, value, data) chooseWeather(data or value) end
+    panel:ControlHelp(L("Clouds, haze, fog, rain and snow. The Enhanced sky editor's Preset weather is the same setting: choosing a weather fills the editor with its settings and turns My own look off."))
     panel:NumSlider(L("Weather change (s)"), "nativeloader_weather_seconds", 0, 300, 0)
     panel:ControlHelp(L("How long a change of weather takes."))
     panel:Button(L("Reset the sky and weather"), "nativeloader_sky_reset")
@@ -1618,7 +1696,7 @@ NATIVELOADER_SKY.buildPanel = buildPanel
 NATIVELOADER_SKY.buildNightPanel = buildNightPanel
 local editorPanel = include("nativeloader/enhanced_editor_panel.lua")
 local function buildEnhancedPanel(panel)
-    editorPanel(panel, enhanced.editor, WEATHERS, weatherName, enhanced.inVR, cv.nativeloader_sky_enhanced)
+    editorPanel(panel, enhanced.editor, WEATHERS, weatherName, enhanced.inVR, cv.nativeloader_sky_enhanced, chooseWeather)
 end
 NATIVELOADER_SKY.buildEnhancedPanel = buildEnhancedPanel
 

@@ -223,6 +223,18 @@ return function(weather)
         notify("load")
         return true
     end
+    -- The editor follows a weather (ADR 0333): the weather's look in the controls and the player's own look off,
+    -- written as the editor's own, so no change is taken for the player's edit. The weather's change itself
+    -- (nativeloader_sky.lua) blends the sky; without a weather (left to Remix) only the own look goes off.
+    function ed.follow(values)
+        writing = true
+        if values and ed.check(values) then
+            for key, f in pairs(ed.fields) do ed.write(f, values[key]) end
+        end
+        own:SetString("0")
+        writing = false
+        notify("follow")
+    end
     function ed.builtin(choice)
         local base = {}
         for key, value in pairs(weather.defaults) do base[key] = value end

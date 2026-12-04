@@ -29,7 +29,8 @@ also converts the scaled 2% contrast distance back into Remix transmittance and 
 albedo and anisotropy.
 Precipitation remains with the autorun. Rainbows take their water from drizzle, rain and thunderstorms, then
 dry out over 300 game seconds. The [editor](enhanced_editor.lua.md) can replace a weather's appearance and
-blend from the currently displayed sky over two seconds.
+blend from the currently displayed sky over two seconds. Its `follow` notice (a chosen weather, ADR 0333) starts no
+blend of its own: the weather's change, `selectWeather`, blends the sky in the time the autorun gives it.
 
 Automatic detail reads the loader's schema-1 `native-loader/status.json` in `DATA` on first use. High, Medium
 and Low select 0, 1 and 2. An absent or unrecognised tier selects Medium. Night gain and lamp limits apply even

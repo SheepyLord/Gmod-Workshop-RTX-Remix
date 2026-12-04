@@ -1178,6 +1178,56 @@ assert(not NATIVELOADER_SKY.enhanced() and volumeWrites() == 0 and value("rtx.sk
 assert(not NATIVELOADER_SKY.ownsSkyDraws())
 ''')
 
+    def test_the_rtx_sky_mutes_the_map_lights_sun_and_the_maps_own_sky_keeps_it(self):
+        # ADR 0334 (GitHub issue 22): the RTX fixes' map lights (Light2RTX) turn the map's light_environment into a
+        # distant light that knows no time of day; while the companion shows the RTX sky it is muted under the
+        # companion's own name, and the map's own sky or a map add-on's keeps it.
+        stub = r'''
+muters, asks = {}, 0
+Light2RTX = { SetEnvMuted = function(key, muted) muters[key] = muted and true or nil asks = asks + 1 end,
+  EnvMuted = function() return next(muters) ~= nil end }
+'''
+        self.enhanced_session(r'''
+assert(muters.nativeloader_sky == true and asks == 1, "Enhanced")
+cmd("nativeloader_sky_enhanced", "0") assert(muters.nativeloader_sky == true and asks == 1, "Standard")
+cmd("nativeloader_sky_here", "map") assert(muters.nativeloader_sky == nil and asks == 2, "the map's own sky")
+cmd("nativeloader_sky_here", "rtx") assert(muters.nativeloader_sky == true and asks == 3)
+cmd("nativeloader_sky_enhanced", "1") tick(1) assert(muters.nativeloader_sky == true and asks == 3)
+Light2RTX.SetEnvMuted("remix_rt_light", true) cmd("nativeloader_sky_here", "map")
+assert(muters.nativeloader_sky == nil and muters.remix_rt_light == true)
+-- A reloaded library is asked again.
+cmd("nativeloader_sky_here", "rtx")
+local old = Light2RTX
+Light2RTX = { SetEnvMuted = old.SetEnvMuted, EnvMuted = old.EnvMuted }
+muters.nativeloader_sky = nil
+hook.Run("NativeLoaderSkySet") cmd("nativeloader_sky_season", "winter")
+assert(muters.nativeloader_sky == true)
+''', stub)
+        self.enhanced_session(r'''
+assert(muters.nativeloader_sky == nil, "a fixed add-on sky keeps the map's sun")
+''', stub, FIXED_SKY_ADDON=True)
+        self.enhanced_session(r'''
+assert(muters.nativeloader_sky == true)
+hook.Add("NativeLoaderSkyOwner", "late", function() return "Station" end)
+hook.Add("NativeLoaderSkyFixed", "late", function() return true end)
+hook.Run("NativeLoaderSkySet") tick(0.02)
+assert(muters.nativeloader_sky == nil, "a map add-on that claims the sky later gets the map's sun back")
+''', stub)
+
+    def test_enhanced_sends_its_sun_on_the_standard_skys_options_for_map_add_ons(self):
+        # ADR 0334: the gm_construct and gm_flatgrass remasters' night lights and haze sun follow the companion's sun
+        # through rtx.atmosphere.sunElevation and sunRotation; under Enhanced they kept their own daytime sun all night.
+        self.enhanced_session(r'''
+cmd("nativeloader_sky_time", "night") tick(0.02)
+assert(value("rtx.skyMode") == "2")
+local function near(a, b) return math.abs(tonumber(a) - tonumber(b)) < 0.001 end
+assert(near(value("rtx.atmosphere.sunElevation"), numos("sunElevation")), tostring(value("rtx.atmosphere.sunElevation")))
+assert(near(value("rtx.atmosphere.sunRotation"), numos("sunRotation")))
+assert(tonumber(value("rtx.atmosphere.sunElevation")) < -5)
+cmd("nativeloader_sky_time", "noon") tick(0.02)
+assert(tonumber(value("rtx.atmosphere.sunElevation")) > 30 and near(value("rtx.atmosphere.sunElevation"), numos("sunElevation")))
+''')
+
     def test_enhanced_fog_menu_uses_visibility_and_returns_to_the_weather(self):
         self.enhanced_session(r'''
 assert(tonumber(numos("fogVisibilityMeters")) == looks.partlyCloudy.fogVisibilityMeters)
@@ -1258,28 +1308,37 @@ assert(convars.nativeloader_sky_volumetrics_saved.value == "" and volumeWrites()
                 lines = self.run_lines(vr + SESSION, MAP='gm_construct', BSP=self.sky_map(), SKY_DEFAULT=True)
                 self.assertIn(f'rtx.skyMode={mode}', next(line for line in lines if line.startswith('start ')))
 
-    def test_editor_settings_blend_from_the_current_sky_and_leave_the_weather_particles_alone(self):
+    def test_editor_settings_blend_from_the_current_sky_and_a_chosen_weather_is_followed(self):
+        # ADR 0333: a chosen weather's look is in the editor's controls with My own look off, so a first edit starts
+        # from the sky shown; choosing another weather follows it (before, an own look stayed on and a new weather
+        # changed only the rain and snow: the user's "the weather setting does not do anything", 2026-12-03).
         self.enhanced_session(r'''
 cmd("nativeloader_weather_seconds","0") cmd("nativeloader_weather","thunderstorm")
+assert(not convars.nativeloader_sky_own_look:GetBool())
+assert(tonumber(convars.nativeloader_sky_look_cloud_depth_meters.value) == looks.thunderstorm.cloudDepthMeters)
 local rain = value("rtx.weather.precipitation.intensity")
 local top = tonumber(numos("cloudDepthMeters"))
 local light = numos("sunElevation")
 cmd("nativeloader_sky_look_cloud_density","12")
 assert(convars.nativeloader_sky_own_look:GetBool() and numos("cloudDensity") == "12")
 assert(tonumber(numos("cloudDepthMeters")) == top)
-tick(1)
-assert(tonumber(numos("cloudDepthMeters")) == (top + looks.partlyCloudy.cloudDepthMeters)/2)
+tick(1) assert(tonumber(numos("cloudDepthMeters")) == top)
 cmd("nativeloader_sky_look_cloud_color","0.2,0.4,0.6")
 assert(numos("cloudColor") == "0.2, 0.4, 0.6")
 tick(1)
-assert(tonumber(numos("cloudDepthMeters")) == looks.partlyCloudy.cloudDepthMeters)
+assert(tonumber(numos("cloudDepthMeters")) == top)
 assert(value("rtx.weather.precipitation.intensity") == rain and numos("sunElevation") == light)
 cmd("nativeloader_weather","snow")
-assert(numos("cloudDensity") == "12" and tonumber(value("rtx.weather.precipitation.intensity")) == 0.45)
+assert(not convars.nativeloader_sky_own_look:GetBool() and tonumber(value("rtx.weather.precipitation.intensity")) == 0.45)
+assert(tonumber(convars.nativeloader_sky_look_cloud_density.value) == looks.snow.cloudDensity)
+assert(tonumber(numos("cloudDensity")) == looks.snow.cloudDensity)
+cmd("nativeloader_sky_look_cloud_density","12") assert(numos("cloudDensity") == "12")
 cmd("nativeloader_sky_own_look","0") tick(1)
 assert(tonumber(numos("cloudDensity")) == (12 + looks.snow.cloudDensity)/2)
 tick(1) assert(tonumber(numos("cloudDensity")) == looks.snow.cloudDensity)
-cmd("nativeloader_weather","") cmd("nativeloader_sky_own_look","1") tick(2)
+cmd("nativeloader_weather","") assert(not convars.nativeloader_sky_own_look:GetBool())
+assert(convars.nativeloader_sky_look_cloud_density.value == "12")
+cmd("nativeloader_sky_own_look","1") tick(2)
 local wind = numos("cloudWindDirection") tick(5)
 assert(numos("cloudDensity") == "12" and wind ~= numos("cloudWindDirection"))
 cmd("nativeloader_sky_own_look","0") tick(1) assert(numos("cloudDensity") == "16")

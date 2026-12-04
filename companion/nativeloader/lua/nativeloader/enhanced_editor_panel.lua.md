@@ -16,9 +16,17 @@ accept exact values in the displayed units. **Haze darkness** follows density an
 A colour can be picked visually or entered as three
 normalised channels. Opening the page, expanding groups and reflecting changed convar values only update widgets.
 
-**Start from** offers the twelve weather looks, four library looks, five reviewer looks and the player's named looks. Reset copies the
-current weather. Save as and Delete confirm replacement or removal of an existing named file. Copy writes one
-line to the clipboard. Paste accepts text in a dialog and uses the file validator.
+**Preset weather** (named **Start from** until ADR 0333) offers the twelve weathers, four library looks, five reviewer
+looks and the player's named looks. The twelve weathers are the Sky and weather page's **Weather**, one choice
+([ADR 0333](../../../../docs/decisions/0333-the-weather-setting-and-the-editors-preset-weather-are-one-choice.md)): picking one
+calls the autorun's `chooseWeather(name, true)`, which sets `nativeloader_weather` (or, for the weather the sky already
+has, ends the player's own look the same way); the weather's look fills the controls, **My own look** turns off, and
+the sky changes in the editor's two seconds. A look or a named look fills the controls as the player's own look, as
+before. The box shows what the sky shows: the weather's name, "(leave to Remix)", **My own look**, or "My look
+(name)" for a named look loaded or saved. **Reset to current weather** picks the current weather the same way. Save
+as and Delete confirm replacement or removal of an existing named file. Copy writes one line to the clipboard.
+Paste accepts text in a dialog and uses the file validator.
 
-The client Lua include returns the page builder. The autorun supplies the panel, editor, weather choices and
-live sky state. There is no process exit code.
+The client Lua include returns the page builder, called with the panel, the editor, the weather choices, the
+weather's name, the VR test, the Enhanced setting and `chooseWeather`. The autorun supplies the live sky state.
+There is no process exit code.

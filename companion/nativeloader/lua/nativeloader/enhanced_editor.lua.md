@@ -27,6 +27,12 @@ The controller and UI share one editor instance. Changing a look setting selects
 Loading validates the entire input before setting the convars and notifies the renderer once. Style controls
 apply to every look and weather. Standard and VR can store edits for later.
 
+`ed.follow(values)` follows a chosen weather
+([ADR 0333](../../../../docs/decisions/0333-the-weather-setting-and-the-editors-preset-weather-are-one-choice.md)): the
+weather's look goes into the look convars and **My own look** off, written as the editor's own, so neither counts as
+the player's edit, and the renderer is told once (`follow`, which the controller leaves to the weather's own
+change). Without values (the weather left to Remix) only the own look goes off.
+
 Named looks use one compact JSON file at `data/nativeloader_companion/sky_looks/<name>.json`. The object
 contains `version` (2) and `look` (all 46 weather keys). Numbers must be finite and within the editor range,
 switches must be booleans, and colours must be arrays of three numbers in [0,1]. `mieAbsorption` is an array of

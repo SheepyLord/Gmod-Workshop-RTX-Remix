@@ -179,6 +179,22 @@ With the map's own sky (ADR 0249: chosen for the map, a sky file's, or `nativelo
 weather is the RTX sky's: what it had set goes back to Remix's own values (see "Weather left to Remix"), and no clock,
 sun or weather is sent.
 
+**The map lights' sun** ([ADR 0334](../../../../docs/decisions/0334-the-rtx-sky-keeps-the-maps-sun-dark-at-night.md),
+GitHub issue 22). With Remix API lights (the light updater off, the 64-bit game's default) the RTX fixes' map lights
+(Light2RTX) turn the map's `light_environment` into a distant light of the map's direction and brightness that knows no
+time of day: at night it lit the map "from nowhere", and by day it was a second sun. While the companion shows the RTX
+sky (Standard or Enhanced) it mutes that light for the session, `Light2RTX.SetEnvMuted("nativeloader_sky", true)`;
+under the map's own sky, or where a map's add-on keeps its sky, it lifts its mute (other askers, such as the RT light
+tool's distant light, keep theirs). A reloaded Light2RTX is asked again. The player's saved Brightness for those lights
+is never written.
+
+**The sun on the Standard options under Enhanced** (ADR 0334). The Enhanced sky's sun goes out as
+`rtx.atmosphere.numos.sunElevation`/`sunRotation`; the same values also go out as `rtx.atmosphere.sunElevation` and
+`sunRotation`, which map add-ons made before the Enhanced sky watch to follow the companion's clock (the gm_construct
+and gm_flatgrass remasters' night lights and haze sun). The runtime draws the Enhanced sky without them: the Standard
+sky's sun light exists in Standard alone (`RtxAtmosphere::updateFrame` returns before `syncDistantLights` in any other
+sky mode).
+
 ### The map's own 3D skybox (ADR 0249)
 
 Where the map's own sky shows and the map has a 3D skybox (a `sky_camera`) at scale 16, and the sky file, if any, does
@@ -323,8 +339,14 @@ What it does with that sun:
 
 The presets' values for their 36 varying fields, blended as the runtime's blender does it:
 
-- the blend runs over `nativeloader_weather_seconds`, eased;
+- the blend runs over `nativeloader_weather_seconds`, eased (two seconds for a weather chosen in the Enhanced sky
+  editor's Preset weather, as its looks blend);
 - the start of a map sets them at once;
+- a weather the player chooses (the Weather box, its console setting, or the Enhanced sky editor's Preset weather,
+  one choice since [ADR 0333](../../../../docs/decisions/0333-the-weather-setting-and-the-editors-preset-weather-are-one-choice.md))
+  puts its look in the Enhanced sky editor's controls and turns **My own look** off, so the sky shows the weather; the
+  weather the sky already has, chosen again, does the same. Before, an own look stayed on and a new weather changed
+  only the rain and snow, so after any edit in the editor the Weather box seemed to do nothing;
 - while a weather is set, the runtime's recommended variation for that preset wanders: the cloud cover
   (±15 %) and the wind's speed (±30 %) and direction (±10 degrees), on a 300 s noise.
 
@@ -456,7 +478,8 @@ it back 3, 23, 43 and 63 s after the map starts.
   season's day.
 - `nativeloader_sky_status`: prints the sky, the time, the sun and moon (or the eclipse and its
   progress), the night sky and the horizon, the Night sky editor's values (two lines), the map's own sun and sky name,
-  and the weather. ADR 0249 adds two lines: `this map:` the chat line's words, and `map sky:` the choice, what shows
+  the map lights' sun (`map lights' sun: muted for the RTX sky`, `muted by another light`, `on` or `no map lights`, ADR
+  0334) and the weather (with "; the Enhanced sky editor's own look" while that look is on). ADR 0249 adds two lines: `this map:` the chat line's words, and `map sky:` the choice, what shows
   and why, whether the map has a sky of its own and a 3D skybox (its scale, shown or not), the sky files read
   (`id(kind skyname)`) and the engine's recorded values.
 - `nativeloader_sky_here <auto|rtx|map|addon|id>`: this map's sky (ADR 0249), remembered for the map.

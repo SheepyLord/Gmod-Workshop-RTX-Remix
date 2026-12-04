@@ -6,6 +6,20 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The weather and the sun at night (2026-12-03)
+
+- **No more sunlight at night on gm_construct and other maps.** With the RTX sky, a map could stay lit at night as if
+  by its own afternoon sun (GitHub issue 22). The RTX fixes' map lights add the map's sun as a light that knows no time
+  of day; the RTX sky, which has its own sun and moon, now keeps that light off while it shows, so by day the map is
+  no longer lit by two suns either. The map's own sky still gets its sun. On gm_construct RTX and gm_flatgrass RTX the
+  night lights come on and the evening haze sun sets with the Enhanced sky's clock again
+  ([ADR 0334](docs/decisions/0334-the-rtx-sky-keeps-the-maps-sun-dark-at-night.md)).
+- **The Weather setting works again after you edit the Enhanced sky.** Once you had changed anything in the Enhanced
+  sky editor, choosing a weather on the Sky and weather page changed only the rain and snow. The editor's Start from
+  box is now **Preset weather**, the same setting as Weather: choosing a weather on either page shows it in the sky,
+  puts its settings in the editor and turns My own look off. A weather chosen in the editor shows in two seconds
+  ([ADR 0333](docs/decisions/0333-the-weather-setting-and-the-editors-preset-weather-are-one-choice.md)).
+
 ### Loader 1.0.5: a wsock32.dll that Windows Defender leaves alone (2026-12-03)
 
 - **The package asks you to move to loader 1.0.5, and carries it.** Loader 0.16.0's reminder and the notice on the

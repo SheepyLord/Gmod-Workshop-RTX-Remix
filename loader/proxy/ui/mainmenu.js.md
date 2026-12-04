@@ -11,7 +11,8 @@ view carries only the trigger, with a startup note
 ([ADR 0056](../../../docs/decisions/0056-guard-and-startup-fallbacks.md)).
 
 **The display-only diagnostics panel**, appended only beside the stock menu controller. Shows OS,
-CPU/logical threads, physical RAM, graphics adapters/VRAM, the game's own version/branch, loader
+CPU/logical threads, physical RAM, graphics adapters/VRAM, the game's own version/branch (the default branch,
+which GMod's `BRANCH` calls "unknown", is shown as "main"), loader
 version/file SHA-256 and deployed native package versions/manifest SHA-256. Hashes are
 abbreviated visually, available in hover text and copied in full by the explicit copy button.
 The panel appears on the main-menu home screen only and follows the menu language. Values use

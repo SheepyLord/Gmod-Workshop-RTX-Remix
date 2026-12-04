@@ -85,6 +85,11 @@ assert(all(panel).some(item => item.textContent === labels['zh-CN'].heading));
 gScope.Language = 'fr'; gScope.Version = 'new build'; tick();
 assert(all(panel).some(item => item.textContent === labels.fr.heading));
 assert(all(panel).some(item => item.textContent === 'new build · x86-64'));
+// GMod's default branch says "unknown" (BRANCH): the diagnostics name it "main".
+gScope.Branch = 'unknown'; tick();
+assert(all(panel).some(item => item.textContent === 'new build · main'));
+assert(!all(panel).some(item => item.textContent.includes('unknown')));
+gScope.Branch = 'x86-64'; tick();
 const count = body.children.length;
 vm.runInNewContext(source, context); assert.equal(body.children.length, count);
 assert.equal(calls.length, 2, 'no bootstrap request without client_bootstrap');

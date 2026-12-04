@@ -204,7 +204,11 @@
     if (panel.style.display === 'none') { warningVisible = false; return; }
     requestNotices();
     var game = scope.Version && String(scope.Version) !== '0' ? String(scope.Version) : labels.unavailable;
-    if (scope.Branch) game += ' · ' + String(scope.Branch);
+    // GMod's BRANCH is "unknown" on its default branch (its own menu names a branch only when it is not): the
+    // diagnostics call that branch "main", as players and Facepunch do.
+    var branch = scope.Branch ? String(scope.Branch) : '';
+    if (branch === 'unknown') branch = 'main';
+    if (branch) game += ' · ' + branch;
     var signature = JSON.stringify([labels, game, previous, warningVisible, commit]);
     if (signature === last) return;
     last = signature;

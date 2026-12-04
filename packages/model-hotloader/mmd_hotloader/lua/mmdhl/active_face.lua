@@ -6,32 +6,192 @@
 -- Source eye targets on a ragdoll are relative to its eyes attachment.
 local M=mmdhl.active if not M then return end
 local F=M.Face or {} M.Face=F
+-- The model's morph for each key of M.FACE_MORPHS (0-based, as mmdhl.SetMorphWeight takes it), by the rig (a model
+-- imported again has a rig of its own); false for one with none of them.
+local keysByRig=setmetatable({},{__mode='k'})
+local function keysOf(rag)
+ local rig=mmdhl.GetRig and mmdhl.GetRig(rag)
+ if not istable(rig) then return nil end
+ local k=keysByRig[rig]
+ if k~=nil then return k or nil end
+ local byName={}
+ local fields={'name','original','mmd','displayName'}
+ for i,m in ipairs(mmdhl.GetMorphs(rag)) do
+  for _,f in ipairs(fields) do
+   local n=m[f]
+   if isstring(n) then
+    n=n:lower()
+    if byName[n]==nil then byName[n]=i-1 end
+    -- Some imported rigs retain the game's numbered prefix and Blender's numeric suffix.
+    local corner=n:gsub('%.%d+$',''):match('_morph%d+_(m_ennui_[lr])$')
+    if corner and byName[corner]==nil then byName[corner]=i-1 end
+   end
+  end
+ end
+ k={}
+ local any=false
+ for key,names in pairs(M.FACE_MORPHS) do
+  for _,n in ipairs(names) do
+   local i=byName[n:lower()]
+   if i then k[key]=i any=true break end
+  end
+ end
+ if not k.frown and not (k.frownL and k.frownR) then
+  local down=byName.mouth_down
+  local m=down and mmdhl.GetMorphs(rag)[down+1]
+  -- Some converters use the same English label for a vertical translation of the whole mouth.
+  if m and (not m.original or m.original=='' or m.original:lower()=='mouth_down') then k.frown=down any=true end
+ end
+ keysByRig[rig]=any and k or false
+ return any and k or nil
+end
+F.KeysOf=keysOf
+
+local channels={worry='brow',angry='brow',raised='brow',open='mouth',tight='mouth',round='mouth',grit='mouth',winceMouth='mouth',shoutOpen='mouth',
+ sad='eye',surprised='eye',blink='eye',squeeze='eye',frown='corner',frownL='corner',frownR='corner',sadMouth='mouth'}
+-- Lower both corners once. Paired controls also allow a small sideways grimace under
+-- strain; a full closed sad mouth is a fallback on rigs without independent corners.
+local function corners(keys,targets,bias)
+ local weight=targets.frown
+ if not weight then return end
+ if keys.frown and (bias==0 or not (keys.frownL and keys.frownR)) then return end
+ targets.frown=nil
+ if keys.frownL and keys.frownR then
+  targets.frownL=weight*(1-math.max(-bias,0))
+  targets.frownR=weight*(1-math.max(bias,0))
+ elseif keys.sadMouth then
+  local open=math.max(targets.open or 0,targets.round or 0,targets.shoutOpen or 0)
+  targets.sadMouth=weight*(1-math.min(open,1))
+ elseif keys.frownL then targets.frownL=weight
+ elseif keys.frownR then targets.frownR=weight end
+end
+local function slot(keys,key)
+ if keys[key] then return keys[key] end
+ local region=channels[key]
+ if region=='brow' then return keys.worry or keys.angry end
+ if region=='mouth' then return keys.open or keys.tight end
+end
+local function channel(m)
+ local n=(m.name or ''):lower()
+ local original=m.original or ''
+ if (isstring(original) and original:find('口角',1,true)) or n:find('mouth_corner',1,true)
+  or n=='mouth_up_left' or n=='mouth_up_right' or n=='mouth_down_left' or n=='mouth_down_right' then return 'corner' end
+ if n:find('^brow') then return 'brow' end
+ if n:find('^mouth') or n:find('^jaw') then return 'mouth' end
+ if n:find('^eye') or n=='blink' then return 'eye' end
+ if n:find('^emote_') then return 'all' end
+end
+local regions={brow=1,mouth=2,corner=2,eye=4,all=7}
+local regionsByRig=setmetatable({},{__mode='k'})
+local function faceRegions(ent)
+ local rig=mmdhl.GetRig(ent)
+ if not rig then return {} end
+ local groups=regionsByRig[rig]
+ if groups then return groups end
+ groups={}
+ for i,m in ipairs(mmdhl.GetMorphs(ent)) do
+  local n=(m.name or ''):lower()
+  local group=channel(m)
+  -- Lip/brow/lid expressions can take over briefly. The gaze and cosmetic controls
+  -- are independent, even on a character that exposes them all as Source flexes.
+  if group=='eye' then
+   local lids=n:find('blink',1,true) or n:find('lid',1,true) or n:find('wink',1,true)
+    or n:find('surpris',1,true) or n:find('sad',1,true) or n:find('droop',1,true)
+    or n:find('stare',1,true) or n:find('smile',1,true) or n:find('anger',1,true) or n:find('sharp',1,true)
+   if not lids then group=nil end
+  end
+  if group then groups[i-1]=regions[group] end
+ end
+ for key,index in pairs(keysOf(ent) or {}) do groups[index]=regions[channels[key]] end
+ regionsByRig[rig]=groups
+ return groups
+end
+-- Flat PMX irises can pass behind the sclera when a bone rotates. Complete authored
+-- direction sets carry the artist's depth correction for each eye. Other rigs use the bone adapter.
+local gazeByRig=setmetatable({},{__mode='k'})
+local function gazeKeys(ent)
+ local rig=mmdhl.GetRig(ent) if not rig then return end
+ local found=gazeByRig[rig] if found~=nil then return found or nil end
+ found={}
+ for i,m in ipairs(mmdhl.GetMorphs(ent)) do
+  local name=(m.name or ''):lower()
+  local original=(m.original or ''):lower()
+  local axis=name:match('^eyes_look_(%a+)$') or original
+  if axis=='left' or axis=='right' or axis=='up' or axis=='down' then found[axis]=found[axis] or i-1 end
+ end
+ if not (found.left and found.right and found.up and found.down) then found=false end
+ gazeByRig[rig]=found
+ return found or nil
+end
+F.GazeKeys=gazeKeys
 if CLIENT then
  -- Native presentation samples Source flexes and sometimes replaces its whole PMX weight
  -- buffer. Apply just the networked reaction slots to the visible instance after that sample.
  local installed
+ local function unpackWeights(text,count)
+  local slots={}
+  for raw,weight in text:gmatch('(%d+)=(%d+)') do
+   local i,v=tonumber(raw),tonumber(weight)
+   if i<count and v<=255 then slots[i]=v/255 end
+  end
+  return slots
+ end
  local function draw(layer,ent)
-  local payload=ent:GetNW2String('MMDHLActiveFace','')
+  local data=ent:GetNW2String('MMDHLActiveFace','')
+  local gaze=ent:GetNW2Int('MMDHLActiveGaze',0)
   local rec=layer.rendered[ent]
-  local handle=mmdhl.GetInstance(ent)
-  if rec and (rec.data~=payload or rec.handle~=handle) then
+  if data=='' and gaze==0 and not rec then return layer.base(ent) end
+  local handle=mmdhl.GetInstance(ent) local rig=mmdhl.GetRig(ent)
+  if rec and (rec.handle~=handle or rec.rig~=rig) then
    ent.MMDHLClientMorphs={} layer.rendered[ent]=nil rec=nil
   end
   layer.base(ent)
-  if payload=='' or #payload>384 or handle<1 then return end
-  if not rec then
-   local slots={} local n=#mmdhl.GetMorphs(ent)
-   for raw,weight in payload:gmatch('(%d+)=(%d+)') do
-    local index,value=tonumber(raw),tonumber(weight)
-    if index<n and value<=255 then slots[index]=value/255 end
+  if handle<1 then return end
+  local base=ent.MMDHLClientMorphs or {}
+  if rec and rec.data==data and rec.gaze==gaze and rec.base==base then return end
+  if not rec then rec={handle=handle,rig=rig,applied={}} layer.rendered[ent]=rec end
+  if rec.data~=data then
+   local body,mask,blend,cue
+   if #data<=384 then body,mask,blend,cue=data:match('^(.-)|([1-7]):(%d+)|(.*)$') end
+   local count=#mmdhl.GetMorphs(ent)
+   rec.floor=unpackWeights(body or (#data<=384 and data or ''),count)
+   rec.cue=unpackWeights(cue or '',count) rec.mask=tonumber(mask) or 0
+   rec.blend=math.min(255,tonumber(blend) or 0)/255 rec.data=data
+  end
+  local shown={}
+  for i,v in pairs(rec.floor) do shown[i]=math.max(base[i+1] or 0,v) end
+  if rec.blend>0 then
+   local groups=faceRegions(ent)
+   for i in pairs(rec.floor) do
+    -- A named facial flex explicitly written by EEER can be custom to a single rig.
+    if not groups[i] then shown[i]=shown[i]*(1-rec.blend) end
    end
-   rec={data=payload,handle=handle,slots=slots,base=false} layer.rendered[ent]=rec
+   for i,region in pairs(groups) do
+    if bit.band(region,rec.mask)~=0 then
+     local underneath=shown[i] or base[i+1] or 0
+     local target=rec.cue[i] or 0
+     if underneath~=0 or target~=0 then shown[i]=underneath+(target-underneath)*rec.blend end
+    end
+   end
   end
-  local base=ent.MMDHLClientMorphs
-  if base~=rec.base then
-   for index,value in pairs(rec.slots) do mmdhl.native.SetMorph(handle,index,math.max(value,base and base[index+1] or 0)) end
-   rec.base=base
+  if gaze>0 and gaze<=255*255 then
+   local keys=gazeKeys(ent)
+   if keys then
+    local y=((gaze-1)%255-127)/127 local u=(math.floor((gaze-1)/255)-127)/127
+    shown[keys.left],shown[keys.right]=math.max(y,0),math.max(-y,0)
+    shown[keys.up],shown[keys.down]=math.max(u,0),math.max(-u,0)
+   end
   end
+  -- Write the final presentation values only. EEER and the face poser keep updating
+  -- the underlying expression, which is sampled again on every change and restored on release.
+  for i in pairs(rec.applied) do
+   if shown[i]==nil then mmdhl.native.SetMorph(handle,i,base[i+1] or 0) end
+  end
+  for i,v in pairs(shown) do
+   if rec.base~=base or rec.applied[i]~=v then mmdhl.native.SetMorph(handle,i,v) end
+  end
+  rec.applied=shown rec.base=base rec.gaze=gaze
+  if data=='' and gaze==0 then layer.rendered[ent]=nil end
  end
  function F.SetActive(on)
   if on and not installed and mmdhl.SyncActorMorphs then
@@ -50,56 +210,48 @@ if CLIENT then
  return F
 end
 
--- The model's morph for each key of M.FACE_MORPHS (0-based, as mmdhl.SetMorphWeight takes it), by the rig (a model
--- imported again has a rig of its own); false for one with none of them.
-local keysByRig=setmetatable({},{__mode='k'})
-local function keysOf(rag)
- local rig=mmdhl.GetRig and mmdhl.GetRig(rag)
- if not istable(rig) then return nil end
- local k=keysByRig[rig]
- if k~=nil then return k or nil end
- local byName={}
- local fields={'name','original','mmd','displayName'}
- for i,m in ipairs(mmdhl.GetMorphs(rag)) do
-  for _,f in ipairs(fields) do
-   local n=m[f]
-   if isstring(n) and byName[n:lower()]==nil then byName[n:lower()]=i-1 end
-  end
- end
- k={}
- local any=false
- for key,names in pairs(M.FACE_MORPHS) do
-  for _,n in ipairs(names) do
-   local i=byName[n:lower()]
-   if i then k[key]=i any=true break end
-  end
- end
- keysByRig[rig]=any and k or false
- return any and k or nil
-end
-F.KeysOf=keysOf
-
 local targets={}
-local function publish(st,slots)
+local function packWeights(slots)
  local keys={}
  for i,v in pairs(slots or {}) do if v>=1/255 then keys[#keys+1]=i end end
+ -- Keep the snapshot within one NW2 string even on rigs with many simultaneously active flexes.
+ if #keys>24 then
+  table.sort(keys,function(a,b) if slots[a]==slots[b] then return a<b end return slots[a]>slots[b] end)
+  for i=#keys,25,-1 do keys[i]=nil end
+ end
  table.sort(keys)
  local text={}
  for _,i in ipairs(keys) do text[#text+1]=i..'='..math.floor(math.min(1,slots[i])*255+.5) end
- local payload=table.concat(text,',')
+ return table.concat(text,',')
+end
+local function publish(st,slots,mask,alpha,hit)
+ local payload=packWeights(slots)
+ local blend=math.floor(math.Clamp(alpha or 0,0,1)*255+.5)
+ if mask and mask~=0 and blend>0 then payload=payload..'|'..mask..':'..blend..'|'..packWeights(hit) end
  if payload~=(st.facePublished or '') then
   st.ent:SetNW2String('MMDHLActiveFace',payload) st.facePublished=payload
  end
 end
-function F.Hit(st,now,amount)
- if amount<=0 then return end
- st.faceHitAt=now st.faceHitAmount=amount st.faceNext=0 st.faceHitReport=true
+function F.Hit(st,now,amount,kind)
+ if amount<=0 or st.dead or st.kind=='corpse' then return end
+ local owner=st.char or st
+ local who=IsValid(st.npc) and st.npc or st.ent
+ local health=st.full or (IsValid(who) and who:GetMaxHealth()) or 0
+ local severity=math.Clamp(amount/(.4*(health>0 and health or 100)),0,1)
+ local forced=M.Setting('face_hit_style',0)
+ local cue=st.faceCue
+ st.faceHitAt=now st.faceHitAmount=amount st.faceNext=0
+ -- A volley accents one performance. A later blow gets a fresh choice after the crest.
+ if cue and cue.forced==forced and now-cue.last<=.24 and now-cue.at<.42*cue.pace then
+  cue.last=now cue.severity=math.min(1,math.max(cue.severity,severity)+.1)
+  return
+ end
+ local style=M.ChooseHitFace(severity,kind,owner.lastHitFace,math.Rand(0,1),forced,owner.timid)
+ owner.lastHitFace=style
+ st.faceCue={style=style,at=now,last=now,severity=severity,pace=math.Rand(.89,1.11)*(.9+.22*severity),forced=forced}
+ st.faceHitReport=true
 end
-function F.Impact(st,now)
- local age=now-(st.faceHitAt or -math.huge)
- if age>=1.1 then return 0 end
- return math.Clamp(.73+(st.faceHitAmount or 0)/80,0,1)*math.Clamp((1.1-age)/.8,0,1)
-end
+function F.Impact(st,now) return M.HitFaceEnvelope(st.faceCue,now) end
 local function different(a,b) return math.abs(a-b)>M.FACE_CHANGE or (a==0 and b~=0) end
 
 -- Restore only a correction we still own. A face poser or EEER may have written this morph since.
@@ -113,15 +265,7 @@ function F.Release(st)
   for i,r in pairs(st.faceOwn or {}) do restore(st.ent,i,r) end
   publish(st) F.ReleaseEyes(st)
  end
- st.faceOwn=nil st.faceYield=nil
-end
-local channels={worry='brow',angry='brow',open='mouth',tight='mouth',sad='eye',surprised='eye',blink='eye'}
-local function channel(m)
- local n=(m.name or ''):lower()
- if n:find('^brow') then return 'brow' end
- if n:find('^mouth') or n:find('^jaw') then return 'mouth' end
- if n:find('^eye') or n=='blink' then return 'eye' end
- if n:find('^emote_') then return 'all' end
+ st.faceOwn=nil st.faceYield=nil st.faceCue=nil
 end
 function F.Tick(st,now,mood,p,fade)
  local rag,npc=st.ent,st.npc
@@ -136,11 +280,16 @@ function F.Tick(st,now,mood,p,fade)
  local priority=M.Setting('face_eeer',1)~=0 and M.EEER.Present()
  local bodyBusy=priority and M.EEER.FaceBusy(rag)
  local npcBusy=priority and M.EEER.FaceBusy(npc)
+ local alpha=mood~='dying' and F.Impact(st,now) or 0
  local occupied={}
  local npcFlex,ragFlex=M.EEER.Written(npc),M.EEER.Written(rag)
  local keys=keysOf(rag) or {}
  local used=st.faceKeys
- if not used then used={} for key,i in pairs(keys) do used[i]=channels[key] end st.faceKeys=used end
+ if not used then
+  used={} for key,i in pairs(keys) do used[i]=channels[key] end
+  for _,key in ipairs({'frown','frownL','frownR'}) do if keys[key] then used[keys[key]]='corner' end end
+  st.faceKeys=used
+ end
  local visible=st.faceVisible or {} st.faceVisible=visible
  for i in pairs(visible) do visible[i]=nil end
  -- Mirror changes on the waiting NPC, including the release of its last expression. A ragdoll
@@ -174,27 +323,38 @@ function F.Tick(st,now,mood,p,fade)
    end
    if priority and expressive and v>.04 then
     occupied[group]=true
-    if group=='mouth' or group=='brow' or group=='all' then visible[i]=v end
+    if group=='mouth' or group=='corner' or group=='brow' or group=='all' then visible[i]=v end
    end
   end
   local base=r and r.base or external or 0
-  if priority and expressive and base>.04 then occupied[group]=true end
-  if yielded[i]~=nil and (not mood or math.abs(mmdhl.GetMorphWeight(rag,i) or 0)<.001) then yielded[i]=nil end
+  if priority and expressive and base>.04 then
+   occupied[group]=true
+   if group=='all' and managed then visible[i]=math.max(visible[i] or 0,base) end
+  end
+  if yielded[i]~=nil and ((not mood and alpha==0) or math.abs(mmdhl.GetMorphWeight(rag,i) or 0)<.001) then yielded[i]=nil end
  end
  st.faceSeed=st.faceSeed or math.Rand(0,1)
- local strength=(fade or 0)*M.Setting('face_strength',100)/100
- if mood then strength=strength*M.Setting('face_'..mood,100)/100 end
- M.FaceTargets(mood,p,now,st.faceSeed,targets,F.Impact(st,now))
+ local overall=(fade or 0)*M.Setting('face_strength',100)/100
+ local background=mood and M.Setting('face_'..mood,100)/100 or 0
+ M.FaceTargets(mood,p,now,st.faceSeed,targets,nil,st.fatigue)
+ local lean=mood=='strain' and (2*st.faceSeed-1)*.35*(1-(st.fatigue or 0)) or 0
+ corners(keys,targets,lean)
+ local hit=st.hitTargets or {} st.hitTargets=hit
+ for key in pairs(hit) do hit[key]=nil end
+ local pain=M.Setting('face_pain',100)/100
+ if alpha>0 and pain>0 then
+  M.HitFaceTargets(st.faceCue,now,hit)
+  corners(keys,hit,st.faceCue.style==2 and (2*st.faceSeed-1)*.22 or 0)
+ else alpha=0 end
  local wanted=st.faceWanted or {} st.faceWanted=wanted
  for i in pairs(wanted) do wanted[i]=nil end
- if not occupied.all and strength>0 then
-  for key,value in pairs(targets) do
-   local i=keys[key]
-   if not i then
-    if key=='open' then i=keys.tight elseif key=='tight' then i=keys.open
-    elseif key=='worry' then i=keys.angry elseif key=='angry' then i=keys.worry end
+ if not occupied.all and overall>0 then
+  for key,v in pairs(targets) do
+   local i=slot(keys,key) local region=channels[key]
+   if i and not occupied[region] and yielded[i]==nil then
+    local base=v*background*overall
+    if base>0 then wanted[i]=math.max(wanted[i] or 0,base) end
    end
-   if i and not occupied[channels[key]] and yielded[i]==nil then wanted[i]=math.max(wanted[i] or 0,value*strength) end
   end
  end
  for i,r in pairs(own) do if not wanted[i] then restore(rag,i,r) own[i]=nil end end
@@ -210,9 +370,16 @@ function F.Tick(st,now,mood,p,fade)
   end
   visible[i]=value
  end
- publish(st,visible)
+ local cueSlots,mask={},0
+ if overall>0 and alpha>0 then
+  for key,v in pairs(hit) do
+   local i=slot(keys,key)
+   if i and v>0 then cueSlots[i]=math.max(cueSlots[i] or 0,v) mask=bit.bor(mask,regions[channels[key]]) end
+  end
+ end
+ publish(st,visible,mask,alpha*overall*pain,cueSlots)
  if st.faceHitReport then
-  M.server.say(st,'hit face: %s; visible PMX weights %s',tostring(mood),st.facePublished or '')
+  M.server.say(st,'hit face %s, PMX weights %s',st.faceCue and M.HIT_FACES[st.faceCue.style].name or tostring(mood),st.facePublished or '')
   st.faceHitReport=nil
  end
 end
@@ -234,8 +401,10 @@ local function eyeBones(st,rag)
    local index=rag:LookupBone(b.name)
    local parent=rig.bones[b.parent+1]
    if index and parent then local q=parent.rotation
+    local old=Vector(rag:GetManipulateBonePosition(index))
+    local previous=st.eeerOffset and old:DistToSqr(st.eeerOffset)<.000001
     eyes[#eyes+1]={index=index,back=Vector(M.QRot(-q[1],-q[2],-q[3],q[4],fx,fy,fz)),
-     base=Vector(rag:GetManipulateBonePosition(index)),angle=rag:GetManipulateBoneAngles(index)}
+     base=old,neutral=previous and vector_origin or old,angle=rag:GetManipulateBoneAngles(index)}
    end
   end
  end
@@ -262,21 +431,29 @@ local function restoreEyeBones(st)
  end
  st.eyeBones=nil
 end
+local function releaseGaze(st)
+ if st.gazeCode and IsValid(st.ent) then st.ent:SetNW2Int('MMDHLActiveGaze',0) end
+ st.gazeCode=nil st.previousTarget=nil
+end
 function F.ReleaseEyes(st)
+ releaseGaze(st)
  local rag=st.ent
  if IsValid(rag) then
   restoreEyeBones(st)
-  if st.eyesAt and (not rag.MMDEyeTarget or rag.MMDEyeTarget:DistToSqr(st.eyesAt)<.01) then
+  if st.eyeSent and (not rag.MMDEyeTarget or rag.MMDEyeTarget:DistToSqr(st.eyeSent)<.01) then
    rag:SetEyeTarget(st.eyesFrom or vector_origin)
   end
  end
- st.eyesAt=nil st.eyesFrom=nil st.eyeYaw=nil st.eyeUp=nil st.eyeTime=nil st.eyePlayer=nil st.eyeYield=nil st.externalGaze=nil st.externalSeen=nil st.externalSwitch=nil
+ st.eyesAt=nil st.eyeSent=nil st.eyesFrom=nil st.eyeYaw=nil st.eyeUp=nil st.eyeTime=nil st.eyePlayer=nil st.eyeYield=nil st.externalGaze=nil st.externalSeen=nil st.externalSwitch=nil
 end
-local function writeEyes(st,rag,aim,retreat)
+local function writeEyes(st,rag,aim,target,retreat)
  local bones=eyeBones(st,rag)
  if not st.eyesAt then st.eyesFrom=rag.MMDEyeTarget and Vector(rag.MMDEyeTarget) or vector_origin end
- rag:SetEyeTarget(aim) st.eyesAt=aim
- if not bones or not rag.MMDHLManagedEyes then return end
+ rag:SetEyeTarget(target) st.eyesAt=aim st.eyeSent=target
+ if not bones or not rag.MMDHLManagedEyes then
+  if bones and #bones>0 then st.eyeRetreat=nil end
+  return
+ end
  local moved=false
  for _,b in ipairs(bones) do
   -- The Hotloader's adapter just aimed both eyes. Its position setter releases these angles.
@@ -284,7 +461,7 @@ local function writeEyes(st,rag,aim,retreat)
  end
  for _,b in ipairs(bones) do
   if b.current then
-   local pos=b.base+b.back*retreat
+   local pos=b.neutral+b.back*retreat
    if pos:DistToSqr(rag:GetManipulateBonePosition(b.index))>.0000001 then
     rag:ManipulateBonePosition(b.index,pos) b.last=pos moved=true
    end
@@ -298,19 +475,41 @@ local function writeEyes(st,rag,aim,retreat)
  end
  st.eyeWriteTick=engine.TickCount and engine.TickCount() or nil
 end
+local function writeMorphGaze(st,rag,yaw,up)
+ if not st.gazeCode then
+  st.previousTarget=rag.MMDEyeTarget and Vector(rag.MMDEyeTarget) or vector_origin
+  local bones=eyeBones(st,rag)
+  -- Release the old target rotation and EEER's own position offsets only. Preserve
+  -- bone-poser edits and remember prior values for the handback.
+  if rag.MMDHLManagedEyes then
+   st.eyesFrom=rag.MMDEyeTarget and Vector(rag.MMDEyeTarget) or vector_origin
+   rag:SetEyeTarget(vector_origin) st.eyeSent=vector_origin
+  end
+  for _,b in ipairs(bones or {}) do
+   if b.neutral:DistToSqr(b.base)>.000001 then rag:ManipulateBonePosition(b.index,b.neutral) b.last=b.neutral end
+  end
+  st.eyeWriteTick=engine.TickCount and engine.TickCount() or nil
+ end
+ local y,u=yaw/20,up/15
+ local magnitude=math.sqrt(y*y+u*u)
+ if magnitude>1 then y=y/magnitude u=u/magnitude end
+ local code=1+math.floor(y*127+127.5)+255*math.floor(u*127+127.5)
+ if st.gazeCode~=code then rag:SetNW2Int('MMDHLActiveGaze',code) st.gazeCode=code end
+end
 function F.Eyes(st,now,at)
  local rag=st.ent
  if not IsValid(rag) or now<(st.eyesNext or 0) then return end
  st.eyesNext=now+M.EYES_EVERY
  local current=rag.MMDEyeTarget
- if st.eyesAt and ((current and current:DistToSqr(st.eyesAt)>.01) or
+ local expected=st.eyeSent or st.previousTarget
+ if (st.eyesAt or st.gazeCode) and ((expected and current and current:DistToSqr(expected)>.01) or
   (rag.MMDHLExternalEyeTick and st.eyeWriteTick and rag.MMDHLExternalEyeTick>st.eyeWriteTick)) then
-  restoreEyeBones(st)
-  st.eyesAt=nil st.eyesFrom=nil st.eyeYield=true
+  releaseGaze(st) restoreEyeBones(st)
+  st.eyesAt=nil st.eyeSent=nil st.eyesFrom=nil st.eyeYield=true
  end
  if st.eyeYield and ((current and not current:IsZero()) or rag.MMDHLEyeDriver=='bones') then return end
  st.eyeYield=nil
- if not at and not st.eyesAt then return end
+ if not at and not st.eyesAt and not st.gazeCode then return end
  local id=rag:LookupAttachment('eyes')
  local att=id and id>0 and rag:GetAttachment(id)
  if not att then F.ReleaseEyes(st) return end
@@ -324,12 +523,15 @@ function F.Eyes(st,now,at)
  yaw,up=M.MoveGaze(st.eyeYaw or 0,st.eyeUp or 0,yaw,up,M.Setting('eye_speed',55)*dt)
  st.eyeYaw,st.eyeUp=yaw,up
  if not at and yaw==0 and up==0 then F.ReleaseEyes(st) return end
+ if gazeKeys(rag) then writeMorphGaze(st,rag,yaw,up) return end
  local y,u=math.rad(yaw),math.rad(up)
  local aim=Vector(128,128*math.tan(y),128*math.tan(u)/math.cos(y))
  local retreat=math.min(math.abs(yaw)/20+math.abs(up)/15,1)*M.Setting('eye_moveback',.06)
- if st.eyesAt and st.eyesAt:DistToSqr(aim)<.0001 and st.eyeRetreat==retreat then return end
+ -- The Source adapter takes attachment-local targets on ragdolls and world targets on living NPCs.
+ local target=st.livingEyes and LocalToWorld(aim,angle_zero,att.Pos,att.Ang) or aim
+ if st.eyeSent and st.eyeSent:DistToSqr(target)<.0001 and st.eyeRetreat==retreat then return end
  st.eyeRetreat=retreat
- writeEyes(st,rag,aim,retreat)
+ writeEyes(st,rag,aim,target,retreat)
 end
 
 -- EEER reports a point for its NPC rather than a target entity. Track a moving point,

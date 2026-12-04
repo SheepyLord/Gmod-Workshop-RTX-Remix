@@ -1257,7 +1257,74 @@ M.FACE_MORPHS={
  blink={'まばたき','blink'},
  tight={'い','mouth_i','∧','mouth_closed_tri','口角下げ','mouth_down'},
  open={'あ','mouth_a','あ２','mouth_a_2','お','mouth_o','え','mouth_e'},
+ round={'お','mouth_o','M_O','mouth_oh','う','mouth_u'},
+ grit={'食いしばり','mouth_clench','M_Anger','mouth_anger','い','mouth_i','∧','mouth_closed_tri'},
+ winceMouth={'∧','mouth_closed_tri','口角下げ','mouth_down','い','mouth_i'},
+ shoutOpen={'叫び','mouth_shout','ああ','mouth_aa','mouth_aah','あ２','mouth_a_2','あ','mouth_a'},
+ frown={'口角下げ','口角下がり','口角下げ２','mouth_corner_down','mouth_frown','mouth_sad','M_Sad'},
+ frownL={'左口角下げ','口角下げ左','口角下げL','mouth_down_left','mouth_corner_down_left','M_Ennui_L','mennuil'},
+ frownR={'右口角下げ','口角下げ右','口角下げR','mouth_down_right','mouth_corner_down_right','M_Ennui_R','mennuir'},
+ sadMouth={'への字','へ字','悲しい口','∧','mouth_closed_tri'},
+ raised={'上','brows_up','B_Sad','brows_worry'},
+ squeeze={'はぅ','eyes_sqeeze','eyes_squeeze','まばたき','blink','E_Close'},
 }
+-- Sustained moods are mixed with one server-chosen sequence per hit. The times are
+-- seconds at a normal pace; each actor draws a small pace variation when the hit lands.
+M.HIT_FACES={
+ {name='wince',attack=.055,hold=.14,release=.48},
+ {name='grit', attack=.12, hold=.30,release=.62},
+ {name='gasp', attack=.08, hold=.21,release=.58},
+ {name='shout',attack=.14, hold=.39,release=.65},
+}
+function M.ChooseHitFace(severity,kind,previous,roll,forced,timid)
+ if M.HIT_FACES[forced] then return forced end
+ local heavy=min(max(severity,0),1)
+ local weights={.50-.29*heavy,.27-.03*heavy,.17-.03*heavy,.06+.35*heavy}
+ if kind=='blow' or kind=='crush' then weights[2]=weights[2]+.16 end
+ if kind=='shock' or kind=='fall' or timid then weights[3]=weights[3]+.15 end
+ if kind=='blast' or kind=='fire' then weights[4]=weights[4]+.16 end
+ if weights[previous] then weights[previous]=weights[previous]*.2 end
+ local pick=min(max(roll,0),.999999)*(weights[1]+weights[2]+weights[3]+weights[4])
+ for i,weight in ipairs(weights) do if pick<weight then return i end pick=pick-weight end
+ return 4
+end
+local function smooth(t)
+ t=min(max(t,0),1)
+ return t*t*(3-2*t)
+end
+function M.HitFaceEnvelope(cue,now)
+ if not cue then return 0 end
+ local t=(now-cue.at)/cue.pace
+ local style=M.HIT_FACES[cue.style]
+ if t<0 or t>=style.attack+style.hold+style.release then return 0 end
+ -- The initial flinch is already visible on the hit frame. The crest and recovery take time.
+ return (.55+.45*smooth(t/style.attack))*(1-smooth((t-style.attack-style.hold)/style.release))
+end
+function M.HitFaceTargets(cue,now,out)
+ local strength=.68+.32*cue.severity
+ local t=(now-cue.at)/cue.pace
+ if cue.style==1 then
+  -- Pinched brows, a short squeeze of the lids and a tight mouth.
+  out.worry=.94*strength out.squeeze=.70*strength*(1-.65*smooth((t-.13)/.37))
+  out.winceMouth=.52*strength out.frown=.92*strength
+ elseif cue.style==2 then
+  -- Brace the brow first, then clamp the teeth and hold the jaw.
+  out.angry=.92*strength out.sad=.27*strength out.grit=(.65+.31*smooth(t/.16))*strength
+  out.frown=.67*strength
+ elseif cue.style==3 then
+  -- A startled intake of breath. The eyes open before the rounded lips relax.
+  local exhale=smooth((t-.21)/.32)
+  out.raised=.9*strength out.surprised=.64*strength out.round=(.88-.2*exhale)*strength
+  out.frown=(.22+.43*exhale)*strength
+ else
+  -- Open into the shout, sustain it briefly, then round the lips on the exhale.
+  local exhale=smooth((t-.39)/.37)
+  out.worry=.98*strength out.squeeze=(.36-.20*exhale)*strength
+  out.shoutOpen=(.82+.18*smooth(t/.14))*(1-.75*exhale)*strength
+  out.round=.55*exhale*strength out.frown=(.48+.32*exhale)*strength
+ end
+end
+
 -- How fast the shown face goes to the one wanted (a share of the way e-fold, a second), and how often the eyes are
 -- aimed again (seconds), how far they look for someone and how far off straight ahead (the cosine).
 M.FACE_EASE,M.EYES_EVERY,M.EYE_RANGE,M.EYE_COS=15,1/30,900,.5
@@ -1280,17 +1347,21 @@ end
 function M.FaceMood(o)
  if o.dead then return 'dying',1 end
  local hurt=math.min(math.max(tonumber(o.hurt) or 0,0),1)
- if o.held then return o.carried and 'fear' or 'strain',.3+.5*hurt end
+ if o.held then
+  local pull=min(max(tonumber(o.pull) or 0,0),1)
+  return o.carried and 'fear' or 'strain',min(1,.48+.28*hurt+.30*pull)
+ end
  if o.phase=='rise' then return 'effort',.7 end
  if o.phase=='react' or o.phase=='floor' or o.phase=='down' or o.phase=='limp' or o.phase=='return' then
   local since=tonumber(o.hit) or 99
+  if since>=60 and hurt==0 then return nil,0 end
   local fresh=since<60 and math.exp(-since/2.5)*math.min(1,.4+(tonumber(o.amount) or 0)/30) or 0
   return 'pain',math.min(1,.3+.45*hurt+.45*fresh)
  end
  return nil,0
 end
 -- Only the expression channels each mood needs. Ordinary blinks, pupils and speech belong to the character.
-function M.FaceTargets(mood,p,t,seed,out,impact)
+function M.FaceTargets(mood,p,t,seed,out,impact,fatigue)
  out=out or {}
  for k in pairs(out) do out[k]=nil end
  p=min(max(tonumber(p) or 0,0),1)
@@ -1298,11 +1369,20 @@ function M.FaceTargets(mood,p,t,seed,out,impact)
  local pulse=.9+.1*sin(t*1.6+(seed or .5)*6.283)
  if mood=='pain' then
   local hit=min(max(impact or 0,0),1)
-  out.worry=min(1,.68*p*pulse+.35*hit)
+  out.worry=min(1,.68*p*pulse+.35*hit) out.frown=(.68+.14*(1-pulse))*p
   if hit>.08 then out.open=.78*hit else out.tight=.45*p end
- elseif mood=='strain' then out.sad=.35*p out.tight=.42*p*pulse
- elseif mood=='fear' then out.worry=.48*p out.surprised=.35*p
- elseif mood=='effort' then out.angry=.38*p out.tight=.32*p*pulse
+ elseif mood=='strain' or mood=='fear' then
+  local tired=min(max(fatigue or 0,0),1)
+  if mood=='strain' then out.sad=.35*p out.tight=.42*p*pulse*(1-tired)
+  else out.worry=.48*p*(1-.5*tired) out.surprised=.35*p*(1-tired) end
+  -- The corners can drop independently of an open jaw. Resistance gives way to a
+  -- softer, more symmetrical downturn and slightly lowered lids as the character tires.
+  out.frown=((mood=='strain' and .36 or .30)+.64*p)*(1-.18*tired)
+  if tired>0 then
+   out.sad=math.max(out.sad or 0,.32*p*tired)
+   out.open=(.12+.10*(.5+.5*sin(t*3.2+(seed or 0)*6.283)))*p*tired
+  end
+ elseif mood=='effort' then out.angry=.38*p out.tight=.32*p*pulse out.frown=.26*p
  elseif mood=='dying' then out.blink=.55*p out.open=.16*p end
  return out
 end

@@ -56,7 +56,10 @@ function E.Wrap()
   if where and (where.short_src or ''):find('ragdoll_pain_expression_transition_sv.lua',1,true) then
    local function gaze(ent,cache,state,now)
     local st=M.Driven and M.Driven()[ent]
-    if not st or st.dead or st.kind=='corpse' or M.Setting('face',1)==0 or M.Setting('eyes',1)==0 then
+    local c=M.Characters and M.Characters()[ent]
+    local living=c and not M.Waiting(ent) and ent:Health()>0
+    if (not st and not living) or (st and (st.dead or st.kind=='corpse')) or M.Setting('face',1)==0 or M.Setting('eyes',1)==0 then
+     if c and c.eyeControl then M.Face.ReleaseEyes(c.eyeControl) c.eyeControl=nil end
      return tracking(ent,cache,state,now)
     end
     local at=state.overrideLookPos and now<(state.overrideLookUntil or 0) and state.overrideLookPos
@@ -70,7 +73,15 @@ function E.Wrap()
       at=LocalToWorld(Vector(128,128*math.tan(yaw),128*math.tan(up)/math.cos(yaw)),angle_zero,att.Pos,att.Ang)
      end
     end
-    st.eeerGaze=at or nil st.eeerGazeAt=now
+    if living then
+     -- The visible NPC and its stand-in share the same travel and speed limits. EEER still
+     -- chooses who to look at. Its direct bone offsets can put a flat PMX iris behind the sclera.
+     local eyes=c.eyeControl or {ent=ent,livingEyes=true,eeerOffset=isvector(state.eyeVec) and Vector(state.eyeVec) or nil}
+     c.eyeControl=eyes eyes.updated=now
+     local origin=ent:EyePos() local range=M.Setting('eye_range',900)
+     if not isvector(at) or range<=0 or at:DistToSqr(origin)>range*range then at=nil end
+     M.Face.Eyes(eyes,now,M.Face.ExternalTarget(eyes,now,at,origin))
+    else st.eeerGaze=at or nil st.eeerGazeAt=now end
    end
    held.apply_eye_tracking={tracking,gaze} apply_eye_tracking=gaze
   end

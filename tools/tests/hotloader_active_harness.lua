@@ -393,6 +393,7 @@ vmeta.__div=function(a,b) return Vector(a.x/b,a.y/b,a.z/b) end
  function vmeta:SetUnpacked(x,y,z) self.x,self.y,self.z=x,y,z end
  function vmeta:Set(o) self.x,self.y,self.z=o.x,o.y,o.z end
  function vmeta:Cross(o) return Vector(self.y*o.z-self.z*o.y,self.z*o.x-self.x*o.z,self.x*o.y-self.y*o.x) end
+ function vmeta:Angle() return Angle(-math.deg(math.atan2(self.z,math.sqrt(self.x*self.x+self.y*self.y))),math.deg(math.atan2(self.y,self.x)),0) end
  function vmeta:Dot(o) return self.x*o.x+self.y*o.y+self.z*o.z end
  function vmeta:Add(o) self.x,self.y,self.z=self.x+o.x,self.y+o.y,self.z+o.z end
  function vmeta:Mul(k) self.x,self.y,self.z=self.x*k,self.y*k,self.z*k end
@@ -436,6 +437,7 @@ function isstring(s) return type(s)=='string' end
  function SysTime() return w.now end
  function ErrorNoHalt(text) w.errors=(w.errors or '')..text end
  engine={TickInterval=function() return .015 end}
+ physenv={GetGravity=function() return Vector(0,0,-600) end}
  local function convar(name,default)
   if w.cvars[name]==nil then w.cvars[name]=tostring(default) end
   return {GetString=function() return w.cvars[name] end,GetBool=function() return (tonumber(w.cvars[name]) or 0)~=0 end,GetInt=function() return math.floor(tonumber(w.cvars[name]) or 0) end,GetFloat=function() return tonumber(w.cvars[name]) or 0 end}
@@ -866,7 +868,7 @@ function scenarios.off_is_inert()
   check(next(w.sents)==nil and #w.parts==0,'no entity class, no entity')
   check(w.M.active==false,'inactive')
   for _,d in ipairs(w.M.SETTINGS) do check(w.cvars[d[1]]==d[2],d[1]) check(d[1]:find('^mmdhl_active_ragdoll_'),d[1]) end
-  check(#w.M.SETTINGS==51,'51 settings, got '..#w.M.SETTINGS)
+  check(#w.M.SETTINGS==52,'52 settings, got '..#w.M.SETTINGS)
   check(w.cvars.mmdhl_active_ragdoll_face=='1','the sixth round\'s face and eyes on')
   check(w.cvars.mmdhl_active_ragdoll_drive=='1','the fourth round\'s defaults')
   check(w.cvars.mmdhl_active_ragdoll_walls=='1' and w.cvars.mmdhl_active_ragdoll_glass=='100' and w.cvars.mmdhl_active_ragdoll_variety=='1' and w.cvars.mmdhl_active_ragdoll_near_miss=='1'
@@ -908,8 +910,8 @@ function scenarios.switch()
  w=game('server',true)
  w.set('mmdhl_active_ragdoll',1)
  check(w.M.active==true and w.required==1 and w.called('Open')==1 and w.globals.MMDHLActiveStatus=='on','on')
- check(w.hookCount('MMDHL.Active')==16,'16 hooks, got '..w.hookCount('MMDHL.Active'))
- for _,event in ipairs({'Tick','EntityTakeDamage','PostEntityTakeDamage','OnNPCKilled','EntityRemoved','OnEntityCreated','ShouldCollide','PhysgunPickup','OnPhysgunReload',
+ check(w.hookCount('MMDHL.Active')==18,'18 hooks, got '..w.hookCount('MMDHL.Active'))
+ for _,event in ipairs({'Tick','EntityTakeDamage','PostEntityTakeDamage','OnNPCKilled','EntityRemoved','OnEntityCreated','ShouldCollide','PhysgunPickup','OnPhysgunPickup','PhysgunDrop','OnPhysgunReload',
   'StartCommand','GravGunPunt','GravGunPickupAllowed','AllowPlayerPickup','PreCleanupMap','ShutDown','EntityFireBullets'}) do check(w.hooks[event] and w.hooks[event]['MMDHL.Active'],event) end
  check(w.hooks.Think==nil or w.hooks.Think['MMDHL.Active']==nil,'no frame hook')
  check(w.sents.mmdhl_active_part and w.registered==1,'the shapes\' class')
@@ -2836,6 +2838,7 @@ function scenarios.lasting()
   p[3*6+1],p[3*6+3]=600+(lean or 0),standing*share+30
   -- The suspended drive samples Source. Give those physical hips and head the fixture pose too.
   for _,i in ipairs({0,3}) do rag4.bodies[i].pos=Vector(p[i*6+1],p[i*6+2],p[i*6+3]) end
+  for _,i in ipairs({14,17}) do rag4.bodies[i].pos.z=share==1 and 3 or 24 end
   return p
  end
  w.poseAt=posed(1)
@@ -2934,13 +2937,16 @@ function scenarios.lasting()
  to=eye+Vector(0,0,1)*d4.reach
  want=(to-(held.pos+d4.at))*D.HOLD_RATE
  check(want:Length()>D.HOLD_MOST,'(the beam\'s end is far)')
- check(held.vel:Length()<=A.GUN_STAND_MOST+.001 and held.vel:Dot(want)>0,'the supported pivot accelerates toward the beam')
+ local load=0 for i=0,17 do load=load+rag4.bodies[i]:GetMass() end
+ load=load/held:GetMass()
+ local compensation=Vector(0,0,600*.015*load)
+ check((held.vel-compensation):Length()<=A.GUN_STAND_MOST+.001 and held.vel:Dot(want)>0,'bounded hold plus the weight carried by the pivot')
  w.advance(A.GUN_EASE/2) tick() check(d4.most==A.GUN_STAND_MOST,'while catching up')
  local far4=held.pos
  held.pos=to-d4.at+Vector(0,0,A.GUN_CAUGHT-1) tick() check(d4.most==nil and d4.easeAt==nil,'caught the beam')
  local was=held:GetVelocity()
  held.pos=far4 tick()
- check((held.vel-was):Length()<=1200*.015+.001 and held.vel:Length()<=360.001,'bounded acceleration and speed while suspended')
+ check((held.vel-was-compensation):Length()<=1200*.015*load+.001 and (held.vel-compensation):Length()<=360.001,'bounded carrying acceleration after accounting for gravity')
  near(rag4.bodies[5].vel.x,15,1e-6,'linear motion remains with the game')
  w.advance(30) tick() check(st4.phase=='react' and A.Waiting(n4) and st4.drag==d4 and d4.body==2 and d4.stand==nil and w.called('Renew')==0,'carried, it is neither handed back nor does it lie down, nor stand where it cannot')
  -- Set down so that it could stand, and held there: a fresh agent on its feet, and it keeps its balance again.
@@ -2951,7 +2957,7 @@ function scenarios.lasting()
  before4=#w.calls
  w.advance(A.GUN_ON+.01) tick()
  local again=st4.drag
- check(w.called('Renew')==renews+1 and again and again~=d4 and again.stand==true and again.body==2 and again.grab==2 and st4.held==true,'it finds its feet, and the gun still has it')
+ check(w.called('Renew')==renews+1 and again==d4 and again.stand==true and again.body==2 and again.grab==2 and st4.held==true,'it finds its feet, and the gun still has it')
  check(again.most==A.GUN_STAND_MOST and again.at==d4.at and again.stoodAt~=nil and again.free==true and again.z0==nil,'by the same point, at the pace of one on its feet, the beam\'s height counted anew')
  check(sent(st4.id,'carried start=false',before4) and w.lastOf('Balance',st4.id) and st4.carried==nil and w.called('Drag')==0,'no longer carried: it balances')
  tick() near(again.z0,to.z,1e-6,'from where the beam\'s end is now')
@@ -3641,7 +3647,7 @@ function scenarios.face_ownership()
  npc.morphs={.12,0,.4,0} rag.morphs={.12,0,.9,0}
  local function step() w.advance(.09) w.tick() end
  step()
- near(rag.morphs[1],.12) check(rag.morphs[2]>.3,'an occupied brow still permits the hit mouth') near(rag.morphs[3],.9)
+ near(rag.morphs[1],.12) check(rag.morphs[2]>0 and rag:GetNW2String('MMDHLActiveFace',''):find('|',1,true),'a separate impact layer leaves the occupied brow intact') near(rag.morphs[3],.9)
  npc.morphs[1]=0 step() step()
  check(rag.morphs[1]>0 and rag.morphs[2]>0,'pain fills an idle face')
  RPE_LIVING_FACE.leases[npc]={kind='damage'} RPE_SetExpressionFlex(npc,3,.72)
@@ -3822,6 +3828,16 @@ function scenarios.gaze()
  apply_eye_tracking(p1,{}, {},w.now) check(called==1,'an unrelated entity retains its own writer')
  w.set('mmdhl_active_ragdoll_eyes',0) apply_eye_tracking(rag,{}, {},w.now) check(called==2,'disabled tracking passes through')
  w.set('mmdhl_active_ragdoll_eyes',1)
+ local living=w.char({asset='asset',health=100,full=100,pos=Vector(500,120,5),eyes=true})
+ local point=living:EyePos()+Vector(90,150,100)
+ apply_eye_tracking(living,{}, {overrideLookPos=point,overrideLookUntil=w.now+1},w.now)
+ local control=w.M.Characters()[living].eyeControl
+ check(control and control.livingEyes and control.eyeYaw>0 and control.eyeUp>0,'EEER supplies the NPC subject')
+ local localAim=WorldToLocal(living.eyeTarget,angle_zero,living:EyePos(),Angle())
+ check(localAim:Distance(control.eyesAt)<.001 and living.eyeTarget.x>living.pos.x,'a living NPC receives the target in world space')
+ w.set('mmdhl_active_ragdoll_eyes',0);apply_eye_tracking(living,{}, {},w.now)
+ check(not w.M.Characters()[living].eyeControl and living.eyeTarget:IsZero(),'return the NPC eye writer when disabled')
+ w.set('mmdhl_active_ragdoll_eyes',1)
  w.M.EEER.Unwrap() check(apply_eye_tracking==tracking,'the external writer is restored')
  -- Mirror the real carrier adapter: writing a position releases both eye angles.
  w.rig.eyesAttachment={rotation={0,0,0,1}}
@@ -3866,16 +3882,20 @@ function scenarios.visible_hit()
  RPE_LIVING_FACE={leases={}}
  w.set('mmdhl_active_ragdoll',1)
  local npc=w.char({asset='asset',health=100,full=100})
+ w.set('mmdhl_active_ragdoll_face_hit_style',4)
  local keys=w.M.Face.KeysOf(npc)
- local brow,mouth=keys.worry,keys.open
+ local brow,mouth=keys.worry,keys.shoutOpen or keys.open
  check(brow and mouth,'the model has an actual brow and an opening mouth')
  npc.morphs={} if keys.blink then npc.morphs[keys.blink+1]=.21 end RPE_LIVING_FACE.leases[npc]={kind='idle'}
- npc:TakeDamageInfo(w.damage(4)) w.tick()
+ npc:TakeDamageInfo(w.damage(4)) w.advance(.17) w.tick()
  local payload=npc:GetNW2String('MMDHLActiveFace','')
- local function value(s,i) return tonumber((','..s..','):match(','..i..'=(%d+),')) or 0 end
+ local function value(s,i)
+  local blend,cue=s:match('|%d+:(%d+)|(.*)$')
+  return (tonumber((','..(cue or '')..','):match(','..i..'=(%d+),')) or 0)*(tonumber(blend) or 0)/255
+ end
  check(not w.M.Waiting(npc) and value(payload,mouth)>100 and value(payload,brow)>100,'a flinching visible NPC opens its mouth and moves its brow despite an idle blink')
  w.set('mmdhl_active_ragdoll_flinch',0)
- npc:TakeDamageInfo(w.damage(30)) w.tick()
+ npc:TakeDamageInfo(w.damage(30)) w.advance(.17) w.tick()
  local rag=w.created[1]
  payload=rag:GetNW2String('MMDHLActiveFace','')
  check(value(payload,mouth)>130 and value(payload,brow)>130,'fresh hit reaches the driven body')
@@ -3904,6 +3924,267 @@ function scenarios.visible_hit()
  ent.nw.MMDHLActiveFace='' mmdhl.SyncActorMorphs(ent) near(native[2][mouth],0)
  c.M.SetActive(false) check(mmdhl.SyncActorMorphs==base,'off restores the ordinary rendering entry point')
  io.write('PMX hit indices and weights ',brow,' ',value(saved,brow)/255,' ',mouth,' ',value(saved,mouth)/255,'\n')
+end
+
+function scenarios.expression_sequences()
+ local function distribution(severity,kind,prev)
+  local counts={0,0,0,0}
+  for i=1,1000 do local style=M.ChooseHitFace(severity,kind,prev,(i-.5)/1000,0,false)
+   counts[style]=counts[style]+1
+  end
+  return counts
+ end
+ local light,heavy=distribution(.05,'shot'),distribution(.95,'blast')
+ for i=1,4 do check(light[i]>0 and heavy[i]>0,'every expression is possible') end
+ check(light[1]>heavy[1] and heavy[4]>light[4]*2,'severity changes the mix')
+ check(distribution(.5,'shock')[3]>distribution(.5,'blow')[3],'shock favours a gasp')
+ check(distribution(.5,'shot',4)[4]<distribution(.5,'shot')[4],'a fresh hit tends to choose a different face')
+ local w=game('server',true,{drive=true,linger=20})
+ local morphs=arg[3] and dofile(arg[3]) or {
+  {name='brows_worry'},{name='brows_angry'},{name='brows_up'},{name='blink'},{name='eyes_surprised'},
+  {name='eyes_sad'},{name='mouth_a'},{name='mouth_i'},{name='mouth_o'}}
+ mmdhl.GetMorphs=function() return morphs end
+ w.set('mmdhl_active_ragdoll',1)
+ local npc=w.char({asset='asset',health=1000,full=100})
+ check(w.M.TakeNPC(npc),'character driven')
+ local rag=w.created[1] local st=w.M.Driven()[rag] local F=w.M.Face
+ local keys=F.KeysOf(rag)
+ local function sample()
+  local payload=rag:GetNW2String('MMDHLActiveFace','')
+  local blend,cue=payload:match('|%d+:(%d+)|(.*)$')
+  local values={} for index,v in (cue or ''):gmatch('(%d+)=(%d+)') do values[tonumber(index)]=tonumber(v)*tonumber(blend)/(255*255) end
+  return payload,values
+ end
+ local function best(keys,vs)
+  local index,value
+  for _,i in pairs(keys) do local v=vs[i]
+   if v and (not value or v>value) then index,value=i,v end
+  end
+  return index,value
+ end
+ local paths={}
+ for i,spec in ipairs(M.HIT_FACES) do
+  w.set('mmdhl_active_ragdoll_face_hit_style',i)
+  rag:TakeDamageInfo(w.damage(12))
+  local cue=st.faceCue check(cue and cue.style==i,'selected '..spec.name)
+  w.advance(.07) w.tick() local first=sample()
+  rag:TakeDamageInfo(w.damage(3))
+  check(st.faceCue==cue and cue.severity>.3,'a burst stays in the same performance')
+  w.advance(.12) w.tick()
+  local peak,values=sample()
+  local brow,bv=best({keys.worry,keys.angry,keys.raised},values)
+  local mouth,mv=best({keys.tight,keys.grit,keys.open,keys.round,keys.winceMouth,keys.shoutOpen},values)
+  check(brow and mouth and bv>.3 and mv>.3,spec.name..' moves the brow and mouth')
+  io.write('PMX_CUE ',spec.name,' ',brow,' ',bv,' ',mouth,' ',mv,'\n')
+  w.advance(.40) w.tick();local recovery=sample()
+  check(peak~=recovery,'the peak gives way to recovery')
+  local signature=first..'|'..peak..'|'..recovery
+  check(not paths[signature],'distinct performance '..spec.name) paths[signature]=true
+  w.advance(1.3) w.tick() near(F.Impact(st,w.now),0,1e-6,'recovery completes')
+ end
+ w.set('mmdhl_active_ragdoll_face_pain',0);w.advance(.1);w.tick()
+ check(rag:GetNW2String('MMDHLActiveFace','')=='','pain slider releases the cue and its baseline')
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.authored_gaze()
+ local morphs=arg[3] and dofile(arg[3]) or {{name='eyes_look_up'},{name='eyes_look_down'},
+  {name='eyes_look_left'},{name='eyes_look_right'},{name='mouth_a'}}
+ local w=game('server',true);mmdhl.GetMorphs=function() return morphs end
+ w.set('mmdhl_active_ragdoll',1)
+ local rag=w.ragdoll({eyes=true}) local st={ent=rag} local F=w.M.Face
+ local keys=F.GazeKeys(rag)
+ for i=1,15 do w.advance(.035) F.Eyes(st,w.now,rag:EyePos()+Vector(20,95,80)) end
+ local code=rag:GetNW2Int('MMDHLActiveGaze',0)
+ if not keys then
+  check(code==0 and rag.eyeTarget and not rag.eyeTarget:IsZero(),'incomplete direction sets use the bone adapter')
+  return
+ end
+ check(code>0 and not rag.eyeTarget,'use an authored pose without stacking a new rotation')
+ near(((code-1)%255-127)/127,.6,.005) near((math.floor((code-1)/255)-127)/127,.6,.005)
+ F.ReleaseEyes(st);near(rag:GetNW2Int('MMDHLActiveGaze',0),0)
+ local c=game('client',true);mmdhl.GetMorphs=function() return morphs end
+ local ent=c.ragdoll();local shown={} local base={}
+ for i=1,#morphs do base[i]=0 end
+ base[keys.right+1]=.8
+ mmdhl.GetInstance=function() return 1 end
+ mmdhl.native={SetMorph=function(_,i,v) shown[i]=v end}
+ mmdhl.SyncActorMorphs=function(e) if e.MMDHLClientMorphs~=base then
+  for i,v in ipairs(base) do shown[i-1]=v end e.MMDHLClientMorphs=base end end
+ c.M.SetActive(true);ent.nw.MMDHLActiveGaze=code;mmdhl.SyncActorMorphs(ent)
+ near(shown[keys.left],.6,.005);near(shown[keys.up],.6,.005);near(shown[keys.right],0);near(shown[keys.down],0)
+ ent.nw.MMDHLActiveGaze=0;mmdhl.SyncActorMorphs(ent);near(shown[keys.right],.8,1e-6,'restore the live gaze on handback')
+ c.M.SetActive(false)
+end
+
+function scenarios.hit_leads_eeer()
+ local c=game('client',true)
+ local ent=c.ragdoll()
+ mmdhl.GetMorphs=function() return {{name='brows_worry'},{name='mouth_a'},{name='mouth_i'},
+  {name='eyes_look_left'},{name='outfit'},{name='emote_cry'},{name='custom_smile'}} end
+ local base={.33,.85,.1,.78,.66,.70,.6};local seen={}
+ mmdhl.GetInstance=function() return 1 end
+ mmdhl.native={SetMorph=function(_,i,v) seen[i]=v end}
+ mmdhl.SyncActorMorphs=function(e)
+  if e.MMDHLClientMorphs~=base then for i,v in ipairs(base) do seen[i-1]=v end e.MMDHLClientMorphs=base end
+ end
+ c.M.SetActive(true)
+ ent.nw.MMDHLActiveFace='6=153|3:255|0=240,2=205'
+ mmdhl.SyncActorMorphs(ent)
+ near(seen[0],240/255) near(seen[1],0) near(seen[2],205/255)
+ near(seen[3],.78,1e-6,'gaze remains independent') near(seen[4],.66)
+ near(seen[5],0) near(seen[6],0,1e-6,'the incoming hit leads compound expressions')
+ base={.2,.4,.17,.82,.66,.3,.5}
+ ent.nw.MMDHLActiveFace='6=128|3:128|0=240,2=205'
+ mmdhl.SyncActorMorphs(ent)
+ near(seen[1],.4*(1-128/255),1e-6,'blend back to the updated EEER mouth')
+ near(seen[0],.2+(240/255-.2)*128/255,1e-6,'and its updated brow') near(seen[3],.82)
+ ent.nw.MMDHLActiveFace='' mmdhl.SyncActorMorphs(ent)
+ for i,v in ipairs(base) do near(seen[i-1],v,1e-6,'return each slot to the current base') end
+ c.M.SetActive(false)
+end
+
+function scenarios.death_limb_outlier()
+ local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll',1)
+ local ent=w.ragdoll();w.M.Wake(ent,NULL);local st=w.M.Driven()[ent]
+ for _,p in pairs(st.bodies) do p.vel=Vector(18,-7,2) end
+ st.bodies[14].vel=Vector(100,-300,6200);st.bodies[14]:SetMass(28)
+ w.M.Drive.SettleCorpse(st,true)
+ for i,p in pairs(st.bodies) do
+  local delta=(p.vel-Vector(18,-7,2)):Length()
+  if i==14 then near(delta,24,1e-4) else near(delta,0,1e-6,'the local kick does not launch the torso') end
+ end
+ -- Source applies the next contact impulse after the initial handoff.
+ w.M.Release(ent,'test') w.M.Drive.GroundHandoff(st,w.now)
+ ent.bodies[2].spin=Vector(0,0,650);ent.bodies[7].vel=Vector(0,0,2600)
+ w.advance(.045);w.tick()
+ near(ent.bodies[2].spin:Length(),55) near(ent.bodies[0].vel.x,18,1e-6,'torso translation unaffected')
+ w.hooks.OnPhysgunPickup['MMDHL.Active'](w.player({}),ent)
+ ent.bodies[2].spin=Vector(0,0,300);w.advance(.04);w.tick()
+ near(ent.bodies[2].spin.z,300,1e-6,'an actual new grab takes over immediately')
+ w.M.Drive.GroundHandoff(st,w.now);w.advance(.6);w.tick()
+ check(not w.M.Drive.IsSettling(ent) and ent.bodies[2].spin.z==300,'the settling window expires')
+ w.set('mmdhl_active_ragdoll',0)
+end
+
+function scenarios.weighted_physgun()
+ local w=game('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local gun=w.entity('weapon_physgun')
+ local ply=w.player({weapon=gun,keys={[IN_ATTACK]=true}})
+ local rag=w.ragdoll({pos=Vector(160,0,0)})
+ A.Wake(rag,NULL) local st=A.Driven()[rag]
+ local chest=rag.bodies[2]
+ st.upright=.3 st.onFeet=false
+ ply.trace={Entity=rag,PhysicsBone=2,HitPos=chest:GetPos()}
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag)
+ local d=st.drag local start=Vector(chest.pos)
+ local eye=ply:EyePos()
+ ply.aim=(start+Vector(0,0,45)-eye):GetNormalized()
+ -- A rigidly coupled load is the limiting case for a small held joint. Integrate all
+ -- 18 masses under gravity between actual Lua drive ticks and return the measured state.
+ local dt=engine.TickInterval()
+ for tick=1,600 do
+  if tick==90 then
+   local view=ply.aim:Angle()
+   w.hooks.StartCommand['MMDHL.Active'](ply,{GetMouseWheel=function() return 0 end,KeyDown=function(_,b) return b==IN_USE end,
+    GetViewAngles=function() return view end,SetViewAngles=function() end,GetMouseX=function() return 30 end,GetMouseY=function() return 0 end})
+  end
+  w.advance(dt) w.tick()
+  check(st.drag==d and st.id and st.held,'the same pivot stays attached')
+  local sum,total=Vector(),0
+  for i=0,17 do local p=rag.bodies[i] local v=p:GetVelocity()
+   if p:IsGravityEnabled() then v=v+physenv.GetGravity()*dt end
+   sum:Add(v*p:GetMass()) total=total+p:GetMass()
+  end
+  sum:Mul(1/total)
+  for i=0,17 do local p=rag.bodies[i] p.vel=Vector(sum) p.pos:Add(sum*dt) end
+ end
+ check(st.fatigue==1 and chest.pos.z>start.z+30,'even an exhausted prone body is lifted')
+ check(chest:GetPos():Distance(d.to)<1.5,'the full weight stays at the beam end during rotation')
+ -- A fresh standing agent is not hosted during its return blend: Observe must wait until Host(true).
+ st.sync=false st.supported=nil st.observeOnce=true w.N.Host(st.id,false)
+ local observed=w.called('Observe')
+ A.Drive.Before(st,w.now)
+ check(w.called('Observe')==observed,'do not observe a fresh unhosted agent')
+ st.sync=true w.N.Host(st.id,true) A.Drive.Before(st,w.now)
+ check(w.called('Observe')==observed+1,'adopt the real bodies when hosted again')
+ w.set('mmdhl_active_ragdoll',0) check(not w.errors,w.errors)
+end
+
+function scenarios.prone_stock_grip()
+ local w=game('server',true)
+ w.set('mmdhl_active_ragdoll',1)
+ local rag=w.ragdoll() w.M.Wake(rag,NULL) local st=w.M.Driven()[rag]
+ w.states[st.id]={[M.S.fallen]=1}
+ w.tick() w.advance(w.M.DOWN_TIME+.1) w.tick()
+ check(st.phase=='down' and not st.id,'loose body')
+ local ply=w.player({weapon=w.entity('weapon_physgun'),keys={[IN_ATTACK]=true}})
+ local other=w.player({})
+ w.hooks.OnPhysgunPickup['MMDHL.Active'](ply,rag)
+ w.hooks.PhysgunDrop['MMDHL.Active'](other,rag)
+ check(not rag:IsPlayerHolding(),'the root can report false on a limb pickup')
+ w.tick() w.advance(45) w.tick()
+ check(not st.id and st.stockHolder==ply and not st.quietAt,'get-up cannot steal a stock limb grip')
+ w.hooks.PhysgunDrop['MMDHL.Active'](ply,rag);rag.bodies[6]:EnableMotion(false)
+ w.tick() w.advance(45) w.tick() check(not st.id and not st.quietAt,'a frozen joint stays pinned')
+ rag.bodies[6]:EnableMotion(true) w.getUp={2,0}
+ w.tick() w.advance((st.getup or 2)+.1) w.tick()
+ check(st.id and st.phase=='rise','recovery resumes after unfreeze')
+ w.set('mmdhl_active_ragdoll',0) check(not w.errors,w.errors)
+end
+
+function scenarios.downturned_mouth()
+ local w=game('server',true,{drive=true})
+ local morphs=arg[3] and dofile(arg[3]) or {
+  {name='brows_worry'},{name='mouth_a'},{name='mouth_i'},{name='mouth_down',original='口下'},
+  {name='left',original='Model_Morph031_M_Ennui_L.001'},{name='right',original='口角下げ右'}}
+ mmdhl.GetMorphs=function() return morphs end
+ RPE_RegisterSpawnedRagdollSupport=function() end RPE_ConfirmRagdollOrigin=function() end
+ RPE_LIVING_FACE={leases={}}
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local gun=w.entity('weapon_physgun') local ply=w.player({weapon=gun,keys={[IN_ATTACK]=true}})
+ local npc=w.char({asset='asset',health=100,full=100})
+ ply.trace={Entity=npc,HitPos=npc:WorldSpaceCenter()}
+ w.hooks.PhysgunPickup['MMDHL.Active'](ply,npc)
+ local rag=w.created[1];local st=A.Driven()[rag];local keys=A.Face.KeysOf(rag)
+ check(keys.frown or (keys.frownL and keys.frownR),'a real full or paired downturn for the fixture')
+ if not arg[3] then check(not keys.frown,'a whole-mouth translation is not a corner control') end
+ npc.morphs={} npc.morphs[keys.open+1]=.39 RPE_LIVING_FACE.leases[npc]={kind='speaking'}
+ w.states[st.id]={[M.S.balancing]=1}
+ local function weights(text)
+  local v={} for i,x in text:gmatch('(%d+)=(%d+)') do v[tonumber(i)]=tonumber(x)/255 end return v
+ end
+ local function verify(label,v,threshold)
+  local chosen={}
+  if keys.frown and (v[keys.frown] or 0)>threshold then
+   check(not (keys.frownL and v[keys.frownL]) and not (keys.frownR and v[keys.frownR]),'a full shape is not doubled')
+   chosen[1]=keys.frown
+  else
+   check(keys.frownL and keys.frownR and (v[keys.frownL] or 0)>threshold and (v[keys.frownR] or 0)>threshold,'both lip corners move for '..label)
+   chosen={keys.frownL,keys.frownR}
+  end
+  local line={} for _,i in ipairs(chosen) do line[#line+1]=i..'='..v[i] end
+  io.write('PMX_FROWN ',label,' ',table.concat(line,','),'\n')
+ end
+ for i=1,6 do w.advance(.06) w.tick() end
+ local base=weights(rag:GetNW2String('MMDHLActiveFace',''))
+ verify('drag',base,.15)
+ near(rag.morphs[keys.open+1],.39,1e-5,'independent corners can coexist with EEER speech')
+ w.advance(8.4) w.tick();w.advance(.08);w.tick()
+ verify('tired',weights(rag:GetNW2String('MMDHLActiveFace','')),.15)
+ ply.keys[IN_ATTACK]=false;w.tick()
+ w.set('mmdhl_active_ragdoll_face_hit_style',4)
+ rag:TakeDamageInfo(w.damage(18));w.advance(.16);w.tick()
+ local packet=rag:GetNW2String('MMDHLActiveFace','')
+ local blend,hit=packet:match('|%d+:(%d+)|(.*)$')
+ check(tonumber(blend) and tonumber(blend)>230,'hit takes the lead on the resting body')
+ local v=weights(hit);verify('shot',v,.25)
+ check(v[keys.shoutOpen or keys.open]>.6,'open jaw and lowered corners coexist during the shout')
+ w.advance(2);w.tick()
+ check(not rag:GetNW2String('MMDHLActiveFace',''):find('|',1,true),'release the hit and return to the current face')
+ w.set('mmdhl_active_ragdoll',0)
+ check(not w.errors,w.errors)
 end
 
 local run=scenarios[scenario]

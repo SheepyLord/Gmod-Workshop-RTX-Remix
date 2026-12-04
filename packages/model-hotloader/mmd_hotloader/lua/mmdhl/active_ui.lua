@@ -53,11 +53,17 @@ local function statusText()
  return L('active.status.error',{reason=said}),false
 end
 local faceLabels={
+ face_hit_style={'Hit expression','A hit briefly leads the face and blends back. Dynamic varies the expression by damage. Rapid hits strengthen the same reaction.'},
+ hit_dynamic={'Dynamic'},
+ hit_wince={'Wince'},
+ hit_grit={'Grit teeth'},
+ hit_gasp={'Gasp'},
+ hit_shout={'Shout'},
  fatigue_delay={'Full resistance (seconds)','A continuous grab or freeze keeps full strength for this long.'},
  fatigue_time={'Time to exhaustion (seconds)','Resistance fades over this interval. The body then hangs until released. Zero disables fatigue.'},
  eye_horizontal={'Horizontal eye travel','Side-to-side gaze multiplier. 1.0 uses the original travel.'},
  eye_vertical={'Vertical eye travel','Up and down gaze multiplier. 1.0 uses the original travel.'},
- eye_moveback={'Eye move-back','How far the eye bones retreat at full deflection, in Source units.'},
+ eye_moveback={'Eye move-back','Eye bone retreat in Source units on rigs without four authored gaze shapes. Models with all four use their own depth.'},
  eye_speed={'Gaze speed','Maximum eye movement in degrees per second.'},
  eye_hold={'Target hold (seconds)','Minimum time before another nearby player can take the current target’s place.'},
  gun_controls={'Hold Use and move the mouse to rotate. Right-click freezes the joint. Reload releases it.'},
@@ -70,7 +76,7 @@ local faceLabels={
  face_dying={'Dying','Strength of the final expression before the face is released.'},
  eyes={'Track with the eyes','Let the eyes follow a nearby target during a reaction.'},
  eye_range={'Eye tracking range','Maximum distance to any eye target, in Source units.'},
- face_eeer={'Give EEER expressions priority','Show EEER’s expression on its own while it controls the face.'},
+ face_eeer={'EEER priority between hits','After the brief hit reaction, give EEER control of the facial regions it is animating.'},
 }
 local function faceText(name,tooltip)
  local key='active.'..name..(tooltip and '.tooltip' or '')
@@ -115,6 +121,8 @@ local function rows(ui)
  -- Its face and its eyes (ADR 0330).
  serverRow(ui.check('mmdhl_active_ragdoll_face',faceText('face'),faceText('face',true)))
  serverRow(slider(ui,'mmdhl_active_ragdoll_face_strength',faceText('face_strength'),0,100,0,faceText('face_strength',true)))
+ choice(ui,'mmdhl_active_ragdoll_face_hit_style',faceText('face_hit_style'),faceText('face_hit_style',true),{
+  {faceText('hit_dynamic'),0},{faceText('hit_wince'),1},{faceText('hit_grit'),2},{faceText('hit_gasp'),3},{faceText('hit_shout'),4}})
  serverRow(slider(ui,'mmdhl_active_ragdoll_face_pain',faceText('face_pain'),0,100,0,faceText('face_pain',true)))
  serverRow(slider(ui,'mmdhl_active_ragdoll_face_strain',faceText('face_strain'),0,100,0,faceText('face_strain',true)))
  serverRow(slider(ui,'mmdhl_active_ragdoll_face_fear',faceText('face_fear'),0,100,0,faceText('face_fear',true)))

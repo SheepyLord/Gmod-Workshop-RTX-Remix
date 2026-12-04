@@ -70,6 +70,7 @@ M.SETTINGS={
  {'mmdhl_active_ragdoll_fatigue_time','5',0,60,'Seconds to fade to a passive hang (zero disables fatigue)'},
  {'mmdhl_active_ragdoll_face','1',0,1,'Add facial reactions to active ragdolls'},
  {'mmdhl_active_ragdoll_face_strength','100',0,100,'Overall facial reaction strength, percent'},
+ {'mmdhl_active_ragdoll_face_hit_style','0',0,4,'Hit expression (0 dynamic, 1 wince, 2 grit teeth, 3 gasp, 4 shout)'},
  {'mmdhl_active_ragdoll_face_pain','100',0,100,'Pain expression strength, percent'},
  {'mmdhl_active_ragdoll_face_strain','100',0,100,'Strain expression strength, percent'},
  {'mmdhl_active_ragdoll_face_fear','100',0,100,'Fear expression strength, percent'},
@@ -82,7 +83,7 @@ M.SETTINGS={
  {'mmdhl_active_ragdoll_eye_moveback','0.06',-.25,1,'Eye bone retreat at full deflection, in Source units'},
  {'mmdhl_active_ragdoll_eye_speed','55',5,240,'Maximum gaze movement in degrees per second'},
  {'mmdhl_active_ragdoll_eye_hold','1.5',0,8,'Minimum seconds before switching between nearby players'},
- {'mmdhl_active_ragdoll_face_eeer','1',0,1,'Yield facial corrections while EEER shows an expression'},
+ {'mmdhl_active_ragdoll_face_eeer','1',0,1,'Yield ongoing facial corrections to EEER between hit reactions'},
 }
 local settingVars={}
 for _,d in ipairs(M.SETTINGS) do settingVars[d[1]]=CreateConVar(d[1],d[2],FCVAR_ARCHIVE+FCVAR_REPLICATED,d[5],d[3],d[4]) end
@@ -435,6 +436,7 @@ local function finishCorpse(st,grounded)
  release(st,grounded and 'torso met the ground' or 'death handoff')
  if not IsValid(rag) then return end
  D.SettleCorpse(st,grounded)
+ if grounded then D.GroundHandoff(st,CurTime()) end
  local keep=setting('corpse_time',30)
  if st.corpse and keep>0 and not GetConVar('ai_serverragdolls'):GetBool() then
   timer.Simple(keep,function() if IsValid(rag) and not actors[rag] then rag:Remove() end end)
@@ -444,6 +446,7 @@ end
 -- body moves (a walking NPC's), else each body's own. lift: how far the engine's ground is raised under it from the
 -- start (a living character's: M.Lift). Returns true, or false and why.
 local function engage(st,velocity,lift)
+ D.EndSettling(st.ent)
  if st.id then return true end
  if driven>=setting('max',6) then return false,'too many' end
  local ent=st.ent
@@ -718,7 +721,7 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo)
  local vary=setting('variety',1)~=0
  local now=CurTime()
  st.hitAt=now st.hitAmount=amount
- F.Hit(st,now,amount)
+ F.Hit(st,now,amount,kind)
  -- The seconds it then stands steady before it is handed back: by how hard the hit was and how much it has left.
  st.settle=M.SettleTime(M.SETTLE_TIME,amount,health/200)
  -- And the seconds it stays in the engine's hands at all (M.Linger; the longest of its hits' counts).
@@ -916,6 +919,7 @@ local function takeNPC(c)
  end
  -- A flinching NPC hands over its underlying face, not its transient hit weights.
  if c.hitFace then F.Release(c.hitFace) c.hitFace=nil end
+ if c.eyeControl then F.ReleaseEyes(c.eyeControl) c.eyeControl=nil end
  -- The character's look and its drawn model go to the body as they go to a corpse (actors.lua).
  if mmdhl.InheritCorpse then mmdhl.InheritCorpse(npc,rag) end
  -- How far over the ground its lower sole is in its animation: the engine's ground is raised by that under it
@@ -1227,7 +1231,7 @@ local function rise(st,now)
  N.Leash(id,10,at.x,at.y,at.z,anchor.x,anchor.y,anchor.z,at:Distance(anchor))
  st.clip=nil st.riseFrom=at:Distance(anchor) st.riseAnchor=anchor
 end
-local function risen(st)
+local function risen(st,keepGrip)
  local id,bind,now=st.id,st.bind,CurTime()
  -- On the ground under where it hangs now, not where it lay: drawn up beside a kerb, a body stood at the height of
  -- the lower side had its feet in the higher one, and the engine threw it 9 inches up (the packaged PoC run). The
@@ -1254,7 +1258,7 @@ local function risen(st)
   local far,turn=M.PoseApart(from,flatNow)
   st.blendFor=M.BlendTime(far,turn,M.BLEND_TIME)
   afresh(st)
-  unpull(st)
+  if not keepGrip then unpull(st) end
   -- A driven body is taken to the standing pose while the picture goes there, and the game's physics has the say
   -- again once it is there.
   D.Sync(st,now+st.blendFor)
@@ -1268,6 +1272,7 @@ local function risen(st)
  end
  st.phase='react' st.phaseAt=now st.hitAt=now st.quietAt=nil st.clip=nil
  say(st,'on its feet')
+ return ok
 end
 function M.Wake(ent,ply)
  if not (M.active and N and not existing[ent] and M.Carrier(ent)) then return false end
@@ -1324,8 +1329,23 @@ end
 -- Whether a carried body is where it could stand (st.upright, st.trunk and st.speed are the last tick's).
 local function standable(st)
  local up=st.upright or 0
- return st.phase=='react' and not st.swim and not st.dead and up>=M.GUN_STAND_LOW and up<=M.GUN_STAND_HIGH
-  and (st.trunk or 0)>=M.GUN_TRUNK and (st.speed or 0)<=M.GUN_SLOW
+ if st.phase~='react' or st.swim or st.dead or up<M.GUN_STAND_LOW or up>M.GUN_STAND_HIGH
+  or (st.trunk or 0)<M.GUN_TRUNK or (st.speed or 0)>M.GUN_SLOW then return false end
+ -- A dangling body can pass through standing height as the player lifts it. Its soles,
+ -- including a heel on a step, must actually be within reach of a supporting surface.
+ if not readBodies(st,flatNow) then return false end
+ local _,left,right=M.SupportGap(st.bind,st.rig,flatNow,groundUnder,true)
+ if not left or not right then
+  -- Earlier rigs may have no foot hull. Use their fitted ankle-to-sole height.
+  local function ankleGap(i)
+   local k=i*6 local z=groundUnder(flatNow[k+1],flatNow[k+2],flatNow[k+3])
+   return z and flatNow[k+3]-st.bind.ankle-z
+  end
+  left=left or ankleGap(14) right=right or ankleGap(17)
+  if not left or not right then return false end
+ end
+ local low=math.min(left,right)
+ return low>=-3 and low<=2 and math.max(left,right)<=math.max(4,st.bind.hips*.15)
 end
 -- The body the gun holds: the one aimed at, but not the hips: they are the engine's root, and a point held off them
 -- turns the whole character over (a character taken by its hips as it crouched stood up and was upside down in a
@@ -1467,7 +1487,9 @@ local function pulled(st,now)
   local ply=d.ply
   local gun=IsValid(ply) and ply:Alive() and ply:GetActiveWeapon()
   if gun and IsValid(gun) and gun:GetClass()=='weapon_physgun' and ply:KeyDown(IN_ATTACK) then
-   local to=ply:EyePos()+ply:GetAimVector()*d.reach
+   local ray=d.view and d.view:Forward() or ply:GetAimVector()
+   d.beamRay=ray
+   local to=ply:EyePos()+ray*d.reach
    local right=ply:KeyDown(IN_ATTACK2)
    if d.part and (d.angle or right or (st.fatigue or 0)>=1 or
      (st.onFeet~=nil and not onItsFeet(st) and now-st.born>=M.GUN_GRACE)) then physicalGrip(st,d,now) end
@@ -1520,15 +1542,11 @@ end
 -- never left its feet. In the tick's second half: risen works from this tick's pose.
 local function gunStand(st,now)
  local d=st.drag
- local began=st.holdAt
- local again={ply=d.ply,reach=d.reach,grab=d.grab,body=d.body,at=d.at,to=d.to,angle=d.angle,view=d.view,failed=d.failed,stoodAt=now}
- unpull(st)
- risen(st)
- if not (IsValid(again.ply) and st.id and st.host) then return end
- gunHold(st,again,now)
- st.drag=again st.held=true st.holdAt=began
- pulling[again.ply]=st again.ply:SetNW2Bool('MMDHLActivePulling',true)
- say(st,'set on its feet: held by its %s',M.BODIES[again.body])
+ D.Support(st,false)
+ if st.carried then D.Held(st,false) st.carried=nil end
+ if not risen(st,true) then gunCarry(st,d,now) return end
+ gunHold(st,d,now) d.stoodAt=now
+ say(st,'set on its feet: held by its %s',M.BODIES[d.body])
 end
 -- Which hold the gun has on a driven body, each tick after the engine's word.
 local function gunMode(st,now)
@@ -1543,7 +1561,7 @@ local function gunMode(st,now)
   gunCarry(st,d,now)
   say(st,'off its feet: carried by its %s',M.BODIES[d.body])
  else
-  if (st.fatigue or 0)==0 and (d.failed or 0)<M.GUN_TRIES and now-d.modeAt>=M.GUN_AGAIN and standable(st) then d.onAt=d.onAt or now else d.onAt=nil end
+  if not d.view and (st.fatigue or 0)==0 and (d.failed or 0)<M.GUN_TRIES and now-d.modeAt>=M.GUN_AGAIN and standable(st) then d.onAt=d.onAt or now else d.onAt=nil end
   if d.onAt and now-d.onAt>=M.GUN_ON then gunStand(st,now) end
  end
 end
@@ -1567,6 +1585,29 @@ local function physgun(ply,ent)
   if taken then startPull(taken,ply,tr.Entity==ent and tr.HitPos or nil) return false end
  end
 end
+-- A loose tracked character is held by the stock gun. IsPlayerHolding can describe only
+-- one physics object on a multi-body ragdoll. Keep the successful pickup until its matching drop.
+local function stockPickup(ply,ent)
+ D.EndSettling(ent)
+ local st=actors[ent]
+ if st then st.stockHolder=ply st.stockReleasedAt=nil st.quietAt=nil end
+end
+local function stockDrop(ply,ent)
+ local st=actors[ent]
+ if st and st.stockHolder==ply then st.stockHolder=nil st.stockReleasedAt=nil st.quietAt=nil end
+end
+local function stockHeld(st,now)
+ local holder=st.stockHolder
+ if not holder then return false end
+ local gun=IsValid(holder) and holder:Alive() and holder:GetActiveWeapon()
+ if IsValid(gun) and gun:GetClass()=='weapon_physgun' then
+  if holder:KeyDown(IN_ATTACK) or st.ent:IsPlayerHolding() then st.stockReleasedAt=nil
+  else st.stockReleasedAt=st.stockReleasedAt or now end
+  if not st.stockReleasedAt or now-st.stockReleasedAt<.3 then return true end
+ end
+ st.stockHolder=nil st.stockReleasedAt=nil
+ return false
+end
 local wheelSpeed=GetConVar('physgun_wheelspeed')
 local function command(ply,cmd)
  local st=pulling[ply] if not st then return end
@@ -1574,7 +1615,7 @@ local function command(ply,cmd)
  local wheel=cmd:GetMouseWheel()
  if wheel~=0 then d.reach=math.Clamp(d.reach+wheel*(wheelSpeed and wheelSpeed:GetFloat() or 10)*M.PULL_WHEEL,30,4000) end
  if not (cmd.KeyDown and cmd:KeyDown(IN_USE)) then d.view=nil return end
- local view=d.view or cmd:GetViewAngles() d.view=view
+ local view=d.view or (d.beamRay and d.beamRay:Angle()) or cmd:GetViewAngles() d.view=view
  cmd:SetViewAngles(view)
  local dx,dy=cmd:GetMouseX(),cmd:GetMouseY()
  if dx==0 and dy==0 then return end
@@ -1596,6 +1637,7 @@ local function reload(_,ply)
  end
 end
 local function punt(ply,ent)
+ D.EndSettling(ent)
  local st=actors[ent] if not (st and st.id) then return end
  if st.phase=='return' then resume(st) end
  -- (A driven body takes the gravity gun's punt as any ragdoll does, and the engine has it from the game.)
@@ -1982,7 +2024,7 @@ local function frozenJoints(st,now)
  end
  local was=st.externalPin or st.externalGrip
  st.externalPin=pinned
- st.externalGrip=not st.drag and not st.tie and st.ent:IsPlayerHolding() or nil
+ st.externalGrip=not st.drag and not st.tie and (stockHeld(st,now) or st.ent:IsPlayerHolding()) or nil
  if (pinned or st.externalGrip) and not st.held then
   if st.phase=='return' then resume(st) end
   if st.phase=='rise' then
@@ -2043,7 +2085,10 @@ local function before(st,now)
  end
  -- A body the game's physics moves: as it left the body, the engine has it now (active_drive.lua).
  if st.host and IsValid(st.bodies[0]) then st.hostVelocity=st.bodies[0]:GetVelocity() end
- if st.host and not D.Before(st,now) then release(st,'a body went') return end
+ if st.host then
+  local ok,why=D.Before(st,now)
+  if not ok then release(st,'physics sync: '..tostring(why)) return end
+ end
  tellHurt(st,now)
  -- Wounded on the ground and hit: when that reaction is over (the hit's own settle time), it is busy with itself
  -- again where it lies.
@@ -2100,11 +2145,19 @@ local function face(st,now)
  if now>=(st.faceNext or 0) then
   local m,p,fade
   if on then
-   mood.phase,mood.dead,mood.held,mood.carried=st.phase,dead,st.held==true,st.carried==true
+   mood.phase,mood.dead,mood.held,mood.carried=st.phase,dead,st.held==true or IsValid(st.stockHolder),st.carried==true
+   mood.pull=0
+   if mood.held then
+    local hips=st.bodies[0]
+    if IsValid(hips) then mood.pull=math.min(1,hips:GetVelocity():Length()/180) end
+    local d=st.drag
+    if d and d.body and d.to and IsValid(st.bodies[d.body]) then
+     local gap=d.to:Distance(st.bodies[d.body]:LocalToWorld(d.at))
+     mood.pull=math.max(mood.pull,math.min(1,gap/math.max(st.bind.hips*.35,1)))
+    end
+   end
    mood.hit,mood.amount,mood.hurt=st.faceHitAt and now-st.faceHitAt or 99,st.faceHitAmount or 0,1-healthShare(st)
    m,p=M.FaceMood(mood)
-   local impact=F.Impact(st,now)
-   if impact>.08 and not dead then m,p='pain',math.max(p,impact) end
    fade=st.phase=='return' and 1-math.min(1,(now-(st.phaseAt or now))/math.max(st.returnFor or .35,.01)) or 1
   end
   F.Tick(st,now,m,p,fade or 0)
@@ -2283,6 +2336,11 @@ local function lying(st,now)
   else follow(st,npc,at.x,at.y,at.z-st.bind.hips-st.bind.ankle,now) end
  end
  if st.rested or st.dead then return end
+ if stockHeld(st,now) then st.quietAt=nil return end
+ for i=0,17 do
+  local p=st.bodies[i]
+  if IsValid(p) and not p:IsMotionEnabled() then st.quietAt=nil return end
+ end
  local ent=st.ent
  -- (st.getup: its own wait, drawn when it went down.)
  local wait=st.getup or setting('getup',2)
@@ -2356,11 +2414,14 @@ end
 local turned=Angle()
 local function flinching(now)
  for npc,c in pairs(chars) do
+  if c.eyeControl and (not IsValid(npc) or byNPC[npc] or now-c.eyeControl.updated>1.5 or setting('eyes',1)==0 or setting('face',1)==0) then
+   F.ReleaseEyes(c.eyeControl) c.eyeControl=nil
+  end
   local hit=c.hitFace
   if hit then
    local impact=F.Impact(hit,now)
    if impact<=0 or not IsValid(npc) or byNPC[npc] or setting('face',1)==0 then F.Release(hit) c.hitFace=nil
-   else F.Tick(hit,now,'pain',impact,impact) end
+   else F.Tick(hit,now,nil,0,1) end
   end
   local f=c.flinch
   if f then
@@ -2383,6 +2444,7 @@ local eeerNext=0
 local function tick()
  if not N then return end
  local now=CurTime() local o=options()
+ D.SettleTick(now)
  if now>=eeerNext then eeerNext=now+2 E.Wrap() end
  local t0=prof and SysTime()
  idle(now)
@@ -2454,6 +2516,11 @@ local function ammoOf(dmg)
  return id and id>=0 and game.GetAmmoName(id) or nil
 end
 local function takeDamage(target,dmg)
+ if D.IsSettling(target) and dmg:GetDamage()>0 then
+  local kind=M.Kind(dmg:GetDamageType())
+  local by=dmg:GetInflictor()
+  if (kind~='crush' and kind~='fall') or (IsValid(by) and not by:IsWorld() and by~=target) then D.EndSettling(target) end
+ end
  if target.MMDHLActivePart then return true end
  local st=actors[target]
  local shaped=impactTarget==target
@@ -2495,7 +2562,7 @@ local function takeDamage(target,dmg)
    elseif health<=0 then
     -- Killed as it lay: it is the game's ragdoll already, and stays one.
     mark(target,nil) forget(st)
-   else F.Hit(st,CurTime(),amount) st.quietAt=nil end
+   else F.Hit(st,CurTime(),amount,kind) st.quietAt=nil end
   elseif st.phase=='limp' and st.id then
    react(st,kind,pos,dmg:GetDamageForce(),dmg:GetDamage(),dmg:GetAttacker(),0,shaped,dmg:GetDamageType(),ammoOf(dmg))
   end
@@ -2533,15 +2600,15 @@ local function tookDamage(target,dmg,took)
   local c=chars[target]
   if c and took and target:Health()>0 and dmg:GetDamage()>0 and M.Kind(dmg:GetDamageType()) and setting('npcs',2)>0
    and setting('face',1)~=0 and takeable(target) then
-   c.hitFace=c.hitFace or {ent=target}
-   F.Hit(c.hitFace,CurTime(),dmg:GetDamage())
+   c.hitFace=c.hitFace or {ent=target,char=c}
+   F.Hit(c.hitFace,CurTime(),dmg:GetDamage(),M.Kind(dmg:GetDamageType()))
   end
   return
  end
  local pending=st.pending st.pending=nil
  if not pending then return end
  if not took and target:Health()>0 then return end
- if not st.id then F.Hit(st,CurTime(),pending.amount) st.quietAt=nil return end
+ if not st.id then F.Hit(st,CurTime(),pending.amount,pending.kind) st.quietAt=nil return end
  local health=M.EngineHealth(target:Health(),target:GetMaxHealth(),setting('knockdown',35)/100)
  react(st,pending.kind,pending.pos,pending.force,pending.amount,pending.attacker,health,pending.shaped,pending.bits,pending.ammo)
 end
@@ -2549,9 +2616,14 @@ local function killed(npc)
  local st=byNPC[npc]
  if st then died(st) return end
  local c=chars[npc]
- if c then if c.hitFace then F.Release(c.hitFace) end dropShapes(c) chars[npc]=nil end
+ if c then
+  if c.hitFace then F.Release(c.hitFace) end
+  if c.eyeControl then F.ReleaseEyes(c.eyeControl) end
+  dropShapes(c) chars[npc]=nil
+ end
 end
 local function removed(ent)
+ D.EndSettling(ent)
  local st=byNPC[ent]
  if st then
   -- The NPC went without dying (undone, cleaned up): its body goes with it.
@@ -2577,6 +2649,7 @@ local function removed(ent)
 end
 
 local function releaseAll(why)
+ D.ClearSettling()
  for _,st in pairs(actors) do
   if st.npc and IsValid(st.npc) then handBack(st,why) elseif IsValid(st.ent) then release(st,why) else forget(st) end
  end
@@ -2584,6 +2657,7 @@ local function releaseAll(why)
  for k in pairs(byNPC) do byNPC[k]=nil end
  for npc,c in pairs(chars) do
   if c.hitFace then F.Release(c.hitFace) end
+  if c.eyeControl then F.ReleaseEyes(c.eyeControl) end
   dropShapes(c)
   unflinch(c,npc)
   if IsValid(npc) and (c.hands or 0)~=0 then npc:SetNW2Int('MMDHLActiveHands',0) end
@@ -2618,7 +2692,7 @@ end
 local HOOKS={
  {'Tick',tick},{'EntityTakeDamage',takeDamage},{'PostEntityTakeDamage',tookDamage},{'OnNPCKilled',killed},
  {'EntityRemoved',removed},{'OnEntityCreated',created},{'ShouldCollide',B.ShouldCollide},{'EntityFireBullets',fired},
- {'PhysgunPickup',physgun},{'OnPhysgunReload',reload},{'StartCommand',command},{'GravGunPunt',punt},
+ {'PhysgunPickup',physgun},{'OnPhysgunPickup',stockPickup},{'PhysgunDrop',stockDrop},{'OnPhysgunReload',reload},{'StartCommand',command},{'GravGunPunt',punt},
  {'GravGunPickupAllowed',pickup},{'AllowPlayerPickup',pickup},
  {'PreCleanupMap',function() releaseAll('cleanup') end},{'ShutDown',function() releaseAll('shutdown') end},
 }

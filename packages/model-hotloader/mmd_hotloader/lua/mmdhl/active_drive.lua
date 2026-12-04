@@ -236,7 +236,7 @@ end
 -- Before the engine's step: the game's bodies to the engine. Returns false when a body is gone.
 function D.Before(st,now)
  if st.syncAt and now>=st.syncAt then D.Sync(st,true) end
- if not D.Read(st,seen) then return false end
+ if not D.Read(st,seen) then return false,'missing physics object' end
  if st.checkFeet and now>=st.checkFeet then
   st.checkFeet=now+.1
   -- Enabling an overlapping pair would ask the solver to eject it immediately.
@@ -245,15 +245,33 @@ function D.Before(st,now)
    st.ent:CollisionRulesChanged() st.checkFeet=nil
   end
  end
- if st.supported or st.observeOnce then
+ if st.sync and (st.supported or st.observeOnce) then
   st.observeOnce=nil
   st.gameFelt,st.gameWhich,st.gameFar=0,-1,0
-  return K.N.Observe(st.id,seen)
+  local ok,why=K.N.Observe(st.id,seen)
+  return ok,why
  end
  local felt,which,far=K.N.Sync(st.id,seen,st.sync and 1 or 0,D.GATE_V,D.GATE_W,D.SAME_PLACE,D.SAME_TURN)
  if felt==false then K.say(st,'sync: %s',tostring(which)) return true end
  st.gameFelt,st.gameWhich,st.gameFar=felt or 0,which or -1,far or 0
  return true
+end
+-- In a suspended hold the selected physics object carries the other bodies through their joints.
+-- Source applies gravity to each one. Supply their combined weight at the pivot while keeping the
+-- requested change of the character's velocity bounded in whole-body units.
+local function supportedLoad(st,p)
+ local moving,weight=0,0
+ for i=0,17 do
+  local b=st.bodies[i]
+  if IsValid(b) and b:IsMotionEnabled() then
+   local m=b:GetMass()
+   moving=moving+m
+   if b:IsGravityEnabled() then weight=weight+m end
+  end
+ end
+ local pivot=math.max(p:GetMass(),.1)
+ if st.externalPin then return 1,p:IsGravityEnabled() and 1 or 0 end
+ return math.max(1,moving/pivot),weight/pivot
 end
 -- After it: each body is given its motion for the game's next step. target: a pose to take the bodies to instead
 -- of the engine's own (108 numbers), or nil. Returns false when the engine has no word.
@@ -308,6 +326,8 @@ function D.After(st,dt,target)
  if p and IsValid(p) and p:IsMotionEnabled() then
   local point=p:LocalToWorld(d.at)
   local v=(d.to-point)*D.HOLD_RATE
+  local load,weight=1,0
+  if st.supported then load,weight=supportedLoad(st,p) end
   local spin=p:GetAngleVelocity()*D.HOLD_SPIN
   if d.angle then
    local a=p:GetAngles()
@@ -316,55 +336,90 @@ function D.After(st,dt,target)
    if speed>D.ROTATE_SPEED then spin:Mul(D.ROTATE_SPEED/speed) end
    local was=p:GetAngleVelocity()
    local change=spin-was local amount=change:Length()
-   if amount>D.ROTATE_ACCEL*dt then spin=was+change*(D.ROTATE_ACCEL*dt/amount) end
+   local changeMax=D.ROTATE_ACCEL*dt*load
+   if amount>changeMax then spin=was+change*(changeMax/amount) end
    -- The beam holds the point clicked, which can be offset from the centre of mass.
    local qx,qy,qz,qw=M.AngleQuat(a.p,a.y,a.r)
    local omega=Vector(M.QRot(qx,qy,qz,qw,spin.x,spin.y,spin.z))*(math.pi/180)
    v=v+omega:Cross(p:LocalToWorld(p:GetMassCenter())-point)
   end
-  if d.free then v.z=0 end
+  local freeZ=d.free and not st.supported
+  if freeZ then v.z=0 end
   local speed,most=v:Length(),d.most or (st.supported and D.CARRY_SPEED or D.HOLD_MOST)
   if speed>most then v:Mul(most/speed) end
-  if d.free then v.z=st.supported and p:GetVelocity().z or cmd[d.body*7+3] end
+  if freeZ then v.z=cmd[d.body*7+3] end
   if st.supported then
    local was=p:GetVelocity()
    local dv=v-was
    local length=dv:Length()
-   if length>D.CARRY_ACCEL*dt then v=was+dv*(D.CARRY_ACCEL*dt/length) end
+   local changeMax=D.CARRY_ACCEL*dt*load
+   if length>changeMax then v=was+dv*(changeMax/length) end
+   if weight>0 then v=v-physenv.GetGravity()*(dt*weight) end
   end
+  if p:IsAsleep() then p:Wake() end
   p:SetVelocityInstantaneous(v)
   p:SetAngleVelocityInstantaneous(spin)
  end
  return true
 end
--- Retain the body's centre-of-mass motion at death. A solver can store the same spin as
--- angular velocity and as opposite linear velocities at the extremities. Limit both once.
-function D.SettleCorpse(st,grounded)
- local mean,mass=Vector(),0
- for i=0,17 do
-  local p=st.bodies[i]
-  if IsValid(p) then local m=p:GetMass() mean:Add(p:GetVelocity()*m) mass=mass+m end
- end
- if mass<=0 then return end
- mean:Mul(1/mass)
- local cap=grounded and 24 or 100
- local residual=Vector()
- local motion={}
+-- In flight preserve the character's momentum. On the ground an impact or a constraint
+-- can leave one limb moving much faster than the torso. A mass-weighted mean then turns
+-- that local kick into a launch of every resting body. Use the median motion of the bones
+-- as the ground reference and remove only the excess speed of each individual body.
+local function median(values)
+ table.sort(values)
+ local half=#values/2
+ return (values[math.floor(half+.5)]+values[math.floor(half)+1])*.5
+end
+function D.SettleCorpse(st,grounded,share)
+ share=share or 1
+ local reference,mass=Vector(),0
+ local xs,ys,zs={},{},{}
  for i=0,17 do
   local p=st.bodies[i]
   if IsValid(p) then
-   local v=p:GetVelocity()-mean
-   local l=v:Length() if l>cap then v:Mul(cap/l) end
-   motion[i]=v residual:Add(v*p:GetMass())
+   local v,m=p:GetVelocity(),p:GetMass()
+   reference:Add(v*m) mass=mass+m
+   if grounded then xs[#xs+1]=v.x ys[#ys+1]=v.y zs[#zs+1]=v.z end
   end
  end
- residual:Mul(1/mass)
+ if mass<=0 then return end
+ if grounded then reference:SetUnpacked(median(xs),median(ys),median(zs)) else reference:Mul(1/mass) end
+ local cap=grounded and 24 or 100
+ local residual,motion=Vector(),{}
+ for i=0,17 do
+  local p=st.bodies[i]
+  if IsValid(p) then
+   local v=p:GetVelocity()-reference
+   local speed=v:Length() if speed>cap then v:Mul(cap/speed) end
+   motion[i]=v
+   if not grounded then residual:Add(v*p:GetMass()) end
+  end
+ end
+ if not grounded then residual:Mul(1/mass) end
  for i,v in pairs(motion) do
   local p=st.bodies[i]
-  p:SetVelocityInstantaneous(mean+v-residual)
+  local current=p:GetVelocity()
+  local change=reference+v-residual-current
+  if change:LengthSqr()>.000001 then p:SetVelocityInstantaneous(current+change*share) end
   local spin=p:GetAngleVelocity() local speed=spin:Length()
   local limit=grounded and 55 or 150
-  if speed>limit then p:SetAngleVelocityInstantaneous(spin*(limit/speed)) end
+  if speed>limit then p:SetAngleVelocityInstantaneous(spin*(1-share*(1-limit/speed))) end
+ end
+end
+
+-- The first Source contact steps can separate overlapping hulls after the motor has
+-- already let go. Limit that residual motion briefly, leaving gravity and contacts live.
+local settling={}
+function D.GroundHandoff(st,now) settling[st.ent]={st=st,at=now} end
+function D.EndSettling(ent) settling[ent]=nil end
+function D.IsSettling(ent) return settling[ent]~=nil end
+function D.ClearSettling() for ent in pairs(settling) do settling[ent]=nil end end
+function D.SettleTick(now)
+ for ent,record in pairs(settling) do
+  local age=now-record.at
+  if age>=.5 or not IsValid(ent) or ent:IsPlayerHolding() then settling[ent]=nil
+  else D.SettleCorpse(record.st,true,math.Clamp((.5-age)/.25,0,1)) end
  end
 end
 function D.Grip(st,body)
@@ -372,6 +427,8 @@ function D.Grip(st,body)
  local p,masses=st.bodies[body],st.bind and st.bind.masses
  if not (IsValid(p) and masses) then return end
  local total=0 for i=1,18 do total=total+(tonumber(masses[i]) or 0) end
+ if not p:IsMotionEnabled() then p:EnableMotion(true) end
+ p:Wake()
  local own=p:GetMass()
  local heavy=math.Clamp(math.max(own,total*D.GRIP_SHARE),.5,500)
  if heavy>own then p:SetMass(heavy) st.grip={body=body,mass=own} end

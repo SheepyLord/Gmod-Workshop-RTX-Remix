@@ -173,6 +173,27 @@ class ActiveTests(unittest.TestCase):
     def test_hit_face_reaches_visible_pmx_during_a_flinch_and_after_takeover(self):
         self.run_lua('visible_hit')
 
+    def test_contextual_hit_selection_and_timed_morph_sequences(self):
+        self.run_lua('expression_sequences')
+
+    def test_the_beam_supports_full_character_weight_through_rotation(self):
+        self.run_lua('weighted_physgun')
+
+    def test_prone_recovery_waits_for_stock_gun_drop_and_unfreeze(self):
+        self.run_lua('prone_stock_grip')
+
+    def test_hit_layer_leads_then_returns_to_the_current_eeer_face(self):
+        self.run_lua('hit_leads_eeer')
+
+    def test_a_grounded_corpse_does_not_turn_a_limb_impulse_into_translation(self):
+        self.run_lua('death_limb_outlier')
+
+    def test_named_gaze_shapes_are_exclusive_with_eye_bone_rotation(self):
+        self.run_lua('authored_gaze')
+
+    def test_pained_mouth_corners_during_a_drag_and_a_hit(self):
+        self.run_lua('downturned_mouth')
+
     def test_every_scenario_of_the_harness_is_run_here(self):
         harness = Path(__file__).with_name('hotloader_active_harness.lua').read_text(encoding='utf-8')
         scenarios = set(re.findall(r'^function scenarios\.(\w+)\(', harness, re.M))
@@ -405,7 +426,7 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertLessEqual(shown, made, sorted(shown - made))
         # (But for the one that is for trials: the engine's extra reactions.)
         self.assertEqual(made - shown, {'mmdhl_active_ragdoll_reactions'}, sorted(made - shown))
-        self.assertEqual(len(made), 52)
+        self.assertEqual(len(made), 53)
         self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
         # The companion's render guard knows every Lua file of the package (ADR 0086).
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')

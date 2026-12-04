@@ -1254,7 +1254,7 @@ M.FACE_MORPHS={
  angry={'怒り','brows_angry','B_Anger','B_Sad'},
  sad={'悲しい目','eyes_sad','じと目','eyes_stare'},
  surprised={'びっくり','eyes_surprised'},
- blink={'まばたき','blink'},
+ blink={'まばたき','blink','E_Close'},
  tight={'い','mouth_i','∧','mouth_closed_tri','口角下げ','mouth_down'},
  open={'あ','mouth_a','あ２','mouth_a_2','お','mouth_o','え','mouth_e'},
  round={'お','mouth_o','M_O','mouth_oh','う','mouth_u'},
@@ -1265,6 +1265,9 @@ M.FACE_MORPHS={
  frownL={'左口角下げ','口角下げ左','口角下げL','mouth_down_left','mouth_corner_down_left','M_Ennui_L','mennuil'},
  frownR={'右口角下げ','口角下げ右','口角下げR','mouth_down_right','mouth_corner_down_right','M_Ennui_R','mennuir'},
  sadMouth={'への字','へ字','悲しい口','∧','mouth_closed_tri'},
+ smile={'口角上げ','mouth_corner_up','mouth_smile','M_Smile'},
+ smileL={'左口角上げ','口角上げ左','mouth_up_left','mouth_corner_up_left','M_Smile_L','msmilel'},
+ smileR={'右口角上げ','口角上げ右','mouth_up_right','mouth_corner_up_right','M_Smile_R','msmiler'},
  raised={'上','brows_up','B_Sad','brows_worry'},
  squeeze={'はぅ','eyes_sqeeze','eyes_squeeze','まばたき','blink','E_Close'},
 }
@@ -1325,6 +1328,40 @@ function M.HitFaceTargets(cue,now,out)
  end
 end
 
+-- The acute wince or shout crests in a fraction of a second. Soreness has its own clock
+-- on the character, so a new carrier or a quieter follow-up hit cannot erase a gunshot.
+function M.Soreness(wound,now)
+ if not wound or now>=wound.untilAt then return 0 end
+ return wound.peak*(1-smooth((now-wound.at)/(wound.untilAt-wound.at)))
+end
+function M.RememberPain(old,now,severity,kind,seconds)
+ local previous=M.Soreness(old,now)
+ local span=kind=='shot' and seconds*(.65+.7*severity) or
+  (kind=='blast' or kind=='fire') and (3+5*severity) or (1+2.5*severity)
+ if span<=0 then return previous>0 and old or nil end
+ local peak=min(.96,max(previous,.41+.47*severity)+.12*previous)
+ local untilAt=max(now+span,previous>0 and old.untilAt or now)
+ return {at=now,untilAt=untilAt,peak=peak}
+end
+
+-- Quiet expressions are short overlapping gestures. A player's arrival lifts the brows,
+-- a familiar presence softens the corners, and an occasional blink closes and opens the lids.
+function M.IdleFace(now,seed,noticed,out)
+ local cycle=3.7+1.8*seed
+ local t=(now+7.19*seed)%cycle
+ if t<.28 then out.blink=.93*smooth(t/.09)*(1-smooth((t-.09)/.19)) end
+ local breath=.5+.5*sin(now*(1.28+.22*seed)+seed*8)
+ out.open=.022+.048*breath
+ if noticed then
+  local age=max(0,now-noticed)
+  out.raised=.30*smooth(age/.22)*(1-smooth((age-.35)/1.65))+.06*breath
+  out.smile=.27*smooth((age-.8)/1.5)*(.58+.42*breath)
+ else
+  local thought=.5+.5*sin(now*(.44+.12*seed)+seed*13)
+  out.raised=.05+.12*thought out.sad=.07*(1-thought)
+ end
+end
+
 -- How fast the shown face goes to the one wanted (a share of the way e-fold, a second), and how often the eyes are
 -- aimed again (seconds), how far they look for someone and how far off straight ahead (the cosine).
 M.FACE_EASE,M.EYES_EVERY,M.EYE_RANGE,M.EYE_COS=15,1/30,900,.5
@@ -1356,7 +1393,9 @@ function M.FaceMood(o)
   local since=tonumber(o.hit) or 99
   if since>=60 and hurt==0 then return nil,0 end
   local fresh=since<60 and math.exp(-since/2.5)*math.min(1,.4+(tonumber(o.amount) or 0)/30) or 0
-  return 'pain',math.min(1,.3+.45*hurt+.45*fresh)
+  local p=math.min(1,.17*hurt+.83*fresh)
+  if p<.012 then return nil,0 end
+  return 'pain',p
  end
  return nil,0
 end

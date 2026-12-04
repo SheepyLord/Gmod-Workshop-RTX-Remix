@@ -464,7 +464,8 @@ function isstring(s) return type(s)=='string' end
   -- something where w.inside says so; water has its surface at w.water.
   TraceLine=function(t)
    w.traces=(w.traces or 0)+1
-   local r=t.output
+   local r=t.output or {}
+   if t.mask==MASK_SOLID_BRUSHONLY and t.filter and t.filter.GetClass then return {Hit=w.blockView==true} end
    if t.mask==MASK_WATER then
     local top=w.water
     r.StartSolid=top~=nil and t.start.z<=top r.Hit=top~=nil r.Fraction=r.StartSolid and 0 or .5 r.HitPos=Vector(t.start.x,t.start.y,top or t.endpos.z) r.Entity=NULL
@@ -868,7 +869,7 @@ function scenarios.off_is_inert()
   check(next(w.sents)==nil and #w.parts==0,'no entity class, no entity')
   check(w.M.active==false,'inactive')
   for _,d in ipairs(w.M.SETTINGS) do check(w.cvars[d[1]]==d[2],d[1]) check(d[1]:find('^mmdhl_active_ragdoll_'),d[1]) end
-  check(#w.M.SETTINGS==52,'52 settings, got '..#w.M.SETTINGS)
+  check(#w.M.SETTINGS==54,'54 settings, got '..#w.M.SETTINGS)
   check(w.cvars.mmdhl_active_ragdoll_face=='1','the sixth round\'s face and eyes on')
   check(w.cvars.mmdhl_active_ragdoll_drive=='1','the fourth round\'s defaults')
   check(w.cvars.mmdhl_active_ragdoll_walls=='1' and w.cvars.mmdhl_active_ragdoll_glass=='100' and w.cvars.mmdhl_active_ragdoll_variety=='1' and w.cvars.mmdhl_active_ragdoll_near_miss=='1'
@@ -3282,7 +3283,7 @@ function scenarios.round6()
  local m1,p1=M.FaceMood({phase='react',hit=0,amount=30,hurt=.5})
  local m2,p2=M.FaceMood({phase='react',hit=10,amount=30,hurt=.5})
  local m3,p3=M.FaceMood({phase='react',hit=10,amount=30,hurt=0})
- check(m1=='pain' and m2=='pain' and p1>p2 and p2>p3 and p3>=.3 and p1<=1,'pain, more for a fresh hit and less health')
+ check(m1=='pain' and m2=='pain' and p1>p2 and p2>p3 and p3>0 and p3<.1 and p1<=1,'pain, more for a fresh hit and less health')
  local f=M.FaceTargets('pain',1,0,.5)
  check(f.worry>0 and f.tight>0 and f.blink==nil and f.surprised==nil,'only the pained brow and mouth')
  for _,mood in ipairs({'pain','strain','fear','effort','dying'}) do
@@ -4021,8 +4022,8 @@ function scenarios.hit_leads_eeer()
  local c=game('client',true)
  local ent=c.ragdoll()
  mmdhl.GetMorphs=function() return {{name='brows_worry'},{name='mouth_a'},{name='mouth_i'},
-  {name='eyes_look_left'},{name='outfit'},{name='emote_cry'},{name='custom_smile'}} end
- local base={.33,.85,.1,.78,.66,.70,.6};local seen={}
+  {name='eyes_look_left'},{name='outfit'},{name='emote_cry'},{name='custom_smile'},{original='口角上げ'},{original='口角下げ'}} end
+ local base={.33,.85,.1,.78,.66,.70,.6,.84,0};local seen={}
  mmdhl.GetInstance=function() return 1 end
  mmdhl.native={SetMorph=function(_,i,v) seen[i]=v end}
  mmdhl.SyncActorMorphs=function(e)
@@ -4034,11 +4035,15 @@ function scenarios.hit_leads_eeer()
  near(seen[0],240/255) near(seen[1],0) near(seen[2],205/255)
  near(seen[3],.78,1e-6,'gaze remains independent') near(seen[4],.66)
  near(seen[5],0) near(seen[6],0,1e-6,'the incoming hit leads compound expressions')
- base={.2,.4,.17,.82,.66,.3,.5}
+ base={.2,.4,.17,.82,.66,.3,.5,.73,.06}
  ent.nw.MMDHLActiveFace='6=128|3:128|0=240,2=205'
  mmdhl.SyncActorMorphs(ent)
  near(seen[1],.4*(1-128/255),1e-6,'blend back to the updated EEER mouth')
  near(seen[0],.2+(240/255-.2)*128/255,1e-6,'and its updated brow') near(seen[3],.82)
+ ent.nw.MMDHLActiveFace='0=78,8=105~146' mmdhl.SyncActorMorphs(ent)
+ near(seen[7],.73*(1-146/255),1e-6,'soreness softens the live smile')
+ near(seen[8],105/255,1e-6,'both corners turn down even under EEER')
+ near(seen[1],.4,1e-6,'speech is fully restored during the longer ache')
  ent.nw.MMDHLActiveFace='' mmdhl.SyncActorMorphs(ent)
  for i,v in ipairs(base) do near(seen[i-1],v,1e-6,'return each slot to the current base') end
  c.M.SetActive(false)
@@ -4185,6 +4190,130 @@ function scenarios.downturned_mouth()
  check(not rag:GetNW2String('MMDHLActiveFace',''):find('|',1,true),'release the hit and return to the current face')
  w.set('mmdhl_active_ragdoll',0)
  check(not w.errors,w.errors)
+end
+
+function scenarios.quiet_morphs()
+ local w=game('server',true,{drive=true})
+ local morphs=arg[3] and dofile(arg[3]) or {{name='brows_up'},{name='blink'},
+  {original='Model_Morph031_M_Smile_L.001'},{original='口角上げ右'},{name='mouth_a'}}
+ mmdhl.GetMorphs=function() return morphs end
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local rag=w.ragdoll();A.Wake(rag,NULL)
+ local st=A.Driven()[rag];local keys=A.Face.KeysOf(rag)
+ check(keys.blink and (keys.smile or (keys.smileL and keys.smileR)),'blink and both upturned corners are available')
+ st.idleFace=true st.noticedAt=w.now-4
+ A.Face.Tick(st,w.now,nil,0,1)
+ local packet=rag:GetNW2String('MMDHLActiveFace','')
+ local slots={}
+ for i,v in packet:gmatch('(%d+)=(%d+)') do slots[tonumber(i)]=tonumber(v)/255 end
+ local used=keys.smile and {keys.smile} or {keys.smileL,keys.smileR}
+ local line={}
+ for _,i in ipairs(used) do
+  check((slots[i] or 0)>.12,'the visitor elicits a soft smile on the rendered morphs')
+  line[#line+1]=i..'='..slots[i]
+ end
+ io.write('PMX_SMILE ',table.concat(line,','),'\n')
+ w.set('mmdhl_active_ragdoll_face',0);w.advance(.2);A.Face.Tick(st,w.now,nil,0,1)
+ check(rag:GetNW2String('MMDHLActiveFace','')=='','disabling face restores the neutral layer, including idle expressions')
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.idle_and_recovery()
+ local w=game('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local quietPeak,blinkPeak,smilePeak=0,0,0
+ mmdhl.GetMorphs=function() return {{name='brows_worry'},{name='mouth_a'},{original='口角上げ'},{original='口角下げ'}} end
+ RPE_RegisterSpawnedRagdollSupport=function() end RPE_ConfirmRagdollOrigin=function() end
+ RPE_LIVING_FACE={leases={}}
+ for n=0,140 do
+  local quiet,noticed={},{}
+  A.IdleFace(n*.06,.34,nil,quiet) A.IdleFace(n*.06,.34,0,noticed)
+  quietPeak=math.max(quietPeak,quiet.raised or 0)
+  blinkPeak=math.max(blinkPeak,quiet.blink or 0) smilePeak=math.max(smilePeak,noticed.smile or 0)
+ end
+ check(quietPeak>.1 and blinkPeak>.8 and smilePeak>.2,'resting brows, an actual blink, and a response to a visitor')
+ local gun=A.RememberPain(nil,0,.6,'shot',14)
+ local bump=A.RememberPain(nil,0,.6,'blow',14)
+ check(A.Soreness(gun,8)>.18 and A.Soreness(bump,8)==0,'a gunshot lingers past a minor impact')
+ local nextHit=A.RememberPain(gun,2,.1,'blow',14)
+ check(nextHit.untilAt>=gun.untilAt and A.Soreness(nextHit,2)>=A.Soreness(gun,2),'a small blow cannot erase an earlier wound')
+ check(A.Soreness(nextHit,nextHit.untilAt)==0,'finite recovery')
+ w.set('mmdhl_active_ragdoll_npcs',1)
+ local npc=w.char({asset='asset',health=100,full=100,eyes=true})
+ w.player({pos=Vector(90,10,0)})
+ npc:SetNW2Int('MMDHLCollisionFlags',5)
+ npc.morphs={.3,.6,.7,0};RPE_LIVING_FACE.leases[npc]={kind='speaking'}
+ npc:TakeDamageInfo(w.damage(12))
+ local c=A.Characters()[npc];local wound=c.soreness
+ w.advance(4);w.tick()
+ check(c.hitFace and wound and A.Soreness(wound,w.now)>.15,'visible living NPC keeps the ache after the impact')
+ local floor=npc:GetNW2String('MMDHLActiveFace','')
+ check(floor:find('3=',1,true) and floor:match('~%d+$'),'the rendered corners carry the ache even when EEER owns the face')
+ check(A.TakeNPC(npc),'takes the NPC')
+ local st=A.Driven()[w.created[1]]
+ check(st.char.soreness==wound and st.ent:GetNW2Int('MMDHLCollisionFlags',0)==5,'wound clock and collision filter cross takeover')
+ A.HandBack(npc,'steady');w.advance(.1);w.tick()
+ check(c.hitFace and c.soreness==wound,'the same ache resumes on the living NPC')
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.hand_wound_targets()
+ local w=game('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local rag=w.ragdoll() A.Wake(rag,NULL)
+ local st=A.Driven()[rag]
+ for _,body in ipairs({2,7,11,2}) do
+  local point=st.bodies[body]:GetPos()
+  st.hitBody,st.hitBodyAt=body,w.now
+  A.React(st,'shot',point,Vector(1,0,0),4,NULL,190,false,A.DMG.BULLET)
+  local chosen
+  for _,call in ipairs(w.calls) do
+   if call[1]=='Override' and call[3]=='shot' and call[4]=='reachForWound' then chosen=call[5] end
+  end
+  local hand=body==7 or body==11
+  check(chosen==(hand and 0 or 1) and st.handGuard==hand,string.format('wound %d was %s, override %s, guard %s',body,tostring(st.woundBody),tostring(chosen),tostring(st.handGuard)))
+  if hand then check(w.last('Send')[3]=='shot reachForWound=false','release the in-flight hand reach') end
+  w.advance(.18)
+ end
+ check(w.called('Shot')==4,'all four shots still reach the engine')
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.active_collision_profile()
+ local w=game('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local rag=w.ragdoll()
+ w.rig.physicsOverrides={collisions={mode='none'}}
+ rag.bodies[6]:AddGameFlag(A.Drive.NO_SELF)
+ check(A.Wake(rag,NULL),'take the edited carrier')
+ for i=0,17 do check(rag.bodies[i]:HasGameFlag(A.Drive.NO_SELF),'disabled authored self collision on body '..i) end
+ A.Release(rag,'finished')
+ for i=0,17 do check(rag.bodies[i]:HasGameFlag(A.Drive.NO_SELF)==(i==6),'restore prior per-body self collision') end
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.exhausted_footing()
+ for _,height in ipairs({0,32}) do
+  local w=game('server',true,{drive=true});w.ground=0
+  w.set('mmdhl_active_ragdoll',1)
+  local A=w.M local rag=w.ragdoll();A.Wake(rag,NULL)
+  local st=A.Driven()[rag];local pose={}
+  A.Place(st.bind,st.bind.stand,60,10,0,0,pose)
+  A.SeatRise(st.bind,st.rig,pose,function() return 0 end,1)
+  for i=0,17 do
+   local k=i*6;local ph=st.bodies[i]
+   ph.pos=Vector(pose[k+1],pose[k+2],pose[k+3]+height);ph.ang=Angle(pose[k+4],pose[k+5],pose[k+6])
+   ph.vel=Vector();ph:EnableMotion(false)
+  end
+  w.set('mmdhl_active_ragdoll_fatigue_delay',0);w.set('mmdhl_active_ragdoll_fatigue_time',.5)
+  w.tick();w.advance(1);w.tick()
+  check(st.held and st.fatigue==1,'external joint freeze exhausts the character')
+  for i=0,17 do st.bodies[i]:EnableMotion(true) end
+  w.advance(.02);w.tick()
+  if height==0 then check(st.id and st.phase=='react' and st.steadyUntil,'a supported upright release tries to bear weight')
+  else check(not st.id and st.phase=='down','airborne release stays physical') end
+  w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+ end
 end
 
 local run=scenarios[scenario]

@@ -23,7 +23,8 @@ local function keysOf(rag)
     n=n:lower()
     if byName[n]==nil then byName[n]=i-1 end
     -- Some imported rigs retain the game's numbered prefix and Blender's numeric suffix.
-    local corner=n:gsub('%.%d+$',''):match('_morph%d+_(m_ennui_[lr])$')
+    local bare=n:gsub('%.%d+$','')
+     local corner=bare:match('_morph%d+_(m_ennui_[lr])$') or bare:match('_morph%d+_(m_smile_[lr])$')
     if corner and byName[corner]==nil then byName[corner]=i-1 end
    end
   end
@@ -35,6 +36,15 @@ local function keysOf(rag)
    local i=byName[n:lower()]
    if i then k[key]=i any=true break end
   end
+ end
+ -- Some MMD ports name the two halves as numbered smirks: the first raises
+ -- the right lip corner, the second the left. Other ports rename only the left.
+ if not k.smile then
+  local right=byName['にやり'] or byName.mouth_smug
+  local left=byName['にやり２'] or byName.mouth_smug_2
+  if (right or k.smileR) and (left or k.smileL) then
+   k.smileR=k.smileR or right k.smileL=k.smileL or left
+  elseif not k.smileR and not k.smileL then k.smile=right or left end
  end
  if not k.frown and not (k.frownL and k.frownR) then
   local down=byName.mouth_down
@@ -48,10 +58,15 @@ end
 F.KeysOf=keysOf
 
 local channels={worry='brow',angry='brow',raised='brow',open='mouth',tight='mouth',round='mouth',grit='mouth',winceMouth='mouth',shoutOpen='mouth',
- sad='eye',surprised='eye',blink='eye',squeeze='eye',frown='corner',frownL='corner',frownR='corner',sadMouth='mouth'}
+ sad='eye',surprised='eye',blink='eye',squeeze='eye',frown='corner',frownL='corner',frownR='corner',sadMouth='mouth',smile='corner',smileL='corner',smileR='corner'}
 -- Lower both corners once. Paired controls also allow a small sideways grimace under
 -- strain; a full closed sad mouth is a fallback on rigs without independent corners.
 local function corners(keys,targets,bias)
+ if targets.smile and not keys.smile then
+  if keys.smileL then targets.smileL=targets.smile end
+  if keys.smileR then targets.smileR=targets.smile end
+  targets.smile=nil
+ end
  local weight=targets.frown
  if not weight then return end
  if keys.frown and (bias==0 or not (keys.frownL and keys.frownR)) then return end
@@ -152,14 +167,25 @@ if CLIENT then
   if not rec then rec={handle=handle,rig=rig,applied={}} layer.rendered[ent]=rec end
   if rec.data~=data then
    local body,mask,blend,cue
-   if #data<=384 then body,mask,blend,cue=data:match('^(.-)|([1-7]):(%d+)|(.*)$') end
+   local weights,sore=data:match('^(.-)~(%d+)$')
+   weights=weights or data
+   rec.sore=math.min(255,tonumber(sore) or 0)/255
+   if #weights<=384 then body,mask,blend,cue=weights:match('^(.-)|([1-7]):(%d+)|(.*)$') end
    local count=#mmdhl.GetMorphs(ent)
-   rec.floor=unpackWeights(body or (#data<=384 and data or ''),count)
+   rec.floor=unpackWeights(body or (#weights<=384 and weights or ''),count)
    rec.cue=unpackWeights(cue or '',count) rec.mask=tonumber(mask) or 0
    rec.blend=math.min(255,tonumber(blend) or 0)/255 rec.data=data
   end
   local shown={}
   for i,v in pairs(rec.floor) do shown[i]=math.max(base[i+1] or 0,v) end
+  if rec.sore>0 then
+   -- Soften an opposing smile by its current value; speech and blinks keep playing.
+   local keys=keysOf(ent) or {}
+   for _,key in ipairs({'smile','smileL','smileR'}) do
+    local i=keys[key]
+    if i and (shown[i] or base[i+1] or 0)>0 then shown[i]=(shown[i] or base[i+1])*(1-rec.sore) end
+   end
+  end
   if rec.blend>0 then
    local groups=faceRegions(ent)
    for i in pairs(rec.floor) do
@@ -224,10 +250,11 @@ local function packWeights(slots)
  for _,i in ipairs(keys) do text[#text+1]=i..'='..math.floor(math.min(1,slots[i])*255+.5) end
  return table.concat(text,',')
 end
-local function publish(st,slots,mask,alpha,hit)
+local function publish(st,slots,mask,alpha,hit,soreness)
  local payload=packWeights(slots)
  local blend=math.floor(math.Clamp(alpha or 0,0,1)*255+.5)
  if mask and mask~=0 and blend>0 then payload=payload..'|'..mask..':'..blend..'|'..packWeights(hit) end
+ if soreness and soreness>=1/255 then payload=payload..'~'..math.floor(math.Clamp(soreness,0,1)*255+.5) end
  if payload~=(st.facePublished or '') then
   st.ent:SetNW2String('MMDHLActiveFace',payload) st.facePublished=payload
  end
@@ -240,6 +267,7 @@ function F.Hit(st,now,amount,kind)
  local severity=math.Clamp(amount/(.4*(health>0 and health or 100)),0,1)
  local forced=M.Setting('face_hit_style',0)
  local cue=st.faceCue
+ owner.soreness=M.RememberPain(owner.soreness,now,severity,kind,M.Setting('pain_time',14))
  st.faceHitAt=now st.faceHitAmount=amount st.faceNext=0
  -- A volley accents one performance. A later blow gets a fresh choice after the crest.
  if cue and cue.forced==forced and now-cue.last<=.24 and now-cue.at<.42*cue.pace then
@@ -249,6 +277,7 @@ function F.Hit(st,now,amount,kind)
  local style=M.ChooseHitFace(severity,kind,owner.lastHitFace,math.Rand(0,1),forced,owner.timid)
  owner.lastHitFace=style
  st.faceCue={style=style,at=now,last=now,severity=severity,pace=math.Rand(.89,1.11)*(.9+.22*severity),forced=forced}
+ owner.lastCue=st.faceCue
  st.faceHitReport=true
 end
 function F.Impact(st,now) return M.HitFaceEnvelope(st.faceCue,now) end
@@ -280,14 +309,15 @@ function F.Tick(st,now,mood,p,fade)
  local priority=M.Setting('face_eeer',1)~=0 and M.EEER.Present()
  local bodyBusy=priority and M.EEER.FaceBusy(rag)
  local npcBusy=priority and M.EEER.FaceBusy(npc)
- local alpha=mood~='dying' and F.Impact(st,now) or 0
+ local enabled=M.Setting('face',1)~=0
+ local alpha=enabled and mood~='dying' and F.Impact(st,now) or 0
  local occupied={}
  local npcFlex,ragFlex=M.EEER.Written(npc),M.EEER.Written(rag)
  local keys=keysOf(rag) or {}
  local used=st.faceKeys
  if not used then
   used={} for key,i in pairs(keys) do used[i]=channels[key] end
-  for _,key in ipairs({'frown','frownL','frownR'}) do if keys[key] then used[keys[key]]='corner' end end
+  for _,key in ipairs({'frown','frownL','frownR','smile','smileL','smileR'}) do if keys[key] then used[keys[key]]='corner' end end
   st.faceKeys=used
  end
  local visible=st.faceVisible or {} st.faceVisible=visible
@@ -333,10 +363,27 @@ function F.Tick(st,now,mood,p,fade)
   end
   if yielded[i]~=nil and ((not mood and alpha==0) or math.abs(mmdhl.GetMorphWeight(rag,i) or 0)<.001) then yielded[i]=nil end
  end
- st.faceSeed=st.faceSeed or math.Rand(0,1)
- local overall=(fade or 0)*M.Setting('face_strength',100)/100
+ local owner=st.char or st
+ owner.faceSeed=owner.faceSeed or math.Rand(0,1)
+ st.faceSeed=owner.faceSeed
+ local overall=enabled and (fade or 0)*M.Setting('face_strength',100)/100 or 0
+ local soreness=M.Soreness(owner.soreness,now)
+ if owner.soreness and soreness==0 then owner.soreness=nil end
+ if soreness>0 and (not mood or mood=='pain') then mood,p='pain',math.max(p or 0,soreness) end
  local background=mood and M.Setting('face_'..mood,100)/100 or 0
  M.FaceTargets(mood,p,now,st.faceSeed,targets,nil,st.fatigue)
+ if st.idleFace and M.Setting('idle',1)~=0 and (not mood or (mood=='pain' and (p or 0)<.35 and alpha==0)) then
+  local idle=st.idleTargets or {} st.idleTargets=idle
+  for k in pairs(idle) do idle[k]=nil end
+  M.IdleFace(now,st.faceSeed,st.noticedAt,idle)
+  -- Blink through recovery. A conversational smile returns only after the pain recedes.
+  local quiet=1-math.min(1,(p or 0)*2.5)
+  for k,v in pairs(idle) do
+   local share=k=='blink' and (1-.55*alpha) or quiet
+   targets[k]=math.max(targets[k] or 0,v*share)
+  end
+  if not mood then background=1 end
+ end
  local lean=mood=='strain' and (2*st.faceSeed-1)*.35*(1-(st.fatigue or 0)) or 0
  corners(keys,targets,lean)
  local hit=st.hitTargets or {} st.hitTargets=hit
@@ -357,7 +404,14 @@ function F.Tick(st,now,mood,p,fade)
    end
   end
  end
- for i,r in pairs(own) do if not wanted[i] then restore(rag,i,r) own[i]=nil end end
+ for i,r in pairs(own) do
+  if not wanted[i] then
+   local region=used[i]
+   if overall>0 and background>0 and not occupied.all and not occupied[region] and not yielded[i] and r.weight>r.base+.012 then
+    wanted[i]=0
+   else restore(rag,i,r) own[i]=nil end
+  end
+ end
  local ease=st.faceHitReport and 1 or (dt>0 and 1-math.exp(-M.FACE_EASE*dt) or 1)
  for i,to in pairs(wanted) do
   local r=own[i]
@@ -377,7 +431,22 @@ function F.Tick(st,now,mood,p,fade)
    if i and v>0 then cueSlots[i]=math.max(cueSlots[i] or 0,v) mask=bit.bor(mask,regions[channels[key]]) end
   end
  end
- publish(st,visible,mask,alpha*overall*pain,cueSlots)
+ -- A bullet leaves an ache beneath EEER even when it leases the whole face. Add a
+ -- floor only to the worried brow and the downturn. Keep the live jaw, voice and lids.
+ local residual=mood~='dying' and soreness*overall*pain or 0
+ if residual>=1/255 then
+  local recovery=st.recoveryTargets or {} st.recoveryTargets=recovery
+  for k in pairs(recovery) do recovery[k]=nil end
+  recovery.worry=.72*residual recovery.frown=math.min(.9,1.22*residual)
+  corners(keys,recovery,0)
+  for key,weight in pairs(recovery) do
+   local i=keys[key]
+   if i and yielded[i]==nil and (key~='sadMouth' or not occupied.mouth) then
+    visible[i]=math.max(visible[i] or 0,weight)
+   end
+  end
+ end
+ publish(st,visible,mask,alpha*overall*pain,cueSlots,math.min(.85,residual*1.55))
  if st.faceHitReport then
   M.server.say(st,'hit face %s, PMX weights %s',st.faceCue and M.HIT_FACES[st.faceCue.style].name or tostring(mood),st.facePublished or '')
   st.faceHitReport=nil
@@ -554,9 +623,133 @@ function F.ExternalTarget(st,now,at,origin)
  return at
 end
 
+function F.Attention(st,now)
+ if now<(st.attentionNext or 0) then return st.observer end
+ st.attentionNext=now+.30
+ local previous=st.observer
+ local range=math.min(600,M.Setting('eye_range',900))
+ local at=range>0 and F.Someone(st,range,now,true)
+ local ply=at and st.eyePlayer
+ st.observer=ply
+ if ply~=previous then st.noticedAt=ply and now or nil end
+ return ply
+end
+
+-- A quiet character looks with its eyes first; the head follows within the comfortable
+-- part of its range. World targets for Delirium's text messages use its scaled metres.
+function F.EndBodyIdle(st,native)
+ if st.id and st.idleLook then native.Send(st.id,'headLook start=false') end
+ if st.id and st.idleBreath then native.Send(st.id,'breathe start=false') end
+ st.idleLook=nil st.idleBreath=nil st.idleYaw=nil st.idlePitch=nil st.idleBodyNext=nil
+end
+function F.BodyIdle(st,native,now)
+ local quiet=st.phase=='react' and st.kind~='corpse' and not st.dead and not st.held and not st.drag
+  and not st.aiming and not st.look and not st.braceUntil and not st.swim and not st.rolling and not st.burning
+  and st.onFeet==true and (st.speed or 0)<36 and now-(st.faceHitAt or -100)>1.5 and M.Setting('idle',1)~=0
+ if not quiet then
+  if st.idleBreath or st.idleLook then F.EndBodyIdle(st,native) end
+  return
+ end
+ if now<(st.idleBodyNext or 0) then return end
+ st.idleBodyNext=now+.16
+ local seed=st.faceSeed or .5
+ if not st.idleBreath then
+  st.idleBreath=native.Send(st.id,string.format('breathe start=true effectorMask=us stiffness=5 breathingScale=%.2f',.55+.25*seed))
+ end
+ local head,hip=st.bodies[3],st.bodies[0]
+ if not IsValid(head) or not IsValid(hip) then return end
+ local origin=head:GetPos() local a=hip:GetAngles()
+ local forward=M.Facing(st.bind,a.p,a.y,a.r) or st.ent:GetAngles().y
+ local ply=F.Attention(st,now)
+ local sway=math.sin(now*.57+seed*11)
+ local yaw,pitch=7*sway,2*math.sin(now*.86+seed*5)
+ if IsValid(ply) then
+  local dir=(ply:EyePos()-origin):Angle()
+  yaw=math.Clamp(math.AngleDifference(dir.y,forward),-38,38)
+  pitch=math.Clamp(math.AngleDifference(dir.p,0),-18,18)
+ end
+ st.idleYaw,st.idlePitch=M.MoveGaze(st.idleYaw or 0,st.idlePitch or 0,yaw,pitch,5)
+ local to=(origin+Angle(st.idlePitch,forward+st.idleYaw,0):Forward()*90)*(.0254/(st.bind.scale or 1))
+ st.idleLook=native.Send(st.id,string.format('headLook start=true pos=%.4f,%.4f,%.4f stiffness=6 damping=1 alwaysLook=true',to.x,to.y,to.z))
+end
+
+-- Leave the NPC's idle sequence and navigation running. Its animation model exposes
+-- head_yaw/head_pitch when it accepts a head turn on top of the sequence.
+local function freeHead(st)
+ local ent=st.ent
+ if IsValid(ent) then
+  for name,axis in pairs(st.headPose or {}) do
+   if math.abs(ent:GetPoseParameter(name)-axis.last)<.75 then ent:SetPoseParameter(name,axis.base) end
+  end
+ end
+ st.headPose=nil st.headAt=nil
+end
+local function livingHead(st,ply,now)
+ local npc=st.ent
+ if not IsValid(ply) or not npc.LookupPoseParameter or next(npc.MMDHLManual or {}) then
+  if st.headPose then freeHead(st) end
+  return
+ end
+ local dir=(ply:EyePos()-npc:EyePos()):Angle()
+ local step=30*math.Clamp(now-(st.headAt or now-.065),.01,.15)
+ st.headAt=now st.headPose=st.headPose or {}
+ local function turn(name,target)
+  local index=npc:LookupPoseParameter(name) if not index or index<0 then return end
+  local current=npc:GetPoseParameter(name)
+  local axis=st.headPose[name]
+  if not axis then axis={base=current,last=current} st.headPose[name]=axis
+  elseif math.abs(current-axis.last)>.75 then axis.base=current end
+  axis.last=axis.last+math.Clamp(target-axis.last,-step,step)
+  npc:SetPoseParameter(name,axis.last)
+ end
+ turn('head_yaw',math.Clamp(math.AngleDifference(dir.y,npc:GetAngles().y),-34,34))
+ turn('head_pitch',math.Clamp(math.AngleDifference(dir.p,0),-15,15))
+end
+function F.ReleaseLiving(c)
+ if c.hitFace then freeHead(c.hitFace) F.Release(c.hitFace) c.hitFace=nil end
+end
+function F.Living(c,npc,now,eligible)
+ local idle=M.Setting('idle',1)~=0
+ local soreness=M.Soreness(c.soreness,now)
+ local acute=M.HitFaceEnvelope(c.lastCue,now)>0
+ local show=M.Setting('face',1)~=0
+ if not eligible or (not idle and (not show or (not acute and soreness==0))) then
+  F.ReleaseLiving(c) c.nextIdleCheck=now+.35 return
+ end
+ if now>=(c.observerCheck or 0) then
+  c.observerCheck=now+.65 c.nearViewer=false
+  for _,ply in ipairs(player.GetAll()) do
+   if ply:Alive() and ply:EyePos():DistToSqr(npc:WorldSpaceCenter())<900*900 then c.nearViewer=true break end
+  end
+ end
+ if not c.nearViewer and not acute and soreness==0 then F.ReleaseLiving(c) c.nextIdleCheck=now+.65 return end
+ local face=c.hitFace or {ent=npc,char=c}
+ c.hitFace=face face.faceCue=c.lastCue face.livingEyes=true
+ local enemy=npc.GetEnemy and npc:GetEnemy()
+ face.idleFace=idle and not IsValid(enemy) and npc:GetVelocity():LengthSqr()<30*30
+ c.nextIdleCheck=now+(acute and M.FACE_EVERY or .065)
+ local ply=face.idleFace and F.Attention(face,now)
+ livingHead(face,not acute and ply or nil,now)
+ if not show then
+  if face.faceOwn or face.facePublished then F.Release(face) face.facePublished=nil end
+  return
+ end
+ F.Tick(face,now,nil,0,1)
+ -- A free NPC keeps Source's own animation and head tracking. Its eyes can follow
+ -- the same visitor with or without EEER, using one writer on the visible instance.
+ if face.idleFace and M.Setting('eyes',1)~=0 then
+  local eyes=c.eyeControl
+  if eyes and now-(eyes.externalAt or -100)<.35 then return end
+  if IsValid(ply) or eyes then
+   eyes=eyes or {ent=npc,livingEyes=true} c.eyeControl=eyes eyes.updated=now
+   F.Eyes(eyes,now,IsValid(ply) and ply:EyePos() or nil)
+  end
+ end
+end
+
 -- Keep a visible player through small distance ties and head motion. A substantially closer
 -- player may take over after the hold time. Brief losses of the cone do not reset the eyes.
-function F.Someone(st,range,now)
+function F.Someone(st,range,now,visible)
  local rag=st.ent
  local id=IsValid(rag) and rag:LookupAttachment('eyes')
  local att=id and id>0 and rag:GetAttachment(id)
@@ -567,7 +760,7 @@ function F.Someone(st,range,now)
  for _,ply in ipairs(player.GetAll()) do
   if ply:Alive() then
    local pos=ply:EyePos() local d=pos-att.Pos local l=d:Length()
-   if l>1 and l<=range then
+   if l>1 and l<=range and (not visible or not util.TraceLine({start=att.Pos,endpos=pos,filter=rag,mask=MASK_SOLID_BRUSHONLY}).Hit) then
     local facing=fwd:Dot(d/l)
     if ply==current then
      if facing>=M.EYE_COS-.2 then st.eyeSeen=now end

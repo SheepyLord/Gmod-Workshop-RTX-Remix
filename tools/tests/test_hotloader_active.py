@@ -26,6 +26,19 @@ class ActiveTests(unittest.TestCase):
         self.assertIn('PASS ' + scenario, result.stdout)
         return result.stdout
 
+    def test_living_idle_and_wound_recovery_across_both_carriers(self):
+        self.run_lua('idle_and_recovery')
+        self.run_lua('quiet_morphs')
+
+    def test_two_hand_hits_do_not_make_the_hands_chase_each_other(self):
+        self.run_lua('hand_wound_targets')
+
+    def test_edited_self_collision_applies_and_previous_flags_are_restored(self):
+        self.run_lua('active_collision_profile')
+
+    def test_an_exhausted_release_uses_the_actual_footing(self):
+        self.run_lua('exhausted_footing')
+
     def test_a_carriers_skeleton_as_the_engine_takes_it(self):
         self.run_lua('skeleton')
 
@@ -426,7 +439,7 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertLessEqual(shown, made, sorted(shown - made))
         # (But for the one that is for trials: the engine's extra reactions.)
         self.assertEqual(made - shown, {'mmdhl_active_ragdoll_reactions'}, sorted(made - shown))
-        self.assertEqual(len(made), 53)
+        self.assertEqual(len(made), 55)
         self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
         # The companion's render guard knows every Lua file of the package (ADR 0086).
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')

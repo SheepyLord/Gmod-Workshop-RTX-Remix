@@ -118,6 +118,8 @@ function D.Begin(st)
  local ok,why=N.Host(st.id,true)
  if not ok then return false,why end
  local keep=st.keep or {} st.keep=keep
+ local profile=st.rig.physicsOverrides
+ st.noSelf=profile and profile.collisions and profile.collisions.mode=='none'
  local masses=st.bind.masses
  local centres=st.centres or {} st.centres=centres
  for i=0,17 do
@@ -130,7 +132,8 @@ function D.Begin(st)
    p:EnableMotion(true) p:EnableCollisions(true) p:EnableGravity(false) p:SetDamping(0,0)
    -- Leave the forearms, hands and trunk their authored collision pairs. Upper arms touch their
    -- shoulder hulls at bind, so those and the legs still use Delirium's self contacts.
-   if i>3 and i~=6 and i~=7 and i~=10 and i~=11 then p:AddGameFlag(D.NO_SELF) end
+   if st.noSelf or (i>3 and i~=6 and i~=7 and i~=10 and i~=11) then p:AddGameFlag(D.NO_SELF)
+   else p:ClearGameFlag(D.NO_SELF) end
    local mass=masses and tonumber(masses[i+1])
    if mass then p:SetMass(math.Clamp(mass,.5,500)) end
    p:Wake()
@@ -160,11 +163,11 @@ function D.End(st)
   local p,k=st.bodies[i],keep and keep[i]
   if IsValid(p) and k then
    p:SetMass(k.mass) p:EnableGravity(k.gravity) p:SetDamping(k.linear,k.angular)
-   if not k.self then p:ClearGameFlag(D.NO_SELF) end
+   if k.self then p:AddGameFlag(D.NO_SELF) else p:ClearGameFlag(D.NO_SELF) end
    p:Wake()
   end
  end
- st.keep=nil
+ st.keep=nil st.noSelf=nil
  local ent=st.ent
  if IsValid(ent) then
   D.Unwatch(st)
@@ -223,7 +226,7 @@ function D.Support(st,on)
  if not st.host or (st.supported==true)==on then return end
  if on and not st.sync then D.Sync(st,true) end
  st.supported=on or nil
- st.observeOnce=not on st.checkFeet=on and 0 or nil
+ st.observeOnce=not on st.checkFeet=on and not st.noSelf and 0 or nil
  for i=0,17 do
   local p,k=st.bodies[i],st.keep and st.keep[i]
   if IsValid(p) and k then
@@ -240,8 +243,8 @@ function D.Before(st,now)
  if st.checkFeet and now>=st.checkFeet then
   st.checkFeet=now+.1
   -- Enabling an overlapping pair would ask the solver to eject it immediately.
-  if feetApart(st) then
-   for _,i in ipairs({14,17}) do if not st.keep[i].self then st.bodies[i]:ClearGameFlag(D.NO_SELF) end end
+  if not st.noSelf and feetApart(st) then
+   for _,i in ipairs({14,17}) do st.bodies[i]:ClearGameFlag(D.NO_SELF) end
    st.ent:CollisionRulesChanged() st.checkFeet=nil
   end
  end

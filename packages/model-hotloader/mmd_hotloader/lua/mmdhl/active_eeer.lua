@@ -77,7 +77,7 @@ function E.Wrap()
      -- The visible NPC and its stand-in share the same travel and speed limits. EEER still
      -- chooses who to look at. Its direct bone offsets can put a flat PMX iris behind the sclera.
      local eyes=c.eyeControl or {ent=ent,livingEyes=true,eeerOffset=isvector(state.eyeVec) and Vector(state.eyeVec) or nil}
-     c.eyeControl=eyes eyes.updated=now
+     c.eyeControl=eyes eyes.updated=now eyes.externalAt=now
      local origin=ent:EyePos() local range=M.Setting('eye_range',900)
      if not isvector(at) or range<=0 or at:DistToSqr(origin)>range*range then at=nil end
      M.Face.Eyes(eyes,now,M.Face.ExternalTarget(eyes,now,at,origin))

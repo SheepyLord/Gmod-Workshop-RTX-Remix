@@ -53,6 +53,8 @@ local function statusText()
  return L('active.status.error',{reason=said}),false
 end
 local faceLabels={
+ idle={'Idle expressions and movement','Blink, breathe and turn toward nearby players while at ease.'},
+ pain_time={'Bullet pain recovery','Typical seconds a softer pained expression lasts after a bullet hit. Strong hits last longer.'},
  face_hit_style={'Hit expression','A hit briefly leads the face and blends back. Dynamic varies the expression by damage. Rapid hits strengthen the same reaction.'},
  hit_dynamic={'Dynamic'},
  hit_wince={'Wince'},
@@ -121,6 +123,8 @@ local function rows(ui)
  -- Its face and its eyes (ADR 0330).
  serverRow(ui.check('mmdhl_active_ragdoll_face',faceText('face'),faceText('face',true)))
  serverRow(slider(ui,'mmdhl_active_ragdoll_face_strength',faceText('face_strength'),0,100,0,faceText('face_strength',true)))
+ serverRow(ui.check('mmdhl_active_ragdoll_idle',faceText('idle'),faceText('idle',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_pain_time',faceText('pain_time'),0,45,1,faceText('pain_time',true)))
  choice(ui,'mmdhl_active_ragdoll_face_hit_style',faceText('face_hit_style'),faceText('face_hit_style',true),{
   {faceText('hit_dynamic'),0},{faceText('hit_wince'),1},{faceText('hit_grit'),2},{faceText('hit_gasp'),3},{faceText('hit_shout'),4}})
  serverRow(slider(ui,'mmdhl_active_ragdoll_face_pain',faceText('face_pain'),0,100,0,faceText('face_pain',true)))

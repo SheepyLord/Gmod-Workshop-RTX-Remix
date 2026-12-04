@@ -20,6 +20,26 @@ Versions follow the loader's CMake project version once it ships; until then eve
   puts its settings in the editor and turns My own look off. A weather chosen in the editor shows in two seconds
   ([ADR 0333](docs/decisions/0333-the-weather-setting-and-the-editors-preset-weather-are-one-choice.md)).
 
+### GMod's warnings under RTX and the minimum specification (2026-12-03)
+
+- **The main menu's warning sign no longer counts GMod's eight warnings about RTX.** With RTX on, GMod's Problems
+  window listed eight hardware and configuration warnings at every start: Pixel Shaders 1.4 and 2.0, Vertex Shaders
+  2.0, HDR, the DirectX level 80, specular reflections off, bump mapping off and multicore rendering. RTX Remix causes
+  all eight on purpose, and the Quick fix of two of them would undo RTX settings, so they are left out of the window
+  and the count. Other problems still show as before.
+- **GMod's Problems window has a new RTX Remix tab.** It says why those warnings are left out and lists the ones left
+  out in this start. It also compares your computer with RTX Remix's minimum specification: Windows 11 (64-bit); an
+  Intel Core i5-10600K or AMD Ryzen 5 5600X; 16 GB of RAM; an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or AMD Radeon RX
+  6700 XT 12 GB, with at least 8 GB of video memory.
+- **On a computer below the minimum, the tab warns that the hardware is not supported** and that RTX Remix is expected
+  to break, and shows what falls short. The warning counts on the main menu's warning sign, which then opens the
+  window on this tab. **Dismiss** takes it off the count until something else falls short; nothing pops up over the
+  menu. The tab is in the companion's six languages.
+- README's requirements and the in-game guide's "What your computer needs" now name the same minimum. The RTX client
+  module reads the Windows build, processor, installed memory and graphics cards for the comparison
+  ([ADR 0335](docs/decisions/0335-the-minimum-specification-and-gmods-warnings-under-rtx.md); package only, no loader
+  change).
+
 ### Loader 1.0.5: a wsock32.dll that Windows Defender leaves alone (2026-12-03)
 
 - **The package asks you to move to loader 1.0.5, and carries it.** Loader 0.16.0's reminder and the notice on the

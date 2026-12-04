@@ -1119,6 +1119,7 @@ msgid "Unknown source"
 msgstr "Origine inconnue"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:243
+#: nativeloader/lua/nativeloader/menu/requirements.lua:49
 msgid "Below the minimum"
 msgstr "Inférieur au minimum"
 
@@ -3457,12 +3458,12 @@ msgid "What your computer needs"
 msgstr "Ce dont votre ordinateur a besoin"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:276
-msgid "RTX Remix needs a graphics card with hardware ray tracing: NVIDIA RTX 20 or newer, AMD Radeon RX 6000 or newer, or Intel Arc."
-msgstr "RTX Remix nécessite une carte graphique avec ray tracing matériel : NVIDIA RTX 20 ou plus récente, AMD Radeon RX 6000 ou plus récente, ou Intel Arc."
+msgid "The minimum is Windows 11 (64-bit), an Intel Core i5-10600K or AMD Ryzen 5 5600X processor, 16 GB of system memory (RAM), and an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or AMD Radeon RX 6700 XT 12 GB graphics card with at least 8 GB of VRAM. Computers below the minimum are not supported, and RTX Remix is expected to break on them: the main menu warns about it, and the RTX Remix tab of its Problems window compares your computer with the minimum."
+msgstr "Le minimum est Windows 11 (64 bits), un processeur Intel Core i5-10600K ou AMD Ryzen 5 5600X, 16 GB de mémoire système (RAM) et une carte graphique NVIDIA GeForce RTX 3060 8 GB Laptop GPU ou AMD Radeon RX 6700 XT 12 GB avec au moins 8 GB de VRAM. Les ordinateurs en dessous du minimum ne sont pas pris en charge, et RTX Remix risque fort de ne pas y fonctionner correctement : le menu principal le signale, et l'onglet RTX Remix de sa fenêtre Problèmes compare votre ordinateur au minimum."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:277
-msgid "The minimum is 8 GB of VRAM and 16 GB of system memory (RAM). With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly. Computers below the minimum are not supported: the game may stutter or run out of memory on them."
-msgstr "Le minimum est de 8 GB de VRAM et de 16 GB de mémoire système (RAM). Avec les 16 GB de VRAM et 32 GB de RAM recommandés, le jeu devrait être fluide. Les ordinateurs en dessous du minimum ne sont pas pris en charge : le jeu peut saccader ou manquer de mémoire."
+msgid "With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly."
+msgstr "Avec les 16 GB de VRAM et 32 GB de RAM recommandés, le jeu devrait être fluide."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:278
 msgid "The performance tier"
@@ -3970,11 +3971,13 @@ msgid "Free at least %s on drive %s so that updates can be installed."
 msgstr "Libérez au moins %s sur le lecteur %s pour que les mises à jour puissent être installées."
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:31
+#: nativeloader/lua/nativeloader/menu/requirements.lua:42
 #, c-format
 msgid "%s GB"
 msgstr "%s Go"
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:32
+#: nativeloader/lua/nativeloader/menu/requirements.lua:43
 #, c-format
 msgid "%s MB"
 msgstr "%s Mo"
@@ -4112,6 +4115,135 @@ msgstr "Masquer"
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
 msgid "Don't show again"
 msgstr "Ne plus afficher"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:24
+msgid "This computer is below the minimum specification for RTX Remix"
+msgstr "Cet ordinateur est en dessous de la configuration minimale de RTX Remix"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:25
+msgid "Your hardware is not supported, and RTX Remix is expected to break on this computer: crashes, missing images or very low frame rates."
+msgstr "Votre matériel n'est pas pris en charge, et RTX Remix risque fort de ne pas fonctionner correctement sur cet ordinateur : plantages, images manquantes ou fréquence d'images très basse."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:26
+msgid "Dismiss"
+msgstr "Ignorer"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:27
+msgid "Show the warning again"
+msgstr "Afficher à nouveau l'avertissement"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:28
+msgid "You dismissed this warning: the main menu's warning sign no longer counts it."
+msgstr "Vous avez ignoré cet avertissement : le signe d'avertissement du menu principal ne le compte plus."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:29
+msgid "Operating system"
+msgstr "Système d'exploitation"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:30
+msgid "Processor"
+msgstr "Processeur"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:31
+msgid "Memory"
+msgstr "Mémoire"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:32
+msgid "Graphics card"
+msgstr "Carte graphique"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:33
+#, c-format
+msgid "%s, build %s"
+msgstr "%s (build %s)"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:34
+#, c-format
+msgid "%s, %s cores"
+msgstr "%s, %s cœurs"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:35
+#, c-format
+msgid "%s installed"
+msgstr "%s installés"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:36
+#, c-format
+msgid "%s usable"
+msgstr "%s utilisables"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:37
+#, c-format
+msgid "%s with %s of video memory"
+msgstr "%s avec %s de mémoire vidéo"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:38
+msgid "unknown"
+msgstr "inconnu"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:39
+msgid "Windows 11, 64-bit"
+msgstr "Windows 11, 64 bits"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:40
+#, c-format
+msgid "%s or %s"
+msgstr "%s ou %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:41
+#, c-format
+msgid "%s, with at least %s of video memory"
+msgstr "%s, avec au moins %s de mémoire vidéo"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:44
+msgid "Minimum specification"
+msgstr "Configuration minimale"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:45
+msgid "RTX Remix needs at least this hardware. On a computer below it, RTX Remix is not supported and is expected to break."
+msgstr "RTX Remix a besoin au moins de ce matériel. Sur un ordinateur en dessous, RTX Remix n'est pas pris en charge et risque fort de ne pas fonctionner correctement."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:46
+msgid "This computer meets the minimum specification."
+msgstr "Cet ordinateur atteint la configuration minimale."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:47
+msgid "Some of this computer could not be checked; the rest meets the minimum specification."
+msgstr "Une partie de cet ordinateur n'a pas pu être vérifiée ; le reste atteint la configuration minimale."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:48
+msgid "Meets the minimum"
+msgstr "Atteint le minimum"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:50
+msgid "Could not be checked"
+msgstr "Impossible à vérifier"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:51
+#, c-format
+msgid "This computer: %s"
+msgstr "Cet ordinateur : %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:52
+#, c-format
+msgid "Minimum: %s"
+msgstr "Minimum : %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:53
+msgid "GMod's warnings while RTX Remix is on"
+msgstr "Les avertissements de GMod quand RTX Remix est actif"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:54
+msgid "The Problems tab leaves out GMod's warnings about pixel and vertex shaders, HDR lighting, the DirectX level, specular reflections, bump mapping and multicore rendering. RTX Remix sets these on purpose: it draws the game with path tracing instead of GMod's shaders. They do not matter, and their quick fixes would undo RTX Remix's settings."
+msgstr "L'onglet Problèmes écarte les avertissements de GMod sur les pixel et vertex shaders, l'éclairage HDR, le niveau DirectX, les reflets spéculaires, le bump mapping et le rendu multicœur. RTX Remix les règle ainsi exprès : il dessine le jeu en path tracing au lieu des shaders de GMod. Ils n'ont pas d'importance, et leurs correctifs rapides annuleraient les réglages de RTX Remix."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:55
+msgid "Left out in this start:"
+msgstr "Écartés à ce démarrage :"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:56
+msgid "None in this start."
+msgstr "Aucun à ce démarrage."
 
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:23
 msgid "RTX Remix is not subscribed on this Steam account"

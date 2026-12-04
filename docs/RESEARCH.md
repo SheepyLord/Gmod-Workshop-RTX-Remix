@@ -12549,3 +12549,79 @@ read every 0.25 s for 3 to 6 s; a shot of 154 engine health and 4 N s from 2 m a
 - **GMod's default branch says "unknown".** In build 27124575, `garrysmod/html/js/menu/control.Menu.js:330` sets
   `gScope.Branch` from `BRANCH`, and `garrysmod/html/menu.html:40` shows "You are on the ... branch" only when it is not
   `'unknown'`; the loader's diagnostics panel (`loader/proxy/ui/mainmenu.js`) printed it as it came.
+
+## GMod's Problems window under RTX, and the facts for a minimum specification (2026-11-29 and 2026-12-03, Claude; [ADR 0335](decisions/0335-the-minimum-specification-and-gmods-warnings-under-rtx.md))
+
+**GMod's problems** (`garrysmod/lua/menu/problems/`, read in the PoC install, game 2026.11.12, the x86-64 build):
+
+- `problems.lua:271-274`: the four hardware checks run once, when the file is included at the menu's start
+  (`render.SupportsHDR`, `SupportsPixelShaders_1_4`, `SupportsPixelShaders_2_0`, `SupportsVertexShaders_2_0`). Their
+  problems have no `id`, so `FireProblem` keys them by their text (`prob.id or prob.text`, line 102):
+  `#problem.no_hdr`, `#problem.no_ps14`, `#problem.no_ps20`, `#problem.no_vs20`.
+- `problems.lua:207-268`: timer `menu_check_for_problems`, every second: `mat_hdr_level` not 2 (fix: 2), `mat_bumpmap`
+  0 (fix: `mat_bumpmap 1`), `mat_specular` 0 (fix: `mat_specular 1`), `gmod_mcore_test` not 0 (no fix),
+  `voice_fadeouttime`, `mat_viewportscale`, a screen under 1000x700, `cl_*speed`, and `render.GetDXLevel()` neither 95
+  nor 90 (`mat_dxlevel`, its text formatted with the level). Every check calls the globals `FireProblem` or
+  `ClearProblem` by name, so wrapping the globals catches each later call.
+- `FireProblem`, `ClearProblem`, `OpenProblemsPanel`, `Problems` are globals; `CountProblem`, `RecountProblems` and the
+  window `ProblemsPanel` are locals (lines 4-65). `ClearProblem` recounts and calls `pnlMainMenu:SetProblemCount`
+  (`mainmenu.lua:136`); `html/menu.html:66` shows the count only when it is above 0, coloured by the highest severity
+  (none for 0); `html/js/menu/control.Menu.js:149` opens the window with `lua.Run("OpenProblemsPanel()")`. A timer
+  `menu_problem_counter` (lines 67-71) recounts every second until a count has reached the main menu panel
+  (`MenuUpdated`), so problems raised before the panel existed are counted once it does. `FireProblem` also calls
+  the hook `OnProblemReceived` (line 111), whose one listener (`menu/errors.lua:70`) shows a notification for
+  severity 2 only; none of the eight has a severity, so leaving them out of `FireProblem` loses nothing there.
+- `problems_pnl.lua:8-59`: `ProblemsPanel`'s `Init` makes the frame (three quarters of the screen) and the property
+  sheet `self.Tabs` with three sheets (`#problems.lua_errors`, `#problems.problems`, `#permissions.title`); line 157
+  registers it. `vgui.Create` merges a control table into each new panel before calling its `Init`
+  (`includes/extensions/client/panel/scriptedpanels.lua:23-45`), so an `Init` wrapped in the table applies to every
+  window opened afterwards.
+- In an RTX start (the user's screenshot, the PoC): those four, `mat_dxlevel` with 80, `mat_specular` and
+  `mat_bumpmap` (the RTX session's 0) and `gmod_mcore_test` (its 1); `mat_hdr_level` is 2 and not raised. In the PoC
+  menu the module's menu scripts ran before GMod's first configuration check: at that moment only the four hardware
+  problems were there to clear, and the wrapper kept the four configuration ones out as they came.
+- The warning sign's count goes through the main menu panel only: `mainmenu.lua:680` makes `pnlMainMenu =
+  vgui.Create("MainMenuPanel")` (registered at line 168), and its `SetProblemCount(problems, severity)` (line 136)
+  calls the page's `SetProblemCount` through `self:Call`. `vgui.Create` merges the control table into the panel, so the
+  function is the panel's own field: a wrapper assigned to `pnlMainMenu.SetProblemCount` takes every call
+  `problems.lua` makes (`CountProblem`, `RecountProblems`), and a count rebuilt from the globals `ErrorLog` and
+  `Problems` equals GMod's. The warning sign's click is `control.Menu.js:147-149`, `lua.Run("OpenProblemsPanel()")`,
+  the global.
+- GMod's own names for the window's tab (`resource/localization/<language>`, `problems.problems`): 问题 (zh-CN), 問題
+  (zh-TW, ja), 문제점 (ko), Problèmes (fr), Проблемы (ru); Quick fix: 快速修复, 快速修復, クイック修正, 빠른 수정,
+  Correctif rapide, Быстрое исправление.
+- **The public branch's build 27124575** (`gmod_win64.exe`; a copy of the user's game of 2026-12-03 that matches the
+  depot manifests 4001_2224458212781349706 and 4002_6257979870140140188): `problems_pnl.lua`, `html/menu.html`,
+  `html/js/menu/control.Menu.js` and `includes/extensions/client/panel/scriptedpanels.lua` are byte for byte the PoC's.
+  `problems.lua` differs in one line of `FireProblemFromEngine` (line 201, `string.Explode(";", params)` for
+  `string.Split(params, ";")`), `mainmenu.lua` in two lines elsewhere (`OnMenuFailedToLoad`'s quit button, line 220;
+  `UpdateServerSettings`' file read, line 236). Every line named above is at the same number there, so the script
+  needed no change for that build.
+- **An RTX start of that copy** (2026-12-03, `out\probtab\ev` in the worktree `out\worktrees\probtab`): when the RTX
+  client module ran the menu scripts, only the four hardware problems were there to clear, as in the PoC; GMod's checks
+  then raised the four configuration ones, which stayed out. The warning sign showed 2 in grey (two Workshop add-on
+  conflicts) and 3 in GMod's severity-1 yellow (255, 200, 0) with the sample computer. With the developer console open
+  (`-console`), the warning's button lost its filled rectangles while its textured corners and text drew, and lines of
+  the console's text were drawn sheared across the top of the screen, the fault the PoC showed on 2026-11-29; after
+  `hideconsole` every part drew.
+
+**What the menu realm can know about the computer.** The loader's `status.json` has the usable memory
+(`activation.memory.ram_mib`, `GlobalMemoryStatusEx`), the largest adapter's dedicated memory (`vram_mib`), the
+largest NVIDIA adapter (`performance_tier.adapter`, `dedicated_vram_mib`) and the adapters' vendor ids
+(`gpu_vendors`): no Windows build, no processor, no installed memory, no AMD adapter's name. The loader's diagnostics
+panel has them (`loader/proxy/diagnostics.cpp` `query_system`), but in the menu's JavaScript.
+
+**Measured on the PoC computer** through the RTX client module's `system()` (run `out\spec-poc\run1-en`): Windows
+10.0 build 26300 (`RtlGetVersion`: Windows 11 reports major 10); "AMD Ryzen 9 9950X3D 16-Core Processor",
+AuthenticAMD, family 26 (Zen 5), model 68, 16 cores, 32 threads; 65,536 MiB installed
+(`GetPhysicallyInstalledSystemMemory`) against 63,147 MiB usable; NVIDIA GeForce RTX 5090 with 32,187 MiB dedicated
+(31.43 GiB for a 32 GB card) and "AMD Radeon(TM) Graphics", the processor's integrated graphics, with 2,021 MiB.
+
+**A package build in a worktree hit MAX_PATH (2026-11-29).** `tools\build_package.py` in `out\worktrees\spec` (a
+63-character root) failed on part `hl2-pbr-rtx`: nlctl said a texture "is a link or reparse point". Its path in the
+work folder,
+`out\tmp\package-work\hl2-pbr-rtx.partial-<pid>\native\root\rtx-remix\mods\!hl2_pbr_rtx_shipped_2k\textures\models__weapons__v_rocket_launcher__rocket launcher sheet_roughness_eb035e8a97.r.rtex.dds`,
+is 260 characters from that root; `GetFileAttributesW` failed past MAX_PATH and returned `INVALID_FILE_ATTRIBUTES`,
+whose bits include `FILE_ATTRIBUTE_REPARSE_POINT`, so `FolderContents` (`loader/core/src/package.cpp:80` then) reported a
+link. A `subst` drive does not help (Python's `Path.resolve()` returns the real path). For the PoC check the package
+was built from a copy of `tools/workshop.json` without that part.

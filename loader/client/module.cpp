@@ -5,6 +5,7 @@
 #include "former_rtx.h"
 #include "leftovers.h"
 #include "steam_switch.h"
+#include "system_facts.h"
 #include "update_request.h"
 #include "poll.h"
 #include "prelude.h"
@@ -230,6 +231,46 @@ LUA_FUNCTION_STATIC(MenuDiskSpace) {
   LUA->SetField(-2, "packages");
   return 1;
 }
+// ADR 0335: this computer's Windows build, processor, memory and graphics adapters, read when asked, so the
+// companion's menu can compare them with RTX Remix's minimum specification. Menu realm only; reads. Returns
+// { windows = { major, minor, build }, processor = { name, vendor, family, model, cores, threads },
+//   memory = { installed, usable }, graphics = { { name, vendor, dedicated }, ... } }, sizes in bytes, or nil and why.
+LUA_FUNCTION_STATIC(MenuSystem) {
+  if (!catalog || LUA != menu) {
+    LUA->PushNil(); LUA->PushString("system facts are unavailable in this realm"); return 2;
+  }
+  const auto facts = nl::client::system_facts();
+  LUA->CreateTable();
+  LUA->CreateTable();
+  LUA->PushNumber(facts.windows.major); LUA->SetField(-2, "major");
+  LUA->PushNumber(facts.windows.minor); LUA->SetField(-2, "minor");
+  LUA->PushNumber(facts.windows.build); LUA->SetField(-2, "build");
+  LUA->SetField(-2, "windows");
+  LUA->CreateTable();
+  LUA->PushString(facts.processor.name.c_str()); LUA->SetField(-2, "name");
+  LUA->PushString(facts.processor.vendor.c_str()); LUA->SetField(-2, "vendor");
+  LUA->PushNumber(facts.processor.family); LUA->SetField(-2, "family");
+  LUA->PushNumber(facts.processor.model); LUA->SetField(-2, "model");
+  LUA->PushNumber(facts.processor.cores); LUA->SetField(-2, "cores");
+  LUA->PushNumber(facts.processor.threads); LUA->SetField(-2, "threads");
+  LUA->SetField(-2, "processor");
+  LUA->CreateTable();
+  LUA->PushNumber(static_cast<double>(facts.memory.installed)); LUA->SetField(-2, "installed");
+  LUA->PushNumber(static_cast<double>(facts.memory.usable)); LUA->SetField(-2, "usable");
+  LUA->SetField(-2, "memory");
+  LUA->CreateTable();
+  double index = 0;
+  for (const auto& adapter : facts.graphics) {
+    LUA->PushNumber(++index);
+    LUA->CreateTable();
+    LUA->PushString(adapter.name.c_str()); LUA->SetField(-2, "name");
+    LUA->PushNumber(adapter.vendor); LUA->SetField(-2, "vendor");
+    LUA->PushNumber(static_cast<double>(adapter.dedicated)); LUA->SetField(-2, "dedicated");
+    LUA->SetTable(-3);
+  }
+  LUA->SetField(-2, "graphics");
+  return 1;
+}
 // The Workshop item a generation's RTX package came from (its archive's folder), or empty for another source.
 std::string workshop_item(const nl::journal::Generation& generation) {
   for (const auto& package : generation.packages) {
@@ -251,6 +292,7 @@ unsigned run_menu_scripts(ILuaBase* lua) {
   lua->PushCFunction(MenuAddonList); lua->SetField(-2, "rtx_addon_list");
   lua->PushCFunction(MenuSteamState); lua->SetField(-2, "rtx_steam_state");
   lua->PushCFunction(MenuDiskSpace); lua->SetField(-2, "disk_space");
+  lua->PushCFunction(MenuSystem); lua->SetField(-2, "system");
   lua->PushString(rtx_item.c_str()); lua->SetField(-2, "rtx_item");
   lua->SetField(GarrysMod::Lua::INDEX_GLOBAL, kMenuApi);
   unsigned ran = 0;

@@ -65,11 +65,14 @@ Character Motion Importer, Dynamic Toolgun Screen and Blood Overhaul RTX.
 | **System** | Windows 11, 64-bit |
 | **Game** | Garry's Mod on Steam, the 64-bit game: the default branch (`gmod_win64.exe`) or the **x86-64** beta |
 | **CPU** | Intel Core i5-10600K / AMD Ryzen 5 5600X |
-| **Graphics card** | NVIDIA GeForce RTX 3060 or newer, AMD Radeon RX 6000 series or newer |
+| **Graphics card** | NVIDIA GeForce RTX 3060 8 GB Laptop GPU / AMD Radeon RX 6700 XT 12 GB, or newer |
 | **Video memory** | 8 GB at least; 16 GB or more recommended. Smaller cards run on the low performance tier. |
 | **System memory** | 16 GB at least; 32 GB recommended |
 | **Disk space** | About 10.5 GB: the Workshop download (about 3.5 GB) plus the files the loader unpacks from it into the game folder (about 7 GB) |
 
+- The **RTX Remix** tab of the main menu's Problems window compares your computer with these requirements. Below them,
+  it warns that the hardware is not supported and that RTX Remix is expected to break, and the main menu's warning
+  sign counts that warning until you dismiss it.
 - DLSS, DLSS Frame Generation and Reflex need an NVIDIA card. Frame generation needs an RTX 40
   series or newer. Multi-frame generation (3x, 4x) needs an RTX 50 series.
 - AMD and Intel cards use FSR and XeSS instead. Nobody has tested this on Radeon or Arc hardware

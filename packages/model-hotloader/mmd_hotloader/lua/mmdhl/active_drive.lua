@@ -127,7 +127,7 @@ function D.Begin(st)
   if IsValid(p) then
    if not keep[i] then
     local linear,angular=p:GetDamping()
-    keep[i]={mass=p:GetMass(),gravity=p:IsGravityEnabled(),linear=linear or 0,angular=angular or 0,self=p:HasGameFlag(D.NO_SELF)}
+    keep[i]={mass=p:GetMass(),inertia=p:GetInertia(),gravity=p:IsGravityEnabled(),linear=linear or 0,angular=angular or 0,self=p:HasGameFlag(D.NO_SELF)}
    end
    p:EnableMotion(true) p:EnableCollisions(true) p:EnableGravity(false) p:SetDamping(0,0)
    -- Leave the forearms, hands and trunk their authored collision pairs. Upper arms touch their
@@ -153,8 +153,8 @@ end
 -- The body is the game's own again, as it was: its weight, its gravity, its damping. It moves on as it moves.
 function D.End(st)
  if not st.host then return end
- -- (The body the gun held is put back with the rest.)
- st.grip=nil
+ -- Restore the grip before returning each body to its pre-takeover mass.
+ D.Ungrip(st)
  st.host=nil st.sync=nil st.syncAt=nil st.grab=nil st.supported=nil st.observeOnce=nil st.checkFeet=nil
  local N=K.N
  if st.id and N then N.Host(st.id,false) end
@@ -162,7 +162,9 @@ function D.End(st)
  for i=0,17 do
   local p,k=st.bodies[i],keep and keep[i]
   if IsValid(p) and k then
-   p:SetMass(k.mass) p:EnableGravity(k.gravity) p:SetDamping(k.linear,k.angular)
+   p:SetMass(k.mass)
+   if k.inertia then p:SetInertia(k.inertia) end
+   p:EnableGravity(k.gravity) p:SetDamping(k.linear,k.angular)
    if k.self then p:AddGameFlag(D.NO_SELF) else p:ClearGameFlag(D.NO_SELF) end
    p:Wake()
   end
@@ -307,7 +309,9 @@ function D.After(st,dt,target)
    if IsValid(p) and cmd[k+7]==0 and p:IsMotionEnabled() then
     if not st.supported then
      vec:SetUnpacked(cmd[k+1],cmd[k+2],cmd[k+3]) p:SetVelocityInstantaneous(vec)
-     vec:SetUnpacked(cmd[k+4],cmd[k+5],cmd[k+6]) p:SetAngleVelocityInstantaneous(vec)
+     if not (st.drag and i==st.drag.body) then
+      vec:SetUnpacked(cmd[k+4],cmd[k+5],cmd[k+6]) p:SetAngleVelocityInstantaneous(vec)
+     end
      if p:IsAsleep() then p:Wake() end
     elseif i<12 and not st.externalGrip and i~=st.frozen and not (st.drag and i==st.drag.body) then
      local spin=p:GetAngleVelocity()
@@ -331,7 +335,7 @@ function D.After(st,dt,target)
   local v=(d.to-point)*D.HOLD_RATE
   local load,weight=1,0
   if st.supported then load,weight=supportedLoad(st,p) end
-  local spin=p:GetAngleVelocity()*D.HOLD_SPIN
+  local spin
   if d.angle then
    local a=p:GetAngles()
    spin=Vector(M.GunSpin(a,d.angle))*8
@@ -345,7 +349,7 @@ function D.After(st,dt,target)
    local qx,qy,qz,qw=M.AngleQuat(a.p,a.y,a.r)
    local omega=Vector(M.QRot(qx,qy,qz,qw,spin.x,spin.y,spin.z))*(math.pi/180)
    v=v+omega:Cross(p:LocalToWorld(p:GetMassCenter())-point)
-  end
+  else spin=p:GetAngleVelocity()*D.HOLD_SPIN end
   local freeZ=d.free and not st.supported
   if freeZ then v.z=0 end
   local speed,most=v:Length(),d.most or (st.supported and D.CARRY_SPEED or D.HOLD_MOST)
@@ -433,13 +437,26 @@ function D.Grip(st,body)
  if not p:IsMotionEnabled() then p:EnableMotion(true) end
  p:Wake()
  local own=p:GetMass()
+ st.grip={body=body,mass=own,inertia=p:GetInertia()}
  local heavy=math.Clamp(math.max(own,total*D.GRIP_SHARE),.5,500)
- if heavy>own then p:SetMass(heavy) st.grip={body=body,mass=own} end
+ if heavy>own then p:SetMass(heavy) end
+ -- A forearm's long axis has very little inertia. Give the held joint enough
+ -- rotational leverage for the hanging mass, using half the fitted leg height
+ -- as its radius in metres. The other joints keep their own inertia and motion.
+ local radius=st.bind.hips*.0254*.5
+ local minInertia=total*radius*radius
+ local inertia=p:GetInertia()
+ if math.min(inertia.x,inertia.y,inertia.z)<minInertia then
+  p:SetInertia(Vector(math.max(inertia.x,minInertia),math.max(inertia.y,minInertia),math.max(inertia.z,minInertia)))
+ end
 end
 function D.Ungrip(st)
  local g=st.grip st.grip=nil
  local p=g and st.bodies[g.body]
- if IsValid(p) then p:SetMass(g.mass) end
+ if IsValid(p) then
+  p:SetMass(g.mass)
+  if g.inertia then p:SetInertia(g.inertia) end
+ end
 end
 -- Held by the gun off its feet, lifted, fallen or taken where it lay, a character hangs as one that is carried: its
 -- trunk firm, its limbs loose (the engine's carried, without its own spring: the game's physics holds the body). The

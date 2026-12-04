@@ -26,6 +26,9 @@ class ActiveTests(unittest.TestCase):
         self.assertIn('PASS ' + scenario, result.stdout)
         return result.stdout
 
+    def test_physgun_uses_the_view_yaw_and_keeps_the_camera_still_while_rotating(self):
+        self.run_lua('physgun_view_frame')
+
     def test_living_idle_and_wound_recovery_across_both_carriers(self):
         self.run_lua('idle_and_recovery')
         self.run_lua('quiet_morphs')

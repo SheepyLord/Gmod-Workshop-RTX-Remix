@@ -654,7 +654,9 @@ function F.BodyIdle(st,native,now)
  st.idleBodyNext=now+.16
  local seed=st.faceSeed or .5
  if not st.idleBreath then
-  st.idleBreath=native.Send(st.id,string.format('breathe start=true effectorMask=us stiffness=5 breathingScale=%.2f',.55+.25*seed))
+  -- Delirium's breath replaces the spine and neck stiffness on every step.
+  -- Keep standing support through the inhale; modulate only a small ribcage bend.
+  st.idleBreath=native.Send(st.id,string.format('breathe start=true effectorMask=us stiffness=12 breathingScale=%.2f',.22+.08*seed))
  end
  local head,hip=st.bodies[3],st.bodies[0]
  if not IsValid(head) or not IsValid(hip) then return end

@@ -366,7 +366,7 @@ end
 -- the engine's module as a recorder. options: old (a module of the first round, without the shapes' functions).
 local function game(realm,installed,options)
  options=options or {}
- local w={hooks={},timers={},net={},cvars={physgun_wheelspeed='10'},callbacks={},globals={},required=0,now=10,entities={},created={},parts={},calls={},
+ local w={hooks={},timers={},net={},cvars={physgun_wheelspeed='10',physgun_rotation_sensitivity='0.05'},callbacks={},globals={},required=0,now=10,entities={},created={},parts={},calls={},
   removed={},players={},sents={},states={},index=0,builds=0}
  SERVER,CLIENT=realm=='server',realm=='client'
  FCVAR_ARCHIVE,FCVAR_REPLICATED=128,8192
@@ -532,6 +532,8 @@ function isstring(s) return type(s)=='string' end
   function p:GetDamping() local d=self.damping or {.1,1.5} return d[1],d[2] end
   function p:SetMass(m) self.mass=m end
   function p:GetMass() return self.mass end
+  function p:GetInertia() return self.inertia or Vector(.08,.14,.17) end
+  function p:SetInertia(value) self.inertia=Vector(value) end
   function p:GetMassCenter() return Vector(.5,0,0) end
   function p:UpdateShadow(pos,ang,dt) self.shadowTo=Vector(pos) self.shadowAng=ang self.shadowed=(self.shadowed or 0)+1 end
   return p
@@ -649,6 +651,7 @@ function isstring(s) return type(s)=='string' end
   -- A player.
   function e:Alive() return self.alive~=false end
   function e:GetAimVector() return self.aim or Vector(1,0,0) end
+  function e:EyeAngles() return self:GetAimVector():Angle() end
   function e:GetEyeTrace() return self.trace or {Entity=NULL,HitPos=Vector()} end
   function e:KeyDown(key) return self.keys~=nil and self.keys[key]==true end
   function e:ChatPrint(text) self.told=text end
@@ -1723,9 +1726,9 @@ function scenarios.physgun()
  check(pickup(ply,npc)==false and pickup(ply,rag)==false and w.called('Drag')==1,'asked again every frame: once is once')
  check(pickup(ply,st.set.bodies[0].ent)==false,'never a shape')
  local reach=st.drag.reach
- ply.aim=Vector(0,1,0) tick()
+ ply.pos=Vector(0,20,0) tick()
  drag=w.last('Drag')
- near(drag[3],0) near(drag[4],reach,1e-6,'toward the beam\'s end') near(drag[5],60) check(drag[6]==nil and drag[7]==nil,'the same part')
+ near(drag[3],reach) near(drag[4],20,1e-6,'the spring tracks a translated beam before a turn') near(drag[5],60) check(drag[6]==nil and drag[7]==nil,'the same part')
  check(st.hitAt==w.now,'pulled at is not steady')
  -- Held: never handed back, however steady.
  w.states[st.id]={[S.balancing]=1,[S.settled]=1}
@@ -2862,8 +2865,13 @@ function scenarios.lasting()
  aimAt(600,3,36) tick()
  local beam=eye+ply.aim*d4.reach
  check(math.abs(beam.y-3)<.01 and math.abs(beam.x-600)<.1,'(the beam\'s end three inches aside)')
- near(held.vel.y,beam.y*D.HOLD_RATE,1e-4,'the point goes with the beam\'s end') near(held.vel.x,(beam.x-600)*D.HOLD_RATE,1e-4) near(held.vel.z,30,1e-4,'up and down the engine\'s')
- near(held.spin.y,2*D.HOLD_SPIN,1e-6,'and does not turn freely')
+ local at=held:LocalToWorld(d4.at)
+ local x,y,z,wq=M.AngleQuat(held.ang.p,held.ang.y,held.ang.r)
+ local omega=Vector(M.QRot(x,y,z,wq,held.spin.x,held.spin.y,held.spin.z))*math.pi/180
+ local atVelocity=held.vel+omega:Cross(at-held:LocalToWorld(held:GetMassCenter()))
+ near(atVelocity.y,beam.y*D.HOLD_RATE,1e-4,'the clicked point tracks the beam as its limb turns')
+ near(atVelocity.x,(beam.x-600)*D.HOLD_RATE,1e-4) near(held.vel.z,30,1e-4,'up and down the engine\'s')
+ check(held.spin:Length()>0,'a camera turn rotates the selected limb')
  -- Up and down only by what the beam's end is raised or lowered beyond the band.
  local band=math.max(A.GUN_BAND,d4.reach*A.GUN_BAND_REACH)
  aimAt(600,0,36+band-1) tick() near(held.vel.z,30,1e-4,'a beam\'s end that rises a little does not lift it') check(d4.free==true,'(free)')
@@ -2883,7 +2891,10 @@ function scenarios.lasting()
  local want=Vector(to.x-point.x,to.y-point.y,0)*D.HOLD_RATE
  check(want:Length()>A.GUN_STAND_MOST*2,'(far)')
  want:Mul(A.GUN_STAND_MOST/want:Length())
- near(held.vel.y,want.y,1e-4,'after a beam that went far at once, no faster than it can be drawn on its feet') near(held.vel.x,want.x,1e-4) near(held.vel.z,30,1e-4)
+ local planar=Vector(held.vel.x,held.vel.y,0)
+ near(planar:Length(),A.GUN_STAND_MOST,1e-4,'standing translation stays capped during the turn')
+ check(planar:GetNormalized():Dot(want:GetNormalized())>.999,'the grip follows the beam')
+ near(held.vel.z,30,1e-4)
  -- (And a beam's end a little higher, within the band, takes nothing off that pace along the ground.)
  ply.aim=Vector(0,100,-19):GetNormalized() tick()
  to=eye+ply.aim*d4.reach
@@ -2903,13 +2914,12 @@ function scenarios.lasting()
  w.hooks.OnPhysgunReload['MMDHL.Active'](gun,ply)
  check(held.motion==true and st4.frozen==nil and st4.held==nil and st4.tie==nil and not sent(st4.id,'carried'),'a reload lets it go: it was never carried')
  check(held.mass==4 and st4.grip==nil,'and it weighs what it did')
- -- Taken by a point nearest its hips: the body over the hips has the point (a point held off the engine's root
- -- turns the whole character).
+ -- A pelvis pickup keeps the actual selected bone and uses the same angular target as any other limb.
  ply.trace={Entity=rag4,HitPos=Vector(rag4.bodies[0].pos)} ply.aim=Vector(1,0,0)
  ply.keys[IN_ATTACK]=true
- check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)==false and st4.drag.grab==0 and st4.drag.body==1 and st4.drag.stand==true,'taken by its hips, on its feet: held by the body over them')
- near((rag4.bodies[1].pos+st4.drag.at):Distance(rag4.bodies[0].pos),0,1e-6,'at the very point')
- near(rag4.bodies[1].mass,189*D.GRIP_SHARE,1e-6,'that body weighs the share') check(rag4.bodies[0].mass==2,'the hips their own')
+ check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)==false and st4.drag.grab==0 and st4.drag.body==0 and st4.drag.stand==true,'taken by its hips on its feet')
+ near((rag4.bodies[0].pos+st4.drag.at):Distance(rag4.bodies[0].pos),0,1e-6,'at the very point')
+ near(rag4.bodies[0].mass,189*D.GRIP_SHARE,1e-6,'the pelvis bears the weight') check(rag4.bodies[1].mass==3,'the spine keeps its own weight')
  ply.keys[IN_ATTACK]=nil tick()
  -- Taken by a hand: the hand is where the beam's end is, in height too, and the body stands under it.
  ply.trace={Entity=rag4,HitPos=Vector(rag4.bodies[7].pos)} ply.keys[IN_ATTACK]=true
@@ -2993,8 +3003,8 @@ function scenarios.lasting()
  -- One that is down, taken by its hips, is carried by them.
  ply.keys[IN_ATTACK]=true ply.trace={Entity=rag4,HitPos=Vector(rag4.bodies[0].pos)}
  w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)
- check(st4.drag.grab==0 and st4.drag.body==1 and st4.drag.stand==nil and st4.carried==true,'down, taken by its hips: carried by the body over them')
- near(rag4.bodies[1].mass,189*D.GRIP_SHARE,1e-6,'which weighs the share')
+ check(st4.drag.grab==0 and st4.drag.body==0 and st4.drag.stand==nil and st4.carried==true,'down, taken by its hips: carried by its pelvis')
+ near(rag4.bodies[0].mass,189*D.GRIP_SHARE,1e-6,'which weighs the share')
  ply.keys[IN_ATTACK]=nil tick()
  -- The gun's other button freezes a carried body's held body too; a reload lets it go.
  ply.keys[IN_ATTACK]=true ply.trace={Entity=rag4,HitPos=Vector(600,0,36)}
@@ -3677,11 +3687,11 @@ function scenarios.gun_support()
   ply.trace={Entity=rag,PhysicsBone=5,HitPos=pivot:GetPos()+Vector(1,1,1)}
   w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag)
   local began=st.holdAt
-  local cmd={GetMouseWheel=function() return 0 end,KeyDown=function(_,k) return k==IN_USE end,
+  local cmd={GetMouseWheel=function() return 0 end,KeyDown=function(_,k) return k==IN_ATTACK or k==IN_USE end,
    GetViewAngles=function() return Angle(0,35,0) end,SetViewAngles=function(self,v) self.fixed=v end,
    GetMouseX=function() return 90 end,GetMouseY=function() return 35 end}
   w.hooks.StartCommand['MMDHL.Active'](ply,cmd)
-  check(cmd.fixed.y==35 and st.drag.angle,'Use and mouse turn the target')
+  check(cmd.fixed.y==0 and st.drag.adjusted,'Use keeps the prior camera yaw while the mouse turns the limb')
   rag.bodies[14].pos=Vector(5,0,30) rag.bodies[17].pos=Vector(5,0,30)
   w.states[st.id]={[M.S.balancing]=1}
   w.tick()
@@ -4072,6 +4082,69 @@ function scenarios.death_limb_outlier()
  w.set('mmdhl_active_ragdoll',0)
 end
 
+function scenarios.physgun_view_frame()
+ game('client',false)
+ local base=Angle(77,-168,29)
+ local function distance(a,b) return Vector(M.GunSpin(a,b)):Length() end
+ local move=M.GunMouse(base,43,0,.2)
+ near(distance(move,Angle(base.p,base.y+8.6,base.r)),0,1e-5,'mouse X turns about the upright')
+ local pitched=M.GunMouse(move,0,80,.125)
+ local x,y,z=M.GunSpin(move,pitched)
+ local qx,qy,qz,qw=M.AngleQuat(move.p,move.y,move.r)
+ x,y,z=M.QRot(qx,qy,qz,qw,x,y,z)
+ near(x,0,1e-5) near(y,-10,1e-5,'mouse Y turns about viewer right') near(z,0,1e-5)
+ for _,drive in ipairs({false,true}) do
+  local w=game('server',true,{drive=drive}) w.set('mmdhl_active_ragdoll',1)
+  local A=w.M local rag=w.ragdoll();A.Wake(rag,NULL)
+  local st=A.Driven()[rag];local bone=rag.bodies[6]
+  local view=Angle(-13,170,0)
+  local ply=w.player({aim=view:Forward(),weapon=w.entity('weapon_physgun'),keys={[IN_ATTACK]=true}})
+  function ply:GetInfoNum(name,fallback) return name=='physgun_rotation_sensitivity' and .125 or fallback end
+  local point=bone:LocalToWorld(Vector(.5,1,0))
+  ply.trace={Entity=rag,PhysicsBone=6,HitPos=point}
+  local original=bone:GetAngles() local inertia=bone:GetInertia()
+  w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag)
+  local d=st.drag
+  view=Angle(31,-100,0) ply.aim=view:Forward();w.advance(.015);w.tick()
+  local expected=Angle(original.p,original.y+90,original.r)
+  check(d.body==6 and d.grab==6,'a turn uses the selected forearm in either drive mode')
+  near(distance(d.angle,expected),0,1e-4,'a quarter view turn crosses the yaw seam')
+  local function cmd(use,mouseX,mouseY,aim)
+   return {GetMouseWheel=function() return 0 end,KeyDown=function(_,k) return k==IN_USE and use or k==IN_ATTACK end,
+    GetViewAngles=function() return aim end,SetViewAngles=function(self,a) self.lock=a end,GetMouseX=function() return mouseX end,GetMouseY=function() return mouseY end}
+  end
+  local command=w.hooks.StartCommand['MMDHL.Active']
+  local attempted=cmd(true,80,0,Angle(60,-23,0))
+  command(ply,attempted);w.advance(.015);w.tick()
+  near(distance(attempted.lock,view),0,1e-4,'the server keeps the previously visible camera')
+  expected.y=expected.y+10
+  near(distance(d.angle,expected),0,1e-4,'the player setting controls limb rotation')
+  view=Angle(-15,-160,0);ply.aim=view:Forward();command(ply,cmd(false,0,0,view));w.advance(.015);w.tick()
+  expected.y=expected.y-60
+  near(distance(d.angle,expected),0,1e-4,'release Use and the edited orientation follows the next view turn')
+  check(bone:GetInertia().x>inertia.x and rag.bodies[10]:GetInertia().x==inertia.x,'only the selected bone bears the angular load')
+  ply.keys[IN_ATTACK]=false;w.advance(.015);w.tick()
+  near(bone:GetInertia():Distance(inertia),0,1e-6,'restore the original inertia on drop')
+  w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+ end
+ local c=game('client',true);local p=c.player({})
+ LocalPlayer=function() return p end
+ p:SetNW2Bool('MMDHLActivePulling',true)
+ c.M.SetActive(true)
+ local held=true;local attack=true
+ local cmd={KeyDown=function(_,key) return (key==IN_USE and held) or (key==IN_ATTACK and attack) end,
+  SetMouseX=function(self,v) self.mx=v end,SetMouseY=function(self,v) self.my=v end,SetViewAngles=function(self,v) self.angle=v end}
+ local mouse=c.hooks.InputMouseApply['MMDHL.Active'];local create=c.hooks.CreateMove['MMDHL.Active']
+ local entry=Angle(11,88,0)
+ check(mouse(cmd,42,-18,entry)==true and cmd.mx==42 and cmd.my==-18,'preserve both raw mouse axes and consume normal mouse look')
+ mouse(cmd,-5,7,Angle(-27,140,0));create(cmd)
+ near(distance(cmd.angle,entry),0,1e-5,'the client camera stays fixed until release')
+ held=false;cmd.angle=nil;check(not mouse(cmd,2,4,Angle()) and cmd.angle==nil,'free look resumes')
+ held=true;local again=Angle(-9,115,0);mouse(cmd,0,0,again);near(distance(cmd.angle,again),0,1e-5,'next Use has a fresh frame')
+ attack=false;cmd.angle=nil;create(cmd);check(cmd.angle==nil,'releasing the grab frees the camera')
+ c.M.SetActive(false)
+end
+
 function scenarios.weighted_physgun()
  local w=game('server',true,{drive=true})
  w.set('mmdhl_active_ragdoll',1)
@@ -4092,7 +4165,7 @@ function scenarios.weighted_physgun()
  for tick=1,600 do
   if tick==90 then
    local view=ply.aim:Angle()
-   w.hooks.StartCommand['MMDHL.Active'](ply,{GetMouseWheel=function() return 0 end,KeyDown=function(_,b) return b==IN_USE end,
+   w.hooks.StartCommand['MMDHL.Active'](ply,{GetMouseWheel=function() return 0 end,KeyDown=function(_,b) return b==IN_ATTACK or b==IN_USE end,
     GetViewAngles=function() return view end,SetViewAngles=function() end,GetMouseX=function() return 30 end,GetMouseY=function() return 0 end})
   end
   w.advance(dt) w.tick()

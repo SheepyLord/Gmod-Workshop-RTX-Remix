@@ -133,6 +133,19 @@ if CLIENT then
  -- The client only shows: the right-click entries (registered when the switch first goes on) and the settings. And
  -- while this player pulls a character with the physics gun, the wheel is the pull's length (as it is for a prop the
  -- gun holds), not the next weapon.
+ local lockedView
+ local function lockGunView(cmd,view)
+  local ply=LocalPlayer()
+  if not (IsValid(ply) and cmd:KeyDown(IN_ATTACK) and cmd:KeyDown(IN_USE) and ply:GetNW2Bool('MMDHLActivePulling',false)) then
+   lockedView=nil return false
+  end
+  if not lockedView then
+   local a=view or ply:EyeAngles()
+   lockedView=Angle(a.p,a.y,a.r)
+  end
+  cmd:SetViewAngles(lockedView)
+  return true
+ end
  local function bind(ply,name)
   if ply:GetNW2Bool('MMDHLActivePulling',false) and (name:find('invnext',1,true) or name:find('invprev',1,true)) then return true end
  end
@@ -142,13 +155,14 @@ if CLIENT then
   M.active=on
   if on then
    M.RegisterProperties() hook.Add('PlayerBindPress','MMDHL.Active',bind)
-   hook.Add('InputMouseApply','MMDHL.Active',function(cmd,x,y)
-    local ply=LocalPlayer()
-    if IsValid(ply) and ply:GetNW2Bool('MMDHLActivePulling',false) and cmd:KeyDown(IN_USE) then
-     cmd:SetMouseX(x) cmd:SetMouseY(y) return true
-    end
+   hook.Add('InputMouseApply','MMDHL.Active',function(cmd,x,y,view)
+    if lockGunView(cmd,view) then cmd:SetMouseX(x) cmd:SetMouseY(y) return true end
    end)
-  else hook.Remove('PlayerBindPress','MMDHL.Active') hook.Remove('InputMouseApply','MMDHL.Active') end
+   hook.Add('CreateMove','MMDHL.Active',function(cmd) lockGunView(cmd) end)
+  else
+   lockedView=nil
+   hook.Remove('PlayerBindPress','MMDHL.Active') hook.Remove('InputMouseApply','MMDHL.Active') hook.Remove('CreateMove','MMDHL.Active')
+  end
   -- The fingers of the characters near this player (active_hands.lua).
   if M.Hands then M.Hands.SetActive(on) end
   if M.Face then M.Face.SetActive(on) end
@@ -1387,19 +1401,18 @@ local function standable(st,release)
  local low=math.min(left,right)
  return low>=-3 and low<=2 and math.max(left,right)<=math.max(4,st.bind.hips*.15)
 end
--- The body the gun holds: the one aimed at, but not the hips: they are the engine's root, and a point held off them
--- turns the whole character over (a character taken by its hips as it crouched stood up and was upside down in a
--- second, the PoC run; one carried by its hips swung with twenty times the energy of one carried by its chest, the
--- module's trials): the body over them has the point then. It weighs a share of the character while the gun has
--- it (active_drive.lua's D.Grip), so that the point stays on the beam's end however light the body is.
+-- Both the clicked point and the angular target belong to the same physics bone,
+-- including the pelvis. The rest of the ragdoll follows through its joints.
 local function gunBody(st,d)
- local b=d.body or d.grab
- if b==0 and IsValid(st.bodies[0]) and IsValid(st.bodies[1]) then
-  local point=st.bodies[0]:LocalToWorld(d.at)
-  b=1 d.at=st.bodies[1]:WorldToLocal(point)
- end
- if st.host then D.Grip(st,b) end
- return b
+ if st.host then D.Grip(st,d.grab) end
+ return d.grab
+end
+local function rememberGrip(d,body)
+ local view=d.ply:EyeAngles()
+ local a=body:GetAngles()
+ d.pickYaw=view.y d.lastView=Angle(view.p,view.y,view.r)
+ d.relative=Angle(a.p,math.AngleDifference(a.y,view.y),a.r)
+ d.angle=Angle(a.p,a.y,a.r)
 end
 -- On its feet: the game's physics has the point, at a pace the character has a chance at, and the character has its
 -- balance: nothing of the engine's is stopped.
@@ -1434,6 +1447,7 @@ local function startPull(st,ply,at,physBone)
   local i=physBone and st.bodies[physBone] and physBone or M.NearestBody(flatNow,pos.x,pos.y,pos.z)
   local p=st.bodies[i]
   local d={ply=ply,reach=math.Clamp(ply:EyePos():Distance(pos),30,4000),grab=i,at=p:WorldToLocal(pos),to=Vector(pos)}
+  rememberGrip(d,p)
   st.drag=d st.held=true st.holdAt=began
   pulling[ply]=st ply:SetNW2Bool('MMDHLActivePulling',true)
   if st.steadyUntil then st.steadyUntil=nil N.Unleash(st.id,-1) end
@@ -1452,6 +1466,7 @@ local function startPull(st,ply,at,physBone)
  if not part then unpull(st) return false end
  local grab=physBone and st.bodies[physBone] and physBone or M.BODY_OF_PART[part]
  st.drag={ply=ply,reach=math.Clamp(ply:EyePos():Distance(pos),30,4000),part=part,grab=grab,at=st.bodies[grab]:WorldToLocal(pos)}
+ rememberGrip(st.drag,st.bodies[grab])
  st.held=true st.holdAt=began
  pulling[ply]=st ply:SetNW2Bool('MMDHLActivePulling',true)
  -- The hold that steadies a character just helped up ends here.
@@ -1532,11 +1547,14 @@ local function pulled(st,now)
   local ply=d.ply
   local gun=IsValid(ply) and ply:Alive() and ply:GetActiveWeapon()
   if gun and IsValid(gun) and gun:GetClass()=='weapon_physgun' and ply:KeyDown(IN_ATTACK) then
-   local ray=d.view and d.view:Forward() or ply:GetAimVector()
-   d.beamRay=ray
+   local view=d.view or ply:EyeAngles()
+   if not d.view then d.lastView=view end
+   local ray=d.view and view:Forward() or ply:GetAimVector()
    local to=ply:EyePos()+ray*d.reach
    local right=ply:KeyDown(IN_ATTACK2)
-   if d.part and (d.angle or right or (st.fatigue or 0)>=1 or
+   local yaw=view.y
+   d.angle.p,d.angle.y,d.angle.r=d.relative.p,d.relative.y+yaw,d.relative.r
+   if d.part and (d.view or math.abs(math.AngleDifference(yaw,d.pickYaw))>.05 or right or (st.fatigue or 0)>=1 or
      (st.onFeet~=nil and not onItsFeet(st) and now-st.born>=M.GUN_GRACE)) then physicalGrip(st,d,now) end
    if d.part then
     local k=setting('pull',100)/100
@@ -1563,6 +1581,7 @@ local function pulled(st,now)
     if pulling[ply]==st then pulling[ply]=nil end
     ply:SetNW2Bool('MMDHLActivePulling',false)
     if d.body then
+     D.Ungrip(st)
      local p=st.bodies[d.body]
      if IsValid(p) then p:SetVelocityInstantaneous(vector_origin) p:SetAngleVelocityInstantaneous(vector_origin) p:EnableMotion(false) end
      st.frozen=d.body
@@ -1650,7 +1669,19 @@ local function physgun(ply,ent)
  if c and takeable(ent) then
   local tr=ply:GetEyeTrace()
   local taken=takeNPC(c)
-  if taken then startPull(taken,ply,tr.Entity==ent and tr.HitPos or nil) return false end
+  if taken then
+   local at=tr.Entity==ent and tr.HitPos or nil
+   local bone
+   if at then
+    -- The animated NPC answered with its box. Now trace the same beam against
+    -- the visible ragdoll so a hand in front of the torso is actually selected.
+    local depth=math.max(32,(taken.bind.hips+taken.bind.ankle)*2)
+    local hit=util.TraceLine({start=ply:EyePos(),endpos=at+ply:GetAimVector()*depth,mask=MASK_SHOT,ignoreworld=true,
+     filter=function(e) return e==taken.ent end,output={}})
+    if hit.Entity==taken.ent and taken.bodies[hit.PhysicsBone] then at,bone=hit.HitPos,hit.PhysicsBone end
+   end
+   startPull(taken,ply,at,bone) return false
+  end
  end
 end
 -- A loose tracked character is held by the stock gun. IsPlayerHolding can describe only
@@ -1677,24 +1708,26 @@ local function stockHeld(st,now)
  return false
 end
 local wheelSpeed=GetConVar('physgun_wheelspeed')
+local rotationSpeed=GetConVar('physgun_rotation_sensitivity')
 local function command(ply,cmd)
  local st=pulling[ply] if not st then return end
  local d=st.drag if not d or d.ply~=ply then pulling[ply]=nil return end
  local wheel=cmd:GetMouseWheel()
  if wheel~=0 then d.reach=math.Clamp(d.reach+wheel*(wheelSpeed and wheelSpeed:GetFloat() or 10)*M.PULL_WHEEL,30,4000) end
- if not (cmd.KeyDown and cmd:KeyDown(IN_USE)) then d.view=nil return end
- local view=d.view or (d.beamRay and d.beamRay:Angle()) or cmd:GetViewAngles() d.view=view
- cmd:SetViewAngles(view)
+ if not (cmd.KeyDown and cmd:KeyDown(IN_ATTACK) and cmd:KeyDown(IN_USE)) then
+  d.view=nil
+  if cmd.GetViewAngles then d.lastView=cmd:GetViewAngles() end
+  return
+ end
+ d.view=d.view or d.lastView
+ cmd:SetViewAngles(d.view)
  local dx,dy=cmd:GetMouseX(),cmd:GetMouseY()
  if dx==0 and dy==0 then return end
- local i=d.body or (d.grab==0 and 1 or d.grab)
- local p=st.bodies[i] if not IsValid(p) then return end
- if not d.angle then say(st,'rotating %s with the physics gun',M.BODIES[i]) end
- local a=d.angle or p:GetAngles()
- local yaw=math.rad(view.y)
- a:RotateAroundAxis(vector_up,math.Clamp(-dx*.2,-45,45))
- a:RotateAroundAxis(Vector(-math.sin(yaw),math.cos(yaw),0),math.Clamp(dy*.2,-45,45))
- d.angle=a
+ if not d.adjusted then say(st,'rotating %s with the physics gun',M.BODIES[d.grab]) end
+ d.adjusted=true
+ local speed=rotationSpeed and rotationSpeed:GetFloat() or .05
+ if ply.GetInfoNum then speed=ply:GetInfoNum('physgun_rotation_sensitivity',speed) end
+ d.relative=M.GunMouse(d.relative,dx,dy,speed)
 end
 local function reload(_,ply)
  local tr=ply:GetEyeTrace()
@@ -2145,7 +2178,7 @@ local function before(st,now)
  fatigue(st,now)
  pulled(st,now)
  if not st.id then return end
- if st.held and st.host then D.Support(st,st.carried==true or st.contactHang==true or st.externalGrip==true or st.externalPin==true or st.frozen~=nil or (st.drag and st.drag.angle~=nil and not st.planted) or ((st.fatigue or 0)>=1 and not st.planted)) end
+ if st.held and st.host then D.Support(st,st.carried==true or st.contactHang==true or st.externalGrip==true or st.externalPin==true or st.frozen~=nil or (st.drag and (st.drag.view or st.drag.adjusted) and not st.planted) or ((st.fatigue or 0)>=1 and not st.planted)) end
  if st.phase=='rise' and not st.clip then
   -- Helped up by its chest: the leash shortens until the chest is at standing height (the engine takes no leash of
   -- no length).

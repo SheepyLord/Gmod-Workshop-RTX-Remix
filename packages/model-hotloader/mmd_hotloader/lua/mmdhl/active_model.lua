@@ -79,6 +79,16 @@ function M.GunSpin(current,goal)
  local degrees=2*atan2(l,d)*DEG
  return nx*degrees,ny*degrees,nz*degrees
 end
+-- Store the limb's orientation in the player's yaw frame. A view pitch moves the
+-- beam vertically but leaves the limb's orientation alone, as on a stock physgun.
+function M.GunMouse(relative,dx,dy,sensitivity)
+ if not (math.abs(sensitivity)<math.huge) then sensitivity=.05 end
+ sensitivity=math.fmod(sensitivity,360)
+ local yaw=dx*sensitivity*RAD*.5
+ local pitch=-dy*sensitivity*RAD*.5
+ local x,y,z,w=qmul(0,0,sin(yaw),cos(yaw),M.AngleQuat(relative.p,relative.y,relative.r))
+ return Angle(M.QuatAngles(qmul(0,sin(pitch),0,cos(pitch),x,y,z,w)))
+end
 function M.HoldFatigue(elapsed,delay,duration)
  if duration<=0 then return 0 end
  local t=min(max((elapsed-delay)/duration,0),1)

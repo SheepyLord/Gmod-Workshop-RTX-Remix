@@ -106,6 +106,15 @@ copy of the public build 27124575; it was merged with this round's work for one 
     or `bin/win64`). The PoC and the user's field game were not used (another session held the PoC; the user's game was
     running).
 
+## Published
+
+After the merge with the Problems window's work, the full Release gate passed (conventions, CTest 63/63, Python 29 + 29
++ 2,624 tests, "All checks passed"), and the combined package was checked in a copy of the public build 27124575:
+RTX active with it, "menu scripts 9" (the Problems window's script among them), the map lights' sun muted for the RTX
+sky, a weather chosen after an own-look edit followed (own look off, cloud density 9 to 25), no Lua error; the copy
+was uninstalled and verifies against that build's manifests. Pushed to `main` as `94949052` and published as
+`0.0.0-dev.20261204005643+f5884e8c`, content digest `069550351dbbaf11…`, the digest of the build checked in the game.
+
 ## Not done or not verified
 
 - **The user's own game.** The fixes reach it with the next package; nothing was run in it. Their field case (the

@@ -261,3 +261,10 @@ and logged "menu scripts 9" (`main`'s eight and this one) and no Lua error.
 - Nothing pushed, merged or published: merging `problems-tab` into `main` publishes the package (the fixes part's
   module changed). ADR 0335's number assumes 0333 and 0334 land first; the CHANGELOG, ROADMAP, AGENTS.md, decisions
   index and handover index lines sit where the next work's lines will too.
+
+### Merged and published (2026-12-03)
+
+Merged with the weather and night-sun round (ADRs 0333, 0334) in `0e85a48b`; the full Release gate passed on the
+merge (CTest 63/63, Python 29 + 29 + 2,624), and the combined package logged `menu scripts 9` in a copy of the public
+build 27124575. Pushed to `main` as `94949052` and published as `0.0.0-dev.20261204005643+f5884e8c`
+([sky-qol-report.md](sky-qol-report.md#published)).

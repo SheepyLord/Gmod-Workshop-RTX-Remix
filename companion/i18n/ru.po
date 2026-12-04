@@ -1118,6 +1118,7 @@ msgid "Unknown source"
 msgstr "Неизвестный источник выбора"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:243
+#: nativeloader/lua/nativeloader/menu/requirements.lua:49
 msgid "Below the minimum"
 msgstr "Ниже минимального"
 
@@ -3461,12 +3462,12 @@ msgid "What your computer needs"
 msgstr "Что нужно вашему компьютеру"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:276
-msgid "RTX Remix needs a graphics card with hardware ray tracing: NVIDIA RTX 20 or newer, AMD Radeon RX 6000 or newer, or Intel Arc."
-msgstr "RTX Remix нужна видеокарта с аппаратной трассировкой лучей: NVIDIA RTX 20 или новее, AMD Radeon RX 6000 или новее либо Intel Arc."
+msgid "The minimum is Windows 11 (64-bit), an Intel Core i5-10600K or AMD Ryzen 5 5600X processor, 16 GB of system memory (RAM), and an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or AMD Radeon RX 6700 XT 12 GB graphics card with at least 8 GB of VRAM. Computers below the minimum are not supported, and RTX Remix is expected to break on them: the main menu warns about it, and the RTX Remix tab of its Problems window compares your computer with the minimum."
+msgstr "Минимум — Windows 11 (64-разрядная), процессор Intel Core i5-10600K или AMD Ryzen 5 5600X, 16 GB системной памяти (RAM) и видеокарта NVIDIA GeForce RTX 3060 8 GB Laptop GPU или AMD Radeon RX 6700 XT 12 GB не менее чем с 8 GB VRAM. Компьютеры ниже минимальных требований не поддерживаются, и RTX Remix на них, скорее всего, будет работать со сбоями: главное меню предупреждает об этом, а вкладка RTX Remix в его окне «Проблемы» сравнивает ваш компьютер с минимальными требованиями."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:277
-msgid "The minimum is 8 GB of VRAM and 16 GB of system memory (RAM). With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly. Computers below the minimum are not supported: the game may stutter or run out of memory on them."
-msgstr "Минимум — 8 GB VRAM и 16 GB системной памяти (RAM). С рекомендуемыми 16 GB VRAM и 32 GB RAM игра должна работать плавно. Компьютеры ниже минимальных требований не поддерживаются: игра на них может работать с рывками или исчерпать память."
+msgid "With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly."
+msgstr "С рекомендуемыми 16 GB VRAM и 32 GB RAM игра должна работать плавно."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:278
 msgid "The performance tier"
@@ -3886,44 +3887,44 @@ msgstr "Собственного неба, на которое можно пер
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "Её 3D-скайбокс (масштаб %d) пока нельзя показать под RTX."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
 msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
 msgstr "RTX Remix для Garry's Mod: переход на Default Public Version"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:41
 msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
 msgstr "Garry's Mod убирает бету x86-64. RTX Remix для Garry's Mod теперь работает в 64-битной игре Default Public Version с новым загрузчиком. Чтобы перейти:"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:42
 msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
 msgstr "Скачайте новый загрузчик со страницы выпуска и положите его файлы в bin\\win64 в папке Garry's Mod, как сказано на странице."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:43
 msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
 msgstr "В Steam откройте свойства Garry's Mod, раздел «Бета-версии», и в списке «Участие в бета-тестировании» выберите «Нет» (Default Public Version)."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:44
 msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
 msgstr "Запустите 64-битную игру (gmod_win64.exe в папке Garry's Mod). В 32-битной игре RTX Remix не работает."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:45
 #, c-format
 msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 msgstr "Ваш загрузчик (%s) уже работает в Default Public Version: скачивать ничего не нужно."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:46
 msgid "Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are."
 msgstr "Установленный загрузчик продолжает работать в бете x86-64, пока Garry's Mod не уберёт эту бету. Ваши настройки, аддоны и сохранения остаются как есть."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:38
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:47
 msgid "Download the new loader (GitHub)"
 msgstr "Скачать новый загрузчик (GitHub)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:39
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:48
 msgid "Download in China (Baidu)"
 msgstr "Скачать в Китае (Baidu)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:49
 msgid "Hide until the next start"
 msgstr "Скрыть до следующего запуска"
 
@@ -3974,11 +3975,13 @@ msgid "Free at least %s on drive %s so that updates can be installed."
 msgstr "Освободите не менее %s на диске %s, чтобы обновления могли установиться."
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:31
+#: nativeloader/lua/nativeloader/menu/requirements.lua:42
 #, c-format
 msgid "%s GB"
 msgstr "%s ГБ"
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:32
+#: nativeloader/lua/nativeloader/menu/requirements.lua:43
 #, c-format
 msgid "%s MB"
 msgstr "%s МБ"
@@ -4116,6 +4119,135 @@ msgstr "Скрыть"
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
 msgid "Don't show again"
 msgstr "Больше не показывать"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:24
+msgid "This computer is below the minimum specification for RTX Remix"
+msgstr "Этот компьютер не соответствует минимальным требованиям RTX Remix"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:25
+msgid "Your hardware is not supported, and RTX Remix is expected to break on this computer: crashes, missing images or very low frame rates."
+msgstr "Ваше оборудование не поддерживается, и RTX Remix на этом компьютере, скорее всего, будет работать со сбоями: вылеты, пропавшие изображения или очень низкая частота кадров."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:26
+msgid "Dismiss"
+msgstr "Скрыть"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:27
+msgid "Show the warning again"
+msgstr "Снова показывать предупреждение"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:28
+msgid "You dismissed this warning: the main menu's warning sign no longer counts it."
+msgstr "Вы скрыли это предупреждение: значок предупреждений главного меню его больше не учитывает."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:29
+msgid "Operating system"
+msgstr "Операционная система"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:30
+msgid "Processor"
+msgstr "Процессор"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:31
+msgid "Memory"
+msgstr "Память"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:32
+msgid "Graphics card"
+msgstr "Видеокарта"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:33
+#, c-format
+msgid "%s, build %s"
+msgstr "%s, сборка %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:34
+#, c-format
+msgid "%s, %s cores"
+msgstr "%s, ядер: %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:35
+#, c-format
+msgid "%s installed"
+msgstr "%s установлено"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:36
+#, c-format
+msgid "%s usable"
+msgstr "%s доступно"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:37
+#, c-format
+msgid "%s with %s of video memory"
+msgstr "%s с %s видеопамяти"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:38
+msgid "unknown"
+msgstr "неизвестно"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:39
+msgid "Windows 11, 64-bit"
+msgstr "Windows 11, 64-разрядная"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:40
+#, c-format
+msgid "%s or %s"
+msgstr "%s или %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:41
+#, c-format
+msgid "%s, with at least %s of video memory"
+msgstr "%s, не менее %s видеопамяти"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:44
+msgid "Minimum specification"
+msgstr "Минимальные требования"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:45
+msgid "RTX Remix needs at least this hardware. On a computer below it, RTX Remix is not supported and is expected to break."
+msgstr "RTX Remix требуется как минимум такое оборудование. На компьютере ниже этих требований RTX Remix не поддерживается и, скорее всего, будет работать со сбоями."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:46
+msgid "This computer meets the minimum specification."
+msgstr "Этот компьютер соответствует минимальным требованиям."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:47
+msgid "Some of this computer could not be checked; the rest meets the minimum specification."
+msgstr "Часть параметров этого компьютера проверить не удалось; остальное соответствует минимальным требованиям."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:48
+msgid "Meets the minimum"
+msgstr "Соответствует минимуму"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:50
+msgid "Could not be checked"
+msgstr "Не удалось проверить"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:51
+#, c-format
+msgid "This computer: %s"
+msgstr "Этот компьютер: %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:52
+#, c-format
+msgid "Minimum: %s"
+msgstr "Минимум: %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:53
+msgid "GMod's warnings while RTX Remix is on"
+msgstr "Предупреждения GMod при включённом RTX Remix"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:54
+msgid "The Problems tab leaves out GMod's warnings about pixel and vertex shaders, HDR lighting, the DirectX level, specular reflections, bump mapping and multicore rendering. RTX Remix sets these on purpose: it draws the game with path tracing instead of GMod's shaders. They do not matter, and their quick fixes would undo RTX Remix's settings."
+msgstr "Вкладка «Проблемы» не показывает предупреждения GMod о пиксельных и вершинных шейдерах, HDR-освещении, уровне DirectX, зеркальных отражениях, рельефном текстурировании и многоядерном рендеринге. RTX Remix настраивает это намеренно: он рисует игру трассировкой путей вместо шейдеров GMod. Эти предупреждения не важны, а их быстрые исправления отменили бы настройки RTX Remix."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:55
+msgid "Left out in this start:"
+msgstr "Скрыты при этом запуске:"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:56
+msgid "None in this start."
+msgstr "При этом запуске — нет."
 
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:23
 msgid "RTX Remix is not subscribed on this Steam account"

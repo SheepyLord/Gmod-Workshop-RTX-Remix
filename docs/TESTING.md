@@ -4884,3 +4884,32 @@ tools\test.ps1 -Config Release                 # afterwards: the development tie
 ```
 
 `-ReleaseTrust` does what GitHub's four variables do for `tools\build.ps1` (`NL_RELEASE_BUILD=1`, `GITHUB_ACTIONS`, `GITHUB_EVENT_NAME=push`, `GITHUB_REF=refs/tags/v...`) without setting them, and marks the build folder as a rehearsal, which `tools\package_loader.py` refuses to bundle; the next ordinary build removes the mark. It is safer than setting the variables by hand: nothing else in the shell believes it runs on GitHub, and no local bundle ever says `"build": "release"`. The rehearsal of 2026-12-03 found the bundle tests checking development fixtures against the release-tier `nlctl` (three errors, "no matching nlctl"); they now run on fixtures of both tiers and do not depend on the tier the checkout was built with ([test_package_loader.py](../tools/tests/test_package_loader.py.md)). The last rehearsal, on the release commit itself, found one more test of that kind, which took the checkout's own `nlctl` for a development build ([test_loader_update_release.py](../tools/tests/test_loader_update_release.py.md)): a test that names "this checkout's build" must hold for both tiers. What the rehearsal cannot show: the release job itself (the protected environment's signing secret, `gh release download` of the published record, `gh release create`), and a GitHub runner's toolchain. The workflow's own script lines that only a tag reaches are a third thing it does not run: [test_build_workflow.py](../tools/tests/test_build_workflow.py.md) runs them as they are written in `build.yml`, with stand-ins for `python` and `gh` (the first `v1.0.4` tag's build stopped at one of them, the bundle step, after its gate had passed).
+
+## The minimum specification and GMod's warnings under RTX (ADR 0335)
+
+- **C++**: `loader/client/tests/test_system_facts.cpp` (5 tests, in `nl_client_catalog_tests`): CPUID's family and
+  model decoded (5600X family 25, 3600 family 23, 10600K family 6 model 0xA5, a family-5 chip), the brand string
+  trimmed, physical cores counted from a `GetLogicalProcessorInformationEx` buffer (a record of size 0 or one past the
+  buffer ends the count), this computer read, and `module.cpp`'s `system` answering in the menu realm only, offered
+  with the other menu helpers.
+- **LuaJIT**: [`test_requirements_notice.py`](../tools/tests/test_requirements_notice.py.md) (13 tests) runs the
+  shipped `nativeloader/menu/requirements.lua` in a mocked menu realm with GMod's problem functions and Problems window
+  ([`requirements_harness.lua`](../tools/tests/requirements_harness.lua.md), 9 scenarios): the eight RTX warnings leave
+  the list and the count and stay out (Quick fix included), others stay, GMod's menu reloaded is wrapped again; the RTX
+  Remix tab with the computer against the minimum and the left-out warnings in GMod's words, about twice as tall at 4K;
+  nothing added above the minimum; below it the warning in the tab with Dismiss, counted on the warning sign at
+  severity 1, the warning sign opening the tab (Lua errors first), Dismiss and Show the warning again both ways, kept
+  with the parts that fall short (an upgrade brings it back), no card; 43 graphics adapters, Intel generations and whole
+  computers against the rules; an older module's report-only check; the sample preview counted and keeping nothing; the
+  player's language; nothing outside the menu realm; README's minimum and the RTX session's settings pinned to the
+  script. Mutations of the warning sign's +1, of the window's switch to the tab and of Dismiss's recount each fail it.
+- **Translations**: `tools\companion_i18n.py check` passes, 1015 strings in each of the six languages (32 new, the
+  guide's two changed).
+- **A real RTX start**: on 2026-11-29 in the PoC (the x86-64 build of 2026-11-12, with
+  [`disk_space_session.py`](../tools/qa/disk_space_session.py.md) `--command`, in English and Japanese), and on
+  2026-12-03 in a copy of the public branch's build 27124575 (`poc_session.py --root <copy> run --addons --workshop
+  --menu-shot --menu-console ...` on a hidden desktop). Send `hideconsole` first: with the developer console open the
+  runtime draws a large 2D frame wrong (buttons without their fill, console text sheared), which is not the tab's.
+  [The report](handover/requirements-report.md) has the screenshots and what they show.
+- Not covered: a real computer below the minimum (the facts come from the module; the rules are the harness's), a 4K
+  screen in the game (the harness's layout scales; the sessions ran at 1920x1080), the field install.

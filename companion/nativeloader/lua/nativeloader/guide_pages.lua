@@ -273,8 +273,8 @@ local PAGES = {
     } },
     { id = "memory", title = N("Performance and memory"), icon = "icon16/chart_bar.png", items = {
         { "h", N("What your computer needs"), id = "needs" },
-        { "p", N("RTX Remix needs a graphics card with hardware ray tracing: NVIDIA RTX 20 or newer, AMD Radeon RX 6000 or newer, or Intel Arc.") },
-        { "p", N("The minimum is 8 GB of VRAM and 16 GB of system memory (RAM). With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly. Computers below the minimum are not supported: the game may stutter or run out of memory on them.") },
+        { "p", N("The minimum is Windows 11 (64-bit), an Intel Core i5-10600K or AMD Ryzen 5 5600X processor, 16 GB of system memory (RAM), and an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or AMD Radeon RX 6700 XT 12 GB graphics card with at least 8 GB of VRAM. Computers below the minimum are not supported, and RTX Remix is expected to break on them: the main menu warns about it, and the RTX Remix tab of its Problems window compares your computer with the minimum.") },
+        { "p", N("With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly.") },
         { "h", N("The performance tier"), id = "tier" },
         { "p", N("At every start the loader picks a performance tier for your NVIDIA graphics card: high, medium or low. High keeps the package's full settings. Medium and low use fewer light bounces and smaller memory budgets, so the frame rate holds up. A laptop graphics card counts one step lower."), when = "r6" },
         { "p", N("Start here shows the tier, your graphics card, and whether the tier was chosen automatically or set in config.json. Settings you save in Alt+X still win over it."), when = "r6" },

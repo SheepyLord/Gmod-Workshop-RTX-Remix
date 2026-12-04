@@ -68,6 +68,14 @@ saturates at the largest size, reads the free space of this folder's drive (and 
 exist), and checks in `module.cpp` that `disk_space` answers in the menu realm only, from the verified game folder, and
 that the sizes are taken from the committed generation before the menu scripts run.
 
+`test_system_facts.cpp` (ADR 0335) decodes CPUID's family and model as Intel and AMD document them (a Ryzen 5 5600X is
+family 25, a Ryzen 5 3600 family 23, an i5-10600K family 6 model 0xA5; a family-5 chip takes no extension), trims the
+brand string (spaces, NULs), counts physical cores in a `GetLogicalProcessorInformationEx` buffer (only processor-core
+records; a record of size 0 or one that runs past the buffer ends the count), reads this computer (Windows 10 or later
+with a build, a named processor with cores no more than threads, usable memory, an installed total no smaller), and
+checks in `module.cpp` that `system` answers in the menu realm only, takes no argument from Lua and is offered with the
+other menu helpers.
+
 `test_prelude.cpp` (ADR 0246) checks the client prelude hook against a stand-in Lua state, an object whose vtable lies in
 this test executable's data and whose 128 slots are distinct functions of its code: calls through the vendored
 `ILuaInterface` header land in the slots `prelude.h` names (IsClient 76, FindAndRunScript 97 at `0x308`, RunStringEx

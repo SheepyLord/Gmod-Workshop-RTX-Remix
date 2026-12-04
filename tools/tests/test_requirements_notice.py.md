@@ -1,0 +1,29 @@
+# test_requirements_notice.py
+
+Runs [requirements_harness.lua](requirements_harness.lua.md) under LuaJIT, once per scenario, without starting Garry's
+Mod. The harness loads the companion's real menu script
+[`nativeloader/menu/requirements.lua`](../../companion/nativeloader/lua/nativeloader/menu/requirements.lua.md)
+([ADR 0335](../../docs/decisions/0335-the-minimum-specification-and-gmods-warnings-under-rtx.md)) in a mocked menu
+realm.
+
+```powershell
+python -I -m unittest discover -s tools/tests -p test_requirements_notice.py    # from the repository root
+```
+
+| Test | Checks |
+|---|---|
+| `test_gmods_eight_rtx_warnings_leave_the_problems_list_and_the_count` | The four hardware warnings (pixel shaders 1.4 and 2.0, vertex shaders 2.0, HDR) and the four configuration warnings (DirectX level 80, specular, bump mapping, multicore rendering) GMod raised before the script leave `Problems`, and the main menu's warning sign drops to the one that is not RTX's; GMod's later checks raise them again and they stay out, Quick fix included, while another warning comes in; GMod clearing one ends its record; the start line lists them; after GMod's menu Lua and main menu are loaded again, the watchdog timer wraps the new functions and clears them again |
+| `test_the_problems_window_gains_an_rtx_remix_tab` | The window opens with GMod's three tabs and a fourth, RTX Remix, on the Problems tab as before; laid out, the tab shows the minimum specification against this computer (Windows 11 build 26300, the processor and its cores, 64 GB installed, the RTX 5090 rather than the integrated Radeon, its 32,187 MiB as 32 GB), each minimum, "meets", no warning and no Dismiss button, and the left-out warnings in GMod's words (the DirectX level's as GMod formatted it), not `screen_res`; at 3840x2160 it is more than 1.6 times as tall (the fonts scale by `ScrH() / 1080`); `nativeloader_requirements_open` opens the window on it, and with `problems` as the warning sign does |
+| `test_a_computer_that_meets_the_minimum_adds_nothing` | No warning, nothing added to the warning sign's count, no popup; the start line has the facts (processor family, adapters with vendor and MiB), each verdict and "warning none"; `system` was asked |
+| `test_a_computer_below_the_minimum_is_warned_in_the_tab_and_counted` | Below in all four parts: no card over the main menu and no start timer; the warning sign counts GMod's problem and the warning, at severity 1, also after GMod raises or clears one; the warning sign opens the window on the RTX Remix tab (error icon), whose parts are all below and whose warning has its title, that the hardware is not supported and a Dismiss button; with a Lua error the window opens on Lua errors first; Dismiss keeps the parts that fall short in the cookie, takes the warning off the count, changes the icon, shows the dismissed note and Show the warning again; the next start counts nothing and opens on GMod's Problems tab; Show the warning again counts it again; after a memory upgrade a dismissed warning comes back with what is left; the reset command |
+| `test_the_specifications_rules_for_each_part` | 43 graphics adapters (GeForce RTX 3060 up and RTX 3050 down in the 30 series, the 20 series, the 40 and 50 series, professional RTX, Quadro and TITAN RTX, GTX and MX; Radeon RX 6700 up and RX 6650 XT down, the 7000 and 9000 series, RX 5000 and older, Radeon PRO W, integrated Radeon, a later numbering as unknown; Intel; a virtual adapter); Intel generations from brand strings (10th to 13th, 9th, the first Core i7s, Core Ultra, Core 7, Xeon); whole computers: the two minimum computers meet it, Zen 2, a 4-core Zen 3, a Pentium and a Xeon (unknown), 15 GiB installed (meets), 12 GB, usable-only memory, a 6 GB card, a laptop's two adapters, an integrated Radeon with 16 GB set aside, no adapter, Windows 11's first build, Windows 10, Windows 8.1, nothing known |
+| `test_an_older_client_module_compares_what_the_report_has` | Without `system`: the report's usable memory (15.6 GB usable, meets) and NVIDIA card (12 GB), Windows and the processor unchecked, nothing counted; with 7.7 GB usable, the warning counted and shown with the memory below and Windows "Could not be checked"; a module whose `system` gives no answer, without a report: nothing known, nothing counted, the reason logged |
+| `test_the_sample_shows_counts_and_keeps_nothing` | `nativeloader_requirements_preview` on a computer above the minimum: an open window closed, the sample (Windows 10, 8 GB, a GTX 1660 SUPER) counted on the warning sign at severity 1, which opens the window on the RTX Remix tab with it; `dismiss` clicks its Dismiss (off the count, the icon and note change, no cookie), its button brings it back (no cookie); `off` ends it, and the real verdict, count and next window are this computer's; `dismiss` without a sample says so |
+| `test_the_tab_follows_the_players_language` | The companion's catalog through the menu API's `read`: the warning's title, a part's label and verdict, "installed" and the unit, the Dismiss button translated; text without a translation stays English; GMod's left-out warnings stay in GMod's words |
+| `test_nothing_runs_outside_the_menu` | A realm that is not the menu: no global, GMod's warnings and count as they were |
+| `test_the_script_compiles` | The script compiles under LuaJIT |
+| `test_the_minimum_is_readmes` | README.md's requirements name the same operating system, processors, graphics cards, video memory and system memory as the script |
+| `test_the_left_out_warnings_are_the_rtx_sessions` | The RTX fixes' `autoexec.cfg` sets `mat_specular 0`, `mat_bumpmap 0` and `gmod_mcore_test 1`, and the script leaves out exactly the eight warnings |
+| `test_the_script_is_in_the_render_guards_bundled_list` | `_nativeloader_guard.lua` lists `lua/nativeloader/menu/requirements.lua` |
+
+LuaJIT is optional: without it (CI) the LuaJIT tests are skipped. Writes nothing. Exit code 0 on success.

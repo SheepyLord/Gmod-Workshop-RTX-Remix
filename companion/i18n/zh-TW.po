@@ -1118,6 +1118,7 @@ msgid "Unknown source"
 msgstr "未知來源"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:243
+#: nativeloader/lua/nativeloader/menu/requirements.lua:49
 msgid "Below the minimum"
 msgstr "低於最低配備"
 
@@ -3461,12 +3462,12 @@ msgid "What your computer needs"
 msgstr "電腦需求"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:276
-msgid "RTX Remix needs a graphics card with hardware ray tracing: NVIDIA RTX 20 or newer, AMD Radeon RX 6000 or newer, or Intel Arc."
-msgstr "RTX Remix 需要支援硬體光線追蹤的顯示卡：NVIDIA RTX 20 或更新系列、AMD Radeon RX 6000 或更新系列，或 Intel Arc。"
+msgid "The minimum is Windows 11 (64-bit), an Intel Core i5-10600K or AMD Ryzen 5 5600X processor, 16 GB of system memory (RAM), and an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or AMD Radeon RX 6700 XT 12 GB graphics card with at least 8 GB of VRAM. Computers below the minimum are not supported, and RTX Remix is expected to break on them: the main menu warns about it, and the RTX Remix tab of its Problems window compares your computer with the minimum."
+msgstr "最低需求為 Windows 11（64 位元）、Intel Core i5-10600K 或 AMD Ryzen 5 5600X 處理器、16 GB 系統記憶體 (RAM)，以及 VRAM 至少 8 GB 的 NVIDIA GeForce RTX 3060 8 GB Laptop GPU 或 AMD Radeon RX 6700 XT 12 GB 顯示卡。不支援低於最低需求的電腦，RTX Remix 在這類電腦上預期會出現故障：主選單會對此發出警告，其「問題」視窗中的 RTX Remix 分頁會將你的電腦與最低需求進行比較。"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:277
-msgid "The minimum is 8 GB of VRAM and 16 GB of system memory (RAM). With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly. Computers below the minimum are not supported: the game may stutter or run out of memory on them."
-msgstr "最低需求為 8 GB VRAM 和 16 GB 系統記憶體 (RAM)。若具備建議的 16 GB VRAM 與 32 GB RAM，遊戲應能順暢執行。不支援低於最低需求的電腦：遊戲可能會卡頓或耗盡記憶體。"
+msgid "With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly."
+msgstr "若具備建議的 16 GB VRAM 與 32 GB RAM，遊戲應能順暢執行。"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:278
 msgid "The performance tier"
@@ -3886,44 +3887,44 @@ msgstr "它沒有可切換的內建天空。時間與天氣：生成選單中的
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "它的 3D 天空盒（比例 %d）目前還無法在 RTX 下顯示。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
 msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
 msgstr "RTX Remix for Garry's Mod：轉移到 Default Public Version（預設公開版本）"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:41
 msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
 msgstr "Garry's Mod 將停用 x86-64 測試版。RTX Remix for Garry's Mod 現在搭配新的載入器，可以在 Default Public Version 的 64 位元遊戲中執行。轉移步驟："
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:42
 msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
 msgstr "從發行頁面下載新的載入器，並依頁面說明把它的檔案放進 Garry's Mod 資料夾中的 bin\\win64。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:43
 msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
 msgstr "在 Steam 中開啟 Garry's Mod 的內容，進入「Beta 版本」，把 Beta 參與設為「無」（即 Default Public Version）。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:44
 msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
 msgstr "啟動 64 位元遊戲（Garry's Mod 資料夾中的 gmod_win64.exe）。RTX Remix 無法在 32 位元遊戲中執行。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:45
 #, c-format
 msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 msgstr "你的載入器（%s）已經可以在 Default Public Version 上執行：不需要下載。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:46
 msgid "Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are."
 msgstr "已安裝的載入器會在 x86-64 測試版上繼續運作，直到 Garry's Mod 移除該測試版。你的設定、附加元件和存檔都會保留。"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:38
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:47
 msgid "Download the new loader (GitHub)"
 msgstr "下載新的載入器（GitHub）"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:39
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:48
 msgid "Download in China (Baidu)"
 msgstr "中國大陸下載（百度網盤）"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:49
 msgid "Hide until the next start"
 msgstr "隱藏到下次啟動"
 
@@ -3974,11 +3975,13 @@ msgid "Free at least %s on drive %s so that updates can be installed."
 msgstr "請釋放至少 %s 的空間（磁碟機 %s），以便安裝更新。"
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:31
+#: nativeloader/lua/nativeloader/menu/requirements.lua:42
 #, c-format
 msgid "%s GB"
 msgstr "%s GB"
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:32
+#: nativeloader/lua/nativeloader/menu/requirements.lua:43
 #, c-format
 msgid "%s MB"
 msgstr "%s MB"
@@ -4116,6 +4119,135 @@ msgstr "隱藏"
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
 msgid "Don't show again"
 msgstr "不再顯示"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:24
+msgid "This computer is below the minimum specification for RTX Remix"
+msgstr "這台電腦低於 RTX Remix 的最低需求"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:25
+msgid "Your hardware is not supported, and RTX Remix is expected to break on this computer: crashes, missing images or very low frame rates."
+msgstr "你的硬體不受支援，RTX Remix 在這台電腦上預期會出現故障：當機、畫面缺失或幀率極低。"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:26
+msgid "Dismiss"
+msgstr "忽略"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:27
+msgid "Show the warning again"
+msgstr "重新顯示警告"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:28
+msgid "You dismissed this warning: the main menu's warning sign no longer counts it."
+msgstr "你已忽略此警告：主選單的警告標誌不再計入它。"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:29
+msgid "Operating system"
+msgstr "作業系統"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:30
+msgid "Processor"
+msgstr "處理器"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:31
+msgid "Memory"
+msgstr "記憶體"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:32
+msgid "Graphics card"
+msgstr "顯示卡"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:33
+#, c-format
+msgid "%s, build %s"
+msgstr "%s，組建 %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:34
+#, c-format
+msgid "%s, %s cores"
+msgstr "%s，%s 核心"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:35
+#, c-format
+msgid "%s installed"
+msgstr "已安裝 %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:36
+#, c-format
+msgid "%s usable"
+msgstr "可用 %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:37
+#, c-format
+msgid "%s with %s of video memory"
+msgstr "%s，%s 視訊記憶體"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:38
+msgid "unknown"
+msgstr "未知"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:39
+msgid "Windows 11, 64-bit"
+msgstr "Windows 11，64 位元"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:40
+#, c-format
+msgid "%s or %s"
+msgstr "%s 或 %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:41
+#, c-format
+msgid "%s, with at least %s of video memory"
+msgstr "%s，視訊記憶體至少 %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:44
+msgid "Minimum specification"
+msgstr "最低需求"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:45
+msgid "RTX Remix needs at least this hardware. On a computer below it, RTX Remix is not supported and is expected to break."
+msgstr "RTX Remix 至少需要以下硬體。在低於此需求的電腦上，RTX Remix 不受支援，預期會出現故障。"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:46
+msgid "This computer meets the minimum specification."
+msgstr "這台電腦符合最低需求。"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:47
+msgid "Some of this computer could not be checked; the rest meets the minimum specification."
+msgstr "這台電腦的部分配備無法檢查；其餘部分符合最低需求。"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:48
+msgid "Meets the minimum"
+msgstr "符合最低配備"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:50
+msgid "Could not be checked"
+msgstr "無法檢查"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:51
+#, c-format
+msgid "This computer: %s"
+msgstr "這台電腦：%s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:52
+#, c-format
+msgid "Minimum: %s"
+msgstr "最低需求：%s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:53
+msgid "GMod's warnings while RTX Remix is on"
+msgstr "RTX Remix 開啟時 GMod 的警告"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:54
+msgid "The Problems tab leaves out GMod's warnings about pixel and vertex shaders, HDR lighting, the DirectX level, specular reflections, bump mapping and multicore rendering. RTX Remix sets these on purpose: it draws the game with path tracing instead of GMod's shaders. They do not matter, and their quick fixes would undo RTX Remix's settings."
+msgstr "「問題」分頁不顯示 GMod 關於像素與頂點著色器、HDR 光照、DirectX 等級、鏡面反射、凹凸貼圖和多核心算繪的警告。這些都是 RTX Remix 刻意設定的：它以路徑追蹤取代 GMod 的著色器來繪製遊戲。這些警告無關緊要，而它們的「快速修復」會還原 RTX Remix 的設定。"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:55
+msgid "Left out in this start:"
+msgstr "本次啟動中略去的警告："
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:56
+msgid "None in this start."
+msgstr "本次啟動中沒有。"
 
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:23
 msgid "RTX Remix is not subscribed on this Steam account"

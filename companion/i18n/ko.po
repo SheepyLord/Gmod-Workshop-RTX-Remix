@@ -1118,6 +1118,7 @@ msgid "Unknown source"
 msgstr "알 수 없는 선택 출처"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:243
+#: nativeloader/lua/nativeloader/menu/requirements.lua:49
 msgid "Below the minimum"
 msgstr "최소 사양 미만"
 
@@ -3461,12 +3462,12 @@ msgid "What your computer needs"
 msgstr "필요한 컴퓨터 사양"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:276
-msgid "RTX Remix needs a graphics card with hardware ray tracing: NVIDIA RTX 20 or newer, AMD Radeon RX 6000 or newer, or Intel Arc."
-msgstr "RTX Remix에는 하드웨어 레이 트레이싱을 지원하는 그래픽 카드가 필요합니다. NVIDIA RTX 20 이상, AMD Radeon RX 6000 이상 또는 Intel Arc가 필요합니다."
+msgid "The minimum is Windows 11 (64-bit), an Intel Core i5-10600K or AMD Ryzen 5 5600X processor, 16 GB of system memory (RAM), and an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or AMD Radeon RX 6700 XT 12 GB graphics card with at least 8 GB of VRAM. Computers below the minimum are not supported, and RTX Remix is expected to break on them: the main menu warns about it, and the RTX Remix tab of its Problems window compares your computer with the minimum."
+msgstr "최소 사양은 Windows 11(64비트), Intel Core i5-10600K 또는 AMD Ryzen 5 5600X 프로세서, 시스템 메모리(RAM) 16 GB, 그리고 VRAM이 8 GB 이상인 NVIDIA GeForce RTX 3060 8 GB Laptop GPU 또는 AMD Radeon RX 6700 XT 12 GB 그래픽 카드입니다. 최소 사양 미만의 컴퓨터는 지원하지 않으며, RTX Remix가 제대로 작동하지 않을 것으로 예상됩니다. 메인 메뉴에서 이를 경고하며, '문제점' 창의 RTX Remix 탭에서 컴퓨터를 최소 사양과 비교해 볼 수 있습니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:277
-msgid "The minimum is 8 GB of VRAM and 16 GB of system memory (RAM). With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly. Computers below the minimum are not supported: the game may stutter or run out of memory on them."
-msgstr "최소 사양은 VRAM 8 GB와 시스템 메모리(RAM) 16 GB입니다. 권장 사양인 VRAM 16 GB와 RAM 32 GB에서는 게임이 원활하게 실행될 것입니다. 최소 사양 미만의 컴퓨터는 지원하지 않습니다. 게임이 끊기거나 메모리가 부족해질 수 있습니다."
+msgid "With the recommended 16 GB of VRAM and 32 GB of RAM, the game should run smoothly."
+msgstr "권장 사양인 VRAM 16 GB와 RAM 32 GB에서는 게임이 원활하게 실행될 것입니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:278
 msgid "The performance tier"
@@ -3886,44 +3887,44 @@ msgstr "전환할 고유한 하늘이 없습니다. 시각과 날씨: 생성 메
 msgid "Its 3D skybox (scale %d) cannot be shown under RTX yet."
 msgstr "이 맵의 3D 스카이박스(배율 %d)는 아직 RTX에서 표시할 수 없습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:31
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
 msgid "RTX Remix for Garry's Mod: moving to the Default Public Version"
 msgstr "RTX Remix for Garry's Mod: Default Public Version으로 옮기기"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:32
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:41
 msgid "Garry's Mod is retiring the x86-64 beta. RTX Remix for Garry's Mod now runs on the 64-bit game of the Default Public Version, with the new loader. To move over:"
 msgstr "Garry's Mod가 x86-64 베타를 종료합니다. RTX Remix for Garry's Mod는 이제 새 로더로 Default Public Version의 64비트 게임에서 실행됩니다. 옮기는 방법:"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:33
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:42
 msgid "Download the new loader from its release page and put its files into bin\\win64 in your Garry's Mod folder, as the page says."
 msgstr "릴리스 페이지에서 새 로더를 다운로드하고, 페이지의 안내대로 그 파일들을 Garry's Mod 폴더의 bin\\win64에 넣으세요."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:34
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:43
 msgid "In Steam, open Garry's Mod's Properties, then Betas, and set Beta Participation to None (the Default Public Version)."
 msgstr "Steam에서 Garry's Mod의 속성을 열고 베타에서 베타 참여를 '없음'(Default Public Version)으로 설정하세요."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:35
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:44
 msgid "Start the 64-bit game (gmod_win64.exe in your Garry's Mod folder). RTX Remix does not run in the 32-bit game."
 msgstr "64비트 게임(Garry's Mod 폴더의 gmod_win64.exe)을 실행하세요. RTX Remix는 32비트 게임에서는 실행되지 않습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:36
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:45
 #, c-format
 msgid "Your loader (%s) already runs on the Default Public Version: there is nothing to download."
 msgstr "사용 중인 로더(%s)는 이미 Default Public Version에서 실행됩니다. 다운로드할 것이 없습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:37
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:46
 msgid "Your installed loader keeps working on the x86-64 beta until Garry's Mod removes that beta. Your settings, add-ons and saves stay as they are."
 msgstr "설치된 로더는 Garry's Mod가 x86-64 베타를 없앨 때까지 그 베타에서 계속 작동합니다. 설정, 애드온, 저장 파일은 그대로 남습니다."
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:38
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:47
 msgid "Download the new loader (GitHub)"
 msgstr "새 로더 다운로드(GitHub)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:39
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:48
 msgid "Download in China (Baidu)"
 msgstr "중국에서 다운로드(Baidu)"
 
-#: nativeloader/lua/nativeloader/menu/branch_notice.lua:40
+#: nativeloader/lua/nativeloader/menu/branch_notice.lua:49
 msgid "Hide until the next start"
 msgstr "다음 시작까지 숨기기"
 
@@ -3974,11 +3975,13 @@ msgid "Free at least %s on drive %s so that updates can be installed."
 msgstr "업데이트를 설치할 수 있도록 최소 %s의 공간(드라이브 %s)을 확보하세요."
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:31
+#: nativeloader/lua/nativeloader/menu/requirements.lua:42
 #, c-format
 msgid "%s GB"
 msgstr "%s GB"
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:32
+#: nativeloader/lua/nativeloader/menu/requirements.lua:43
 #, c-format
 msgid "%s MB"
 msgstr "%s MB"
@@ -4116,6 +4119,135 @@ msgstr "숨기기"
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
 msgid "Don't show again"
 msgstr "다시 표시하지 않음"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:24
+msgid "This computer is below the minimum specification for RTX Remix"
+msgstr "이 컴퓨터는 RTX Remix의 최소 사양에 미치지 못합니다"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:25
+msgid "Your hardware is not supported, and RTX Remix is expected to break on this computer: crashes, missing images or very low frame rates."
+msgstr "하드웨어가 지원되지 않으며, 이 컴퓨터에서는 RTX Remix가 제대로 작동하지 않을 것으로 예상됩니다. 충돌, 화면 누락 또는 매우 낮은 프레임 속도가 발생할 수 있습니다."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:26
+msgid "Dismiss"
+msgstr "숨기기"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:27
+msgid "Show the warning again"
+msgstr "경고 다시 표시"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:28
+msgid "You dismissed this warning: the main menu's warning sign no longer counts it."
+msgstr "이 경고를 숨겼습니다. 메인 메뉴의 경고 표시에 더 이상 포함되지 않습니다."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:29
+msgid "Operating system"
+msgstr "운영 체제"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:30
+msgid "Processor"
+msgstr "프로세서"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:31
+msgid "Memory"
+msgstr "메모리"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:32
+msgid "Graphics card"
+msgstr "그래픽 카드"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:33
+#, c-format
+msgid "%s, build %s"
+msgstr "%s, 빌드 %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:34
+#, c-format
+msgid "%s, %s cores"
+msgstr "%s, %s코어"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:35
+#, c-format
+msgid "%s installed"
+msgstr "%s 장착"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:36
+#, c-format
+msgid "%s usable"
+msgstr "%s 사용 가능"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:37
+#, c-format
+msgid "%s with %s of video memory"
+msgstr "%s(비디오 메모리 %s)"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:38
+msgid "unknown"
+msgstr "알 수 없음"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:39
+msgid "Windows 11, 64-bit"
+msgstr "Windows 11, 64비트"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:40
+#, c-format
+msgid "%s or %s"
+msgstr "%s 또는 %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:41
+#, c-format
+msgid "%s, with at least %s of video memory"
+msgstr "%s(비디오 메모리 %s 이상)"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:44
+msgid "Minimum specification"
+msgstr "최소 사양"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:45
+msgid "RTX Remix needs at least this hardware. On a computer below it, RTX Remix is not supported and is expected to break."
+msgstr "RTX Remix에는 최소한 다음 하드웨어가 필요합니다. 이보다 낮은 컴퓨터에서는 RTX Remix가 지원되지 않으며 제대로 작동하지 않을 것으로 예상됩니다."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:46
+msgid "This computer meets the minimum specification."
+msgstr "이 컴퓨터는 최소 사양을 충족합니다."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:47
+msgid "Some of this computer could not be checked; the rest meets the minimum specification."
+msgstr "이 컴퓨터의 일부는 확인할 수 없었습니다. 나머지는 최소 사양을 충족합니다."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:48
+msgid "Meets the minimum"
+msgstr "최소 사양 충족"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:50
+msgid "Could not be checked"
+msgstr "확인할 수 없음"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:51
+#, c-format
+msgid "This computer: %s"
+msgstr "이 컴퓨터: %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:52
+#, c-format
+msgid "Minimum: %s"
+msgstr "최소 사양: %s"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:53
+msgid "GMod's warnings while RTX Remix is on"
+msgstr "RTX Remix가 켜져 있을 때의 GMod 경고"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:54
+msgid "The Problems tab leaves out GMod's warnings about pixel and vertex shaders, HDR lighting, the DirectX level, specular reflections, bump mapping and multicore rendering. RTX Remix sets these on purpose: it draws the game with path tracing instead of GMod's shaders. They do not matter, and their quick fixes would undo RTX Remix's settings."
+msgstr "'문제점' 탭에는 픽셀 및 버텍스 셰이더, HDR 조명, DirectX 레벨, 반사광, 범프 매핑, 멀티코어 렌더링에 대한 GMod의 경고가 표시되지 않습니다. 이 설정들은 RTX Remix가 의도적으로 적용한 것입니다. RTX Remix는 GMod의 셰이더 대신 패스 트레이싱으로 게임을 그립니다. 이 경고들은 문제가 되지 않으며, '빠른 수정'은 RTX Remix의 설정을 되돌립니다."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:55
+msgid "Left out in this start:"
+msgstr "이번 시작에서 제외된 경고:"
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:56
+msgid "None in this start."
+msgstr "이번 시작에서는 없습니다."
 
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:23
 msgid "RTX Remix is not subscribed on this Steam account"

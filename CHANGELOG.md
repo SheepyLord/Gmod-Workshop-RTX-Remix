@@ -10,9 +10,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 - **Map remasters and other RTX packages now work on multiplayer servers.** On a server that blocks client Lua
   (`sv_allowcslua 0`, most community servers), only the RTX package's own Lua ran, so a remaster such as gm_construct
-  RTX lost its lights, its settings and its sky handling there and the map looked different from single player. The
-  RTX client module now also runs the Lua of every RTX package the loader installed from a Workshop item you
-  subscribe to, each file checked against what the loader installed. Packages from local or development folders and
+  RTX lost its lights, its settings and its sky handling there and the map looked different from single player: on
+  gm_construct no sunlight reached the ground. The RTX client module now also runs the Lua of every RTX package the
+  loader installed from a Workshop item you subscribe to, each file checked against what the loader installed, so
+  gm_construct RTX on a server has its own sky, sun and lights again. Packages from local or development folders and
   ordinary add-ons in `garrysmod/addons` still never run this way
   ([ADR 0336](docs/decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md)).
 - **Two console commands for reporting and debugging problems, also on servers.** `nativeloader_debug_report` writes

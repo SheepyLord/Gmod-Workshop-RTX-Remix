@@ -12625,3 +12625,63 @@ is 260 characters from that root; `GetFileAttributesW` failed past MAX_PATH and 
 whose bits include `FILE_ATTRIBUTE_REPARSE_POINT`, so `FolderContents` (`loader/core/src/package.cpp:80` then) reported a
 link. A `subst` drive does not help (Python's `Path.resolve()` returns the real path). For the PoC check the package
 was built from a copy of `tools/workshop.json` without that part.
+
+## RTX packages' Lua on servers, gm_construct's sky there, and what an agent sees of a client (2026-12-03, Claude; [ADR 0336](decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md), [report](handover/mp-lua-report.md))
+
+**A client on a server that refuses client Lua** (the user's field game on a community server, `sv_allowcslua 0`
+server enforced, `sv_cheats 0`; and a test copy on a local server):
+
+- `lua_run_cl` is refused; `con_logfile <file>` wrote no file in the field game; `lua_run_menu` is not a command. The
+  package's own console commands work: its client Lua runs through the RTX client module (ADR 0052).
+- A local add-on's client Lua does not run there, the remaster's (`garrysmod/addons/gm_construct_rtx`) among them, even
+  when the loader deployed it from a subscribed Workshop item.
+- `sv_cheats 0` puts the RTX session's `r_novis 1` back to 0, and the console refuses `r_drawstaticprops`,
+  `r_DrawDisp`, `r_colorstaticprops`, `r_lightinterp`, `mat_fullbright`, `mat_forcedynamic` and
+  `prop_disable_distance_fade` ("Can't use cheat cvar ... in multiplayer"). The RTX fixes' `rtx_patch_forcenovis` (a
+  patch of `CViewRender::ShouldForceNoVis` in `client.dll`) still draws the whole map.
+
+**gm_construct's 3D skybox room under the Enhanced sky.** The map's entity lump (`gm_construct.bsp`, the x86-64
+build): `sky_camera` at (-1428, 1645, 10991.2), scale 16; `light_environment` `sun_light` at z 11192 (pitch -56, yaw
+306); 33 `info_player_start` at z -143; the world model spans z -1024 to 15359.
+
+- The Enhanced sky measures its ground (`Renderer::Impl::updateGroundLevel`, `renderer.cpp:3228-3306` of the
+  runtime's NUMOS submodule) with probe rays from 4 km above the camera to 4 km below it (`kGroundProbeAboveKm`,
+  `kGroundProbeBelowKm`, 3213-3214) against the opaque acceleration structure, into a world-anchored field that moves
+  at most 0.02 km/s (`kGroundRateKmPerSecond`). `RTX_NUMOS_TRACE_PLACEMENT=1` in the game's environment logs
+  `[Numos placement]` every 120 frames to `rtx-remix/logs/remix-dxvk.log` (`traceCloudPlacement`, 3535-3570):
+  `groundUnits` with `(measured)` or `(configured)`, `cameraAltitudeM`, `baseFromCameraM`.
+- On a server with the remaster's Lua left out (the whole map drawn), the measured ground was 11,131 to 11,181 units,
+  the skybox room's floor; the camera at a spawn point (z -79) was 214 m below it, and 204 m at a view 444 units up.
+  It was still there 20 s after the remaster's visibility (PAS) was set by hand.
+- With `groundLevelAuto False` and `groundLevelWorldUnits -143` the trace said `configured` at once and put the camera
+  11.2 m above the ground, yet the park still had no direct sunlight, with the whole map drawn and with PAS (14 and
+  20 s after the change). What else keeps the Enhanced sun off the park in that state was not found.
+- The Enhanced sky's sun is a distant light the runtime makes from NUMOS's emitted sun (`RtxNumos::updateLights`,
+  `rtx_numos.cpp:509-563`): the top-of-atmosphere illuminance times the air's transmittance (`syncDistantLights`,
+  `renderer.cpp:4366-4411`), cloud-shadowed while the sun is the clouds' key light.
+
+**The remaster's Lua** (its Workshop item: `lua/autorun/gm_construct_rtx.lua`, `gm_construct_rtx/cl_main.lua`):
+
+- It owns the sky while the companion's `nativeloader_sky_follow_map` is 1, the default: `rtx.skyMode 1`, its own
+  sun (40 degrees at azimuth 126, `CreateSun`) and a haze sun, and it answers the companion's `NativeLoaderSkyOwner`
+  hook (`cl_main.lua:45-89`). The companion knows a map's RTX version that sets the sky from Lua only through that hook
+  (`map_sky.lua:176-217`, `knownAddon` in `nativeloader_sky.lua`): without the remaster's Lua it shows its own RTX
+  sky, "reason default". Setting the companion's hour or clock writes `follow_map 0` (`nativeloader_sky.lua:1249`,
+  1266), which hands the sky to the companion.
+- Its scoped convars (`r_3dsky 0`, `rtx_api_map_lights_autospawn 0`, `r_drawbatchdecals 0`, and for its default
+  `cfrtx_vis pas`: `r_novis 0`, `rtx_patch_forcenovis 0`, `rtx_patch_vis_pas 1`) are applied in `PreRender` every frame
+  (`gm_construct_rtx.lua:172-209`) and put back only at `ShutDown` (210-213): another add-on's `RunConsoleCommand` on
+  them is undone in the same frame. `cfrtx_vis all|pas|pvs` is its switch.
+- `CFRTX.Shutdown()` puts its Remix settings back (`cl_main.lua:80-85`) from `rtx.conf`, or from its `defaults` table
+  when `RemixConfig.GetConfigVariable` reports nothing (`rtx.skyMode` "0"), and leaves its engine settings.
+
+**A local server for multiplayer tests** (this machine, 2026-12-03):
+
+- GMod Dedicated Server (app 4020, `srcds_win64.exe -console`) on the hidden desktop logged
+  `CTextConsoleWin32::GetLine: !GetNumberOfConsoleInputEvents` after its anonymous login and loaded no map;
+  `srcds_console_win64.exe` exited at once without output; the game's own executables ignored `-dedicated` and started
+  as clients.
+- A listen server of the test copy itself (`bin/win64/gmod.exe -multirun -noaddons -noworkshop -nonativeloader -port
+  27037 +sv_lan 1 +sv_allowcslua 0 +sv_cheats 0 +map gm_construct`) answered A2S_INFO (after the challenge) on the
+  machine's LAN address and not on 127.0.0.1. `connect 127.0.0.1:27037` failed after six retries; the LAN address
+  joined in 2 s, the same Steam account on both sides (two players).

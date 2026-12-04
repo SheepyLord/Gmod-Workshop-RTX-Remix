@@ -4913,3 +4913,39 @@ tools\test.ps1 -Config Release                 # afterwards: the development tie
   [The report](handover/requirements-report.md) has the screenshots and what they show.
 - Not covered: a real computer below the minimum (the facts come from the module; the rules are the harness's), a 4K
   screen in the game (the harness's layout scales; the sessions ran at 1920x1080), the field install.
+
+## RTX packages' Lua and the debug commands on servers (ADR 0336)
+
+- **C++** (`nl_client_catalog_tests`): `loader/client/tests/test_catalog.cpp` has four cases for other packages: an
+  RTX package from a subscribed Workshop item joins with every add-on Lua file (one over 2 MiB); local, development,
+  non-RTX, outside `workshop/content/4000`, a relative location and an item id with letters stay out, each reported;
+  a package with a changed file, a file in an RTX package's add-on folder, an unsafe path or a file over 8 MiB is left
+  out whole while a good one joins; a package without add-on Lua is not reported. `test_module.cpp` checks that the
+  menu's file reader, the menu scripts and the client prelude take the RTX package's files alone and that the client
+  realm's API table lists the packages.
+- **LuaJIT**: [`test_mp_bootstrap.py`](../tools/tests/test_mp_bootstrap.py.md)'s `other_package` runs the real
+  `bootstrap.lua` with a package of the gm_construct remaster's shape (an autorun that includes its own file, which
+  reads its data on the `LUA` path); every other scenario asserts that no package joined.
+  [`test_debug_commands.py`](../tools/tests/test_debug_commands.py.md) runs `nativeloader_debug.lua` in
+  [`debug_commands_harness.lua`](../tools/tests/debug_commands_harness.lua.md): a probe written while the game runs,
+  one kept from before its start (refused), names that would leave the probes folder (refused before any read),
+  errors, a probe over 1 MiB or with a NUL byte, one probe inside another, the reports (no player named), no
+  commands without RTX.
+- **A real server** (no dedicated server here: `srcds` on the hidden desktop stops at its text console, see
+  [RESEARCH.md](RESEARCH.md)): one test copy is both the client and the host. Install the loader with the package to
+  test and the remaster (`poc_session.py --root <copy> install --allow-local <package> --allow-workshop 3837739056`),
+  start the client with `-multirun -condebug`, then the host from the same copy with `-multirun -noaddons -noworkshop
+  -nonativeloader -port 27037 +sv_lan 1 +sv_allowcslua 0 +sv_cheats 0 +map gm_construct`, and connect to the
+  machine's LAN address: the host does not answer on 127.0.0.1. The host serves none of the package's Lua, so what runs
+  on the client is the RTX client module's. The remaster as a local package (`--allow-local <its .gma>`, no
+  `--allow-workshop`) gives the state before ADR 0336: the same files, its Lua left out.
+- **Probing a client on a server** is the debug commands' job: `nativeloader_debug_report` for what the session,
+  the sky, the lights and Remix are doing; a probe written to `garrysmod/data/nativeloader_debug/probes/<name>.txt`
+  after the game started, then `nativeloader_debug_run <name>` through the console (`poc_session.console`), and its
+  output in `.../out/<name>.txt`. The remaster re-applies its visibility settings every frame (`PreRender`): switch it
+  with its own `cfrtx_vis all|pas`, not the fixes' convars.
+- **The Enhanced sky's ground level**: start the client with `RTX_NUMOS_TRACE_PLACEMENT=1` in its environment and read
+  the `[Numos placement]` lines in `rtx-remix/logs/remix-dxvk.log` (every 120 frames: the ground in world units,
+  measured or configured, the camera's altitude above it). Setting the companion's hour hands a map's sky from its RTX
+  version to the companion (`nativeloader_sky_follow_map 0`): leave the sky settings alone to see what a player sees
+  by default.

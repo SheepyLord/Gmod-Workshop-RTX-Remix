@@ -12945,3 +12945,37 @@ Thus an empty public command registry did not make the package invisible to serv
 [ADR 0346](decisions/0346-verified-client-lua-keeps-its-own-global-table.md) and the
 [private-command report](handover/server-invisible-report.md#experimental-private-commands-2026-12-05)
 give the candidate, test scope and raw evidence.
+
+## Direct server traffic from a verified RTX client (2026-12-05)
+
+GMod's server `net.Incoming` calls `net.ReadHeader` before dispatching a pooled Lua net message. A
+disposable server-side wrapper around that header read recorded incoming Lua net names without
+consuming the message body. Stock Nova's randomized names were mapped back to their logical
+names from that server's own debug log; no Nova code was copied. Its command-logging hook recorded
+only a stock spawn-menu command and the test probe's attempted `nativeloader_debug_report` command
+in the fixed sequence. The attempted debug command was also logged with a vanilla client, so that
+line is a probe action, not evidence of a package command being registered. This recorder does not
+cover raw engine packets or every possible forwarded command.
+
+With four project enhancement channels deliberately pooled, the prior verified bootstrap sent
+`mmdhl_install_status` (5), `AdvMat.Request` (2), `AdvMat.RTX.Hello` (1/2) and `nlglass_sync` (1):
+**9/10** receives on Poolrooms/gm_construct. The revised scoped adapter suppressed all four even
+though they were pooled: **0/0** receives in the same actions, Nova verification finished with zero
+detections, and the remasters still created 116/107 lights. The named userinfo probe found only the
+stock `cl_playermodel`, and no client Lua errors reached the server in these runs. A second server
+run with `sv_allowcslua 1` also had 0/0 project receives, but its client still showed the verified
+bootstrap; this is not a test of every normal-loading route. Single-player and listen-host tests
+kept their own settings. [ADR 0347](decisions/0347-verified-remote-lua-sends-no-project-net-messages.md)
+and [the report](handover/server-invisible-report.md#verified-remote-net-silence-candidate-2026-12-05)
+link the raw before/after files and limits.
+
+The candidate build twice hit Windows `WinError 5` while renaming a completed partial package folder,
+including at a fresh output path. The previously completed runtime part survived as `.old-<pid>`.
+`package_runtime.replace_folder`, also used by the fixes packager, now retries transient rename
+denials and restores the earlier output if a replacement still fails. Two deterministic tests cover
+those outcomes; the next candidate build succeeded under its own `out/` folder using the valid
+unchanged parts and the newly built fixes part.
+On the exact candidate, the full Release Python suite ran 2,700 cases with **no** scratch-rename
+failure; its only three errors were image tests under the gate's Python without Pillow. Those passed
+under Python 3.12/Pillow. The two loader-update junction CTests still timed out, so the full gate
+remains red for unrelated reasons.

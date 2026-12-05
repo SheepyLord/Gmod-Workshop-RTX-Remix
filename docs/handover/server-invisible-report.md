@@ -491,3 +491,62 @@ environment. The full gate is still **not green**. Log:
 `out/server-invisible/injector-feasibility/release-gate-privatecommands.log`. The candidate GMA passed
 `nlctl verify` (2,431 archive files). A later candidate must test
 normal package controls beyond the two remaster actions before treating this command adapter as safe.
+
+## Verified remote net silence candidate (2026-12-05)
+
+The user's zero-traffic requirement exposed a gap in the verified bootstrap: its scoped `net` used to
+forward an owned message when the remote server pooled its channel. [ADR 0347](../decisions/0347-verified-remote-lua-sends-no-project-net-messages.md)
+changes the packaged client module's embedded bootstrap to suppress every owned client-to-server
+message on this forced remote path, whether or not pooled. It leaves the global `net` used by
+server-delivered Lua alone and keeps normal single-player/listen-host loading.
+
+The candidate GMA `0.0.0-dev.20261205214644+silentsends` is under `out/server-invisible/releases/`,
+3,508,055,348 bytes, SHA-256 `b10c68bfc31998a265739f443a540c00607f263ee47f3ee129241202d006a98b`.
+The package builder validated its manifest and `nlctl verify` checked 2,431 archive files. Ten
+bootstrap tests pass, including registered and late-registered channels and unchanged global net.
+
+The disposable dedicated server pooled four project names on both maps and logged each received
+GMod Lua net header and the four matching receivers. The client ran on the hidden desktop, the
+server in a minimised visible-desktop console on the LAN address, with stock Nova 1.12.0,
+`sv_allowcslua 0` and the same join, RTX menu action and map-change sequence.
+
+| Received project net message | Prior candidate, Poolrooms / gm_construct | Silent-send candidate |
+| --- | ---: | ---: |
+| `mmdhl_install_status` | 5 / 5 | 0 / 0 |
+| `AdvMat.Request` | 2 / 2 | 0 / 0 |
+| `AdvMat.RTX.Hello` | 1 / 2 | 0 / 0 |
+| `nlglass_sync` | 1 / 1 | 0 / 0 |
+| **Total project messages** | **9 / 10** | **0 / 0** |
+
+Both long runs completed Nova verification with zero detections. The after client's log reported
+Poolrooms 116 and gm_construct 107 created lights. The named userinfo probe saw only stock
+`cl_playermodel`; no client Lua error reached the server recorder. It logged no package-origin
+command name in the fixed actions. The deliberate server-sent client probe from the earlier section
+would still identify RTX through hooks, callback environments, receivers, files and rendering; net
+silence does not establish full invisibility. Raw before/after evidence:
+`out/server-invisible/{traffic-pooled-before,traffic-pooled-after}/`.
+
+A second long run with `sv_allowcslua 1` also showed 0/0 project receives on these pooled channels
+and completed Nova verification, but its client surface still showed the verified bootstrap's
+private globals and commands. That fixture did not exercise a distinct normal-loading route.
+Evidence: `out/server-invisible/traffic-pooled-after-lua1/`. Single-player on the after GMA kept RTX,
+the physical sky, the RTX menu, 116 Poolrooms lights before and after reload, and its host debug
+command (`out/server-invisible/silentsends-sp/`). A two-slot listen host kept its tested Hotloader
+and material-editor settings, with project userinfo empty (`out/server-invisible/silentsends-listen/`).
+
+The server recorder covers GMod Lua net headers, not all engine packets, native server convar queries,
+or every feature action. Remote server-backed tools that require the suppressed channels will not
+work through this verified path. The user's universal zero-traffic and arbitrary-probe goals remain
+open. The exact-source `tools/test.ps1 -Config Release` gate returned failure: 61/63 CTests,
+the same two loader-update `junction` timeouts; Python ran 2,700 cases with three missing-Pillow
+errors, 56 skips and no other failure. The three image cases passed with Python 3.12/Pillow on
+isolated rerun. Log: `out/server-invisible/injector-feasibility/release-gate-silentsends.log`.
+The full gate is not green.
+
+The first candidate packaging attempts failed with transient Windows `WinError 5` while renaming
+completed partial runtime/fixes folders, including at a fresh output path. The packaging helper
+`package_runtime.replace_folder`, shared with the fixes packager, now retries this specific denial
+and restores an earlier folder after a persistent failure. Two focused durability tests passed;
+the GMA above was built using previously validated unchanged parts plus the new fixes part, entirely
+under this worktree's `out/`. The full Python gate then had no scratch-rename failures. No loader,
+field install, main commit, push, merge or Workshop item changed.

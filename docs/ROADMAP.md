@@ -61,6 +61,17 @@ still passing. A deliberate server script recovered 174 private names through an
 `debug.getupvalue`; hooks, receivers, files and rendering differences also remain. The user's
 deliberate-probe and zero-traffic requirements are still unmet. [Evidence](handover/server-invisible-report.md#experimental-private-commands-2026-12-05).
 
+**Verified remote net silence candidate:** the package's scoped client net adapter now drops its own
+messages even on channels a remote server pooled. A disposable server that pooled four enhancement
+channels received 9/10 project messages before and 0/0 after on Poolrooms/gm_construct; both maps kept
+their RTX lights and stock Nova verified. Single-player and listen hosts retained tested settings.
+This covers the verified bootstrap in the tested sessions. Server-backed tools on another player's
+server lose the actions that need those sends, and the user's arbitrary-probe and all-traffic goals
+remain open. [ADR 0347](decisions/0347-verified-remote-lua-sends-no-project-net-messages.md) ·
+[evidence](handover/server-invisible-report.md#verified-remote-net-silence-candidate-2026-12-05).
+Its exact-source Release gate passed 61/63 CTests and ran 2,700 Python tests with only three
+missing-Pillow errors; the three passed with Python 3.12/Pillow, but the full gate is not green.
+
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures
 in `.usdz` archives in its folder, which every released loader deploys, and the runtime reads each texture where it

@@ -21,11 +21,12 @@ engine runner with its arguments. This does not test the many real packaged comm
 introspection; the dedicated game probes in the handover report cover those observations.
 
 The network scenario mocks registered/unregistered channels and the original engine message
-buffer. It exercises the actual scoped adapter across caller/helper environments: absent-channel
-Start/Write/BytesWritten/finish suppression, each send/abort reset, a subsequent registered Start,
-late channel registration, argument/multiple-return forwarding, receive/read fallbacks and genuine
-engine errors. Global net/util tables and net functions remain identical, and an unscoped absent
-channel still fails. Missing-channel status records only the owned attempts.
+buffer. It exercises the actual scoped adapter across caller/helper environments: both absent and
+registered owned channels suppress Start/Write/BytesWritten/finish, each send/abort resets the
+suppression, and a later server registration does not turn an owned send back on. Invalid Start
+arguments still get the engine's errors; receive/read fallbacks and global net/util tables remain
+unchanged, and an unscoped absent channel still fails. The private completion record separates
+missing names from pooled names suppressed by the remote policy.
 
 Owned include/require/entity code and a replayed callback assert the verified multiplayer marker
 is true in their environment and absent from the global table. Six model_reload scenarios also

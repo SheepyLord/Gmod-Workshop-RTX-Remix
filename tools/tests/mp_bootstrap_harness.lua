@@ -493,37 +493,27 @@ assert(not ok and tostring(reason):find('engine write without message', 1, true)
 ok, reason = pcall(net.Start, 'rtx_registered', 'not a boolean')
 assert(not ok and tostring(reason):find('engine invalid unreliable argument', 1, true))
 
--- A subsequent registered channel clears dropping and forwards args/multiple returns.
+-- A registered channel is also kept local: another server pooling our name does not opt it in.
 assert(net.Start('rtx_missing') == false)
-local result, name, unreliable = helper.start('rtx_registered', true)
-assert(result == 'engine-started' and name == 'rtx_registered' and unreliable == true)
-local before = #NETWORK_CALLS
+assert(helper.start('rtx_registered', true) == false)
 helper.write('registered payload')
-assert(#NETWORK_CALLS == before + 3)
-assert(NETWORK_CALLS[before + 1][1] == 'WriteString')
-assert(NETWORK_CALLS[before + 1][2] == 'registered payload')
-assert(NETWORK_CALLS[before + 2][1] == 'WriteUInt' and NETWORK_CALLS[before + 2][3] == 8)
 bytes, bits = net.BytesWritten()
-assert(bytes == 9 and bits == 26, 'registered byte count lost engine return values')
-ok, reason = pcall(net.WriteString, 99)
-assert(not ok and tostring(reason):find('engine invalid string argument', 1, true))
-ok, reason = pcall(net.WriteUInt, 'invalid', 8)
-assert(not ok and tostring(reason):find('engine invalid uint arguments', 1, true))
-assert(helper.finish() == 'engine-SendToServer')
+assert(bytes == 0 and bits == 0, 'pooled channel allocated an engine buffer')
+assert(#NETWORK_CALLS == count, 'pooled channel reached engine net APIs')
+assert(helper.finish() == nil)
 
 for _, operation in ipairs({'Send', 'SendOmit', 'Broadcast', 'Abort'}) do
-    net.Start('rtx_registered')
-    local recipient, tail = {valid = true}, 'preserved-vararg'
-    local returned, first, second = net[operation](recipient, tail)
-    assert(returned == 'engine-' .. operation and first == recipient and second == tail,
-        'registered finish lost engine arguments/returns: ' .. operation)
+    assert(net.Start('rtx_registered') == false)
+    assert(net[operation]({valid = true}, 'preserved-vararg') == nil)
+    assert(#NETWORK_CALLS == count, 'registered finish reached the engine: ' .. operation)
 end
 
--- Missing registration is checked at each Start, rather than cached forever.
+-- Later server registration does not turn on a private message.
 assert(net.Start('rtx_late') == false)
 NETWORK_CHANNELS.rtx_late = 13
-assert(net.Start('rtx_late') == 'engine-started')
-assert(net.Abort() == 'engine-Abort')
+assert(net.Start('rtx_late') == false)
+assert(net.Abort() == nil)
+assert(#NETWORK_CALLS == count, 'late server registration reached the engine')
 
 local callback = function() end
 assert(net.Receive('client_callback', callback) == 'engine-receiver')
@@ -655,6 +645,11 @@ else
         equal(missing.rtx_registered, nil, 'registered channel not reported missing')
         local count = 0 for _ in pairs(missing) do count = count + 1 end
         equal(count, 3, 'only absent owned channel names recorded')
+        local suppressed = payload.suppressed_server_channels
+        equal(suppressed.rtx_registered, true, 'registered owned channel was suppressed')
+        equal(suppressed.rtx_late, true, 'later registered owned channel stayed suppressed')
+        equal(suppressed.rtx_missing, nil, 'missing channel was classified as missing')
+        equal(#networkCalls, 0, 'owned Lua did not reach any engine net operation')
         assert(receivers.client_callback, 'ordinary receive registration was not forwarded')
         local ok, reason = pcall(net.Start, 'community_missing')
         assert(not ok and tostring(reason):find('engine unpooled channel', 1, true),

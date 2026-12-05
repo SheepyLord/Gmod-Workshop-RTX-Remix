@@ -15,6 +15,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GMAPACK = os.path.join(HERE, 'gmapack', 'gmapack.py')
@@ -396,13 +397,34 @@ def pack(folder, gma, title, d3d9, force):
         raise PackageError('gmapack failed (%d): %s' % (done.returncode, (done.stderr or done.stdout).strip()))
 
 
+def rename_folder_when_released(source, destination):
+    # Defender can hold a newly copied native DLL for a moment. Keep the completed partial folder intact while
+    # waiting, rather than reporting a failed build and leaving the earlier output under .old-<pid>.
+    delays = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 5, 5, 5, 5)
+    for attempt in range(len(delays) + 1):
+        try:
+            os.rename(source, destination)
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) != 5 or attempt == len(delays):
+                raise
+            time.sleep(delays[attempt])
+
+
 def replace_folder(work, out):
     if not os.path.lexists(out):
-        os.rename(work, out)
+        rename_folder_when_released(work, out)
         return
     old = out + '.old-%d' % os.getpid()
-    os.rename(out, old)
-    os.rename(work, out)
+    if os.path.lexists(old):
+        raise PackageError('%s is in the way; delete it' % old)
+    rename_folder_when_released(out, old)
+    try:
+        rename_folder_when_released(work, out)
+    except OSError:
+        if not os.path.lexists(out):
+            rename_folder_when_released(old, out)
+        raise
     shutil.rmtree(old)
 
 

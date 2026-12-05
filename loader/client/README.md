@@ -45,6 +45,13 @@ and from 231 to zero on gm_construct; both remasters kept their lights and menu 
 probe obtained the private callbacks through `getfenv` and `debug.getupvalue`, so the current approach is
 not invisible to server-provided client Lua and remains a branch candidate.
 
+The forced remote bootstrap's scoped `net` now suppresses every owned client-to-server send, including
+pooled names. It records absent and pooled names separately in its private completion record and leaves
+the global `net` used by server-delivered scripts unchanged. A remote server-backed enhancement action
+that needs one of these messages will not work through this path; single-player and listen hosts keep
+their normal loading and cooperation. The normal-loading route on a remote `sv_allowcslua 1` server is
+outside this scoped adapter and remains an open visibility route.
+
 R24 ([ADR 0133](../../docs/decisions/0133-the-multiplayer-notice-in-the-companion.md)): once verified, the module runs
 the companion's menu scripts, the catalog's `nativeloader/nativeloader/menu/*.lua` (direct children only, in name
 order), once in the menu realm, where Workshop add-ons' Lua never runs. While they run,

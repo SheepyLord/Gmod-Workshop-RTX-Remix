@@ -2,6 +2,20 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Verified remote net sends stay local** on `codex/rtx-server-trace`:
+  [ADR 0347](../decisions/0347-verified-remote-lua-sends-no-project-net-messages.md) makes the
+  packaged client bootstrap suppress owned sends even when another player's server pools a matching
+  channel. A disposable Nova server with four project channels pooled received 9/10 project messages
+  before and 0/0 after on Poolrooms/gm_construct, while the maps still created 116/107 lights and
+  Nova verified with zero detections. Single-player and a two-slot listen host retained their tested
+  features. Candidate GMA and raw evidence: `out/server-invisible/{releases,traffic-pooled-before,traffic-pooled-after,silentsends-sp,silentsends-listen}`;
+  [report](server-invisible-report.md#verified-remote-net-silence-candidate-2026-12-05). A second
+  `sv_allowcslua 1` session also received 0/0, but used the same verified bootstrap route. The
+  package builder's transient Windows rename denial was fixed and tested. The exact-source Release
+  gate had 61/63 CTests and 2,700 Python tests with only three missing-Pillow errors; the image
+  cases passed with Python 3.12, but the full gate remains red. Next: audit ordinary remote loading
+  and all remaining deliberate client-probe paths. The field install, DeepSeek's worktree, `main`, origin and Workshop
+  were untouched; do not commit to main, push, merge or publish until the user says so.
 - **2026-12-05 · Codex · Private remote Lua commands experiment** on `codex/rtx-server-trace`:
   verified scripts' Lua command callbacks now stay outside GMod's public client command table on a
   remote server. The same long dedicated probe saw 226/231 package-prefixed names become 0/0 on
@@ -11,7 +25,8 @@
   hooks, receivers and files. [Report](server-invisible-report.md#experimental-private-commands-2026-12-05)
   and candidate GMA/evidence under `out/server-invisible/{releases,privatecommands,privatecommands-sp,privatecommands-listen}`;
   deliberate probe under `out/server-invisible/injector-feasibility/command-escape/`. The disposable
-  client fixture is installed with this candidate again; the earlier bootstrap and edited material
+  client fixture was installed with this candidate for its tests; its later build is recorded above.
+  The earlier bootstrap and edited material
   file remain preserved under `out/server-invisible/vanilla-baseline-backup/`. Next: validate all
   package command uses, then address the deliberate-probe escapes and direct server traffic. The
   exact-source Release gate returned 61/63 CTests and seven Python failures; the seven passed on

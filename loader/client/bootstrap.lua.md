@@ -21,12 +21,14 @@ not cover native module commands or all ways GMod can invoke a client command. A
 can recover its table through an owned callback's environment or `debug.getupvalue`, so it is a measured
 reduction of public command names, not a secure server-Lua boundary.
 
-The scoped net adapter drops a bundled tool's message when the server has not registered its
-channel. Write/send/abort calls for that message do nothing and BytesWritten returns 0, 0; the
-next Start resets that state. Registered channels delegate normally. All verified scripts share
-this adapter, including included helpers. The original global net functions remain untouched.
-Missing channel names are recorded in the owned scripts' `NATIVELOADER_CLIENT_PAYLOAD.missing_server_channels`;
-server-side tool features still require their matching server component.
+The scoped net adapter keeps every owned client-to-server message local on another player's server,
+including when that server has registered the same channel. Write/send/abort calls for a suppressed
+message do nothing and BytesWritten returns 0, 0; the next Start resets that state. Invalid Start
+arguments still use the engine and retain its errors. All verified scripts share the adapter, including
+included helpers. The original global net functions used by server-delivered scripts remain untouched.
+The owned completion record separates absent channels in `missing_server_channels` from pooled channels
+in `suppressed_server_channels`. Server-backed tools in a remote verified session cannot use these sends;
+single-player and listen-host normal loading keep their server cooperation.
 
 It returns without finishing while the realm is not ready (no GAMEMODE or no valid local player),
 so the module tries again later; it finishes at once, and is not run again, when the realm lacks

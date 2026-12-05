@@ -14,6 +14,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Server-invisible RTX (2026-12-05)
 
+- **Players keep the RTX sky and map lights on another server while the verified package sends no enhancement net message there, even when that server has the matching channel.**
+  A dedicated test with four pooled Hotloader, material-editor and glass channels went from 9/10
+  received project messages across two maps to 0/0. Single-player and listen hosts keep their
+  server-backed settings. On other players' servers, a tool action requiring its server half will
+  not complete through these suppressed channels. This covers the verified bootstrap path; the
+  broader server-invisibility goal remains open. [ADR 0347](docs/decisions/0347-verified-remote-lua-sends-no-project-net-messages.md).
 - **Players on another server keep the RTX map lights and reload menus while the client's public command list no longer registers the verified packages' Lua commands.**
   Poolrooms and gm_construct still created 116/107 lights, and stock Nova verified the dedicated test without
   detections. A deliberate server-sent script can still recover the private command callbacks through Lua

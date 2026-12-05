@@ -81,9 +81,9 @@ end
 local replayed = {'OnGamemodeLoaded', 'PostGamemodeLoaded', 'Initialize', 'InitPostEntity'}
 local registrations = {}
 for _, event in ipairs(replayed) do registrations[event] = {} end
--- Client rendering remains useful when the remote server has none of the bundled tools.
--- Keep their absent-channel traffic local to these environments; never replace global net.
-local missingChannels, droppedMessage, originalNet = {}, false, net
+-- Remote rendering does not require owned client-to-server messages. Keep them local even when a remote server
+-- happens to pool one of the bundled tools' channels; never replace the global net used by server scripts.
+local missingChannels, suppressedChannels, droppedMessage, originalNet = {}, {}, false, net
 local scopedNet = setmetatable({}, {__index = function(_, name)
     local value = originalNet[name]
     if type(value) == 'function' and type(name) == 'string' and name:match('^Write') then
@@ -93,8 +93,11 @@ local scopedNet = setmetatable({}, {__index = function(_, name)
 end})
 scopedNet.Start = function(name, ...)
     droppedMessage = false
-    if type(name) == 'string' and util and util.NetworkStringToID and util.NetworkStringToID(name) == 0 then
-        missingChannels[name] = true
+    local unreliable = select(1, ...)
+    if type(name) == 'string' and name ~= '' and not name:find('%z')
+        and (unreliable == nil or type(unreliable) == 'boolean') then
+        local id = util and util.NetworkStringToID and util.NetworkStringToID(name)
+        if id == 0 then missingChannels[name] = true else suppressedChannels[name] = true end
         droppedMessage = true
         return false
     end
@@ -269,7 +272,8 @@ end
 local packages = {}
 for i, id in ipairs(type(api.packages) == 'table' and api.packages or {}) do packages[i] = id end
 privateGlobal.NATIVELOADER_CLIENT_PAYLOAD = {identity = api.identity, loaded = loaded, errors = errors, multiplayer = true,
-    missing_server_channels = missingChannels, server_entities = delivered, normally_loaded = normallyLoadedList,
+    missing_server_channels = missingChannels, suppressed_server_channels = suppressedChannels,
+    server_entities = delivered, normally_loaded = normallyLoadedList,
     packages = packages}
 for _, reason in ipairs(errors) do MsgN('[NativeLoader RTX client] ' .. reason) end
 api.finish(loaded, #errors, 'verified client payload loaded', privateGlobal.NATIVELOADER_CLIENT_PAYLOAD,

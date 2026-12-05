@@ -24,9 +24,12 @@ The network scenario mocks registered/unregistered channels and the original eng
 buffer. It exercises the actual scoped adapter across caller/helper environments: both absent and
 registered owned channels suppress Start/Write/BytesWritten/finish, each send/abort resets the
 suppression, and a later server registration does not turn an owned send back on. Invalid Start
-arguments still get the engine's errors; receive/read fallbacks and global net/util tables remain
+arguments still get the engine's errors; read fallbacks and global net/util tables remain
 unchanged, and an unscoped absent channel still fails. The private completion record separates
 missing names from pooled names suppressed by the remote policy.
+The same scenario verifies that an owned `net.Receive` callback is not registered in the engine's
+receiver table, an invalid registration still gets the engine's error, and the global receiver API
+still registers an unrelated server-delivered callback.
 
 Owned include/require/entity code and a replayed callback assert the verified multiplayer marker
 is true in their environment and absent from the global table. Six model_reload scenarios also

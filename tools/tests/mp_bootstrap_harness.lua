@@ -302,6 +302,7 @@ for _, name in ipairs({'SendToServer', 'Send', 'SendOmit', 'Broadcast', 'Abort'}
     end
 end
 function originalNet.Receive(name, fn)
+    assert(type(name) == 'string' and type(fn) == 'function', 'engine invalid receiver')
     receivers[name] = fn
     return 'engine-receiver'
 end
@@ -516,7 +517,10 @@ assert(net.Abort() == nil)
 assert(#NETWORK_CALLS == count, 'late server registration reached the engine')
 
 local callback = function() end
-assert(net.Receive('client_callback', callback) == 'engine-receiver')
+assert(net.Receive('client_callback', callback) == nil)
+assert(not net.Receivers or not net.Receivers.client_callback)
+local receiveOk, receiveWhy = pcall(net.Receive, {}, callback)
+assert(not receiveOk and tostring(receiveWhy):find('engine invalid receiver', 1, true))
 assert(net.ReadString() == 'engine-read')
 OWNED_NET_TEST_COMPLETE = true
 ]=]
@@ -650,7 +654,10 @@ else
         equal(suppressed.rtx_late, true, 'later registered owned channel stayed suppressed')
         equal(suppressed.rtx_missing, nil, 'missing channel was classified as missing')
         equal(#networkCalls, 0, 'owned Lua did not reach any engine net operation')
-        assert(receivers.client_callback, 'ordinary receive registration was not forwarded')
+        equal(receivers.client_callback, nil, 'owned receiver was not published to the engine')
+        local serverCallback = function() end
+        equal(net.Receive('server_callback', serverCallback), 'engine-receiver', 'global receive stays available')
+        equal(receivers.server_callback, serverCallback, 'global receive still registers')
         local ok, reason = pcall(net.Start, 'community_missing')
         assert(not ok and tostring(reason):find('engine unpooled channel', 1, true),
             'global net missing-channel policy was altered')

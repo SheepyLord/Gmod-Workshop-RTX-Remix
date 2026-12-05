@@ -35,7 +35,7 @@ The same candidate's verified bootstrap gives its package scripts a shared priva
 realm. The server's client Lua no longer lists their ordinary global assignments or the completion record in
 `_G`; in the dedicated PoC probe the RTX-related count fell from 18 to 3. A deliberate server script can still
 recover that private table with `getfenv` on a registered package callback. Native exports, command and hook
-registries, net receivers and files remain visible. On a single-player or listen host, normal add-on loading
+registries and files remain visible. On a single-player or listen host, normal add-on loading
 keeps the existing global behavior. See [the branch report](../../docs/handover/server-invisible-report.md).
 
 An experimental scoped command table now keeps the verified scripts' `concommand.Add` callbacks out of
@@ -51,6 +51,12 @@ the global `net` used by server-delivered scripts unchanged. A remote server-bac
 that needs one of these messages will not work through this path; single-player and listen hosts keep
 their normal loading and cooperation. The normal-loading route on a remote `sv_allowcslua 1` server is
 outside this scoped adapter and remains an open visibility route.
+
+The next candidate also keeps owned `net.Receive` callbacks out of the shared receiver table on a
+remote verified client. The dedicated probe's package receiver count fell from 60 to zero on both
+tested maps, with Nova verification and remaster lights retained. A deliberate probe still reaches
+private globals and commands through hook callback environments, and finds hooks, files and rendering
+differences. This registration change is not a general Lua isolation boundary.
 
 R24 ([ADR 0133](../../docs/decisions/0133-the-multiplayer-notice-in-the-companion.md)): once verified, the module runs
 the companion's menu scripts, the catalog's `nativeloader/nativeloader/menu/*.lua` (direct children only, in name

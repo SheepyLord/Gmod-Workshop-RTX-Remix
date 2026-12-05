@@ -14,6 +14,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Server-invisible RTX (2026-12-05)
 
+- **Players keep RTX sky and map lights on another server while the verified package registers no client net receivers there.**
+  The dedicated probe's package receiver count fell from 60 to zero on both tested maps; stock Nova
+  still verified and both remasters kept their lights. Single-player and listen hosts retain their
+  server-backed settings. On a remote server, enhancement actions needing a server reply will not
+  complete through these suppressed callbacks. Hooks, files and other RTX traces still remain.
+  [ADR 0348](docs/decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md).
 - **Players keep the RTX sky and map lights on another server while the verified package sends no enhancement net message there, even when that server has the matching channel.**
   A dedicated test with four pooled Hotloader, material-editor and glass channels went from 9/10
   received project messages across two maps to 0/0. Single-player and listen hosts keep their

@@ -580,7 +580,7 @@ package names. The client exited normally; evidence was copied into this short w
 `out/server-invisible/injector-feasibility/deliberate-silentsends/`. This is direct contradictory
 evidence for the requested “server-sent probe finds nothing” result on the current candidate.
 
-### Full-goal audit of the current candidate
+### Full-goal audit of the silent-send candidate
 
 | User requirement | Current evidence | Verdict |
 | --- | --- | --- |
@@ -596,3 +596,44 @@ The full invisibility objective is **not achieved**. A future candidate must mak
 probing server's observations match the vanilla control across these independent surfaces while
 preserving the tested client behavior, then broaden the feature and traffic checks. A green build
 gate or a zero count on four pooled channels cannot substitute for that result.
+
+## Verified remote client receivers candidate (2026-12-05)
+
+The next package candidate keeps valid `net.Receive` callbacks from verified RTX scripts out of
+GMod's shared client receiver table on another player's server. The global receiver API used by
+server-delivered Lua is unchanged; invalid owned registrations still use its original error path.
+Single-player and listen hosts retain normal add-on loading and their server-backed receivers.
+[ADR 0348](../decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md) records the
+trade-off: matching remote server responses no longer reach these enhancement callbacks.
+
+The GMA `0.0.0-dev.20261205223933+noreceivers` under `out/server-invisible/releases/` is
+3,508,055,348 bytes, SHA-256 `acbdd4e979c70c56279d53f6ffefd9309f65ab84baef4616dd48e1fae6ba7269`.
+`nlctl verify` checked 2,431 archive files. All ten bootstrap LuaJIT cases passed, including
+owned receiver suppression and unchanged global receiver behavior.
+
+| Same dedicated server and actions | Silent sends | No owned receivers |
+| --- | ---: | ---: |
+| Package-related names in public `net.Receivers`, Poolrooms / gm_construct | 60 / 60 | **0 / 0** |
+| Package-prefixed public commands | 0 / 0 | 0 / 0 |
+| RTX-related public globals | 3 / 3 | 3 / 3 |
+| Four pooled project channels received | 0 / 0 | 0 / 0 |
+| Stock Nova verification / detections | finished / 0 | finished / 0 |
+| Remaster lights in client log | 116 / 107 created | 116 / 107 created |
+
+The client ran on the hidden desktop and the LAN-bound disposable server in a minimised visible
+console. Raw after evidence: `out/server-invisible/netreceivers-after/`; before evidence is
+`out/server-invisible/traffic-pooled-after/`. A single-player run kept RTX started, the physical
+sky, the companion menu, the Poolrooms reload and 116 lights before and after. A two-slot listen
+host kept the tested Hotloader and material-editor settings with project userinfo empty. Evidence:
+`out/server-invisible/{netreceivers-sp,netreceivers-listen}`.
+
+The exact-candidate deliberate `AddCSLuaFile` probe found **zero** package net receiver names, but
+still recovered 44 private RTX names and 174 private command names through owned hook callbacks,
+listed 288 related hook IDs, and found deployed package files and the Lua DX prelude. Evidence:
+`out/server-invisible/injector-feasibility/deliberate-noreceivers/`. This candidate still
+**fails** the user's arbitrary-probe acceptance test. The exact-source
+`tools/test.ps1 -Config Release` gate passed in the short worktree with Python 3.12/Pillow:
+**63/63 CTests** and **2,700 Python tests with 15 skips**, `All checks passed`
+(`out/server-invisible/release-gate-noreceivers.log`). Other remote enhancement actions remain
+untested. No main commit, push, merge, Workshop publication, field install
+or DeepSeek worktree was changed.

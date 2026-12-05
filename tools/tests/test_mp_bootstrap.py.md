@@ -6,7 +6,8 @@ client bootstrap and the actual packaged cl_rtx.lua. Use tools/test.ps1 or
 from the repository root. Includes approved/denied fallback boundaries, initialization order and
 hook ownership, require caching, literal catalog reads, scoped networking that suppresses owned sends
 even when a remote server pools their channel, preserved engine errors for invalid calls and untouched
-global net behavior, unchanged globals, errors and early exits. LuaJIT is optional
+global net behavior, owned receiver registration kept out of the engine table, unchanged globals,
+errors and early exits. LuaJIT is optional
 on CI; no game, GPU, temporary files, network or user configuration is needed. Exit zero on success.
 
 The model-reload and normal-load-marker cases use packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/autorun/cl_rtx.lua

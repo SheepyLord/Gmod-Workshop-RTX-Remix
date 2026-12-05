@@ -12990,3 +12990,23 @@ invisible to arbitrary server-provided Lua.
 An exact-game run of that GMA's server-sent client probe still found the private RTX and command
 tables through hook callback environments, plus hooks, receivers, files and the Lua DX prelude
 (`out/server-invisible/injector-feasibility/deliberate-silentsends/`).
+
+## Remote client net receiver registrations (2026-12-05)
+
+The verified bootstrap's scoped `net` had prevented owned sends but forwarded `net.Receive` to
+GMod's global receiver table. The same dedicated server-sent client probe listed 60 package
+receiver names on Poolrooms and gm_construct. A scoped Receive that leaves valid owned callbacks
+unregistered, while invalid calls and server-delivered Lua still use the engine API, reduced the
+public count to **0/0**. The client logs still reported 116/107 created remaster lights, stock Nova
+completed verification without a detection and the four deliberately pooled project channels
+received no owned message. Single-player and listen-host checks retained the tested features.
+
+This is a real registry reduction, with a feature trade-off: another player's server can no longer
+send a matching enhancement response to these owned callbacks on the forced bootstrap path. It is
+not a secure private Lua realm. The exact-candidate deliberate probe still reached 44 private RTX
+names and 174 private commands through an owned hook callback, listed 288 hook IDs and found the
+package files and Lua DX prelude. [ADR 0348](decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md)
+and [report](handover/server-invisible-report.md#verified-remote-client-receivers-candidate-2026-12-05)
+link the raw evidence.
+The exact-source short-worktree Release gate then passed 63/63 CTests and 2,700 Python tests with
+15 skips. That build result is separate from the still-failing deliberate server-sent Lua probe.

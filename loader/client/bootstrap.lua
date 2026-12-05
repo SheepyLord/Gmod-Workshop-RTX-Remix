@@ -91,6 +91,12 @@ local scopedNet = setmetatable({}, {__index = function(_, name)
     end
     return value
 end})
+-- A remote server does not provide the verified package's server half. Do not publish its client receivers in
+-- GMod's shared table, where a server-sent client probe can list them or a colliding server channel can invoke them.
+scopedNet.Receive = function(name, callback)
+    if type(name) == 'string' and type(callback) == 'function' then return end
+    return originalNet.Receive(name, callback)
+end
 scopedNet.Start = function(name, ...)
     droppedMessage = false
     local unreliable = select(1, ...)

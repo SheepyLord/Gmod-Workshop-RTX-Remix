@@ -75,6 +75,16 @@ The same source commit then passed the full Release gate in the short `out/workt
 63/63 CTests and 2,700 Python tests with 15 skips using Python 3.12/Pillow. That green gate does
 not resolve the deliberate server-probe traces or the untested remote feature actions.
 
+**Verified remote receiver suppression candidate:** the package Lua now leaves its client net
+callbacks out of GMod's shared table on another player's server. The dedicated probe's named
+receiver count fell from 60 to 0 on both maps, with 116/107 remaster lights, zero project sends on
+the four pooled channels and zero stock Nova detections. Single-player/listen-host checks retained
+their settings. The deliberate probe still reached 44 private RTX names, 174 private commands,
+288 hook IDs, files and the DX prelude. [ADR 0348](decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md) ·
+[evidence](handover/server-invisible-report.md#verified-remote-client-receivers-candidate-2026-12-05).
+The exact-source Release gate passed 63/63 CTests and 2,700 Python tests with 15 skips in the short
+worktree; the full server-invisibility goal remains open.
+
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures
 in `.usdz` archives in its folder, which every released loader deploys, and the runtime reads each texture where it

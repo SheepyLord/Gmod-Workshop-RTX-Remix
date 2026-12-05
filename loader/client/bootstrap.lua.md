@@ -30,6 +30,13 @@ The owned completion record separates absent channels in `missing_server_channel
 in `suppressed_server_channels`. Server-backed tools in a remote verified session cannot use these sends;
 single-player and listen-host normal loading keep their server cooperation.
 
+Owned `net.Receive` calls on that remote verified path are also kept out of GMod's shared
+`net.Receivers` table. A registered client callback cannot be invoked by a colliding server channel,
+and a server-sent client probe cannot enumerate it there. Invalid Receive arguments retain the
+original engine behavior. The global `net.Receive` used by server-delivered scripts is untouched.
+Server-backed enhancement responses no longer reach the owned callbacks on this path; local RTX
+rendering and the tested map lights still run from their other hooks.
+
 It returns without finishing while the realm is not ready (no GAMEMODE or no valid local player),
 so the module tries again later; it finishes at once, and is not run again, when the realm lacks
 hook or CompileString and in single-player. The packaged cl_rtx.lua sets the global

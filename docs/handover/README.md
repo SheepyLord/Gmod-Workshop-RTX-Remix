@@ -2,6 +2,20 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Remote RTX net receivers removed from the public client table** on
+  `codex/rtx-server-si`: [ADR 0348](../decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md)
+  keeps verified package `net.Receive` callbacks unregistered on another player's server. The
+  dedicated PoC probe went from 60/60 package receiver names to 0/0 on Poolrooms/gm_construct;
+  Nova verified without detections, four pooled project channels still received 0/0 messages,
+  and the remasters created 116/107 lights. Single-player and listen-host checks retained their
+  tested features. [Report](server-invisible-report.md#verified-remote-client-receivers-candidate-2026-12-05)
+  and GMA/evidence under `out/server-invisible/{releases,netreceivers-after,netreceivers-sp,netreceivers-listen}`.
+  The exact deliberate probe still found private RTX/command tables, 288 hook IDs, files and the
+  DX prelude (`out/server-invisible/injector-feasibility/deliberate-noreceivers/`). The exact-source
+  Release gate passed 63/63 CTests and 2,700 Python tests with 15 skips
+  (`out/server-invisible/release-gate-noreceivers.log`). Next: address the remaining deliberate-probe
+  surfaces and broaden remote feature/traffic checks. No main
+  commit, push, merge, Workshop publication, field install or DeepSeek worktree change.
 - **2026-12-05 · Codex · Short-worktree Release gate** on `codex/rtx-server-si`
   (`out/worktrees/si`, from `8ef31d36`): the same candidate passed `tools/test.ps1 -Config Release`
   with Python 3.12/Pillow: **63/63 CTests** and **2,700 Python tests with 15 skips**, `All checks

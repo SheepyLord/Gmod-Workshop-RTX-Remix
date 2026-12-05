@@ -7,4 +7,5 @@ one scenario of [`debug_commands_harness.lua`](debug_commands_harness.lua.md) un
 render guard lists the script among the package's own Lua.
 
 Usage: `python -m unittest test_debug_commands` from `tools/tests` (part of `tools\test.ps1`). Skipped without LuaJIT.
-No game, no files outside the harness's memory; exit code 0 when every test passes.
+Exercises single-player probes, multiplayer refusal before file access, and read-only session reports. No game or
+on-disk probe files are used. Exit code 0 when every test passes.

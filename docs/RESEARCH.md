@@ -12761,3 +12761,14 @@ build): `sky_camera` at (-1428, 1645, 10991.2), scale 16; `light_environment` `s
 ## Native balance at the host tick rate (2026-12-05)
 
 Replaying 620 recorded ticks through the accepted module and its `d10b8e04ddaf` movement reference produced identical native poses and joint commands. The single-actor solver may create workers before the multi-actor pool is used, so the module must be retained from solver initialization. [Evidence and tests](handover/active-ragdoll-accepted-report.md).
+
+## Nova Defender's reload command detection (2026-12-05)
+
+Nova Defender 1.12.0 reported `poolrtx_reload` and `cfrtx_reload` as cheat console commands on a dedicated
+GMod server with `sv_allowcslua 0`. Neither command was run. Nova enumerates commands registered by
+`concommand.Add` and matches their lower-cased names against its shared signatures. The `x_reload` entry
+matches both RTX names as a suffix. Matching the whole command preserves the exact `x_reload` detection.
+[Nova signature list](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/autorun/nova_sh_init.lua#L63)
+· [Nova command check](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/nova/modules/anticheat/anticheatpayload.lua#L330-L337)
+· [GMod command registry](https://wiki.facepunch.com/gmod/concommand.GetTable)
+>>>>>>> 76779f7f (Reproduce and resolve Nova reload command false positives)

@@ -4949,3 +4949,13 @@ tools\test.ps1 -Config Release                 # afterwards: the development tie
   measured or configured, the camera's altitude above it). Setting the companion's hour hands a map's sky from its RTX
   version to the companion (`nativeloader_sky_follow_map 0`): leave the sky settings alone to see what a player sees
   by default.
+
+## Nova Defender on a dedicated server (ADR 0341)
+
+On Windows GMod build 10253 with `sv_allowcslua 0`, Nova Defender 1.12.0 verified plain GMod, published RTX
+and the branch's RTX candidate. Stock Nova reported `poolrtx_reload` and `cfrtx_reload` for both RTX clients.
+With the Nova server patch, the same candidate completed verification with neither alert. Its ordinary and RTX
+commands were visible, it ran 63 scripts with zero Lua errors, and gm_construct RTX created 107 lights.
+Both candidate sessions wrote the read-only reports and refused a fresh unsigned probe. All four clients
+quit normally. The 18 focused Lua tests and package validation passed. See the
+[test report](handover/nova-defender-compatibility-report.md) for the versions, evidence and native test failures.

@@ -15,6 +15,7 @@ Usage: `luajit tools/tests/debug_commands_harness.lua <path to nativeloader_debu
 | `stale` | a probe written before this game started is refused and has no output; one within the 5 s slack runs |
 | `names` | names with `/`, `.`, spaces, more than 48 characters or none are refused before any read; a missing probe is named; names are lower case; every read is in `nativeloader_debug/probes/` |
 | `errors` | a run error and its traceback reach the output and the console functions come back; a compile error, a probe over 1 MiB and one with a NUL byte are refused; no probe starts inside another |
+| `multiplayer`, `verified_multiplayer` | a fresh probe is refused before file access even when the verified multiplayer realm reports single-player, and the session report still works |
 | `reports` | `all` writes the four reports; the session report counts players without naming them, names the other RTX packages, the convars and the missing channels; the sky report lists the options the sky sent; an unknown report writes nothing; one report by name, in any case |
 | `no_rtx` | nothing is registered in a start without RTX |
 

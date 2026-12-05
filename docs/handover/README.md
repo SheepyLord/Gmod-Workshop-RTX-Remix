@@ -3,6 +3,11 @@
 ## Claude and Codex handoffs
 
 - **2026-12-05 · Codex · Accepted character behavior** on `codex/active-ragdoll-release`. Merged the approved build into main as `bf2be97dd7d9`. Steam confirmed `0.0.0-dev.20261205080948+4b1302bf` with one neutral change note. [Build and verification](active-ragdoll-accepted-report.md).
+- **2026-12-05 · Codex · Nova Defender flags two RTX commands**, on `codex/rtx-nova-compatibility` from
+  `8332eef8`. A dedicated server with stock Nova 1.12.0 reproduced both alerts. With the one-line server patch,
+  the same client completed Nova verification with both RTX commands visible and all 63 scripts loaded.
+  Unsigned debug probes are single-player only in the candidate. The
+  [report](nova-defender-compatibility-report.md) links the patch and identifies the build and evidence.
 - **2026-12-05 · Claude · Textures in .usdz archives**, the user's "One item, archives" for the Site 19 item:
   [usdz-textures-report.md](usdz-textures-report.md). Runtime patch 0138 reads a DDS from the `.usdz` archives in a
   mod's folder where it lies; the content-pack skill's `texture_archives.py` packs them and `check_pack.py` counts

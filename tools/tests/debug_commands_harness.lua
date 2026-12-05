@@ -38,8 +38,9 @@ IsColor = function(v) return type(v) == 'table' and v.r ~= nil end
 IsValid = function(v) return v ~= nil end
 SortedPairs = function(t) local keys = {} for k in pairs(t) do keys[#keys + 1] = k end table.sort(keys)
     local i = 0 return function() i = i + 1 local k = keys[i] if k ~= nil then return k, t[k] end end end
-game = {GetMap = function() return 'gm_construct' end, SinglePlayer = function() return false end,
-    MaxPlayers = function() return 32 end}
+local singlePlayer = scenario ~= 'reports' and scenario ~= 'multiplayer'
+game = {GetMap = function() return 'gm_construct' end, SinglePlayer = function() return singlePlayer end,
+    MaxPlayers = function() return singlePlayer and 1 or 32 end}
 local players = {{Nick = function() return 'Alice' end}, {Nick = function() return 'Bob' end}}
 player = {GetAll = function() return players end}
 LocalPlayer = function() return {IsListenServerHost = function() return false end} end
@@ -52,7 +53,13 @@ NATIVELOADER_SKY = {status = function() return {'[nativeloader] sky: physical; R
     sentOptions = function() return {['rtx.skyMode'] = '2', ['rtx.atmosphere.numos.sunElevation'] = '42.8'} end}
 NativeLoaderRTXStart = function() return scenario ~= 'no_rtx' end
 
-dofile(script)
+if scenario == 'verified_multiplayer' then
+    local chunk = assert(loadfile(script))
+    setfenv(chunk, setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER = true}, {__index = _G}))
+    chunk()
+else
+    dofile(script)
+end
 
 if scenario == 'no_rtx' then
     check(next(commands) == nil, 'no command without an RTX start')
@@ -127,6 +134,14 @@ elseif scenario == 'errors' then
     probe('inner', 'INNER_RAN = true')
     run('outer')
     check(INNER_RAN == nil, 'no probe inside a probe')
+elseif scenario == 'multiplayer' or scenario == 'verified_multiplayer' then
+    probe('fresh', 'MULTIPLAYER_PROBE_RAN = true')
+    function file.Exists() error('multiplayer refusal must precede file access') end
+    run('fresh')
+    check(MULTIPLAYER_PROBE_RAN == nil and output('fresh') == nil, 'no probe runs in multiplayer')
+    check(last():find('unsigned probes are available only in single-player', 1, true), last())
+    commands.nativeloader_debug_report(nil, 'nativeloader_debug_report', {'session'})
+    check(data['nativeloader_debug/reports/session.txt'], 'multiplayer reports still work')
 elseif scenario == 'reports' then
     console = {}
     commands.nativeloader_debug_report(nil, 'nativeloader_debug_report', {})

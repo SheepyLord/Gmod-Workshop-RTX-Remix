@@ -1,10 +1,10 @@
--- ADR 0336 (the user's answers of 2026-12-03): debugging this client on any server, one with sv_allowcslua 0 among
--- them, by a player or their AI agent. Two console commands, documented in nativeloader_debug.lua.md beside this file:
+-- ADR 0336 and ADR 0341: read-only reports for any RTX session, unsigned probes for single-player.
+-- The two console commands are documented in nativeloader_debug.lua.md beside this file:
 --   nativeloader_debug_report [all|session|sky|lights|remix]
 --       Read-only reports, written to data/nativeloader_debug/reports/<name>.txt. Of other players only a count.
 --   nativeloader_debug_run <name>
---       Runs data/nativeloader_debug/probes/<name>.txt once in this client realm, unsigned, and only while the game
---       runs: the file must have been written after this game started (a probe kept from an earlier start is
+--       Runs data/nativeloader_debug/probes/<name>.txt once in single-player. The unsigned file must have
+--       been written while the game runs (a probe kept from an earlier start is
 --       refused), it comes from that folder alone (never from addons/ or a Lua path), and it runs only when the
 --       command is typed or sent, never by itself. What it prints while it runs, and what it passes to debugout()
 --       later (timers, hooks), goes to data/nativeloader_debug/out/<name>.txt.
@@ -15,6 +15,7 @@ if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 local FOLDER = "nativeloader_debug"
 local PROBES, OUT, REPORTS = FOLDER .. "/probes/", FOLDER .. "/out/", FOLDER .. "/reports/"
 local MAX_PROBE = 1024 * 1024
+local verifiedMultiplayer = NATIVELOADER_VERIFIED_MULTIPLAYER == true
 -- When this game started, in file-time seconds: RealTime counts from the game's start. A probe written earlier is
 -- refused; SLACK allows for file-time rounding.
 local GAME_STARTED = os.time() - math.floor(RealTime())
@@ -154,6 +155,10 @@ end
 
 concommand.Add("nativeloader_debug_run", function(_, _, args)
     local name = validName(args[1])
+    if verifiedMultiplayer or not game.SinglePlayer() then
+        refuse(name, "unsigned probes are available only in single-player. Use nativeloader_debug_report here")
+        return
+    end
     if not name then
         refuse(nil, "give a name of letters, digits, _ or - (the file data/" .. PROBES .. "<name>.txt)")
         return

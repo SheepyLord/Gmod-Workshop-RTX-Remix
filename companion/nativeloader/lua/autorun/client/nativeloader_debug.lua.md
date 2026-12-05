@@ -1,7 +1,8 @@
 # nativeloader_debug.lua
 
-Client autorun of the companion: debugging a client in any game, on a server with `sv_allowcslua 0` among them, for a
-player or their AI agent ([ADR 0336](../../../../../docs/decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md)).
+Client autorun of the companion. [ADR 0336](../../../../../docs/decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md)
+added the diagnostics. [ADR 0341](../../../../../docs/decisions/0341-rtx-debug-probes-are-single-player-only.md)
+keeps the reports available on servers with `sv_allowcslua 0` and limits unsigned probes to single-player.
 In a multiplayer game it runs through the RTX client module's verified payload like the rest of the companion
 ([ADR 0052](../../../../../docs/decisions/0052-scoped-rtx-multiplayer-bootstrap.md)); nothing in a start where this
 machine's loader did not activate RTX (ADR 0206).
@@ -20,8 +21,8 @@ the four), and one console line names the files.
 
 ## Probes: `nativeloader_debug_run <name>`
 
-Runs `garrysmod/data/nativeloader_debug/probes/<name>.txt` once in this client realm, unsigned, as the user chose
-("Reports + unsigned probes (when game running only), but not ones in addons/"):
+Runs `garrysmod/data/nativeloader_debug/probes/<name>.txt` once in a single-player client realm. Multiplayer refusals
+happen before any probe file is opened. This applies to listen hosts and clients, including servers that allow client Lua.
 
 - **Only while the game runs.** The file must have been written after this game started (`os.time() - RealTime()`,
   5 s of slack): a probe left from an earlier start is refused with a line saying to write it again.

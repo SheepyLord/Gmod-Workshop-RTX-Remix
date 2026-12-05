@@ -6,6 +6,11 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Debugging RTX on a server (2026-12-05)
+
+- **Read-only RTX debug reports still work in multiplayer.** The unsigned Lua probe command runs in single-player.
+  On a server it points to the report command ([ADR 0341](docs/decisions/0341-rtx-debug-probes-are-single-player-only.md)).
+
 ### Map packs with thousands of textures in one item (2026-12-05)
 
 - **A large map pack loads from one Workshop item.** A pack's textures may now travel in a few `.usdz` archives

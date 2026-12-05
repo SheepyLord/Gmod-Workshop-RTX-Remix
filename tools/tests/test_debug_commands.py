@@ -31,6 +31,11 @@ class DebugCommandTests(unittest.TestCase):
     def test_failures_are_reported_and_the_console_functions_restored(self):
         self.run_case("errors")
 
+    def test_multiplayer_refuses_probes_before_file_access_and_keeps_reports(self):
+        for scenario in ("multiplayer", "verified_multiplayer"):
+            with self.subTest(scenario=scenario):
+                self.run_case(scenario)
+
     def test_reports_are_read_only_and_name_no_player(self):
         self.run_case("reports")
 

@@ -678,3 +678,32 @@ with Python 3.12/Pillow: **63/63 CTests**, **2,700 Python tests with 15 skips**,
 (`out/server-invisible/release-gate-nodebug.log`). Broader enhancement actions and a separate
 normal-loading remote route remain to test.
 No main, push, merge, Workshop, field install or DeepSeek worktree change was made.
+
+### Full-goal audit after the optional-debug candidate
+
+The current source and exact candidate GMA pass the Release gate and the tested game sessions, but
+they do not meet the user's stated end state. The comparison is against the same deliberate
+`AddCSLuaFile` probe on a vanilla PoC client, which found zero RTX-matching commands, hooks,
+receivers, registry names and files and a native `render.GetDXLevel`.
+
+| Requirement | Current evidence | Verdict |
+| --- | --- | --- |
+| Server-sent Lua sees no RTX contents, commands or globals | Public package commands and receivers are zero; `getfenv`/`debug.getupvalue` on owned hooks still recover 44 private RTX names and 174 private commands, and the real registry has seven RTX names | **Contradicted** |
+| Hook, detour and integrity probes look vanilla | The current probe lists 286 related hook IDs. `hook.Add`'s source varies with the guard/Nova wrapper order; a server can inspect the actual callback functions | **Contradicted** |
+| Rendering and native API probes look vanilla | `render.GetDXLevel` is a Lua prelude, shader support is false under RTX, and `RemixConfig` is a needed native API; the vanilla control had a native DX function and shader support true. The 90/95 DX values were taken with different launch settings and are not a matched numeric comparison | **Contradicted** |
+| File and Workshop probes find no package | The candidate still deploys the RTX add-on/module/status files, and a server-sent script read the package id from the status file | **Contradicted** |
+| Server receives no package traffic | Four deliberately pooled project net channels received 0/0 messages in the fixed `sv_allowcslua 0` sequence, named project userinfo was empty and no client Lua error reached the server; other feature actions, all engine packets and native named-convar queries were not exhausted | Partial |
+| RTX and every enhancement remain available locally | The tested sky, remaster lights, menus, RTXDebug and listen-host settings passed; the rest of the enhancement feature matrix was not exercised | Partial |
+| Full Release and coordinated PoC/dedicated tests | 63/63 CTests, 2,700 Python tests with 15 skips, and the named game/server sessions passed | Achieved for the named checks |
+
+The native `RunStringEx` hook identifies verified package execution only while that call is on
+the stack. It does not authenticate later server-provided hook/timer/net callbacks or dynamically
+compiled code. The supported `CreateLuaInterface(CLIENT, …)` API was checked in the PoC
+`lua_shared.dll` and writes the same client-state slot the engine reads; a second call would replace
+the real state rather than create a safe shadow. Moving individual names into private Lua tables
+did not isolate them because the server's code can reach owned callbacks and their environments.
+Even after removing those names, the active renderer, deployed files and actual hook behavior
+remain separate observations. Further finite masking of known probe names can reduce false
+positives but cannot verify the requested universal “probe functions normally and finds nothing”
+claim while the same client keeps these RTX features active. A bounded detector/acceptance scope or
+server cooperation is needed before a complete result can be specified and proved.

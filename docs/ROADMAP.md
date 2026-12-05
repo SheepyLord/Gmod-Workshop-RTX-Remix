@@ -94,6 +94,10 @@ probe's private tables, hooks and DX evidence remain visible.
 [evidence](handover/server-invisible-report.md#optional-rtx-debug-transport-candidate-2026-12-05).
 The exact-source Release gate passed 63/63 CTests and 2,700 Python tests with 15 skips in the
 short worktree; the full invisibility goal remains open.
+The [full-goal audit](handover/server-invisible-report.md#full-goal-audit-after-the-optional-debug-candidate)
+finds independent callback, file and renderer traces on the exact GMA. A universal no-trace
+claim needs a bounded detector definition or server cooperation; more name masking alone cannot
+establish it while the client keeps RTX active.
 
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures

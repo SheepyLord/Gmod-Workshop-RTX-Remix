@@ -2,6 +2,19 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Full server-invisibility audit** on `codex/rtx-server-si`:
+  the [current-candidate audit](server-invisible-report.md#full-goal-audit-after-the-optional-debug-candidate)
+  compares the green Release gate and PoC/dedicated game results with the user's complete requirement.
+  Public package commands and net receivers are zero in the tested remote client, four pooled project
+  channels received 0/0 messages, and the tested local RTX features work. The exact server-sent
+  probe still recovers 44 private RTX names, 174 private commands, 286 hook IDs, deployed files and
+  the Lua DX prelude. The supported second CLIENT interface overwrites the engine's client-state
+  pointer, so it cannot provide the requested independent vanilla view. Evidence and the candidate
+  GMA are under this worktree's `out/server-invisible/`; the full gate log is
+  `out/server-invisible/release-gate-nodebug.log`. Next: a bounded detector/acceptance scope or
+  server cooperation is needed before “a normally functioning arbitrary probe finds nothing” can
+  be specified and proved. No main commit, push, merge, Workshop publication, field install or
+  DeepSeek worktree change.
 - **2026-12-05 · Codex · Optional RTXDebug stays off remote verified clients** on
   `codex/rtx-server-si`: [ADR 0349](../decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md)
   removes the debug add-on's Lua from the forced remote catalog. The dedicated Nova probe found

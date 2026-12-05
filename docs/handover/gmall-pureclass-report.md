@@ -110,11 +110,17 @@ build settings were not changed. The final four binaries and policy carry build 
   loader was uninstalled and the copy verifies against its build's depot manifests (2,902 files, no extra file in
   `bin/win64` or `garrysmod/addons`).
 
+## Published
+
+Codex's commit and the review were pushed to `main` as one commit, `0aafaeac` (Codex's own binaries never reached
+Git LFS), and published as `0.0.0-dev.20261205013043+11ce5559`, content digest `31d08ae0430d3739…`, the digest of the
+package the public-build copy ran.
+
 ## Remaining field check
 
-The isolated server did not mount the field game's other add-ons, so it never presented the
-offending collision shape. When the repository's full gate passes, publish the updated package
-through its established development route. Then load gm_gmall_2 with the user's normal field
-add-ons and remain in the map long enough to pass the former quit point. Confirm the native
-diagnostics name any skipped shape count and inspect a new dump if the game still quits. The
-current GMA is a local candidate; the Workshop item and field install still carry the prior binaries.
+Neither the isolated server nor the public-build copy presented the offending collision shape: it comes from
+something only the field game has. Load gm_gmall_2 there with an imported character in the map (the field's
+normal add-ons; the first start after the publish downloads the package, the second deploys it) and stay past the
+former quit point. The game should not quit, and the console should name the entity that left the shape behind
+("[Model Hotloader scene] left out a collision shape VPhysics can no longer read: ..."). If the game still quits,
+inspect the new dump.

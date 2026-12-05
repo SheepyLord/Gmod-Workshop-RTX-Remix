@@ -12987,3 +12987,6 @@ Python 3.12/Pillow. The earlier long worktree had repeated junction timeouts and
 without Pillow; the test location and interpreter changed together for the full run, so the exact
 cause of the timeouts is not isolated. This is a gate result, not evidence that the RTX client is
 invisible to arbitrary server-provided Lua.
+An exact-game run of that GMA's server-sent client probe still found the private RTX and command
+tables through hook callback environments, plus hooks, receivers, files and the Lua DX prelude
+(`out/server-invisible/injector-feasibility/deliberate-silentsends/`).

@@ -570,3 +570,29 @@ server traffic evidence was copied into this worktree's `out/server-invisible/` 
 or server probe was rerun solely because the checkout path changed. The green gate does **not**
 change the full-goal verdict: deliberate server-provided client Lua can still recover private RTX
 tables and inspect callbacks, hooks, receivers, files and renderer answers.
+
+An exact-candidate deliberate-probe run was made against the silent-send GMA after the gate. The
+server's `AddCSLuaFile` script still recovered **44** private RTX names and **174** private command
+names through `getfenv` and `debug.getupvalue` on owned hook callbacks. It listed **287** related
+hook IDs and **59** net receivers, found the add-on/module/status files, and identified the DX
+prelude as Lua with shader support false. GMod's public command table remained empty for the
+package names. The client exited normally; evidence was copied into this short worktree at
+`out/server-invisible/injector-feasibility/deliberate-silentsends/`. This is direct contradictory
+evidence for the requested “server-sent probe finds nothing” result on the current candidate.
+
+### Full-goal audit of the current candidate
+
+| User requirement | Current evidence | Verdict |
+| --- | --- | --- |
+| DLL distinguishes server code from local RTX | The packaged module labels verified catalog `RunStringEx` calls; later hook, timer, net and dynamically compiled callbacks do not carry an authenticated origin | Partial |
+| Server-sent probe finds no RTX contents, commands or globals | Exact-candidate probe recovered 44 private RTX names and 174 private commands, and found deployed add-on/module/status files | **Contradicted** |
+| Native/API integrity and rendering probes look vanilla | `hook.Add` was the RTX guard's Lua wrapper in the exact probe; `render.GetDXLevel` was a Lua prelude at 90 with shader support false, against a native function at 95 and shader support true in the vanilla control | **Contradicted** |
+| Hooks, receivers, timers and dynamic code leave no trace | Exact probe listed 287 related hooks and 59 net receivers; its `CompileString` check and timer inventory do not cover every execution path | **Contradicted** for hooks/receivers; incomplete for the rest |
+| Server receives no package userinfo, net, commands, errors or file requests | Four deliberately pooled project channels fell from 9/10 receives to 0/0 on the tested `sv_allowcslua 0` maps. Named project userinfo and client Lua errors were absent. Nova's command log contained only stock and test-probe actions; raw engine packets, native convar queries, other actions and another normal-loading route remain unmeasured | Partial |
+| Local RTX and enhancements retain every feature | Single-player sky/menu/reload and 116 lights, both remasters' dedicated lights, and listen-host Hotloader/material-editor settings passed; other enhancement actions were not exercised | Partial |
+| Build and game/dedicated tests | Short worktree Release gate 63/63 CTests and 2,700 Python tests with 15 skips; PoC single-player/listen and disposable dedicated runs recorded | Achieved for the named tests |
+
+The full invisibility objective is **not achieved**. A future candidate must make the deliberately
+probing server's observations match the vanilla control across these independent surfaces while
+preserving the tested client behavior, then broaden the feature and traffic checks. A green build
+gate or a zero count on four pooled channels cannot substitute for that result.

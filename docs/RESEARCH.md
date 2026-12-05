@@ -12860,3 +12860,23 @@ The wider audit behind [ADR 0343](decisions/0343-the-rtx-package-is-server-invis
   `hook.Add("PopulateMenuBar", ...)` and adds **Reload Poolrooms RTX** to the RTX Remix bar; the gm_construct item
   gets the same patch. A click calls the remaster's shutdown and boot, and a named timer replaces a pending start on
   a second click (ADR 0342).
+
+## Why an early client Lua hook cannot hide RTX from arbitrary server code (2026-12-05)
+
+GMod's [client and server Lua states](https://wiki.facepunch.com/gmod/States) are separate. A remote server cannot
+read the client's state directly, but it can send client files with
+[`AddCSLuaFile`](https://wiki.facepunch.com/gmod/Global.AddCSLuaFile), execute a string with
+[`Player:SendLua`](https://wiki.facepunch.com/gmod/PLAYER) or deliver code through a net callback. Those scripts
+run in the real client state. The package's `loader/client/prelude.cpp` already hooks that state's
+`FindAndRunScript("includes/init.lua")` before server code, proving an early hook is available. That one entry
+point does not retain a provenance label across later callbacks or strings compiled by server scripts.
+
+The [file search paths](https://wiki.facepunch.com/gmod/File_Search_Paths) include mounted add-ons and the
+client's `DATA` folder; [`engine.GetAddons`](https://wiki.facepunch.com/gmod/engine.GetAddons) lists subscribed
+Workshop items and floating GMAs, and [`render.Capture`](https://wiki.facepunch.com/gmod/render.Capture) can read
+the current render target from a render hook. Whether that target contains Remix's final path-traced frame is
+untested here. Our dedicated-server probe observed the shared Lua tables and
+deployed files even with `sv_allowcslua 0` (the counts and paths are in
+[the report](handover/server-invisible-report.md#full-goal-audit-after-the-final-candidate)). The
+[injector feasibility review](handover/server-invisible-injector-feasibility.md) evaluates same-state API filtering,
+a private Lua state and response rewriting against these independent surfaces.

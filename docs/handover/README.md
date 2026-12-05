@@ -2,6 +2,16 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Native Lua injector feasibility** on `codex/rtx-server-trace`:
+  [the assessment](server-invisible-injector-feasibility.md) checks an early Lua-interface hook,
+  per-script API filtering, a private Lua state and outbound reply rewriting against the existing
+  dedicated-server probe. The package module already runs a prelude before server Lua, but the same
+  server-sent client probe still finds 18 RTX globals, 226 package-prefixed commands, 159 hook IDs,
+  60 net receivers and deployed files. No DLL change can presently establish universal invisibility
+  while RTX and the enhancements remain active. No game code or installation changed in this review;
+  evidence remains under `out/server-invisible/after/`. Next: use a specific field-server detection or
+  a bounded acceptance criterion to guide further compatibility work. Do not commit to `main`, push,
+  merge or publish until the user says so.
 - **2026-12-05 · Codex · RTX settings no longer identify a player at join**, on `codex/rtx-server-trace`:
   [ADR 0345](../decisions/0345-enhancement-settings-travel-with-actions.md) makes seven Hotloader settings,
   the Advanced Material Editor backend and portal draw distance local until an action needs them. A new GMA

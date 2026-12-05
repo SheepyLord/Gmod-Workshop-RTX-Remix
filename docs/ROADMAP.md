@@ -32,6 +32,13 @@ scratch-folder rename failures in the Python suite passed in isolation. The full
 · [ADR 0345](decisions/0345-enhancement-settings-travel-with-actions.md) · [plan](handover/server-invisible-plan.md)
 · [report](handover/server-invisible-report.md).
 
+**Native Lua injector feasibility:** the existing client module already installs an early prelude, but a
+server-sent client script shares RTX's Lua state and can inspect its registries and deployed files
+through other paths. An API-answer filter or second Lua state has no tested route to universal
+invisibility while keeping RTX and enhancements active. [Feasibility review](handover/server-invisible-injector-feasibility.md).
+Next compatibility work needs a reproducible detector or a bounded server-visible criterion; do not describe
+the current candidate as invisible to arbitrary client probes.
+
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures
 in `.usdz` archives in its folder, which every released loader deploys, and the runtime reads each texture where it

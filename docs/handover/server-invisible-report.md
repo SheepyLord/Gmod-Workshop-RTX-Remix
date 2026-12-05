@@ -338,3 +338,7 @@ still differ. The branch therefore does **not** satisfy the full invisibility go
 such. A next compatibility change needs the specific field anti-cheat's detection evidence, which the user deferred
 until tomorrow, or a revised acceptance boundary. No further package edit can be justified as proof of universal
 invisibility from the available evidence.
+
+The [native Lua injector feasibility review](server-invisible-injector-feasibility.md) checks the
+specific request to filter what arbitrary server-provided Lua sees. It identifies the entry-point,
+shared-state, file and rendered-picture limits; no injector or game code was changed for that review.

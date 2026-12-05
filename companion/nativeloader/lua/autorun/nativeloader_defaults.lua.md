@@ -30,9 +30,10 @@ on the server and on the client.
 - **Marker:** `garrysmod/data/nativeloader_companion/classic_defaults_<realm>_v<version>.txt`, written
   only when the RTX add-ons' settings exist. Without RTX those add-ons are left out of the session
   (ADR 0013), so the next RTX session tries again.
-- **Commands:** `nativeloader_rtx_defaults` (client) sets every classic value, also the changed ones,
-  and runs `nativeloader_rtx_defaults_server`, which does the same for the server settings (in
-  single-player, or for a superadmin).
+- **Commands:** `nativeloader_rtx_defaults` (client) sets every classic value, also the changed ones.
+  It asks `nativeloader_rtx_defaults_server` to reset server settings only in single-player or on
+  the listen host. On another player's server it changes local settings only and sends no project
+  command to that server. The server command itself remains available to its host and permitted admins.
 - **One realm per name.** In single-player the client and the server share one variable of each name.
   The table therefore has a name in the client table or the server table, never both, so the order in
   which the realms apply cannot change the result (table version 3; version 2 had the classic install's

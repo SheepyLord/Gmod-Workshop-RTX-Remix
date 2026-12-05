@@ -27,7 +27,6 @@ local function hostedHere()
     local ok, host = pcall(function() return me:IsListenServerHost() end)
     return ok and host == true
 end
-local LOCAL_HOST = hostedHere()
 -- When this game started, in file-time seconds: RealTime counts from the game's start. A probe written earlier is
 -- refused; SLACK allows for file-time rounding.
 local GAME_STARTED = os.time() - math.floor(RealTime())
@@ -138,9 +137,11 @@ end
 
 local ORDER = {"session", "sky", "lights", "remix"}
 
--- ADR 0343: another player's server gets no debug command at all; a game this player hosts gets both.
+-- A listen host may not have a LocalPlayer yet when autoruns run. Keep the callbacks private until that player
+-- exists, and remove them if this client realm later belongs to another player's server.
+local debugCommands, commandsRegistered, hostHooks, paused = {}, false, false, false
 local function addDebugCommand(name, fn)
-    if LOCAL_HOST then concommand.Add(name, fn) end
+    debugCommands[name] = fn
 end
 
 addDebugCommand("nativeloader_debug_report", function(_, _, args)
@@ -223,3 +224,39 @@ addDebugCommand("nativeloader_debug_run", function(_, _, args)
     saved.print(string.format("[nativeloader] debug probe %s (unsigned, data/%s): %s in %.1f ms; output in data/%s",
         name, path, ok and "ran" or "failed", ms, outPath))
 end)
+
+local function removeDebugCommands()
+    if not commandsRegistered then return end
+    for name in pairs(debugCommands) do concommand.Remove(name) end
+    commandsRegistered = false
+end
+
+local function syncDebugCommands()
+    if paused then return end
+    if not hostedHere() then
+        removeDebugCommands()
+        if hostHooks then
+            hook.Remove("ShutDown", "nativeloader_debug_host")
+            hook.Remove("InitPostEntity", "nativeloader_debug_host")
+            hostHooks = false
+        end
+        return
+    end
+    if not hostHooks then
+        hook.Add("ShutDown", "nativeloader_debug_host", function()
+            paused = true
+            removeDebugCommands()
+        end)
+        hook.Add("InitPostEntity", "nativeloader_debug_host", function()
+            paused = false
+            syncDebugCommands()
+        end)
+        hostHooks = true
+    end
+    if commandsRegistered then return end
+    for name, fn in pairs(debugCommands) do concommand.Add(name, fn) end
+    commandsRegistered = true
+end
+
+syncDebugCommands()
+timer.Create("nativeloader_debug_host", 0.25, 0, syncDebugCommands)

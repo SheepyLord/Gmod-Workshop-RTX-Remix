@@ -8,5 +8,6 @@ render guard lists the script among the package's own Lua.
 
 Usage: `python -m unittest test_debug_commands` from `tools/tests` (part of `tools\test.ps1`). Skipped without LuaJIT.
 Exercises probes and reports in single-player and on a listen host, the absence of both commands on another player's
-server (ADR 0343), the refusal of a realm that outlived its host state before any file access, and read-only session
-reports. No game or on-disk probe files are used. Exit code 0 when every test passes.
+server (ADR 0343), delayed registration on a listen host, removal on host exit and map shutdown, refusal of a saved
+callback after host status is lost, and read-only session reports. No game or on-disk probe files are used. Exit code
+0 when every test passes.

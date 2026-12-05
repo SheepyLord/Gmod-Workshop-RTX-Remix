@@ -10,8 +10,12 @@ file still runs through the RTX client module's verified payload like the rest o
 ([ADR 0052](../../../../../docs/decisions/0052-scoped-rtx-multiplayer-bootstrap.md)), but it registers nothing.
 Nothing in a start where this machine's loader did not activate RTX (ADR 0206).
 
-"Hosts" is `game.SinglePlayer()` or `LocalPlayer():IsListenServerHost()`, read when the file loads and again when a
-command runs (a realm can outlive its host state; then the command refuses before opening a file).
+"Hosts" is `game.SinglePlayer()` or `LocalPlayer():IsListenServerHost()`. The callbacks are kept local until the
+listen host's player exists; a quarter-second timer registers them then. Only a verified host gains the
+`ShutDown` and `InitPostEntity` lifecycle hooks. The timer removes both commands and those hooks if the realm
+later belongs to another player's server; a remote client has neither debug command nor lifecycle hook.
+`ShutDown` removes the commands at map exit and `InitPostEntity` rechecks on the next hosted map. Each callback
+checks host status again before opening a file, so a reference saved before a realm transition also refuses.
 
 ## Reports: `nativeloader_debug_report [all|session|sky|lights|remix]`
 

@@ -1,5 +1,9 @@
 # The RTX package on stock Nova Defender: server-invisible
 
+**2026-12-05 follow-up:** the original title describes the stock Nova command check, not invisibility to arbitrary
+server-sent client Lua. The [Codex follow-up below](#codex-follow-up-host-lifecycle-and-server-traces) measures
+userinfo and client-probe traces the first round did not capture and records the independent branch's checks.
+
 2026-12-05, branch `codex/rtx-server-invisible` (worktree `out/worktrees/nvi`), from `main` at `295c5495`.
 [ADR 0343](../decisions/0343-the-rtx-package-is-server-invisible.md) ·
 [plan](server-invisible-plan.md) · [earlier branch report](nova-defender-compatibility-report.md).
@@ -146,3 +150,104 @@ render guard's wrappers, the add-on folders, `render.GetDXLevel()` (by design), 
 add-on's userinfo convars. What the change removes is what an anti-cheat rule can act on (command names, remote debug
 runners, our own userinfo/replicated convars, cheat-signature names) and what a server needs (net traffic on channels
 it lacks, server state changed from the client). The plan's §2.10 and §4 list every residual item with its reason.
+
+## Codex follow-up: host lifecycle and server traces
+
+Branch `codex/rtx-server-trace` builds on DeepSeek's committed `8baea316` in an independent worktree; DeepSeek's
+folder was read but not changed. [ADR 0344](../decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md)
+records the follow-up. The user chose to keep RTX and the enhancement packages active while reducing avoidable
+server-visible signals. No change to Nova Defender, the field install, the remote server or any Workshop item was
+made.
+
+### What changed
+
+- The companion now registers its two debug commands when a listen host's local player becomes available, and
+  removes the registrations when the host state is lost or the map exits. A remote client also gets no debug
+  lifecycle hooks. A saved callback still refuses before reading or writing a file after host status is lost.
+- `nativeloader_rtx_defaults` still resets local settings on any RTX client. It asks for the server half only in
+  single-player or on the listen host; a remote player's command no longer reaches another server.
+- The earlier two reload-menu changes and every enhancement package remain in the candidate.
+
+The locally built candidate is `0.0.0-dev.20261205110035+f5928ca4`, 2,430 payload files and
+3,508,047,561 bytes, SHA-256 `27d9de5e791fd50a15afeb7a6e209d2c27271f13b54aea8b488ada44577516bf`,
+content digest `032f154cdbffc69c`. `tools/build_package.py` validated it with this worktree's Release `nlctl`.
+The GMA and its build record are in `out/server-invisible/releases/`.
+
+### Dedicated server, `sv_allowcslua 0`
+
+The published main package and this candidate each joined the same disposable LAN-bound dedicated-server copy
+with stock Nova Defender 1.12.0, the same gm_poolrooms and gm_construct maps, the same remaster action sequence,
+and a server-provided client Lua probe. The server ran in its own console window; the client ran through
+`tools/lib/hidden_desktop.py`. No Workshop subscription or steamcmd download was made. The final clean comparison
+is in `out/server-invisible/{before,after}`; a focused reset-command comparison with otherwise identical actions
+is preserved in `out/server-invisible/{defaults-before,defaults-after}`.
+
+| Check | Published main | Branch candidate |
+| --- | ---: | ---: |
+| Nova verification completed | yes | yes |
+| Nova detection log lines | 6 (`poolrtx_reload`, `cfrtx_reload`) | **0** |
+| RTX verified scripts / recorded payload errors | 63 / 0 | 63 / 0 |
+| Package-prefixed client commands, Poolrooms / gm_construct | 229 / 235 | 226 / 231 |
+| Remote debug commands in `concommand.GetTable()` | 2 | **0** |
+| Additional debug lifecycle hooks on remote client | 0 | **0** |
+| Client net receiver names in the probe | 60 | 60 |
+| Poolrooms / gm_construct lights before action | 116 / 107 | 116 / 107 |
+| `render.GetDXLevel()` | 90 | 90 |
+| Named server-side userinfo values | 10 | **10** |
+
+The after client's new hook IDs were the Poolrooms and gm_construct reload-menu callbacks only. Both menu actions
+were found and clicked, and their maps held 116 and 107 lights afterward. The focused test added a disposable server
+listener for `nativeloader_rtx_defaults_server` and invoked the client's classic-settings reset at the end of the
+construct sequence: **one** server invocation before, **zero** after. That reset intentionally changed the client's
+saved settings, so its light counts are not used for the clean comparison.
+
+The first round's missing userinfo check is now measured. The server's named-key probe saw nine package-specific
+`FCVAR_USERINFO` values in **both** versions: `mmdhl_spawn_frozen`, `mmdhl_collide_with`,
+`mmdhl_secondary_backend`, `mmdhl_npc_health`, `mmdhl_prop_collide`, `mmdhl_prop_gravity`,
+`mmdhl_prop_physprop`, `advmat_backend`, and `seamless_portals_drawdistance`. `cl_playermodel` was the tenth,
+the game's player-model choice. These settings support server-backed enhancement tools. This branch does not
+remove them and cannot claim the server sees no RTX-related state.
+
+The server-sent client probe also found `native-loader/status.json` and `session.json` in `DATA`, the deployed
+companion add-on and a client native module in `GAME`, the verified payload record, RTX globals and the render
+guard. The test used a **local package source**, so `engine.GetAddons()` did not list the RTX Workshop item; a
+subscribed field client's result remains untested. A server with arbitrary client Lua can still identify active
+RTX through these paths and the renderer. [The revised plan](server-invisible-plan.md) lists those residual routes.
+
+### Hosted game and other tests
+
+The candidate ran single-player on the hidden desktop: RTX active, zero Lua errors, sky status "physical; Remix
+API ready", 116 Poolrooms lights before and after **Reload Poolrooms RTX**, companion menu present and both debug
+commands registered for the host. The captured menu and after-action images are in `out/server-invisible/sp-final/sp/`.
+A listen-host game with two player slots also ran RTX with zero Lua errors; with local client Lua enabled for the
+test probe, both host debug commands, the sky, 116 lights and reload action were verified. Its evidence is under
+`out/server-invisible/listen-final-allowlua/`. A listen-host run with client Lua disabled loaded and exited normally,
+but its scratch probe could not execute, so the feature check uses the enabled local host run.
+
+Supplementary dedicated sessions with `sv_allowcslua 1` also completed Nova verification and went from six
+detection lines to zero; they are in `out/server-invisible/{before-lua1,after-lua1}`. The user's final requested
+acceptance setting is `sv_allowcslua 0`, tested above.
+
+The focused LuaJIT tests passed: 11 debug-command tests and the remote/listen/single classic-defaults command
+test. `tools/test.ps1 -Config Release` passed repository conventions, then **60/63 CTests** and **2,675 Python tests
+passed, 4 failed, 14 skipped** out of 2,693. The failing native cases were the unrelated deployment power-cut test and two loader-update
+junction tests. On serial rerun, the power-cut case passed; both loader-update junction cases again timed out waiting
+for their helper to install. Four package Python tests hit intermittent Windows access-denied errors renaming scratch
+folders under this worktree's `out/tmp`; all four passed individually, one on its second isolated run. Logs:
+`out/server-invisible/release-gate-final.log` and `out/server-invisible/ctest-failed-rerun.log`. No loader code was
+changed for these failures.
+
+### Limits and next step
+
+The branch resolves the reproduced Nova false positive and one unnecessary remote server-command route, while
+preserving the tested RTX sky, lights and menus. It **does not make an active RTX client invisible to arbitrary
+server-provided Lua**. Nine project-specific userinfo values still reach a server, and local files, callbacks,
+convars and rendering answers remain probeable. Removing the userinfo keys would require changing the server-side
+protocol of the Hotloader, material editor and portal tools or losing those features on cooperating servers; the
+user's instruction was to keep the enhancement packages. No claim is made about a different anti-cheat's rules,
+a real remote join, native server convar queries, or a subscribed field client's add-on list.
+
+At the user's request, the investigation of their 01:10 field session and its packed `gluapack` Lua was deferred.
+The field game was read only and the packed file was copied only to this worktree's ignored `out/`; it was not
+extracted or tested. The next step is the user's review of this branch and its residual visibility. No main commit,
+push, merge or Workshop publication has been made.

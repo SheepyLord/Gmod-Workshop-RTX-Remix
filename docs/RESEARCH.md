@@ -1,5 +1,35 @@
 # Research notes
 
+## RTX remote-server traces and host transitions (2026-12-05, Codex)
+
+- `companion/nativeloader/lua/autorun/client/nativeloader_debug.lua` formerly decided whether to register its two
+  commands once, while the file loaded. A listen host whose `LocalPlayer()` was not yet valid lost both commands;
+  a realm that later ceased to be the host kept the registrations even though callbacks refused. The host timer
+  and conditional lifecycle hooks in ADR 0344 address both paths; the LuaJIT harness verifies the transitions.
+- `companion/nativeloader/lua/autorun/nativeloader_defaults.lua` called
+  `nativeloader_rtx_defaults_server` whenever the client reset classic settings. The client now sends that command
+  only in single-player or from the listen host; the remote, listen and single-player LuaJIT cases cover it.
+- In the disposable dedicated server with `sv_allowcslua 0`, a named-key `Player:GetInfo` probe six seconds after
+  join found **nine package-specific userinfo keys**: `mmdhl_spawn_frozen`, `mmdhl_collide_with`,
+  `mmdhl_secondary_backend`, `mmdhl_npc_health`, `mmdhl_prop_collide`, `mmdhl_prop_gravity`,
+  `mmdhl_prop_physprop`, `advmat_backend`, `seamless_portals_drawdistance`. `cl_playermodel` was the tenth, a game
+  setting. The branch before and after DeepSeek's Nova changes had the same keys. The Source/GMod APIs send
+  `FCVAR_USERINFO` values to servers; Sandbox also creates them for `TOOL.ClientConVar` keys when tools load
+  ([CreateClientConVar](https://wiki.facepunch.com/gmod/Global.CreateClientConVar),
+  [stool.lua](https://github.com/Facepunch/garrysmod/blob/master/garrysmod/gamemodes/sandbox/entities/weapons/gmod_tool/stool.lua)).
+- The same live probe found the deployed companion add-on and client module through the `GAME` search path and
+  `native-loader/status.json` and `session.json` through `DATA`. The RTX Workshop item was not listed by
+  `engine.GetAddons()` in this **local-package** fixture; the result does not establish what a subscribed field
+  client shows. The server-sent client Lua saw `render.GetDXLevel() = 90`, 63 verified scripts and no payload errors.
+  Evidence: `out/server-invisible/{before,after}`. These are measurable residual traces, not Nova detections.
+- On a fresh PoC client copy and the same LAN-bound dedicated server with `sv_allowcslua 0`, the published package
+  produced six Nova detection log lines for the two legacy reload commands; the branch candidate produced zero.
+  Both ran 63 verified scripts with no payload errors, answered DX level 90, and kept 116 Poolrooms and 107
+  gm_construct remaster lights. The remote debug commands were present before and absent after. The only new
+  relevant client hook IDs were the two remasters' reload-menu hooks, not a debug lifecycle hook. The targeted
+  classic-defaults action sent one server command before and none after, tested separately because it changes
+  saved client settings. [Report](handover/server-invisible-report.md).
+
 ## A map's first minute in the user's game (2026-12-03, Claude)
 
 Measured in the user's field game (the default branch's 64-bit build, loader 1.0.4, 821 Workshop add-ons,

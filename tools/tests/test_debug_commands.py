@@ -45,6 +45,10 @@ class DebugCommandTests(unittest.TestCase):
     def test_a_realm_that_outlives_its_host_state_refuses_before_file_access(self):
         self.run_case("left_host")
 
+    def test_late_listen_host_and_map_exit_keep_commands_in_the_right_realm(self):
+        self.run_case("late_host")
+        self.run_case("host_exit")
+
     def test_reports_are_read_only_and_name_no_player(self):
         self.run_case("reports")
 

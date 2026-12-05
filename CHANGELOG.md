@@ -14,7 +14,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Server-invisible RTX (2026-12-05)
 
-- **Servers no longer see the RTX package's debug commands, and no RTX command name matches a known anti-cheat name.**
+- **Servers no longer see the RTX package's debug commands, and no shipped command matches the audited Nova Defender 1.12.0 signatures.**
   The old map reload commands are now the RTX Remix menu actions above. `nativeloader_debug_report` and
   `nativeloader_debug_run` exist only in single-player and on a listen server you host: on another player's server
   they are not registered at all, so a server-side anti-cheat or Lua probe cannot list them, run them or see them in
@@ -24,6 +24,11 @@ Versions follow the loader's CMake project version once it ships; until then eve
   [plan](docs/handover/server-invisible-plan.md), [report](docs/handover/server-invisible-report.md)).
 - **For server owners:** nothing to install for this. The Nova 1.12.0 server patch in the handover folder is no
   longer needed for `poolrtx_reload` or `cfrtx_reload`; those commands no longer exist.
+- **Listen hosts keep the RTX debug tools after a late start or map change; other players' servers receive no
+  classic-settings reset command.** The debug commands now appear only after a listen host is known, leave the
+  client command table when that host is gone, and register no debug lifecycle hooks on a remote client. Resetting
+  classic RTX settings changes the remote player's local settings only. RTX rendering and enhancement packages
+  continue to run. [ADR 0344](docs/decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md).
 
 ### Map packs with thousands of textures in one item (2026-12-05)
 

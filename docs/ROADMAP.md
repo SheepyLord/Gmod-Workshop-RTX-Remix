@@ -15,6 +15,16 @@ the reload actions are on the menu bar (ADR 0342), the debug report and probe co
 single-player and on a listen host (ADR 0343), and a test guards every shipped command name against Nova's shared
 signature table. [Plan](handover/server-invisible-plan.md) · [Report](handover/server-invisible-report.md).
 
+**Remote RTX signal reduction follow-up** has a tested candidate on `codex/rtx-server-trace`, carrying DeepSeek's
+earlier work while leaving its worktree alone. The debug commands now follow the host across late startup, map exit
+and a later remote realm; the companion's classic-settings reset no longer calls a server command remotely.
+The broader survey records userinfo, files, hooks and rendering values that a server-sent client probe can still
+see while RTX and the enhancement packages run. Stock Nova on a disposable dedicated server with
+`sv_allowcslua 0` went from six detection lines to zero while both map remasters kept their lights; nine
+project-specific userinfo keys remained visible to server Lua. The Release gate's two loader-update junction
+tests still failed in this worktree and the report names the isolated reruns. [ADR 0344](decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md)
+· [plan](handover/server-invisible-plan.md) · [report](handover/server-invisible-report.md).
+
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures
 in `.usdz` archives in its folder, which every released loader deploys, and the runtime reads each texture where it

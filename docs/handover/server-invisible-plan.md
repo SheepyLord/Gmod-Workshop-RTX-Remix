@@ -1,288 +1,112 @@
-# Making the RTX package invisible to servers
+# RTX package visibility on other players' servers — Phase 1 plan
 
-Status: investigation and plan, 2026-12-05. This is the Phase 1 record the task asked for. It reads Nova
-Defender for behaviour only and copies none of its code; Nova Defender is GPL-3.0 and every quotation here is a
-link or a description, not a copied implementation. The implementation that follows it is
-[ADR 0343](../decisions/0343-the-rtx-package-is-server-invisible.md) and the live evidence is
-[server-invisible-report.md](server-invisible-report.md).
+Status: **Phase 1 survey revised and Phase 2 boundary approved, 2026-12-05**. The user chose to keep RTX and the enhancement packages active while reducing what servers and server-run probes can learn, to prevent false bans. The inventory below tests that broad goal rather than treating Nova Defender compatibility as the whole result. The user authorized changes to this project's Lua and native modules, PoC and dedicated-server tests, and an independent worktree. No change to Nova Defender or the field install is authorized.
 
-## The report and the decision
+## Boundary and prior work
 
-Server owners report that our project can raise false positives in server anti-cheat. In some cases the console
-command `poolrtx_reload` led to an automatic ban. Nova Defender 1.12.0 is a known source of such detections. The
-user's decision (this task, 2026-12-05): make the RTX package, the related scripts in the enhancement packages and
-the debug probe runners invisible to the server and to server-side Lua probes. The goals are less server load and
-less confusion for server admins.
+An ordinary dedicated server's Lua cannot directly read a player's client Lua state or disk. It can read client **userinfo** values, receive client net messages on pooled channels, invoke known client commands, and see [client Lua errors](https://wiki.facepunch.com/gmod/GM:OnClientLuaError) and gameplay effects. A server with a native plugin may also query a named client convar; `FCVAR_SERVER_CANNOT_QUERY` exists for that route, although this exact Garry's Mod build still needs a live check. A server add-on can [send Lua to the client](https://wiki.facepunch.com/gmod/Player:SendLua) and ask that Lua to inspect the client's commands, convars, globals, hooks, files, loaded modules, rendering answers and timing. These are different surfaces and need separate before/after probes.
 
-Earlier work on the local branch `codex/rtx-nova-compatibility` (two commits, `76779f7f` and `520a90fd`) is
-reused. It reproduced the two alerts against stock Nova 1.12.0 on a dedicated server, moved both remasters' reload
-actions into the spawn menu's RTX Remix bar, limited unsigned probes to single-player, and recorded a one-line
-Nova server patch for operators. This branch carries those commits and adds the wider audit below.
+The branch `codex/rtx-nova-compatibility` already supplied two commits: `76779f7f` reproduced Nova Defender 1.12.0's `x_reload` false positives and gated unsigned debug probes to single-player; `520a90fd` replaced the Poolrooms and gm_construct reload commands with RTX Remix menu actions. Its `docs/handover/nova-defender-compatibility-report.md` and `docs/handover/rtx-map-reload-menu-report.md` are reusable evidence. Stock Nova flagged `poolrtx_reload` and `cfrtx_reload` **without either command being run**. DeepSeek built on those commits in `codex/rtx-server-invisible` at `out/worktrees/nvi` and tested stock Nova before/after. This independent worktree branches from its `8baea316` commit; DeepSeek's folder is not modified. Its live report is [server-invisible-report.md](server-invisible-report.md).
 
-## 1. What Nova Defender 1.12.0 inspects
+**Feasibility limit:** arbitrary server-sent client Lua runs in the same client realm as RTX Lua. If RTX keeps its render hooks, commands, convars, globals or mounted add-on files, that Lua can inspect them. It can also call `engine.GetAddons()` to see the subscribed RTX item even when GMod leaves it unmounted; the PoC measured the unmounted-but-listed behavior in the menu realm ([RESEARCH](../RESEARCH.md)), and the client realm result is a live check. The native D3D9 runtime and Source's real shader capabilities remain observable. The approved target is to eliminate avoidable server-visible effects and false-positive signals **without disabling RTX or the enhancement packages**. A residual client-probe finding must be recorded, not called invisible.
 
-Source read: `out/server-invisible/nova-defender` at tag `1.12.0` (commit `d5d94a86`), GPL-3.0. Behaviour only.
+## Nova Defender 1.12.0 behavior
 
-Nova is a server add-on whose client payload is downloaded and run in the client realm with `RunString`. Its
-checks, and the ones that matter to us, are:
+The audited source is the `1.12.0` tag of [Nova Defender](https://github.com/Freilichtbuehne/nova-defender/tree/1.12.0). Its [license](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/LICENSE) is GPL-3.0. This plan describes behavior and copies none of its implementation. The local read-only source copy used for the audit is under `out/server-invisible/nova-defender`.
 
-| Signal | What Nova does | Default | Our exposure |
+| Signal | What Nova checks in 1.12.0 | Relevance here |
+| --- | --- | --- |
+| Commands | Its [client payload](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/nova/modules/anticheat/anticheatpayload.lua) wraps command registration and periodically scans the client command table against its [shared signatures](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/autorun/nova_sh_init.lua). | Its `x_reload` Lua pattern matches `poolrtx_reload` and `cfrtx_reload` upon registration. The earlier dedicated test confirmed both alerts. `advmat_rtx_reload` is server-only and is not in the client's table. |
+| Convars, globals, modules | Checks known cheat names with `ConVarExists` and global lookups, and inspects names passed to `require`. | No known shipped RTX name matched the audited lists. These checks are not a general inventory, but another server's client probe can be one. |
+| Hooks, source and dynamic code | Checks its own hooks for replacement, and examines `debug.getinfo` provenance around selected API calls, `RunString` and known bad strings or file/function names. | The render guard replaces client hook dispatch functions and remains discoverable. No Nova 1.12.0 alert was observed from that in the earlier live test. Do not overwrite Nova's hook records or tamper with its payload. |
+| Net strings and input | Counts distinct network-string lookups and inspects click timing; the server records received message names and sizes. | Do not add network scanning or synthetic input. Measure actual RTX-origin client-to-server messages. |
+| Files, errors, rendering, timing | The audited payload checks known bad source names; it does **not** enumerate every add-on folder, query DX level, or inventory all client convars. A different anti-cheat or a custom client probe can. | Test `file.Exists`/`file.Find`, errors and timing separately; absence of a Nova detection is not proof of invisibility. |
+
+The audited [default settings](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/nova/modules/config/defaultsettings.lua) enable the relevant command, convar, globals, module, hook, file and net-scan checks. Server operators may configure a different response, including a ban. Do not patch or install Nova on a real server as part of this package change.
+
+## Inventory and proposed disposition
+
+The source audit covers the combined package parts named by [`packages/README.md`](../../packages/README.md), the companion, `loader/client`, `engine_guard`, `fs_accel`, `glass`, `vr`, and the separate gm_construct remaster patch recorded on the earlier branch. The final package inventory and a live realm probe must verify every row below before Phase 2 can claim it is complete.
+
+| Surface | What an unrelated remote server sees; what server-sent client Lua sees | Needed there? | Proposed disposition and cost |
 | --- | --- | --- | --- |
-| Client console commands | Wraps `concommand.Add` and `concommand.Run`; at start and every 20-300 s enumerates `concommand.GetTable()`, lower-cases each name and searches it for each of **255** signatures (`NOVA_SHARED.ac_cc`), plain-substring style | on | **`cfrtx_reload` and `poolrtx_reload` matched `x_reload`.** No other name did. |
-| Client convars | `ConVarExists` on a list of known cheat cvar names; no enumeration of our convars | on | none: our names are `rtx_*`, `nativeloader_*`, `mmdhl_*`, `nlglass_*`, `nlvr_*`, `dts_*`, `bbs_*`, `bloodoverhaul_*` |
-| Globals | `_G` lookups of known cheat globals (`aimbot`, `antiaim`, ...), not an enumeration | on | none |
-| Modules | Wraps `require` and matches the requested module name | on | none |
-| Files / functions / call stack | Inspects `debug.getinfo.short_src` of `hook.Add`, `concommand.Add`, `timer.Create`, `net.Start`, `vgui.Create`, `RunString`, `debug.getinfo` callers against cheat file/function names (`external` source too) | on | none: our sources are add-on paths; no file or function name on the list |
-| Hook manipulation | Keeps its own hooks in `hook.GetTable()` and reports removed/replaced ones; a heartbeat checks the payload's integrity | on | our render guard does not touch Nova's hooks |
-| Detoured functions | A setting exists; the 1.12.0 payload declares `_check_detoured_functions` but never uses it | on | not used by 1.12.0; noted for future versions |
-| Net scanning | Flags a client that calls `util.NetworkStringToID` 40 times | on | our code does not scan net strings |
-| RunString / external code | Blocks known cheat strings in `RunString`; reports a caller whose `short_src` is `external` | on | the verified catalog's chunks are `@lua/...`, never `external` |
-| Auto-click | `CreateMove` button timing, mean deviation and CPS | on | none; our features do not synthesize clicks |
-| Server side | `net.Incoming` records received channel names and sizes; signed send-Lua sessions; a concommand backup for detections | on | no channel reaches a server that did not register it (see §3) |
+| `poolrtx_reload` and separate-item `cfrtx_reload` | Server can invoke the known names; Nova or a client probe sees them in `concommand.GetTable()`. Nova 1.12.0 flags both before use. | No. | **Remove** both registrations and use the prior branch's RTX Remix menu actions. Old binds and server-invoked reloads stop working; local menu reload remains. The separate item's patch must be applied to that item's source before its own later release. |
+| `nativeloader_debug_run` and `nativeloader_debug_report` | Both currently register in the client realm. The first executes a recent unsigned local probe; the second writes reports. A server can issue their known names with `ply:ConCommand`, and client Lua can list them. | No. | **Do not register either on a remote client**, and keep an execution-time host check. Keep both in single-player and for the listen host. ADR 0336's debugging of someone else's remote client is lost. Existing local `data/nativeloader_debug` files are not deleted. |
+| Other client commands: `nativeloader_*`, `rtx_*`, `nlglass_*`, `mmdhl_*`, `mmdvmd_*`, `nl_vr_*`, `advmat_*`, `bbs_*`, `bloodoverhaul_*`, `dts_*`, plus debug material helpers | An unrelated server cannot list these directly but can invoke a known command; its client probe can list all registered names and callbacks. | Most are local UI, diagnostics or rendering controls; some call a net channel. | Audit every registration in the built GMA. Gate remote-only diagnostics and commands that cause server traffic; call local UI actions directly where practical. Keep renderer-essential controls and documented user settings. Renaming a command alone is not invisibility. A zero-command-table target would require replacing many add-on interfaces and may break binds and add-on integration. |
+| Client-local convars in companion, fixes, VR, glass and the load accelerator | Ordinary server Lua does not receive their values as userinfo, but a native server plugin may be able to query a named convar. Server-sent client Lua can call `GetConVar`/`ConVarExists` and inspect flags. | Yes for local renderer settings. | Keep client-local settings without `FCVAR_USERINFO`; test whether project-owned settings can and should use `FCVAR_SERVER_CANNOT_QUERY`. That flag cannot hide a name from server-sent client Lua. |
+| **Explicit userinfo**: Model Hotloader's `mmdhl_spawn_frozen`, `mmdhl_collide_with`, `mmdhl_secondary_backend`, `mmdhl_npc_health`, `mmdhl_prop_collide`, `mmdhl_prop_gravity`, `mmdhl_prop_physprop`; Advanced Material Editor's `advmat_backend`; Seamless Portals' `seamless_portals_size_x/y/z`, `seamless_portals_sides`, `seamless_portals_backface`, `seamless_portals_align`, `seamless_portals_snap_angle`, `seamless_portals_drawdistance` | Values enter the server's player info even if it did not install these add-ons. A client probe also sees the names. The relevant `CreateClientConVar` calls set `userinfo=true`. | Only when a server hosts those tools. | For a strict no-leak remote mode, migrate these to client-local settings and pass validated spawn/tool options only to a **cooperating** server. Do not create a second userinfo alias just for arbitrary remote servers. This changes third-party/tool behavior and may break those tools on servers that have an older server half. Also test reconnect from a listen game: a userinfo convar already created in the process may persist. |
+| **Implicit tool userinfo**: Sandbox creates a userinfo convar for **every** `TOOL.ClientConVar` entry as `<tool mode>_<key>` ([stool.lua](https://github.com/Facepunch/garrysmod/blob/master/garrysmod/gamemodes/sandbox/entities/weapons/gmod_tool/stool.lua)). The package ships entries for six `remix_rt_light_*` tools, `procedural_glass_tool`, `mmd_vmd_npc`, `mmdhl_separator`, `mmdhl_prop`, `advmateditor`, and `advanced_bodygroup` | These are player info strings and are therefore visible to an unrelated server even though the add-on source does not call `CreateClientConVar` itself. The tool mode, its key names and values can identify RTX or imported models. | Only when the server runs those tools. | Inventory each generated name in a live session. Disable the remote tool registrations or replace the tool protocol and settings with client-local controls where feasible; keep host tools. A local tool can be drawn without a working server tool, but placing lights, glass, props, bodygroups or motions on someone else's server would stop. |
+| **Replicated/server settings**: `rtx_glass_*` in `glass/addon` and Glass-Rewrite-Remix, `mmdhl_active_ragdoll`, `mmdhl_realistic_ragdoll`, physics/separator/server-limit settings, `advmat_serverside`/`advmat_max_asset_bytes`, `niknaks_datapackage_*`, `bbs_*` server modes, `dts_sv_allow_camera`, `mmd_vmd_npc_root_motion_origin`, and Sandbox-generated `toolmode_allow_<tool mode>` | A remote server sees its **own** setting if it installed the add-on; `FCVAR_REPLICATED` generally flows server-to-client, not as an RTX client report. A client probe can see local/mirrored names. | Yes only for the server half of these features. | Keep server-owned settings for single-player and listen hosts. On an unrelated remote server, do not create or update server state from the RTX client. Test which shared files register mirrored client convars; if a remote-only mirror can be omitted without breaking local rendering, omit it. Turning off the remote server half loses shared glass/physics/material/bodygroup controls. Earlier draft claims that glass had no replicated convars were incorrect. |
+| Client-to-server net messages | Examples include `remix_spawn_rt_light`, `remix_rt_light_apply`, flashlight/light-tool requests, Model Hotloader `mmdhl_*` sharing/actions, MMD `mmdvmd_*` requests, glass `nlglass_*`, VR `nlvr`, editor `AdvMat.*`, and bodygroup `advanced_bodygroup_tool_*`/`BBS.*`. The Model Hotloader may also send on another add-on's pooled `lf_playermodel_update` channel. `loader/client/bootstrap.lua` currently drops an unpooled channel but allows a pooled one. `RTXPlayerSpawnedFully` and `DTScreen_Track` are **server-to-client**, not client-to-server. | Only with a server half that explicitly supports the feature. | For unrelated remote servers, **send no package-origin application messages**. Identify and gate each send site in both normal and verified-bootstrap loading paths; a pooled name alone is insufficient proof of cooperation. Keep host traffic. Any remote-server feature that requires these messages stops unless the user later approves an explicit cooperation protocol. Count names, messages and bytes before/after. |
+| RTX add-on Lua on a server with `sv_allowcslua 0` | ADRs 0052 and 0336 make the hash-checked `gmsv_nlrtxclient` catalog run the main package and any subscribed RTX package's add-on Lua in the **client realm**. The server itself does not execute those files, but a client probe sees their registrations, globals and hooks. | The client's sky, lights, map remasters, render compatibility and tools need parts of it. | Retain renderer-critical client Lua while removing remote server-facing actions. Classify every packaged autorun before narrowing the catalog; skip gameplay/server-tool scripts on unrelated remote servers. This may remove enhanced map lights, glass/tools, imported-character interactions or other features in remote multiplayer where their server half is needed. Do not extend the catalog to arbitrary local add-ons. |
+| Prelude / DirectX answer | ADR 0246 installs a client prelude before the server's `includes/init.lua`: `render.GetDXLevel()` answers `mat_dxlevel` (usually 90) while RTX's real fixed-function level is 80. `NativeLoaderDXLevel` and `debug.getinfo` explicitly disclose the override to client Lua. Shader-capability probes can still see the real renderer. | The 90 answer keeps DX-level-gated servers accessible. | **Keep the answer unless the user chooses otherwise.** Keep honest diagnostics; do not spoof `debug.getinfo` or shader support. A strict client-probe invisibility goal conflicts with this ADR and may cause server refusal if the override is removed. A new ADR must state the chosen supersession. |
+| Render guard and DLib/ULib adapters | Client Lua can see `NativeLoaderRenderGuard`, replacement `hook.Call`/`hook.Add`, callback wrappers and source names. Ordinary server Lua cannot. Nova checks its own hooks; the prior live test had no alert here. | Yes: prevents RTX render faults with other add-ons. | Keep for renderer compatibility, with tests that Nova's hooks are untouched. Removing it or its DLib/ULib adapters risks returning white HUDs, missing effects and render errors. Encapsulating some public status can reduce casual markers but cannot make the detours invisible to arbitrary client Lua. |
+| Native modules and the companion menu | `gmsv_nlengineguard` runs in the **local** server realm; `gmsv_nlfsaccel` and `gmsv_nlrtxclient` can run in the client's **menu** realm despite their prefix. An unrelated dedicated server does not load these DLLs. The companion menu's globals are in the separate menu state. A client probe can still find deployed module files and some client native globals. | Yes for startup stability, load speed and bootstrap. | Keep these local functions. Audit `require` calls and native globals in the live client probe; do not claim the `gmsv_` prefix by itself means remote-server execution. The local/server realm of a listen host keeps every feature. |
+| Add-on files, Workshop list and loader records | Package parts deploy under `garrysmod/addons`, `garrysmod/lua/bin` and the game root. `DATA/native-loader/status.json`, `session.json` and the held `rtx-session.txt` marker identify an RTX start. `engine.GetAddons()` can reveal Workshop item `3829070317` even when unmounted. Server-sent client Lua may see mounted folders and local records through `file.Exists`/`file.Find`/`file.Read`; ordinary server Lua sees only its own disk. | RTX still needs runtime, assets and loader state. | Measure each search path and realm live. Moving deployed add-ons out of `addons` would change loader ownership/mounting and likely need a **loader change**, which needs separate user approval. Skipping Lua registration alone does not hide files; a package change cannot remove a Steam subscription from `engine.GetAddons()`. Do not return false data to a server's file API. |
+| Lua errors, output and timing | `GM:OnClientLuaError` can deliver client errors with paths and stacks to the server. `lua_error_url` can send them to a server-selected URL. Rendering and first-load CPU work affect client timing, while server traffic adds server work. | No error or traffic is inherently needed. | Fix observed errors, avoid automatic RTX diagnostics to unrelated servers, and measure client/server load. Do not suppress engine errors or fabricate timing. A renderer still has a measurable cost. |
 
-Nova does **not** read userinfo convars, and it does not enumerate our globals, hooks, files or net receivers. Its
-one false positive against us was the command-name substring: a lower-cased name containing `x_reload` is reported
-when the command is registered, whether or not it was ever run.
+## All routes from this client to a remote server
 
-We checked all **299** `concommand.Add` names in the shipped runtime code (companion, fixes add-ons, glass, VR,
-load accelerator, Model Hotloader, MMD player, Advanced Material Editor, Advanced Bodygroup Tool, Bullet Break
-Simulator, Blood Overhaul, Toolgun Screen, Remove Halo) against all 255 signatures with Nova's own matcher,
-including Lua pattern behaviour. **Two matched**: `poolrtx_reload` (client, in the main package) and
-`advmat_rtx_reload` (server-only file `advmat/sv_31_rtx_store.lua`). `cfrtx_reload` is in the separate gm_construct
-item and matched there. No pattern raised an error.
+These are independent of Nova Defender. The [realm model](https://wiki.facepunch.com/gmod/States), [client convar rules](https://wiki.facepunch.com/gmod/Global.CreateClientConVar), [command route](https://wiki.facepunch.com/gmod/Player:ConCommand), and [FCVAR flags](https://wiki.facepunch.com/gmod/Enums/FCVAR) establish the routes. The source locations below identify what this repository puts on each one. A server's own installation of one of these add-ons is **not** evidence that this player's RTX package sent it anything.
 
-## 2. What our package exposes to a server or to server-side Lua
+| Route | Concrete trace in this package | Can server Lua/native code observe it? | Phase 2 treatment or limit |
+| --- | --- | --- | --- |
+| Player userinfo | The explicit names in the table above, **plus** Sandbox's generated `<tool mode>_<key>` for every shipped `TOOL.ClientConVar`. The tool modes are `remix_rt_light_sphere`, `remix_rt_light_rect`, `remix_rt_light_distant`, `remix_rt_light_disk`, `remix_rt_light_cylinder`, `remix_rt_light_bonemerge`, `procedural_glass_tool`, `mmd_vmd_npc`, `mmdhl_separator`, `mmdhl_prop`, `advmateditor`, `advanced_bodygroup`. Native GMod settings such as `cl_playermodel` are another route when a player chooses a Model Hotloader body. | `Player:GetInfo*` reads any `FCVAR_USERINFO` key by name, regardless of whether that server installed the add-on. The values are sent on change. | Enumerate the **actual** userinfo table in the PoC before designing a migration. Remove project-specific userinfo from the remote client if strict server silence is required; do not remove the game's own player model state, which is visible as gameplay. Tool use on remote servers may fail. A client convar created with userinfo in an earlier local game can persist after reconnect, so test both connection orders. |
+| Named client convar query by native server plugin | The package creates many client-local `nativeloader_*`, `rtx_*`, `dts_*`, `mmdhl_*`, `nlglass_*` and related convars; the RTX session also changes stock engine convars such as `mat_dxlevel` and `mat_queue_mode`. | GMod Lua's `GetInfo` requires userinfo, but Source's `FCVAR_SERVER_CANNOT_QUERY` exists specifically to deny native server queries. Whether the PoC build exposes that native query must be measured; do not claim ordinary server Lua can call it. | Test a named query on a disposable server plugin if available. Add the no-query flag to project-owned local convars where supported, after checking that it does not break GMod or the renderer. The stock engine variables remain a residual trace. |
+| Client console command or server command | A remote server can invoke known client commands; its anti-cheat can inspect the client table. The client may also send a server-side command with `RunConsoleCommand`: the companion's `nativeloader_rtx_defaults` currently calls `nativeloader_rtx_defaults_server` without a host guard. `nativeloader_lag_report_server` is already host-gated; the sky's `sv_skyname` changes are single-player-only. Tool and spawn-menu actions use the game's normal server commands. | A server can log a received server command and may see output/effects. An invoked client command is visible to a server-sent client probe even if it returns nothing. | Remove the two confirmed reload names, unregister remote debug commands, and add a host guard to any client call aimed at a project server command. Audit all `RunConsoleCommand`, `game.ConsoleCommand`, `Player:ConCommand` and menu actions for remote traffic. Do not count local setting changes as server commands without a live trace. |
+| Net message | The repo has `net.SendToServer` call sites in the Model Hotloader, MMD player, Advanced Material Editor, bodygroup tool, bullet/bodygroup simulator, glass, VR and Remix light/flashlight tools. `mmdhl_install_status` retries automatically after joining; `mmdhl_workshop_ready` and `mmdhl_scene_active` are already host/single-player gated. Other sends follow state changes or a player action. The Model Hotloader's `lf_playermodel_update` send targets another add-on's channel if it is pooled. `RTXPlayerSpawnedFully` and `DTScreen_Track` are server-to-client. | A server receives only a message on a channel it pooled; a name collision or another installed add-on can make a channel available. The current verified catalog checks only that a name is pooled, not that its receiver is our cooperating server half. | Capture exact names, directions, call sites, counts and bytes on a server with and without each counterpart. Gate all client-to-server sends in an unrelated remote session, including automatic sends and the cross-add-on channel. This stops remote features that require server cooperation. Never suppress a server's unrelated messages. |
+| Client Lua error | Source locations and stack traces from RTX, enhancement and probe scripts can reach `GM:OnClientLuaError`; a server can also configure `lua_error_url` to collect client errors. `ProtectedCall` still reports an error. | Yes, without installing our add-on. | Make normal remote initialization error-free, verify `OnClientLuaError` and the server-selected error URL in a disposable fixture, and leave honest error handling in place. Hiding errors by intercepting the engine's reporting path is excluded. |
+| Gameplay and entity state | Selecting a Hotloader player model changes `cl_playermodel`, the player model path and sometimes NW2 keys such as `MMDHLRole`/`MMDHLArms`; server-backed Hotloader, MMD, glass, material, bodygroup, light and tool features create or change entities, submaterials, animations and input. VR sends motion/input to its local server and is intended to be single-player-only. | Yes if a remote server accepts and runs these features; entity/model and user-command effects are ordinary gameplay. | Preserve the game's normal movement and player identity. Disable package-specific remote gameplay requests when invisibility is chosen. Do not promise that a player using an imported model or server-side tool looks identical to one who is not. |
+| Connection, performance and traffic profile | Loading the renderer can change frame cadence and the timing of input or net messages. Repeated client requests could increase server tick work; the server can measure packet sizes, user-command timing, ping and join time. | Yes, but these are indirect, non-unique signals. | Measure matched PoC sessions with and without RTX. Remove package-origin requests and work that drives server callbacks; do not invent a guarantee that GPU rendering has no timing effect. |
 
-Audited: `companion/nativeloader/lua`, `packages/fixes/garrysmod/garrysmod/addons`, `glass/addon`,
-`vr/addon`, `fs_accel/addon`, `packages/model-hotloader`, `packages/character-motion-importer`,
-`packages/advanced-material-editor`, `packages/advanced-bodygroup-tool`,
-`packages/procedural-bodygroup-destruction`, `packages/blood-overhaul-rtx`, `packages/toolgun-screen`,
-`packages/remove-halo`, plus the C++ client module (`loader/client`) and the native modules `packages/fixes/modules`
-and `engine_guard/`, `fs_accel/`.
+## What a server-sent client Lua probe can inspect
 
-Three different audiences must be kept apart:
+The server can run code in the client realm using its own distributed script or `Player:SendLua`. The [file search paths](https://wiki.facepunch.com/gmod/File_Search_Paths) include `LUA`, `GAME`, `DATA` and `BASE_PATH`; [file.Find](https://wiki.facepunch.com/gmod/file.Find) and [engine.GetAddons](https://wiki.facepunch.com/gmod/engine.GetAddons) expose different parts of the installation. The table is a list of observable surfaces, **not** a proposal to alter what those general APIs tell the server.
 
-- **A. An ordinary server's Lua.** It never sees the client's Lua. It sees userinfo convars (`player:GetInfo*`),
-  net messages on channels it registered, and Lua errors the engine prints into its console.
-- **B. A server add-on that runs Lua on the client** (Nova, or any anti-cheat payload). It sees the client realm:
-  commands, convars, globals, hooks, files, timing.
-- **C. A server that runs named commands on the client** (`ply:ConCommand`). It can invoke anything in B's command
-  table.
+| Probe surface | RTX trace it can ask for | Can a package-only edit remove it while RTX remains active? |
+| --- | --- | --- |
+| Commands and convars | `concommand.GetTable()` names Lua commands and callbacks; known-name `GetConVar`, `ConVarExists`, `ConVar:GetFlags` and console `cvarlist` can reveal client settings, tool userinfo, `mat_dxlevel`, renderer toggles and engine flags. Running a known command tests its side effects. | Many optional commands can be omitted, and userinfo can be migrated, but renderer settings and stock engine convars remain visible. Convar names already created earlier in the same process can persist. |
+| Lua tables and callback identity | `_G` includes `NativeLoaderRTXStart`, `NativeLoaderRenderGuard`, `NativeLoaderDXLevel`, `NATIVELOADER_CLIENT_PAYLOAD`, RTX fixes/Remix API tables, Model Hotloader (`mmdhl`), material editor (`AdvMat`) and other add-on tables. `hook.GetTable()`, DLib/ULib registries, `timer.GetTable()`, `net.Receivers`, scripted-entity/weapon registries, `debug.getinfo` and function equality can expose callbacks, detours and source paths. The `remove-halo` part even replaces `halo.Add` with a no-op. | Optional status globals can be reduced, but render hooks, the DX prelude, the guard and add-on APIs have observable effects. Hiding the results only from a server's code would be probe-specific falsification. |
+| Script execution provenance | ADR 0052/0336's `gmsv_nlrtxclient` runs journal-verified RTX package and subscribed enhancement Lua despite `sv_allowcslua 0`. The prelude runs before the server's `includes/init.lua`. The bootstrap publishes `NATIVELOADER_CLIENT_PAYLOAD` with package names/counts/errors; `CompileString`/`RunStringEx` chunk names and `debug.getinfo` reveal source when sampled. | Skipping remote package Lua would remove many Lua traces but lose enhanced sky, map light and compatibility features; normal `sv_allowcslua 1` loading must also be addressed. The D3D9 renderer and mounted files would remain. Arbitrary subscribed RTX packages are outside this repository's static audit, so the catalog must be narrowed or each such package reviewed. |
+| Workshop and files | `engine.GetAddons()` lists subscribed item `3829070317` even when GMod does not mount it. `file.Exists`/`file.Find`/`file.Read` can test the deployed `addons/nativeloader`, `remixbinary`, map/enhancement folders, `lua/bin/gmcl_*` files, `rtx-remix/mods`, Remix config and loader markers. `DATA/native-loader/status.json`, `session.json`, `rtx-session.txt`, saved settings and `nativeloader_debug` files identify the start; `BASE_PATH`/`GAME` reach different roots and need live verification. | No. Removing a command or skipping Lua does not remove a Steam subscription or deployed files. Relocating mounted add-ons likely needs a loader change and still leaves the RTX runtime and `engine.GetAddons()` entry. Do not fabricate `file.Find` results. |
+| Renderer and picture | `render.GetDXLevel()` answers the started `mat_dxlevel` (usually 90) by ADR 0246, but `NativeLoaderDXLevel.real()` and Source's shader-support functions report the fixed-function capability. `mat_info` exposes the real hardware configuration. A client screenshot or pixel probe can see path-traced lighting, the RTX menu/overlay or ReShade. A native probe can inspect loaded D3D9/Remix modules and graphics API use. | No reliable complete hiding while RTX renders the scene. Removing the DX prelude can make some servers reject the client at level 80; faking shader capabilities risks directing add-ons to paths Remix does not draw. A native-process probe is beyond server-side Lua but makes the limit stronger. |
+| Timing and challenge behavior | A probe can time `file.Find`, hooks, frame rendering, `util.NetworkStringToID`, and the response to a server-created net channel or Lua error. The load accelerator changes filesystem lookup behavior; the guard changes hook dispatch and may produce diagnostic output. | Optional work can be reduced, but no finite test covers every future probe or every machine. Timing alone is not a sound identity test, yet it remains observable. |
 
-### 2.1 Console commands
+## Package parts covered by this survey
 
-| Surface | Where | Seen by A / B / C | Server needs it? | Decision |
-| --- | --- | --- | --- | --- |
-| `poolrtx_reload` | Poolrooms remaster, client autorun | – / nova: **flagged** / runnable | no | **Removed**; its action is **Reload Poolrooms RTX** in the RTX Remix menu (branch, ADR 0342) |
-| `cfrtx_reload` | gm_construct remaster, separate Workshop item | – / nova: **flagged** / runnable | no | **Removed** in the item; **Reload gm_construct RTX** menu action (branch patch, ADR 0342) |
-| `advmat_rtx_reload` | Advanced Material Editor, `sv_31_rtx_store.lua` (server realm) | server's own table only / no (never registered on the client) / no | server tooling | **Keep**, with a note: Nova scans the client's command table, not the server's; renaming would break admin scripts. |
-| `nativeloader_debug_run` | Companion, client autorun | – / registered / **runnable** | no (it runs arbitrary local Lua) | **Not registered on a remote server**; single-player and listen host keep it (this branch; ADR 0343) |
-| `nativeloader_debug_report` | Companion, client autorun | – / registered / runnable (writes local files) | no | **Not registered on a remote server**; single-player and listen host keep it (this branch) |
-| `nativeloader_*` status/menu commands (~40) | Companion | – / registered / runnable | no | Keep: client-only console output and panels; no name matches; no server state |
-| `rtx_*` (~150) | fixes add-ons (remixbinary, water, glass, mount-hl2rtx) | – / registered / runnable | no | Keep: client rendering only; names clean |
-| `mmdhl_*`, `mmdvmd_*`, `nlglass_*`, `nl_vr_*`, `dts_*`, `bbs_*`, `bloodoverhaul_*`, `advmat_*`, `abt_*` | the other parts | – / registered when their add-on runs / runnable | no (client tools) | Keep; their names are clean and they only change client state or send their own add-on's channels |
-| `get_vmt`, `print_vmt_path`, `remix_*` debug helpers | fixes add-ons | – / registered / runnable | no | Keep: read-only console output |
-| `rtx_agent_*` | fixes add-ons | excluded from the verified catalog | no | Keep excluded: the module's catalog already refuses them in multiplayer (`excluded()` in `loader/client/catalog.cpp`) |
-| `mmdhl_debug_capture`, `mmdhl_file_access` | Model Hotloader | registered when its add-on runs | no | Keep; the catalog excludes `mmdhl/debug.lua`; the file-access panel is local UI |
+[`tools/workshop.json`](../../tools/workshop.json) builds **17 parts**. The `files.json` indexes show no Lua in `runtime`, `reshade`, `emissives`, `glass`, `load-accelerator`, `vr`, `hl2-pbr-rtx` or `delirium-physics`; the packagers inject add-on Lua from `glass/addon`, `fs_accel/addon` and `vr/addon`, so a `files.json` count alone is not a complete package inventory. The `emissives.gma` currently available under `out/inputs` has no `.lua` filename in its bytes. A built GMA inventory must confirm all of these statements before implementation.
 
-`concommand.Run`-driven commands that the server can trigger are all client-side. The only two that execute
-arbitrary code or file output are the companion's debug pair; they are the ones this branch removes from a remote
-client's table.
+A read-only source ledger under `out/server-invisible/static-surface-locations.txt` lists **2,894** matching locations across the package and injected add-on source trees. Among them are 312 `concommand.Add`, 492 `CreateClientConVar`, 86 `CreateConVar`, 87 `TOOL.ClientConVar`, 134 `util.AddNetworkString`, 204 `net.Start`, 85 `net.SendToServer`, 357 `RunConsoleCommand`, 662 `hook.Add` and 229 local file-write/create references. These are source occurrences, **not** distinct exported names or confirmed remote traffic: comments, conditional files, generated names and server-to-client directions need classification. Other subscribed RTX packages are open-ended. The live GMA and client/server snapshots are the completeness check.
 
-### 2.2 Convars
+| Part or companion | Trace class to include in the before/after inventory |
+| --- | --- |
+| `runtime`, `reshade`, `hl2-pbr-rtx`, `emissives` | Native renderer/ReShade modules, configs, Workshop/package and mod files, graphics capabilities and rendered image; the last two are asset parts with no indexed Lua. |
+| `fixes` | `remixbinary`, Poolrooms, RTX Water, Glass-Rewrite-Remix, Seamless Portals, niknaks and `rtx_agent` files; client commands, userinfo light/portal tools, replicated glass/niknaks settings, net channels, hooks, Lua globals, engine/client modules and map/render side effects. `rtx_agent` is excluded from the verified multiplayer catalog but its files are still a file-probe surface. |
+| `remove-halo` | Client global `halo.Add` detour and its Lua file. |
+| `model-hotloader` | `mmdhl_*` userinfo/settings/commands/net, player model and NW2 identity, tool userinfo, Lua/native modules and asset paths. Some sends occur on join or selection. |
+| `advanced-material-editor`, `advanced-bodygroup-tool`, `procedural-bodygroup-destruction`, `character-motion-importer` | `advmat_backend` and tool userinfo, `AdvMat.*`, bodygroup/BBS/MMD net channels, replicated server settings, globals/hooks and server-backed edits. |
+| `glass` | `nlglass_*` commands, net messages, replicated settings, implicit tool userinfo, client module, pane/debris effects. Distinguish it from Glass-Rewrite-Remix in `fixes`. |
+| `toolgun-screen`, `blood-overhaul-rtx` | `dts_*` client settings, server-owned `dts_sv_allow_camera`, `DTScreen_Track` server-to-client and tool behavior; blood's packaged Lua/data and client effects. No automatic client-to-server blood channel was identified in the static scan. |
+| `load-accelerator`, `vr`, `delirium-physics` | Process-wide filesystem hooks and timing, local-only VR `nlvr` motion channel/module, local-host-only Delirium `gmsv_` module. Test that remote VR/Delirium never sends or loads. |
+| `companion` and `loader/client` | Main-menu scripts (separate menu realm), client status/guard/DX prelude/debug/sky/lag commands and data markers, local-server engine guard, verified source catalog and its public client payload status. |
+| Other subscribed RTX packages under ADR 0336 | Their add-on Lua is force-run in the client realm and can add any of the above traces. Only known remasters such as gm_construct can be audited from their source here; an open-ended subscription rule prevents a finite claim about **all** enhancements. |
 
-| Kind | Names | Seen by | Server needs it? | Decision |
-| --- | --- | --- | --- | --- |
-| Companion and fixes client settings | `nativeloader_*`, `rtx_*` (`CreateClientConVar`, not userinfo, not replicated) | – (A cannot see client convars; B can) | no | Keep: client rendering and menu settings |
-| Third-party userinfo convars shipped in the package | `seamless_portals_*` (GMod Seamless Portals Remix), `mmdhl_npc_health`, `mmdhl_prop_collide`, `mmdhl_prop_gravity`, `mmdhl_prop_physprop`, `advmat_backend` | **A** (`player:GetInfo()`), B | the server add-on reads them when it is installed (spawn settings, portal tool size) | **Keep**, documented: they are the add-ons' own server cooperation; hiding them would break features on servers that install those add-ons. No name matches an anti-cheat list. |
-| Replicated convars | `niknaks_datapackage_*`, `mmdhl_active_ragdoll`, `mmdhl_realistic_ragdoll`, `mmdhl_physics_editor*`, `advmat_serverside` | **A** (server convar list and mirrored values) | yes, where the add-on runs a server component | **Keep**: legitimate server settings; they exist because the server's copy of the add-on created them, not because the client pushed them |
+## Phase 2 proposal after the user's decision
 
-No convar of the companion, the G1 glass add-on (`glass/addon`), VR, the load accelerator or the fixes' own remaster
-add-ons (remixbinary, rtx_water, gm_poolrooms_rtx) is FCVAR_REPLICATED or FCVAR_USERINFO. The fixes part's own
-Glass-Rewrite-Remix add-on brings one replicated server setting (`rtx_glass_expensive_shards`), and its two other
-third-party add-ons bring their own (GMod Seamless Portals Remix's tool userinfo and niknaks' data-package limits);
-a server sees the Model Hotloader's and the other parts' shared settings only when it also runs those add-ons, and
-otherwise the userinfo strings are inert.
+1. Treat the user's choice to keep RTX and enhancements as the boundary. Compare every result against a vanilla client; do not call a package-only edit complete invisibility where `engine.GetAddons`, files or the renderer still distinguish it.
+2. Work on an isolated `codex/` branch and leave DeepSeek's `out/worktrees/nvi` untouched. Review and reuse its completed Nova and menu work. Keep package work separate from loader changes.
+3. Implement the approved remote-client boundary, with a shared and tested host classification. Preserve all single-player and listen-host behavior. Eliminate the two confirmed Nova command signatures and unregister remote debug runners. Then remove or gate the approved explicit **and implicit tool userinfo**, native-queryable settings where possible, outgoing net, server-command calls, and nonessential command surfaces from **both** normal GMod add-on loading and the verified catalog path. Narrow ADR 0336's open-ended subscribed-package Lua rule if the user expects this project's audit to cover every enhancement.
+4. Write a new ADR superseding the affected decisions in ADRs [0052](../decisions/0052-scoped-rtx-multiplayer-bootstrap.md), [0246](../decisions/0246-the-directx-level-servers-see.md) and [0336](../decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md), as well as any earlier Nova branch ADR it changes. Do not edit accepted ADRs. Update every changed script's adjacent `.md`, CHANGELOG (player/server-owner effect first), ROADMAP and RESEARCH. Import changed package inputs only through the documented tooling.
+5. If a necessary surface cannot be closed without the loader, stop that part and present the exact loader change and trade-off for approval before editing loader code.
 
-### 2.3 Net messages
+## Phase 3 acceptance plan
 
-- The verified multiplayer path wraps `net` for the package-owned environments: `net.Start` on a channel the
-  server has not registered is dropped locally, `BytesWritten` reports 0 and nothing is sent (`bootstrap.lua`,
-  ADR 0052). `NATIVELOADER_CLIENT_PAYLOAD.missing_server_channels` records what was dropped, locally.
-- An ordinary add-on that calls `net.Start` for an unregistered channel is refused by the engine; no bytes reach
-  the server and no server-side hook sees them.
-- Channels that do reach a server (Model Hotloader sharing, MMD, VR, glass) are ones its own copy registered, and
-  they carry gameplay the server asked for. Nova's `net.Incoming` records their names and sizes; none is
-  suspicious and none is our project control channel.
-- **Decision: keep.** No client→server traffic exists for a server that does not run the add-on.
+- Unit tests for each approved hidden surface: remote versus single-player/listen host command registration and execution; **explicit and Sandbox-generated** userinfo/replicated flags and reconnect persistence; named native convar query when available; every outgoing net channel and server command; verified-catalog autoruns; prelude and hook safety; file visibility measured rather than assumed. Re-run existing multiplayer, render-guard, DX and debug tests.
+- Run `tools/test.ps1 -Config Release` from the worktree. Put all scratch and evidence under `out/`; use `tools/lib/hidden_desktop.py` for test windows. The Debug `fs_accel` gate is known to fail and is not the release gate.
+- Coordinate a dedicated or listen-server comparison with the same Nova Defender version, server settings, client build and actions: join, `poolrtx_reload` (expected absent after), map change, RTX menu, debug report. Add a separate **generic probe server** without Nova and a second server with the matching enhancement add-ons, so Nova's signature set is not the acceptance boundary. Use a PoC client, never the field install. Ask before any Workshop subscription or steamcmd download. The existing source copy under `out/` can be used without a new download. Host on a LAN address, not `127.0.0.1`; run `srcds` visibly or headless because it fails on the hidden desktop.
+- Run **two probes**: (a) server-realm Lua/native query for every userinfo key, named client convars, received net names/bytes, commands, Lua errors, entity/NW2/model changes and server tick cost; (b) server-sent client Lua for `concommand.GetTable`, convars/flags, `_G`, hook/DLib/ULib tables, timers, net receivers, `debug.getinfo`, `engine.GetAddons`, `file.Exists`/`file.Find`/`file.Read` over `LUA`, `GAME`, `DATA` and available base paths, loaded modules, DX/capability answers, a screenshot/pixel sample and timing. Run these at menu entry, join, map change, reload action, debug-report attempt and a listen-to-remote reconnect. Compare names, values and counts with a vanilla PoC client on the same server and action sequence. Record **every residual difference**; a zero-difference claim fails if any probe finds one.
+- Put raw evidence in `out/server-invisible/` and a measured report in `docs/handover/server-invisible-report.md`, including anything not tested. Then stop before any commit to `main`, push, merge or Workshop publication; leave a dated handoff with branch, evidence and next step.
 
-### 2.4 Client Lua in a server's realm (ADR 0052 and ADR 0336)
+## Accepted boundary and remaining limit
 
-On a server that blocks local client Lua, the `gmsv_nlrtxclient_win64.dll` catalog runs the RTX package's own
-add-on Lua (and, since ADR 0336, another subscribed RTX package's add-on Lua) in the **client** realm, hash-checked
-from the committed journal. On the dedicated fixture in the branch evidence: 63 scripts, 0 load errors.
-
-- Seen by A: nothing directly, except (i) a runtime Lua error, which GMod may print in the server's console, and
-  (ii) userinfo/net items those scripts create.
-- Seen by B: everything those scripts register, which §2.1-2.3 lists.
-- **Decision: keep the catalog.** It is what makes the remaster's sky, sun, lights and visibility work on servers
-  (ADR 0336, the user's decision of 2026-12-03). Removing it would lose RTX on servers and is not needed for the
-  false positives. The scripts must instead keep their registers clean, which this branch enforces.
-- The menu scripts (R24) run in the engine's **menu** realm only; a server's client-realm Lua cannot reach them.
-- `NATIVELOADER_CLIENT_PAYLOAD` is a read-only status table in the client realm (identity, count, errors,
-  packages, dropped channels). It is readable by B. **Decision: keep**; dropping it would require rebuilding the
-  embedded `bootstrap.lua` inside `gmsv_nlrtxclient_win64.dll` for no anti-cheat benefit, and it names no cheat.
-
-### 2.5 The prelude and the DirectX level (ADR 0246)
-
-- In a multiplayer client realm the companion's `dxlevel.lua` runs before the engine runs that realm's
-  `includes/init.lua`, so before any server Lua; `render.GetDXLevel()` answers `mat_dxlevel` (90) instead of
-  RTX's 80. This is the feature: servers that refuse DirectX 8 players used to reject every RTX player.
-- Seen by A/B: the answer itself (by design); `NativeLoaderDXLevel` (a table with the engine's real answer and the
-  switch) is readable by B; `debug.getinfo(render.GetDXLevel)` names the file.
-- **Decision: keep the answer and the table.** Hiding the answer would defeat ADR 0246; the table is the
-  documented transparency that lets a server owner tell an override from a lie, and Nova has no rule about it.
-  ADR 0246's own trade-off stays: a server that checks `render.Supports*` or `mat_info` can still see the real
-  state.
-- `__NATIVELOADER_CLIENT_PRELUDE` is a raw global only while the prelude runs; it is removed before the realm's
-  `includes/init.lua`.
-
-### 2.6 The render guard's hook detours (ADR 0052, ADR 0256, ADR 0257)
-
-- The guard replaces `hook.Call` and wraps `hook.Add` in each client realm, and works inside DLib's and ULib's
-  own hook libraries. That is what keeps incompatible add-on render callbacks from breaking the RTX session.
-- Seen by B: `hook.Call` is a Lua function whose source is our add-on; `NativeLoaderRenderGuard` is a global;
-  a probe can see the wrapper. Nova wraps `hook.Add` itself and checks its own hooks, but our guard neither
-  removes nor replaces them; it does not touch Nova's records. No Nova rule fires.
-- Seen by A: nothing.
-- **Decision: keep.** No server needs it, but removing it would bring back the crashes and visual breakage it was
-  written for. The audit records it as visible only to code that already runs in the client realm.
-
-### 2.7 Native modules in the server realm (engine guard, load accelerator)
-
-- `gmsv_nlengineguard_win64.dll` and `gmsv_nlfsaccel_win64.dll` load in a **server realm**, which exists only in a
-  game the player hosts (single-player or a listen server). A remote dedicated server never loads them. On a
-  listen host they are the host's own server and its owner can see them; that is not "another player's server".
-- `gmsv_nlrtxclient_win64.dll` is the menu-realm client bootstrap described above; it is not a server module.
-- **Decision: keep.** Nothing to hide from a remote server; a loader change would be needed to make the
-  deployment differ, and none is warranted.
-
-### 2.8 The companion's menu realm
-
-The menu scripts run only in the engine's MENU state, in the player's own game. A remote server has no Lua state
-there and its client-realm payload cannot reach it. The menu's `__NATIVELOADER_MENU_API` is removed after the
-scripts run. **Keep; no change.**
-
-### 2.9 The enhancement packages and the other parts
-
-- **Poolrooms and gm_construct remasters:** the reload commands are gone (branch). Everything else they do is
-  client rendering, sky and lights.
-- **RTX Water, Glass-Rewrite-Remix, Mount HL2RTX, GMod Seamless Portals Remix, niknaks:** client commands and
-  client rendering; the only server-visible items are the third-party userinfo/replicated convars in §2.2. Keep.
-- **Model Hotloader:** client rendering and physics; its server modules exist only where the server installs the
-  add-on. Its client net messages use channels the server must have registered. Keep.
-- **MMD player:** `mmdvmd_play`/`mmdvmd_stop` are server commands of its own server Lua; client commands and net
-  messages are its own. Keep.
-- **VR:** single-player only by decision (V5 skipped); the `nlvr` channel only reaches its own server module. Keep.
-- **Glass:** `nlglass_*` client commands and its own channels; keep.
-- A future subscribed RTX package's Lua can still run on servers through ADR 0336. The rule this branch sets (no
-  anti-cheat command names, no remote debug runners) applies to the packages this repository builds; another
-  author's package is their responsibility, and the item cannot be signed today.
-
-### 2.10 Files, errors and timing
-
-- `data/nativeloader_debug/{probes,out,reports}` were written by the debug runners. After this branch they exist
-  only in single-player and on a listen host. Earlier files stay on the player's disk; they are local and not sent.
-- `file.Find("addons/*", "LUA")` from B lists our add-on folders (`nativeloader`, `remixbinary`, `nlglass`, ...).
-  Renaming them would be a loader and package-format change for no detection benefit; Nova's bad-file list does
-  not contain any of these names.
-- Loaded modules: `lua/bin` holds `gmcl_*`/`gmsv_*` names; none is on Nova's module list.
-- Lua errors: the bootstrap catches per-script load errors and prints them client-side; a runtime callback error
-  can still reach the server's console through the engine. The branch evidence measured 0 errors in 63 scripts;
-  the residual is documented rather than suppressed (suppressing the engine's error channel would hide real
-  faults from players and admins).
-- Timing: the RTX work runs at map load and on render hooks; nothing toggles buttons or spams commands, so Nova's
-  auto-click detector has no signal.
-
-## 3. What changes
-
-1. **Reused from `codex/rtx-nova-compatibility`:** the reproduction and the two menu actions (ADR 0342), the
-   single-player probe gate (ADR 0341), the Nova 1.12.0 operator patch, and the dedicated-server evidence. The
-   commits are `76779f7f` and `520a90fd`, cherry-picked onto `main` at `295c5495`.
-2. **New (ADR 0343):** the companion's two debug commands are **not registered at all** on a remote server; they
-   exist in single-player and on the listen host. The in-command single-player check stays as defence in depth
-   (a listen host that later loses its host state still refuses).
-3. **New:** a signature audit test over every shipped `concommand.Add` name and Nova's shared signature table
-   (kept outside the repository, used as test data from `out/`), so a future command name cannot reintroduce the
-   false positive silently.
-4. **New:** this plan, the ADR, the report, the handover entry, the changelog line and the roadmap entry; the
-   debug script's `.md` and the test harnesses are updated with it.
-5. **Not changed, deliberately:** the verified catalog (ADR 0336), the DX level answer and its table (ADR 0246),
-   the render guard's hooks, the native modules, the third-party userinfo/replicated convars, and
-   `NATIVELOADER_CLIENT_PAYLOAD`. Each has a reason in §2.
-
-## 4. Trade-offs
-
-- **Debugging on a remote server is gone.** After this branch an agent can debug a client only in single-player or
-  on a listen host, where the commands still exist. ADR 0336's "reports need no file, any agent can debug on any
-  server" is withdrawn for the reports and the probes alike, because the report command is itself a registered
-  client command a server can invoke and a probe can see. The user chose invisibility for the debug runners.
-- **Console reloads are gone.** Key binds, scripts and server commands that called `poolrtx_reload` or
-  `cfrtx_reload` stop working. The action is on the spawn menu's RTX Remix bar, on the map it belongs to.
-- **A server can still identify RTX** through `render.GetDXLevel()` (by design), `render.Supports*`, `mat_info`, a
-  client Lua probe's `_G` scan, the add-on folders and the userinfo convars of third-party add-ons. None of these
-  is an anti-cheat rule in Nova 1.12.0. Complete invisibility from arbitrary client Lua is not achievable while
-  the code runs in that realm; the plan and ADR 0343 say so instead of claiming it.
-- **The Nova server patch is no longer needed for the two reload names**, but operators on 1.12.0 may still apply
-  it; it is kept in the handover folder and is not part of the package.
-- **Server features that need the server to run our add-ons** (Model Hotloader physics editor, MMD playback over
-  the network, glass tools, VR's server half) still work where the server installs those add-ons; their convars
-  stay visible there. Hiding them would break those features on cooperating servers.
-
-## 5. Test plan
-
-Unit:
-
-- `tools/tests/test_server_invisible.py` (new): every `concommand.Add` name in the shipped code is checked against
-  Nova 1.12.0's shared signature table when `out/server-invisible/nova-defender` is present (the test skips without
-  it and always checks the structural rules); the companion's debug pair is absent for a remote client and present
-  for single-player and a listen host; no companion/fixes/glass/VR/load-accelerator client convar is userinfo or
-  replicated.
-- `debug_commands_harness.lua` gains a `remote` scenario (no commands registered) and registers the commands for
-  the `listen` and single-player scenarios; the existing `probe`, `stale`, `names`, `errors`, `reports` cases run
-  as a listen host.
-- The existing 18 focused Lua tests, `test_render_guard.py`, `test_multiplayer_dxlevel.py` and the C++ tests stay
-  green.
-
-Release gate:
-
-- `tools\test.ps1 -Config Release` from the worktree (the Debug gate has the known `fs_accel` failure).
-
-Live, coordinated:
-
-- The dedicated fixture and client copy from the earlier round (`out/nova-compatibility` and the branch's
-  `out/nr`), with stock Nova Defender 1.12.0 and `sv_allowcslua 0`.
-- Before: the published main package (`0.0.0-dev.20261205080948+4b1302bf`) and the original gm_construct item.
-  After: this branch's package and the patched gm_construct item.
-- A server add-on runs a client-side probe in the client realm and writes a JSON snapshot: the command table, the
-  global names, hook names, net receiver names, `file.Find("addons/*", "LUA")`, `render.GetDXLevel()`,
-  `NativeLoaderDXLevel`, `NATIVELOADER_CLIENT_PAYLOAD`, `player:GetInfo()` from the server's side, and the Lua
-  error count. The same actions in both runs: join, run `poolrtx_reload` (it exists only before), a map change,
-  open the RTX menu, run `nativeloader_debug_report`.
-- Record Nova verification and every `Anticheat detection` line before and after; record the server console for Lua
-  errors; confirm single-player: sky, lights, the companion menu and the reload action.
-- Evidence: `out/server-invisible/`; report: [server-invisible-report.md](server-invisible-report.md). Not tested
-  and why is listed there.
-
-## 6. Sources
-
-- [Nova Defender 1.12.0](https://github.com/Freilichtbuehne/nova-defender/tree/1.12.0): licence, signature table
-  (`lua/autorun/nova_sh_init.lua`), command and payload checks (`lua/nova/modules/anticheat/anticheatpayload.lua`),
-  settings defaults (`lua/nova/modules/config/defaultsettings.lua`).
-- [ADR 0052](../decisions/0052-scoped-rtx-multiplayer-bootstrap.md) (the verified multiplayer bootstrap),
-  [ADR 0246](../decisions/0246-the-directx-level-servers-see.md) (the DX level),
-  [ADR 0336](../decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md) (other RTX packages' Lua and the
-  debug runners), [ADR 0341](../decisions/0341-rtx-debug-probes-are-single-player-only.md) (the earlier probe
-  gate), [ADR 0342](../decisions/0342-reload-map-remasters-from-the-menu-bar.md) (the menu actions).
-- The branch's dedicated-server evidence: [nova-defender-compatibility-report.md](nova-defender-compatibility-report.md)
-  and [rtx-map-reload-menu-report.md](rtx-map-reload-menu-report.md).
+An RTX client cannot be indistinguishable from a vanilla client to arbitrary server-sent client Lua while the renderer remains active. The subscribed Workshop item, mounted/deployed files, Lua callback provenance, fixed-function shader capabilities and rendered picture each independently reveal it. The user explicitly chose **RTX and enhancements retained** with avoidable signals reduced. The before/after report must name every residual client-probe difference; neither Nova compatibility nor removing the two reload commands proves universal invisibility. Implementation stops before any main commit, push, merge or Workshop publication until the user says otherwise.

@@ -252,6 +252,20 @@ elseif scenario == "notice" or scenario == "notice-hints-off" or scenario == "no
         advance(0.2) assert(notice.removed, "gone after fifteen seconds")
         checkHint(sandbox) -- the sandbox hint, if any, is unchanged and shown once
     end
+elseif scenario == "defaults-route" then
+    local commands, sent = {}, {}
+    concommand.Add = function(name, fn) commands[name] = fn end
+    RunConsoleCommand = function(name) sent[#sent + 1] = name end
+    cookie = {GetString = function(_, default) return default end, Set = function() end}
+    local host = arg1 == "listen"
+    game = {SinglePlayer = function() return arg1 == "single" end}
+    LocalPlayer = function() return {IsListenServerHost = function() return host end} end
+    IsValid = function(value) return value ~= nil end
+    dofile(lua .. "autorun/nativeloader_defaults.lua")
+    assert(commands.nativeloader_rtx_defaults, "the local reset command exists")
+    commands.nativeloader_rtx_defaults()
+    assert(#sent == (arg1 == "remote" and 0 or 1), "the server reset command runs only on a host")
+    if #sent == 1 then assert(sent[1] == "nativeloader_rtx_defaults_server") end
 elseif scenario == "migration" then
     dofile(lua .. "autorun/nativeloader_defaults.lua")
     CreateClientConVar("nativeloader_sky_time_passes", "1")

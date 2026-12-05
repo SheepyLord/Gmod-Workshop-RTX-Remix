@@ -1,5 +1,25 @@
 # Testing
 
+## RTX remote-server trace round (2026-12-05)
+
+Use the disposable client and dedicated server in the branch's `out/server-invisible/fixture`, never the field
+install. `tools/lib/hidden_desktop.py` runs the client; `srcds` needs its own visible or headless console and binds
+the LAN address. Repeat the same two maps and actions with the published package and the branch package: join,
+run the old reload command if registered, open the RTX Remix bar and use the reload action, change map, request a
+debug report and snapshot the client realm. Compare Nova detection and verification, the server's named
+`Player:GetInfo` values, commands, hooks, net receivers, local files, DX answer, verified script count and errors.
+Run the final candidate with `sv_allowcslua 0`; a `1` comparison is supplementary. Do not subscribe or download
+anything through Workshop or steamcmd without the user's approval. A branch-only Release gate is
+`tools/test.ps1 -Config Release`; the Debug `fs_accel` failure is known. The measured outcomes and limits belong in
+[server-invisible-report.md](handover/server-invisible-report.md).
+
+For the classic-defaults route, add a disposable server command listener and invoke the client reset **after**
+the map/light snapshots. Keep that evidence apart from the lighting comparison: the reset deliberately changes
+saved client settings, so a subsequent run must use a fresh PoC copy. The final clean `sv_allowcslua 0` comparison
+is under `out/server-invisible/{before,after}` and the reset listener evidence under
+`out/server-invisible/{defaults-before,defaults-after}`. The single-player and listen-host checks are under
+`out/server-invisible/{sp-final,listen-final-allowlua}`.
+
 For patch 0117, repeat NIGHT2's fixed-exposure midnight shots at the editor defaults, then NIGHT1's
 40° solar eclipse from first contact through totality and back. Use debug view 200 to compare the
 sky away from the Sun, a cloud and a sunlit wall. Check both star sources and the exposed solar limb

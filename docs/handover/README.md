@@ -2,6 +2,17 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · RTX server trace follow-up** on `codex/rtx-server-trace`, an independent worktree based on
+  DeepSeek's `8baea316` without changing `out/worktrees/nvi`. [ADR 0344](../decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md)
+  makes the host's debug commands appear after a late listen start and disappear on exit, with no debug lifecycle
+  hooks on a remote client; resetting classic settings no longer calls a remote server command. Stock Nova on a
+  disposable dedicated server with `sv_allowcslua 0` went from six detection lines to zero, 63 verified scripts
+  and zero payload errors remained, and both remasters kept 116/107 lights. A named server Lua probe still found
+  nine project-specific userinfo keys; arbitrary client Lua can still identify RTX. Single-player and listen-host
+  checks passed. The Release gate passed conventions, 60/63 CTests and 2,675 Python cases (4 failed, 14 skipped);
+  the three native and four Python failures and their isolated reruns are in the [report](server-invisible-report.md),
+  with evidence under `out/server-invisible/`. The user's field log/gluapack check is deferred at their request.
+  Next: review the residual visibility and the branch; no main commit, push, merge or Workshop publication.
 - **2026-12-05 · DeepSeek · RTX servers cannot see the package's debug commands or its reload names**, on
   `codex/rtx-server-invisible` (worktree `out/worktrees/nvi`, from `main` at `295c5495`), carrying
   `codex/rtx-nova-compatibility`'s two commits (the menu reloads, ADR 0342, and the single-player probe gate,

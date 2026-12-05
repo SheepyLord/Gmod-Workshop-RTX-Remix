@@ -14,6 +14,11 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Server-invisible RTX (2026-12-05)
 
+- **Players on another server keep the RTX map lights and reload menus while the client's public command list no longer registers the verified packages' Lua commands.**
+  Poolrooms and gm_construct still created 116/107 lights, and stock Nova verified the dedicated test without
+  detections. A deliberate server-sent script can still recover the private command callbacks through Lua
+  introspection, and other RTX traces remain. This is an experimental branch candidate, not full invisibility.
+  [ADR 0346](docs/decisions/0346-verified-client-lua-keeps-its-own-global-table.md).
 - **Players keep RTX lighting and the enhancement packages while direct `_G` enumeration by other servers' client Lua shows fewer RTX names.**
   The verified client bootstrap now keeps its scripts' global assignments in their shared private table;
   the package DLL labels verified catalog execution separately from other top-level client Lua. In the

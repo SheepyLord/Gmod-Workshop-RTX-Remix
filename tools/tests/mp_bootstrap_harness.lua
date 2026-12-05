@@ -184,6 +184,18 @@ function originalHook.Add(event, name, fn)
 end
 function originalHook.Remove(event, name) if hooks[event] then hooks[event][name] = nil end end
 hook = originalHook
+local publicCommands, forwardedCommands = {}, {}
+local originalConcommand = {
+    Add = function(name, callback) publicCommands[name] = callback end,
+    Remove = function(name) publicCommands[name] = nil end,
+    GetTable = function() return publicCommands end,
+}
+concommand = originalConcommand
+local function engineRunConsoleCommand(name, ...)
+    forwardedCommands[#forwardedCommands + 1] = {name, ...}
+    return 'engine-command'
+end
+RunConsoleCommand = engineRunConsoleCommand
 hooks.InitPostEntity.before = function() oldInitCalls = oldInitCalls + 1 end
 hooks.Initialize = {before = function() oldInitCalls = oldInitCalls + 1 end}
 hooks.OnGamemodeLoaded = {before = function() oldInitCalls = oldInitCalls + 1 end}
@@ -323,6 +335,14 @@ assert(_G.__NATIVELOADER_CLIENT_API == nil, 'temporary API leaked while running 
 assert(NATIVELOADER_VERIFIED_MULTIPLAYER == true, 'verified marker missing from owned environment')
 assert(_G.NATIVELOADER_VERIFIED_MULTIPLAYER == nil, 'verified marker leaked globally')
 RecordOwnedEnvironment(getfenv(1))
+concommand.Add('rtx_private_fixture', function(_, _, args)
+    assert(args[1] == 'owned')
+    PRIVATE_COMMAND_RUNS = (PRIVATE_COMMAND_RUNS or 0) + 1
+end)
+assert(concommand.GetTable().rtx_private_fixture)
+RunConsoleCommand('rtx_private_fixture', 'owned')
+assert(PRIVATE_COMMAND_RUNS == 1)
+assert(RunConsoleCommand('engine_command', 'kept') == 'engine-command')
 TRACE[#TRACE + 1] = 'shared-a'
 OWNED_LIBRARY = {ready = true}
 local one = include('lib/relative.lua')
@@ -534,6 +554,9 @@ equal(include, engineInclude, 'global include retained')
 equal(require, engineRequire, 'global require retained')
 equal(file, originalFile, 'global file retained')
 equal(hook, originalHook, 'global hook retained')
+equal(concommand, originalConcommand, 'global concommand retained')
+equal(RunConsoleCommand, engineRunConsoleCommand, 'global command runner retained')
+equal(publicCommands.rtx_private_fixture, nil, 'owned command was not registered globally')
 equal(net, originalNet, 'global net retained')
 equal(util, originalUtil, 'global util retained')
 for name, fn in pairs(originalNetFunctions) do equal(net[name], fn, 'global net function retained: ' .. name) end
@@ -562,6 +585,9 @@ else
     local privateGlobal = assert(finished[1].privateGlobal, 'native completion receives the verified environment')
     equal(rawget(_G, 'CLIENT_AUTORUN_RAN'), nil, 'verified script global stays private')
     equal(privateGlobal.CLIENT_AUTORUN_RAN, true, 'verified script kept its global')
+    equal(privateGlobal.PRIVATE_COMMAND_RUNS, 1, 'owned command remained callable')
+    equal(#forwardedCommands, 1, 'only the unrelated command was forwarded to the engine')
+    equal(forwardedCommands[1][1], 'engine_command', 'unrelated command kept its name')
     -- The fixture's assertions below read owned variables as a local verifier, not as server Lua.
     setmetatable(_G, {__index = function(_, name) return rawget(privateGlobal, name) end})
     assert(finished[1].loaded > 0, 'completion did not report loaded roots')

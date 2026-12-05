@@ -54,6 +54,13 @@ failure, not a missing test. The vanilla fixture's project files are preserved u
 [ADR 0346](decisions/0346-verified-client-lua-keeps-its-own-global-table.md) ·
 [evidence](handover/server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05).
 
+**Private command experiment:** the same branch now keeps verified Lua command callbacks out of the
+remote engine's public command table. Its dedicated probe saw 226/231 package-prefixed names become
+0/0 on Poolrooms/gm_construct, with both remasters' lights and menu reloads working and stock Nova
+still passing. A deliberate server script recovered 174 private names through an owned callback and
+`debug.getupvalue`; hooks, receivers, files and rendering differences also remain. The user's
+deliberate-probe and zero-traffic requirements are still unmet. [Evidence](handover/server-invisible-report.md#experimental-private-commands-2026-12-05).
+
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures
 in `.usdz` archives in its folder, which every released loader deploys, and the runtime reads each texture where it

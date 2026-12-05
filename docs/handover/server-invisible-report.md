@@ -444,3 +444,50 @@ shared initializer in both. The 14 differing result fields are recorded exactly 
 `out/server-invisible/injector-feasibility/vanilla-vs-rtx.json`, with raw results under its `deliberate/`
 and `vanilla/` folders. This control shows that the candidate's remaining positives are attributable to
 the RTX setup in this fixture, while two hook-function provenance checks were common to both.
+
+## Experimental private commands (2026-12-05)
+
+The next package-only candidate retains the native origin hook and verified private globals, then keeps
+the verified Lua scripts' `concommand.Add` callbacks in their shared environment instead of the engine's
+public command table on another player's server. Owned `RunConsoleCommand` and `concommand.GetTable` calls
+can still reach them; unrelated calls delegate to the engine. The test GMA
+`0.0.0-dev.20261205210102+privatecommands` is under `out/server-invisible/releases/`, 3,508,054,840 bytes,
+SHA-256 `e75129a1163fd71bbc9d2442356f6558365b02705a59466e9be783e760364316`. Its manifest validated;
+10 focused bootstrap tests passed. This candidate remains on `codex/rtx-server-trace` and was not published.
+
+| Same long dedicated run and public client probe | Private globals | Private commands |
+| --- | ---: | ---: |
+| Package-prefixed public commands, Poolrooms / gm_construct | 226 / 231 | **0 / 0** |
+| RTX-related public globals | 3 | 3 |
+| Related public hook IDs, Poolrooms / gm_construct | 155 / 160 | 155 / 160 |
+| Add-on net receiver names | 60 | 60 |
+| Deployed add-on and module files | visible | visible |
+| Stock Nova 1.12.0 verification / detections | finished / 0 | finished / 0 |
+| Remaster lights reported in the client log | 116 / 107 created | 116 / 107 created |
+
+The RTX menu reload option was present on both maps; the Poolrooms client log reported 116 lights on both
+sides of its click, and gm_construct reported 107 created lights. A single-player test of this GMA kept
+`NativeLoaderRTXStart()` true, the physical sky, the menu, **Reload Poolrooms RTX**, 116 lights before and
+after and the host debug report command. The two-slot listen host still read collision flags 7, frozen
+true, NPC health 125, prop collision `all` and RTX material-editor protocol 3, while its project userinfo
+fields were empty. Raw evidence: `out/server-invisible/{privatecommands,privatecommands-sp,privatecommands-listen}`.
+
+The deliberate probe under `out/server-invisible/injector-feasibility/command-escape/` found **zero**
+public command names but recovered **174** private names through each owned callback's `getfenv` table;
+`debug.getupvalue` on the scoped `concommand.Add` function reached the same table. Its predicate is
+narrower than the 226-name public inventory, so those numbers must not be compared as counts of the same
+set. It also saw 44 private RTX globals, 287 related hook IDs, 59 net receivers, package files and the
+DX prelude. In that run `hook.Add`'s Lua source was the RTX render guard; earlier runs saw Nova's wrapper.
+This order-dependent observation is another reason not to claim an integrity-safe detour.
+
+The private-command candidate **fails** the user's deliberate-probe requirement: it removes actual public
+registrations, but the server script can still enumerate the private callbacks and identify RTX by many
+independent routes. No complete outgoing-traffic audit was run after this change. The exact-source
+`tools/test.ps1 -Config Release` gate returned failure: 61/63 CTests, the two earlier loader-update
+`junction` installation timeouts; Python 2,698 cases with four `WinError 5` scratch-folder rename
+failures, three missing-Pillow errors and 56 skips. All four rename cases passed together under the
+gate's Python on isolated rerun; all three image cases passed with the installed Python 3.12/Pillow
+environment. The full gate is still **not green**. Log:
+`out/server-invisible/injector-feasibility/release-gate-privatecommands.log`. The candidate GMA passed
+`nlctl verify` (2,431 archive files). A later candidate must test
+normal package controls beyond the two remaster actions before treating this command adapter as safe.

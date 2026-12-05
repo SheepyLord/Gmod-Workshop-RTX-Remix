@@ -12933,3 +12933,15 @@ of 90 and shader support false. `hook.Call` was the stock hook library in both, 
 shared initializer in both, so those two source checks did not distinguish the candidate. The short
 control sessions did not wait for Nova verification. Raw control and diff:
 `out/server-invisible/injector-feasibility/{vanilla,deliberate,vanilla-vs-rtx.json}`.
+
+The next verified-bootstrap experiment kept Lua `concommand.Add` callbacks in a shared owned table on a remote
+client and gave owned scripts a scoped `RunConsoleCommand` route. On the same long dedicated test, the
+server-sent probe's package-prefixed **public** command count fell from 226/231 to **0/0** on Poolrooms and
+gm_construct. Both remasters still created 116/107 lights, their menu actions remained, and stock Nova 1.12.0
+finished with zero detections. Single-player and listen-host checks kept their expected features. A deliberate
+client script took an owned hook callback from `hook.GetTable()`, then its environment's scoped `concommand`
+table; it could enumerate 174 private command names and reach that table again through `debug.getupvalue`.
+Thus an empty public command registry did not make the package invisible to server-delivered Lua.
+[ADR 0346](decisions/0346-verified-client-lua-keeps-its-own-global-table.md) and the
+[private-command report](handover/server-invisible-report.md#experimental-private-commands-2026-12-05)
+give the candidate, test scope and raw evidence.

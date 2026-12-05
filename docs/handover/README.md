@@ -2,6 +2,21 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Private remote Lua commands experiment** on `codex/rtx-server-trace`:
+  verified scripts' Lua command callbacks now stay outside GMod's public client command table on a
+  remote server. The same long dedicated probe saw 226/231 package-prefixed names become 0/0 on
+  Poolrooms/gm_construct, with 116/107 lights and zero stock Nova detections. Single-player and a
+  two-slot listen host kept their tested features. A deliberate server script still recovered 174
+  private command names through a package callback and `debug.getupvalue`, along with the remaining
+  hooks, receivers and files. [Report](server-invisible-report.md#experimental-private-commands-2026-12-05)
+  and candidate GMA/evidence under `out/server-invisible/{releases,privatecommands,privatecommands-sp,privatecommands-listen}`;
+  deliberate probe under `out/server-invisible/injector-feasibility/command-escape/`. The disposable
+  client fixture is installed with this candidate again; the earlier bootstrap and edited material
+  file remain preserved under `out/server-invisible/vanilla-baseline-backup/`. Next: validate all
+  package command uses, then address the deliberate-probe escapes and direct server traffic. The
+  exact-source Release gate returned 61/63 CTests and seven Python failures; the seven passed on
+  isolated reruns or with Python 3.12/Pillow, while the full gate remains red. No main commit,
+  push, merge or Workshop publication without the user's word.
 - **2026-12-05 · Codex · Native Lua origin and private globals** on `codex/rtx-server-trace`:
   [ADR 0346](../decisions/0346-verified-client-lua-keeps-its-own-global-table.md) adds a checked
   `RunStringEx` origin hook to the package DLL and gives the verified package scripts a shared private
@@ -14,8 +29,9 @@
   private table through an RTX hook callback and read the package id from a local status file; evidence
   is under `out/server-invisible/injector-feasibility/deliberate/`. The identical probe on a vanilla
   PoC client returned zero RTX-matching names and no package files, with 14 result fields different
-  (`out/server-invisible/injector-feasibility/vanilla-vs-rtx.json`). That disposable client copy is now
-  vanilla; its project bootstrap and edited material file are preserved under
+  (`out/server-invisible/injector-feasibility/vanilla-vs-rtx.json`). That disposable client copy was
+  vanilla for the control run and has since been restaged; its earlier project bootstrap and edited
+  material file remain preserved under
   `out/server-invisible/vanilla-baseline-backup/`. The full invisibility goal is open:
   propagate trustworthy origin through callbacks, address those surfaces and all outgoing traffic,
   then repeat the Release gate and run a listen-host regression. This candidate's gate had 61/63

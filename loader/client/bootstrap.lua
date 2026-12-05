@@ -31,6 +31,7 @@ if normalLoad then
     end
 end
 local originalInclude, originalRequire, originalFile = include, require, file
+local originalConcommand, originalRunConsoleCommand = concommand, RunConsoleCommand
 -- The verified payload's completion record is for our own scripts. Keep it in their environment so a remote
 -- server's client Lua cannot enumerate package ids, errors or missing channels through the public global table.
 local privateGlobal = {}
@@ -39,6 +40,42 @@ privateGlobal._G = privateGlobal
 setmetatable(privateGlobal, {__index = _G})
 local errors, loaded, loading, required = {}, 0, {}, {}
 local originalHook = hook
+-- Owned client commands are implementation callbacks on a remote server. Keep their names out of the engine's
+-- public command table, but let owned Lua invoke them through the same RunConsoleCommand call sites.
+local ownedCommands = {}
+local scopedConcommand = setmetatable({}, {__index = originalConcommand})
+scopedConcommand.Add = function(name, callback, ...)
+    if type(name) ~= 'string' or type(callback) ~= 'function' then
+        return originalConcommand.Add(name, callback, ...)
+    end
+    local key = name:lower()
+    if ownedCommands[key] then return end
+    if (originalConcommand.GetTable and originalConcommand.GetTable()[name])
+        or (ConVarExists and ConVarExists(name)) then
+        return originalConcommand.Add(name, callback, ...)
+    end
+    ownedCommands[key] = callback
+end
+scopedConcommand.Remove = function(name, ...)
+    if type(name) == 'string' and ownedCommands[name:lower()] then
+        ownedCommands[name:lower()] = nil
+        return
+    end
+    return originalConcommand.Remove(name, ...)
+end
+scopedConcommand.GetTable = function(...)
+    local merged = {}
+    for name, callback in pairs(originalConcommand.GetTable(...) or {}) do merged[name] = callback end
+    for name, callback in pairs(ownedCommands) do merged[name] = callback end
+    return merged
+end
+local function scopedRunConsoleCommand(name, ...)
+    local callback = type(name) == 'string' and ownedCommands[name:lower()]
+    if not callback then return originalRunConsoleCommand(name, ...) end
+    local args = {...}
+    for i = 1, #args do args[i] = tostring(args[i]) end
+    return callback(LocalPlayer(), name, args, table.concat(args, ' '))
+end
 -- Loading events that already happened before this late initialization, in the order they are
 -- replayed. Only owned registrations are tracked and replayed.
 local replayed = {'OnGamemodeLoaded', 'PostGamemodeLoaded', 'Initialize', 'InitPostEntity'}
@@ -159,6 +196,8 @@ local function environment(key, special)
     end
     rawset(env, 'file', scopedFile)
     rawset(env, 'net', scopedNet)
+    rawset(env, 'concommand', scopedConcommand)
+    rawset(env, 'RunConsoleCommand', scopedRunConsoleCommand)
     local scopedHook = setmetatable({}, {__index = originalHook})
     scopedHook.Add = function(event, name, fn, ...)
         local tracked = registrations[event]

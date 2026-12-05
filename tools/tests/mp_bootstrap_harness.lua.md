@@ -15,6 +15,11 @@ captures the private table only for assertions. Its older mock entity and loadin
 the owned script, so the fixture records one owned environment to check their ordering without assuming those
 mock callbacks read the real global table.
 
+One owned fixture command is registered through the scoped `concommand.Add`, invoked through the scoped
+`RunConsoleCommand`, and absent from the engine's real command table. An unrelated command still reaches the
+engine runner with its arguments. This does not test the many real packaged commands or deliberate debug
+introspection; the dedicated game probes in the handover report cover those observations.
+
 The network scenario mocks registered/unregistered channels and the original engine message
 buffer. It exercises the actual scoped adapter across caller/helper environments: absent-channel
 Start/Write/BytesWritten/finish suppression, each send/abort reset, a subsequent registered Start,

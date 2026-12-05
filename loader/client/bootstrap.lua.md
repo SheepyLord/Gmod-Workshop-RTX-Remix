@@ -13,6 +13,14 @@ runs in GMod's real global table. Native module exports and mutations of shared 
 boundary. The completion record `NATIVELOADER_CLIENT_PAYLOAD` is private to the owned scripts; `api.finish`
 receives it without publishing it to the real `_G`.
 
+The experimental remote command adapter keeps `concommand.Add` callbacks from verified scripts in one shared
+table instead of registering them in GMod's public command table. The owned environments' `concommand.GetTable`
+includes those callbacks, and their `RunConsoleCommand` calls invoke a matching callback locally; unrelated
+commands still go to the engine. Single-player and listen-host normal loading are unchanged. The adapter does
+not cover native module commands or all ways GMod can invoke a client command. A deliberate server-sent script
+can recover its table through an owned callback's environment or `debug.getupvalue`, so it is a measured
+reduction of public command names, not a secure server-Lua boundary.
+
 The scoped net adapter drops a bundled tool's message when the server has not registered its
 channel. Write/send/abort calls for that message do nothing and BytesWritten returns 0, 0; the
 next Start resets that state. Registered channels delegate normally. All verified scripts share

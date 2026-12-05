@@ -38,6 +38,13 @@ recover that private table with `getfenv` on a registered package callback. Nati
 registries, net receivers and files remain visible. On a single-player or listen host, normal add-on loading
 keeps the existing global behavior. See [the branch report](../../docs/handover/server-invisible-report.md).
 
+An experimental scoped command table now keeps the verified scripts' `concommand.Add` callbacks out of
+GMod's public command registry on a remote client. Their own `RunConsoleCommand` calls can still invoke those
+callbacks. The dedicated probe's package-prefixed public command count fell from 226 to zero on Poolrooms
+and from 231 to zero on gm_construct; both remasters kept their lights and menu actions. A deliberate Lua
+probe obtained the private callbacks through `getfenv` and `debug.getupvalue`, so the current approach is
+not invisible to server-provided client Lua and remains a branch candidate.
+
 R24 ([ADR 0133](../../docs/decisions/0133-the-multiplayer-notice-in-the-companion.md)): once verified, the module runs
 the companion's menu scripts, the catalog's `nativeloader/nativeloader/menu/*.lua` (direct children only, in name
 order), once in the menu realm, where Workshop add-ons' Lua never runs. While they run,

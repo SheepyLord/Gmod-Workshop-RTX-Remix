@@ -1385,10 +1385,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9ce2639a0dddd07e174772cd14bb51c3c36053d3",
+    "commit": "d3bc65d56c3f74fe075568e3520274f43ba63029",
     "dirty": false
    },
-   "imported": "2026-12-05T05:59:03+00:00"
+   "imported": "2026-12-05T06:14:52+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_drive.lua.md": {
    "source": "<repo>\\out\\dlr\\stage\\store6\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_drive.lua.md",
@@ -1759,9 +1759,9 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_drive.lua": {
-   "size": 60404,
-   "sha256": "e69dc311f5ccff0920f44846c1795768fa290f9ee460fa02b5c4c5856e423cea",
-   "mtime_ns": 1796450343686282500,
+   "size": 61138,
+   "sha256": "84035acc31d6ee3d67678e958481a1fe791e78f91d685879230e12314ca14a75",
+   "mtime_ns": 1796451292293380000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_drive.lua.md": {

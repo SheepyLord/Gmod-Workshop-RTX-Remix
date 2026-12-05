@@ -1,0 +1,193 @@
+diff --git a/native/bridge.cpp b/native/bridge.cpp
+index 7c41afa5..0b35e088 100644
+--- a/native/bridge.cpp
++++ b/native/bridge.cpp
+@@ -28,6 +28,11 @@ bool module=false;
+ uintptr_t base=0;void* physics=nullptr;void* environment=nullptr;void* collision=nullptr;std::string fingerprint;
+ // objectTable / objectPosition ABI guards as addresses (every scene object is checked each tick).
+ void* objectTableGuard=nullptr;void* objectPositionGuard=nullptr;
++const void* queryableCollideTable=nullptr;
++#ifdef _WIN32
++const void* purecallCollideMethod=nullptr;
++bool purecallCollideMethodSearched=false;
++#endif
+ struct V {float x=0,y=0,z=0;};
+ struct Tracked {uint64_t id;void* collide;float radius;V center;};
+ std::unordered_map<void*,Tracked> tracked;
+@@ -46,6 +51,88 @@ V vectorCall(void* object,size_t slot){
+ #endif
+ }
+ uintptr_t rva(void* object,size_t slot){return reinterpret_cast<uintptr_t>((*reinterpret_cast<void***>(object))[slot])-base;}
++#ifdef _WIN32
++const void* findPurecallCollideMethod(){
++    // CPhysicsCollision::CreateQueryModel calls CPhysCollide's virtual slot 2.
++    // Some collision implementations leave it pure; calling it makes VPhysics
++    // terminate the game. Find MSVC's pure-call stub in this loaded VPhysics,
++    // rather than pinning its address to a particular game build.
++    auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
++    if(dos->e_magic!=IMAGE_DOS_SIGNATURE||dos->e_lfanew<=0||dos->e_lfanew>0x1000)return nullptr;
++    auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
++    if(nt->Signature!=IMAGE_NT_SIGNATURE)return nullptr;
++    const auto imageSize=nt->OptionalHeader.SizeOfImage;
++    const void* found=nullptr;
++    for(const auto* section=IMAGE_FIRST_SECTION(nt);section<IMAGE_FIRST_SECTION(nt)+nt->FileHeader.NumberOfSections;++section){
++        if(!(section->Characteristics&IMAGE_SCN_MEM_EXECUTE))continue;
++        const auto start=section->VirtualAddress,size=section->Misc.VirtualSize;
++        if(start>=imageSize||size>imageSize-start||size<26)continue;
++        auto* bytes=reinterpret_cast<const unsigned char*>(base+start);
++        for(size_t i=0;i<=size-26;++i){
++            auto* p=bytes+i;
++            if(p[0]!=0x48||p[1]!=0x83||p[2]!=0xec||p[3]!=0x28||p[4]!=0xe8||
++               p[9]!=0x48||p[10]!=0x85||p[11]!=0xc0||p[12]!=0x74||p[13]!=0x06||
++               p[14]!=0xff||p[15]!=0x15||p[20]!=0xe8||p[25]!=0xcc)continue;
++            if(found)return nullptr; // Ambiguous fingerprint: use the conservative fallback.
++            found=p;
++        }
++    }
++    return found;
++}
++#endif
++#ifdef _WIN32
++// The end of the loaded VPhysics image (base + SizeOfImage); 0 when its headers do not read as a 64-bit image.
++uintptr_t vphysicsEnd(){
++    if(!base)return 0;
++    auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
++    if(dos->e_magic!=IMAGE_DOS_SIGNATURE||dos->e_lfanew<=0||dos->e_lfanew>0x1000)return 0;
++    auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
++    if(nt->Signature!=IMAGE_NT_SIGNATURE)return 0;
++    return base+nt->OptionalHeader.SizeOfImage;
++}
++uintptr_t vphysicsImageEnd=0;
++bool insideVphysics(const void* at,size_t bytes){
++    if(!vphysicsImageEnd)return true; // headers unreadable: only the pure-call test below applies
++    const auto a=reinterpret_cast<uintptr_t>(at);
++    return a>=base&&a<vphysicsImageEnd&&bytes<=vphysicsImageEnd-a;
++}
++// Reads a pointer from memory a destroyed collision shape may have left behind: a page that is no longer
++// readable gives false instead of ending the game. No C++ object lives in this frame (SEH does not unwind).
++bool readPointer(const void* at,const void** out){
++    __try{*out=*static_cast<const void* const*>(at);return true;}
++    __except(EXCEPTION_EXECUTE_HANDLER){return false;}
++}
++#endif
++bool canReadCollideMesh(const void* collide){
++#ifdef _WIN32
++    if(!purecallCollideMethodSearched){
++        purecallCollideMethod=findPurecallCollideMethod();
++        vphysicsImageEnd=vphysicsEnd();
++        purecallCollideMethodSearched=true;
++    }
++    // A shape whose entity destroyed it while its physics object lives on (the field's gm_gmall_2 dump): its
++    // memory may still hold the abstract base's table, whose slot 2 is the pure-call stub, or, once reused,
++    // anything at all. A live shape's table and its slot 2 lie in VPhysics's own image.
++    const void* table=nullptr;
++    if(!readPointer(collide,&table)||!insideVphysics(table,3*sizeof(void*)))return false;
++    const void* method=static_cast<const void* const*>(table)[2];
++    if(!insideVphysics(method,1))return false;
++    if(purecallCollideMethod)return method!=purecallCollideMethod;
++#else
++    const void* table=*static_cast<const void* const*>(collide);
++#endif
++    // If this build's pure-call stub cannot be identified, accept only the
++    // compact-surface class made by VPhysics itself.
++    if(!queryableCollideTable){
++        const auto slot=collisionMethod(abi::CollisionBoxToCollide);
++        requireOwnedSlots(collision,L"vphysics.dll",{slot});
++        const Vector mins(-1,-1,-1),maxs(1,1,1);
++        const void* box=call<void*>(collision,slot,&mins,&maxs);
++        if(!box)throw std::runtime_error("VPhysics could not create the scene collision reference box");
++        queryableCollideTable=*static_cast<const void* const*>(box);
++    }
++    return table==queryableCollideTable;
++}
+ void initialize(){if(physics){auto current=call<void*>(physics,activeEnvironmentSlot(),0);if(current==environment&&current)return;clearPhysicsBridge();}
+ #ifdef _WIN32
+     module=GetModuleHandleW(L"vphysics.dll");if(!module)throw std::runtime_error("VPhysics is not loaded");wchar_t filename[32768];GetModuleFileNameW(module,filename,32768);fingerprint=requireGameBinary(L"vphysics.dll")["observedSHA256"].get<std::string>();
+@@ -155,7 +242,7 @@ Json captureSecondaryScene(const std::unordered_map<void*,uint64_t>& owners,doub
+  auto started=std::chrono::steady_clock::now();initialize();int count=0;auto list=call<void**>(environment,abi::EnvironmentObjectList,&count);
+  if(count<0||count>100000)throw std::runtime_error("Invalid scene object count");
+  auto frame=newSceneFrame();frame->sequence=++sceneSequence;frame->timestamp=timestamp;const uint64_t generation=frame->sequence;
+- unsigned triangles=0,excludedLiving=0,livingActors=0,outside=0;
++ unsigned triangles=0,excludedLiving=0,livingActors=0,outside=0,unsupportedCollides=0;Json unsupported=Json::array();
+  const auto regions=sceneInterest();
+  auto reachable=[&](const btVector3& c,const btVector3& e){
+   if(regions.empty())return true;
+@@ -180,7 +267,16 @@ Json captureSecondaryScene(const std::unordered_map<void*,uint64_t>& owners,doub
+   auto it=sceneTracked.find(object);if(it!=sceneTracked.end())it->second.seen=generation;
+   if(!excludedOwners.empty()&&(excluded.contains(object)||excludedOwners.contains(call<void*>(object,objectMethod(abi::ObjectGameData))))){excludedLiving++;continue;}
+   if(call<bool>(object,objectMethod(abi::ObjectIsTrigger))||call<bool>(object,objectMethod(abi::ObjectIsFluid))||!call<bool>(object,objectMethod(abi::ObjectIsCollisionEnabled)))continue;
+-  bool isStatic=call<bool>(object,objectMethod(abi::ObjectIsStatic));auto collide=call<void*>(object,objectMethod(abi::ObjectCollide));float radius=call<float>(object,objectMethod(abi::ObjectSphereRadius));V center=vectorCall(object,objectMethod(abi::ObjectMassCenter));
++  bool isStatic=call<bool>(object,objectMethod(abi::ObjectIsStatic));auto collide=call<void*>(object,objectMethod(abi::ObjectCollide));float radius=call<float>(object,objectMethod(abi::ObjectSphereRadius));
++  if(!(radius>0)&&collide&&!canReadCollideMesh(collide)){
++   if(it!=sceneTracked.end())sceneTracked.erase(it);
++   ++unsupportedCollides;
++   // The first few by owner and place, so the add-on that leaves such shapes behind can be named in Lua.
++   if(unsupported.size()<8){float m[12];call<void>(object,objectMethod(abi::ObjectPositionMatrix),m);auto owner=owners.find(object);
++    unsupported.push_back({{"owner",owner!=owners.end()?owner->second>>16:0},{"position",Json::array({m[3],m[7],m[11]})}});}
++   continue;
++  }
++  V center=vectorCall(object,objectMethod(abi::ObjectMassCenter));
+   if(it!=sceneTracked.end()&&(it->second.collide!=collide||it->second.radius!=radius)){sceneTracked.erase(it);it=sceneTracked.end();}
+   if(it==sceneTracked.end()){
+    auto g=newSceneGeometry();g->minimum={BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT};g->maximum=-g->minimum;
+@@ -204,14 +300,14 @@ Json captureSecondaryScene(const std::unordered_map<void*,uint64_t>& owners,doub
+  }
+  for(auto it=sceneTracked.begin();it!=sceneTracked.end();)if(it->second.seen!=generation)it=sceneTracked.erase(it);else ++it;
+  frame->captureMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();publishScene(frame);
+- return {{"excludedLivingObjects",excludedLiving},{"livingActorObjects",livingActors},{"objects",frame->objects.size()},{"sourceObjects",count},{"outsideInterest",outside},{"interestRegions",regions.size()},{"ownedObjects",frame->ownedObjects},{"captureMs",frame->captureMs},{"newTriangles",triangles},{"sequence",frame->sequence},{"feedbackApplied",0}};
++ return {{"excludedLivingObjects",excludedLiving},{"livingActorObjects",livingActors},{"objects",frame->objects.size()},{"sourceObjects",count},{"outsideInterest",outside},{"unsupportedCollides",unsupportedCollides},{"unsupported",unsupported},{"interestRegions",regions.size()},{"ownedObjects",frame->ownedObjects},{"captureMs",frame->captureMs},{"newTriangles",triangles},{"sequence",frame->sequence},{"feedbackApplied",0}};
+ }
+ Json capturePhysics(){
+     initialize();int count=0;auto list=call<void**>(environment,abi::EnvironmentObjectList,&count);if(count<0||count>100000)throw std::runtime_error("Invalid native object count");
+     std::set<void*> alive(list,list+count);auto& w=world();
+     for(auto it=tracked.begin();it!=tracked.end();)if(!alive.contains(it->first)){w.removeMirror(it->second.id);it=tracked.erase(it);}else ++it;
+     std::unordered_map<uint64_t,void*> targets;for(auto& [object,t]:tracked)targets[t.id]=object;
+-    auto impulses=w.takeImpulses();unsigned applied=0,added=0,skipped=0,triangles=0;
++    auto impulses=w.takeImpulses();unsigned applied=0,added=0,skipped=0,triangles=0,unsupportedCollides=0;
+     for(auto& entry:impulses){auto it=targets.find(entry["id"]);if(it==targets.end())continue;void* object=it->second;requireAbiRva(L"vphysics.dll","objectTable",reinterpret_cast<uintptr_t>(*reinterpret_cast<void***>(object))-base);
+         if(!call<bool>(object,objectMethod(abi::ObjectIsMoveable))||!call<bool>(object,objectMethod(abi::ObjectIsCollisionEnabled)))continue;
+         auto a=entry["linear"],b=entry["angular"];V linear{a[0],a[1],a[2]},angular{b[0],b[1],b[2]};
+@@ -224,7 +320,15 @@ Json capturePhysics(){
+         if(call<bool>(object,objectMethod(abi::ObjectIsTrigger))||call<bool>(object,objectMethod(abi::ObjectIsFluid))||!call<bool>(object,objectMethod(abi::ObjectIsCollisionEnabled))){
+             auto it=tracked.find(object);if(it!=tracked.end()){w.removeMirror(it->second.id);tracked.erase(it);}skipped++;continue;
+         }
+-        void* collide=call<void*>(object,objectMethod(abi::ObjectCollide));float radius=call<float>(object,objectMethod(abi::ObjectSphereRadius));V center=vectorCall(object,objectMethod(abi::ObjectMassCenter));
++        void* collide=call<void*>(object,objectMethod(abi::ObjectCollide));float radius=call<float>(object,objectMethod(abi::ObjectSphereRadius));
++        if(!(radius>0)&&collide&&!canReadCollideMesh(collide)){
++            auto it=tracked.find(object);
++            if(it!=tracked.end()){w.removeMirror(it->second.id);tracked.erase(it);}
++            ++unsupportedCollides;
++            ++skipped;
++            continue;
++        }
++        V center=vectorCall(object,objectMethod(abi::ObjectMassCenter));
+         auto it=tracked.find(object);if(it!=tracked.end()&&(it->second.collide!=collide||it->second.radius!=radius||!w.mirrors.contains(it->second.id))){w.removeMirror(it->second.id);tracked.erase(it);it=tracked.end();}
+         Json spec;std::vector<float> geometry;
+         float mass=moveable&&!isStatic?call<float>(object,objectMethod(abi::ObjectMass)):0;
+@@ -251,7 +355,11 @@ Json capturePhysics(){
+             Tracked t{nextMirror++,collide,radius,center};w.setMirror(t.id,spec,geometry);tracked.emplace(object,t);added++;
+         }else w.setMirror(it->second.id,spec);
+     }
+-    return {{"sourceObjects",count},{"mirrors",tracked.size()},{"added",added},{"skipped",skipped},{"trianglesAdded",triangles},{"feedbackApplied",applied},{"sha256",fingerprint}};
++    return {{"sourceObjects",count},{"mirrors",tracked.size()},{"added",added},{"skipped",skipped},{"unsupportedCollides",unsupportedCollides},{"trianglesAdded",triangles},{"feedbackApplied",applied},{"sha256",fingerprint}};
+ }
+-void clearPhysicsBridge(){clearSecondaryScene();for(auto& [object,t]:tracked)world().removeMirror(t.id);tracked.clear();environment=physics=collision=nullptr;module={};base=0;}
++void clearPhysicsBridge(){clearSecondaryScene();for(auto& [object,t]:tracked)world().removeMirror(t.id);tracked.clear();queryableCollideTable=nullptr;
++#ifdef _WIN32
++ purecallCollideMethod=nullptr;purecallCollideMethodSearched=false;vphysicsImageEnd=0;
++#endif
++ environment=physics=collision=nullptr;module={};base=0;}
+ }
+diff --git a/native/engine_abi.hpp b/native/engine_abi.hpp
+index ef8f391f..9c972761 100644
+--- a/native/engine_abi.hpp
++++ b/native/engine_abi.hpp
+@@ -28,7 +28,7 @@ constexpr size_t CollisionSetShouldCollide=2;
+ constexpr size_t EnvironmentObjectList=47+Dtor;
+ // IPhysicsCollision (VPhysicsCollision007) at the x86-64 layout.
+ constexpr size_t CollisionConvexFromPolyhedron=8+Dtor,CollisionConvertConvex=14+Dtor,CollisionDestroy=16+Dtor,CollisionSize=17+Dtor,CollisionWrite=18+Dtor,
+- CollisionDebugMesh=41+Dtor,CollisionDestroyDebugMesh=42+Dtor,CollisionQueryModel=43+Dtor,CollisionDestroyQueryModel=44+Dtor;
++ CollisionBoxToCollide=29+Dtor,CollisionDebugMesh=41+Dtor,CollisionDestroyDebugMesh=42+Dtor,CollisionQueryModel=43+Dtor,CollisionDestroyQueryModel=44+Dtor;
+ // The older layout's missing VPhysicsKeyParserCreate(vcollide_t*): MSVC lists the overload
+ // pair in reverse (it is slot 38), GCC in declaration order (slot 40 after the const char* one).
+ #ifdef _WIN32

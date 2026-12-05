@@ -159,6 +159,28 @@ if SERVER then
   end
   return out
  end
+ -- Collision shapes the native capture left out because VPhysics could no longer read them (ADR 0337): one
+ -- console line for each entity, once a map, so the add-on that leaves such shapes behind can be named.
+ local reportedUnsupported={}
+ local function reportUnsupported(list)
+  for _,entry in ipairs(list) do
+   local ent=type(entry.owner)=='number' and entry.owner>0 and Entity(entry.owner) or NULL
+   local p=type(entry.position)=='table' and entry.position or nil
+   local pos=p and type(p[1])=='number' and type(p[2])=='number' and type(p[3])=='number' and Vector(p[1],p[2],p[3]) or nil
+   if not IsValid(ent) and pos then
+    local nearest=math.huge
+    for _,candidate in ipairs(ents.FindInSphere(pos,32)) do
+     local d=candidate:GetPos():DistToSqr(pos) if d<nearest then ent,nearest=candidate,d end
+    end
+   end
+   local key=IsValid(ent) and 'e'..ent:EntIndex() or pos and string.format('%d %d %d',math.floor(pos.x),math.floor(pos.y),math.floor(pos.z)) or '?'
+   if not reportedUnsupported[key] then
+    reportedUnsupported[key]=true
+    MsgN('[Model Hotloader scene] left out a collision shape VPhysics can no longer read: '..(IsValid(ent)
+     and string.format('%s #%d %s',ent:GetClass(),ent:EntIndex(),ent:GetModel() or '') or 'at '..(pos and tostring(pos) or 'an unknown place')))
+   end
+  end
+ end
  hook.Add('Tick','MMDHL.SecondaryScene',function()
   -- A failed capture (the game's physics library refused by the binary's own checks) turned
   -- contacts off below; asking again every tick would only repeat its error and notice.
@@ -217,7 +239,10 @@ if SERVER then
    file.CreateDir('mmd_hotloader/diagnostics') file.Write('mmd_hotloader/diagnostics/secondary-scene-'..os.time()..'.json',util.TableToJSON({error=err,map=game.GetMap(),scene=mmdhl.sceneDiagnostics,time=CurTime()},true))
    net.Start('mmdhl_notice') net.WriteString(L('secondary.error.contacts_disabled',{reason=err})) net.Broadcast()
    for _,ent in ipairs(mmdhl.Entities()) do mmdhl.SetCollisionFlags(ent,Collide.character) end
-  else mmdhl.sceneDiagnostics=mmdhl.Decode(value) mmdhl.sceneDiagnostics.livingEntities=living mmdhl.sceneDiagnostics.hiddenEntities=hiddenCount end
+  else mmdhl.sceneDiagnostics=mmdhl.Decode(value) mmdhl.sceneDiagnostics.livingEntities=living mmdhl.sceneDiagnostics.hiddenEntities=hiddenCount
+   local skipped=mmdhl.sceneDiagnostics.unsupported
+   if type(skipped)=='table' and #skipped>0 then reportUnsupported(skipped) end
+  end
  end)
  hook.Add('PostCleanupMap','MMDHL.SecondarySceneCleanup',function() native.CaptureSecondaryScene() active=false end)
 end

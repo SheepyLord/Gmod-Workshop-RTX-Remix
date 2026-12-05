@@ -6,6 +6,16 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### GMall 2's load crash (2026-12-04)
+
+- **Garry's Mall 2 no longer closes the game soon after it loads.** With an imported character in the map, the
+  Model Hotloader's hair and clothing physics read the collision shape of every object nearby, and one shape
+  there had already been destroyed while its object lived on; asking the game's physics about it ended the game
+  (a "pure virtual" crash). Such a shape is now left out of the character's collisions, and the console names
+  its entity once a map ("[Model Hotloader scene] left out a collision shape ..."), so the add-on that leaves it
+  behind can be found. Every other collision shape is kept
+  ([ADR 0337](docs/decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md)).
+
 ### Map remasters' Lua on servers, and debugging any client (2026-12-03)
 
 - **Map remasters and other RTX packages now work on multiplayer servers.** On a server that blocks client Lua

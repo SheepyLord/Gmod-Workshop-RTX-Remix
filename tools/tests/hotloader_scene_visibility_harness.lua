@@ -10,7 +10,10 @@ SERVER,CLIENT=true,false
 RENDERMODE_NORMAL,RENDERMODE_TRANSCOLOR,RENDERMODE_TRANSALPHA,RENDERMODE_NONE=0,1,4,10
 bit=require('bit')
 function CurTime() return 1000 end
-function Vector(x,y,z) return {x=x or 0,y=y or 0,z=z or 0} end
+local V={} V.__index=V
+function V.DistToSqr(a,b) local dx,dy,dz=a.x-b.x,a.y-b.y,a.z-b.z return dx*dx+dy*dy+dz*dz end
+V.__tostring=function(v) return v.x..' '..v.y..' '..v.z end
+function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end
 function ErrorNoHalt(text) error(text) end
 function IsValid(v) return type(v)=='table' and v.valid~=false end
 local hooks={}
@@ -79,6 +82,7 @@ function E:GetNW2Bool(k,d) local v=self.nw2[k] if v==nil then return d end retur
 function E:GetNW2Int(k,d) local v=self.nw2[k] if v==nil then return d end return v end
 function E:GetPhysicsObjectCount() return #self.bodies end function E:GetPhysicsObjectNum(i) return self.bodies[i+1] end
 function E:GetChildren() return self.children or {} end
+function E:GetPos() return self.pos or Vector(0,0,0) end
 
 local captured
 mmdhl={L=function(key) return key end,I18n={Lazy=function(t) return t end},GetInstance=function() return 0 end,
@@ -241,6 +245,25 @@ elseif scenario=='no_scale' then
  check(excluded(set,blankStudio)==true,'a model drawing no mesh was kept because it has no model scale')
  check(excluded(set,hiddenSprite)==true,'a no-draw sprite was kept')
  check(excluded(set,prop)==false,'a visible prop beside them was left out')
+elseif scenario=='unreadable' then
+ -- ADR 0337: the natives leave out collision shapes VPhysics can no longer read and hand back the first few
+ -- by owner and place; the console names each entity once a map, an owner first, else the nearest entity.
+ local drum=entity({pos=Vector(100,0,0)})
+ local pane=entity({class='gmod_glass_pane',pos=Vector(500,500,64)})
+ local lines={}
+ function MsgN(s) lines[#lines+1]=s end
+ function Entity(i) return all[i] end
+ ents.FindInSphere=function(pos,r) local out={} for _,e in ipairs(all) do if e:GetPos():DistToSqr(pos)<=r*r then out[#out+1]=e end end return out end
+ local report={unsupported={{owner=drum.index,position={1,2,3}},{owner=0,position={505,498,60}},{owner=0,position={9000,9000,9000}}}}
+ mmdhl.Decode=function() return report end
+ capture() capture()
+ check(#lines==3,'expected three console lines, got '..#lines..': '..table.concat(lines,' | '))
+ check(lines[1]:find('prop_physics #'..drum.index,1,true),'the owner was not named: '..lines[1])
+ check(lines[2]:find('gmod_glass_pane #'..pane.index,1,true),'the entity nearest the place was not named: '..lines[2])
+ check(lines[3]:find('at 9000 9000 9000',1,true),'a place without an entity was not given: '..lines[3])
+ report={}
+ capture()
+ check(#lines==3,'a capture without unreadable shapes printed')
 else
  error('unknown scenario '..tostring(scenario))
 end

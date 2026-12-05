@@ -1,5 +1,13 @@
 # Roadmap
 
+**GMall 2's load crash** (the user's field report of 2026-12-04) is fixed in the package, coded by Codex and
+reviewed and finished by Claude: the Model Hotloader's scene capture skips a collision shape that was destroyed
+while its physics object lived on, instead of calling its pure virtual mesh reader, and names its entity on the
+console once a map ([ADR 0337](decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md)). The
+natives were rebuilt with the project's recipe; a copy of the field's public build ran the mall with its own add-on
+and a character with no shape skipped. The field game's offending shape was not reproduced; the field load with the
+published package remains to be checked. [Report](handover/gmall-pureclass-report.md).
+
 **Performance round 3 and the player model selector's crash** (the user's request of 2026-12-01) is done, package and
 runtime patches only: the engine guard refuses a render matrix pop that would empty its stack (the field's "CUtlStack::
 EnsureCapacity ran out of memory!" at the selector; ADR 0292), round 1's candidate 3, less runtime work per draw

@@ -51,6 +51,10 @@ class SceneVisibilityTests(unittest.TestCase):
         # once stopped there with "attempt to compare nil with number" (secondary_collision.lua:111).
         self.run_lua('no_scale')
 
+    def test_shapes_physics_can_no_longer_read_are_named_once(self):
+        # ADR 0337: the natives leave such a shape out and hand back its owner and place (gm_gmall_2's field crash).
+        self.run_lua('unreadable')
+
     def test_a_hidden_ragdoll_wearing_drawn_models_collides(self):
         # The sandbox bonemerge look: the base ragdoll made invisible, models merged onto its bones show.
         self.run_lua('children')

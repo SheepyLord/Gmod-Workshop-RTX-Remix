@@ -1,0 +1,120 @@
+# GMall 2: quit to desktop after loading (2026-12-04)
+
+Branch: `codex/gmall-secondary-collision` from `dea62f15`. Package only. The field game was read
+for evidence and was not changed.
+
+## Report and cause
+
+The user reported that gm_gmall_2 quit to desktop after loading with Workshop item 3850281578,
+the `gm-gmall-2-rtx` content package; other maps loaded. The field minidump
+`gmod_win64_20261204_011919_1_PureClass.mdmp` and the retained stack in
+`out/gmall-field-crash/exception-stack.txt` put the server thread at:
+
+`mmd::captureSecondaryScene` (`native/bridge.cpp:190`) -> VPhysics's collision query constructor
+(`vphysics.dll+0xa680`, call at `+0xa6bC`) -> a collision shape's virtual slot 2 -> VPhysics's
+pure virtual handler -> `WriteMiniDump`. This is a native termination; Lua's `pcall` cannot stop it.
+The dump did not retain enough of the collision object to name the entity or add-on that made it.
+
+The disassembly of the field's `vphysics.dll` has a single MSVC pure virtual stub matching the
+call/branch pattern at RVA `0xc036c`. Its pointer occurs in VPhysics's virtual tables. The
+collision query constructor invokes slot 2 of each supplied shape; a shape whose slot 2 is that
+stub cannot be queried. This is the failure addressed by [ADR 0337](../decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md).
+
+## Change
+
+The Model Hotloader's `native/bridge.cpp` checks that method before scene capture or physics
+mirroring reads a collision mesh. It finds the unique pure virtual stub in the loaded Windows
+VPhysics code and skips only shapes that dispatch to it. If no unique stub is found, it accepts
+only the compact-surface class of a box made by that VPhysics instance. Both captures report
+`unsupportedCollides` to diagnostics. `engine_abi.hpp` names `BBoxToCollide` for the fallback.
+The source and `scene-collision-guard.patch` are package inputs; all four Hotloader binaries and
+their generated hash policy were rebuilt and imported through `tools/inputs.py`.
+
+## Checks
+
+- The original module, on an isolated dedicated server containing the mall map and Hotloader,
+  loaded and captured 9,135 objects and 840,138 triangles. It did not crash. This establishes
+  that the map alone is insufficient to reproduce the field termination.
+- The first, broad guard also loaded but excluded 111 otherwise valid collision objects.
+  It was replaced.
+- The refined build loaded the same map, captured 9,135 objects and 840,138 triangles,
+  reported `unsupportedCollides=0`, and completed the forced scene callback. Logs are
+  `out/gmall-field-crash/baseline-server6.log`, `candidate-server.log`, and
+  `candidate-precise-server.log` in the main checkout's ignored `out` directory.
+- The final rebuilt server binary (SHA-256 `9b0501deb9ade76e354a1f68b24a1e8b46bae00da35b3623d6d0d7ff204dff64`)
+  repeated the isolated map check: 9,135 objects, 840,138 triangles, zero skipped,
+  and a completed forced callback (`out/gmall-field-crash/final-server.log`).
+- `python tools/inputs.py verify --part model-hotloader` passed: 17 parts checked, zero problems.
+- `tools/check_repo.py`, `git diff --check` with package CRLF recognized, and the native
+  manifest's hash check passed. The source patch applied to the base source and matched
+  both changed files after checkout line-ending normalization.
+- The package builder completed with `--require-nlctl`: 2,429 files, 3,518,387,695 bytes,
+  version `0.0.0-dev.20261204093515+a640f79f`, SHA-256
+  `1db6f0bfbe214c62c9a387548878f2b882d8abfbcdd3bad9eebdcc3ef6419048`.
+  The local `nlctl` validated the package. Its GMA and summary are under
+  `out/gmall-pureclass/dist/` in this branch's worktree.
+- The full `tools/test.ps1 -Config Release` run on the default Python 3.14 environment
+  did **not** pass: 60 of 63 CTests passed. The signing fixture (`nl_signed_recipes_main`)
+  passed alone on retry. Both `nl_loader_update_*` cases timed out at their existing
+  junction case even when run serially: the loader log says `exit observer refused: ...
+  image path`, so its helper never started. The changed Hotloader paths are not in
+  those tests. The Python suite ran 2,632 tests with 56 skips and three errors from
+  missing Pillow in that interpreter. The affected image-probe module passed all
+  110 tests under the installed Python 3.12, which has Pillow. Logs are
+  `out/gmall-pureclass/release-elevated.log`, `signed-retry.log`, and
+  `loader-update-retry.log`. No main push or Workshop update was made because the
+  repository's full gate did not pass.
+- Patch verification files are under `out/gmall-pureclass/patch-smoke/`.
+
+The local MSVC `/Zi` build encountered `C1902` (program database manager mismatch). The isolated
+native build used embedded `/Z7` debug data as a local build workaround. The production source's
+build settings were not changed. The final four binaries and policy carry build identity
+`dea62f15f98e-20261204T092829Z` from this branch's base commit and use Release code paths.
+
+## Review (Claude, 2026-12-04)
+
+- **What the dump means.** No collision class with a pure virtual slot 2 can be made, so the shape was not a
+  kind VPhysics cannot read: it had been destroyed while its physics object stayed in the environment's list, and
+  its memory still held the abstract base's table. Which add-on destroys it is not known. The capture runs only
+  while an imported character is in the map (its hair and clothing ask for the scene each tick), so the field run
+  had one, and it had the field game's add-ons, which the isolated server lacked.
+- **The check made strict.** Memory a destroyed shape left behind can also have been reused, and then its first
+  word is anything at all; Codex's check read slot 2 through it. The shape's table is now read through a guarded
+  read (a page that is gone is a skip, not a fault), and the table and its slot 2 must lie in VPhysics's own image
+  before the pure-call comparison. A shape that fails any test is skipped as before.
+- **Naming the add-on.** The scene capture returns the first eight skipped shapes' owners and places
+  (`unsupported`), and `secondary_collision.lua` prints one console line per entity per map: "[Model Hotloader
+  scene] left out a collision shape VPhysics can no longer read: <class> #<index> <model>" (else the entity
+  nearest the place, else the place). The harness scenario `unreadable` checks it
+  ([test_hotloader_scene_visibility.py](../../tools/tests/test_hotloader_scene_visibility.py.md)).
+- **The natives rebuilt with the project's recipe.** Codex's four binaries came from a Ninja build with `/Z7` and
+  were 40-60 % larger than the shipped ones (server 2,745,344 bytes against 1,910,272). They were rebuilt with
+  `tools\ci\build_hotloader.ps1` (Visual Studio 17 2022, Release, the pinned vendor folder), as every shipped
+  build: client 2,939,392, server 1,913,856, runtime 10,995,712 and worker 4,257,792 bytes, build
+  `163891f01e78-20261205T005740Z`, imported with the policy and `mmdhl-native-release.json`. The source record
+  `scene-collision-guard.patch` was made again from `main`'s base; applied there with `patch -p1` it gives both
+  changed files byte for byte.
+- **The full Release gate passed** in this worktree with the rebuilt natives (conventions, CTest 63/63, Python 29 +
+  29 + 2,633 tests, "All checks passed"). Codex's two loader-update failures and the Pillow errors do not occur in
+  this machine's own environment (Python 3.12 with Pillow).
+- **A copy of the public build, the field's** (`GarrysMod_Main`, its `vphysics.dll` byte-identical to the field
+  game's), single player on gm_gmall_2 with the map's own add-on (Workshop 3831489187, as a folder add-on: its
+  scripted entities exist here, unlike the isolated server: 5 `tj_hat`, 31 `fish_tank`, the photobooths, an NPC, the
+  TF2 pickups), the Garry's Mall 2 RTX content package and an imported character spawned as an NPC beside the player,
+  so the capture ran every tick for over two minutes. With the published package (`0.0.0-dev.20261204023041`): 9,285
+  physics objects read, no crash; the field's shape did not appear here either. With the fixed package
+  (`0.0.0-dev.20261205011705+25ca4c00`, content digest `31d08ae0430d3739`): the same 9,285 objects, `unsupportedCollides`
+  0 every tick (the pure-call stub was found in the field's `vphysics.dll` and the stricter check passed every real
+  shape), capture 1.9-3.5 ms a tick as before, no console line, no Lua error. The photobooth button's
+  `PhysicsInit` before `SetModel` is harmless: the photobooth gives it that model before it spawns. Afterwards the
+  loader was uninstalled and the copy verifies against its build's depot manifests (2,902 files, no extra file in
+  `bin/win64` or `garrysmod/addons`).
+
+## Remaining field check
+
+The isolated server did not mount the field game's other add-ons, so it never presented the
+offending collision shape. When the repository's full gate passes, publish the updated package
+through its established development route. Then load gm_gmall_2 with the user's normal field
+add-ons and remain in the map long enough to pass the former quit point. Confirm the native
+diagnostics name any skipped shape count and inspect a new dump if the game still quits. The
+current GMA is a local candidate; the Workshop item and field install still carry the prior binaries.

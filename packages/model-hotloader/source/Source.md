@@ -257,6 +257,21 @@ Not in the origin repository:
   queue. `tests/import_error_tests.cpp`: the `memory` code and the busy or invalid answer for each kind of failure; a
   hash with its stop flag set ends, and one without gives the same hash.
 
+## Changes made here (2026-12-04: GMall scene collision guard)
+
+`scene-collision-guard.patch` applies after `validation-fixes.patch`. The field game's gm_gmall_2
+`PureClass` dump showed the scene capture's VPhysics query calling a collision shape's pure virtual
+slot 2. `native/bridge.cpp` now checks that method before either mesh reader calls it, locating
+VPhysics's unique MSVC pure-call stub in the loaded DLL. If the stub cannot be found uniquely,
+the reader accepts only the compact-surface class made by VPhysics itself. Both scene capture
+and physics mirroring report `unsupportedCollides`; the observations reset with the physics
+environment. `native/engine_abi.hpp` names `BBoxToCollide` for the conservative fallback. The review of
+the same day reads the shape's table through a guarded read (a page that is gone is a skip, not a fault),
+requires the table and its slot 2 to lie in VPhysics's own image, and returns the first eight skipped shapes'
+owners and positions as `unsupported`, which `mmdhl/secondary_collision.lua` names on the console.
+[ADR 0337](../../../docs/decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md)
+and [the handover](../../../docs/handover/gmall-pureclass-report.md) retain the stack and map checks.
+
 ## Lua installation override (R21-B)
 
 `../overrides/installation.lua` replaces the add-on's `mmdhl/installation.lua` through

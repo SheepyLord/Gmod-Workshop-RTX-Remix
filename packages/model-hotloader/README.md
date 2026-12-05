@@ -175,3 +175,9 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   `mmdhl.workshop.ScanBudget`); `discover`, both realms' `W.Reconcile(fresh,pace)` and the size and time looks of
   `complete` and `verify` yield through it, and `W.Reconcile` walks a list of the keys. In the user's game the
   reconciliation's 2,000-odd looks were one frame of 0.24-10.7 s a second after the map's start.
+- **2026-12-04, GMall 2's load crash** ([report](../../docs/handover/gmall-pureclass-report.md),
+  [ADR 0337](../../docs/decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md)):
+  the native scene capture checks a collision shape's mesh-reader method before asking VPhysics
+  to enumerate it. The field dump reached a pure virtual method there; such a shape is skipped
+  instead of ending the game (`source/scene-collision-guard.patch`), and `mmdhl/secondary_collision.lua`
+  names its entity on the console once a map.

@@ -12685,3 +12685,19 @@ build): `sky_camera` at (-1428, 1645, 10991.2), scale 16; `light_environment` `s
   27037 +sv_lan 1 +sv_allowcslua 0 +sv_cheats 0 +map gm_construct`) answered A2S_INFO (after the challenge) on the
   machine's LAN address and not on 127.0.0.1. `connect 127.0.0.1:27037` failed after six retries; the LAN address
   joined in 2 s, the same Steam account on both sides (two players).
+
+**GMall 2's field `PureClass` exit (2026-12-04):**
+
+- The field minidump `gmod_win64_20261204_011919_1_PureClass.mdmp` has the server thread in
+  the Model Hotloader's `captureSecondaryScene` (`native/bridge.cpp:190`), through VPhysics's
+  collision query constructor (`vphysics.dll+0xa680`). That constructor calls the collision
+  shape's virtual slot 2 (`+0xa6bC`); the next frame is VPhysics's pure virtual handler.
+  The dump does not identify which entity made that shape. The stack is retained in
+  `out/gmall-field-crash/exception-stack.txt`.
+- The loaded field `vphysics.dll` (SHA-256 `598b9681...e131356`) has one MSVC pure virtual
+  stub with the call/branch pattern, at RVA `0xc036c`; its address appears in the DLL's
+  virtual tables. This was read from the file and the stack, not a live call to the method.
+- The stripped server's gm_gmall_2 captured 9,135 objects and 840,138 triangles with the
+  original module. An all-compact-surface guard excluded 111 valid objects; a slot-2 pure
+  virtual guard excluded none and kept the same object and triangle counts. The field's
+  other add-ons were absent in those runs. See [the report](handover/gmall-pureclass-report.md).

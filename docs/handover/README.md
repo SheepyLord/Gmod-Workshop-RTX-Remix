@@ -9,7 +9,9 @@
   server-sent client probe still finds 18 RTX globals, 226 package-prefixed commands, 159 hook IDs,
   60 net receivers and deployed files. No DLL change can presently establish universal invisibility
   while RTX and the enhancements remain active. No game code or installation changed in this review;
-  evidence remains under `out/server-invisible/after/`. Next: use a specific field-server detection or
+  a LuaJIT `setfenv` harness under `out/server-invisible/injector-feasibility/` hid direct reads from
+  the server chunk but showed a local callback still returning the real RTX state.
+  Evidence remains under `out/server-invisible/after/`. Next: use a specific field-server detection or
   a bounded acceptance criterion to guide further compatibility work. Do not commit to `main`, push,
   merge or publish until the user says so.
 - **2026-12-05 · Codex · RTX settings no longer identify a player at join**, on `codex/rtx-server-trace`:

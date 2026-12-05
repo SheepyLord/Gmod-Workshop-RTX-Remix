@@ -263,6 +263,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0338](0338-no-model-reload-from-lua-while-a-hosted-map-runs.md) | No model reload from Lua while a map this game hosts runs: the render guard refuses the client's `r_flushlod` in single player and on a listen server's host, a server autorun refuses it after `InitPostEntity`; the add-on is named (wOS DynaBase's client flush freed the collision data of gm_gmall_2's ragdolls) | Accepted 2026-12-04 |
 | [0340](0340-textures-in-usdz-archives.md) | A Remix mod may keep its DDS textures in `.usdz` archives in its folder (stored members, read where they lie by the runtime's partial DDS loader, runtime patch 0138), so a content package of any number of textures fits the released loaders' 1 MiB manifest; the content-pack skill packs and checks them; the user's "One item, archives" for Site 19 over a loader release | Accepted 2026-12-05 |
 | [0341](0341-rtx-debug-probes-are-single-player-only.md) | Keep read-only RTX reports in multiplayer and limit unsigned probes to single-player. Correct Nova Defender 1.12.0's reload-command signature in a separate server patch. | Proposed 2026-12-05 |
+| [0342](0342-reload-map-remasters-from-the-menu-bar.md) | Move the two map remaster reload actions from legacy console commands to the RTX Remix menu bar. Ship the Poolrooms change in the main package and the gm_construct change in its standalone item. | Proposed 2026-12-05 |
 
 ## Template
 

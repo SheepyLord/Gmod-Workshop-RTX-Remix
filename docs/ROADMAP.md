@@ -2,6 +2,11 @@
 
 **Model Hotloader character behavior** was accepted for distribution on 2026-12-05. The user selected native balance and leg contact, with the later floor reaction and character controls. [Decision](decisions/0342-active-ragdoll-balance-and-contact-ownership.md) and [verification](handover/active-ragdoll-accepted-report.md).
 
+**Reloading map remasters** has tested builds on `codex/rtx-nova-compatibility`. The main RTX package and
+the separate gm_construct RTX package move reloads to the RTX Remix menu bar. Stock Nova verified both map
+sessions without either command alert, and both menu actions rebuilt the map lights.
+[ADR 0342](decisions/0342-reload-map-remasters-from-the-menu-bar.md) · [Report](handover/rtx-map-reload-menu-report.md).
+
 **RTX multiplayer compatibility** has a tested candidate on `codex/rtx-nova-compatibility`. A stock Nova
 Defender 1.12.0 server flags both RTX reload commands. The one-line Nova server patch resolves both alerts in the
 dedicated test while the client runs the main package and the gm_construct RTX remaster. Read-only reports work

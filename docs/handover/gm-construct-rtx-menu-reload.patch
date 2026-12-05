@@ -1,0 +1,53 @@
+diff --git a/lua/autorun/gm_construct_rtx.lua b/lua/autorun/gm_construct_rtx.lua
+--- a/lua/autorun/gm_construct_rtx.lua
++++ b/lua/autorun/gm_construct_rtx.lua
+@@ -229,7 +229,21 @@
+ 	if map == MAP then return { waves = "calm" } end
+ end)
+ 
+-concommand.Add("cfrtx_reload", function()
++local function reload()
+ 	if CFRTX.Shutdown then CFRTX.Shutdown() end
+ 	boot()
+-end)
++end
++
++local function addReloadOption(bar)
++	local menu = bar:AddOrGetMenu("RTX Remix")
++	local option = menu.CFRTXReloadOption
++	if not IsValid(option) then
++		option = menu:AddOption("Reload gm_construct RTX")
++		menu.CFRTXReloadOption = option
++	end
++	option.DoClick = reload
++end
++
++hook.Add("PopulateMenuBar", "CFRTX_ReloadMenu", addReloadOption)
++-- The menu bar can already exist when the verified multiplayer package loads.
++if menubar and IsValid(menubar.Control) then addReloadOption(menubar.Control) end
+diff --git a/lua/gm_construct_rtx/cl_main.lua b/lua/gm_construct_rtx/cl_main.lua
+--- a/lua/gm_construct_rtx/cl_main.lua
++++ b/lua/gm_construct_rtx/cl_main.lua
+@@ -379,7 +379,7 @@
+ 	return ok and istable(data) and data or nil
+ end
+ 
+--- The light list is read from disk rather than include()d, so cfrtx_reload picks up a regenerated
++-- The light list is read from disk rather than include()d, so the RTX Remix menu action picks up a regenerated
+ -- list without a map change.
+ local function loadLights()
+ 	local data = loadData("gm_construct_rtx/lights.lua") or {}
+@@ -433,6 +433,7 @@
+ end
+ 
+ function M.Shutdown()
++	timer.Remove("CFRTX_Start")
+ 	M.started = false
+ 	timer.Remove("CFRTX_Settings")
+ 	timer.Remove("CFRTX_Categories")
+@@ -494,4 +495,4 @@
+ end)
+ 
+ -- gmRTX applies its per-map Remix config shortly after the map starts; run after it.
+-timer.Simple(3, function() M.Start() end)
++timer.Create("CFRTX_Start", 3, 1, function() M.Start() end)

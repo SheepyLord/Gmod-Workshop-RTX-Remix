@@ -1154,6 +1154,26 @@
     "dirty": false
    },
    "imported": "2026-12-03T19:30:22+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/lua/autorun/poolrooms_rtx.lua": {
+   "source": "<repo>\\out\\nr\\pool-edit\\lua\\autorun\\poolrooms_rtx.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "76779f7f5f73c97414870c7605158350993bc929",
+    "dirty": false
+   },
+   "imported": "2026-12-05T07:53:43+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/lua/poolrooms_rtx/cl_main.lua": {
+   "source": "<repo>\\out\\nr\\pool-edit\\lua\\poolrooms_rtx\\cl_main.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "76779f7f5f73c97414870c7605158350993bc929",
+    "dirty": false
+   },
+   "imported": "2026-12-05T07:53:43+00:00"
   }
  },
  "files": {
@@ -1280,9 +1300,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/lua/autorun/poolrooms_rtx.lua": {
-   "size": 1130,
-   "sha256": "47b5607fbf0163b84427d5eed9df484e4ab43198f376529582d723ff85ec5119",
-   "mtime_ns": 1793037074137092200,
+   "size": 1661,
+   "sha256": "26817aa64666f6d4a7dec4b20c8b586b989ba0e60f3ecaeda514435f0d794873",
+   "mtime_ns": 1796457223738478500,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/lua/poolrooms_rtx/cl_lights_data.lua": {
@@ -1292,9 +1312,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/lua/poolrooms_rtx/cl_main.lua": {
-   "size": 17848,
-   "sha256": "eadde19f61c311a6002f23a0f2ab3dff6b1bf910e6fcf8397e8e4000adc9c03c",
-   "mtime_ns": 1793045923708700100,
+   "size": 17900,
+   "sha256": "412d2214eeaa0d2e857d6d47b30d5d52e2a30456b3682c1fe88c4cd884f68bf2",
+   "mtime_ns": 1796457223745508700,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/lua/poolrooms_rtx/sh_config.lua": {

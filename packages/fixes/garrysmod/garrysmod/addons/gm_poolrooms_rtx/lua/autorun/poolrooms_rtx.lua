@@ -30,7 +30,22 @@ hook.Add("RTXWater_MapProfile", "PoolRTX", function(map)
 	if map == "gm_poolrooms" then return { type = "pool", waves = "calm" } end
 end)
 
-concommand.Add("poolrtx_reload", function()
+local function reload()
 	if PoolRTX and PoolRTX.Shutdown then PoolRTX.Shutdown() end
 	boot()
-end)
+end
+
+local function addReloadOption(bar)
+	if game.GetMap() ~= "gm_poolrooms" then return end
+	local menu = bar:AddOrGetMenu("RTX Remix")
+	local option = menu.PoolRTXReloadOption
+	if not IsValid(option) then
+		option = menu:AddOption("Reload Poolrooms RTX")
+		menu.PoolRTXReloadOption = option
+	end
+	option.DoClick = reload
+end
+
+hook.Add("PopulateMenuBar", "PoolRTX_ReloadMenu", addReloadOption)
+-- The menu bar can already exist when the verified multiplayer package loads.
+if menubar and IsValid(menubar.Control) then addReloadOption(menubar.Control) end

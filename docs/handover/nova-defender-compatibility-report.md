@@ -1,5 +1,8 @@
 # Nova Defender and RTX reload commands
 
+The [client-side follow-up](rtx-map-reload-menu-report.md) resolves both alerts with stock Nova by moving
+the remasters' reload actions into the RTX Remix menu.
+
 `codex/rtx-nova-compatibility` is based on published `main` at `8332eef8`. The renderer package candidate is
 `0.0.0-dev.20261205072500+nova`, with 2,430 payload files and digest `c363b5e8025a2410`. The branch adds the
 single-player probe gate from [ADR 0341](../decisions/0341-rtx-debug-probes-are-single-player-only.md) and a

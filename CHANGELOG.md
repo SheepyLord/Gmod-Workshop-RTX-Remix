@@ -6,6 +6,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Reloading map remasters (2026-12-05)
+
+- **Reload Poolrooms RTX or gm_construct RTX from the RTX Remix menu in the spawn menu's menu bar.** The main package
+  and the updated gm_construct RTX item each replace their old console reload command with a menu action.
+  This resolves both command-name false positives in stock Nova Defender 1.12.0. [ADR 0342](docs/decisions/0342-reload-map-remasters-from-the-menu-bar.md).
+
 ### Debugging RTX on a server (2026-12-05)
 
 - **Read-only RTX debug reports still work in multiplayer.** The unsigned Lua probe command runs in single-player.

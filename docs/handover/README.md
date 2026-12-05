@@ -3,6 +3,11 @@
 ## Claude and Codex handoffs
 
 - **2026-12-05 · Codex · Accepted character behavior** on `codex/active-ragdoll-release`. Merged the approved build into main as `bf2be97dd7d9`. Steam confirmed `0.0.0-dev.20261205080948+4b1302bf` with one neutral change note. [Build and verification](active-ragdoll-accepted-report.md).
+- **2026-12-05 · Codex · RTX reload actions work with stock Nova**, on `codex/rtx-nova-compatibility`.
+  The main RTX package and separate gm_construct RTX item replace the two console commands with menu
+  actions. Stock Nova verified both dedicated sessions without alerts and both actions rebuilt their map
+  lights. The [report](rtx-map-reload-menu-report.md) identifies both candidate builds and the source patch
+  for the separate item.
 - **2026-12-05 · Codex · Nova Defender flags two RTX commands**, on `codex/rtx-nova-compatibility` from
   `8332eef8`. A dedicated server with stock Nova 1.12.0 reproduced both alerts. With the one-line server patch,
   the same client completed Nova verification with both RTX commands visible and all 63 scripts loaded.

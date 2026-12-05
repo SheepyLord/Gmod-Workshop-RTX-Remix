@@ -4959,3 +4959,11 @@ commands were visible, it ran 63 scripts with zero Lua errors, and gm_construct 
 Both candidate sessions wrote the read-only reports and refused a fresh unsigned probe. All four clients
 quit normally. The 18 focused Lua tests and package validation passed. See the
 [test report](handover/nova-defender-compatibility-report.md) for the versions, evidence and native test failures.
+
+## Remaster reload menu with stock Nova (ADR 0342)
+
+The main RTX package and the standalone gm_construct RTX candidate ran against stock Nova 1.12.0 on a
+dedicated server with `sv_allowcslua 0`. On each map the client selected its RTX Remix menu action twice.
+One pending start remained and the reload rebuilt 107 lights on gm_construct and 116 on gm_poolrooms.
+Nova verified both clients without detections. The ordinary test command remained visible and neither
+legacy reload command was registered. Both archives passed validation. [Report](handover/rtx-map-reload-menu-report.md).

@@ -25,7 +25,7 @@ unchanged record can produce an update reminder; mounted content aliases cannot.
 [ADR 0115](decisions/0115-released-loader-record-and-reminders.md).
 
 ```
-native/manifest.json        what the package is and how to activate it (below), at most 1 MiB
+native/manifest.json        what the package is and how to activate it (below), at most 4 MiB (1 MiB before ADR 0339)
 native/payload/**           extracted to native-loader\packages\<id>\<version>_<generation>\  (runtime DLLs, configs)
 native/root/<path>/**       deployed to <game root>\<path>, only in the allowed areas (below)
 lua/**, materials/**, ...   normal GMod content, mounted by GMod; the loader ignores it

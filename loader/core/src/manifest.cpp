@@ -282,7 +282,7 @@ bool Manifest::has(Kind kind) const noexcept {
 Manifest parse(std::string_view json_text) {
   Value root;
   try {
-    root = json::parse(json_text);
+    root = json::parse(json_text, {.max_bytes = kMaxBytes, .max_values = kMaxValues});
   } catch (const json::Error& e) {
     fail(e.what());
   }

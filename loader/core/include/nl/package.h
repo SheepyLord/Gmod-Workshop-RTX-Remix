@@ -24,7 +24,7 @@ class Error : public std::runtime_error {
 
 using Entry = manifest::ContentEntry;
 
-inline constexpr std::size_t kMaxManifestBytes = std::size_t{1} << 20;
+inline constexpr std::size_t kMaxManifestBytes = manifest::kMaxBytes;
 inline constexpr std::size_t kMaxFolderEntries = 100000;
 
 // Receives the files Contents::extract delivers.

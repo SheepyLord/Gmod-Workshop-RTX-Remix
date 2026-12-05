@@ -63,6 +63,27 @@ std::vector<nl::manifest::ContentEntry> base_entries() {
 
 }  // namespace
 
+TEST_CASE("manifest: a large content package's manifest parses up to 4 MiB") {
+  // ADR 0339: a map's loose textures. 15,000 files take about 2.6 MB, past the 1 MiB of earlier loaders.
+  const std::string last = "\"native/root/garrysmod/lua/bin/gmcl_test_win64.dll\": {\"size\": 4, \"sha256\": \"" + kSha + "\"}";
+  auto many = [&](int count) {
+    std::string files = last;
+    for (int i = 0; i < count; ++i) {
+      files += ",\n    \"native/root/rtx-remix/mods/base_mod/textures/" + std::to_string(i) +
+               "_a_loose_texture_of_the_map.a.rtex.dds\": {\"size\": 1048576, \"sha256\": \"" + kSha + "\"}";
+    }
+    return with(last, files);
+  };
+  const std::string large = many(15000);
+  CHECK(large.size() > (std::size_t{1} << 20));
+  CHECK(large.size() < nl::manifest::kMaxBytes);
+  const auto m = nl::manifest::parse(large);
+  CHECK(m.files.size() == 15005);
+  const std::string over = many(26000);
+  CHECK(over.size() > nl::manifest::kMaxBytes);
+  CHECK_THROWS_AS(nl::manifest::parse(over), Error);
+}
+
 TEST_CASE("manifest: a complete schema-1 manifest parses") {
   const auto m = nl::manifest::parse(base());
   CHECK(m.id == "rtx-remix-runtime");

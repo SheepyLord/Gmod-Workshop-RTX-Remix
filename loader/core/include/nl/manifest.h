@@ -139,5 +139,10 @@ struct ContentEntry {
 void check_contents(const Manifest& manifest, const std::vector<ContentEntry>& entries);
 
 inline constexpr std::string_view kManifestPath = "native/manifest.json";
+// A manifest's limits (ADR 0339): its bytes and the JSON values in it. A content package of a large map's loose
+// textures lists about 12,000 files in about 1.9 MB; loaders before this limit read at most 1 MiB and 100,000
+// values, so the RTX package's own manifest stays within those (tools/package_workshop.py).
+inline constexpr std::size_t kMaxBytes = std::size_t{4} << 20;
+inline constexpr std::size_t kMaxValues = 500000;
 
 }  // namespace nl::manifest

@@ -16,7 +16,13 @@ The slices file holds `-- slice <name>` ... `-- end <name>` blocks: `sharing` (`
 Scenarios: `remove` (loads `server.lua`), `attach` (`props/server.lua`), `mesh` (the carrier slice), `scene`
 (`scene_sharing.lua` as the client); from the review of 2026-11-16 `replace_burst`, `reset` (also
 `physics_reset.lua`), `dupe_factory`, `spawn_quantize` (`server.lua`), `separator_place` (`separator/server.lua`) and
-`rigs` (the rigs slice).
+`rigs` (the rigs slice). `userinfo` loads the real shared settings file and checks that a remote server uses defaults,
+a listen host reads its own local values, and an older client's explicit userinfo still wins. `separator_place` also
+checks that a new client's optional collision/gravity/surface fields reach placement while the old message works.
+`spawn_preference` executes the client library's real request function and checks that saved NPC health is sent in
+the spawn action without replacing an explicit per-spawn choice.
+`prop_tool_settings` loads the actual Static Prop tool on a listen-server stand-in and checks that a click uses the
+host's local collision, gravity and surface settings even though those ConVars are not userinfo.
 
 **Output:** `PASS <scenario>`, exit 0; a failed check raises `FAIL <scenario>: <why>` (exit 1).
 **Writes:** nothing on disk.

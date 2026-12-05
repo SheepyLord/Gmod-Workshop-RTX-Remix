@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0345](0345-enhancement-settings-travel-with-actions.md) | Hotloader, material-editor and portal preferences stay local until their server-backed action needs them | Accepted 2026-12-05 |
 | [0344](0344-debug-commands-follow-the-host-and-server-resets-stay-local.md) | Debug commands follow the actual host; a remote classic-settings reset never calls a server command | Accepted 2026-12-05 |
 | [0342](0342-active-ragdoll-balance-and-contact-ownership.md) | Native balance and leg contact ownership | Accepted 2026-12-05 |
 | [0117](0117-startup-upscaling-hint-and-sky-defaults.md) | Capability-aware startup hint consumer and a once-migrated running 20-minute sky day | Accepted 2026-11-06 for Lua; native live readback open |

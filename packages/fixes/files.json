@@ -728,14 +728,14 @@
    "imported": "2026-11-09T00:06:31+00:00"
   },
   "garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/cl_init.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-lu\\packages\\fixes\\garrysmod\\garrysmod\\addons\\GMod-Seamless-Portals-Remix\\lua\\entities\\seamless_portal\\cl_init.lua",
+   "source": "<repo>/packages/fixes/garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/cl_init.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-lu",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
-    "dirty": true
+    "commit": "c88aa98da81fd237e630a1e367daec5046bb31f8",
+    "dirty": false
    },
-   "imported": "2026-11-16T13:08:41+00:00"
+   "imported": "2026-12-05T12:05:10+00:00"
   },
   "garrysmod/rtx-remix/mods/base_mod/mod.usda": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\.claude\\worktrees\\rtx-remix-flatgrass-construct-98548e\\out\\tmp\\cfrtx_fix\\mod.usda",
@@ -1174,6 +1174,16 @@
     "dirty": false
    },
    "imported": "2026-12-05T07:53:43+00:00"
+  },
+  "garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/cl_init.lua.md": {
+   "source": "<repo>/packages/fixes/garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/cl_init.lua.md",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "c88aa98da81fd237e630a1e367daec5046bb31f8",
+    "dirty": false
+   },
+   "imported": "2026-12-05T12:05:10+00:00"
   }
  },
  "files": {
@@ -1460,9 +1470,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/cl_init.lua": {
-   "size": 7417,
-   "sha256": "5ad494a6935f8367099cfbab839829f257f898758123a9b75a7ffd172d3fb8f4",
-   "mtime_ns": 1794832957070152600,
+   "size": 7418,
+   "sha256": "2fab2e9f237c7e8f04d837e8899f7aa86d6bfb5da158ffd370dbee2dea3316ed",
+   "mtime_ns": 1796472037201962900,
+   "stored": "plain"
+  },
+  "garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/cl_init.lua.md": {
+   "size": 521,
+   "sha256": "2e275fd3c6b01fbe8450b479b8655f390eca56445bee2f0f7159f220744a8509",
+   "mtime_ns": 1796472256925768200,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/init.lua": {

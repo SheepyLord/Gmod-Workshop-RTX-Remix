@@ -2,7 +2,9 @@
 
 **2026-12-05 follow-up:** the original title describes the stock Nova command check, not invisibility to arbitrary
 server-sent client Lua. The [Codex follow-up below](#codex-follow-up-host-lifecycle-and-server-traces) measures
-userinfo and client-probe traces the first round did not capture and records the independent branch's checks.
+userinfo and client-probe traces the first round did not capture. The later
+[join-time settings round](#join-time-settings-round) removes the nine measured package-specific userinfo values
+while preserving the tested hosted settings.
 
 2026-12-05, branch `codex/rtx-server-invisible` (worktree `out/worktrees/nvi`), from `main` at `295c5495`.
 [ADR 0343](../decisions/0343-the-rtx-package-is-server-invisible.md) ·
@@ -251,3 +253,64 @@ At the user's request, the investigation of their 01:10 field session and its pa
 The field game was read only and the packed file was copied only to this worktree's ignored `out/`; it was not
 extracted or tested. The next step is the user's review of this branch and its residual visibility. No main commit,
 push, merge or Workshop publication has been made.
+
+## Join-time settings round
+
+[ADR 0345](../decisions/0345-enhancement-settings-travel-with-actions.md) addresses the nine userinfo keys the
+preceding round measured. The Model Hotloader's saved collision, freeze, secondary, NPC-health and prop choices
+are now client-local. Its character spawn request carries NPC health, and Mesh Separator placement appends an
+optional collision/gravity/surface tail; old clients remain accepted by a new server and old servers can ignore
+the tail. The Advanced Material Editor uses its existing HELLO to select RTX rather than `advmat_backend`
+userinfo. Seamless Portals' draw distance is local rendering. The package inputs were refreshed through
+`tools/inputs.py import` and verified; no loader or external server code changed.
+
+The final local GMA is `0.0.0-dev.20261205122848+ed10bdfb`, 2,430 payload files, 3,508,049,201 bytes,
+SHA-256 `a0e333e83f55ec4296459a9cb73e7cae29e1990582aec120d4ca070f376490f3`, content digest
+`c1b17b441eac694e`. `nlctl` validated it. The same disposable dedicated server, stock Nova Defender 1.12.0,
+maps, remaster actions and named-key probe ran with **`sv_allowcslua 0`**. The baseline is the published main
+package from the prior clean run; the new candidate is `out/server-invisible/after`.
+
+| Measured surface | Published main | New candidate |
+| --- | ---: | ---: |
+| Nova verification | complete | complete |
+| Nova detection log lines | 6 | **0** |
+| Package-specific server userinfo keys, six seconds after join | **9** | **0** |
+| Ordinary `cl_playermodel` key | present | present |
+| Verified scripts / payload errors | 63 / 0 | 63 / 0 |
+| Poolrooms / gm_construct remaster lights | 116 / 107 | 116 / 107 |
+| Multiplayer `render.GetDXLevel()` | 90 | 90 |
+
+The client probe found all nine formerly transmitted ConVars still present locally, with their `FCVAR_USERINFO`
+flag **false**. On the server, named `Player:GetInfo` returned only `cl_playermodel` from the probe's list.
+This is an idle join and menu/map-change test on a server without the enhancement tool's server half; a server
+that intentionally installs such a tool can still receive its action message when the player uses it.
+
+The hosted-feature fixture under `out/server-invisible/{host-sp,host-listen}` sent a local client probe to its own
+server. Both a single-player game and a two-slot listen host read collision flags **7**, frozen **true**, NPC
+health **125** and prop collision **all** from the client's selected local settings while the corresponding
+`Player:GetInfo` value was empty. The material editor's positive HELLO had protocol **3** and selected its RTX
+tool route while `advmat_backend` userinfo was empty. Both games exited normally with no Lua errors. The listen
+fixture used `sv_allowcslua 1` only to run this scratch probe; the remote dedicated acceptance test above used
+`0`. The Hotloader's explicit action and optional separator tail, and the editor's HELLO route, passed focused
+LuaJIT tests. A later adjustment made the Static Prop tool's server click read the local host's collision, gravity
+and surface choices as well; its real click path passed a LuaJIT test. The final GMA repeated the dedicated
+`sv_allowcslua 0` result and the listen-host settings probe in `out/server-invisible/host-listen-final`. A
+dedicated server with an **older** Hotloader has not been tested for every tool choice.
+
+The final `out/server-invisible/after` again showed **zero** package-specific
+userinfo keys, zero Nova detections, 63 scripts/0 payload errors, DX 90 and 116/107 lights. The only named
+userinfo key in the server probe was the game's `cl_playermodel`. `nlctl` validated the GMA after the Static
+Prop tool update.
+
+After that final update, repo conventions and all 17 package indexes passed; **49 focused tests** across the
+Hotloader, editors, server-visibility and companion suites passed. The full `tools/test.ps1 -Config Release` run
+on the final source state completed **61/63 CTests**: both loader-update junction cases timed out waiting for an
+unrelated helper, as in the previous run. Python ran **2,698 tests: 2,681 passed, 3 failed, 14 skipped**. The
+three failed package-fixes/runtime cases each encountered intermittent `WinError 5` while renaming scratch
+folders in this worktree's `out/tmp`; all three passed on isolated rerun, one on its second attempt. Log:
+`out/server-invisible/release-gate-final2.log`. No loader code was changed, and the full gate did **not** pass.
+
+This removes the measured join-time userinfo leak. It does **not** hide the active renderer, the game's chosen
+player model, deployed files, client Lua callbacks, or native modules from arbitrary server-provided client Lua.
+Sandbox `TOOL.ClientConVar` can create userinfo when a player uses a server-backed tool; that separate action
+surface is not claimed invisible. No native server convar query or field-server anti-cheat run was made.

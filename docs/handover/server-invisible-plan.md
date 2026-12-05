@@ -110,3 +110,13 @@ A read-only source ledger under `out/server-invisible/static-surface-locations.t
 ## Accepted boundary and remaining limit
 
 An RTX client cannot be indistinguishable from a vanilla client to arbitrary server-sent client Lua while the renderer remains active. The subscribed Workshop item, mounted/deployed files, Lua callback provenance, fixed-function shader capabilities and rendered picture each independently reveal it. The user explicitly chose **RTX and enhancements retained** with avoidable signals reduced. The before/after report must name every residual client-probe difference; neither Nova compatibility nor removing the two reload commands proves universal invisibility. Implementation stops before any main commit, push, merge or Workshop publication until the user says otherwise.
+
+## Implementation update: join-time settings
+
+The dedicated `sv_allowcslua 0` probe found nine package-specific userinfo values that the first round had missed.
+[ADR 0345](../decisions/0345-enhancement-settings-travel-with-actions.md) makes the Hotloader defaults, material
+editor backend and portal draw distance client-local; the server-backed actions use their existing messages or an
+optional settings tail. The same named-key probe now finds **zero** package-specific userinfo values at join.
+Single-player and listen-host probes confirm the saved Hotloader choices and editor mode still reach their own
+server when used. Other client-realm traces in the survey remain; zero join-time userinfo is a direct-server result,
+not a claim that server-provided Lua cannot identify an active RTX renderer.

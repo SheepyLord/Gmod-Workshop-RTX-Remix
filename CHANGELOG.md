@@ -29,6 +29,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
   client command table when that host is gone, and register no debug lifecycle hooks on a remote client. Resetting
   classic RTX settings changes the remote player's local settings only. RTX rendering and enhancement packages
   continue to run. [ADR 0344](docs/decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md).
+- **Players keep their Hotloader and material-editor choices while unrelated servers no longer receive nine RTX
+  preferences at join.** Character and separated-prop choices travel with the action that uses them; the material
+  editor's existing HELLO selects its RTX mode, and portal draw distance stays local. A single-player game and a
+  listen host still use their saved choices, including the Static Prop tool's collision, gravity and surface.
+  Servers with an older Hotloader may use defaults for an action that
+  did not carry its preference. [ADR 0345](docs/decisions/0345-enhancement-settings-travel-with-actions.md).
 
 ### Map packs with thousands of textures in one item (2026-12-05)
 

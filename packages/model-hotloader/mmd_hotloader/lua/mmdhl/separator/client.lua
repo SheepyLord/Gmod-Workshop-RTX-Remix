@@ -353,6 +353,8 @@ function S.Place(id,pending)
  local function send()
   net.Start('mmdhl_separator_place') net.WriteString(id) net.WriteEntity(IsValid(pending.ent) and pending.ent or NULL)
   net.WriteBool(pending.pose=='current' and pending.origin~=nil) net.WriteVector(pending.origin or vector_origin) net.WriteBool(pending.frozen==true)
+  local collide,gravity=P.PlacementCollision()
+  net.WriteBool(true) net.WriteString(collide) net.WriteBool(gravity) net.WriteString(P.PlacementSurface())
   net.SendToServer()
  end
  if game.SinglePlayer() or P.library.approved[id] then send() return end

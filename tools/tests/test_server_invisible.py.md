@@ -1,5 +1,10 @@
 # test_server_invisible.py
 
+The join-time setting check covers the Model Hotloader's client spawn/prop defaults, the Advanced Material
+Editor's backend choice and Seamless Portals' draw distance. It requires these package-owned settings to be
+client-local, with no `FCVAR_USERINFO` argument. The package-input verifier separately checks that the indexed
+Lua matches these sources; the dedicated `sv_allowcslua 0` probe measures what the server actually receives.
+
 Unit tests for [ADR 0343](../../docs/decisions/0343-the-rtx-package-is-server-invisible.md): the command names and
 convars the RTX package registers in a client realm cannot trip a server anti-cheat that scans them, and the two
 reload commands that Nova Defender 1.12.0 reported are gone.

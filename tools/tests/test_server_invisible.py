@@ -90,6 +90,21 @@ def nova_signatures():
 
 
 class ServerInvisibleTests(unittest.TestCase):
+    def test_join_time_enhancement_settings_are_local_not_userinfo(self):
+        hotloader = REPO / 'packages/model-hotloader/mmd_hotloader/lua/mmdhl'
+        for relative in ('settings.lua', 'props/library.lua'):
+            text = (hotloader / relative).read_text(encoding='utf-8')
+            for line in text.splitlines():
+                if 'CreateClientConVar(' in line and not line.lstrip().startswith('--'):
+                    self.assertNotRegex(line, r',\s*true\s*,\s*true\s*,', relative)
+
+        backend = (REPO / 'packages/advanced-material-editor/!advanced_material_editor/lua/advmat/cl_23_backend.lua')
+        self.assertRegex(backend.read_text(encoding='utf-8'),
+                         r'CreateClientConVar\(\s*"advmat_backend"\s*,\s*"auto"\s*,\s*true\s*,\s*false')
+        portal = (FIXES / 'GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/cl_init.lua')
+        self.assertRegex(portal.read_text(encoding='utf-8'),
+                         r'CreateClientConVar\(\s*"seamless_portals_drawdistance"\s*,\s*"250"\s*,\s*true\s*,\s*false')
+
     def test_no_shipped_command_name_matches_the_nova_reload_signature(self):
         for name, path in command_names():
             for signature in RISKY:

@@ -21,9 +21,16 @@ and a later remote realm; the companion's classic-settings reset no longer calls
 The broader survey records userinfo, files, hooks and rendering values that a server-sent client probe can still
 see while RTX and the enhancement packages run. Stock Nova on a disposable dedicated server with
 `sv_allowcslua 0` went from six detection lines to zero while both map remasters kept their lights; nine
-project-specific userinfo keys remained visible to server Lua. The Release gate's two loader-update junction
-tests still failed in this worktree and the report names the isolated reruns. [ADR 0344](decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md)
-· [plan](handover/server-invisible-plan.md) · [report](handover/server-invisible-report.md).
+project-specific userinfo keys remained visible to server Lua in that first candidate. **ADR 0345's next candidate**
+keeps the enhancement packages but makes those preferences local until their server-backed action: the same
+dedicated probe sees zero package-specific userinfo keys at join, with 63 scripts, no payload errors and the same
+116/107 remaster lights; single-player and listen-host probes read the chosen Hotloader values and RTX editor mode.
+The final candidate also keeps the Static Prop tool's three settings on a listen host. Its Release gate passed
+conventions and 61/63 CTests; the two loader-update junction tests timed out again, and three intermittent
+scratch-folder rename failures in the Python suite passed in isolation. The full gate is not green.
+[ADR 0344](decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md)
+· [ADR 0345](decisions/0345-enhancement-settings-travel-with-actions.md) · [plan](handover/server-invisible-plan.md)
+· [report](handover/server-invisible-report.md).
 
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures

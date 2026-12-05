@@ -1,5 +1,8 @@
 # test_editors.py
 
+The RTX tool mode test runs `adv_mode` in the adjacent LuaJIT harness, verifying that a cooperating server uses
+the editor's HELLO state and protocol without reading a client userinfo value.
+
 Checks the R19-E fixes in the three editors the RTX package carries, without starting Garry's Mod: the
 Advanced Material Editor, the Advanced Bodygroup Tool and Procedural Bodygroup Destruction, as stored in
 `packages/`. Each LuaJIT test runs one scenario of [editors_harness.lua](editors_harness.lua.md), which

@@ -61,7 +61,10 @@ end
 mmdhl.MaxNPCHealth=10000
 function mmdhl.NPCHealth(p,requested)
  local health=tonumber(requested)
- if health==nil then health=IsValid(p) and p:GetInfoNum('mmdhl_npc_health',0) or 0 end
+ if health==nil then
+  health=mmdhl.PlayerSetting and tonumber(mmdhl.PlayerSetting(p,'mmdhl_npc_health','0')) or
+   (IsValid(p) and p:GetInfoNum('mmdhl_npc_health',0) or 0)
+ end
  if health~=health or health<1 then return nil end
  return math.min(math.floor(health),mmdhl.MaxNPCHealth)
 end

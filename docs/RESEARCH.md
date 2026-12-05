@@ -29,6 +29,26 @@
   relevant client hook IDs were the two remasters' reload-menu hooks, not a debug lifecycle hook. The targeted
   classic-defaults action sent one server command before and none after, tested separately because it changes
   saved client settings. [Report](handover/server-invisible-report.md).
+- Source audit: `packages/model-hotloader/mmd_hotloader/lua/mmdhl/settings.lua` and `props/library.lua` created
+  seven `FCVAR_USERINFO` client preferences; the character and prop libraries already sent most choices in
+  explicit action messages. `library.lua` now includes the NPC-health choice, and the Mesh Separator appends its
+  local prop choices to its placement message. `packages/advanced-material-editor/!advanced_material_editor/lua/advmat/sv_32_rtx_tool.lua`
+  can use the existing `AdvMat.RTX.Hello` state instead of `advmat_backend` userinfo; Seamless Portals' draw
+  distance is client rendering only (`cl_init.lua`). After these changes, the dedicated `sv_allowcslua 0` probe
+  saw **zero** package-specific userinfo keys at join, versus nine before. Only the game's `cl_playermodel`
+  remained; the 63 scripts, 0 payload errors, DX 90 and 116/107 map lights were unchanged. A live single-player
+  and listen-host server probe read collision 7, frozen true, NPC health 125 and prop collision `all` from the
+  client's saved local values, and the material editor's matching HELLO selected RTX without userinfo.
+  The Static Prop tool's server click also needed an in-process fallback for a listen host because Sandbox reads
+  `TOOL.ClientConVar` through `Player:GetInfo`; its real click path now uses the local values for those three
+  choices (LuaJIT scenario `prop_tool_settings`). The final GMA after that adjustment repeated the dedicated
+  `sv_allowcslua 0` result: nine package-specific userinfo keys before, zero after, with unchanged 63 scripts,
+  no payload errors and 116/107 lights. The final package's source is
+  `packages/model-hotloader/mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua:16-28`; its actual server
+  click passed the LuaJIT `prop_tool_settings` scenario, and the final listen-host in-game probe still read
+  collision 7, NPC health 125 and prop collision `all` without userinfo. The full Release gate's only native
+  failures were the two loader-update junction cases; three Python scratch-rename failures passed alone.
+  [ADR 0345](decisions/0345-enhancement-settings-travel-with-actions.md) · [report](handover/server-invisible-report.md).
 
 ## A map's first minute in the user's game (2026-12-03, Claude)
 

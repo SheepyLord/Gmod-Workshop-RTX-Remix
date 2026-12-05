@@ -1,5 +1,9 @@
 # editors_harness.lua
 
+The `adv_mode` case executes the production `RTXTool.UsesMode` function with an absent, matching and mismatched
+HELLO. It makes any attempt to read `advmat_backend` through player userinfo fail, since the client's backend choice
+is local. Other editor scenarios continue to test their existing queue, permission and parser behavior.
+
 LuaJIT harness invoked by [test_editors.py](test_editors.py.md), one scenario per run:
 
 ```powershell

@@ -20,6 +20,23 @@ is under `out/server-invisible/{before,after}` and the reset listener evidence u
 `out/server-invisible/{defaults-before,defaults-after}`. The single-player and listen-host checks are under
 `out/server-invisible/{sp-final,listen-final-allowlua}`.
 
+For ADR 0345, use the named-key server probe at least six seconds after join on `sv_allowcslua 0`: compare
+`mmdhl_spawn_frozen`, `mmdhl_collide_with`, `mmdhl_secondary_backend`, `mmdhl_npc_health`, the three
+`mmdhl_prop_*` choices, `advmat_backend` and `seamless_portals_drawdistance`. They are present in the published
+package and absent in the branch candidate; `cl_playermodel` is a separate game setting. Check the client's
+`ConVar:IsFlagSet(FCVAR_USERINFO)` for each, Nova verification/detections, 63 verified scripts and both remasters'
+light counts. The branch GMA is built from `packages/` and validated by `nlctl`. For hosted games, a scratch
+server add-on under the disposable PoC copy asks for the client-selected Hotloader collision, freeze, NPC health
+and static-prop setting and reads the material editor's HELLO. The client sends that request only in the hosted
+test. Evidence is under `out/server-invisible/{after,host-sp,host-listen}`; the latter listen test allows local Lua
+solely to run its scratch client probe. The final Static Prop tool host fallback has a LuaJIT click test in
+`test_hotloader_server.py`; the final GMA repeated the dedicated `sv_allowcslua 0` join and map sequence and a
+listen-host settings probe under `out/server-invisible/host-listen-final`.
+The final Release gate log is `out/server-invisible/release-gate-final2.log`: 61/63 CTests and 2,681/2,698 Python
+tests passed (3 failed, 14 skipped). The two loader-update junction failures persisted on rerun in this worktree;
+the three Python cases that hit scratch-folder rename access-denied errors passed in isolation. Keep those
+failures distinct from the dedicated-game acceptance result; the full gate did not pass.
+
 For patch 0117, repeat NIGHT2's fixed-exposure midnight shots at the editor defaults, then NIGHT1's
 40° solar eclipse from first contact through totality and back. Use debug view 200 to compare the
 sky away from the Sun, a cloud and a sunlit wall. Check both star sources and the exposed solar limb

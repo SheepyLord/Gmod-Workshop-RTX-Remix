@@ -2,6 +2,19 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · RTX settings no longer identify a player at join**, on `codex/rtx-server-trace`:
+  [ADR 0345](../decisions/0345-enhancement-settings-travel-with-actions.md) makes seven Hotloader settings,
+  the Advanced Material Editor backend and portal draw distance local until an action needs them. A new GMA
+  validated by `nlctl` ran on the disposable dedicated server with `sv_allowcslua 0`: stock Nova completed
+  verification with zero detections, server Lua saw **zero** package-specific userinfo keys rather than nine,
+  63 verified scripts had no payload errors and Poolrooms/gm_construct kept 116/107 lights. Single-player and
+  listen-host probes read the saved Hotloader choices and the editor's RTX HELLO without userinfo. Source imports,
+  focused tests and the [measured report](server-invisible-report.md) are on the branch; raw evidence is under
+  `out/server-invisible/`. The final Static Prop tool update kept listen-host choices, and the final Release
+  gate passed conventions and 61/63 CTests; the two loader-update junction timeouts persisted, while three
+  Python scratch-rename failures passed on isolated rerun. DeepSeek's `out/worktrees/nvi`, the field install,
+  Nova and the remote server were not changed. Next: review older-server tool behavior and the remaining
+  client-probe visibility, then wait for the user's word before any main commit, push, merge or Workshop publication.
 - **2026-12-05 · Codex · RTX server trace follow-up** on `codex/rtx-server-trace`, an independent worktree based on
   DeepSeek's `8baea316` without changing `out/worktrees/nvi`. [ADR 0344](../decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md)
   makes the host's debug commands appear after a late listen start and disappear on exit, with no debug lifecycle

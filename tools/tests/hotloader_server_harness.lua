@@ -30,6 +30,7 @@ hook={Add=function(event,id,fn) hooks[event]=hooks[event] or {} hooks[event][id]
 local reads={}
 local function read(default) if #reads>0 then return table.remove(reads,1) end return default end
 net={Receive=function(name,fn) receivers[name]=fn end,Start=function(name) sent[#sent+1]=name end,Send=noop,SendToServer=noop,Broadcast=noop,
+ BytesLeft=function() return #reads,#reads*8 end,
  ReadString=function() return read('') end,ReadBool=function() return read(false) end,ReadFloat=function() return read(0) end,
  ReadUInt=function() return read(0) end,ReadInt=function() return read(0) end,ReadEntity=function() return read(NULL) end,
  ReadVector=function() return read(Vector()) end,ReadAngle=function() return read(Angle()) end,ReadData=function() return read('') end}
@@ -261,12 +262,76 @@ elseif scenario=='spawn_quantize' then
  hook.Add('MMDHLCanSetPlayerModel','test',function() return false end)
  clock=clock+11 spawn({role='player'})
  check(#spawns==5,'a refused player model was built')
+elseif scenario=='prop_tool_settings' then
+ CLIENT,SERVER=false,true
+ local host=true
+ game={SinglePlayer=function() return false end}
+ function owner:IsListenServerHost() return host end
+ math.Clamp=function(value,low,high) return math.max(low,math.min(high,value)) end
+ local values={mmdhl_prop_collide='all',mmdhl_prop_gravity='0',mmdhl_prop_physprop='metal'}
+ GetConVar=function(name) return values[name] and {GetString=function() return values[name] end} end
+ local chosen
+ mmdhl.FeatureAvailable=function() return true end
+ mmdhl.props={ValidID=function() return true end,CanUse=function() return true end,
+  Notice=noop,PlaceAt=function(_,_,_,settings) chosen=settings end}
+ TOOL={GetOwner=function() return owner end,
+  GetClientInfo=function(_,name) return name=='asset' and string.rep('a',64) or '' end,
+  GetClientNumber=function(_,_,default) return default end}
+ dofile(folder..'/../weapons/gmod_tool/stools/mmdhl_prop.lua')
+ check(TOOL:LeftClick({})==true,'listen host tool click was refused')
+ check(chosen and chosen.collide=='all' and chosen.gravity==false and chosen.physprop=='metal',
+  'listen host tool lost its local placement choices')
+elseif scenario=='spawn_preference' then
+ -- Run the actual client request function: the health choice travels with this spawn, not as player userinfo.
+ CLIENT,SERVER=true,false
+ local source=assert(io.open(folder..'/library.lua','rb')):read('*a'):gsub('\r\n','\n')
+ local first=assert(source:find('function mmdhl.RequestSpawn(',1,true))
+ local last=assert(source:find('\nend\nlocal function spawnStatus',first))
+ local body=source:sub(first,last+3)
+ local captured
+ mmdhl.spawnRequests={}
+ mmdhl.WithSpawnDefaults=function(_,options) return table.Copy(options or {}) end
+ mmdhl.Action=function(_,_,_,settings) captured=settings end
+ util.NetworkStringToID=function() return 1 end
+ GetConVar=function() return {GetInt=function() return 125 end} end
+ local chunk='local library={deleting=false}\nlocal validId=function() return true end\n'..
+  'local L=function(key) return key end\n'..body
+ assert(loadstring(chunk,'=library.RequestSpawn'))()
+ check(mmdhl.RequestSpawn(string.rep('a',64),{role='npc'})==true,'spawn request refused')
+ check(captured and captured.npcHealth==125,'saved NPC health was not sent with the spawn')
+ mmdhl.pendingSpawn=nil
+ check(mmdhl.RequestSpawn(string.rep('a',64),{role='npc',npcHealth=75})==true,'explicit spawn refused')
+ check(captured.npcHealth==75,'explicit NPC health was overwritten')
+elseif scenario=='userinfo' then
+ -- An unrelated server receives no Hotloader userinfo. A local host reads the same client's settings in-process;
+ -- older clients that still send userinfo keep their explicit choice.
+ CLIENT,SERVER=false,true
+ mmdhl.CollideDefault=6
+ mmdhl.ValidCollisionFlags=function(value) return tonumber(value) end
+ mmdhl.CollisionLevel=function(value) return value end
+ mmdhl.ValidSecondaryBackend=function(value) return value end
+ local dedicated,host=true,false
+ game={SinglePlayer=function() return false end,IsDedicated=function() return dedicated end}
+ local info={}
+ function owner:GetInfo(name) return info[name] or '' end
+ function owner:IsListenServerHost() return host end
+ local localValues={mmdhl_spawn_frozen='1',mmdhl_collide_with='7',mmdhl_secondary_backend='cpu_mt_v2'}
+ GetConVar=function(name) return localValues[name] and {GetString=function() return localValues[name] end} end
+ dofile(folder..'/settings.lua')
+ local remote=mmdhl.GetGlobalSettings(owner)
+ check(remote.frozen==false and remote.collisionFlags==6,'a remote player inherited this machine\'s settings')
+ dedicated,host=false,true
+ local localGame=mmdhl.GetGlobalSettings(owner)
+ check(localGame.frozen==true and localGame.collisionFlags==7,'listen host lost its client settings')
+ info.mmdhl_collide_with='3'
+ check(mmdhl.GetGlobalSettings(owner).collisionFlags==3,'an old client\'s explicit userinfo was ignored')
 elseif scenario=='separator_place' then
  -- Review finding 21: a piece placed where it was must be at its model (within 64 units of the model's box).
- local placed={}
+ local placed,placedSettings={},nil
  mmdhl.separator={Enabled={GetBool=function() return true end},Reach=4096,MayUse=function() return true end}
  mmdhl.props={ValidID=function() return true end,CanUse=function() return true end,FiniteVector=function() return true end,
-  Load=function(id) placed[#placed+1]=id end,PlaceAt=noop,SurfaceMaterialIds={},CollisionModeIds={},DefaultCollision='normal'}
+  Load=function(id) placed[#placed+1]=id end,PlaceAt=function(_,_,_,settings) placedSettings=settings end,
+  SurfaceMaterialIds={},CollisionModeIds={},DefaultCollision='normal'}
  mmdhl.cleanupGeneration=0
  game={SinglePlayer=function() return false end}
  function owner:GetInfo() return '' end function owner:GetInfoNum(_,d) return d end
@@ -282,6 +347,10 @@ elseif scenario=='separator_place' then
  clock=clock+1
  receive('mmdhl_separator_place',owner,string.rep('a',64),source,true,Vector(110,5,0),true)
  check(#placed==1,'a piece at its model was refused')
+ clock=clock+1
+ receive('mmdhl_separator_place',owner,string.rep('a',64),source,false,Vector(),true,true,'none',false,'metal')
+ check(placedSettings and placedSettings.collide=='none' and placedSettings.gravity==false and
+  placedSettings.physprop=='metal','explicit placement choices were not used')
 elseif scenario=='rigs' then
  -- Review finding 4: of a model's saved rigs the newest 16 per role and voice stay and the newest 4 are registered at
  -- a map's start; arms rigs stay while a kept rig names them; arms previews are never saved (64 kept this session).

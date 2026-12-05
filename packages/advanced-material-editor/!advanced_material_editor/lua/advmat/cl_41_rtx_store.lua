@@ -1432,7 +1432,7 @@ net.Receive( NET.NOTIFY, function()
 	if AdvMat.NotifyLocal then AdvMat.NotifyLocal( message, kind, 6 ) end
 end )
 
--- `advmat_backend` is a userinfo convar, but a server cannot resolve `auto`
+-- `advmat_backend` is local; HELLO carries the active RTX mode to a cooperating server.
 -- from client-only Remix APIs.  Signal the newly resolved state immediately so
 -- switching RTX -> auto/vanilla cannot leave a stale server-side RTX route.
 if cvars and isfunction( cvars.AddChangeCallback ) then

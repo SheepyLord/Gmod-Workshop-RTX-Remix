@@ -13,17 +13,12 @@ local RTXTool = AdvMat.RTXTool
 
 function RTXTool.UsesMode( ply )
 	if not IsValid( ply ) then return false end
-	local requested = string.lower( ply:GetInfo( "advmat_backend" ) or "auto" )
-	if requested == "vanilla" then return false end
-	-- HELLO 0 is authoritative for an in-flight backend switch/reset failure.
-	-- It closes the small userinfo-replication window where GetInfo can still
-	-- report the previous explicit RTX value after the client has withdrawn it.
-	if ply.AdvMatRTXModeActive == false then return false end
-	if requested == "rtx" then return true end
+	-- The client's explicit backend choice is local. HELLO 0 withdraws RTX mode;
+	-- a matching positive HELLO proves the client chose and can use this backend.
+	if ply.AdvMatRTXModeActive ~= true then return false end
 	local store = AdvMat.RTXStore
 	local protocol = istable( store ) and tonumber( store.PROTOCOL ) or 1
-	return requested == "auto" and ply.AdvMatRTXModeActive == true
-		and ply.AdvMatRTXProtocol == protocol
+	return ply.AdvMatRTXProtocol == protocol
 end
 
 local function ProfileFor( store, material )

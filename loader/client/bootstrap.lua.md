@@ -6,12 +6,18 @@ RTX entity definitions with scoped include/require/file helpers. All unrelated o
 back to the original engine APIs; sv_allowcslua and server state are not changed. Arbitrary-source
 developer automation is excluded. Native API callbacks accept catalog keys only, never source.
 Status and errors are local. No files, clipboard or network changes are made by the loader itself.
+On another player's server, verified package scripts share a private global table containing the client realm's
+globals as they existed when the bootstrap began. Their ordinary global assignments and explicit `_G` writes stay
+in that table, and later owned scripts and callbacks read the same values. Ordinary server-sent client Lua still
+runs in GMod's real global table. Native module exports and mutations of shared library tables are outside this
+boundary. The completion record `NATIVELOADER_CLIENT_PAYLOAD` is private to the owned scripts; `api.finish`
+receives it without publishing it to the real `_G`.
 
 The scoped net adapter drops a bundled tool's message when the server has not registered its
 channel. Write/send/abort calls for that message do nothing and BytesWritten returns 0, 0; the
 next Start resets that state. Registered channels delegate normally. All verified scripts share
 this adapter, including included helpers. The original global net functions remain untouched.
-Missing channel names are recorded in NATIVELOADER_CLIENT_PAYLOAD.missing_server_channels;
+Missing channel names are recorded in the owned scripts' `NATIVELOADER_CLIENT_PAYLOAD.missing_server_channels`;
 server-side tool features still require their matching server component.
 
 It returns without finishing while the realm is not ready (no GAMEMODE or no valid local player),

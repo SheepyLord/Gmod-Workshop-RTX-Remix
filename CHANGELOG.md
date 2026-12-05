@@ -14,6 +14,14 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Server-invisible RTX (2026-12-05)
 
+- **Players keep RTX lighting and the enhancement packages while direct `_G` enumeration by other servers' client Lua shows fewer RTX names.**
+  The verified client bootstrap now keeps its scripts' global assignments in their shared private table;
+  the package DLL labels verified catalog execution separately from other top-level client Lua. In the
+  dedicated PoC probe, RTX-related real-global names fell from 18 to 3, and Poolrooms/gm_construct still
+  rebuilt 116/107 lights. Single-player kept its sky, menu and Poolrooms reload. Server owners still can
+  detect package commands, hooks, net receivers and deployed files; a deliberate probe can also reach
+  the private table through registered callbacks. This candidate does not yet meet the
+  full invisibility request. [ADR 0346](docs/decisions/0346-verified-client-lua-keeps-its-own-global-table.md).
 - **Servers no longer see the RTX package's debug commands, and no shipped command matches the audited Nova Defender 1.12.0 signatures.**
   The old map reload commands are now the RTX Remix menu actions above. `nativeloader_debug_report` and
   `nativeloader_debug_run` exist only in single-player and on a listen server you host: on another player's server

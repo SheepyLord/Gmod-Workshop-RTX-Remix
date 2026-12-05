@@ -315,6 +315,7 @@ bool run_prelude(void* state) noexcept {
   try {
     auto* lua = static_cast<ILuaInterface*>(state);
     if (!catalog || !lua || !lua->IsClient()) return false;
+    const nl::client::prelude::VerifiedScope verified;
     lua->PushBool(true);
     raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, nl::client::prelude::kMarker);
     for (const auto& [name, script] : catalog->scripts) {
@@ -335,11 +336,16 @@ bool run_prelude(void* state) noexcept {
 // and its slots must be lua_shared.dll's (prelude::install). Returns what the status line says of it.
 std::string install_prelude() {
   auto why = nl::client::prelude::confirm_engine_call(GetModuleHandleW(L"client.dll"));
+  auto* state = shared ? shared->GetLuaInterface(GarrysMod::Lua::State::MENU) : nullptr;
+  const auto module = GetModuleHandleW(L"lua_shared.dll");
   if (why.empty()) {
-    auto* state = shared ? shared->GetLuaInterface(GarrysMod::Lua::State::MENU) : nullptr;
-    why = nl::client::prelude::install(state, GetModuleHandleW(L"lua_shared.dll"), run_prelude);
+    why = nl::client::prelude::install(state, module, run_prelude);
   }
-  return why.empty() ? "; client prelude hooked" : "; client prelude not hooked: " + why;
+  if (!why.empty()) return "; client prelude not hooked: " + why;
+  const auto origin_why = nl::client::prelude::install_origin_hook(state, module);
+  return "; client prelude hooked" +
+         (origin_why.empty() ? std::string("; client Lua origin hooked")
+                             : std::string("; client Lua origin not hooked: ") + origin_why);
 }
 LUA_FUNCTION_STATIC(Status) {
   LUA->CreateTable();
@@ -360,6 +366,9 @@ LUA_FUNCTION_STATIC(Status) {
   LUA->SetField(-2, "skipped");
   LUA->PushBool(nl::client::prelude::installed()); LUA->SetField(-2, "prelude");
   LUA->PushNumber(static_cast<double>(nl::client::prelude::runs())); LUA->SetField(-2, "prelude_runs");
+  LUA->PushBool(nl::client::prelude::origin_hook_installed()); LUA->SetField(-2, "origin_hook");
+  LUA->PushNumber(static_cast<double>(nl::client::prelude::verified_run_count())); LUA->SetField(-2, "verified_runs");
+  LUA->PushNumber(static_cast<double>(nl::client::prelude::external_run_count())); LUA->SetField(-2, "external_runs");
   return 1;
 }
 // Runs on the client realm, called protected there by Poll: an error raised in that state outside
@@ -394,6 +403,7 @@ LUA_FUNCTION_STATIC(InitializeClient) {
   }
   LUA->RawSet(-3);
   raw_set(LUA, GarrysMod::Lua::SPECIAL_GLOB, kApi);
+  const nl::client::prelude::VerifiedScope verified;
   const bool ok = client->RunStringEx("@nativeloader/verified-client-bootstrap", "", kClientBootstrap.data(), true, false, true, true);
   LUA->PushNil();
   raw_set(LUA, GarrysMod::Lua::SPECIAL_GLOB, kApi);
@@ -653,6 +663,7 @@ GMOD_MODULE_CLOSE() {
   if (server == LUA) server = nullptr;
   if (menu == LUA) {
     try { hook(LUA, false); } catch (...) { }
+    nl::client::prelude::clear_client_state();
     release_adopted_files();
     menu = nullptr; client = nullptr; shared = nullptr; catalog.reset(); verified_root.clear(); rtx_item.clear();
     footprints.clear();

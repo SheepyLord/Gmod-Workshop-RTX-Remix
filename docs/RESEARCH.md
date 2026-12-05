@@ -12895,3 +12895,33 @@ A second `CreateLuaInterface(CLIENT, …)` would therefore replace the engine's 
 not add an independent client realm. This is static decompilation only (REA evidence
 `ev_252e338f55343d753f17c30d0df184756335f5da55019729f5eeec742986a620`,
 `ev_dc63755748947458c51e2c4c2f3670650b191ab4fe7188ef9961dff52209be0c`); it was not called in a game.
+
+## Verified-package private globals and a native top-level origin label (2026-12-05)
+
+The package module can hook `ILuaInterface::RunStringEx` at slot 111 after the checked realm-start prelude.
+In a native test, the hook preserved every argument and the return value, marked catalog prelude/bootstrap
+calls under a `VerifiedScope`, marked other top-level calls on that client state as external, and dropped the
+state pointer at menu close. This is a top-level execution label; callbacks later called by GMod have no label,
+and an external call is not necessarily server-owned. The dedicated PoC console confirms that the hook
+installed, but the native test is the evidence for the label's behavior.
+
+The verified bootstrap's original environment forwarded every ordinary assignment to the real `_G`.
+Changing it to a shared private table, prefilled with the realm's current globals and falling back to them
+for later reads, lets the owned catalog scripts and callbacks exchange their own globals without publishing
+those names. On the same dedicated server probe, RTX-related names in the real `_G` fell **18 to 3**; the
+remaining names were `NativeLoaderDXLevel`, `RTXDebug` and `RemixConfig`. The client log showed Poolrooms
+rebuilding 116 lights and gm_construct rebuilding 107. `concommand.GetTable`, `hook.GetTable`, net receivers
+and deployed files still exposed the package. Stock Nova 1.12.0 completed with zero detections. A separate
+single-player session retained the sky, RTX menu, host debug command and Poolrooms reload (116 lights before
+and after). [ADR 0346](decisions/0346-verified-client-lua-keeps-its-own-global-table.md) and
+[the report](handover/server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05)
+identify the candidate and raw evidence.
+
+An adversarial PoC server script found the private table through ordinary Lua introspection:
+`hook.GetTable()` exposed an owned callback, `getfenv(callback)` its environment, and that environment's
+`__index` the shared private global table. Both a sky and a Poolrooms callback led to 44 RTX-related
+names, including the completion record. `file.Read` on `DATA/native-loader/status.json` separately
+contained the package id. These are measured client-realm results from a server-delivered file, not
+evidence that a remote server read the client disk directly. The [report's deliberate-probe section](handover/server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05)
+records the other command, hook, net, DX and file observations. It rules out the private environment
+as a complete boundary even though direct `_G` enumeration fell to three names.

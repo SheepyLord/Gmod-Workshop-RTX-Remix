@@ -15,14 +15,39 @@ namespace {
 // member function and this free function take their arguments the same way.
 using FindAndRun = bool (*)(void* state, const char* filename, bool run, bool showErrors, const char* stringToRun,
                             bool noReturns);
+using RunString = bool (*)(void* state, const char* filename, const char* path, const char* stringToRun, bool run,
+                           bool printErrors, bool dontPushErrors, bool noReturns);
 std::atomic<FindAndRun> original{nullptr};
+std::atomic<RunString> original_run{nullptr};
 std::atomic<Runner> current{nullptr};
+std::atomic<void*> client_state{nullptr};
 std::atomic<unsigned> count{0};
+std::atomic<unsigned> verified_runs{0};
+std::atomic<unsigned> external_runs{0};
+thread_local unsigned verified_depth = 0;
+thread_local Origin active_origin = Origin::none;
 
 bool hook(void* state, const char* filename, bool run, bool showErrors, const char* stringToRun, bool noReturns) {
   const auto runner = current.load();
-  if (runner && starts_realm(filename, run) && runner(state)) count.fetch_add(1);
+  if (runner && starts_realm(filename, run) && runner(state)) {
+    client_state.store(state);
+    count.fetch_add(1);
+  }
   return original.load()(state, filename, run, showErrors, stringToRun, noReturns);
+}
+
+bool run_hook(void* state, const char* filename, const char* path, const char* stringToRun, bool run,
+              bool printErrors, bool dontPushErrors, bool noReturns) {
+  const Origin entered = verified_depth ? Origin::verified_package
+                        : state == client_state.load() ? Origin::external_client : Origin::none;
+  if (entered == Origin::verified_package) verified_runs.fetch_add(1);
+  if (entered == Origin::external_client) external_runs.fetch_add(1);
+  struct Restore {
+    Origin previous;
+    ~Restore() { active_origin = previous; }
+  } restore{active_origin};
+  active_origin = entered;
+  return original_run.load()(state, filename, path, stringToRun, run, printErrors, dontPushErrors, noReturns);
 }
 
 struct Section {
@@ -60,6 +85,10 @@ bool touches_code(const Image& image, std::uintptr_t first, std::uintptr_t last)
                      [&](const Section& s) { return s.code && first < s.end && last > s.begin; });
 }
 }  // namespace
+
+VerifiedScope::VerifiedScope() noexcept { ++verified_depth; }
+VerifiedScope::~VerifiedScope() { --verified_depth; }
+Origin current_origin() noexcept { return active_origin; }
 
 bool starts_realm(const char* filename, bool run) noexcept {
   return run && filename && std::strcmp(filename, kInit.data()) == 0;
@@ -153,6 +182,38 @@ std::string install(const void* state, const void* module, Runner runner) noexce
   }
 }
 
+std::string install_origin_hook(const void* state, const void* module) noexcept {
+  try {
+    if (!installed() || !state || !module) return "the client prelude, Lua state or module is unavailable";
+    const auto image = image_of(module);
+    if (!image) return "the Lua module is not a 64-bit image";
+    auto* const* table = *static_cast<void* const* const*>(state);
+    const auto first = reinterpret_cast<std::uintptr_t>(table);
+    const auto last = reinterpret_cast<std::uintptr_t>(table + kRunStringExSlot + 1);
+    if (first < image->begin || last > image->end || touches_code(*image, first, last))
+      return "the Lua interface's vtable is not in the Lua module's data";
+    const auto ours = reinterpret_cast<void*>(&run_hook);
+    if (table[kRunStringExSlot] == ours) return {};
+    const auto target = reinterpret_cast<std::uintptr_t>(table[kRunStringExSlot]);
+    if (!in_code(*image, target, target + 1)) return "RunStringEx does not point into the Lua module's code";
+    auto** slot = const_cast<void**>(&table[kRunStringExSlot]);
+    DWORD protection = 0;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &protection))
+      return "the RunStringEx slot cannot be written";
+    original_run.store(reinterpret_cast<RunString>(*slot));
+    InterlockedExchangePointer(slot, ours);
+    DWORD ignored = 0;
+    VirtualProtect(slot, sizeof(void*), protection, &ignored);
+    return {};
+  } catch (...) {
+    return "the client origin hook could not be installed";
+  }
+}
+
 bool installed() noexcept { return original.load() != nullptr; }
 unsigned runs() noexcept { return count.load(); }
+bool origin_hook_installed() noexcept { return original_run.load() != nullptr; }
+unsigned verified_run_count() noexcept { return verified_runs.load(); }
+unsigned external_run_count() noexcept { return external_runs.load(); }
+void clear_client_state() noexcept { client_state.store(nullptr); }
 }  // namespace nl::client::prelude

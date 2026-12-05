@@ -24,6 +24,20 @@ companion's Lua, not the module's).
 | `CMakeLists.txt` | Static catalog library, native module, script embedding and test targets |
 | `tests/` | Synthetic catalog policy, polling-policy and module source-contract checks; see [tests/README.md](tests/README.md) |
 
+The server-visibility candidate adds a second checked vtable hook at `ILuaInterface::RunStringEx` (slot 111).
+It labels a top-level client call as `verified_package` only while this module runs the catalog's prelude or
+bootstrap; other calls on the known client state are `external_client`. The hook passes all arguments and the
+return value through unchanged, and `clear_client_state` drops the state pointer on menu close. The label does
+not yet follow later hook, timer or net callbacks, and `external_client` can include ordinary local add-ons.
+The module's menu-only status reports whether the hook installed and its two counts.
+
+The same candidate's verified bootstrap gives its package scripts a shared private global table in a remote
+realm. The server's client Lua no longer lists their ordinary global assignments or the completion record in
+`_G`; in the dedicated PoC probe the RTX-related count fell from 18 to 3. A deliberate server script can still
+recover that private table with `getfenv` on a registered package callback. Native exports, command and hook
+registries, net receivers and files remain visible. On a single-player or listen host, normal add-on loading
+keeps the existing global behavior. See [the branch report](../../docs/handover/server-invisible-report.md).
+
 R24 ([ADR 0133](../../docs/decisions/0133-the-multiplayer-notice-in-the-companion.md)): once verified, the module runs
 the companion's menu scripts, the catalog's `nativeloader/nativeloader/menu/*.lua` (direct children only, in name
 order), once in the menu realm, where Workshop add-ons' Lua never runs. While they run,

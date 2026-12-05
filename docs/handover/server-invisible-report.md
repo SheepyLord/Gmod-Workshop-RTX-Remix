@@ -342,3 +342,74 @@ invisibility from the available evidence.
 The [native Lua injector feasibility review](server-invisible-injector-feasibility.md) checks the
 specific request to filter what arbitrary server-provided Lua sees. It identifies the entry-point,
 shared-state, file and rendered-picture limits; no injector or game code was changed for that review.
+
+## Native origin and private-globals candidate (2026-12-05)
+
+The user's later instruction authorizes native package code and requires server-provided Lua to receive a
+different view. [ADR 0346](../decisions/0346-verified-client-lua-keeps-its-own-global-table.md) records the
+first candidate: the packaged client DLL labels verified catalog execution separately from other top-level
+client `RunStringEx` calls, and the verified bootstrap keeps owned global assignments in a shared private
+table. This work is on `codex/rtx-server-trace`, not DeepSeek's worktree. No loader, field install, server code,
+main commit, push, merge or Workshop publication was changed.
+
+The branch GMA `0.0.0-dev.20261205202815+originprivate` is under
+`out/server-invisible/releases/` (3,508,052,790 bytes; SHA-256
+`bc2074f86fcf92448a4fc807e729f5a62fcc73686cf26ff0ac8e3263908d8d22`). The package builder's
+`nlctl` validated its manifest. Its 72 native catalog cases and 10 bootstrap cases passed.
+
+| Same dedicated server probe, `gm_poolrooms` at join | Previous candidate | Private-globals candidate |
+| --- | ---: | ---: |
+| RTX-related names in the real `_G` | 18 | **3** |
+| Package-prefixed client commands | 226 | 226 |
+| RTX-related hook IDs | 159 | 155 |
+| Add-on net receiver names | 60 | 60 |
+| Deployed add-on and module files visible | yes | yes |
+| Stock Nova 1.12.0 detections | 0 | 0 |
+| Poolrooms lights in client log | 116 | 116 |
+
+The three remaining globals are `NativeLoaderDXLevel`, `RTXDebug` and `RemixConfig`, all native or prelude
+exports outside the verified bootstrap's private table. On gm_construct the server probe could no longer
+read `CFRTX` to count lights; the client log reported 107 lights after its action. Thus the visible-table
+reduction is measured, while the known remaster behavior is supported by its own log, not by the now-hidden
+table. Evidence: `out/server-invisible/origin-boundary/` (the first native-hook candidate with only the
+completion record hidden) and `out/server-invisible/origin-private/` (private globals). The server console ran
+minimised on the visible desktop; the client used `tools/lib/hidden_desktop.py` on the same LAN address. No
+Workshop subscription or download occurred.
+
+The same GMA ran in single-player: `NativeLoaderRTXStart()` true, the physical sky ready, the RTX Remix menu
+present, **Reload Poolrooms RTX** available, and 116 lights before and after the action. The host debug report
+command remained registered. The first screenshot run failed because the test Python lacked Pillow, so the
+second run used a Lua-only probe without screenshots and quit normally. Its record is
+`out/server-invisible/fixture-fresh/steamapps/common/client/garrysmod/data/nl_sp_privacy.json` and its session
+evidence is `out/server-invisible/origin-private-sp2/`.
+
+This candidate **does not meet the full goal**. A server-provided client probe still sees commands, hooks,
+receivers, files and the three globals; the native label has not been propagated to callbacks or used to
+answer those APIs differently. Its two counts prove top-level classification in the unit fixture, not
+deliberate-probe resistance in a game. Outgoing net messages, Lua errors, named convar queries and other
+server-visible traffic have not been exhaustively measured for this candidate. A listen-host regression
+remains to run before any release decision.
+
+The full `tools/test.ps1 -Config Release` gate ran from this worktree and returned failure. It passed 61/63
+CTests; the two loader-update `junction` tests timed out waiting for their installation helper, the same
+case as the previous branch candidate. Python ran 2,698 cases: 3 package-fixes scratch-folder renames hit
+`WinError 5`, 3 VR image tests lacked Pillow in the gate's Python, and 56 were skipped. The three rename
+cases passed together on an isolated rerun, and the three image cases passed with the already installed
+Python 3.12/Pillow environment. The complete log is
+`out/server-invisible/injector-feasibility/release-gate.log`. These isolated passes do not make the full gate green.
+
+A two-slot listen-host session on the same GMA exited normally. Its own server read the saved Hotloader
+collision flags 7, frozen true, NPC health 125 and prop collision `all`, plus the material editor's RTX
+protocol 3 and active tool mode. Both named project userinfo fields were empty. Evidence:
+`out/server-invisible/origin-private-listen/` and the fixture's `data/nl_host_probe.json`.
+
+The stronger `AddCSLuaFile` probe under `out/server-invisible/injector-feasibility/deliberate/` demonstrates
+why the private table is not a server-code isolation boundary. From `hook.GetTable()` it took the
+`InitPostEntity/nativeloader_sky` and `PoolRTX_Boot` functions, called `getfenv` and followed each
+environment's `__index` table. Both yielded the same private table with **44** RTX-related names,
+including the hidden completion record and the sky. `file.Read("native-loader/status.json", "DATA")`
+contained the package id; the probe also found the deployed add-on and module files, the DX prelude's
+Lua source, shader support false, **174** command names by its own narrower prefix matcher, **287**
+hook IDs and **59** net receivers. Those counts use a different predicate from the earlier surface
+probe and are not a before/after reduction. This live result contradicts the user's deliberate-probe
+acceptance criterion. The candidate remains isolated on its branch and is not ready for release.

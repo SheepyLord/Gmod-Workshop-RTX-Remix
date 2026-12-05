@@ -28,6 +28,19 @@ inline constexpr const char* kMarker = "__NATIVELOADER_CLIENT_PRELUDE";
 // It must not throw.
 using Runner = bool (*)(void* state) noexcept;
 
+// The native module marks calls that execute bytes from its verified package catalog. The engine's other top-level
+// client RunStringEx calls are external to that catalog. This is an execution label, not a claim that every external
+// call is server-owned: a normal local add-on may use the same entry point.
+enum class Origin { none, verified_package, external_client };
+class VerifiedScope {
+ public:
+  VerifiedScope() noexcept;
+  ~VerifiedScope();
+  VerifiedScope(const VerifiedScope&) = delete;
+  VerifiedScope& operator=(const VerifiedScope&) = delete;
+};
+Origin current_origin() noexcept;
+
 // Whether a FindAndRunScript call starts a realm: the engine runs includes/init.lua.
 bool starts_realm(const char* filename, bool run) noexcept;
 // Whether a catalog key is a prelude script: a direct child of kScripts ending in .lua.
@@ -48,6 +61,15 @@ std::string confirm_engine_call(const void* client) noexcept;
 // sections. The caller confirms the engine's call first (confirm_engine_call). Returns an empty string, or why nothing
 // was changed.
 std::string install(const void* state, const void* module, Runner runner) noexcept;
+// Observe top-level RunStringEx execution after the realm-start hook is installed. The hook only labels execution and
+// passes the original arguments and answer through; it never evaluates, suppresses or rewrites source. It is an
+// independent optional hook, so a failure leaves the verified prelude intact.
+std::string install_origin_hook(const void* state, const void* module) noexcept;
+bool origin_hook_installed() noexcept;
+unsigned verified_run_count() noexcept;
+unsigned external_run_count() noexcept;
+// A client realm can end while the shared vtable remains hooked in the pinned module.
+void clear_client_state() noexcept;
 // Whether the hook is in place, and how many times the runner ran a prelude.
 bool installed() noexcept;
 unsigned runs() noexcept;

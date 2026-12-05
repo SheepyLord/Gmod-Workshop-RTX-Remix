@@ -2,6 +2,24 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Native Lua origin and private globals** on `codex/rtx-server-trace`:
+  [ADR 0346](../decisions/0346-verified-client-lua-keeps-its-own-global-table.md) adds a checked
+  `RunStringEx` origin hook to the package DLL and gives the verified package scripts a shared private
+  global table in a remote client realm. A disposable dedicated server's own client probe saw 3
+  RTX-related globals rather than 18; stock Nova completed with zero detections, and the client log
+  reported 116/107 remaster lights. Single-player kept the sky, menu, reload action and 116 lights.
+  The candidate GMA and logs are under `out/server-invisible/{releases,origin-private,origin-private-sp2}`;
+  [the report](server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05)
+  names the remaining commands, hooks, receivers and files. A deliberate server script also found the
+  private table through an RTX hook callback and read the package id from a local status file; evidence
+  is under `out/server-invisible/injector-feasibility/deliberate/`. The full invisibility goal is open:
+  propagate trustworthy origin through callbacks, address those surfaces and all outgoing traffic,
+  then repeat the Release gate and run a listen-host regression. This candidate's gate had 61/63
+  CTests and six Python failures that passed on isolated reruns or with Python 3.12/Pillow; the
+  [report](server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05) names each.
+  The field install, DeepSeek's worktree,
+  `main`, origin and Workshop were untouched. Wait for the user's word before main commit, push,
+  merge or publication.
 - **2026-12-05 · Codex · Native Lua injector feasibility** on `codex/rtx-server-trace`:
   [the assessment](server-invisible-injector-feasibility.md) checks an early Lua-interface hook,
   per-script API filtering, a private Lua state and outbound reply rewriting against the existing

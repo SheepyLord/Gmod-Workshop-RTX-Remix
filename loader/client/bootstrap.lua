@@ -31,6 +31,12 @@ if normalLoad then
     end
 end
 local originalInclude, originalRequire, originalFile = include, require, file
+-- The verified payload's completion record is for our own scripts. Keep it in their environment so a remote
+-- server's client Lua cannot enumerate package ids, errors or missing channels through the public global table.
+local privateGlobal = {}
+for name, value in pairs(_G) do privateGlobal[name] = value end
+privateGlobal._G = privateGlobal
+setmetatable(privateGlobal, {__index = _G})
 local errors, loaded, loading, required = {}, 0, {}, {}
 local originalHook = hook
 -- Loading events that already happened before this late initialization, in the order they are
@@ -99,7 +105,7 @@ end
 local run
 local function environment(key, special)
     local owner, path = key:match('^([^/]+)/(.*)$')
-    local env = setmetatable({}, {__index = _G, __newindex = _G})
+    local env = setmetatable({}, {__index = privateGlobal, __newindex = privateGlobal})
     rawset(env, 'NATIVELOADER_VERIFIED_MULTIPLAYER', true)
     if special then for name, value in pairs(special) do rawset(env, name, value) end end
     rawset(env, 'include', function(name)
@@ -223,8 +229,9 @@ end
 -- ADR 0336: the other verified RTX packages whose Lua joined the RTX package's here.
 local packages = {}
 for i, id in ipairs(type(api.packages) == 'table' and api.packages or {}) do packages[i] = id end
-NATIVELOADER_CLIENT_PAYLOAD = {identity = api.identity, loaded = loaded, errors = errors, multiplayer = true,
+privateGlobal.NATIVELOADER_CLIENT_PAYLOAD = {identity = api.identity, loaded = loaded, errors = errors, multiplayer = true,
     missing_server_channels = missingChannels, server_entities = delivered, normally_loaded = normallyLoadedList,
     packages = packages}
 for _, reason in ipairs(errors) do MsgN('[NativeLoader RTX client] ' .. reason) end
-api.finish(loaded, #errors, 'verified client payload loaded')
+api.finish(loaded, #errors, 'verified client payload loaded', privateGlobal.NATIVELOADER_CLIENT_PAYLOAD,
+    privateGlobal)

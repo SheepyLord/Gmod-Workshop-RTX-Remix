@@ -9,6 +9,12 @@ entity initialization order, tracked string/object hook replay, temporary API re
 completion, and realm/readiness/single-player exits. No game, networking or filesystem writes.
 Exit zero with PASS, nonzero on an assertion. Invoked by test_mp_bootstrap.py.
 
+The verified-private-globals scenarios also check that owned scripts share assignments through their own `_G`,
+while the real `_G` has neither those assignments nor `NATIVELOADER_CLIENT_PAYLOAD`. The harness' `api.finish`
+captures the private table only for assertions. Its older mock entity and loading callbacks are defined outside
+the owned script, so the fixture records one owned environment to check their ordering without assuming those
+mock callbacks read the real global table.
+
 The network scenario mocks registered/unregistered channels and the original engine message
 buffer. It exercises the actual scoped adapter across caller/helper environments: absent-channel
 Start/Write/BytesWritten/finish suppression, each send/abort reset, a subsequent registered Start,

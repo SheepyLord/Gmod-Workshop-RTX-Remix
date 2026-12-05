@@ -173,6 +173,8 @@ function GetConVar(name)
     if name == 'sv_allowcslua' then return {GetBool = function() return scenario == 'normal_load_allowcslua' end} end
 end
 local serverEntity = scenario == 'server_entity'
+local ownedView
+function RecordOwnedEnvironment(env) ownedView = env end
 
 local originalHook = {}
 function originalHook.GetTable() return hooks end
@@ -207,7 +209,8 @@ function OwnedObjectInit(value)
 end
 function OwnedLoading(event)
     return function()
-        assert(OWNED_LIBRARY and CLIENT_AUTORUN_RAN, event .. ' replayed before the autoruns finished')
+        assert(ownedView and ownedView.OWNED_LIBRARY and ownedView.CLIENT_AUTORUN_RAN,
+            event .. ' replayed before the autoruns finished')
         TRACE[#TRACE + 1] = 'replay:' .. event
     end
 end
@@ -305,7 +308,8 @@ ENT = {original = true}
 local originalENT = ENT
 local serverDefinition = {ClassName = 'owned_entity', FromServer = true}
 scripted_ents = {Register = function(ent, name)
-    assert(OWNED_LIBRARY and SHARED_B_READY, 'entity registered before shared libraries')
+    assert(ownedView and ownedView.OWNED_LIBRARY and ownedView.SHARED_B_READY,
+        'entity registered before shared libraries')
     registered[name] = ent
     trace[#trace + 1] = 'entity:' .. name
 end, GetStored = function(name)
@@ -318,6 +322,7 @@ local scripts = {
 assert(_G.__NATIVELOADER_CLIENT_API == nil, 'temporary API leaked while running source')
 assert(NATIVELOADER_VERIFIED_MULTIPLAYER == true, 'verified marker missing from owned environment')
 assert(_G.NATIVELOADER_VERIFIED_MULTIPLAYER == nil, 'verified marker leaked globally')
+RecordOwnedEnvironment(getfenv(1))
 TRACE[#TRACE + 1] = 'shared-a'
 OWNED_LIBRARY = {ready = true}
 local one = include('lib/relative.lua')
@@ -517,7 +522,10 @@ api.read = function(key)
     reads[#reads + 1] = key
     return scripts[key]
 end
-api.finish = function(loaded, errors, reason) finished[#finished + 1] = {loaded = loaded, errors = errors, reason = reason} end
+api.finish = function(loaded, errors, reason, payload, privateGlobal)
+    finished[#finished + 1] = {loaded = loaded, errors = errors, reason = reason, payload = payload,
+        privateGlobal = privateGlobal}
+end
 __NATIVELOADER_CLIENT_API = scenario ~= 'no_api' and api or nil
 dofile(source)
 equal(__NATIVELOADER_CLIENT_API, nil, 'temporary API global removed')
@@ -549,13 +557,20 @@ if early then
 else
     equal(listed, 1, 'one sealed catalog')
     equal(#finished, 1, 'one completion')
+    equal(NATIVELOADER_CLIENT_PAYLOAD, nil, 'completion record stays out of the server-visible global table')
+    local payload = assert(finished[1].payload, 'native completion receives the owned record')
+    local privateGlobal = assert(finished[1].privateGlobal, 'native completion receives the verified environment')
+    equal(rawget(_G, 'CLIENT_AUTORUN_RAN'), nil, 'verified script global stays private')
+    equal(privateGlobal.CLIENT_AUTORUN_RAN, true, 'verified script kept its global')
+    -- The fixture's assertions below read owned variables as a local verifier, not as server Lua.
+    setmetatable(_G, {__index = function(_, name) return rawget(privateGlobal, name) end})
     assert(finished[1].loaded > 0, 'completion did not report loaded roots')
-    equal(finished[1].loaded, NATIVELOADER_CLIENT_PAYLOAD.loaded, 'completion/status load count')
+    equal(finished[1].loaded, payload.loaded, 'completion/status load count')
     local expectedErrors = scenario == 'script_error' and 1 or 0
     equal(finished[1].errors, expectedErrors, 'captured source errors')
-    equal(#NATIVELOADER_CLIENT_PAYLOAD.errors, expectedErrors, 'status errors')
-    equal(NATIVELOADER_CLIENT_PAYLOAD.identity, 'verified-fixture', 'status identity')
-    equal(NATIVELOADER_CLIENT_PAYLOAD.multiplayer, true, 'status multiplayer')
+    equal(#payload.errors, expectedErrors, 'status errors')
+    equal(payload.identity, 'verified-fixture', 'status identity')
+    equal(payload.multiplayer, true, 'status multiplayer')
     equal(CLIENT_AUTORUN_RAN, true, 'client autorun executed')
     equal(OWNER_RELATIVE_RUNS, 1, 'owner relative include')
     equal(CROSS_RUNS, 1, 'cross-owned catalog include')
@@ -575,11 +590,11 @@ else
     if serverEntity then
         -- The server delivered this class: its definition stays, the owned copy is not run.
         equal(registered.owned_entity, nil, 'server-delivered entity not re-registered')
-        equal(NATIVELOADER_CLIENT_PAYLOAD.server_entities[1], 'owned_entity', 'kept server entity reported')
+        equal(payload.server_entities[1], 'owned_entity', 'kept server entity reported')
         for _, key in ipairs(reads) do assert(not key:find('owned_entity', 1, true), 'owned entity source was run') end
     else
         equal(trace[4], 'entity:owned_entity', 'entity registration follows libraries')
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.server_entities, 0, 'no server entity reported')
+        equal(#payload.server_entities, 0, 'no server entity reported')
         replayAt = 5
     end
     -- Owned loading callbacks are replayed once each, gamemode-loaded events first, InitPostEntity last.
@@ -598,16 +613,16 @@ else
         equal(REMIXFIX_RUNS, nil, 'the normally loaded add-on is not run again')
         equal(REMIXFIX_HELPER_RUNS, nil, 'nor its files through a cross-owner include')
         equal(registered.remix_entity, nil, 'nor its entities')
-        equal(NATIVELOADER_CLIENT_PAYLOAD.normally_loaded[1], 'remixfix', 'normally loaded owner reported')
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.normally_loaded, 1)
+        equal(payload.normally_loaded[1], 'remixfix', 'normally loaded owner reported')
+        equal(#payload.normally_loaded, 1)
     else
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.normally_loaded, 0, 'no normally loaded owner reported')
+        equal(#payload.normally_loaded, 0, 'no normally loaded owner reported')
     end
     equal(#requireCalls, 2, 'normal require fallback calls')
     equal(requireCalls[1], 'native_render_module') equal(requireCalls[2], 'community_module')
     if scenario == 'network' then
         equal(OWNED_NET_TEST_COMPLETE, true, 'complete network fixture executed')
-        local missing = NATIVELOADER_CLIENT_PAYLOAD.missing_server_channels
+        local missing = payload.missing_server_channels
         equal(missing.rtx_missing, true, 'absent channel recorded')
         equal(missing.rtx_helper_missing, true, 'cross-script absent channel recorded')
         equal(missing.rtx_late, true, 'late channel records earlier absence')
@@ -625,14 +640,14 @@ else
     end
     if scenario == 'other_package' then
         equal(OTHER_PACKAGE_RAN, 1, 'another verified package ran once')
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.packages, 1, 'the package is reported')
-        equal(NATIVELOADER_CLIENT_PAYLOAD.packages[1], 'gm-construct-rtx', 'reported by its id')
+        equal(#payload.packages, 1, 'the package is reported')
+        equal(payload.packages[1], 'gm-construct-rtx', 'reported by its id')
     else
         equal(OTHER_PACKAGE_RAN, nil, 'no other package ran')
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.packages, 0, 'no other package reported')
+        equal(#payload.packages, 0, 'no other package reported')
     end
     if expectedErrors == 1 then
-        assert(NATIVELOADER_CLIENT_PAYLOAD.errors[1]:find('intentional owned failure', 1, true))
+        assert(payload.errors[1]:find('intentional owned failure', 1, true))
         equal(#messages, 1, 'error remains a local diagnostic')
     else equal(#messages, 0, 'clean load has no error diagnostics') end
 end

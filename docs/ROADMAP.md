@@ -36,8 +36,19 @@ scratch-folder rename failures in the Python suite passed in isolation. The full
 server-sent client script shares RTX's Lua state and can inspect its registries and deployed files
 through other paths. An API-answer filter or second Lua state has no tested route to universal
 invisibility while keeping RTX and enhancements active. [Feasibility review](handover/server-invisible-injector-feasibility.md).
-Next compatibility work needs a reproducible detector or a bounded server-visible criterion; do not describe
-the current candidate as invisible to arbitrary client probes.
+The user now requires resistance to deliberate server-provided probes. No current candidate satisfies that
+boundary; the residuals must be tested rather than described as invisible.
+
+**Native origin and private-globals candidate** on `codex/rtx-server-trace` now labels top-level verified
+package Lua in the package DLL and gives its scripts a shared private global table on another player's server.
+The dedicated server's own client probe sees 3 RTX-related real globals instead of 18, while the remasters'
+client logs still report 116/107 lights and stock Nova has zero detections. Single-player kept its sky,
+menu and reload action. The goal remains open: that probe still sees 226 package-prefixed commands,
+155 related hooks, 60 net receivers and deployed files; origin labeling does not yet follow callbacks.
+An adversarial server-sent script also recovered 44 private RTX names through a hook callback's environment
+and read the package id from the local status file. The candidate fails the user's deliberate-probe requirement.
+[ADR 0346](decisions/0346-verified-client-lua-keeps-its-own-global-table.md) ·
+[evidence](handover/server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05).
 
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures

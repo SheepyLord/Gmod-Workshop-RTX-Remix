@@ -21,6 +21,38 @@
 local M=mmdhl.active if not (M and SERVER) then return end
 local B=M.Bodies or {} M.Bodies=B
 B.CLASS='mmdhl_active_part'
+-- An NPC from Sandbox's NPC list can still name an older, already mounted carrier.
+-- Its animation stays on that model. At its first physical takeover, use the same
+-- saved collision profile and anatomical limits a new library ragdoll would receive.
+local function sameProfile(a,b)
+ if a==b then return true end
+ if type(a)~='table' or type(b)~='table' then return false end
+ for k,v in pairs(a) do if not sameProfile(v,b[k]) then return false end end
+ for k in pairs(b) do if a[k]==nil then return false end end
+ return true
+end
+function B.NPCPhysics(c,rig)
+ local npc=c.npc local options=npc.MMDOptions
+ if not (options and options.rigManifest and not options.animationReference and mmdhl.anatomy) then return rig end
+ if c.physicalSource==rig then return c.physicalRig end
+ local saved=mmdhl.LoadSavedFit(rig.asset) or {}
+ local earlier=rig.physicsOverrides
+ local physics=options.physicsOverrides or saved.physics or mmdhl.anatomy.WithoutHardLimits(earlier)
+ local fit={role=rig.role,gender=options.gender,scale=options.scale,mass=saved.mass or rig.mass,
+  physicsOverrides=physics,collisionOverrides=saved.bodies,collisionOverrideScale=saved.scale,excludedMaterials=saved.excludedMaterials}
+ fit.physicsOverrides=mmdhl.anatomy.SpawnPhysics(fit)
+ if sameProfile(fit.physicsOverrides or {},earlier or {}) and not saved.bodies and (not saved.mass or saved.mass==rig.mass) then
+  c.physicalSource=rig c.physicalRig=rig return rig
+ end
+ fit.boneMap=mmdhl.SavedBoneMap(rig.asset)
+ local opts,why=mmdhl.ActorOptions(fit)
+ if not opts then return nil,why end
+ local built,err=mmdhl.Decode(mmdhl.native.PrepareCarrier(rig.asset,util.TableToJSON(opts)))
+ if not built or not mmdhl.ReadyActor(built) then return nil,err or 'could not prepare the NPC physics model' end
+ if mmdhl.PublishRig then mmdhl.PublishRig(built) end
+ c.physicalSource=rig c.physicalRig=built
+ return built
+end
 -- How many shapes of a set are built or rebuilt in one tick.
 B.PER_TICK=4
 -- What a shape's PhysicsCollide said since the last tick (active.lua takes and empties it), at most B.MOST_TOUCHES.
@@ -107,7 +139,7 @@ function B.Shapes(rig)
     end
     local half={(maxs.x-mins.x)*.5,(maxs.y-mins.y)*.5,(maxs.z-mins.z)*.5}
     table.sort(half)
-    out[i]={points=points,mins=mins,maxs=maxs,centre=(mins+maxs)*.5,radius=half[2]}
+    out[i]={points=points,faces=body.faces,mins=mins,maxs=maxs,centre=(mins+maxs)*.5,radius=half[2]}
    end
   end
  end

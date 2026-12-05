@@ -1,5 +1,7 @@
 # Roadmap
 
+**Model Hotloader character behavior** was accepted for distribution on 2026-12-05. The user selected native balance and leg contact, with the later floor reaction and character controls. [Decision](decisions/0342-active-ragdoll-balance-and-contact-ownership.md) and [verification](handover/active-ragdoll-accepted-report.md).
+
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures
 in `.usdz` archives in its folder, which every released loader deploys, and the runtime reads each texture where it

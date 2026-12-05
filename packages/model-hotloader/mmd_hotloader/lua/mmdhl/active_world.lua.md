@@ -1,5 +1,7 @@
 # active_world.lua
 
+`W.ImpactSurface` checks the nearby floor or a short trace in the direction of travel when a fast body abruptly loses motion. Projecting velocity onto the hit normal gives the impact speed for the reaction.
+
 The world a body of the Dynamic Active Ragdoll is in
 ([ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
 experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part and

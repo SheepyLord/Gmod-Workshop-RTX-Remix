@@ -1,5 +1,7 @@
 # active_eeer.lua
 
+`E.Claim` clears competing EEER motion and eye or facial ownership on managed characters. `E.Release` gives up that ownership on handback or cleanup. The active face owns hit expressions by default. The host can allow EEER facial animation between reactions with `mmdhl_active_ragdoll_face_eeer`.
+
 The Dynamic Active Ragdoll beside Enhanced Entity Animation and Expression Response (EEER, the Workshop item
 3667904171 of this project's owner), on a server that has it
 ([ADR 0325](../../../../../docs/decisions/0325-active-ragdolls-arms-at-rest-hands-that-close-hits-where-they-land-and-eeer.md)):
@@ -30,7 +32,7 @@ corpse of EEER's). EEER's code is not changed: its functions are global, and its
   hands at each hit) and its velocity clamp's hook (`CreateEntityRagdoll`, `RPE_VelClamp_Register`). A function EEER
   defines again (a Lua reload) is wrapped again.
 - **`E.Unwrap()`**: EEER's own functions and hook back, where they are still the wrappers.
-- **`E.Wrapped()`**: how many are wrapped (six with EEER as it is).
+- **`E.Wrapped()`**: the current number of wrapped functions and hooks.
 - **`E.Dying(rag)`**: for a corpse the engine moves as it dies, before add-ons are told of it: EEER's own marks that
   its death motion, its activity's continuation and its stiffness are done (`RPE_DeathMotionConsidered`,
   `RPE_ActivityContinuationConsidered`, `RPE_DeathStiffStarted`). The engine's dying was that.

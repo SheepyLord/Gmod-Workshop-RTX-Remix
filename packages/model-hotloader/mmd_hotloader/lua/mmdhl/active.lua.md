@@ -1,5 +1,7 @@
 # active.lua
 
+The native balance and shot tasks control standing movement, including foot placement under a level physics gun. A downed character uses small limb movements from its landing pose. The server claims a physgun target for the duration of a trigger press. The client holds the view steady while Use and mouse input rotate the selected limb.
+
 The Dynamic Active Ragdoll in the game
 ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md), its second round,
 [ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md), and its third,

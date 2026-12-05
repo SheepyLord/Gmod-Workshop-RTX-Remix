@@ -147,8 +147,9 @@ impl Clips {
 
     /// Starts a get-up for the body lying with its 21 parts at `lay` (world): the clip that fits how it lies, turned
     /// and put where it lies, on the floor under its lowest part.
-    pub fn start(&self, lay: &[(V3, Q)]) -> Rise {
-        let rise = self.own.start(lay.iter().map(transform).collect());
+    pub fn start(&self, lay: &[(V3, Q)], floor: Option<f32>) -> Rise {
+        let mut rise = self.own.start(lay.iter().map(transform).collect());
+        if let Some(z) = floor { rise.body.translation.z = z + 1.0; }
         // The playroom puts a clip's floor a metre under its body's origin.
         Rise { seconds: own::length(&self.own, &rise), clip: rise.clip, floor: rise.body.translation.z - 1.0, rise }
     }

@@ -12,10 +12,10 @@ python tools\tests\test_hotloader_active.py
 
 - **`ActiveTests`** runs every scenario of [`hotloader_active_harness.lua`](hotloader_active_harness.lua.md) under
   LuaJIT (`luajit` on `PATH`, or `%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe`); skipped when LuaJIT is not
-  installed. One test checks that every scenario the harness has is run here.
+  installed. On Windows, [the worker lifetime fixture](hotloader_worker_lifetime.lua.md) also runs the packaged module in isolated child processes. One test checks that every scenario the harness has is run here.
 - **`ActivePiecesTests`** checks what the Lua, the module and the package must agree on:
   - the state slots `active_model.lua` names are the ones the module's `State` writes (35), every function the
-    server's Lua calls (`active.lua`, `active_world.lua`, `active_weapon.lua`) is one the module has (59) and one
+    server's Lua calls (`active.lua`, `active_world.lua`, `active_weapon.lua`) is one the module has (70) and one
     the harness's recorder answers, the nine functions `active.lua` asks for before it switches on are the second
     and the third round's, and the client's finger file never touches the module;
   - the bone map gives every one of the engine's 21 parts one bone, and the spine's first three bones give the fit

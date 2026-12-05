@@ -1,5 +1,7 @@
 # active_body.lua
 
+`B.NPCPhysics` resolves the physical carrier used for an NPC takeover from the character’s saved fit. Sandbox NPC entries created with an older rig can therefore use the same joint limits and collision profile as Bring to life. `B.Shapes` retains the convex faces used to check clearance before enabling a pair.
+
 The Dynamic Active Ragdoll's body shapes
 ([ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md)): the server's, and only
 while the switch is on. [active.lua](active.lua.md) includes this file past its client part and calls it; nothing

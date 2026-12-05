@@ -1085,6 +1085,15 @@ function scenarios.spawn_physics()
  local none=A2.SpawnPhysics({})
  check(none and none.bodies['ValveBiped.Bip01_L_Thigh'].limits.z[1]==-130,'a spawn without a role is a ragdoll')
  check(A2.SpawnPhysics({physicsOverrides=own,role='npc'})==own and A2.SpawnPhysics({physicsOverrides=own,role='player'})==own,'NPCs and players keep theirs')
+ mmdhl.active={active=true}
+ for _,role in ipairs({'citizen','combine'}) do
+  local profile=A2.SpawnPhysics({physicsOverrides=own,role=role})
+  near(profile.bodies['ValveBiped.Bip01_L_Calf'].limits.z[2],got.bodies['ValveBiped.Bip01_L_Calf'].limits.z[2],0,'same knee stop')
+  near(profile.bodies['ValveBiped.Bip01_L_Foot'].limits.z[1],-10,0,'keep authored foot limit')
+ end
+ check(A2.SpawnPhysics({physicsOverrides=own,role='player'})==own,'player models keep their own range')
+ mmdhl.active.active=false
+ check(A2.SpawnPhysics({physicsOverrides=own,role='citizen'})==own,'ordinary NPCs retain their selected profile')
  w.set('0')
  check(A2.SpawnPhysics({physicsOverrides=own,role='ragdoll'})==own,'switched off again: the same table')
 end

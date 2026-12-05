@@ -1,5 +1,7 @@
 # active_hands.lua
 
+The client checks every controlled finger joint before posing a hand. If another tool has posed even a fingertip, the client releases its own angles for that hand. The opposite hand can keep reacting.
+
 The fingers of the Dynamic Active Ragdoll's characters
 ([ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
 experimental, off by default. Each client's own: the add-on's autorun sends it (`AddCSLuaFile`),

@@ -12757,3 +12757,7 @@ build): `sky_camera` at (-1428, 1645, 10991.2), scale 16; `light_environment` `s
   |ddy|^2))` at a fixed 4096 size, the isotropic level from the larger derivative. Anisotropic filtering samples up to
   `log2(16)` = 4 levels finer where the footprint is long, so a floor at a grazing angle keeps coarser mips than it
   draws with; the materials' `preload_textures` (USD `inputs:preload_textures`) loads a texture's highest mip instead.
+
+## Native balance at the host tick rate (2026-12-05)
+
+Replaying 620 recorded ticks through the accepted module and its `d10b8e04ddaf` movement reference produced identical native poses and joint commands. The single-actor solver may create workers before the multi-actor pool is used, so the module must be retained from solver initialization. [Evidence and tests](handover/active-ragdoll-accepted-report.md).

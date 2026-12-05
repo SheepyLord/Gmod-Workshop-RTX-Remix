@@ -1,5 +1,7 @@
 # active_model.lua
 
+The shared model contains the three leg-contact values and the time envelopes for acute expressions and lingering soreness. The hit envelope carries the peak into a gradual release. Repeated hits update the existing soreness, which can follow the character onto its next carrier.
+
 The data and the arithmetic of the Dynamic Active Ragdoll
 ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md),
 [ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md),

@@ -360,11 +360,13 @@ function A.Untrack(ent) local st=tracked[ent] if not st then return end if IsVal
 -- Anatomical joint ranges (ADR 0299): the physics profile a Model Hotloader ragdoll's spawn builds with (mmdhl.Spawn
 -- asks). While the joints and mmdhl_realistic_ragdoll_limits are both on, the ragdoll's profile with A.HARD_LIMITS in
 -- every axis the player did not set (a new build of that character, once, then cached); otherwise the options' own
--- profile, the same table, untouched. Ragdolls only: players' and NPCs' models keep theirs.
+-- profile, the same table, untouched. A living active NPC lends its model to a physical ragdoll.
 function A.SpawnPhysics(options)
  local profile=istable(options) and options.physicsOverrides or nil
  if not (SERVER and A.active and setting('mmdhl_realistic_ragdoll_limits',0)~=0) then return profile end
- if options.role~=nil and options.role~='ragdoll' then return profile end
+ local role=options.role
+ local activeNPC=mmdhl.active and mmdhl.active.active and (role=='citizen' or role=='combine')
+ if role~=nil and role~='ragdoll' and not activeNPC then return profile end
  return A.WithHardLimits(profile)
 end
 -- mmdhl_realistic_ragdoll_report (the server's console, its host or an admin): each ragdoll the joints move, the heel

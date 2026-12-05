@@ -18,7 +18,7 @@ while its switch is on: nothing loads the module otherwise.
 | File | What |
 |---|---|
 | `Cargo.toml`, `Cargo.lock` | The crate. The engine is a path dependency at `../upstream`, which exists only in the build script's work folder: `cargo` run here as it is stops. The lock started from the engine's own, so its crates stay at the versions the engine was made with; `rayon`, which the engine uses itself, is named for the module's own thread pool, and `bevy_math` and `bevy_transform`, at the engine's versions, for the types the playroom's get-up code is written with |
-| `src/lib.rs` | The module's entry points (`gmod13_open`, `gmod13_close`) and the 67 functions of the `nldelirium` table (from the fifth round `Zero` and `RestArms`, which read the zero pose and set the arms' rest, for trials; from the sixth `ElbowFloor`): unit conversion, argument checks, and the catch that turns a fault inside the engine (a Rust panic) into `false, text` |
+| `src/lib.rs` | The module's entry points (`gmod13_open`, `gmod13_close`) and the 70 functions of the `nldelirium` table (from the fifth round `Zero` and `RestArms`, which read the zero pose and set the arms' rest, for trials; from the sixth `ElbowFloor`): unit conversion, argument checks, and the catch that turns a fault inside the engine (a Rust panic) into `false, text` |
 | `src/bridge.rs` | The engine's side: a body fitted to a carrier skeleton (`Engine::create_body`, with `seat` and the ankles' `drop`), actors (`spawn`, `renew`, `step`, `pose`, `state`), their world (a patch of ground heights; boxes, which stay through a world made again), the engine's reactions (a shot, a blow, a blast, fire, going limp, a leash; from the third round a shot that passes by, a dive, a staged fall, an attacker to look at and point a gun at, a thing thrown), what the game's physics did to a body's shapes (`feel`, `drive`, `masses`), a pull at a part (`drag`), a get-up (`get_up`), a takeover's ease, a standing body's planted feet (`plant`), the pool several bodies are stepped on, from the fifth round the arms at rest every agent made upright is given (`rest_arms`, `zero_angles`), and from the sixth its elbow floor (`elbow_floor`) and every agent's neck recentred at the bind pose (`level_head`) |
 | `src/getup.rs` | The engine's get-up motions for one of our bodies: it includes the file the build cuts out of the playroom's `getup.rs` (`../upstream/getup_own.rs`: the stand-in motions, their key poses and four methods), gives it the few names it expects, lays a carrier's body into the motions' space (`Clips::new`), starts a motion from the pose a body lies in (`start`) and gives the 21 parts' places at a time into it, blended from where each part lay (`frames`) |
 | `src/lua.rs` | The part of Lua's C API the module uses, taken from the game's `lua_shared.dll` when the module opens; only calls that cannot raise a Lua error |
@@ -242,9 +242,7 @@ The test `the_elbows_stay_bent_and_the_head_looks_up` checks both, with the rest
 Each actor has a world of its own, so the engine's bodies do not meet (in the game they meet through their
 colliders), and a step can run them side by side: with two or more
 due, `Engine::step` hands each to a thread of a small pool of the engine's own `rayon` (half the computer's
-threads, at most six; none on a computer with fewer than four). The module pins itself in the process when the
-pool is made, since the game unloads a module with its Lua state and a parked thread must not wake in code that is
-gone. Measured with four bodies in the game: 0.78 ms a tick for the steps side by side, 2.3 ms one after another.
+threads, at most six; none on a computer with fewer than four). The module pins itself before opening the solver. Its internal task pool can start for one actor and its parked workers outlive the Lua state. Measured with four bodies in the game: 0.78 ms a tick for the steps side by side, 2.3 ms one after another.
 
 ## Build and test
 

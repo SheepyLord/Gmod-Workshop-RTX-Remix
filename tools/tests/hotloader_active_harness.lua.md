@@ -75,3 +75,5 @@ The fourth round's scenarios ask for what they test (`game(realm, installed, {dr
 `stored`: the console variables' values the game kept from an earlier run, there before the Lua makes them):
 the scenarios of the rounds before run with the body placed and with no lingering, hurt limbs or flinch, as they
 were written.
+
+The harness also checks native stepping under a level beam, one impulse per stock pistol hit, live leg-contact transfers, suspended fatigue, exclusive physgun selection and camera lock, face ownership, and restoration when the feature releases a body.

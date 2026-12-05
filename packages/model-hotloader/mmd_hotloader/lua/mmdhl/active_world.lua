@@ -45,12 +45,35 @@ local wet={start=from,endpos=to,mask=MASK_WATER,output=result}
 
 -- Ground ----------------------------------------------------------------------------------------------------------
 -- The ground's height under a point, for placing a character on its feet, and the thing that is the ground there.
-function W.GroundUnder(x,y,z)
- from:SetUnpacked(x,y,z+24) to:SetUnpacked(x,y,z-M.PATCH_REACH)
+function W.GroundUnder(x,y,z,above)
+ from:SetUnpacked(x,y,z+(above or 24)) to:SetUnpacked(x,y,z-M.PATCH_REACH)
  util.TraceLine(line)
  if result.Hit and not result.StartSolid then return result.HitPos.z,result.Entity end
  return nil
 end
+-- Only queried after a fast body abruptly loses motion. The engine's own world may
+-- arrest it before a Source collision ever fires. Check the direction it actually hit.
+function W.ImpactSurface(st,pose,v)
+ if -v.z>M.FALL_SPEED then
+  local gap=M.SupportGap(st.bind,st.rig,pose,W.GroundUnder)
+  if gap and gap<=6 then return -v.z,true end
+ end
+ local speed=v:Length()
+ if speed<=M.FALL_SPEED then return end
+ local dir=v/speed
+ mins:SetUnpacked(-2,-2,-2) maxs:SetUnpacked(2,2,2)
+ for i=0,3 do
+  local k=i*6
+  from:SetUnpacked(pose[k+1],pose[k+2],pose[k+3])
+  to:SetUnpacked(from.x+dir.x*12,from.y+dir.y*12,from.z+dir.z*12)
+  util.TraceHull(hull)
+  if result.Hit and not result.StartSolid and result.HitNormal then
+   local into=-v:Dot(result.HitNormal)
+   if into>M.FALL_SPEED then return into,result.HitNormal.z>.6 end
+  end
+ end
+end
+
 -- The engine's ground for a body, `lift` over the heights sampled (st.heights keeps those as they are).
 local raised={}
 function W.Raise(st,lift)

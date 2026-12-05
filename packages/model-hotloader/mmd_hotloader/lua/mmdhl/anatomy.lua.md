@@ -1,5 +1,7 @@
 # anatomy.lua
 
+When an active Citizen or Combine NPC needs a physical carrier, `A.SpawnPhysics` applies its ragdoll profile during the handoff. Both NPC takeover and Bring to life use the character’s saved collision and joint settings.
+
 The dynamic ragdoll collision joints (the realistic ragdoll joints of
 [ADR 0295](../../../../../docs/decisions/0295-realistic-ragdoll-joints.md),
 [ADR 0296](../../../../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md) and

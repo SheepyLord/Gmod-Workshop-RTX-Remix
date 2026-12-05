@@ -1,5 +1,7 @@
 # active_drive.lua
 
+`mmdhl_active_ragdoll_leg_self_collision` selects Delirium’s internal leg contacts (`2`, default), Source pairs (`1`), or Off (`0`). A live change preserves the held bone and its pose. The drive waits for intersecting hulls to clear before enabling Source pairs and refreshes colliders after transferring a touching pair back to Delirium. A level upper-body grip allows the native step to rise, then limits excess common upward velocity. A suspended or frozen character keeps neck support as its limbs tire.
+
 The driven body of the Dynamic Active Ragdoll
 ([ADR 0310](../../../../../docs/decisions/0310-active-ragdolls-a-driven-ragdoll-and-lasting-states.md)):
 experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part and
@@ -14,9 +16,7 @@ between it and the engine:
 - **`D.Begin(st)`**: the game's physics has the body from here on. The module's `Host` puts the actor in the
   engine's FOLLOW mode; each of the 18 bodies gets its motion and collisions on, the game's gravity and damping off
   (the engine's are in what the bodies are told to do), the weight of the engine's parts that ride with it
-  (`N.Masses`), and the game's flag that keeps a ragdoll's own bodies from meeting each other
-  (`FVPHYSICS_NO_SELF_COLLISIONS`: an arm that hangs by the trunk is inside the trunk's hull by the model's own
-  shape, and the game pushed the two apart at every step). What it changed is kept in `st.keep`. The ragdoll gets a
+  (`N.Masses`), and the self-contact flag for its collision owner. What it changed is kept in `st.keep`. The ragdoll gets a
   `PhysicsCollide` callback (`D.Collide`) and a custom collision check, which
   [active_body.lua](active_body.lua.md)'s `ShouldCollide` answers.
 - **`D.End(st)`**: everything is put back (weight, gravity, damping, the flag, the callback) and the actor leaves

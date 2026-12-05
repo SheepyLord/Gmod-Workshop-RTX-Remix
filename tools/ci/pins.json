@@ -250,6 +250,46 @@
         "count": 3,
         "from": "let hit = nm::Hit { health, ..nm::Hit::ragdoll(&a.agent) };",
         "to": "let hit = nm::Hit { health, attacker_head: a.more.attacker.as_ref().map(|x| x.0[3]), ..nm::Hit::ragdoll(&a.agent) };"
+      },
+      {
+        "name": "host-contact-mask",
+        "why": "The host owns contacts between its selected parts. Keep that choice per agent, including while a balance or a shot changes the active pairs.",
+        "file": "crates/delirium/src/nm.rs",
+        "count": 1,
+        "from": "    pub apart: Vec<(usize, usize)>,",
+        "to": "    pub apart: Vec<(usize, usize)>,\n    external_self_parts: u32,\n    leg_self_collision: bool,"
+      },
+      {
+        "name": "host-contact-default",
+        "why": "Fresh and unhosted characters use all of their ordinary self contacts.",
+        "file": "crates/delirium/src/nm.rs",
+        "count": 1,
+        "from": ".sqrt(), apart, most: build.parts.first()",
+        "to": ".sqrt(), apart, external_self_parts: 0, leg_self_collision: true, most: build.parts.first()"
+      },
+      {
+        "name": "host-contact-step",
+        "why": "The host owns contacts between its selected parts. Keep that choice per agent, including while a balance or a shot changes the active pairs.",
+        "file": "crates/delirium/src/nm.rs",
+        "count": 1,
+        "from": "        if let Some(pairs) = crate::nmrs::SELF[build.nm].get().filter(|_| build.parts.len() == delirium_data::nm_asset::PARTS.len()) {\n            let legs = self.balance.as_ref().and_then(|b| b.dbm.as_ref()).is_some_and(|d| d.held);\n            let hands = self.nm_fl.hands_off;\n            let on = |p: &(usize, usize)| pair_on(*p, legs, hands) && !self.apart.contains(p) && !self.apart.contains(&(p.1, p.0));\n            if self.doll.pairs.len() != pairs.iter().filter(|p| on(p)).count() {\n                self.doll.pairs = game_pairs(pairs.iter().copied().filter(on));\n            }\n        }\n",
+        "to": "        self.refresh_self_pairs(build, false);\n"
+      },
+      {
+        "name": "host-contact-policy",
+        "why": "The host owns contacts between its selected parts. Keep that choice per agent, including while a balance or a shot changes the active pairs.",
+        "file": "crates/delirium/src/nm.rs",
+        "count": 1,
+        "from": "    pub fn limp_rage(&self) -> Vec<crate::ragdoll::Rigid> {",
+        "to": "    pub fn external_self_parts(&mut self, build: &Build, mask: u32) -> usize {\n        if self.external_self_parts != mask {\n            self.external_self_parts = mask;\n            self.refresh_self_pairs(build, true);\n        }\n        self.doll.pairs.len()\n    }\n\n    pub fn set_leg_self_collision(&mut self, build: &Build, enabled: bool) -> usize {\n        if self.leg_self_collision != enabled {\n            self.leg_self_collision = enabled;\n            self.refresh_self_pairs(build, true);\n        }\n        self.doll.pairs.len()\n    }\n\n    fn refresh_self_pairs(&mut self, build: &Build, force: bool) {\n        if let Some(pairs) = crate::nmrs::SELF[build.nm].get().filter(|_| build.parts.len() == delirium_data::nm_asset::PARTS.len()) {\n            let legs = self.balance.as_ref().and_then(|b| b.dbm.as_ref()).is_some_and(|d| d.held);\n            let hands = self.nm_fl.hands_off;\n            let mask = self.external_self_parts;\n            let on = |p: &(usize, usize)| {\n                let hosted = mask & (1u32 << p.0) != 0 && mask & (1u32 << p.1) != 0;\n                let leg = (1..=6).contains(&p.0) || (1..=6).contains(&p.1);\n                !hosted && (self.leg_self_collision || !leg) && pair_on(*p, legs, hands) && !self.apart.contains(p) && !self.apart.contains(&(p.1, p.0))\n            };\n            if force || self.doll.pairs.len() != pairs.iter().filter(|p| on(p)).count() {\n                self.doll.pairs = game_pairs(pairs.iter().copied().filter(on));\n            }\n        }\n    }\n\n    pub fn limp_rage(&self) -> Vec<crate::ragdoll::Rigid> {"
+      },
+      {
+        "name": "host-contact-sdk",
+        "why": "Let the host hand a set of self-contact parts to its own solver and restore the current engine pairs on release.",
+        "file": "crates/delirium-sdk/src/lib.rs",
+        "count": 1,
+        "from": "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_set_mode(",
+        "to": "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_external_self_parts(a: *mut NmAgent, mask: u32) -> i32 {\n    let a = agent!(a);\n    a.agent.external_self_parts(&a.build, mask) as i32\n}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C-unwind\" fn nm_agent_leg_self_collision(a: *mut NmAgent, enabled: i32) -> i32 {\n    let a = agent!(a);\n    a.agent.set_leg_self_collision(&a.build, enabled != 0) as i32\n}\n\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn nm_agent_set_mode("
       }
     ],
     "getup": {
@@ -267,8 +307,8 @@
       ]
     },
     "packaged": {
-      "sha256": "b3f34eec9ec04be9d43ce07b181877f5bd6f0793c2db0d611669b3582f6d2771",
-      "built_from": "2c2b942365781c625b6186881fa3fd41d0e6ea3b4480ddf7c3b0288543327184"
+      "sha256": "b6182648f061be4b508f01976f3350fae371034053fe91482e53e4bc2a163d7e",
+      "built_from": "8b07f296f73177d2b6b786bbad14820b638a8e6f5700703ab5067889297bda9e"
     },
     "why": "Delirium Physics (the no-game fork the user named on 2026-12-01, version 0.7.0) is the engine of the Model Hotloader's second ragdoll sub-menu (ADR 0303). Only its engine, data readers and C interface are built, with the two stand-in data files the interface embeds; no game file is read. This repository's module delirium/native links them; the two changes to the engine's source are that its C entry points unwind instead of aborting, so a fault inside it ends one body and not the game, and that its step sends the follow-up lines of its extra behaviours on at the next step, as its playroom does (relay, ADR 0310). The module built from it is conveyed under GPL-3.0-only (packages/delirium-physics)."
   },

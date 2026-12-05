@@ -52,6 +52,54 @@ local function statusText()
  if said=='' or said=='off' then return L'active.status.starting',false end
  return L('active.status.error',{reason=said}),false
 end
+local faceLabels={
+ behaviour={'Character behaviour'},
+ attention={'Attention and posture'},
+ expression_group={'Expressions and reactions'},
+ attention_arc={'Side vision (degrees)','How far to either side a player can attract attention. A tracked player can move slightly beyond this angle.'},
+ head_yaw={'Head turn (degrees)','Maximum head turn to either side.'},
+ head_pitch={'Head tilt (degrees)','Maximum head tilt up or down.'},
+ look_speed={'Head turn speed','Maximum head movement in degrees per second.'},
+ body_follow={'Torso follow (%)','How much of a large sideways or vertical look the upper body follows.'},
+ ground_writhe={'Ground writhe (%)','Strength of small limb movements while down. Zero lets the body rest.'},
+ idle={'Idle expressions and movement','Blink, breathe and turn toward nearby players while at ease.'},
+ hit_hold={'Hit expression hold','Extra seconds to hold the impact expression before it eases into soreness.'},
+ pain_time={'Bullet pain recovery','Typical seconds a softer pained expression lasts after a bullet hit. Strong hits last longer.'},
+ face_hit_style={'Hit expression','A hit briefly leads the face and blends back. Dynamic varies the expression by damage. Rapid hits strengthen the same reaction.'},
+ hit_dynamic={'Dynamic'},
+ hit_wince={'Wince'},
+ hit_grit={'Grit teeth'},
+ hit_gasp={'Gasp'},
+ hit_shout={'Shout'},
+ leg_self_collision={'Leg self-collision','Choose how the legs contact the character’s own body. Delirium handles these contacts during balance by default.'},
+ leg_internal={'Delirium (internal)'},
+ leg_source={'Source (model collision pairs)'},
+ leg_off={'Off'},
+ fatigue_delay={'Full resistance (seconds)','A held limb keeps full resistance for this long. Leg fatigue starts when the body is carried or a joint is frozen.'},
+ fatigue_time={'Time to exhaustion (seconds)','Loaded limbs relax over this interval. Feet on the ground keep supporting the character. Zero disables fatigue.'},
+ eye_horizontal={'Horizontal eye travel','Side-to-side gaze multiplier. 1.0 uses the original travel.'},
+ eye_vertical={'Vertical eye travel','Up and down gaze multiplier. 1.0 uses the original travel.'},
+ eye_moveback={'Eye move-back','Eye bone retreat in Source units on rigs without four authored gaze shapes. Models with all four use their own depth.'},
+ eye_speed={'Gaze speed','Maximum eye movement in degrees per second.'},
+ eye_hold={'Target hold (seconds)','Minimum time before another nearby player can take the current target’s place.'},
+ gun_controls={'Hold Use and move the mouse to rotate. Right-click freezes the joint. Reload releases it.'},
+ face={'Face corrections','Add a small expression while the active ragdoll reacts. Turning this off restores the underlying face and gaze.'},
+ face_strength={'Overall expression strength','Scale all facial corrections. Zero restores the underlying expression.'},
+ face_pain={'Pain','Strength of the expression after an injury.'},
+ face_strain={'Strain','Strength of the expression while held by the physics gun.'},
+ face_fear={'Fear','Strength of the expression when carried off the ground.'},
+ face_effort={'Effort','Strength of the expression while getting up.'},
+ face_dying={'Dying','Strength of the final expression before the face is released.'},
+ eyes={'Track with the eyes','Let the eyes follow a nearby target during a reaction.'},
+ eye_range={'Eye tracking range','Maximum distance to any eye target, in Source units.'},
+ face_eeer={'Allow EEER facial animation','Optional facial animation from EEER between hits. Dynamic Active Ragdoll owns the face and gaze by default.'},
+}
+local function faceText(name,tooltip)
+ local key='active.'..name..(tooltip and '.tooltip' or '')
+ local value=L(key)
+ if not value or value=='mmdhl.'..key or value==key then return faceLabels[name][tooltip and 2 or 1] end
+ return value
+end
 local function rows(ui)
  if not ui.form then ui.text(L'active.title',true) end
  ui.text(L'active.intro')
@@ -86,8 +134,36 @@ local function rows(ui)
  choice(ui,'mmdhl_active_ragdoll_aim',L'active.aim',L'active.aim.tooltip',
   {{L'active.aim.point',1},{L'active.aim.fire',2},{L'active.aim.look',0}})
  serverRow(ui.check('mmdhl_active_ragdoll_fingers',L'active.fingers',L'active.fingers.tooltip'))
- -- Its face and its eyes (ADR 0330).
- serverRow(ui.check('mmdhl_active_ragdoll_face',L'active.face',L'active.face.tooltip'))
+ ui.advanced(faceText('behaviour'))
+ ui.text(faceText('attention'),true)
+ serverRow(ui.check('mmdhl_active_ragdoll_idle',faceText('idle'),faceText('idle',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_attention_arc',faceText('attention_arc'),30,165,0,faceText('attention_arc',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_head_yaw',faceText('head_yaw'),0,85,0,faceText('head_yaw',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_head_pitch',faceText('head_pitch'),0,55,0,faceText('head_pitch',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_look_speed',faceText('look_speed'),10,180,0,faceText('look_speed',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_body_follow',faceText('body_follow'),0,100,0,faceText('body_follow',true)))
+ serverRow(ui.check('mmdhl_active_ragdoll_eyes',faceText('eyes'),faceText('eyes',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_eye_range',faceText('eye_range'),0,4000,0,faceText('eye_range',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_eye_horizontal',faceText('eye_horizontal'),0,2,2,faceText('eye_horizontal',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_eye_vertical',faceText('eye_vertical'),0,2,2,faceText('eye_vertical',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_eye_moveback',faceText('eye_moveback'),-0.25,1,2,faceText('eye_moveback',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_eye_speed',faceText('eye_speed'),5,240,0,faceText('eye_speed',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_eye_hold',faceText('eye_hold'),0,8,2,faceText('eye_hold',true)))
+ ui.text(faceText('expression_group'),true)
+ serverRow(slider(ui,'mmdhl_active_ragdoll_ground_writhe',faceText('ground_writhe'),0,100,0,faceText('ground_writhe',true)))
+ serverRow(ui.check('mmdhl_active_ragdoll_face',faceText('face'),faceText('face',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_strength',faceText('face_strength'),0,100,0,faceText('face_strength',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_hit_hold',faceText('hit_hold'),0,4,1,faceText('hit_hold',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_pain_time',faceText('pain_time'),0,45,1,faceText('pain_time',true)))
+ choice(ui,'mmdhl_active_ragdoll_face_hit_style',faceText('face_hit_style'),faceText('face_hit_style',true),{
+  {faceText('hit_dynamic'),0},{faceText('hit_wince'),1},{faceText('hit_grit'),2},{faceText('hit_gasp'),3},{faceText('hit_shout'),4}})
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_pain',faceText('face_pain'),0,100,0,faceText('face_pain',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_strain',faceText('face_strain'),0,100,0,faceText('face_strain',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_fear',faceText('face_fear'),0,100,0,faceText('face_fear',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_effort',faceText('face_effort'),0,100,0,faceText('face_effort',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_face_dying',faceText('face_dying'),0,100,0,faceText('face_dying',true)))
+ serverRow(ui.check('mmdhl_active_ragdoll_face_eeer',faceText('face_eeer'),faceText('face_eeer',true)))
+ ui.main()
  ui.text(L'active.ragdolls',true)
  ui.text(L'active.ragdolls.help')
  serverRow(slider(ui,'mmdhl_active_ragdoll_health',L'active.health',0,1000,0,L'active.health.tooltip'))
@@ -106,7 +182,12 @@ local function rows(ui)
  serverRow(slider(ui,'mmdhl_active_ragdoll_touch',L'active.touch',0,200,0,L'active.touch.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_shove',L'active.shove',0,1000,0,L'active.shove.tooltip'))
  serverRow(slider(ui,'mmdhl_active_ragdoll_impact',L'active.impact',0,500,0,L'active.impact.tooltip'))
+ choice(ui,'mmdhl_active_ragdoll_leg_self_collision',faceText('leg_self_collision'),faceText('leg_self_collision',true),{
+  {faceText('leg_internal'),M.LEG_INTERNAL},{faceText('leg_source'),M.LEG_SOURCE},{faceText('leg_off'),M.LEG_OFF}})
  serverRow(ui.check('mmdhl_active_ragdoll_physgun',L'active.physgun',L'active.physgun.tooltip'))
+ ui.text(faceText('gun_controls'))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_fatigue_delay',faceText('fatigue_delay'),0,60,1,faceText('fatigue_delay',true)))
+ serverRow(slider(ui,'mmdhl_active_ragdoll_fatigue_time',faceText('fatigue_time'),0,60,1,faceText('fatigue_time',true)))
  serverRow(slider(ui,'mmdhl_active_ragdoll_pull',L'active.pull',10,500,0,L'active.pull.tooltip'))
  -- The walls round a body, and the glass it may go through (ADR 0307).
  serverRow(ui.check('mmdhl_active_ragdoll_walls',L'active.walls',L'active.walls.tooltip'))

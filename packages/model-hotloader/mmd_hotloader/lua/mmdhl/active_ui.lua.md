@@ -1,5 +1,7 @@
 # active_ui.lua
 
+The Character behaviour group exposes attention, head turn and tilt, torso follow, gaze and expression controls. Under Touch and pull, the leg self-collision selector applies the host’s choice to active characters. Delirium internal contacts are the default. Source pairs and Off can also be selected during a hold.
+
 The Dynamic Active Ragdoll's settings page
 ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md),
 [ADR 0305](../../../../../docs/decisions/0305-active-ragdolls-body-shapes-and-get-up.md),

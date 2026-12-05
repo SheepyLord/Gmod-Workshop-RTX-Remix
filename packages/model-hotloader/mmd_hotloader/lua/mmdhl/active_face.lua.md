@@ -1,5 +1,7 @@
 # active_face.lua
 
+A hit can produce a wince, a gasp, gritted teeth or a shout, followed by lowered mouth corners and a worried brow. `F.RememberFocus` carries the attacker target across repeated shots and an NPC handback. Quiet characters can blink and glance toward a nearby player. The face writer protects discrete squeeze, tear and crying morphs during blends.
+
 The face and the eyes of a body the Dynamic Active Ragdoll's engine moves
 ([ADR 0330](../../../../../docs/decisions/0330-active-ragdolls-bent-elbows-a-level-head-a-look-and-a-face-of-its-own.md)):
 experimental, off by default. The server's alone: [active.lua](active.lua.md) includes it past its client part and calls

@@ -343,6 +343,7 @@
   },
   "hotloader": {
     "fr": {
+      "mmdhl.active.face_effort": "Effort",
       "mmdhl.bonemap.card.suggestions": "Suggestions",
       "mmdhl.bonemap.finger_slot": "{finger}, {segment}",
       "mmdhl.bonemap.group.count": "{done}/{total}",

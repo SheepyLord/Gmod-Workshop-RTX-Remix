@@ -97,6 +97,7 @@ ErrorNoHaltWithStack or callback quarantine. Actual add-on/native API Lua errors
 | Loading/creating/reading any material, including DepthWrite, screenspace_general, LUX and custom programs | Original native material, arguments and returns; embedded NUL still receives the safe fallback |
 | Untrusted render/surface binding of those shader families/programs | Shared transparent UnlitGeneric engine IMaterial; its mutators are ignored and associated draws stay inert |
 | Unsupported copy, MRT bind, material mutation, renderer reload, recursive/invalid view | No values, no native dispatch |
+| `r_flushlod` from client Lua (`RunConsoleCommand`, `Player:ConCommand`, an alias or bind) while this process hosts the game (`game.SinglePlayer()`, a `loopback` server address or the listen server's host): a model reload frees the collision data of the server's live physics objects, and the next physics step ends the game ([ADR 0338](../../../../docs/decisions/0338-no-model-reload-from-lua-while-a-hosted-map-runs.md); wOS DynaBase on gm_gmall_2). On another machine's server it passes | Not run; one console note names the add-on |
 | Audited rendering/reconstruction/world-building callbacks | Inert; Initialize and API-definition hooks can finish |
 | NeedsDepthPass | False, including filtered registrations reached by cached dispatchers |
 

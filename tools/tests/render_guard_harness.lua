@@ -728,6 +728,26 @@ elseif scenario=="native_nul" then
     CreateMaterial("ordinary","UnlitGeneric",{})
     Material("normal")
     eq(#commands,1) eq(#created,1) eq(#mats,1)
+elseif scenario=="model_reload" then
+    -- ADR 0338: r_flushlod from client Lua is refused in a game this process hosts (its server's physics shares the
+    -- model cache), through every console route, and the add-on is named; on another machine's server it passes.
+    local player=setmetatable({},{__index=playerMeta})
+    game.SinglePlayer=function() return true end
+    local before=#messages
+    local dynabase=assert(loadstring('RunConsoleCommand("r_flushlod")', "@lua/wos/dynabase/core/sh_model_operations.lua"))
+    dynabase()
+    player:ConCommand("r_flushlod") player:ConCommand("echo a; R_FlushLod")
+    RunConsoleCommand("alias","later","r_flushlod")
+    eq(#commands,0,"no model reload in a single-player game")
+    local text=table.concat(messages,"\n",before+1)
+    assert(text:find("r_flushlod",1,true) and text:find("lua/wos/dynabase/core/sh_model_operations.lua",1,true),
+        "the refusal names the add-on: "..text)
+    game.SinglePlayer=function() return false end
+    game.GetIPAddress=function() return "loopback" end
+    RunConsoleCommand("r_flushlod") eq(#commands,0,"a listen server's host shares the model cache too")
+    game.GetIPAddress=function() return "203.0.113.7:27015" end
+    RunConsoleCommand("r_flushlod") eq(#commands,1,"on another machine's server the reload stays")
+    RunConsoleCommand("ordinary","1") eq(#commands,2)
 elseif scenario=="targets" then
     local tex,extra=GetRenderTarget("fresh",256,256) eq(extra,"rt-return")
     local full=GetRenderTargetEx("_GMOD_FrameBlend",-1,-1,4,0,0,0,-1) eq(full.w,1920)

@@ -8,12 +8,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### GMall 2's load crash (2026-12-04)
 
-- **Garry's Mall 2 no longer closes the game soon after it loads.** With an imported character in the map, the
-  Model Hotloader's hair and clothing physics read the collision shape of every object nearby, and one shape
-  there had already been destroyed while its object lived on; asking the game's physics about it ended the game
-  (a "pure virtual" crash). Such a shape is now left out of the character's collisions, and the console names
-  its entity once a map ("[Model Hotloader scene] left out a collision shape ..."), so the add-on that leaves it
-  behind can be found. Every other collision shape is kept
+- **Garry's Mall 2 opens with wOS DynaBase installed.** DynaBase reloads every model while your game loads, after
+  mounting its animations. In a game you host (single player, or a listen server you host) that reload freed the
+  collision data of the ragdolls the mall places (Lamarr's first), and the game closed at its first physics step.
+  In RTX starts the package now leaves out a model reload (`r_flushlod`) an add-on asks for once the map's objects
+  exist, and the console says which add-on asked ("[nativeloader] RTX guard: r_flushlod: ..."). DynaBase's own
+  reload at the map's start still runs, so its animations work; a reload you type in the console is not affected
+  ([ADR 0338](docs/decisions/0338-no-model-reload-from-lua-while-a-hosted-map-runs.md)).
+- **A collision shape destroyed under a live object no longer ends the game in imported characters' hair and
+  clothing physics.** The Model Hotloader reads the collision shape of every object near a character; one freed
+  while its object lived on ended the game there (a "pure virtual" crash). Such a shape is now left out of the
+  character's collisions, and the console names its entity once a map ("[Model Hotloader scene] left out a collision
+  shape ..."). Every other collision shape is kept
   ([ADR 0337](docs/decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md)).
 
 ### Map remasters' Lua on servers, and debugging any client (2026-12-03)

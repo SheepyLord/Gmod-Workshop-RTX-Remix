@@ -262,11 +262,30 @@ local function segments(text)
 end
 local indirect = {toggle = true, incrementvar = true, multvar = true, cycle = true}
 local unsafeCommands = {mat_setvideomode = true, mat_restart = true, vid_restart = true}
+-- ADR 0338: whether this process also runs the game's server (single player, or the host of a listen server). Its
+-- client and server then share one model cache.
+local function hostsServer()
+    if game and game.SinglePlayer and game.SinglePlayer() then return true end
+    if game and game.GetIPAddress then
+        local ok, address = pcall(game.GetIPAddress)
+        if ok and type(address) == "string" and address:lower():find("loopback", 1, true) then return true end
+    end
+    local me = LocalPlayer and LocalPlayer()
+    return me ~= nil and IsValid(me) and me:IsListenServerHost() == true
+end
 local checkCommands
 local function checkTokens(args, source, depth)
     local name = tostring(args[1] or ""):lower()
     if unsafeCommands[name] or name:match("^mat_reload") then
         report("blocked", name, "renderer reload/video transitions require an RTX restart", source) return false
+    end
+    -- ADR 0338: r_flushlod reloads every studio model. In a game this process hosts, the client's Lua runs once the
+    -- server's map objects exist, and a reload frees the collision data of models whose physics objects live on
+    -- (the map's ragdolls); the next physics step that reads one ends the game (gm_gmall_2 with wOS DynaBase,
+    -- whose client runs it after mounting its animations; the server's own flush ran before the map's objects).
+    if name == "r_flushlod" and hostsServer() then
+        report("blocked", name, "a model reload while this game's own server has physics objects ends the game", source)
+        return false
     end
     local target = tostring(args[2] or ""):lower()
     if indirect[name] and pinned[target] and (criticalPins[target] or not exempt(source)) then
@@ -550,6 +569,7 @@ lua/autorun/poolrooms_rtx.lua
 lua/autorun/rtx_water.lua
 lua/autorun/server/hl2rtx_model_compat.lua
 lua/autorun/server/nativeloader_leftovers.lua
+lua/autorun/server/nativeloader_model_reload.lua
 lua/autorun/server/sv_portals_pvs.lua
 lua/autorun/server/sv_prop_teleport.lua
 lua/autorun/sh_detours.lua

@@ -1,6 +1,10 @@
 # Roadmap
 
-**GMall 2's load crash** (the user's field report of 2026-12-04) is fixed in the package, coded by Codex and
+**GMall 2's load crash** (the user's field report of 2026-12-04): the cause was wOS DynaBase, whose client reloads
+every model (`r_flushlod`) while the game loads; in single player that freed the collision data of the mall's
+ragdolls. In RTX starts the package refuses such a reload once a hosted map's objects exist and names the add-on
+([ADR 0338](decisions/0338-no-model-reload-from-lua-while-a-hosted-map-runs.md)); the field crash was reproduced
+and the fix checked in a copy of the public build. Before that, coded by Codex and
 reviewed and finished by Claude: the Model Hotloader's scene capture skips a collision shape that was destroyed
 while its physics object lived on, instead of calling its pure virtual mesh reader, and names its entity on the
 console once a map ([ADR 0337](decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md)). The

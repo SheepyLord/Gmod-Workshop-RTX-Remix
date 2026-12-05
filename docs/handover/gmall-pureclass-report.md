@@ -116,11 +116,44 @@ Codex's commit and the review were pushed to `main` as one commit, `0aafaeac` (C
 Git LFS), and published as `0.0.0-dev.20261205013043+11ce5559`, content digest `31d08ae0430d3739…`, the digest of the
 package the public-build copy ran.
 
+## The cause in the field game (2026-12-04, evening)
+
+The user's field game still closed on gm_gmall_2 with the published package: two crashes of their own (19:22 and
+19:25) and one of a field run (19:33), all access violations at `vphysics.dll+0x80724`, called from `server.dll`'s
+physics step, reading a collision vertex (three floats, `movss xmm5,[rdx]`) from an address in freed memory. With
+ADR 0337 the Hotloader no longer touched the freed shape, and the game's own physics then did. The memory log of the
+user's session showed 10 GB in use and 29 GB free, so not exhaustion.
+
+Field runs (the user's game ended with an orderly `quit` first; its Hotloader library and `cfg/*.vdf` backed up and
+found unchanged afterwards; each probe and its data removed again):
+
+- **f1, an event log** (`lua/autorun/server`, every `PhysicsInit*`, `SetModel`, removal and `game.MountGMA`, flushed per
+  line): the map's objects were made by 34 s, the player spawned at 77 s, and the game closed before the server's first
+  timer tick, in the map's first physics steps. The console's last lines warned that
+  `models/Humans\male_shared.ani` does not match its model (the user's loose add-on `ipg_npc_motion` ships a modified
+  `male_shared.mdl` and Workshop 3345390323, "Day One [Campaign]", a different `.ani`); a copy run with exactly that
+  pair printed the warning and did not crash, so it is a side issue.
+- **f2, a scan**: every physics object's mesh read through VPhysics (`PhysObj:GetMeshConvexes`), each written to disk
+  first, at the map's start, at the player's spawn and on five ticks. At the start all 4,276 were read; at the spawn
+  the game closed ("pure virtual", 19:49) on `prop_ragdoll` `models/lamarr.mdl` body 0, the first ragdoll reached.
+- **f3, a watch in both realms** (`game.MountGMA`, `PhysCollide:Destroy`, `CreatePhysCollidesFromModel`,
+  `util.GetModelInfo`, client props and ragdolls, console commands that reload): only wOS DynaBase (Workshop
+  2916561591) acted, `game.MountGMA` of its own package and `RunConsoleCommand("r_flushlod")`
+  (`lua/wos/dynabase/core/sh_model_operations.lua:96-97`) at the server's start and again in the client while it
+  loaded, after the server's ragdolls existed; the game closed at the same ragdoll. The field's `models/lamarr.mdl`
+  and its `.phy` come from Workshop 3022183926, the "Half Life 2 Animation Fix".
+
+In a copy of the public build: a client flush alone with the stock Lamarr did not crash (run A); DynaBase's whole
+sequence, mount and flush in both realms, with the Animation Fix's models crashed on the same ragdoll at the spawn
+(run C, 20:04); the same with the package of ADR 0338 kept running for two minutes, all 4,289 objects read at the
+spawn and on five ticks, the guard's console line naming the stand-in's file (run D). The decision and its limits:
+[ADR 0338](../decisions/0338-no-model-reload-from-lua-while-a-hosted-map-runs.md). Its tests are in
+`tools/tests/test_render_guard.py` (the client rule's harness scenario and the server file under LuaJIT); each fails
+with its rule taken out.
+
 ## Remaining field check
 
-Neither the isolated server nor the public-build copy presented the offending collision shape: it comes from
-something only the field game has. Load gm_gmall_2 there with an imported character in the map (the field's
-normal add-ons; the first start after the publish downloads the package, the second deploys it) and stay past the
-former quit point. The game should not quit, and the console should name the entity that left the shape behind
-("[Model Hotloader scene] left out a collision shape VPhysics can no longer read: ..."). If the game still quits,
-inspect the new dump.
+Load gm_gmall_2 in the field game with the package of ADR 0338 (the first start after the publish downloads it, the
+second deploys it) and stay past the former quit point, the player's first physics steps. The game should not quit,
+and the console should name DynaBase's file once ("[nativeloader] RTX guard: r_flushlod: ..."). If it still quits,
+the probes in the worktree's `out/gmall` (`zz_nl_physscan.lua`, `zz_nl_physwatch.lua`) name the object and the call.

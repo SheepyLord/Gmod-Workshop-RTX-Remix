@@ -12701,3 +12701,25 @@ build): `sky_camera` at (-1428, 1645, 10991.2), scale 16; `light_environment` `s
   original module. An all-compact-surface guard excluded 111 valid objects; a slot-2 pure
   virtual guard excluded none and kept the same object and triangle counts. The field's
   other add-ons were absent in those runs. See [the report](handover/gmall-pureclass-report.md).
+
+**What closed gm_gmall_2 in the field game: wOS DynaBase's client model reload (2026-12-04, ADR 0338):**
+
+- After ADR 0337 the field game closed with `0xC0000005` at `vphysics.dll+0x80724` (public build, `vphysics.dll`
+  SHA-256 `598b9681...e131356`), called from `server.dll+0x3bb21c` (the physics step): `sub rsp,18h; movss xmm5,[rdx];
+  movss xmm2,[rdx+4]; cvtps2pd ...`, a float vertex of a collision mesh turned into doubles by a matrix at `rcx`,
+  read from a freed address.
+- `r_flushlod` from client Lua, in single player (one process, one model cache), while the server's ragdolls exist,
+  freed the collision data of `models/lamarr.mdl` as served by Workshop 3022183926 (its own `.mdl`, `.phy`, `.ani`);
+  `PhysObj:GetMeshConvexes` on that ragdoll then ended the game ("pure virtual"), and so did the physics step. wOS
+  DynaBase (Workshop 2916561591) does it in `FixConflictingBases` (`lua/wos/dynabase/core/sh_model_operations.lua:96-97`,
+  hook `InitLoadAnimations`): `game.MountGMA(addon.file)` of its own package, then `RunConsoleCommand("r_flushlod")`,
+  in both realms; the server's runs at Lua start, before the map's entities. Its server also flushes in
+  `InitializeBase` (`sh_core.lua:61`) unless `wos_dynabase_live_reload` is 0, whose help says to disable it for crashes.
+- In a copy of the public build: a client flush alone with the stock Lamarr did not crash; the mount and flush in
+  both realms with the Animation Fix's models did, on the same ragdoll; refusing only the client's flush kept it
+  running. gm_gmall_2 places 24 `prop_ragdoll`s and 4,276-4,298 physics objects (with its own add-on, Workshop
+  3831489187).
+- A field-only side issue on the same map: the user's loose add-on `ipg_npc_motion` ships a modified
+  `models/humans/male_shared.mdl` (380,958 bytes, built for the stock 1,827,692-byte `.ani`; stock `.mdl` 380,848
+  bytes in `garrysmod_dir.vpk` and `hl2_misc_dir.vpk`) and Workshop 3345390323 a 933,230-byte `male_shared.ani`; the
+  engine warns that they do not match. Alone it did not crash a copy.

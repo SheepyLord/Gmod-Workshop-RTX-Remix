@@ -155,3 +155,7 @@ autorefreshed MineMod, a slow callback, a second loading event and the off switc
 route) has ULib take over before the guard installs, with MineMod's stand-in, an effect and an owned callback
 registered through it, then an owned callback through the private hook proxy and through ULib's `Add`, and a server's
 callback.
+
+`model_reload` (ADR 0338) sets `game.SinglePlayer`, then `game.GetIPAddress`, as the case needs, and calls
+`r_flushlod` from a chunk named after wOS DynaBase's file, through `Player:ConCommand` and through an alias; it
+counts the commands that reached the engine's stand-in and reads the console notes.

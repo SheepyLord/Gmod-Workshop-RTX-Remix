@@ -161,3 +161,14 @@ four, ran the later effect every frame, let eight render callback errors out of 
 `NeedsDepthPass` true. Changing the guard back step by step (no watch on new names, no walk of the records already
 there, no depth pass hook, no frame hook, a frame counted twice, the guard's own hooks also in the late route) makes
 one of the two scenarios fail each time.
+
+ADR 0338 adds `test_model_reload_is_refused_in_a_game_this_process_hosts` (the `model_reload` scenario): in a
+single-player game `r_flushlod` from client Lua is not run, through `RunConsoleCommand` (from wOS DynaBase's file),
+`Player:ConCommand` (alone, mixed case after another command) and an alias, and the console note names DynaBase's
+file; with a `loopback` server address (a listen server's host) it is refused too; with another machine's address it
+runs, and so do other commands. `test_server_refuses_a_model_reload_once_the_map_runs` runs the server file
+`companion/nativeloader/lua/autorun/server/nativeloader_model_reload.lua` under LuaJIT with stand-ins, fed on
+standard input: a flush before `InitPostEntity` runs, after it none does (`RunConsoleCommand` and
+`game.ConsoleCommand`, mixed case, among other commands), one console line per call site names the add-on, other
+commands run, and a dedicated server or a start without RTX leaves the file inert. With either rule taken out, its
+test fails.

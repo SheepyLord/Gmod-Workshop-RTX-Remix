@@ -69,6 +69,53 @@ class RenderGuardTests(unittest.TestCase):
     def test_console_and_typed_convar_pin_boundaries(self):
         self.run_case("pins")
 
+    def test_model_reload_is_refused_in_a_game_this_process_hosts(self):
+        # ADR 0338: wOS DynaBase's client r_flushlod freed the collision data of gm_gmall_2's ragdolls in single player.
+        self.run_case("model_reload")
+
+    def test_server_refuses_a_model_reload_once_the_map_runs(self):
+        # ADR 0338: the server half. Before InitPostEntity a flush passes (DynaBase's own at its start); after it, a
+        # flush from Lua is left out on every route and the add-on is named once; a dedicated server and a start
+        # without RTX leave the file inert.
+        server = REPO / "companion/nativeloader/lua/autorun/server/nativeloader_model_reload.lua"
+        script = r"""
+local file, dedicated, rtx = ...
+local function run(isDedicated, isRTX)
+  local issued, messages, hooks = {}, {}, {}
+  SERVER = true
+  game = {IsDedicated = function() return isDedicated end,
+          ConsoleCommand = function(text) issued[#issued + 1] = text end}
+  NativeLoaderRTXStart = function() return isRTX end
+  RunConsoleCommand = function(name, ...) issued[#issued + 1] = name end
+  MsgN = function(text) messages[#messages + 1] = text end
+  isfunction = function(f) return type(f) == "function" end
+  hook = {Add = function(event, id, fn) hooks[event] = fn end}
+  dofile(file)
+  return issued, messages, hooks
+end
+local issued, messages, hooks = run(false, true)
+local addon = assert(loadstring('RunConsoleCommand("r_flushlod")', "@lua/wos/dynabase/core/sh_core.lua"))
+addon()
+assert(#issued == 1, "a flush before the map's objects exist passes")
+hooks.InitPostEntity()
+addon() addon()
+game.ConsoleCommand("echo a;r_flushlod\n")
+RunConsoleCommand("R_FLUSHLOD")
+assert(#issued == 1, "no flush once the map runs: " .. #issued)
+assert(#messages == 3, "one line per call site: " .. #messages)
+assert(messages[1]:find("lua/wos/dynabase/core/sh_core.lua", 1, true), messages[1])
+RunConsoleCommand("ordinary") game.ConsoleCommand("echo r_flushlodx")
+assert(#issued == 3, "other commands pass")
+local issued2 = run(true, true) RunConsoleCommand("r_flushlod")
+assert(#issued2 == 1, "a dedicated server leaves it alone")
+local issued3, _, hooks3 = run(false, false) assert(hooks3.InitPostEntity == nil, "inert without RTX")
+print("PASS server")
+"""
+        done = subprocess.run([LUAJIT, "-", str(server)], input=script, cwd=REPO, capture_output=True,
+                              encoding="utf-8", errors="replace", timeout=20)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("PASS server", done.stdout)
+
     def test_native_console_and_material_strings_reject_embedded_nul(self):
         self.run_case("native_nul")
 

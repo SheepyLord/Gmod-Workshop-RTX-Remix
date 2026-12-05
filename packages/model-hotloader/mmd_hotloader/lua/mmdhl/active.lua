@@ -1090,7 +1090,7 @@ local function takeNPC(c)
  local lift
  local _,bind=bodyFor(rig)
  if D.On() then
-  if bind and D.LegMode()~=M.LEG_INTERNAL and velocity:LengthSqr()<16^2 then D.SeatStandingFeet(rag,rig,bind) end
+  if bind and velocity:LengthSqr()<16^2 then D.SeatStandingFeet(rag,rig,bind) end
   D.FitSpawnArms(rag,rig)
  end
  if bind then
@@ -1582,7 +1582,7 @@ local function gunHold(st,d,now)
  -- Up and down it is the engine's (st.drag.free) until the beam's end goes beyond the band (pulled), counted from the
  -- beam's height in the first tick.
  d.free,d.z0,d.zAt=true,nil,nil
- d.groundZ=nil d.footAt=nil d.footCheck=nil
+ d.standHeight=nil d.groundZ=nil d.footAt=nil d.footCheck=nil
  if not d.view then st.contactHang=nil end
 end
 -- Off its feet: the game's physics has the point, and the character hangs from it.

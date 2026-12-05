@@ -607,7 +607,11 @@ end
 -- it had before the contact. Carrying and fresh external impacts retain their
 -- own vertical momentum.
 local function boundContactLift(st,out,now)
- if not st.footLiftUntil or now>st.footLiftUntil or st.held or st.dead or now-(st.faceHitAt or -100)<.18 then return end
+ if st.dead or now-(st.faceHitAt or -100)<.18 then return end
+ local d=st.drag
+ local walking=d and d.stand and d.free and not d.view and d.body and d.body<12 and d.groundZ and d.footAt and now-d.footAt<.55
+ local recovering=not st.held and st.footLiftUntil and now<st.footLiftUntil
+ if not walking and not recovering then return end
  local z,v,w,m=0,0,0,0
  for i=0,17 do
   local p,k=st.bodies[i],i*7
@@ -619,8 +623,17 @@ local function boundContactLift(st,out,now)
  end
  if m<=0 then return end
  z,v,w=z/m,v/m,w/m
- st.footStandZ=st.footStandZ or z
- local allowed=math.max(v,math.Clamp((st.footStandZ-z)*5+4,0,50))
+ local allowed
+ if walking then
+  -- The gun is level and a sole just supported the body. Leave room for
+  -- the rise of a step, then remove only excess common upward velocity.
+  d.standHeight=d.standHeight or z-d.groundZ
+  local headroom=math.max(4.5,st.bind.hips*.12)+d.groundZ+d.standHeight-z
+  allowed=math.Clamp(8*headroom,0,80)
+ else
+  st.footStandZ=st.footStandZ or z
+  allowed=math.max(v,math.Clamp((st.footStandZ-z)*5+4,0,50))
+ end
  local dv=math.min(0,allowed-w)
  if dv~=0 then
   for i=0,17 do local k=i*7 if out[k+7]==0 then out[k+3]=out[k+3]+dv end end

@@ -4747,7 +4747,15 @@ end
 
 function scenarios.idle_npc_footing()
  local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll',1)
- local A=w.M;local e=w.ragdoll();local bones=e.bodies
+ local A=w.M
+ local seat=A.Drive.SeatStandingFeet
+ local count=0
+ A.Drive.SeatStandingFeet=function(...) count=count+1;return seat(...) end
+ local npc=w.char({asset='asset',health=40,full=40})
+ check(A.TakeNPC(npc) and count==1,'a stationary NPC is checked for overlapping soles with internal contacts')
+ A.Drive.SeatStandingFeet=seat
+ A.HandBack(npc,'fixture complete')
+ local e=w.ragdoll();local bones=e.bodies
  local shape={centre=Vector(),mins=Vector(-2,-1,-1),maxs=Vector(2,1,1),points={Vector(0,1,-1),Vector(0,-1,-1)}}
  A.Bodies.Shapes=function() return {[14]=shape,[17]=shape} end
  A.World.GroundUnder=function() return 0 end
@@ -4822,6 +4830,22 @@ function scenarios.native_balance_steps()
    end
   end
  end
+ -- A brisk upward translation from the joint solver is bounded while the
+ -- beam is level. Each limb still receives the relative speed of its native step.
+ local lead=w.N.Lead
+ w.N.Lead=function(id,out,...)
+  local ok=lead(id,out,...)
+  for i=0,17 do out[i*7+3]=190+i end
+  return ok
+ end
+ st.holdAt=w.now;st.drag.footAt=w.now;st.drag.groundZ=0
+ A.Drive.After(st,1/120)
+ check(st.bodies[0].vel.z<60 and w.called('AcceptLead')>0,'a level hold cannot launch the whole character')
+ near(st.bodies[17].vel.z-st.bodies[14].vel.z,3,.001,'the swing and support legs retain their native relative motion')
+ st.drag.free=false
+ A.Drive.After(st,1/120)
+ near(st.bodies[0].vel.z,190,.001,'lifting the beam releases the grounded vertical limit')
+ w.N.Lead=lead
  st.held=nil;st.drag=nil;st.phase='rise'
  A.Drive.After(st,1/120,pose)
  local clip=w.lastOf('Lead',st.id)

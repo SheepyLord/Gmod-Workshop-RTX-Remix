@@ -4801,6 +4801,16 @@ function scenarios.leg_contact_switch()
   for i=12,17 do check(st.bodies[i]:HasGameFlag(D.NO_SELF)==(not host and i==13),'authored contact restored') end
   w.set('mmdhl_active_ragdoll_leg_self_collision',2)
   check(st.id==id and not st.legEnabled and w.lastOf('LegContacts',id)[3] and (not host or w.lastOf('Host',id)[4]==0),'return directly to native contacts during the same grip')
+  if host then
+   local leg=st.bodies[14]
+   local checked=leg.filterChecks
+   st.bodies[13]:EnableCollisions(false)
+   check(st.legRefilterAt~=nil,'rebuild an existing Source contact after the filter changes')
+   w.advance(.08);D.Before(st,w.now)
+   check(leg:IsCollisionEnabled() and leg.filterChecks>checked and not st.bodies[13]:IsCollisionEnabled(),'the refresh keeps external collision settings')
+   st.bodies[13]:EnableCollisions(true)
+   check(not st.legRefilterAt,'a live handoff rebuilds the colliders once')
+  end
   w.set('mmdhl_active_ragdoll_leg_self_collision',0);crossed=true
   A.Release(rag,'return to Source');check(st.bodies[14]:HasGameFlag(D.NO_SELF),'released overlapping feet are not ejected')
   crossed=false;w.advance(.35);w.tick()

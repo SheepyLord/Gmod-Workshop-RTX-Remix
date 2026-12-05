@@ -120,6 +120,11 @@ function D.LegContacts(st,mode,contactRecovery)
  else
   st.legClearAt=nil st.legCheckAt=nil
  end
+ if mode==M.LEG_SOURCE then
+  st.legRefilterAt=nil
+ elseif st.host and st.legEnabled then
+  st.legRefilterAt=now+2*engine.TickInterval()
+ end
  st.legMode=mode
  st.legEnabled=mode==M.LEG_SOURCE -- actual contacts on the Source physics objects
  if st.sourceMask then
@@ -141,7 +146,7 @@ function D.ReleaseLegs(st)
  elseif st.legOriginal then
   flagLegs(st,true,false)
  end
- st.legOriginal=nil st.legMode=nil st.legEnabled=nil st.legCheckAt=nil st.legClearAt=nil
+ st.legOriginal=nil st.legMode=nil st.legEnabled=nil st.legCheckAt=nil st.legClearAt=nil st.legRefilterAt=nil
 end
 function D.RestorePendingLegs(now)
  for ent,st in pairs(restoringLegs) do
@@ -262,7 +267,7 @@ function D.End(st)
  if not st.host then return end
  -- Restore the grip before returning each body to its pre-takeover mass.
  D.Ungrip(st)
- st.host=nil st.sync=nil st.syncAt=nil st.grab=nil st.supported=nil st.observeOnce=nil st.sourceMask=nil st.selfParts=nil
+ st.host=nil st.sync=nil st.syncAt=nil st.grab=nil st.supported=nil st.observeOnce=nil st.sourceMask=nil st.selfParts=nil st.legRefilterAt=nil
  local N=K.N
  if st.id and N then N.Host(st.id,false) end
  local keep=st.keep
@@ -796,6 +801,20 @@ function D.WatchShot(st,dir,impulse)
 end
 -- Before the engine's step: the game's bodies to the engine. Returns false when a body is gone.
 function D.Before(st,now)
+ if st.legRefilterAt and now>=st.legRefilterAt then
+  -- VPhysics can retain a touching pair after its self-collision flag changes.
+  -- Rebuild the enabled leg colliders after the filter change has reached
+  -- the solver. Floor contacts are enabled for the next simulation step.
+  st.legRefilterAt=nil
+  for i=12,17 do
+   local p=st.bodies[i]
+   if IsValid(p) and p:IsCollisionEnabled() and p:HasGameFlag(D.NO_SELF) then
+    p:EnableCollisions(false)
+    p:EnableCollisions(true)
+    p:RecheckCollisionFilter()
+   end
+  end
+ end
  if st.syncAt and now>=st.syncAt then D.Sync(st,true) end
  if st.sync and not st.dead and st.kind~='corpse' then footContact(st,now) end
  if not D.Read(st,seen) then return false,'missing physics object' end

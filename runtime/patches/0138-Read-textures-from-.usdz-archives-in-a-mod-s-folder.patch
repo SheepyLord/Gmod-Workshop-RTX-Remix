@@ -1,0 +1,1012 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:56:06 -0700
+Subject: [PATCH] Read textures from .usdz archives in a mod's folder
+
+A mod keeps its textures loose or in Remix's .pkg packages. Its folder may
+now also hold .usdz archives: their stored DDS members are textures the
+mod references as loose files beside them. The GMod native loader deploys
+a Workshop content package from a list of every file in it, and released
+loaders read at most 1 MiB of that list (about 8,000 files). A large map's
+thousands of textures fit in a few archives instead, and those loaders
+already deploy .usdz files into a Remix mod folder.
+
+Each search path opens the archives in its directory beside its packages.
+findAsset looks a .dds up in them after the packages, and the partial DDS
+loader reads the member where it lies: parse() takes its offset and
+length, DdsTextureData maps only its bytes, and placement() gives offsets
+in the archive. The asset's hash is the referenced path's, as for a loose
+file at that path.
+
+rtx_usdz_archive.h reads only a plain archive: one disk, no ZIP64, stored
+members; compressed, encrypted, duplicate and out-of-bounds members are
+left out. test_usdz_archive checks it on crafted files and test_dds_reader
+a DDS inside a larger file.
+
+ADR 0340 of the GMod native loader project.
+---
+ docs/fork-touchpoints.md                      |   8 +
+ .../rtx_render/rtx_asset_data_manager.cpp     | 112 ++++++-
+ src/dxvk/rtx_render/rtx_asset_data_manager.h  |  10 +
+ src/dxvk/rtx_render/rtx_dds_file_parser.h     |  21 +-
+ src/dxvk/rtx_render/rtx_usdz_archive.h        | 254 ++++++++++++++
+ tests/rtx/unit/meson.build                    |   7 +
+ tests/rtx/unit/test_dds_reader.cpp            |  36 ++
+ tests/rtx/unit/test_usdz_archive.cpp          | 316 ++++++++++++++++++
+ 8 files changed, 751 insertions(+), 13 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_usdz_archive.h
+ create mode 100644 tests/rtx/unit/test_usdz_archive.cpp
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index ea8bac4d9..46da681aa 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4404,3 +4404,11 @@ The emitted lights and the standalone library shaders keep their physical illumi
+ - `src/d3d9/d3d9_options.cpp` takes the Garry's Mod defaults of `d3d9.deferManagedTextures`, `d3d9.managedTextureBudgetMiB`, `d3d9.releaseManagedHostCopies` and `d3d9.managedTextureLongIdleSeconds` from it, and `waitForEmbeddedChromium` in `src/dxvk/rtx_render/rtx_initializer.cpp` waits for Chromium under either name. Until then all of these were keyed on `gmod.exe` alone and were off on the other branches.
+ - A configuration file's `[gmod.exe]` section still names one executable: `config.cpp` is unchanged. The GMod package ships no such section.
+ - `test_gmod_exe_name.cpp` checks the rule.
++
++## Textures kept in .usdz archives
++
++- `src/dxvk/rtx_render/rtx_usdz_archive.h` (fork-owned) reads a `.usdz` archive's central directory: its stored members, found by the path a mod references them by (lower case, `/` between folders), and where each member's bytes start (after its local header, whose extra field a usdz writer pads to 64 bytes). One disk, no ZIP64 (USD's own zip reader has none), at most 64 MiB of directory. Compressed, encrypted, duplicate and out-of-bounds members are left out and counted. It depends on the standard library alone.
++- `src/dxvk/rtx_render/rtx_asset_data_manager.{h,cpp}` - inline tweak. Each search path also holds the `.usdz` archives in its directory, opened when the path is added and kept in natural order like the `.pkg` packages. `findAsset` looks a `.dds` up in them after the directory's packages; the member is found under the search path lock and read after it, by the partial DDS loader at the member's offset, with the referenced path as the asset's hash. `DdsTextureData` maps only a member's bytes, from the allocation granule they start in, and `placement()` gives offsets in the archive for readers such as RTX IO. A loose file is read as before.
++- `src/dxvk/rtx_render/rtx_dds_file_parser.h` - fork-owned change. `parse` takes where the DDS starts in its file and its length (by default the whole file); its offsets stay relative to its own start.
++- Why: a Workshop content package of the GMod native loader lists every file it deploys, and released loaders read at most 1 MiB of that list (about 8,000 files). A large map's textures fit in a few archives instead, and every loader already deploys `.usdz` files into a Remix mod folder. ADR 0340 of the GMod native loader project.
++- `test_usdz_archive.cpp` checks the archive's directory on crafted files; `test_dds_reader.cpp` a DDS inside a larger file.
+diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+index 86ad757d5..78973e94b 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
+@@ -40,6 +40,9 @@
+ #include <rtxio/rtxioCompression.h>
+ #endif
+ #include <shlwapi.h>
++// NV-DXVK start: textures kept in .usdz archives (ADR 0340)
++#include <cwchar>
++// NV-DXVK end
+ 
+ namespace dxvk {
+ 
+@@ -143,6 +146,9 @@ namespace dxvk {
+     HANDLE m_hFile{};
+     HANDLE m_hMapping{};
+     const uint8_t* m_lpBaseAddress{};
++    // NV-DXVK start: the mapped view, which starts before the DDS when it lies in an archive (ADR 0340)
++    const uint8_t* m_lpView{};
++    // NV-DXVK end
+ 
+   private:
+     AssetType type() const {
+@@ -190,9 +196,11 @@ namespace dxvk {
+         // NV-DXVK start: the view must hold all of the data parse() checked (R19). A file that shrank
+         // since (a mod replaced on disk) would otherwise be read past the end of its mapping; the assert
+         // that stood here is compiled out of release builds.
++        // ADR 0340: a DDS in an archive needs its own bytes, from where it starts, in the file.
+         LARGE_INTEGER mappedSize {};
+         if (!GetFileSizeEx(hFile, &mappedSize) || mappedSize.QuadPart < 0 ||
+-            uint64_t(mappedSize.QuadPart) < m_dataOffset + m_dataSize) {
++            uint64_t(mappedSize.QuadPart) < m_baseOffset + m_dataOffset + m_dataSize ||
++            (m_baseOffset != 0 && uint64_t(mappedSize.QuadPart) < m_baseOffset + m_fileSize)) {
+           ONCE(Logger::warn(str::format("DDS file is shorter than when it was read: ", m_filename)));
+           CloseHandle(hFile);
+           return nullptr;
+@@ -207,9 +215,19 @@ namespace dxvk {
+           return nullptr;
+         }
+ 
+-        LPVOID lpBaseAddress = MapViewOfFile(hMapping, 
+-                                             FILE_MAP_READ, 0, 0, 0);
+-        if (lpBaseAddress == NULL) {
++        // NV-DXVK start: a DDS in an archive maps only its own bytes, from the allocation granule it starts
++        // in (ADR 0340); a loose file is mapped whole, as before.
++        uint64_t viewStart = 0;
++        SIZE_T viewBytes = 0;
++        if (m_baseOffset != 0) {
++          SYSTEM_INFO system {};
++          GetSystemInfo(&system);
++          viewStart = m_baseOffset - m_baseOffset % system.dwAllocationGranularity;
++          viewBytes = SIZE_T(m_baseOffset - viewStart + m_fileSize);
++        }
++        LPVOID lpView = MapViewOfFile(hMapping, FILE_MAP_READ,
++                                      DWORD(viewStart >> 32), DWORD(viewStart & 0xFFFFFFFFull), viewBytes);
++        if (lpView == NULL) {
+           ONCE(Logger::warn(str::format("MapViewOfFile fail (error=", GetLastError(), "): ", m_filename)));
+           CloseHandle(hMapping);
+           CloseHandle(hFile);
+@@ -218,7 +236,9 @@ namespace dxvk {
+ 
+         m_hFile = hFile;
+         m_hMapping = hMapping;
+-        m_lpBaseAddress = (const uint8_t*)lpBaseAddress;
++        m_lpView = (const uint8_t*)lpView;
++        m_lpBaseAddress = m_lpView + (m_baseOffset - viewStart);
++        // NV-DXVK end
+       }
+ 
+       return m_lpBaseAddress + dataOffset;
+@@ -237,12 +257,15 @@ namespace dxvk {
+ 
+     void releaseSource() override {
+       if (m_hFile) {
+-        UnmapViewOfFile(m_lpBaseAddress);
++        // NV-DXVK start: the view, which starts before the DDS in an archive (ADR 0340)
++        UnmapViewOfFile(m_lpView);
++        // NV-DXVK end
+         CloseHandle(m_hMapping);
+         CloseHandle(m_hFile);
+         m_hFile = nullptr;
+         m_hMapping = nullptr;
+         m_lpBaseAddress = nullptr;
++        m_lpView = nullptr;
+       }
+ 
+       closeHandle();
+@@ -255,12 +278,20 @@ namespace dxvk {
+       uint64_t& offset64,
+       size_t&   size) const override {
+       // NV-DXVK start: 64-bit offsets; nothing placed for a subresource the file does not have (R19)
+-      getDataPlacement(layer, face, level, offset64, size);
++      if (getDataPlacement(layer, face, level, offset64, size)) {
++        // ADR 0340: in the file, where a reader such as RTX IO opens it (info().filename)
++        offset64 += m_baseOffset;
++      }
+       // NV-DXVK end
+     }
+ 
+-    bool load(const std::string& filename) {
+-      if (parse(filename)) {
++    // NV-DXVK start: a DDS inside an archive (ADR 0340): base and length place it in the file, and identity
++    // (the loose path a mod references it by) names it, so each one is its own asset. A loose file is its
++    // own name.
++    bool load(const std::string& filename, uint64_t base = 0, uint64_t length = UINT64_MAX,
++              const std::string* identity = nullptr) {
++      if (parse(filename, base, length)) {
++    // NV-DXVK end
+         m_info.type = type();
+         m_info.compression = AssetCompression::None;
+         m_info.format = static_cast<VkFormat>(m_format);
+@@ -271,7 +302,9 @@ namespace dxvk {
+         m_info.lastWriteTime = std::filesystem::last_write_time(m_filename);
+         m_info.filename = m_filename.c_str();
+ 
+-        m_hash = XXH64_std_hash<std::string> {}(m_filename);
++        // NV-DXVK start: an archive's DDS by the path it is referenced by (ADR 0340)
++        m_hash = XXH64_std_hash<std::string> {}(identity != nullptr ? *identity : m_filename);
++        // NV-DXVK end
+ 
+         return true;
+       }
+@@ -730,10 +763,18 @@ namespace dxvk {
+       // Find the packages
+       std::error_code ec;
+       std::vector<std::filesystem::directory_entry> packages;
++      // NV-DXVK start: textures kept in .usdz archives (ADR 0340)
++      std::vector<std::filesystem::directory_entry> archives;
++      // NV-DXVK end
+       for (const auto& entry : std::filesystem::directory_iterator(searchPath, ec)) {
+         if (entry.path().extension() == ".pkg" || entry.path().extension() == ".rtxio") {
+           packages.push_back(entry);
+         }
++        // NV-DXVK start: textures kept in .usdz archives (ADR 0340)
++        else if (_wcsicmp(entry.path().extension().c_str(), L".usdz") == 0) {
++          archives.push_back(entry);
++        }
++        // NV-DXVK end
+       }
+ 
+       // error_code overload: a mod directory that vanishes mid-reload only warns here.
+@@ -758,6 +799,24 @@ namespace dxvk {
+           Logger::warn(str::format("Corrupted package discovered at: ", fsEntry.path()));
+         }
+       }
++
++      // NV-DXVK start: textures kept in .usdz archives (ADR 0340), in natural order like the packages. An
++      // archive with no stored file (a USD layer packed with compression) serves nothing and is not kept.
++      std::sort(archives.begin(), archives.end(), [](const auto& a, const auto& b) {
++        return ::StrCmpLogicalW(a.path().filename().wstring().c_str(),
++                                b.path().filename().wstring().c_str()) < 0;
++      });
++      for (const auto& fsEntry : archives) {
++        auto archive = std::make_shared<UsdzArchive>();
++        if (!archive->open(fsEntry.path().string())) {
++          Logger::warn(str::format("Not a texture archive: ", fsEntry.path(), " (", archive->error(), ")"));
++        } else if (archive->size() != 0) {
++          Logger::info(str::format("Mounted a texture archive at: ", fsEntry.path(), " (", archive->size(),
++                                   " stored files, ", archive->skipped(), " left out)"));
++          entry.archives.emplace_back(std::move(archive));
++        }
++      }
++      // NV-DXVK end
+     }
+ 
+     for (const auto& [path, _] : oldEntries) {
+@@ -851,6 +910,11 @@ namespace dxvk {
+       std::for_each(filenameLower.begin(), filenameLower.end(), [](char& c) { c = tolower(c); });
+     }
+ 
++    // NV-DXVK start: a texture found in a .usdz archive is read after the walk, outside the lock (ADR 0340)
++    std::shared_ptr<const UsdzArchive> archive;
++    UsdzArchive::Member member;
++    {
++    // NV-DXVK end
+     // Held across the whole walk: a USD mod rebuild finishing on the render thread
+     // mutates m_searchPaths, and this runs on another mod's rebuild worker. The
+     // empty() early-out folded into the loop rather than read outside the lock.
+@@ -879,7 +943,35 @@ namespace dxvk {
+           return new PackagedAssetData(*it, assetIdx);
+         }
+       }
++
++      // NV-DXVK start: then the directory's .usdz archives, in reverse natural order like the packages
++      // (ADR 0340). Only DDS: the partial loader reads a member where it lies.
++      if (isDDS) {
++        for (auto it = itBase->archives.rbegin(); it != itBase->archives.rend() && archive == nullptr; ++it) {
++          if (const UsdzArchive::Member* found = (*it)->find(relativePath)) {
++            archive = *it;
++            member = *found;
++          }
++        }
++        if (archive != nullptr) {
++          break;
++        }
++      }
++      // NV-DXVK end
+     }
++    // NV-DXVK start: ADR 0340
++    }
++
++    if (archive != nullptr) {
++      uint64_t offset = 0;
++      Rc<DdsTextureData> dds = new DdsTextureData;
++      if (archive->dataOffset(member, offset) && dds->load(archive->filename(), offset, member.size, &filename)) {
++        return dds;
++      }
++      Logger::warn(str::format("A texture in ", archive->filename(), " cannot be read: ", filename));
++      return nullptr;
++    }
++    // NV-DXVK end
+ 
+     // NOTE: 'allowOnlyPartialDdsLoader' can be set to true,
+     //       if a raw file is required for file streaming.
+diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.h b/src/dxvk/rtx_render/rtx_asset_data_manager.h
+index 2ba150ff9..db20ab646 100644
+--- a/src/dxvk/rtx_render/rtx_asset_data_manager.h
++++ b/src/dxvk/rtx_render/rtx_asset_data_manager.h
+@@ -23,10 +23,16 @@
+ 
+ #include <filesystem>
+ #include <map>
++// NV-DXVK start: textures kept in .usdz archives (ADR 0340)
++#include <memory>
++// NV-DXVK end
+ #include <mutex>
+ #include "../util/util_singleton.h"
+ #include "rtx_asset_data.h"
+ #include "rtx_asset_package.h"
++// NV-DXVK start: textures kept in .usdz archives (ADR 0340)
++#include "rtx_usdz_archive.h"
++// NV-DXVK end
+ 
+ namespace dxvk {
+   enum class SearchPathPlacement {
+@@ -47,6 +53,10 @@ namespace dxvk {
+       std::string path;
+       // Packages mounted from this directory.
+       PackageSet packages;
++      // NV-DXVK start: the .usdz archives in this directory whose stored DDS members are textures a mod
++      // references as loose files beside them, searched after its packages (ADR 0340)
++      std::vector<std::shared_ptr<const UsdzArchive>> archives;
++      // NV-DXVK end
+     };
+ 
+     // Search paths in ascending precedence order: the LAST entry wins, matching the
+diff --git a/src/dxvk/rtx_render/rtx_dds_file_parser.h b/src/dxvk/rtx_render/rtx_dds_file_parser.h
+index d1c20f108..309016565 100644
+--- a/src/dxvk/rtx_render/rtx_dds_file_parser.h
++++ b/src/dxvk/rtx_render/rtx_dds_file_parser.h
+@@ -49,7 +49,11 @@ namespace dxvk {
+       closeHandle();
+     }
+ 
+-    bool parse(const std::string& filename) {
++    // NV-DXVK start: a DDS stored inside another file (ADR 0340): it starts at base and takes length
++    // bytes, which must lie in the file. Its offsets (getDataPlacement) stay relative to its start; the
++    // whole file is the DDS when base is 0 and length is left out.
++    bool parse(const std::string& filename, uint64_t base = 0, uint64_t length = UINT64_MAX) {
++    // NV-DXVK end
+       using namespace gli::detail;
+ 
+       m_filename = filename;
+@@ -62,8 +66,14 @@ namespace dxvk {
+       // whole layout fits in the table and in the file.
+       if (_fseeki64(m_file, 0, SEEK_END) != 0)
+         return false;
+-      const int64_t fileSize = _ftelli64(m_file);
+-      if (fileSize < 0 || _fseeki64(m_file, 0, SEEK_SET) != 0)
++      const int64_t wholeFile = _ftelli64(m_file);
++      // ADR 0340: from here on the file is the DDS's own bytes.
++      if (wholeFile < 0 || base > uint64_t(wholeFile))
++        return false;
++      if (length != UINT64_MAX && length > uint64_t(wholeFile) - base)
++        return false;
++      const uint64_t fileSize = length == UINT64_MAX ? uint64_t(wholeFile) - base : length;
++      if (_fseeki64(m_file, int64_t(base), SEEK_SET) != 0)
+         return false;
+ 
+       dds_header header;
+@@ -95,6 +105,7 @@ namespace dxvk {
+       static_assert(std::tuple_size<decltype(m_levelSizes)>::value >= dds_max_levels,
+                     "The level table must hold every level dds_check_layout accepts");
+       m_fileSize = uint64_t(fileSize);
++      m_baseOffset = base;
+       m_dataOffset = dataOffset;
+       m_format = format;
+       m_width = layout.Width;
+@@ -145,6 +156,10 @@ namespace dxvk {
+     // NV-DXVK start: 64-bit file positions (R19)
+     uint64_t m_fileSize = 0;
+     // NV-DXVK end
++    // NV-DXVK start: where the DDS starts in its file: 0 for a loose file, a member's offset in an archive
++    // (ADR 0340). m_fileSize is then the DDS's own bytes.
++    uint64_t m_baseOffset = 0;
++    // NV-DXVK end
+ 
+     uint32_t m_width = 0;
+     uint32_t m_height = 0;
+diff --git a/src/dxvk/rtx_render/rtx_usdz_archive.h b/src/dxvk/rtx_render/rtx_usdz_archive.h
+new file mode 100644
+index 000000000..284b15b02
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_usdz_archive.h
+@@ -0,0 +1,254 @@
++/*
++* Copyright (c) 2026 native-loader contributors. All rights reserved.
++*
++* Permission is hereby granted, free of charge, to any person obtaining a
++* copy of this software and associated documentation files (the "Software"),
++* to deal in the Software without restriction, including without limitation
++* the rights to use, copy, modify, merge, publish, distribute, sublicense,
++* and/or sell copies of the Software, and to permit persons to whom the
++* Software is furnished to do so, subject to the following conditions:
++*
++* The above copyright notice and this permission notice shall be included in
++* all copies or substantial portions of the Software.
++*
++* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++* DEALINGS IN THE SOFTWARE.
++*/
++#pragma once
++
++// NV-DXVK (ADR 0340): the textures a mod keeps in .usdz archives beside its layers. A .usdz is a zip
++// archive whose members are stored, not compressed (the USDZ specification), so a stored DDS member can
++// be read where it lies, as a loose file is: the partial DDS loader parses it at its offset and maps
++// only its bytes. A Workshop content package lists every file it deploys, and released native loaders
++// read at most 1 MiB of that list (about 8,000 files); a large map's thousands of textures fit in a
++// few archives instead, and every loader already deploys .usdz files into a Remix mod folder.
++//
++// Only a plain archive is read: one disk, no ZIP64 (USD's own zip reader has none either), at most
++// 64 MiB of directory. A member that is compressed, encrypted, a folder, a second copy of a name, or
++// whose bytes would run past the directory is left out and counted. This file depends on the
++// standard library alone, so the repository's gate compiles its test without the rest of the runtime.
++
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <string>
++#include <unordered_map>
++#include <vector>
++
++namespace dxvk {
++
++  class UsdzArchive {
++  public:
++    struct Member {
++      // Where the member's local header starts, and its bytes (stored: as many as it holds).
++      uint64_t headerOffset = 0;
++      uint64_t size = 0;
++    };
++
++    // The name a member is found by: lower case (ASCII), '/' between folders, without a leading "./"
++    // or '/', and without "./" segments inside.
++    static std::string key(const std::string& path) {
++      std::string out;
++      out.reserve(path.size());
++      for (const char c : path) {
++        const unsigned char u = static_cast<unsigned char>(c);
++        if (c == '\\') {
++          out.push_back('/');
++        } else if (u >= 'A' && u <= 'Z') {
++          out.push_back(static_cast<char>(u - 'A' + 'a'));
++        } else {
++          out.push_back(c);
++        }
++      }
++      for (size_t at = out.find("/./"); at != std::string::npos; at = out.find("/./", at)) {
++        out.erase(at, 2);
++      }
++      size_t start = 0;
++      while (start < out.size()) {
++        if (out.compare(start, 2, "./") == 0) {
++          start += 2;
++        } else if (out[start] == '/') {
++          start += 1;
++        } else {
++          break;
++        }
++      }
++      return out.substr(start);
++    }
++
++    // Reads the archive's central directory. False, with the reason in error() and no member kept, for
++    // a file that is not a plain zip archive.
++    bool open(const std::string& filename) {
++      m_filename = filename;
++      m_members.clear();
++      m_skipped = 0;
++      m_error.clear();
++      std::FILE* file = nullptr;
++      if (fopen_s(&file, filename.c_str(), "rb") != 0 || file == nullptr) {
++        return fail("it cannot be opened");
++      }
++      const bool read = readDirectory(file);
++      std::fclose(file);
++      return read;
++    }
++
++    // The stored member with this path, relative to the folder the archive lies in; nullptr when the
++    // archive has none.
++    const Member* find(const std::string& relativePath) const {
++      const auto it = m_members.find(key(relativePath));
++      return it == m_members.end() ? nullptr : &it->second;
++    }
++
++    // Where a member's bytes start: after its local header, its name and its local extra field (which
++    // a usdz writer pads so the data starts on 64 bytes). False for a local header that is not a stored
++    // member's, or bytes that would run past the directory.
++    bool dataOffset(const Member& member, uint64_t& offset) const {
++      std::FILE* file = nullptr;
++      if (fopen_s(&file, m_filename.c_str(), "rb") != 0 || file == nullptr) {
++        return false;
++      }
++      uint8_t header[kLocalHeader];
++      const bool read = readAt(file, member.headerOffset, header, sizeof(header));
++      std::fclose(file);
++      if (!read || u32(header) != kLocalSignature || u16(header + 8) != 0) {
++        return false;
++      }
++      offset = member.headerOffset + kLocalHeader + u16(header + 26) + u16(header + 28);
++      return offset <= m_dataEnd && member.size <= m_dataEnd - offset;
++    }
++
++    const std::string& filename() const { return m_filename; }
++    // Stored members it serves, and members it left out.
++    size_t size() const { return m_members.size(); }
++    size_t skipped() const { return m_skipped; }
++    const std::string& error() const { return m_error; }
++
++  private:
++    static constexpr size_t kEndRecord = 22;
++    static constexpr uint32_t kEndSignature = 0x06054b50u;
++    static constexpr size_t kZip64Locator = 20;
++    static constexpr uint32_t kZip64LocatorSignature = 0x07064b50u;
++    static constexpr size_t kDirectoryEntry = 46;
++    static constexpr uint32_t kDirectorySignature = 0x02014b50u;
++    static constexpr size_t kLocalHeader = 30;
++    static constexpr uint32_t kLocalSignature = 0x04034b50u;
++    static constexpr uint64_t kMaxDirectoryBytes = uint64_t(64) << 20;
++
++    static uint16_t u16(const uint8_t* p) {
++      return static_cast<uint16_t>(p[0] | (p[1] << 8));
++    }
++
++    static uint32_t u32(const uint8_t* p) {
++      return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
++    }
++
++    static bool readAt(std::FILE* file, uint64_t offset, void* out, size_t bytes) {
++      return _fseeki64(file, static_cast<int64_t>(offset), SEEK_SET) == 0 && std::fread(out, 1, bytes, file) == bytes;
++    }
++
++    bool fail(const char* reason) {
++      m_error = reason;
++      m_members.clear();
++      return false;
++    }
++
++    bool readDirectory(std::FILE* file) {
++      if (_fseeki64(file, 0, SEEK_END) != 0) {
++        return fail("its size cannot be read");
++      }
++      const int64_t end = _ftelli64(file);
++      if (end < static_cast<int64_t>(kEndRecord)) {
++        return fail("it is too short for a zip archive");
++      }
++      const uint64_t fileSize = static_cast<uint64_t>(end);
++      const uint64_t tailSize = std::min<uint64_t>(fileSize, kEndRecord + 0xFFFF);
++      std::vector<uint8_t> tail(static_cast<size_t>(tailSize));
++      if (!readAt(file, fileSize - tailSize, tail.data(), tail.size())) {
++        return fail("its end cannot be read");
++      }
++
++      // The end of central directory record: the last one whose comment ends the file.
++      size_t record = SIZE_MAX;
++      for (size_t at = tail.size() - kEndRecord + 1; at-- > 0;) {
++        if (u32(&tail[at]) == kEndSignature && at + kEndRecord + u16(&tail[at + 20]) == tail.size()) {
++          record = at;
++          break;
++        }
++      }
++      if (record == SIZE_MAX) {
++        return fail("it has no zip directory");
++      }
++      const uint8_t* end_ = &tail[record];
++      const uint64_t recordOffset = fileSize - tailSize + record;
++      const uint16_t entries = u16(end_ + 10);
++      const uint32_t directorySize = u32(end_ + 12);
++      const uint32_t directoryOffset = u32(end_ + 16);
++      if (u16(end_ + 4) != 0 || u16(end_ + 6) != 0 || u16(end_ + 8) != entries) {
++        return fail("it spans several disks");
++      }
++      if (entries == 0xFFFF || directorySize == 0xFFFFFFFFu || directoryOffset == 0xFFFFFFFFu ||
++          (record >= kZip64Locator && u32(&tail[record - kZip64Locator]) == kZip64LocatorSignature)) {
++        return fail("it is a ZIP64 archive");
++      }
++      if (uint64_t(directoryOffset) + directorySize > recordOffset) {
++        return fail("its directory runs past its end");
++      }
++      if (directorySize > kMaxDirectoryBytes) {
++        return fail("its directory is larger than 64 MiB");
++      }
++      std::vector<uint8_t> directory(directorySize);
++      if (directorySize != 0 && !readAt(file, directoryOffset, directory.data(), directory.size())) {
++        return fail("its directory cannot be read");
++      }
++      m_dataEnd = directoryOffset;
++
++      size_t at = 0;
++      for (uint32_t index = 0; index < entries; ++index) {
++        if (directory.size() - at < kDirectoryEntry || u32(&directory[at]) != kDirectorySignature) {
++          return fail("its directory is damaged");
++        }
++        const uint8_t* entry = &directory[at];
++        const uint16_t flags = u16(entry + 8);
++        const uint16_t method = u16(entry + 10);
++        const uint32_t packed = u32(entry + 20);
++        const uint32_t size = u32(entry + 24);
++        const size_t nameLength = u16(entry + 28);
++        const size_t extraLength = u16(entry + 30);
++        const size_t commentLength = u16(entry + 32);
++        const uint32_t headerOffset = u32(entry + 42);
++        const size_t entryBytes = kDirectoryEntry + nameLength + extraLength + commentLength;
++        if (directory.size() - at < entryBytes) {
++          return fail("its directory is damaged");
++        }
++        const std::string name(reinterpret_cast<const char*>(entry + kDirectoryEntry), nameLength);
++        at += entryBytes;
++        if (name.empty() || name.back() == '/') {
++          continue;  // a folder
++        }
++        const std::string memberKey = key(name);
++        const bool stored = (flags & 1u) == 0 && method == 0 && packed == size;
++        const bool inside = headerOffset != 0xFFFFFFFFu && size != 0xFFFFFFFFu &&
++                            uint64_t(headerOffset) + kLocalHeader + nameLength + size <= m_dataEnd;
++        if (!stored || !inside || memberKey.empty() || m_members.count(memberKey) != 0) {
++          ++m_skipped;
++          continue;
++        }
++        m_members.emplace(memberKey, Member { headerOffset, size });
++      }
++      return true;
++    }
++
++    std::string m_filename;
++    std::unordered_map<std::string, Member> m_members;
++    size_t m_skipped = 0;
++    std::string m_error;
++    // Where the directory starts: no member's bytes go past it.
++    uint64_t m_dataEnd = 0;
++  };
++
++} // namespace dxvk
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 962cbaf83..490a39de9 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -360,6 +360,13 @@ exe = executable('test_dds_reader', files('test_dds_reader.cpp'),
+ test('test_dds_reader', exe, args: [meson.current_build_dir() / 'dds-fixture'])
+ tests += exe
+ 
++# ADR 0340: textures kept in .usdz archives
++exe = executable('test_usdz_archive', files('test_usdz_archive.cpp'),
++  include_directories: test_include_path,
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_usdz_archive', exe, args: [meson.current_build_dir() / 'usdz-fixture'])
++tests += exe
++
+ exe = executable('test_rtx_option_threads', files('test_rtx_option_threads.cpp'),
+   include_directories: test_include_path, dependencies: [d3d9_dep, test_unit_deps],
+   link_with: [dxvk_lib], win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+diff --git a/tests/rtx/unit/test_dds_reader.cpp b/tests/rtx/unit/test_dds_reader.cpp
+index 50a0de0b7..fac2d9d9a 100644
+--- a/tests/rtx/unit/test_dds_reader.cpp
++++ b/tests/rtx/unit/test_dds_reader.cpp
+@@ -111,6 +111,9 @@ namespace {
+     uint32_t depth() const { return m_depth; }
+     uint64_t dataOffset() const { return m_dataOffset; }
+     uint64_t dataSize() const { return m_dataSize; }
++    // ADR 0340
++    uint64_t baseOffset() const { return m_baseOffset; }
++    uint64_t ddsSize() const { return m_fileSize; }
+     size_t faceSize() const { return m_sizeOfAllLevels; }
+     size_t levelSize(size_t level) const { return m_levelSizes[level]; }
+     size_t tableSize() const { return m_levelSizes.size(); }
+@@ -234,6 +237,39 @@ int main(int argc, char** argv) {
+   // Trailing bytes are ignored.
+   expectAccepted(fixture, file(rgba, 100), "RGBA8 4x4, 3 mips and trailing bytes", 3, 1, 1, { 64, 16, 4 });
+ 
++  // ADR 0340: a DDS inside a larger file, as a texture archive stores one. It is read at its offset, no
++  // further than its length, and its levels are placed relative to its own start.
++  {
++    const std::vector<char> dds = file(rgba, 84);
++    std::vector<char> wrapped(1000, 'x');
++    wrapped.insert(wrapped.end(), dds.begin(), dds.end());
++    wrapped.insert(wrapped.end(), 500, 'y');
++    const std::string path = fixture.write(wrapped);
++    Probe inside;
++    check(inside.parse(path, 1000, dds.size()), "a DDS 1000 bytes into a file: refused");
++    check(inside.levels() == 3 && inside.dataSize() == 84 && inside.baseOffset() == 1000 && inside.ddsSize() == dds.size(),
++          "a DDS 1000 bytes into a file: another layout");
++    uint64_t offset = 0;
++    size_t size = 0;
++    check(inside.place(0, 0, 0, offset, size) && offset == inside.dataOffset() && size == 64,
++          "a DDS 1000 bytes into a file: its first level is not placed from its own start");
++    check(inside.place(0, 0, 2, offset, size) && offset + size == inside.dataOffset() + 84,
++          "a DDS 1000 bytes into a file: its last level is not at the end of its data");
++    Probe toEnd;
++    check(toEnd.parse(path, 1000) && toEnd.ddsSize() == dds.size() + 500, "a DDS 1000 bytes into a file, to its end: refused");
++    Probe shorter;
++    check(!shorter.parse(path, 1000, dds.size() - 1), "a DDS given one byte less than it needs: accepted");
++    Probe early;
++    check(!early.parse(path, 999, dds.size()), "a DDS read from one byte before it: accepted");
++    Probe longer;
++    check(!longer.parse(path, 1000, wrapped.size()), "a length past the end of the file: accepted");
++    Probe beyond;
++    check(!beyond.parse(path, wrapped.size() + 1), "a start past the end of the file: accepted");
++    Probe whole;
++    check(whole.parse(fixture.write(dds)) && whole.baseOffset() == 0 && whole.ddsSize() == dds.size(),
++          "a loose file is no longer its own whole");
++  }
++
+   // Legacy DXT1 8x8 with a mip count of 0: one level, as Microsoft's loaders read it (2x2 blocks of 8).
+   Spec dxt1;
+   dxt1.width = 8;
+diff --git a/tests/rtx/unit/test_usdz_archive.cpp b/tests/rtx/unit/test_usdz_archive.cpp
+new file mode 100644
+index 000000000..0c4f606ba
+--- /dev/null
++++ b/tests/rtx/unit/test_usdz_archive.cpp
+@@ -0,0 +1,316 @@
++/*
++* Copyright (c) 2026 native-loader contributors. All rights reserved.
++*
++* Permission is hereby granted, free of charge, to any person obtaining a
++* copy of this software and associated documentation files (the "Software"),
++* to deal in the Software without restriction, including without limitation
++* the rights to use, copy, modify, merge, publish, distribute, sublicense,
++* and/or sell copies of the Software, and to permit persons to whom the
++* Software is furnished to do so, subject to the following conditions:
++*
++* The above copyright notice and this permission notice shall be included in
++* all copies or substantial portions of the Software.
++*
++* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++* DEALINGS IN THE SOFTWARE.
++*/
++
++// ADR 0340: the textures a mod keeps in .usdz archives. The archive's directory on crafted files: stored
++// members are found by the path a mod references them by and read where they lie; compressed, encrypted,
++// duplicate and out-of-bounds members are left out; ZIP64, damaged and foreign files are refused.
++// Standalone (the standard library only), so the native loader repository's gate compiles it too.
++
++#include "../../../src/dxvk/rtx_render/rtx_usdz_archive.h"
++
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <iostream>
++#include <string>
++#include <vector>
++
++namespace {
++
++  using dxvk::UsdzArchive;
++
++  int g_checks = 0;
++
++  void check(bool passed, const std::string& message) {
++    ++g_checks;
++    if (!passed) {
++      std::cerr << "FAILED: " << message << '\n';
++      std::exit(1);
++    }
++  }
++
++  void put16(std::vector<char>& out, uint32_t value) {
++    out.push_back(char(value & 0xFF));
++    out.push_back(char((value >> 8) & 0xFF));
++  }
++
++  void put32(std::vector<char>& out, uint32_t value) {
++    put16(out, value & 0xFFFF);
++    put16(out, value >> 16);
++  }
++
++  void set32(std::vector<char>& out, size_t at, uint32_t value) {
++    for (int i = 0; i < 4; ++i) {
++      out[at + size_t(i)] = char((value >> (8 * i)) & 0xFF);
++    }
++  }
++
++  std::vector<char> pattern(size_t bytes, int seed) {
++    std::vector<char> out;
++    for (size_t i = 0; i < bytes; ++i) {
++      out.push_back(char(i * 7 + size_t(seed)));
++    }
++    return out;
++  }
++
++  struct Entry {
++    std::string name;
++    std::vector<char> data;
++    uint16_t method = 0;
++    uint16_t flags = 0;
++    // The directory's sizes, when they differ from the data's.
++    uint32_t packed = UINT32_MAX;
++    uint32_t size = UINT32_MAX;
++    // The local header's compression method, when it differs from the directory's.
++    uint16_t localMethod = UINT16_MAX;
++  };
++
++  struct Built {
++    std::vector<char> bytes;
++    std::vector<size_t> headers;    // each entry's local header
++    std::vector<size_t> data;       // each entry's data
++    std::vector<size_t> directory;  // each entry's directory record
++    size_t end = 0;                 // the end of central directory record
++  };
++
++  // A zip archive as a usdz writer makes one: stored members whose data starts on 64 bytes (the local
++  // extra field pads it), then the central directory and its end record.
++  Built archive(const std::vector<Entry>& entries, const std::string& comment = std::string()) {
++    Built built;
++    std::vector<char>& out = built.bytes;
++    for (const Entry& entry : entries) {
++      built.headers.push_back(out.size());
++      const size_t unpadded = out.size() + 30 + entry.name.size();
++      size_t extra = (64 - unpadded % 64) % 64;
++      if (extra != 0 && extra < 4) {
++        extra += 64;  // an extra field holds at least its own 4 byte header
++      }
++      put32(out, 0x04034b50u);
++      put16(out, 20);
++      put16(out, entry.flags);
++      put16(out, entry.localMethod != UINT16_MAX ? entry.localMethod : entry.method);
++      put16(out, 0);
++      put16(out, 0);
++      put32(out, 0);
++      put32(out, uint32_t(entry.data.size()));
++      put32(out, uint32_t(entry.data.size()));
++      put16(out, uint32_t(entry.name.size()));
++      put16(out, uint32_t(extra));
++      out.insert(out.end(), entry.name.begin(), entry.name.end());
++      if (extra != 0) {
++        put16(out, 0x1986);
++        put16(out, uint32_t(extra - 4));
++        out.insert(out.end(), extra - 4, '\0');
++      }
++      built.data.push_back(out.size());
++      out.insert(out.end(), entry.data.begin(), entry.data.end());
++    }
++    const size_t directory = out.size();
++    for (size_t index = 0; index < entries.size(); ++index) {
++      const Entry& entry = entries[index];
++      built.directory.push_back(out.size());
++      put32(out, 0x02014b50u);
++      put16(out, 20);
++      put16(out, 20);
++      put16(out, entry.flags);
++      put16(out, entry.method);
++      put16(out, 0);
++      put16(out, 0);
++      put32(out, 0);
++      put32(out, entry.packed != UINT32_MAX ? entry.packed : uint32_t(entry.data.size()));
++      put32(out, entry.size != UINT32_MAX ? entry.size : uint32_t(entry.data.size()));
++      put16(out, uint32_t(entry.name.size()));
++      put16(out, 0);
++      put16(out, 0);
++      put16(out, 0);
++      put16(out, 0);
++      put32(out, 0);
++      put32(out, uint32_t(built.headers[index]));
++      out.insert(out.end(), entry.name.begin(), entry.name.end());
++    }
++    const size_t directorySize = out.size() - directory;
++    built.end = out.size();
++    put32(out, 0x06054b50u);
++    put16(out, 0);
++    put16(out, 0);
++    put16(out, uint32_t(entries.size()));
++    put16(out, uint32_t(entries.size()));
++    put32(out, uint32_t(directorySize));
++    put32(out, uint32_t(directory));
++    put16(out, uint32_t(comment.size()));
++    out.insert(out.end(), comment.begin(), comment.end());
++    return built;
++  }
++
++  struct Fixture {
++    std::filesystem::path directory;
++    int count = 0;
++
++    std::string write(const std::vector<char>& bytes) {
++      const std::filesystem::path path = directory / ("case" + std::to_string(count++) + ".usdz");
++      std::ofstream stream(path, std::ios::binary | std::ios::trunc);
++      stream.write(bytes.data(), std::streamsize(bytes.size()));
++      return path.string();
++    }
++  };
++
++  // The member's bytes, read at the offset the archive gives for it.
++  std::vector<char> readMember(const UsdzArchive& zip, const UsdzArchive::Member& member, uint64_t& offset) {
++    check(zip.dataOffset(member, offset), "no data offset for a stored member");
++    std::ifstream stream(zip.filename(), std::ios::binary);
++    stream.seekg(std::streamoff(offset));
++    std::vector<char> bytes(size_t(member.size));
++    stream.read(bytes.data(), std::streamsize(bytes.size()));
++    return bytes;
++  }
++
++}
++
++int main(int argc, char** argv) {
++  Fixture fixture { std::filesystem::path(argc > 1 ? argv[1] : "usdz-fixture") };
++  std::filesystem::remove_all(fixture.directory);
++  std::filesystem::create_directories(fixture.directory);
++
++  // The key a member is found by.
++  check(UsdzArchive::key("Textures\\Wall_A.DDS") == "textures/wall_a.dds", "key: case and separators");
++  check(UsdzArchive::key("./textures/./a.dds") == "textures/a.dds", "key: dot segments");
++  check(UsdzArchive::key("/a.dds") == "a.dds", "key: a leading separator");
++  check(UsdzArchive::key("../a.dds") == "../a.dds", "key: a parent folder is kept");
++
++  // A usdz as the packer writes one: a USD layer first, a folder, textures in and out of a folder.
++  {
++    const std::vector<char> a = pattern(100, 1);
++    const std::vector<char> b = pattern(200, 2);
++    const Built built = archive({ { "mod.usda", pattern(40, 3) }, { "textures/", {} }, { "textures/Wall_A.dds", a },
++                                  { "1xp.dds", b } });
++    UsdzArchive zip;
++    check(zip.open(fixture.write(built.bytes)), "a usdz: refused (" + zip.error() + ")");
++    check(zip.size() == 3 && zip.skipped() == 0, "a usdz: three stored files, the folder not counted");
++    for (const char* name : { "textures/Wall_A.dds", "TEXTURES\\wall_a.DDS", "./textures/wall_a.dds", "textures/./wall_a.dds" }) {
++      const UsdzArchive::Member* member = zip.find(name);
++      check(member != nullptr, std::string("a usdz: ") + name + " not found");
++      uint64_t offset = 0;
++      check(readMember(zip, *member, offset) == a, std::string("a usdz: ") + name + " read other bytes");
++      check(offset % 64 == 0 && offset == built.data[2], std::string("a usdz: ") + name + " at another offset");
++    }
++    uint64_t offset = 0;
++    check(zip.find("1xp.dds") != nullptr && readMember(zip, *zip.find("1xp.dds"), offset) == b, "a usdz: 1xp.dds");
++    check(zip.find("textures/") == nullptr && zip.find("textures") == nullptr, "a usdz: the folder was found");
++    check(zip.find("missing.dds") == nullptr && zip.find("wall_a.dds") == nullptr, "a usdz: a missing file was found");
++  }
++
++  // An archive with a comment after its end record, and an empty one.
++  {
++    UsdzArchive zip;
++    check(zip.open(fixture.write(archive({ { "a.dds", pattern(10, 4) } }, std::string(300, 'c')).bytes)) &&
++          zip.find("a.dds") != nullptr, "a comment: the end record was not found");
++    UsdzArchive empty;
++    check(empty.open(fixture.write(archive({}).bytes)) && empty.size() == 0, "an empty archive: refused");
++  }
++
++  // Members it leaves out, counted: compressed, encrypted, sizes that differ, bytes past the directory,
++  // a second copy of a name (the first is kept).
++  {
++    Entry deflated { "deflated.dds", pattern(50, 5) };
++    deflated.method = 8;
++    Entry encrypted { "encrypted.dds", pattern(50, 6) };
++    encrypted.flags = 1;
++    Entry differ { "differ.dds", pattern(50, 7) };
++    differ.size = 60;
++    Entry past { "past.dds", pattern(50, 8) };
++    past.packed = past.size = 100000;
++    const std::vector<char> first = pattern(30, 9);
++    const Built built = archive({ deflated, encrypted, differ, past, { "dup.dds", first }, { "DUP.dds", pattern(30, 10) },
++                                  { "kept.dds", pattern(20, 11) } });
++    UsdzArchive zip;
++    check(zip.open(fixture.write(built.bytes)), "left out: refused (" + zip.error() + ")");
++    check(zip.size() == 2 && zip.skipped() == 5, "left out: " + std::to_string(zip.size()) + " kept, " +
++                                                  std::to_string(zip.skipped()) + " left out");
++    for (const char* name : { "deflated.dds", "encrypted.dds", "differ.dds", "past.dds" }) {
++      check(zip.find(name) == nullptr, std::string("left out: ") + name + " was found");
++    }
++    uint64_t offset = 0;
++    check(readMember(zip, *zip.find("dup.dds"), offset) == first, "left out: the second copy of a name won");
++    check(zip.find("kept.dds") != nullptr, "left out: kept.dds was lost");
++  }
++
++  // A local header that is not its directory record's: no data offset.
++  {
++    Entry local { "local.dds", pattern(40, 12) };
++    local.localMethod = 8;
++    Built built = archive({ { "signature.dds", pattern(40, 13) }, local });
++    set32(built.bytes, built.headers[0], 0x12345678u);
++    UsdzArchive zip;
++    check(zip.open(fixture.write(built.bytes)) && zip.size() == 2, "local headers: refused");
++    uint64_t offset = 0;
++    check(!zip.dataOffset(*zip.find("signature.dds"), offset), "local headers: a wrong signature was read");
++    check(!zip.dataOffset(*zip.find("local.dds"), offset), "local headers: a compressed local member was read");
++  }
++
++  // Archives it refuses.
++  {
++    const Built good = archive({ { "a.dds", pattern(64, 14) }, { "b.dds", pattern(64, 15) } });
++    UsdzArchive zip;
++
++    Built zip64 = good;
++    for (size_t at = good.end + 8; at < good.end + 12; ++at) {
++      zip64.bytes[at] = '\xFF';  // both entry counts 0xFFFF
++    }
++    check(!zip.open(fixture.write(zip64.bytes)) && zip.error().find("ZIP64") != std::string::npos && zip.size() == 0,
++          "ZIP64 entries: accepted");
++    Built offset64 = good;
++    set32(offset64.bytes, good.end + 16, 0xFFFFFFFFu);
++    check(!zip.open(fixture.write(offset64.bytes)) && zip.error().find("ZIP64") != std::string::npos, "a ZIP64 offset: accepted");
++    // A ZIP64 end locator before the end record.
++    std::vector<char> locator(good.bytes.begin(), good.bytes.begin() + std::ptrdiff_t(good.end));
++    put32(locator, 0x07064b50u);
++    locator.insert(locator.end(), 16, '\0');
++    locator.insert(locator.end(), good.bytes.begin() + std::ptrdiff_t(good.end), good.bytes.end());
++    check(!zip.open(fixture.write(locator)) && zip.error().find("ZIP64") != std::string::npos, "a ZIP64 locator: accepted");
++
++    Built disks = good;
++    disks.bytes[good.end + 4] = 1;
++    check(!zip.open(fixture.write(disks.bytes)), "several disks: accepted");
++
++    Built damaged = good;
++    set32(damaged.bytes, good.directory[1], 0x02014b51u);
++    check(!zip.open(fixture.write(damaged.bytes)) && zip.size() == 0, "a damaged directory record: accepted");
++
++    Built runs = good;
++    set32(runs.bytes, good.end + 12, uint32_t(good.end));  // a directory as large as the file before it
++    check(!zip.open(fixture.write(runs.bytes)), "a directory past the end record: accepted");
++
++    std::vector<char> cut(good.bytes.begin(), good.bytes.begin() + std::ptrdiff_t(good.directory[1] + 10));
++    check(!zip.open(fixture.write(cut)), "a file cut in its directory: accepted");
++    check(!zip.open(fixture.write(pattern(4096, 16))), "a file of other bytes: accepted");
++    check(!zip.open(fixture.write(std::vector<char>(10, 'x'))), "10 bytes: accepted");
++    check(!zip.open(fixture.write(std::vector<char>())), "an empty file: accepted");
++    check(!zip.open((fixture.directory / "missing.usdz").string()), "a missing file: accepted");
++    check(zip.find("a.dds") == nullptr, "a refused archive kept a member");
++  }
++
++  std::filesystem::remove_all(fixture.directory);
++  std::cout << "usdz archive tests: all checks passed (" << g_checks << " checks, " << fixture.count << " files)\n";
++  return 0;
++}
+-- 
+2.56.0.windows.1
+

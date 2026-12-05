@@ -1,5 +1,27 @@
 # runtime/
 
+## Textures in .usdz archives (0138)
+
+The user's choice of 2026-12-05, "One item, archives" ([ADR 0340](../docs/decisions/0340-textures-in-usdz-archives.md)).
+[**0138**](patches/0138-Read-textures-from-.usdz-archives-in-a-mod-s-folder.patch) (`e40f22e1b` on the fork's
+`claude/usdz-textures`, after 0137):
+
+- A mod's folder (each search path) may hold `.usdz` archives beside its `.pkg` packages. `setSearchPaths` opens them
+  in natural order, reading only the central directory (`rtx_usdz_archive.h`, the standard library alone): one disk,
+  no ZIP64, at most 64 MiB of directory; compressed, encrypted, duplicate and out-of-bounds members are left out.
+  The log says `Mounted a texture archive at: <path> (<n> stored files, <m> left out)`.
+- `findAsset` looks a `.dds` up in a folder's archives after its packages (a loose file still first), by the path the
+  mod references it by in lower case with `/`. The member is found under the search path lock and read after it:
+  `DdsFileParser::parse` takes its offset and length, `DdsTextureData` maps only its bytes from the allocation
+  granule they start in and gives RTX IO offsets in the archive, and its hash is the referenced path's.
+- `test_usdz_archive` checks the directory on crafted archives and `test_dds_reader` a DDS inside a larger file.
+  [Gate test](../tools/tests/test_runtime_usdz_archive.py.md), which also opens an archive the content-pack skill's
+  `texture_archives.py` packs with the runtime's own reader.
+
+`build_runtime.ps1` verified the patch files through 0138 and imported **`d3d9.dll` (593,163,264 bytes, SHA-256
+`969cbd226b564d74e98f50cde4efd6fed095e4dd7f43930f99ab9312e003137c`)**. The fork's `test_usdz_archive` and
+`test_dds_reader` pass in `_CompUnitTest_x64`.
+
 ## Garry's Mod executable names (0137)
 
 [**0137**](patches/0137-Treat-gmod_win64.exe-as-Garry-s-Mod.patch) (`828680b11` on the fork's

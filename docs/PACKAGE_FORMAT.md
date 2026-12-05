@@ -229,7 +229,9 @@ Such a package may hold:
 - kinds `root-files` and `lua-addon` only: no `remix`, `reshade`, `patch_sets`, `module_overrides`,
   `session_cvars` or `module_dependencies`, and no files under `native/payload/`;
 - root files under `rtx-remix/mods/<mod>/` that are Remix data: `.usd .usda .usdc .usdz .dds .png .jpg
-  .jpeg .tga .bmp .exr .hdr .mdl .json .txt`;
+  .jpeg .tga .bmp .exr .hdr .mdl .json .txt`. A mod with more textures than a 1 MiB manifest lists (about 6,600)
+  keeps them in `.usdz` archives at its top, which the runtime reads from patch 0138
+  ([ADR 0340](decisions/0340-textures-in-usdz-archives.md));
 - root files under `garrysmod/addons/<add-on>/` that GMod's Workshop whitelist takes (the table in
   gmad, also in [`tools/gmapack`](../tools/gmapack/gmapack.py.md)), and `addon.json`.
   [`package_content.py`](../tools/package_content.py.md) filters add-ons that way already.

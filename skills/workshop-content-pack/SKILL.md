@@ -397,6 +397,25 @@ two full-mod sessions 100.2%); half the views were within the session-to-session
 cistern's pipe and water (92.6%), the grey rooms and the conference room in wide view (94.5%) and
 nullzone4 (96.4%) lost the most.
 
+### A pack with more than about 6,000 files
+
+A content package's manifest lists every file, and released loaders read at most 1 MiB of it: about 6,600 files with
+a map's usual names, 8,000 with the shortest. A Remix mod with more textures keeps them in `.usdz` archives at its
+top folder ([ADR 0340](../../docs/decisions/0340-textures-in-usdz-archives.md)). The RTX package's runtime reads them
+from patch 0138 on: upload such a pack only after the RTX package that carries it is published.
+
+```powershell
+python scripts\texture_archives.py pack <staged mod> --out <stage>\<mod name> --link
+python scripts\texture_archives.py verify <stage>\<mod name> --against <staged mod>
+python <repo>\tools\package_content.py <the usual arguments> --mod <stage>\<mod name> --gma <gma> --link
+python scripts\check_pack.py --mod <stage>\<mod name> --gma <gma>
+```
+
+Archives hold at most 1 GiB each (`--max-bytes`). The layers keep their references (`./textures/wall.dds`), and a
+loose file of the same name wins over an archived one. `check_pack.py` counts an archived texture as present and
+reports archived textures no layer references. Site 19 (2026-12-05): 11,985 textures in five archives, a manifest of
+3,276 bytes instead of 1.9 MB.
+
 ### An Astra companion
 
 In September 2026 two of the user's maps got RTX companions in the Astra format: Cathedral of Mercury
@@ -659,6 +678,7 @@ Funkis RTX 3840655643, Country Estate RTX 3840656009. The page descriptions (eac
 | `scripts/add_hashes.py` | both | add hashes to a staged layer; `--check-json` coverage of rpai's live hashes |
 | `scripts/gma_diff.py` | diagnosis | compare two archives member by member (two imports' textures, a build and a download) |
 | `scripts/check_pack.py` | both | read-only preflight of a build folder: names, Hotloader package, mod, archive, nlctl, icon, description |
+| `scripts/texture_archives.py` | a pack over about 6,000 files | a mod folder's DDS in stored `.usdz` archives the runtime reads (patch 0138, ADR 0340); verify and list them |
 | `scripts/fit_map_mod.py` | map remasters over about 4 GB | split a remaster's Remix mod by map into parts and fit each under a budget: top mips left out (no re-encoding), constant maps as 16 px tails, identical files once |
 | `scripts/test_fit_map_mod.py` | tests | `python -I -m unittest discover -p "test_fit_map_mod.py"` in `scripts\`: the split, the lossless step, the tier order, refusals |
 | `scripts/astra_companion.py` | an Astra companion | its Remix mod (SHA-checked, optional BC7 to BC4 for one-channel maps) and a new add-on from `astra_companion/runtime.lua` and the map's profile `astra_companion/<map>.json` |

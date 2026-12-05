@@ -12723,3 +12723,37 @@ build): `sky_camera` at (-1428, 1645, 10991.2), scale 16; `light_environment` `s
   `models/humans/male_shared.mdl` (380,958 bytes, built for the stock 1,827,692-byte `.ani`; stock `.mdl` 380,848
   bytes in `garrysmod_dir.vpk` and `hl2_misc_dir.vpk`) and Workshop 3345390323 a 933,230-byte `male_shared.ani`; the
   engine warns that they do not match. Alone it did not crash a copy.
+
+## A content package's manifest, and textures in .usdz archives (2026-12-05, Claude; [ADR 0340](decisions/0340-textures-in-usdz-archives.md))
+
+- A manifest entry costs its path (`native/root/rtx-remix/mods/<mod>/<file>`), `{"size":N,"sha256":"<64 hex>"}` and
+  punctuation: about 95 bytes besides the path, written compactly. Site 19's 11,994 entries took 1,897,809 bytes
+  (158 a file, paths of 64 bytes on average); its weapons layer, with three-character names in a one-letter folder,
+  130 a file. 1 MiB therefore holds about 6,600 files at Site 19's average and about 8,000 at the shortest names. Of
+  its 11,985 DDS only 15 were byte copies of another. Split by Remix mod: the map's layer and add-on 849,909 bytes,
+  the weapons, characters and NPCs 1,048,131 bytes, 445 under 1 MiB.
+- The loader's content rules (`kRemixModTypes`, `loader/core/src/content.cpp`) accept `.usd .usda .usdc .usdz .dds
+  .png .jpg .jpeg .tga .bmp .exr .hdr .mdl .json .txt` in a Remix mod folder, since `8ff0def5` (2026-10-29) and in
+  every release from v0.10.1; Remix's `.pkg` and `.rtxio` are not among them.
+- The runtime mounts `.pkg` and `.rtxio` packages per search path (`AssetDataManager::setSearchPaths`,
+  `rtx_asset_data_manager.cpp`: the directory's files by extension, natural order, `usdg::OpenPackage`).
+  `findAsset` tries a loose DDS (the partial loader), then each search path from the highest precedence (the mod's
+  own folder), its packages in reverse natural order, then GLI. `UsdMod::Impl::getTexture` makes the path of a
+  texture that is not on disk from its layer ("this could be a packaged texture"); the mod texture cache (ADR 0195)
+  answers only for files its folder listing has. A mod's root layer is the file whose stem is `mod`
+  (`rtx_mod_manager.cpp` `modExists`), so `textures-1.usdz` is never taken for one.
+- RTX IO (`rtx.io.enabled`, False in the package) opens `AssetInfo::filename` and reads at `placement()` offsets; the
+  texture hot reload (`rtx.texturemanager.hotReload`, False) watches that file name.
+- Site 19 in archives (`out/site19-archives`): `r` 1,072,919,377 + 1,073,003,293 + 516,350,582 bytes, the map's mod
+  1,073,654,236 + 664,547,905; every member's CRC-32 equal to the loose build's and its SHA-256 to that build's
+  manifest; the package 4,404,113,459 bytes.
+- In the PoC (2026-12-05, three sessions): mod import `r` 946-989 ms and the map's mod 493-522 ms from archives,
+  870 ms and 471 ms from loose files (known to the mod texture cache), 441 ms and 258 ms from the earlier `.pkg`
+  containers. The tread plate's detail (mean absolute Laplacian of the floor, 800x480 px at 1920x1080): containers
+  15.7, archives 6.1-6.2 and loose files 6.2 at 6, 20 and 45 s. A `.pkg` member's tail (`numTailMips`) was the whole
+  chain, so the texture uploaded whole; a DDS's tail is its 5 smallest mips (`kMipLevelsToCache`) and the rest streams.
+- Streaming asks for the mips `calcMipLevelAccessedForSamplerFeedback` reports
+  (`shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh:444`): `0.5 * log2(max(|ddx|^2,
+  |ddy|^2))` at a fixed 4096 size, the isotropic level from the larger derivative. Anisotropic filtering samples up to
+  `log2(16)` = 4 levels finer where the footprint is long, so a floor at a grazing angle keeps coarser mips than it
+  draws with; the materials' `preload_textures` (USD `inputs:preload_textures`) loads a texture's highest mip instead.

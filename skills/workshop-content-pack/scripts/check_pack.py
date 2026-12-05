@@ -51,6 +51,7 @@ import sys
 # model_names.py sits beside this script; python -I leaves the script's folder off sys.path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import model_names  # noqa: E402
+import texture_archives  # noqa: E402
 import usd_refs  # noqa: E402
 
 RTX_PACKAGE_ITEM = "3829070317"
@@ -409,13 +410,31 @@ def check_mod(r: Report, mod: str, hashes_files):
     for layer, target in walk.outside:
         r.error("%s references %s outside the mod" % (layer, target))
         bad[layer] = True
+    # ADR 0340: a DDS no loose file holds may be in a texture archive at the mod's top (texture_archives.py),
+    # where the RTX runtime (patch 0138) finds it.
+    archived, archive_problems = texture_archives.archived(mod)
+    for problem in archive_problems:
+        r.error("texture archive " + problem)
+    from_archives, archives_used, members_used = {}, set(), set()
     for layer, target in walk.missing:
         inner = os.path.normpath(os.path.join(os.path.dirname(layer), target)).replace("\\", "/")
+        member = archived.get(texture_archives.key(inner))
+        if member is not None:
+            count, size = from_archives.get(layer, (0, 0))
+            from_archives[layer] = (count + 1, size + member.size)
+            archives_used.add(os.path.basename(member.archive).lower())
+            members_used.add(texture_archives.key(inner))
+            continue
         r.error("%s references %s, which is missing" % (layer, inner))
         bad[layer] = True
-    used = walk.used()
+    if archived:
+        r.ok("%d textures in %d texture archives, %d of them referenced"
+             % (len(archived), len(texture_archives.archives_in(mod)), len(members_used)))
+        if len(members_used) < len(archived):
+            r.warn("%d textures in the archives that no layer references" % (len(archived) - len(members_used)))
+    used = walk.used() | archives_used
     found = {}
-    per_layer = {}
+    per_layer = dict(from_archives)
     for inner, layers in walk.files.items():
         for layer in set(layers):
             count, size = per_layer.get(layer, (0, 0))

@@ -2,6 +2,12 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Claude · Textures in .usdz archives**, the user's "One item, archives" for the Site 19 item:
+  [usdz-textures-report.md](usdz-textures-report.md). Runtime patch 0138 reads a DDS from the `.usdz` archives in a
+  mod's folder where it lies; the content-pack skill's `texture_archives.py` packs them and `check_pack.py` counts
+  them. Site 19's 11,985 textures in five archives, a manifest of 3,276 bytes. In the PoC the archives draw exactly as
+  the loose builds do (the earlier `.pkg` build was sharper on grazing floors: its containers uploaded every mip);
+  streamed floors stay soft because sampler feedback picks the isotropic mip, a runtime follow-up.
 - **2026-12-04 · Codex · GMall 2's load crash**, the user's field report: [gmall-pureclass-report.md](gmall-pureclass-report.md).
   On `codex/gmall-secondary-collision`, the field `PureClass` dump leads from the Model Hotloader's
   scene capture through VPhysics's collision query to a pure virtual method. The package candidate

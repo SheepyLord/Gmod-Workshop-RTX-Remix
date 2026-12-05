@@ -6,6 +6,16 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Map packs with thousands of textures in one item (2026-12-05)
+
+- **A large map pack loads from one Workshop item.** A pack's textures may now travel in a few `.usdz` archives
+  inside its Remix mod folder, and the RTX runtime reads each texture from its archive as it reads a loose file. A
+  content pack lists every file it installs, and the loader reads at most 1 MiB of that list (about 6,600 to 8,000
+  files); a map pack with about 12,000 textures now fits in one item, with every released loader
+  ([ADR 0340](docs/decisions/0340-textures-in-usdz-archives.md), runtime patch 0138).
+- **For pack makers:** the content-pack skill's `texture_archives.py` packs a mod folder's DDS files into archives of
+  at most 1 GiB, and `check_pack.py` counts an archived texture as present.
+
 ### GMall 2's load crash (2026-12-04)
 
 - **Garry's Mall 2 opens with wOS DynaBase installed.** DynaBase reloads every model while your game loads, after

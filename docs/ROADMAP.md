@@ -5,7 +5,8 @@ Site 19 item, over a loader release with a 4 MiB manifest and over two items): a
 in `.usdz` archives in its folder, which every released loader deploys, and the runtime reads each texture where it
 lies (runtime patch 0138, [ADR 0340](decisions/0340-textures-in-usdz-archives.md)); the content-pack skill packs and
 checks them (`texture_archives.py`, `check_pack.py`). Site 19's 11,985 textures went into five archives, its manifest
-from 1,897,809 to 3,276 bytes. [Report](handover/usdz-textures-report.md).
+from 1,897,809 to 3,276 bytes. Published as `0.0.0-dev.20261205064303+a5ba69ee`, then the item updated with the archive
+build; the field game gets both at its next starts. [Report](handover/usdz-textures-report.md).
 
 **GMall 2's load crash** (the user's field report of 2026-12-04): the cause was wOS DynaBase, whose client reloads
 every model (`r_flushlod`) while the game loads; in single player that freed the collision data of the mall's

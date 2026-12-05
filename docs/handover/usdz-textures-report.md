@@ -50,6 +50,13 @@ the local loader branch `loader-manifest-4mib`, no longer needed for Site 19.
   isotropic level; anisotropic filtering samples up to four levels finer on a surface seen at a grazing angle, so
   streaming never loads what a floor uses. Every loose-texture mod has it.
 
+## Published
+
+- The RTX package with runtime patch 0138: `0.0.0-dev.20261205064303+a5ba69ee` from `main` `6dd2fe13` (the publish hook,
+  "uploaded"; Steam took a 30.6 MB delta).
+- Then the Site 19 item 3850506859, content only (`gmpublish update`, its page untouched): the archive build, 4,404,113,459
+  bytes, SHA-256 `7b6c60b13a827f40e46ebf9cd10288a81af7effe0147b568da759e7b197fe950`, "Success!" (3.2 GB compressed).
+
 ## Not done or not tested
 
 - The field game: the published packages reach it at its next starts (an RTX package update and a 4.4 GB item).

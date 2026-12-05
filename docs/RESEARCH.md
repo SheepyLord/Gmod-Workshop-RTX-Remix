@@ -12880,3 +12880,18 @@ deployed files even with `sv_allowcslua 0` (the counts and paths are in
 [the report](handover/server-invisible-report.md#full-goal-audit-after-the-final-candidate)). The
 [injector feasibility review](handover/server-invisible-injector-feasibility.md) evaluates same-state API filtering,
 a private Lua state and response rewriting against these independent surfaces.
+
+The PoC dedicated-server test of a filtered Lua 5.1 environment found a direct escape in GMod:
+`debug.getregistry()._LOADED._G` still referred to the real client global table while direct reads through the
+probe's `_G` proxy hid RTX. The local code in that same realm still found RTX. The test's server add-on ran with
+`sv_allowcslua 0`; its client half was sent with `AddCSLuaFile`, and the client ran on the hidden desktop.
+Raw results are under `out/server-invisible/injector-feasibility/live/`; this was a sandbox experiment, not
+a DLL injector.
+
+The PoC x64 `lua_shared.dll` (SHA-256 `56fa0a521a4691d72d842e95d34c67db861df22ce34d46b1e6bb02735fbb8062`)
+has `ILuaShared::CreateLuaInterface` at RVA `0x135a0` and `GetLuaInterface` at RVA `0x14110`.
+The former stores a newly created realm pointer in a slot indexed by realm; the latter reads the same slot.
+A second `CreateLuaInterface(CLIENT, …)` would therefore replace the engine's recorded client pointer,
+not add an independent client realm. This is static decompilation only (REA evidence
+`ev_252e338f55343d753f17c30d0df184756335f5da55019729f5eeec742986a620`,
+`ev_dc63755748947458c51e2c4c2f3670650b191ab4fe7188ef9961dff52209be0c`); it was not called in a game.

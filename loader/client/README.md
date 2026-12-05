@@ -58,6 +58,12 @@ tested maps, with Nova verification and remaster lights retained. A deliberate p
 private globals and commands through hook callback environments, and finds hooks, files and rendering
 differences. This registration change is not a general Lua isolation boundary.
 
+The catalog also leaves the optional `rtx_debug` add-on's Lua out of forced remote execution. Its
+native debug module, request/result folders, global and shutdown hook therefore do not start through
+this path on another player's server. Normal single-player and listen-host loading still supplies
+RTXDebug and its rendering configuration API. The add-on's deployed files remain visible to a
+client-side file probe. See [ADR 0349](../../docs/decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md).
+
 R24 ([ADR 0133](../../docs/decisions/0133-the-multiplayer-notice-in-the-companion.md)): once verified, the module runs
 the companion's menu scripts, the catalog's `nativeloader/nativeloader/menu/*.lua` (direct children only, in name
 order), once in the menu realm, where Workshop add-ons' Lua never runs. While they run,

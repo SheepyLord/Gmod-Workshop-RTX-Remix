@@ -85,6 +85,16 @@ their settings. The deliberate probe still reached 44 private RTX names, 174 pri
 The exact-source Release gate passed 63/63 CTests and 2,700 Python tests with 15 skips in the short
 worktree; the full server-invisibility goal remains open.
 
+**Optional remote debug transport omitted:** the verified remote catalog now excludes the
+`rtx_debug` add-on Lua. The dedicated probe's public RTX globals fell from 3 to 2 and its related
+hook count by one per map, while Poolrooms/gm_construct kept 116/107 lights and stock Nova verified.
+Single-player and listen-host games still loaded RTXDebug. Package files and the deliberate
+probe's private tables, hooks and DX evidence remain visible.
+[ADR 0349](decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md) ·
+[evidence](handover/server-invisible-report.md#optional-rtx-debug-transport-candidate-2026-12-05).
+The exact-source Release gate passed 63/63 CTests and 2,700 Python tests with 15 skips in the
+short worktree; the full invisibility goal remains open.
+
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures
 in `.usdz` archives in its folder, which every released loader deploys, and the runtime reads each texture where it

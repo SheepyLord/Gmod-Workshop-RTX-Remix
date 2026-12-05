@@ -13010,3 +13010,20 @@ and [report](handover/server-invisible-report.md#verified-remote-client-receiver
 link the raw evidence.
 The exact-source short-worktree Release gate then passed 63/63 CTests and 2,700 Python tests with
 15 skips. That build result is separate from the still-failing deliberate server-sent Lua probe.
+
+## Optional debug transport in the remote verified catalog (2026-12-05)
+
+The `rtx_debug` client autorun is the package path that loads the native RTXDebug module and makes
+its global, request/result folders and shutdown hook. The companion's remote debug commands were
+already absent. Excluding this add-on's Lua from the verified remote catalog left `RTXDebug` out
+of the public client state: the same dedicated server probe's RTX-related global count fell from
+3 to 2 on both maps, and related hook count by one per map. Stock Nova verified with zero detections,
+four pooled project channels received no owned message, and the client reported 116/107 remaster
+lights. Single-player and listen-host probes both found `RTXDebug.Status()` and its rendering API
+available under normal local loading. Deployed debug files remain in the game. The exact-candidate
+deliberate server Lua probe still recovered private RTX/command tables and found files, hooks and
+the Lua DX prelude. [ADR 0349](decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md)
+and [report](handover/server-invisible-report.md#optional-rtx-debug-transport-candidate-2026-12-05)
+name the candidate and evidence.
+The exact-source short-worktree Release gate passed 63/63 CTests and 2,700 Python tests with
+15 skips; that build result does not change the deliberate-probe failure.

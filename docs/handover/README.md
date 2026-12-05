@@ -2,6 +2,20 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Optional RTXDebug stays off remote verified clients** on
+  `codex/rtx-server-si`: [ADR 0349](../decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md)
+  removes the debug add-on's Lua from the forced remote catalog. The dedicated Nova probe found
+  two RTX-related public globals rather than three, one fewer related hook per map, zero public
+  package commands/receivers, zero pooled project sends, and the same 116/107 remaster lights.
+  Single-player and listen-host probes still had `RTXDebug.Status()` and rendering configuration.
+  The exact deliberate server-sent probe still recovered private RTX and command tables and found
+  hooks, files and the DX prelude. Candidate GMA and evidence:
+  `out/server-invisible/{releases,nodebug-after,nodebug-sp,nodebug-listen,injector-feasibility/deliberate-nodebug}`;
+  [report](server-invisible-report.md#optional-rtx-debug-transport-candidate-2026-12-05).
+  The exact-source Release gate passed 63/63 CTests and 2,700 Python tests with 15 skips
+  (`out/server-invisible/release-gate-nodebug.log`). Next: investigate remaining native/prelude
+  globals and deliberate-probe surfaces. No main commit, push, merge, Workshop publication,
+  field install or DeepSeek worktree change.
 - **2026-12-05 · Codex · Remote RTX net receivers removed from the public client table** on
   `codex/rtx-server-si`: [ADR 0348](../decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md)
   keeps verified package `net.Receive` callbacks unregistered on another player's server. The

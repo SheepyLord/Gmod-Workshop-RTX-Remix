@@ -41,10 +41,12 @@ std::string workshop_item(const journal::Package& package) {
   return id;
 }
 constexpr std::string_view kAddons = "garrysmod/addons/";
-// Automation that accepts arbitrary source is never enabled by the multiplayer loader: the RTX package's and every
-// other package's (ADR 0052). The debug runner of ADR 0336 is the companion's own, behind its switch.
+// Automation that accepts arbitrary source and the optional RTX debug transport are not forced into a remote client
+// realm. They remain normal local add-ons in single-player and on a listen host. The debug runner of ADR 0336 is
+// the companion's own, behind its switch.
 bool excluded(std::string_view addon, std::string_view path) {
-  return addon == "rtx_agent" || (addon == "mmd_hotloader" && path == "mmdhl/debug.lua");
+  return addon == "rtx_agent" || addon == "rtx_debug" ||
+         (addon == "mmd_hotloader" && path == "mmdhl/debug.lua");
 }
 // ADR 0336: another package's file may be larger than the RTX package's 2 MiB (the gm_construct remaster's sky data,
 // read through file.Read, is 2.2 MB); the snapshot as a whole stays bounded.

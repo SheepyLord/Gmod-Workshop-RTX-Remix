@@ -637,3 +637,44 @@ listed 288 related hook IDs, and found deployed package files and the Lua DX pre
 (`out/server-invisible/release-gate-noreceivers.log`). Other remote enhancement actions remain
 untested. No main commit, push, merge, Workshop publication, field install
 or DeepSeek worktree was changed.
+
+## Optional RTX debug transport candidate (2026-12-05)
+
+The next package candidate excludes the `rtx_debug` add-on Lua from the verified remote catalog.
+That optional autorun loads the native RTXDebug API and creates request/result folders; local
+single-player and listen-host games still load it through GMod's normal add-on path.
+[ADR 0349](../decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md) records the
+scope and trade-off. The GMA `0.0.0-dev.20261205230332+nodebug` under
+`out/server-invisible/releases/` is 3,508,055,344 bytes, SHA-256
+`bcb567ba9a799dfa57c1aadbc1197fabac99f72440be4cc9eb600d527a4c73fd`;
+`nlctl verify` checked 2,431 archive files. The native catalog's 72 focused cases passed.
+
+| Same dedicated server/client probe | No owned receivers | No remote debug transport |
+| --- | ---: | ---: |
+| RTX-related public globals, Poolrooms / gm_construct | 3 / 3 | **2 / 2** |
+| `RTXDebug` public global | present | absent |
+| Related public hooks, Poolrooms / gm_construct | 155 / 161 | 154 / 160 |
+| Package-prefixed public commands | 0 / 0 | 0 / 0 |
+| Package net receivers | 0 / 0 | 0 / 0 |
+| Four pooled project channels received | 0 / 0 | 0 / 0 |
+| Stock Nova verification / detections | finished / 0 | finished / 0 |
+| Remaster lights in client log | 116 / 107 created | 116 / 107 created |
+
+The client ran through the hidden desktop against the same LAN-bound disposable server, with its
+console minimised on the visible desktop. Raw after evidence is `out/server-invisible/nodebug-after/`;
+before is `out/server-invisible/netreceivers-after/`. Single-player kept `RTXDebug.Status()` and its
+rendering API, RTX started, physical sky, companion menu, Poolrooms reload and 116 lights before
+and after. A two-slot listen host also kept RTXDebug and read its saved Hotloader/material-editor
+settings, with project userinfo fields empty. Evidence:
+`out/server-invisible/{nodebug-sp,nodebug-listen}/`.
+
+The exact-candidate deliberate server-sent Lua probe found the real registry's RTX-name count
+down by one, to seven; it still recovered 44 private RTX names and 174 private commands through
+owned hook callbacks, listed 286 related hook IDs, and found the deployed package files and Lua
+DX prelude. Evidence: `out/server-invisible/injector-feasibility/deliberate-nodebug/`. The debug
+add-on's files remain deployed, so this is **not** full server invisibility. The exact-source
+`tools/test.ps1 -Config Release` gate passed in the short worktree
+with Python 3.12/Pillow: **63/63 CTests**, **2,700 Python tests with 15 skips**, `All checks passed`
+(`out/server-invisible/release-gate-nodebug.log`). Broader enhancement actions and a separate
+normal-loading remote route remain to test.
+No main, push, merge, Workshop, field install or DeepSeek worktree change was made.

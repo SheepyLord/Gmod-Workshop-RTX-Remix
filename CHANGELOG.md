@@ -14,6 +14,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Server-invisible RTX (2026-12-05)
 
+- **Players keep RTXDebug in single-player and listen-host games while other servers' clients no longer start its optional native debug transport.**
+  The remote probe saw one fewer RTX global and hook without changing the tested sky or map lights;
+  stock Nova still verified. The debug add-on's files remain deployed, and deliberate server Lua
+  can still identify RTX through other surfaces. [ADR 0349](docs/decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md).
 - **Players keep RTX sky and map lights on another server while the verified package registers no client net receivers there.**
   The dedicated probe's package receiver count fell from 60 to zero on both tested maps; stock Nova
   still verified and both remasters kept their lights. Single-player and listen hosts retain their

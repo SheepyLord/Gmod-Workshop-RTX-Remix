@@ -532,10 +532,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9ebfc137506cbe708f6768123571c4028f9a33c2",
+    "commit": "0d268a9eae8b1b4d0cf183dacebee3fef2754543",
     "dirty": true
    },
-   "imported": "2026-12-05T22:39:10+00:00"
+   "imported": "2026-12-05T23:03:11+00:00"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "source": "<repo>\\out\\next\\W\\built\\fixes\\modules\\gmcl_rtxdebug_win64.dll",
@@ -4461,11 +4461,11 @@
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
    "size": 872448,
-   "sha256": "dab30e4ef9287cfa3b7990ff4eaf236274e4ddd778644ed48e485947cbfb8538",
-   "mtime_ns": 1796510345463897800,
+   "sha256": "eb35ef12f85142bbdc2f26e526a58bfdabb7aee3abbeeaa1e5476826f6ff9574",
+   "mtime_ns": 1796511776590274000,
    "stored": "xz",
-   "stored_size": 323516,
-   "stored_sha256": "7ba699d744e4c63c84a7eb2fd4d800e3bb54184ece3170378c8f32fe3f04812b"
+   "stored_size": 323344,
+   "stored_sha256": "5319862b91bda871ac995f7ece4245ade82fee18a39b483368cccdd7edbc7790"
   },
   "recipes/render-recipes.json": {
    "size": 4942,

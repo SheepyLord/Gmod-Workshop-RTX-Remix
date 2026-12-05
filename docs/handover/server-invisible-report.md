@@ -314,3 +314,27 @@ This removes the measured join-time userinfo leak. It does **not** hide the acti
 player model, deployed files, client Lua callbacks, or native modules from arbitrary server-provided client Lua.
 Sandbox `TOOL.ClientConVar` can create userinfo when a player uses a server-backed tool; that separate action
 surface is not claimed invisible. No native server convar query or field-server anti-cheat run was made.
+
+## Full-goal audit after the final candidate
+
+This audit uses the user's full goal: keep RTX and the enhancement packages running while making the package
+invisible both to the remote server and to Lua that server runs on the client. The local test server's client
+probe ran with `sv_allowcslua 0`; its after snapshot is `out/server-invisible/after/nl_surface_gm_poolrooms_before.json`.
+
+| Requirement | Current evidence | Verdict |
+| --- | --- | --- |
+| No package-specific userinfo at join | Named `Player:GetInfo` probe: nine keys before, zero after; only the game's `cl_playermodel` remained | Achieved for the measured keys and this idle join |
+| No reproduced Nova false positive | Stock Nova 1.12.0: six detection log lines before, zero after, verification completed | Achieved for this version and action sequence |
+| RTX and known enhancements remain active | 63 verified scripts/zero payload errors, DX answer 90, Poolrooms 116 lights, gm_construct 107 lights; hosted probes kept local Hotloader choices and the editor's RTX HELLO | Achieved in the tested maps and host modes |
+| Invisible to arbitrary server-provided client Lua | The same server-provided probe listed 18 RTX-related globals, 226 package-prefixed client commands, 159 RTX-related hook IDs and 60 add-on net receivers, and found the deployed add-on and client module through `GAME` plus loader status/session files through `DATA` | **Contradicted** |
+| All server traffic and native queries absent | The verified bootstrap dropped six unpooled package channels in this fixture; server-backed tool traffic and native named-ConVar queries were not measured | Unproven beyond this fixture |
+| Full Release gate green | Final worktree: 61/63 CTests, 2,681 Python passes, 3 intermittent failures and 14 skips; the Python cases passed alone, the two loader-update junction cases persisted | Not achieved |
+
+The Lua that a server runs on the client shares the client realm in which the RTX scripts install their hooks and
+commands. It can also inspect the package's mounted files and the rendered output. Moving one diagnostic marker
+would reduce one observation but not make that Lua unable to identify active RTX. Concealing every result while
+retaining those features would require changing general API answers for that probe, and the rendered picture would
+still differ. The branch therefore does **not** satisfy the full invisibility goal and must not be described as
+such. A next compatibility change needs the specific field anti-cheat's detection evidence, which the user deferred
+until tomorrow, or a revised acceptance boundary. No further package edit can be justified as proof of universal
+invisibility from the available evidence.

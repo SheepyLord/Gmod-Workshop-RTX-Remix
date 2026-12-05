@@ -14,7 +14,11 @@
   gate passed conventions and 61/63 CTests; the two loader-update junction timeouts persisted, while three
   Python scratch-rename failures passed on isolated rerun. DeepSeek's `out/worktrees/nvi`, the field install,
   Nova and the remote server were not changed. Next: review older-server tool behavior and the remaining
-  client-probe visibility, then wait for the user's word before any main commit, push, merge or Workshop publication.
+  client-probe visibility. The [full-goal audit](server-invisible-report.md#full-goal-audit-after-the-final-candidate)
+  confirms the direct join/Nova results but records that the same server-provided Lua can still identify active
+  RTX through globals, commands, hooks and files. The field anti-cheat source/log was deferred by the user until
+  tomorrow; it or a revised acceptance boundary is needed for the next meaningful compatibility step. Wait for
+  the user's word before any main commit, push, merge or Workshop publication.
 - **2026-12-05 · Codex · RTX server trace follow-up** on `codex/rtx-server-trace`, an independent worktree based on
   DeepSeek's `8baea316` without changing `out/worktrees/nvi`. [ADR 0344](../decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md)
   makes the host's debug commands appear after a late listen start and disappear on exit, with no debug lifecycle

@@ -550,3 +550,23 @@ and restores an earlier folder after a persistent failure. Two focused durabilit
 the GMA above was built using previously validated unchanged parts plus the new fixes part, entirely
 under this worktree's `out/`. The full Python gate then had no scratch-rename failures. No loader,
 field install, main commit, push, merge or Workshop item changed.
+
+### Short-worktree Release gate follow-up
+
+The same source commit `8ef31d36` was checked out on `codex/rtx-server-si` under
+`out/worktrees/si`, the short in-repository worktree requested for this task. Local Git LFS objects
+populated the package inputs without a network fetch. Both loader-update junction CTests passed
+individually through `tools/lib/hidden_desktop.py` in about 53 seconds each. Then the full
+`tools/test.ps1 -Config Release` gate ran there with the already installed Python 3.12/Pillow:
+**63/63 CTests passed**, and **2,700 Python tests passed with 15 skips**; the log ended
+`All checks passed.` Evidence: `out/server-invisible/release-gate-short.log`.
+
+This is a green Release gate for the candidate source in the short worktree. The earlier long
+worktree's two junction timeouts and missing-Pillow errors remain real results for that environment;
+the short location and Python interpreter changed, so this comparison does not isolate which
+environment detail caused each timeout. The current candidate GMA was copied into this worktree's
+`out/server-invisible/releases/` and its SHA-256 matched the value above. Selected raw game and
+server traffic evidence was copied into this worktree's `out/server-invisible/` as well. No package
+or server probe was rerun solely because the checkout path changed. The green gate does **not**
+change the full-goal verdict: deliberate server-provided client Lua can still recover private RTX
+tables and inspect callbacks, hooks, receivers, files and renderer answers.

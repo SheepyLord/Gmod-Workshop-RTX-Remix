@@ -2,6 +2,15 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Short-worktree Release gate** on `codex/rtx-server-si`
+  (`out/worktrees/si`, from `8ef31d36`): the same candidate passed `tools/test.ps1 -Config Release`
+  with Python 3.12/Pillow: **63/63 CTests** and **2,700 Python tests with 15 skips**, `All checks
+  passed.` Both loader-update junction tests also passed individually in this short checkout.
+  The candidate GMA and selected game/server evidence were copied under this worktree's
+  `out/server-invisible/`; its SHA-256 matched the prior report. [Gate and limits](server-invisible-report.md#short-worktree-release-gate-follow-up).
+  Next: continue the user's full invisibility audit; the deliberate server-sent probe still finds
+  private callbacks, hooks, receivers, files and renderer differences. No main commit, push, merge
+  or Workshop publication; the field install and DeepSeek's worktree remain untouched.
 - **2026-12-05 · Codex · Verified remote net sends stay local** on `codex/rtx-server-trace`:
   [ADR 0347](../decisions/0347-verified-remote-lua-sends-no-project-net-messages.md) makes the
   packaged client bootstrap suppress owned sends even when another player's server pools a matching

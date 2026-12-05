@@ -71,6 +71,9 @@ remain open. [ADR 0347](decisions/0347-verified-remote-lua-sends-no-project-net-
 [evidence](handover/server-invisible-report.md#verified-remote-net-silence-candidate-2026-12-05).
 Its exact-source Release gate passed 61/63 CTests and ran 2,700 Python tests with only three
 missing-Pillow errors; the three passed with Python 3.12/Pillow, but the full gate is not green.
+The same source commit then passed the full Release gate in the short `out/worktrees/si` checkout:
+63/63 CTests and 2,700 Python tests with 15 skips using Python 3.12/Pillow. That green gate does
+not resolve the deliberate server-probe traces or the untested remote feature actions.
 
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures

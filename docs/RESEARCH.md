@@ -12979,3 +12979,11 @@ On the exact candidate, the full Release Python suite ran 2,700 cases with **no*
 failure; its only three errors were image tests under the gate's Python without Pillow. Those passed
 under Python 3.12/Pillow. The two loader-update junction CTests still timed out, so the full gate
 remains red for unrelated reasons.
+
+The same source commit in a short worktree under `out/worktrees/si` passed both loader-update
+junction cases individually (about 53 seconds each) and in the complete Release gate (about
+90 seconds each). The full gate passed 63/63 CTests and 2,700 Python tests with 15 skips using
+Python 3.12/Pillow. The earlier long worktree had repeated junction timeouts and used a Python
+without Pillow; the test location and interpreter changed together for the full run, so the exact
+cause of the timeouts is not isolated. This is a gate result, not evidence that the RTX client is
+invisible to arbitrary server-provided Lua.

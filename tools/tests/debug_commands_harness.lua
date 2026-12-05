@@ -38,12 +38,17 @@ IsColor = function(v) return type(v) == 'table' and v.r ~= nil end
 IsValid = function(v) return v ~= nil end
 SortedPairs = function(t) local keys = {} for k in pairs(t) do keys[#keys + 1] = k end table.sort(keys)
     local i = 0 return function() i = i + 1 local k = keys[i] if k ~= nil then return k, t[k] end end end
-local singlePlayer = scenario ~= 'reports' and scenario ~= 'multiplayer'
+-- ADR 0343: the scenarios decide who owns the server. remote/multiplayer: another player's server (no commands at
+-- all); single: single-player; every other scenario: a listen host (the player's own server).
+local remote = scenario == 'remote' or scenario == 'multiplayer'
+local single = scenario == 'single'
+local listenHost = not remote and not single
+local singlePlayer = single
 game = {GetMap = function() return 'gm_construct' end, SinglePlayer = function() return singlePlayer end,
     MaxPlayers = function() return singlePlayer and 1 or 32 end}
 local players = {{Nick = function() return 'Alice' end}, {Nick = function() return 'Bob' end}}
 player = {GetAll = function() return players end}
-LocalPlayer = function() return {IsListenServerHost = function() return false end} end
+LocalPlayer = function() return {IsListenServerHost = function() return listenHost end} end
 engine = {ActiveGamemode = function() return 'sandbox' end}
 local cvars = {sv_allowcslua = '0', sv_cheats = '0', r_novis = '0', rtx_lightupdater = '0'}
 GetConVar = function(name) return cvars[name] and {GetString = function() return cvars[name] end} end
@@ -53,13 +58,7 @@ NATIVELOADER_SKY = {status = function() return {'[nativeloader] sky: physical; R
     sentOptions = function() return {['rtx.skyMode'] = '2', ['rtx.atmosphere.numos.sunElevation'] = '42.8'} end}
 NativeLoaderRTXStart = function() return scenario ~= 'no_rtx' end
 
-if scenario == 'verified_multiplayer' then
-    local chunk = assert(loadfile(script))
-    setfenv(chunk, setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER = true}, {__index = _G}))
-    chunk()
-else
-    dofile(script)
-end
+dofile(script)
 
 if scenario == 'no_rtx' then
     check(next(commands) == nil, 'no command without an RTX start')
@@ -67,7 +66,16 @@ if scenario == 'no_rtx' then
     io.write('PASS ', scenario, '\n')
     return
 end
-check(commands.nativeloader_debug_run and commands.nativeloader_debug_report, 'both commands registered')
+if remote then
+    -- ADR 0343: nothing exists in another player's client realm, so a server-side probe can neither list nor run it.
+    check(next(commands) == nil, 'no debug command on another player\'s server')
+    check(next(data) == nil, 'no debug file on another player\'s server')
+    print = originals.print
+    io.write('PASS ', scenario, '\n')
+    return
+end
+check(commands.nativeloader_debug_run and commands.nativeloader_debug_report,
+    'both commands registered in a game this player hosts')
 local function run(name) console = {} commands.nativeloader_debug_run(nil, 'nativeloader_debug_run', {name}) return console end
 local function last() return console[#console] or '' end
 local function probe(name, code, age) data['nativeloader_debug/probes/' .. name .. '.txt'] = {text = code, time = now - (age or 0)} end
@@ -134,14 +142,21 @@ elseif scenario == 'errors' then
     probe('inner', 'INNER_RAN = true')
     run('outer')
     check(INNER_RAN == nil, 'no probe inside a probe')
-elseif scenario == 'multiplayer' or scenario == 'verified_multiplayer' then
-    probe('fresh', 'MULTIPLAYER_PROBE_RAN = true')
-    function file.Exists() error('multiplayer refusal must precede file access') end
-    run('fresh')
-    check(MULTIPLAYER_PROBE_RAN == nil and output('fresh') == nil, 'no probe runs in multiplayer')
-    check(last():find('unsigned probes are available only in single-player', 1, true), last())
+elseif scenario == 'left_host' then
+    -- The realm outlived its host state: the command exists but refuses before it reads a file.
+    probe('late', 'LATE_PROBE_RAN = true')
+    listenHost = false
+    run('late')
+    check(LATE_PROBE_RAN == nil and output('late') == nil, 'no probe once the host state is gone')
+    check(last():find('run only in a game this player hosts', 1, true), last())
+    console = {}
     commands.nativeloader_debug_report(nil, 'nativeloader_debug_report', {'session'})
-    check(data['nativeloader_debug/reports/session.txt'], 'multiplayer reports still work')
+    check(last():find('another player\'s server', 1, true), last())
+    check(data['nativeloader_debug/reports/session.txt'] == nil, 'no report once the host state is gone')
+elseif scenario == 'single' then
+    probe('sp', 'SP_PROBE_RAN = true')
+    run('sp')
+    check(SP_PROBE_RAN == true, 'a probe runs in single-player')
 elseif scenario == 'reports' then
     console = {}
     commands.nativeloader_debug_report(nil, 'nativeloader_debug_report', {})

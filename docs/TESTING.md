@@ -4967,3 +4967,23 @@ dedicated server with `sv_allowcslua 0`. On each map the client selected its RTX
 One pending start remained and the reload rebuilt 107 lights on gm_construct and 116 on gm_poolrooms.
 Nova verified both clients without detections. The ordinary test command remained visible and neither
 legacy reload command was registered. Both archives passed validation. [Report](handover/rtx-map-reload-menu-report.md).
+
+## Server-invisible RTX (ADR 0343)
+
+`tools/tests/test_server_invisible.py` checks every shipped `concommand.Add` name against Nova Defender 1.12.0's shared
+signature table when its public checkout is present under `out/server-invisible/nova-defender`, and always against the
+one signature that matched (`x_reload`), that neither reload command remains and that the remaster registers its reload
+on the spawn menu's RTX Remix bar, and that the companion, the glass, VR and load-accelerator add-ons and the fixes'
+own remasters add no userinfo or replicated convar. The extended `debug_commands_harness.lua` cases (`remote`,
+`multiplayer`, `single`, `left_host`) prove that the debug commands are not registered on another player's server,
+exist in single-player and on a listen host, and refuse before a file access once a realm outlives its host state.
+
+The live check uses a disposable dedicated server and a separate client copy, stock Nova Defender 1.12.0 with
+`sv_allowcslua 0`, a server add-on that snapshots the client realm (commands, globals, hooks, net receivers,
+`file.Find`, the DX level and the verified payload) and runs the same actions before and after: join,
+`poolrtx_reload`, a map change to gm_construct, the RTX Remix menu and `nativeloader_debug_report`. The server console
+runs in its own minimised console window (a redirected stdin makes Source's text console raise
+"CTextConsoleWin32::GetLine: !GetNumberOfConsoleInputEvents" and stop the server); the client runs on the hidden
+desktop through `tools/lib/hidden_desktop.py`. The before package is the published main build and the user's original
+gm_construct item; the after package is this branch's build and the patched item. Evidence:
+`out/server-invisible/{before,after}`; [report](handover/server-invisible-report.md).

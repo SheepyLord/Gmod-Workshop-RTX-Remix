@@ -12771,4 +12771,42 @@ matches both RTX names as a suffix. Matching the whole command preserves the exa
 [Nova signature list](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/autorun/nova_sh_init.lua#L63)
 · [Nova command check](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/nova/modules/anticheat/anticheatpayload.lua#L330-L337)
 · [GMod command registry](https://wiki.facepunch.com/gmod/concommand.GetTable)
->>>>>>> 76779f7f (Reproduce and resolve Nova reload command false positives)
+
+## The RTX package's server-visible surface (2026-12-05, `codex/rtx-server-invisible`)
+
+The wider audit behind [ADR 0343](decisions/0343-the-rtx-package-is-server-invisible.md) and
+[the plan](handover/server-invisible-plan.md), measured against stock Nova Defender 1.12.0 (`d5d94a86`, tag
+`1.12.0`, GPL-3.0; read for behaviour, no code copied):
+
+- **The command-name scan was the only rule our package tripped.** Nova's shared table
+  (`NOVA_SHARED.ac_cc` in `lua/autorun/nova_sh_init.lua`) holds **255** signatures; `check_bad_concommands` lower-cases
+  each registered command name and searches it for each (the payload checks it at start and every 20-300 s). A LuaJIT
+  run of Nova's own matcher over all **299** `concommand.Add` names in the shipped runtime code found **2** matches
+  and no malformed-pattern error: `poolrtx_reload` (client, main package) and `advmat_rtx_reload` (server-only file
+  `advmat/sv_31_rtx_store.lua`). `cfrtx_reload` is in the separate gm_construct item. Nova's other checks
+  (globals, cvars via `ConVarExists`, modules, file/function names from `debug.getinfo`, hook integrity, `external`
+  sources, net scanning at 40 `util.NetworkStringToID` calls, auto-click timing) found nothing; its
+  `anticheat_check_detoured_functions` setting exists, but the 1.12.0 payload declares `_check_detoured_functions`
+  and never reads it. Its defaults switch every one of those checks on
+  (`lua/nova/modules/config/defaultsettings.lua`).
+- **Nova does not read userinfo convars**, and it does not enumerate our convars, globals, hooks, files or net
+  receivers. An ordinary server's Lua can read userinfo convars (`player:GetInfo*`), and the package ships these
+  third-party ones: `seamless_portals_*` (portal tool size and options), `mmdhl_npc_health`,
+  `mmdhl_prop_collide`, `mmdhl_prop_gravity`, `mmdhl_prop_physprop` (Model Hotloader spawn settings) and
+  `advmat_backend`. The replicated convars in the package are `niknaks_datapackage_maxsize/maxtime`,
+  `mmdhl_active_ragdoll`, `mmdhl_realistic_ragdoll`, `mmdhl_physics_editor`, `mmdhl_physics_editor_cooldown`,
+  `mmdhl_physics_editor_budget`, `rtx_glass_expensive_shards` and `advmat_serverside`; each exists because the
+  server's copy of that add-on created it. Our own companion, G1 glass, VR, load-accelerator and remaster code adds
+  neither kind (checked by `tools/tests/test_server_invisible.py`).
+- **The verified catalog's footprint on a server:** the earlier dedicated run loaded 63 scripts with 0 errors on a
+  server with `sv_allowcslua 0`; the bootstrap's scoped `net` drops a channel the server has not registered, and
+  `NATIVELOADER_CLIENT_PAYLOAD.missing_server_channels` records it locally. The debug pair was registered in that
+  realm (measured: `nativeloader_debug_report` present, `nativeloader_debug_run` refusing), which ADR 0343 removes.
+- **Host detection for the registration gate:** `game.SinglePlayer()` or `LocalPlayer():IsListenServerHost()`. Both
+  are read in the client realm where the companion's autorun runs, and again when a command runs; GMod replaces a
+  realm's Lua on a disconnect, but the second check covers a realm that outlived its host state. A LuaJIT harness
+  (remote, single-player, listen host, left host) checks all four cases.
+- **The reload menu action has no console command.** The Poolrooms remaster registers
+  `hook.Add("PopulateMenuBar", ...)` and adds **Reload Poolrooms RTX** to the RTX Remix bar; the gm_construct item
+  gets the same patch. A click calls the remaster's shutdown and boot, and a named timer replaces a pending start on
+  a second click (ADR 0342).

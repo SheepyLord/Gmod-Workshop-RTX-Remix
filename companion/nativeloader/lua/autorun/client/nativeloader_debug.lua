@@ -1,13 +1,15 @@
--- ADR 0336 and ADR 0341: read-only reports for any RTX session, unsigned probes for single-player.
+-- ADR 0336, ADR 0341 and ADR 0343: read-only reports and unsigned probes in a game this player hosts.
 -- The two console commands are documented in nativeloader_debug.lua.md beside this file:
 --   nativeloader_debug_report [all|session|sky|lights|remix]
 --       Read-only reports, written to data/nativeloader_debug/reports/<name>.txt. Of other players only a count.
 --   nativeloader_debug_run <name>
---       Runs data/nativeloader_debug/probes/<name>.txt once in single-player. The unsigned file must have
+--       Runs data/nativeloader_debug/probes/<name>.txt once. The unsigned file must have
 --       been written while the game runs (a probe kept from an earlier start is
 --       refused), it comes from that folder alone (never from addons/ or a Lua path), and it runs only when the
 --       command is typed or sent, never by itself. What it prints while it runs, and what it passes to debugout()
 --       later (timers, hooks), goes to data/nativeloader_debug/out/<name>.txt.
+-- Neither command is registered on another player's server: the client realm there has no console command a
+-- server-side Lua probe could list, run through ConCommand or read from the command table (ADR 0343).
 -- ADR 0206: nothing in a start where this machine's loader did not activate RTX (NativeLoaderRTXStart, set by
 -- !!!!nativeloader_engine_guard.lua, which runs first).
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
@@ -15,7 +17,17 @@ if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 local FOLDER = "nativeloader_debug"
 local PROBES, OUT, REPORTS = FOLDER .. "/probes/", FOLDER .. "/out/", FOLDER .. "/reports/"
 local MAX_PROBE = 1024 * 1024
-local verifiedMultiplayer = NATIVELOADER_VERIFIED_MULTIPLAYER == true
+
+-- ADR 0343: a game this player hosts is single-player or a listen server. Only there do the commands exist; the
+-- check is repeated when one runs, since a realm can outlive its host state.
+local function hostedHere()
+    if game.SinglePlayer() then return true end
+    local me = LocalPlayer()
+    if not IsValid(me) then return false end
+    local ok, host = pcall(function() return me:IsListenServerHost() end)
+    return ok and host == true
+end
+local LOCAL_HOST = hostedHere()
 -- When this game started, in file-time seconds: RealTime counts from the game's start. A probe written earlier is
 -- refused; SLACK allows for file-time rounding.
 local GAME_STARTED = os.time() - math.floor(RealTime())
@@ -126,7 +138,16 @@ end
 
 local ORDER = {"session", "sky", "lights", "remix"}
 
-concommand.Add("nativeloader_debug_report", function(_, _, args)
+-- ADR 0343: another player's server gets no debug command at all; a game this player hosts gets both.
+local function addDebugCommand(name, fn)
+    if LOCAL_HOST then concommand.Add(name, fn) end
+end
+
+addDebugCommand("nativeloader_debug_report", function(_, _, args)
+    if not hostedHere() then
+        print("[nativeloader] debug report: this is another player's server; reports run only in a game you host")
+        return
+    end
     local wanted = string.lower(tostring(args[1] or "all"))
     local names = wanted == "all" and ORDER or (reports[wanted] and {wanted}) or nil
     if not names then
@@ -153,10 +174,10 @@ local function refuse(name, why)
     print(string.format("[nativeloader] debug probe %s: not run: %s", name or "?", why))
 end
 
-concommand.Add("nativeloader_debug_run", function(_, _, args)
+addDebugCommand("nativeloader_debug_run", function(_, _, args)
     local name = validName(args[1])
-    if verifiedMultiplayer or not game.SinglePlayer() then
-        refuse(name, "unsigned probes are available only in single-player. Use nativeloader_debug_report here")
+    if not hostedHere() then
+        refuse(name, "unsigned probes run only in a game this player hosts (single-player or a listen server)")
         return
     end
     if not name then

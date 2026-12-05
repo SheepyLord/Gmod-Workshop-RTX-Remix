@@ -8,7 +8,9 @@
   "Any subscribed item that is a rtx package" and "Reports + unsigned probes (when game running only), but not ones in
   addons/"; and "the general Lua runner should still be gated, not possible for user to run any lua they want", "we don't
   want user to run everything in [...]\garrysmod\addons", "Another user's AI agent should still be able to debug on
-  their client."
+  their client." **Amended by [ADR 0343](0343-the-rtx-package-is-server-invisible.md):** the reports and probes exist
+  only in single-player and on a listen host, and the catalog's scripts register nothing a server-side Lua probe can
+  use against the player.
 - **Amends** ADR 0052: the forced-source catalog accepts more owners than `gmod-rtx-remix`, and a generic source
   evaluator exists, behind the rules below.
 - **Scope** The RTX client module (`loader/client`: `catalog.cpp`, `module.cpp`, `bootstrap.lua`;

@@ -9,9 +9,11 @@ sessions without either command alert, and both menu actions rebuilt the map lig
 
 **RTX multiplayer compatibility** has a tested candidate on `codex/rtx-nova-compatibility`. A stock Nova
 Defender 1.12.0 server flags both RTX reload commands. The one-line Nova server patch resolves both alerts in the
-dedicated test while the client runs the main package and the gm_construct RTX remaster. Read-only reports work
-in multiplayer and unsigned probes are limited to single-player. [ADR 0341](decisions/0341-rtx-debug-probes-are-single-player-only.md)
-· [Report](handover/nova-defender-compatibility-report.md).
+dedicated test while the client runs the main package and the gm_construct RTX remaster.
+[Report](handover/nova-defender-compatibility-report.md). **The wider audit is on `codex/rtx-server-invisible`**:
+the reload actions are on the menu bar (ADR 0342), the debug report and probe commands are registered only in
+single-player and on a listen host (ADR 0343), and a test guards every shipped command name against Nova's shared
+signature table. [Plan](handover/server-invisible-plan.md) · [Report](handover/server-invisible-report.md).
 
 **Map packs with thousands of textures in one item** (the user's choice of 2026-12-05, "One item, archives", for the
 Site 19 item, over a loader release with a 4 MiB manifest and over two items): a Remix mod may keep its DDS textures

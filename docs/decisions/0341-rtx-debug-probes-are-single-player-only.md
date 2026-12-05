@@ -1,6 +1,8 @@
 # 0341. RTX debug probes are single-player only
 
-- Status: Proposed on `codex/rtx-nova-compatibility`, 2026-12-05.
+- Status: Proposed on `codex/rtx-nova-compatibility`, 2026-12-05. Superseded for the debug runners' availability by
+  [ADR 0343](0343-the-rtx-package-is-server-invisible.md): both commands exist only in single-player and on a listen
+  host, and are not registered on another player's server at all.
 - Supersedes the multiplayer probe decision in [ADR 0336](0336-rtx-packages-lua-and-debugging-in-multiplayer.md).
 
 ## Context

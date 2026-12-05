@@ -12,10 +12,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
   and the updated gm_construct RTX item each replace their old console reload command with a menu action.
   This resolves both command-name false positives in stock Nova Defender 1.12.0. [ADR 0342](docs/decisions/0342-reload-map-remasters-from-the-menu-bar.md).
 
-### Debugging RTX on a server (2026-12-05)
+### Server-invisible RTX (2026-12-05)
 
-- **Read-only RTX debug reports still work in multiplayer.** The unsigned Lua probe command runs in single-player.
-  On a server it points to the report command ([ADR 0341](docs/decisions/0341-rtx-debug-probes-are-single-player-only.md)).
+- **Servers no longer see the RTX package's debug commands, and no RTX command name matches a known anti-cheat name.**
+  The old map reload commands are now the RTX Remix menu actions above. `nativeloader_debug_report` and
+  `nativeloader_debug_run` exist only in single-player and on a listen server you host: on another player's server
+  they are not registered at all, so a server-side anti-cheat or Lua probe cannot list them, run them or see them in
+  the command table, and nothing is written under `data/`. Stock Nova Defender 1.12.0 completes its verification with
+  no detection, and a test guards every shipped command name against its shared signature table
+  ([ADR 0343](docs/decisions/0343-the-rtx-package-is-server-invisible.md),
+  [plan](docs/handover/server-invisible-plan.md), [report](docs/handover/server-invisible-report.md)).
+- **For server owners:** nothing to install for this. The Nova 1.12.0 server patch in the handover folder is no
+  longer needed for `poolrtx_reload` or `cfrtx_reload`; those commands no longer exist.
 
 ### Map packs with thousands of textures in one item (2026-12-05)
 

@@ -2,6 +2,18 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · DeepSeek · RTX servers cannot see the package's debug commands or its reload names**, on
+  `codex/rtx-server-invisible` (worktree `out/worktrees/nvi`, from `main` at `295c5495`), carrying
+  `codex/rtx-nova-compatibility`'s two commits (the menu reloads, ADR 0342, and the single-player probe gate,
+  ADR 0341). The full audit is in the [plan](server-invisible-plan.md); [ADR 0343](../decisions/0343-the-rtx-package-is-server-invisible.md)
+  makes both debug commands exist only in single-player and on a listen host (not registered at all on another
+  player's server), keeps the verified catalog, the DX-level answer and the render guard with their reasons, and
+  records the residual visibility it does not claim to hide. Stock Nova 1.12.0 on a separate dedicated server
+  reported `poolrtx_reload` and `cfrtx_reload` before and **nothing** after; the client ran 63 scripts with 0
+  errors and rebuilt 116/107 lights. Single-player kept the sky, the 116 lights, the RTX Remix menu and its reload
+  action, and the debug commands. [Report](server-invisible-report.md); evidence `out/server-invisible/{before,after,sp2}`.
+  The Release gate result is in the report. Next: the user's word, then merge (a commit on `main` publishes item
+  3829070317) and update the gm_construct item from its patch.
 - **2026-12-05 · Codex · Accepted character behavior** on `codex/active-ragdoll-release`. Merged the approved build into main as `bf2be97dd7d9`. Steam confirmed `0.0.0-dev.20261205080948+4b1302bf` with one neutral change note. [Build and verification](active-ragdoll-accepted-report.md).
 - **2026-12-05 · Codex · RTX reload actions work with stock Nova**, on `codex/rtx-nova-compatibility`.
   The main RTX package and separate gm_construct RTX item replace the two console commands with menu

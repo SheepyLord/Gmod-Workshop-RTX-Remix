@@ -413,3 +413,34 @@ Lua source, shader support false, **174** command names by its own narrower pref
 hook IDs and **59** net receivers. Those counts use a different predicate from the earlier surface
 probe and are not a before/after reduction. This live result contradicts the user's deliberate-probe
 acceptance criterion. The candidate remains isolated on its branch and is not ready for release.
+
+### Same deliberate probe against a vanilla PoC client
+
+The disposable client copy was returned to a vanilla state for a control run: `nlctl uninstall` removed the
+journaled 2,874 package files, left one changed `materials.usda` in place as its safety rule requires, and the
+two bootstrap DLLs, `native-loader` folder, changed material file and scratch listen-host add-on were moved
+intact to `out/server-invisible/vanilla-baseline-backup/`. `nlctl status` then reported no deployment; the
+bootstrap DLLs, RTX add-on and client module were absent from the game root. The same dedicated server copy,
+Nova 1.12.0 and `AddCSLuaFile` probe were used; the vanilla client ran through the hidden desktop and quit
+normally. The short deliberate-probe runs ended before Nova's verification completed, so their zero
+detection lines are **not** a completed Nova comparison. The earlier longer Nova run above remains the
+verification evidence.
+
+| Deliberate client probe | RTX candidate | Vanilla control |
+| --- | ---: | ---: |
+| RTX-matching command names | 174 | 0 |
+| RTX-matching hook IDs | 287 | 0 |
+| RTX-matching net receivers | 59 | 0 |
+| RTX-matching names in registry `_G` | 8 | 0 |
+| RTX names reachable through an owned callback's environment | 44 | no owned callback |
+| Package add-on / module / loader status file exists | yes / yes / yes | no / no / no |
+| Loader status file contains the package id | yes | no status file |
+| `render.GetDXLevel()` | 90 | 95 |
+| `render.GetDXLevel` source kind | Lua, RTX prelude | native C |
+| `render.SupportsPixelShaders_2_0()` | false | true |
+
+The probe's `hook.Call` source was the game's hook library in both runs; `hook.Add` pointed to Nova's
+shared initializer in both. The 14 differing result fields are recorded exactly in
+`out/server-invisible/injector-feasibility/vanilla-vs-rtx.json`, with raw results under its `deliberate/`
+and `vanilla/` folders. This control shows that the candidate's remaining positives are attributable to
+the RTX setup in this fixture, while two hook-function provenance checks were common to both.

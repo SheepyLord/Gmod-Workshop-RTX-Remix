@@ -12925,3 +12925,11 @@ contained the package id. These are measured client-realm results from a server-
 evidence that a remote server read the client disk directly. The [report's deliberate-probe section](handover/server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05)
 records the other command, hook, net, DX and file observations. It rules out the private environment
 as a complete boundary even though direct `_G` enumeration fell to three names.
+
+The identical deliberate probe on a vanilla PoC client gave **zero** RTX-matching commands, hooks,
+net receivers and registry names, no RTX add-on/module/status file, a native `render.GetDXLevel` returning
+95 and shader support true. The RTX candidate returned 174/287/59/8, those files present, a Lua DX answer
+of 90 and shader support false. `hook.Call` was the stock hook library in both, and `hook.Add` was Nova's
+shared initializer in both, so those two source checks did not distinguish the candidate. The short
+control sessions did not wait for Nova verification. Raw control and diff:
+`out/server-invisible/injector-feasibility/{vanilla,deliberate,vanilla-vs-rtx.json}`.

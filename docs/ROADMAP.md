@@ -47,6 +47,10 @@ menu and reload action. The goal remains open: that probe still sees 226 package
 155 related hooks, 60 net receivers and deployed files; origin labeling does not yet follow callbacks.
 An adversarial server-sent script also recovered 44 private RTX names through a hook callback's environment
 and read the package id from the local status file. The candidate fails the user's deliberate-probe requirement.
+The same probe on a vanilla PoC client returned zero RTX-matching commands, hooks, receivers and registry
+names and no package files; 14 result fields differed from the RTX candidate. This is a direct acceptance
+failure, not a missing test. The vanilla fixture's project files are preserved under
+`out/server-invisible/vanilla-baseline-backup/` for a later restage.
 [ADR 0346](decisions/0346-verified-client-lua-keeps-its-own-global-table.md) ·
 [evidence](handover/server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05).
 

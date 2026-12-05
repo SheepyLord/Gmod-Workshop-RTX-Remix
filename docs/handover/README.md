@@ -12,7 +12,11 @@
   [the report](server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05)
   names the remaining commands, hooks, receivers and files. A deliberate server script also found the
   private table through an RTX hook callback and read the package id from a local status file; evidence
-  is under `out/server-invisible/injector-feasibility/deliberate/`. The full invisibility goal is open:
+  is under `out/server-invisible/injector-feasibility/deliberate/`. The identical probe on a vanilla
+  PoC client returned zero RTX-matching names and no package files, with 14 result fields different
+  (`out/server-invisible/injector-feasibility/vanilla-vs-rtx.json`). That disposable client copy is now
+  vanilla; its project bootstrap and edited material file are preserved under
+  `out/server-invisible/vanilla-baseline-backup/`. The full invisibility goal is open:
   propagate trustworthy origin through callbacks, address those surfaces and all outgoing traffic,
   then repeat the Release gate and run a listen-host regression. This candidate's gate had 61/63
   CTests and six Python failures that passed on isolated reruns or with Python 3.12/Pillow; the

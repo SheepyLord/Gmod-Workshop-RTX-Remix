@@ -139,7 +139,7 @@ function B.Shapes(rig)
     end
     local half={(maxs.x-mins.x)*.5,(maxs.y-mins.y)*.5,(maxs.z-mins.z)*.5}
     table.sort(half)
-    out[i]={points=points,mins=mins,maxs=maxs,centre=(mins+maxs)*.5,radius=half[2]}
+    out[i]={points=points,faces=body.faces,mins=mins,maxs=maxs,centre=(mins+maxs)*.5,radius=half[2]}
    end
   end
  end

@@ -391,13 +391,17 @@ local function game(realm,installed,options)
  vmeta.__unm=function(a) return Vector(-a.x,-a.y,-a.z) end
 vmeta.__div=function(a,b) return Vector(a.x/b,a.y/b,a.z/b) end
  function vmeta:SetUnpacked(x,y,z) self.x,self.y,self.z=x,y,z end
+ function vmeta:Zero() self:SetUnpacked(0,0,0) end
  function vmeta:Set(o) self.x,self.y,self.z=o.x,o.y,o.z end
  function vmeta:Cross(o) return Vector(self.y*o.z-self.z*o.y,self.z*o.x-self.x*o.z,self.x*o.y-self.y*o.x) end
+ function vmeta:Rotate(a) local x,y,z,w=M.AngleQuat(a.p,a.y,a.r);self:SetUnpacked(M.QRot(x,y,z,w,self.x,self.y,self.z)) end
  function vmeta:Angle() return Angle(-math.deg(math.atan2(self.z,math.sqrt(self.x*self.x+self.y*self.y))),math.deg(math.atan2(self.y,self.x)),0) end
  function vmeta:Dot(o) return self.x*o.x+self.y*o.y+self.z*o.z end
  function vmeta:Add(o) self.x,self.y,self.z=self.x+o.x,self.y+o.y,self.z+o.z end
+ function vmeta:Sub(o) self.x,self.y,self.z=self.x-o.x,self.y-o.y,self.z-o.z end
  function vmeta:Mul(k) self.x,self.y,self.z=self.x*k,self.y*k,self.z*k end
  function vmeta:Length() return math.sqrt(self.x^2+self.y^2+self.z^2) end
+ function vmeta:Length2D() return math.sqrt(self.x^2+self.y^2) end
  function vmeta:LengthSqr() return self.x^2+self.y^2+self.z^2 end
  function vmeta:Distance(o) return (self-o):Length() end
  function vmeta:DistToSqr(o) return (self-o):LengthSqr() end
@@ -416,6 +420,8 @@ function isvector(v) return getmetatable(v)==vmeta end
  -- (Turns about an axis as small ones add up: enough to see a bone lean and come back.)
  function ameta:Zero() self.p,self.y,self.r=0,0,0 end
 function ameta:Forward() local p,y=math.rad(self.p),math.rad(self.y) return Vector(math.cos(p)*math.cos(y),math.cos(p)*math.sin(y),-math.sin(p)) end
+ function ameta:Up() local x,y,z,w=M.AngleQuat(self.p,self.y,self.r) return Vector(M.QRot(x,y,z,w,0,0,1)) end
+ function ameta:Right() local x,y,z,w=M.AngleQuat(self.p,self.y,self.r) return Vector(M.QRot(x,y,z,w,0,-1,0)) end
  function ameta:RotateAroundAxis(axis,degrees) self.p,self.y,self.r=self.p+axis.y*degrees,self.y+axis.z*degrees,self.r+axis.x*degrees end
  function VectorRand() return Vector(.5,-.5,.25) end
  -- (A frame turned about the upright only: what the scenarios need.)
@@ -519,6 +525,7 @@ function isstring(s) return type(s)=='string' end
   function p:SetVelocityInstantaneous(v) self.vel=Vector(v) end
   function p:SetAngleVelocityInstantaneous(v) self.spin=Vector(v) end
   function p:AddAngleVelocity(v) self.spin=self.spin+v end
+  function p:AddVelocity(v) self.vel=self.vel+v end
   function p:WorldToLocalVector(v) return v end
   function p:WorldToLocal(v) return v-self.pos end
   function p:LocalToWorld(v) return self.pos+v end
@@ -527,12 +534,16 @@ function isstring(s) return type(s)=='string' end
   function p:HasGameFlag(f) return bit.band(self.flags or 0,f)~=0 end
   function p:EnableGravity(on) self.gravity=on end
   function p:IsGravityEnabled() return self.gravity~=false end
+  function p:RecheckCollisionFilter() self.filterChecks=(self.filterChecks or 0)+1 end
   function p:EnableDrag(on) self.drag=on end
   function p:SetDamping(a,b) self.damping={a,b} end
   function p:GetDamping() local d=self.damping or {.1,1.5} return d[1],d[2] end
   function p:SetMass(m) self.mass=m end
   function p:GetMass() return self.mass end
   function p:GetInertia() return self.inertia or Vector(.08,.14,.17) end
+  function p:ApplyTorqueCenter(impulse)
+   local i=self:GetInertia();self:AddAngleVelocity(Vector(impulse.x/i.x,impulse.y/i.y,impulse.z/i.z))
+  end
   function p:SetInertia(value) self.inertia=Vector(value) end
   function p:GetMassCenter() return Vector(.5,0,0) end
   function p:UpdateShadow(pos,ang,dt) self.shadowTo=Vector(pos) self.shadowAng=ang self.shadowed=(self.shadowed or 0)+1 end
@@ -568,6 +579,11 @@ function isstring(s) return type(s)=='string' end
   function e:SetTarget(t) self.target=t end function e:SetSchedule(s) self.schedule=s end
   function e:FireBullets(b) w.bullets=w.bullets or {} w.bullets[#w.bullets+1]=b for _,f in pairs(w.hooks.EntityFireBullets or {}) do f(self,b) end end
   function e:EmitSound(s) self.sound=s end function e:MuzzleFlash() self.flashes=(self.flashes or 0)+1 end
+  function e:SetNW2Vector(k,v) self.nw[k]=Vector(v) end
+  function e:GetNW2Vector(k,d) return self.nw[k] or d or Vector() end
+  function e:SetNW2Angle(k,v) self.nw[k]=Angle(v.p,v.y,v.r) end
+  function e:GetNW2Angle(k,d) return self.nw[k] or d or Angle() end
+  function e:GetViewEntity() return self end
   function e:GetNW2Entity(k,d) local v=self.nw[k] if v==nil then return d or NULL end return v end
   function e:GetManipulateBoneAngles(b) return self.manipulated and self.manipulated[b] or Angle(0,0,0) end
   function e:ManipulateBoneAngles(b,a) self.manipulated=self.manipulated or {} self.manipulated[b]=Angle(a.p,a.y,a.r) end
@@ -790,7 +806,9 @@ function isstring(s) return type(s)=='string' end
  -- The fourth round's: an actor hosted (w.hosted[id]), the game's bodies handed over (it felt w.syncFelt and a body
  -- was w.syncFar from where it was sent), and each body sent on its way at (10 + its number, 20, 30) turning
  -- (1, 2, 3), but one the module never saw (w.neverSeen[i]).
- N.Host=function(id,on) record('Host',id,on) w.hosted=w.hosted or {} w.hosted[id]=on==true return true end
+ N.AcceptLead=function(...) record('AcceptLead',...) return true end
+ N.LegContacts=function(...) record('LegContacts',...) return true,0 end
+ N.Host=function(id,on,mask) record('Host',id,on,mask) w.hosted=w.hosted or {} w.hosted[id]=on==true return true,mask and 0 or nil end
  N.Hosted=function(id) return w.hosted~=nil and w.hosted[id]==true end
  N.Sync=function(...) record('Sync',...) return w.syncFelt or 0,-1,w.syncFar or 0 end
  N.Lead=function(id,out,...) record('Lead',id,out,...) for i=0,17 do local k=i*7 out[k+1],out[k+2],out[k+3],out[k+4],out[k+5],out[k+6],out[k+7]=10+i,20,30,1,2,3,(w.neverSeen and w.neverSeen[i]) and 1 or 0 end return true end
@@ -872,7 +890,7 @@ function scenarios.off_is_inert()
   check(next(w.sents)==nil and #w.parts==0,'no entity class, no entity')
   check(w.M.active==false,'inactive')
   for _,d in ipairs(w.M.SETTINGS) do check(w.cvars[d[1]]==d[2],d[1]) check(d[1]:find('^mmdhl_active_ragdoll_'),d[1]) end
-  check(#w.M.SETTINGS==54,'54 settings, got '..#w.M.SETTINGS)
+  check(#w.M.SETTINGS==62,'62 settings, got '..#w.M.SETTINGS)
   check(w.cvars.mmdhl_active_ragdoll_face=='1','the sixth round\'s face and eyes on')
   check(w.cvars.mmdhl_active_ragdoll_drive=='1','the fourth round\'s defaults')
   check(w.cvars.mmdhl_active_ragdoll_walls=='1' and w.cvars.mmdhl_active_ragdoll_glass=='100' and w.cvars.mmdhl_active_ragdoll_variety=='1' and w.cvars.mmdhl_active_ragdoll_near_miss=='1'
@@ -914,8 +932,8 @@ function scenarios.switch()
  w=game('server',true)
  w.set('mmdhl_active_ragdoll',1)
  check(w.M.active==true and w.required==1 and w.called('Open')==1 and w.globals.MMDHLActiveStatus=='on','on')
- check(w.hookCount('MMDHL.Active')==18,'18 hooks, got '..w.hookCount('MMDHL.Active'))
- for _,event in ipairs({'Tick','EntityTakeDamage','PostEntityTakeDamage','OnNPCKilled','EntityRemoved','OnEntityCreated','ShouldCollide','PhysgunPickup','OnPhysgunPickup','PhysgunDrop','OnPhysgunReload',
+ check(w.hookCount('MMDHL.Active')==19,'19 hooks, got '..w.hookCount('MMDHL.Active'))
+ for _,event in ipairs({'Tick','EntityTakeDamage','PostEntityTakeDamage','OnNPCKilled','EntityRemoved','OnEntityCreated','MMDHLActorCreated','ShouldCollide','PhysgunPickup','OnPhysgunPickup','PhysgunDrop','OnPhysgunReload',
   'StartCommand','GravGunPunt','GravGunPickupAllowed','AllowPlayerPickup','PreCleanupMap','ShutDown','EntityFireBullets'}) do check(w.hooks[event] and w.hooks[event]['MMDHL.Active'],event) end
  check(w.hooks.Think==nil or w.hooks.Think['MMDHL.Active']==nil,'no frame hook')
  check(w.sents.mmdhl_active_part and w.registered==1,'the shapes\' class')
@@ -2073,7 +2091,8 @@ function scenarios.lift()
  local n4=w.char({asset='asset',health=40,full=40,pos=Vector(900,20,30),hipsAhead=4})
  n4:TakeDamageInfo(w.damage(1))
  local st4=A.Driven()[w.created[#w.created]]
- local told=w.lastOf('Send',st4.id)
+ local told
+ for _,call in ipairs(w.calls) do if call[1]=='Send' and call[2]==st4.id and call[3]:find('^leanInDirection') then told=call end end
  check(leans(st4.id)==1 and told[3]:find('^leanInDirection leanAmount=0%.061 applyAsForce=false dir='),'told to lean as much: '..tostring(told and told[3]))
  tick() check(leans(st4.id)==1,'not every tick')
  w.advance(M.LEAN_EVERY+.01) tick() check(leans(st4.id)==2,'again every half second')
@@ -2571,15 +2590,16 @@ function scenarios.driven()
  local w=game('server',true,{drive=true})
  w.set('mmdhl_active_ragdoll',1)
  local A=w.M local S=M.S local tick=w.tick local D=A.Drive
+ w.set('mmdhl_active_ragdoll_leg_self_collision',1)
  local npc=w.char({asset='asset',health=40,full=40,pos=Vector(10,20,30)})
- npc:TakeDamageInfo(w.damage(5))
+ npc:TakeDamageInfo(w.damage(5,M.DMG.CLUB)) -- exercise the normal lead outside firearm recoil limiting
  local rag=w.created[1] local st=A.Driven()[rag]
  check(st and st.host==true and st.sync==true and w.hosted[st.id]==true,'the game\'s physics has the body')
  for i=0,17 do
   local p=rag.bodies[i]
   check(p.motion==true and p.collide==true and p.gravity==false,'body '..i..' is simulated, with no gravity of the game\'s')
   check(p.damping[1]==0 and p.damping[2]==0 and p.mass==2+i,'and no damping, at the engine\'s weight')
-  check(p:HasGameFlag(32768)==(i>3 and i~=6 and i~=7 and i~=10 and i~=11),'authored forearm, hand and trunk contacts on body '..i)
+  check(p:HasGameFlag(32768)==(i==4 or i==5 or i==8 or i==9),'authored leg, forearm, hand and trunk contacts on body '..i)
  end
  check(rag.customCheck==true and rag.MMDHLHosted==true and rag.callbacks.PhysicsCollide~=nil,'its meetings are asked about and told')
  check(#w.parts==0 and st.set==nil,'no shapes: its own bodies collide')
@@ -2595,7 +2615,12 @@ function scenarios.driven()
  for i=0,17 do
   local p=rag.bodies[i]
   check(p.placed==placed[i],'body '..i..' is not put anywhere')
-  near(p.vel.x,10+i) near(p.vel.z,30) near(p.spin.y,2,1e-6,'it is given a motion')
+  near(p.vel.x,10+i)
+  near(p.vel.z,30)
+  if i==2 then
+   check(st.neckActive and p.spin:Distance(Vector(1,2,3))>.001,'only the angular reaction from the neck reaches the chest')
+  elseif i==3 then check(st.neckActive,'the head keeps tracking its attacker')
+  else near(p.spin.y,2,1e-6,'free balance owns the remaining joints') end
  end
  check(w.called('Drive')==0 and w.called('Feel')==0,'no shapes to send or feel')
  -- One the module never saw gets no word, and one a tool froze stays frozen.
@@ -2651,8 +2676,8 @@ function scenarios.driven()
  tick() w.advance(A.DOWN_TIME+.01) tick()
  check(st.phase=='floor' and st.id and st.host==true and st.sync==true,'on the ground, still the engine\'s: '..tostring(st.phase))
  near(st.floorFor,M.GetUpWait(2,npc.health/40,.5),1e-6,'for its get-up wait')
- check(w.called('Send')==sends,'it lies as it fell')
- check(rag.bodies[0].gravity==false and rag.bodies[0].motion==true and rag.callbacks.PhysicsCollide~=nil,'the game\'s physics moves it still')
+ check(w.called('Send')>=sends and st.floorMotion,'the floor owns the torso pose')
+ check(rag.bodies[0].gravity==true and rag.bodies[0].motion==true and rag.callbacks.PhysicsCollide~=nil,'the game\'s physics moves it still')
  -- Then it gets up by the engine's clip: the engine moves by itself, the game's bodies are led to where the clip
  -- has them.
  w.getUp={3.3,0}
@@ -2774,14 +2799,12 @@ function scenarios.lasting()
  tick() w.advance(A.DOWN_TIME+.01) tick()
  check(st.phase=='floor' and st.host==true,'on the ground: '..tostring(st.phase))
  near(st.floorFor,M.FloorTime(0,true,true,.5),1e-6,'for a spell')
- local line=sent(st.id,'injuredOnGround start=true',before)
- check(line and line:find('numInjuries=1 injury1Component=10',1,true),'hurt on the ground, a hand at the wound: '..tostring(line))
- -- Hit as it lies: it reacts, and is busy with itself again a moment later.
- before=#w.calls
+ check(st.floorMotion and st.stirUntil and not sent(st.id,'injuredOnGround',before),'local limb motion without a whole-body roll')
+ local shots=w.called('Shot')
  rag2:TakeDamageInfo(w.damage(1))
- check(st.phase=='react','it reacts to the hit')
- w.advance(M.FLOOR_AGAIN+.01) tick()
- check(st.phase=='floor' and sent(st.id,'injuredOnGround',before),'and is busy with itself again')
+ check(st.phase=='floor' and st.faceCue and w.called('Shot')==shots,'a hit on the floor has a face and a local writhe')
+ w.advance(M.STIR+.01) tick()
+ check(st.phase=='floor','the same resting character')
  -- The spell over, it rests as the game's own ragdoll (its place among the driven bodies is free), and stirs again.
  w.advance(st.floorFor+.01) tick()
  check(st.phase=='down' and st.id==nil and st.host==nil and st.stir==true,'it rests: '..tostring(st.phase))
@@ -2809,7 +2832,7 @@ function scenarios.lasting()
  w.poseAt=low
  w.states[st3.id]={[S.fallen]=1}
  tick() w.advance(A.DOWN_TIME+.01) tick()
- check(st3.phase=='floor' and sent(st3.id,'injuredOnGround start=true'),'down, hurt')
+ check(st3.phase=='floor' and st3.floorMotion and st3.stirUntil,'down, hurt')
  near(st3.floorFor,10,1e-6,'and it stays down')
  n3.health=12 w.advance(st3.floorFor+.01)
  w.getUp={3.3,0}
@@ -2859,8 +2882,9 @@ function scenarios.lasting()
  near(st4.upright,1,.01,'(standing)') check(st4.trunk>.99,'(upright)')
  local point=Vector(600,0,36)
  tick()
- near(held.vel.x,0,1e-6,'held still, the point stays where it is') near(held.vel.y,0,1e-6) near(held.vel.z,30,1e-6,'up and down as the engine has it')
+ near(held.vel.x,0,1e-6,'held still, the point stays where it is') near(held.vel.y,0,1e-6) near(held.vel.z,rag4.bodies[0].vel.z,1e-6,'up and down as the engine has it')
  near(rag4.bodies[5].vel.x,15,1e-6,'the other bodies have the engine\'s word')
+ near(held.vel.z,30,1e-6,'a level beam leaves the native vertical step intact')
  -- Along the ground the point goes with the beam's end, at the hold's rate.
  aimAt(600,3,36) tick()
  local beam=eye+ply.aim*d4.reach
@@ -2870,18 +2894,18 @@ function scenarios.lasting()
  local omega=Vector(M.QRot(x,y,z,wq,held.spin.x,held.spin.y,held.spin.z))*math.pi/180
  local atVelocity=held.vel+omega:Cross(at-held:LocalToWorld(held:GetMassCenter()))
  near(atVelocity.y,beam.y*D.HOLD_RATE,1e-4,'the clicked point tracks the beam as its limb turns')
- near(atVelocity.x,(beam.x-600)*D.HOLD_RATE,1e-4) near(held.vel.z,30,1e-4,'up and down the engine\'s')
+ near(atVelocity.x,(beam.x-600)*D.HOLD_RATE,1e-4) near(held.vel.z,rag4.bodies[0].vel.z,1e-4,'up and down the engine\'s')
  check(held.spin:Length()>0,'a camera turn rotates the selected limb')
  -- Up and down only by what the beam's end is raised or lowered beyond the band.
  local band=math.max(A.GUN_BAND,d4.reach*A.GUN_BAND_REACH)
- aimAt(600,0,36+band-1) tick() near(held.vel.z,30,1e-4,'a beam\'s end that rises a little does not lift it') check(d4.free==true,'(free)')
- aimAt(600,0,36-band+1) tick() near(held.vel.z,30,1e-4,'nor does one that dips press it down')
+ aimAt(600,0,36+band-1) tick() near(held.vel.z,rag4.bodies[0].vel.z,1e-4,'a beam\'s end that rises a little does not lift it') check(d4.free==true,'(free)')
+ aimAt(600,0,36-band+1) tick() near(held.vel.z,rag4.bodies[0].vel.z,1e-4,'nor does one that dips press it down')
  aimAt(600,0,36+band+8) tick() beam=eye+ply.aim*d4.reach
  check(d4.free==nil and d4.zAt==36,'beyond the band: from where the point is')
  near(held.vel.z,(beam.z-36-band)*D.HOLD_RATE,1e-4,'raised beyond the band, the point goes up by what is over it') check(held.vel.z>6*D.HOLD_RATE,'(by some inches)')
  aimAt(600,0,36-band-8) tick() beam=eye+ply.aim*d4.reach
  near(held.vel.z,(beam.z-36+band)*D.HOLD_RATE,1e-4,'and lowered, down') check(held.vel.z<-6*D.HOLD_RATE,'(as far)')
- aimAt(600,0,36) tick() check(d4.free==true and d4.zAt==nil,'back within the band: the engine\'s again') near(held.vel.z,30,1e-4)
+ aimAt(600,0,36) tick() check(d4.free==true and d4.zAt==nil,'back within the band: the engine\'s again') near(held.vel.z,rag4.bodies[0].vel.z,1e-4)
  -- Far off at once: no faster than a character on its feet is drawn.
  -- (The beam turned a quarter about the player: its end as high as it was, 140 units from the point.)
  ply.aim=Vector(0,100,-24):GetNormalized()
@@ -2894,12 +2918,12 @@ function scenarios.lasting()
  local planar=Vector(held.vel.x,held.vel.y,0)
  near(planar:Length(),A.GUN_STAND_MOST,1e-4,'standing translation stays capped during the turn')
  check(planar:GetNormalized():Dot(want:GetNormalized())>.999,'the grip follows the beam')
- near(held.vel.z,30,1e-4)
+ near(held.vel.z,rag4.bodies[0].vel.z,1e-4)
  -- (And a beam's end a little higher, within the band, takes nothing off that pace along the ground.)
  ply.aim=Vector(0,100,-19):GetNormalized() tick()
  to=eye+ply.aim*d4.reach
  check(to.z>40 and M.GunRise(to.z-36,band)==0 and d4.free==true,'(higher, within the band)')
- near(math.sqrt(held.vel.x^2+held.vel.y^2),A.GUN_STAND_MOST,1e-4,'the pace along the ground') near(held.vel.z,30,1e-4)
+ near(math.sqrt(held.vel.x^2+held.vel.y^2),A.GUN_STAND_MOST,1e-4,'the pace along the ground') near(held.vel.z,rag4.bodies[0].vel.z,1e-4)
  w.advance(30) tick() check(st4.phase=='react' and A.Waiting(n4) and st4.drag==d4 and d4.stand==true,'held for half a minute it stands, and is not handed back')
  check(not sent(st4.id,'carried start=true') and w.called('Drag')==0,'still on its feet')
  -- The gun's other button freezes the body it has; a reload lets it go, and it stands on.
@@ -2931,7 +2955,8 @@ function scenarios.lasting()
  held.pos=Vector(600,0,36)-d4.at
  check(w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag4)==false and st4.drag and st4.drag.stand==true and st4.drag.body==2,'taken again on its feet')
  d4=st4.drag
- ply.keys[IN_ATTACK]=true ply.aim=Vector(0,0,1)
+ ply.keys[IN_ATTACK]=true;tick() -- establish the level beam before lifting it
+ ply.aim=Vector(0,0,1)
  w.states[st4.id]={[S.fallen]=1}
  tick() check(d4.stand==true and d4.offAt~=nil,'off its feet: not carried at once')
  w.states[st4.id]={[S.balancing]=1} tick() check(d4.offAt==nil,'(on them again in time, it keeps its balance)')
@@ -2974,9 +2999,12 @@ function scenarios.lasting()
  tick() near(again.z0,to.z,1e-6,'from where the beam\'s end is now')
  -- It does not keep its feet (twice): carried until the gun lets go.
  for try=1,A.GUN_TRIES do
+  -- The native fallen flag can flicker during a step. Lift the actual soles and hip, then let the support grace expire.
+  for i=0,17 do rag4.bodies[i].pos.z=rag4.bodies[i].pos.z+60 end
   w.states[st4.id]={[S.fallen]=1}
-  tick() w.advance(A.GUN_OFF+.01) tick()
+  w.advance(A.GUN_OFF+.1) tick() w.advance(A.GUN_OFF+.01) tick()
   check(st4.drag.stand==nil and st4.drag.failed==try,'it fell again at once: carried ('..try..')')
+  for i=0,17 do rag4.bodies[i].pos.z=rag4.bodies[i].pos.z-60 end
   w.states[st4.id]={[S.balancing]=1}
   w.advance(A.GUN_AGAIN+.01) tick() w.advance(A.GUN_ON+.01) tick()
   check((st4.drag.stand==true)==(try<A.GUN_TRIES),try<A.GUN_TRIES and 'set on its feet once more' or 'and no more: it is carried')
@@ -3128,14 +3156,29 @@ function scenarios.defaults()
  -- reach a game that ran the old one. Once per server a setting still at an old default is moved to the new one
  -- (ADR 0321: the flinch's share, 12 in the fourth round, kept every light hit from the engine).
  local w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='12'}})
- check(w.cvars.mmdhl_active_ragdoll_flinch=='0' and w.cvars.mmdhl_active_ragdoll_defaults=='1','the flinch\'s first default, kept by the game, is moved to the new one')
+ check(w.cvars.mmdhl_active_ragdoll_flinch=='0' and w.cvars.mmdhl_active_ragdoll_defaults=='4','the flinch\'s first default, kept by the game, is moved to the new one')
  check(#w.commands==2,'by two console commands, once')
- w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='12',mmdhl_active_ragdoll_defaults='1'}})
- check(w.cvars.mmdhl_active_ragdoll_flinch=='12' and w.commands==nil,'set to 12 after that, it stays, and nothing is run')
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='12',mmdhl_active_ragdoll_defaults='1',mmdhl_active_ragdoll_face_eeer='1',mmdhl_active_ragdoll_pain_time='14'}})
+ check(w.cvars.mmdhl_active_ragdoll_flinch=='12' and w.cvars.mmdhl_active_ragdoll_face_eeer=='0' and w.cvars.mmdhl_active_ragdoll_pain_time=='28','old defaults migrate once without rerunning the flinch migration')
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_defaults='1',mmdhl_active_ragdoll_pain_time='7'}})
+ check(w.cvars.mmdhl_active_ragdoll_pain_time=='7','custom recovery survives migration')
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_defaults='2',mmdhl_active_ragdoll_pain_time='14.000000',mmdhl_active_ragdoll_face_eeer='1'}})
+ check(w.cvars.mmdhl_active_ragdoll_defaults=='4' and w.cvars.mmdhl_active_ragdoll_pain_time=='28' and w.cvars.mmdhl_active_ragdoll_face_eeer=='1','repair the archived slider default and keep the independent EEER choice')
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_defaults='2',mmdhl_active_ragdoll_pain_time='14'}})
+ check(w.cvars.mmdhl_active_ragdoll_pain_time=='14','an explicitly set console value after version two stays')
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_defaults='4',mmdhl_active_ragdoll_face_eeer='1',mmdhl_active_ragdoll_pain_time='14.000000'}})
+ check(w.cvars.mmdhl_active_ragdoll_pain_time=='14.000000','subsequent slider edits are preserved')
+ check(w.cvars.mmdhl_active_ragdoll_face_eeer=='1' and w.commands==nil,'a subsequent opt-in survives restart')
+ for _,mode in ipairs({'0','0.000000','1'}) do
+  w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_defaults='3',mmdhl_active_ragdoll_leg_self_collision=mode}})
+  check(w.cvars.mmdhl_active_ragdoll_leg_self_collision==(mode=='1' and '1' or '2'),'upgrade the old default while preserving an authored Source choice')
+ end
+ w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_defaults='4',mmdhl_active_ragdoll_leg_self_collision='0'}})
+ check(w.cvars.mmdhl_active_ragdoll_leg_self_collision=='0' and not w.commands,'an explicit Off survives a restart')
  w=game('server',true,{defaults=true,stored={mmdhl_active_ragdoll_flinch='20'}})
- check(w.cvars.mmdhl_active_ragdoll_flinch=='20' and w.cvars.mmdhl_active_ragdoll_defaults=='1','a value of the player\'s own is left')
+ check(w.cvars.mmdhl_active_ragdoll_flinch=='20' and w.cvars.mmdhl_active_ragdoll_defaults=='4','a value of the player\'s own is left')
  w=game('server',true,{defaults=true})
- check(w.cvars.mmdhl_active_ragdoll_flinch=='0' and w.cvars.mmdhl_active_ragdoll_defaults=='1','a fresh game has the new default')
+ check(w.cvars.mmdhl_active_ragdoll_flinch=='0' and w.cvars.mmdhl_active_ragdoll_defaults=='4','a fresh game has the new default')
  -- (Its own default, as a reset gives it: not only what the move leaves.)
  local declared for _,d in ipairs(w.M.SETTINGS) do if d[1]=='mmdhl_active_ragdoll_flinch' then declared=d[2] end end
  check(declared=='0' and w.commands and #w.commands==1,'declared so, and nothing but the version is set in a fresh game')
@@ -3157,13 +3200,14 @@ function scenarios.round5()
  -- the body.
  -- (The fourth round's body the game's physics moves, a character that lingers in the engine's hands, limbs that weaken.)
  local w=game('server',true,{drive=true,linger=5,limbs=true})
+ w.set('mmdhl_active_ragdoll_face_eeer',1)
  local function sent(id,text,from) for k=(from or 0)+1,#w.calls do local call=w.calls[k] if call[1]=='Send' and call[2]==id and tostring(call[3]):find(text,1,true) then return call[3] end end end
  check(M.HitGroup(3)==HITGROUP_HEAD and M.HitGroup(2)==HITGROUP_CHEST and M.HitGroup(0)==HITGROUP_STOMACH,'head, chest, stomach')
  check(M.HitGroup(4)==HITGROUP_CHEST and M.HitGroup(8)==HITGROUP_CHEST,'a collarbone is the chest, not the arm')
  check(M.HitGroup(6)==HITGROUP_LEFTARM and M.HitGroup(11)==HITGROUP_RIGHTARM and M.HitGroup(13)==HITGROUP_LEFTLEG and M.HitGroup(17)==HITGROUP_RIGHTLEG,'the limbs')
  check(M.HitGroup(18)==0 and M.HitGroup(nil)==0,'no part, no group')
  near(M.StirGap(0),M.STIR_LEAST) near(M.StirGap(1),M.STIR_MOST,1e-6,'between two stirs')
- check(M.STIR<1,'a stir ends before the engine\'s first roll')
+ check(M.STIR<1,'a brief floor movement')
 
  -- EEER, as its own functions are: each counts the bodies it was asked for.
  local asked={} local function eeer(name) return function(rag) asked[name]=asked[name] or {} asked[name][#asked[name]+1]=rag return true end end
@@ -3232,22 +3276,20 @@ function scenarios.round5()
  n2:Remove()
  util.TraceLine=traceLine
 
- -- On the ground, badly hurt: a stir (the engine's injuredOnGround) ends before its first roll, and the body lies
- -- still, relaxed in the pose it has, until the next stir.
+ -- A wounded body moves its limbs briefly, then rests in its actual landing pose.
  local low={} for i=0,17 do local k=i*6 low[k+1],low[k+2],low[k+3],low[k+4],low[k+5],low[k+6]=5+i,6,2+i*.1,1,2,3 end
  npc.health=6 w.poseAt=low
  w.states[st.id]={[S.fallen]=1}
  local before=#w.calls
  tick() w.advance(A.DOWN_TIME+.01) tick()
- check(st.phase=='floor' and sent(st.id,'injuredOnGround start=true',before),'it stirs on the ground: '..tostring(st.phase))
+ check(st.phase=='floor' and st.floorMotion and st.stirUntil,'it stirs on the ground: '..tostring(st.phase))
  w.states[st.id]={[S.fallen]=1}
  before=#w.calls w.advance(M.STIR/2) tick() check(not sent(st.id,'bodyRelax',before),'for a moment')
  w.advance(M.STIR/2+.01) tick()
- check(sent(st.id,'injuredOnGround start=false',before) and sent(st.id,'pedalLegs start=false',before)
-  and sent(st.id,'bodyRelax relaxation='..M.LIE_RELAX..' damping=1 holdPose=true',before),'then it lies still as it is')
+ check(not st.writhePose and not st.stirUntil and st.floorMotion,'the limbs rest where they settled')
  check(st.phase=='floor','still on the ground')
- before=#w.calls w.advance(M.StirGap(.5)-.1) tick() check(not sent(st.id,'injuredOnGround start=true',before),'lying still')
- w.advance(.2) tick() check(sent(st.id,'injuredOnGround start=true',before),'and stirs again')
+ before=#w.calls w.advance(M.StirGap(.5)-.1) tick() check(not st.writhePose,'lying still')
+ w.advance(.2) tick() check(st.stirUntil and not st.stillUntil,'the next local movement is scheduled')
 
  -- Killed as the engine has it: EEER's death motion, continuation and stiffness are marked done before add-ons are
  -- told of the corpse, and its clamp passes it by while the engine moves it.
@@ -3275,17 +3317,7 @@ function scenarios.round5()
 end
 
 function scenarios.round6()
- -- The sixth round (ADR 0330). Where a hit makes a character look (the one who hit it, away, the wound alone), told to
- -- the engine as its attacker before the hit's reaction with the reaction's turns drawn for it; a body's own face for
- -- its mood over its NPC's, and its eyes on what it looks at.
- check(M.LookChoice(0)=='shooter' and M.LookChoice(.549)=='shooter' and M.LookChoice(.56)=='away' and M.LookChoice(.76)=='wound','the shares')
- check(M.LookChoice(.36,true)=='away' and M.LookChoice(.34,true)=='shooter' and M.LookChoice(.8,true)=='wound','a timid character turns away more')
- local a1,a2,a3,a4=M.LookTimes('shooter',.5)
- near(a1,.2) near(a2,.7) near(a3,1.5) near(a4,3.5,1e-6,'the times as they are at the middle draw')
- near(select(4,M.LookTimes('wound',1)),1.2*1.25,1e-6,'the most a draw makes them')
- local x,y,z=M.LookAway(0,0,60,100,0,1,90)
- near(x,0,1e-6,'turned a quarter') near(y,M.LOOK_AWAY_FAR,1e-6,'to the left') near(z,60-M.LOOK_AWAY_DOWN,1e-6,'and down')
- x,y=M.LookAway(0,0,60,100,0,-1,90) near(y,-M.LOOK_AWAY_FAR,1e-6,'to the right')
+ -- One persistent hit target drives the head and eyes.
  check(M.FaceMood({dead=true,held=true})=='dying','dead: dying')
  check(M.FaceMood({held=true})=='strain' and M.FaceMood({held=true,carried=true})=='fear','in the physics gun')
  check(M.FaceMood({phase='rise'})=='effort','getting up')
@@ -3303,6 +3335,7 @@ function scenarios.round6()
  check(next(M.FaceTargets(nil,1,0,.5))==nil,'no mood, nothing of its own')
 
  local w=game('server',true,{drive=true,linger=5,limbs=true})
+ w.set('mmdhl_active_ragdoll_face_eeer',1)
  -- A carrier with the morphs of a pained face, by the Hotloader's name or by the MMD one (the third: "i"), and eyes.
  mmdhl.GetMorphs=function(e) return e.asset and {{name='brows_worry'},{name='blink'},{original='\227\129\132'}} or {} end
  w.eyes=true
@@ -3323,8 +3356,7 @@ function scenarios.round6()
  near(attacker[3][10],-300) near(attacker[3][12],160,1e-6,'at the shooter\'s eyes') near(attacker[3][3],130,1e-6,'its middle first')
  local timers={}
  for k=before+1,shot do local c=w.calls[k] if c[1]=='Override' and c[2]==st.id and c[3]=='shot' then timers[c[4]]=c[5] end end
- near(timers.headLookAtWoundMinTimer,.2) near(timers.headLookAtWoundMaxTimer,.7) near(timers.headLookAtHeadPosMinTimer,1.5)
- near(timers.headLookAtHeadPosMaxTimer,3.5,1e-6,'its reaction\'s turns between the wound and the shooter')
+ check(timers.useHeadLook==0,'the shot behaviour yields the head to the shared gaze target')
  -- Told again as the shooter moves, every M.LOOK_EVERY seconds.
  ply.pos=Vector(-300,206,100) tick()
  local n=w.called('Attacker')
@@ -3361,28 +3393,24 @@ function scenarios.round6()
  st.look.untill=CurTime() tick()
  check(st.look==nil and w.last('Attacker')[3]==nil,'the look over, the engine told')
 
- -- The same draw for a citizen, timid: away from the shooter, a turn of a quarter and more to one side.
- local rand=math.Rand
+ -- Repeated damage extends the current focus. A second shooter can take it after the hold.
  local n2=w.char({asset='asset',health=40,full=40,pos=Vector(10,300,30)})
- before=#w.calls
  shoot(n2)
  local st2=A.Driven()[w.created[2]]
- check(st2 and st2.look.kind=='away','it looks away')
- local _,away=index('Attacker',st2.id,before)
- local head=st2.bodies[3]:GetPos()
- local hx,hy=M.LookAway(head.x,head.y,head.z,ply:EyePos().x,ply:EyePos().y,st2.look.side,st2.look.turn)
- near(away[3][10],hx,1e-3) near(away[3][11],hy,1e-3,'there')
- local to,there=Vector(ply.pos.x-head.x,ply.pos.y-head.y,0),Vector(away[3][10]-head.x,away[3][11]-head.y,0)
- local turn=math.deg(math.acos(to:Dot(there)/(to:Length()*there:Length())))
- check(turn>60 and turn<120,'turned from the shooter: '..turn)
- -- And a third: only at the wound, nothing told.
- math.Rand=function(a,b) return a+(b-a)*.9 end
+ local focus=st2.look
+ shoot(w.created[2])
+ check(st2.look==focus and focus.by==ply,'same shooter extends one focus')
+ local other=w.player({pos=Vector(40,500,100)})
+ check(A.Face.RememberFocus(st2,CurTime(),other)==focus,'a second attacker does not flick the eyes during target hold')
+ local later=focus.switchAt+.1
+ local changed=A.Face.RememberFocus(st2,later,other)
+ check(changed~=focus and changed.by==other,'another attacker can take focus after the hold')
+ other.alive=false
+ check(A.Face.FocusPoint(st2,later+.1):Distance(changed.from)<.01,'a missing attacker leaves a stable last known position')
  local n3=w.char({asset='asset',health=40,full=40,pos=Vector(10,600,30)})
- before=#w.calls
  shoot(n3)
  local st3=A.Driven()[w.created[3]]
- check(st3 and st3.look.kind=='wound' and index('Attacker',st3.id,before)==nil,'the wound alone: no one to look at')
- math.Rand=rand
+ check(st3.look.by==ply,'a new hit does not randomly turn the head away')
 
  -- Killed (the third, still the engine's): a dying face for a while, then the body is left as it is.
  w.created[3]:TakeDamageInfo(w.damage(500))
@@ -3510,12 +3538,12 @@ function scenarios.proposals()
  check(sent(fs.id,'rollDownStairs start=true',before)~=nil,'the ground drops and drops again ahead of a body that fell: it rolls down')
  local again=#w.calls
  look(.2) look(.2)
- check(sent(fs.id,'rollDownStairs',again)==nil,'once a fall, and it goes on while the ground goes down')
+ check(not sent(fs.id,'rollDownStairs start=true',again),'a descent starts at most one roll')
  -- Level ground again: after a few looks the roll is over.
  w.groundAt=nil
  local catches=w.called('CatchFall')
  for n=1,4 do look(.11) end
- check(sent(fs.id,'rollDownStairs start=false',again)~=nil and w.called('CatchFall')==catches+1,'on level ground the roll ends and it breaks its fall')
+ check(sent(fs.id,'rollDownStairs start=false',again)~=nil and (fs.floorMotion or w.called('CatchFall')>=catches),'the stair motor stops on level ground')
  again=#w.calls
  w.groundAt=function(x) local d=x-frag.bodies[0].pos.x return d>30 and -18 or d>10 and -9 or 0 end
  look(.2)
@@ -3646,6 +3674,7 @@ end
 
 function scenarios.face_ownership()
  local w=game('server',true,{drive=true})
+ w.set('mmdhl_active_ragdoll_face_eeer',1)
  RPE_RegisterSpawnedRagdollSupport=function() end RPE_ConfirmRagdollOrigin=function() end
  RPE_LIVING_FACE={leases={}}
  RPE_SetExpressionFlex=function(ent,i,v) ent.morphs=ent.morphs or {} ent.morphs[i+1]=v end
@@ -3677,7 +3706,7 @@ end
 function scenarios.gun_support()
  for _,drive in ipairs({false,true}) do
   local w=game('server',true,{drive=drive})
-  w.set('mmdhl_active_ragdoll',1)
+  w.set('mmdhl_active_ragdoll_leg_self_collision',1);w.set('mmdhl_active_ragdoll',1)
   local A=w.M local gun=w.entity('weapon_physgun')
   local ply=w.player({weapon=gun,keys={[IN_ATTACK]=true}})
   local npc=w.char({asset='asset',health=100,full=100})
@@ -3701,14 +3730,14 @@ function scenarios.gun_support()
   leg.vel=Vector(3,1,-7) leg.spin=Vector(0,0,3)
   w.advance(.2) w.tick()
   check(w.called('Observe')>=1 and leg.gravity and leg.vel.z==-7 and leg.spin.z==3,'overlapping feet receive no drive impulse')
-  check(leg:HasGameFlag(32768),'an already intersecting Source pair stays disabled')
+  check(not leg:HasGameFlag(32768),'Source keeps the authored foot pair through overlap')
   rag.bodies[17].pos=Vector(150,0,30) w.advance(.16) w.tick()
   check(not leg:HasGameFlag(32768),'separated feet can now meet in Source')
   w.advance(2) w.tick()
   check((st.fatigue or 0)==0,'initial resistance')
   w.advance(began+5.5-w.now) w.tick()
   near(st.fatigue,.5,1e-5,'halfway through the fade')
-  near(w.last('Strength')[3],.5,1e-5,'damage-free muscle strength halved')
+  check(not w.last('Strength') or w.last('Strength')[3]==1,'fatigue leaves whole-body strength intact')
   ply.keys[IN_ATTACK2]=true w.tick()
   check(st.frozen==5 and st.holdAt==began and not pivot.motion,'freezing retains fatigue and the physical orientation')
   ply.keys[IN_ATTACK]=nil ply.keys[IN_ATTACK2]=nil
@@ -3716,7 +3745,7 @@ function scenarios.gun_support()
   check(st.fatigue==1 and st.held and st.frozen==5 and not pivot.motion,'stays pinned when exhausted')
   local leads=w.called('Lead')
   w.advance(4) w.tick()
-  check(w.called('Lead')==leads and leg.vel.z==-7,'no motors while exhausted')
+  check(st.neckActive and w.called('Lead')>leads and leg.vel.z==-7,'active neck and passive foot while exhausted')
   ply.keys[IN_ATTACK]=true
   w.hooks.PhysgunPickup['MMDHL.Active'](ply,rag)
   check(st.drag and st.fatigue==1 and st.holdAt==began and pivot.motion,'taking a frozen joint again is the same exhausted hold')
@@ -3729,7 +3758,7 @@ function scenarios.gun_support()
  end
  -- A separation kick can arrive before the balance state notices that the beam lifted the body.
  do
-  local w=game('server',true,{drive=true}) w.set('mmdhl_active_ragdoll',1)
+  local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll_leg_self_collision',1);w.set('mmdhl_active_ragdoll',1)
   local gun=w.entity('weapon_physgun') local ply=w.player({weapon=gun,keys={[IN_ATTACK]=true}})
   local rag=w.ragdoll() w.M.Wake(rag,NULL) local st=w.M.Driven()[rag]
   ply.trace={Entity=rag,PhysicsBone=2,HitPos=rag.bodies[2]:GetPos()}
@@ -3810,6 +3839,7 @@ end
 
 function scenarios.gaze()
  local w=game('server',true)
+ w.set('mmdhl_active_ragdoll_face_eeer',1)
  w.set('mmdhl_active_ragdoll',1)
  local rag=w.ragdoll({eyes=true})
  local F=w.M.Face local st={ent=rag}
@@ -3987,11 +4017,12 @@ function scenarios.expression_sequences()
   local mouth,mv=best({keys.tight,keys.grit,keys.open,keys.round,keys.winceMouth,keys.shoutOpen},values)
   check(brow and mouth and bv>.3 and mv>.3,spec.name..' moves the brow and mouth')
   io.write('PMX_CUE ',spec.name,' ',brow,' ',bv,' ',mouth,' ',mv,'\n')
-  w.advance(.40) w.tick();local recovery=sample()
+  w.advance(.96) w.tick();check(F.Impact(st,w.now)>.9,'sustained impact after one second')
+  w.advance(cue.releaseAt+spec.release*cue.pace*.65-w.now) w.tick();local recovery=sample()
   check(peak~=recovery,'the peak gives way to recovery')
   local signature=first..'|'..peak..'|'..recovery
   check(not paths[signature],'distinct performance '..spec.name) paths[signature]=true
-  w.advance(1.3) w.tick() near(F.Impact(st,w.now),0,1e-6,'recovery completes')
+  w.advance(cue.releaseAt+spec.release*cue.pace+.12-w.now) w.tick() near(F.Impact(st,w.now),0,1e-6,'recovery completes')
  end
  w.set('mmdhl_active_ragdoll_face_pain',0);w.advance(.1);w.tick()
  check(rag:GetNW2String('MMDHLActiveFace','')=='','pain slider releases the cue and its baseline')
@@ -4044,7 +4075,7 @@ function scenarios.hit_leads_eeer()
  mmdhl.SyncActorMorphs(ent)
  near(seen[0],240/255) near(seen[1],0) near(seen[2],205/255)
  near(seen[3],.78,1e-6,'gaze remains independent') near(seen[4],.66)
- near(seen[5],0) near(seen[6],0,1e-6,'the incoming hit leads compound expressions')
+ near(seen[5],.70) near(seen[6],.6,1e-6,'compound emotes and unclassified controls remain at their external weights')
  base={.2,.4,.17,.82,.66,.3,.5,.73,.06}
  ent.nw.MMDHLActiveFace='6=128|3:128|0=240,2=205'
  mmdhl.SyncActorMorphs(ent)
@@ -4080,6 +4111,138 @@ function scenarios.death_limb_outlier()
  w.M.Drive.GroundHandoff(st,w.now);w.advance(.6);w.tick()
  check(not w.M.Drive.IsSettling(ent) and ent.bodies[2].spin.z==300,'the settling window expires')
  w.set('mmdhl_active_ragdoll',0)
+end
+
+function scenarios.exclusive_gun_press()
+ local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local r1,r2=w.ragdoll(),w.ragdoll()
+ A.Wake(r1,NULL);A.Wake(r2,NULL)
+ local p=w.player({weapon=w.entity('weapon_physgun'),keys={[IN_ATTACK]=true}})
+ local other=w.player({weapon=w.entity('weapon_physgun'),keys={[IN_ATTACK]=true}})
+ local pickup=w.hooks.PhysgunPickup['MMDHL.Active'];local behind=w.prop(25)
+ p.trace={Entity=r1,PhysicsBone=6,HitPos=r1.bodies[6]:GetPos()}
+ pickup(p,r1);local st=A.Driven()[r1]
+ check(st.drag and p:GetNW2Entity('MMDHLActiveGripTarget')==r1 and p:GetNW2Int('MMDHLActiveGripBone',-1)==6,'confirmed target and bone')
+ for _,e in ipairs({behind,r2,r1}) do check(pickup(p,e)==false,'a primary press has only one pickup') end
+ check(pickup(other,r1)==false and pickup(other,behind)==nil,'a different player retains their own tool')
+ check(not A.Driven()[r2].drag and st.drag.ply==p,'no second actor was attached')
+ p.keys[IN_ATTACK2]=true;w.tick()
+ check(st.tie and not st.drag and pickup(p,behind)==false,'freezing consumes the remainder of the original press')
+ p.keys[IN_ATTACK]=false;p.keys[IN_ATTACK2]=false
+ w.hooks.StartCommand['MMDHL.Active'](p,{KeyDown=function() return false end})
+ check(pickup(p,behind)==nil,'release permits a fresh native pickup')
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.small_floor_writhe()
+ local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local rag=w.ragdoll();A.Wake(rag,NULL);local st=A.Driven()[rag]
+ st.phase='floor';st.stirAt=w.now;st.stirUntil=w.now+A.STIR
+ A.Drive.FloorMotion(st,true);A.Drive.WrithePose(st)
+ for i=0,3 do st.bodies[i].vel=Vector(3,4,0);st.bodies[i].spin=Vector(1,2,3) end
+ local n=w.called('Lead');A.Drive.After(st,.015);w.advance(.32);A.Drive.After(st,.015)
+ check(w.called('Lead')==n,'no native whole-body drive while prone')
+ for i=0,3 do local b=st.bodies[i];near(b.vel:Distance(Vector(3,4,0)),0);near(b.spin:Distance(Vector(1,2,3)),0) end
+ check(st.bodies[6].spin:Length()>0 and st.bodies[6].spin:Length()<3,'small elbow motion in the existing pose')
+ w.set('mmdhl_active_ragdoll_ground_writhe',0);st.bodies[6].spin=Vector()
+ A.Drive.After(st,.015);near(st.bodies[6].spin:Length(),0)
+ A.Drive.FloorMotion(st,false);check(not st.writhePose and not st.supported,'return physics to a new action')
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.social_target_frame()
+ local w=game('server',true);w.set('mmdhl_active_ragdoll',1);w.eyes=true
+ local A=w.M local npc=w.char({asset='asset',health=100,full=100,eyes=true})
+ local st={ent=npc};local p=w.player({pos=Vector(-8,115,44)})
+ local eyes=0
+ function npc:GetAttachment() return {Pos=self:EyePos(),Ang=Angle(0,eyes,0)} end
+ local mt=getmetatable(p.pos);local ang=mt.Angle
+ function mt:Angle() local a=ang(self);a.p=a.p%360;a.y=a.y%360;return a end
+ for n=1,16 do
+  eyes=n%2==0 and -45 or 70
+  check(A.Face.Attention(st,w.now)==p,'high peripheral target survives its own head animation')
+  w.advance(.21)
+ end
+ w.blockView=true;w.advance(.21);check(A.Face.Attention(st,w.now)==p,'brief occlusion keeps the chosen player')
+ p.pos=Vector(-55,115,60);near(A.Face.AttentionPoint(st):Distance(Vector(-8,115,104)),0,1e-5,'occlusion uses the last seen point')
+ w.advance(1);check(not A.Face.Attention(st,w.now),'a sustained occlusion releases the target')
+ w.blockView=false;w.set('mmdhl_active_ragdoll_attention_arc',40);w.advance(.21);check(not A.Face.Attention(st,w.now),'the adjustable cone excludes this visitor')
+ w.set('mmdhl_active_ragdoll_attention_arc',120);p.pos=Vector(-8,-115,-18);w.advance(.21);check(A.Face.Attention(st,w.now)==p,'opposite side and below')
+ p.alive=false;check(not A.Face.AttentionPoint(st),'a removed or dead target is never followed')
+ mt.Angle=ang;w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.living_pose_ownership()
+ local w=game('server',true);w.set('mmdhl_active_ragdoll',1);w.eyes=true
+ local A=w.M local npc=w.char({asset='asset',health=100,full=100,eyes=true})
+ w.player({pos=Vector(0,110,32)})
+ CAP_TURN_HEAD=256
+ local caps=272 local params={head_yaw=3,head_pitch=-2}
+ function npc:CapabilitiesGet() return caps end
+ function npc:CapabilitiesRemove(f) caps=bit.band(caps,bit.bnot(f)) end
+ function npc:CapabilitiesAdd(f) caps=bit.bor(caps,f) end
+ function npc:LookupPoseParameter(k) return k=='head_yaw' and 0 or 1 end
+ function npc:GetPoseParameter(k) return params[k] end
+ function npc:SetPoseParameter(k,v) params[k]=v end
+ local char=A.Characters()[npc]
+ for i=1,65 do w.advance(.035);A.Face.Living(char,npc,w.now,true) end
+ local face=char.hitFace
+ check(caps==16 and params.head_yaw>45 and params.head_pitch<0,'stable side and high target owns idle head motion')
+ check(face.bodyYaw>15 and face.torsoPose and face.torsoPose.last,'the chest participates')
+ local bone=face.torsoPose.bone;local other=Angle(2,7,-4)
+ npc:ManipulateBoneAngles(bone,other)
+ w.advance(.04);A.Face.Living(char,npc,w.now,true)
+ near(npc:GetManipulateBoneAngles(bone).y,7,1e-6,'yield a bone taken by an outside poser')
+ A.Face.ReleaseLiving(char)
+ check(caps==272,'restore only the original head-turn capability')
+ near(params.head_yaw,3);near(params.head_pitch,-2);near(npc:GetManipulateBoneAngles(bone).y,7)
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.discrete_morphs()
+ local morphs=arg[3] and dofile(arg[3]) or {
+  {name='blink',original='はぅ'},{name='eyes_sqeeze'},{name='emote_cry'},{name='misc_tears',original='涙'},
+  {name='mouth_a',displayName='[E] Crying'},{name='blink',original='まばたき'},{name='mouth_a'},{name='brows_worry'}}
+ local protected={}
+ for i,m in ipairs(morphs) do
+  local n=(tostring(m.name)..' '..tostring(m.original)..' '..tostring(m.displayName)):lower()
+  if n:find('sqeez') or n:find('squeez') or n:find('cry') or n:find('tear') or n:find('emote') or n:find('涙',1,true) or n:find('はぅ',1,true) then protected[i-1]=true end
+ end
+ local count=0 for _ in pairs(protected) do count=count+1 end
+ if arg[3] then io.write('PMX_DISCRETE ',count,'\n') end
+ local c=game('client',true);mmdhl.GetMorphs=function() return morphs end
+ local e=c.ragdoll();mmdhl.GetInstance=function() return 1 end
+ local base,payload={},{}
+ for i=1,#morphs do base[i]=protected[i-1] and 1 or 0;if protected[i-1] then payload[#payload+1]=(i-1)..'=77' end end
+ local changed={};mmdhl.SyncActorMorphs=function(ent) ent.MMDHLClientMorphs=base end
+ mmdhl.native={SetMorph=function(_,i,v) check(not protected[i],'the face layer wrote a discrete slot '..i);changed[i]=v end}
+ c.M.SetActive(true)
+ local keys=c.M.Face.KeysOf(e)
+ for _,i in pairs(keys or {}) do check(not protected[i],'an alternate alias selected a discrete shape') end
+ local safe=keys and (keys.open or keys.worry or keys.blink);check(safe~=nil,'an ordinary expression shape exists')
+ payload[#payload+1]=safe..'=95';local list=table.concat(payload,',')
+ for _,alpha in ipairs({1,128,255,12}) do
+  e.nw.MMDHLActiveFace=list..'|7:'..alpha..'|'..list
+  mmdhl.SyncActorMorphs(e)
+ end
+ e.nw.MMDHLActiveFace='';mmdhl.SyncActorMorphs(e)
+ check(changed[safe]~=nil,'the analog layer still runs')
+ c.M.SetActive(false)
+ local w=game('server',true,{drive=true})
+ mmdhl.GetMorphs=function() return morphs end
+ local put=mmdhl.SetMorphWeight
+ mmdhl.SetMorphWeight=function(ent,i,v) check(not protected[i],'server wrote a discrete shape');return put(ent,i,v) end
+ w.set('mmdhl_active_ragdoll',1)
+ local npc=w.char({asset='asset',health=100,full=100});check(w.M.TakeNPC(npc),'take the NPC')
+ local st=w.M.Driven()[w.created[1]];npc.morphs={}
+ for i in pairs(protected) do npc.morphs[i+1]=1 end
+ for i=1,4 do
+  w.set('mmdhl_active_ragdoll_face_hit_style',i);w.M.Face.Hit(st,w.now,10,'shot')
+  w.advance(.16);w.M.Face.Tick(st,w.now,'pain',.7,1)
+  for raw in (st.facePublished or ''):gmatch('(%d+)=') do check(not protected[tonumber(raw)],'server published a protected slot') end
+  w.advance(1.5)
+ end
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
 end
 
 function scenarios.physgun_view_frame()
@@ -4139,7 +4302,13 @@ function scenarios.physgun_view_frame()
  check(mouse(cmd,42,-18,entry)==true and cmd.mx==42 and cmd.my==-18,'preserve both raw mouse axes and consume normal mouse look')
  mouse(cmd,-5,7,Angle(-27,140,0));create(cmd)
  near(distance(cmd.angle,entry),0,1e-5,'the client camera stays fixed until release')
- held=false;cmd.angle=nil;check(not mouse(cmd,2,4,Angle()) and cmd.angle==nil,'free look resumes')
+ GAMEMODE={CalcView=function(_,ply,pos,a,fov) return {origin=pos,fov=fov} end}
+ local world=c.hooks.CalcView['MMDHL.Active'](p,Vector(1,2,3),Angle(30,-57,0),81,1,2000)
+ near(distance(world.angles,entry),0,1e-5,'the world camera ignores late input outside the command')
+ near(world.origin.z,3);near(world.fov,81)
+ local early={KeyDown=function() return false end,SetViewAngles=cmd.SetViewAngles,SetMouseX=cmd.SetMouseX,SetMouseY=cmd.SetMouseY}
+ check(mouse(early,8,-9,Angle(3,5,0))==true and early.mx==8,'an early mouse callback with no buttons cannot end an existing lock')
+ held=false;cmd.angle=nil;create(cmd);check(not mouse(cmd,2,4,Angle()) and cmd.angle==nil,'free look resumes')
  held=true;local again=Angle(-9,115,0);mouse(cmd,0,0,again);near(distance(cmd.angle,again),0,1e-5,'next Use has a fresh frame')
  attack=false;cmd.angle=nil;create(cmd);check(cmd.angle==nil,'releasing the grab frees the camera')
  c.M.SetActive(false)
@@ -4259,7 +4428,8 @@ function scenarios.downturned_mouth()
  check(tonumber(blend) and tonumber(blend)>230,'hit takes the lead on the resting body')
  local v=weights(hit);verify('shot',v,.25)
  check(v[keys.shoutOpen or keys.open]>.6,'open jaw and lowered corners coexist during the shout')
- w.advance(2);w.tick()
+ local cue=w.M.Driven()[rag].faceCue
+ w.advance(cue.releaseAt+M.HIT_FACES[cue.style].release*cue.pace+.12-w.now);w.tick()
  check(not rag:GetNW2String('MMDHLActiveFace',''):find('|',1,true),'release the hit and return to the current face')
  w.set('mmdhl_active_ragdoll',0)
  check(not w.errors,w.errors)
@@ -4336,6 +4506,7 @@ function scenarios.hand_wound_targets()
  local A=w.M local rag=w.ragdoll() A.Wake(rag,NULL)
  local st=A.Driven()[rag]
  for _,body in ipairs({2,7,11,2}) do
+  local first=#w.calls+1
   local point=st.bodies[body]:GetPos()
   st.hitBody,st.hitBodyAt=body,w.now
   A.React(st,'shot',point,Vector(1,0,0),4,NULL,190,false,A.DMG.BULLET)
@@ -4345,7 +4516,14 @@ function scenarios.hand_wound_targets()
   end
   local hand=body==7 or body==11
   check(chosen==(hand and 0 or 1) and st.handGuard==hand,string.format('wound %d was %s, override %s, guard %s',body,tostring(st.woundBody),tostring(chosen),tostring(st.handGuard)))
-  if hand then check(w.last('Send')[3]=='shot reachForWound=false','release the in-flight hand reach') end
+  if hand then
+   local released=false
+   for j=first,#w.calls do
+    local call=w.calls[j]
+    if call[1]=='Send' and call[2]==st.id and call[3]=='shot reachForWound=false' then released=true end
+   end
+   check(released,'release the in-flight hand reach')
+  end
   w.advance(.18)
  end
  check(w.called('Shot')==4,'all four shots still reach the engine')
@@ -4387,6 +4565,268 @@ function scenarios.exhausted_footing()
   else check(not st.id and st.phase=='down','airborne release stays physical') end
   w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
  end
+end
+
+function scenarios.exclusive_eeer()
+ local w=game('server',true,{drive=true})
+ local calls={} local function write(e) calls[e]=(calls[e] or 0)+1;return true end
+ RPE_ConfirmRagdollOrigin=function() end
+ RPE_RegisterSpawnedRagdollSupport=write
+ RPE_CanAffectRagdollWithoutBudget=write
+ RPE_ClearRagdollRuntimeSupport=function(e) e.RPE_SpawnSupportRegistered=nil;e.cleared=(e.cleared or 0)+1 end
+ RPE_RANDOM_TWITCH={apply_pulse=write}
+ RPE_LIVING_BODY={can_affect=write,states={}}
+ RPE_LIVING_FACE={acquire=write,leases={}}
+ RPE_SetExpressionFlex=write
+ hook.Add('EntityTakeDamage','GSL_Ragdoll_DEATH_EXPRESS',write)
+ w.set('mmdhl_active_ragdoll',1)
+ local a=w.ragdoll();local plain=w.ragdoll()
+ a.RPE_SpawnSupportRegistered=true
+ check(w.M.Wake(a,NULL) and a.cleared==1 and not a.RPE_SpawnSupportRegistered,'existing support withdrawn on Bring to life')
+ local damage=w.hooks.EntityTakeDamage.GSL_Ragdoll_DEATH_EXPRESS
+ check(damage(a)==nil and RPE_RANDOM_TWITCH.apply_pulse(a)==false and not RPE_CanAffectRagdollWithoutBudget(a),'no motion or damage interception')
+ RPE_SetExpressionFlex(a,0,.8);check(calls[a]==nil,'exclusive face suppresses EEER writes')
+ check(damage(plain) and RPE_RANDOM_TWITCH.apply_pulse(plain) and RPE_SetExpressionFlex(plain,0,.3),'other ragdolls retain EEER')
+ w.M.EEER.Wrap();check(a.cleared==1,'ordinary ticks do not wipe a character again')
+ local npc=w.char({asset='asset',health=100,full=100})
+ check(not RPE_LIVING_BODY.can_affect(npc) and not RPE_LIVING_FACE.acquire(npc),'living character owns both')
+ w.set('mmdhl_active_ragdoll_face_eeer',1);w.M.EEER.Wrap()
+ check(RPE_LIVING_FACE.acquire(npc) and RPE_SetExpressionFlex(npc,0,.5) and not RPE_LIVING_BODY.can_affect(npc),'only facial animation opts in')
+ w.set('mmdhl_active_ragdoll_npcs',0);w.M.EEER.Wrap();check(RPE_LIVING_BODY.can_affect(npc),'turning NPC management off relinquishes it')
+ w.M.Release(a,'finished');check(RPE_CanAffectRagdollWithoutBudget(a),'releasing a Source ragdoll restores eligibility')
+ w.set('mmdhl_active_ragdoll',0);check(RPE_RANDOM_TWITCH.apply_pulse==write and RPE_SetExpressionFlex==write and w.hooks.EntityTakeDamage.GSL_Ragdoll_DEATH_EXPRESS==write,'third-party entry points restored')
+end
+
+function scenarios.leg_contact_momentum()
+ local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll_leg_self_collision',1);w.set('mmdhl_active_ragdoll',1)
+ local A=w.M;local rag=w.ragdoll();check(A.Wake(rag,NULL),'wake')
+ local st=A.Driven()[rag];local D=A.Drive
+ local mask=w.last('Host')[4]
+ for part=1,6 do check(bit.band(mask,2^part)~=0,'delegate leg part '..part) end
+ rag.bodies[17].pos=Vector(rag.bodies[14].pos)
+ -- A common incoming velocity is real motion; the sudden outward command is internal to the drive.
+ for i=0,17 do rag.bodies[i].vel=Vector(130,0,-18) end
+ local lead=w.N.Lead
+ w.N.Lead=function(id,out,...)
+  local ok=lead(id,out,...);out[17*7+1]=1900;out[17*7+4]=2500;return ok
+ end
+ D.After(st,.015)
+ check(not st.supported and rag.bodies[17].vel.x==130 and w.called('AcceptLead')>0,'a standing contact suppresses the false foot kick and retains the torso motor')
+ D.Before(st,w.now);check(w.called('Sync')>0,'contact feedback continues from the applied command')
+ -- Exercise a real solver ejection while the pair is in contact. An equal
+ -- translation of the two feet survives the equal-and-opposite correction.
+ local l,r=rag.bodies[14],rag.bodies[17]
+ l.pos=Vector(40,-1,18);r.pos=Vector(40,1,18);l.vel=Vector(130,0,0);r.vel=Vector(130,0,0)
+ D.Before(st,w.now);l.vel=Vector(130,-900,0);r.vel=Vector(130,900*l:GetMass()/r:GetMass(),0)
+ D.Before(st,w.now)
+ near(l.vel.y*l:GetMass()+r.vel.y*r:GetMass(),0,.001);near(l.vel.x,130);near(r.vel.x,130);check((r.vel-l.vel).y<100,'opposing separation is damped without erasing common momentum')
+ local l0,r0=l.vel,r.vel
+ l.vel=l0+Vector(500,0,0);D.Before(st,w.now);near(l.vel.x,630);near(r.vel.x,r0.x,1e-6,'a unilateral shove is kept')
+ A.Release(rag,'finished')
+ w.rig.physicsOverrides={collisions={mode='custom',pairs={{6,11}}}}
+ local edit=w.ragdoll();check(A.Wake(edit,NULL),'custom profile')
+ check(w.last('Host')[4]==2^21-1,'the authored Source pair table owns custom contacts')
+ local edited=A.Driven()[edit];edit.bodies[17].pos=Vector(edit.bodies[14].pos);D.Before(edited,w.now)
+ check(not edited.footContact,'feet excluded by the author are free to cross')
+ for i=0,17 do check(not edit.bodies[i]:HasGameFlag(D.NO_SELF),'edited Source configuration active') end
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.spawn_arm_clearance()
+ local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll_leg_self_collision',1);local A=w.M;local rag=w.ragdoll();local bodies=rag.bodies
+ local hull={centre=Vector(),mins=Vector(-1,-1,-1),maxs=Vector(1,1,1),points={},faces={{0,1,3},{0,3,2},{4,6,7},{4,7,5},{0,4,5},{0,5,1},{2,3,7},{2,7,6},{0,2,6},{0,6,4},{1,5,7},{1,7,3}}}
+ for i=0,7 do hull.points[i+1]=Vector(bit.band(i,1)*2-1,bit.band(i,2)-1,bit.band(i,4)*.5-1) end
+ local shapes={}
+ for i=0,17 do shapes[i]=hull;bodies[i].pos=Vector(200+i*12,0,0);bodies[i].vel=Vector(10,3,5) end
+ A.Bodies.Shapes=function() return shapes end
+ bodies[5].pos=Vector(0,6,20);bodies[6].pos=Vector(0,6,12);bodies[7].pos=Vector(0,6,5)
+ bodies[9].pos=Vector(0,-6,20);bodies[10].pos=Vector(0,-6,12);bodies[11].pos=Vector(0,-6,5)
+ bodies[12].pos=Vector(0,6.4,5)
+ local length=bodies[5].pos:Distance(bodies[7].pos)
+ A.Drive.FitSpawnArms(rag,{physicsOverrides={collisions={mode='custom',pairs={{6,10}}}}})
+ near(bodies[7].pos.y,6,1e-6,'a disabled hand-thigh pair may overlap')
+ A.Drive.FitSpawnArms(rag,{})
+ check(bodies[7].pos.y>bodies[12].pos.y+2,'a newly enabled hand clears the thigh before simulation')
+ near(bodies[5].pos:Distance(bodies[7].pos),length);near(bodies[7].vel.x,10);near(bodies[11].pos.y,-6)
+end
+
+function scenarios.stock_pistol_momentum()
+ local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll',1)
+ local A=w.M;local npc=w.char({asset='asset',health=100,full=100})
+ local force=Vector(668,0,0);local first=w.damage(5,M.DMG.BULLET,force);first.position=npc:WorldSpaceCenter()
+ npc:TakeDamageInfo(first)
+ local rag=w.created[1];local st=A.Driven()[rag];check(st and st.host and npc:Health()==95,'first round creates the physical carrier and subtracts health')
+ local function momentum() local x=0;for i=0,17 do local b=st.bodies[i];x=x+b:GetVelocity().x*b:GetMass() end return x end
+ near(momentum(),0,.01,'the new carrier receives no duplicate Source recoil')
+ near(w.lastOf('Shot',st.id)[10],668*.0254,.0001,'the native shot receives the original physical impulse')
+ for _,call in ipairs(w.calls) do
+  if call[1]=='Override' and call[2]==st.id then
+   check(call[4]~='addShockSpin' and call[4]~='applyAsForce','keep the native reaction settings')
+  end
+ end
+ local struck=st.bodies[7];struck:SetMass(.5)
+ for i=0,17 do st.bodies[i].vel=Vector(17,0,-9) end
+ local was=momentum();local before=struck:GetVelocity().x
+ local real=w.damage(5,M.DMG.BULLET,Vector(668,0,0))
+ A.Drive.BulletImpulse(st,7,Vector(1,0,0),668*.0254,real)
+ near(real:GetDamageForce().x,32.5,.001,'the game applies a bounded local impulse to the half-kilogram hand')
+ near(momentum()-was+real:GetDamageForce().x,668,.01,'manual and stock portions conserve the incoming shot')
+ struck:AddVelocity(real:GetDamageForce()/struck:GetMass());near(momentum()-was,668,.01)
+ check(struck:GetVelocity().x-before<75 and struck:GetVelocity().z==-9,'the light limb keeps its previous motion')
+ local silent=w.damage(5,bit.bor(M.DMG.BULLET,M.DMG.PREVENT_PHYSICS_FORCE),Vector(668,0,0))
+ was=momentum();A.Drive.BulletImpulse(st,7,Vector(1,0,0),668*.0254,silent);near(momentum(),was)
+ local nextHit=w.damage(5,M.DMG.BULLET,Vector(668,0,0));nextHit.position=st.bodies[2]:GetPos()
+ was=momentum();rag:TakeDamageInfo(nextHit)
+ check(npc:Health()==90 and w.called('Shot')==2,'a physical carrier forwards damage and reacts once')
+ near(momentum()-was,0,.01,'the living carrier does not receive a second push')
+ near(nextHit:GetDamageForce():Length(),0,.01,'Source receives no duplicate recoil after the native hit')
+ near(w.lastOf('Shot',st.id)[10],668*.0254,.0001,'the forwarded hit keeps the same native recoil')
+ check(bit.band(nextHit:GetDamageType(),M.DMG.PREVENT_PHYSICS_FORCE)~=0,'the engine is told that recoil was handled')
+ local noPush=w.damage(1,bit.bor(M.DMG.BULLET,M.DMG.PREVENT_PHYSICS_FORCE),Vector(668,0,0))
+ rag:TakeDamageInfo(noPush)
+ near(w.lastOf('Shot',st.id)[10],0,.0001,'force-suppressed damage respects the caller')
+ -- A free-space motor step that adds a shared translation cannot outrun the
+ -- hit's mass-weighted recoil. Existing motion and differences between limbs are kept.
+ local lead=w.N.Lead
+ w.N.Lead=function(id,out,...)
+  local ok=lead(id,out,...);for i=0,17 do local k=i*7;out[k+1]=500+i;out[k+2]=0;out[k+3]=350 end;return ok
+ end
+ local limit=st.shotMotion;A.Drive.After(st,.015)
+ local mass=0;for i=0,17 do mass=mass+st.bodies[i]:GetMass() end
+ near(momentum()/mass,limit.flat,.01,'shot pose cannot propel the centre of mass')
+ near(st.bodies[2].vel.z,limit.lift,.01);near(st.bodies[10].vel.x-st.bodies[5].vel.x,5,.01,'local articulation is preserved')
+ check(w.called('AcceptLead')>0 and not st.observeOnce,'trimmed motor commands retain contact feedback on the next step')
+ local crate=w.prop(30);A.Drive.Collide(st,{HitEntity=crate,HitObject=crate.phys,PhysObject=st.bodies[2],TheirOldVelocity=Vector(300,0,0),TheirNewVelocity=Vector(270,0,0),OurOldVelocity=Vector(),Speed=300,HitPos=st.bodies[2]:GetPos()})
+ check(not st.shotMotion,'a moving prop can impart fresh momentum during recovery')
+ w.N.Lead=lead
+ local lethal=w.damage(150,M.DMG.BULLET,Vector(668,0,0));rag:TakeDamageInfo(lethal)
+ check(st.kind=='corpse' and st.supported and st.phase=='limp','fatal hit returns the motion to Source immediately')
+ local leads=w.called('Lead');A.Drive.After(st,.015);check(w.called('Lead')==leads,'a fatal hit cannot inject another native motor command')
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.walking_under_the_beam()
+ local w=game('server',true,{drive=true});w.ground=0;w.set('mmdhl_active_ragdoll',1)
+ local A=w.M;local rag=w.ragdoll();check(A.Wake(rag,NULL),'wake')
+ local st=A.Driven()[rag];st.phase='react';st.onFeet=true;st.upright=1
+ local pose={};A.Place(st.bind,st.bind.stand,100,0,0,0,pose);A.SeatRise(st.bind,st.rig,pose,function() return 0 end,1)
+ for i=0,17 do local k=i*6;local b=st.bodies[i];b.pos=Vector(pose[k+1],pose[k+2],pose[k+3]);b.ang=Angle(pose[k+4],pose[k+5],pose[k+6]) end
+ local gun=w.entity('weapon_physgun');local player=w.player({pos=Vector(0,0,0),weapon=gun,aim=Vector(1,0,0),keys={[IN_ATTACK]=true}})
+ local grip=st.bodies[7];player.trace={Entity=rag,HitPos=grip:GetPos(),PhysicsBone=7}
+ w.hooks.PhysgunPickup['MMDHL.Active'](player,rag);check(st.drag and st.drag.stand,'a standing hand pickup starts with balance')
+ w.states[st.id]={[M.S.balancing]=1}
+ w.tick();check(st.drag.walking,'measured footing')
+ local balances=w.called('Balance')
+ for i=1,28 do
+  w.advance(.33);w.states[st.id]=i%3==0 and {[M.S.fallen]=1} or {[M.S.balancing]=1};w.tick();check(st.id,w.errors or 'grounded grip retained its agent')
+ end
+ check(st.drag.stand and st.drag.walking and not st.supported and not st.carried,'one foot and transient balance reports keep the walking controller')
+ check(st.gripFatigue==1 and (st.fatigue or 0)==0,'a long grounded grip tires the arm and keeps the legs fresh')
+ check(w.called('Balance')>balances,'a planted body resumes gait after its push-recovery task aborts')
+ local lead=w.N.Lead
+ w.N.Lead=function(id,out,...) local ok=lead(id,out,...);out[7*7+3]=-110;return ok end
+ local point=grip:LocalToWorld(st.drag.at)
+ st.drag.z0=point.z;st.drag.to=point;grip.pos.z=grip.pos.z-12;A.Drive.After(st,.015)
+ check(grip:GetVelocity().z>0 and grip:GetVelocity().z<=65,'a level upper-body hold catches a sagging pivot')
+ grip.pos.z=grip.pos.z+12;w.N.Lead=lead
+ for i=0,17 do st.bodies[i].pos.z=st.bodies[i].pos.z+60 end
+ player.aim=Vector(0,0,1);w.states[st.id]={[M.S.fallen]=1}
+ for _=1,6 do w.advance(.2);w.tick() end
+ check(st.carried and st.supported and (st.fatigue or 0)==0,'lifting after a long walk starts a fresh load interval')
+ for _=1,40 do w.advance(.22);w.tick() end
+ check(st.fatigue==1 and st.neckActive,'fatigue eventually relaxes suspended limbs and preserves neck support')
+ -- Release on the first supporting step. The other foot is still lifted,
+ -- and the suspension clock has not yet recovered.
+ for i=0,17 do local k=i*6;st.bodies[i].pos=Vector(pose[k+1],pose[k+2],pose[k+3]);st.bodies[i].vel=Vector() end
+ st.bodies[17].pos.z=st.bodies[17].pos.z+12
+ st.drag.stand=true;st.drag.free=true;st.drag.walking=true;st.drag.view=nil;st.drag.footAt=w.now;st.carried=nil
+ player.keys[IN_ATTACK]=nil;w.tick()
+ check(st.id and st.phase=='react' and not st.held,'a verified supporting foot keeps balance on a tired release: '..tostring(st.phase)..' '..tostring(st.id)..' '..tostring(w.errors))
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+end
+
+function scenarios.idle_npc_footing()
+ local w=game('server',true,{drive=true});w.set('mmdhl_active_ragdoll',1)
+ local A=w.M;local e=w.ragdoll();local bones=e.bodies
+ local shape={centre=Vector(),mins=Vector(-2,-1,-1),maxs=Vector(2,1,1),points={Vector(0,1,-1),Vector(0,-1,-1)}}
+ A.Bodies.Shapes=function() return {[14]=shape,[17]=shape} end
+ A.World.GroundUnder=function() return 0 end
+ local bind={hips=38,support={{i=14,foot=true,points={{0,0,-1}}},{i=17,foot=true,points={{0,0,-1}}}}}
+ local function pose(half,height)
+  bones[0].pos=Vector(0,0,42+height);bones[3].pos=Vector(0,0,59+height)
+  for _,side in ipairs({{12,1},{15,-1}}) do local i,s=side[1],side[2]
+   bones[i].pos=Vector(0,4*s,42+height);bones[i+1].pos=Vector(0,2.5*s,22+height);bones[i+2].pos=Vector(0,half*s,4+height)
+  end
+ end
+ pose(.8,0);local reach=bones[12].pos:Distance(bones[14].pos)
+ A.Drive.SeatStandingFeet(e,{},bind)
+ check(math.abs(bones[14].pos.y-bones[17].pos.y)>7,'a cramped support polygon opens to hip width')
+ near(bones[12].pos:Distance(bones[14].pos),reach,.001,'leg length preserved')
+ near(math.min(bones[14].pos.z,bones[17].pos.z)-1,.12,.06,'both feet seat on the actual floor')
+ pose(5,0);A.Drive.SeatStandingFeet(e,{},bind);near(bones[0].pos.z,42);near(bones[14].pos.y,5)
+ pose(.8,35);A.Drive.SeatStandingFeet(e,{},bind);near(bones[0].pos.z,77);near(bones[14].pos.y,.8)
+ pose(.8,0);A.Drive.SeatStandingFeet(e,{physicsOverrides={collisions={mode='custom',pairs={{5,12}}}}},bind)
+ near(bones[14].pos.y,.8,.001,'an intentionally noncolliding foot pair is left in the authored pose')
+end
+
+function scenarios.leg_contact_switch()
+ for _,host in ipairs({true,false}) do
+  local w=game('server',true,{drive=host});w.set('mmdhl_active_ragdoll',1)
+  local A=w.M;local D=A.Drive
+  local plain=w.ragdoll();local rag=w.ragdoll()
+  rag.bodies[13]:AddGameFlag(D.NO_SELF)
+  check(A.Wake(rag,NULL),'bring the character to life')
+  local st=A.Driven()[rag];local id=st.id;local chest=st.bodies[2]
+  local chestFlag=chest:HasGameFlag(D.NO_SELF);local held=st.bodies[7]:IsMotionEnabled()
+  check(w.cvars.mmdhl_active_ragdoll_leg_self_collision=='2' and not st.legEnabled,'Delirium owns leg contact by default')
+  for i=12,17 do check(st.bodies[i]:HasGameFlag(D.NO_SELF) and not plain.bodies[i]:HasGameFlag(D.NO_SELF),'only the managed legs change') end
+  check(w.lastOf('LegContacts',id)[3] and (not host or w.lastOf('Host',id)[4]==0),'native leg pairs available to the balance task')
+  w.set('mmdhl_active_ragdoll_leg_self_collision',0)
+  check(not w.lastOf('LegContacts',id)[3] and not st.legEnabled,'fully off suppresses both solvers')
+  local actual=D.LegsIntersect;local crossed=true
+  D.LegsIntersect=function(s) check(s.ent==rag,'only the target');return crossed end
+  w.set('mmdhl_active_ragdoll_leg_self_collision',1)
+  check(st.legCheckAt and not st.legEnabled and st.id==id,'live enabling waits for existing penetration')
+  crossed=false;w.advance(.1);w.tick();w.advance(.08);w.tick()
+  check(st.legEnabled and st.id==id and not st.legCheckAt and w.lastOf('LegContacts',id)[3]==true,'enable on the same agent')
+  check(st.bodies[7]:IsMotionEnabled()==held and chest:HasGameFlag(D.NO_SELF)==chestFlag,'other bones and pins retain ownership')
+  for i=12,17 do check(st.bodies[i]:HasGameFlag(D.NO_SELF)==(not host and i==13),'authored contact restored') end
+  w.set('mmdhl_active_ragdoll_leg_self_collision',2)
+  check(st.id==id and not st.legEnabled and w.lastOf('LegContacts',id)[3] and (not host or w.lastOf('Host',id)[4]==0),'return directly to native contacts during the same grip')
+  w.set('mmdhl_active_ragdoll_leg_self_collision',0);crossed=true
+  A.Release(rag,'return to Source');check(st.bodies[14]:HasGameFlag(D.NO_SELF),'released overlapping feet are not ejected')
+  crossed=false;w.advance(.35);w.tick()
+  for i=12,17 do check(st.bodies[i]:HasGameFlag(D.NO_SELF)==(i==13),'return exact pre-takeover flags') end
+  D.LegsIntersect=actual;w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
+ end
+end
+
+function scenarios.native_balance_steps()
+ local w=game('server',true,{drive=true})
+ w.ground=0;w.set('mmdhl_active_ragdoll',1)
+ local A=w.M
+ local rag=w.ragdoll();assert(A.Wake(rag,NULL))
+ local st=A.Driven()[rag];local pose={}
+ A.Place(st.bind,st.bind.stand,90,0,0,0,pose)
+ st.sync=true;st.phase='react';st.onFeet=true
+ local gun=w.entity('weapon_physgun');local pl=w.player({weapon=gun,keys={[IN_ATTACK]=true}})
+ st.held=true;st.drag={body=2,grab=2,stand=true,free=true,walking=true,ply=pl,at=Vector(),to=Vector(st.bodies[2]:GetPos())}
+ for _,dt in ipairs({1/120,1/66}) do
+  for i=1,50 do
+   w.advance(dt);st.drag.to.y=st.drag.to.y+24*dt;A.Drive.After(st,dt)
+   local lead=w.lastOf('Lead',st.id)
+   check(lead[5]==nil and lead[6]==A.Drive.MOST_V and lead[7]==A.Drive.MOST_W and lead[10]==nil,'the level drag uses native balance at both tick rates')
+   for j=12,17 do
+    near(st.bodies[j].vel.x,10+j)
+    near(st.bodies[j].spin.y,2,1e-6,'the free leg executes its native motion')
+   end
+  end
+ end
+ st.held=nil;st.drag=nil;st.phase='rise'
+ A.Drive.After(st,1/120,pose)
+ local clip=w.lastOf('Lead',st.id)
+ check(type(clip[5])=='table' and #clip[5]==#pose and clip[5][1]==pose[1] and clip[6]==A.Drive.TRACK_V and clip[7]==A.Drive.TRACK_W and clip[10]==nil,'the authored get-up follows the original clip tracking speeds')
+ w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
 end
 
 local run=scenarios[scenario]

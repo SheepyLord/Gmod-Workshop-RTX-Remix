@@ -633,3 +633,147 @@ fn an_externally_supported_body_uses_the_measured_velocity_at_a_foot_contact() {
     trial.engine.host(actor, false).unwrap();
     assert!(trial.engine.observe(actor, game.seen()).is_err());
 }
+
+#[test]
+fn a_game_driven_head_is_observed_without_injecting_a_second_impulse() {
+    let mut t = Trial::new();
+    for observed in [0, 1 << 3] {
+        let (actor, mut game, _) = t.actor(0.0);
+        t.engine.sync(actor, game.seen(), 1.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        t.engine.step(TICK);
+        let command = t.engine.lead(actor, TICK, None, 30.0, 40.0, 1.0, 6.0).unwrap();
+        game.apply(&command);
+        game.vel[3][0] += 4.0;
+        let (impulse, body, _) = t.engine.sync_observed(actor, game.seen(), 1.0, 0.05, 0.05, 0.001, 0.001, observed).unwrap();
+        if observed == 0 {
+            assert!(impulse > 1.0);
+            assert_eq!(body, 3);
+        } else {
+            assert_eq!((impulse, body), (0.0, -1));
+        }
+    }
+}
+
+#[test]
+fn a_free_leg_closes_its_joint_error_over_the_actual_host_tick() {
+    let mut trial = Trial::new();
+    for dt in [1.0 / 120.0, TICK] {
+        let (actor, mut game, _) = trial.actor(0.0);
+        let target: Vec<Frame> = game.pos.iter().copied().zip(game.rot.iter().copied()).collect();
+        let mut sample = |game: &Game| {
+            trial.engine.observe(actor, game.seen()).unwrap();
+            trial.engine.lead(actor, dt, Some(&target), 30.0, 40.0, 1.0, 6.0).unwrap()
+        };
+        let before = sample(&game);
+        let foot = 17;
+        let displacement = 0.004;
+        game.pos[foot][0] += displacement;
+        let after = sample(&game);
+        let correction = after[foot][0] - before[foot][0];
+        assert!((correction + 0.3 * displacement / dt).abs() < 0.0001);
+        assert_eq!(before[game.parent[foot].unwrap()], after[game.parent[foot].unwrap()]);
+    }
+}
+
+#[test]
+fn recovery_leg_motors_keep_net_momentum_at_both_server_rates() {
+    for dt in [1.0 / 120.0, TICK] {
+        let mut t = Trial::new();
+        let (actor, mut game, _) = t.actor(0.0);
+        t.engine.sync(actor, game.seen(), 1.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        t.engine.step(dt);
+        let base = t.engine.lead(actor, dt, None, 30.0, 40.0, 1.0, 6.0).unwrap();
+        let guided = t.engine.lead_guided(actor, dt, None, 30.0, 40.0, 1.0, 6.0,
+            &[(12, [0.0, 1.8, 0.0], 1.0), (13, [0.0, -2.0, 0.0], 1.0)]).unwrap();
+        let mut residual = [0.0; 3];
+        for (i, (raw, sent)) in base.iter().zip(&guided).enumerate() {
+            residual = add(residual, scale([sent[0]-raw[0], sent[1]-raw[1], sent[2]-raw[2]], game.mass[i]));
+        }
+        assert!(length(residual) < 0.002);
+        let swing_change = 65.0 * dt;
+        assert!((guided[12][4]-swing_change).abs() < 0.0001 && (guided[13][4]+swing_change).abs() < 0.0001);
+        assert_ne!(base[14][..3], guided[14][..3]);
+        game.apply(&guided);
+        let (felt, _, _) = t.engine.sync(actor, game.seen(), 1.0, 0.005, 0.005, 0.001, 0.001).unwrap();
+        assert_eq!(felt, 0.0, "the recovery motors are internal");
+        assert!(t.engine.lead_guided(actor, dt, None, 30.0, 40.0, 1.0, 6.0, &[(18, [0.0; 3], 0.5)]).is_err());
+        t.engine.leg_contacts(actor, false).unwrap();
+        let free = t.engine.lead_guided(actor, dt, None, 30.0, 40.0, 1.0, 6.0,
+            &[(12, [0.0, 1.8, 0.0], 1.0)]).unwrap();
+        assert!((free[12][4] - 1.8).abs() < 0.0001);
+    }
+}
+
+#[test]
+fn neck_tracking_keeps_the_linear_hit_on_its_chest_or_head() {
+    let mut t = Trial::new();
+    for i in [2usize, 3] {
+        let (actor, mut game, _) = t.actor(0.0);
+        t.engine.sync(actor, game.seen(), 1.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        t.engine.step(1.0 / 120.0);
+        let out = t.engine.lead(actor, 1.0 / 120.0, None, 30.0, 40.0, 1.0, 6.0).unwrap();
+        game.apply(&out);
+        game.vel[i][0] += 3.0;
+        game.spin[i] = [0.2, 1.3, -0.5];
+        let (felt, which, _) = t.engine.sync_motors(actor, game.seen(), 1.0, 0.005, 0.005, 0.001, 0.001, 0, 1 << i).unwrap();
+        assert!((felt - 3.0 * game.mass[i]).abs() < 0.01);
+        assert_eq!(which, i as i32);
+    }
+}
+
+#[test]
+fn adjusted_motor_commands_do_not_hide_an_external_limb_impulse() {
+    let mut t = Trial::new();
+    for pushed in [false, true] {
+        let (actor, mut game, _) = t.actor(0.0);
+        t.engine.sync(actor, game.seen(), 1.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        t.engine.step(1.0 / 120.0);
+        let mut out = t.engine.lead(actor, 1.0 / 120.0, None, 30.0, 40.0, 1.0, 6.0).unwrap();
+        for c in &mut out { c[0] -= 0.4; c[2] -= 0.1; c[4] *= 0.5; }
+        let mut bad = out;
+        bad[17][0] = f32::NAN;
+        assert!(t.engine.accept_lead(actor, &bad).is_err());
+        t.engine.accept_lead(actor, &out).unwrap();
+        game.apply(&out);
+        if pushed { game.vel[7][0] += 3.0; }
+        let (felt, part, _) = t.engine.sync_observed(actor, game.seen(), 1.0, 0.005, 0.005, 0.001, 0.001, (1 << 2) | (1 << 3)).unwrap();
+        if pushed { assert!(felt > 0.5); assert_eq!(part, 7); } else { assert_eq!((felt, part), (0.0, -1)); }
+    }
+}
+
+#[test]
+fn leg_self_contacts_are_per_actor_and_survive_mode_changes_and_renewal() {
+    let mut t = Trial::new();
+    let (a, _, _) = t.actor(0.0);
+    let (b, _, _) = t.actor(0.0);
+    t.engine.host(a, false).unwrap();
+    t.engine.host(b, false).unwrap();
+    let all = t.engine.leg_contacts(b, true).unwrap();
+    let without = t.engine.leg_contacts(a, false).unwrap();
+    assert!(without < all && without > 0, "without legs {without}, authored {all}");
+    t.engine.host_contacts(a, true, (1 << 21) - 1).unwrap();
+    assert_eq!(t.engine.host_contacts(a, false, 0).unwrap(), without);
+    t.engine.renew(a, 0.4, None).unwrap();
+    assert_eq!(t.engine.host_contacts(a, false, 0).unwrap(), without);
+    assert_eq!(t.engine.leg_contacts(a, true).unwrap(), all);
+    assert_eq!(t.engine.leg_contacts(b, true).unwrap(), all);
+}
+
+#[test]
+fn the_game_can_own_self_contacts_for_one_actor_and_return_them() {
+    let mut t = Trial::new();
+    let (actor, _, _) = t.actor(0.0);
+    let (other, _, _) = t.actor(0.0);
+    t.engine.step(TICK);
+    assert!(t.engine.host_contacts(actor, true, 1 << 21).is_err());
+    let normal = t.engine.host_contacts(actor, true, 0).unwrap();
+    assert!(normal > 0);
+    let legs = t.engine.host_contacts(actor, true, 0b1111110).unwrap();
+    assert!(legs <= normal);
+    assert_eq!(t.engine.host_contacts(actor, true, (1 << 21) - 1).unwrap(), 0);
+    t.engine.step(TICK);
+    assert_eq!(t.engine.host_contacts(actor, true, (1 << 21) - 1).unwrap(), 0);
+    let restored = t.engine.host_contacts(actor, false, 0).unwrap();
+    assert!(restored > 0);
+    assert_eq!(t.engine.host_contacts(other, true, 0).unwrap(), restored);
+}

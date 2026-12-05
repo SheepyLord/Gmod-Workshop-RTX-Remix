@@ -2,11 +2,13 @@
 hotloader_active_harness.lua under LuaJIT, and checks the pieces round it. See test_hotloader_active.py.md."""
 import importlib.util
 import json
+import lzma
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
@@ -19,12 +21,43 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class ActiveTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'tests the Windows game module')
+    def test_single_actor_solver_lifetime_after_lua_closes(self):
+        runtime = Path(LUAJIT).resolve().with_name('lua51.dll')
+        if not runtime.is_file():
+            self.skipTest('shared LuaJIT runtime is unavailable')
+        packed = REPO / 'packages/delirium-physics/bin/gmsv_nldelirium_win64.dll.xz'
+        data = packed.read_bytes()
+        if data.startswith(b'version https://git-lfs.github.com/spec/'):
+            self.skipTest('native module has not been checked out with Git LFS')
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            shutil.copyfile(runtime, work / 'lua_shared.dll')
+            (work / packed.stem).write_bytes(lzma.decompress(data))
+            script = REPO / 'tools/tests/hotloader_worker_lifetime.lua'
+            for mode in ('unused', 'activate'):
+                with self.subTest(mode=mode):
+                    subprocess.run([LUAJIT, str(script), mode], cwd=work, check=True, timeout=30)
+
     def run_lua(self, scenario):
         result = subprocess.run([LUAJIT, str(Path(__file__).with_name('hotloader_active_harness.lua')), scenario,
                                  str(LUA)], cwd=REPO, capture_output=True, encoding='utf-8', errors='replace', timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS ' + scenario, result.stdout)
         return result.stdout
+
+    def test_exclusive_physics_gun_press(self):
+        self.run_lua('exclusive_gun_press')
+
+    def test_small_ground_movements_leave_the_trunk_to_physics(self):
+        self.run_lua('small_floor_writhe')
+
+    def test_sideways_tracking_uses_the_body_frame_and_last_visible_target(self):
+        self.run_lua('social_target_frame')
+        self.run_lua('living_pose_ownership')
+
+    def test_discrete_shapes_are_never_written_or_crossfaded(self):
+        self.run_lua('discrete_morphs')
 
     def test_physgun_uses_the_view_yaw_and_keeps_the_camera_still_while_rotating(self):
         self.run_lua('physgun_view_frame')
@@ -183,6 +216,30 @@ class ActiveTests(unittest.TestCase):
     def test_death_yields_to_world_contacts_preserving_linear_momentum(self):
         self.run_lua('death_contact')
 
+    def test_stock_pistol_momentum_on_the_npc_and_its_physical_carrier(self):
+        self.run_lua('stock_pistol_momentum')
+
+    def test_supported_steps_and_suspension_have_different_loads(self):
+        self.run_lua('walking_under_the_beam')
+
+    def test_eeer_isolation_applies_to_managed_living_characters(self):
+        self.run_lua('exclusive_eeer')
+
+    def test_live_leg_contact_switch_and_restoration(self):
+        self.run_lua('leg_contact_switch')
+
+    def test_native_balance_controls_the_drag_and_getup(self):
+        self.run_lua('native_balance_steps')
+
+    def test_a_cramped_idle_npc_starts_with_a_grounded_stance(self):
+        self.run_lua('idle_npc_footing')
+
+    def test_a_new_physical_arm_clears_the_thigh_without_changing_its_reach(self):
+        self.run_lua('spawn_arm_clearance')
+
+    def test_authored_leg_contacts_preserve_measured_momentum(self):
+        self.run_lua('leg_contact_momentum')
+
     def test_gaze_hysteresis_travel_and_real_bone_moveback(self):
         self.run_lua('gaze')
 
@@ -241,7 +298,7 @@ class ActivePiecesTests(unittest.TestCase):
     def test_every_function_the_lua_calls_is_one_the_module_has(self):
         lib = (REPO / 'delirium/native/src/lib.rs').read_text(encoding='utf-8')
         exported = set(re.findall(r'c"(\w+)" => l_\w+ => f_\w+', lib))
-        self.assertEqual(len(exported), 68)
+        self.assertEqual(len(exported), 70)
         active = (LUA / 'active.lua').read_text(encoding='utf-8')
         # The server's files: active.lua and the two it shares the module with (as K.N).
         called = set()
@@ -259,7 +316,7 @@ class ActivePiecesTests(unittest.TestCase):
         # walls, near misses and pointed gun, the fourth's driven body.
         check = re.search(r"if not \(((?:N\.\w+ and )+N\.\w+)\) then\s+return false,'the engine\\'s module is an older one", active)
         needed = set(re.findall(r'N\.(\w+)', check.group(1)))
-        self.assertEqual(needed, {'Feel', 'Drive', 'Drag', 'Masses', 'Boxes', 'Near', 'Ease', 'Attacker', 'Dive', 'Host', 'Sync', 'Lead', 'Observe'})
+        self.assertEqual(needed, {'Feel', 'Drive', 'Drag', 'Masses', 'Boxes', 'Near', 'Ease', 'Attacker', 'Dive', 'Host', 'Sync', 'Lead', 'Observe', 'AcceptLead', 'LegContacts'})
         self.assertLessEqual(needed, exported)
         # The client's fingers never touch the module.
         self.assertNotRegex((LUA / 'active_hands.lua').read_text(encoding='utf-8'), r'\bN\.\w+\(|nldelirium')
@@ -442,7 +499,7 @@ class ActivePiecesTests(unittest.TestCase):
         self.assertLessEqual(shown, made, sorted(shown - made))
         # (But for the one that is for trials: the engine's extra reactions.)
         self.assertEqual(made - shown, {'mmdhl_active_ragdoll_reactions'}, sorted(made - shown))
-        self.assertEqual(len(made), 55)
+        self.assertEqual(len(made), 63)
         self.assertIn("CreateConVar('mmdhl_active_ragdoll','0'", active)
         # The companion's render guard knows every Lua file of the package (ADR 0086).
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')

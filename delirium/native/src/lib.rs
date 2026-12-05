@@ -527,10 +527,32 @@ fn seen(flat: &[f32]) -> Result<Vec<bridge::Seen>, String> {
         .collect())
 }
 
-/// Host(id, on) -> true: the game's physics has the actor's body from now on (on), or the engine again (see
-/// bridge.rs). Hosted(id) is the question.
+/// Host(id, on [, part mask]): transfer the body; a mask also delegates contact pairs between its parts
+/// to the host and returns the remaining engine pair count. A repeated two-argument call keeps the current mask.
 fn f_host(s: &Stack, e: &mut Option<Engine>) -> Reply {
-    open(e)?.host(s.id(1)?, s.flag(2))?;
+    if !s.given(3) {
+        open(e)?.host(s.id(1)?, s.flag(2))?;
+        return yes();
+    }
+    let mask = u32::try_from(s.int(3)?).map_err(|_| "negative host contact mask")?;
+    let pairs = open(e)?.host_contacts(s.id(1)?, s.flag(2), mask)?;
+    Ok(vec![Value::Bool(true), Value::Number(pairs as f64)])
+}
+
+fn f_leg_contacts(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let count = open(e)?.leg_contacts(s.id(1)?, s.flag(2))?;
+    Ok(vec![Value::Bool(true), Value::Number(count as f64)])
+}
+
+fn f_accept_lead(s: &Stack, e: &mut Option<Engine>) -> Reply {
+    let values = s.numbers(2, BODIES * 7)?;
+    if values.len() != BODIES * 7 { return Err("expected the 18 motor commands".into()); }
+    let mut commands = [[0.0; 7]; BODIES];
+    for (i, c) in values.chunks_exact(7).enumerate() {
+        commands[i] = [c[0] * INCH, c[1] * INCH, c[2] * INCH,
+                       c[3].to_radians(), c[4].to_radians(), c[5].to_radians(), c[6]];
+    }
+    open(e)?.accept_lead(s.id(1)?, &commands)?;
     yes()
 }
 
@@ -563,8 +585,10 @@ fn f_sync(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let id = s.id(1)?;
     let bodies = seen(&s.numbers(2, BODIES * 12)?)?;
     let rad = std::f32::consts::PI / 180.0;
-    let (total, which, far) = open(e)?.sync(id, bodies, s.float_or(3, 1.0)?, s.float_or(4, 2.0)?.max(0.0) * INCH, s.float_or(5, 20.0)?.max(0.0) * rad,
-                                              s.float_or(6, 0.02)?.max(0.0) * INCH, s.float_or(7, 0.1)?.max(0.0) * rad)?;
+    let observed = if s.given(8) { u32::try_from(s.int(8)?).map_err(|_| "negative body observation mask")? } else { 0 };
+    let angular = if s.given(9) { u32::try_from(s.int(9)?).map_err(|_| "negative angular observation mask")? } else { 0 };
+    let (total, which, far) = open(e)?.sync_motors(id, bodies, s.float_or(3, 1.0)?, s.float_or(4, 2.0)?.max(0.0) * INCH, s.float_or(5, 20.0)?.max(0.0) * rad,
+                                              s.float_or(6, 0.02)?.max(0.0) * INCH, s.float_or(7, 0.1)?.max(0.0) * rad, observed, angular)?;
     Ok(vec![Value::Number(total as f64), Value::Number(which as f64), Value::Number((far / INCH) as f64)])
 }
 
@@ -580,8 +604,17 @@ fn f_lead(s: &Stack, e: &mut Option<Engine>) -> Reply {
     let dt = s.float(3)?;
     let target = if s.given(4) { Some(frames(&s.numbers(4, BODIES * 6)?)?) } else { None };
     let rad = std::f32::consts::PI / 180.0;
-    let sent = open(e)?.lead(id, dt, target.as_deref(), s.float_or(5, 1200.0)? * INCH, s.float_or(6, 2400.0)? * rad, s.float_or(7, 30.0)?.max(0.0) * INCH,
-                             s.float_or(8, 360.0)?.max(0.0) * rad)?;
+    let mut motors = Vec::new();
+    if s.given(9) {
+        let flat = s.numbers(9, BODIES * 5)?;
+        if flat.len() % 5 != 0 { return Err("expected body, local spin x/y/z and weight per motor".into()); }
+        for c in flat.chunks_exact(5) {
+            if c[0].fract() != 0.0 || !(0.0..BODIES as f32).contains(&c[0]) { return Err("unknown motor body".into()); }
+            motors.push((c[0] as usize, [c[1] * rad, c[2] * rad, c[3] * rad], c[4]));
+        }
+    }
+    let sent = open(e)?.lead_guided(id, dt, target.as_deref(), s.float_or(5, 1200.0)? * INCH, s.float_or(6, 2400.0)? * rad, s.float_or(7, 30.0)?.max(0.0) * INCH,
+                                    s.float_or(8, 360.0)?.max(0.0) * rad, &motors)?;
     let deg = 180.0 / std::f32::consts::PI;
     let mut out = [0.0f32; BODIES * 7];
     for (i, c) in sent.iter().enumerate() {
@@ -709,6 +742,7 @@ exported! {
     c"Near" => l_near => f_near, c"FallDown" => l_fall_down => f_fall_down, c"Ease" => l_ease => f_ease,
     c"Attacker" => l_attacker => f_attacker, c"GunReady" => l_gun_ready => f_gun_ready,
     c"Dive" => l_dive => f_dive, c"Observe" => l_observe => f_observe, c"Host" => l_host => f_host, c"Hosted" => l_hosted => f_hosted,
+    c"LegContacts" => l_leg_contacts => f_leg_contacts, c"AcceptLead" => l_accept_lead => f_accept_lead,
     c"Sync" => l_sync => f_sync, c"Lead" => l_lead => f_lead, c"Seated" => l_seated => f_seated,
 }
 

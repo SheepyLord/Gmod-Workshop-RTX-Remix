@@ -196,6 +196,7 @@ struct Actor {
     /// Hosted (`Engine::host`): the game's physics has the body. Whether the game's bodies were handed over since
     /// the last step (`sync`), and the seconds the last hosted step took.
     hosted: bool,
+    leg_self_collision: bool,
     synced: bool,
     span: f32,
     /// What the last hosted step began with, as `sync` gave it: each body's spin and the hips' centre of mass's
@@ -221,6 +222,9 @@ struct Actor {
 struct Led {
     v: V3,
     w: V3,
+    // Host-side changes to this motor command, separate from the world's response.
+    dv: V3,
+    dw: V3,
     to: V3,
     turn: Q,
     own: bool,
@@ -405,10 +409,18 @@ unsafe extern "system" {
     fn GetModuleHandleExW(flags: u32, address: *const std::ffi::c_void, module: *mut *mut std::ffi::c_void) -> i32;
 }
 
-/// The threads several bodies are stepped on: half the computer's, at most MOST_THREADS; none on a computer with
-/// fewer than four. Made at the first step that has two bodies due. A module with threads of its own must stay in
-/// the process (the game unloads a module when its Lua state closes, a map change, and a parked thread would wake
-/// in code that is gone): it is pinned here, once.
+/// The engine's internal task pool can start on a single actor. Its parked
+/// workers outlive a Lua state, as do the workers in our optional actor pool.
+fn pin_solver_module() -> Result<(), String> {
+    static PINNED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *PINNED.get_or_init(|| {
+        let mut module = std::ptr::null_mut();
+        // GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+        unsafe { GetModuleHandleExW(1 | 4, pin_solver_module as *const std::ffi::c_void, &mut module) != 0 }
+    }) { Ok(()) } else { Err("could not retain the physics module for its worker threads".into()) }
+}
+
+/// The optional actor pool uses up to half the cores, starting with two due actors.
 static POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
 /// Whether standing feet are kept from creeping (`Engine::plant`); off for the trials that measure the creep.
 static PLANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
@@ -418,11 +430,6 @@ fn pool() -> Option<&'static rayon::ThreadPool> {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         let threads = (cores / 2).min(MOST_THREADS);
         if threads < 2 {
-            return None;
-        }
-        // GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
-        let mut module = std::ptr::null_mut();
-        if unsafe { GetModuleHandleExW(1 | 4, pool as *const std::ffi::c_void, &mut module) } == 0 {
             return None;
         }
         rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("nldelirium {i}")).build().ok()
@@ -462,6 +469,7 @@ impl Engine {
     /// Opens the engine on its built-in stand-in numbers and character (no game file is read).
     /// `crash_dir`: where a fault inside the engine leaves its note, or none.
     pub fn open(crash_dir: Option<&str>) -> Result<Engine, String> {
+        pin_solver_module()?;
         unsafe {
             if let Some(dir) = crash_dir {
                 let dir = text(dir)?;
@@ -895,6 +903,7 @@ impl Engine {
                 feet: None,
                 boxes: (vec![], vec![], vec![]),
                 hosted: false,
+                leg_self_collision: true,
                 synced: false,
                 span: 0.0,
                 into: None,
@@ -960,6 +969,7 @@ impl Engine {
             boxes: actor.boxes.clone(),
             // A fresh agent is the engine's own to move: host it again once it is to follow the game's bodies.
             hosted: false,
+            leg_self_collision: actor.leg_self_collision,
             synced: false,
             span: actor.span,
             into: None,
@@ -970,6 +980,10 @@ impl Engine {
             seat_off: 0,
         };
         let mut fresh = fresh;
+        if !fresh.leg_self_collision {
+            // The newly created agent starts with its model's default contacts.
+            unsafe { nm::nm_agent_leg_self_collision(fresh.agent, 0) };
+        }
         // In the pose and the motion the body has: it begins as it was seen. (In a pose given, the caller fades.)
         if pose.is_none() {
             Self::ease_to(body, &mut fresh, &now);
@@ -1725,14 +1739,30 @@ impl Engine {
     /// A fresh agent (`renew`) and a get-up (`get_up`) are never hosted: host again when the game's bodies are to
     /// have the say.
     pub fn host(&mut self, id: u32, on: bool) -> Result<(), String> {
-        let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
-        if actor.hosted == on {
+        if self.actors.get(&id).is_some_and(|actor| actor.hosted == on) {
             return Ok(());
         }
+        self.host_contacts(id, on, 0).map(|_| ())
+    }
+
+    /// Parts selected by the host collide with one another in Source only.
+    pub fn host_contacts(&mut self, id: u32, on: bool, mask: u32) -> Result<usize, String> {
+        if mask >> PARTS != 0 {
+            return Err("unknown part in the host contact mask".into());
+        }
+        let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
+
         if on && actor.getup.is_some() {
             return Err("a get-up holds every part on its clip: stop it first".into());
         }
-        check(unsafe { nm::nm_agent_set_mode(actor.agent, if on { nm::NM_MODE_FOLLOW } else { nm::NM_MODE_LEAD }) }, "the mode")?;
+        let changed = actor.hosted != on;
+        if changed {
+            check(unsafe { nm::nm_agent_set_mode(actor.agent, if on { nm::NM_MODE_FOLLOW } else { nm::NM_MODE_LEAD }) }, "the mode")?;
+        }
+        let pairs = check(unsafe { nm::nm_agent_external_self_parts(actor.agent, if on { mask } else { 0 }) }, "the self contacts")? as usize;
+        if !changed {
+            return Ok(pairs);
+        }
         actor.hosted = on;
         actor.synced = false;
         actor.bank = 0.0;
@@ -1752,7 +1782,16 @@ impl Engine {
             // Its own clock starts at the pose it has: a pose is between the last two steps.
             actor.prev = actor.cur.clone();
         }
-        Ok(())
+        Ok(pairs)
+    }
+
+    /// Whether the lower limbs collide with the rest of this actor. The model
+    /// still chooses its pairs. Terrain and other actors are unaffected.
+    pub fn leg_contacts(&mut self, id: u32, enabled: bool) -> Result<usize, String> {
+        let actor = self.actors.get_mut(&id).ok_or("no such actor")?;
+        let count = check(unsafe { nm::nm_agent_leg_self_collision(actor.agent, i32::from(enabled)) }, "the leg self contacts")?;
+        actor.leg_self_collision = enabled;
+        Ok(count as usize)
     }
 
     pub fn hosted(&self, id: u32) -> bool {
@@ -1847,6 +1886,21 @@ impl Engine {
     /// place there; one of a hosted actor's own, the hips from their place and any other from its joint.
     #[allow(clippy::too_many_arguments)]
     pub fn sync(&mut self, id: u32, seen: Vec<Seen>, weight: f32, gate_v: f32, gate_w: f32, same_place: f32, same_turn: f32) -> Result<(f32, i32, f32), String> {
+        self.sync_observed(id, seen, weight, gate_v, gate_w, same_place, same_turn, 0)
+    }
+
+    /// A host-owned motor did not execute our last command. Adopt its measured
+    /// motion without interpreting the difference as a new outside impulse.
+    pub fn sync_observed(&mut self, id: u32, seen: Vec<Seen>, weight: f32, gate_v: f32, gate_w: f32, same_place: f32, same_turn: f32, observed: u32) -> Result<(f32, i32, f32), String> {
+        self.sync_motors(id, seen, weight, gate_v, gate_w, same_place, same_turn, observed, 0)
+    }
+
+    /// An angular-only host motor, such as the neck, still transmits a real
+    /// bullet or kinematic pull on that body's centre of mass.
+    pub fn sync_motors(&mut self, id: u32, seen: Vec<Seen>, weight: f32, gate_v: f32, gate_w: f32, same_place: f32, same_turn: f32, observed: u32, angular: u32) -> Result<(f32, i32, f32), String> {
+        if (observed | angular) >> BODIES != 0 {
+            return Err("unknown body in the observation mask".into());
+        }
         let Some(actor) = self.actors.get_mut(&id) else { return Err("no such actor".into()) };
         let Some(body) = self.bodies.get(&actor.body) else { return Err("no such body".into()) };
         if seen.len() != BODIES || seen.iter().any(|s| !finite(&s.pos) || !finite(&s.rot) || !finite(&s.vel) || !finite(&s.spin)) {
@@ -1857,6 +1911,10 @@ impl Engine {
         let mut there = [false; BODIES];
         let gated = |d: V3, gate: f32| if length(d) >= gate { d } else { [0.0; 3] };
         for i in 0..BODIES {
+            if observed & (1 << i) != 0 {
+                actor.led[i] = None;
+                actor.held[i] = ([0.0; 3], 0, [0.0; 3], 0);
+            }
             let Some(l) = actor.led[i] else {
                 there[i] = true;
                 continue;
@@ -1867,8 +1925,11 @@ impl Engine {
             };
             far = far.max(off);
             // Which way the game changed what was asked, for the next `lead` to a pose.
-            let (raw_v, raw_w) = (sub(seen[i].vel, l.v), sub(seen[i].spin, l.w));
+            let angular_motor = angular & (1 << i) != 0;
+            let raw_v = sub(seen[i].vel, add(l.v, l.dv));
+            let raw_w = if angular_motor { [0.0; 3] } else { sub(seen[i].spin, add(l.w, l.dw)) };
             let h = &mut actor.held[i];
+            if angular_motor { h.2 = [0.0; 3]; h.3 = 0; }
             match length(raw_v) {
                 a if a >= HELD_V => (h.0, h.1) = (scale(raw_v, 1.0 / a), HELD_STEPS),
                 _ if h.1 > 0 && l.pv > 0.0 && dot(raw_v, h.0) >= 0.5 * l.pv => h.1 = HELD_STEPS,
@@ -1886,24 +1947,25 @@ impl Engine {
                 which = i as i32;
             }
             if l.own {
-                change[i] = Some((gated(raw_v, gate_v), gated(raw_w, gate_w)));
+                change[i] = Some((add(gated(raw_v, gate_v), l.dv), if angular_motor { [0.0; 3] } else { add(gated(raw_w, gate_w), l.dw) }));
                 let turn = qmul(qnorm(seen[i].rot), qconj(l.turn));
                 let hips = body.body_parent[i].is_none();
                 let arrived = 2.0 * turn[3].abs().min(1.0).acos() <= same_turn && (!hips || length(sub(seen[i].pos, l.to)) <= same_place);
                 let as_told = length(raw_w) <= TOLD_W && (!hips || length(raw_v) <= TOLD_V);
-                there[i] = arrived || as_told;
+                there[i] = !angular_motor && (arrived || (as_told && length(l.dw) <= TOLD_W && (!hips || length(l.dv) <= TOLD_V)));
             }
         }
         // The hips' share: the whole body's change of momentum, less what the spins' changes carry.
-        if change.iter().all(|c| c.is_some()) {
+        if change[body.body_order[0]].is_some() {
             let rots: [Q; BODIES] = std::array::from_fn(|i| qnorm(seen[i].rot));
             let coms: [V3; BODIES] = std::array::from_fn(|i| add(seen[i].pos, qrot(rots[i], actor.centres[i])));
             let (mut gained, mut carried, mut mass) = ([0.0f32; 3], [0.0f32; 3], 0.0f32);
             let mut swung = [[0.0f32; 3]; BODIES];
             for &i in &body.body_order {
-                let Some(l) = actor.led[i] else { continue };
-                gained = add(gained, scale(sub(seen[i].vel, l.v), body.body_mass[i]));
                 mass += body.body_mass[i];
+                if let Some(l) = actor.led[i] {
+                    gained = add(gained, scale(sub(seen[i].vel, l.v), body.body_mass[i]));
+                }
                 if let (Some(p), Some((_, own))) = (body.body_parent[i], change[i]) {
                     let above = change[p].map_or([0.0; 3], |c| c.1);
                     let joint = add(seen[p].pos, qrot(rots[p], body.body_anchor[i]));
@@ -1932,7 +1994,7 @@ impl Engine {
             let mut up = 0.0f32;
             for (f, &foot) in FEET.iter().enumerate() {
                 let i = body.part_body[foot as usize];
-                let took = actor.led[i].filter(|l| l.own).map_or(0.0, |l| seen[i].vel[2] - l.v[2]);
+                let took = actor.led[i].filter(|l| l.own).map_or(0.0, |l| seen[i].vel[2] - (l.v[2] + l.dv[2]));
                 actor.seat_hold[f] += 0.3 * (took - actor.seat_hold[f]);
                 up = up.max(actor.seat_hold[f]);
             }
@@ -1979,6 +2041,9 @@ impl Engine {
                     Some((_, dw)) => (ov, add(ow, dw)),
                     None => (add(s.vel, cross(s.spin, sub(x, centre))), s.spin),
                 };
+                let (v, w) = if angular & (1 << i) != 0 {
+                    (add(v, cross(sub(s.spin, w), sub(x, centre))), s.spin)
+                } else { (v, w) };
                 if body.bones[body.phys[i]].part == k as i32 {
                     into.0[i] = w;
                     if body.body_parent[i].is_none() {
@@ -2036,6 +2101,15 @@ impl Engine {
     /// body would sink in. Nothing is ever put in place. What is sent is kept for that `sync`.
     #[allow(clippy::too_many_arguments)]
     pub fn lead(&mut self, id: u32, dt: f32, target: Option<&[Frame]>, most_v: f32, most_w: f32, close_v: f32, settle_w: f32) -> Result<[[f32; 7]; BODIES], String> {
+        self.lead_guided(id, dt, target, most_v, most_w, close_v, settle_w, &[])
+    }
+
+    /// Local angular motor targets for a recovery step or impact. The ordinary
+    /// lead supplies the other joints and the net linear momentum.
+    pub fn lead_guided(&mut self, id: u32, dt: f32, target: Option<&[Frame]>, most_v: f32, most_w: f32, close_v: f32, settle_w: f32, motors: &[(usize, V3, f32)]) -> Result<[[f32; 7]; BODIES], String> {
+        if motors.iter().any(|(i, w, weight)| *i >= BODIES || !finite(w) || !(0.0..=1.0).contains(weight)) {
+            return Err("invalid angular motor target".into());
+        }
         if !(dt > 0.0) || !(most_v > 0.0) || !(most_w > 0.0) || !(close_v >= 0.0) || !(settle_w >= 0.0) {
             return Err("a time and most speeds over 0".into());
         }
@@ -2119,6 +2193,45 @@ impl Engine {
                 }
             }
         }
+        let original_v = send_v;
+        let original_w = send_w;
+        if physical && !motors.is_empty() {
+            let mut dw = [[0.0; 3]; BODIES];
+            let mut guided = [false; BODIES];
+            for &(i, local, weight) in motors {
+                send_w[i] = lerp(original_w[i], capped(qrot(rot[i], local), most_w), weight);
+                guided[i] = true;
+                // The ankle shares the torque of the guided leg through its joint.
+                if i == 13 || i == 16 { guided[i + 1] = true; }
+            }
+            for i in 0..BODIES {
+                if guided[i] {
+                    if actor.leg_self_collision && i >= 12 {
+                        // Limit the torque that can drive the legs into one another.
+                        // Begin with the measured spin to retain external impulses.
+                        let seen = actor.seen[i].spin;
+                        send_w[i] = add(seen, capped(sub(send_w[i], seen), 65.0 * dt));
+                    }
+                    dw[i] = sub(send_w[i], original_w[i]);
+                }
+            }
+            let mut dv = [[0.0; 3]; BODIES];
+            let (mut momentum, mut mass) = ([0.0; 3], 0.0);
+            for &i in &body.body_order {
+                let end = actor.seen[i].pos;
+                let at_joint = body.body_parent[i].map_or([0.0; 3], |p| {
+                    let joint = add(actor.seen[p].pos, qrot(rot[p], body.body_anchor[i]));
+                    add(dv[p], cross(dw[p], sub(joint, here[p])))
+                });
+                dv[i] = add(at_joint, cross(dw[i], sub(here[i], end)));
+                momentum = add(momentum, scale(dv[i], body.body_mass[i]));
+                mass += body.body_mass[i];
+            }
+            let common = scale(momentum, 1.0 / mass.max(1e-3));
+            for i in 0..BODIES {
+                send_v[i] = capped(add(send_v[i], sub(dv[i], common)), 2.0 * most_v);
+            }
+        }
         for i in 0..BODIES {
             if !finite(&send_v[i]) || !finite(&send_w[i]) {
                 out[i][6] = 1.0;
@@ -2127,9 +2240,26 @@ impl Engine {
             }
             let local = qrot(qconj(rot[i]), send_w[i]);
             out[i] = [send_v[i][0], send_v[i][1], send_v[i][2], local[0], local[1], local[2], 0.0];
-            actor.led[i] = Some(Led { v: send_v[i], w: send_w[i], to: pose[i].0, turn: turns[i], own: physical, pv: press[i].0, pw: press[i].1 });
+            actor.led[i] = Some(Led { v: original_v[i], w: original_w[i], dv: sub(send_v[i], original_v[i]), dw: sub(send_w[i], original_w[i]), to: pose[i].0, turn: turns[i], own: physical, pv: press[i].0, pw: press[i].1 });
         }
         Ok(out)
+    }
+
+    /// Record the motor velocities the host will actually submit. An external
+    /// pull or a collision after this point must still be felt by the gait.
+    pub fn accept_lead(&mut self, id: u32, commands: &[[f32; 7]; BODIES]) -> Result<(), String> {
+        let actor = self.actors.get_mut(&id).ok_or("no such actor")?;
+        if !actor.hosted || actor.seen.len() != BODIES || commands.iter().flatten().any(|x| !x.is_finite()) {
+            return Err("expected finite motor commands for a hosted actor".into());
+        }
+        for (i, c) in commands.iter().enumerate() {
+            if let Some(l) = actor.led[i].as_mut().filter(|l| l.own && c[6] == 0.0) {
+                l.dv = sub([c[0], c[1], c[2]], l.v);
+                let spin = qrot(qnorm(actor.seen[i].rot), [c[3], c[4], c[5]]);
+                l.dw = sub(spin, l.w);
+            }
+        }
+        Ok(())
     }
 
     /// A shot that passed the actor by, from `from` along `dir`: within a metre and a half of its head or its chest

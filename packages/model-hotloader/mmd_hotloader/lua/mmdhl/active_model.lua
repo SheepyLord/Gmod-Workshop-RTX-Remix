@@ -30,6 +30,8 @@ M.BONES={
  L_Thigh={1,1},L_Calf={2,2},L_Foot={3,3},R_Thigh={4,4},R_Calf={5,5},R_Foot={6,6},
 }
 -- The engine's part of each physical body, and the body that shows each part.
+-- Values of the archived leg contact setting.
+M.LEG_OFF,M.LEG_SOURCE,M.LEG_INTERNAL=0,1,2
 M.PART_OF_BODY={[0]=0,8,10,12,13,14,15,16,17,18,19,20,1,2,3,4,5,6}
 M.BODY_OF_PART={[0]=0,12,13,14,15,16,17,1,1,1,2,3,3,4,5,6,7,8,9,10,11}
 
@@ -1043,21 +1045,14 @@ function M.LegsOut(hurt) return hurt~=nil and ((hurt.ll or 0)>=M.LEG_OUT or (hur
 -- health). One that stays down (too little health left, a leg that does not carry it) is so for M.FLOOR_SPELL
 -- seconds at a time, a quarter either way by chance, and rests between two spells for M.REST_LEAST to M.REST_MOST.
 M.FLOOR_HURT,M.FLOOR_SPELL,M.REST_LEAST,M.REST_MOST=2.5,10,4,10
--- And how long after a hit a wounded character on the ground is busy with itself again.
-M.FLOOR_AGAIN=1.8
 function M.FloorTime(wait,hurt,stays,roll)
  roll=tonumber(roll) or .5
  if stays then return M.FLOOR_SPELL*(.75+.5*roll) end
  return (tonumber(wait) or 2)*(hurt and M.FLOOR_HURT or 1)
 end
 function M.RestTime(roll) return M.REST_LEAST+(M.REST_MOST-M.REST_LEAST)*(tonumber(roll) or .5) end
--- On the ground, hurt, the engine's injuredOnGround curls a body round its wound with a hand on it and looks at who
--- did it, and from its first second on it rolls the body over and back every 3.5 seconds and kicks the legs: for the
--- whole time on the ground, and again at every stir (the user: "can struggle too hard on the ground and keeps
--- rolling", 2026-12-03). So it runs M.STIR seconds at a time, before its first roll, and between two stirs the body
--- lies still as it is (the engine's bodyRelax, M.LIE_RELAX percent relaxed, holding the pose), for M.STIR_LEAST to
--- M.STIR_MOST seconds (M.StirGap; roll 0 to 1).
-M.STIR,M.STIR_LEAST,M.STIR_MOST,M.LIE_RELAX=.95,3,6,70
+-- A short local writhe followed by a few seconds of rest.
+M.STIR,M.STIR_LEAST,M.STIR_MOST=.95,3,6
 function M.StirGap(roll) return M.STIR_LEAST+(M.STIR_MOST-M.STIR_LEAST)*(tonumber(roll) or .5) end
 -- A hit's group by the body part it hit, where the model's hitboxes say nothing of that part (active.lua's hitGroup):
 -- the head, the trunk's chest and stomach, the arms, the legs. A collarbone is the chest (the hitbox groups of the
@@ -1223,47 +1218,16 @@ end
 -- An angle a step of dt nearer its target.
 function M.HandEase(theta,target,rate,dt) return theta+(target-theta)*(1-math.exp(-rate*dt)) end
 -- Round six (ADR 0330) -----------------------------------------------------------------------------------------------
--- Where a hit makes a character look (active.lua's look): at whoever hit it, away from them, or only at the wound
--- (the engine's shot reaction then looks there alone). Shares of a hundred; a timid character turns away more. Until
--- the sixth round the engine was never told who hit it, and its shot reaction only looked down at the wound (the
--- user's report of 2026-12-03: "the character always point their head down, this needs more variety").
-M.LOOK_SHARE={shooter=55,away=20,wound=25}
-M.LOOK_SHARE_TIMID={shooter=35,away=40,wound=25}
-function M.LookChoice(roll,timid)
- local s=timid and M.LOOK_SHARE_TIMID or M.LOOK_SHARE
- local r=(tonumber(roll) or 0)*100
- if r<s.shooter then return 'shooter' end
- if r<s.shooter+s.away then return 'away' end
- return 'wound'
-end
--- How long a hit's look lasts at least (seconds; a longer linger makes it longer), and how often the engine is told
--- the place again (the one who hit it moves).
-M.LOOK_FOR,M.LOOK_EVERY=5,.25
--- The engine's shot reaction looks at the wound and at the other place by turns: how long each look lasts (seconds:
--- the least and most at the wound, the least and most at the other), all of them times a draw of 0.75 to 1.25 per hit.
-M.LOOK_TIMES={shooter={.2,.7,1.5,3.5},away={.3,.8,1.2,3},wound={.6,1.5,.6,1.2}}
-function M.LookTimes(kind,roll)
- local t=M.LOOK_TIMES[kind] or M.LOOK_TIMES.shooter
- local k=.75+.5*math.min(math.max(tonumber(roll) or .5,0),1)
- return t[1]*k,t[2]*k,t[3]*k,t[4]*k
-end
--- A place to look away to: from the head (hx,hy,hz), the way to whoever hit it (ax,ay) turned `turn` degrees (side
--- 1 to the left, -1 to the right), M.LOOK_AWAY_FAR units out and M.LOOK_AWAY_DOWN down.
-M.LOOK_AWAY_FAR,M.LOOK_AWAY_DOWN=80,12
-function M.LookAway(hx,hy,hz,ax,ay,side,turn)
- local dx,dy=ax-hx,ay-hy
- if dx*dx+dy*dy<1e-6 then dx,dy=1,0 end
- local a=math.atan2(dy,dx)+math.rad((side or 1)*(tonumber(turn) or 90))
- return hx+math.cos(a)*M.LOOK_AWAY_FAR,hy+math.sin(a)*M.LOOK_AWAY_FAR,hz-M.LOOK_AWAY_DOWN
-end
+-- A confirmed attacker stays the common head and eye target through a volley.
+M.LOOK_FOR,M.LOOK_EVERY=7,.12
 
 -- The face of a body the engine moves (active_face.lua). Each key is an expression morph by the Model Hotloader's
 -- name for it (its flexes are named from SCMI's table) or its standard MMD name; a model without one goes without.
 M.FACE_MORPHS={
  worry={'困る','brows_worry','B_Sad','brows_sad','眉困る','brows_down','下'},
  angry={'怒り','brows_angry','B_Anger','B_Sad'},
- sad={'悲しい目','eyes_sad','じと目','eyes_stare'},
- surprised={'びっくり','eyes_surprised'},
+ sad={'eyelids_lower','upper_lids_down','eyes_half_closed','まばたき','blink','E_Close'},
+ surprised={'upper_lids_up','eyelids_raise','eyes_wide_open'},
  blink={'まばたき','blink','E_Close'},
  tight={'い','mouth_i','∧','mouth_closed_tri','口角下げ','mouth_down'},
  open={'あ','mouth_a','あ２','mouth_a_2','お','mouth_o','え','mouth_e'},
@@ -1279,7 +1243,6 @@ M.FACE_MORPHS={
  smileL={'左口角上げ','口角上げ左','mouth_up_left','mouth_corner_up_left','M_Smile_L','msmilel'},
  smileR={'右口角上げ','口角上げ右','mouth_up_right','mouth_corner_up_right','M_Smile_R','msmiler'},
  raised={'上','brows_up','B_Sad','brows_worry'},
- squeeze={'はぅ','eyes_sqeeze','eyes_squeeze','まばたき','blink','E_Close'},
 }
 -- Sustained moods are mixed with one server-chosen sequence per hit. The times are
 -- seconds at a normal pace; each actor draws a small pace variation when the hit lands.
@@ -1309,16 +1272,17 @@ function M.HitFaceEnvelope(cue,now)
  if not cue then return 0 end
  local t=(now-cue.at)/cue.pace
  local style=M.HIT_FACES[cue.style]
- if t<0 or t>=style.attack+style.hold+style.release then return 0 end
+ local release=cue.releaseAt and (cue.releaseAt-cue.at)/cue.pace or style.attack+style.hold
+ if t<0 or t>=release+style.release then return 0 end
  -- The initial flinch is already visible on the hit frame. The crest and recovery take time.
- return (.55+.45*smooth(t/style.attack))*(1-smooth((t-style.attack-style.hold)/style.release))
+ return (.55+.45*smooth(t/style.attack))*(1-smooth((t-release)/style.release))
 end
 function M.HitFaceTargets(cue,now,out)
  local strength=.68+.32*cue.severity
  local t=(now-cue.at)/cue.pace
  if cue.style==1 then
   -- Pinched brows, a short squeeze of the lids and a tight mouth.
-  out.worry=.94*strength out.squeeze=.70*strength*(1-.65*smooth((t-.13)/.37))
+  out.worry=.94*strength out.blink=.55*strength*(1-.65*smooth((t-.13)/.37))
   out.winceMouth=.52*strength out.frown=.92*strength
  elseif cue.style==2 then
   -- Brace the brow first, then clamp the teeth and hold the jaw.
@@ -1326,13 +1290,13 @@ function M.HitFaceTargets(cue,now,out)
   out.frown=.67*strength
  elseif cue.style==3 then
   -- A startled intake of breath. The eyes open before the rounded lips relax.
-  local exhale=smooth((t-.21)/.32)
+  local exhale=smooth((t-(cue.releaseAt and (cue.releaseAt-cue.at)/cue.pace or .21))/.50)
   out.raised=.9*strength out.surprised=.64*strength out.round=(.88-.2*exhale)*strength
   out.frown=(.22+.43*exhale)*strength
  else
   -- Open into the shout, sustain it briefly, then round the lips on the exhale.
-  local exhale=smooth((t-.39)/.37)
-  out.worry=.98*strength out.squeeze=(.36-.20*exhale)*strength
+  local exhale=smooth((t-(cue.releaseAt and (cue.releaseAt-cue.at)/cue.pace or .39))/.55)
+  out.worry=.98*strength out.blink=(.28-.16*exhale)*strength
   out.shoutOpen=(.82+.18*smooth(t/.14))*(1-.75*exhale)*strength
   out.round=.55*exhale*strength out.frown=(.48+.32*exhale)*strength
  end
@@ -1342,16 +1306,17 @@ end
 -- on the character, so a new carrier or a quieter follow-up hit cannot erase a gunshot.
 function M.Soreness(wound,now)
  if not wound or now>=wound.untilAt then return 0 end
- return wound.peak*(1-smooth((now-wound.at)/(wound.untilAt-wound.at)))
+ local easeFrom=wound.easeFrom or wound.at
+ return wound.peak*(1-smooth((now-easeFrom)/math.max(.01,wound.untilAt-easeFrom)))
 end
 function M.RememberPain(old,now,severity,kind,seconds)
  local previous=M.Soreness(old,now)
- local span=kind=='shot' and seconds*(.65+.7*severity) or
-  (kind=='blast' or kind=='fire') and (3+5*severity) or (1+2.5*severity)
+ local span=kind=='shot' and seconds*(.75+.7*severity) or
+  (kind=='blast' or kind=='fire') and (7+8*severity) or (3+5*severity)
  if span<=0 then return previous>0 and old or nil end
  local peak=min(.96,max(previous,.41+.47*severity)+.12*previous)
  local untilAt=max(now+span,previous>0 and old.untilAt or now)
- return {at=now,untilAt=untilAt,peak=peak}
+ return {at=now,easeFrom=now+math.min((untilAt-now)*.3,3+3*severity),untilAt=untilAt,peak=peak}
 end
 
 -- Quiet expressions are short overlapping gestures. A player's arrival lifts the brows,

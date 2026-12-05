@@ -2,7 +2,7 @@
 
 ## Claude and Codex handoffs
 
-- **2026-12-05 · Codex · Accepted character behavior** on `codex/active-ragdoll-release`. The user approved `80c92232942d` for integration with current main and a neutral Workshop update. [Build and verification](active-ragdoll-accepted-report.md).
+- **2026-12-05 · Codex · Accepted character behavior** on `codex/active-ragdoll-release`. Merged the approved build into main as `bf2be97dd7d9`. Steam confirmed `0.0.0-dev.20261205080948+4b1302bf` with one neutral change note. [Build and verification](active-ragdoll-accepted-report.md).
 - **2026-12-05 · Claude · Textures in .usdz archives**, the user's "One item, archives" for the Site 19 item:
   [usdz-textures-report.md](usdz-textures-report.md). Runtime patch 0138 reads a DDS from the `.usdz` archives in a
   mod's folder where it lies; the content-pack skill's `texture_archives.py` packs them and `check_pack.py` counts

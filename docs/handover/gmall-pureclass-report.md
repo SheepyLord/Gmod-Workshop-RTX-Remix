@@ -151,6 +151,23 @@ spawn and on five ticks, the guard's console line naming the stand-in's file (ru
 `tools/tests/test_render_guard.py` (the client rule's harness scenario and the server file under LuaJIT); each fails
 with its rule taken out.
 
+## Published and checked in the field game
+
+`1d540c32`, published as `0.0.0-dev.20261205034100+6de271ac`. In the field game, deployed after one start that
+fetched it, gm_gmall_2 loaded three times (runs f5-f7, single player, 1920x1080, the user's add-ons and settings)
+with no crash; the guard refused DynaBase's client flush at two call sites,
+`lua/wos/dynabase/core/sh_model_operations.lua:97` and `lua/wos/dynabase/core/cl_core.lua:21`.
+
+**The map's frame rate there: 18 fps** (median frame 54.5 ms, p95 57 ms, 30 s and 8 s windows agree). Measured in one
+launch each (8 s per state): the remaster's 1,772 active Remix lights limited to 13 or switched off, GUI Scaler's
+`PostRenderVGUI` hook (reported at 6.6 ms a frame) removed, physics paused (`phys_timescale 0`) and NPC AI off
+(`ai_disabled 1`) changed nothing (within 0.5 ms); the fish tanks not drawn saved 0.6 ms, the remaster's PVS
+visibility instead of PAS 3.5 ms, no prop drawn 5.7 ms. The lag report counts 15.0 ms per server tick at 66 ticks a
+second, of which Lua hooks are 1.2 ms (Enhanced Entity Expression Response's `RPE_Transition_Think` the largest, 0.6
+ms); entity Think functions, timers and the engine's own work are not counted. The Hotloader's main-thread sampler
+returned no report. Not established: whether the cost is the map's own or the field's add-on set (a copy of the
+public build with the map alone was not timed).
+
 ## Remaining field check
 
 Load gm_gmall_2 in the field game with the package of ADR 0338 (the first start after the publish downloads it, the

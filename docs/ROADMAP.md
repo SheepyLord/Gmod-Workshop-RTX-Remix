@@ -4,7 +4,8 @@
 every model (`r_flushlod`) while the game loads; in single player that freed the collision data of the mall's
 ragdolls. In RTX starts the package refuses such a reload once a hosted map's objects exist and names the add-on
 ([ADR 0338](decisions/0338-no-model-reload-from-lua-while-a-hosted-map-runs.md)); the field crash was reproduced
-and the fix checked in a copy of the public build. Before that, coded by Codex and
+and the fix checked in a copy of the public build; published as `0.0.0-dev.20261205034100+6de271ac`, the field game
+loads the mall without a crash, at 18 fps (open: why its server tick takes 15 ms). Before that, coded by Codex and
 reviewed and finished by Claude: the Model Hotloader's scene capture skips a collision shape that was destroyed
 while its physics object lived on, instead of calling its pure virtual mesh reader, and names its entity on the
 console once a map ([ADR 0337](decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md)). The

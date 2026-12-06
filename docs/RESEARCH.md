@@ -14,13 +14,15 @@
   `NeedsDepthPass_Bokeh` through `hook.Call`'s `Hooks` upvalue. The public hook-ID count was
   zero, so an ID scan alone missed this surface. `debug.getinfo(hook.Add)` also named the
   guard in the filtered view.
-- The PoC private hook returned `private-ok` shortly after the verified bootstrap and nil
-  after the server loaded, with no public registration in either check. The late
-  `hook.Call` source was stock `hook.lua`. Moving verified callbacks out of the public
-  table did not preserve their dispatch after remote startup. The client exited normally,
-  logged zero Lua errors, and Nova authenticated; those results do not establish feature
-  continuity. Evidence: `out/server-invisible/provenance/{loadedalias-mp,late-mp}/` and
-  [ADR 0353](decisions/0353-private-hook-dispatch-loses-late-callbacks.md).
+- The PoC private hook returned `private-ok` shortly after the verified bootstrap. In the
+  late matched run it returned `private-ok` through the unfiltered view and nil through
+  the filtered view, with no public registration. The filter had cloned stock `hook.Call`
+  before the private router was installed; the unfiltered view looked up the real router
+  later. The nil answer shows concealment in the server-facing view, not loss of engine
+  dispatch. Direct engine callback continuity under the filter remains unmeasured. Both
+  clients exited normally with zero Lua errors and Nova authenticated. Evidence:
+  `out/server-invisible/provenance/{late-mp,late-control-mp}/` and
+  [ADR 0353](decisions/0353-filtered-hook-view-leaks-guard-source.md).
 
 ## RTX remote-server traces and host transitions (2026-12-05, Codex)
 

@@ -1,0 +1,5 @@
+#pragma once
+#include <string_view>
+namespace nl::client {
+inline constexpr std::string_view kPackedCompile = R"NLPACK(@NL_PACKED_COMPILE@)NLPACK";
+}

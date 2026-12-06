@@ -2,6 +2,239 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-06 · Codex · Physgun console-spam fix deployed for field QA** on `codex/rtx-server-si`: the user's 244-line extract had 79 repeated early-hook timeouts and 161 repeated periodic-limit notices at 6/7 physgun materials. The fixes part now makes removed callbacks inert and keeps one bounded periodic timer chain. A copied field-build client on the supplied public backend stayed at 6/7, logged one periodic terminal notice and exited with zero Lua errors. The actual field client stayed at 6/7, logged zero timeout spam in its bounded run and exited with zero Lua errors. The exact `si6` GMA passed the Release gate (63/63 native, 2,700 Python with 15 skips) and all 17 parts. The user approved the loader's concurrent subscription reconciliation; the backed-up field apply activated generation **153**, **35** packages. Final status had **zero drift**, all **2,901** Steam depot files matched, and test-written `config.cfg` bytes were restored. [Report](server-invisible-report.md#physgun-colour-console-spam-follow-up-2026-12-06) and `out/server-invisible/physgun-spam/` hold the source, before/after logs, snapshot, package, gate and install evidence. Next: user field QA; if the console still flashes, capture the new isolated log and the map/time. The 300-frame Think limit was not reached in the bounded runs. No push, merge, `main` or Workshop update.
+- **2026-12-06 · Codex · Public RXBreach follow-up deployed for field QA** on `codex/rtx-server-si`: the reviewed Srlion priority constants keep their table identities in the filtered server view, and the RTX fixes' model material reader skips incomplete entries. The prior public join's four LeyHitreg errors and package-source stacks became **zero** in the copied-client and actual field-client runs; the field run reached the Breach menu, started fixers on **3,456** materials, exited normally and reported **zero Lua errors**. Field single-player showed the RTX sky with zero Lua errors. The exact `si5` GMA passed the Release gate (**63/63** native, **2,700** Python with 15 skips), all **17** input parts, and a backed-up field apply as generation **152** with **36** packages and **zero drift**. All **2,901** Steam depot files matched. [ADR 0359](../decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md) · [report](server-invisible-report.md#public-server-priority-and-model-follow-up-2026-12-06); evidence, snapshots, public sessions and the pinned GMA are under this worktree's `out/server-invisible/scp-startup/`. Next: user field QA and a decision on publication. The public server's private anti-cheat log was unavailable, and the user's gamemode and visible-menu exceptions remain. No push, merge, `main` or Workshop update.
+- **2026-12-06 · Codex · Reviewed packed-Lua startup deployed for field QA** on `codex/rtx-server-si`: the user's `scp_plus+` error was reproduced in a copied-field client. Its GluaPack core replacement arrived before `hook`, and `si2` produced 193 Lua errors; a matched Remix-off client joined with zero. The package now accepts only the exact reviewed early transport and Srlion hook bytes into real startup, compiles later packed server code in the filtered view, and uses default physgun colour when that gamemode lacks `cl_weaponcolor`. A live copied-client bridge joined with zero Lua errors. The first `si3` field replacement exposed the view's source through missing-file errors in the disposable server log; `si4` removed that trace through silent compile checks and a native include view. The final tracked-input GMA `0.0.0-dev.20261206+si4` is active in the backed-up field game as generation **151**, **36** packages, **zero drift**. The Release gate passed **63/63** native and **2,700** Python tests (15 skipped); field single-player and Nova dedicated QA had **zero Lua errors**, Nova verified, four pooled project channels stayed at zero, and the server's two missing-file probes logged **zero** package bootstrap paths. All **2,901** Steam depot files remained unchanged and the test-generated `client.vdf` bytes were restored. [ADR 0358](../decisions/0358-reviewed-packed-lua-startup.md) · [report](server-invisible-report.md#packed-lua-server-startup-follow-up-2026-12-06); snapshots, logs, origin traces and the GMA are under this worktree's `out/server-invisible/scp-startup/`. Next: user field QA on a supplied public backend when a non-reserved slot opens, then decide whether to publish. The final native include variant and bounded Srlion hook-table probe were not directly exercised there; the user's gamemode and menu visibility exceptions remain. No push, merge, `main` commit, Workshop update, loader bootstrap change or DeepSeek worktree edit.
+- **2026-12-06 · Codex · Filtered server-view field candidate deployed** on `codex/rtx-server-si` at `ed0666d7` plus the first-map menu follow-up `4db6f2b5`. The pinned `0.0.0-dev.20261206+si2` local package is active in the backed-up field game as generation **147**, with **34** packages, **zero drift** and **2,901** unchanged Steam depot files. The full Release gate passed **63/63** native tests and **2,700** Python tests (15 skipped) after the hotfix. Field single-player rendered the RTX sky; a Nova/DLib/ULib dedicated join and map change had zero Lua errors and no selected command or net alerts. On the field game's first remote map, its late add-on reset still removed the RTX tab at 12 seconds; the bounded menu sync restored the tab and panel by the 25-second probe, and a trace-free screenshot shows them. The original field `client.vdf`, `config.cfg`, `user.conf`, `rtx.conf` and GMod registry bytes were restored after QA. [Report](server-invisible-report.md#field-hotfix-deployment-and-final-qa-2026-12-06) · [ADR 0356](../decisions/0356-filtered-server-lua-view-with-gamemode-exception.md) · [ADR 0357](../decisions/0357-remote-spawn-menu-survives-late-addon-resets.md); evidence and both field backups are under this worktree's `out/server-invisible/`. Next: the user can try the deployed local package on their own remote server and decide whether to publish; the three `gmod.GetGamemode()` guard sources and the synchronized menu are intentional server-Lua visibility exceptions. No push, merge, `main` commit, Workshop update, loader bootstrap change or DeepSeek worktree edit.
+- **2026-12-06 · Codex · Copied field-build server-view gate remains open** on `codex/rtx-server-si`: the diagnostic package DLL now recognizes the field `lua_shared.dll` by exact hash and classified controlled server files and inbound `LuaCmd`; a delayed root include exposed a real-view bypass that was closed in the next PoC. Sandbox/DLib callback repairs took a copied-build run from 2 Lua errors, through a rejected 2,366-error attempt, to zero; the final named shader probes matched a loader-off control. Stock Nova authenticated. The current view is still behind test flags, emits a diagnostic origin marker, trusts local stock-file bytes without an authenticated manifest and lacks fail-closed disconnects. [ADR 0355](../decisions/0355-field-build-server-view-remains-diagnostic.md) and the [report](server-invisible-report.md#field-build-same-interface-filter-gate-2026-12-06) cite `out/server-invisible/provenance/field-copy-*/` and the source snapshot `out/server-invisible/provenance/bridge17-source/`. The focused native target passed; `check_repo.py` has five experimental-source/pin problems; the full Release gate has not run. Next: authenticate stock-file exceptions, remove diagnostic surfaces, implement and prove disconnects, broaden probes, pass Release and host gates before the user-authorized field deployment. No field install, loader bootstrap, DeepSeek worktree, `main` or Workshop change.
+  The shared PoC was restored to the prior `nodebug` package and loaded `gm_construct` with normal exit and zero Lua errors.
+  A later test-only forced failure requested a local disconnect before its server probe ran; the normal matched run had zero Lua errors. This does not close the unsupported-path gate. Evidence: `out/server-invisible/provenance/field-copy-{failclosed18,bridge18-normal}/`.
+- **2026-12-05 · Codex · Same-state DLib/ULib compatibility gate failed** on
+  `codex/rtx-server-si`: a PoC-only package DLL hid selected RTX names and kept verified
+  private callbacks running through 100 engine carriers. It also preserved a server
+  include's four return slots. In matched loader-off controls, DLib's public `Think`
+  callback ran 3,728 times and ULib's 3,828; in filtered RTX sessions both ran **0**.
+  Seven DLib and one ULib included-file errors were trapped even though the game logged
+  zero Lua errors. [ADR 0354](../decisions/0354-same-state-view-breaks-server-hook-libraries.md)
+  and the [report](server-invisible-report.md#same-state-dlib-and-ulib-compatibility-gate-2026-12-05)
+  point to `out/server-invisible/provenance/{hook-libs-source,includes2-mp,dlib-loaderoff,ulib-mp,ulib-loaderoff}/`.
+  The tracked experiment was restored; the earlier `nodebug` PoC package loaded
+  `gm_construct` with zero Lua errors. Eight untracked experimental source files remain
+  after automatic approval review blocked deletion; the restored CMake list excludes
+  them. Next: design and prove a native bridge for server-owned hook dispatch and
+  metatable extensions before trying another filter. The true no-loader PoC exited before
+  a map; the user chose to keep field-game windows open and use a labeled loader-off
+  control. No field install, DeepSeek worktree, `main` or Workshop change.
+- **2026-12-05 · Codex · Filtered hook view still leaks the guard** on `codex/rtx-server-si`:
+  a PoC-only same-state filter fixed the earlier live-table and loaded-module identity checks,
+  but a bounded server Lua walk still found a render-guard callback through `hook.Call`, and
+  `debug.getinfo(hook.Add)` named the guard. A private test hook returned `private-ok`
+  in the late unfiltered view and **nil** in the filtered server view, as intended;
+  engine dispatch in the filtered run was not directly measured. [ADR 0353](../decisions/0353-filtered-hook-view-leaks-guard-source.md)
+  and the [report](server-invisible-report.md#filtered-hook-view-guard-source-gate-2026-12-05)
+  cite `out/server-invisible/provenance/` logs, the diagnostic GMA and archived source.
+  The tracked experiment was restored and the prior `nodebug` PoC package loaded
+  `gm_construct` with zero Lua errors. Automatic approval review blocked removal of eight
+  untracked experimental source files; the restored CMake list does not build them.
+  Next: design a view that does not leak guard wrappers and directly prove private callback
+  continuity, then repeat matched vanilla, DLib/ULib, host and full Release gates. No field
+  install, `main`, Workshop or DeepSeek worktree change.
+- **2026-12-05 · Codex · Same-state view stopped at live-hook gate** on `codex/rtx-server-si`:
+  the user accepted filtering every inbound `LuaCmd`, resolving ADR 0351's authorship choice.
+  A test-only package DLL classified controlled roots and carried a private environment through
+  timer, net and compiled-code callbacks. The PoC view hid the selected RTX globals, hooks,
+  files and renderer answers, and Nova authenticated with zero client Lua errors. Its cloned
+  `hook.GetTable` kept stock source and bytecode but lost live-table semantics: a newly added
+  server hook was visible without the filter and absent with it. [ADR 0352](../decisions/0352-same-state-filter-fails-live-hook-semantics.md)
+  and the [report](server-invisible-report.md#same-state-filter-live-hook-gate-2026-12-05)
+  link `out/server-invisible/provenance/` evidence. The experiment was removed; the previous
+  `nodebug` PoC package loaded `gm_construct` with zero Lua errors. Next: review the failed
+  mediation gate before designing private-hook dispatch or a genuinely live filtered table.
+  The one-line PoC control add-on remains because automatic review blocked deletion (ADR 0351).
+  No field install, `main`, Workshop or other worktree change.
+- **2026-12-05 · Codex · Same-state Lua filter stopped at provenance gate** on `codex/rtx-server-si`:
+  [ADR 0351](../decisions/0351-server-lua-result-filter-fails-origin-gate.md) and the
+  [test report](server-invisible-report.md#same-state-result-filter-provenance-gate-2026-12-05)
+  record the test-only package-DLL trace. Server-sent files carried a `!` datatable path in the
+  controlled PoC, but `SendLua`, `BroadcastLua` and local `lua_run_cl` use one `LuaCmd` handler, and
+  a net payload's `CompileString` bypassed `RunStringEx`. Authenticated origin and later callback
+  lineage were not proved, so no result filter shipped. Source was restored and the prior `nodebug`
+  candidate loaded `gm_construct` with zero Lua errors. Evidence: `out/server-invisible/provenance/`;
+  next step is a new authenticated transport-to-callback design if the user wants to pursue this
+  boundary. Automatic approval review blocked removing one inert test add-on from the PoC; its
+  relative path is in ADR 0351. No field install, `main`, Workshop or other worktree change.
+- **2026-12-05 · Codex · Second CLIENT isolation stopped at the PoC gate** on `codex/rtx-server-si`:
+  [ADR 0350](../decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md) and the
+  [gate report](server-invisible-report.md#second-client-interface-feasibility-gate-2026-12-05) record
+  an early retained state that ran separate Lua and closed safely, but had none of GMod's client
+  libraries. A package-binary call to the game's library registrar left that state without those
+  APIs and made the real PoC game report 68 Lua errors (matched prior run: zero). The earlier
+  `nodebug` candidate was restored and quit with zero errors. Native test patch, logs and session
+  records: `out/server-invisible/shadow-spike/`. Server-Lua provenance, the dedicated Nova comparison
+  and full isolation remain unproved. Next: review the failed gate before proposing a new bridge
+  architecture; do not deploy the probe. No field install, `main`, Workshop or other worktree change.
+- **2026-12-05 · Codex · Full server-invisibility audit** on `codex/rtx-server-si`:
+  the [current-candidate audit](server-invisible-report.md#full-goal-audit-after-the-optional-debug-candidate)
+  compares the green Release gate and PoC/dedicated game results with the user's complete requirement.
+  Public package commands and net receivers are zero in the tested remote client, four pooled project
+  channels received 0/0 messages, and the tested local RTX features work. The exact server-sent
+  probe still recovers 44 private RTX names, 174 private commands, 286 hook IDs, deployed files and
+  the Lua DX prelude. The supported second CLIENT interface overwrites the engine's client-state
+  pointer, so it cannot provide the requested independent vanilla view. Evidence and the candidate
+  GMA are under this worktree's `out/server-invisible/`; the full gate log is
+  `out/server-invisible/release-gate-nodebug.log`. Next: a bounded detector/acceptance scope or
+  server cooperation is needed before “a normally functioning arbitrary probe finds nothing” can
+  be specified and proved. No main commit, push, merge, Workshop publication, field install or
+  DeepSeek worktree change.
+- **2026-12-05 · Codex · Optional RTXDebug stays off remote verified clients** on
+  `codex/rtx-server-si`: [ADR 0349](../decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md)
+  removes the debug add-on's Lua from the forced remote catalog. The dedicated Nova probe found
+  two RTX-related public globals rather than three, one fewer related hook per map, zero public
+  package commands/receivers, zero pooled project sends, and the same 116/107 remaster lights.
+  Single-player and listen-host probes still had `RTXDebug.Status()` and rendering configuration.
+  The exact deliberate server-sent probe still recovered private RTX and command tables and found
+  hooks, files and the DX prelude. Candidate GMA and evidence:
+  `out/server-invisible/{releases,nodebug-after,nodebug-sp,nodebug-listen,injector-feasibility/deliberate-nodebug}`;
+  [report](server-invisible-report.md#optional-rtx-debug-transport-candidate-2026-12-05).
+  The exact-source Release gate passed 63/63 CTests and 2,700 Python tests with 15 skips
+  (`out/server-invisible/release-gate-nodebug.log`). Next: investigate remaining native/prelude
+  globals and deliberate-probe surfaces. No main commit, push, merge, Workshop publication,
+  field install or DeepSeek worktree change.
+- **2026-12-05 · Codex · Remote RTX net receivers removed from the public client table** on
+  `codex/rtx-server-si`: [ADR 0348](../decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md)
+  keeps verified package `net.Receive` callbacks unregistered on another player's server. The
+  dedicated PoC probe went from 60/60 package receiver names to 0/0 on Poolrooms/gm_construct;
+  Nova verified without detections, four pooled project channels still received 0/0 messages,
+  and the remasters created 116/107 lights. Single-player and listen-host checks retained their
+  tested features. [Report](server-invisible-report.md#verified-remote-client-receivers-candidate-2026-12-05)
+  and GMA/evidence under `out/server-invisible/{releases,netreceivers-after,netreceivers-sp,netreceivers-listen}`.
+  The exact deliberate probe still found private RTX/command tables, 288 hook IDs, files and the
+  DX prelude (`out/server-invisible/injector-feasibility/deliberate-noreceivers/`). The exact-source
+  Release gate passed 63/63 CTests and 2,700 Python tests with 15 skips
+  (`out/server-invisible/release-gate-noreceivers.log`). Next: address the remaining deliberate-probe
+  surfaces and broaden remote feature/traffic checks. No main
+  commit, push, merge, Workshop publication, field install or DeepSeek worktree change.
+- **2026-12-05 · Codex · Short-worktree Release gate** on `codex/rtx-server-si`
+  (`out/worktrees/si`, from `8ef31d36`): the same candidate passed `tools/test.ps1 -Config Release`
+  with Python 3.12/Pillow: **63/63 CTests** and **2,700 Python tests with 15 skips**, `All checks
+  passed.` Both loader-update junction tests also passed individually in this short checkout.
+  The candidate GMA and selected game/server evidence were copied under this worktree's
+  `out/server-invisible/`; its SHA-256 matched the prior report. [Gate and limits](server-invisible-report.md#short-worktree-release-gate-follow-up).
+  An exact-candidate deliberate server-sent probe still found 44 private RTX names, 174 private
+  commands, hooks, receivers, files and renderer differences; evidence is under
+  `out/server-invisible/injector-feasibility/deliberate-silentsends/`. Next: continue the user's
+  full invisibility audit. No main commit, push, merge
+  or Workshop publication; the field install and DeepSeek's worktree remain untouched.
+- **2026-12-05 · Codex · Verified remote net sends stay local** on `codex/rtx-server-trace`:
+  [ADR 0347](../decisions/0347-verified-remote-lua-sends-no-project-net-messages.md) makes the
+  packaged client bootstrap suppress owned sends even when another player's server pools a matching
+  channel. A disposable Nova server with four project channels pooled received 9/10 project messages
+  before and 0/0 after on Poolrooms/gm_construct, while the maps still created 116/107 lights and
+  Nova verified with zero detections. Single-player and a two-slot listen host retained their tested
+  features. Candidate GMA and raw evidence: `out/server-invisible/{releases,traffic-pooled-before,traffic-pooled-after,silentsends-sp,silentsends-listen}`;
+  [report](server-invisible-report.md#verified-remote-net-silence-candidate-2026-12-05). A second
+  `sv_allowcslua 1` session also received 0/0, but used the same verified bootstrap route. The
+  package builder's transient Windows rename denial was fixed and tested. The exact-source Release
+  gate had 61/63 CTests and 2,700 Python tests with only three missing-Pillow errors; the image
+  cases passed with Python 3.12, but the full gate remains red. Next: audit ordinary remote loading
+  and all remaining deliberate client-probe paths. The field install, DeepSeek's worktree, `main`, origin and Workshop
+  were untouched; do not commit to main, push, merge or publish until the user says so.
+- **2026-12-05 · Codex · Private remote Lua commands experiment** on `codex/rtx-server-trace`:
+  verified scripts' Lua command callbacks now stay outside GMod's public client command table on a
+  remote server. The same long dedicated probe saw 226/231 package-prefixed names become 0/0 on
+  Poolrooms/gm_construct, with 116/107 lights and zero stock Nova detections. Single-player and a
+  two-slot listen host kept their tested features. A deliberate server script still recovered 174
+  private command names through a package callback and `debug.getupvalue`, along with the remaining
+  hooks, receivers and files. [Report](server-invisible-report.md#experimental-private-commands-2026-12-05)
+  and candidate GMA/evidence under `out/server-invisible/{releases,privatecommands,privatecommands-sp,privatecommands-listen}`;
+  deliberate probe under `out/server-invisible/injector-feasibility/command-escape/`. The disposable
+  client fixture was installed with this candidate for its tests; its later build is recorded above.
+  The earlier bootstrap and edited material
+  file remain preserved under `out/server-invisible/vanilla-baseline-backup/`. Next: validate all
+  package command uses, then address the deliberate-probe escapes and direct server traffic. The
+  exact-source Release gate returned 61/63 CTests and seven Python failures; the seven passed on
+  isolated reruns or with Python 3.12/Pillow, while the full gate remains red. No main commit,
+  push, merge or Workshop publication without the user's word.
+- **2026-12-05 · Codex · Native Lua origin and private globals** on `codex/rtx-server-trace`:
+  [ADR 0346](../decisions/0346-verified-client-lua-keeps-its-own-global-table.md) adds a checked
+  `RunStringEx` origin hook to the package DLL and gives the verified package scripts a shared private
+  global table in a remote client realm. A disposable dedicated server's own client probe saw 3
+  RTX-related globals rather than 18; stock Nova completed with zero detections, and the client log
+  reported 116/107 remaster lights. Single-player kept the sky, menu, reload action and 116 lights.
+  The candidate GMA and logs are under `out/server-invisible/{releases,origin-private,origin-private-sp2}`;
+  [the report](server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05)
+  names the remaining commands, hooks, receivers and files. A deliberate server script also found the
+  private table through an RTX hook callback and read the package id from a local status file; evidence
+  is under `out/server-invisible/injector-feasibility/deliberate/`. The identical probe on a vanilla
+  PoC client returned zero RTX-matching names and no package files, with 14 result fields different
+  (`out/server-invisible/injector-feasibility/vanilla-vs-rtx.json`). That disposable client copy was
+  vanilla for the control run and has since been restaged; its earlier project bootstrap and edited
+  material file remain preserved under
+  `out/server-invisible/vanilla-baseline-backup/`. The full invisibility goal is open:
+  propagate trustworthy origin through callbacks, address those surfaces and all outgoing traffic,
+  then repeat the Release gate and run a listen-host regression. This candidate's gate had 61/63
+  CTests and six Python failures that passed on isolated reruns or with Python 3.12/Pillow; the
+  [report](server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05) names each.
+  The field install, DeepSeek's worktree,
+  `main`, origin and Workshop were untouched. Wait for the user's word before main commit, push,
+  merge or publication.
+- **2026-12-05 · Codex · Native Lua injector feasibility** on `codex/rtx-server-trace`:
+  [the assessment](server-invisible-injector-feasibility.md) checks an early Lua-interface hook,
+  per-script API filtering, a private Lua state and outbound reply rewriting against the existing
+  dedicated-server probe. The package module already runs a prelude before server Lua, but the same
+  server-sent client probe still finds 18 RTX globals, 226 package-prefixed commands, 159 hook IDs,
+  60 net receivers and deployed files. No DLL change can presently establish universal invisibility
+  while RTX and the enhancements remain active. No tracked game code or field installation changed;
+  a LuaJIT `setfenv` harness under `out/server-invisible/injector-feasibility/` hid direct reads from
+  the server chunk but showed a local callback still returning the real RTX state.
+  A server-sent PoC probe then hid direct RTX reads in its filtered environment but still found RTX
+  through `debug.getregistry()._LOADED._G`; its local read remained intact. The LAN-bound dedicated
+  server and hidden-desktop client logs are under `out/server-invisible/injector-feasibility/live/`.
+  Static analysis of the PoC `lua_shared.dll` shows that creating a second `CLIENT` interface
+  replaces the engine's recorded client pointer, so that API is not a safe shadow realm.
+  Earlier evidence remains under `out/server-invisible/after/`. Next: use a specific field-server detection or
+  a bounded acceptance criterion to guide further compatibility work. Do not commit to `main`, push,
+  merge or publish until the user says so.
+- **2026-12-05 · Codex · RTX settings no longer identify a player at join**, on `codex/rtx-server-trace`:
+  [ADR 0345](../decisions/0345-enhancement-settings-travel-with-actions.md) makes seven Hotloader settings,
+  the Advanced Material Editor backend and portal draw distance local until an action needs them. A new GMA
+  validated by `nlctl` ran on the disposable dedicated server with `sv_allowcslua 0`: stock Nova completed
+  verification with zero detections, server Lua saw **zero** package-specific userinfo keys rather than nine,
+  63 verified scripts had no payload errors and Poolrooms/gm_construct kept 116/107 lights. Single-player and
+  listen-host probes read the saved Hotloader choices and the editor's RTX HELLO without userinfo. Source imports,
+  focused tests and the [measured report](server-invisible-report.md) are on the branch; raw evidence is under
+  `out/server-invisible/`. The final Static Prop tool update kept listen-host choices, and the final Release
+  gate passed conventions and 61/63 CTests; the two loader-update junction timeouts persisted, while three
+  Python scratch-rename failures passed on isolated rerun. DeepSeek's `out/worktrees/nvi`, the field install,
+  Nova and the remote server were not changed. Next: review older-server tool behavior and the remaining
+  client-probe visibility. The [full-goal audit](server-invisible-report.md#full-goal-audit-after-the-final-candidate)
+  confirms the direct join/Nova results but records that the same server-provided Lua can still identify active
+  RTX through globals, commands, hooks and files. The field anti-cheat source/log was deferred by the user until
+  tomorrow; it or a revised acceptance boundary is needed for the next meaningful compatibility step. Wait for
+  the user's word before any main commit, push, merge or Workshop publication.
+- **2026-12-05 · Codex · RTX server trace follow-up** on `codex/rtx-server-trace`, an independent worktree based on
+  DeepSeek's `8baea316` without changing `out/worktrees/nvi`. [ADR 0344](../decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md)
+  makes the host's debug commands appear after a late listen start and disappear on exit, with no debug lifecycle
+  hooks on a remote client; resetting classic settings no longer calls a remote server command. Stock Nova on a
+  disposable dedicated server with `sv_allowcslua 0` went from six detection lines to zero, 63 verified scripts
+  and zero payload errors remained, and both remasters kept 116/107 lights. A named server Lua probe still found
+  nine project-specific userinfo keys; arbitrary client Lua can still identify RTX. Single-player and listen-host
+  checks passed. The Release gate passed conventions, 60/63 CTests and 2,675 Python cases (4 failed, 14 skipped);
+  the three native and four Python failures and their isolated reruns are in the [report](server-invisible-report.md),
+  with evidence under `out/server-invisible/`. The user's field log/gluapack check is deferred at their request.
+  Next: review the residual visibility and the branch; no main commit, push, merge or Workshop publication.
+- **2026-12-05 · DeepSeek · RTX servers cannot see the package's debug commands or its reload names**, on
+  `codex/rtx-server-invisible` (worktree `out/worktrees/nvi`, from `main` at `295c5495`), carrying
+  `codex/rtx-nova-compatibility`'s two commits (the menu reloads, ADR 0361, and the single-player probe gate,
+  ADR 0360). The full audit is in the [plan](server-invisible-plan.md); [ADR 0343](../decisions/0343-the-rtx-package-is-server-invisible.md)
+  makes both debug commands exist only in single-player and on a listen host (not registered at all on another
+  player's server), keeps the verified catalog, the DX-level answer and the render guard with their reasons, and
+  records the residual visibility it does not claim to hide. Stock Nova 1.12.0 on a separate dedicated server
+  reported `poolrtx_reload` and `cfrtx_reload` before and **nothing** after; the client ran 63 scripts with 0
+  errors and rebuilt 116/107 lights. Single-player kept the sky, the 116 lights, the RTX Remix menu and its reload
+  action, and the debug commands. [Report](server-invisible-report.md); evidence `out/server-invisible/{before,after,sp2}`.
+  The Release gate result is in the report. Next: the user's word, then merge (a commit on `main` publishes item
+  3829070317) and update the gm_construct item from its patch.
 - **2026-12-06 · Claude · Irises on the default branch**, GitHub issue 1 again:
   [issue1-main-eyes-report.md](issue1-main-eyes-report.md). The fixes' eye shaders find their helper by the x86-64
   module's name; the engine guard answers that lookup with the default branch's module (ADR 0341). Reproduced and
@@ -14,6 +247,16 @@
   at their 4K the GPU limits (92-96 %): PVS and at most 3 path bounces by default, 3-5 ms more. Found on the way and
   not fixed: a crash at the map's start in `shaderapidx9.dll` (seven of seventeen field launches).
 - **2026-12-05 · Codex · Accepted character behavior** on `codex/active-ragdoll-release`. Merged the approved build into main as `bf2be97dd7d9`. Steam confirmed `0.0.0-dev.20261205080948+4b1302bf` with one neutral change note. [Build and verification](active-ragdoll-accepted-report.md).
+- **2026-12-05 · Codex · RTX reload actions work with stock Nova**, on `codex/rtx-nova-compatibility`.
+  The main RTX package and separate gm_construct RTX item replace the two console commands with menu
+  actions. Stock Nova verified both dedicated sessions without alerts and both actions rebuilt their map
+  lights. The [report](rtx-map-reload-menu-report.md) identifies both candidate builds and the source patch
+  for the separate item.
+- **2026-12-05 · Codex · Nova Defender flags two RTX commands**, on `codex/rtx-nova-compatibility` from
+  `8332eef8`. A dedicated server with stock Nova 1.12.0 reproduced both alerts. With the one-line server patch,
+  the same client completed Nova verification with both RTX commands visible and all 63 scripts loaded.
+  Unsigned debug probes are single-player only in the candidate. The
+  [report](nova-defender-compatibility-report.md) links the patch and identifies the build and evidence.
 - **2026-12-05 · Claude · Textures in .usdz archives**, the user's "One item, archives" for the Site 19 item:
   [usdz-textures-report.md](usdz-textures-report.md). Runtime patch 0138 reads a DDS from the `.usdz` archives in a
   mod's folder where it lies; the content-pack skill's `texture_archives.py` packs them and `check_pack.py` counts

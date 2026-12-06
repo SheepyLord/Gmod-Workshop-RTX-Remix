@@ -1,0 +1,19 @@
+# 0350: A second CLIENT interface fails the PoC isolation gate
+
+- **Status:** Rejected after the 2026-12-05 PoC feasibility test.
+- **Scope:** The RTX package's `gmsv_nlrtxclient` module. No shipped behavior changes, so this record does not supersede ADRs 0052, 0246 or 0336.
+- **Decision:** Stop the proposed remote server-Lua isolation work at its feasibility gate. Do not route server Lua into the experimental state, ship the probe DLL, or fall back to `setfenv` masking. Keep the prior `codex/rtx-server-si` candidate for review.
+
+## Evidence
+
+The PoC `lua_shared.dll` has one manager slot per realm. Its `CreateLuaInterface(CLIENT, …)` stores the new pointer in that slot, `GetLuaInterface(CLIENT)` reads it, and `CloseLuaInterface` clears a slot only when it still points to the object being closed. Static evidence: REA `ev_58b6a549b10ad23ba4a3f205e1f2c7159a1b7d75e09c7313b6cbd9fef66f18a7`, `ev_bcc7ed3a429c416b63320cb6c4d262c5d5ec36a2fb9b3a7a991bc27a5e5ebfdb`, `ev_b972772da77ed905853d0c518855fb8b3dcba63df13fb4ed937891e4628232e6`. The PoC `client.dll` startup creates the real state and initializes it with a game callback (REA `ev_4cb1ba5b4e0ebdb60ad5f6553e9f5652a4cbd5e48057a7275f5aa5dc291d8597`).
+
+A test-only package DLL created an uninitialized second CLIENT interface in the menu realm before the engine created its real one. The engine later replaced the manager slot with its real state. Initializing the retained interface with a null callback crashed the game (`0xC0000409`). Initializing it with the real game callback succeeded: a script's marker existed only in the second state, closing it kept the real pointer, and the game exited normally with zero Lua errors. This **refines** the earlier static finding: an independent bare Lua state can coexist if created early and retained.
+
+The second state had none of the client game APIs needed by normal server scripts: `CLIENT`, `hook`, `render`, `file`, `net`, `LocalPlayer` and `GAMEMODE` were all nil. The PoC `client.dll` library-registration function accepts an interface, but a separate class initializer uses the process-wide real CLIENT pointer (REA `ev_0bf445f2a4034a60f548edbb4860269f874ed0ca5202bd6baaeb65c92f12f313`, `ev_705b7fb7f13fcb9c578f6f2409a649b2dd8558ff3325cdec6b3530a434559431`). Calling only the interface-taking registration function on the second state returned without populating those APIs and disrupted the real game: the otherwise matched PoC run had **68 Lua errors**, versus zero before the call. Examples were missing `file.Read`, `util.StringToType`, `cam.Start2D` and `cookie.Begin`. This is an observed failure of the attempted package-binary bridge, not a proof that no wholly new GMod API implementation could ever be written.
+
+Evidence: `out/server-invisible/shadow-spike/` contains the test DLL patch, four probe logs, the native overlay, and the `session2` through `session5` game records; the test GMAs are under `out/server-invisible/releases/`. The changed source was restored. A hidden-desktop PoC run reinstalled the earlier `0.0.0-dev.20261205230332+nodebug` candidate and exited normally with zero Lua errors (`restore-run/`). The field install, `main`, Workshop and the other agent's worktree were untouched.
+
+## Consequences
+
+The safe-state gate failed, so the planned dedicated-server Nova, deliberate-probe and protocol comparisons were not run for this experiment. The short top-level execution trace also cannot authenticate server origin: its “external” label included **819** ordinary stock and add-on `RunStringEx` calls in a single-player control, and it does not follow later callbacks. Server-Lua provenance remains unproved. A new proposal would need a complete, independently implemented GMod client API and event bridge plus authenticated source attribution; it must pass a separate PoC gate before changing remote behavior.

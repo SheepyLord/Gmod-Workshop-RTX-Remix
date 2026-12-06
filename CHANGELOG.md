@@ -6,6 +6,75 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Physgun colour on remote servers (2026-12-06)
+
+- **Players no longer get a flashing console from repeated physgun material timeout messages on remote maps; server owners receive no new client command or network traffic.** The RTX fixes stop each early hook and periodic timer chain once, even when a server's replacement hook library keeps dispatching a removed callback. A missing effect material still leaves the other physgun colours active.
+
+### Filtered server Lua view (2026-12-06)
+
+- **Players keep server add-ons' priority hooks and RTX material fixes on the reviewed RXBreach servers; server owners no longer see the four Srlion priority errors or the package stack they exposed.** The view keeps the reviewed hook library's small server-owned priority tables by identity, and the RTX fixes skip incomplete model texture entries instead of ending a map's material collection. [ADR 0359](docs/decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md).
+- **Players can start the reviewed GluaPack `scp_plus+` servers with RTX without the missing-hook error flood; server owners no longer receive repeated physgun-colour Lua errors when their gamemode omits `cl_weaponcolor`, or package bootstrap paths from missing-file checks.** The package allows only the exact reviewed early transport and hook-library bytes to initialize GMod, checks unpacked stock Lua, and binds later packed server code to the filtered view. Unknown early code still disconnects; the existing gamemode and menu visibility limits remain. [ADR 0358](docs/decisions/0358-reviewed-packed-lua-startup.md).
+- **Players see the RTX Remix tab after a remote server's add-ons rebuild the spawn menu late; server owners get no new RTX command or net message.** The client checks its private tab and the server-owned ToolMenu for 30 seconds after the verified bootstrap, updating only when needed. This fixes the first-map menu gap found in the field game; the gamemode and menu visibility limits below still apply. [ADR 0357](docs/decisions/0357-remote-spawn-menu-survives-late-addon-resets.md).
+- **Players retain RTX sky, map lights, enhancements and the RTX Remix tab while server owners' Lua receives a filtered view of the package's tested commands, convars, hooks, files, modules and renderer answers.** Verified remote scripts keep their own callbacks private and send no package net traffic on the four tested channels; single-player and listen hosts keep their real view. A server inspecting `gmod.GetGamemode()` can still identify three render-guard skybox callbacks, as the user chose, and server scripts can inspect the visible RTX menu. Unsupported source on the two checked native builds requests a disconnect. This field candidate does not guarantee invisibility to every probe or future game build. [ADR 0356](docs/decisions/0356-filtered-server-lua-view-with-gamemode-exception.md).
+
+### Reloading map remasters (2026-12-05)
+
+- **Reload Poolrooms RTX or gm_construct RTX from the RTX Remix menu in the spawn menu's menu bar.** The main package
+  and the updated gm_construct RTX item each replace their old console reload command with a menu action.
+  This resolves both command-name false positives in stock Nova Defender 1.12.0. [ADR 0361](docs/decisions/0361-reload-map-remasters-from-the-menu-bar.md).
+
+### Server-invisible RTX (2026-12-05)
+
+- **Players keep RTXDebug in single-player and listen-host games while other servers' clients no longer start its optional native debug transport.**
+  The remote probe saw one fewer RTX global and hook without changing the tested sky or map lights;
+  stock Nova still verified. The debug add-on's files remain deployed, and deliberate server Lua
+  can still identify RTX through other surfaces. [ADR 0349](docs/decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md).
+- **Players keep RTX sky and map lights on another server while the verified package registers no client net receivers there.**
+  The dedicated probe's package receiver count fell from 60 to zero on both tested maps; stock Nova
+  still verified and both remasters kept their lights. Single-player and listen hosts retain their
+  server-backed settings. On a remote server, enhancement actions needing a server reply will not
+  complete through these suppressed callbacks. Hooks, files and other RTX traces still remain.
+  [ADR 0348](docs/decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md).
+- **Players keep the RTX sky and map lights on another server while the verified package sends no enhancement net message there, even when that server has the matching channel.**
+  A dedicated test with four pooled Hotloader, material-editor and glass channels went from 9/10
+  received project messages across two maps to 0/0. Single-player and listen hosts keep their
+  server-backed settings. On other players' servers, a tool action requiring its server half will
+  not complete through these suppressed channels. This covers the verified bootstrap path; the
+  broader server-invisibility goal remains open. [ADR 0347](docs/decisions/0347-verified-remote-lua-sends-no-project-net-messages.md).
+- **Players on another server keep the RTX map lights and reload menus while the client's public command list no longer registers the verified packages' Lua commands.**
+  Poolrooms and gm_construct still created 116/107 lights, and stock Nova verified the dedicated test without
+  detections. A deliberate server-sent script can still recover the private command callbacks through Lua
+  introspection, and other RTX traces remain. This is an experimental branch candidate, not full invisibility.
+  [ADR 0346](docs/decisions/0346-verified-client-lua-keeps-its-own-global-table.md).
+- **Players keep RTX lighting and the enhancement packages while direct `_G` enumeration by other servers' client Lua shows fewer RTX names.**
+  The verified client bootstrap now keeps its scripts' global assignments in their shared private table;
+  the package DLL labels verified catalog execution separately from other top-level client Lua. In the
+  dedicated PoC probe, RTX-related real-global names fell from 18 to 3, and Poolrooms/gm_construct still
+  rebuilt 116/107 lights. Single-player kept its sky, menu and Poolrooms reload. Server owners still can
+  detect package commands, hooks, net receivers and deployed files; a deliberate probe can also reach
+  the private table through registered callbacks. This candidate does not yet meet the
+  full invisibility request. [ADR 0346](docs/decisions/0346-verified-client-lua-keeps-its-own-global-table.md).
+- **Servers no longer see the RTX package's debug commands, and no shipped command matches the audited Nova Defender 1.12.0 signatures.**
+  The old map reload commands are now the RTX Remix menu actions above. `nativeloader_debug_report` and
+  `nativeloader_debug_run` exist only in single-player and on a listen server you host: on another player's server
+  they are not registered at all, so a server-side anti-cheat or Lua probe cannot list them, run them or see them in
+  the command table, and nothing is written under `data/`. Stock Nova Defender 1.12.0 completes its verification with
+  no detection, and a test guards every shipped command name against its shared signature table
+  ([ADR 0343](docs/decisions/0343-the-rtx-package-is-server-invisible.md),
+  [plan](docs/handover/server-invisible-plan.md), [report](docs/handover/server-invisible-report.md)).
+- **For server owners:** nothing to install for this. The Nova 1.12.0 server patch in the handover folder is no
+  longer needed for `poolrtx_reload` or `cfrtx_reload`; those commands no longer exist.
+- **Listen hosts keep the RTX debug tools after a late start or map change; other players' servers receive no
+  classic-settings reset command.** The debug commands now appear only after a listen host is known, leave the
+  client command table when that host is gone, and register no debug lifecycle hooks on a remote client. Resetting
+  classic RTX settings changes the remote player's local settings only. RTX rendering and enhancement packages
+  continue to run. [ADR 0344](docs/decisions/0344-debug-commands-follow-the-host-and-server-resets-stay-local.md).
+- **Players keep their Hotloader and material-editor choices while unrelated servers no longer receive nine RTX
+  preferences at join.** Character and separated-prop choices travel with the action that uses them; the material
+  editor's existing HELLO selects its RTX mode, and portal draw distance stays local. A single-player game and a
+  listen host still use their saved choices, including the Static Prop tool's collision, gravity and surface.
+  Servers with an older Hotloader may use defaults for an action that
+  did not carry its preference. [ADR 0345](docs/decisions/0345-enhancement-settings-travel-with-actions.md).
 ### Irises on Garry's Mod's default branch (2026-12-06)
 
 - **Characters' eyes show their irises again on the default, prerelease and dev branches.** Under RTX, Source eyes

@@ -70,6 +70,20 @@ bool other_runner(void* state) noexcept {
   runner_states.push_back(state);
   return true;
 }
+struct RunCall {
+  void* state;
+  std::string filename, path, source;
+  bool run, print_errors, dont_push_errors, no_returns;
+  prelude::Origin origin;
+};
+std::vector<RunCall> run_calls;
+bool run_answer = true;
+bool engine_run(void* state, const char* filename, const char* path, const char* source, bool run, bool print_errors,
+                bool dont_push_errors, bool no_returns) {
+  run_calls.push_back({state, filename ? filename : "", path ? path : "", source ? source : "", run,
+                       print_errors, dont_push_errors, no_returns, prelude::current_origin()});
+  return run_answer;
+}
 const void* self_module() { return GetModuleHandleW(nullptr); }
 }  // namespace
 
@@ -183,6 +197,99 @@ TEST_CASE("client prelude: the runner goes first at a realm's start, and the eng
   CHECK(events[0] == "other prelude");
   CHECK(events[1] == "engine includes/init.lua");
   REQUIRE(prelude::install(&state, self_module(), runner).empty());
+}
+
+TEST_CASE("client prelude: native origin label distinguishes verified package runs from other client Lua") {
+  fill(hooked_table, std::make_index_sequence<kSlots>{});
+  hooked_table[prelude::kFindAndRunScriptSlot] = reinterpret_cast<void*>(&engine_find_and_run);
+  hooked_table[prelude::kRunStringExSlot] = reinterpret_cast<void*>(&engine_run);
+  State state{hooked_table.data()}, other_state{hooked_table.data()};
+  auto* lua = reinterpret_cast<GarrysMod::Lua::ILuaInterface*>(&state);
+  auto* other = reinterpret_cast<GarrysMod::Lua::ILuaInterface*>(&other_state);
+  REQUIRE(prelude::install(&state, self_module(), runner).empty());
+  REQUIRE(prelude::install_origin_hook(&state, self_module()).empty());
+  CHECK(prelude::origin_hook_installed());
+  const auto verified_before = prelude::verified_run_count();
+  const auto external_before = prelude::external_run_count();
+  run_calls.clear();
+  lua->FindAndRunScript("includes/init.lua", true, true, "", true);
+  run_answer = false;
+  CHECK(!lua->RunStringEx("@server/probe.lua", "server", "return true", true, false, true, false));
+  REQUIRE(run_calls.size() == 1);
+  CHECK(run_calls[0].state == &state);
+  CHECK(run_calls[0].filename == "@server/probe.lua");
+  CHECK(run_calls[0].path == "server");
+  CHECK(run_calls[0].source == "return true");
+  CHECK(run_calls[0].run && !run_calls[0].print_errors && run_calls[0].dont_push_errors && !run_calls[0].no_returns);
+  CHECK(run_calls[0].origin == prelude::Origin::external_client);
+  CHECK(prelude::current_origin() == prelude::Origin::none);
+  run_answer = true;
+  {
+    const prelude::VerifiedScope verified;
+    CHECK(lua->RunStringEx("@nativeloader/verified", "", "return true", true, true, true, true));
+  }
+  REQUIRE(run_calls.size() == 2);
+  CHECK(run_calls[1].origin == prelude::Origin::verified_package);
+  CHECK(prelude::current_origin() == prelude::Origin::none);
+  CHECK(other->RunStringEx("@menu/script.lua", "", "return true", true, true, true, true));
+  REQUIRE(run_calls.size() == 3);
+  CHECK(run_calls[2].origin == prelude::Origin::none);
+  CHECK(prelude::verified_run_count() == verified_before + 1);
+  CHECK(prelude::external_run_count() == external_before + 1);
+  CHECK(prelude::install_origin_hook(&state, self_module()).empty());
+  CHECK(lua->RunStringEx("@server/probe.lua", "", "return true", true, true, true, true));
+  CHECK(prelude::external_run_count() == external_before + 2);
+  prelude::clear_client_state();
+  CHECK(lua->RunStringEx("@later/menu.lua", "", "return true", true, true, true, true));
+  CHECK(run_calls.back().origin == prelude::Origin::none);
+}
+
+TEST_CASE("client prelude: loaded file identity separates the observed server datatable path from local includes") {
+  using nl::client::prelude::Origin;
+  const auto classify = nl::client::prelude::classify_file_record;
+  CHECK(classify(true, "!addons/server/lua/autorun/client/probe.lua", "sha",
+                 "addons/server/lua/autorun/client/probe.lua", "sha") == Origin::server_file);
+  CHECK(classify(true, "!lua/autorun/client/probe.lua", "sha", "@lua/autorun/client/probe.lua", "sha") ==
+        Origin::server_file);
+  CHECK(classify(true, "addons/local/lua/autorun/client/probe.lua", "sha",
+                 "addons/local/lua/autorun/client/probe.lua", "sha") == Origin::local_file);
+  CHECK(classify(false, "addons/local/lua/a.lua", "sha", "addons/local/lua/a.lua", "sha") == Origin::local_file);
+  CHECK(classify(true, "!addons/server/lua/a.lua", "sha", "addons/server/lua/a.lua", "other") ==
+        Origin::external_client);
+  CHECK(classify(true, "!addons/server/lua/a.lua", "sha", "addons/other/lua/a.lua", "sha") ==
+        Origin::external_client);
+}
+
+TEST_CASE("client prelude: checked native transport has one stock startup exception") {
+  const auto classify = nl::client::prelude::classify_transport_route;
+  using nl::client::prelude::Origin;
+  constexpr std::string_view startup = "2870e23a6fb21d77bfab723c3b5a08ad97ee2517317393f03d4c39e5564d8761";
+  CHECK(classify(67146, 67146, "LuaCmd", "any") == Origin::server_luacmd);
+  CHECK(classify(65402, 65402, "LuaCmd", "any") == Origin::server_luacmd);
+  CHECK(classify(67146, 67146, "Startup", startup) == Origin::external_client);
+  CHECK(classify(67146, 67146, "Startup", "changed") == Origin::unattributed);
+  CHECK(classify(40478, 67146, "lua/includes/init.lua", "any") == Origin::unattributed);
+  CHECK(classify(39118, 65402, "lua/includes/init.lua", "any") == Origin::unattributed);
+  CHECK(classify(12345, 67146, "unknown", "any") == Origin::unattributed);
+}
+
+TEST_CASE("client prelude: a fresh virtual file observation distinguishes server bytes from local bytes") {
+  CHECK(prelude::virtual_lua_path("!addons/test/lua/nativeloader/guide_pages.lua").value_or("") ==
+        "nativeloader/guide_pages.lua");
+  CHECK(prelude::virtual_lua_path("!lua/autorun/client/test.lua").value_or("") == "autorun/client/test.lua");
+  CHECK(prelude::virtual_lua_path("addons/test/materials/test.vmt") == std::nullopt);
+  prelude::enable_known_origin_build(40478, 67146);
+  const auto before = prelude::observed_virtual_file("nativeloader/guide_pages.lua");
+  prelude::record_loaded_file(true, "!addons/test/lua/nativeloader/guide_pages.lua", "server-hash");
+  const auto server = prelude::observed_virtual_file("NATIVELOADER\\guide_pages.lua");
+  CHECK(server.sequence > before.sequence);
+  CHECK(server.server_datatable);
+  prelude::record_loaded_file(false, "addons/local/lua/nativeloader/guide_pages.lua", "local-hash");
+  const auto local = prelude::observed_virtual_file("nativeloader/guide_pages.lua");
+  CHECK(local.sequence > server.sequence);
+  CHECK(!local.server_datatable);
+  prelude::clear_client_state();
+  CHECK(prelude::observed_virtual_file("nativeloader/guide_pages.lua").sequence == 0);
 }
 
 namespace {

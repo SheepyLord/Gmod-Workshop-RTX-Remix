@@ -1,5 +1,13 @@
 # test_hotloader_server.py
 
+The userinfo boundary case loads the real Model Hotloader settings Lua in a server stand-in. It checks remote
+defaults, listen-host local values and legacy userinfo. The Mesh Separator case checks both the previous placement
+message and the appended local settings. Both run through `hotloader_server_harness.lua` without a game or network.
+The `spawn_preference` case runs the client library's request function and checks that saved NPC health is sent
+only with a spawn, while an explicit per-spawn value takes precedence.
+The `prop_tool_settings` case runs the actual Static Prop tool's server click for a listen host and checks its
+local collision, gravity and surface choices.
+
 Runs [hotloader_server_harness.lua](hotloader_server_harness.lua.md) under LuaJIT, once per scenario, without
 starting Garry's Mod (R19, the pre-release review). It loads Model Hotloader's shipped
 `packages/model-hotloader/mmd_hotloader/lua/mmdhl/server.lua`, `props/server.lua` and `scene_sharing.lua`

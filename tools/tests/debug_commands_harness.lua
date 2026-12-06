@@ -20,7 +20,24 @@ file = {
     CreateDir = function() end,
 }
 local commands, console = {}, {}
-concommand = {Add = function(name, fn) commands[name] = fn end}
+concommand = {
+    Add = function(name, fn) commands[name] = fn end,
+    Remove = function(name) commands[name] = nil end,
+}
+local hooks, timers = {}, {}
+hook = {
+    Add = function(event, id, fn) hooks[event] = hooks[event] or {} hooks[event][id] = fn end,
+    Remove = function(event, id)
+        if hooks[event] then
+            hooks[event][id] = nil
+            if next(hooks[event]) == nil then hooks[event] = nil end
+        end
+    end,
+    Run = function(event)
+        for _, fn in pairs(hooks[event] or {}) do fn() end
+    end,
+}
+timer = {Create = function(id, _, _, fn) timers[id] = fn end}
 local function capture(prefix) return function(...)
     local parts = {}
     for i = 1, select('#', ...) do parts[#parts + 1] = tostring((select(i, ...))) end
@@ -38,11 +55,21 @@ IsColor = function(v) return type(v) == 'table' and v.r ~= nil end
 IsValid = function(v) return v ~= nil end
 SortedPairs = function(t) local keys = {} for k in pairs(t) do keys[#keys + 1] = k end table.sort(keys)
     local i = 0 return function() i = i + 1 local k = keys[i] if k ~= nil then return k, t[k] end end end
-game = {GetMap = function() return 'gm_construct' end, SinglePlayer = function() return false end,
-    MaxPlayers = function() return 32 end}
+-- ADR 0343: the scenarios decide who owns the server. remote/multiplayer: another player's server (no commands at
+-- all); single: single-player; every other scenario: a listen host (the player's own server).
+local remote = scenario == 'remote' or scenario == 'multiplayer'
+local single = scenario == 'single'
+local listenHost = not remote and not single
+local localPlayerReady = scenario ~= 'late_host'
+local singlePlayer = single
+game = {GetMap = function() return 'gm_construct' end, SinglePlayer = function() return singlePlayer end,
+    MaxPlayers = function() return singlePlayer and 1 or 32 end}
 local players = {{Nick = function() return 'Alice' end}, {Nick = function() return 'Bob' end}}
 player = {GetAll = function() return players end}
-LocalPlayer = function() return {IsListenServerHost = function() return false end} end
+LocalPlayer = function()
+    if not localPlayerReady then return nil end
+    return {IsListenServerHost = function() return listenHost end}
+end
 engine = {ActiveGamemode = function() return 'sandbox' end}
 local cvars = {sv_allowcslua = '0', sv_cheats = '0', r_novis = '0', rtx_lightupdater = '0'}
 GetConVar = function(name) return cvars[name] and {GetString = function() return cvars[name] end} end
@@ -60,7 +87,24 @@ if scenario == 'no_rtx' then
     io.write('PASS ', scenario, '\n')
     return
 end
-check(commands.nativeloader_debug_run and commands.nativeloader_debug_report, 'both commands registered')
+if remote then
+    -- ADR 0343: nothing exists in another player's client realm, so a server-side probe can neither list nor run it.
+    check(next(commands) == nil, 'no debug command on another player\'s server')
+    timers.nativeloader_debug_host()
+    check(next(commands) == nil, 'still no debug command after host check')
+    check(not hooks.ShutDown and not hooks.InitPostEntity, 'no debug lifecycle hooks on a remote client')
+    check(next(data) == nil, 'no debug file on another player\'s server')
+    print = originals.print
+    io.write('PASS ', scenario, '\n')
+    return
+end
+if scenario == 'late_host' then
+    check(next(commands) == nil, 'wait until the listen host exists')
+    localPlayerReady = true
+    timers.nativeloader_debug_host()
+end
+check(commands.nativeloader_debug_run and commands.nativeloader_debug_report,
+    'both commands registered in a game this player hosts')
 local function run(name) console = {} commands.nativeloader_debug_run(nil, 'nativeloader_debug_run', {name}) return console end
 local function last() return console[#console] or '' end
 local function probe(name, code, age) data['nativeloader_debug/probes/' .. name .. '.txt'] = {text = code, time = now - (age or 0)} end
@@ -127,6 +171,37 @@ elseif scenario == 'errors' then
     probe('inner', 'INNER_RAN = true')
     run('outer')
     check(INNER_RAN == nil, 'no probe inside a probe')
+elseif scenario == 'left_host' then
+    -- The realm outlived its host state: unregister both commands; an old callback still refuses.
+    probe('late', 'LATE_PROBE_RAN = true')
+    local oldRun, oldReport = commands.nativeloader_debug_run, commands.nativeloader_debug_report
+    listenHost = false
+    timers.nativeloader_debug_host()
+    check(next(commands) == nil, 'no debug command after leaving a listen host')
+    console = {}
+    oldRun(nil, 'nativeloader_debug_run', {'late'})
+    check(LATE_PROBE_RAN == nil and output('late') == nil, 'no probe once the host state is gone')
+    check(last():find('run only in a game this player hosts', 1, true), last())
+    console = {}
+    oldReport(nil, 'nativeloader_debug_report', {'session'})
+    check(last():find('another player\'s server', 1, true), last())
+    check(data['nativeloader_debug/reports/session.txt'] == nil, 'no report once the host state is gone')
+elseif scenario == 'late_host' then
+    probe('late', 'LATE_HOST_RAN = true')
+    run('late')
+    check(LATE_HOST_RAN == true, 'listen host can run a late-registered probe')
+elseif scenario == 'host_exit' then
+    hook.Run('ShutDown')
+    check(next(commands) == nil, 'commands removed at map exit')
+    timers.nativeloader_debug_host()
+    check(next(commands) == nil, 'paused until the next map has entities')
+    hook.Run('InitPostEntity')
+    check(commands.nativeloader_debug_run and commands.nativeloader_debug_report,
+        'host commands return after the next map starts')
+elseif scenario == 'single' then
+    probe('sp', 'SP_PROBE_RAN = true')
+    run('sp')
+    check(SP_PROBE_RAN == true, 'a probe runs in single-player')
 elseif scenario == 'reports' then
     console = {}
     commands.nativeloader_debug_report(nil, 'nativeloader_debug_report', {})

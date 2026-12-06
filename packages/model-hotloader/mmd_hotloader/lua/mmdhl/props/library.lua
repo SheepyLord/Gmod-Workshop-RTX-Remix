@@ -161,9 +161,9 @@ end
 CreateClientConVar('mmdhl_prop_spawn_frozen','0',true,false,'Freeze newly placed static props',0,1)
 -- Shared with the Static Prop tool (its ClientConVars collide, gravity and
 -- physprop), so they are user info the server can read.
-CreateClientConVar('mmdhl_prop_collide','world',true,true,'What new static props collide with: none, world, noactors, noplayers or all')
-CreateClientConVar('mmdhl_prop_gravity','1',true,true,'Gravity for new static props (always off when they collide with nothing)',0,1)
-CreateClientConVar('mmdhl_prop_physprop','default',true,true,'Surface material of new static props: default, wood, metal, plastic, rubber, glass, …')
+CreateClientConVar('mmdhl_prop_collide','world',true,false,'What new static props collide with: none, world, noactors, noplayers or all')
+CreateClientConVar('mmdhl_prop_gravity','1',true,false,'Gravity for new static props (always off when they collide with nothing)',0,1)
+CreateClientConVar('mmdhl_prop_physprop','default',true,false,'Surface material of new static props: default, wood, metal, plastic, rubber, glass, …')
 function P.PlacementCollision()
  local mode=GetConVar('mmdhl_prop_collide'):GetString()
  return P.CollisionModeIds[mode] and mode or P.DefaultCollision,GetConVar('mmdhl_prop_gravity'):GetBool()

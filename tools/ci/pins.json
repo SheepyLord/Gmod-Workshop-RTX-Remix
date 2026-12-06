@@ -331,17 +331,17 @@
         "loader/client/tests"
       ],
       "packaged": {
-        "sha256": "ed8272e191348df3e4492f34391c725e3f48803cf53b0592bc48c72caf9fb336",
+        "sha256": "e8af882bc2784e7eb8cd860040ad69ee192f8239955d7d860b2bb9acf794d5e5",
         "sources": {
           "CMakeLists.txt": "327fdd996b850b9e8d50b864b9460c515952b8c3e670878a83882f66be575295",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
           "loader/CMakeLists.txt": "3effb64605e65ba8a06cc421a85ce5013d5dba6d51d0810980494fd017004ccc",
-          "loader/client": "450c6f3a958d709de38daa152d22d89bdc409bb13592c99a48bf36e0aabd69fa",
+          "loader/client": "f0ae05804af0744b00756adb39c448e0a9a06a3d6b1db53f39cccedb5c521e6a",
           "loader/core": "88c4cfa13992cfb6be96d4039c7c3bba0014d58c96ffed0c8c51f0475a94385f",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "0e85a48ba2119dcee1ea4fdcddc839dc4ae14dd2 (with uncommitted changes)",
+        "commit": "8e094f791d93c9ae4cf75e777e966120a186c37a (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }

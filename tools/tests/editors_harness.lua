@@ -314,6 +314,24 @@ end
 
 -- ADV-02: no HELLO resets the 2 s limit; a capable HELLO inside the window is answered once at
 -- its end; profile messages are encoded once per revision.
+function scenarios.adv_mode()
+	local path = AME .. "/lua/advmat/sv_32_rtx_tool.lua"
+	local source = readFile(path)
+	local first = check(source:find("function RTXTool.UsesMode(", 1, true), "mode function missing")
+	local last = check(source:find("\nend", first), "mode function end missing")
+	AdvMat = {RTXTool = {}, RTXStore = {PROTOCOL = 3}}
+	local code = "local RTXTool = AdvMat.RTXTool\n" .. source:sub(first, last + 3) ..
+		"\nreturn RTXTool.UsesMode"
+	local usesMode = assert(loadstring(code, "=" .. path))()
+	local ply = {AdvMatRTXModeActive = false, AdvMatRTXProtocol = 3,
+		GetInfo = function() error("backend userinfo must not be queried") end}
+	equal(usesMode(ply), false, "withdrawn HELLO")
+	ply.AdvMatRTXModeActive = true
+	equal(usesMode(ply), true, "matching HELLO enables the RTX tool")
+	ply.AdvMatRTXProtocol = 2
+	equal(usesMode(ply), false, "wrong protocol cannot enable the RTX tool")
+end
+
 function scenarios.adv_hello()
 	AdvMat = {
 		DataFolder = "advmat", MAX_SUBMATERIALS = 32,

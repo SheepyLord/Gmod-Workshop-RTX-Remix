@@ -4,7 +4,7 @@ local varDrawDistance = CreateClientConVar(
 	"seamless_portals_drawdistance",
     "250",
     true,
-    true,
+    false,
     "Sets the multiplier of how far a portal should render",
     0
 )

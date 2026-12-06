@@ -1,15 +1,26 @@
 # nativeloader_debug.lua
 
-Client autorun of the companion: debugging a client in any game, on a server with `sv_allowcslua 0` among them, for a
-player or their AI agent ([ADR 0336](../../../../../docs/decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md)).
-In a multiplayer game it runs through the RTX client module's verified payload like the rest of the companion
-([ADR 0052](../../../../../docs/decisions/0052-scoped-rtx-multiplayer-bootstrap.md)); nothing in a start where this
-machine's loader did not activate RTX (ADR 0206).
+Client autorun of the companion. [ADR 0336](../../../../../docs/decisions/0336-rtx-packages-lua-and-debugging-in-multiplayer.md)
+added the diagnostics; [ADR 0360](../../../../../docs/decisions/0360-rtx-debug-probes-are-single-player-only.md)
+limited unsigned probes to single-player. [ADR 0343](../../../../../docs/decisions/0343-the-rtx-package-is-server-invisible.md)
+makes both commands exist only in a game the player hosts: **single-player or a listen server**. On another player's
+server the client realm registers neither command, so a server-side Lua probe cannot list it, call it through
+`ConCommand`, or read it from `concommand.GetTable()`; nothing is written to `data/` there. In a multiplayer game the
+file still runs through the RTX client module's verified payload like the rest of the companion
+([ADR 0052](../../../../../docs/decisions/0052-scoped-rtx-multiplayer-bootstrap.md)), but it registers nothing.
+Nothing in a start where this machine's loader did not activate RTX (ADR 0206).
+
+"Hosts" is `game.SinglePlayer()` or `LocalPlayer():IsListenServerHost()`. The callbacks are kept local until the
+listen host's player exists; a quarter-second timer registers them then. Only a verified host gains the
+`ShutDown` and `InitPostEntity` lifecycle hooks. The timer removes both commands and those hooks if the realm
+later belongs to another player's server; a remote client has neither debug command nor lifecycle hook.
+`ShutDown` removes the commands at map exit and `InitPostEntity` rechecks on the next hosted map. Each callback
+checks host status again before opening a file, so a reference saved before a realm transition also refuses.
 
 ## Reports: `nativeloader_debug_report [all|session|sky|lights|remix]`
 
 Read-only. Each report is written to `garrysmod/data/nativeloader_debug/reports/<name>.txt` (`all`, the default, writes
-the four), and one console line names the files.
+the four), and one console line names the files. Available only in a game the player hosts.
 
 | Report | What it holds |
 |---|---|
@@ -20,8 +31,9 @@ the four), and one console line names the files.
 
 ## Probes: `nativeloader_debug_run <name>`
 
-Runs `garrysmod/data/nativeloader_debug/probes/<name>.txt` once in this client realm, unsigned, as the user chose
-("Reports + unsigned probes (when game running only), but not ones in addons/"):
+Runs `garrysmod/data/nativeloader_debug/probes/<name>.txt` once in a client realm the player hosts: single-player or
+a listen server. On another player's server the command does not exist (ADR 0343); a realm that outlived its host
+state refuses before any probe file is opened.
 
 - **Only while the game runs.** The file must have been written after this game started (`os.time() - RealTime()`,
   5 s of slack): a probe left from an earlier start is refused with a line saying to write it again.
@@ -38,6 +50,9 @@ A probe has the client realm's full Lua: it is a developer's tool, not sandboxed
 add-on's code also applies to it (it is not on the guard's bundled list).
 
 ## For an agent
+
+A probe or a report needs a game the player hosts: single-player or a listen server. On another player's server write
+no probe and send no debug command: it is not registered there.
 
 1. Write the probe to `<game>/garrysmod/data/nativeloader_debug/probes/<name>.txt` while the game runs.
 2. Send `nativeloader_debug_run <name>` to the game's console (for example through `WM_COPYDATA`, as

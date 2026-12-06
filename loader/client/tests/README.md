@@ -8,6 +8,12 @@ The host reports the two results in its exit code. The test holds the fixture pr
 bounds each wait. CTest runs it separately so a fixture ending in another test cannot disappear during
 its process snapshot.
 
+`test_owned_paths.cpp` checks the diagnostic server view's journal-owned files,
+virtual Lua paths, Workshop IDs, and search-path normalization. `test_stock_lua.cpp`
+checks that only the pinned stock Lua path and build column can qualify for the
+early exception. The generator's `--check` mode validates all 276 digests
+against the two existing game copies, with the field column depot-verified.
+
 `test_module.cpp` checks the `poll.h` throttle and attempt bound, and reads `module.cpp` (its path is
 a compile definition) for the contracts a unit test cannot reach without a game: no field access
 on the client realm, the temporary API raw-set inside the protected initializing step, Poll only
@@ -49,6 +55,8 @@ collisions, junctions and immutable snapshots. Committed-journal parsing is chec
 unsafe paths, preserving the loader's existing path and protected-folder rules. Junction creation
 uses a generated directory and is skipped if the platform refuses it; the target is never followed
 during cleanup.
+The excluded-source case also checks that the optional `rtx_debug` autorun is absent from the
+forced remote catalog while normal local add-on loading remains outside that catalog policy.
 
 The secure-render policy cases use independent copies of the seven shipped recipe specifications,
 not accepted digest values. They require the exact owner/module/name/find/offset/replace fields,

@@ -16,6 +16,11 @@ loader's path rules (shared cases with `nl::paths`); refusals that leave no part
 never touch a non-package folder; `--force`; a `.gma` with the same files in their original case,
 byte-identical when rebuilt.
 
+Two folder-swap cases simulate Windows `WinError 5` without sleeping: a transient rename denial
+eventually installs the complete new package, and a persistent denial while replacing an existing
+package restores the old folder with no `.old-<pid>` left behind. These cover the package builder's
+real scratch-rename failure seen in the Release gate and during the server-invisibility candidate build.
+
 R6 optional tiers: medium/low payload paths, hashes, copied and archived bytes, inventory presence,
 unchanged schema/loader requirement, and absence from the unconditional layer lists. Refuses an
 unknown or repeated tier, missing/non-conf input, non-UTF-8 text, empty tiers, non-rtx assignments,

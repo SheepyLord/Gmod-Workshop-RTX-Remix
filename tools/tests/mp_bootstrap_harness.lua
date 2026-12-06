@@ -173,6 +173,8 @@ function GetConVar(name)
     if name == 'sv_allowcslua' then return {GetBool = function() return scenario == 'normal_load_allowcslua' end} end
 end
 local serverEntity = scenario == 'server_entity'
+local ownedView
+function RecordOwnedEnvironment(env) ownedView = env end
 
 local originalHook = {}
 function originalHook.GetTable() return hooks end
@@ -182,6 +184,18 @@ function originalHook.Add(event, name, fn)
 end
 function originalHook.Remove(event, name) if hooks[event] then hooks[event][name] = nil end end
 hook = originalHook
+local publicCommands, forwardedCommands = {}, {}
+local originalConcommand = {
+    Add = function(name, callback) publicCommands[name] = callback end,
+    Remove = function(name) publicCommands[name] = nil end,
+    GetTable = function() return publicCommands end,
+}
+concommand = originalConcommand
+local function engineRunConsoleCommand(name, ...)
+    forwardedCommands[#forwardedCommands + 1] = {name, ...}
+    return 'engine-command'
+end
+RunConsoleCommand = engineRunConsoleCommand
 hooks.InitPostEntity.before = function() oldInitCalls = oldInitCalls + 1 end
 hooks.Initialize = {before = function() oldInitCalls = oldInitCalls + 1 end}
 hooks.OnGamemodeLoaded = {before = function() oldInitCalls = oldInitCalls + 1 end}
@@ -207,7 +221,8 @@ function OwnedObjectInit(value)
 end
 function OwnedLoading(event)
     return function()
-        assert(OWNED_LIBRARY and CLIENT_AUTORUN_RAN, event .. ' replayed before the autoruns finished')
+        assert(ownedView and ownedView.OWNED_LIBRARY and ownedView.CLIENT_AUTORUN_RAN,
+            event .. ' replayed before the autoruns finished')
         TRACE[#TRACE + 1] = 'replay:' .. event
     end
 end
@@ -287,6 +302,7 @@ for _, name in ipairs({'SendToServer', 'Send', 'SendOmit', 'Broadcast', 'Abort'}
     end
 end
 function originalNet.Receive(name, fn)
+    assert(type(name) == 'string' and type(fn) == 'function', 'engine invalid receiver')
     receivers[name] = fn
     return 'engine-receiver'
 end
@@ -305,7 +321,8 @@ ENT = {original = true}
 local originalENT = ENT
 local serverDefinition = {ClassName = 'owned_entity', FromServer = true}
 scripted_ents = {Register = function(ent, name)
-    assert(OWNED_LIBRARY and SHARED_B_READY, 'entity registered before shared libraries')
+    assert(ownedView and ownedView.OWNED_LIBRARY and ownedView.SHARED_B_READY,
+        'entity registered before shared libraries')
     registered[name] = ent
     trace[#trace + 1] = 'entity:' .. name
 end, GetStored = function(name)
@@ -318,6 +335,15 @@ local scripts = {
 assert(_G.__NATIVELOADER_CLIENT_API == nil, 'temporary API leaked while running source')
 assert(NATIVELOADER_VERIFIED_MULTIPLAYER == true, 'verified marker missing from owned environment')
 assert(_G.NATIVELOADER_VERIFIED_MULTIPLAYER == nil, 'verified marker leaked globally')
+RecordOwnedEnvironment(getfenv(1))
+concommand.Add('rtx_private_fixture', function(_, _, args)
+    assert(args[1] == 'owned')
+    PRIVATE_COMMAND_RUNS = (PRIVATE_COMMAND_RUNS or 0) + 1
+end)
+assert(concommand.GetTable().rtx_private_fixture)
+RunConsoleCommand('rtx_private_fixture', 'owned')
+assert(PRIVATE_COMMAND_RUNS == 1)
+assert(RunConsoleCommand('engine_command', 'kept') == 'engine-command')
 TRACE[#TRACE + 1] = 'shared-a'
 OWNED_LIBRARY = {ready = true}
 local one = include('lib/relative.lua')
@@ -468,40 +494,33 @@ assert(not ok and tostring(reason):find('engine write without message', 1, true)
 ok, reason = pcall(net.Start, 'rtx_registered', 'not a boolean')
 assert(not ok and tostring(reason):find('engine invalid unreliable argument', 1, true))
 
--- A subsequent registered channel clears dropping and forwards args/multiple returns.
+-- A registered channel is also kept local: another server pooling our name does not opt it in.
 assert(net.Start('rtx_missing') == false)
-local result, name, unreliable = helper.start('rtx_registered', true)
-assert(result == 'engine-started' and name == 'rtx_registered' and unreliable == true)
-local before = #NETWORK_CALLS
+assert(helper.start('rtx_registered', true) == false)
 helper.write('registered payload')
-assert(#NETWORK_CALLS == before + 3)
-assert(NETWORK_CALLS[before + 1][1] == 'WriteString')
-assert(NETWORK_CALLS[before + 1][2] == 'registered payload')
-assert(NETWORK_CALLS[before + 2][1] == 'WriteUInt' and NETWORK_CALLS[before + 2][3] == 8)
 bytes, bits = net.BytesWritten()
-assert(bytes == 9 and bits == 26, 'registered byte count lost engine return values')
-ok, reason = pcall(net.WriteString, 99)
-assert(not ok and tostring(reason):find('engine invalid string argument', 1, true))
-ok, reason = pcall(net.WriteUInt, 'invalid', 8)
-assert(not ok and tostring(reason):find('engine invalid uint arguments', 1, true))
-assert(helper.finish() == 'engine-SendToServer')
+assert(bytes == 0 and bits == 0, 'pooled channel allocated an engine buffer')
+assert(#NETWORK_CALLS == count, 'pooled channel reached engine net APIs')
+assert(helper.finish() == nil)
 
 for _, operation in ipairs({'Send', 'SendOmit', 'Broadcast', 'Abort'}) do
-    net.Start('rtx_registered')
-    local recipient, tail = {valid = true}, 'preserved-vararg'
-    local returned, first, second = net[operation](recipient, tail)
-    assert(returned == 'engine-' .. operation and first == recipient and second == tail,
-        'registered finish lost engine arguments/returns: ' .. operation)
+    assert(net.Start('rtx_registered') == false)
+    assert(net[operation]({valid = true}, 'preserved-vararg') == nil)
+    assert(#NETWORK_CALLS == count, 'registered finish reached the engine: ' .. operation)
 end
 
--- Missing registration is checked at each Start, rather than cached forever.
+-- Later server registration does not turn on a private message.
 assert(net.Start('rtx_late') == false)
 NETWORK_CHANNELS.rtx_late = 13
-assert(net.Start('rtx_late') == 'engine-started')
-assert(net.Abort() == 'engine-Abort')
+assert(net.Start('rtx_late') == false)
+assert(net.Abort() == nil)
+assert(#NETWORK_CALLS == count, 'late server registration reached the engine')
 
 local callback = function() end
-assert(net.Receive('client_callback', callback) == 'engine-receiver')
+assert(net.Receive('client_callback', callback) == nil)
+assert(not net.Receivers or not net.Receivers.client_callback)
+local receiveOk, receiveWhy = pcall(net.Receive, {}, callback)
+assert(not receiveOk and tostring(receiveWhy):find('engine invalid receiver', 1, true))
 assert(net.ReadString() == 'engine-read')
 OWNED_NET_TEST_COMPLETE = true
 ]=]
@@ -517,7 +536,10 @@ api.read = function(key)
     reads[#reads + 1] = key
     return scripts[key]
 end
-api.finish = function(loaded, errors, reason) finished[#finished + 1] = {loaded = loaded, errors = errors, reason = reason} end
+api.finish = function(loaded, errors, reason, payload, privateGlobal)
+    finished[#finished + 1] = {loaded = loaded, errors = errors, reason = reason, payload = payload,
+        privateGlobal = privateGlobal}
+end
 __NATIVELOADER_CLIENT_API = scenario ~= 'no_api' and api or nil
 dofile(source)
 equal(__NATIVELOADER_CLIENT_API, nil, 'temporary API global removed')
@@ -526,6 +548,9 @@ equal(include, engineInclude, 'global include retained')
 equal(require, engineRequire, 'global require retained')
 equal(file, originalFile, 'global file retained')
 equal(hook, originalHook, 'global hook retained')
+equal(concommand, originalConcommand, 'global concommand retained')
+equal(RunConsoleCommand, engineRunConsoleCommand, 'global command runner retained')
+equal(publicCommands.rtx_private_fixture, nil, 'owned command was not registered globally')
 equal(net, originalNet, 'global net retained')
 equal(util, originalUtil, 'global util retained')
 for name, fn in pairs(originalNetFunctions) do equal(net[name], fn, 'global net function retained: ' .. name) end
@@ -549,13 +574,23 @@ if early then
 else
     equal(listed, 1, 'one sealed catalog')
     equal(#finished, 1, 'one completion')
+    equal(NATIVELOADER_CLIENT_PAYLOAD, nil, 'completion record stays out of the server-visible global table')
+    local payload = assert(finished[1].payload, 'native completion receives the owned record')
+    local privateGlobal = assert(finished[1].privateGlobal, 'native completion receives the verified environment')
+    equal(rawget(_G, 'CLIENT_AUTORUN_RAN'), nil, 'verified script global stays private')
+    equal(privateGlobal.CLIENT_AUTORUN_RAN, true, 'verified script kept its global')
+    equal(privateGlobal.PRIVATE_COMMAND_RUNS, 1, 'owned command remained callable')
+    equal(#forwardedCommands, 1, 'only the unrelated command was forwarded to the engine')
+    equal(forwardedCommands[1][1], 'engine_command', 'unrelated command kept its name')
+    -- The fixture's assertions below read owned variables as a local verifier, not as server Lua.
+    setmetatable(_G, {__index = function(_, name) return rawget(privateGlobal, name) end})
     assert(finished[1].loaded > 0, 'completion did not report loaded roots')
-    equal(finished[1].loaded, NATIVELOADER_CLIENT_PAYLOAD.loaded, 'completion/status load count')
+    equal(finished[1].loaded, payload.loaded, 'completion/status load count')
     local expectedErrors = scenario == 'script_error' and 1 or 0
     equal(finished[1].errors, expectedErrors, 'captured source errors')
-    equal(#NATIVELOADER_CLIENT_PAYLOAD.errors, expectedErrors, 'status errors')
-    equal(NATIVELOADER_CLIENT_PAYLOAD.identity, 'verified-fixture', 'status identity')
-    equal(NATIVELOADER_CLIENT_PAYLOAD.multiplayer, true, 'status multiplayer')
+    equal(#payload.errors, expectedErrors, 'status errors')
+    equal(payload.identity, 'verified-fixture', 'status identity')
+    equal(payload.multiplayer, true, 'status multiplayer')
     equal(CLIENT_AUTORUN_RAN, true, 'client autorun executed')
     equal(OWNER_RELATIVE_RUNS, 1, 'owner relative include')
     equal(CROSS_RUNS, 1, 'cross-owned catalog include')
@@ -575,11 +610,11 @@ else
     if serverEntity then
         -- The server delivered this class: its definition stays, the owned copy is not run.
         equal(registered.owned_entity, nil, 'server-delivered entity not re-registered')
-        equal(NATIVELOADER_CLIENT_PAYLOAD.server_entities[1], 'owned_entity', 'kept server entity reported')
+        equal(payload.server_entities[1], 'owned_entity', 'kept server entity reported')
         for _, key in ipairs(reads) do assert(not key:find('owned_entity', 1, true), 'owned entity source was run') end
     else
         equal(trace[4], 'entity:owned_entity', 'entity registration follows libraries')
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.server_entities, 0, 'no server entity reported')
+        equal(#payload.server_entities, 0, 'no server entity reported')
         replayAt = 5
     end
     -- Owned loading callbacks are replayed once each, gamemode-loaded events first, InitPostEntity last.
@@ -598,23 +633,31 @@ else
         equal(REMIXFIX_RUNS, nil, 'the normally loaded add-on is not run again')
         equal(REMIXFIX_HELPER_RUNS, nil, 'nor its files through a cross-owner include')
         equal(registered.remix_entity, nil, 'nor its entities')
-        equal(NATIVELOADER_CLIENT_PAYLOAD.normally_loaded[1], 'remixfix', 'normally loaded owner reported')
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.normally_loaded, 1)
+        equal(payload.normally_loaded[1], 'remixfix', 'normally loaded owner reported')
+        equal(#payload.normally_loaded, 1)
     else
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.normally_loaded, 0, 'no normally loaded owner reported')
+        equal(#payload.normally_loaded, 0, 'no normally loaded owner reported')
     end
     equal(#requireCalls, 2, 'normal require fallback calls')
     equal(requireCalls[1], 'native_render_module') equal(requireCalls[2], 'community_module')
     if scenario == 'network' then
         equal(OWNED_NET_TEST_COMPLETE, true, 'complete network fixture executed')
-        local missing = NATIVELOADER_CLIENT_PAYLOAD.missing_server_channels
+        local missing = payload.missing_server_channels
         equal(missing.rtx_missing, true, 'absent channel recorded')
         equal(missing.rtx_helper_missing, true, 'cross-script absent channel recorded')
         equal(missing.rtx_late, true, 'late channel records earlier absence')
         equal(missing.rtx_registered, nil, 'registered channel not reported missing')
         local count = 0 for _ in pairs(missing) do count = count + 1 end
         equal(count, 3, 'only absent owned channel names recorded')
-        assert(receivers.client_callback, 'ordinary receive registration was not forwarded')
+        local suppressed = payload.suppressed_server_channels
+        equal(suppressed.rtx_registered, true, 'registered owned channel was suppressed')
+        equal(suppressed.rtx_late, true, 'later registered owned channel stayed suppressed')
+        equal(suppressed.rtx_missing, nil, 'missing channel was classified as missing')
+        equal(#networkCalls, 0, 'owned Lua did not reach any engine net operation')
+        equal(receivers.client_callback, nil, 'owned receiver was not published to the engine')
+        local serverCallback = function() end
+        equal(net.Receive('server_callback', serverCallback), 'engine-receiver', 'global receive stays available')
+        equal(receivers.server_callback, serverCallback, 'global receive still registers')
         local ok, reason = pcall(net.Start, 'community_missing')
         assert(not ok and tostring(reason):find('engine unpooled channel', 1, true),
             'global net missing-channel policy was altered')
@@ -625,14 +668,14 @@ else
     end
     if scenario == 'other_package' then
         equal(OTHER_PACKAGE_RAN, 1, 'another verified package ran once')
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.packages, 1, 'the package is reported')
-        equal(NATIVELOADER_CLIENT_PAYLOAD.packages[1], 'gm-construct-rtx', 'reported by its id')
+        equal(#payload.packages, 1, 'the package is reported')
+        equal(payload.packages[1], 'gm-construct-rtx', 'reported by its id')
     else
         equal(OTHER_PACKAGE_RAN, nil, 'no other package ran')
-        equal(#NATIVELOADER_CLIENT_PAYLOAD.packages, 0, 'no other package reported')
+        equal(#payload.packages, 0, 'no other package reported')
     end
     if expectedErrors == 1 then
-        assert(NATIVELOADER_CLIENT_PAYLOAD.errors[1]:find('intentional owned failure', 1, true))
+        assert(payload.errors[1]:find('intentional owned failure', 1, true))
         equal(#messages, 1, 'error remains a local diagnostic')
     else equal(#messages, 0, 'clean load has no error diagnostics') end
 end

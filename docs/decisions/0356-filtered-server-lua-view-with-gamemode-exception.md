@@ -1,0 +1,25 @@
+# 0356: A filtered server Lua view with the gamemode path intact
+
+- **Status:** Accepted for the branch and a backed-up field installation, 2026-12-06. The user chose: "Dont hide the gmod.GetGamemode() path."
+- **Scope:** The package's `gmsv_nlrtxclient` module, its verified bootstrap, and the companion's Lua. No loader bootstrap, third-party add-on, Steam depot or Workshop change.
+- **Supersedes parts of [ADR 0052](0052-scoped-rtx-multiplayer-bootstrap.md), [ADR 0246](0246-the-directx-level-servers-see.md) and [ADR 0336](0336-rtx-packages-lua-and-debugging-in-multiplayer.md):** server-delivered client Lua now receives a filtered view of selected package state; the early DX prelude and verified package Lua still run, but their direct RTX names and references are withheld through that view. The host and verified package keep their real view. ADR 0343's remote debug-command gate remains in effect.
+
+## Why
+
+Server owners reported RTX reload-command false positives, and a deliberate server-sent Lua probe recovered package commands, convars, globals, hooks, deployed files, modules and renderer differences even after the direct net and command surfaces were reduced. The user asked for the RTX and enhancement packages to keep rendering while server code receives different answers. The earlier second-CLIENT experiment lacked GMod APIs; earlier same-state views broke live hooks and DLib/ULib. The current candidate uses the existing CLIENT state with a checked source boundary and a live hook bridge.
+
+## Decision
+
+On the two checked `lua_shared.dll` builds, the package module observes the exact `LoadFile` result and `RunStringEx` caller. A matching `!` datatable path/content identifies a server file; all inbound `LuaCmd`, including locally entered `lua_run_cl` on a remote server, uses the filtered view. Delayed timer, net and compiled-code callbacks retain that environment. A server stock file may run before the view only when its relative path and bytes match one of the package-pinned stock Lua digests. An unattributed checked native caller, oversized source or failed server-view execution requests a local disconnect before the untrusted original call runs.
+
+Verified RTX Lua retains private command callbacks, globals and hook callbacks. Real engine carriers dispatch its hooks; the server view retains a separate live public hook table, stock API clones and DLib/ULib compatibility. Owned convars, files, module names, Workshop state, net receivers and selected renderer answers are mediated for server code. Verified remote Lua sends no package net message, even on a server that pools a matching channel. The package synchronizes its private RTX Remix menu entries into the server-owned spawn menu after late load and rebuilds that menu's ToolMenu panel; single-player and listen hosts use normal loading.
+
+**The gamemode path remains real.** `GAMEMODE`, including raw global reads, and `gmod.GetGamemode()` keep their normal identity and method-write behavior. Three render-guard skybox callbacks can therefore be found by deliberate server Lua. Menu UI data, rendered pixels, timing, untested APIs and future game builds are further limits. This decision reduces tested false-positive surfaces; it makes **no universal server-invisibility or anti-cheat compatibility claim**. An unsupported game build needs a new package audit and digest profile; the tested disconnect path is not a complete guarantee on an unknown native ABI.
+
+## Consequences and tests
+
+Server add-ons that branch on shader-support answers may select a path the real RTX renderer cannot draw. Remote enhancement actions needing a server reply do not complete through the suppressed net callbacks. The host retains those features. The private menu must remain visible to the player; a server script that inspects UI state may observe its entries. A server that inspects `gmod.GetGamemode()` may still reject an RTX client under its own policy.
+
+The copied field build and x86-64 PoC each joined the controlled dedicated Nova fixture with zero Lua errors after the stock-file digest rule accepted either known official server Lua version. A real 2 MiB-plus server file was classified unattributed and caused a disconnect before its marker executed. The final field-copy Nova/DLib/ULib run had zero Lua errors; the four pooled project channels received zero messages. A map change from `gm_construct` to `gm_flatgrass` loaded the client realm twice with zero errors, the selected direct probes clean on both maps, and the RTX menu panel present on both. Single-player and listen-host runs retained Remix, the sky and 137 reported map lights. The deeper server graph walk found the three allowed gamemode guard callbacks; the matched loader-off control found none. [The report](../handover/server-invisible-report.md#field-candidate-and-gamemode-exception-2026-12-06) names the evidence and tests not run.
+
+Commit only on the branch. Do not push, merge or publish this field candidate. Back up the field files before the user's authorized local installation and run the Release gate first.

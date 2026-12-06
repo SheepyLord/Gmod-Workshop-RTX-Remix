@@ -6,6 +6,22 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0359](0359-keep-reviewed-hook-priorities-and-bound-model-textures.md) | The filtered view keeps the reviewed Srlion hook library's five priority tables by identity, and the RTX fixes' model material reader checks a `.mdl` file's extents before it reads; package only | Accepted 2026-12-06 |
+| [0358](0358-reviewed-packed-lua-startup.md) | One exact reviewed packed-Lua (GluaPack) startup and its hook library run before the filtered view exists; later packed server code compiles into the view; anything else that early disconnects; package only | Accepted 2026-12-06 |
+| [0357](0357-remote-spawn-menu-survives-late-addon-resets.md) | Refresh the remote RTX tab through late field add-on menu resets | Accepted for package field follow-up 2026-12-06 |
+| [0356](0356-filtered-server-lua-view-with-gamemode-exception.md) | Filter proven server Lua in the current CLIENT state while preserving the real gamemode path | Accepted for branch and backed-up field install 2026-12-06 |
+| [0355](0355-field-build-server-view-remains-diagnostic.md) | Keep the copied-field-build same-interface view in the PoC until fail-closed and compatibility gates pass | Rejected for deployment 2026-12-06 |
+| [0354](0354-same-state-view-breaks-server-hook-libraries.md) | Do not ship the same-state view: DLib and ULib callbacks stop reaching the engine | Rejected 2026-12-05 |
+| [0353](0353-filtered-hook-view-leaks-guard-source.md) | Do not ship the filtered hook view: server Lua still reaches a render-guard wrapper | Rejected 2026-12-05 |
+| [0352](0352-same-state-filter-fails-live-hook-semantics.md) | Do not ship the same-state view: a filtered hook table ceased to be live | Rejected 2026-12-05 |
+| [0351](0351-server-lua-result-filter-fails-origin-gate.md) | Stop same-state result filtering when server Lua origin cannot be authenticated across `LuaCmd` and dynamic compilation | Rejected 2026-12-05 |
+| [0350](0350-second-client-interface-fails-the-poc-isolation-gate.md) | Stop second CLIENT isolation after its PoC game-API safety gate failed | Rejected 2026-12-05 |
+| [0349](0349-optional-rtx-debug-transport-stays-off-other-servers.md) | The optional RTXDebug transport does not start on another player's server; single-player and listen hosts keep it | Proposed 2026-12-05 |
+| [0348](0348-verified-remote-lua-registers-no-client-net-receivers.md) | Verified package Lua registers no client net receivers on another player's server | Proposed 2026-12-05 |
+| [0347](0347-verified-remote-lua-sends-no-project-net-messages.md) | Verified package Lua sends no project net message on another player's server, even on a matching channel | Proposed 2026-12-05 |
+| [0346](0346-verified-client-lua-keeps-its-own-global-table.md) | Verified client Lua keeps its own global table and private command callbacks | Proposed 2026-12-05 |
+| [0345](0345-enhancement-settings-travel-with-actions.md) | Hotloader, material-editor and portal preferences stay local until their server-backed action needs them | Accepted 2026-12-05 |
+| [0344](0344-debug-commands-follow-the-host-and-server-resets-stay-local.md) | Debug commands follow the actual host; a remote classic-settings reset never calls a server command | Accepted 2026-12-05 |
 | [0342](0342-active-ragdoll-balance-and-contact-ownership.md) | Native balance and leg contact ownership | Accepted 2026-12-05 |
 | [0117](0117-startup-upscaling-hint-and-sky-defaults.md) | Capability-aware startup hint consumer and a once-migrated running 20-minute sky day | Accepted 2026-11-06 for Lua; native live readback open |
 | [0094](0094-reimported-carrier-metadata-and-state.md) | Restore prepared carrier metadata and forget deleted entry state | Accepted 2026-11-03 (R12-A) |
@@ -263,6 +279,9 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0338](0338-no-model-reload-from-lua-while-a-hosted-map-runs.md) | No model reload from Lua while a map this game hosts runs: the render guard refuses the client's `r_flushlod` in single player and on a listen server's host, a server autorun refuses it after `InitPostEntity`; the add-on is named (wOS DynaBase's client flush freed the collision data of gm_gmall_2's ragdolls) | Accepted 2026-12-04 |
 | [0340](0340-textures-in-usdz-archives.md) | A Remix mod may keep its DDS textures in `.usdz` archives in its folder (stored members, read where they lie by the runtime's partial DDS loader, runtime patch 0138), so a content package of any number of textures fits the released loaders' 1 MiB manifest; the content-pack skill packs and checks them; the user's "One item, archives" for Site 19 over a loader release | Accepted 2026-12-05 |
 | [0341](0341-the-eye-shaders-find-the-rtx-fixes-on-every-engine-line.md) | The eye shaders find the RTX fixes on every engine line: the engine guard points the fixes' `stdshader_dx6.dll`'s `GetModuleHandleA` import at a lookup that answers `gmcl_RTXFixesBinary_win64.dll` with `gmcl_RTXFixesBinaryMain_win64.dll` when the former is not loaded, so Source eyes show their irises on the default, prerelease and dev branches (GitHub issue 1 again); package only | Accepted 2026-12-06 |
+| [0343](0343-the-rtx-package-is-server-invisible.md) | The RTX package is server-invisible (the user's decision of 2026-12-05 after Nova Defender 1.12.0 banned a `poolrtx_reload` client): no shipped client command may match an anti-cheat signature (`x_reload` cost both reload commands; the menu actions replace them), the debug reports and probes are registered only in single-player and on a listen host, our own client code adds no userinfo or replicated convar, the verified catalog, the DX-level answer and the render guard stay, and complete invisibility from arbitrary client Lua is not claimed | Accepted 2026-12-05 |
+| [0360](0360-rtx-debug-probes-are-single-player-only.md) | Keep read-only RTX reports in multiplayer and limit unsigned probes to single-player. Correct Nova Defender 1.12.0's reload-command signature in a separate server patch. | Proposed 2026-12-05; superseded for the debug runners' availability by 0343 |
+| [0361](0361-reload-map-remasters-from-the-menu-bar.md) | Move the two map remaster reload actions from legacy console commands to the RTX Remix menu bar. Ship the Poolrooms change in the main package and the gm_construct change in its standalone item. | Proposed 2026-12-05 |
 
 ## Template
 

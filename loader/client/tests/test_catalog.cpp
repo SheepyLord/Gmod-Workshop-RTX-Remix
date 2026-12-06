@@ -183,10 +183,12 @@ TEST_CASE("client catalog: community ownership and non-addon code are not import
 TEST_CASE("client catalog: generic developer source bridges stay excluded") {
   Fixture f("client_catalog_automation");
   f.add("garrysmod/addons/rtx_agent/lua/autorun/client/rtx_agent.lua", "ARBITRARY_SOURCE=true\n");
+  f.add("garrysmod/addons/rtx_debug/lua/autorun/client/rtx_debug.lua", "RTX_DEBUG_TRANSPORT=true\n");
   f.add("garrysmod/addons/mmd_hotloader/lua/mmdhl/debug.lua", "ARBITRARY_SOURCE=true\n");
   const auto catalog = f.prepare();
   CHECK(catalog.scripts.size() == 1);
   CHECK(catalog.scripts.find("rtx_agent/autorun/client/rtx_agent.lua") == catalog.scripts.end());
+  CHECK(catalog.scripts.find("rtx_debug/autorun/client/rtx_debug.lua") == catalog.scripts.end());
   CHECK(catalog.scripts.find("mmd_hotloader/mmdhl/debug.lua") == catalog.scripts.end());
 }
 

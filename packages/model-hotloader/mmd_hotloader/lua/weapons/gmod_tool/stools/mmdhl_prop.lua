@@ -13,9 +13,17 @@ if CLIENT then
  language.Add('tool.mmdhl_prop.right',L'tool.prop.right')
  language.Add('tool.mmdhl_prop.reload',L'tool.prop.reload')
 end
+local function clientChoice(tool,key)
+ local ply=tool:GetOwner()
+ if SERVER and (game.SinglePlayer() or (IsValid(ply) and ply.IsListenServerHost and ply:IsListenServerHost())) then
+  local value=GetConVar('mmdhl_prop_'..key)
+  if value then return value:GetString() end
+ end
+ return tool:GetClientInfo(key)
+end
 local function settings(tool)
  return {scale=math.Clamp(tool:GetClientNumber('scale',1),.01,100),yaw=math.Clamp(tool:GetClientNumber('yaw',0),-180,180),frozen=tool:GetClientNumber('frozen',0)==1,
-  collide=tool:GetClientInfo('collide'),gravity=tool:GetClientNumber('gravity',1)==1,physprop=tool:GetClientInfo('physprop'),color={tool:GetClientNumber('r',255),tool:GetClientNumber('g',255),tool:GetClientNumber('b',255)}}
+  collide=clientChoice(tool,'collide'),gravity=tonumber(clientChoice(tool,'gravity'))~=0,physprop=clientChoice(tool,'physprop'),color={tool:GetClientNumber('r',255),tool:GetClientNumber('g',255),tool:GetClientNumber('b',255)}}
 end
 local function ready(tool)
  if not mmdhl or not mmdhl.FeatureAvailable or not mmdhl.FeatureAvailable('physics') then

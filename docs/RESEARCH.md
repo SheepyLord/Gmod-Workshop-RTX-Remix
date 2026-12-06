@@ -1,5 +1,107 @@
 # Research notes
 
+## Server-delivered includes and hook-library compatibility (2026-12-05, Codex)
+
+- The PoC `ILuaShared::LoadFile`/`RunStringEx` trace recorded DLib and ULib client files
+  as `!addons/...` server-datatable files. Their nested `include` calls requested return
+  values, so an interceptor limited to `no_returns` missed those files. A test-only
+  runner carried the server view through them and preserved a controlled four-result
+  return with a nil in the second slot. Evidence: `out/server-invisible/provenance/includes2.trace`
+  and `includes2-mp/`.
+- Stock `lua/includes/modules/hook.lua:102` calls callbacks from its private `Hooks`
+  upvalue. DLib's `lua_src/dlib/modules/hook.lua` and ULib's
+  `lua/ulib/shared/hook.lua` replace that library and keep their own callback tables.
+  In matched loader-off runs their server-sent public `Think` hook ran **3,728/3,828**
+  times. In the filtered RTX runs it was visible in the server view but ran **0/0**
+  times; `InitPostEntity` likewise remained registered without firing. The real engine
+  carrier did invoke verified RTX callbacks. Evidence: the four runs and traces named
+  in [ADR 0354](decisions/0354-same-state-view-breaks-server-hook-libraries.md).
+- DLib added string/table extensions to the real Lua type metatables; seven included
+  scripts in the filtered view then missed methods including `split`, `trim` and
+  `formatname`. ULib's isolated include tried to change a protected metatable once.
+  The view caught those errors, so the game reported **zero** Lua errors despite lost
+  server add-on behavior. The loader-off controls reported zero errors and ran the hooks.
+- On the same PoC with the loader active but Remix disabled, the system D3D9 DLL ran
+  and selected Lua/protocol controls completed, but loader-deployed package files were
+  still present. With the loader uninstalled, `gmod.exe` exited normally before a console
+  or map, so that attempt supplied no true vanilla baseline. The user chose to keep the
+  field game open and use the labeled loader-off control. No cause for the early exit
+  was proved.
+
+## Same-state server Lua view and late hook dispatch (2026-12-05, Codex)
+
+- `out/server-invisible/provenance/server/garrysmod/lua/includes/util.lua:3-19` shows the
+  game's `debug.getregistry()` is a Lua function over a table whose `__index` calls
+  `FindMetaTable`. `_LOADED` is therefore obtained through that lookup in the PoC. A
+  filtered registry copy and `package.loaded` had different identities until the PoC view
+  explicitly shared one table; the direct server probe changed `same_loaded` and
+  `meta_loaded_matches` to true. This fixes only that measured identity check.
+- `companion/nativeloader/lua/autorun/_nativeloader_guard.lua:2563-2621` wraps
+  `NeedsDepthPass` callbacks, including callbacks supplied by server Lua. In the controlled
+  remote test, a bounded graph walk recovered the guard source of
+  `NeedsDepthPass_Bokeh` through `hook.Call`'s `Hooks` upvalue. The public hook-ID count was
+  zero, so an ID scan alone missed this surface. `debug.getinfo(hook.Add)` also named the
+  guard in the filtered view.
+- The PoC private hook returned `private-ok` shortly after the verified bootstrap. In the
+  late matched run it returned `private-ok` through the unfiltered view and nil through
+  the filtered view, with no public registration. The filter had cloned stock `hook.Call`
+  before the private router was installed; the unfiltered view looked up the real router
+  later. The nil answer shows concealment in the server-facing view, not loss of engine
+  dispatch. Direct engine callback continuity under the filter remains unmeasured. Both
+  clients exited normally with zero Lua errors and Nova authenticated. Evidence:
+  `out/server-invisible/provenance/{late-mp,late-control-mp}/` and
+  [ADR 0353](decisions/0353-filtered-hook-view-leaks-guard-source.md).
+
+## RTX remote-server traces and host transitions (2026-12-05, Codex)
+
+- `companion/nativeloader/lua/autorun/client/nativeloader_debug.lua` formerly decided whether to register its two
+  commands once, while the file loaded. A listen host whose `LocalPlayer()` was not yet valid lost both commands;
+  a realm that later ceased to be the host kept the registrations even though callbacks refused. The host timer
+  and conditional lifecycle hooks in ADR 0344 address both paths; the LuaJIT harness verifies the transitions.
+- `companion/nativeloader/lua/autorun/nativeloader_defaults.lua` called
+  `nativeloader_rtx_defaults_server` whenever the client reset classic settings. The client now sends that command
+  only in single-player or from the listen host; the remote, listen and single-player LuaJIT cases cover it.
+- In the disposable dedicated server with `sv_allowcslua 0`, a named-key `Player:GetInfo` probe six seconds after
+  join found **nine package-specific userinfo keys**: `mmdhl_spawn_frozen`, `mmdhl_collide_with`,
+  `mmdhl_secondary_backend`, `mmdhl_npc_health`, `mmdhl_prop_collide`, `mmdhl_prop_gravity`,
+  `mmdhl_prop_physprop`, `advmat_backend`, `seamless_portals_drawdistance`. `cl_playermodel` was the tenth, a game
+  setting. The branch before and after DeepSeek's Nova changes had the same keys. The Source/GMod APIs send
+  `FCVAR_USERINFO` values to servers; Sandbox also creates them for `TOOL.ClientConVar` keys when tools load
+  ([CreateClientConVar](https://wiki.facepunch.com/gmod/Global.CreateClientConVar),
+  [stool.lua](https://github.com/Facepunch/garrysmod/blob/master/garrysmod/gamemodes/sandbox/entities/weapons/gmod_tool/stool.lua)).
+- The same live probe found the deployed companion add-on and client module through the `GAME` search path and
+  `native-loader/status.json` and `session.json` through `DATA`. The RTX Workshop item was not listed by
+  `engine.GetAddons()` in this **local-package** fixture; the result does not establish what a subscribed field
+  client shows. The server-sent client Lua saw `render.GetDXLevel() = 90`, 63 verified scripts and no payload errors.
+  Evidence: `out/server-invisible/{before,after}`. These are measurable residual traces, not Nova detections.
+- On a fresh PoC client copy and the same LAN-bound dedicated server with `sv_allowcslua 0`, the published package
+  produced six Nova detection log lines for the two legacy reload commands; the branch candidate produced zero.
+  Both ran 63 verified scripts with no payload errors, answered DX level 90, and kept 116 Poolrooms and 107
+  gm_construct remaster lights. The remote debug commands were present before and absent after. The only new
+  relevant client hook IDs were the two remasters' reload-menu hooks, not a debug lifecycle hook. The targeted
+  classic-defaults action sent one server command before and none after, tested separately because it changes
+  saved client settings. [Report](handover/server-invisible-report.md).
+- Source audit: `packages/model-hotloader/mmd_hotloader/lua/mmdhl/settings.lua` and `props/library.lua` created
+  seven `FCVAR_USERINFO` client preferences; the character and prop libraries already sent most choices in
+  explicit action messages. `library.lua` now includes the NPC-health choice, and the Mesh Separator appends its
+  local prop choices to its placement message. `packages/advanced-material-editor/!advanced_material_editor/lua/advmat/sv_32_rtx_tool.lua`
+  can use the existing `AdvMat.RTX.Hello` state instead of `advmat_backend` userinfo; Seamless Portals' draw
+  distance is client rendering only (`cl_init.lua`). After these changes, the dedicated `sv_allowcslua 0` probe
+  saw **zero** package-specific userinfo keys at join, versus nine before. Only the game's `cl_playermodel`
+  remained; the 63 scripts, 0 payload errors, DX 90 and 116/107 map lights were unchanged. A live single-player
+  and listen-host server probe read collision 7, frozen true, NPC health 125 and prop collision `all` from the
+  client's saved local values, and the material editor's matching HELLO selected RTX without userinfo.
+  The Static Prop tool's server click also needed an in-process fallback for a listen host because Sandbox reads
+  `TOOL.ClientConVar` through `Player:GetInfo`; its real click path now uses the local values for those three
+  choices (LuaJIT scenario `prop_tool_settings`). The final GMA after that adjustment repeated the dedicated
+  `sv_allowcslua 0` result: nine package-specific userinfo keys before, zero after, with unchanged 63 scripts,
+  no payload errors and 116/107 lights. The final package's source is
+  `packages/model-hotloader/mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua:16-28`; its actual server
+  click passed the LuaJIT `prop_tool_settings` scenario, and the final listen-host in-game probe still read
+  collision 7, NPC health 125 and prop collision `all` without userinfo. The full Release gate's only native
+  failures were the two loader-update junction cases; three Python scratch-rename failures passed alone.
+  [ADR 0345](decisions/0345-enhancement-settings-travel-with-actions.md) · [report](handover/server-invisible-report.md).
+
 ## A map's first minute in the user's game (2026-12-03, Claude)
 
 Measured in the user's field game (the default branch's 64-bit build, loader 1.0.4, 821 Workshop add-ons,
@@ -12797,3 +12899,349 @@ Measured on gm_gmall_2 in the user's field game at 1920x1080 ([report](handover/
   branch's build 25375506, 516,424 in the PoC's x86-64 build).
 - The user's field game: the public branch since 2026-12-03 04:48 (Steam's `content_log.txt`), build 27128702 since
   15:34 that day.
+## Nova Defender's reload command detection (2026-12-05)
+
+Nova Defender 1.12.0 reported `poolrtx_reload` and `cfrtx_reload` as cheat console commands on a dedicated
+GMod server with `sv_allowcslua 0`. Neither command was run. Nova enumerates commands registered by
+`concommand.Add` and matches their lower-cased names against its shared signatures. The `x_reload` entry
+matches both RTX names as a suffix. Matching the whole command preserves the exact `x_reload` detection.
+[Nova signature list](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/autorun/nova_sh_init.lua#L63)
+· [Nova command check](https://github.com/Freilichtbuehne/nova-defender/blob/1.12.0/lua/nova/modules/anticheat/anticheatpayload.lua#L330-L337)
+· [GMod command registry](https://wiki.facepunch.com/gmod/concommand.GetTable)
+
+## The RTX package's server-visible surface (2026-12-05, `codex/rtx-server-invisible`)
+
+The wider audit behind [ADR 0343](decisions/0343-the-rtx-package-is-server-invisible.md) and
+[the plan](handover/server-invisible-plan.md), measured against stock Nova Defender 1.12.0 (`d5d94a86`, tag
+`1.12.0`, GPL-3.0; read for behaviour, no code copied):
+
+- **The command-name scan was the only rule our package tripped.** Nova's shared table
+  (`NOVA_SHARED.ac_cc` in `lua/autorun/nova_sh_init.lua`) holds **255** signatures; `check_bad_concommands` lower-cases
+  each registered command name and searches it for each (the payload checks it at start and every 20-300 s). A LuaJIT
+  run of Nova's own matcher over all **299** `concommand.Add` names in the shipped runtime code found **2** matches
+  and no malformed-pattern error: `poolrtx_reload` (client, main package) and `advmat_rtx_reload` (server-only file
+  `advmat/sv_31_rtx_store.lua`). `cfrtx_reload` is in the separate gm_construct item. Nova's other checks
+  (globals, cvars via `ConVarExists`, modules, file/function names from `debug.getinfo`, hook integrity, `external`
+  sources, net scanning at 40 `util.NetworkStringToID` calls, auto-click timing) found nothing; its
+  `anticheat_check_detoured_functions` setting exists, but the 1.12.0 payload declares `_check_detoured_functions`
+  and never reads it. Its defaults switch every one of those checks on
+  (`lua/nova/modules/config/defaultsettings.lua`).
+- **Nova does not read userinfo convars**, and it does not enumerate our convars, globals, hooks, files or net
+  receivers. An ordinary server's Lua can read userinfo convars (`player:GetInfo*`), and the package ships these
+  third-party ones: `seamless_portals_*` (portal tool size and options), `mmdhl_npc_health`,
+  `mmdhl_prop_collide`, `mmdhl_prop_gravity`, `mmdhl_prop_physprop` (Model Hotloader spawn settings) and
+  `advmat_backend`. The replicated convars in the package are `niknaks_datapackage_maxsize/maxtime`,
+  `mmdhl_active_ragdoll`, `mmdhl_realistic_ragdoll`, `mmdhl_physics_editor`, `mmdhl_physics_editor_cooldown`,
+  `mmdhl_physics_editor_budget`, `rtx_glass_expensive_shards` and `advmat_serverside`; each exists because the
+  server's copy of that add-on created it. Our own companion, G1 glass, VR, load-accelerator and remaster code adds
+  neither kind (checked by `tools/tests/test_server_invisible.py`).
+- **The verified catalog's footprint on a server:** the earlier dedicated run loaded 63 scripts with 0 errors on a
+  server with `sv_allowcslua 0`; the bootstrap's scoped `net` drops a channel the server has not registered, and
+  `NATIVELOADER_CLIENT_PAYLOAD.missing_server_channels` records it locally. The debug pair was registered in that
+  realm (measured: `nativeloader_debug_report` present, `nativeloader_debug_run` refusing), which ADR 0343 removes.
+- **Host detection for the registration gate:** `game.SinglePlayer()` or `LocalPlayer():IsListenServerHost()`. Both
+  are read in the client realm where the companion's autorun runs, and again when a command runs; GMod replaces a
+  realm's Lua on a disconnect, but the second check covers a realm that outlived its host state. A LuaJIT harness
+  (remote, single-player, listen host, left host) checks all four cases.
+- **The reload menu action has no console command.** The Poolrooms remaster registers
+  `hook.Add("PopulateMenuBar", ...)` and adds **Reload Poolrooms RTX** to the RTX Remix bar; the gm_construct item
+  gets the same patch. A click calls the remaster's shutdown and boot, and a named timer replaces a pending start on
+  a second click (ADR 0361).
+
+## Why an early client Lua hook cannot hide RTX from arbitrary server code (2026-12-05)
+
+GMod's [client and server Lua states](https://wiki.facepunch.com/gmod/States) are separate. A remote server cannot
+read the client's state directly, but it can send client files with
+[`AddCSLuaFile`](https://wiki.facepunch.com/gmod/Global.AddCSLuaFile), execute a string with
+[`Player:SendLua`](https://wiki.facepunch.com/gmod/PLAYER) or deliver code through a net callback. Those scripts
+run in the real client state. The package's `loader/client/prelude.cpp` already hooks that state's
+`FindAndRunScript("includes/init.lua")` before server code, proving an early hook is available. That one entry
+point does not retain a provenance label across later callbacks or strings compiled by server scripts.
+
+The [file search paths](https://wiki.facepunch.com/gmod/File_Search_Paths) include mounted add-ons and the
+client's `DATA` folder; [`engine.GetAddons`](https://wiki.facepunch.com/gmod/engine.GetAddons) lists subscribed
+Workshop items and floating GMAs, and [`render.Capture`](https://wiki.facepunch.com/gmod/render.Capture) can read
+the current render target from a render hook. Whether that target contains Remix's final path-traced frame is
+untested here. Our dedicated-server probe observed the shared Lua tables and
+deployed files even with `sv_allowcslua 0` (the counts and paths are in
+[the report](handover/server-invisible-report.md#full-goal-audit-after-the-final-candidate)). The
+[injector feasibility review](handover/server-invisible-injector-feasibility.md) evaluates same-state API filtering,
+a private Lua state and response rewriting against these independent surfaces.
+
+The PoC dedicated-server test of a filtered Lua 5.1 environment found a direct escape in GMod:
+`debug.getregistry()._LOADED._G` still referred to the real client global table while direct reads through the
+probe's `_G` proxy hid RTX. The local code in that same realm still found RTX. The test's server add-on ran with
+`sv_allowcslua 0`; its client half was sent with `AddCSLuaFile`, and the client ran on the hidden desktop.
+Raw results are under `out/server-invisible/injector-feasibility/live/`; this was a sandbox experiment, not
+a DLL injector.
+
+The PoC x64 `lua_shared.dll` (SHA-256 `56fa0a521a4691d72d842e95d34c67db861df22ce34d46b1e6bb02735fbb8062`)
+has `ILuaShared::CreateLuaInterface` at RVA `0x135a0` and `GetLuaInterface` at RVA `0x14110`.
+The former stores a newly created realm pointer in a slot indexed by realm; the latter reads the same slot.
+A second `CreateLuaInterface(CLIENT, …)` would therefore replace the engine's recorded client pointer,
+not add an independent client realm. This is static decompilation only (REA evidence
+`ev_252e338f55343d753f17c30d0df184756335f5da55019729f5eeec742986a620`,
+`ev_dc63755748947458c51e2c4c2f3670650b191ab4fe7188ef9961dff52209be0c`); it was not called in a game.
+
+## Verified-package private globals and a native top-level origin label (2026-12-05)
+
+The package module can hook `ILuaInterface::RunStringEx` at slot 111 after the checked realm-start prelude.
+In a native test, the hook preserved every argument and the return value, marked catalog prelude/bootstrap
+calls under a `VerifiedScope`, marked other top-level calls on that client state as external, and dropped the
+state pointer at menu close. This is a top-level execution label; callbacks later called by GMod have no label,
+and an external call is not necessarily server-owned. The dedicated PoC console confirms that the hook
+installed, but the native test is the evidence for the label's behavior.
+
+The verified bootstrap's original environment forwarded every ordinary assignment to the real `_G`.
+Changing it to a shared private table, prefilled with the realm's current globals and falling back to them
+for later reads, lets the owned catalog scripts and callbacks exchange their own globals without publishing
+those names. On the same dedicated server probe, RTX-related names in the real `_G` fell **18 to 3**; the
+remaining names were `NativeLoaderDXLevel`, `RTXDebug` and `RemixConfig`. The client log showed Poolrooms
+rebuilding 116 lights and gm_construct rebuilding 107. `concommand.GetTable`, `hook.GetTable`, net receivers
+and deployed files still exposed the package. Stock Nova 1.12.0 completed with zero detections. A separate
+single-player session retained the sky, RTX menu, host debug command and Poolrooms reload (116 lights before
+and after). [ADR 0346](decisions/0346-verified-client-lua-keeps-its-own-global-table.md) and
+[the report](handover/server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05)
+identify the candidate and raw evidence.
+
+An adversarial PoC server script found the private table through ordinary Lua introspection:
+`hook.GetTable()` exposed an owned callback, `getfenv(callback)` its environment, and that environment's
+`__index` the shared private global table. Both a sky and a Poolrooms callback led to 44 RTX-related
+names, including the completion record. `file.Read` on `DATA/native-loader/status.json` separately
+contained the package id. These are measured client-realm results from a server-delivered file, not
+evidence that a remote server read the client disk directly. The [report's deliberate-probe section](handover/server-invisible-report.md#native-origin-and-private-globals-candidate-2026-12-05)
+records the other command, hook, net, DX and file observations. It rules out the private environment
+as a complete boundary even though direct `_G` enumeration fell to three names.
+
+The identical deliberate probe on a vanilla PoC client gave **zero** RTX-matching commands, hooks,
+net receivers and registry names, no RTX add-on/module/status file, a native `render.GetDXLevel` returning
+95 and shader support true. The RTX candidate returned 174/287/59/8, those files present, a Lua DX answer
+of 90 and shader support false. `hook.Call` was the stock hook library in both, and `hook.Add` was Nova's
+shared initializer in both, so those two source checks did not distinguish the candidate. The short
+control sessions did not wait for Nova verification. Raw control and diff:
+`out/server-invisible/injector-feasibility/{vanilla,deliberate,vanilla-vs-rtx.json}`.
+
+The next verified-bootstrap experiment kept Lua `concommand.Add` callbacks in a shared owned table on a remote
+client and gave owned scripts a scoped `RunConsoleCommand` route. On the same long dedicated test, the
+server-sent probe's package-prefixed **public** command count fell from 226/231 to **0/0** on Poolrooms and
+gm_construct. Both remasters still created 116/107 lights, their menu actions remained, and stock Nova 1.12.0
+finished with zero detections. Single-player and listen-host checks kept their expected features. A deliberate
+client script took an owned hook callback from `hook.GetTable()`, then its environment's scoped `concommand`
+table; it could enumerate 174 private command names and reach that table again through `debug.getupvalue`.
+Thus an empty public command registry did not make the package invisible to server-delivered Lua.
+[ADR 0346](decisions/0346-verified-client-lua-keeps-its-own-global-table.md) and the
+[private-command report](handover/server-invisible-report.md#experimental-private-commands-2026-12-05)
+give the candidate, test scope and raw evidence.
+
+## Direct server traffic from a verified RTX client (2026-12-05)
+
+GMod's server `net.Incoming` calls `net.ReadHeader` before dispatching a pooled Lua net message. A
+disposable server-side wrapper around that header read recorded incoming Lua net names without
+consuming the message body. Stock Nova's randomized names were mapped back to their logical
+names from that server's own debug log; no Nova code was copied. Its command-logging hook recorded
+only a stock spawn-menu command and the test probe's attempted `nativeloader_debug_report` command
+in the fixed sequence. The attempted debug command was also logged with a vanilla client, so that
+line is a probe action, not evidence of a package command being registered. This recorder does not
+cover raw engine packets or every possible forwarded command.
+
+With four project enhancement channels deliberately pooled, the prior verified bootstrap sent
+`mmdhl_install_status` (5), `AdvMat.Request` (2), `AdvMat.RTX.Hello` (1/2) and `nlglass_sync` (1):
+**9/10** receives on Poolrooms/gm_construct. The revised scoped adapter suppressed all four even
+though they were pooled: **0/0** receives in the same actions, Nova verification finished with zero
+detections, and the remasters still created 116/107 lights. The named userinfo probe found only the
+stock `cl_playermodel`, and no client Lua errors reached the server in these runs. A second server
+run with `sv_allowcslua 1` also had 0/0 project receives, but its client still showed the verified
+bootstrap; this is not a test of every normal-loading route. Single-player and listen-host tests
+kept their own settings. [ADR 0347](decisions/0347-verified-remote-lua-sends-no-project-net-messages.md)
+and [the report](handover/server-invisible-report.md#verified-remote-net-silence-candidate-2026-12-05)
+link the raw before/after files and limits.
+
+The candidate build twice hit Windows `WinError 5` while renaming a completed partial package folder,
+including at a fresh output path. The previously completed runtime part survived as `.old-<pid>`.
+`package_runtime.replace_folder`, also used by the fixes packager, now retries transient rename
+denials and restores the earlier output if a replacement still fails. Two deterministic tests cover
+those outcomes; the next candidate build succeeded under its own `out/` folder using the valid
+unchanged parts and the newly built fixes part.
+On the exact candidate, the full Release Python suite ran 2,700 cases with **no** scratch-rename
+failure; its only three errors were image tests under the gate's Python without Pillow. Those passed
+under Python 3.12/Pillow. The two loader-update junction CTests still timed out, so the full gate
+remains red for unrelated reasons.
+
+The same source commit in a short worktree under `out/worktrees/si` passed both loader-update
+junction cases individually (about 53 seconds each) and in the complete Release gate (about
+90 seconds each). The full gate passed 63/63 CTests and 2,700 Python tests with 15 skips using
+Python 3.12/Pillow. The earlier long worktree had repeated junction timeouts and used a Python
+without Pillow; the test location and interpreter changed together for the full run, so the exact
+cause of the timeouts is not isolated. This is a gate result, not evidence that the RTX client is
+invisible to arbitrary server-provided Lua.
+An exact-game run of that GMA's server-sent client probe still found the private RTX and command
+tables through hook callback environments, plus hooks, receivers, files and the Lua DX prelude
+(`out/server-invisible/injector-feasibility/deliberate-silentsends/`).
+
+## Remote client net receiver registrations (2026-12-05)
+
+The verified bootstrap's scoped `net` had prevented owned sends but forwarded `net.Receive` to
+GMod's global receiver table. The same dedicated server-sent client probe listed 60 package
+receiver names on Poolrooms and gm_construct. A scoped Receive that leaves valid owned callbacks
+unregistered, while invalid calls and server-delivered Lua still use the engine API, reduced the
+public count to **0/0**. The client logs still reported 116/107 created remaster lights, stock Nova
+completed verification without a detection and the four deliberately pooled project channels
+received no owned message. Single-player and listen-host checks retained the tested features.
+
+This is a real registry reduction, with a feature trade-off: another player's server can no longer
+send a matching enhancement response to these owned callbacks on the forced bootstrap path. It is
+not a secure private Lua realm. The exact-candidate deliberate probe still reached 44 private RTX
+names and 174 private commands through an owned hook callback, listed 288 hook IDs and found the
+package files and Lua DX prelude. [ADR 0348](decisions/0348-verified-remote-lua-registers-no-client-net-receivers.md)
+and [report](handover/server-invisible-report.md#verified-remote-client-receivers-candidate-2026-12-05)
+link the raw evidence.
+The exact-source short-worktree Release gate then passed 63/63 CTests and 2,700 Python tests with
+15 skips. That build result is separate from the still-failing deliberate server-sent Lua probe.
+
+## Optional debug transport in the remote verified catalog (2026-12-05)
+
+The `rtx_debug` client autorun is the package path that loads the native RTXDebug module and makes
+its global, request/result folders and shutdown hook. The companion's remote debug commands were
+already absent. Excluding this add-on's Lua from the verified remote catalog left `RTXDebug` out
+of the public client state: the same dedicated server probe's RTX-related global count fell from
+3 to 2 on both maps, and related hook count by one per map. Stock Nova verified with zero detections,
+four pooled project channels received no owned message, and the client reported 116/107 remaster
+lights. Single-player and listen-host probes both found `RTXDebug.Status()` and its rendering API
+available under normal local loading. Deployed debug files remain in the game. The exact-candidate
+deliberate server Lua probe still recovered private RTX/command tables and found files, hooks and
+the Lua DX prelude. [ADR 0349](decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md)
+and [report](handover/server-invisible-report.md#optional-rtx-debug-transport-candidate-2026-12-05)
+name the candidate and evidence.
+The exact-source short-worktree Release gate passed 63/63 CTests and 2,700 Python tests with
+15 skips; that build result does not change the deliberate-probe failure.
+
+## Early second CLIENT interface PoC gate (2026-12-05)
+
+The shipped PoC `lua_shared.dll` manager has one pointer per realm: `CreateLuaInterface(CLIENT)`
+stores a new pointer, `GetLuaInterface(CLIENT)` reads it, and `CloseLuaInterface` checks pointer
+identity before clearing a slot. Static REA evidence:
+`ev_58b6a549b10ad23ba4a3f205e1f2c7159a1b7d75e09c7313b6cbd9fef66f18a7`,
+`ev_bcc7ed3a429c416b63320cb6c4d262c5d5ec36a2fb9b3a7a991bc27a5e5ebfdb`,
+`ev_b972772da77ed905853d0c518855fb8b3dcba63df13fb4ed937891e4628232e6`.
+The PoC `client.dll` startup creates the real interface and passes a game callback to `Init`
+(`ev_4cb1ba5b4e0ebdb60ad5f6553e9f5652a4cbd5e48057a7275f5aa5dc291d8597`).
+
+An early package-binary experiment retained a second interface before that startup. Initializing
+it with null callback crashed (`0xC0000409`). Initializing with the real callback ran a simple
+script in a separate Lua global table and left the real engine pointer intact after close; the
+game loaded `gm_construct` and exited normally with zero Lua errors. The shadow nevertheless had
+none of `CLIENT`, `hook`, `render`, `file`, `net`, `LocalPlayer` or `GAMEMODE`. One client-library
+registrar takes a Lua interface argument (`ev_0bf445f2a4034a60f548edbb4860269f874ed0ca5202bd6baaeb65c92f12f313`),
+but the game's class initializer uses the process-wide real CLIENT pointer
+(`ev_705b7fb7f13fcb9c578f6f2409a649b2dd8558ff3325cdec6b3530a434559431`).
+Calling the first registrar for the shadow did not populate those globals and the real client
+reported 68 Lua errors (matched earlier run: zero). The package's previous candidate was restored
+and rechecked with zero errors. [ADR 0350](decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md)
+and [the report](handover/server-invisible-report.md#second-client-interface-feasibility-gate-2026-12-05)
+give the stop decision and `out/server-invisible/shadow-spike/` evidence.
+
+The temporary top-level trace counted 819 calls marked `external_client` in single-player,
+including stock and add-on scripts. Therefore the existing `RunStringEx` label is an exclusion
+from the verified RTX catalog, not authenticated server provenance. No code delivered by a
+server or later callback chain was attributed in this gate; that part of the design remains open.
+
+## Same-state server-Lua origin trace (2026-12-05)
+
+A test-only package DLL logged `ILuaShared::LoadFile` and the existing `RunStringEx` hook without
+changing source or answers. In single-player, 1,274 of 3,340 `LoadFile` calls used the datatable
+branch; its flag cannot by itself label server code. In controlled dedicated sessions, two
+server files were returned as `!addons/...` and `!lua/...`, while an explicitly included local
+client file was returned as `addons/...`; each source hash matched its test file. The PoC
+`lua_shared.dll` datatable-return branch prepends `!` to the path (REA
+`ev_8ec9ed76b53e978415f70042eb0d320fd0879c2652b893fc3e326493cf57e522`,
+byte evidence `ev_4afb2f21d817b78d8e1a82fa2a26ae64adf6ef341464aef26fdb00da5b63764d`).
+That is a bounded finding for files, not for every execution route.
+
+The test server's `Player:SendLua` string appeared as `LuaCmd` with the expected SHA-256. Local
+`lua_run_cl` console strings in the same remote session reached the same observed native
+`lua_shared.dll` call path. Static PoC `client.dll` analysis found one handler with the failure
+text `SendLua/BroadcastLua/lua_run_cl`, called from one network-dispatch case (REA
+`ev_1d4a756abfbb2227cc941580cdb9451deed639521101268b53de30a3d95170c6`,
+`ev_8eca4f60e497471a12419ca92f7299c567a4fc61ef170b6a8942c09f715a2e1e`).
+Neither the chunk name nor that caller path proves authorship. A received net string executed
+through `CompileString` and printed its token but created no `RunStringEx` record. The package
+module's current top-level origin label also does not carry through delayed callbacks. Because
+the user selected proven server Lua only, the result filter stopped at this gate; no answers
+were altered. [ADR 0351](decisions/0351-server-lua-result-filter-fails-origin-gate.md) and the
+[report](handover/server-invisible-report.md#same-state-result-filter-provenance-gate-2026-12-05)
+link `out/server-invisible/provenance/` evidence.
+
+## Same-state Lua view and live hook-table semantics (2026-12-05)
+
+Under the user's revised boundary, an inbound `LuaCmd` counts as server-delivered even if a
+local `lua_run_cl` command was relayed by the server. A PoC-only package DLL then classified
+controlled server datatable files and this handler, and set one file environment before server
+add-on code ran. Timer and net callbacks inherited it; its `CompileString` wrapper carried it
+into a net payload without any `setfenv` in the server fixture. On the Nova dedicated fixture,
+the client had zero Lua errors and Nova authenticated. This was provenance evidence, not a
+release filter.
+
+GMod's stock `hook.GetTable` is a Lua closure over the live `Hooks` table, and its stock
+`debug.getregistry` closes over a registry proxy. The PoC `lua_shared.dll` exports
+`lua_dump`, `lua_load`, `lua_getupvalue` and `lua_setupvalue`. A native test cloned each stock
+function, kept identical dumped bytes and source metadata, and rebound its table upvalue.
+The cloned filtered functions passed source-kind and dumpability checks that exposed simpler
+Lua wrappers. Yet `hook.GetTable()` must return a live table: after the server fixture called
+`hook.Add`, both its saved and new table references contained the hook without filtering;
+both missed it with the filtered snapshot (`hook_capture_live` and `hook_view_live`, true to
+false). Selected RTX-name/file/registry probes were clean, but this GMod behavior was changed
+and made the view detectable without an RTX-specific signature. [ADR 0352](decisions/0352-same-state-filter-fails-live-hook-semantics.md)
+and [the report](handover/server-invisible-report.md#same-state-filter-live-hook-gate-2026-12-05)
+link the ignored PoC evidence and the rejected test source. No filter was shipped.
+
+## Field-build Lua origin and view compatibility (2026-12-06)
+
+A byte-verified copy of the field depot build under `out/server-invisible/field-build-copy/` had 2,901 copied files and zero unverified files. Its `lua_shared.dll` SHA-256 is `4c7f9eb43a3a83b5594410816492f8b6d94e92a6f1f548da6ca7ef78630a12de`, unlike the x86-64 PoC's `56fa0a521a4691d72d842e95d34c67db861df22ce34d46b1e6bb02735fbb8062`. Controlled live traces placed `FindAndRunScript`'s `RunStringEx` return at RVA 39118 and `LuaCmd`'s at 65402 in the field build; the corresponding PoC offsets are 40478 and 67146. The `ILuaShared::LoadFile` observer remained at vtable slot 7, with that slot checked inside `lua_shared.dll`. Its `!` datatable filename and content digest matched the executed controlled file in both builds.
+
+The field build sent 101 stock client files before its first add-on file in the controlled join; all 101 content hashes matched the copied local files. A delayed server-sent root `lua/includes/modules` file that did **not** exist locally was correctly labeled `server_file` by the native observer but escaped an interceptor limited to add-on, autorun and gamemode paths. It read `NativeLoaderDXLevel` in the real view. Routing every non-stock server file through the diagnostic view hid it in the next run. Comparing to local files is a PoC exception, not an authenticated stock-manifest policy.
+
+The field game's `GM` and `GAMEMODE` references can change during gamemode startup. Copying an early `GM` into a persistent server view caused `GM:Initialize` to overwrite the base gamemode and recurse 2,366 times. A live lookup preserved Sandbox; allowing a server-view `FindMetaTable` clone to mirror new methods into the real metatable preserved DLib's player method. The final selected runs had zero Lua errors. RTX's real renderer answered `render.SupportsPixelShaders_1_4()` and `SupportsVertexShaders_2_0()` false while the loader-off control answered true; the diagnostic server view made all three tested shader-support answers true without changing the real renderer. This can affect server add-ons that use those answers for rendering choices. [The gate report](handover/server-invisible-report.md#field-build-same-interface-filter-gate-2026-12-06) links the live logs and limits.
+
+The diagnostic one-shot disconnect helper uses the client realm's `RunConsoleCommand("disconnect")` with verified scope to avoid recursive interception. A forced early failure on the copied field build suppressed the first non-stock server file and the server saw a client-initiated disconnect; GMod logged two gamemode-init load errors. Without that forced flag, the matched run had zero Lua errors and retained the selected filtered answers. This verifies only the request mechanism, not the classification of every unsupported path.
+
+## Server-view stock files, menu ownership and deep probes (2026-12-06)
+
+The two checked clients have 276 stock `garrysmod/lua` paths each; 39 file digests differ. A remote server can send its own official stock Lua build to an older client: the disposable server sent the newer `lua/includes/util.lua` to the x86-64 PoC. Trusting only the client's column caused 121 client Lua errors. Accepting either package-pinned stock digest at the exact path restored both builds to zero. A 2,097,184-byte server-sent file was not hashed by the bounded native observer, was classified unattributed, and caused a disconnect before its first-line marker executed. The field digest column was generated after verifying every file against its cached depot manifest; the PoC's earlier official manifest verification is historical evidence, as that manifest is no longer cached locally.
+
+A deeper server Lua graph walk of up to 20,000 values found nine package references missed by the first 1,000-value walk. Two were the render guard's `timer.Create`/`timer.Simple` detours, four reached Model Hotloader panel methods through DLib's `PanelDefinitions` alias, and three were gamemode skybox callbacks. Capturing stock timer functions before the verified guard removed the first two; copying sanitized VGUI class definitions instead of their live raw tables removed the next four. The user chose to leave `gmod.GetGamemode()` intact after a trial gamemode clone broke identity and existing-method writes while still leaking through that function. The remaining three callback sources are an explicit limit.
+
+The remote Sandbox spawn menu is built from server-owned client Lua at `OnGamemodeLoaded`, before the late verified package bootstrap. Its `spawnmenu` table and `g_SpawnMenu` panel can differ from the verified package's private menu table. Replaying tab callbacks or reloading only the package's menu table did not update the visible UI. The field-candidate bridge passes the private tab table to the server view after callbacks register, retries through the server's later table reset, copies missing entries into its menu table and recreates its ToolMenu panel. A trace-free screenshot and a server-view probe found the RTX Remix tab and panel on both sides of a map change. This menu data remains reachable to deliberate server Lua. [The report](handover/server-invisible-report.md#field-candidate-and-gamemode-exception-2026-12-06) records the matched game evidence and limits.
+
+The actual field game's larger local add-on set resets the server-owned `spawnmenu` table later than the copied-field fixture. With fixed retries at 0, 1, 3 and 10 seconds, the first map's server-view probe at 12 seconds saw two stock tabs and no RTX panel; the second map's probe saw four tabs and the RTX panel. A bounded half-second refresh for 30 seconds, using the retained private tab table, passed the copied-field PoC's 12-second panel probe with zero Lua errors. The field retest belongs to ADR 0357's gate; this does not change the user's decision to leave `gmod.GetGamemode()` real.
+
+The backed-up field retest of that bounded refresh still saw only the two stock tabs at its 12-second probe. A diagnostic trace recorded the first retry restoring 14 missing menu entries immediately after that reset; the 25-second probe saw four tabs, with the RTX tab and ToolMenu panel present. A trace-free field session and screenshot confirmed the visible tab on the first remote map with zero Lua errors. The retry therefore repairs this observed late reset, but the first-map tab is not guaranteed to appear by 12 seconds, and a reset after the 30-second window is outside its tested repair period. [Field evidence](handover/server-invisible-report.md#field-hotfix-deployment-and-final-qa-2026-12-06) is under `out/server-invisible/field-qa-si2/`.
+
+## GluaPack startup on the supplied `scp_plus+` servers (2026-12-06)
+
+The server's first datatable file is a modified `lua/includes/init.lua`, SHA-256 `777a03812849da2f1172bac1813dfaf591d0c6660f20bca1010b8cc471d248eb`. It installs a GluaPack virtual file system before GMod has loaded `hook`; later files are mostly the same short stub with SHA-256 `abe71d8e8362ffb746ae19680180a9ae19d69978fac4f581dd8b6fa8eacea779`. GluaPack compiles the underlying source from its client cache, outside the module's original `RunStringEx` origin trace. The first package field candidate attempted to initialize its filtered view at this core file, indexed `real.hook` while nil, and produced 193 Lua errors in a copied-client reproduction. A loader-off run on the same server loaded 2,718 packed files with zero Lua errors. The captured source and cache are ignored evidence under `out/server-invisible/scp-startup/`; none is imported into the package.
+
+That server also replaces the core hook module with Srlion's hook library, SHA-256 `d01e887d673b873009eeabe64311b18242b4f2761b35164dc233b57da592a595`. Its functions close over an `events` table, while the existing stock-GMod view clones only a `Hooks` upvalue. A clone can therefore retain the real callback table even if its metadata appears stock. The reviewed library has priority ordering and ULib/DLib compatibility checks, with no RTX query in its captured source. The package's exact-byte startup bridge lets that library initialize GMod's real hook system and filters its table-returning APIs for server Lua. It does not make the real gamemode or the synchronized RTX menu invisible.
+
+The reviewed bridge allowed 42 early compiled chunks, all pinned stock or the one reviewed hook, before the server view was ready. A copied-client live trace later classified over 2,500 packed chunks as server code and executed their stubs through that view. The `scp_plus+` gamemode omits Sandbox's `cl_weaponcolor`: the RTX fixes' delayed physgun sync initially logged 181 repeated Lua errors and the server disconnected for its Lua-error limit. Falling back to the script's existing default colour removed that error; the next copied-client live session exited normally with zero Lua errors. [ADR 0358](decisions/0358-reviewed-packed-lua-startup.md) and the [follow-up report](handover/server-invisible-report.md#packed-lua-server-startup-follow-up-2026-12-06) give the boundary and remaining tests.
+
+The first backed-up field Nova join revealed another direct trace: when the deliberate server probe checked an absent RTX Lua path, the view's internal `CompileFile(path)` call made GMod print the package bootstrap's Lua source in the **server** console, four times across its owned-path and missing-control checks. The Lua probe itself still received nil, and the client recorded zero Lua errors, so client-only error counts missed this. Calling `CompileFile(path, false)` suppresses that GMod diagnostic; the next disposable-server run had zero bootstrap-source lines in its server log and zero client Lua errors. This changes missing-file logging, so server-side logs belong in every future acceptance gate, not just client `console.log`.
+
+[GMod's `include` API](https://wiki.facepunch.com/gmod/Global.include) has one filename argument and resolves paths relative to the calling script; replacing it with a manual `CompileFile` call would risk changing valid nested includes. A native view callback now forwards to the real `include` after the owned-path check, so a missing generic include reports its error from a C frame and the server caller. The disposable server's deliberate missing-include probe returned nil and logged one missing-file line with **zero** package bootstrap-source lines; the client exited normally with zero Lua errors. The actual GluaPack backend has not yet repeated this last callback change because its listed servers were full or reserved during the gate.
+
+The backed-up `si4` field run repeated those file probes on the disposable Nova server: **zero** package bootstrap-source lines in the server log, **zero** client Lua errors, one normal missing-include answer, Nova verification complete and **zero** messages on four monitored project channels. The first-map menu probe still preceded one late reset; the 25-second probe was false and the bounded sync restored 14 entries immediately afterward. The later visible menu state was not captured in that run. Field single-player also loaded with zero Lua errors. The exact GMA's content digest matched the copied-client native-include test GMA. The supplied public backend was full, reserved or unavailable during this final variant's test window, so those disposable-server results do not prove its public GluaPack behavior.
+
+## Public RXBreach priority and model evidence (2026-12-06)
+
+The exact `si4` copied client later joined the public backend and loaded more than 2,500 packed server chunks with zero Lua errors. Its first automated run timed out on a window-response gate after 122 seconds while the Remix render log still advanced; a retry with a 300-second hang allowance exited normally. The game window did not accept locally entered `lua_run_cl` probes during the busy map start. A disposable diagnostic build instead counted **127** package-related entries in Srlion's real hook table, **zero** in its filtered table, and **zero** in the ULib-shaped answer. The filtered view returned a C-shaped hook source, DX 90, nil for the tested prelude global and false for an owned Lua file. The diagnostic source and GMA stayed under ignored `out/`; the branch and copied client were restored to the committed `si4` bytes afterward.
+
+The field game's first public join with all local add-ons did not reach Lua within 240 seconds. A reversible no-add-ons RTX run reached Lua in **34** seconds, a loader-off full-add-on control in **86** seconds, and a warmed full-add-on RTX retry in **40** seconds and exited normally with zero client Lua errors. That retry measured **65.5** seconds of map load plus **68.0** seconds until steady play, with **4 GiB** read ahead; the first timeout cannot be assigned to a package defect without a matched cold-cache run. The loader-off control restored the exact field config bytes. These controls altered no third-party add-on or Steam depot file.
+
+The public backend's LeyHitreg scripts passed Srlion's priority constants as tables. The reviewed hook library compares those table objects by identity; copying the five single-number sentinels in the server global snapshot made four `hook.Add` calls reject them and print a stack containing the package bootstrap. The loader-off control had no such errors. Sharing only those reviewed server-owned sentinels by identity let LeyHitreg load with **zero** priority errors and **zero** package bootstrap-source lines; the hook callback table stayed filtered. After that fix, a static-prop model with an incomplete `.mdl` texture entry made the RTX fixes' material reader add nil to an offset. Bounding the header, table and string reads and skipping invalid entries let the same public map start batched fixers on **3,463** materials and exit normally with **zero** Lua errors. [ADR 0359](decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md) records the package decision.
+
+The final `si5` field client on that backend reached the Breach menu and started fixers on **3,456** materials; its isolated console log had zero priority errors, package bootstrap-source lines and Lua errors. A separate single-player screenshot showed the RTX sky. The public session's screenshot was the server's menu, so the run did not prove behavior inside a completed match. The field game's saved sky values were reformatted by startup and restored byte-for-byte from its pre-test snapshot; the GMod registry and other checked settings matched. Final loader verification found zero drift, and all 2,901 stock Steam files matched. Evidence: `out/server-invisible/scp-startup/field-qa-si5/` and `field-backup-20261206-si5/`.
+
+## Physgun colour check spam on a remote server (2026-12-06)
+
+A field report contains repeated `Think hook timeout (6/7 materials found)` and `Reached max periodic checks (6/7 materials found)`. The seventh physgun effect may legitimately remain untracked on a server map. The RTX fixes script removes its `Think` hook at its frame limit, but its callback has no stopped guard if a replacement hook library continues dispatching it. Several startup paths also schedule periodic checks against one shared counter; every outstanding timer prints the terminal message after the limit. The fix is to invalidate old hook callbacks, keep one periodic timer chain per map, and emit at most one terminal notice per check run. The colour sync and missing-material retry remain active during their bounded windows.
+
+The copied field-build client reproduced the map's **6/7** state with the fixed package, kept the remaining six physgun material hashes, logged one periodic terminal line and exited with zero Lua errors. The actual field client also stayed at **6/7**, but did not hit either timeout before its bounded run ended; it logged zero repeated messages and zero Lua errors. `hook.Remove` behavior itself was not isolated from that server's hook library, so the inert callback guard is deliberately independent of whether removal succeeds. The user's field log had 79 `Think` and 161 periodic terminal lines; the two post-fix sessions recorded no such repeated sequence. The field test's server-provided config values were removed by restoring exact pre-test `config.cfg` bytes. Evidence: `out/server-invisible/physgun-spam/`.

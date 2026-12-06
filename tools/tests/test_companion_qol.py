@@ -19,6 +19,11 @@ class CompanionQoLTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('PASS ' + scenario, done.stdout)
 
+    def test_classic_defaults_never_calls_a_remote_servers_command(self):
+        for realm in ('remote', 'listen', 'single'):
+            with self.subTest(realm=realm):
+                self.run_case('defaults-route', realm)
+
     def test_each_upscaler_and_frame_generation_combination_once_per_start(self):
         for up in range(6):
             for fg in range(3):

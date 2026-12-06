@@ -472,6 +472,7 @@ end
 -- leaves queued render work that GMod runs after the material is freed (a crash on
 -- every map change), so they are left as they are.
 function P.Shutdown(unloading)
+	timer.Remove("PoolRTX_Start")
 	P.started = false
 	timer.Remove("PoolRTX_Settings")
 	P.DestroyLights()
@@ -485,4 +486,4 @@ end
 hook.Add("ShutDown", "PoolRTX_Shutdown", function() P.Shutdown(true) end)
 
 -- gmRTX applies its per-map Remix config shortly after the map starts; run after it.
-timer.Simple(3, function() P.Start() end)
+timer.Create("PoolRTX_Start", 3, 1, function() P.Start() end)

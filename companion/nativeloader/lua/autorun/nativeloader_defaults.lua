@@ -109,6 +109,9 @@ else
         end
         print(string.format("[nativeloader] client: %d of %d RTX settings set to the classic values " ..
             "(hardware skinning follows at the next map).", changed, present))
-        RunConsoleCommand("nativeloader_rtx_defaults_server")
+        local me = LocalPlayer()
+        if game.SinglePlayer() or (IsValid(me) and me:IsListenServerHost()) then
+            RunConsoleCommand("nativeloader_rtx_defaults_server")
+        end
     end)
 end

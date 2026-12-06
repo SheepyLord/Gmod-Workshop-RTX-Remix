@@ -73,6 +73,15 @@ class HotloaderServerTests(unittest.TestCase):
     def test_a_piece_placed_where_it_was_is_at_its_model(self):
         self.run_lua('separator_place')
 
+    def test_local_host_settings_without_remote_userinfo(self):
+        self.run_lua('userinfo')
+
+    def test_npc_health_travels_with_a_spawn_request(self):
+        self.run_lua('spawn_preference')
+
+    def test_listen_host_prop_tool_keeps_local_choices(self):
+        self.run_lua('prop_tool_settings')
+
     def test_saved_rigs_are_bounded_and_previews_never_saved(self):
         self.run_lua('rigs')
 

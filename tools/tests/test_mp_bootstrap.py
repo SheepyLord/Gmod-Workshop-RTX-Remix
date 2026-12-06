@@ -28,7 +28,7 @@ class MPBootstrapTests(unittest.TestCase):
     def test_owned_script_error_is_reported_and_other_roots_continue(self):
         self.run_case('script_error')
 
-    def test_scoped_missing_server_channels_preserve_normal_engine_networking(self):
+    def test_remote_owned_messages_stay_local_even_when_a_server_pools_the_channel(self):
         self.run_case('network')
 
     def test_normal_hardware_skinning_reloads_initially_and_after_map_initialization(self):

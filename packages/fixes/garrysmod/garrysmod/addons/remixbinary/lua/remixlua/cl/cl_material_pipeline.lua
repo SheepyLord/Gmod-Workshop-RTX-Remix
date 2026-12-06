@@ -177,9 +177,10 @@ end
 -- (gm_br_pitfalls: 3250 props, several minutes) until Windows closed the game.
 local modelMaterialCache = {}
 
-local function ReadCString(f, offset)
+local function ReadCString(f, offset, size)
+    if type(offset) ~= "number" or offset < 0 or offset >= size then return "" end
     f:Seek(offset)
-    local s = f:Read(256) or ""
+    local s = f:Read(math.min(256, size - offset)) or ""
     local z = string.find(s, "\0", 1, true)
     return z and string.sub(s, 1, z - 1) or s
 end
@@ -194,13 +195,22 @@ local function GetModelMaterialNames(modelPath)
     modelMaterialCache[key] = names
     local f = file.Open(key, "rb", "GAME")
     if not f then return names end
+    local size = f:Size()
+    if type(size) ~= "number" or size < 220 then
+        f:Close()
+        return names
+    end
     if f:Read(4) ~= "IDST" then
         f:Close()
         return names
     end
     f:Seek(204)
     local numTex, texIndex, numCd, cdIndex = f:ReadLong(), f:ReadLong(), f:ReadLong(), f:ReadLong()
-    if numTex < 0 or numTex > 1024 or numCd < 0 or numCd > 64 then
+    if type(numTex) ~= "number" or type(texIndex) ~= "number"
+        or type(numCd) ~= "number" or type(cdIndex) ~= "number"
+        or numTex < 0 or numTex > 1024 or numCd < 0 or numCd > 64
+        or texIndex < 0 or cdIndex < 0
+        or texIndex + numTex * 64 > size or cdIndex + numCd * 4 > size then
         f:Close()
         return names
     end
@@ -208,22 +218,31 @@ local function GetModelMaterialNames(modelPath)
     local folders = {}
     for i = 0, numCd - 1 do
         f:Seek(cdIndex + i * 4)
-        local folder = string.lower(string.gsub(ReadCString(f, f:ReadLong()), "\\", "/"))
-        if folder ~= "" and string.sub(folder, -1) ~= "/" then folder = folder .. "/" end
-        folders[#folders + 1] = folder
+        local folderOffset = f:ReadLong()
+        if type(folderOffset) == "number" then
+            local folder = string.lower(string.gsub(ReadCString(f, folderOffset, size), "\\", "/"))
+            if folder ~= "" and string.sub(folder, -1) ~= "/" then folder = folder .. "/" end
+            folders[#folders + 1] = folder
+        end
     end
     if #folders == 0 then folders[1] = "" end
 
     for i = 0, numTex - 1 do
         local base = texIndex + i * 64
         f:Seek(base)
-        local texture = string.lower(string.gsub(ReadCString(f, base + f:ReadLong()), "\\", "/"))
-        -- the engine takes the first folder that has the material
-        for _, folder in ipairs(folders) do
-            local name = folder .. texture
-            if not Material(name):IsError() then
-                names[#names + 1] = name
-                break
+        local nameOffset = f:ReadLong()
+        if type(nameOffset) == "number" then
+            local texture = string.lower(string.gsub(ReadCString(f, base + nameOffset, size), "\\", "/"))
+            -- the engine takes the first folder that has the material
+            if texture ~= "" then
+                for _, folder in ipairs(folders) do
+                    local name = folder .. texture
+                    local material = Material(name)
+                    if material and not material:IsError() then
+                        names[#names + 1] = name
+                        break
+                    end
+                end
             end
         end
     end

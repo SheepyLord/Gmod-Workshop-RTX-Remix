@@ -10,6 +10,10 @@ companion's Lua, not the module's).
 |---|---|
 | `catalog.h`, `catalog.cpp` | Validate the enabled RTX owner/source, bind the bootstrap module to its journaled SHA-256, and snapshot only owned add-on Lua whose exact bytes match the committed generation. ADR 0336: then the add-on Lua of every other package of the generation that is an RTX package (`requires_remix`) deployed from `workshop/content/4000/<item>/` (`allowed_content_source`; local and development sources never), each file checked the same way, up to 8 MiB a file and 128 MiB in all; a package that fails a check, uses one of the RTX package's add-on folders or collides is left out whole (`Catalog::skipped`), the RTX package's payload never; packages without add-on Lua are not reported. Each `Script` names its `package` |
 | `module.cpp` | Menu-realm module entry, active-owned-runtime and committed-journal checks, the companion's menu scripts (R24), client-realm lifecycle polling, private catalog callbacks, completion/status and cleanup. `client_root` uses `nl::game::layout_of_image` to match this process to the module's game folder in either layout. From loader 0.10.1 every client-realm access is raw and runs inside one protected call on that realm, the temporary API is raw-set, and the module pins itself while its callbacks stay reachable ([ADR 0056](../../docs/decisions/0056-guard-and-startup-fallbacks.md)) |
+| `owned_paths.h`, `owned_paths.cpp` | Remote server-view ownership index built from the checked deployment generation: exact files and payload folders by GMod search path, plus exact Workshop owners. |
+| `server_view.lua`, `server_view_data.h.in` | Same-CLIENT environment for classified server Lua; CMake embeds it without evaluating unverified package source. It filters the named RTX surfaces while retaining the user's explicit `gmod.GetGamemode()` exception (ADR 0356). The module's native `include` view preserves GMod's file resolution without naming the package bootstrap in a missing-file error stack. Reviewed Srlion priority sentinels keep their identity while hook callbacks stay filtered (ADR 0359). |
+| `packed_compile.lua`, `packed_compile.lua.md`, `packed_compile_data.h.in` | Exact reviewed packed-Lua startup bridge: official stock bytes initialize GMod's real libraries, while later unpacked server code compiles into the filtered CLIENT view. Unknown early code disconnects. |
+| `stock_lua.h`, `stock_lua.cpp`, `stock_lua_data.h` | Package-pinned SHA-256 list of two supported builds' stock `garrysmod/lua` files. An exact checked client Lua build may run either known stock server version before the filtered view; an unlisted path or changed byte enters the view or disconnects. `tools/qa/stock_lua_hashes.py` regenerates the data. |
 | `former_rtx.h`, `former_rtx.cpp` | [ADR 0188](../../docs/decisions/0188-unsubscribing-with-the-loader-already-installed.md): the RTX package's former files below `garrysmod/addons/` and `garrysmod/lua/bin/` (an earlier RTX installation) into `native-loader/backup/former-rtx/<UTC stamp>/` with an `index.json`, under the deployer's lock: in a verified RTX start the originals from `native-loader/backup/originals` (`archive_former_rtx`), at the end of the session the adopted files from the game (`release_adopted`). `another_game_running` uses `nl::game` to check for another `gmod.exe` or `gmod_win64.exe` of that folder (`-multirun`) |
 | `leftovers.h`, `leftovers.cpp` | [ADR 0206](../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md): RTX a removed loader left in the game. `loader_installed` checks both `nl::game` bootstrap paths. A `winmm.dll` or `wsock32.dll` in `bin/win64`, or still loaded in this process from that exact path, counts as installed. `another_game` checks both game layouts and leaves out this game's own Chromium helpers. `leftovers_refusal` and `remove_leftovers` cover an interrupted deployment, ADR 0188's two moves, `deploy::uninstall` with this process excluded from its game check, files the game holds open moved to `native-loader/backup/in-use/<UTC stamp>/` (`set_aside_in_use` in `former_rtx.cpp`) and a second uninstall, and the console settings to put back, planned as the loader plans them |
 | `addon_list.h`, `addon_list.cpp` | [ADR 0189](../../docs/decisions/0189-steams-per-account-switch-turns-rtx-off.md): adds a Workshop item to GMod's list of disabled add-ons, `garrysmod/cfg/addonnomount.txt` (what the installed loaders read), or removes it, keeping every other byte; GMod's layout for a missing file; refuses a file that is not GMod's list, a link, an id that is not digits |
@@ -23,6 +27,46 @@ companion's Lua, not the module's).
 | `bootstrap_data.h.in` | CMake embedding template for the initializer |
 | `CMakeLists.txt` | Static catalog library, native module, script embedding and test targets |
 | `tests/` | Synthetic catalog policy, polling-policy and module source-contract checks; see [tests/README.md](tests/README.md) |
+
+The server-visibility candidate adds a second checked vtable hook at `ILuaInterface::RunStringEx` (slot 111).
+It labels a top-level client call as `verified_package` only while this module runs the catalog's prelude or
+bootstrap; other calls on the known client state are `external_client`. The hook passes all arguments and the
+return value through unchanged, and `clear_client_state` drops the state pointer on menu close. The label does
+not yet follow later hook, timer or net callbacks, and `external_client` can include ordinary local add-ons.
+The module's menu-only status reports whether the hook installed and its two counts.
+
+The same candidate's verified bootstrap gives its package scripts a shared private global table in a remote
+realm. The server's client Lua no longer lists their ordinary global assignments or the completion record in
+`_G`; in the dedicated PoC probe the RTX-related count fell from 18 to 3. A deliberate server script can still
+recover that private table with `getfenv` on a registered package callback. Native exports, command and hook
+registries and files remain visible. On a single-player or listen host, normal add-on loading
+keeps the existing global behavior. See [the branch report](../../docs/handover/server-invisible-report.md).
+
+An experimental scoped command table now keeps the verified scripts' `concommand.Add` callbacks out of
+GMod's public command registry on a remote client. Their own `RunConsoleCommand` calls can still invoke those
+callbacks. The dedicated probe's package-prefixed public command count fell from 226 to zero on Poolrooms
+and from 231 to zero on gm_construct; both remasters kept their lights and menu actions. A deliberate Lua
+probe obtained the private callbacks through `getfenv` and `debug.getupvalue`, so the current approach is
+not invisible to server-provided client Lua and remains a branch candidate.
+
+The forced remote bootstrap's scoped `net` now suppresses every owned client-to-server send, including
+pooled names. It records absent and pooled names separately in its private completion record and leaves
+the global `net` used by server-delivered scripts unchanged. A remote server-backed enhancement action
+that needs one of these messages will not work through this path; single-player and listen hosts keep
+their normal loading and cooperation. The normal-loading route on a remote `sv_allowcslua 1` server is
+outside this scoped adapter and remains an open visibility route.
+
+The next candidate also keeps owned `net.Receive` callbacks out of the shared receiver table on a
+remote verified client. The dedicated probe's package receiver count fell from 60 to zero on both
+tested maps, with Nova verification and remaster lights retained. A deliberate probe still reaches
+private globals and commands through hook callback environments, and finds hooks, files and rendering
+differences. This registration change is not a general Lua isolation boundary.
+
+The catalog also leaves the optional `rtx_debug` add-on's Lua out of forced remote execution. Its
+native debug module, request/result folders, global and shutdown hook therefore do not start through
+this path on another player's server. Normal single-player and listen-host loading still supplies
+RTXDebug and its rendering configuration API. The add-on's deployed files remain visible to a
+client-side file probe. See [ADR 0349](../../docs/decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md).
 
 R24 ([ADR 0133](../../docs/decisions/0133-the-multiplayer-notice-in-the-companion.md)): once verified, the module runs
 the companion's menu scripts, the catalog's `nativeloader/nativeloader/menu/*.lua` (direct children only, in name

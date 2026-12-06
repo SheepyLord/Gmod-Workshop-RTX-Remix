@@ -1,5 +1,42 @@
 # Testing
 
+## RTX remote-server trace round (2026-12-05)
+
+Use the disposable client and dedicated server in the branch's `out/server-invisible/fixture`, never the field
+install. `tools/lib/hidden_desktop.py` runs the client; `srcds` needs its own visible or headless console and binds
+the LAN address. Repeat the same two maps and actions with the published package and the branch package: join,
+run the old reload command if registered, open the RTX Remix bar and use the reload action, change map, request a
+debug report and snapshot the client realm. Compare Nova detection and verification, the server's named
+`Player:GetInfo` values, commands, hooks, net receivers, local files, DX answer, verified script count and errors.
+Run the final candidate with `sv_allowcslua 0`; a `1` comparison is supplementary. Do not subscribe or download
+anything through Workshop or steamcmd without the user's approval. A branch-only Release gate is
+`tools/test.ps1 -Config Release`; the Debug `fs_accel` failure is known. The measured outcomes and limits belong in
+[server-invisible-report.md](handover/server-invisible-report.md).
+
+For the classic-defaults route, add a disposable server command listener and invoke the client reset **after**
+the map/light snapshots. Keep that evidence apart from the lighting comparison: the reset deliberately changes
+saved client settings, so a subsequent run must use a fresh PoC copy. The final clean `sv_allowcslua 0` comparison
+is under `out/server-invisible/{before,after}` and the reset listener evidence under
+`out/server-invisible/{defaults-before,defaults-after}`. The single-player and listen-host checks are under
+`out/server-invisible/{sp-final,listen-final-allowlua}`.
+
+For ADR 0345, use the named-key server probe at least six seconds after join on `sv_allowcslua 0`: compare
+`mmdhl_spawn_frozen`, `mmdhl_collide_with`, `mmdhl_secondary_backend`, `mmdhl_npc_health`, the three
+`mmdhl_prop_*` choices, `advmat_backend` and `seamless_portals_drawdistance`. They are present in the published
+package and absent in the branch candidate; `cl_playermodel` is a separate game setting. Check the client's
+`ConVar:IsFlagSet(FCVAR_USERINFO)` for each, Nova verification/detections, 63 verified scripts and both remasters'
+light counts. The branch GMA is built from `packages/` and validated by `nlctl`. For hosted games, a scratch
+server add-on under the disposable PoC copy asks for the client-selected Hotloader collision, freeze, NPC health
+and static-prop setting and reads the material editor's HELLO. The client sends that request only in the hosted
+test. Evidence is under `out/server-invisible/{after,host-sp,host-listen}`; the latter listen test allows local Lua
+solely to run its scratch client probe. The final Static Prop tool host fallback has a LuaJIT click test in
+`test_hotloader_server.py`; the final GMA repeated the dedicated `sv_allowcslua 0` join and map sequence and a
+listen-host settings probe under `out/server-invisible/host-listen-final`.
+The final Release gate log is `out/server-invisible/release-gate-final2.log`: 61/63 CTests and 2,681/2,698 Python
+tests passed (3 failed, 14 skipped). The two loader-update junction failures persisted on rerun in this worktree;
+the three Python cases that hit scratch-folder rename access-denied errors passed in isolation. Keep those
+failures distinct from the dedicated-game acceptance result; the full gate did not pass.
+
 For patch 0117, repeat NIGHT2's fixed-exposure midnight shots at the editor defaults, then NIGHT1's
 40° solar eclipse from first contact through totality and back. Use debug view 200 to compare the
 sky away from the Sun, a cloud and a sunlit wall. Check both star sources and the exposed solar limb
@@ -4949,3 +4986,41 @@ tools\test.ps1 -Config Release                 # afterwards: the development tie
   measured or configured, the camera's altitude above it). Setting the companion's hour hands a map's sky from its RTX
   version to the companion (`nativeloader_sky_follow_map 0`): leave the sky settings alone to see what a player sees
   by default.
+
+## Nova Defender on a dedicated server (ADR 0360)
+
+On Windows GMod build 10253 with `sv_allowcslua 0`, Nova Defender 1.12.0 verified plain GMod, published RTX
+and the branch's RTX candidate. Stock Nova reported `poolrtx_reload` and `cfrtx_reload` for both RTX clients.
+With the Nova server patch, the same candidate completed verification with neither alert. Its ordinary and RTX
+commands were visible, it ran 63 scripts with zero Lua errors, and gm_construct RTX created 107 lights.
+Both candidate sessions wrote the read-only reports and refused a fresh unsigned probe. All four clients
+quit normally. The 18 focused Lua tests and package validation passed. See the
+[test report](handover/nova-defender-compatibility-report.md) for the versions, evidence and native test failures.
+
+## Remaster reload menu with stock Nova (ADR 0361)
+
+The main RTX package and the standalone gm_construct RTX candidate ran against stock Nova 1.12.0 on a
+dedicated server with `sv_allowcslua 0`. On each map the client selected its RTX Remix menu action twice.
+One pending start remained and the reload rebuilt 107 lights on gm_construct and 116 on gm_poolrooms.
+Nova verified both clients without detections. The ordinary test command remained visible and neither
+legacy reload command was registered. Both archives passed validation. [Report](handover/rtx-map-reload-menu-report.md).
+
+## Server-invisible RTX (ADR 0343)
+
+`tools/tests/test_server_invisible.py` checks every shipped `concommand.Add` name against Nova Defender 1.12.0's shared
+signature table when its public checkout is present under `out/server-invisible/nova-defender`, and always against the
+one signature that matched (`x_reload`), that neither reload command remains and that the remaster registers its reload
+on the spawn menu's RTX Remix bar, and that the companion, the glass, VR and load-accelerator add-ons and the fixes'
+own remasters add no userinfo or replicated convar. The extended `debug_commands_harness.lua` cases (`remote`,
+`multiplayer`, `single`, `left_host`) prove that the debug commands are not registered on another player's server,
+exist in single-player and on a listen host, and refuse before a file access once a realm outlives its host state.
+
+The live check uses a disposable dedicated server and a separate client copy, stock Nova Defender 1.12.0 with
+`sv_allowcslua 0`, a server add-on that snapshots the client realm (commands, globals, hooks, net receivers,
+`file.Find`, the DX level and the verified payload) and runs the same actions before and after: join,
+`poolrtx_reload`, a map change to gm_construct, the RTX Remix menu and `nativeloader_debug_report`. The server console
+runs in its own minimised console window (a redirected stdin makes Source's text console raise
+"CTextConsoleWin32::GetLine: !GetNumberOfConsoleInputEvents" and stop the server); the client runs on the hidden
+desktop through `tools/lib/hidden_desktop.py`. The before package is the published main build and the user's original
+gm_construct item; the after package is this branch's build and the patched item. Evidence:
+`out/server-invisible/{before,after}`; [report](handover/server-invisible-report.md).

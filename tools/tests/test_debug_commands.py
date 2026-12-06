@@ -1,4 +1,5 @@
-"""The companion's debug commands (ADR 0336): read-only reports and unsigned probes, run in LuaJIT."""
+"""The companion's debug commands (ADR 0336, ADR 0360, ADR 0343): read-only reports and unsigned probes in a game
+the player hosts, run in LuaJIT."""
 from pathlib import Path
 import subprocess
 import unittest
@@ -30,6 +31,23 @@ class DebugCommandTests(unittest.TestCase):
 
     def test_failures_are_reported_and_the_console_functions_restored(self):
         self.run_case("errors")
+
+    def test_another_players_server_gets_no_debug_command_at_all(self):
+        # ADR 0343: a remote client realm registers neither command, so a server-side probe cannot list or run one.
+        for scenario in ("remote", "multiplayer"):
+            with self.subTest(scenario=scenario):
+                self.run_case(scenario)
+
+    def test_single_player_and_a_listen_host_keep_the_commands(self):
+        self.run_case("single")
+        self.run_case("probe")
+
+    def test_a_realm_that_outlives_its_host_state_refuses_before_file_access(self):
+        self.run_case("left_host")
+
+    def test_late_listen_host_and_map_exit_keep_commands_in_the_right_realm(self):
+        self.run_case("late_host")
+        self.run_case("host_exit")
 
     def test_reports_are_read_only_and_name_no_player(self):
         self.run_case("reports")

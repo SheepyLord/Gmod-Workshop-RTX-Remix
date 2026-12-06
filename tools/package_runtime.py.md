@@ -85,7 +85,10 @@ review.
 
 - The package is built in `<output>.partial-<pid>` beside the output and renamed into place, so a
   loader never reads half a package; an existing folder is swapped out and then deleted. On failure
-  the partial folder is removed. The `.gma` is written by [`gmapack`](gmapack/gmapack.py.md) through
+  the partial folder is removed. Windows `WinError 5` from a transient scanner holding a new native
+  file is retried for up to about 26 seconds at each rename. If the new folder still cannot take the
+  destination, the earlier package folder is restored from `.old-<pid>` before the error is reported.
+  Other errors are not retried. The `.gma` is written by [`gmapack`](gmapack/gmapack.py.md) through
   a temporary file, with paths in their original case and d3d9.dll's time as the archive timestamp:
   the same inputs give the same bytes.
 - **Inventory.** Beside each output, `<output>.inventory.txt` lists everything that went into the

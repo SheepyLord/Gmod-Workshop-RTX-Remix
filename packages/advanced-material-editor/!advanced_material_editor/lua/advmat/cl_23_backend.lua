@@ -32,7 +32,7 @@ Backend.ConVar = Backend.ConVar or CreateClientConVar(
 	"advmat_backend",
 	"auto",
 	true,
-	true,
+	false,
 	"Material editor renderer: auto, vanilla, or rtx. RTX is isolated from the Source/VMT editor."
 )
 

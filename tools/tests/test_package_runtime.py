@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import package_runtime
@@ -293,6 +294,48 @@ class PackageRuntimeTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.build('--out', out, '--force')
         self.assertEqual((out / 'native' / 'payload' / 'runtime' / 'NRD.dll').read_bytes(), b'nrd v2')
+        self.assertEqual(self.leftovers(), [])
+
+    def test_folder_replace_waits_for_a_transient_windows_access_denial(self):
+        work, out = self.root / 'work', self.root / 'pkg'
+        self.write(work / 'native' / 'manifest.json', b'new')
+        real_rename = os.rename
+        attempts = []
+        denial = PermissionError(13, 'access denied')
+        denial.winerror = 5
+
+        def rename(source, destination):
+            attempts.append((source, destination))
+            if len(attempts) <= 2:
+                raise denial
+            return real_rename(source, destination)
+
+        with mock.patch.object(package_runtime.os, 'rename', side_effect=rename), \
+             mock.patch.object(package_runtime.time, 'sleep') as sleep:
+            package_runtime.replace_folder(str(work), str(out))
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual((out / 'native' / 'manifest.json').read_bytes(), b'new')
+
+    def test_failed_folder_swap_restores_the_prior_package(self):
+        work, out = self.root / 'work', self.root / 'pkg'
+        self.write(work / 'native' / 'manifest.json', b'new')
+        self.write(out / 'native' / 'manifest.json', b'old')
+        real_rename = os.rename
+        denial = PermissionError(13, 'access denied')
+        denial.winerror = 5
+
+        def rename(source, destination):
+            if source == str(work) and destination == str(out):
+                raise denial
+            return real_rename(source, destination)
+
+        with mock.patch.object(package_runtime.os, 'rename', side_effect=rename), \
+             mock.patch.object(package_runtime.time, 'sleep'):
+            with self.assertRaises(PermissionError):
+                package_runtime.replace_folder(str(work), str(out))
+        self.assertEqual((out / 'native' / 'manifest.json').read_bytes(), b'old')
+        self.assertEqual((work / 'native' / 'manifest.json').read_bytes(), b'new')
         self.assertEqual(self.leftovers(), [])
 
     def test_archive_holds_the_same_files_in_their_case(self):

@@ -891,6 +891,10 @@ function mmdhl.RequestSpawn(id,options,callback)
  if util.NetworkStringToID('mmdhl_spawn_status')==0 then return false,L'library.spawn.server_not_ready' end
  mmdhl.spawnSequence=((mmdhl.spawnSequence or 0)+1)%4294967295
  local request=mmdhl.spawnSequence local settings=mmdhl.WithSpawnDefaults(nil,options) settings.request=request
+ if settings.npcHealth==nil then
+  local health=GetConVar('mmdhl_npc_health')
+  if health then settings.npcHealth=health:GetInt() end
+ end
  mmdhl.spawnRequests[request]={callback=callback,started=RealTime(),asset=id}
  mmdhl.pendingSpawn=request
  local ok,err=pcall(mmdhl.Action,'spawn',id,nil,settings)

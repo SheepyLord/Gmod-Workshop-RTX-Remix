@@ -20,7 +20,18 @@ net.Receive('mmdhl_separator_place',function(_,p)
  elseif not game.SinglePlayer() and not p:IsAdmin() then result(p,false,L'separator.error.source_gone') return end
  if not P.ValidID(id) then result(p,false,L'props.error.select_prop') return end
  if not P.CanUse(p,id) then result(p,false,L'props.error.not_shared_admin') return end
- local settings={collide=p:GetInfo('mmdhl_prop_collide'),gravity=p:GetInfoNum('mmdhl_prop_gravity',1)~=0,physprop=p:GetInfo('mmdhl_prop_physprop'),frozen=frozen,scale=1}
+ local setting=mmdhl.PlayerSetting
+ local collide=setting and setting(p,'mmdhl_prop_collide','world') or p:GetInfo('mmdhl_prop_collide')
+ local gravity
+ if setting then gravity=setting(p,'mmdhl_prop_gravity','1')~='0'
+ else gravity=p:GetInfoNum('mmdhl_prop_gravity',1)~=0 end
+ local physprop=setting and setting(p,'mmdhl_prop_physprop','default') or p:GetInfo('mmdhl_prop_physprop')
+ local _,extraBits=net.BytesLeft()
+ if extraBits and extraBits>0 and net.ReadBool() then
+  -- New clients send their local choices with this action; old clients still work through userinfo.
+  collide=net.ReadString() gravity=net.ReadBool() physprop=net.ReadString()
+ end
+ local settings={collide=collide,gravity=gravity,physprop=physprop,frozen=frozen,scale=1}
  if not inPlace then
   P.PlaceAt(p,id,p:GetEyeTrace(),settings,function(ent,text)
    if IsValid(ent) then result(p,true,L('separator.placed',{name=text})) else result(p,false,text) end

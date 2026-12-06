@@ -31,16 +31,82 @@ if normalLoad then
     end
 end
 local originalInclude, originalRequire, originalFile = include, require, file
+local originalConcommand, originalRunConsoleCommand = concommand, RunConsoleCommand
+local originalCreateClientConVar, originalCreateConVar, originalConVarExists =
+    CreateClientConVar, CreateConVar, ConVarExists
+-- The verified payload's completion record is for our own scripts. Keep it in their environment so a remote
+-- server's client Lua cannot enumerate package ids, errors or missing channels through the public global table.
+local privateGlobal = {}
+for name, value in pairs(_G) do privateGlobal[name] = value end
+privateGlobal._G = privateGlobal
+setmetatable(privateGlobal, {__index = _G})
 local errors, loaded, loading, required = {}, 0, {}, {}
 local originalHook = hook
+local privateHookProbe = api.private_hooks_probe == true
+local carrierProbe = privateHookProbe and api.carrier_probe == true
+local privateHooks = {}
+local carrierInstalled = {}
+local function dispatchPrivate(event, ...)
+    for id, fn in pairs(privateHooks[event] or {}) do
+        if type(id) == 'string' or IsValid(id) then
+            local a, b, c
+            if type(id) == 'string' then a, b, c = fn(...)
+            else a, b, c = fn(id, ...) end
+            if a ~= nil then return a, b, c end
+        end
+    end
+end
+local function ensureCarrier(event)
+    if not carrierProbe or carrierInstalled[event] then return end
+    carrierInstalled[event] = true
+    originalHook.Add(event, 'NLPrivateCarrier_' .. event, function(...)
+        return dispatchPrivate(event, ...)
+    end)
+end
+-- Owned client commands are implementation callbacks on a remote server. Keep their names out of the engine's
+-- public command table, but let owned Lua invoke them through the same RunConsoleCommand call sites.
+local ownedCommands = {}
+local scopedConcommand = setmetatable({}, {__index = originalConcommand})
+scopedConcommand.Add = function(name, callback, ...)
+    if type(name) ~= 'string' or type(callback) ~= 'function' then
+        return originalConcommand.Add(name, callback, ...)
+    end
+    local key = name:lower()
+    if ownedCommands[key] then return end
+    if (originalConcommand.GetTable and originalConcommand.GetTable()[name])
+        or (ConVarExists and ConVarExists(name)) then
+        return originalConcommand.Add(name, callback, ...)
+    end
+    ownedCommands[key] = callback
+end
+scopedConcommand.Remove = function(name, ...)
+    if type(name) == 'string' and ownedCommands[name:lower()] then
+        ownedCommands[name:lower()] = nil
+        return
+    end
+    return originalConcommand.Remove(name, ...)
+end
+scopedConcommand.GetTable = function(...)
+    local merged = {}
+    for name, callback in pairs(originalConcommand.GetTable(...) or {}) do merged[name] = callback end
+    for name, callback in pairs(ownedCommands) do merged[name] = callback end
+    return merged
+end
+local function scopedRunConsoleCommand(name, ...)
+    local callback = type(name) == 'string' and ownedCommands[name:lower()]
+    if not callback then return originalRunConsoleCommand(name, ...) end
+    local args = {...}
+    for i = 1, #args do args[i] = tostring(args[i]) end
+    return callback(LocalPlayer(), name, args, table.concat(args, ' '))
+end
 -- Loading events that already happened before this late initialization, in the order they are
 -- replayed. Only owned registrations are tracked and replayed.
 local replayed = {'OnGamemodeLoaded', 'PostGamemodeLoaded', 'Initialize', 'InitPostEntity'}
 local registrations = {}
 for _, event in ipairs(replayed) do registrations[event] = {} end
--- Client rendering remains useful when the remote server has none of the bundled tools.
--- Keep their absent-channel traffic local to these environments; never replace global net.
-local missingChannels, droppedMessage, originalNet = {}, false, net
+-- Remote rendering does not require owned client-to-server messages. Keep them local even when a remote server
+-- happens to pool one of the bundled tools' channels; never replace the global net used by server scripts.
+local missingChannels, suppressedChannels, droppedMessage, originalNet = {}, {}, false, net
 local scopedNet = setmetatable({}, {__index = function(_, name)
     local value = originalNet[name]
     if type(value) == 'function' and type(name) == 'string' and name:match('^Write') then
@@ -48,10 +114,19 @@ local scopedNet = setmetatable({}, {__index = function(_, name)
     end
     return value
 end})
+-- A remote server does not provide the verified package's server half. Do not publish its client receivers in
+-- GMod's shared table, where a server-sent client probe can list them or a colliding server channel can invoke them.
+scopedNet.Receive = function(name, callback)
+    if type(name) == 'string' and type(callback) == 'function' then return end
+    return originalNet.Receive(name, callback)
+end
 scopedNet.Start = function(name, ...)
     droppedMessage = false
-    if type(name) == 'string' and util and util.NetworkStringToID and util.NetworkStringToID(name) == 0 then
-        missingChannels[name] = true
+    local unreliable = select(1, ...)
+    if type(name) == 'string' and name ~= '' and not name:find('%z')
+        and (unreliable == nil or type(unreliable) == 'boolean') then
+        local id = util and util.NetworkStringToID and util.NetworkStringToID(name)
+        if id == 0 then missingChannels[name] = true else suppressedChannels[name] = true end
         droppedMessage = true
         return false
     end
@@ -99,8 +174,20 @@ end
 local run
 local function environment(key, special)
     local owner, path = key:match('^([^/]+)/(.*)$')
-    local env = setmetatable({}, {__index = _G, __newindex = _G})
+    local env = setmetatable({}, {__index = privateGlobal, __newindex = privateGlobal})
     rawset(env, 'NATIVELOADER_VERIFIED_MULTIPLAYER', true)
+    rawset(env, 'CreateClientConVar', function(name, ...)
+        local existed = type(name) == 'string' and originalConVarExists(name)
+        local result = originalCreateClientConVar(name, ...)
+        if not existed and result and type(name) == 'string' then api.mark_convar(name) end
+        return result
+    end)
+    rawset(env, 'CreateConVar', function(name, ...)
+        local existed = type(name) == 'string' and originalConVarExists(name)
+        local result = originalCreateConVar(name, ...)
+        if not existed and result and type(name) == 'string' then api.mark_convar(name) end
+        return result
+    end)
     if special then for name, value in pairs(special) do rawset(env, name, value) end end
     rawset(env, 'include', function(name)
         if name == 'mmdhl/debug.lua' then return end
@@ -153,8 +240,18 @@ local function environment(key, special)
     end
     rawset(env, 'file', scopedFile)
     rawset(env, 'net', scopedNet)
+    rawset(env, 'concommand', scopedConcommand)
+    rawset(env, 'RunConsoleCommand', scopedRunConsoleCommand)
     local scopedHook = setmetatable({}, {__index = originalHook})
     scopedHook.Add = function(event, name, fn, ...)
+        if privateHookProbe and type(event) == 'string' and name ~= nil and type(fn) == 'function' then
+            privateHooks[event] = privateHooks[event] or {}
+            privateHooks[event][name] = fn
+            ensureCarrier(event)
+            local tracked = registrations[event]
+            if tracked then tracked[name] = fn end
+            return
+        end
         local tracked = registrations[event]
         if tracked and name ~= nil then tracked[name] = fn end
         return originalHook.Add(event, name, fn, ...)
@@ -196,6 +293,61 @@ for _, key in ipairs(autoruns) do
     local path = key:match('^[^/]+/(.*)$')
     safely(key)
 end
+if privateHookProbe then
+    if api.diagnostic then
+        privateHooks.NeedsDepthPass = privateHooks.NeedsDepthPass or {}
+        privateHooks.NeedsDepthPass.NLPrivateDepthProbe = function() return false end
+        local privateTicks = 0
+        privateHooks.Think = privateHooks.Think or {}
+        privateHooks.Think.NLPrivateThinkProbe = function() privateTicks = privateTicks + 1 end
+        timer.Simple(15, function() MsgN('NL_PRIVATE_TICKS after15=' .. privateTicks) end)
+        timer.Simple(30, function() MsgN('NL_PRIVATE_TICKS after30=' .. privateTicks) end)
+    end
+    local known = {nativeloader_guard_hooks = true, nativeloader_guard_sky_methods = true,
+        nativeloader_model_preview = true, nativeloader_guard = true}
+    local adopted = {}
+    for event, entries in pairs(originalHook.GetTable()) do
+        for id, fn in pairs(entries) do
+            if type(id) == 'string' and known[id] and type(fn) == 'function' then
+                local ok, env = pcall(getfenv, fn)
+                if ok and type(env) == 'table' and rawget(env, 'NATIVELOADER_VERIFIED_MULTIPLAYER') == true then
+                    adopted[#adopted + 1] = {event, id, fn}
+                end
+            end
+        end
+    end
+    for _, entry in ipairs(adopted) do
+        local event, id, fn = entry[1], entry[2], entry[3]
+        privateHooks[event] = privateHooks[event] or {}
+        privateHooks[event][id] = fn
+        originalHook.Remove(event, id)
+    end
+    if api.diagnostic then
+        MsgN('NL_PRIVATE_ADOPTED count=' .. #adopted)
+        privateHooks.NLPrivateProbeEvent = {NLPrivateProbe = function() return 'private-ok' end}
+    end
+    if carrierProbe then
+        for event in pairs(privateHooks) do ensureCarrier(event) end
+        if api.diagnostic then
+            local count = 0
+            for _ in pairs(carrierInstalled) do count = count + 1 end
+            MsgN('NL_PRIVATE_CARRIERS count=' .. count)
+        end
+    else
+        local originalCall = originalHook.Call
+        originalHook.Call = function(event, gm, ...)
+            local a, b, c = dispatchPrivate(event, ...)
+            if a ~= nil then return a, b, c end
+            return originalCall(event, gm, ...)
+        end
+    end
+    if api.diagnostic then
+        timer.Simple(2, function()
+            MsgN('NL_PRIVATE_HOOK result=' .. tostring(hook.Run('NLPrivateProbeEvent'))
+                .. ' public=' .. tostring((hook.GetTable().NLPrivateProbeEvent or {}).NLPrivateProbe ~= nil))
+        end)
+    end
+end
 -- Definitions follow their libraries. A class the server already delivered keeps its definition.
 local delivered = {}
 for _, key in ipairs(keys) do
@@ -213,18 +365,62 @@ end
 -- Only our newly installed loading callbacks are replayed, event by event.
 for _, event in ipairs(replayed) do
     for name, fn in pairs(registrations[event]) do
-        if (hook.GetTable()[event] or {})[name] == fn and (type(name) == 'string' or IsValid(name)) then
+        local entries = privateHookProbe and privateHooks[event] or (hook.GetTable()[event] or {})
+        if entries[name] == fn and (type(name) == 'string' or IsValid(name)) then
             local ok, reason
             if type(name) == 'string' then ok, reason = pcall(fn) else ok, reason = pcall(fn, name) end
             if not ok then errors[#errors + 1] = event .. '/' .. tostring(name) .. ': ' .. tostring(reason) end
         end
     end
 end
+-- The stock Sandbox spawn menu was built before this late verified bootstrap.
+-- Run only our tab callbacks in their normal order, then let the server view
+-- add them to the already-created Sandbox ToolMenu without replaying its callbacks.
+if next(privateHooks.AddToolMenuTabs or {}) or next(privateHooks.AddToolMenuCategories or {}) or
+    next(privateHooks.PopulateToolMenu or {}) then
+    timer.Simple(0, function()
+        local ok, reason = pcall(function()
+            if not spawnmenu or type(spawnmenu.GetTools) ~= 'function' then return end
+            dispatchPrivate('AddToolMenuTabs')
+            dispatchPrivate('AddToolMenuCategories')
+            dispatchPrivate('PopulateToolMenu')
+            local privateTools = {}
+            for index, item in ipairs(spawnmenu.GetTools()) do privateTools[index] = item end
+            local function refreshMenu(attempt)
+                if type(api.refresh_view) == 'function' then api.refresh_view(privateTools) end
+                if attempt < 60 then
+                    timer.Simple(0.5, function() refreshMenu(attempt + 1) end)
+                end
+            end
+            refreshMenu(0)
+        end)
+        if not ok then
+            errors[#errors + 1] = 'spawn menu: ' .. tostring(reason)
+            MsgN('[NativeLoader RTX client] ' .. errors[#errors])
+        end
+    end)
+end
+if api.diagnostic then
+    local tabs = 0
+    for _ in pairs(privateHooks.AddToolMenuTabs or {}) do tabs = tabs + 1 end
+    MsgN('NL_MENU_DIAG loaded=' .. loaded .. ' errors=' .. #errors .. ' private_tabs=' .. tabs
+        .. ' reload=' .. tostring(originalConcommand.GetTable and
+            originalConcommand.GetTable().spawnmenu_reload ~= nil))
+    timer.Simple(1, function()
+        local found = false
+        local menus = spawnmenu and spawnmenu.GetTools and spawnmenu.GetTools() or {}
+        for _, menu in ipairs(menus) do if menu.Name == 'RTX Remix' then found = true end end
+        MsgN('NL_MENU_DIAG after_attach=' .. tostring(found) .. ' menu_count=' .. #menus)
+    end)
+end
 -- ADR 0336: the other verified RTX packages whose Lua joined the RTX package's here.
 local packages = {}
 for i, id in ipairs(type(api.packages) == 'table' and api.packages or {}) do packages[i] = id end
-NATIVELOADER_CLIENT_PAYLOAD = {identity = api.identity, loaded = loaded, errors = errors, multiplayer = true,
-    missing_server_channels = missingChannels, server_entities = delivered, normally_loaded = normallyLoadedList,
+privateGlobal.NATIVELOADER_CLIENT_PAYLOAD = {identity = api.identity, loaded = loaded, errors = errors, multiplayer = true,
+    missing_server_channels = missingChannels, suppressed_server_channels = suppressedChannels,
+    server_entities = delivered, normally_loaded = normallyLoadedList,
     packages = packages}
 for _, reason in ipairs(errors) do MsgN('[NativeLoader RTX client] ' .. reason) end
-api.finish(loaded, #errors, 'verified client payload loaded')
+if type(api.refresh_view) == 'function' then api.refresh_view() end
+api.finish(loaded, #errors, 'verified client payload loaded', privateGlobal.NATIVELOADER_CLIENT_PAYLOAD,
+    privateGlobal)

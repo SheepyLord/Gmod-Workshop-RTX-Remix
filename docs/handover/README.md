@@ -2,6 +2,12 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Claude · Garry's Mall 2's frame rate**, the user's report that the map was too laggy to play:
+  [gmall2-perf-report.md](gmall2-perf-report.md). The frame was the CPU's, every prop in the camera's PAS drawn every
+  frame with gmRTX's frustum culling off; the map's add-on now culls props and entities to the view (Remix's
+  anti-culling keeps what it has seen), 58-80 ms to 29-38 ms a frame in the user's game, the pictures unchanged; the
+  map's item 3850281578 updated, nothing in this repository's package. Found on the way and not fixed: a crash at the
+  map's start in the RTX fixes' `FinalModelReload` (five of eleven field launches).
 - **2026-12-05 · Codex · Accepted character behavior** on `codex/active-ragdoll-release`. Merged the approved build into main as `bf2be97dd7d9`. Steam confirmed `0.0.0-dev.20261205080948+4b1302bf` with one neutral change note. [Build and verification](active-ragdoll-accepted-report.md).
 - **2026-12-05 · Claude · Textures in .usdz archives**, the user's "One item, archives" for the Site 19 item:
   [usdz-textures-report.md](usdz-textures-report.md). Runtime patch 0138 reads a DDS from the `.usdz` archives in a

@@ -12761,3 +12761,23 @@ build): `sky_camera` at (-1428, 1645, 10991.2), scale 16; `light_environment` `s
 ## Native balance at the host tick rate (2026-12-05)
 
 Replaying 620 recorded ticks through the accepted module and its `d10b8e04ddaf` movement reference produced identical native poses and joint commands. The single-actor solver may create workers before the multi-actor pool is used, so the module must be retained from solver initialization. [Evidence and tests](handover/active-ragdoll-accepted-report.md).
+
+## What a frame on a prop-dense map costs under RTX (2026-12-05)
+
+Measured on gm_gmall_2 in the user's field game at 1920x1080 ([report](handover/gmall2-perf-report.md)):
+
+- The lag report's "ms a tick" is the window divided by the ticks counted (665 ticks in 10 s: 15.0 ms), the tick
+  interval, not the server's cost. Pausing the server (`setpause`, the client still drawing) took 2.5 ms off 55 ms.
+- With gmRTX's patches `rtx_patch_frustumcull_engine` and `rtx_patch_frustumcull_client` at 1 (`R_CullBox` in
+  `engine.dll` and `client.dll` answers 0), every prop and entity in the camera's PVS (or the remaster's PAS) is drawn
+  each frame whatever the view's direction. On a map of 6,050 static props and about 3,200 prop entities the frame was
+  the CPU's (the GPU 20-30 % busy): the queued render thread 884 ms of CPU a second (studiorender, Remix's D3D9 front
+  end and the RTX fixes' per-draw hooks), the main thread 794. Both patches at 0: 58-80 ms to 29-38 ms a frame in three
+  level views; `rtx_patch_cullnode` 0 as well took another 4.5 ms but makes the engine's world batches follow the view.
+- The runtime's object anti-culling (`DrawCallTracker::garbageCollectReplacementInstances`) keeps an instance the
+  game stopped drawing only while it lies outside the camera's frustum, never a skinned, third-person player or moving
+  one, and collects every kept one at once when the count reaches `rtx.antiCulling.object.numObjectsToKeep` (10,000).
+  Lua cannot set `rtx.antiCulling.*` (the fixes' option policy refuses it).
+- Remix's two `geometry-processing` threads read about 890 ms of CPU a second each, two thirds of it spin waits
+  (`ZwDelayExecution`, `QueryPerformanceCounter`); `dxvk-dlfg-pacer` 567, three quarters `QueryPerformanceCounter`.
+

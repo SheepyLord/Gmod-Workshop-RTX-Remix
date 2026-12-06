@@ -8,6 +8,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Filtered server Lua view (2026-12-06)
 
+- **Players see the RTX Remix tab after a remote server's add-ons rebuild the spawn menu late; server owners get no new RTX command or net message.** The client checks its private tab and the server-owned ToolMenu for 30 seconds after the verified bootstrap, updating only when needed. This fixes the first-map menu gap found in the field game; the gamemode and menu visibility limits below still apply. [ADR 0357](docs/decisions/0357-remote-spawn-menu-survives-late-addon-resets.md).
 - **Players retain RTX sky, map lights, enhancements and the RTX Remix tab while server owners' Lua receives a filtered view of the package's tested commands, convars, hooks, files, modules and renderer answers.** Verified remote scripts keep their own callbacks private and send no package net traffic on the four tested channels; single-player and listen hosts keep their real view. A server inspecting `gmod.GetGamemode()` can still identify three render-guard skybox callbacks, as the user chose, and server scripts can inspect the visible RTX menu. Unsupported source on the two checked native builds requests a disconnect. This field candidate does not guarantee invisibility to every probe or future game build. [ADR 0356](docs/decisions/0356-filtered-server-lua-view-with-gamemode-exception.md).
 
 ### Reloading map remasters (2026-12-05)

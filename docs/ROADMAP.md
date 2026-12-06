@@ -1,5 +1,13 @@
 # Roadmap
 
+**Field follow-up for the remote RTX tab:** the pinned `si1` package passed its
+Release gate and installed as field generation 146. Field single-player and a
+two-map Nova join had zero Lua errors, but the first remote map's spawn-menu
+probe found no RTX tab at 12 seconds; it appeared on the second map. The
+package-only 30-second menu sync passed the copied-field PoC and awaits a
+new pin, Release gate and backed-up field retest. [ADR 0357](decisions/0357-remote-spawn-menu-survives-late-addon-resets.md)
+· [evidence](handover/server-invisible-report.md#field-installation-and-first-map-menu-follow-up-2026-12-06).
+
 **The filtered server-Lua field candidate is in its Release and install gate.**
 Two checked game builds classify controlled server files and inbound `LuaCmd`;
 the pinned stock Lua list and a real oversized-file test cover the early

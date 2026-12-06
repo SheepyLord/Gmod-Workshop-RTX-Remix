@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0357](0357-remote-spawn-menu-survives-late-addon-resets.md) | Refresh the remote RTX tab through late field add-on menu resets | Accepted for package field follow-up 2026-12-06 |
 | [0356](0356-filtered-server-lua-view-with-gamemode-exception.md) | Filter proven server Lua in the current CLIENT state while preserving the real gamemode path | Accepted for branch and backed-up field install 2026-12-06 |
 | [0355](0355-field-build-server-view-remains-diagnostic.md) | Keep the copied-field-build same-interface view in the PoC until fail-closed and compatibility gates pass | Rejected for deployment 2026-12-06 |
 | [0354](0354-same-state-view-breaks-server-hook-libraries.md) | Do not ship the same-state view: DLib and ULib callbacks stop reaching the engine | Rejected 2026-12-05 |

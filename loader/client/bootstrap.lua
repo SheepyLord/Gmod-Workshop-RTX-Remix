@@ -386,11 +386,13 @@ if next(privateHooks.AddToolMenuTabs or {}) or next(privateHooks.AddToolMenuCate
             dispatchPrivate('PopulateToolMenu')
             local privateTools = {}
             for index, item in ipairs(spawnmenu.GetTools()) do privateTools[index] = item end
-            local function refreshMenu()
+            local function refreshMenu(attempt)
                 if type(api.refresh_view) == 'function' then api.refresh_view(privateTools) end
+                if attempt < 60 then
+                    timer.Simple(0.5, function() refreshMenu(attempt + 1) end)
+                end
             end
-            refreshMenu()
-            for _, delay in ipairs({1, 3, 10}) do timer.Simple(delay, refreshMenu) end
+            refreshMenu(0)
         end)
         if not ok then
             errors[#errors + 1] = 'spawn menu: ' .. tostring(reason)

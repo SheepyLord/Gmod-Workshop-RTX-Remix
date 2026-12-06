@@ -74,7 +74,7 @@ panel callbacks after the stock Sandbox menu exists, then recreates only its
 ToolMenu panel through the server-view refresh callback, which can reach the
 server-owned `g_SpawnMenu` panel. It leaves the rest of the spawn menu and the
 server's gamemode callbacks alone. A protected failure is recorded in the
-private payload errors. The refresh repeats after 1, 3 and 10 seconds to
+private payload errors. The refresh checks twice a second for 30 seconds to
 follow server libraries that rebuild their tool table late. It carries the
 private tab table captured after the owned callbacks, so a later stock menu
 reset cannot erase the source of those entries.

@@ -2,6 +2,17 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Same-state Lua filter stopped at provenance gate** on `codex/rtx-server-si`:
+  [ADR 0351](../decisions/0351-server-lua-result-filter-fails-origin-gate.md) and the
+  [test report](server-invisible-report.md#same-state-result-filter-provenance-gate-2026-12-05)
+  record the test-only package-DLL trace. Server-sent files carried a `!` datatable path in the
+  controlled PoC, but `SendLua`, `BroadcastLua` and local `lua_run_cl` use one `LuaCmd` handler, and
+  a net payload's `CompileString` bypassed `RunStringEx`. Authenticated origin and later callback
+  lineage were not proved, so no result filter shipped. Source was restored and the prior `nodebug`
+  candidate loaded `gm_construct` with zero Lua errors. Evidence: `out/server-invisible/provenance/`;
+  next step is a new authenticated transport-to-callback design if the user wants to pursue this
+  boundary. Automatic approval review blocked removing one inert test add-on from the PoC; its
+  relative path is in ADR 0351. No field install, `main`, Workshop or other worktree change.
 - **2026-12-05 · Codex · Second CLIENT isolation stopped at the PoC gate** on `codex/rtx-server-si`:
   [ADR 0350](../decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md) and the
   [gate report](server-invisible-report.md#second-client-interface-feasibility-gate-2026-12-05) record

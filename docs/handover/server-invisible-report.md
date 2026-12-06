@@ -749,3 +749,41 @@ followed later hook, timer or net callbacks. Because the safe-state gate failed,
 rerouted and the proposed dedicated Nova, deliberate client-Lua and protocol after-tests were not
 run. The earlier `nodebug` candidate's green Release gate and Nova results still apply only to
 that unchanged candidate, not to this rejected isolation design.
+
+## Same-state result-filter provenance gate (2026-12-05)
+
+The user chose filtering **only proven server Lua** in the real CLIENT interface. Unknown origin
+would disconnect; local Lua must keep its real view. Before altering any answer, a test-only
+`gmsv_nlrtxclient` DLL logged `ILuaShared::LoadFile` flags, path and content SHA-256, plus
+`RunStringEx` chunk hashes and immediate native callers. The source diff is saved as
+`out/server-invisible/provenance/origin-probe.patch`; the candidate GMAs are in
+`out/server-invisible/releases/`. No filtering or disconnect logic was installed.
+
+| Controlled PoC evidence | Observation |
+| --- | --- |
+| Single-player `sp/` | Map loaded, normal exit, **0 Lua errors**. Of 3,340 `LoadFile` calls, **1,274** used its datatable branch without a remote server. The flag alone is not an origin tag. |
+| Dedicated `sv_allowcslua 0`, `mp/` | The server add-on's client file hash matched its executed chunk. The `SendLua` text matched a `LuaCmd` chunk hash; its net payload printed after `CompileString`, with **no** matching `RunStringEx` record. Normal exit, **0 Lua errors**. |
+| Dedicated `sv_allowcslua 1`, `mp-root/` and `mp-lua1c-query/` | Server add-on and root files appeared as `!addons/...` and `!lua/...`; a local file explicitly included through client Lua appeared as `addons/...` without `!`. The local file did not autorun. Client `sv_allowcslua` was 1 and `include` succeeded even though `file.Exists(..., "LUA")` returned false, so that API was not a reliable local-file inventory. |
+| Caller check `mp-caller/` | The server's `SendLua` and local `lua_run_cl` console chunks both reached the observed `lua_shared.dll` caller of `LuaCmd`. A locally invoked `RunString(..., "LuaCmd")` used a different caller, proving the chunk name alone says nothing about authorship. Normal exit, **0 Lua errors**. |
+
+The shipped PoC `client.dll` has one `LuaCmd` handler whose own failure text names
+`SendLua/BroadcastLua/lua_run_cl`; its network dispatcher calls that handler for one message
+case. Static evidence is REA `ev_1d4a756abfbb2227cc941580cdb9451deed639521101268b53de30a3d95170c6`
+and `ev_8eca4f60e497471a12419ca92f7299c567a4fc61ef170b6a8942c09f715a2e1e`.
+The `lua_shared.dll` datatable-return branch prepends `!` to a path (REA
+`ev_8ec9ed76b53e978415f70042eb0d320fd0879c2652b893fc3e326493cf57e522`).
+That supports the controlled downloaded-file distinction, but neither `LuaCmd` nor the
+current `RunStringEx` hook authenticates all code the server can cause to run, and delayed
+callback lineage was not measured. The provenance gate therefore **failed**. Per the plan,
+the result-filter phase and its deliberate-probe/Nova protocol after-tests were not run.
+
+The diagnostic source was restored, `out/inputs/fixes` was unpacked from tracked inputs,
+and the earlier `0.0.0-dev.20261205230332+nodebug` GMA was reinstalled in the shared PoC.
+Its final hidden-desktop `restore-shared-run/` loaded `gm_construct`, exited `0x00000000`, and
+had **0 Lua errors**. A separate copied-client fixture timed out at 180 seconds without a map
+and is not counted as baseline game evidence. A one-line local control add-on remains under
+`<PoC install>/garrysmod/addons/nl_local_origin/`: automatic approval review rejected both
+recursive and single-file removal as “blocked by policy.” It printed once in the restored
+single-player run and raised no Lua error; no alternate deletion route was used. The field
+install, `main`, Workshop and DeepSeek worktree were untouched. [ADR 0351](../decisions/0351-server-lua-result-filter-fails-origin-gate.md)
+records the stop decision.

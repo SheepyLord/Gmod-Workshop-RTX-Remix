@@ -13057,3 +13057,29 @@ The temporary top-level trace counted 819 calls marked `external_client` in sing
 including stock and add-on scripts. Therefore the existing `RunStringEx` label is an exclusion
 from the verified RTX catalog, not authenticated server provenance. No code delivered by a
 server or later callback chain was attributed in this gate; that part of the design remains open.
+
+## Same-state server-Lua origin trace (2026-12-05)
+
+A test-only package DLL logged `ILuaShared::LoadFile` and the existing `RunStringEx` hook without
+changing source or answers. In single-player, 1,274 of 3,340 `LoadFile` calls used the datatable
+branch; its flag cannot by itself label server code. In controlled dedicated sessions, two
+server files were returned as `!addons/...` and `!lua/...`, while an explicitly included local
+client file was returned as `addons/...`; each source hash matched its test file. The PoC
+`lua_shared.dll` datatable-return branch prepends `!` to the path (REA
+`ev_8ec9ed76b53e978415f70042eb0d320fd0879c2652b893fc3e326493cf57e522`,
+byte evidence `ev_4afb2f21d817b78d8e1a82fa2a26ae64adf6ef341464aef26fdb00da5b63764d`).
+That is a bounded finding for files, not for every execution route.
+
+The test server's `Player:SendLua` string appeared as `LuaCmd` with the expected SHA-256. Local
+`lua_run_cl` console strings in the same remote session reached the same observed native
+`lua_shared.dll` call path. Static PoC `client.dll` analysis found one handler with the failure
+text `SendLua/BroadcastLua/lua_run_cl`, called from one network-dispatch case (REA
+`ev_1d4a756abfbb2227cc941580cdb9451deed639521101268b53de30a3d95170c6`,
+`ev_8eca4f60e497471a12419ca92f7299c567a4fc61ef170b6a8942c09f715a2e1e`).
+Neither the chunk name nor that caller path proves authorship. A received net string executed
+through `CompileString` and printed its token but created no `RunStringEx` record. The package
+module's current top-level origin label also does not carry through delayed callbacks. Because
+the user selected proven server Lua only, the result filter stopped at this gate; no answers
+were altered. [ADR 0351](decisions/0351-server-lua-result-filter-fails-origin-gate.md) and the
+[report](handover/server-invisible-report.md#same-state-result-filter-provenance-gate-2026-12-05)
+link `out/server-invisible/provenance/` evidence.

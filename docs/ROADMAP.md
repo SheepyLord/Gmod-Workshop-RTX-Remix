@@ -1,5 +1,13 @@
 # Roadmap
 
+**Same-state filtering of server Lua is stopped at its origin gate.** A PoC package DLL logged
+controlled server and local client Lua without changing their answers. Downloaded test files
+had an engine `!` prefix, but `SendLua`, `BroadcastLua` and local `lua_run_cl` share `LuaCmd`;
+net-compiled Lua missed both observed entry points. The chosen **proven server Lua only** boundary
+cannot yet be enforced across those paths, so no filter is in the candidate.
+[ADR 0351](decisions/0351-server-lua-result-filter-fails-origin-gate.md) ·
+[Evidence](handover/server-invisible-report.md#same-state-result-filter-provenance-gate-2026-12-05).
+
 **Second CLIENT isolation is stopped at its PoC gate.** An early retained Lua interface could
 coexist with the real client for a simple script, but it had no GMod client APIs. Calling the
 game's library registrar from the package DLL did not populate it and caused 68 Lua errors in

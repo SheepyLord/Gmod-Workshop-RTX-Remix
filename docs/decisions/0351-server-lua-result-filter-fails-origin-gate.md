@@ -1,0 +1,19 @@
+# 0351: A same-state server-Lua result filter fails its origin gate
+
+- **Status:** Rejected after the 2026-12-05 PoC provenance test.
+- **Scope:** The proposed package-DLL filter for Lua that a remote server runs on a client. No filtering or disconnect behavior shipped, so ADRs 0052, 0246 and 0336 remain in force.
+- **Decision:** Stop before returning altered API results. The user selected **proven server Lua only**; unknown origin was to disconnect. The tested CLIENT entry points cannot distinguish every server-authored chunk from locally entered Lua, and the net-compiled path bypasses them. A string scrub or a label based on `LuaCmd` would violate that boundary.
+
+## Evidence
+
+A test-only `gmsv_nlrtxclient` DLL logged `ILuaShared::LoadFile` metadata and `ILuaInterface::RunStringEx` source hashes without changing execution or answers. The PoC single-player run completed with zero Lua errors; **1,274** loads took the datatable path there, so its boolean alone does not mean “sent by a server.” In a controlled LAN dedicated session, the server's add-on client file and root client file appeared as `!addons/...` and `!lua/...`; a manually included local client add-on appeared as `addons/...`. The file hashes matched their test sources. Static PoC `lua_shared.dll` analysis shows a `!` prefix on one datatable-return route (REA `ev_8ec9ed76b53e978415f70042eb0d320fd0879c2652b893fc3e326493cf57e522`, `ev_4afb2f21d817b78d8e1a82fa2a26ae64adf6ef341464aef26fdb00da5b63764d`). This supports attribution for those downloaded-file controls, not every client Lua entry.
+
+The same server's `Player:SendLua` reached a `LuaCmd` chunk with the exact sent-text hash. A local `lua_run_cl` console action also reached the observed `lua_shared.dll` caller path with `LuaCmd` chunks. PoC `client.dll` has one handler whose own failure text names **SendLua, BroadcastLua and lua_run_cl** together; its network dispatcher calls that handler for one message case (REA `ev_1d4a756abfbb2227cc941580cdb9451deed639521101268b53de30a3d95170c6`, `ev_8eca4f60e497471a12419ca92f7299c567a4fc61ef170b6a8942c09f715a2e1e`). The observed chunk name and immediate Lua call site therefore do not authenticate authorship. The server's net payload ran through `CompileString` and printed its token but did **not** produce a `RunStringEx` record. Later callback lineage was not established.
+
+Evidence and the diagnostic source patch are under `out/server-invisible/provenance/`; test GMAs are under `out/server-invisible/releases/`. The diagnostic DLL passed 73 focused native cases and the controlled PoC sessions exited normally with no Lua errors. It was removed from tracked source. The previous `0.0.0-dev.20261205230332+nodebug` GMA was reinstalled in the shared PoC and a hidden-desktop single-player run loaded `gm_construct`, exited `0x00000000`, and reported zero Lua errors. The failed copied-client run timed out before loading a map and is not baseline game evidence. The field install, `main`, Workshop and the other agent's worktree were untouched.
+
+## Consequences
+
+No server Lua was given filtered answers, and the dedicated Nova and deliberate-probe **after** comparisons were not run for a filter that never passed provenance. A future design would need an authenticated origin carried from the transport through dynamic compilation and delayed callbacks. The existing CLIENT `LuaCmd` handler alone cannot supply that distinction. This record does not narrow the user's original full server-invisibility goal into a file-only filter.
+
+The temporary local control at `<PoC install>/garrysmod/addons/nl_local_origin/lua/autorun/client/cl_local_origin.lua` remains. It contains only one print statement. Automatic approval review rejected both recursive and single-file removal with “blocked by policy”; no alternate deletion route was used. It should be removed manually when convenient.

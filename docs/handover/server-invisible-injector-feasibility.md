@@ -47,3 +47,13 @@ pointer. This route failed the user's safe-coexistence gate; the previous packag
 restored and exited normally with zero Lua errors. See [ADR 0350](../decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md)
 and `out/server-invisible/shadow-spike/`. Server-origin classification and descendant callbacks
 were not proved, so no remote server Lua was routed into the second interface.
+
+## Follow-up: same-state result filtering (2026-12-05)
+
+An origin-aware result filter was tested only as a **non-filtering provenance trace**. A
+dedicated server's downloaded files were distinguishable in the controlled PoC by an engine
+`!` path prefix, but `client.dll` routes `SendLua`, `BroadcastLua` and local `lua_run_cl` through
+one `LuaCmd` handler. A net receiver's `CompileString` path also bypassed the observed
+`RunStringEx` entry. The chosen rule was to filter proven server code only; these observations
+cannot authenticate every such execution or its later callbacks. [ADR 0351](../decisions/0351-server-lua-result-filter-fails-origin-gate.md)
+and `out/server-invisible/provenance/` record the gate failure. No result rewriting shipped.

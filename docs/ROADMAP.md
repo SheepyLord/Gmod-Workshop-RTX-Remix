@@ -4,7 +4,8 @@
 eyeballs on the default, prerelease and dev branches, because the RTX fixes' eye shaders look their module up by the
 x86-64 branch's name; the engine guard answers that lookup with the default branch's module
 ([ADR 0341](decisions/0341-the-eye-shaders-find-the-rtx-fixes-on-every-engine-line.md)). Reproduced and fixed in a copy
-of the default branch's build, the x86-64 PoC unchanged. [Report](handover/issue1-main-eyes-report.md).
+of the default branch's build, the x86-64 PoC unchanged; published as `0.0.0-dev.20261206221420+24dfa550`.
+[Report](handover/issue1-main-eyes-report.md).
 
 **Model Hotloader character behavior** was accepted for distribution on 2026-12-05. The user selected native balance and leg contact, with the later floor reaction and character controls. [Decision](decisions/0342-active-ragdoll-balance-and-contact-ownership.md) and [verification](handover/active-ragdoll-accepted-report.md).
 

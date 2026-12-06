@@ -45,5 +45,7 @@ that holds the helper's name is changed, the module pins itself first, the secon
   characters' irises (`before-after.jpg`: before, after, and the x86-64 PoC after); the x86-64 PoC with the same package
   is unchanged.
 
+Published from `main` `75752c1b` (the full Release gate passed) as **0.0.0-dev.20261206221420+24dfa550**.
+
 Not covered: the field game (it gets the published package at its next start), the dev and prerelease builds (the same
 module name as the default branch's), models other than HL2's (the same shader path).

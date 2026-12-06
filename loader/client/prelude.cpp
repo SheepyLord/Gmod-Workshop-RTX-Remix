@@ -272,6 +272,12 @@ void enable_known_origin_build(std::uint32_t file_rva, std::uint32_t luacmd_rva)
   known_origin_build.store(file_rva != 0 && luacmd_rva != 0);
 }
 void set_origin_interceptor(OriginInterceptor interceptor) noexcept { origin_interceptor.store(interceptor); }
+std::optional<bool> run_original(void* state, const char* filename, const char* path, const char* source,
+                                 bool run, bool print_errors, bool dont_push_errors, bool no_returns) noexcept {
+  const auto original_fn = original_run.load();
+  if (!original_fn) return std::nullopt;
+  return original_fn(state, filename, path, source, run, print_errors, dont_push_errors, no_returns);
+}
 
 VerifiedScope::VerifiedScope() noexcept { ++verified_depth; }
 VerifiedScope::~VerifiedScope() { --verified_depth; }

@@ -8,6 +8,22 @@ known native path has unattributed or oversized source. Verified package Lua
 and the local host retain the real view. Diagnostics require `NL_ORIGIN_TRACE`;
 there is no visible origin marker in normal starts.
 
+An exact reviewed GluaPack bootstrap runs before GMod creates `hook`. The
+package's compiler bridge checks unpacked stock Lua bytes, allows the
+reviewed Srlion hook replacement to initialize the real library, and binds
+later unpacked server code to this environment. Other early code causes a
+disconnect. The Srlion server view filters its `GetTable` and ULib table
+answers while retaining its hook ordering. See [ADR 0358](../../docs/decisions/0358-reviewed-packed-lua-startup.md).
+
+Missing-file checks call GMod's `CompileFile` with `showError=false`. The
+client-facing result stays nil; GMod does not send a traceback naming this
+bootstrap to the server when a probe checks an absent package path.
+The `include` view calls a native package callback that applies the same
+owned-path check and then calls GMod's own `include`, preserving relative
+resolution and return values. A missing generic include can still print
+GMod's ordinary missing-file line, but its stack names a C function and the
+server script rather than this bootstrap.
+
 The view mediates selected globals, hooks, convars, files, modules, Workshop
 state and renderer answers. The user chose to leave `gmod.GetGamemode()` and
 the actual `GAMEMODE` table visible. Three guard skybox callbacks remain

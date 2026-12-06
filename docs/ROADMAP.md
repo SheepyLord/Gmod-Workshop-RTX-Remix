@@ -1,5 +1,46 @@
 # Roadmap
 
+**Packed-Lua field follow-up deployed for user QA (2026-12-06).** The
+package-only `si4` build is active in the backed-up field game as generation
+151 with 36 packages and zero drift. Its Release gate passed 63/63 native
+tests and 2,700 Python tests (15 skipped). Field single-player and a Nova
+dedicated join had zero Lua errors; Nova verified, four monitored project
+channels remained at zero, and both deliberate missing-file probes left zero
+package bootstrap paths in the server log. Steam's 2,901 stock files still
+match. The successful public GluaPack join was on an earlier test bridge;
+the final native include variant and direct Srlion hook-table probe await a
+non-reserved slot on the supplied servers. The real gamemode and synced menu
+remain deliberate visibility exceptions. Next: user field QA on that backend
+and a publication decision; no push, merge or Workshop update. [ADR 0358](decisions/0358-reviewed-packed-lua-startup.md)
+· [report](handover/server-invisible-report.md#packed-lua-server-startup-follow-up-2026-12-06).
+
+**Reviewed packed-Lua server follow-up (2026-12-06).** A supplied
+`scp_plus+` server sends a GluaPack replacement for `includes/init.lua`
+before GMod creates `hook`; field candidate `si2` disconnected with a Lua
+error cascade. A loader-off copied client joined with zero errors. The
+package-only branch bridge now checks the exact reviewed early transport and
+Srlion hook bytes, keeps stock initialization real, and routes later packed
+server code through the filtered view. A copied-client live run initialized
+that view and had zero Lua errors after the physgun-colour fallback; a
+disposable Nova dedicated run, single-player and listen-host runs also passed.
+The Release gate and a backed-up field replacement are in progress. A
+bounded live hook probe awaits a server slot. [ADR 0358](decisions/0358-reviewed-packed-lua-startup.md)
+· [report](handover/server-invisible-report.md#packed-lua-server-startup-follow-up-2026-12-06).
+
+The first backed-up field replacement passed single-player sky and Nova
+multiplayer checks with zero Lua errors, but the deliberate missing-file
+probe made GMod log the package bootstrap path on the server. A package-only
+follow-up suppresses that missing-file traceback while preserving the Lua
+answer; its copied-client disposable-server gate saw zero such paths and zero
+client Lua errors. Re-run the Release gate and replace the field candidate
+after a new backup before considering this follow-up complete.
+
+The next disposable-server probe also covered `include`: its native view
+callback kept the missing-file result and the server's own C-shaped error
+stack, with zero package bootstrap paths in the server log and zero client
+Lua errors. The listed GluaPack servers had no usable slot for this final
+callback variant, so its direct live compatibility remains a field QA limit.
+
 **Field server-view candidate deployed for user QA (2026-12-06).** The package-only
 filter and bounded remote menu repair are committed on `codex/rtx-server-si` and
 installed locally in the backed-up field game as `0.0.0-dev.20261206+si2`, generation

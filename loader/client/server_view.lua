@@ -6,22 +6,26 @@ local privateHookProbe = rawget(real, "__NATIVELOADER_VIEW_PRIVATE_HOOKS") == tr
 local stockApiProbe = rawget(real, "__NATIVELOADER_VIEW_STOCK_API") == true
 local carrierProbe = rawget(real, "__NATIVELOADER_VIEW_CARRIER") == true
 local globalSnapshotProbe = rawget(real, "__NATIVELOADER_VIEW_GLOBAL_SNAPSHOT") == true
+local reviewedHook = rawget(real, "__NATIVELOADER_VIEW_REVIEWED_HOOK") == true
 local cloneNative = rawget(real, "__NATIVELOADER_VIEW_CLONE")
 local ownedPathNative = rawget(real, "__NATIVELOADER_VIEW_OWNED")
 local ownedWorkshopNative = rawget(real, "__NATIVELOADER_VIEW_WORKSHOP")
 local ownedConvarNative = rawget(real, "__NATIVELOADER_VIEW_CONVAR")
 local serverLuaNative = rawget(real, "__NATIVELOADER_VIEW_SERVER_LUA")
+local includeNative = rawget(real, "__NATIVELOADER_VIEW_INCLUDE")
 local diagnostic = rawget(real, "__NATIVELOADER_VIEW_DIAGNOSTIC") == true
 rawset(real, "__NATIVELOADER_VIEW_FILTER", nil)
 rawset(real, "__NATIVELOADER_VIEW_PRIVATE_HOOKS", nil)
 rawset(real, "__NATIVELOADER_VIEW_STOCK_API", nil)
 rawset(real, "__NATIVELOADER_VIEW_CARRIER", nil)
 rawset(real, "__NATIVELOADER_VIEW_GLOBAL_SNAPSHOT", nil)
+rawset(real, "__NATIVELOADER_VIEW_REVIEWED_HOOK", nil)
 rawset(real, "__NATIVELOADER_VIEW_CLONE", nil)
 rawset(real, "__NATIVELOADER_VIEW_OWNED", nil)
 rawset(real, "__NATIVELOADER_VIEW_WORKSHOP", nil)
 rawset(real, "__NATIVELOADER_VIEW_CONVAR", nil)
 rawset(real, "__NATIVELOADER_VIEW_SERVER_LUA", nil)
+rawset(real, "__NATIVELOADER_VIEW_INCLUDE", nil)
 rawset(real, "__NATIVELOADER_VIEW_DIAGNOSTIC", nil)
 local environment = {}
 local function note(message)
@@ -125,7 +129,7 @@ else
         if type(path) ~= "string" or type(serverLuaNative) ~= "function"
             or type(real.CompileFile) ~= "function" then return false, nil end
         local before = serverLuaNative(path)
-        local chunk = real.CompileFile(path)
+        local chunk = real.CompileFile(path, false)
         local after, serverBytes = serverLuaNative(path)
         return type(chunk) == "function" and type(after) == "number"
             and after > before and serverBytes == true, chunk
@@ -219,18 +223,59 @@ else
     end
     local function makeHookView()
         local result = {}
-        for event, entries in pairs(real.hook.GetTable() or {}) do
-            local kept = {}
-            for id, callback in pairs(entries) do
-                if not ownedName(id) and not ownedFunction(callback) then kept[id] = callback end
+        local source = type(stockHookGetTable) == "function" and stockHookGetTable or real.hook.GetTable
+        for event, entries in pairs(source() or {}) do
+            if not ownedName(event) then
+                local kept = {}
+                for id, callback in pairs(entries) do
+                    if not ownedName(id) and not ownedFunction(callback) then kept[id] = callback end
+                end
+                if next(kept) then result[event] = kept end
             end
-            if next(kept) then result[event] = kept end
         end
         return result
     end
     local armedHookEntries = setmetatable({}, {__mode = "k"})
     local hookClone, addClone
-    if privateHookProbe and carrierProbe then
+    if reviewedHook and carrierProbe then
+        -- This reviewed hook library uses an `events` closure, not stock GMod's `Hooks`.
+        -- Its public table is already a snapshot, so filter that answer and keep its
+        -- real Add/Call order for server callbacks and the engine's dispatch.
+        hookView.GetTable = makeHookView
+        hookView.Add, hookView.Remove = stockHookAdd, stockHookRemove
+        hookView.Call, hookView.Run = stockHookCall, stockHookRun
+        wrappers[hookView.GetTable] = true
+        if type(stockHookTable.GetULibTable) == "function" then
+            hookView.GetULibTable = function(...)
+                local result = {}
+                for event, groups in pairs(stockHookTable.GetULibTable(...) or {}) do
+                    if not ownedName(event) then
+                        local kept = {}
+                        for priority, entries in pairs(groups) do
+                            kept[priority] = {}
+                            for id, callback in pairs(entries) do
+                                if not ownedName(id) and not ownedFunction(callback) then
+                                    kept[priority][id] = callback
+                                end
+                            end
+                        end
+                        result[event] = kept
+                    end
+                end
+                return result
+            end
+            wrappers[hookView.GetULibTable] = true
+        end
+        if type(stockHookTable.GetPriority) == "function" then
+            hookView.GetPriority = function(event, id, ...)
+                if ownedName(event) or ownedName(id) then return nil end
+                return stockHookTable.GetPriority(event, id, ...)
+            end
+            wrappers[hookView.GetPriority] = true
+        end
+        hookClone, addClone = hookView.GetTable, hookView.Add
+        note("NL_REVIEWED_HOOK_VIEW active")
+    elseif privateHookProbe and carrierProbe then
         viewHooks = makeHookView()
         proxyHooks = {}
         local eventProxies = {}
@@ -387,15 +432,12 @@ else
             allowed, chunk = serverVisibleLua(path)
             if not allowed then return nil end
         else
-            chunk = real.CompileFile(path)
+            chunk = real.CompileFile(path, false)
         end
         if type(chunk) == "function" then real.setfenv(chunk, environment) end
         return chunk
     end
-    environment.include = function(path)
-        if ownedPath(path, "LUA") and not serverVisibleLua(path) then return nil end
-        return real.include(path)
-    end
+    environment.include = assert(includeNative, "native server include is unavailable")
     wrappers[environment.CompileFile] = true
     wrappers[environment.include] = true
     if type(real.util) == "table" then
@@ -976,4 +1018,4 @@ local function run(source, identifier)
     return true, unpack(result, 2, result.n)
 end
 
-return run, refresh
+return run, refresh, environment

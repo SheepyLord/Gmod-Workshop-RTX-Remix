@@ -62,6 +62,10 @@ using OriginInterceptor = std::optional<bool> (*)(void* state, const char* filen
                                                   const char* source, bool run, bool print_errors,
                                                   bool dont_push_errors, bool no_returns, Origin origin) noexcept;
 void set_origin_interceptor(OriginInterceptor interceptor) noexcept;
+// Execute the checked call through the original RunStringEx while keeping the current origin
+// for its nested file loads. Used only for an exact reviewed transport bootstrap.
+std::optional<bool> run_original(void* state, const char* filename, const char* path, const char* source,
+                                 bool run, bool print_errors, bool dont_push_errors, bool no_returns) noexcept;
 
 // Whether a FindAndRunScript call starts a realm: the engine runs includes/init.lua.
 bool starts_realm(const char* filename, bool run) noexcept;

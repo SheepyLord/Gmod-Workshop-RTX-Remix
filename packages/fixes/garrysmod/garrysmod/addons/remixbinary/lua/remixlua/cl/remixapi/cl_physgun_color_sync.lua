@@ -105,7 +105,8 @@ end
 
 -- Get the current weapon color from the ConVar
 function PhysgunColorSync.GetWeaponColor()
-    local colorStr = GetConVar("cl_weaponcolor"):GetString()
+    local colorConVar = GetConVar("cl_weaponcolor")
+    local colorStr = colorConVar and colorConVar:GetString() or "0.3 1.8 2.1"
     local parts = string.Explode(" ", colorStr)
     
     local r = tonumber(parts[1]) or 0.3

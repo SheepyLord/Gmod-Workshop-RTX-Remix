@@ -23,9 +23,21 @@ python tools\publish_workshop.py --commit <sha>      # publish that commit, from
 python tools\publish_workshop.py --from-ci --commit <sha> --dry-run   # a release: download and check its run's package
 python tools\publish_workshop.py --from-ci --commit <sha>             # a release: upload that run's package
 python tools\publish_workshop.py --show-notes        # print the change notes the next upload of HEAD would post
+python tools\publish_workshop.py --hold "<reason>"   # keep the item as it is until --unhold (ADR 0362)
+python tools\publish_workshop.py --unhold            # release the hold; the next commit, merge or push publishes
 python tools\publish_workshop.py --uninstall-hooks   # remove this script's hooks
 python tools\publish_workshop.py --uninstall-source-hooks <add-on repo>  # remove ADR 0024's hooks there
 ```
+
+## A hold (`--hold`, ADR 0362)
+
+A change can reach `main` before it may reach players: the user tests it in their own game first. Then other
+checkouts' commits, merges and pushes of `main` would publish it, because each run builds what `main` holds.
+`--hold "<reason>"` writes `out\workshop\hold.json` in the main checkout (the shared state folder below, so every
+worktree sees it) with the reason and the time. While that file exists, every run stops before it builds or
+uploads anything and returns `held` with the reason, including `--force` runs and `--from-ci` releases; a file
+that cannot be read still holds. A `--dry-run` still builds and compares. `--unhold` deletes the file; the next
+commit, merge or push of `main` then publishes as before (or run this script once by hand).
 
 ## `workshop.json`
 
@@ -294,8 +306,8 @@ repositories. `--uninstall-source-hooks REPO` removes them from another clone; i
 - **Writes:** `out\workshop\` (the archive, state files, logs, a scratch build folder), `out\inputs\`,
   the packagers' own scratch in `out\tmp`, and the hooks.
 - **Exit codes:** 0 on success or when there is nothing to do (the JSON result says which:
-  `unchanged-inputs`, `unchanged-content`, `dry-run` or `uploaded`; with `--from-ci`, `unchanged` for a
-  run already uploaded). 1 on a refusal or failure, with the reason on stderr; with `--from-ci` that
+  `unchanged-inputs`, `unchanged-content`, `dry-run`, `held` or `uploaded`; with `--from-ci`, `unchanged`
+  for a run already uploaded). `--hold` and `--unhold` exit 0. 1 on a refusal or failure, with the reason on stderr; with `--from-ci` that
   includes no run of the commit and a run that did not succeed.
 
 Tests: [`tests/test_publish_workshop.py`](tests/test_publish_workshop.py.md). They replace the upload

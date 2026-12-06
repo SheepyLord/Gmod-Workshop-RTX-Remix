@@ -352,6 +352,24 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.run_publish(force=True)['result'], 'uploaded')
         self.assertEqual(len(self.uploads), 2)
 
+    def test_a_hold_keeps_the_item_until_it_is_released(self):
+        # ADR 0362: a hold stops every upload, forced ones too; a dry run still builds; --unhold releases it.
+        self.assertEqual(pub.main(['--hold', 'the user tests the field build first']), 0)
+        record = json.loads((pub.STATE / pub.HOLD_FILE).read_text(encoding='utf-8'))
+        self.assertEqual(record['reason'], 'the user tests the field build first')
+        result = self.run_publish()
+        self.assertEqual((result['result'], result['reason']), ('held', 'the user tests the field build first'))
+        self.assertEqual(self.run_publish(force=True)['result'], 'held')
+        self.assertEqual(self.run_publish(dry_run=True)['result'], 'dry-run')
+        (pub.STATE / pub.HOLD_FILE).write_text('not json', encoding='utf-8')
+        self.assertEqual(self.run_publish()['result'], 'held')  # a hold file that cannot be read still holds
+        self.assertEqual(self.uploads, [])
+        self.assertFalse((pub.STATE / 'published.json').exists())
+        self.assertEqual(pub.main(['--unhold']), 0)
+        self.assertFalse((pub.STATE / pub.HOLD_FILE).exists())
+        self.assertEqual(self.run_publish()['result'], 'uploaded')
+        self.assertEqual(pub.main(['--unhold']), 0)  # no hold: nothing to release, no error
+
     def test_only_the_newest_archive_is_kept(self):
         self.run_publish()
         self.run_publish(force=True)
@@ -530,6 +548,13 @@ class FromCiTests(GitHubFakes, unittest.TestCase):
         self.assertEqual(record['commit_sha'], pub.git('rev-parse', 'HEAD'))  # in full (review R19, M1)
         self.assertEqual(self.publish()['result'], 'unchanged')  # the same run again
         self.assertEqual(len(self.uploads), 1)
+
+    def test_a_hold_keeps_a_release_back_too(self):
+        # ADR 0362: the hold stops the release upload before it waits for or downloads anything.
+        (pub.STATE).mkdir(parents=True, exist_ok=True)
+        (pub.STATE / pub.HOLD_FILE).write_text(json.dumps({'reason': 'field test', 'since': 'now'}), encoding='utf-8')
+        self.assertEqual(self.publish()['result'], 'held')
+        self.assertEqual((self.uploads, self.calls), ([], []))
 
     def test_a_package_that_does_not_match_its_report_is_not_uploaded(self):
         self.report['gma']['sha256'] = '0' * 64

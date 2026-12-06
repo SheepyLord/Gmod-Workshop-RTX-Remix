@@ -64,6 +64,9 @@ def shared_state() -> Path:
 
 
 STATE = shared_state()
+# ADR 0362: while out\workshop\hold.json of the main checkout exists, nothing goes up (a dry run still builds), so a
+# change merged into main can wait for the user's own test while other checkouts commit, merge and push.
+HOLD_FILE = 'hold.json'
 HOOK_MARKER = '# nl-workshop-hook'
 BACKGROUND_FLAGS = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
 # What goes into the item from this repository: a change here can change the package. packages/ holds
@@ -236,6 +239,22 @@ def release_lock(handle) -> None:
         msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
     finally:
         handle.close()
+
+
+def held() -> dict | None:
+    """The hold that keeps the item as it is (ADR 0362), or None. A hold file that cannot be read still holds."""
+    path = STATE / HOLD_FILE
+    if not path.exists():
+        return None
+    record = read_json(path)
+    return record if isinstance(record, dict) else {'reason': 'a hold file that could not be read'}
+
+
+def held_result(state: dict, hold: dict, log) -> dict:
+    reason = str(hold.get('reason') or 'no reason given')
+    log(f"held since {hold.get('since', '?')}: {reason}. Nothing built or uploaded; "
+        '`python tools/publish_workshop.py --unhold` releases the hold')
+    return {**state, 'result': 'held', 'reason': reason}
 
 
 def checkout_at(commit: str, repo: Path = REPO) -> Path | None:
@@ -633,6 +652,9 @@ def publish(config: dict, args, log, repo: Path = REPO) -> dict:
     published_file = STATE / 'published.json'
     published = read_json(published_file) or {}
     print_state = {'item': str(config['item'])}
+    hold = held()
+    if hold is not None and not args.dry_run:
+        return held_result(print_state, hold, log)
     if getattr(args, 'commit', None):
         want, have = git('rev-parse', '--verify', args.commit + '^{commit}', cwd=repo), git('rev-parse', 'HEAD', cwd=repo)
         if want != have:
@@ -810,6 +832,9 @@ def publish_from_ci(config: dict, args, log, repo: Path = REPO) -> dict:
     published = read_json(published_file) or {}
     sha = git('rev-parse', '--verify', (getattr(args, 'commit', None) or 'HEAD') + '^{commit}', cwd=repo)
     state = {'item': str(config['item']), 'commit': sha}
+    hold = held()
+    if hold is not None and not args.dry_run:
+        return held_result(state, hold, log)
     run = wait_for_run(sha, log)
     if run is None:
         # Review R19: this was a success ("no-run") while pushes started the workflow (ADR 0106); since
@@ -962,6 +987,9 @@ def main(argv=None) -> int:
     parser.add_argument('--install-hooks', action='store_true', help='install the post-commit and pre-push hooks, then stop')
     parser.add_argument('--uninstall-hooks', action='store_true', help='remove this script\'s hooks, then stop')
     parser.add_argument('--force-hooks', action='store_true', help='with --install-hooks: replace hooks that are not ours')
+    parser.add_argument('--hold', metavar='REASON',
+                        help='keep the item as it is: no run uploads (dry runs still build) until --unhold (ADR 0362)')
+    parser.add_argument('--unhold', action='store_true', help='release the hold; the next commit, merge or push publishes')
     parser.add_argument('--uninstall-source-hooks', action='append', default=[], type=Path, metavar='REPO',
                         help='remove the hooks ADR 0024 put in an add-on\'s git repository (repeatable), then stop')
     args = parser.parse_args(argv)
@@ -976,6 +1004,21 @@ def main(argv=None) -> int:
             for source in args.uninstall_source_hooks:
                 removed = uninstall_hooks(source, [(name, None) for name in SOURCE_HOOK_NAMES])
                 print('\n'.join(removed) or f'no hooks of ours in {source}')
+            return 0
+        if args.hold is not None:
+            STATE.mkdir(parents=True, exist_ok=True)
+            record = {'reason': args.hold.strip() or 'no reason given',
+                      'since': _dt.datetime.now(_dt.timezone.utc).isoformat(timespec='seconds')}
+            (STATE / HOLD_FILE).write_text(json.dumps(record, indent=1), encoding='utf-8')
+            print(f"publish_workshop: held ({record['reason']}); nothing goes up until --unhold")
+            return 0
+        if args.unhold:
+            path = STATE / HOLD_FILE
+            if path.exists():
+                path.unlink()
+                print('publish_workshop: hold released; the next commit, merge or push of main publishes as before')
+            else:
+                print('publish_workshop: there was no hold')
             return 0
         if args.show_notes:
             config = load_config(args.config)

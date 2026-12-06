@@ -102,7 +102,10 @@ SteamVR running and unchanged and take both shared locks.
      run [`tools/publish_workshop.py`](tools/publish_workshop.py.md) in the background, which builds the
      package here from `packages/` and uploads it when its content changed. That update needs no asking.
      A commit on `main` therefore publishes whatever its packaging inputs hold, so test those changes on
-     a branch first. **Only a person starts GitHub's package workflow** (`package.yml`, every native
+     a branch first. A hold (`python tools\publish_workshop.py --hold "<reason>"`,
+     [ADR 0362](docs/decisions/0362-a-hold-keeps-the-workshop-item-as-it-is.md)) stops every upload, from any
+     checkout, until `--unhold`; a held run logs its reason. Release a hold only on the user's word.
+     **Only a person starts GitHub's package workflow** (`package.yml`, every native
      binary built there and a SHA-256 report), for a release; `publish_workshop.py --from-ci` then
      uploads that run's `.gma` ([ADR 0106](docs/decisions/0106-the-rtx-package-built-on-github.md),
      [ADR 0108](docs/decisions/0108-releases-built-on-github-by-hand-development-built-here.md)), within

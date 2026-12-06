@@ -78,13 +78,43 @@ view) and `ggrtx_vis pvs` (another 8 ms with everything culled; the rooms next d
 light). The RTX fixes' own custom renderer (`rtx_custom_render 1`, the world and static props as built meshes) gave
 28 ms but is untested in this project and its Lua took 12.5 ms a frame there.
 
+## More trade-offs at the user's 4K (the user's second message)
+
+The user's answer to the culling: still unplayable, "tradeoff and aggressive approach is okay"; Codex had a PoC game
+running during the first round's launches. The second round ran at the user's own 3840x2160 with their settings, DLSS
+(Auto, Performance at 4K, read from `RemixConfig.GetUpscalingState`) and DLSS frame generation, and each launch waited
+for other game clients to close (Codex's dedicated server, 22 ms of CPU a second, kept running; it restarts it, so a
+client of its own between launches cannot be ruled out). Frame times are the game's frames; frame generation shows
+about twice as many.
+
+At 4K the GPU stays at 92-96 % in the mall (nvidia-smi, aligned with each window), so the CPU-side options matter less
+there than at 1920x1080. Stacked within launches, at the bookstore and the main hall:
+
+| Trade-off | Frame at 4K | Kept |
+| --- | --- | --- |
+| At most 3 path bounces (`rtx.pathMaxBounces`) | 5-7 ms less | yes |
+| Direct light from 8 initial and 2 spatial samples (the package's default map config sets 32 and 4) | about 1 ms | yes |
+| PVS instead of PAS | 0-2 ms (8 ms at 1920x1080) | yes |
+| DLSS Ultra Performance | 5-10 ms | no: the player's setting, which the add-on cannot read back; switching it stalled the game about 30 s |
+| Window glass off, lights within 1,500-2,000 units, volumetrics off, BSP node culling | 0-2 ms each, within the noise | no |
+| Ropes, particles and decals off, prop entities beyond 1,500 units hidden | 0-6 ms at 4K | no |
+
+The remaster now defaults to PVS (`ggrtx_vis pvs`; a `pas` kept from the earlier default moves once, recorded in
+`ggrtx_vis_default`) and `ggrtx_fast 1` (the bounces and the direct light, put back on leaving the map to the runtime's
+12 and the default map config's 32 and 4). Against the published settings in one launch: main hall 53.7 to 49.5 ms,
+food court 43.5 to 38.7-41.9 ms, bookstore 57.7 to 54.7 ms; the pictures the same at these views. Frames at one view
+swung between 25 and 57 ms from launch to launch, so these are comparisons within a launch. Item 3850281578 updated as
+`0.0.0-dev.202612060527+b95069bf` (the fork branch's `eaa51ef`).
+
 ## Found on the way: a crash at the map's start
 
-Five of eleven field launches today closed at the map's start with the same access violation, before any probe ran:
-`shaderapidx9.dll+0xd871` (`mov eax, [r8+0x1c]`, `r8` a null member at `+0x28` of the static object at
-`shaderapidx9.dll+0x9d930`), on the main thread inside `datacache.dll`'s model cache flush called by
-`gmcl_rtxfixesbinarymain_win64.dll`. That is the RTX fixes' `FinalModelReload` (`cl_rtx.lua`, one second after
-`InitPostEntity`): it sets `mat_queue_mode 0`, waits four frames, checks only the convar's text and calls
-`RTX_ReloadModelsAfterHardwareSkinningSettings()`, whose `ForceModelReload` flushes `MDLCACHE_FLUSH_STUDIOHWDATA`. The
-three launches of 2026-12-04 with the package `6de271ac` had none; the fixes module has not changed since 2026-12-03.
-Not fixed here; the dumps are kept under `out/gmallperf/crash/` (they hold the field's paths).
+Seven of seventeen field launches on 2026-12-05 closed at the map's start with the same access violation, before any
+probe ran: `shaderapidx9.dll+0xd871` (`mov eax, [r8+0x1c]`, `r8` a null member at `+0x28` of the static object at
+`shaderapidx9.dll+0x9d930`), on the main thread, the material system's render thread idle in a wait. The near frames are
+`materialsystem.dll` (`+0x38cad`, `+0x37401`, `+0x1ed0c`) and `engine.dll` (`+0x12d8ea`, `+0x1346f2`); the console's
+last line is the remaster's second `rtx_api_map_lights_autospawn 1 -> 0`, right after gmRTX's per-map config and the
+RTX pipeline's first material batch. An earlier reading of this section blamed the RTX fixes' `FinalModelReload` from
+`datacache.dll` frames deeper in the stack: those were stale, the first model flush had finished before, and a launch
+with that hook removed (a scratch add-on, removed after) crashed the same way. The three launches of 2026-12-04 with the
+package `6de271ac` had none; the fixes module has not changed since 2026-12-03. Not fixed here; the dumps are kept under
+`out/gmallperf/crash/` (they hold the field's paths).

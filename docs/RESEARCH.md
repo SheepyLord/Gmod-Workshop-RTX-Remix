@@ -12780,4 +12780,8 @@ Measured on gm_gmall_2 in the user's field game at 1920x1080 ([report](handover/
   Lua cannot set `rtx.antiCulling.*` (the fixes' option policy refuses it).
 - Remix's two `geometry-processing` threads read about 890 ms of CPU a second each, two thirds of it spin waits
   (`ZwDelayExecution`, `QueryPerformanceCounter`); `dxvk-dlfg-pacer` 567, three quarters `QueryPerformanceCounter`.
-
+- At 3840x2160 with DLSS (Auto, Performance at 4K) and DLSS frame generation the same map held the GPU at 92-96 %
+  (game frames 25-57 ms between launches at one view): at most 3 path bounces took 5-7 ms off, DLSS Ultra Performance
+  5-10 ms (and stalled the game about 30 s when switched), PVS 0-2 ms; window glass, light range and volumetrics were
+  within the noise. `RemixConfig.GetConfigVariable` reports nothing for options only the player's settings hold, so an
+  add-on that changes them can only put back the runtime's or the config's value.

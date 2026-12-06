@@ -67,7 +67,11 @@ and the black panels behind its windows left out by material name, so the native
 (`source/gm_gmall_2_rtx/tools`, branch `claude/gmall2-rtx`) is Atmospheric House's for a mall of 42 stores by as many
 mappers: AI by visibility (1,727 of 4,448 textures), 74 glass materials generated from how Source blended, unlit
 pictures that glow, particle-list tags, the map's own skybox marked as Remix sky (stock RTX showed its parking lot
-night-dark at noon) and merged lens patches (about $58 in realtime for 785 kept).
+night-dark at noon) and merged lens patches (about $58 in realtime for 785 kept). Vacation Pool
+(`source/gm_vacationpool_rtx/tools`, branch `claude/vacpool-rtx`) is Garry's Mall 2's for a small map, a motel's
+indoor pool: every texture it shows, sizes by where the player is, the sunroom roof's opaque swatches as tinted glass
+and translucent panels, BGR888 textures hashed as the game uploads them, and night-only lights where an API light's
+fixed cost buys nothing by day ($3.96 in realtime for 32 kept).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it
@@ -489,6 +493,9 @@ calling them standards for a new map):
 | Outdoors night-dark at noon under a black sky with dark arcs, no sun shadows | The map's own copy of its skybox: no conf list knows its hashes and gmRTX's categoriser logs `Sky: 0`, so Remix draws a cube of pictures around the camera. Mark the skybox textures as sky (category `1 << 2`) from the add-on (lessons, GM) |
 | Glowing white sticks falling outdoors | The map's particle rain (`func_precipitation`): remove it; the player's weather brings Remix's rain (lessons, GM) |
 | `nlctl refuses the package: native/manifest.json is ... bytes; the limit is 1048576` | Thousands of texture files under long names: the packed copy's short names (`pack_mod.py`: `t/<10 hex>.<k>.dds`; lessons, GM) |
+| A texture's live hash never matches its prediction, an uncompressed atlas or picture | BGR888 is uploaded as BGRX with X = 0: hash the padded top mip (`tex_jobs.py` from Vacation Pool's tools; lessons, VP) |
+| The remaster a steady 2-3 ms over stock with only a handful of lights | Remix's cost of having local API lights at all: night-only lights where the sun lights the room, emissive lenses for the lit look (lessons, AH, VP) |
+| A glowing white disc in a hot tub or pool | An additive bubble layer: leave it out (IGNORE; lessons, VP) |
 | Glass with no shadows and flat translucency; a world texture without shadows | The classic defaults list its texture as a particle: a tag texture of the add-on's own (`gen_tags.py`; lessons, GM) |
 | A tiling texture's stripe, rusty top edge or grass repeated halfway down at the tile's edges; a road's verge in the middle of the lane | `oai_tex.py --prepare` blended in a copy shifted half a tile across the bands: the band-safe step (gm_fork's `banded_axes`), the first pass kept in `work/ai_dat`, the finals prepared again and their jobs run again (`band_audit.py` lists them; lessons, FK) |
 | A re-prepared texture unchanged in the build | `ai_tex.py` skips a job whose `done.json` still matches, and a new `final.png` does not change the job: delete the `done.json` of the finals that changed |

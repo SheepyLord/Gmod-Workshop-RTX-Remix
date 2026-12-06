@@ -12,7 +12,8 @@ skybox (2026-11-20), MP = gm_mallparking, an underground mall's parking garage w
 (2026-11-21), FK = gm_fork, a town in a river valley on a map of the largest size (2026-11-22), BO =
 gm_boreas, a snowy landscape of that size over an underground research base (2026-11-22), HP = Half-Life 2
 PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md`), AH = Atmospheric House, a
-furnished two-storey house closed in black panels (2026-12-01), GM = gm_gmall_2, Garry's Mall 2: a mall of 42 stores by as many mappers, 4,448 textures (2026-12-02).
+furnished two-storey house closed in black panels (2026-12-01), GM = gm_gmall_2, Garry's Mall 2: a mall of 42 stores by as many mappers, 4,448 textures (2026-12-02), VP =
+gm_vacationpool, Vacation Pool: a motel's indoor pool and hot tub in a sunroom hall, 132 textures (2026-12-06).
 
 ## Getting the map
 
@@ -177,6 +178,17 @@ furnished two-storey house closed in black panels (2026-12-01), GM = gm_gmall_2,
 - Frames at the engine's 100 ms cap struck stock and remaster runs alike, a different view each run (the first visit
   of a packaged texture set, the server's props near a placed player): run each side two or three times and take
   each view's median without the capped frames; a single run made two remaster views look 2.5 times slower.
+
+**Lights only at night where the sun lights the room** (VP, 2026-12-06, RTX 5090, 4K)
+- The pool hall's 18 day lights cost 2.1-2.8 ms indoors and 1.2 ms on the lot: as on Atmospheric House, Remix's cost
+  of local lights hardly follows their number (11 ceiling panels about 1 ms, 7 dim pool lamps nothing on top). By day
+  the sun through the roof lit the hall, and shots with and without the lights could not be told apart (the panels'
+  lenses glow as emissive surfaces either way): every light became a night light, and the remaster measured 17.4 ms
+  by day against stock's 16.6, 22.8 at night in the hall.
+- On a map this small the whole map, the camera's PAS and its PVS measured within 0.4 ms (1.8 ms on the lot, inside the
+  spread), and props culled to the view gained nothing: leave the RTX package's whole-map drawing.
+- The first frame-time pass after a fresh package deploy put two outdoor views 5 ms high (22 against 19 ms); an A/B pass
+  right after measured them at stock plus 2.5. Take timings from a second pass.
 
 ## Loading
 
@@ -601,6 +613,27 @@ furnished two-storey house closed in black panels (2026-12-01), GM = gm_gmall_2,
   directions each (two minutes), then `RemixMaterial.DumpAllTextureHashes()` gave 4,728 tracked materials, 4,525 of the
   map's; 194 textures hashed differently in game, merged by `tex_jobs.py`.
 
+**Uncompressed textures hashed as the game uploads them** (VP, 2026-12-06)
+- 24 of the map's 132 textures had live hashes unlike their predictions: every BGR888 texture (the chairs' and
+  railings' atlases, the mural, the shower tiles). D3D9 has no 24-bit format, so the game uploads BGR888 as BGRX with
+  X = 0, and `tex_jobs.py`'s `top_mip` hashed the three stored bytes. Pad each pixel with a zero byte before hashing
+  (checked against four live hashes); what still differed were the RTX fixes' solid-colour textures. Every pipeline
+  copy before Vacation Pool's (`source/gm_vacationpool_rtx/tools`, fork branch `claude/vacpool-rtx`) predicts BGR888
+  wrongly; their live-hash merge covered what the tours drew, and a BGR888 texture never drawn kept a wrong key.
+
+**A sunroom roof drawn as opaque swatches** (VP)
+- The pool hall's roof was two flat 16 px swatches, tan panels and a blue ridge, opaque in Source with `$surfaceprop
+  glass`: under stock RTX a closed ceiling, the hall lit only through its glass wall. The ridge became thin-walled
+  tinted glass (transmittance 0.62, 0.78, 0.92 at 0.25), the panels opaque with thin-opaque transmission (diffuse 0.78,
+  0.68, 0.56; subsurface transmittance 0.92, 0.82, 0.66 at 0.4; scattering albedo 0.92, 0.86, 0.76): they glow from the
+  sky and pass the sun diffused, which draws the roof's grid on the deck and the pool's floor. Their hashes are the RTX
+  fixes' solid-colour textures, taken from the live game (`extra_hashes`).
+
+**A hot tub's additive bubbles** (VP)
+- The hot tub's bubble layer (`UnlitTwoTexture`, `$additive`, two scrolling sheets) drew as a glowing white disc. As
+  alpha-blended white foam lit by the room (`blend_type 0`, coverage from the bubbles' brightness) it passed by day and
+  read as murky grey clouds at night: left out (IGNORE), the tub calm under RTX Water's pool profile like the pool.
+
 ## AI albedo with OpenAI's image model
 
 **Re-rendering each albedo before PBRify** (AG, the user's request, 2026-11-18)
@@ -973,6 +1006,14 @@ request "avoid wasting usage", 2026-11-20)
   shine overlays"), rays through the clear glass reach the native loader's sky: daylight, the sun's patches on the
   floors and the night outside, on the player's clock.
 
+**A map with no light entities** (VP, 2026-12-06)
+- VRAD had stripped every light entity but the `light_environment`; the hall's lamps are three models (11 ceiling
+  panels, 4 floods) and the pool's niches are only implied. A small generator places them (`gen_lights_vp.py`): a rect
+  just under each panel's lens, a sphere shaped to a cone at each flood's lens tilted 28 degrees down, 7 underwater
+  spots. The panels' recessed lens is dark grey in its 64 px sheet: an emissive mask in the lamp's colour, added to the
+  composed material from `overrides.json`. Panels at 3500 K over a tan deck turned the hall orange by bounce (4000 K
+  instead); underwater lamps at radiance 600 made the water milky (120).
+
 ## Mirrors, sprites and map clean-up
 
 **Mirrors missing** (MH, 2026-10-27)
@@ -1178,6 +1219,16 @@ request "avoid wasting usage", 2026-11-20)
   running game in its own command before launching (the main checkout's `poc_session.py` refuses anyway: "a game from
   this install is already running"), keep game sessions few and short while the local AI has work, and plan them in
   the other agent's gaps.
+
+**The test copy's loader config** (VP, 2026-12-06)
+- `poc_session.py install` stops without a Release bootstrap built in the main checkout ("Build the Release bootstrap
+  first"); with the loader already in the PoC, its `config` step writes only `native-loader/config.json`. The config
+  held another agent's local RTX package build: back it up, test against the published package (`--allow-workshop
+  3829070317`) and put it back byte for byte (compare the SHA-256).
+- `poc_session.py run` moves the earlier `console.log` aside: a session's log starts at offset 0.
+- Game sessions run on a hidden desktop (`tools/lib/hidden_desktop.py --desktop <name>`); every driver that sends
+  console text or captures the window runs through the same launcher with the same desktop name, since window messages
+  and window searches do not cross desktops.
 
 ## Packaging and licensing
 

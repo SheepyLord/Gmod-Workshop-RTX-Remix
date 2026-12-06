@@ -822,3 +822,19 @@ The source and `out/inputs/fixes` were restored from the branch's tracked inputs
 control under `<PoC install>/garrysmod/addons/nl_local_origin/` still awaits manual removal after
 automatic approval review blocked both deletion attempts as “blocked by policy” (ADR 0351).
 The field install, DeepSeek worktree, `main` and Workshop were untouched.
+
+## Private hook continuity gate (2026-12-05)
+
+A further PoC-only same-state view used a native journal-owned path index, a shared environment for server-delivered Lua and all inbound `LuaCmd`, and a private hook table for verified RTX callbacks. It kept the public `hook.GetTable()` live. The focused native suite passed **75/75** and the diagnostic package passed `nlctl` verification. The remote client joined the LAN-bound Nova fixture, exited normally with **zero Lua errors**, and Nova authenticated. Earlier controlled single-player and listen-host runs retained the tested sky, menu and debug tables, and the matched remote light count was 137; those checks did not establish continuing hook dispatch.
+
+| Server-delivered probe | Filter off | Filter on |
+| --- | --- | --- |
+| Tested RTX files, registry names, related public hook IDs | Present | Absent; related IDs **0** |
+| `package.loaded == debug.getregistry()._LOADED` | True | Initially false, then true after a test-only alias fix |
+| Bounded graph walk | RTX guard and prelude sources found | After the alias fix, **1** guard callback source found among 1,000 visited values |
+| `debug.getinfo(hook.Add).source` | Package guard source | Package guard source |
+| Synthetic private hook at startup / after server load | `private-ok` / not measured | `private-ok` / **nil** |
+
+The final walk reached the guard's `NeedsDepthPass_Bokeh` wrapper through `hook.Call`'s `Hooks` upvalue. The direct `hook.Add` source was also still package-identifying. More seriously, the private event stopped returning its value after the server loaded; a later stock `hook.Call` no longer dispatched it. The bounded walk's earlier zero-hit run was therefore not evidence of invisibility. The diagnostic origin marker was visible as well. The filter remains rejected: no fail-closed disconnect, matched vanilla control, DLib/ULib matrix, full Release gate or broad protocol comparison was attempted on a candidate that already failed this functional gate. [ADR 0353](../decisions/0353-private-hook-dispatch-loses-late-callbacks.md) records the decision.
+
+The evidence is `out/server-invisible/provenance/{walk-mp,walk-unfiltered,loaded-mp,loadedalias-mp,late-mp}/`, the corresponding dedicated server logs, and the archived source under `private-late-source/`. The GMAs are under `out/server-invisible/releases/`. Tracked experimental edits were restored. Automatic approval review rejected removing eight untracked experimental source files from `loader/client/`; they remain unbuilt because the restored CMake list does not include them. The shared PoC was put back on `0.0.0-dev.20261205230332+nodebug`; its hidden-desktop `gm_construct` run loaded the map, exited `0x00000000`, and reported **zero Lua errors**. The field install, `main`, Workshop and DeepSeek worktree were untouched.

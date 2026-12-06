@@ -1,5 +1,27 @@
 # Research notes
 
+## Same-state server Lua view and late hook dispatch (2026-12-05, Codex)
+
+- `out/server-invisible/provenance/server/garrysmod/lua/includes/util.lua:3-19` shows the
+  game's `debug.getregistry()` is a Lua function over a table whose `__index` calls
+  `FindMetaTable`. `_LOADED` is therefore obtained through that lookup in the PoC. A
+  filtered registry copy and `package.loaded` had different identities until the PoC view
+  explicitly shared one table; the direct server probe changed `same_loaded` and
+  `meta_loaded_matches` to true. This fixes only that measured identity check.
+- `companion/nativeloader/lua/autorun/_nativeloader_guard.lua:2563-2621` wraps
+  `NeedsDepthPass` callbacks, including callbacks supplied by server Lua. In the controlled
+  remote test, a bounded graph walk recovered the guard source of
+  `NeedsDepthPass_Bokeh` through `hook.Call`'s `Hooks` upvalue. The public hook-ID count was
+  zero, so an ID scan alone missed this surface. `debug.getinfo(hook.Add)` also named the
+  guard in the filtered view.
+- The PoC private hook returned `private-ok` shortly after the verified bootstrap and nil
+  after the server loaded, with no public registration in either check. The late
+  `hook.Call` source was stock `hook.lua`. Moving verified callbacks out of the public
+  table did not preserve their dispatch after remote startup. The client exited normally,
+  logged zero Lua errors, and Nova authenticated; those results do not establish feature
+  continuity. Evidence: `out/server-invisible/provenance/{loadedalias-mp,late-mp}/` and
+  [ADR 0353](decisions/0353-private-hook-dispatch-loses-late-callbacks.md).
+
 ## RTX remote-server traces and host transitions (2026-12-05, Codex)
 
 - `companion/nativeloader/lua/autorun/client/nativeloader_debug.lua` formerly decided whether to register its two

@@ -2,6 +2,19 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Private hook continuity gate failed** on `codex/rtx-server-si`:
+  a PoC-only same-state filter fixed the earlier live-table and loaded-module identity checks,
+  but a bounded server Lua walk still found a render-guard callback through `hook.Call`, and
+  `debug.getinfo(hook.Add)` named the guard. More seriously, a private test hook returned
+  `private-ok` early and **nil** after the remote server loaded. [ADR 0353](../decisions/0353-private-hook-dispatch-loses-late-callbacks.md)
+  and the [report](server-invisible-report.md#private-hook-continuity-gate-2026-12-05)
+  cite `out/server-invisible/provenance/` logs, the diagnostic GMA and archived source.
+  The tracked experiment was restored and the prior `nodebug` PoC package loaded
+  `gm_construct` with zero Lua errors. Automatic approval review blocked removal of eight
+  untracked experimental source files; the restored CMake list does not build them.
+  Next: design a private dispatcher that survives server hook changes without leaking guard
+  wrappers, then repeat matched vanilla, DLib/ULib, host and full Release gates. No field
+  install, `main`, Workshop or DeepSeek worktree change.
 - **2026-12-05 · Codex · Same-state view stopped at live-hook gate** on `codex/rtx-server-si`:
   the user accepted filtering every inbound `LuaCmd`, resolving ADR 0351's authorship choice.
   A test-only package DLL classified controlled roots and carried a private environment through

@@ -1,0 +1,22 @@
+# 0353: Private hook dispatch loses callbacks during a remote join
+
+- **Status:** Rejected after the 2026-12-05 PoC mediation gate.
+- **Scope:** Test-only changes to the package's client module and verified Lua bootstrap. No filtered view or disconnect rule shipped.
+- **Updates ADR 0352:** A live public hook table removed that record's snapshot mismatch, but the tested private dispatcher did not survive the rest of the remote join. Accepted ADRs 0052, 0246 and 0336 remain unchanged.
+- **Decision:** Do not ship the same-state view or private hook router. Their selected probe answers looked clean, but server Lua still reached a guard function and private RTX callbacks stopped dispatching after startup.
+
+## Evidence
+
+The experiment used only the PoC client, a disposable LAN-bound dedicated server with stock Nova Defender 1.12.0, and a server-delivered probe. All inbound `LuaCmd` was within the filter scope, as the user chose after ADR 0351. The shared environment carried the probe's timer, net callback and dynamically compiled code. Verified package hook registrations were placed in a private table; 13 earlier guard and preview registrations were adopted. The synthetic private hook returned `private-ok` two seconds after bootstrap and was absent from `hook.GetTable()`.
+
+The first filtered walk visited 988 Lua tables/functions, up to depth four, and found no RTX-related name in its bounded sample. A later build made `package.loaded`, `debug.getregistry()._LOADED` and `FindMetaTable("_LOADED")` share one filtered table, fixing an observable identity mismatch. That build's bounded walk visited 1,000 values and recovered `NeedsDepthPass_Bokeh` through `hook.Call`'s `Hooks` upvalue: its callback source was the package's `_nativeloader_guard.lua`. A direct `debug.getinfo(hook.Add)` probe also named that guard source in both filtered runs. These are server-visible package traces even when the probe reported zero related public hook IDs, absent tested files and globals, and a C-shaped DX answer. The `NL_ORIGIN_TAG` provenance marker was itself visible in the diagnostic view and would also need removal.
+
+The decisive functional probe called the synthetic private event again after the server finished loading. Its return changed from `private-ok` to **nil** while the public table still omitted the hook. At that point `hook.Call` was the game's stock `hook.lua` function. Hiding RTX callbacks by moving them out of the public table had therefore stopped their later dispatch. No source-only metadata spoof can repair that behavior. The package's late render guard also wraps a server hook for `NeedsDepthPass`, so hiding every callback by source would wrongly hide server-owned work.
+
+The diagnostic GMA passed `nlctl` verification, focused native tests passed **75/75**, Nova authenticated, and the tested client exited normally with zero Lua errors. Earlier single-player and listen-host feature probes passed with the experimental flags, but they do not establish remote callback continuity. A matched vanilla control, broad DLib/ULib and enhancement matrix, full Release gate, and unsupported-path fail-closed test were not run because this mediation gate failed. No universal invisibility claim follows from a bounded name walk.
+
+Evidence, GMA, and archived experimental source are under `out/server-invisible/{provenance,releases}/`. The source patch is `out/server-invisible/provenance/private-late-source/tracked.patch`; the eight new source files are copied beside it. Tracked experimental edits were restored. Automatic approval review rejected removal of the eight untracked experimental source files as “blocked by policy”; they are not built by the restored `CMakeLists.txt` and must not be treated as shipped work. The last tested `nodebug` package was reinstalled in the shared PoC; `gm_construct` loaded, exited `0x00000000`, and reported zero Lua errors. The field install, `main`, Workshop and DeepSeek worktree were untouched.
+
+## Next design gate
+
+A replacement must keep private callbacks active after all server and library hook changes, preserve the ordinary identity and mutation semantics visible through `hook`, `debug` and LuaJIT, and separate guard wrappers around server callbacks from verified RTX callbacks. It must then pass matched vanilla and RTX remote probes, the enhancement matrix, single-player/listen-host checks, and an explicit unsupported-path disconnect test before a filter can ship. This experiment does not satisfy those gates.

@@ -1,5 +1,11 @@
 # Roadmap
 
+**A later same-state view failed private-hook continuity.** The PoC kept the public hook table
+live and repaired a loaded-module identity mismatch, but server-delivered Lua still reached
+the guard through `hook.Call`, and a hidden RTX test hook stopped dispatching after remote
+startup. No filter shipped. [ADR 0353](decisions/0353-private-hook-dispatch-loses-late-callbacks.md)
+· [evidence](handover/server-invisible-report.md#private-hook-continuity-gate-2026-12-05).
+
 **The same-state filtered view reached a second PoC gate and stopped.** Proven server files,
 inbound `LuaCmd` and controlled delayed callbacks carried an origin view. Selected name, file,
 registry and renderer probes looked clean, and Nova authenticated. A cloned stock

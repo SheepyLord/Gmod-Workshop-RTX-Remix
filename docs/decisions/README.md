@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0352](0352-same-state-filter-fails-live-hook-semantics.md) | Do not ship the same-state view: a filtered hook table ceased to be live | Rejected 2026-12-05 |
 | [0351](0351-server-lua-result-filter-fails-origin-gate.md) | Stop same-state result filtering when server Lua origin cannot be authenticated across `LuaCmd` and dynamic compilation | Rejected 2026-12-05 |
 | [0350](0350-second-client-interface-fails-the-poc-isolation-gate.md) | Stop second CLIENT isolation after its PoC game-API safety gate failed | Rejected 2026-12-05 |
 | [0345](0345-enhancement-settings-travel-with-actions.md) | Hotloader, material-editor and portal preferences stay local until their server-backed action needs them | Accepted 2026-12-05 |

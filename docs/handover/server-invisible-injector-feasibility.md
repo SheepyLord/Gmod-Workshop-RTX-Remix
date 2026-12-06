@@ -57,3 +57,16 @@ one `LuaCmd` handler. A net receiver's `CompileString` path also bypassed the ob
 `RunStringEx` entry. The chosen rule was to filter proven server code only; these observations
 cannot authenticate every such execution or its later callbacks. [ADR 0351](../decisions/0351-server-lua-result-filter-fails-origin-gate.md)
 and `out/server-invisible/provenance/` record the gate failure. No result rewriting shipped.
+
+## Follow-up: stock-function clones still need live state (2026-12-05)
+
+The user later accepted treating every inbound `LuaCmd` as server-delivered. A package DLL
+prototype carried one environment through controlled server files, delayed callbacks and
+dynamic compiled code. It also cloned the game's stock `hook.GetTable` and
+`debug.getregistry` with the same dumped bytecode/source and new filtered upvalues. That fixed
+the first function-integrity probe, but the cloned hook function returned a snapshot: an old or
+fresh result missed a hook the same server script had just added. Without filtering both
+results were live. The [ADR 0352](../decisions/0352-same-state-filter-fails-live-hook-semantics.md)
+and [gate report](server-invisible-report.md#same-state-filter-live-hook-gate-2026-12-05)
+record why this view was not shipped. It does not prove that a new private hook dispatcher or a
+fully synchronized table cannot be built; neither was established here.

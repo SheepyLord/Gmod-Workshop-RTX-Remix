@@ -1,5 +1,12 @@
 # Roadmap
 
+**The same-state filtered view reached a second PoC gate and stopped.** Proven server files,
+inbound `LuaCmd` and controlled delayed callbacks carried an origin view. Selected name, file,
+registry and renderer probes looked clean, and Nova authenticated. A cloned stock
+`hook.GetTable` returned a filtered snapshot that did not update when server Lua added a hook;
+the same script saw the update without filtering. No filter shipped. [ADR 0352](decisions/0352-same-state-filter-fails-live-hook-semantics.md)
+· [evidence](handover/server-invisible-report.md#same-state-filter-live-hook-gate-2026-12-05).
+
 **Same-state filtering of server Lua is stopped at its origin gate.** A PoC package DLL logged
 controlled server and local client Lua without changing their answers. Downloaded test files
 had an engine `!` prefix, but `SendLua`, `BroadcastLua` and local `lua_run_cl` share `LuaCmd`;

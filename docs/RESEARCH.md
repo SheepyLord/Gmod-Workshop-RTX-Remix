@@ -13083,3 +13083,26 @@ the user selected proven server Lua only, the result filter stopped at this gate
 were altered. [ADR 0351](decisions/0351-server-lua-result-filter-fails-origin-gate.md) and the
 [report](handover/server-invisible-report.md#same-state-result-filter-provenance-gate-2026-12-05)
 link `out/server-invisible/provenance/` evidence.
+
+## Same-state Lua view and live hook-table semantics (2026-12-05)
+
+Under the user's revised boundary, an inbound `LuaCmd` counts as server-delivered even if a
+local `lua_run_cl` command was relayed by the server. A PoC-only package DLL then classified
+controlled server datatable files and this handler, and set one file environment before server
+add-on code ran. Timer and net callbacks inherited it; its `CompileString` wrapper carried it
+into a net payload without any `setfenv` in the server fixture. On the Nova dedicated fixture,
+the client had zero Lua errors and Nova authenticated. This was provenance evidence, not a
+release filter.
+
+GMod's stock `hook.GetTable` is a Lua closure over the live `Hooks` table, and its stock
+`debug.getregistry` closes over a registry proxy. The PoC `lua_shared.dll` exports
+`lua_dump`, `lua_load`, `lua_getupvalue` and `lua_setupvalue`. A native test cloned each stock
+function, kept identical dumped bytes and source metadata, and rebound its table upvalue.
+The cloned filtered functions passed source-kind and dumpability checks that exposed simpler
+Lua wrappers. Yet `hook.GetTable()` must return a live table: after the server fixture called
+`hook.Add`, both its saved and new table references contained the hook without filtering;
+both missed it with the filtered snapshot (`hook_capture_live` and `hook_view_live`, true to
+false). Selected RTX-name/file/registry probes were clean, but this GMod behavior was changed
+and made the view detectable without an RTX-specific signature. [ADR 0352](decisions/0352-same-state-filter-fails-live-hook-semantics.md)
+and [the report](handover/server-invisible-report.md#same-state-filter-live-hook-gate-2026-12-05)
+link the ignored PoC evidence and the rejected test source. No filter was shipped.

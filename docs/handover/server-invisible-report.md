@@ -787,3 +787,38 @@ recursive and single-file removal as “blocked by policy.” It printed once in
 single-player run and raised no Lua error; no alternate deletion route was used. The field
 install, `main`, Workshop and DeepSeek worktree were untouched. [ADR 0351](../decisions/0351-server-lua-result-filter-fails-origin-gate.md)
 records the stop decision.
+
+## Same-state filter live-hook gate (2026-12-05)
+
+After the user chose to filter all inbound `LuaCmd`, a new **test-only** candidate used the
+existing CLIENT interface. It matched checked `LoadFile` content/path records to
+`RunStringEx`, marked server datatable files and inbound `LuaCmd`, and ran server add-on files
+through a package-supplied environment. Its wrappers carried that environment through the
+fixture's delayed timer, net callback and net-compiled code. The source lived only in the branch
+during the PoC: the final patch and embedded Lua are preserved in
+`out/server-invisible/provenance/{filter-progress.patch,filter-source/}` and then removed from
+tracked source.
+
+| Gate | Observed result |
+| --- | --- |
+| Native/package | The focused client suite passed **74/74** cases; the diagnostic GMA passed `nlctl` verification. |
+| Origin control | Single-player: **819** local-file and zero server-file/`LuaCmd` runs. Dedicated Nova fixture: **392** server-file, one inbound-`LuaCmd`, zero local-file runs; the fixture's timer, net callback and compiled net payload kept the server environment. |
+| Direct server Lua probe | Related hook IDs **233 → 0**; tested add-on/module/status files and registry RTX names became absent, with a C-shaped DX answer and shader-support answer. The game exited normally with zero Lua errors. |
+| Escape probes | The first filter leaked real hooks/globals through metatables and files through `file.Open`/`Size`/`IsDir`; LuaJIT exposed its wrapper. Later test builds closed those **named** routes. |
+| Function integrity | Native clones of stock `hook.GetTable` and `debug.getregistry` had identical dump bytes and source metadata and used filtered backing tables. |
+| Live-table behavior | On the same GMA, server, map and probe, `hook_capture_live` and `hook_view_live` were **true without filtering, false with filtering** after the script called `hook.Add`. Both views returned the same table reference, but the filtered one did not gain the new hook. |
+
+The live-table result contradicts the required “server Lua runs normally and sees a vanilla-like
+view.” It is independent of RTX names: a server script can detect the altered semantics with
+its own hook. The test view was a snapshot with heuristic ownership words, so the earlier clean
+fields did not prove full invisibility either. [ADR 0352](../decisions/0352-same-state-filter-fails-live-hook-semantics.md)
+records the stop decision. No result filter or disconnect rule shipped; the full Release gate,
+matched vanilla probe round, listen-host matrix and broad protocol after-test were not run for
+the rejected experiment.
+
+The source and `out/inputs/fixes` were restored from the branch's tracked inputs. The prior
+`0.0.0-dev.20261205230332+nodebug` GMA was reinstalled in the shared PoC and passed a hidden-desktop
+`gm_construct` run: map loaded, normal exit `0x00000000`, **zero Lua errors**. The inert local
+control under `<PoC install>/garrysmod/addons/nl_local_origin/` still awaits manual removal after
+automatic approval review blocked both deletion attempts as “blocked by policy” (ADR 0351).
+The field install, DeepSeek worktree, `main` and Workshop were untouched.

@@ -2,6 +2,19 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Same-state view stopped at live-hook gate** on `codex/rtx-server-si`:
+  the user accepted filtering every inbound `LuaCmd`, resolving ADR 0351's authorship choice.
+  A test-only package DLL classified controlled roots and carried a private environment through
+  timer, net and compiled-code callbacks. The PoC view hid the selected RTX globals, hooks,
+  files and renderer answers, and Nova authenticated with zero client Lua errors. Its cloned
+  `hook.GetTable` kept stock source and bytecode but lost live-table semantics: a newly added
+  server hook was visible without the filter and absent with it. [ADR 0352](../decisions/0352-same-state-filter-fails-live-hook-semantics.md)
+  and the [report](server-invisible-report.md#same-state-filter-live-hook-gate-2026-12-05)
+  link `out/server-invisible/provenance/` evidence. The experiment was removed; the previous
+  `nodebug` PoC package loaded `gm_construct` with zero Lua errors. Next: review the failed
+  mediation gate before designing private-hook dispatch or a genuinely live filtered table.
+  The one-line PoC control add-on remains because automatic review blocked deletion (ADR 0351).
+  No field install, `main`, Workshop or other worktree change.
 - **2026-12-05 · Codex · Same-state Lua filter stopped at provenance gate** on `codex/rtx-server-si`:
   [ADR 0351](../decisions/0351-server-lua-result-filter-fails-origin-gate.md) and the
   [test report](server-invisible-report.md#same-state-result-filter-provenance-gate-2026-12-05)

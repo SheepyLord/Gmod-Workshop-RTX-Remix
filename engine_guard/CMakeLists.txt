@@ -1,7 +1,7 @@
 # The engine guard (R23, ADR 0130): a client and a server binary module from one source.
 add_library(nl_engine_guard STATIC guard.cpp watchdog.cpp load_overlay.cpp load_activity.cpp load_eta.cpp crash_report.cpp
   colour_cap.cpp poster.cpp queue_check.cpp run_check.cpp target_check.cpp matrix_guard.cpp
-  game_root.cpp render_recipes.cpp render_recipe_write.cpp)
+  game_root.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp)
 target_include_directories(nl_engine_guard PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nl_engine_guard PRIVATE nl_core nl_build_options user32 gdi32)
 
@@ -77,3 +77,27 @@ add_dependencies(nl_engine_guard_colour_tests nl_engine_guard_fake_shaderapi nl_
   nl_engine_guard_fake_vstdlib)
 add_test(NAME nl_engine_guard_colour_tests COMMAND nl_engine_guard_colour_tests)
 set_tests_properties(nl_engine_guard_colour_tests PROPERTIES TIMEOUT 60)
+
+# The eye alias end to end (ADR 0341): a stand-in stdshader_dx6.dll that looks the fixes' client module up as the eye
+# shaders do, and stand-ins of that module under both engine lines' names, in a folder of their own, and a test
+# process of its own that loads them by path.
+set(nl_eye_fakes "${CMAKE_CURRENT_BINARY_DIR}/eye_fakes")
+add_library(nl_engine_guard_fake_eye_shader SHARED tests/fake_eye_shader.cpp)
+add_library(nl_engine_guard_fake_fixes_main SHARED tests/fake_eye_fixes.cpp)
+add_library(nl_engine_guard_fake_fixes_x86 SHARED tests/fake_eye_fixes.cpp)
+set(nl_eye_fake_targets nl_engine_guard_fake_eye_shader nl_engine_guard_fake_fixes_main nl_engine_guard_fake_fixes_x86)
+set(nl_eye_fake_names stdshader_dx6 gmcl_RTXFixesBinaryMain_win64 gmcl_RTXFixesBinary_win64)
+foreach(fake_target name IN ZIP_LISTS nl_eye_fake_targets nl_eye_fake_names)
+  target_link_libraries(${fake_target} PRIVATE nl_build_options)
+  set_target_properties(${fake_target} PROPERTIES OUTPUT_NAME ${name} PREFIX ""
+    RUNTIME_OUTPUT_DIRECTORY "${nl_eye_fakes}" LIBRARY_OUTPUT_DIRECTORY "${nl_eye_fakes}"
+    ARCHIVE_OUTPUT_DIRECTORY "${nl_eye_fakes}")
+endforeach()
+add_executable(nl_engine_guard_eye_tests ../loader/tests/test_main.cpp tests/test_eye_alias.cpp)
+target_include_directories(nl_engine_guard_eye_tests PRIVATE ../loader/tests)
+target_link_libraries(nl_engine_guard_eye_tests PRIVATE nl_engine_guard nl_build_options)
+target_compile_definitions(nl_engine_guard_eye_tests PRIVATE NL_EYE_FAKES_DIR=L"${nl_eye_fakes}")
+add_dependencies(nl_engine_guard_eye_tests nl_engine_guard_fake_eye_shader nl_engine_guard_fake_fixes_main
+  nl_engine_guard_fake_fixes_x86)
+add_test(NAME nl_engine_guard_eye_tests COMMAND nl_engine_guard_eye_tests)
+set_tests_properties(nl_engine_guard_eye_tests PROPERTIES TIMEOUT 60)

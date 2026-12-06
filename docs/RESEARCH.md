@@ -12785,3 +12785,15 @@ Measured on gm_gmall_2 in the user's field game at 1920x1080 ([report](handover/
   5-10 ms (and stalled the game about 30 s when switched), PVS 0-2 ms; window glass, light range and volumetrics were
   within the noise. `RemixConfig.GetConfigVariable` reports nothing for options only the player's settings hold, so an
   add-on that changes them can only put back the runtime's or the config's value.
+
+## Source eyes on the default branch (2026-12-06, Claude; [ADR 0341](decisions/0341-the-eye-shaders-find-the-rtx-fixes-on-every-engine-line.md))
+
+- The RTX fixes' `stdshader_dx6.dll` (the fixes part's `garrysmod/bin/win64/stdshader_dx6.dll`, 437,248 bytes, loaded
+  from the package by the loader's override in both engine lines) holds the strings `gmcl_RTXFixesBinary_win64.dll` and
+  `RTX_SetEyeTexGenState` beside `EyeRefract_ff`, and imports `GetModuleHandleA` and `GetProcAddress` from
+  KERNEL32.dll: its eye shaders find the fixes' helper by that module name. The default, prerelease and dev branches
+  load `gmcl_RTXFixesBinaryMain_win64.dll` instead (ADR 0309).
+- Both engine lines keep the game's shader DLLs in `bin\win64` (`stdshader_dx6.dll` 500,048 bytes in the default
+  branch's build 25375506, 516,424 in the PoC's x86-64 build).
+- The user's field game: the public branch since 2026-12-03 04:48 (Steam's `content_log.txt`), build 27128702 since
+  15:34 that day.

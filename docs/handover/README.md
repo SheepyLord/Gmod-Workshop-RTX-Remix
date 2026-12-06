@@ -2,6 +2,10 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-06 · Claude · Irises on the default branch**, GitHub issue 1 again:
+  [issue1-main-eyes-report.md](issue1-main-eyes-report.md). The fixes' eye shaders find their helper by the x86-64
+  module's name; the engine guard answers that lookup with the default branch's module (ADR 0341). Reproduced and
+  fixed in a copy of the default branch's build; the x86-64 PoC unchanged.
 - **2026-12-05 · Claude · Garry's Mall 2's frame rate**, the user's report that the map was too laggy to play:
   [gmall2-perf-report.md](gmall2-perf-report.md). The frame was the CPU's, every prop in the camera's PAS drawn every
   frame with gmRTX's frustum culling off; the map's add-on now culls props and entities to the view (Remix's

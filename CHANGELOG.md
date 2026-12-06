@@ -6,6 +6,14 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Irises on Garry's Mod's default branch (2026-12-06)
+
+- **Characters' eyes show their irises again on the default, prerelease and dev branches.** Under RTX, Source eyes
+  (HL2's characters, any model with `$iris`) were drawn as white eyeballs there: the eye shaders looked for the RTX
+  fixes' module under the x86-64 branch's name, and on the other branches it has another name. The engine guard now
+  points that one lookup at the right module; the x86-64 branch is unchanged (GitHub issue 1,
+  [ADR 0341](docs/decisions/0341-the-eye-shaders-find-the-rtx-fixes-on-every-engine-line.md)).
+
 ### Map packs with thousands of textures in one item (2026-12-05)
 
 - **A large map pack loads from one Workshop item.** A pack's textures may now travel in a few `.usdz` archives

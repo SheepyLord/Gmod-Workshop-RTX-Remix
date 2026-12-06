@@ -38,8 +38,13 @@
 // ADR 0309: render_recipes records this open's four classic rendering fixes, also in Status().
 // ADR 0309: watchdog, queue_log, matrix_log and the menu's load_history report whether this copy can use its
 // game folder. The poster's installation reports its own path failure. These statuses omit the installation path.
+// ADR 0341 (GitHub issue 1 on the default, prerelease and dev branches): every realm's load points the RTX fixes'
+// stdshader_dx6.dll's GetModuleHandleA at eye_alias::lookup, so its eye shaders find gmcl_RTXFixesBinaryMain_win64.dll
+// when they ask for gmcl_RTXFixesBinary_win64.dll; nlengineguard.eye_alias says how that went and
+// nlengineguard.EyeAlias() -> answered counts the lookups it answered (read only).
 #include "colour_cap.h"
 #include "crash_report.h"
+#include "eye_alias.h"
 #include "game_root.h"
 #include "guard.h"
 #include "load_overlay.h"
@@ -161,6 +166,13 @@ LUA_FUNCTION_STATIC(MatrixGuard) {
   LUA->PushNumber(static_cast<double>(status.refused));
   LUA->PushNumber(static_cast<double>(status.queued));
   return 2;
+}
+
+// nlengineguard.EyeAlias() -> answered: the eye shaders' lookups of the x86-64 branch's fixes module answered with the
+// default branch's (ADR 0341). Read only, every realm.
+LUA_FUNCTION_STATIC(EyeAlias) {
+  LUA->PushNumber(static_cast<double>(nl::engine_guard::eye_alias::answered()));
+  return 1;
 }
 
 // nlengineguard.MatrixGuardTest(n) -> ok (only with the launch option -nl_matrix_guard_test; ADR 0292): the main
@@ -394,6 +406,7 @@ GMOD_MODULE_OPEN() {
   g_shared = find_lua_shared();
   nl::engine_guard::matrix_guard::set_lua_states(&lua_states);
   const auto matrices = nl::engine_guard::matrix_guard::install();
+  const auto eyes = nl::engine_guard::eye_alias::install();
   const bool menu = menu_realm(LUA);
   const bool game_files = !nl::engine_guard::garrysmod_folder().empty();
   const char* watch = menu ? "off in the menu realm" : nl::engine_guard::watchdog::start(NL_ENGINE_GUARD_REALM);
@@ -443,6 +456,10 @@ GMOD_MODULE_OPEN() {
   LUA->SetField(-2, "watchdog");
   LUA->PushCFunction(MatrixGuard);
   LUA->SetField(-2, "MatrixGuard");
+  LUA->PushString(eyes.reason.c_str());
+  LUA->SetField(-2, "eye_alias");
+  LUA->PushCFunction(EyeAlias);
+  LUA->SetField(-2, "EyeAlias");
   if (nl::engine_guard::matrix_guard::test_enabled()) {
     LUA->PushCFunction(MatrixGuardTest);
     LUA->SetField(-2, "MatrixGuardTest");

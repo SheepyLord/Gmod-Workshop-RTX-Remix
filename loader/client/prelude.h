@@ -6,6 +6,7 @@
 // No Garry's Mod header is needed here: a state is the engine's ILuaInterface, passed through as it is.
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -31,7 +32,7 @@ using Runner = bool (*)(void* state) noexcept;
 // The native module marks calls that execute bytes from its verified package catalog. The engine's other top-level
 // client RunStringEx calls are external to that catalog. This is an execution label, not a claim that every external
 // call is server-owned: a normal local add-on may use the same entry point.
-enum class Origin { none, verified_package, external_client };
+enum class Origin { none, verified_package, external_client, unattributed, server_file, server_luacmd, local_file };
 class VerifiedScope {
  public:
   VerifiedScope() noexcept;
@@ -40,6 +41,27 @@ class VerifiedScope {
   VerifiedScope& operator=(const VerifiedScope&) = delete;
 };
 Origin current_origin() noexcept;
+// Record the exact file object returned by lua_shared before RunStringEx executes it.
+// Only checked lua_shared.dll builds may use their observed caller offsets.
+void record_loaded_file(bool from_datatable, std::string_view returned_name, std::string_view sha256) noexcept;
+struct VirtualFileObservation {
+  std::uint64_t sequence = 0;
+  bool server_datatable = false;
+};
+std::optional<std::string> virtual_lua_path(std::string_view loaded_name) noexcept;
+VirtualFileObservation observed_virtual_file(std::string_view virtual_path) noexcept;
+void enable_known_origin_build(std::uint32_t file_caller_rva, std::uint32_t luacmd_caller_rva) noexcept;
+// A call from the checked lua_shared.dll's code that is not an authenticated file or inbound
+// LuaCmd must be rejected in remote games. Startup is the one exact engine-owned exception.
+Origin classify_transport_route(std::uint32_t caller_rva, std::uint32_t luacmd_caller_rva,
+                                std::string_view filename,
+                                std::string_view source_sha256) noexcept;
+Origin classify_file_record(bool from_datatable, std::string_view returned_name, std::string_view returned_hash,
+                            std::string_view run_name, std::string_view run_hash) noexcept;
+using OriginInterceptor = std::optional<bool> (*)(void* state, const char* filename, const char* path,
+                                                  const char* source, bool run, bool print_errors,
+                                                  bool dont_push_errors, bool no_returns, Origin origin) noexcept;
+void set_origin_interceptor(OriginInterceptor interceptor) noexcept;
 
 // Whether a FindAndRunScript call starts a realm: the engine runs includes/init.lua.
 bool starts_realm(const char* filename, bool run) noexcept;

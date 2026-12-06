@@ -1,0 +1,4 @@
+#pragma once
+#include <string_view>
+inline constexpr std::string_view kServerViewBootstrap =
+@NL_SERVER_VIEW_BOOTSTRAP_LITERALS@;

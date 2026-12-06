@@ -1,12 +1,17 @@
 #include "prelude.h"
+#include "nl/sha256.h"
 
 #include <windows.h>
+#include <intrin.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <initializer_list>
 #include <optional>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace nl::client::prelude {
@@ -24,10 +29,117 @@ std::atomic<void*> client_state{nullptr};
 std::atomic<unsigned> count{0};
 std::atomic<unsigned> verified_runs{0};
 std::atomic<unsigned> external_runs{0};
+std::atomic<bool> known_origin_build{false};
+std::atomic<std::uint32_t> file_caller_rva{0};
+std::atomic<std::uint32_t> luacmd_caller_rva{0};
+std::atomic<OriginInterceptor> origin_interceptor{nullptr};
 thread_local unsigned verified_depth = 0;
 thread_local Origin active_origin = Origin::none;
+struct LoadedFile {
+  bool from_datatable;
+  std::string name;
+  std::string hash;
+};
+thread_local std::vector<LoadedFile> pending_files;
+thread_local std::uint64_t virtual_file_sequence = 0;
+thread_local std::unordered_map<std::string, VirtualFileObservation> virtual_files;
+
+std::string canonical_name(std::string_view name) {
+  while (!name.empty() && (name.front() == '@' || name.front() == '!')) name.remove_prefix(1);
+  std::string result;
+  result.reserve(name.size());
+  for (const unsigned char c : name)
+    result += c == '\\' ? '/' : c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : static_cast<char>(c);
+  return result;
+}
+std::string source_digest(const char* source) {
+  if (!source) return {};
+  const std::size_t length = strnlen_s(source, 2U << 20);
+  return length < (2U << 20) ? nl::sha256::of(std::string_view(source, length)) : std::string{};
+}
+Origin classified_external(const char* filename, const char* source, const void* caller) {
+  if (!known_origin_build.load() || !caller) return Origin::external_client;
+  HMODULE owner = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                         reinterpret_cast<LPCWSTR>(caller), &owner) || owner != GetModuleHandleW(L"lua_shared.dll"))
+    return Origin::external_client;
+  const auto rva = reinterpret_cast<std::uintptr_t>(caller) - reinterpret_cast<std::uintptr_t>(owner);
+  const std::string hash = source_digest(source);
+  const Origin route = classify_transport_route(static_cast<std::uint32_t>(rva), luacmd_caller_rva.load(),
+                                                 filename ? filename : "", hash);
+  if (route != Origin::unattributed || rva != file_caller_rva.load() || !filename || hash.empty()) return route;
+  for (std::size_t index = pending_files.size(); index > 0; --index) {
+    const auto& file = pending_files[index - 1];
+    const Origin found = classify_file_record(file.from_datatable, file.name, file.hash, filename, hash);
+    if (found == Origin::external_client) continue;
+    pending_files.erase(pending_files.begin() + static_cast<std::ptrdiff_t>(index - 1));
+    return found;
+  }
+  return Origin::unattributed;
+}
+
+void trace_run_string(void* state, const char* filename, const char* path, const char* source, Origin origin,
+                      const void* caller) noexcept {
+  static const std::wstring target = [] {
+    std::array<wchar_t, 4096> buffer{};
+    const DWORD size = GetEnvironmentVariableW(L"NL_ORIGIN_TRACE", buffer.data(), static_cast<DWORD>(buffer.size()));
+    return size && size < buffer.size() ? std::wstring(buffer.data(), size) : std::wstring{};
+  }();
+  if (target.empty()) return;
+  try {
+    auto safe = [](const char* input) {
+      std::string output;
+      if (!input) return output;
+      for (const unsigned char* p = reinterpret_cast<const unsigned char*>(input); *p && output.size() < 512; ++p)
+        output += *p < 32 || *p == 127 ? '_' : static_cast<char>(*p);
+      return output;
+    };
+    std::string hash = "-";
+    if (source) {
+      const std::size_t length = strnlen_s(source, 2U << 20);
+      hash = length < (2U << 20) ? nl::sha256::of(std::string_view(source, length)) : "oversize";
+    }
+    HMODULE caller_module = nullptr;
+    const bool mapped = caller && GetModuleHandleExW(
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        reinterpret_cast<LPCWSTR>(caller), &caller_module);
+    const char* owner = !mapped ? "unknown" : caller_module == GetModuleHandleW(L"client.dll") ? "client"
+        : caller_module == GetModuleHandleW(L"lua_shared.dll") ? "lua_shared" : "other";
+    const auto rva = mapped ? reinterpret_cast<std::uintptr_t>(caller) - reinterpret_cast<std::uintptr_t>(caller_module) : 0;
+    std::string location;
+    if (state) {
+      auto* const* table = *static_cast<void* const* const*>(state);
+      constexpr std::size_t kGetCurrentLocationSlot = 114;
+      HMODULE location_owner = nullptr;
+      if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                             reinterpret_cast<LPCWSTR>(table[kGetCurrentLocationSlot]), &location_owner) &&
+          location_owner == GetModuleHandleW(L"lua_shared.dll")) {
+        using CurrentLocation = const char* (*)(void*);
+        location = safe(reinterpret_cast<CurrentLocation>(table[kGetCurrentLocationSlot])(state));
+      }
+    }
+    const char* label = origin == Origin::verified_package ? "verified" : origin == Origin::unattributed ? "unattributed"
+        : origin == Origin::server_file ? "server_file"
+        : origin == Origin::server_luacmd ? "server_luacmd" : origin == Origin::local_file ? "local_file"
+        : origin == Origin::external_client ? "external" : "other";
+    const std::string row = std::string("run\t") + label +
+        "\t" + safe(filename) + "\t" + safe(path) + "\t" + hash + "\t" + owner +
+        "\t" + std::to_string(rva) + "\t" + location + "\n";
+    const HANDLE file = CreateFileW(target.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                    OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, row.data(), static_cast<DWORD>(row.size()), &written, nullptr);
+    CloseHandle(file);
+  } catch (...) { }
+}
 
 bool hook(void* state, const char* filename, bool run, bool showErrors, const char* stringToRun, bool noReturns) {
+  if (starts_realm(filename, run)) {
+    pending_files.clear();
+    virtual_files.clear();
+    virtual_file_sequence = 0;
+  }
   const auto runner = current.load();
   if (runner && starts_realm(filename, run) && runner(state)) {
     client_state.store(state);
@@ -38,15 +150,31 @@ bool hook(void* state, const char* filename, bool run, bool showErrors, const ch
 
 bool run_hook(void* state, const char* filename, const char* path, const char* stringToRun, bool run,
               bool printErrors, bool dontPushErrors, bool noReturns) {
-  const Origin entered = verified_depth ? Origin::verified_package
-                        : state == client_state.load() ? Origin::external_client : Origin::none;
+  const void* caller = _ReturnAddress();
+  const bool same_client = state == client_state.load();
+  Origin entered = verified_depth ? Origin::verified_package
+                   : !same_client ? Origin::none
+                   : active_origin == Origin::verified_package || active_origin == Origin::server_file ||
+                     active_origin == Origin::server_luacmd || active_origin == Origin::local_file
+                       ? active_origin : Origin::external_client;
+  if (entered == Origin::external_client) {
+    try { entered = classified_external(filename, stringToRun, caller); } catch (...) { }
+  }
   if (entered == Origin::verified_package) verified_runs.fetch_add(1);
   if (entered == Origin::external_client) external_runs.fetch_add(1);
+  if (run) trace_run_string(state, filename, path, stringToRun, entered, caller);
   struct Restore {
     Origin previous;
     ~Restore() { active_origin = previous; }
   } restore{active_origin};
   active_origin = entered;
+  if (run && (entered == Origin::server_file || entered == Origin::server_luacmd ||
+              entered == Origin::unattributed)) {
+    if (const auto handler = origin_interceptor.load()) {
+      if (const auto handled = handler(state, filename, path, stringToRun, run, printErrors, dontPushErrors,
+                                       noReturns, entered)) return *handled;
+    }
+  }
   return original_run.load()(state, filename, path, stringToRun, run, printErrors, dontPushErrors, noReturns);
 }
 
@@ -85,6 +213,65 @@ bool touches_code(const Image& image, std::uintptr_t first, std::uintptr_t last)
                      [&](const Section& s) { return s.code && first < s.end && last > s.begin; });
 }
 }  // namespace
+
+Origin classify_transport_route(std::uint32_t caller_rva, std::uint32_t luacmd_rva,
+                                std::string_view filename,
+                                std::string_view source_sha256) noexcept {
+  if (caller_rva == luacmd_rva) {
+    if (filename == "LuaCmd") return Origin::server_luacmd;
+    if (filename == "Startup" &&
+        source_sha256 == "2870e23a6fb21d77bfab723c3b5a08ad97ee2517317393f03d4c39e5564d8761")
+      return Origin::external_client;
+  }
+  // File callers are upgraded to server_file/local_file only after the checked LoadFile
+  // path and content hash match. Other lua_shared callers have no proven origin.
+  return Origin::unattributed;
+}
+
+std::optional<std::string> virtual_lua_path(std::string_view loaded_name) noexcept {
+  try {
+    auto name = canonical_name(loaded_name);
+    if (name.starts_with("lua/") && name.size() > 4) return name.substr(4);
+    if (name.starts_with("addons/")) {
+      const auto folder = name.find("/lua/", 7);
+      if (folder != name.npos && folder + 5 < name.size()) return name.substr(folder + 5);
+    }
+  } catch (...) { }
+  return std::nullopt;
+}
+
+VirtualFileObservation observed_virtual_file(std::string_view virtual_path) noexcept {
+  try {
+    const auto found = virtual_files.find(canonical_name(virtual_path));
+    return found == virtual_files.end() ? VirtualFileObservation{} : found->second;
+  } catch (...) { return {}; }
+}
+
+Origin classify_file_record(bool from_datatable, std::string_view returned_name, std::string_view returned_hash,
+                            std::string_view run_name, std::string_view run_hash) noexcept {
+  try {
+    if (returned_name.empty() || returned_hash.empty() || returned_hash != run_hash ||
+        canonical_name(returned_name) != canonical_name(run_name)) return Origin::external_client;
+    return from_datatable && returned_name.front() == '!' ? Origin::server_file : Origin::local_file;
+  } catch (...) { return Origin::external_client; }
+}
+void record_loaded_file(bool from_datatable, std::string_view returned_name, std::string_view sha256) noexcept {
+  if (!known_origin_build.load() || returned_name.empty() || sha256.empty()) return;
+  try {
+    if (pending_files.size() == 32) pending_files.erase(pending_files.begin());
+    pending_files.push_back({from_datatable, std::string(returned_name), std::string(sha256)});
+    if (const auto path = virtual_lua_path(returned_name)) {
+      virtual_files[*path] = {++virtual_file_sequence,
+                              from_datatable && returned_name.front() == '!'};
+    }
+  } catch (...) { }
+}
+void enable_known_origin_build(std::uint32_t file_rva, std::uint32_t luacmd_rva) noexcept {
+  file_caller_rva.store(file_rva);
+  luacmd_caller_rva.store(luacmd_rva);
+  known_origin_build.store(file_rva != 0 && luacmd_rva != 0);
+}
+void set_origin_interceptor(OriginInterceptor interceptor) noexcept { origin_interceptor.store(interceptor); }
 
 VerifiedScope::VerifiedScope() noexcept { ++verified_depth; }
 VerifiedScope::~VerifiedScope() { --verified_depth; }
@@ -215,5 +402,10 @@ unsigned runs() noexcept { return count.load(); }
 bool origin_hook_installed() noexcept { return original_run.load() != nullptr; }
 unsigned verified_run_count() noexcept { return verified_runs.load(); }
 unsigned external_run_count() noexcept { return external_runs.load(); }
-void clear_client_state() noexcept { client_state.store(nullptr); }
+void clear_client_state() noexcept {
+  client_state.store(nullptr);
+  pending_files.clear();
+  virtual_files.clear();
+  virtual_file_sequence = 0;
+}
 }  // namespace nl::client::prelude

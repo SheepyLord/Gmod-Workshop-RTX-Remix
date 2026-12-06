@@ -244,6 +244,54 @@ TEST_CASE("client prelude: native origin label distinguishes verified package ru
   CHECK(run_calls.back().origin == prelude::Origin::none);
 }
 
+TEST_CASE("client prelude: loaded file identity separates the observed server datatable path from local includes") {
+  using nl::client::prelude::Origin;
+  const auto classify = nl::client::prelude::classify_file_record;
+  CHECK(classify(true, "!addons/server/lua/autorun/client/probe.lua", "sha",
+                 "addons/server/lua/autorun/client/probe.lua", "sha") == Origin::server_file);
+  CHECK(classify(true, "!lua/autorun/client/probe.lua", "sha", "@lua/autorun/client/probe.lua", "sha") ==
+        Origin::server_file);
+  CHECK(classify(true, "addons/local/lua/autorun/client/probe.lua", "sha",
+                 "addons/local/lua/autorun/client/probe.lua", "sha") == Origin::local_file);
+  CHECK(classify(false, "addons/local/lua/a.lua", "sha", "addons/local/lua/a.lua", "sha") == Origin::local_file);
+  CHECK(classify(true, "!addons/server/lua/a.lua", "sha", "addons/server/lua/a.lua", "other") ==
+        Origin::external_client);
+  CHECK(classify(true, "!addons/server/lua/a.lua", "sha", "addons/other/lua/a.lua", "sha") ==
+        Origin::external_client);
+}
+
+TEST_CASE("client prelude: checked native transport has one stock startup exception") {
+  const auto classify = nl::client::prelude::classify_transport_route;
+  using nl::client::prelude::Origin;
+  constexpr std::string_view startup = "2870e23a6fb21d77bfab723c3b5a08ad97ee2517317393f03d4c39e5564d8761";
+  CHECK(classify(67146, 67146, "LuaCmd", "any") == Origin::server_luacmd);
+  CHECK(classify(65402, 65402, "LuaCmd", "any") == Origin::server_luacmd);
+  CHECK(classify(67146, 67146, "Startup", startup) == Origin::external_client);
+  CHECK(classify(67146, 67146, "Startup", "changed") == Origin::unattributed);
+  CHECK(classify(40478, 67146, "lua/includes/init.lua", "any") == Origin::unattributed);
+  CHECK(classify(39118, 65402, "lua/includes/init.lua", "any") == Origin::unattributed);
+  CHECK(classify(12345, 67146, "unknown", "any") == Origin::unattributed);
+}
+
+TEST_CASE("client prelude: a fresh virtual file observation distinguishes server bytes from local bytes") {
+  CHECK(prelude::virtual_lua_path("!addons/test/lua/nativeloader/guide_pages.lua").value_or("") ==
+        "nativeloader/guide_pages.lua");
+  CHECK(prelude::virtual_lua_path("!lua/autorun/client/test.lua").value_or("") == "autorun/client/test.lua");
+  CHECK(prelude::virtual_lua_path("addons/test/materials/test.vmt") == std::nullopt);
+  prelude::enable_known_origin_build(40478, 67146);
+  const auto before = prelude::observed_virtual_file("nativeloader/guide_pages.lua");
+  prelude::record_loaded_file(true, "!addons/test/lua/nativeloader/guide_pages.lua", "server-hash");
+  const auto server = prelude::observed_virtual_file("NATIVELOADER\\guide_pages.lua");
+  CHECK(server.sequence > before.sequence);
+  CHECK(server.server_datatable);
+  prelude::record_loaded_file(false, "addons/local/lua/nativeloader/guide_pages.lua", "local-hash");
+  const auto local = prelude::observed_virtual_file("nativeloader/guide_pages.lua");
+  CHECK(local.sequence > server.sequence);
+  CHECK(!local.server_datatable);
+  prelude::clear_client_state();
+  CHECK(prelude::observed_virtual_file("nativeloader/guide_pages.lua").sequence == 0);
+}
+
 namespace {
 // A stand-in for client.dll's code at a made-up address: `lea rdx, [rip+disp32]` naming `string_address` at `at`, then
 // `call` bytes `gap` bytes after it.

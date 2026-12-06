@@ -1,3 +1,4 @@
 #pragma once
 #include <string_view>
-inline constexpr std::string_view kClientBootstrap = R"NLCLIENT(@NL_CLIENT_BOOTSTRAP@)NLCLIENT";
+inline constexpr std::string_view kClientBootstrap = R"NLCLIENT(@NL_CLIENT_BOOTSTRAP_A@)NLCLIENT"
+                                                     R"NLCLIENT(@NL_CLIENT_BOOTSTRAP_B@)NLCLIENT";

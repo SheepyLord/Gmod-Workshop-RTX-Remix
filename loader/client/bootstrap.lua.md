@@ -1,5 +1,20 @@
 # bootstrap.lua
 
+On a remote RTX client the verified package keeps its `hook.Add` callbacks in a
+private table. One real engine carrier per event invokes them; the server view
+omits those carrier IDs while retaining ordinary hook behavior. Synthetic
+depth, `Think` and private-event probes and their console lines run only when
+the local `NL_ORIGIN_TRACE` diagnostic setting is present.
+The carrier calls each callback once, even when it returns nil, and gives an entity ID as
+the first argument only for entity-keyed hooks, matching the stock hook dispatcher.
+
+Verified package `CreateClientConVar` and client-side `CreateConVar` calls now mark only
+newly created names in the module's exact ownership set. A pre-existing server or
+local convar of the same name is not claimed. The original constructors still supply the
+real ConVar object to verified RTX Lua.
+The verified bootstrap asks the client module to
+refresh the server view once its own Lua is loaded, before it reports completion.
+
 Private client initializer embedded in gmsv_nlrtxclient_win64.dll (menu-side, never a server initializer). It receives only an immutable,
 hash-verified RTX script catalog from native code. It executes shared/client autoruns and local
 RTX entity definitions with scoped include/require/file helpers. All unrelated operations fall
@@ -54,6 +69,20 @@ individual files is not detectable reliably on the client, so autoruns are not f
 Owned OnGamemodeLoaded, PostGamemodeLoaded, Initialize and InitPostEntity registrations made while
 the payload loads are tracked and, if still registered with the same function, replayed once each
 in that order (those events happened before this late initialization). Registrations of other code
-are never replayed.
+are never replayed. The remote bootstrap runs only its owned tab, category and
+panel callbacks after the stock Sandbox menu exists, then recreates only its
+ToolMenu panel through the server-view refresh callback, which can reach the
+server-owned `g_SpawnMenu` panel. It leaves the rest of the spawn menu and the
+server's gamemode callbacks alone. A protected failure is recorded in the
+private payload errors. The refresh repeats after 1, 3 and 10 seconds to
+follow server libraries that rebuild their tool table late. It carries the
+private tab table captured after the owned callbacks, so a later stock menu
+reset cannot erase the source of those entries.
 
 ADR 0336: the catalog may hold other verified RTX packages' add-on Lua (their own add-on folders); the initializer runs every owned key in the same order and scope, so a package's Lua meets the RTX package's globals as in single player, and `NATIVELOADER_CLIENT_PAYLOAD.packages` copies the API's `packages`, the ids of the other packages that joined.
+
+The private table also adopts four known guard/model-preview hook IDs after
+their verified environments register them. The remote client uses the carrier
+route by default on the two checked Lua builds. A controlled Nova/DLib/ULib
+server and map-change test exercised the route; other hook libraries and
+unknown engine builds remain outside that evidence.

@@ -1,24 +1,35 @@
 #include "catalog.h"
 #include "bootstrap_data.h"
+#include "server_view_data.h"
 #include "addon_list.h"
 #include "disk_space.h"
 #include "former_rtx.h"
 #include "leftovers.h"
+#include "owned_paths.h"
 #include "steam_switch.h"
+#include "stock_lua.h"
 #include "system_facts.h"
 #include "update_request.h"
 #include "poll.h"
 #include "prelude.h"
 #include "nl/fs.h"
 #include "nl/game.h"
+#include "nl/sha256.h"
 #include <GarrysMod/Lua/Interface.h>
 #include <GarrysMod/Lua/LuaInterface.h>
 #include <GarrysMod/Lua/LuaShared.h>
 #include <windows.h>
+#include <array>
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
+#include <utility>
 
 namespace {
 using GarrysMod::Lua::ILuaBase;
@@ -26,10 +37,26 @@ using GarrysMod::Lua::ILuaInterface;
 using GarrysMod::Lua::ILuaShared;
 namespace Type = GarrysMod::Lua::Type;
 std::optional<nl::client::Catalog> catalog;
+std::optional<nl::client::OwnedPaths> owned_paths;
+std::unordered_set<std::string> owned_convars;
+std::string convar_key(std::string_view name) {
+  if (name.empty() || name.find('\0') != name.npos) return {};
+  std::string key(name);
+  std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+  return key;
+}
 ILuaShared* shared = nullptr;
 ILuaBase* menu = nullptr;
 ILuaBase* server = nullptr;  // ADR 0206: the engine's server state that required this module, for NativeLoaderLeftovers
 ILuaInterface* client = nullptr;
+ILuaInterface* server_view_state = nullptr;
+int server_view_ref = -1;
+int server_view_refresh_ref = -1;
+ILuaBase* disconnected_view_state = nullptr;
+nl::client::stock_lua::Build origin_build = nl::client::stock_lua::Build::none;
+using LoadFileFn = GarrysMod::Lua::File* (*)(void*, const std::string&, const std::string&, bool, bool);
+LoadFileFn traced_load_file = nullptr;
+void** traced_load_slot = nullptr;
 std::string status = "not initialized";
 std::filesystem::path verified_root;  // the game folder of the verified RTX start (ADR 0188)
 std::string rtx_item;                 // the Workshop item the verified RTX package came from, or empty (ADR 0189)
@@ -46,6 +73,331 @@ constexpr const char* kApi = "__NATIVELOADER_CLIENT_API";
 constexpr std::string_view kMenuScripts = "nativeloader/nativeloader/menu/";
 constexpr std::string_view kMenuReadable = "nativeloader/";
 constexpr const char* kMenuApi = "__NATIVELOADER_MENU_API";
+std::filesystem::path module_path(HMODULE module);
+void raw_set(ILuaBase* lua, int table, const char* key);
+
+std::wstring origin_trace_path() {
+  std::array<wchar_t, 4096> buffer{};
+  const DWORD size = GetEnvironmentVariableW(L"NL_ORIGIN_TRACE", buffer.data(), static_cast<DWORD>(buffer.size()));
+  return size && size < buffer.size() ? std::wstring(buffer.data(), size) : std::wstring{};
+}
+void origin_trace_line(std::string_view line) noexcept {
+  const auto target = origin_trace_path();
+  if (target.empty()) return;
+  const HANDLE file = CreateFileW(target.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                  OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+  DWORD written = 0;
+  WriteFile(file, line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
+  WriteFile(file, "\n", 1, &written, nullptr);
+  CloseHandle(file);
+}
+bool disconnect_filtered_client(ILuaBase* lua, std::string_view reason) noexcept {
+  if (!lua || disconnected_view_state == lua) return false;
+  origin_trace_line("fixture_env\tfail closed\t" + std::string(reason));
+  try {
+    const nl::client::prelude::VerifiedScope verified;
+    const int top = lua->Top();
+    lua->GetField(GarrysMod::Lua::INDEX_GLOBAL, "RunConsoleCommand");
+    if (!lua->IsType(-1, Type::Function)) {
+      lua->Pop();
+      return false;
+    }
+    lua->PushString("disconnect");
+    const bool requested = lua->PCall(1, 0, 0) == 0;
+    if (lua->Top() > top) lua->Pop(lua->Top() - top);
+    if (requested) disconnected_view_state = lua;
+    return requested;
+  } catch (...) { return false; }
+}
+std::string trace_field(std::string_view input) {
+  std::string result;
+  for (const unsigned char c : input) {
+    if (result.size() == 512) break;
+    result += c < 32 || c == 127 ? '_' : static_cast<char>(c);
+  }
+  return result;
+}
+GarrysMod::Lua::File* traced_load(void* owner, const std::string& name, const std::string& path_id,
+                                  bool from_datatable, bool from_file) {
+  auto* result = traced_load_file(owner, name, path_id, from_datatable, from_file);
+  try {
+    const std::string content_hash = result && result->contents.size() <= (2U << 20)
+        ? nl::sha256::of(result->contents) : "-";
+    if (result && content_hash != "-")
+      nl::client::prelude::record_loaded_file(from_datatable, result->name, content_hash);
+    origin_trace_line("load\t" + std::to_string(from_datatable) + "\t" + std::to_string(from_file) +
+                      "\t" + trace_field(name) + "\t" + trace_field(path_id) + "\t" +
+                      (result ? trace_field(result->source) : "-") + "\t" +
+                      (result ? trace_field(result->name) : "-") + "\t" + content_hash);
+  } catch (...) { }
+  return result;
+}
+void uninstall_origin_trace() noexcept {
+  origin_build = nl::client::stock_lua::Build::none;
+  if (!traced_load_slot || !traced_load_file) return;
+  DWORD protection = 0;
+  if (VirtualProtect(traced_load_slot, sizeof(void*), PAGE_READWRITE, &protection)) {
+    InterlockedExchangePointer(traced_load_slot, reinterpret_cast<void*>(traced_load_file));
+    DWORD ignored = 0;
+    VirtualProtect(traced_load_slot, sizeof(void*), protection, &ignored);
+  }
+  traced_load_slot = nullptr;
+  traced_load_file = nullptr;
+}
+void install_origin_trace() {
+  if (!shared) return;
+  const HMODULE module = GetModuleHandleW(L"lua_shared.dll");
+  if (!module) return;
+  const auto hash = nl::fs::hash_file(module_path(module)).sha256;
+  const bool poc_build = hash == "56fa0a521a4691d72d842e95d34c67db861df22ce34d46b1e6bb02735fbb8062";
+  const bool field_build = hash == "4c7f9eb43a3a83b5594410816492f8b6d94e92a6f1f548da6ca7ef78630a12de";
+  if (!poc_build && !field_build) {
+    origin_trace_line("trace\trefused: lua_shared.dll hash mismatch");
+    return;
+  }
+  auto** table = *reinterpret_cast<void***>(shared);
+  constexpr std::size_t kLoadFileSlot = 7;
+  HMODULE owner = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                         reinterpret_cast<LPCWSTR>(table[kLoadFileSlot]), &owner) || owner != module) {
+    origin_trace_line("trace\trefused: LoadFile slot is outside lua_shared.dll");
+    return;
+  }
+  auto** slot = &table[kLoadFileSlot];
+  DWORD protection = 0;
+  if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &protection)) return;
+  traced_load_file = reinterpret_cast<LoadFileFn>(*slot);
+  traced_load_slot = slot;
+  InterlockedExchangePointer(slot, reinterpret_cast<void*>(&traced_load));
+  DWORD ignored = 0;
+  VirtualProtect(slot, sizeof(void*), protection, &ignored);
+  origin_build = field_build ? nl::client::stock_lua::Build::field_main
+                             : nl::client::stock_lua::Build::poc_x64;
+  nl::client::prelude::enable_known_origin_build(field_build ? 39118 : 40478,
+                                                 field_build ? 65402 : 67146);
+  origin_trace_line("trace\tLoadFile and RunStringEx observers installed");
+}
+struct CloneReader {
+  const std::string* bytes;
+  bool used = false;
+};
+int clone_writer(lua_State*, const void* bytes, std::size_t size, void* context) {
+  auto* target = static_cast<std::string*>(context);
+  if (size > (2U << 20) - target->size()) return 1;
+  target->append(static_cast<const char*>(bytes), size);
+  return 0;
+}
+const char* clone_reader(lua_State*, void* context, std::size_t* size) {
+  auto* reader = static_cast<CloneReader*>(context);
+  if (reader->used) { *size = 0; return nullptr; }
+  reader->used = true;
+  *size = reader->bytes->size();
+  return reader->bytes->data();
+}
+LUA_FUNCTION_STATIC(CloneViewFunction) {
+  if (!LUA->IsType(1, Type::Function) ||
+      (!LUA->IsType(2, Type::Table) && !LUA->IsType(2, Type::Function))) { LUA->PushNil(); return 1; }
+  const HMODULE module = GetModuleHandleW(L"lua_shared.dll");
+  if (!module) { LUA->PushNil(); return 1; }
+  using Writer = int (*)(lua_State*, const void*, std::size_t, void*);
+  using Reader = const char* (*)(lua_State*, void*, std::size_t*);
+  using Dump = int (*)(lua_State*, Writer, void*);
+  using Load = int (*)(lua_State*, Reader, void*, const char*);
+  using GetUpvalue = const char* (*)(lua_State*, int, int);
+  using SetUpvalue = const char* (*)(lua_State*, int, int);
+  const auto dump = reinterpret_cast<Dump>(GetProcAddress(module, "lua_dump"));
+  const auto load = reinterpret_cast<Load>(GetProcAddress(module, "lua_load"));
+  const auto get_upvalue = reinterpret_cast<GetUpvalue>(GetProcAddress(module, "lua_getupvalue"));
+  const auto set_upvalue = reinterpret_cast<SetUpvalue>(GetProcAddress(module, "lua_setupvalue"));
+  if (!dump || !load || !get_upvalue || !set_upvalue) { LUA->PushNil(); return 1; }
+  auto* const state = LUA->GetState();
+  LUA->Push(1);
+  std::string bytes;
+  const int dump_result = dump(state, clone_writer, &bytes);
+  LUA->Pop();
+  if (dump_result != 0 || bytes.empty()) { LUA->PushNil(); return 1; }
+  CloneReader reader{&bytes};
+  const char* source = LUA->IsType(3, Type::String) ? LUA->GetString(3) : "@nativeloader/clone-probe";
+  if (load(state, clone_reader, &reader, source) != 0) { LUA->Pop(); LUA->PushNil(); return 1; }
+  const int clone_index = LUA->Top();
+  const std::string_view replace = LUA->IsType(4, Type::String) ? LUA->GetString(4) : "";
+  for (int index = 1; index <= 64; ++index) {
+    const char* name = get_upvalue(state, 1, index);
+    if (!name) break;
+    if (std::string_view(name) == replace) { LUA->Pop(); LUA->Push(2); }
+    if (!set_upvalue(state, clone_index, index)) { LUA->Pop(); LUA->PushNil(); return 1; }
+  }
+  return 1;
+}
+LUA_FUNCTION_STATIC(ViewOwnedPath) {
+  unsigned path_size = 0, realm_size = 0;
+  const char* path = LUA->IsType(1, Type::String) ? LUA->GetString(1, &path_size) : nullptr;
+  const char* realm = LUA->IsType(2, Type::String) ? LUA->GetString(2, &realm_size) : nullptr;
+  LUA->PushBool(!owned_paths || !path || !realm ||
+                owned_paths->hidden(std::string_view(path, path_size), std::string_view(realm, realm_size)));
+  return 1;
+}
+LUA_FUNCTION_STATIC(ViewOwnedWorkshopItem) {
+  unsigned length = 0;
+  const char* item = LUA->IsType(1, Type::String) ? LUA->GetString(1, &length) : nullptr;
+  LUA->PushBool(owned_paths && item && owned_paths->owns_workshop_item(std::string_view(item, length)));
+  return 1;
+}
+LUA_FUNCTION_STATIC(MarkOwnedConVar) {
+  unsigned length = 0;
+  const char* name = LUA->IsType(1, Type::String) ? LUA->GetString(1, &length) : nullptr;
+  if (name) {
+    auto key = convar_key(std::string_view(name, length));
+    if (!key.empty()) owned_convars.insert(std::move(key));
+  }
+  return 0;
+}
+LUA_FUNCTION_STATIC(ViewOwnedConVar) {
+  unsigned length = 0;
+  const char* name = LUA->IsType(1, Type::String) ? LUA->GetString(1, &length) : nullptr;
+  const auto key = name ? convar_key(std::string_view(name, length)) : std::string{};
+  LUA->PushBool(!key.empty() && owned_convars.contains(key));
+  return 1;
+}
+LUA_FUNCTION_STATIC(ViewServerLuaFile) {
+  unsigned length = 0;
+  const char* path = LUA->IsType(1, Type::String) ? LUA->GetString(1, &length) : nullptr;
+  const auto observed = path
+      ? nl::client::prelude::observed_virtual_file(std::string_view(path, length))
+      : nl::client::prelude::VirtualFileObservation{};
+  LUA->PushNumber(static_cast<double>(observed.sequence));
+  LUA->PushBool(observed.server_datatable);
+  return 2;
+}
+LUA_FUNCTION_STATIC(RefreshServerView) {
+  if (LUA != server_view_state || server_view_refresh_ref < 0) return 0;
+  const int top = LUA->Top();
+  LUA->ReferencePush(server_view_refresh_ref);
+  if (LUA->IsType(1, Type::Table)) LUA->Push(1); else LUA->PushNil();
+  if (LUA->PCall(1, 0, 0) != 0) {
+    origin_trace_line("fixture_env\trefresh failed");
+    if (LUA->Top() > top) LUA->Pop(LUA->Top() - top);
+  }
+  return 0;
+}
+std::optional<bool> intercept_origin_fixture(void* state, const char* filename, const char*, const char* source,
+                                             bool run, bool, bool, bool no_returns,
+                                             nl::client::prelude::Origin origin) noexcept {
+  if (shared && shared->GetLuaInterface(GarrysMod::Lua::State::SERVER)) return std::nullopt;
+  if (!run) return std::nullopt;
+  auto* lua = static_cast<ILuaInterface*>(state);
+  if (origin == nl::client::prelude::Origin::unattributed) {
+    disconnect_filtered_client(lua, "unattributed native Lua");
+    return false;
+  }
+  const bool server_root = filename && (origin == nl::client::prelude::Origin::server_luacmd ||
+                                        origin == nl::client::prelude::Origin::server_file);
+  if (!server_root) return std::nullopt;
+  if (!source || strnlen_s(source, 2U << 20) >= (2U << 20)) {
+    disconnect_filtered_client(lua, "missing or oversized server source");
+    return false;
+  }
+  if (origin == nl::client::prelude::Origin::server_file) {
+    // Stock client files are needed to create the Lua libraries used by the view itself.
+    // Accept only package-pinned stock bytes; every other server file enters the view.
+    try {
+      const std::size_t length = strnlen_s(filename, 512);
+      const std::size_t source_length = strnlen_s(source, 2U << 20);
+      if (length < 512 && source_length < (2U << 20)) {
+        const std::string_view name(filename, length);
+        if (name.starts_with("lua/") && name.find("..") == name.npos &&
+            name.find('\\') == name.npos && name.find(':') == name.npos &&
+            (!owned_paths || !owned_paths->hidden(name, "GAME"))) {
+          if (nl::client::stock_lua::matches(origin_build, name,
+                                            std::string_view(source, source_length)))
+            return std::nullopt;
+        }
+      }
+    } catch (...) { }
+  }
+  const int top = lua->Top();
+  try {
+    if (server_view_state != lua) {
+      server_view_state = lua; server_view_ref = -1; server_view_refresh_ref = -1;
+    }
+    if (server_view_ref < 0) {
+      const nl::client::prelude::VerifiedScope verified;
+      lua->PushBool(true);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_FILTER");
+      lua->PushBool(true);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_PRIVATE_HOOKS");
+      lua->PushBool(true);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_STOCK_API");
+      lua->PushBool(true);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CARRIER");
+      lua->PushBool(true);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_GLOBAL_SNAPSHOT");
+      lua->PushCFunction(CloneViewFunction);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CLONE");
+      lua->PushCFunction(ViewOwnedPath);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_OWNED");
+      lua->PushCFunction(ViewOwnedWorkshopItem);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_WORKSHOP");
+      lua->PushCFunction(ViewOwnedConVar);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CONVAR");
+      lua->PushCFunction(ViewServerLuaFile);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_SERVER_LUA");
+      lua->PushBool(!origin_trace_path().empty());
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_DIAGNOSTIC");
+      const bool initialized = lua->RunStringEx("@nativeloader/server-view-bootstrap", "",
+          kServerViewBootstrap.data(), true, true, true, false);
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_FILTER");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_PRIVATE_HOOKS");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_STOCK_API");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CARRIER");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_GLOBAL_SNAPSHOT");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CLONE");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_OWNED");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_WORKSHOP");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CONVAR");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_SERVER_LUA");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_DIAGNOSTIC");
+      if (!initialized || lua->Top() < top + 2 ||
+          !lua->IsType(-1, Type::Function) || !lua->IsType(-2, Type::Function)) {
+        origin_trace_line("fixture_env\tbootstrap failed");
+        if (lua->Top() > top) lua->Pop(lua->Top() - top);
+        disconnect_filtered_client(lua, "bootstrap failed");
+        return false;
+      }
+      server_view_refresh_ref = lua->ReferenceCreate();
+      server_view_ref = lua->ReferenceCreate();
+      origin_trace_line("fixture_env\tbootstrap ready");
+    }
+    lua->ReferencePush(server_view_ref);
+    lua->PushString(source);
+    lua->PushString(filename);
+    if (lua->PCall(2, -1, 0) != 0 || lua->Top() < top + 1 ||
+        !lua->IsType(top + 1, Type::Bool)) {
+      origin_trace_line("fixture_env\trunner failed");
+      if (lua->Top() > top) lua->Pop(lua->Top() - top);
+      disconnect_filtered_client(lua, "runner failed");
+      return false;
+    }
+    const bool ok = lua->GetBool(top + 1);
+    lua->Remove(top + 1);
+    std::string detail;
+    if (!ok && lua->Top() > top && lua->IsType(top + 1, Type::String))
+      detail = trace_field(lua->GetString(top + 1));
+    origin_trace_line(std::string("fixture_env\t") + (ok ? "executed\t" : "script error\t") +
+                      trace_field(filename) + (detail.empty() ? "" : "\t" + detail));
+    if (!ok || no_returns) {
+      if (lua->Top() > top) lua->Pop(lua->Top() - top);
+    }
+    if (!ok) disconnect_filtered_client(lua, "server script failed");
+    return ok;
+  } catch (...) {
+    origin_trace_line("fixture_env\tnative exception");
+    if (lua->Top() > top) lua->Pop(lua->Top() - top);
+    disconnect_filtered_client(lua, "native exception");
+    return false;
+  }
+}
 
 // Menu realm only: that state is ours.
 bool boolean(ILuaBase* lua, const char* key) {
@@ -315,6 +667,8 @@ bool run_prelude(void* state) noexcept {
   try {
     auto* lua = static_cast<ILuaInterface*>(state);
     if (!catalog || !lua || !lua->IsClient()) return false;
+    server_view_state = nullptr; server_view_ref = -1; server_view_refresh_ref = -1;
+    disconnected_view_state = nullptr;
     const nl::client::prelude::VerifiedScope verified;
     lua->PushBool(true);
     raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, nl::client::prelude::kMarker);
@@ -395,6 +749,15 @@ LUA_FUNCTION_STATIC(InitializeClient) {
   LUA->PushString("list"); LUA->PushCFunction(List); LUA->RawSet(-3);
   LUA->PushString("finish"); LUA->PushCFunction(Finish); LUA->RawSet(-3);
   LUA->PushString("identity"); LUA->PushString(catalog->identity.c_str()); LUA->RawSet(-3);
+  LUA->PushString("private_hooks_probe");
+  LUA->PushBool(true);
+  LUA->RawSet(-3);
+  LUA->PushString("carrier_probe");
+  LUA->PushBool(true);
+  LUA->RawSet(-3);
+  LUA->PushString("diagnostic"); LUA->PushBool(!origin_trace_path().empty()); LUA->RawSet(-3);
+  LUA->PushString("mark_convar"); LUA->PushCFunction(MarkOwnedConVar); LUA->RawSet(-3);
+  LUA->PushString("refresh_view"); LUA->PushCFunction(RefreshServerView); LUA->RawSet(-3);
   // ADR 0336: the other verified packages whose Lua the snapshot holds, for the payload's record.
   LUA->PushString("packages");
   LUA->CreateTable();
@@ -628,7 +991,11 @@ GMOD_MODULE_OPEN() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                             reinterpret_cast<LPCWSTR>(&catalog), &pinned)) throw std::runtime_error("Cannot keep the RTX client bootstrap loaded");
     catalog = std::move(snapshot);
+    owned_convars.clear();
+    owned_paths.emplace(*journal->current, catalog->packages);
     menu = LUA;
+    install_origin_trace();
+    nl::client::prelude::set_origin_interceptor(&intercept_origin_fixture);
     verified_root = root;
     rtx_item = workshop_item(*journal->current);
     footprints = nl::client::package_footprints(*journal->current);
@@ -642,7 +1009,9 @@ GMOD_MODULE_OPEN() {
     status += "; menu scripts " + std::to_string(run_menu_scripts(LUA));
     status += install_prelude();
   } catch (const std::exception& error) {
-    status = error.what(); catalog.reset(); shared = nullptr; menu = nullptr;
+    uninstall_origin_trace();
+    nl::client::prelude::set_origin_interceptor(nullptr);
+    status = error.what(); catalog.reset(); owned_paths.reset(); shared = nullptr; menu = nullptr;
   }
   LUA->CreateTable(); LUA->PushCFunction(Status); LUA->SetField(-2, "Status");
   if (catalog && menu==LUA && nl::client::update_request(verified_root)) {
@@ -663,9 +1032,13 @@ GMOD_MODULE_CLOSE() {
   if (server == LUA) server = nullptr;
   if (menu == LUA) {
     try { hook(LUA, false); } catch (...) { }
+    nl::client::prelude::set_origin_interceptor(nullptr);
+    server_view_state = nullptr; server_view_ref = -1; server_view_refresh_ref = -1;
     nl::client::prelude::clear_client_state();
     release_adopted_files();
     menu = nullptr; client = nullptr; shared = nullptr; catalog.reset(); verified_root.clear(); rtx_item.clear();
+    owned_paths.reset();
+    owned_convars.clear();
     footprints.clear();
   }
   return 0;

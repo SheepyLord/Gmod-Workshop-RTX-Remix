@@ -8,6 +8,12 @@ The host reports the two results in its exit code. The test holds the fixture pr
 bounds each wait. CTest runs it separately so a fixture ending in another test cannot disappear during
 its process snapshot.
 
+`test_owned_paths.cpp` checks the diagnostic server view's journal-owned files,
+virtual Lua paths, Workshop IDs, and search-path normalization. `test_stock_lua.cpp`
+checks that only the pinned stock Lua path and build column can qualify for the
+early exception. The generator's `--check` mode validates all 276 digests
+against the two existing game copies, with the field column depot-verified.
+
 `test_module.cpp` checks the `poll.h` throttle and attempt bound, and reads `module.cpp` (its path is
 a compile definition) for the contracts a unit test cannot reach without a game: no field access
 on the client realm, the temporary API raw-set inside the protected initializing step, Poll only

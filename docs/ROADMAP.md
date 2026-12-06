@@ -1,5 +1,20 @@
 # Roadmap
 
+**The filtered server-Lua field candidate is in its Release and install gate.**
+Two checked game builds classify controlled server files and inbound `LuaCmd`;
+the pinned stock Lua list and a real oversized-file test cover the early
+exception and one disconnect path. Nova/DLib/ULib, a two-map dedicated run,
+single-player, a listen host and the remote RTX Remix tab passed selected
+checks. The user chose to keep `gmod.GetGamemode()` real, so three guard
+callbacks and the menu remain deliberately inspectable; arbitrary probes and
+future game builds are not proved invisible. [ADR 0356](decisions/0356-filtered-server-lua-view-with-gamemode-exception.md)
+· [evidence](handover/server-invisible-report.md#field-candidate-and-gamemode-exception-2026-12-06).
+
+The Release gate passed after a transient test-cleanup failure and a test
+environment correction; the pinned package has the same content digest as
+the multiplayer-tested candidate. The next step is the field snapshot and
+local installation, with the gamemode and menu visibility limits documented.
+
 **The copied field-build server-view gate is still open.** Exact-hash tracing identified
 server files and inbound `LuaCmd` on that build. A delayed root include escaped the first
 interceptor and read the real RTX prelude; broadening the PoC interceptor closed that

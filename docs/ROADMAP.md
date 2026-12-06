@@ -9,6 +9,10 @@ fail-closed disconnect and cannot support a universal invisibility claim. No fie
 or publication. [ADR 0355](decisions/0355-field-build-server-view-remains-diagnostic.md)
 · [evidence](handover/server-invisible-report.md#field-build-same-interface-filter-gate-2026-12-06).
 
+A later diagnostic forced-failure probe requested a local disconnect before its server
+probe ran, but did not classify every unsupported entry or API. Normal operation of the
+same copied-build DLL still had zero Lua errors. The deployment gate remains open.
+
 **The same-state filter failed the DLib/ULib compatibility gate.** A PoC package DLL
 hid its selected server-Lua traces and made private RTX hooks run, but server-delivered
 DLib and ULib callbacks remained in the filtered view while the engine never called

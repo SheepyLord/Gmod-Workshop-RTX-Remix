@@ -196,6 +196,7 @@ cvars.AddChangeCallback("remix_physgun_intensity", function(name, old, new)
 end, "PhysgunColorSync_Intensity")
 
 -- Console commands
+local StartPeriodicChecks
 concommand.Add("remix_physgun_refresh", function()
     PhysgunColorSync.MaterialHashes = {} -- Clear all hashes to force re-scan
     PhysgunColorSync.RefreshHashes()
@@ -203,9 +204,7 @@ concommand.Add("remix_physgun_refresh", function()
     PhysgunColorSync.ApplyColor()
     
     -- Restart the checks
-    PeriodicCheckCount = 0
-    ThinkCheckCount = 0
-    timer.Simple(0.5, PeriodicHashCheck)
+    if StartPeriodicChecks then StartPeriodicChecks(true) end
     
     print("[PhysgunColorSync] Refreshed physgun material hashes and applied color")
 end, nil, "Refresh physgun material hashes and reapply color")
@@ -235,7 +234,10 @@ end, nil, "Show physgun color sync debug info")
 -- Persistent check to ensure hashes are acquired and color is applied
 local PeriodicCheckCount = 0
 local MaxPeriodicChecks = 30 -- Check for up to 60 seconds (30 * 2s intervals)
-local function PeriodicHashCheck()
+local PeriodicGeneration = 0
+local PeriodicActive = false
+local function PeriodicHashCheck(generation)
+    if generation ~= PeriodicGeneration or not PeriodicActive then return end
     PeriodicCheckCount = PeriodicCheckCount + 1
     
     local count = table.Count(PhysgunColorSync.MaterialHashes)
@@ -244,6 +246,7 @@ local function PeriodicHashCheck()
     -- Always try to refresh hashes if we don't have them all
     if count < expectedCount then
         PhysgunColorSync.RefreshHashes()
+        count = table.Count(PhysgunColorSync.MaterialHashes)
     end
     
     -- Always try to apply color (it will skip if nothing changed)
@@ -251,16 +254,33 @@ local function PeriodicHashCheck()
     
     -- Stop early if we found all materials AND successfully applied color
     if count >= expectedCount and PhysgunColorSync.LastColor ~= nil then
+        PeriodicActive = false
         print(string.format("[PhysgunColorSync] All %d materials found and color applied - stopping periodic checks", count))
         return
     end
     
     -- Keep checking periodically if we haven't found everything or haven't applied yet
     if PeriodicCheckCount < MaxPeriodicChecks then
-        timer.Simple(2, PeriodicHashCheck)
+        timer.Simple(2, function() PeriodicHashCheck(generation) end)
     else
+        PeriodicActive = false
         print(string.format("[PhysgunColorSync] Reached max periodic checks (%d/%d materials found)", count, expectedCount))
     end
+end
+StartPeriodicChecks = function(restart)
+    if restart then
+        PeriodicGeneration = PeriodicGeneration + 1
+        PeriodicActive = false
+    elseif PeriodicActive then
+        return
+    end
+    if table.Count(PhysgunColorSync.MaterialHashes) >= #PhysgunColorSync.PhysgunMaterials
+        and PhysgunColorSync.LastColor ~= nil then return end
+    PeriodicGeneration = PeriodicGeneration + 1
+    PeriodicCheckCount = 0
+    PeriodicActive = true
+    local generation = PeriodicGeneration
+    timer.Simple(0.5, function() PeriodicHashCheck(generation) end)
 end
 
 -- Hook when player switches to physgun - materials will definitely be loaded then
@@ -285,8 +305,14 @@ hook.Add("PlayerSpawn", "PhysgunColorSync_Spawn", function(ply)
 end)
 
 -- Hook for when game is fully loaded (more reliable than InitPostEntity)
+local HUDGeneration = 0
 local function SetupHUDPaintHook()
+    HUDGeneration = HUDGeneration + 1
+    local generation = HUDGeneration
+    local firstFrameDone = false
     hook.Add("HUDPaint", "PhysgunColorSync_FirstFrame", function()
+        if firstFrameDone or generation ~= HUDGeneration then return end
+        firstFrameDone = true
         -- Run once on first HUDPaint, then remove self
         hook.Remove("HUDPaint", "PhysgunColorSync_FirstFrame")
         
@@ -295,8 +321,7 @@ local function SetupHUDPaintHook()
         
         timer.Simple(1, function()
             PhysgunColorSync.Initialize()
-            PeriodicCheckCount = 0
-            timer.Simple(0.5, PeriodicHashCheck)
+            StartPeriodicChecks()
         end)
     end)
 end
@@ -307,12 +332,17 @@ SetupHUDPaintHook()
 -- Think hook to continuously check for materials during early gameplay
 local ThinkCheckCount = 0
 local MaxThinkChecks = 300 -- Check for 10 seconds (300 frames at 30fps, 150 at 60fps)
+local ThinkGeneration = 0
 local function SetupThinkHook()
     -- Remove old hook if exists
     hook.Remove("Think", "PhysgunColorSync_EarlyCheck")
     ThinkCheckCount = 0
+    ThinkGeneration = ThinkGeneration + 1
+    local generation = ThinkGeneration
+    local stopped = false
     
     hook.Add("Think", "PhysgunColorSync_EarlyCheck", function()
+        if stopped or generation ~= ThinkGeneration then return end
         ThinkCheckCount = ThinkCheckCount + 1
         
         -- Check if we already have all materials
@@ -321,6 +351,7 @@ local function SetupThinkHook()
         
         if count >= expectedCount then
             -- Found everything, stop checking
+            stopped = true
             hook.Remove("Think", "PhysgunColorSync_EarlyCheck")
             print("[PhysgunColorSync] All materials found - stopping Think hook checks")
             return
@@ -338,6 +369,7 @@ local function SetupThinkHook()
         
         -- Remove hook after max checks
         if ThinkCheckCount >= MaxThinkChecks then
+            stopped = true
             hook.Remove("Think", "PhysgunColorSync_EarlyCheck")
             print(string.format("[PhysgunColorSync] Think hook timeout (%d/%d materials found)", count, expectedCount))
         end
@@ -350,7 +382,6 @@ SetupThinkHook()
 -- Initialize when the player spawns
 hook.Add("InitPostEntity", "PhysgunColorSync_Init", function()
     -- Reset state on map load - force fresh application
-    PeriodicCheckCount = 0
     PhysgunColorSync.LastColor = nil  -- Clear cache to force re-application
     
     -- Re-add hooks for this map load
@@ -359,17 +390,16 @@ hook.Add("InitPostEntity", "PhysgunColorSync_Init", function()
     
     timer.Simple(0.5, function()
         PhysgunColorSync.Initialize()
-        timer.Simple(0.5, PeriodicHashCheck)
+        StartPeriodicChecks(true)
     end)
 end)
 
 -- Also try to initialize if already in-game
 if LocalPlayer and IsValid(LocalPlayer()) then
-    PeriodicCheckCount = 0
     PhysgunColorSync.LastColor = nil  -- Clear cache to force re-application
     timer.Simple(0.5, function()
         PhysgunColorSync.Initialize()
-        timer.Simple(0.5, PeriodicHashCheck)
+        StartPeriodicChecks()
     end)
 end
 

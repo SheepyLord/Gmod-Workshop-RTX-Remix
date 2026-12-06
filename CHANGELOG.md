@@ -6,6 +6,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Physgun colour on remote servers (2026-12-06)
+
+- **Players no longer get a flashing console from repeated physgun material timeout messages on remote maps; server owners receive no new client command or network traffic.** The RTX fixes stop each early hook and periodic timer chain once, even when a server's replacement hook library keeps dispatching a removed callback. A missing effect material still leaves the other physgun colours active.
+
 ### Filtered server Lua view (2026-12-06)
 
 - **Players keep server add-ons' priority hooks and RTX material fixes on the reviewed RXBreach servers; server owners no longer see the four Srlion priority errors or the package stack they exposed.** The view keeps the reviewed hook library's small server-owned priority tables by identity, and the RTX fixes skip incomplete model texture entries instead of ending a map's material collection. [ADR 0359](docs/decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md).

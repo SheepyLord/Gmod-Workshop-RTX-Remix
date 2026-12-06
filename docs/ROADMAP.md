@@ -1,5 +1,14 @@
 # Roadmap
 
+**Physgun console spam follow-up (2026-12-06).** A remote map may never track
+one of seven physgun effect materials. The RTX fixes' stopped `Think` hook
+could still be dispatched by a replacement hook library, and several timer
+chains printed the same terminal message. The package now makes stopped
+callbacks inert and keeps one bounded periodic chain per map. The copied
+client reproduced 6/7 with one periodic terminal line; the field client
+stayed at 6/7 with no repeated lines and zero Lua errors. The user's
+gamemode and menu visibility exceptions remain.
+
 **Public-server priority and material follow-up deployed (2026-12-06).** The
 prior `si4` package joined a supplied RXBreach server but caused four Srlion
 priority errors that named the package bootstrap. A bounded copied-client

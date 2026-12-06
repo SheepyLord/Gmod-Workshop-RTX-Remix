@@ -13,7 +13,9 @@ skybox (2026-11-20), MP = gm_mallparking, an underground mall's parking garage w
 gm_boreas, a snowy landscape of that size over an underground research base (2026-11-22), HP = Half-Life 2
 PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md`), AH = Atmospheric House, a
 furnished two-storey house closed in black panels (2026-12-01), GM = gm_gmall_2, Garry's Mall 2: a mall of 42 stores by as many mappers, 4,448 textures (2026-12-02), VP =
-gm_vacationpool, Vacation Pool: a motel's indoor pool and hot tub in a sunroom hall, 132 textures (2026-12-06).
+gm_vacationpool, Vacation Pool: a motel's indoor pool and hot tub in a sunroom hall, 132 textures (2026-12-06), AM = gm_abandoned_mall, an abandoned mall's two-storey atrium under a broken
+skylight, 163 textures (2026-12-06), AA = gm_atmospheric_apartment, a loft apartment of The Sims 2 furniture among
+tower blocks, 195 textures (2026-12-06).
 
 ## Getting the map
 
@@ -189,6 +191,17 @@ gm_vacationpool, Vacation Pool: a motel's indoor pool and hot tub in a sunroom h
   spread), and props culled to the view gained nothing: leave the RTX package's whole-map drawing.
 - The first frame-time pass after a fresh package deploy put two outdoor views 5 ms high (22 against 19 ms); an A/B pass
   right after measured them at stock plus 2.5. Take timings from a second pass.
+
+**What a map's lights cost, measured in one launch** (AM, AA, 2026-12-06, RTX 5090, 4K)
+- The mall's 12 inset lights cost 1.1-1.2 ms and the remaster ran faster than stock (21.3 against 22.8 ms). The
+  apartment's lights cost 2.5-3.2 ms on every view, switched off and on three times in a row (`<prefix>_lights 0|1`).
+  Merging identical lights (57 to 38), no volumetric part and lighting only the camera's PAS or PVS left that as it was;
+  the first N lights in the kitchen cost 0.6 ms for one, 1.3 for 4, 1.5 for 12 and 2.8 for 38. The rooms need them by
+  day (stock RTX leaves the bathroom black): kept, the cost stated in the docs.
+- Separate frame-time passes of the same build spread by 0.6 ms: a change smaller than that shows only in an A/B that
+  alternates inside one launch.
+- A light-subset test that keeps the original list in a table of its own (`lightsSaved`) survives the add-on's reload
+  and brings the old lights back when it restores: clear the table before trusting a later measurement.
 
 ## Loading
 
@@ -634,6 +647,13 @@ gm_vacationpool, Vacation Pool: a motel's indoor pool and hot tub in a sunroom h
   alpha-blended white foam lit by the room (`blend_type 0`, coverage from the bubbles' brightness) it passed by day and
   read as murky grey clouds at night: left out (IGNORE), the tub calm under RTX Water's pool profile like the pool.
 
+**Props counted by the skin they are placed with** (AA, AM, 2026-12-06)
+- `inventory.py` counted every material of a model. The Sims 2 props carry up to 13 skins (colour variants): counted
+  with all of them the apartment had 591 textures; counted by the placed skin's family and the mesh slots that skin
+  draws (`mdlgeo.meshes`, `texture_index`), 195. The pipeline copies from gm_atmospheric_apartment's on count this way.
+- The same count tells lights apart: the mall's fluorescent fixtures are placed with their off skins, and only its 12
+  round inset lights with the lit one (`gen_lights_fix.py`, `skins`).
+
 ## AI albedo with OpenAI's image model
 
 **Re-rendering each albedo before PBRify** (AG, the user's request, 2026-11-18)
@@ -1014,6 +1034,26 @@ request "avoid wasting usage", 2026-11-20)
   composed material from `overrides.json`. Panels at 3500 K over a tan deck turned the hall orange by bounce (4000 K
   instead); underwater lamps at radiance 600 made the water milky (120).
 
+**Saturated light entities in small rooms** (AA, AM, 2026-12-06)
+- The apartment's mapper lit it with 50 point and 5 spot entities of brightness 2-10 in strong colours (green LED
+  strips, blue and purple washes, an orange fire). `gen_lights.py`'s `desaturate` spares saturated colours by design
+  (LED strips), and under path tracing each flooded its room: the living room orange, green and blue casts in the loft.
+  `max_saturation` (0.6) pales an entity's colour toward white until its saturation is at most that; the fireplace's
+  projected lamp got 0.75 (`projectors.max_saturation`) at a quarter of its level, and the fire's own light was halved
+  by a region scale.
+- Grids and rows of the same light (a 12-light ceiling grid, a 9-light strip): `merge` with a span (64 units) makes
+  each group one sphere at its centre, the radius grown by the square root of its count; the pictures did not change
+  (nor the cost, above).
+- Inset lights at 3500 K and radiance 250 flooded the mall's shops orange; at 4000 K and 90 they light them as
+  fixtures do.
+
+**A city's windows lit only at night** (AA)
+- The tower blocks around the apartment draw their windows with `$selfillum`: lit all day under RTX. Each facade has
+  two tag textures (the same pixels, one texel's low bit changed: hashes of their own): a day tag whose material has
+  no emission and a night tag with the composed emission from the `$selfillum` mask (`emit_selfillum` 4.0). The add-on
+  binds one or the other with `Material:SetTexture` by the sun (`city.lua`, `UpdateCity`) and the original texture on
+  unload (`gen_handmade.py`).
+
 ## Mirrors, sprites and map clean-up
 
 **Mirrors missing** (MH, 2026-10-27)
@@ -1230,6 +1270,18 @@ request "avoid wasting usage", 2026-11-20)
   console text or captures the window runs through the same launcher with the same desktop name, since window messages
   and window searches do not cross desktops.
 
+**Map changes, black frames and PowerShell lists** (AM, AA, 2026-12-06)
+- `RunConsoleCommand("map", ...)` is refused from Lua: change map through the console (`game.console("map ...")`). A
+  second map in the same game saves a launch.
+- A stock tour may draw a truly black frame (the apartment's bathroom: no light reaches it). `game.py`'s window capture
+  fell back to a screen grab for a frame darker than 8, and a hidden desktop has no screen: "screen grab failed", and
+  the tour stopped. The capture now keeps the black frame.
+- In PowerShell `$list = @() | Where-Object {...}` is `$null`, and adding strings to `$null` concatenates them: the
+  OpenAI driver sent one request whose argument was every name. Start a list with `$list = @()` alone.
+- The mall's first start in a fresh game spent 8.7 s in the add-on's start timer; the next loads, the apartment's first
+  start and the package's took 26-80 ms. The add-ons log their start in parts (`[ABMRTX] started (ms: tags, settings,
+  categories, lights, zone)`), so a slow first start names its step.
+
 ## Packaging and licensing
 
 **Every replacement in 4 GB** (GM, 2026-12-02)
@@ -1269,3 +1321,8 @@ request "avoid wasting usage", 2026-11-20)
 - Hash replacements are global. Backrooms replaced 209 base-game textures, so they look Backrooms-tuned on
   every map; on modern_house five textures kept other mods' versions because those folders sort first.
   Decide per texture (tag, leave to Remix, or accept) and tell the user.
+
+**Pack at the size rules' highest density even when the build fits** (AM, AA, 2026-12-06)
+- A budget that holds the whole build keeps every file as built (the mall 1.45 GB, the apartment 715 MB). A budget just
+  under it makes `pack_mod.py` choose by its rules, at their highest density (16 texels a unit): the mall 773 MB, the
+  apartment 427 MB. The packages' tours matched the development builds' (mean pixel difference 0.5-3.9 of 255).

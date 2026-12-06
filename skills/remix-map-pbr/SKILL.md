@@ -71,7 +71,14 @@ night-dark at noon) and merged lens patches (about $58 in realtime for 785 kept)
 (`source/gm_vacationpool_rtx/tools`, branch `claude/vacpool-rtx`) is Garry's Mall 2's for a small map, a motel's
 indoor pool: every texture it shows, sizes by where the player is, the sunroom roof's opaque swatches as tinted glass
 and translucent panels, BGR888 textures hashed as the game uploads them, and night-only lights where an API light's
-fixed cost buys nothing by day ($3.96 in realtime for 32 kept).
+fixed cost buys nothing by day ($3.96 in realtime for 32 kept). gm_abandoned_mall (`source/gm_abandoned_mall_rtx/tools`, branch
+`claude/abmall-rtx`) and gm_atmospheric_apartment (`source/gm_atmospheric_apartment_rtx/tools`, branch
+`claude/atapt-rtx`) are Vacation Pool's: an abandoned mall's atrium lit by the fixtures placed with their lit skin,
+its railing and broken panes tagged out of the particle list ($4.04 in realtime for 81 kept, 42 of them reused); a
+loft apartment of The Sims 2 furniture with props counted by the skin they are placed with (591 to 195 textures), the
+mapper's saturated lights paled and identical ones merged, and the city's `$selfillum` windows lit only at night
+through day and night tags ($3.80 in realtime for 91 kept, 7 of them reused); both packed at the size rules' highest
+density though the builds fit.
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it
@@ -488,6 +495,7 @@ calling them standards for a new map):
 | Backlit grass or leaves lavender or white | A grey thin-opaque scattering albedo: give it the foliage's green |
 | Every view slower by the same share | Another program on the GPU (`nvidia-smi`), a game or streaming: measure stock and remaster back to back and report ratios; it never blocks the test |
 | The game ends seconds after a screenshot (vphysics.dll access violation, or "CUtlStack::EnsureCapacity ran out of memory!") | The map underflows the material system's stacks ("PopMatrix: Underflow!" in the console) and the `jpeg` command's push then fails: capture the window (gm_stelliferous's `game.screenshot`); with that map's add-on running there was no underflow (lessons, ST) |
+| A tour stops with "OSError: screen grab failed" on the hidden desktop | The frame is truly black (stock RTX in a room no light reaches) and the window capture fell back to a screen grab, which a hidden desktop has none of | Keep the black frame: `game.py` from gm_atmospheric_apartment's copy on (lessons, AA) |
 | A space station under a blue daytime sky | The companion's physical sky: draw the map's skybox and an API sun from the add-on, and answer `NativeLoaderSkyFixed` from its load so the companion keeps out also under the player's own sky (ADR 0248; lessons, ST); without an API sun, a sky file (`"sky": "map"`, ADR 0249) does it with no Lua. The player's chat line at the map's start names the sky and how to switch; `nativeloader_sky_status` says why |
 | Station windows an opaque blue sheet | Refract-shader glass has no colour texture: a clear glass material on the windows' live hash (`extra_hashes`) |
 | Outdoors night-dark at noon under a black sky with dark arcs, no sun shadows | The map's own copy of its skybox: no conf list knows its hashes and gmRTX's categoriser logs `Sky: 0`, so Remix draws a cube of pictures around the camera. Mark the skybox textures as sky (category `1 << 2`) from the add-on (lessons, GM) |

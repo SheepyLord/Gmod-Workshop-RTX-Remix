@@ -1,6 +1,6 @@
 # RTX package visibility on other players' servers — Phase 1 plan
 
-Status: **Phase 1 survey revised and Phase 2 boundary approved, 2026-12-05**. The user chose to keep RTX and the enhancement packages active while reducing what servers and server-run probes can learn, to prevent false bans. The inventory below tests that broad goal rather than treating Nova Defender compatibility as the whole result. The user authorized changes to this project's Lua and native modules, PoC and dedicated-server tests, and an independent worktree. No change to Nova Defender or the field install is authorized.
+Status: **Phase 1 survey revised and Phase 2 boundary approved, 2026-12-05**. The user chose to keep RTX and the enhancement packages active while reducing what servers and server-run probes can learn, to prevent false bans. The inventory below tests that broad goal rather than treating Nova Defender compatibility as the whole result. The user authorized changes to this project's Lua and native modules, PoC and dedicated-server tests, and an independent worktree. On 2026-12-06 the user also authorized a backed-up field deployment **after this round is finished**. The current diagnostic filter has not passed that gate. Nova Defender and other third-party code remain unchanged.
 
 ## Boundary and prior work
 

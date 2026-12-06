@@ -1,5 +1,14 @@
 # Roadmap
 
+**The copied field-build server-view gate is still open.** Exact-hash tracing identified
+server files and inbound `LuaCmd` on that build. A delayed root include escaped the first
+interceptor and read the real RTX prelude; broadening the PoC interceptor closed that
+specific path. The latest selected Nova/DLib run had zero Lua errors and its three shader
+capability answers matched the loader-off control, but the view is diagnostic, lacks a
+fail-closed disconnect and cannot support a universal invisibility claim. No field install
+or publication. [ADR 0355](decisions/0355-field-build-server-view-remains-diagnostic.md)
+· [evidence](handover/server-invisible-report.md#field-build-same-interface-filter-gate-2026-12-06).
+
 **The same-state filter failed the DLib/ULib compatibility gate.** A PoC package DLL
 hid its selected server-Lua traces and made private RTX hooks run, but server-delivered
 DLib and ULib callbacks remained in the filtered view while the engine never called

@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0355](0355-field-build-server-view-remains-diagnostic.md) | Keep the copied-field-build same-interface view in the PoC until fail-closed and compatibility gates pass | Rejected for deployment 2026-12-06 |
 | [0354](0354-same-state-view-breaks-server-hook-libraries.md) | Do not ship the same-state view: DLib and ULib callbacks stop reaching the engine | Rejected 2026-12-05 |
 | [0353](0353-filtered-hook-view-leaks-guard-source.md) | Do not ship the filtered hook view: server Lua still reaches a render-guard wrapper | Rejected 2026-12-05 |
 | [0352](0352-same-state-filter-fails-live-hook-semantics.md) | Do not ship the same-state view: a filtered hook table ceased to be live | Rejected 2026-12-05 |

@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0354](0354-same-state-view-breaks-server-hook-libraries.md) | Do not ship the same-state view: DLib and ULib callbacks stop reaching the engine | Rejected 2026-12-05 |
 | [0353](0353-filtered-hook-view-leaks-guard-source.md) | Do not ship the filtered hook view: server Lua still reaches a render-guard wrapper | Rejected 2026-12-05 |
 | [0352](0352-same-state-filter-fails-live-hook-semantics.md) | Do not ship the same-state view: a filtered hook table ceased to be live | Rejected 2026-12-05 |
 | [0351](0351-server-lua-result-filter-fails-origin-gate.md) | Stop same-state result filtering when server Lua origin cannot be authenticated across `LuaCmd` and dynamic compilation | Rejected 2026-12-05 |

@@ -1,5 +1,13 @@
 # Roadmap
 
+**The same-state filter failed the DLib/ULib compatibility gate.** A PoC package DLL
+hid its selected server-Lua traces and made private RTX hooks run, but server-delivered
+DLib and ULib callbacks remained in the filtered view while the engine never called
+them. Loader-off controls ran 3,728 and 3,828 public `Think` calls respectively;
+filtered RTX ran **0/0**. Included-file errors were trapped, not reported as game Lua
+errors. No filter shipped. [ADR 0354](decisions/0354-same-state-view-breaks-server-hook-libraries.md)
+· [evidence](handover/server-invisible-report.md#same-state-dlib-and-ulib-compatibility-gate-2026-12-05).
+
 **A later same-state view still leaked render-guard functions.** The PoC kept the public hook
 table live and repaired a loaded-module identity mismatch, but server-delivered Lua reached
 the guard through `hook.Call` and `hook.Add` introspection. A matched late probe confirmed

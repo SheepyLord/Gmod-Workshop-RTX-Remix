@@ -2,6 +2,22 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Same-state DLib/ULib compatibility gate failed** on
+  `codex/rtx-server-si`: a PoC-only package DLL hid selected RTX names and kept verified
+  private callbacks running through 100 engine carriers. It also preserved a server
+  include's four return slots. In matched loader-off controls, DLib's public `Think`
+  callback ran 3,728 times and ULib's 3,828; in filtered RTX sessions both ran **0**.
+  Seven DLib and one ULib included-file errors were trapped even though the game logged
+  zero Lua errors. [ADR 0354](../decisions/0354-same-state-view-breaks-server-hook-libraries.md)
+  and the [report](server-invisible-report.md#same-state-dlib-and-ulib-compatibility-gate-2026-12-05)
+  point to `out/server-invisible/provenance/{hook-libs-source,includes2-mp,dlib-loaderoff,ulib-mp,ulib-loaderoff}/`.
+  The tracked experiment was restored; the earlier `nodebug` PoC package loaded
+  `gm_construct` with zero Lua errors. Eight untracked experimental source files remain
+  after automatic approval review blocked deletion; the restored CMake list excludes
+  them. Next: design and prove a native bridge for server-owned hook dispatch and
+  metatable extensions before trying another filter. The true no-loader PoC exited before
+  a map; the user chose to keep field-game windows open and use a labeled loader-off
+  control. No field install, DeepSeek worktree, `main` or Workshop change.
 - **2026-12-05 · Codex · Filtered hook view still leaks the guard** on `codex/rtx-server-si`:
   a PoC-only same-state filter fixed the earlier live-table and loaded-module identity checks,
   but a bounded server Lua walk still found a render-guard callback through `hook.Call`, and

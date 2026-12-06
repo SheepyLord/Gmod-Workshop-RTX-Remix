@@ -1,5 +1,33 @@
 # Research notes
 
+## Server-delivered includes and hook-library compatibility (2026-12-05, Codex)
+
+- The PoC `ILuaShared::LoadFile`/`RunStringEx` trace recorded DLib and ULib client files
+  as `!addons/...` server-datatable files. Their nested `include` calls requested return
+  values, so an interceptor limited to `no_returns` missed those files. A test-only
+  runner carried the server view through them and preserved a controlled four-result
+  return with a nil in the second slot. Evidence: `out/server-invisible/provenance/includes2.trace`
+  and `includes2-mp/`.
+- Stock `lua/includes/modules/hook.lua:102` calls callbacks from its private `Hooks`
+  upvalue. DLib's `lua_src/dlib/modules/hook.lua` and ULib's
+  `lua/ulib/shared/hook.lua` replace that library and keep their own callback tables.
+  In matched loader-off runs their server-sent public `Think` hook ran **3,728/3,828**
+  times. In the filtered RTX runs it was visible in the server view but ran **0/0**
+  times; `InitPostEntity` likewise remained registered without firing. The real engine
+  carrier did invoke verified RTX callbacks. Evidence: the four runs and traces named
+  in [ADR 0354](decisions/0354-same-state-view-breaks-server-hook-libraries.md).
+- DLib added string/table extensions to the real Lua type metatables; seven included
+  scripts in the filtered view then missed methods including `split`, `trim` and
+  `formatname`. ULib's isolated include tried to change a protected metatable once.
+  The view caught those errors, so the game reported **zero** Lua errors despite lost
+  server add-on behavior. The loader-off controls reported zero errors and ran the hooks.
+- On the same PoC with the loader active but Remix disabled, the system D3D9 DLL ran
+  and selected Lua/protocol controls completed, but loader-deployed package files were
+  still present. With the loader uninstalled, `gmod.exe` exited normally before a console
+  or map, so that attempt supplied no true vanilla baseline. The user chose to keep the
+  field game open and use the labeled loader-off control. No cause for the early exit
+  was proved.
+
 ## Same-state server Lua view and late hook dispatch (2026-12-05, Codex)
 
 - `out/server-invisible/provenance/server/garrysmod/lua/includes/util.lua:3-19` shows the

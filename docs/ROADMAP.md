@@ -1,5 +1,18 @@
 # Roadmap
 
+**Field server-view candidate deployed for user QA (2026-12-06).** The package-only
+filter and bounded remote menu repair are committed on `codex/rtx-server-si` and
+installed locally in the backed-up field game as `0.0.0-dev.20261206+si2`, generation
+147. The full Release gate passed after the hotfix; field and copied-client Nova
+tests had zero Lua errors. The field RTX tab was absent at 12 seconds after a late
+add-on reset and visible by the 25-second first-map probe. The user chose to keep
+`gmod.GetGamemode()` real, and the server can inspect three guard sources and the
+synchronized RTX menu. The user's own remote server, arbitrary probes and future
+game builds remain untested. Next: user field QA and a publication decision; no
+push, merge or Workshop update. [ADRs 0356](decisions/0356-filtered-server-lua-view-with-gamemode-exception.md)
+and [0357](decisions/0357-remote-spawn-menu-survives-late-addon-resets.md) ·
+[final report](handover/server-invisible-report.md#field-hotfix-deployment-and-final-qa-2026-12-06).
+
 **Field follow-up for the remote RTX tab:** the pinned `si1` package passed its
 Release gate and installed as field generation 146. Field single-player and a
 two-map Nova join had zero Lua errors, but the first remote map's spawn-menu

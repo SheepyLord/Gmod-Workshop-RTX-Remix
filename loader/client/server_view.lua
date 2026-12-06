@@ -802,6 +802,21 @@ else
         local sharedTables = {net = true,
             concommand = true, gmod = true, game = true, engine = true,
             vgui = true}
+        if reviewedHook then
+            -- The reviewed hook library keys its priorities by these table identities.
+            -- Their single numeric element is server-owned; a copy breaks hook.Add.
+            for _, name in ipairs({"PRE_HOOK", "PRE_HOOK_RETURN", "NORMAL_HOOK",
+                                   "POST_HOOK_RETURN", "POST_HOOK"}) do
+                local sentinel = rawget(real, name)
+                local single = type(sentinel) == "table" and type(rawget(sentinel, 1)) == "number"
+                if single then
+                    for key in pairs(sentinel) do
+                        if key ~= 1 then single = false break end
+                    end
+                end
+                if single then sharedTables[name] = true end
+            end
+        end
         for key, value in pairs(real) do
             if type(key) == "string" and not dynamicGlobals[key] and not ownedName(key)
                 and rawget(environment, key) == nil then

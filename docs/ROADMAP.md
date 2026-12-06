@@ -1,7 +1,25 @@
 # Roadmap
 
-**Packed-Lua field follow-up deployed for user QA (2026-12-06).** The
-package-only `si4` build is active in the backed-up field game as generation
+**Public-server priority and material follow-up deployed (2026-12-06).** The
+prior `si4` package joined a supplied RXBreach server but caused four Srlion
+priority errors that named the package bootstrap. A bounded copied-client
+probe found 127 package entries in Srlion's real hook table and zero in its
+filtered table. The `si5` package keeps the five reviewed server-owned
+priority table identities and bounds incomplete model texture reads. On the
+same backend, a copied-client run exited with zero Lua and priority errors
+and started fixers on 3,463 materials. The exact tracked-input package passed
+the full Release gate. The backed-up field game now runs generation 152 with
+36 packages: its public-server join reached the Breach menu, loaded LeyHitreg
+without the former errors, started fixers on 3,456 materials and quit normally
+with zero Lua errors. Field single-player displayed the RTX sky and had zero
+Lua errors. Final install status had zero drift and all 2,901 Steam depot files
+matched. Next: user field QA and a publication decision; the real gamemode
+and synchronized menu remain deliberate server-Lua visibility exceptions.
+[ADR 0359](decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md)
+· [report](handover/server-invisible-report.md#public-server-priority-and-model-follow-up-2026-12-06).
+
+**Prior packed-Lua field follow-up (2026-12-06).** The
+package-only `si4` build was active in the backed-up field game as generation
 151 with 36 packages and zero drift. Its Release gate passed 63/63 native
 tests and 2,700 Python tests (15 skipped). Field single-player and a Nova
 dedicated join had zero Lua errors; Nova verified, four monitored project

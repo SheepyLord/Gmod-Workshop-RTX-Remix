@@ -15,6 +15,12 @@ later unpacked server code to this environment. Other early code causes a
 disconnect. The Srlion server view filters its `GetTable` and ULib table
 answers while retaining its hook ordering. See [ADR 0358](../../docs/decisions/0358-reviewed-packed-lua-startup.md).
 
+On that exact reviewed hook library, the five table-valued priority constants
+keep the server's original table identities in the filtered global snapshot.
+Srlion compares those objects by identity. The view checks that each contains
+only one numeric element before sharing it; its callback tables remain
+filtered. See [ADR 0359](../../docs/decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md).
+
 Missing-file checks call GMod's `CompileFile` with `showError=false`. The
 client-facing result stays nil; GMod does not send a traceback naming this
 bootstrap to the server when a probe checks an absent package path.

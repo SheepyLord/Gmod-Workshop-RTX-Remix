@@ -15,7 +15,8 @@ PBR RTX, the game's own weapons and spawnable items (2026-11-26; `game-assets.md
 furnished two-storey house closed in black panels (2026-12-01), GM = gm_gmall_2, Garry's Mall 2: a mall of 42 stores by as many mappers, 4,448 textures (2026-12-02), VP =
 gm_vacationpool, Vacation Pool: a motel's indoor pool and hot tub in a sunroom hall, 132 textures (2026-12-06), AM = gm_abandoned_mall, an abandoned mall's two-storey atrium under a broken
 skylight, 163 textures (2026-12-06), AA = gm_atmospheric_apartment, a loft apartment of The Sims 2 furniture among
-tower blocks, 195 textures (2026-12-06).
+tower blocks, 195 textures (2026-12-06), CA = gm_converted_apartment and its empty version, a loft in a converted
+building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (2026-12-06).
 
 ## Getting the map
 
@@ -202,6 +203,13 @@ tower blocks, 195 textures (2026-12-06).
   alternates inside one launch.
 - A light-subset test that keeps the original list in a table of its own (`lightsSaved`) survives the add-on's reload
   and brings the old lights back when it restores: clear the table before trusting a later measurement.
+
+**Night-only lights again, and Source's fill lights** (CA, 2026-12-06, RTX 5090, 4K)
+- The mapper put dim point lights (brightness 10-15, 14 in all) under most of the 12 ceiling spots: fills standing in
+  for the bounce light Source could not compute. Under path tracing they only add light count: `points.min_brightness`
+  40 leaves them out (27 entities, 13 lights).
+- The loft's big windows light it by day: the 13 lights cost 1.7-1.9 ms and shots with and without them could hardly be
+  told apart, so every light became a night light (`gen_lights.py`'s `all_night`), as on Vacation Pool.
 
 ## Loading
 
@@ -653,6 +661,18 @@ tower blocks, 195 textures (2026-12-06).
   draws (`mdlgeo.meshes`, `texture_index`), 195. The pipeline copies from gm_atmospheric_apartment's on count this way.
 - The same count tells lights apart: the mall's fluorescent fixtures are placed with their off skins, and only its 12
   round inset lights with the lit one (`gen_lights_fix.py`, `skins`).
+
+**What looked like glass or blinds was a Refract shader** (CA, 2026-12-06)
+- Opaque periwinkle sheets filled the offices' window frames, under stock RTX too, and stayed when the glass switch hid
+  the indoor glass and when the venetian blinds were hidden. `RemixMaterial.DumpAllTextureHashes()` listed every
+  glass-like material with its hash: `milkmanmaps/glass_refract`, a `Refract` material (a concrete normal map, blur 1)
+  with no colour texture, whose flat normal map Remix drew as the surface (the ST row in SKILL.md's table). A hand
+  material on that live hash (the indoor glass's film pane) made them glass. Look up the hash from the dump before
+  theorising from colours: a flat normal map's blue matched the blinds' normal map too.
+- A mirror can be any material: the bathroom mirror is a model drawn with a metal pillar's material used nowhere else
+  (`where.py` finds the model, `mdl.materials` its material); a silvered hand material on that texture's hash.
+- A walkable roof deck named `metal_roof` came out metallic and mirrored the sky; stock draws it matte grey. A class
+  rule to `painted_metal` and a matte `rough` override.
 
 ## AI albedo with OpenAI's image model
 
@@ -1281,6 +1301,13 @@ request "avoid wasting usage", 2026-11-20)
 - The mall's first start in a fresh game spent 8.7 s in the add-on's start timer; the next loads, the apartment's first
   start and the package's took 26-80 ms. The add-ons log their start in parts (`[ABMRTX] started (ms: tags, settings,
   categories, lights, zone)`), so a slow first start names its step.
+
+**Interiors inside an outdoor map** (CA, 2026-12-06)
+- `survey.py` spreads its spots over the map's floor faces, one per 512-unit cell: on a map that is mostly yard and road
+  it put none inside the apartment. `--box` (here from the light entities' extent) surveys the inside; the furniture's
+  placements (static props) told the rooms apart for hand-placed tour cameras.
+- In-game `util.TraceLine(...).HitTexture` names a surface's material at a spot when `where.py`'s clusters are too
+  coarse (the roof deck).
 
 ## Packaging and licensing
 

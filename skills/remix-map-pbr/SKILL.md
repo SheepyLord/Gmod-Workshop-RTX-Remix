@@ -78,7 +78,10 @@ its railing and broken panes tagged out of the particle list ($4.04 in realtime 
 loft apartment of The Sims 2 furniture with props counted by the skin they are placed with (591 to 195 textures), the
 mapper's saturated lights paled and identical ones merged, and the city's `$selfillum` windows lit only at night
 through day and night tags ($3.80 in realtime for 91 kept, 7 of them reused); both packed at the size rules' highest
-density though the builds fit.
+density though the builds fit. gm_converted_apartment (`source/gm_converted_apartment_rtx/tools`, branch
+`claude/convapt-rtx`) is gm_atmospheric_apartment's for a loft in a converted building with a yard and a road, two maps
+in one package: Source's fill lights left out and the ceiling spots night-only, a Refract-shader privacy pane and a
+pillar-material mirror found by their live hashes ($7.68 in realtime for 84 kept and 16 reused).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it

@@ -2,6 +2,16 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-05 · Codex · Second CLIENT isolation stopped at the PoC gate** on `codex/rtx-server-si`:
+  [ADR 0350](../decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md) and the
+  [gate report](server-invisible-report.md#second-client-interface-feasibility-gate-2026-12-05) record
+  an early retained state that ran separate Lua and closed safely, but had none of GMod's client
+  libraries. A package-binary call to the game's library registrar left that state without those
+  APIs and made the real PoC game report 68 Lua errors (matched prior run: zero). The earlier
+  `nodebug` candidate was restored and quit with zero errors. Native test patch, logs and session
+  records: `out/server-invisible/shadow-spike/`. Server-Lua provenance, the dedicated Nova comparison
+  and full isolation remain unproved. Next: review the failed gate before proposing a new bridge
+  architecture; do not deploy the probe. No field install, `main`, Workshop or other worktree change.
 - **2026-12-05 · Codex · Full server-invisibility audit** on `codex/rtx-server-si`:
   the [current-candidate audit](server-invisible-report.md#full-goal-audit-after-the-optional-debug-candidate)
   compares the green Release gate and PoC/dedicated game results with the user's complete requirement.

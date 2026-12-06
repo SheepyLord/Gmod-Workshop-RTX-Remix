@@ -707,3 +707,45 @@ remain separate observations. Further finite masking of known probe names can re
 positives but cannot verify the requested universal “probe functions normally and finds nothing”
 claim while the same client keeps these RTX features active. A bounded detector/acceptance scope or
 server cooperation is needed before a complete result can be specified and proved.
+
+## Second CLIENT interface feasibility gate (2026-12-05)
+
+The user chose an experimental second CLIENT interface for server-delivered Lua, with a disconnect
+on unsupported paths and a hard stop if source attribution or safe coexistence could not be proved.
+This was a **PoC-only package-binary experiment** on `codex/rtx-server-si`. It did not change the
+loader, Steam depot files, the field install, `main`, Workshop or the other agent's worktree. The
+test source patch was saved under `out/server-invisible/shadow-spike/spike.patch` and then removed
+from the branch; the package's normal candidate remains unchanged.
+The first test GMA had been refreshed from the recorded binary rather than the changed build;
+that launch is excluded. The subsequent GMAs used an explicit native overlay and were hash-matched
+to their deployed PoC DLLs.
+
+The test module used the menu realm to retain an early `CreateLuaInterface(CLIENT, false)` result.
+The engine then created its real client and replaced the manager slot. The retained state was
+initialized and closed while the real one stayed in that slot. These runs used
+`tools/lib/hidden_desktop.py` and the local PoC install, with all evidence under
+`out/server-invisible/shadow-spike/`:
+
+| PoC run | Result |
+| --- | --- |
+| `session2` | The early state and later real-pointer replacement were logged; `Init(nullptr, false)` crashed before returning (`0xC0000409`). |
+| `session3` | With the real game callback, the retained state ran a script; its marker was absent from real `_G`, closing it kept the real pointer, and the game quit normally with **0 Lua errors**. |
+| `session4` | The same basic coexistence passed with **0 Lua errors**, but `CLIENT`, `hook`, `render`, `file`, `net`, `LocalPlayer` and `GAMEMODE` were all nil in the retained state. |
+| `session5` | The PoC `client.dll` library registrar returned after receiving the retained state, but those APIs remained nil and the real client logged **68 Lua errors**. The otherwise matched `session4` logged zero. |
+| `restore-run` | Reinstalled the previous `0.0.0-dev.20261205230332+nodebug` GMA; map loaded, normal exit `0x00000000`, **0 Lua errors**. |
+
+The 68 errors included 51 missing `file.Read` calls, two missing `util.StringToType`, three
+missing `cam.Start2D`, and one missing `cookie.Begin`; the remaining errors are in `session5`'s
+client log. Static `client.dll` analysis explains the risk: one Lua-library entry point accepts an
+interface, while the metatable/class initializer uses a process-wide real CLIENT pointer.
+[ADR 0350](../decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md) records the
+native evidence and the stop decision. A second bare Lua interface is possible, but the tested
+package-binary route did not make it a safe, functioning GMod client realm.
+
+The temporary top-level trace recorded **819** `external_client` `RunStringEx` calls in the
+single-player `session4`, including stock and local add-on Lua, and two verified-package calls.
+That label is not proof of server origin; the trace neither authenticated downloaded bytes nor
+followed later hook, timer or net callbacks. Because the safe-state gate failed, no server Lua was
+rerouted and the proposed dedicated Nova, deliberate client-Lua and protocol after-tests were not
+run. The earlier `nodebug` candidate's green Release gate and Nova results still apply only to
+that unchanged candidate, not to this rejected isolation design.

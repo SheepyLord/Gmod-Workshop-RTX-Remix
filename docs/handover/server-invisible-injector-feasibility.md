@@ -31,3 +31,19 @@ These are independent counterexamples to a simple injector or API filter. A prop
 - Consider reducing diagnostic globals and redundant commands only where they are not public interfaces for the package or other add-ons. Test each change in single-player, listen-host and dedicated-server sessions; record any residuals.
 
 No DLL injector was implemented in this review. The LuaJIT and dedicated-server tests ruled out a per-chunk environment as a complete boundary; the earlier dedicated-server run exercised a broader server-provided client probe against the final branch candidate. A later bounded compatibility change should have its own before/after live run.
+
+## Follow-up: early retained CLIENT state (2026-12-05)
+
+The earlier manager-slot finding remains correct, but it did not rule out retaining an interface
+created **before** the engine installs its own CLIENT pointer. A PoC-only package DLL did that.
+With the real game's callback, the second interface ran an independent simple script, and its
+close left the engine's pointer intact. That refines the earlier claim of impossibility.
+
+It did not provide an isolated *GMod client*: `CLIENT`, `hook`, `render`, `file`, `net`,
+`LocalPlayer` and `GAMEMODE` were nil. Calling the game's interface-taking library registrar
+from the package DLL still left those APIs nil and caused 68 Lua errors in the real client,
+versus zero without that call. The game's class initializer uses a process-wide real-client
+pointer. This route failed the user's safe-coexistence gate; the previous package candidate was
+restored and exited normally with zero Lua errors. See [ADR 0350](../decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md)
+and `out/server-invisible/shadow-spike/`. Server-origin classification and descendant callbacks
+were not proved, so no remote server Lua was routed into the second interface.

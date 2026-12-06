@@ -1,5 +1,13 @@
 # Roadmap
 
+**Second CLIENT isolation is stopped at its PoC gate.** An early retained Lua interface could
+coexist with the real client for a simple script, but it had no GMod client APIs. Calling the
+game's library registrar from the package DLL did not populate it and caused 68 Lua errors in
+the real client. The previous `codex/rtx-server-si` candidate was restored; a usable isolated
+server-Lua realm and authenticated server-code provenance are still open.
+[ADR 0350](decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md) ·
+[Evidence](handover/server-invisible-report.md#second-client-interface-feasibility-gate-2026-12-05).
+
 **Model Hotloader character behavior** was accepted for distribution on 2026-12-05. The user selected native balance and leg contact, with the later floor reaction and character controls. [Decision](decisions/0342-active-ragdoll-balance-and-contact-ownership.md) and [verification](handover/active-ragdoll-accepted-report.md).
 
 **Reloading map remasters** has tested builds on `codex/rtx-nova-compatibility`. The main RTX package and

@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0350](0350-second-client-interface-fails-the-poc-isolation-gate.md) | Stop second CLIENT isolation after its PoC game-API safety gate failed | Rejected 2026-12-05 |
 | [0345](0345-enhancement-settings-travel-with-actions.md) | Hotloader, material-editor and portal preferences stay local until their server-backed action needs them | Accepted 2026-12-05 |
 | [0344](0344-debug-commands-follow-the-host-and-server-resets-stay-local.md) | Debug commands follow the actual host; a remote classic-settings reset never calls a server command | Accepted 2026-12-05 |
 | [0342](0342-active-ragdoll-balance-and-contact-ownership.md) | Native balance and leg contact ownership | Accepted 2026-12-05 |

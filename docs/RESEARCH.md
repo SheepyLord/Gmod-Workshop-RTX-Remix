@@ -13027,3 +13027,33 @@ and [report](handover/server-invisible-report.md#optional-rtx-debug-transport-ca
 name the candidate and evidence.
 The exact-source short-worktree Release gate passed 63/63 CTests and 2,700 Python tests with
 15 skips; that build result does not change the deliberate-probe failure.
+
+## Early second CLIENT interface PoC gate (2026-12-05)
+
+The shipped PoC `lua_shared.dll` manager has one pointer per realm: `CreateLuaInterface(CLIENT)`
+stores a new pointer, `GetLuaInterface(CLIENT)` reads it, and `CloseLuaInterface` checks pointer
+identity before clearing a slot. Static REA evidence:
+`ev_58b6a549b10ad23ba4a3f205e1f2c7159a1b7d75e09c7313b6cbd9fef66f18a7`,
+`ev_bcc7ed3a429c416b63320cb6c4d262c5d5ec36a2fb9b3a7a991bc27a5e5ebfdb`,
+`ev_b972772da77ed905853d0c518855fb8b3dcba63df13fb4ed937891e4628232e6`.
+The PoC `client.dll` startup creates the real interface and passes a game callback to `Init`
+(`ev_4cb1ba5b4e0ebdb60ad5f6553e9f5652a4cbd5e48057a7275f5aa5dc291d8597`).
+
+An early package-binary experiment retained a second interface before that startup. Initializing
+it with null callback crashed (`0xC0000409`). Initializing with the real callback ran a simple
+script in a separate Lua global table and left the real engine pointer intact after close; the
+game loaded `gm_construct` and exited normally with zero Lua errors. The shadow nevertheless had
+none of `CLIENT`, `hook`, `render`, `file`, `net`, `LocalPlayer` or `GAMEMODE`. One client-library
+registrar takes a Lua interface argument (`ev_0bf445f2a4034a60f548edbb4860269f874ed0ca5202bd6baaeb65c92f12f313`),
+but the game's class initializer uses the process-wide real CLIENT pointer
+(`ev_705b7fb7f13fcb9c578f6f2409a649b2dd8558ff3325cdec6b3530a434559431`).
+Calling the first registrar for the shadow did not populate those globals and the real client
+reported 68 Lua errors (matched earlier run: zero). The package's previous candidate was restored
+and rechecked with zero errors. [ADR 0350](decisions/0350-second-client-interface-fails-the-poc-isolation-gate.md)
+and [the report](handover/server-invisible-report.md#second-client-interface-feasibility-gate-2026-12-05)
+give the stop decision and `out/server-invisible/shadow-spike/` evidence.
+
+The temporary top-level trace counted 819 calls marked `external_client` in single-player,
+including stock and add-on scripts. Therefore the existing `RunStringEx` label is an exclusion
+from the verified RTX catalog, not authenticated server provenance. No code delivered by a
+server or later callback chain was attributed in this gate; that part of the design remains open.

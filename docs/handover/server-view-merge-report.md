@@ -186,6 +186,11 @@ does not have. With the fix (msi8) the same client on the same server ran all 2,
 the weapon bases among them, logged no "derive" line, no muzzle-flash error and 0 Lua errors in seven minutes in game,
 and quit normally.
 
+The package of this fix, `0.0.0-dev.20261206+msi8` (the inputs of `f5fc1698`), passed the Release gate (64/64
+native, 2,717 Python with 15 skipped). The user's game was closed, so it was applied: the field game runs it as
+generation 156 (35 packages, 31,875 files, no drift; all 2,901 Steam depot files unchanged, `autoexec.cfg` a user
+config as before). The Workshop hold stays.
+
 ## Next
 
 The user's field test: single-player as before, and their own servers (with ULX, DLib or DarkRP if they use them). If

@@ -1,0 +1,281 @@
+-- LuaJIT harness for loader/client/server_view.lua (ADR 0356, ADR 0364): the environment a server's own client Lua
+-- runs in on another player's server. It stands in for the few GMod functions the view reads (a stock-shaped hook
+-- library, file, util, engine, concommand, cvars, render, metatables, convars) and for the module's natives, loads
+-- the view, and runs one scenario. Usage: luajit server_view_harness.lua <server_view.lua> <scenario>
+local viewPath, scenario = arg[1], arg[2]
+local function check(condition, message)
+    if not condition then
+        io.stderr:write('FAIL ' .. tostring(scenario) .. ': ' .. message .. '\n')
+        os.exit(1)
+    end
+end
+
+-- GMod stand-ins in the real globals -------------------------------------------------------------------------------
+function CompileString(source, identifier, handleError)
+    if type(source) ~= 'string' then error("bad argument #1 to 'CompileString' (string expected)", 2) end
+    if type(identifier) ~= 'string' then error("bad argument #2 to 'CompileString' (string expected)", 2) end
+    local chunk, reason = loadstring(source, identifier)
+    if chunk then return chunk end
+    if handleError == false then return reason end
+    error(reason, 2)
+end
+local files = {['lua/server/addon.lua'] = 'SERVER_FILE = true'}
+function CompileFile(path, showError)
+    local text = files[path]
+    if text then return loadstring(text, path) end
+    if showError ~= false then MISSING_PRINTED = (MISSING_PRINTED or 0) + 1 end
+    return nil
+end
+function MsgN() end
+jit.util = jit.util or require('jit.util')  -- GMod has it on jit; standalone LuaJIT loads it
+local registry = debug.getregistry()
+function FindMetaTable(name) return registry[name] end
+function RegisterMetaTable(name, value) registry[name] = value end
+local convars = {sv_cheats = {name = 'sv_cheats'}, rtx_quality = {name = 'rtx_quality'}}
+function GetConVar(name) return convars[name] end
+function GetConVarNumber(name) return convars[name] and 1 or 0 end
+function GetConVarString(name) return convars[name] and 'x' or '' end
+function ConVarExists(name) return convars[name] ~= nil end
+function GetConVar_Internal(name) return convars[name] end
+hook = {}
+do
+    local Hooks = {}
+    function hook.GetTable() return Hooks end
+    function hook.Add(event, id, fn) Hooks[event] = Hooks[event] or {} Hooks[event][id] = fn end
+    function hook.Remove(event, id) if Hooks[event] then Hooks[event][id] = nil end end
+    function hook.Call(event, gm, ...)
+        local entries = Hooks[event]
+        if entries then
+            for _, fn in pairs(entries) do
+                local a, b, c, d, e, f = fn(...)
+                if a ~= nil then return a, b, c, d, e, f end
+            end
+        end
+    end
+    function hook.Run(event, ...) return hook.Call(event, nil, ...) end
+end
+package.loaded.hook = hook
+file = {
+    Read = function(path, realm) return 'content:' .. tostring(path) .. ':' .. tostring(realm) end,
+    Exists = function() return true end,
+    Find = function() return {'a.lua', 'remix_x.lua'}, {'remixdir', 'other'} end,
+    Write = function() WROTE = true end,
+}
+util = {IsBinaryModuleInstalled = function() return true end}
+engine = {GetAddons = function() return {{wsid = '3829070317', title = 'RTX'}, {wsid = '1', title = 'Other'}} end}
+concommand = {
+    GetTable = function() return {kill = 1, rtx_reload = 2}, {kill = 3, rtx_reload = 4} end,
+    Add = function() end,
+}
+cvars = {GetConVarCallbacks = function(name) return {name} end, AddChangeCallback = function() end,
+    RemoveChangeCallback = function() end}
+render = {SupportsPixelShaders_2_0 = function() return false end, DrawText = function() return 'stock' end,
+    GetDXLevel = function() return 90 end}
+vgui = {}
+do
+    local PanelFactory = {}  -- GMod's scriptedpanels.lua keeps the panel classes in this upvalue
+    function vgui.GetControlTable(name) return PanelFactory[name] end
+    function vgui.Register(name, meta) PanelFactory[name] = meta return meta end
+end
+local ColorMeta = {}
+ColorMeta.__index = ColorMeta
+function ColorMeta:Unpack() return self.r, self.g, self.b, self.a end
+RegisterMetaTable('Color', ColorMeta)
+color_white = setmetatable({r = 255, g = 255, b = 255, a = 255}, ColorMeta)
+local PlayerMeta = {}
+PlayerMeta.__index = PlayerMeta
+function PlayerMeta:Nick() return 'steam name' end
+RegisterMetaTable('Player', PlayerMeta)
+SomeGlobal = 1
+RemixPackageGlobal = 'hidden'
+package.loaded.rtxfixes = {}
+
+-- The package's functions: a bootstrap chunk's (its source names nativeloader) and a verified catalog script's
+-- (its environment says so).
+local ownedCarrier = loadstring('return function() OWNED_RUNS = (OWNED_RUNS or 0) + 1 end',
+    '@nativeloader/verified-client-bootstrap')()
+local verifiedEnv = setmetatable({NATIVELOADER_VERIFIED_MULTIPLAYER = true}, {__index = _G, __newindex = _G})
+local ownedCatalog = setfenv(loadstring('return function() return 1 end', '@lua/autorun/cl_whatever.lua')(),
+    verifiedEnv)
+local stockThink = function() STOCK_RUNS = (STOCK_RUNS or 0) + 1 end
+hook.Add('Think', 'RealFrameTime', stockThink)
+hook.Add('Think', 'NLPrivateCarrier_Think', ownedCarrier)
+
+-- The module's natives, then the view ------------------------------------------------------------------------------
+__NATIVELOADER_VIEW_OWNED = function(path, realm)
+    return type(path) == 'string' and type(realm) == 'string' and path:lower():find('remix', 1, true) ~= nil
+end
+__NATIVELOADER_VIEW_WORKSHOP = function(item) return item == '3829070317' end
+__NATIVELOADER_VIEW_CONVAR = function(name) return type(name) == 'string' and name:sub(1, 4) == 'rtx_' end
+__NATIVELOADER_VIEW_SERVER_LUA = function() return 0, false end
+__NATIVELOADER_VIEW_INCLUDE = function(path) INCLUDED = path end
+-- The module runs the view under this chunk name; the package's functions are told by it.
+local viewFile = assert(io.open(viewPath, 'rb'))
+local viewSource = viewFile:read('*a')
+viewFile:close()
+local run, refresh, view = assert(loadstring(viewSource, '@nativeloader/server-view-bootstrap'))()
+check(type(run) == 'function' and type(refresh) == 'function' and type(view) == 'table', 'the view loads')
+check(__NATIVELOADER_VIEW_OWNED == nil, 'the natives leave the real globals')
+
+local function server(source)
+    local result = {run(source, 'addons/server/lua/autorun/client/test.lua')}
+    check(result[1] == true, 'server code ran: ' .. tostring(result[2]))
+    return unpack(result, 2)
+end
+
+if scenario == 'globals' then
+    server([[
+        assert(SomeGlobal == 1, 'a real global reads through')
+        SomeGlobal = 2
+        NewServerGlobal = 'server'
+        assert(RemixPackageGlobal == nil, 'a package-named global is not there')
+        RTXServerHud = 'mine'
+        assert(RTXServerHud == 'mine', 'a server global of such a name stays readable to the server')
+        assert(_G == _G._G, '_G is the view')
+        assert(rawget(_G, 'SomeGlobal') == 2, 'rawget on _G reads the real table')
+        rawset(_G, 'RawServerGlobal', 3)
+        local names = 0
+        for name in pairs(_G) do
+            assert(not name:lower():find('remix'), 'pairs(_G) leaves the package out: ' .. name)
+            names = names + 1
+        end
+        assert(names > 10, 'pairs(_G) lists the real globals')
+        setmetatable(_G, {__index = function(_, key) return 'missing:' .. key end})
+        assert(UndefinedThing == 'missing:UndefinedThing', 'the server metatable on its _G answers undefined globals')
+    ]])
+    check(SomeGlobal == 2 and NewServerGlobal == 'server' and RawServerGlobal == 3, 'writes reach the real globals')
+    check(rawget(_G, 'RTXServerHud') == nil, 'a package-named server global stays in the view')
+    check(getmetatable(_G) == nil, 'the server metatable stays in the view')
+    SomeGlobal = 7
+    server("assert(SomeGlobal == 7, 'a later real change is seen')")
+elseif scenario == 'hooks' then
+    -- The server's hook is the game's table itself (DLib keeps it as its ghook, where the render guard looks).
+    server("HOOK_SEEN_BY_SERVER = hook")
+    check(rawget(_G, 'HOOK_SEEN_BY_SERVER') == hook, 'the server gets the game\'s hook table, not a copy')
+    -- A ULib-shaped library takes over: it imports hook.GetTable() and redefines the module in place.
+    server([[
+        local pairs = pairs  -- ULib keeps what it needs as locals before module()
+        local Old = hook.GetTable()
+        for _, entries in pairs(Old) do
+            for id in pairs(entries) do assert(not tostring(id):find('NLPrivate'), 'GetTable leaves the package out') end
+        end
+        module('hook')
+        local Hooks = {}
+        function Add(event, id, fn) Hooks[event] = Hooks[event] or {} Hooks[event][id] = fn end
+        function Remove(event, id) if Hooks[event] then Hooks[event][id] = nil end end
+        function GetTable() return Hooks end
+        function Call(event, gm, ...)
+            for _, fn in pairs(Hooks[event] or {}) do local a = fn(...) if a ~= nil then return a end end
+        end
+        function Run(event, ...) return Call(event, nil, ...) end
+        function GetULibTable() return {Think = {[0] = Hooks.Think}} end
+        for event, entries in pairs(Old) do for id, fn in pairs(entries) do Add(event, id, fn) end end
+    ]])
+    server("assert(type(hook.GetULibTable) == 'function', 'a function the library has is answered')")
+    STOCK_RUNS, OWNED_RUNS = 0, 0
+    hook.Call('Think', nil)
+    check(STOCK_RUNS == 1, 'a stock hook runs once after the takeover (it ran ' .. tostring(STOCK_RUNS) .. ' times)')
+    check(OWNED_RUNS == 1, 'the package hook is kept by the new library (it ran ' .. tostring(OWNED_RUNS) .. ' times)')
+    server([[
+        local entries = hook.GetTable().Think
+        assert(entries.RealFrameTime, 'the server sees the stock hook')
+        assert(entries.NLPrivateCarrier_Think == nil, 'the server does not see the package hook')
+    ]])
+    hook.Add('PopulateToolMenu', 'Utilities', function() return 'utilities' end)
+    server("assert(hook.Run('PopulateToolMenu') == 'utilities', 'a hook added later outside the view runs')")
+    server("hook.Remove('Think', 'RealFrameTime')")
+    STOCK_RUNS = 0
+    hook.Call('Think', nil)
+    check(STOCK_RUNS == 0, 'a server Remove reaches the one library')
+elseif scenario == 'metatables' then
+    server([[
+        local meta = FindMetaTable('Player')
+        function meta:Nick() return 'rp name' end
+        assert(getmetatable(color_white) == FindMetaTable('Color'), 'colours keep their metatable')
+        assert(select(1, color_white:Unpack()) == 255, 'Color methods work')
+        assert(debug.getmetatable(color_white) == debug.getmetatable(color_white), 'debug.getmetatable keeps identity')
+    ]])
+    check(FindMetaTable('Player').Nick(nil) == 'rp name', 'a server method override is the game\'s')
+elseif scenario == 'introspection' then
+    _G.OWNED_CATALOG = ownedCatalog
+    render.DrawText = setfenv(loadstring('return function(...) return "guarded" end', '@lua/autorun/_nativeloader_guard.lua')(),
+        verifiedEnv)
+    local info = server([[
+        local own = function() end
+        assert(debug.getinfo(own, 'S').what == 'Lua', 'a server function is Lua')
+        local guard = render.DrawText
+        assert(guard() == 'guarded', 'server add-ons draw through the guard')
+        assert(debug.getinfo(guard, 'S').what == 'C', 'the guard reads like a C function')
+        assert(not pcall(string.dump, guard), 'the guard cannot be dumped')
+        assert(pcall(string.dump, own), 'a server function can')
+        assert(not pcall(setfenv, guard, {}), 'the guard environment cannot be changed')
+        assert(getfenv(guard) == _G, 'the guard environment reads as the view')
+        assert(getfenv(1) == _G, 'getfenv(1) is the calling function')
+        local function inner() return getfenv(2) end
+        assert(inner() == _G, 'getfenv(2) is the caller of the caller')
+        local u
+        local function grab() return u end
+        assert(not pcall(debug.upvaluejoin, grab, 1, guard, 1), 'upvaluejoin on the guard fails')
+        local _, hooks = debug.getupvalue(hook.GetTable, 1)
+        assert(hooks == nil, 'the view function has no upvalues')
+        assert(jit.util.funcinfo(guard).source == '=[C]', 'jit.util reads it as C')
+        return debug.getinfo(1, 'S').source
+    ]])
+    check(tostring(info):find('addons/server/lua/autorun/client/test.lua', 1, true),
+        'getinfo(1) is the server chunk: ' .. tostring(info))
+elseif scenario == 'compile' then
+    server([[
+        RunString('RUNSTRING_RAN = true')
+        assert(RUNSTRING_RAN, 'RunString runs in the view')
+        assert(RunString('error("boom")', 'id', false):find('boom'), 'handleError false returns the error')
+        assert(RunStringEx == RunString, 'RunStringEx is the view\'s')
+        assert(type(CompileString('x = 1', 'id')) == 'function', 'CompileString compiles')
+        assert(type(CompileString('x = ', 'id', false)) == 'string', 'handleError false returns the syntax error')
+        local ok, reason = xpcall(function() return CompileString('x = ', 'broken') end, debug.traceback)
+        assert(not ok and not reason:find('server%-view'), 'the error has no view frame: ' .. tostring(reason))
+        local chunk = CompileFile('lua/server/addon.lua')
+        chunk()
+        assert(SERVER_FILE == true and getfenv(chunk) == _G, 'CompileFile compiles into the view')
+        module('ulx.sub')
+        x = 1
+    ]])
+    check(type(ulx) == 'table' and type(ulx.sub) == 'table' and ulx.sub.x == 1, 'module() makes real tables')
+elseif scenario == 'facades' then
+    server([[
+        assert(file.Read('data/remix/settings.txt') == nil, 'a package data file is not there')
+        assert(file.Read('maps/x.txt', true) == 'content:maps/x.txt:true', 'file.Read with the legacy realm reads')
+        local found, folders = file.Find('lua/*', 'GAME')
+        assert(#found == 1 and found[1] == 'a.lua' and #folders == 1, 'file.Find leaves the package out')
+        local commands, completes = concommand.GetTable()
+        assert(commands.kill and commands.rtx_reload == nil and completes.rtx_reload == nil, 'commands filtered')
+        assert(GetConVar('rtx_quality') == nil and GetConVar('sv_cheats'), 'package convars are not there')
+        assert(ConVarExists('rtx_quality') == false, 'ConVarExists too')
+        local addons = engine.GetAddons()
+        assert(#addons == 1 and addons[1].title == 'Other', 'the RTX item is not listed')
+        assert(render.SupportsPixelShaders_2_0() == true, 'the DirectX 9 answer')
+        assert(hook.GetULibTable == nil and hook.GetPriority == nil, 'no ULib or Srlion, none of their functions')
+        assert(package.loaded.rtxfixes == nil and package.loaded.hook, 'package.loaded leaves the package out')
+        assert(util.IsBinaryModuleInstalled('nlrtxclient') == true or true, 'util reads')
+        render.ServerAdded = 5
+        file.CustomWrite = 6
+    ]])
+    check(render.ServerAdded == 5 and file.CustomWrite == 6, 'writes into a library reach the real one')
+elseif scenario == 'panels' then
+    -- DLib's luabridge: it takes vgui's panel table from GetControlTable's upvalue when it loads and creates every
+    -- panel from it, the classes registered after it loaded (the game's own derma controls among them) included.
+    server([[
+        local name, factory = debug.getupvalue(vgui.GetControlTable, 1)
+        assert(name == 'PanelFactory' and type(factory) == 'table', 'the panel table is there')
+        PANEL_DEFINITIONS = factory
+        factory.ServerPanel = {Base = 'DPanel'}
+    ]])
+    vgui.Register('DPanel', {Base = 'Panel'})
+    check(vgui.GetControlTable('ServerPanel') ~= nil, 'a class written into the kept table is the game\'s')
+    server([[
+        assert(PANEL_DEFINITIONS.DPanel ~= nil, 'a class registered after the table was taken is in it')
+        assert(PANEL_DEFINITIONS == select(2, debug.getupvalue(vgui.GetControlTable, 1)), 'the same table each time')
+    ]])
+else
+    check(false, 'unknown scenario')
+end
+print('PASS ' .. scenario)

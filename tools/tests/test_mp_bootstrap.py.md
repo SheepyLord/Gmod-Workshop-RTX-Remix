@@ -29,3 +29,9 @@ OnGamemodeLoaded, PostGamemodeLoaded and Initialize callbacks are replayed befor
 runs `other_package`: a second verified RTX package's Lua (the gm_construct remaster's shape) runs with the RTX
 package's, its autorun includes its own file, which reads its own data through `file.Read` on the LUA path, and the
 payload's `packages` names it.
+
+Review of 2026-12-06 ([ADR 0364](../../docs/decisions/0364-the-server-view-is-a-live-window-on-the-game.md)):
+`test_private_hooks_are_removed_answer_fully_and_globals_read_live` runs `private_hooks` with the module's private hooks
+on: a private hook is listed by the package's `GetTable`, answers with six values, is removed by `hook.Remove` and has
+its carrier in the game's table; `rawget(_G, name)` in package code reads the game's globals live and its own. The
+package's client commands are the engine's (the fixture's command reaches the engine's table and runs there).

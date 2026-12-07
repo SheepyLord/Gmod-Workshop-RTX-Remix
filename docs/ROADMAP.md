@@ -1,5 +1,14 @@
 # Roadmap
 
+**`codex/rtx-server-si` merged after a review (2026-12-06).** The user asked for the branch on `main` and GitHub,
+not on the Workshop, and deployed in their field game first. The review found that the filtered server view
+disconnected players wherever it could not follow a server (any script error, another game version or Lua packer, a
+core of its own) and, being made of copies, ran ULX's and DLib's hooks twice a frame, drew server add-ons around the
+render guard and kept DarkRP's and ULib's player methods from the game. The user chose to fix the view first: it
+stands aside instead of disconnecting (ADR 0363) and is a live window on the game (ADR 0364); single-player no longer
+hashes every Lua file. A hold (ADR 0362) keeps the Workshop item as it is until the user releases it.
+[Report](handover/server-view-merge-report.md).
+
 **Physgun console spam follow-up (2026-12-06).** A remote map may never track
 one of seven physgun effect materials. The RTX fixes' stopped `Think` hook
 could still be dispatched by a replacement hook library, and several timer

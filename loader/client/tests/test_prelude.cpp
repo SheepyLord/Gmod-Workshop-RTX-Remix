@@ -260,14 +260,17 @@ TEST_CASE("client prelude: loaded file identity separates the observed server da
         Origin::external_client);
 }
 
-TEST_CASE("client prelude: checked native transport has one stock startup exception") {
+TEST_CASE("client prelude: at RunString's address only LuaCmd is a server's transport") {
   const auto classify = nl::client::prelude::classify_transport_route;
   using nl::client::prelude::Origin;
   constexpr std::string_view startup = "2870e23a6fb21d77bfab723c3b5a08ad97ee2517317393f03d4c39e5564d8761";
   CHECK(classify(67146, 67146, "LuaCmd", "any") == Origin::server_luacmd);
   CHECK(classify(65402, 65402, "LuaCmd", "any") == Origin::server_luacmd);
   CHECK(classify(67146, 67146, "Startup", startup) == Origin::external_client);
-  CHECK(classify(67146, 67146, "Startup", "changed") == Origin::unattributed);
+  // ADR 0363: every ILuaInterface::RunString caller returns to this address: client.dll's Startup chunk whatever its
+  // bytes, a player's binary module, a later client.dll's new chunk. They are not server transport.
+  CHECK(classify(67146, 67146, "Startup", "changed") == Origin::external_client);
+  CHECK(classify(65402, 65402, "gmcl_player_module", "any") == Origin::external_client);
   CHECK(classify(40478, 67146, "lua/includes/init.lua", "any") == Origin::unattributed);
   CHECK(classify(39118, 65402, "lua/includes/init.lua", "any") == Origin::unattributed);
   CHECK(classify(12345, 67146, "unknown", "any") == Origin::unattributed);

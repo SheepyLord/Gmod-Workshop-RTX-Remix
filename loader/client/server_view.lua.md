@@ -1,42 +1,57 @@
-# Server Lua view and PoC history
+# Server Lua view
 
-The current package-only candidate runs authenticated server datatable files
-and inbound `LuaCmd` in one filtered environment on the existing CLIENT state.
-The native module chooses exact `lua_shared.dll` caller offsets for the two
-checked builds, pins 276 stock Lua paths by digest, and disconnects when a
-known native path has unattributed or oversized source. Verified package Lua
-and the local host retain the real view. Diagnostics require `NL_ORIGIN_TRACE`;
-there is no visible origin marker in normal starts.
+On another player's server, in an RTX start on one of the two checked builds, the RTX client module runs the server's
+own client Lua (its datatable files and inbound `LuaCmd`) in this environment ([ADR 0356](../../docs/decisions/0356-filtered-server-lua-view-with-gamemode-exception.md),
+reworked by [ADR 0364](../../docs/decisions/0364-the-server-view-is-a-live-window-on-the-game.md)). The module runs
+this file under the chunk name `@nativeloader/server-view-bootstrap`; it returns the runner, the refresh and the
+environment.
 
-An exact reviewed GluaPack bootstrap runs before GMod creates `hook`. The
-package's compiler bridge checks unpacked stock Lua bytes, allows the
-reviewed Srlion hook replacement to initialize the real library, and binds
-later unpacked server code to this environment. Other early code causes a
-disconnect. The Srlion server view filters its `GetTable` and ULib table
-answers while retaining its hook ordering. See [ADR 0358](../../docs/decisions/0358-reviewed-packed-lua-startup.md).
+**A live window, not a copy.** The environment is a proxy on GMod's real `_G`: a read is the real value now, a write
+lands in the real table. A name of the package's words (`rtx`, `remix`, `nativeloader`, `mmdhl`, `advmat`,
+`nlglass`, the carrier ids) reads as not there; a server's own global of such a name, or a server's own replacement of
+a function the view answers, stays in the view for the server's Lua. `pairs`, `next`, `rawget` and `rawset` on `_G` see
+the real table without the package; a metatable the server sets on its `_G` answers its undefined globals and stays in
+the view. Lua's own functions are locals taken when the view is built, before any server script runs in it.
 
-On that exact reviewed hook library, the five table-valued priority constants
-keep the server's original table identities in the filtered global snapshot.
-Srlion compares those objects by identity. The view checks that each contains
-only one numeric element before sharing it; its callback tables remain
-filtered. See [ADR 0359](../../docs/decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md).
+**One hook library.** The server's Lua uses the game's hook library; a ULib, DLib or Srlion library replaces or
+redefines it as it would without RTX (`module()` follows Lua 5.1 on the real tables), and the engine dispatches it
+once. `hook.GetTable`, `GetULibTable` and `GetPriority` answer without the package's entries; after a top-level server
+file that changed the library, the package's entries are added to the new one (it imported the filtered answer).
 
-Missing-file checks call GMod's `CompileFile` with `showError=false`. The
-client-facing result stays nil; GMod does not send a traceback naming this
-bootstrap to the server when a probe checks an absent package path.
-The `include` view calls a native package callback that applies the same
-owned-path check and then calls GMod's own `include`, preserving relative
-resolution and return values. A missing generic include can still print
-GMod's ordinary missing-file line, but its stack names a C function and the
-server script rather than this bootstrap.
+**Facades.** `render`, `file`, `util`, `engine`, `steamworks`, `concommand`, `cvars`, `debug`, `string`, `jit` and
+`package` read the real library at each access and write into it; they change only what would show the package: its
+files (`file.*`, with `file.Read`'s legacy boolean realm as the game path), Workshop item (`engine.GetAddons`,
+`steamworks.*`), binary modules (`util.IsBinaryModuleInstalled`, `require`), convars (`GetConVar`, `ConVarExists`,
+`cvars.*`), commands (`concommand.GetTable`), loaded modules (`package.loaded`, the registry's `_LOADED`), and the
+DirectX 9 shader answers (`render.SupportsPixelShaders_2_0` and kin). `surface`, `cam`, `mesh` and `timer` are the real
+ones, so server add-ons draw through the render guard. `FindMetaTable` answers the real metatable.
 
-The view mediates selected globals, hooks, convars, files, modules, Workshop
-state and renderer answers. The user chose to leave `gmod.GetGamemode()` and
-the actual `GAMEMODE` table visible. Three guard skybox callbacks remain
-discoverable there. The companion's remote RTX Remix tab is synchronized into
-the server-owned spawn menu so it works, which makes that UI data another
-deliberate visibility trade-off. These limits prevent a universal invisibility
-claim. See [ADR 0356](../../docs/decisions/0356-filtered-server-lua-view-with-gamemode-exception.md).
+**Introspection.** A function is the package's when its source names `nativeloader` or the verified catalog compiled
+it (its environment carries `NATIVELOADER_VERIFIED_MULTIPLAYER`). To the server's Lua it reads as a C function
+(`debug.getinfo`, `jit.util`), cannot be dumped, has no upvalues, locals or environment to read, and refuses
+`upvaluejoin`, `setupvalue` and `setfenv`; `debug.traceback` leaves the package's frames out. Every other function's
+upvalues are the live values, as without the view: DLib keeps the panel table it finds in `vgui.GetControlTable`'s
+upvalue and creates every panel from it, and the copy the view first gave left it without every panel registered after
+it loaded (the game's own derma controls among them, in the live check of 2026-12-06).
+
+**Compiling.** Server chunks run in the view. `CompileString` and `CompileFile` raise their errors through GMod's own
+functions in a tail call, so no frame of the view's is in the traceback; `RunString` and `RunStringEx` run in the view
+(with `handleError` false the error is returned); `include` is the module's native (owned paths the server did not send
+are not found).
+
+**Runner.** `run(source, identifier)` compiles and runs one top-level chunk and returns `true, ...` or `false, error`;
+the module prints a script's own error and the game goes on ([ADR 0363](../../docs/decisions/0363-the-server-view-stands-aside-instead-of-disconnecting.md)).
+`refresh(privateTools)` rebuilds the server's tool menu once the package's RTX Remix tab is there
+([ADR 0357](../../docs/decisions/0357-remote-spawn-menu-survives-late-addon-resets.md)).
+
+**What is not claimed.** `gmod.GetGamemode()` and the real `GAMEMODE` stay as they are (the user's choice: three
+render-guard skybox callbacks are discoverable there), the RTX Remix tab is visible UI, and code that bypasses the view
+(a function compiled outside it) sees the real tables. A library function compiled outside the view that iterates
+`_G` with its own `pairs` sees an empty table. GMod's internal tables reached through `debug.getupvalue` are the live
+ones, the package's entries in them included: its hook carriers, its panel classes, its convars' caches, and the
+Model Hotloader's methods on `SpawnIcon` and `DModelPanel` (which read as C functions). Tests: [`test_server_view.py`](../../tools/tests/test_server_view.py.md).
+
+The notes below record how the PoC got here; ADR 0364 replaced the copies they describe.
 
 ## Earlier PoC notes
 

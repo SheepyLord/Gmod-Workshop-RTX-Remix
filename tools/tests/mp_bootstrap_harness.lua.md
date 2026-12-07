@@ -60,3 +60,7 @@ other_package (ADR 0336): the API's `packages` names a second verified RTX packa
 catalog keys are `gm_construct_rtx/...`: its shared autorun runs once among the RTX package's autoruns, includes its own
 `cl_main.lua`, which reads `gm_construct_rtx/skybox.lua` through the scoped `file.Read` on the LUA path; the payload's
 `packages` lists it. Every other scenario checks that no other package ran and that `packages` is empty.
+
+Scenario `private_hooks` (review of 2026-12-06) gives the bootstrap the module's private-hook flags and a script that
+adds, runs and removes a private hook; the stand-in hook library has `Call` and `Run`. The package's command now
+reaches the engine's command table, and the harness runs it as the engine would.

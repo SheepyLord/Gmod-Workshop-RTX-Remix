@@ -1,0 +1,24 @@
+# test_server_view.py
+
+Unit tests for the server view, `loader/client/server_view.lua`
+([ADR 0356](../../docs/decisions/0356-filtered-server-lua-view-with-gamemode-exception.md),
+[ADR 0364](../../docs/decisions/0364-the-server-view-is-a-live-window-on-the-game.md)): the environment a server's own
+client Lua runs in on another player's server in RTX starts. Each test runs
+[`server_view_harness.lua`](server_view_harness.lua.md) in LuaJIT with one scenario; skipped when LuaJIT is not
+installed (on the path, or `%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe`).
+
+```powershell
+python -I tools\tests\test_server_view.py
+```
+
+| Test | Scenario | Checks |
+|---|---|---|
+| globals are live and written through, and the package names stay out | `globals` | real globals read through and later changes are seen; writes reach the real table; a package-named global is not there, while a server's own global of such a name stays readable to it and out of the real table; `_G` is the view; `rawget`/`rawset` on `_G` reach the real table; `pairs(_G)` lists the real globals without the package's; the server's own metatable on its `_G` answers its undefined globals and stays in the view |
+| a server hook library takes over once and the package hooks stay | `hooks` | a ULib-shaped library that imports `hook.GetTable()` and redefines the hook module in place (`module('hook')`): the import has no package entry; afterwards a stock hook runs once a frame (twice before the review) and the package's hook is kept by the new library; the server sees the stock hook and not the package's; a hook added later outside the view runs when server code calls `hook.Run`; a server `hook.Remove` reaches the one library |
+| metatables and colours are the game's | `metatables` | a server's `Player` method override is the game's; colours keep their metatable and methods; `debug.getmetatable` keeps identity |
+| the package functions read like C functions | `introspection` | a guard-style package function is what a server add-on draws through, reads as C to `debug.getinfo` and `jit.util.funcinfo`, cannot be dumped, and its environment can be neither changed nor read; `getfenv(1)` and `getfenv(2)` count levels as Lua does; `debug.upvaluejoin` on it fails; `debug.getinfo(1)` from server code is the server chunk |
+| compiling, running and module | `compile` | `RunString` runs in the view and with `handleError` false returns the error; `RunStringEx` is the view's; `CompileString` compiles and returns or raises its syntax error with no frame of the view's in the traceback; `CompileFile` compiles into the view; `module('a.b')` makes real tables |
+| libraries answer without the package and take writes | `facades` | a package data file is not there; `file.Read` with the legacy boolean realm reads; `file.Find`, `concommand.GetTable`, `GetConVar`, `ConVarExists`, `engine.GetAddons` and `package.loaded` leave the package out; the DirectX 9 shader answer; writes into a library reach the real one |
+| a kept upvalue table is the live one | `panels` | DLib's way with vgui: the panel table taken from `vgui.GetControlTable`'s upvalue is the game's, so a class registered after it was taken is in it, a class written into it is the game's, and each read gives the same table (a copy left DLib without the game's derma controls in the live check of 2026-12-06) |
+
+**Exit codes:** unittest's. **Side effects:** none.

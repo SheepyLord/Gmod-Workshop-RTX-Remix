@@ -33,6 +33,7 @@ std::atomic<bool> known_origin_build{false};
 std::atomic<std::uint32_t> file_caller_rva{0};
 std::atomic<std::uint32_t> luacmd_caller_rva{0};
 std::atomic<OriginInterceptor> origin_interceptor{nullptr};
+std::atomic<HostedCheck> hosted_check{nullptr};
 thread_local unsigned verified_depth = 0;
 thread_local Origin active_origin = Origin::none;
 struct LoadedFile {
@@ -56,6 +57,24 @@ std::string source_digest(const char* source) {
   if (!source) return {};
   const std::size_t length = strnlen_s(source, 2U << 20);
   return length < (2U << 20) ? nl::sha256::of(std::string_view(source, length)) : std::string{};
+}
+// Whether this run is of the file the server's datatable just returned (its name and bytes): then it is the server's,
+// whoever runs it. Verified code that reaches a server object's metamethod must not lend it its label (review of
+// 2026-12-06, ADR 0363). The record is used up.
+bool takes_server_record(const char* filename, const char* source) {
+  if (!known_origin_build.load() || !filename || !source || pending_files.empty()) return false;
+  const std::string run_name = canonical_name(filename);
+  std::string hash;
+  for (std::size_t index = pending_files.size(); index > 0; --index) {
+    const auto& file = pending_files[index - 1];
+    if (!file.from_datatable || file.name.empty() || file.name.front() != '!') continue;
+    if (canonical_name(file.name) != run_name) continue;
+    if (hash.empty()) hash = source_digest(source);
+    if (hash.empty() || hash != file.hash) continue;
+    pending_files.erase(pending_files.begin() + static_cast<std::ptrdiff_t>(index - 1));
+    return true;
+  }
+  return false;
 }
 Origin classified_external(const char* filename, const char* source, const void* caller) {
   if (!known_origin_build.load() || !caller) return Origin::external_client;
@@ -135,13 +154,17 @@ void trace_run_string(void* state, const char* filename, const char* path, const
 }
 
 bool hook(void* state, const char* filename, bool run, bool showErrors, const char* stringToRun, bool noReturns) {
-  if (starts_realm(filename, run)) {
+  // The file records start over before anything of a realm runs (a script's include of includes/init.lua clears
+  // only records its own loads are about to replace). The runner says whether this is a client realm's real start;
+  // only then is the realm's view state reset and its prelude run (review of 2026-12-06).
+  const bool start = starts_realm(filename, run);
+  if (start) {
     pending_files.clear();
     virtual_files.clear();
     virtual_file_sequence = 0;
   }
   const auto runner = current.load();
-  if (runner && starts_realm(filename, run) && runner(state)) {
+  if (start && runner && runner(state)) {
     client_state.store(state);
     count.fetch_add(1);
   }
@@ -157,8 +180,12 @@ bool run_hook(void* state, const char* filename, const char* path, const char* s
                    : active_origin == Origin::verified_package || active_origin == Origin::server_file ||
                      active_origin == Origin::server_luacmd || active_origin == Origin::local_file
                        ? active_origin : Origin::external_client;
-  if (entered == Origin::external_client) {
+  const auto hosted = hosted_check.load();
+  const bool hosting = hosted && hosted();
+  if (entered == Origin::external_client && !hosting) {
     try { entered = classified_external(filename, stringToRun, caller); } catch (...) { }
+  } else if (!hosting && (entered == Origin::verified_package || entered == Origin::local_file)) {
+    try { if (takes_server_record(filename, stringToRun)) entered = Origin::server_file; } catch (...) { }
   }
   if (entered == Origin::verified_package) verified_runs.fetch_add(1);
   if (entered == Origin::external_client) external_runs.fetch_add(1);
@@ -219,9 +246,11 @@ Origin classify_transport_route(std::uint32_t caller_rva, std::uint32_t luacmd_r
                                 std::string_view source_sha256) noexcept {
   if (caller_rva == luacmd_rva) {
     if (filename == "LuaCmd") return Origin::server_luacmd;
-    if (filename == "Startup" &&
-        source_sha256 == "2870e23a6fb21d77bfab723c3b5a08ad97ee2517317393f03d4c39e5564d8761")
-      return Origin::external_client;
+    // The address is ILuaInterface::RunString's own call of RunStringEx: client.dll's "Startup" chunk and any other
+    // caller's (a player's binary module, a later client.dll) land there too. Only "LuaCmd" is a server's
+    // transport; the rest is external (ADR 0363, review of 2026-12-06).
+    (void)source_sha256;
+    return Origin::external_client;
   }
   // File callers are upgraded to server_file/local_file only after the checked LoadFile
   // path and content hash match. Other lua_shared callers have no proven origin.
@@ -272,6 +301,7 @@ void enable_known_origin_build(std::uint32_t file_rva, std::uint32_t luacmd_rva)
   known_origin_build.store(file_rva != 0 && luacmd_rva != 0);
 }
 void set_origin_interceptor(OriginInterceptor interceptor) noexcept { origin_interceptor.store(interceptor); }
+void set_hosted_check(HostedCheck check) noexcept { hosted_check.store(check); }
 std::optional<bool> run_original(void* state, const char* filename, const char* path, const char* source,
                                  bool run, bool print_errors, bool dont_push_errors, bool no_returns) noexcept {
   const auto original_fn = original_run.load();
@@ -281,6 +311,14 @@ std::optional<bool> run_original(void* state, const char* filename, const char* 
 
 VerifiedScope::VerifiedScope() noexcept { ++verified_depth; }
 VerifiedScope::~VerifiedScope() { --verified_depth; }
+UnverifiedScope::UnverifiedScope() noexcept : depth_(verified_depth), origin_(active_origin) {
+  verified_depth = 0;
+  active_origin = Origin::none;
+}
+UnverifiedScope::~UnverifiedScope() {
+  verified_depth = depth_;
+  active_origin = origin_;
+}
 Origin current_origin() noexcept { return active_origin; }
 
 bool starts_realm(const char* filename, bool run) noexcept {

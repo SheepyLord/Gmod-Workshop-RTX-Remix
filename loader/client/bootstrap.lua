@@ -36,23 +36,39 @@ local originalCreateClientConVar, originalCreateConVar, originalConVarExists =
     CreateClientConVar, CreateConVar, ConVarExists
 -- The verified payload's completion record is for our own scripts. Keep it in their environment so a remote
 -- server's client Lua cannot enumerate package ids, errors or missing channels through the public global table.
-local privateGlobal = {}
-for name, value in pairs(_G) do privateGlobal[name] = value end
+-- Live (review of 2026-12-06): the scripts read the game's current globals through it, never a copy of them taken at
+-- this late start (g_SpawnMenu after a spawn menu reload, an add-on's table defined later). Their rawget(_G, name)
+-- reads their own globals, then the game's (packageRawget, set in each environment).
+local realGlobal, realRawget = _G, rawget
+local privateGlobal = setmetatable({}, {__index = _G})
 privateGlobal._G = privateGlobal
-setmetatable(privateGlobal, {__index = _G})
+local function packageRawget(value, key)
+    if value == privateGlobal then
+        local own = realRawget(privateGlobal, key)
+        if own ~= nil then return own end
+        return realRawget(realGlobal, key)
+    end
+    return realRawget(value, key)
+end
 local errors, loaded, loading, required = {}, 0, {}, {}
 local originalHook = hook
 local privateHookProbe = api.private_hooks_probe == true
 local carrierProbe = privateHookProbe and api.carrier_probe == true
 local privateHooks = {}
 local carrierInstalled = {}
+-- As GMod's hook.Call: up to six return values, and an object's hook goes with its object.
 local function dispatchPrivate(event, ...)
-    for id, fn in pairs(privateHooks[event] or {}) do
-        if type(id) == 'string' or IsValid(id) then
-            local a, b, c
-            if type(id) == 'string' then a, b, c = fn(...)
-            else a, b, c = fn(id, ...) end
-            if a ~= nil then return a, b, c end
+    local entries = privateHooks[event]
+    if not entries then return end
+    for id, fn in pairs(entries) do
+        if type(id) == 'string' then
+            local a, b, c, d, e, f = fn(...)
+            if a ~= nil then return a, b, c, d, e, f end
+        elseif IsValid(id) then
+            local a, b, c, d, e, f = fn(id, ...)
+            if a ~= nil then return a, b, c, d, e, f end
+        else
+            entries[id] = nil
         end
     end
 end
@@ -63,42 +79,9 @@ local function ensureCarrier(event)
         return dispatchPrivate(event, ...)
     end)
 end
--- Owned client commands are implementation callbacks on a remote server. Keep their names out of the engine's
--- public command table, but let owned Lua invoke them through the same RunConsoleCommand call sites.
-local ownedCommands = {}
-local scopedConcommand = setmetatable({}, {__index = originalConcommand})
-scopedConcommand.Add = function(name, callback, ...)
-    if type(name) ~= 'string' or type(callback) ~= 'function' then
-        return originalConcommand.Add(name, callback, ...)
-    end
-    local key = name:lower()
-    if ownedCommands[key] then return end
-    if (originalConcommand.GetTable and originalConcommand.GetTable()[name])
-        or (ConVarExists and ConVarExists(name)) then
-        return originalConcommand.Add(name, callback, ...)
-    end
-    ownedCommands[key] = callback
-end
-scopedConcommand.Remove = function(name, ...)
-    if type(name) == 'string' and ownedCommands[name:lower()] then
-        ownedCommands[name:lower()] = nil
-        return
-    end
-    return originalConcommand.Remove(name, ...)
-end
-scopedConcommand.GetTable = function(...)
-    local merged = {}
-    for name, callback in pairs(originalConcommand.GetTable(...) or {}) do merged[name] = callback end
-    for name, callback in pairs(ownedCommands) do merged[name] = callback end
-    return merged
-end
-local function scopedRunConsoleCommand(name, ...)
-    local callback = type(name) == 'string' and ownedCommands[name:lower()]
-    if not callback then return originalRunConsoleCommand(name, ...) end
-    local args = {...}
-    for i = 1, #args do args[i] = tostring(args[i]) end
-    return callback(LocalPlayer(), name, args, table.concat(args, ' '))
-end
+-- The package's client commands are the engine's again (review of 2026-12-06): menu buttons (DButton's console
+-- command), binds and the console reach them as on any server. The server view keeps their names out of what a
+-- server's Lua lists (concommand.GetTable), and none matches an anti-cheat signature (ADR 0343).
 -- Loading events that already happened before this late initialization, in the order they are
 -- replayed. Only owned registrations are tracked and replayed.
 local replayed = {'OnGamemodeLoaded', 'PostGamemodeLoaded', 'Initialize', 'InitPostEntity'}
@@ -240,9 +223,33 @@ local function environment(key, special)
     end
     rawset(env, 'file', scopedFile)
     rawset(env, 'net', scopedNet)
-    rawset(env, 'concommand', scopedConcommand)
-    rawset(env, 'RunConsoleCommand', scopedRunConsoleCommand)
+    rawset(env, 'rawget', packageRawget)
     local scopedHook = setmetatable({}, {__index = originalHook})
+    -- A private hook is removed as a public one is; the package's own GetTable lists both (review of 2026-12-06).
+    scopedHook.Remove = function(event, name, ...)
+        local entries = privateHooks[event]
+        if entries and name ~= nil and entries[name] ~= nil then
+            entries[name] = nil
+            local tracked = registrations[event]
+            if tracked then tracked[name] = nil end
+            return
+        end
+        return originalHook.Remove(event, name, ...)
+    end
+    scopedHook.GetTable = function(...)
+        local result = {}
+        for event, entries in pairs(originalHook.GetTable(...) or {}) do
+            local copy = {}
+            for id, fn in pairs(entries) do copy[id] = fn end
+            result[event] = copy
+        end
+        for event, entries in pairs(privateHooks) do
+            local copy = result[event] or {}
+            for id, fn in pairs(entries) do copy[id] = fn end
+            result[event] = copy
+        end
+        return result
+    end
     scopedHook.Add = function(event, name, fn, ...)
         if privateHookProbe and type(event) == 'string' and name ~= nil and type(fn) == 'function' then
             privateHooks[event] = privateHooks[event] or {}

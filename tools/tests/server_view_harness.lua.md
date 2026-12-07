@@ -1,0 +1,20 @@
+# server_view_harness.lua
+
+LuaJIT harness for the server view, `loader/client/server_view.lua`
+([ADR 0364](../../docs/decisions/0364-the-server-view-is-a-live-window-on-the-game.md)). It defines stand-ins for the
+GMod functions the view reads when it is built (`CompileString`, `CompileFile`, a stock-shaped hook library with its
+`Hooks` upvalue, `file`, `util`, `engine`, `concommand`, `cvars`, `render`, `FindMetaTable`/`RegisterMetaTable` on
+the registry, the convar functions, `Color` and `Player` metatables), two package functions (one from a chunk whose
+source names `nativeloader`, one compiled in an environment that carries `NATIVELOADER_VERIFIED_MULTIPLAYER`), and the
+module's natives (`__NATIVELOADER_VIEW_OWNED`, `_WORKSHOP`, `_CONVAR`, `_SERVER_LUA`, `_INCLUDE`). It loads the view
+under the module's chunk name, `@nativeloader/server-view-bootstrap`, and runs server code through the view's runner.
+
+```powershell
+luajit tools\tests\server_view_harness.lua loader\client\server_view.lua <scenario>
+```
+
+Scenarios: `globals`, `hooks`, `metatables`, `introspection`, `compile`, `facades`; what each checks is in
+[`test_server_view.py.md`](test_server_view.py.md).
+
+**Output:** `PASS <scenario>` on stdout and exit 0; `FAIL <scenario>: <why>` on stderr and exit 1.
+**Side effects:** none. Run by [`test_server_view.py`](test_server_view.py.md).

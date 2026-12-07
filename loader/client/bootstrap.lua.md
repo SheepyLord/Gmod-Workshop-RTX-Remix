@@ -21,20 +21,22 @@ RTX entity definitions with scoped include/require/file helpers. All unrelated o
 back to the original engine APIs; sv_allowcslua and server state are not changed. Arbitrary-source
 developer automation is excluded. Native API callbacks accept catalog keys only, never source.
 Status and errors are local. No files, clipboard or network changes are made by the loader itself.
-On another player's server, verified package scripts share a private global table containing the client realm's
-globals as they existed when the bootstrap began. Their ordinary global assignments and explicit `_G` writes stay
-in that table, and later owned scripts and callbacks read the same values. Ordinary server-sent client Lua still
-runs in GMod's real global table. Native module exports and mutations of shared library tables are outside this
-boundary. The completion record `NATIVELOADER_CLIENT_PAYLOAD` is private to the owned scripts; `api.finish`
-receives it without publishing it to the real `_G`.
+On another player's server, verified package scripts share a private global table that reads the client realm's
+globals live (ADR 0364: it was a copy taken when the bootstrap began, so `g_SpawnMenu` after a spawn menu reload or an
+add-on's table defined later went stale). Their ordinary global assignments and explicit `_G` writes stay in that
+table, and later owned scripts and callbacks read the same values; `rawget(_G, name)` in their environments reads
+their own globals first, then the game's current ones (the render guard reads `DLib`, `MC`, `GAMEMODE` that way).
+Ordinary server-sent client Lua runs in the server view (`server_view.lua`). The completion record
+`NATIVELOADER_CLIENT_PAYLOAD` is private to the owned scripts; `api.finish` receives it without publishing it to the
+real `_G`.
 
-The experimental remote command adapter keeps `concommand.Add` callbacks from verified scripts in one shared
-table instead of registering them in GMod's public command table. The owned environments' `concommand.GetTable`
-includes those callbacks, and their `RunConsoleCommand` calls invoke a matching callback locally; unrelated
-commands still go to the engine. Single-player and listen-host normal loading are unchanged. The adapter does
-not cover native module commands or all ways GMod can invoke a client command. A deliberate server-sent script
-can recover its table through an owned callback's environment or `debug.getupvalue`, so it is a measured
-reduction of public command names, not a secure server-Lua boundary.
+Private hooks (the module's `private_hooks_probe` and `carrier_probe`, on in game): a verified script's `hook.Add` keeps
+its callback in a private table, dispatched by one carrier hook per event in the game's hook library. Its `hook.Remove`
+removes a private hook as it removes a public one, and its `hook.GetTable` lists both (review of 2026-12-06: Remove
+missed private hooks, which kept running; the physgun console flood came from that). A private hook answers with up to
+six values and an object's hook goes with its object, as GMod's `hook.Call` does. The package's client commands are the
+engine's (ADR 0364 removed ADR 0346's private command adapter): menu buttons (`DButton:SetConsoleCommand`), binds and
+the console reach them on any server, and the server view leaves their names out of what a server's Lua lists.
 
 The scoped net adapter keeps every owned client-to-server message local on another player's server,
 including when that server has registered the same channel. Write/send/abort calls for a suppressed

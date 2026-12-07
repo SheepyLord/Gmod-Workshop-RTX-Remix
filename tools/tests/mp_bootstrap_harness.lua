@@ -183,6 +183,14 @@ function originalHook.Add(event, name, fn)
     hooks[event][name] = fn
 end
 function originalHook.Remove(event, name) if hooks[event] then hooks[event][name] = nil end end
+function originalHook.Call(event, gm, ...)
+    for id, fn in pairs(hooks[event] or {}) do
+        local a, b, c, d, e, f
+        if type(id) == 'string' then a, b, c, d, e, f = fn(...) else a, b, c, d, e, f = fn(id, ...) end
+        if a ~= nil then return a, b, c, d, e, f end
+    end
+end
+function originalHook.Run(event, ...) return originalHook.Call(event, nil, ...) end
 hook = originalHook
 local publicCommands, forwardedCommands = {}, {}
 local originalConcommand = {
@@ -341,8 +349,8 @@ concommand.Add('rtx_private_fixture', function(_, _, args)
     PRIVATE_COMMAND_RUNS = (PRIVATE_COMMAND_RUNS or 0) + 1
 end)
 assert(concommand.GetTable().rtx_private_fixture)
-RunConsoleCommand('rtx_private_fixture', 'owned')
-assert(PRIVATE_COMMAND_RUNS == 1)
+-- The package's commands are the engine's (review of 2026-12-06): RunConsoleCommand queues both for the engine.
+assert(RunConsoleCommand('rtx_private_fixture', 'owned') == 'engine-command')
 assert(RunConsoleCommand('engine_command', 'kept') == 'engine-command')
 TRACE[#TRACE + 1] = 'shared-a'
 OWNED_LIBRARY = {ready = true}
@@ -418,6 +426,20 @@ ENT.FromClient = true
     ['alpha/entities/owned_entity/shared.lua'] = [=[ENT.Shared = true ENT.Base = 'base_anim']=],
 }
 if scenario == 'script_error' then scripts['alpha/autorun/c_failure.lua'] = [=[error('intentional owned failure')]=] end
+if scenario == 'private_hooks' then
+    -- The module's private hooks (always on in game; review of 2026-12-06): a private hook is listed by the package's
+    -- own GetTable, answers with all six values, and is removed by hook.Remove; rawget(_G) reads the game's live.
+    LATE_GAME_GLOBAL = nil
+    scripts['alpha/autorun/z_private_hooks.lua'] = [=[
+hook.Add('ReviewEvent', 'ReviewPrivate', function() return 1, 2, 3, 4, 5, 6 end)
+assert((hook.GetTable().ReviewEvent or {}).ReviewPrivate, 'the package GetTable lists a private hook')
+PRIVATE_RESULTS = {hook.Run('ReviewEvent')}
+hook.Remove('ReviewEvent', 'ReviewPrivate')
+assert((hook.GetTable().ReviewEvent or {}).ReviewPrivate == nil, 'a private hook is removed')
+PRIVATE_AFTER_REMOVE = hook.Run('ReviewEvent')
+REVIEW_RAWGET = function(name) return rawget(_G, name) end
+]=]
+end
 if scenario == 'other_package' then
     -- ADR 0336: another verified RTX package (the gm_construct remaster's shape): its shared autorun includes its own
     -- file, which reads its own data through file.Read on the LUA path, as the remaster's sky data is read.
@@ -529,6 +551,9 @@ local keys = {}
 for key in pairs(scripts) do keys[#keys + 1] = key end
 table.sort(keys)
 local api = {identity = 'verified-fixture'}
+if scenario == 'private_hooks' then
+    api.private_hooks_probe, api.carrier_probe, api.refresh_view = true, true, function() end
+end
 if scenario == 'other_package' then api.packages = {'gm-construct-rtx'} end
 api.list = function() listed = listed + 1 return keys end
 api.read = function(key)
@@ -550,7 +575,6 @@ equal(file, originalFile, 'global file retained')
 equal(hook, originalHook, 'global hook retained')
 equal(concommand, originalConcommand, 'global concommand retained')
 equal(RunConsoleCommand, engineRunConsoleCommand, 'global command runner retained')
-equal(publicCommands.rtx_private_fixture, nil, 'owned command was not registered globally')
 equal(net, originalNet, 'global net retained')
 equal(util, originalUtil, 'global util retained')
 for name, fn in pairs(originalNetFunctions) do equal(net[name], fn, 'global net function retained: ' .. name) end
@@ -579,9 +603,13 @@ else
     local privateGlobal = assert(finished[1].privateGlobal, 'native completion receives the verified environment')
     equal(rawget(_G, 'CLIENT_AUTORUN_RAN'), nil, 'verified script global stays private')
     equal(privateGlobal.CLIENT_AUTORUN_RAN, true, 'verified script kept its global')
-    equal(privateGlobal.PRIVATE_COMMAND_RUNS, 1, 'owned command remained callable')
-    equal(#forwardedCommands, 1, 'only the unrelated command was forwarded to the engine')
-    equal(forwardedCommands[1][1], 'engine_command', 'unrelated command kept its name')
+    equal(type(publicCommands.rtx_private_fixture), 'function',
+        'the package command is the engine\'s, so menu buttons and binds reach it (review of 2026-12-06)')
+    equal(#forwardedCommands, 2, 'both commands went to the engine')
+    equal(forwardedCommands[1][1], 'rtx_private_fixture', 'the package command kept its name')
+    equal(forwardedCommands[2][1], 'engine_command', 'unrelated command kept its name')
+    publicCommands.rtx_private_fixture(nil, 'rtx_private_fixture', {'owned'})  -- the engine runs it
+    equal(privateGlobal.PRIVATE_COMMAND_RUNS, 1, 'the package command runs in its own environment')
     -- The fixture's assertions below read owned variables as a local verifier, not as server Lua.
     setmetatable(_G, {__index = function(_, name) return rawget(privateGlobal, name) end})
     assert(finished[1].loaded > 0, 'completion did not report loaded roots')
@@ -601,7 +629,8 @@ else
     equal(objectInitCalls, 1, 'owned object hook replay')
     equal(oldInitCalls, 0, 'old hooks not replayed')
     equal(foreignInitCalls, 0, 'foreign/replaced hooks not replayed')
-    equal(overwrittenCalls, 0, 'superseded owned hook not replayed')
+    -- A private hook is the package's own entry: another's public hook of that id does not replace it.
+    equal(overwrittenCalls, scenario == 'private_hooks' and 1 or 0, 'superseded owned hook not replayed')
     equal(removedCalls, 0, 'removed owned hook not replayed')
     equal(trace[1], 'shared-a', 'shared startup order')
     equal(trace[2], 'shared-b', 'all shared scripts precede client scripts')
@@ -678,5 +707,15 @@ else
         assert(payload.errors[1]:find('intentional owned failure', 1, true))
         equal(#messages, 1, 'error remains a local diagnostic')
     else equal(#messages, 0, 'clean load has no error diagnostics') end
+    if scenario == 'private_hooks' then
+        local private = finished[1].privateGlobal
+        equal(#private.PRIVATE_RESULTS, 6, 'a private hook answers with all six values')
+        equal(private.PRIVATE_AFTER_REMOVE, nil, 'a removed private hook no longer answers')
+        equal(type(hooks.ReviewEvent and hooks.ReviewEvent.NLPrivateCarrier_ReviewEvent), 'function',
+            'the event has its carrier in the game\'s hook table')
+        LATE_GAME_GLOBAL = 'late'
+        equal(private.REVIEW_RAWGET('LATE_GAME_GLOBAL'), 'late', 'rawget(_G) in package code reads the game live')
+        equal(private.REVIEW_RAWGET('PRIVATE_RESULTS'), private.PRIVATE_RESULTS, 'and the package\'s own globals')
+    end
 end
 print('PASS ' .. scenario)

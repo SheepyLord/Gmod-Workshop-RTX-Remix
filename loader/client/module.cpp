@@ -56,6 +56,9 @@ int server_view_ref = -1;
 int server_view_refresh_ref = -1;
 int server_view_env_ref = -1;
 ILuaBase* disconnected_view_state = nullptr;
+// ADR 0363: a client realm whose server Lua the view stood aside for (it began in a way the view cannot follow):
+// there the server's Lua runs as it would without the view, and the player stays on the server.
+ILuaBase* bypassed_view_state = nullptr;
 thread_local bool reviewed_core_running = false;
 bool reviewed_core_seen = false;
 bool reviewed_hook_seen = false;
@@ -83,13 +86,18 @@ std::filesystem::path module_path(HMODULE module);
 void raw_set(ILuaBase* lua, int table, const char* key);
 void raw_get(ILuaBase* lua, int table, const char* key);
 
-std::wstring origin_trace_path() {
-  std::array<wchar_t, 4096> buffer{};
-  const DWORD size = GetEnvironmentVariableW(L"NL_ORIGIN_TRACE", buffer.data(), static_cast<DWORD>(buffer.size()));
-  return size && size < buffer.size() ? std::wstring(buffer.data(), size) : std::wstring{};
+// The trace file of a diagnostic start (NL_ORIGIN_TRACE), read once: a normal start has none and builds no trace line.
+const std::wstring& origin_trace_path() {
+  static const std::wstring path = [] {
+    std::array<wchar_t, 4096> buffer{};
+    const DWORD size = GetEnvironmentVariableW(L"NL_ORIGIN_TRACE", buffer.data(), static_cast<DWORD>(buffer.size()));
+    return size && size < buffer.size() ? std::wstring(buffer.data(), size) : std::wstring{};
+  }();
+  return path;
 }
+bool tracing() noexcept { return !origin_trace_path().empty(); }
 void origin_trace_line(std::string_view line) noexcept {
-  const auto target = origin_trace_path();
+  const auto& target = origin_trace_path();
   if (target.empty()) return;
   const HANDLE file = CreateFileW(target.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                   OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -99,13 +107,35 @@ void origin_trace_line(std::string_view line) noexcept {
   WriteFile(file, "\n", 1, &written, nullptr);
   CloseHandle(file);
 }
+// Single-player and a listen host: this process hosts the server realm, so every client file is local and nothing
+// is filtered. The view's hashing and classification stay out of those games (ADR 0363).
+bool hosts_server_realm() noexcept {
+  try {
+    return shared && shared->GetLuaInterface(GarrysMod::Lua::State::SERVER) != nullptr;
+  } catch (...) { return false; }
+}
+// ADR 0363: before any server Lua has entered the view, a start the view cannot follow (Lua before GMod's core
+// libraries that is neither stock nor the reviewed packed startup, or a view that could not be built) leaves this
+// realm's server Lua to run as it would without the view, instead of disconnecting the player.
+void bypass_server_view(ILuaBase* lua, std::string_view reason) noexcept {
+  if (!lua || bypassed_view_state == lua) return;
+  bypassed_view_state = lua;
+  if (tracing()) try { origin_trace_line("fixture_env\tview stands aside\t" + std::string(reason)); } catch (...) { }
+}
+// The engine's RunConsoleCommand, kept in the registry at a client realm's start, before any server Lua ran.
+constexpr const char* kRealRunConsoleCommand = "NativeLoader.VerifiedRTXClient.RunConsoleCommand";
 bool disconnect_filtered_client(ILuaBase* lua, std::string_view reason) noexcept {
   if (!lua || disconnected_view_state == lua) return false;
-  origin_trace_line("fixture_env\tfail closed\t" + std::string(reason));
+  if (tracing()) try { origin_trace_line("fixture_env\tfail closed\t" + std::string(reason)); } catch (...) { }
   try {
-    const nl::client::prelude::VerifiedScope verified;
     const int top = lua->Top();
-    lua->GetField(GarrysMod::Lua::INDEX_GLOBAL, "RunConsoleCommand");
+    // The function kept at the realm's start: a server script cannot have put its own in its place, and it runs
+    // under no verified label (review of 2026-12-06).
+    raw_get(lua, GarrysMod::Lua::SPECIAL_REG, kRealRunConsoleCommand);
+    if (!lua->IsType(-1, Type::Function)) {
+      lua->Pop();
+      raw_get(lua, GarrysMod::Lua::SPECIAL_GLOB, "RunConsoleCommand");  // a realm started before this module
+    }
     if (!lua->IsType(-1, Type::Function)) {
       lua->Pop();
       return false;
@@ -125,18 +155,30 @@ std::string trace_field(std::string_view input) {
   }
   return result;
 }
+// A server script's error message for this client's console: bounded, without control characters.
+std::string printable_error(std::string_view input) {
+  std::string result;
+  for (const unsigned char c : input) {
+    if (result.size() == 2048) break;
+    result += c < 32 || c == 127 ? ' ' : static_cast<char>(c);
+  }
+  return result;
+}
 GarrysMod::Lua::File* traced_load(void* owner, const std::string& name, const std::string& path_id,
                                   bool from_datatable, bool from_file) {
   auto* result = traced_load_file(owner, name, path_id, from_datatable, from_file);
+  // Nothing is filtered in a game this process hosts: no file there needs a record (ADR 0363).
+  if (hosts_server_realm() && !tracing()) return result;
   try {
     const std::string content_hash = result && result->contents.size() <= (2U << 20)
         ? nl::sha256::of(result->contents) : "-";
     if (result && content_hash != "-")
       nl::client::prelude::record_loaded_file(from_datatable, result->name, content_hash);
-    origin_trace_line("load\t" + std::to_string(from_datatable) + "\t" + std::to_string(from_file) +
-                      "\t" + trace_field(name) + "\t" + trace_field(path_id) + "\t" +
-                      (result ? trace_field(result->source) : "-") + "\t" +
-                      (result ? trace_field(result->name) : "-") + "\t" + content_hash);
+    if (tracing())
+      origin_trace_line("load\t" + std::to_string(from_datatable) + "\t" + std::to_string(from_file) +
+                        "\t" + trace_field(name) + "\t" + trace_field(path_id) + "\t" +
+                        (result ? trace_field(result->source) : "-") + "\t" +
+                        (result ? trace_field(result->name) : "-") + "\t" + content_hash);
   } catch (...) { }
   return result;
 }
@@ -185,58 +227,6 @@ void install_origin_trace() {
                                                  field_build ? 65402 : 67146);
   origin_trace_line("trace\tLoadFile and RunStringEx observers installed");
 }
-struct CloneReader {
-  const std::string* bytes;
-  bool used = false;
-};
-int clone_writer(lua_State*, const void* bytes, std::size_t size, void* context) {
-  auto* target = static_cast<std::string*>(context);
-  if (size > (2U << 20) - target->size()) return 1;
-  target->append(static_cast<const char*>(bytes), size);
-  return 0;
-}
-const char* clone_reader(lua_State*, void* context, std::size_t* size) {
-  auto* reader = static_cast<CloneReader*>(context);
-  if (reader->used) { *size = 0; return nullptr; }
-  reader->used = true;
-  *size = reader->bytes->size();
-  return reader->bytes->data();
-}
-LUA_FUNCTION_STATIC(CloneViewFunction) {
-  if (!LUA->IsType(1, Type::Function) ||
-      (!LUA->IsType(2, Type::Table) && !LUA->IsType(2, Type::Function))) { LUA->PushNil(); return 1; }
-  const HMODULE module = GetModuleHandleW(L"lua_shared.dll");
-  if (!module) { LUA->PushNil(); return 1; }
-  using Writer = int (*)(lua_State*, const void*, std::size_t, void*);
-  using Reader = const char* (*)(lua_State*, void*, std::size_t*);
-  using Dump = int (*)(lua_State*, Writer, void*);
-  using Load = int (*)(lua_State*, Reader, void*, const char*);
-  using GetUpvalue = const char* (*)(lua_State*, int, int);
-  using SetUpvalue = const char* (*)(lua_State*, int, int);
-  const auto dump = reinterpret_cast<Dump>(GetProcAddress(module, "lua_dump"));
-  const auto load = reinterpret_cast<Load>(GetProcAddress(module, "lua_load"));
-  const auto get_upvalue = reinterpret_cast<GetUpvalue>(GetProcAddress(module, "lua_getupvalue"));
-  const auto set_upvalue = reinterpret_cast<SetUpvalue>(GetProcAddress(module, "lua_setupvalue"));
-  if (!dump || !load || !get_upvalue || !set_upvalue) { LUA->PushNil(); return 1; }
-  auto* const state = LUA->GetState();
-  LUA->Push(1);
-  std::string bytes;
-  const int dump_result = dump(state, clone_writer, &bytes);
-  LUA->Pop();
-  if (dump_result != 0 || bytes.empty()) { LUA->PushNil(); return 1; }
-  CloneReader reader{&bytes};
-  const char* source = LUA->IsType(3, Type::String) ? LUA->GetString(3) : "@nativeloader/clone-probe";
-  if (load(state, clone_reader, &reader, source) != 0) { LUA->Pop(); LUA->PushNil(); return 1; }
-  const int clone_index = LUA->Top();
-  const std::string_view replace = LUA->IsType(4, Type::String) ? LUA->GetString(4) : "";
-  for (int index = 1; index <= 64; ++index) {
-    const char* name = get_upvalue(state, 1, index);
-    if (!name) break;
-    if (std::string_view(name) == replace) { LUA->Pop(); LUA->Push(2); }
-    if (!set_upvalue(state, clone_index, index)) { LUA->Pop(); LUA->PushNil(); return 1; }
-  }
-  return 1;
-}
 LUA_FUNCTION_STATIC(ViewOwnedPath) {
   unsigned path_size = 0, realm_size = 0;
   const char* path = LUA->IsType(1, Type::String) ? LUA->GetString(1, &path_size) : nullptr;
@@ -280,23 +270,18 @@ LUA_FUNCTION_STATIC(ViewServerLuaFile) {
 LUA_FUNCTION_STATIC(ViewInclude) {
   unsigned length = 0;
   const char* path = LUA->IsType(1, Type::String) ? LUA->GetString(1, &length) : nullptr;
+  // ADR 0363: what a server's include asks for never disconnects the player. A name no file can have finds nothing,
+  // as GMod's own include would; a package path the server did not send itself is not found either.
   if (!path || !length || length >= 512 || std::string_view(path, length).find('\0') != std::string_view::npos) {
-    disconnect_filtered_client(LUA, "invalid server include path");
     LUA->PushNil();
     return 1;
   }
   const std::string_view name(path, length);
-  if (!owned_paths) {
-    disconnect_filtered_client(LUA, "missing owned path index");
-    LUA->PushNil();
-    return 1;
-  }
-  if (owned_paths->hidden(name, "LUA")) {
+  if (owned_paths && owned_paths->hidden(name, "LUA")) {
     const auto before = nl::client::prelude::observed_virtual_file(name).sequence;
     raw_get(LUA, GarrysMod::Lua::SPECIAL_GLOB, "CompileFile");
     if (!LUA->IsType(-1, Type::Function)) {
       LUA->Pop();
-      disconnect_filtered_client(LUA, "server CompileFile unavailable");
       LUA->PushNil();
       return 1;
     }
@@ -304,7 +289,6 @@ LUA_FUNCTION_STATIC(ViewInclude) {
     LUA->PushBool(false);
     if (LUA->PCall(2, 1, 0) != 0) {
       LUA->Pop();
-      disconnect_filtered_client(LUA, "server include probe failed");
       LUA->PushNil();
       return 1;
     }
@@ -320,16 +304,19 @@ LUA_FUNCTION_STATIC(ViewInclude) {
   raw_get(LUA, GarrysMod::Lua::SPECIAL_GLOB, "include");
   if (!LUA->IsType(-1, Type::Function)) {
     LUA->Pop();
-    disconnect_filtered_client(LUA, "server include unavailable");
     LUA->PushNil();
     return 1;
   }
   LUA->PushString(path);
   if (LUA->PCall(1, -1, 0) != 0) {
-    LUA->Pop();
-    disconnect_filtered_client(LUA, "server include failed");
-    LUA->PushNil();
-    return 1;
+    // GMod's include reports an included file's error and returns nothing; the player stays.
+    unsigned size = 0;
+    const char* text = LUA->IsType(-1, Type::String) ? LUA->GetString(-1, &size) : nullptr;
+    const std::string message = text ? printable_error(std::string_view(text, size)) : std::string{};
+    if (LUA->Top() > top) LUA->Pop(LUA->Top() - top);
+    static_cast<ILuaInterface*>(LUA)->Msg("%s", ("[ERROR] " + (message.empty() ? std::string("include failed")
+                                                                                : message) + "\n").c_str());
+    return 0;
   }
   return LUA->Top() - top;
 }
@@ -338,7 +325,14 @@ LUA_FUNCTION_STATIC(RefreshServerView) {
   const int top = LUA->Top();
   LUA->ReferencePush(server_view_refresh_ref);
   if (LUA->IsType(1, Type::Table)) LUA->Push(1); else LUA->PushNil();
-  if (LUA->PCall(1, 0, 0) != 0) {
+  bool failed = false;
+  {
+    // The refresh reads the server's spawn menu objects; whatever they run is not the package's (review of
+    // 2026-12-06): it inherits neither the verified label nor the calling chunk's origin.
+    const nl::client::prelude::UnverifiedScope unverified;
+    failed = LUA->PCall(1, 0, 0) != 0;
+  }
+  if (failed) {
     origin_trace_line("fixture_env\trefresh failed");
     if (LUA->Top() > top) LUA->Pop(LUA->Top() - top);
   }
@@ -350,6 +344,10 @@ constexpr std::string_view kReviewedPackedHook =
     "d01e887d673b873009eeabe64311b18242b4f2761b35164dc233b57da592a595";
 constexpr std::string_view kPackedStub =
     "abe71d8e8362ffb746ae19680180a9ae19d69978fac4f581dd8b6fa8eacea779";
+// ADR 0363: the largest server Lua the view takes (a script, its name). Anything larger is no script the view needs
+// to follow: the engine gets it as it is and the view stands aside for that realm.
+constexpr std::size_t kMaxServerSource = std::size_t{64} << 20;
+constexpr std::size_t kMaxServerName = 4096;
 LUA_FUNCTION_STATIC(PackedStockLua) {
   unsigned name_size = 0, source_size = 0;
   const char* raw_name = LUA->IsType(1, Type::String) ? LUA->GetString(1, &name_size) : nullptr;
@@ -367,23 +365,26 @@ LUA_FUNCTION_STATIC(PackedStockLua) {
                 (nl::client::stock_lua::matches(origin_build, name, std::string_view(source, source_size)) ||
                  reviewed_hook);
       if (matched && reviewed_hook) reviewed_hook_seen = true;
-      origin_trace_line("packed_compile\t" + trace_field(name) + "\t" +
-                        (matched ? "stock" : "server") + "\t" +
-                        nl::sha256::of(std::string_view(source, source_size)));
+      if (tracing())
+        origin_trace_line("packed_compile\t" + trace_field(name) + "\t" +
+                          (matched ? "stock" : "server") + "\t" +
+                          nl::sha256::of(std::string_view(source, source_size)));
     }
   } catch (...) { matched = false; }
   LUA->PushBool(matched);
   return 1;
 }
 LUA_FUNCTION_STATIC(PackedViewLua) {
-  if (LUA == server_view_state && server_view_env_ref >= 0) LUA->ReferencePush(server_view_env_ref);
+  if (LUA == server_view_state && server_view_env_ref >= 0 && bypassed_view_state != LUA)
+    LUA->ReferencePush(server_view_env_ref);
   else LUA->PushNil();
   return 1;
 }
 LUA_FUNCTION_STATIC(PackedFailLua) {
   const char* detail = LUA->IsType(1, Type::String) ? LUA->GetString(1) : "invalid packed Lua";
   try { origin_trace_line("packed_compile\tfail\t" + trace_field(detail)); } catch (...) { }
-  disconnect_filtered_client(LUA, "unsupported early packed Lua");
+  // ADR 0363: the transport's chunk compiles as it would without the view (packed_compile.lua), which stands aside.
+  bypass_server_view(LUA, "unsupported early packed Lua");
   return 0;
 }
 bool run_reviewed_packed_init(ILuaInterface* lua, const char* filename, const char* path,
@@ -391,6 +392,7 @@ bool run_reviewed_packed_init(ILuaInterface* lua, const char* filename, const ch
                               bool dont_push_errors, bool no_returns) noexcept {
   const int top = lua->Top();
   int original_ref = -1, wrapper_ref = -1;
+  bool started = false;
   auto cleanup = [&]() {
     reviewed_core_running = false;
     if (original_ref >= 0) {
@@ -432,13 +434,19 @@ bool run_reviewed_packed_init(ILuaInterface* lua, const char* filename, const ch
     lua->ReferencePush(wrapper_ref);
     raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "CompileString");
     reviewed_core_running = true;
+    started = true;
     const auto executed = nl::client::prelude::run_original(lua, filename, path, source, run,
         print_errors, dont_push_errors, no_returns);
     cleanup();
     reviewed_core_seen = true;
-    if (!executed || !*executed || disconnected_view_state == lua) {
+    if (disconnected_view_state == lua) {
       if (lua->Top() > top) lua->Pop(lua->Top() - top);
-      disconnect_filtered_client(lua, "reviewed packed startup failed");
+      return false;
+    }
+    if (!executed || !*executed) {
+      // ADR 0363: the server's own startup failed as it would without the view; the view stands aside.
+      if (lua->Top() > top) lua->Pop(lua->Top() - top);
+      bypass_server_view(lua, "reviewed packed startup failed");
       return false;
     }
     origin_trace_line("packed_compile\treviewed core ready");
@@ -446,35 +454,37 @@ bool run_reviewed_packed_init(ILuaInterface* lua, const char* filename, const ch
   } catch (...) {
     try { cleanup(); } catch (...) { }
     if (lua->Top() > top) lua->Pop(lua->Top() - top);
-    disconnect_filtered_client(lua, "reviewed packed startup failed");
-    return false;
+    // ADR 0363: the view stands aside; a startup that never ran runs as it would without the view.
+    bypass_server_view(lua, "reviewed packed startup failed");
+    if (started) return false;
+    const auto executed = nl::client::prelude::run_original(lua, filename, path, source, run,
+        print_errors, dont_push_errors, no_returns);
+    return executed && *executed;
   }
 }
 std::optional<bool> intercept_origin_fixture(void* state, const char* filename, const char* path, const char* source,
                                              bool run, bool print_errors, bool dont_push_errors, bool no_returns,
                                              nl::client::prelude::Origin origin) noexcept {
-  if (shared && shared->GetLuaInterface(GarrysMod::Lua::State::SERVER)) return std::nullopt;
+  if (hosts_server_realm()) return std::nullopt;
   if (!run) return std::nullopt;
   auto* lua = static_cast<ILuaInterface*>(state);
   if (disconnected_view_state == lua) return false;
-  if (origin == nl::client::prelude::Origin::unattributed) {
-    disconnect_filtered_client(lua, "unattributed native Lua");
-    return false;
-  }
-  const bool server_root = filename && (origin == nl::client::prelude::Origin::server_luacmd ||
-                                        origin == nl::client::prelude::Origin::server_file);
+  if (bypassed_view_state == lua) return std::nullopt;
+  // ADR 0363: Lua whose transport the checked build cannot name (a server file over the record's 2 MiB, say) is
+  // treated as the server's: it runs in the view like any other server file, never as a reason to leave.
+  const bool server_root = filename && source && (origin == nl::client::prelude::Origin::server_luacmd ||
+                                                  origin == nl::client::prelude::Origin::server_file ||
+                                                  origin == nl::client::prelude::Origin::unattributed);
   if (!server_root) return std::nullopt;
-  if (!source || strnlen_s(source, 2U << 20) >= (2U << 20)) {
-    disconnect_filtered_client(lua, "missing or oversized server source");
-    return false;
-  }
-  const std::size_t name_size = strnlen_s(filename, 512);
-  if (name_size >= 512) {
-    disconnect_filtered_client(lua, "oversized server filename");
-    return false;
+  const std::size_t source_size = strnlen_s(source, kMaxServerSource);
+  const std::size_t name_size = strnlen_s(filename, kMaxServerName);
+  if (source_size >= kMaxServerSource || name_size >= kMaxServerName) {
+    // Beyond any real script: the engine runs it as it would without the view, and the view stands aside.
+    bypass_server_view(lua, "oversized server Lua");
+    return std::nullopt;
   }
   const std::string_view name(filename, name_size);
-  const std::string_view source_bytes(source, strnlen_s(source, 2U << 20));
+  const std::string_view source_bytes(source, source_size);
   try {
     if (reviewed_core_running) {
       const bool stock_path = origin == nl::client::prelude::Origin::server_file &&
@@ -485,8 +495,8 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
                           nl::sha256::of(source_bytes) == kPackedStub)) ||
           (reviewed_hook_path && nl::sha256::of(source_bytes) == kPackedStub)) return std::nullopt;
       origin_trace_line("packed_compile\tunsupported early file\t" + trace_field(name));
-      disconnect_filtered_client(lua, "unsupported early packed file");
-      return false;
+      bypass_server_view(lua, "unsupported early packed file");
+      return std::nullopt;
     }
     if (!reviewed_core_seen && origin == nl::client::prelude::Origin::server_file &&
         name == "lua/includes/init.lua" && nl::sha256::of(source_bytes) == kReviewedPackedInit) {
@@ -494,24 +504,17 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
                                       dont_push_errors, no_returns);
     }
   } catch (...) {
-    disconnect_filtered_client(lua, "early server Lua check failed");
-    return false;
+    bypass_server_view(lua, "early server Lua check failed");
+    return std::nullopt;
   }
   if (origin == nl::client::prelude::Origin::server_file) {
     // Stock client files are needed to create the Lua libraries used by the view itself.
     // Accept only package-pinned stock bytes; every other server file enters the view.
     try {
-      const std::size_t length = strnlen_s(filename, 512);
-      const std::size_t source_length = strnlen_s(source, 2U << 20);
-      if (length < 512 && source_length < (2U << 20)) {
-        const std::string_view stock_name(filename, length);
-        if (stock_name.starts_with("lua/") && stock_name.find("..") == stock_name.npos &&
-            stock_name.find('\\') == stock_name.npos && stock_name.find(':') == stock_name.npos &&
-            (!owned_paths || !owned_paths->hidden(stock_name, "GAME"))) {
-          if (nl::client::stock_lua::matches(origin_build, stock_name,
-                                            std::string_view(source, source_length)))
-            return std::nullopt;
-        }
+      if (name.starts_with("lua/") && name.find("..") == name.npos &&
+          name.find('\\') == name.npos && name.find(':') == name.npos &&
+          (!owned_paths || !owned_paths->hidden(name, "GAME"))) {
+        if (nl::client::stock_lua::matches(origin_build, name, source_bytes)) return std::nullopt;
       }
     } catch (...) { }
   }
@@ -519,9 +522,12 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
   const bool hook_ready = lua->IsType(-1, Type::Table);
   lua->Pop();
   if (!hook_ready) {
-    origin_trace_line("fixture_env\tcore libraries unavailable\t" + trace_field(name));
-    disconnect_filtered_client(lua, "server Lua before core libraries");
-    return false;
+    // ADR 0363: Lua before GMod's core libraries that is neither pinned stock bytes nor the reviewed packed start:
+    // a server on another game version, another packer or its own core. The view cannot be built under it, so the
+    // view stands aside for this server and its Lua runs as it would without it; the player stays.
+    if (tracing()) try { origin_trace_line("fixture_env\tcore libraries unavailable\t" + trace_field(name)); } catch (...) { }
+    bypass_server_view(lua, "server Lua before core libraries");
+    return std::nullopt;
   }
   const int top = lua->Top();
   try {
@@ -530,21 +536,8 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
       server_view_env_ref = -1;
     }
     if (server_view_ref < 0) {
+      // ADR 0364: the live view needs only the module's answers about what the package owns.
       const nl::client::prelude::VerifiedScope verified;
-      lua->PushBool(true);
-      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_FILTER");
-      lua->PushBool(true);
-      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_PRIVATE_HOOKS");
-      lua->PushBool(true);
-      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_STOCK_API");
-      lua->PushBool(true);
-      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CARRIER");
-      lua->PushBool(true);
-      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_GLOBAL_SNAPSHOT");
-      lua->PushBool(reviewed_hook_seen);
-      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_REVIEWED_HOOK");
-      lua->PushCFunction(CloneViewFunction);
-      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CLONE");
       lua->PushCFunction(ViewOwnedPath);
       raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_OWNED");
       lua->PushCFunction(ViewOwnedWorkshopItem);
@@ -559,13 +552,6 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
       raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_DIAGNOSTIC");
       const bool initialized = lua->RunStringEx("@nativeloader/server-view-bootstrap", "",
           kServerViewBootstrap.data(), true, true, true, false);
-      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_FILTER");
-      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_PRIVATE_HOOKS");
-      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_STOCK_API");
-      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CARRIER");
-      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_GLOBAL_SNAPSHOT");
-      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_REVIEWED_HOOK");
-      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CLONE");
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_OWNED");
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_WORKSHOP");
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CONVAR");
@@ -577,8 +563,9 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
           !lua->IsType(-3, Type::Function)) {
         origin_trace_line("fixture_env\tbootstrap failed");
         if (lua->Top() > top) lua->Pop(lua->Top() - top);
-        disconnect_filtered_client(lua, "bootstrap failed");
-        return false;
+        // ADR 0363: no server Lua has entered a view yet; this server's Lua runs as it would without one.
+        bypass_server_view(lua, "bootstrap failed");
+        return std::nullopt;
       }
       server_view_env_ref = lua->ReferenceCreate();
       server_view_refresh_ref = lua->ReferenceCreate();
@@ -598,14 +585,23 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
     const bool ok = lua->GetBool(top + 1);
     lua->Remove(top + 1);
     std::string detail;
-    if (!ok && lua->Top() > top && lua->IsType(top + 1, Type::String))
-      detail = trace_field(lua->GetString(top + 1));
+    std::string message;
+    if (!ok && lua->Top() > top && lua->IsType(top + 1, Type::String)) {
+      unsigned length = 0;
+      const char* text = lua->GetString(top + 1, &length);
+      detail = trace_field(text ? std::string_view(text, length) : std::string_view{});
+      message = printable_error(text ? std::string_view(text, length) : std::string_view{});
+    }
     origin_trace_line(std::string("fixture_env\t") + (ok ? "executed\t" : "script error\t") +
                       trace_field(filename) + (detail.empty() ? "" : "\t" + detail));
     if (!ok || no_returns) {
       if (lua->Top() > top) lua->Pop(lua->Top() - top);
     }
-    if (!ok) disconnect_filtered_client(lua, "server script failed");
+    // A syntax or run-time error in the server's own script is the server's: a vanilla client prints it and
+    // keeps playing, and so does this one. The script ran in the view, so nothing of the real realm was
+    // exposed; only a failure of the view itself (above) disconnects. The line stays in this console.
+    if (!ok) lua->Msg("%s", ("[ERROR] " + (message.empty() ? std::string(trace_field(filename)) + ": error"
+                                                              : message) + "\n").c_str());
     return ok;
   } catch (...) {
     origin_trace_line("fixture_env\tnative exception");
@@ -883,9 +879,18 @@ bool run_prelude(void* state) noexcept {
   try {
     auto* lua = static_cast<ILuaInterface*>(state);
     if (!catalog || !lua || !lua->IsClient()) return false;
+    // A realm starts once, before GMod's hook library exists. A script's include of includes/init.lua later in the
+    // realm is no start: it resets nothing and runs no prelude (review of 2026-12-06).
+    raw_get(lua, GarrysMod::Lua::SPECIAL_GLOB, "hook");
+    const bool begun = !lua->IsType(-1, Type::Nil);
+    lua->Pop();
+    if (begun) return false;
+    raw_get(lua, GarrysMod::Lua::SPECIAL_GLOB, "RunConsoleCommand");
+    raw_set(lua, GarrysMod::Lua::SPECIAL_REG, kRealRunConsoleCommand);
     server_view_state = nullptr; server_view_ref = -1; server_view_refresh_ref = -1;
     server_view_env_ref = -1; reviewed_core_seen = false; reviewed_hook_seen = false;
     disconnected_view_state = nullptr;
+    bypassed_view_state = nullptr;
     const nl::client::prelude::VerifiedScope verified;
     lua->PushBool(true);
     raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, nl::client::prelude::kMarker);
@@ -943,7 +948,8 @@ LUA_FUNCTION_STATIC(Status) {
   return 1;
 }
 // Runs on the client realm, called protected there by Poll: an error raised in that state outside
-// a protected call would end the process. No C++ object with a destructor lives in this frame.
+// a protected call would end the process. Only the VerifiedScope below has a destructor, and nothing past it raises a
+// Lua error (RunStringEx returns false).
 LUA_FUNCTION_STATIC(InitializeClient) {
   if (!catalog || LUA != client) return 0;
   if (!raw_bool(LUA, "CLIENT_DLL") || raw_bool(LUA, "SERVER") || is_done(LUA)) return 0;
@@ -1211,8 +1217,11 @@ GMOD_MODULE_OPEN() {
     owned_convars.clear();
     owned_paths.emplace(*journal->current, catalog->packages);
     menu = LUA;
-    install_origin_trace();
+    // Optional: without the observer (a lua_shared.dll that cannot be read, say) nothing is filtered and the rest of
+    // the module works as before (review of 2026-12-06).
+    try { install_origin_trace(); } catch (...) { uninstall_origin_trace(); }
     nl::client::prelude::set_origin_interceptor(&intercept_origin_fixture);
+    nl::client::prelude::set_hosted_check(&hosts_server_realm);
     verified_root = root;
     rtx_item = workshop_item(*journal->current);
     footprints = nl::client::package_footprints(*journal->current);
@@ -1228,6 +1237,7 @@ GMOD_MODULE_OPEN() {
   } catch (const std::exception& error) {
     uninstall_origin_trace();
     nl::client::prelude::set_origin_interceptor(nullptr);
+    nl::client::prelude::set_hosted_check(nullptr);
     status = error.what(); catalog.reset(); owned_paths.reset(); shared = nullptr; menu = nullptr;
   }
   LUA->CreateTable(); LUA->PushCFunction(Status); LUA->SetField(-2, "Status");
@@ -1250,8 +1260,10 @@ GMOD_MODULE_CLOSE() {
   if (menu == LUA) {
     try { hook(LUA, false); } catch (...) { }
     nl::client::prelude::set_origin_interceptor(nullptr);
+    nl::client::prelude::set_hosted_check(nullptr);
     server_view_state = nullptr; server_view_ref = -1; server_view_refresh_ref = -1;
     server_view_env_ref = -1; reviewed_core_seen = false; reviewed_hook_seen = false;
+    disconnected_view_state = nullptr; bypassed_view_state = nullptr;
     nl::client::prelude::clear_client_state();
     release_adopted_files();
     menu = nullptr; client = nullptr; shared = nullptr; catalog.reset(); verified_root.clear(); rtx_item.clear();

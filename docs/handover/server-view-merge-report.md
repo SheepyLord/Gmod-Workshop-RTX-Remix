@@ -1,0 +1,123 @@
+# Merging `codex/rtx-server-si`: the review, the fixes and the live checks (2026-12-06)
+
+Claude, 2026-12-06. The user's request: "Review, validate and commit / merge codex/rtx-server-si to main, push to
+Github. But for this, don't upload to workshop, deploy into my field game for me to test first." Then: "if you find
+issues or bugs, or something significant to improve on CodeX's code during the Code review, please address them. The
+changes should not affect singleplayer." After the review's first findings they chose **Fix the view first**: rework
+the filtered server view before the merge instead of merging it as it was.
+
+What the branch is (Codex's work of 2026-12-05 and 2026-12-06): the RTX package made as invisible as it can be to a
+server's own client Lua. Its plan is [server-invisible-plan.md](server-invisible-plan.md), its report
+[server-invisible-report.md](server-invisible-report.md).
+
+## What landed
+
+| Commit | What |
+|---|---|
+| `a8c4f92c` Merge codex/rtx-server-si | Codex's branch onto `main`, which had moved on (ADR 0340 and 0341 in the meantime). The branch's ADR 0341 and 0342 became [0360](../decisions/0360-rtx-debug-probes-are-single-player-only.md) and [0361](../decisions/0361-reload-map-remasters-from-the-menu-bar.md), every reference with them; the decisions index gained the branch's missing rows (0346-0349, 0358, 0359) |
+| `b77161d9` A hold keeps the Workshop item as it is | [ADR 0362](../decisions/0362-a-hold-keeps-the-workshop-item-as-it-is.md): `publish_workshop.py --hold "<reason>"` stops every upload, from any checkout, until `--unhold`. The user asked for this merge to reach `main` without reaching the Workshop item; the publish hooks would have uploaded it at the push |
+| the review's fixes (this commit) | [ADR 0363](../decisions/0363-the-server-view-stands-aside-instead-of-disconnecting.md), [ADR 0364](../decisions/0364-the-server-view-is-a-live-window-on-the-game.md), the module's classification fixes, the tests below, the RTX client module rebuilt and imported |
+
+## The review's findings
+
+The review read the branch against what a vanilla client does on the same server. The findings in order of what they
+cost a player:
+
+1. **Disconnects** ([ADR 0363](../decisions/0363-the-server-view-stands-aside-instead-of-disconnecting.md)). The view
+   ran `disconnect` wherever it could not follow: any error in a server's client file (a syntax or run-time error;
+   many servers carry an add-on with an error at load), any server whose start was not the pinned stock bytes or the
+   one reviewed GluaPack start (a server on another game version, another packer, a core library of its own), a
+   server file over 2 MiB, an include with an odd name. Now a script's own error is printed as GMod prints it and the
+   game goes on; where the view cannot follow it stands aside for that realm and the server's Lua runs as before ADR
+   0356; source over the old limits runs in the view (64 MiB, names of 4,096 bytes). Still a disconnect: a failure of
+   the view after server Lua entered it, which would split one server's Lua across two environments.
+2. **The view broke common servers** ([ADR 0364](../decisions/0364-the-server-view-is-a-live-window-on-the-game.md)).
+   It was made of copies taken at the first server file: the global table, the libraries, the metatables, the hook
+   table. ULX and DLib imported the copy of the hook table while the game's table kept running the same hooks, so
+   each hook registered before them ran twice a frame (`RealFrameTime()` near zero: HUD and Derma animations
+   stalled); hooks added later never ran in the view; server add-ons drew around the render guard (copies from
+   before it installs); a server's `Player:IsAdmin` (ULib) or `Player:Nick` (DarkRP) never reached the game;
+   `color_white` lost its metatable. The view is now a live window on the game: reads are the real globals, writes
+   land in the real table, one hook library (the real one, whoever installs it), the game's metatables, facades that
+   read the real libraries at each access and change only the answers that would show the package.
+3. **The package's own Lua on a remote server**: its `hook.Remove` missed its private hooks (the cause of the physgun
+   console flood Codex fixed by other means), its client commands were registered privately and so dead in menu
+   buttons and binds, its private global table held copies of the game's globals from the bootstrap's start. Fixed
+   in the bootstrap (ADR 0364 item 6).
+4. **Single-player paid for it.** The module hashed and classified every Lua file the game loaded, in single-player
+   and on a listen host too, where nothing is filtered. It no longer does in a game this process hosts (ADR 0363
+   item 6), the only change of this work single-player sees.
+5. **Classification** (`loader/client/prelude.cpp`). `ILuaInterface::RunString`'s own call site carries client.dll's
+   `Startup` chunk and any other caller's string, not only the server's `LuaCmd`: only `LuaCmd` is the server's now.
+   A server file that runs while package code is on the stack (a server object's metamethod reached from verified
+   code) took the package's label; the file record of the server's datatable (its name and bytes) now wins. The
+   view's refresh, run from package code, runs server code outside the package's verified depth. A realm's view
+   state is reset only when the runner says it is the realm's real start.
+6. **A packed chunk before the view** (`packed_compile.lua`) told the module once and then returned nothing, so the
+   server's packed Lua did not run; it compiles and runs now.
+7. Smaller: the origin trace's lines are built only while tracing; `RunConsoleCommand` is the game's, captured at the
+   realm's start; the obsolete `__NATIVELOADER_VIEW_*` flags and the clone probe are gone; the prelude checks it runs
+   on a genuine start.
+
+The view's first rework gave `debug.getupvalue` copies of GMod's internal tables without the package's entries. The
+live DLib check found that this broke the game's interface on DLib servers (below); the view now gives the live
+values, as without it. Nova Defender reads no upvalue (it asks `vgui.GetControlTable`, `hook.GetTable` and
+`concommand.GetTable`), so its view of the package is unchanged by this.
+
+## Tests
+
+| Test | What it covers |
+|---|---|
+| [`test_server_view.py`](../../tools/tests/test_server_view.py.md) (new) | the view in LuaJIT with GMod stand-ins, seven scenarios: live globals and the package's names, a ULib-shaped takeover of the hook library (each hook once, the package's kept), metatables and colours, introspection, compiling, facades, and a kept upvalue table (DLib's way with vgui). The view had no tests |
+| [`test_packed_compile.py`](../../tools/tests/test_packed_compile.py.md) (new) | a packed chunk before the view compiles and runs and the module is told once |
+| [`test_mp_bootstrap.py`](../../tools/tests/test_mp_bootstrap.py.md) | the `private_hooks` scenario: the package's private hooks can be removed, its `GetTable` lists them, six return values, globals read live; commands public |
+| `nl_client_prelude_tests` | the transport route: only `LuaCmd` at `RunString`'s call site is the server's |
+
+## Live checks
+
+`out/merge-si/live_check.py` (not tracked) joins a client copy of the x86-64 beta build (`lua_shared.dll`
+`56fa0a52...`, the PoC's) to Codex's disposable dedicated server with stock Nova Defender 1.12.0 and `sv_allowcslua 0`,
+through `poc_session.py` on the hidden desktop. A fixture add-on makes the server's own client Lua fail three ways (an
+autorun file, an include, a `SendLua`) and reports what the client sees after 25 s: still connected, how often a hook
+registered before the server's hook library runs a frame, `RealFrameTime()`, where `Player:IsAdmin` comes from, the
+package's globals and commands. Scenarios: `stock`; `ulib` and `dlib` add those libraries; `custom-core` adds an
+add-on that replaces GMod's hook library (a core no pinned digest knows); `-off` runs the same with the loader off.
+Evidence: `out/merge-si/live/<label>/`.
+
+| Run | Package | Result |
+|---|---|---|
+| msi1-stock | the merge as Codex left it, disconnects removed | connected, the three errors printed and the game went on, Nova verified, 0 detections, none of the package's globals or commands seen |
+| msi2-stock, msi2-ulib | the first live view | as msi1; with ULib each hook once a frame, `RealFrameTime()` 0.0067 s, `IsAdmin` from ULib's `sh_ucl.lua` |
+| msi2-custom-core | the first live view | the view stood aside (by design: an unknown core), connected, Nova 0 detections; the server's Lua saw the package as before ADR 0356 |
+| msi2-dlib, msi2-dlib-off | the first live view, the loader off | `RealFrameTime()` 0 with the view (DLib's hook library got the view's facade, not the game's table: a hook ran twice a frame), 0.0063 s with the loader off |
+| msi3-dlib | hooks as the game's own table | no result: every panel DLib created after it loaded failed ("Panel DMenuBar does not exist", the voice panel list nil), so the fixture's own hook never ran |
+| preview-dlib | Codex's build of 2026-12-05, before the view | `RealFrameTime()` 0.0067 s, the package visible to the server (no view then) |
+| msi4-dlib, msi4-ulib, msi4-stock, msi4-custom-core | this commit | all connected, the three deliberate errors printed and the game went on, each hook once a frame (the fixture's early hook and GMod's `RealFrameTime` hook both counted), `RealFrameTime()` 0.0065-0.0068 s, Nova verified with 0 detections; `IsAdmin` from ULib's `sh_ucl.lua` on the ULib server; none of the package's globals or commands seen, except with the custom core, where the view stood aside by design (154 commands, `RemixConfig` seen, as before ADR 0356) |
+
+msi3-dlib's cause: DLib's luabridge takes vgui's panel table from `vgui.GetControlTable`'s upvalue when it loads and
+creates every panel from it. The view handed it a copy, taken before the game had registered its derma controls, so
+every panel created later went to the engine, which knows none of them. Codex's PoC had met the same thing
+(`server_view.lua.md`, earlier PoC notes) and answered with a persistent half-live copy; this commit gives the live
+table.
+
+## Not tested
+
+- The public branch's build (`lua_shared.dll` `4c7f9eb4...`) with these fixes: the user's field game is that build, and
+  its test is the deployment below.
+- A live DarkRP server (the harness covers its `Player:Nick` override), the `scp_plus+` servers' reviewed GluaPack start
+  and the RXBreach server's Srlion priorities (Codex's ADR 0358 and 0359 cases; their priority tables now keep their
+  identity because globals are live, not by a list).
+- An anti-cheat other than Nova Defender 1.12.0.
+
+One difference from a vanilla client is known and left for a change of its own (ADR 0363's consequences): a server script's error is printed by the module as one `[ERROR]` line, without GMod's add-on prefix and stack, and is not sent to the server. The loader-off control's server log shows `<player> Lua Error: [ERROR] LuaCmd:1: nl_msi deliberate SendLua error` with its stack; the RTX runs' show nothing. A server that makes clients fail on purpose could tell an RTX client by it. Running the server's chunk through GMod's own protected call (`ILuaInterface::CallFunctionProtected`, a syntax error through the original `RunStringEx`, where nothing runs) would close it; it needs its own live check of what the server receives, `include`'s return values included.
+
+## The field deployment and the hold
+
+The Workshop hold is set (`out/workshop/hold.json` of the main checkout) before the push, so the publish hooks build
+nothing for the item; it stays until the user releases it (`python tools\publish_workshop.py --unhold`). The tested
+package is deployed into the user's field game as a local package, after a snapshot of what it touches. FIELD_RESULTS
+
+## Next
+
+The user's field test: single-player as before, and their own servers (with ULX, DLib or DarkRP if they use them). If
+it holds, release the hold and the next commit on `main` uploads the item with this section of the changelog.

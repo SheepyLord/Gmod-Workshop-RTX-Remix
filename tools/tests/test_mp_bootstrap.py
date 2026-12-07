@@ -67,3 +67,8 @@ class MPBootstrapTests(unittest.TestCase):
         # ADR 0336: a subscribed Workshop RTX package's Lua (the gm_construct remaster's shape) joins the payload: its
         # autorun includes its own file, which reads its own data on the LUA path; the payload names the package.
         self.run_case('other_package')
+
+    def test_private_hooks_are_removed_answer_fully_and_globals_read_live(self):
+        # Review of 2026-12-06: with the module's private hooks (on in game), hook.Remove removes a private hook, the
+        # package's GetTable lists it, a hook answers with six values, and rawget(_G) reads the game's globals live.
+        self.run_case('private_hooks')

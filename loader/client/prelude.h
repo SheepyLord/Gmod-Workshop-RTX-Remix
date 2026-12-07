@@ -40,6 +40,18 @@ class VerifiedScope {
   VerifiedScope(const VerifiedScope&) = delete;
   VerifiedScope& operator=(const VerifiedScope&) = delete;
 };
+// The opposite, for a call of the module's that may reach server Lua (the server view's refresh): nothing run inside
+// it inherits the verified label or the running chunk's origin (review of 2026-12-06).
+class UnverifiedScope {
+ public:
+  UnverifiedScope() noexcept;
+  ~UnverifiedScope();
+  UnverifiedScope(const UnverifiedScope&) = delete;
+  UnverifiedScope& operator=(const UnverifiedScope&) = delete;
+ private:
+  unsigned depth_;
+  Origin origin_;
+};
 Origin current_origin() noexcept;
 // Record the exact file object returned by lua_shared before RunStringEx executes it.
 // Only checked lua_shared.dll builds may use their observed caller offsets.
@@ -62,6 +74,10 @@ using OriginInterceptor = std::optional<bool> (*)(void* state, const char* filen
                                                   const char* source, bool run, bool print_errors,
                                                   bool dont_push_errors, bool no_returns, Origin origin) noexcept;
 void set_origin_interceptor(OriginInterceptor interceptor) noexcept;
+// True while this process hosts the game's server realm (single-player, a listen host). Then no client Lua is
+// filtered, so none is hashed or classified either: the server view's work stays out of those games (ADR 0363).
+using HostedCheck = bool (*)() noexcept;
+void set_hosted_check(HostedCheck check) noexcept;
 // Execute the checked call through the original RunStringEx while keeping the current origin
 // for its nested file loads. Used only for an exact reviewed transport bootstrap.
 std::optional<bool> run_original(void* state, const char* filename, const char* path, const char* source,

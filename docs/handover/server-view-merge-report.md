@@ -165,6 +165,12 @@ Live checks of msi6 (all three), on the fixture with the traceback-reading `hook
 | msi6-custom-core | the view stood aside by design; 134 package commands seen there instead of 154, the Hotloader's and the importer's no longer registered (ADR 0365) |
 
 
+The package of these fixes, `0.0.0-dev.20261206+msi7` (the inputs of `cbfaada3`; msi6 with the Motion importer
+tab's check made exact), passed the same stock check as msi6 and the Release gate (64/64 native, 2,716 Python with
+15 skipped). The user's game was running, so it is staged rather than applied: copied into the field game's
+`native-loader/local` and allowlisted in place of msi4 (the earlier config is kept in `out/merge-si/` of this
+worktree); `nlctl plan` shows the loader installs it at the game's next start. The Workshop hold stays.
+
 ## Next
 
 The user's field test: single-player as before, and their own servers (with ULX, DLib or DarkRP if they use them). If

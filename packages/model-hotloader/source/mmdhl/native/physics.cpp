@@ -3,6 +3,7 @@
 #include "scene.hpp"
 #include "jobs.hpp"
 #include "compute_solver.hpp"
+#include "presentation_matrix.hpp"
 #include <BulletSoftBody/btSoftBodyRigidBodyCollisionConfiguration.h>
 #include <BulletSoftBody/btSoftBodyHelpers.h>
 #include <BulletDynamics/ConstraintSolver/btGeneric6DofSpringConstraint.h>
@@ -192,7 +193,7 @@ Instance::Instance(World& w,std::shared_ptr<Model> m,uint64_t handle,const Json&
     float height=model->maximum.y()-model->minimum.y();scale=resolveSourceScale(options,height)*Inch;if(!std::isfinite(scale)||scale<.0001f||scale>100)throw std::runtime_error("Invalid model scale");
     auto position=jvec(options.value("position",Json::array()))*Inch;auto rotation=jvec(options.value("angles",Json::array()));btQuaternion q;q.setEulerZYX(rotation.y()*SIMD_RADS_PER_DEG,rotation.x()*SIMD_RADS_PER_DEG,rotation.z()*SIMD_RADS_PER_DEG);placement=btTransform(q,position);
     if(options.contains("center"))placement.setOrigin(jvec(options.at("center"))*Inch-placement.getBasis()*toSource((model->minimum+model->maximum)*.5f)*scale);
-    size_t n=model->bones.size();local.resize(n,btTransform::getIdentity());global=skin=manual=local;drivers.resize(n,-1);morphWeights.resize(model->morphs.size());lastImpulseWeights=morphWeights;
+    size_t n=model->bones.size();local.resize(n,btTransform::getIdentity());global=skin=manual=local;manualScale.assign(n,btVector3(1,1,1));drivers.resize(n,-1);morphWeights.resize(model->morphs.size());lastImpulseWeights=morphWeights;
     sourceControl.resize(n,-1);evaluate(false);
     try{sceneOwner=options.value("sourceEntity",uint64_t(0));if(options.value("backend","")=="source"){secondaryBackend=options.value("secondaryBackend",std::string("reference"));sourceRig=std::make_shared<Rig>(options.contains("rigManifest")?rigFromManifest(options.at("rigManifest")):fitRig(*model,options));validateRig(*sourceRig,*model);secondaryBroadphase=options.value("secondaryBroadphase",secondaryBroadphaseDefault());isSapBroadphase(secondaryBroadphase);presentationDriven=options.value("presentationDriven",false);scale=sourceRig->scale*Inch;sourcePose=global;for(size_t i=0;i<sourceRig->bones.size();i++){int b=sourceRig->bones[i].mmd;if(b>=0)sourceControl[b]=int(i);for(int alias:sourceRig->bones[i].aliases)sourceControl[alias]=int(i);}secondary=std::make_unique<Secondary>(*this);secondary->setCollisionFlags(options.contains("collisionFlags")?options.at("collisionFlags").get<unsigned>():options.contains("secondaryCollision")?collisionFlagsForLevel(options.at("secondaryCollision").get<int>()):Collide::Default);}else buildPhysics(options);publish(0);}catch(...){for(auto& s:softBodies)w.dynamics().removeSoftBody(s.body.get());for(auto& j:joints)w.dynamics().removeConstraint(j.get());for(auto& b:bodies)w.dynamics().removeRigidBody(b->rigid.get());throw;}
     if(!sourceRig&&options.value("frozen",false))freeze(true);
@@ -345,7 +346,29 @@ void Instance::freeze(bool value){
 }
 void Instance::applyPose(){evaluate(false);for(auto& b:bodies)if(b->bone>=0){auto t=placement*convert(global[b->bone],scale)*b->offset;b->rigid->setWorldTransform(t);b->rigid->setInterpolationWorldTransform(t);b->rigid->setLinearVelocity(btVector3(0,0,0));b->rigid->setAngularVelocity(btVector3(0,0,0));owner->dynamics().updateSingleAabb(b->rigid.get());}for(auto& s:softBodies){for(size_t i=0;i<s.vertexIndices.size();i++){auto& n=s.body->m_nodes[int(i)];n.m_x=n.m_q=placement*(toSource(skinPosition(model->vertices[s.vertexIndices[i]],skin))*scale);n.m_v.setZero();}s.body->updateNormals();}publish(owner->time);}
 void Instance::updatePose(){evaluate(true);poseDirty=true;}
-void Instance::setBonePose(size_t bone,const btTransform& transform){
+// The pins follow the manual pose (ADR 0376): a posed bone's children inherit its pose (the user, 2026-12-07), so
+// every bone a dynamic body drives below a posed bone (through the bones nothing drives) follows it; a posed bone a
+// dynamic body drives is held too, with the dynamic bones above it up to the first that is not.
+bool Instance::updatePins(){
+    const auto& m=*model;const size_t n=m.bones.size();std::vector<uint8_t> pins(n,0);
+    if(sourceRig){
+        std::vector<uint8_t> dynamic(n,0);
+        for(auto body:m.bodies){int b=boneIndex(nanoemModelRigidBodyGetBoneObject(body));
+            if(b>=0&&size_t(b)<n&&sourceControl[size_t(b)]<0&&nanoemModelRigidBodyGetTransformType(body)!=NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_TO_SIMULATION)dynamic[size_t(b)]=1;}
+        // Spring bones (VRM): the ones the springs drive now, and the ones pinned before.
+        if(secondary)for(size_t i=0;i<n;i++)if(sourceControl[i]<0&&(secondary->drives(i)||pinnedBone(i)))dynamic[i]=1;
+        auto posed=[&](size_t i){const auto& t=manual[i];return t.getOrigin().length2()>1e-12f||std::fabs(t.getRotation().w())<1-1e-6f;};
+        std::vector<uint8_t> below(n,0);
+        for(auto index:m.order){const size_t i=size_t(index);const int parent=m.bones[i].parent;
+            below[i]=sourceControl[i]<0&&(posed(i)||(parent>=0&&size_t(parent)<n&&below[size_t(parent)]));if(below[i]&&dynamic[i])pins[i]=1;}
+        for(size_t i=0;i<n;i++)if(dynamic[i]&&posed(i))
+            for(int b=m.bones[i].parent,depth=0;b>=0&&depth<=int(n)&&dynamic[size_t(b)]&&!pins[size_t(b)];b=m.bones[size_t(b)].parent,depth++)pins[size_t(b)]=1;
+    }
+    if(pins==pinned)return false;
+    pinned=std::move(pins);return true;
+}
+void Instance::setBonePose(size_t bone,const btTransform& transform){setBonePose(bone,transform,manualScale.at(bone));}
+void Instance::setBonePose(size_t bone,const btTransform& transform,const btVector3& boneScale){
     if(frozen){
         auto pivot=placement*convert(global.at(bone),scale);
         auto delta=pivot*convert(manual.at(bone).inverse()*transform,scale)*pivot.inverse();
@@ -359,7 +382,10 @@ void Instance::setBonePose(size_t bone,const btTransform& transform){
             auto& node=soft.body->m_nodes[int(n)];node.m_x=node.m_q=node.m_x.lerp(delta*node.m_x,std::clamp(weight,0.f,1.f));node.m_v.setZero();
         }soft.body->updateNormals();}
     }
-    manual.at(bone)=transform;manualVersion++;updatePose();
+    manual.at(bone)=transform;manualScale.at(bone)=boneScale;manualVersion++;
+    // A change of the pinned bones rebuilds the hair and clothing world with them as followers.
+    if(secondary&&updatePins())reset();
+    updatePose();
 }
 void Instance::reset(){if(secondary){
     // Rebuild only the secondary world, including its solver/contact history.
@@ -476,9 +502,14 @@ bool Instance::waterPlane(btVector3& normal,float& offset)const{
  offset=normal.dot(fromSource(placement.inverse()*btVector3(0,0,waterHeight*Inch))/scale);
  return true;
 }
-void Instance::submitPresentationPose(std::span<const btTransform> raw,double timestamp,uint64_t frame){
- if(!sourceRig||!presentationDriven||raw.size()!=sourceRig->bones.size()||!std::isfinite(timestamp))throw std::runtime_error("Invalid presentation pose");
+void Instance::submitPresentationPose(std::span<const btTransform> raw,double timestamp,uint64_t frame){submitPresentationPose(raw,{},timestamp,frame);}
+void Instance::submitPresentationPose(std::span<const btTransform> raw,std::span<const btVector3> scales,double timestamp,uint64_t frame){
+ if(!sourceRig||!presentationDriven||raw.size()!=sourceRig->bones.size()||!std::isfinite(timestamp)||(!scales.empty()&&scales.size()!=raw.size()))throw std::runtime_error("Invalid presentation pose");
  if(frame==presentationFrame)return;
+ // Each bone's scale (ADR 0376), magnitudes up to 1000; kept only while one differs from 1.
+ {bool scaled=false;for(const auto& s:scales){for(int k=0;k<3;k++)if(!std::isfinite(s[k]))throw std::runtime_error("Invalid presentation scale");scaled=scaled||scaledBone(s);}
+  if(scaled){presentationScales.resize(scales.size());for(size_t i=0;i<scales.size();i++)for(int k=0;k<3;k++)presentationScales[i][k]=std::clamp(std::fabs(scales[i][k]),0.f,1000.f);}
+  else presentationScales.clear();}
  // A clock rewind resets anyway; a window left from the old clock must not outlive it.
  if(sourceTimestamp>=0&&timestamp<sourceTimestamp)teleportMarkUntil=-1;
  if(teleportMarkSeconds>=0){teleportMarkUntil=std::max(teleportMarkUntil,timestamp+teleportMarkSeconds);teleportMarkSeconds=-1;}

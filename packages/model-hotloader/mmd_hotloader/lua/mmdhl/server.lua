@@ -177,6 +177,8 @@ net.Receive('mmdhl_action',function(_,p)
  end
  if action=='bonemap' then if mmdhl.boneMapper and mmdhl.boneMapper.HandleSave then mmdhl.boneMapper.HandleSave(p,id,value) end return end
  if action=='bonemap_pins' then if mmdhl.boneMapper and mmdhl.boneMapper.HandleQuery then mmdhl.boneMapper.HandleQuery(p,id) end return end
+ -- The pose window's PMX bone poses (bone_pose.lua, ADR 0376): Edit Bones' permission, not the bodygroups one.
+ if (action=='bone' or action=='bone_reset') and IsValid(ent) and ent:GetClass()~='mmdhl_ragdoll' then if mmdhl.bonePose then mmdhl.bonePose.ServerAction(p,ent,action,value) end return end
  if not mmdhl.CanEdit(p,ent,'bodygroups') then return end
  -- Removing and replacing are checked as the remover property, and only the owner (or an
  -- admin) may do them (R19, review L-02): Sandbox allows bodygroups on anyone's entity.
@@ -187,7 +189,6 @@ net.Receive('mmdhl_action',function(_,p)
   elseif action=='reset' then if resetAllowed(p) then mmdhl.ResetPhysics(ent,p) end
   elseif action=='remove' then if ent:IsPlayer() then mmdhl.RemovePlayerModel(ent) else ent:Remove() end
   elseif action=='morph' then local data=util.JSONToTable(value) or {} mmdhl.SetMorphWeight(ent,tonumber(data.index) or 0,tonumber(data.weight) or 0)
-  elseif action=='bone' then local data=util.JSONToTable(value) or {} mmdhl.SetManualBonePose(ent,tonumber(data.index) or 0,data)
   elseif action=='fit' and ent:GetClass()=='prop_ragdoll' then
    -- The collision editor's corrected copy: the physics editor's rules (who may, how often,
    -- which values, the pins, the saved file) apply to it too.

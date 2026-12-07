@@ -2,6 +2,7 @@
 #include "backface_twins.hpp"
 #include "runtime.hpp"
 #include "import_error.hpp"
+#include "presentation_matrix.hpp"
 #include <nanoem_p.h>
 #include "secondary.hpp"
 #include <ext/mbwc.h>
@@ -413,6 +414,11 @@ std::shared_ptr<Model> parse(std::span<const unsigned char> bytes){
     buildLightOverlaps(*m);
     m->id=hash(bytes);return m;
 }
+std::vector<int> boneBodyKinds(const Model& m){
+    std::vector<int> body(m.bones.size(),0);
+    for(auto s:m.bodies){int b=boneIndex(nanoemModelRigidBodyGetBoneObject(s));if(b>=0&&size_t(b)<body.size())body[size_t(b)]=std::max(body[size_t(b)],nanoemModelRigidBodyGetTransformType(s)==NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_TO_SIMULATION?1:2);}
+    return body;
+}
 Json Model::info() const {
     Json j={{"id",id},{"name",name},{"vertices",vertices.size()},{"triangles",indices.size()/3},{"bones",bones.size()},{"rigidBodies",bodies.size()},{"joints",joints.size()},{"softBodies",softBodies.size()},{"warnings",warnings},{"morphs",morphNames}};
     j["bounds"]={{minimum.x(),minimum.y(),minimum.z()},{maximum.x(),maximum.y(),maximum.z()}};
@@ -581,6 +587,54 @@ void Instance::evaluate(bool physics){
     evaluateMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
 }
 void Instance::ensureSnapshot(){if(!snapshot||poseDirty)publish(owner->time);}
+namespace {
+// An affine map of Source world space (inches); `identity` skips the arithmetic.
+struct BoneAffine {btMatrix3x3 linear=btMatrix3x3::getIdentity();btVector3 offset{0,0,0};bool identity=true;};
+// `a` after `b`.
+BoneAffine after(const BoneAffine& a,const BoneAffine& b){if(a.identity)return b;if(b.identity)return a;return {a.linear*b.linear,a.linear*b.offset+a.offset,false};}
+// The scale `s` along the columns of the orthogonal `axes`, about `origin`.
+BoneAffine scaleAbout(const btMatrix3x3& axes,const btVector3& origin,const btVector3& s){
+    const btMatrix3x3 d(s.x(),0,0,0,s.y(),0,0,0,s.z());const auto linear=axes*d*axes.transpose();return {linear,origin-linear*origin,false};}
+}
+// Bone scale (ADR 0376). A Source bone's scale is ManipulateBoneScale's, along the bone's own axes about its origin,
+// and every bone below it inherits it, as with the bone's turns and moves (the user, 2026-12-07): Source scales only
+// the bone itself, so the scales are gathered here down the carrier's own bones (a spine scales the neck, head and
+// eyes above it, an upper arm the forearm, hand and fingers). Each PMX bone a carrier bone drives takes that bone's
+// gathered scale; the PMX bones nothing drives take the one of the bone they hang from, and the ones above the pelvis
+// (MMD's control roots) ride with the pelvis, as their pose does (evaluatePose). A PMX bone's manual scale is along
+// its posed axes about its posed origin, inside the scale of the bone it hangs from, and reaches the PMX bones below
+// it up to the next driven one, as its manual pose does. The hair and clothing physics run unscaled: a part is drawn
+// scaled with everything it carries.
+bool Instance::bonePostTransforms(std::vector<float>& out) const {
+    bool manualScaled=false;for(const auto& s:manualScale)if(scaledBone(s)){manualScaled=true;break;}
+    const bool sourceScaled=sourceRig&&!presentationScales.empty()&&presentationScales.size()==sourceRig->bones.size()&&presentationBones.size()==presentationScales.size();
+    if(!manualScaled&&!sourceScaled){out.clear();return false;}
+    const auto& m=*model;const size_t n=m.bones.size();
+    // Each carrier bone's own scale, then gathered from the carrier's root down (a parent before its children).
+    std::vector<BoneAffine> source(sourceScaled?presentationScales.size():0);
+    for(size_t i=0;i<source.size();i++)if(scaledBone(presentationScales[i]))source[i]=scaleAbout(presentationBones[i].getBasis(),presentationBones[i].getOrigin(),presentationScales[i]);
+    std::vector<BoneAffine> gathered(source.size());std::vector<uint8_t> done(source.size(),0);
+    std::function<const BoneAffine&(size_t,int)> gather=[&](size_t i,int depth)->const BoneAffine&{
+        if(done[i])return gathered[i];
+        const int parent=sourceRig->bones[i].parent;
+        gathered[i]=parent>=0&&size_t(parent)<source.size()&&size_t(parent)!=i&&depth<int(source.size())?after(gather(size_t(parent),depth+1),source[i]):source[i];
+        done[i]=1;return gathered[i];};
+    for(size_t i=0;i<source.size();i++)gather(i,0);
+    const auto c=basis();const float unit=scale/Inch;const btMatrix3x3 placementBasis=placement.getBasis();const btVector3 placementOrigin=placement.getOrigin()/Inch;
+    std::vector<BoneAffine> part(n);
+    for(auto index:m.order){const size_t i=size_t(index);const auto& b=m.bones[i];
+        const int driver=sourceRig&&i<sourceControl.size()?sourceControl[i]:-1;
+        BoneAffine a;
+        if(driver>=0){if(size_t(driver)<gathered.size())a=gathered[size_t(driver)];}
+        else if(b.parent>=0&&size_t(b.parent)<n)a=part[size_t(b.parent)];
+        else if(!gathered.empty())a=gathered[0];
+        if(driver<0&&i<manualScale.size()&&i<global.size()&&scaledBone(manualScale[i])){const auto& g=global[i];
+            a=after(a,scaleAbout(placementBasis*c*g.getBasis(),placementBasis*(c*g.getOrigin())*unit+placementOrigin,manualScale[i]));}
+        part[i]=a;}
+    out.resize(n*12);
+    for(size_t i=0;i<n;i++){const auto& a=part[i];float* row=&out[i*12];for(int r=0;r<3;r++){row[r*4]=a.linear[r].x();row[r*4+1]=a.linear[r].y();row[r*4+2]=a.linear[r].z();row[r*4+3]=a.offset[r];}}
+    return true;
+}
 void Instance::drawnVertices(const std::function<void(size_t,const btVector3&)>& visit) const {
     if(!snapshot)return;const auto& s=*snapshot;const auto& m=*model;std::vector<uint8_t> drawn(m.vertices.size(),0);
     // The renderer skips hidden and fully transparent parts.
@@ -778,6 +832,11 @@ void Instance::publish(double t){
     size_t boneCount=skin.size();palette.resize((boneCount+1)*12);
     {auto c=basis();float unit=scale/Inch;btMatrix3x3 placementBasis=placement.getBasis();btVector3 placementOrigin=placement.getOrigin()/Inch;
      for(size_t b=0;b<=boneCount;b++){btTransform t=b<boneCount?skin[b]:btTransform::getIdentity();btMatrix3x3 rotation=placementBasis*c*t.getBasis()*unit;btVector3 origin=placementBasis*(c*t.getOrigin())*unit+placementOrigin;float* out=&palette[b*12];for(int r=0;r<3;r++){out[r*4]=rotation[r].x();out[r*4+1]=rotation[r].y();out[r*4+2]=rotation[r].z();out[r*4+3]=origin[r];}}}
+    // Bone scale (ADR 0376): each bone's part scaled after its rigid pose; nothing scaled leaves the palette as it was.
+    const bool scaled=bonePostTransforms(bonePost)&&bonePost.size()==boneCount*12;
+    if(scaled)for(size_t b=0;b<boneCount;b++){const float* a=&bonePost[b*12];float* m=&palette[b*12];float r[12];
+     for(int i=0;i<3;i++){for(int j=0;j<3;j++)r[i*4+j]=a[i*4]*m[j]+a[i*4+1]*m[4+j]+a[i*4+2]*m[8+j];r[i*4+3]=a[i*4]*m[3]+a[i*4+1]*m[7]+a[i*4+2]*m[11]+a[i*4+3];}
+     std::memcpy(m,r,sizeof r);}
     // Record which palette bones moved since the previous publish, so the
     // renderer uploads only the vertex spans they influence.
     {uint64_t seq=result->sequence;changedBones=0;
@@ -801,6 +860,15 @@ void Instance::publish(double t){
     // Degenerate normals and tangents fall back to the MMD up axis, expressed in Source space like the scalar path.
     const btVector3 fallbackAxis=placement.getBasis()*toSource(btVector3(0,1,0));
     struct Bounds {btVector3 lo{BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT},hi{-BT_LARGE_FLOAT,-BT_LARGE_FLOAT,-BT_LARGE_FLOAT};};
+    // A scaled bone's part (ADR 0376) for a vertex skinned from the rigid transforms (SDEF, QDEF, processors without
+    // AVX2): its bones' scales blended by its weights, the normal and tangent through the same linear parts.
+    auto scaleVertex=[&](const Vertex& v,btVector3& p,btVector3& n,btVector3& t){
+        btVector3 sp(0,0,0),sn(0,0,0),st(0,0,0);float sum=0;
+        auto add=[&](int bone,float w){if(bone<0||size_t(bone)>=boneCount||w==0)return;const float* a=&bonePost[size_t(bone)*12];
+            for(int r=0;r<3;r++){const float* row=a+r*4;sp[r]+=w*(row[0]*p.x()+row[1]*p.y()+row[2]*p.z()+row[3]);sn[r]+=w*(row[0]*n.x()+row[1]*n.y()+row[2]*n.z());st[r]+=w*(row[0]*t.x()+row[1]*t.y()+row[2]*t.z());}sum+=w;};
+        if(v.type==NANOEM_MODEL_VERTEX_TYPE_SDEF){add(v.bones[0],v.weights[0]);add(v.bones[1],1-v.weights[0]);}
+        else for(int k=0;k<4;k++)add(v.bones[k],v.weights[k]);
+        if(std::fabs(sum)<=1e-7f)return;p=sp/sum;t=st/sum;if(sn.length2()>1e-12f)n=sn.normalized();};
     auto store=[&](DrawVertex& d,float x,float y,float z,float nx,float ny,float nz,float tx,float ty,float tz,Bounds& bounds){d.x=x;d.y=y;d.z=z;d.nx=nx;d.ny=ny;d.nz=nz;if(tangents){d.tx=tx;d.ty=ty;d.tz=tz;}btVector3 p(x,y,z);bounds.lo.setMin(p);bounds.hi.setMax(p);};
     // Scalar reference for SDEF/QDEF vertices and for processors without AVX2.
     auto deformScalar=[&](size_t i,Bounds& bounds){auto& d=result->vertices[i];const auto& v=model->vertices[i];
@@ -823,7 +891,7 @@ void Instance::publish(double t){
         }
         frame.normal=frame.normal.length2()>1e-12f?frame.normal.normalized():btVector3(0,1,0);
         auto p=placement*(toSource(frame.position)*scale)/Inch;auto nrm=placement.getBasis()*toSource(frame.normal);
-        auto tg=placement.getBasis()*toSource(frame.tangent);tg-=nrm*nrm.dot(tg);if(tg.length2()>1e-9f)tg.normalize();
+        auto tg=placement.getBasis()*toSource(frame.tangent);if(scaled)scaleVertex(v,p,nrm,tg);tg-=nrm*nrm.dot(tg);if(tg.length2()>1e-9f)tg.normalize();
         store(d,p.x(),p.y(),p.z(),nrm.x(),nrm.y(),nrm.z(),tg.x(),tg.y(),tg.z(),bounds);
     };
     if(gpu){

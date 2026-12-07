@@ -83,7 +83,9 @@ if scenario=='remove' then
  -- Prop protection's owner (CPPI) decides where it is installed.
  local guarded=entity('prop_ragdoll',{creator=other}) function guarded:CPPIGetOwner() return owner end
  receive('mmdhl_action',other,'remove','',guarded.index,'') check(not guarded.removed,'the creator removed what prop protection says another player owns')
- -- Other edits stay with CanProperty, as before: a pose change is still applied.
+ -- Other edits stay with CanProperty, as before: a pose change is still applied (since ADR 0376 by bone_pose.lua,
+ -- under Edit Bones' property).
+ if io.open(folder..'/bone_pose.lua') then local realm=SERVER SERVER=true dofile(folder..'/bone_pose.lua') SERVER=realm end
  local posed={} mmdhl.SetManualBonePose=function(ent) posed[#posed+1]=ent end
  local third=entity('prop_ragdoll',{creator=owner})
  receive('mmdhl_action',other,'bone','',third.index,'{}') check(#posed==1,'an edit other than remove or replace was refused')

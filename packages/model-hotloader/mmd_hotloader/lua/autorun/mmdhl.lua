@@ -7,6 +7,7 @@ if SERVER then
     AddCSLuaFile('mmdhl/debug.lua')
     AddCSLuaFile('mmdhl/menu.lua')
     AddCSLuaFile('mmdhl/carrier.lua')
+    AddCSLuaFile('mmdhl/bone_pose.lua')
     AddCSLuaFile('mmdhl/actors.lua')
     AddCSLuaFile('mmdhl/first_person.lua')
     AddCSLuaFile('mmdhl/sharing.lua')
@@ -119,6 +120,7 @@ function mmdhl.Decode(value, err)
 end
 if SERVER then include('mmdhl/server.lua') else include('mmdhl/client.lua') end
 include('mmdhl/carrier.lua')
+include('mmdhl/bone_pose.lua')
 include('mmdhl/materials.lua')
 include('mmdhl/actors.lua')
 include('mmdhl/sharing.lua')

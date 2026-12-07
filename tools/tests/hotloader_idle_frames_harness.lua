@@ -312,7 +312,8 @@ elseif scenario=='pose_state' then
  function FindMetaTable() return E end
  function E:GetBodygroup(i) return (self.groups or {})[i] or 0 end
  timer={Simple=noop}
- run(folder..'/materials.lua') run(folder..'/instances.lua')
+ -- instances.lua applies the PMX bones' poses through bone_pose.lua (ADR 0376) when the files have it.
+ run(folder..'/materials.lua') if io.open(folder..'/bone_pose.lua') then run(folder..'/bone_pose.lua') end run(folder..'/instances.lua')
  local actor=entity({index=8,MMDHLClientInstance=7})
  local rig={materials={{},{defaultHidden=true}},morphs={{native=0},{native=-1,mmd=5}}}
  mmdhl.IsMMD=function() return true end

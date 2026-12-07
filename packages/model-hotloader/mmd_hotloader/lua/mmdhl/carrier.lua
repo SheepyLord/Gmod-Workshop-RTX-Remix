@@ -430,21 +430,7 @@ function mmdhl.SetMorphWeights(ent,values)
  if mmdhl.GetInstance(ent)>0 then return native.SetMorphs(mmdhl.GetInstance(ent),util.TableToJSON(weights)) end return true
 end
 function mmdhl.GetDiagnostics(ent,detailed) if mmdhl.GetInstance(ent)>0 then return mmdhl.Decode(native.GetDiagnostics(mmdhl.GetInstance(ent),detailed~=false)) end return {asset=mmdhl.GetAsset(ent),clientSimulated=true,sourceObjects=ent:GetPhysicsObjectCount()} end
-function mmdhl.SetManualBonePose(ent,index,pose)
- if not SERVER or not mmdhl.IsMMD(ent) or not isnumber(index) or index<0 or index%1~=0 or not istable(pose) then return false end
- local info=mmdhl.Decode(native.AssetInfo(mmdhl.GetAsset(ent)))
- if not info or index>=(info.bones or 0) then return false end
- local p=pose.translation or {0,0,0} local q=pose.rotation or {0,0,0,1}
- if #p~=3 or #q~=4 then return false end
- local length=0
- for _,values in ipairs({p,q}) do for _,v in ipairs(values) do if not isnumber(v) or v~=v or math.abs(v)>10000 then return false end end end
- for _,v in ipairs(q) do length=length+v*v end if length<1e-8 then return false end
- local clean={translation=p,rotation=q}
- ent.MMDHLManual=ent.MMDHLManual or {} ent.MMDHLManual[index+1]=clean
- ent:SetNW2String('MMDHLManual'..index,util.TableToJSON(clean))
- ent:SetNW2Int('MMDHLManualRevision',ent:GetNW2Int('MMDHLManualRevision',0)+1)
- return true
-end
+-- mmdhl.SetManualBonePose and the rest of the PMX bones' poses: bone_pose.lua (ADR 0376).
 
 if SERVER then
  util.AddNetworkString('mmdhl_native_morph')

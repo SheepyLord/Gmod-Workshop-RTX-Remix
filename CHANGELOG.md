@@ -6,6 +6,22 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Model Hotloader: bone scale and posing a character's own bones (GitHub issue 29, 2026-12-07)
+
+- **Scaling a bone of an imported character now shows on the character.** Edit Bones' scale handles and Ragdoll
+  Mover's scale mode changed nothing on a Model Hotloader character. Now a scaled bone scales its part of the
+  character and every bone below it, as turning and moving a bone already did: a doubled head brings its eyes, hair
+  and accessories with it, a longer upper arm carries the forearm and hand out with it. The bone tools' handles stay
+  at the bones' unscaled places. The hair and clothing physics keep their real size, so long hair under a doubled head
+  hangs twice as long. Mirroring (a negative scale) is not shown.
+- **A bone scaled to 0 hides that part instead of freezing characters.** Before, it stopped the other imported
+  characters drawn after that one from moving while the scale stayed 0.
+- **New: Pose bones… in a character's context menu, beside Edit Bones.** Edit Bones and Ragdoll Mover reach the 58
+  bones Source drives. This window poses the character's other bones: hair, skirt, accessories. Turn, move and scale
+  each one, or reset one bone, a bone with the bones below it, or all of them. The bones below a posed bone follow
+  it: posing a hair or clothing bone holds it, the bones above it and the bones below it against the physics. Reset
+  gives them back to the physics. Poses are saved with the game and in dupes, and every player sees them. Other add-ons can set the same
+  poses through the Hotloader's Lua functions (the part's README lists them).
 ### GitHub issues 26, 27, 29, 31 and 32: water quality, bone tools, model names, debug screenshots (2026-12-07)
 
 - **RTX Water has a higher simulation quality, Ultra, and High is now the default** (issue 32). In the spawn menu's

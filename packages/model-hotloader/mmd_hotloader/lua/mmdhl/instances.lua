@@ -19,7 +19,7 @@ end
 local function release(ent)
  local handle=ent.MMDHLClientInstance
  if handle then native.RemoveSourceShadow(ent.MMDHLShadowIndex or math.max(0,ent:EntIndex())) native.DestroyInstance(handle) end
- ent.MMDHLClientInstance=nil ent.MMDHLAttachmentKey=nil ent.MMDShadowAlpha=nil ent.MMDVisibilitySent=nil ent.MMDHLManualApplied=nil
+ ent.MMDHLClientInstance=nil ent.MMDHLAttachmentKey=nil ent.MMDShadowAlpha=nil ent.MMDVisibilitySent=nil ent.MMDHLManualApplied=nil ent.MMDHLManualRaw=nil
  ent.MMDRenderPose=nil ent.MMDPresentationFrame=nil ent.MMDPresentationStopped=nil ent.MMDPhysicsLOD=nil ent.MMDHLClientCollisionFlags=nil
  ent.MMDNamesSent=nil ent.MMDOverrideFrame=nil ent.MMDOverrideNext=nil ent.MMDOverrideJson=nil ent.MMDShadowSequence=nil ent.MMDHLClientMorphs=nil ent.MMDHLMorphBuffer=nil
  ent.MMDColorNamesSent=nil ent.MMDNamesVersion=nil ent.MMDNamesRetry=nil ent.MMDShadowVersion=nil ent.MMDShadowRetry=nil
@@ -137,14 +137,8 @@ function mmdhl.SyncActorMorphs(ent)
  for i=#mmdhl.GetMorphs(ent)+1,#weights do weights[i]=nil changed=true end
  if #previous~=#weights then changed=true end
  if changed then native.SetMorphs(mmdhl.GetInstance(ent),util.TableToJSON(weights)) ent.MMDHLClientMorphs=weights ent.MMDHLMorphBuffer=previous end
- local revision=source:GetNW2Int('MMDHLManualRevision',0)
- if ent.MMDHLManualApplied~=revision then
-  for i=0,(mmdhl.assets[mmdhl.GetAsset(ent)].bones or 0)-1 do
-   local raw=source:GetNW2String('MMDHLManual'..i,'')
-   if raw~='' then native.SetBonePose(mmdhl.GetInstance(ent),i,raw) end
-  end
-  ent.MMDHLManualApplied=revision
- end
+ -- The PMX bones' poses (bone_pose.lua, ADR 0376): only the ones that changed, a cleared one back at rest.
+ if mmdhl.bonePose then mmdhl.bonePose.Apply(ent,source,mmdhl.GetInstance(ent),mmdhl.assets[mmdhl.GetAsset(ent)].bones or 0) end
 end
 function mmdhl.UpdateClientInstances()
  -- Network creation/no-draw can arrive after the last Think hook. Refresh the

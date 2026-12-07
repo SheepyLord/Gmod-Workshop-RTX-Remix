@@ -647,6 +647,7 @@ lua/mmdhl/bodygroups.lua
 lua/mmdhl/bone_mapper.lua
 lua/mmdhl/bone_mapper_rules.lua
 lua/mmdhl/bone_mapper_ui.lua
+lua/mmdhl/bone_pose.lua
 lua/mmdhl/carrier.lua
 lua/mmdhl/client.lua
 lua/mmdhl/client_ragdolls.lua

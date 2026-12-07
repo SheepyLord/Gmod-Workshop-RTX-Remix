@@ -181,3 +181,30 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   to enumerate it. The field dump reached a pure virtual method there; such a shape is skipped
   instead of ending the game (`source/scene-collision-guard.patch`), and `mmdhl/secondary_collision.lua`
   names its entity on the console once a map.
+- **2026-12-07, bone scale and a character's own bones** (GitHub issue 29;
+  [report](../../docs/handover/issue29-bone-tools-report.md),
+  [ADR 0376](../../docs/decisions/0376-bone-scale-and-a-characters-own-bones-for-posing-tools.md)): a carrier bone's
+  `ManipulateBoneScale` (Edit Bones' and Ragdoll Mover's scale modes) scales the part of the character it carries
+  and every bone below it, and a scale of 0 hides it instead of stopping the frame's later characters (`source/bone-tools.patch`); **Pose
+  bones…** in the context menu (`mmd_hotloader/lua/mmdhl/bone_pose.lua`) poses the PMX bones the carrier does not
+  drive, the bones below a posed bone following it (hair and clothing held out of the physics).
+
+## Posing a character's own bones from another add-on (ADR 0376)
+
+Source's bone tools see a character's 58 carrier bones; its other PMX bones (hair, clothing, accessories) take a pose
+through these functions. `index` is the PMX bone's number from 0; a pose is
+`{translation = {x, y, z}, rotation = {x, y, z, w}, scale = {x, y, z}}` against the bone's parent (PMX units; scale 0
+to 100, 1 when left out).
+
+| Function | Realm | What |
+|---|---|---|
+| `mmdhl.GetPoseBones(ent)` | both | Every PMX bone: `index`, `name`, `english`, `parent`, `body` (0 none, 1 follows the bone, 2 moved by the physics), `driven` (the carrier drives it: Source's bone tools pose it) |
+| `mmdhl.GetManualBonePose(ent, index)` | both | The bone's pose, or nil at rest |
+| `mmdhl.SetManualBonePose(ent, index, pose)` | server | Sets it (a pose at rest or nil clears it), networked, saved and duplicated; false for a bone outside the model or a pose out of range |
+| `mmdhl.ResetManualBonePoses(ent[, list])` | server | Clears the listed bones, or all |
+| `mmdhl.GetPoseBoneMatrix(ent, index)` | client | The bone's world matrix as drawn (before its scale) |
+| hook `MMDHL.ManualBonePose(ent, index, pose)` | server | After each change; `pose` nil when cleared |
+
+The bones below a posed bone follow its pose and scale, up to the next bone the carrier drives: a pose holds the
+physics bones below it, and a posed physics bone the ones above it too, out of the hair and clothing physics. Poses on
+the bones the carrier drives do nothing: pose those with the carrier's own bones.

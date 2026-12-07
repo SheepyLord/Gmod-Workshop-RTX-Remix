@@ -13331,3 +13331,37 @@ Measured in the PoC (x86-64 build, RTX on, runs 01-08 of `out/qi/poc` in the rou
   frame) mean frame 8.18 ms, worker 8.53 ms per update (14.63 at most), 149,771 vertices on 139 tiles.
 - **The update rate's limiter** timed the next update from the frame that made the last one
   (`R.nextUpdate = real + 1 / rate`): at 144 frames a second, 60 a second gave 48.
+## Bone tools and the Model Hotloader's presentation (2026-12-07, Claude; [ADR 0376](decisions/0376-bone-scale-and-a-characters-own-bones-for-posing-tools.md))
+
+- **Where the scale was lost.** `presentationTransform` (`packages/model-hotloader/source/mmdhl/native/presentation_matrix.hpp`
+  before ADR 0376) normalised each captured column and threw "Invalid presentation matrix" on one shorter than 1e-6.
+  Both the one-call capture (`CapturePresentationBones`) and the Lua matrix path (`readPresentationMatrices`) used it;
+  after it the pose is a `btTransform`. The skinning palette (`Instance::publish`, `model.cpp`, 12 floats a bone, "rest
+  MMD space to Source world") is a general 3x4 that Source's hardware skinning, the AVX2 path, `deformReduced` and the
+  bone-box bounds all read; only `deformScalar` (SDEF, QDEF, no AVX2) skins from the rigid `skin` transforms.
+- **A zero scale stopped later characters.** A thrown capture returns nil to Lua (`failure`), `PrepareNativePresentation`
+  then sends the Lua matrices, `SubmitPresentationMatrixBatch` throws on the same bone and returns before the
+  entries after it: those characters kept their last pose while the scale stayed 0.
+- **What the tools call.** GMod's Edit Bones scale handle (`lua/autorun/properties/bone_manipulate.lua`,
+  `widget_bonemanip_scale.OnArrowDragged`) adds `v * 0.1` to the bone's `ManipulateBoneScale` and `v` to its parent's
+  on each drag. Ragdoll Mover (Workshop 104575630) scales in its tool's local `rgmDoScale`
+  (`weapons/gmod_tool/stools/ragdollmover.lua`), which ends in `ent:ManipulateBoneScale` for the bone and, with
+  "scale children", for each child. Both reach the carrier's bone matrices through the engine's bone setup, which the
+  capture reads.
+- **A character's own bones.** The carrier's 58 bones are the ones Source's tools see; `mmdhl.SetManualBonePose`
+  (then in `carrier.lua`) networked a local pose per PMX bone in `MMDHLManual<i>`, applied by `native.SetBonePose` to
+  `Instance::manual`, but `evaluatePose` overwrites a Source-driven bone with its `sourcePose` and a physics-driven bone
+  with the secondary world's feedback, and `instances.lua` sent only non-empty strings, so a pose cleared on the server
+  stayed on the clients. Rigid bodies are followers (kinematic) only when their bone is Source-driven or their mode is
+  0, decided once in `Secondary::Secondary`; `Instance::reset` rebuilds that world.
+- **GMod scales only the bone itself.** In the PoC, `ManipulateBoneScale(head, Vector(2, 2, 2))` on a carrier left the
+  carrier's own eye bones (`Eye_L`, `Eye_R`, children of the head) at their unscaled size and place: on the character
+  the irises sat small inside the doubled head. A Source model draws its eyeballs with the head. Ragdoll Mover's
+  "scale children" works around the same rule by scaling each child itself.
+- **An asset's id is a hash of its manifest.** `importAsset` (`native/assets.cpp`) hashes `Model::info()` (with the
+  version, VRM or conversion data, textures and warnings) for the asset id, and `vrm_tests` pins two ids: a field
+  added to `Model::info()`'s bone list changed every new import's id. Per-bone data for Lua belongs in the
+  `AssetInfo` binding (`native/module.cpp`), which already adds the materials' soft triangles there.
+- **A mirrored bone.** For a mirrored basis `M = W diag(s)` has three decompositions with one
+  axis's sign moved; they differ by a 180-degree turn of `W`, which moves what hangs from the bone, so the presentation
+  keeps the one nearest the parent's rest rotation and drops the mirror.

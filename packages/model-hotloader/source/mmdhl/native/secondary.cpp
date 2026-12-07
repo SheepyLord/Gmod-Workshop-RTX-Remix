@@ -376,7 +376,7 @@ Secondary::Secondary(Instance& owner):instance(owner){
  try{
  nanoemPhysicsWorldSetGroundEnabled(world,false);nanoemPhysicsWorldSetPreferredFPS(world,60);nanoemPhysicsWorldSetActive(world,true);drivers.resize(owner.model->bones.size(),-1);
  bodies.reserve(owner.model->bodies.size());
- for(auto source:owner.model->bodies){Rigid b;b.bone=boneIndex(nanoemModelRigidBodyGetBoneObject(source));b.mode=nanoemModelRigidBodyGetTransformType(source);b.follower=b.mode==0||(b.bone>=0&&owner.sourceControl[b.bone]>=0);b.value=nanoemPhysicsRigidBodyCreate(source,nullptr,&status);if(!b.value||status!=NANOEM_STATUS_SUCCESS)throw std::runtime_error("nanoem rigid body creation failed");
+ for(auto source:owner.model->bodies){Rigid b;b.bone=boneIndex(nanoemModelRigidBodyGetBoneObject(source));b.mode=nanoemModelRigidBodyGetTransformType(source);b.follower=b.mode==0||(b.bone>=0&&(owner.sourceControl[b.bone]>=0||owner.pinnedBone(size_t(b.bone))));b.value=nanoemPhysicsRigidBodyCreate(source,nullptr,&status);if(!b.value||status!=NANOEM_STATUS_SUCCESS)throw std::runtime_error("nanoem rigid body creation failed");
   float m[16];nanoemPhysicsMotionStateGetInitialWorldTransform(nanoemPhysicsRigidBodyGetMotionState(b.value),m);b.initial.setFromOpenGLMatrix(m);b.current=b.initial;
   if(b.follower)nanoemPhysicsRigidBodySetKinematic(b.value,true);nanoemPhysicsWorldAddRigidBody(world,b.value);
   if(b.bone>=0&&!b.follower)drivers[b.bone]=int(bodies.size());bodies.push_back(b);
@@ -402,7 +402,7 @@ Secondary::Secondary(Instance& owner):instance(owner){
  displayCompensation.assign(bodies.size(),btVector3(0,0,0));
  if(owner.model->springs){
   std::vector<uint8_t> controlled(owner.model->bones.size(),0);
-  for(size_t i=0;i<controlled.size();i++)controlled[i]=owner.sourceControl[i]>=0;
+  for(size_t i=0;i<controlled.size();i++)controlled[i]=owner.sourceControl[i]>=0||owner.pinnedBone(i);
   springs=std::make_unique<SpringSystem>(*owner.model,owner.model->springs,controlled,owner.sourceRig->bones[0].mmd);
   springDisplay.assign(owner.model->springs->joints.size(),btQuaternion::getIdentity());springOnly=bodies.empty()&&soft.empty();
  }

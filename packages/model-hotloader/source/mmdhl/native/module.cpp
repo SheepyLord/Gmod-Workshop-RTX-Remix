@@ -306,7 +306,11 @@ j.result={{"state","cancelled"}};retireJob(j);}LUA->PushBool(true);return 1;} EN
 FUNCTION(RequestAsset) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");if(!fs::exists(context->cache/L"assets"/wide(id)/L"manifest.json"))throw std::runtime_error("Model was deleted; import it again");if(!context->assets.contains(id)&&!context->loading.contains(id)){auto cache=context->cache;context->loading[id]=std::async(std::launch::async,[cache,id,closing=context->closing]{return loadAsset(cache,id,closing.get());});}LUA->PushBool(true);return 1;} END_FUNCTION
 std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();for(auto old=context->assets.begin();old!=context->assets.end()&&context->assets.size()>=8;)if(old->second.use_count()==1)old=context->assets.erase(old);else ++old;context->assets[id]=m;return m;}return {};}
 // Plus each part's soft triangles (classified at load, so outside the manifest and the asset's identity).
-FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}auto info=m->info();for(size_t i=0;i<m->materials.size()&&i<info["materials"].size();i++)info["materials"][i]["softTriangles"]=m->materials[i].softTriangles;push(LUA,info);return 1;} END_FUNCTION
+FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}auto info=m->info();for(size_t i=0;i<m->materials.size()&&i<info["materials"].size();i++)info["materials"][i]["softTriangles"]=m->materials[i].softTriangles;
+ // Each bone's rigid body, for the pose window (ADR 0376): 0 none, 1 one that follows the bone, 2 one the physics moves.
+ // Here, not in Model::info(): an asset's identity is a hash of that manifest.
+ {auto body=boneBodyKinds(*m);for(size_t i=0;i<body.size()&&i<info["boneList"].size();i++)info["boneList"][i]["body"]=body[i];}
+ push(LUA,info);return 1;} END_FUNCTION
 // A Workshop item's files all match their hashes; whether they make up the model the package
 // names is checked as using it would: a character as loadAsset reads it (manifest version and
 // identity, model and texture checksums, the model itself), a prop's bundle as decode reads it.
@@ -513,15 +517,16 @@ FUNCTION(RebindSourceEntity) {auto& p=world().get(number(LUA,1));if(p.secondary)
 FUNCTION(GetBoundsValues) {auto& p=world().get(number(LUA,1));auto s=p.snapshot;if(!s){LUA->PushNil();return 1;}for(float v:{s->minimum.x(),s->minimum.y(),s->minimum.z(),s->maximum.x(),s->maximum.y(),s->maximum.z()})LUA->PushNumber(v);LUA->PushNumber(double(s->sequence));return 7;} END_FUNCTION
 FUNCTION(GetBounds) {auto& p=world().get(number(LUA,1));auto s=p.snapshot;if(!s){LUA->PushNil();return 1;}auto a=s->minimum,b=s->maximum,c=(a+b)*.5f;push(LUA,{{"minimum",{a.x(),a.y(),a.z()}},{"maximum",{b.x(),b.y(),b.z()}},{"center",{c.x(),c.y(),c.z()}},{"sequence",s->sequence}});return 1;} END_FUNCTION
 FUNCTION(GetState) {auto& p=world().get(number(LUA,1));p.ensureSnapshot();auto s=p.snapshot;auto c=(s->minimum+s->maximum)*.5f;Json j={{"center",{c.x(),c.y(),c.z()}},{"bodies",Json::array()},{"morphs",p.morphWeights},{"frozen",p.frozen}};
- j["manual"]=Json::array();for(auto& t:p.manual){auto v=t.getOrigin();auto q=t.getRotation();j["manual"].push_back({{"translation",{v.x(),v.y(),v.z()}},{"rotation",{q.x(),q.y(),q.z(),q.w()}}});}
+ j["manual"]=Json::array();for(size_t i=0;i<p.manual.size();i++){const auto& t=p.manual[i];auto v=t.getOrigin();auto q=t.getRotation();Json pose={{"translation",{v.x(),v.y(),v.z()}},{"rotation",{q.x(),q.y(),q.z(),q.w()}}};if(i<p.manualScale.size()&&scaledBone(p.manualScale[i])){auto s=p.manualScale[i];pose["scale"]={s.x(),s.y(),s.z()};}j["manual"].push_back(pose);}
  j["soft"]=Json::array();for(auto& soft:p.softBodies){Json nodes=Json::array();for(int n=0;n<soft.body->m_nodes.size();n++){auto v=soft.body->m_nodes[n].m_x/Inch;nodes.push_back({v.x(),v.y(),v.z()});}j["soft"].push_back(nodes);}
  for(auto& b:p.bodies){auto t=b->rigid->getWorldTransform();auto v=t.getOrigin()/Inch;auto q=t.getRotation();j["bodies"].push_back({{"position",{v.x(),v.y(),v.z()}},{"rotation",{q.x(),q.y(),q.z(),q.w()}}});}push(LUA,j);return 1;} END_FUNCTION
 FUNCTION(SetState) {requireServer();auto& p=world().get(number(LUA,1));auto j=json(LUA,2);auto c=j.at("center").get<std::vector<float>>();if(c.size()!=3||j.at("bodies").size()!=p.bodies.size())throw std::runtime_error("State does not match rig");auto offset=vector(LUA,3)-btVector3(c[0],c[1],c[2]);
  for(float x:c)if(!std::isfinite(x))throw std::runtime_error("Invalid state center");
- auto manual=p.manual;if(j.contains("manual")){if(j["manual"].size()!=manual.size())throw std::runtime_error("Manual bone state does not match rig");for(size_t i=0;i<manual.size();i++){auto v=j["manual"][i].at("translation").get<std::vector<float>>(),q=j["manual"][i].at("rotation").get<std::vector<float>>();if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid saved pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid saved translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid saved rotation");btQuaternion rot(q[0],q[1],q[2],q[3]);if(rot.length2()<1e-8f)throw std::runtime_error("Zero saved quaternion");manual[i]=btTransform(rot.normalized(),btVector3(v[0],v[1],v[2]));}}
+ auto manual=p.manual;auto manualScale=p.manualScale;if(j.contains("manual")){if(j["manual"].size()!=manual.size())throw std::runtime_error("Manual bone state does not match rig");for(size_t i=0;i<manual.size();i++){auto v=j["manual"][i].at("translation").get<std::vector<float>>(),q=j["manual"][i].at("rotation").get<std::vector<float>>();if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid saved pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid saved translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid saved rotation");btQuaternion rot(q[0],q[1],q[2],q[3]);if(rot.length2()<1e-8f)throw std::runtime_error("Zero saved quaternion");manual[i]=btTransform(rot.normalized(),btVector3(v[0],v[1],v[2]));
+  auto sc=j["manual"][i].value("scale",std::vector<float>{1,1,1});if(sc.size()!=3)throw std::runtime_error("Invalid saved scale");for(float x:sc)if(!std::isfinite(x)||x<0||x>100)throw std::runtime_error("Invalid saved scale");manualScale[i]=btVector3(sc[0],sc[1],sc[2]);}}
  std::vector<std::vector<btVector3>> softPos;if(j.contains("soft")){if(j["soft"].size()!=p.softBodies.size())throw std::runtime_error("Soft state does not match rig");for(size_t i=0;i<p.softBodies.size();i++){auto& nodes=j["soft"][i];if(nodes.size()!=p.softBodies[i].body->m_nodes.size())throw std::runtime_error("Soft node count mismatch");std::vector<btVector3> out;for(auto& entry:nodes){auto v=entry.get<std::vector<float>>();if(v.size()!=3)throw std::runtime_error("Invalid soft node");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid soft coordinate");out.push_back((btVector3(v[0],v[1],v[2])+offset)*Inch);}softPos.push_back(std::move(out));}}
  std::vector<btTransform> poses;for(auto& b:j["bodies"]){auto v=b.at("position").get<std::vector<float>>(),q=b.at("rotation").get<std::vector<float>>();if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid body state");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid body position");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid body rotation");auto rot=btQuaternion(q[0],q[1],q[2],q[3]);if(rot.length2()<1e-8f)throw std::runtime_error("Invalid quaternion");poses.emplace_back(rot.normalized(),(btVector3(v[0],v[1],v[2])+offset)*Inch);}
- p.manual=std::move(manual);p.manualVersion++;for(size_t i=0;i<poses.size();i++){p.bodies[i]->rigid->setWorldTransform(poses[i]);p.bodies[i]->rigid->setInterpolationWorldTransform(poses[i]);p.bodies[i]->rigid->setLinearVelocity({0,0,0});p.bodies[i]->rigid->setAngularVelocity({0,0,0});p.bodies[i]->rigid->clearForces();world().dynamics().updateSingleAabb(p.bodies[i]->rigid.get());}if(j.contains("morphs")){auto m=j["morphs"].get<std::vector<float>>();if(m.size()==p.morphWeights.size())for(size_t i=0;i<m.size();i++)if(std::isfinite(m[i]))p.morphWeights[i]=std::clamp(m[i],-2.f,2.f);}p.freeze(j.value("frozen",false));p.lastImpulseWeights=p.expandedMorphs();p.evaluate(true);p.beforeStep();for(size_t i=0;i<softPos.size();i++){auto& b=*p.softBodies[i].body;for(size_t n=0;n<softPos[i].size();n++){b.m_nodes[int(n)].m_x=b.m_nodes[int(n)].m_q=softPos[i][n];b.m_nodes[int(n)].m_v.setZero();}b.updateNormals();}p.publish(world().time);return 0;} END_FUNCTION
+ p.manual=std::move(manual);p.manualScale=std::move(manualScale);p.manualVersion++;for(size_t i=0;i<poses.size();i++){p.bodies[i]->rigid->setWorldTransform(poses[i]);p.bodies[i]->rigid->setInterpolationWorldTransform(poses[i]);p.bodies[i]->rigid->setLinearVelocity({0,0,0});p.bodies[i]->rigid->setAngularVelocity({0,0,0});p.bodies[i]->rigid->clearForces();world().dynamics().updateSingleAabb(p.bodies[i]->rigid.get());}if(j.contains("morphs")){auto m=j["morphs"].get<std::vector<float>>();if(m.size()==p.morphWeights.size())for(size_t i=0;i<m.size();i++)if(std::isfinite(m[i]))p.morphWeights[i]=std::clamp(m[i],-2.f,2.f);}p.freeze(j.value("frozen",false));p.lastImpulseWeights=p.expandedMorphs();p.evaluate(true);p.beforeStep();for(size_t i=0;i<softPos.size();i++){auto& b=*p.softBodies[i].body;for(size_t n=0;n<softPos[i].size();n++){b.m_nodes[int(n)].m_x=b.m_nodes[int(n)].m_q=softPos[i][n];b.m_nodes[int(n)].m_v.setZero();}b.updateNormals();}p.publish(world().time);return 0;} END_FUNCTION
 FUNCTION(GetSecondaryCapabilities) {push(LUA,{{"reference",true},{"cpu_mt",true},{"cpu_mt_v2",true},{"gpu_opencl",openclCapabilities()},{"gpu_vulkan",vulkanCapabilities()},{"sleep",Secondary::sleepPolicy()},{"tuning",Secondary::tuning()},{"buoyancy",Secondary::buoyancy()},{"workers",workerCount()},{"waitBudgetMs",Secondary::asyncWaitBudget()}});return 1;} END_FUNCTION
 FUNCTION(GetSecondaryBackend) {auto& p=world().get(number(LUA,1));if(!p.secondary)throw std::runtime_error("This entity has no secondary physics");auto d=p.secondary->diagnostics(false);push(LUA,{{"requested",d["secondaryBackendRequested"]},{"effective",d["secondaryBackend"]},{"reason",d["secondaryBackendFallback"]},{"compute",d.value("compute",Json::object())}});return 1;} END_FUNCTION
 FUNCTION(SetVulkanSolverOrdering) {auto order=stringArg(LUA,1);if(order!="colored"&&order!="ordered")throw std::runtime_error("Ordering must be colored or ordered");setVulkanColoring(order=="colored");LUA->PushBool(true);return 1;} END_FUNCTION
@@ -537,7 +542,10 @@ FUNCTION(Step) {requireServer();world().step(LUA->GetNumber(1),vector(LUA,2)*Inc
 FUNCTION(ResetPhysics) {world().get(number(LUA,1)).reset();LUA->PushBool(true);return 1;} END_FUNCTION
 FUNCTION(SetFrozen) {requireServer();world().get(number(LUA,1)).freeze(LUA->GetBool(2));return 0;} END_FUNCTION
 FUNCTION(SetMorph) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);float v=float(LUA->GetNumber(3));if(i>=p.morphWeights.size()||!std::isfinite(v))throw std::runtime_error("Invalid morph");v=std::clamp(v,-2.f,2.f);if(p.morphWeights[i]!=v){p.morphWeights[i]=v;p.updatePose();}return 0;} END_FUNCTION
-FUNCTION(SetBonePose) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);if(i>=p.manual.size())throw std::runtime_error("Invalid bone");auto j=json(LUA,3);auto v=j.value("translation",std::vector<float>{0,0,0});auto q=j.value("rotation",std::vector<float>{0,0,0,1});if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid pose translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid pose rotation");if(btQuaternion(q[0],q[1],q[2],q[3]).length2()<1e-8f)throw std::runtime_error("Zero pose quaternion");p.setBonePose(i,btTransform(btQuaternion(q[0],q[1],q[2],q[3]).normalized(),btVector3(v[0],v[1],v[2])));return 0;} END_FUNCTION
+FUNCTION(SetBonePose) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);if(i>=p.manual.size())throw std::runtime_error("Invalid bone");auto j=json(LUA,3);auto v=j.value("translation",std::vector<float>{0,0,0});auto q=j.value("rotation",std::vector<float>{0,0,0,1});if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid pose translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid pose rotation");if(btQuaternion(q[0],q[1],q[2],q[3]).length2()<1e-8f)throw std::runtime_error("Zero pose quaternion");
+ // The bone's scale of its part (ADR 0376): 0 to 100 on each axis, 1 when not given.
+ auto s=j.value("scale",std::vector<float>{1,1,1});if(s.size()!=3)throw std::runtime_error("Invalid pose scale");for(float x:s)if(!std::isfinite(x)||x<0||x>100)throw std::runtime_error("Invalid pose scale");
+ p.setBonePose(i,btTransform(btQuaternion(q[0],q[1],q[2],q[3]).normalized(),btVector3(v[0],v[1],v[2])),btVector3(s[0],s[1],s[2]));return 0;} END_FUNCTION
 FUNCTION(SetMirror) {requireServer();auto id=number(LUA,1);auto j=json(LUA,2);std::string buffer=LUA->IsType(3,GarrysMod::Lua::Type::String)?stringArg(LUA,3):std::string();if(buffer.size()%sizeof(float))throw std::runtime_error("Invalid collider buffer");world().setMirror(id,j,std::span(reinterpret_cast<const float*>(buffer.data()),buffer.size()/sizeof(float)));return 0;} END_FUNCTION
 FUNCTION(RemoveMirror) {requireServer();world().removeMirror(number(LUA,1));return 0;} END_FUNCTION
 FUNCTION(TakeImpulses) {requireServer();push(LUA,world().takeImpulses());return 1;} END_FUNCTION
@@ -623,9 +631,16 @@ FUNCTION(CapturePresentationBones) {
  if(!p.sourceRig || p.sourceRig->bones.size()!=count || p.sceneOwner!=uint64_t(entity)){
   LUA->PushBool(false);return 1;
  }
- p.capturedBones.resize(count);
+ // Each bone's scale too (ADR 0376). A bone scaled to nothing keeps its parent's rotation as at rest, else its own
+ // last one: it carries the parts hanging from it, which it scales to nothing with it.
+ const bool previous=p.capturedBones.size()==count;
+ p.capturedBones.resize(count);p.capturedScales.resize(count);
  for(size_t i=0;i<count;i++){
-  p.capturedBones[i]=presentationTransform(bones[i].m);
+  btQuaternion fallback;const btQuaternion* hint=nullptr;const int parent=p.sourceRig->bones[i].parent;
+  if(parent>=0&&size_t(parent)<i){fallback=(p.capturedBones[size_t(parent)]*p.sourceRig->bones[size_t(parent)].rest.inverse()*p.sourceRig->bones[i].rest).getRotation();hint=&fallback;}
+  else if(previous){fallback=p.capturedBones[i].getRotation();hint=&fallback;}
+  auto bone=presentationBone(bones[i].m,hint);
+  p.capturedBones[i]=bone.transform;p.capturedScales[i]=bone.scale;
   LUA->PushNumber(double(i+1));LUA->RawGet(3);
   auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
   if(!matrix){LUA->Pop();throw std::runtime_error("Missing capture matrix");}
@@ -637,12 +652,18 @@ FUNCTION(CapturePresentationBones) {
 static void readPresentationMatrices(GarrysMod::Lua::ILuaBase* LUA,Instance& p,int table,double timestamp,uint64_t frame){
  if(!p.sourceRig)throw std::runtime_error("No Source rig");
  thread_local std::vector<btTransform> palette;palette.clear();palette.reserve(p.sourceRig->bones.size());
+ thread_local std::vector<btVector3> scales;scales.clear();scales.reserve(p.sourceRig->bones.size());
+ const bool previous=p.presentationBones.size()==p.sourceRig->bones.size();
  for(size_t i=0;i<p.sourceRig->bones.size();i++){
   LUA->PushNumber(double(i+1));LUA->GetTable(table);auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
   if(!matrix){LUA->Pop();throw std::runtime_error("Presentation palette entry is not a matrix");}
-  palette.push_back(presentationTransform(matrix->m));LUA->Pop();
+  // As the capture reads them (CapturePresentationBones): rotation, position and scale.
+  btQuaternion fallback;const btQuaternion* hint=nullptr;const int parent=p.sourceRig->bones[i].parent;
+  if(parent>=0&&size_t(parent)<i){fallback=(palette[size_t(parent)]*p.sourceRig->bones[size_t(parent)].rest.inverse()*p.sourceRig->bones[i].rest).getRotation();hint=&fallback;}
+  else if(previous){fallback=p.presentationBones[i].getRotation();hint=&fallback;}
+  auto bone=presentationBone(matrix->m,hint);palette.push_back(bone.transform);scales.push_back(bone.scale);LUA->Pop();
  }
- p.submitPresentationPose(palette,timestamp,frame);
+ p.submitPresentationPose(palette,scales,timestamp,frame);
 }
 FUNCTION(SubmitPresentationMatrixBatch) {
  double timestamp=LUA->GetNumber(2);auto frame=number(LUA,3);
@@ -652,7 +673,7 @@ FUNCTION(SubmitPresentationMatrixBatch) {
   LUA->PushNumber(2);LUA->GetTable(entry);
   if(LUA->IsType(-1,GarrysMod::Lua::Type::Bool) && LUA->GetBool(-1)){
    if(p.capturedBoneFrame!=frame)throw std::runtime_error("No carrier bone capture for this frame");
-   p.capturedBoneFrame.reset();p.submitPresentationPose(p.capturedBones,timestamp,frame);
+   p.capturedBoneFrame.reset();p.submitPresentationPose(p.capturedBones,p.capturedScales,timestamp,frame);
   }else readPresentationMatrices(LUA,p,LUA->Top(),timestamp,frame);
   LUA->Pop(2);
  }
@@ -684,10 +705,16 @@ FUNCTION(GetAlignmentProbe) {
   if(spread>=0)farthest={{"index",farAt},{"distance",std::sqrt(spread)},{"position",{farPos.x(),farPos.y(),farPos.z()}},{"modelHeight",(p.model->maximum.y()-p.model->minimum.y())*p.scale/Inch}};
   if(closest<BT_LARGE_FLOAT)nearest={{"index",nearAt},{"distance",std::sqrt(closest)},{"position",{nearPos.x(),nearPos.y(),nearPos.z()}}};}
  p.requireCpuVertices();Json bones=Json::array(),vertices=Json::array();
- if(p.sourceRig)for(size_t i=0;i<p.sourceRig->bones.size();i++){auto& b=p.sourceRig->bones[i];if(b.mmd<0)continue;auto t=p.placement*convert(p.snapshot->bones[b.mmd],p.scale);auto pos=t.getOrigin()/Inch;Json j={{"source",i},{"mmd",b.mmd},{"meshBone",{pos.x(),pos.y(),pos.z()}}};if(i<p.presentationBones.size()){auto v=p.presentationBones[i].getOrigin();j["sourceBone"]={v.x(),v.y(),v.z()};j["error"]=(pos-v).length();}bones.push_back(j);}
+ if(p.sourceRig)for(size_t i=0;i<p.sourceRig->bones.size();i++){auto& b=p.sourceRig->bones[i];if(b.mmd<0)continue;auto t=p.placement*convert(p.snapshot->bones[b.mmd],p.scale);auto pos=t.getOrigin()/Inch;Json j={{"source",i},{"mmd",b.mmd},{"meshBone",{pos.x(),pos.y(),pos.z()}}};if(i<p.presentationBones.size()){auto v=p.presentationBones[i].getOrigin();j["sourceBone"]={v.x(),v.y(),v.z()};j["error"]=(pos-v).length();}
+  // The bone's scale as presented (ADR 0376).
+  if(i<p.presentationScales.size()){auto s=p.presentationScales[i];j["scale"]={s.x(),s.y(),s.z()};}bones.push_back(j);}
+ // Scaled parts (ADR 0376): the expected place of a vertex includes its bone's part scale (Instance::bonePost).
+ auto post=[&](int bone,const btVector3& v){if(bone<0||p.bonePost.size()<size_t(bone+1)*12)return v;const float* a=&p.bonePost[size_t(bone)*12];btVector3 out;for(int r=0;r<3;r++)out[r]=a[r*4]*v.x()+a[r*4+1]*v.y()+a[r*4+2]*v.z()+a[r*4+3];return out;};
  // Independent rigidly weighted vertices detect skinning/bind errors that a bone-only comparison misses.
- for(size_t i=0;i<p.model->vertices.size();i++){auto& v=p.model->vertices[i];if(v.weights[0]<.9999f||v.bones[0]<0||!p.sourceRig)continue;int b=p.sourceControl[v.bones[0]];if(b<0||size_t(b)>=p.presentationBones.size())continue;if(i%37!=0)continue;auto facing=rigMeshBind(*p.sourceRig);auto expected=p.presentationBones[b]*p.sourceRig->bones[b].rest.inverse()*(facing*(toSource(v.position)*p.sourceRig->scale));auto& d=p.snapshot->vertices[i];auto rendered=btVector3(d.x,d.y,d.z);vertices.push_back({{"index",i},{"sourceBone",b},{"expected",{expected.x(),expected.y(),expected.z()}},{"rendered",{d.x,d.y,d.z}},{"error",(expected-rendered).length()}});if(vertices.size()>=128)break;}
- push(LUA,{{"frame",p.presentationFrame},{"time",p.sourceTimestamp},{"bones",bones},{"vertices",vertices},{"farthestVertex",farthest},{"nearestToOrigin",nearest},{"skinning",skinning}});return 1;
+ for(size_t i=0;i<p.model->vertices.size();i++){auto& v=p.model->vertices[i];if(v.weights[0]<.9999f||v.bones[0]<0||!p.sourceRig)continue;int b=p.sourceControl[v.bones[0]];if(b<0||size_t(b)>=p.presentationBones.size())continue;if(i%37!=0)continue;auto facing=rigMeshBind(*p.sourceRig);auto expected=post(v.bones[0],p.presentationBones[b]*p.sourceRig->bones[b].rest.inverse()*(facing*(toSource(v.position)*p.sourceRig->scale)));auto& d=p.snapshot->vertices[i];auto rendered=btVector3(d.x,d.y,d.z);vertices.push_back({{"index",i},{"sourceBone",b},{"expected",{expected.x(),expected.y(),expected.z()}},{"rendered",{d.x,d.y,d.z}},{"error",(expected-rendered).length()}});if(vertices.size()>=128)break;}
+ Json pinned=Json::array();for(size_t i=0;i<p.pinned.size();i++)if(p.pinned[i])pinned.push_back(i);
+ Json manualScaled=Json::array();for(size_t i=0;i<p.manualScale.size();i++)if(scaledBone(p.manualScale[i]))manualScaled.push_back(i);
+ push(LUA,{{"frame",p.presentationFrame},{"time",p.sourceTimestamp},{"bones",bones},{"vertices",vertices},{"farthestVertex",farthest},{"nearestToOrigin",nearest},{"skinning",skinning},{"scaledParts",!p.bonePost.empty()},{"pinned",pinned},{"manualScaled",manualScaled}});return 1;
 } END_FUNCTION
 FUNCTION(GetModelAnimationDiagnostics) {auto value=modelAnimationDiagnostics(stringArg(LUA,1));LUA->PushString(value.c_str());return 1;} END_FUNCTION
 FUNCTION(CreateEditorPreview) {auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Asset not loaded");auto host=std::make_unique<World>();host->next=1000000000+context->sequence++;auto rig=json(LUA,2);auto id=host->create(m,{{"backend","source"},{"rigManifest",rig},{"frozen",true}});context->editors[id]=std::move(host);LUA->PushNumber(double(id));return 1;} END_FUNCTION

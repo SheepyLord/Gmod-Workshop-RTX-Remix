@@ -197,6 +197,8 @@ std::shared_ptr<Model> parse(std::span<const unsigned char>);
 btVector3 vec(const float*);
 btQuaternion quat(const float*);
 int boneIndex(const nanoem_model_bone_t*);
+// Each bone's rigid body kind (ADR 0376): 0 none, 1 one that follows the bone, 2 one the physics moves.
+std::vector<int> boneBodyKinds(const Model&);
 int bodyIndex(const nanoem_model_rigid_body_t*);
 int vertexIndex(const nanoem_model_vertex_t*);
 btVector3 skinPosition(const Vertex&,const std::vector<btTransform>&);
@@ -357,7 +359,21 @@ struct Instance {
     // Main thread only. Capture precedes each actor's Lua physics and water
     // decisions. The batch consumes this frame's transforms after all of them.
     std::vector<btTransform> capturedBones;
+    std::vector<btVector3> capturedScales;
     std::optional<uint64_t> capturedBoneFrame;
+    // Bone scale (ADR 0376). presentationScales: each Source bone's column lengths as last presented (empty when
+    // none differs from 1). manualScale: each PMX bone's scale of its manual pose. bonePost: what the last publish
+    // folded into the palette per PMX bone (12 floats, Source world; empty when nothing was scaled): a carrier
+    // bone's scale about that bone along its axes, for the PMX bones it drives and those hanging from them up to the
+    // next driven bone, after the scales of manually scaled PMX bones above, each about its own posed frame.
+    std::vector<btVector3> presentationScales,manualScale;
+    std::vector<float> bonePost;
+    bool bonePostTransforms(std::vector<float>& out) const;
+    // PMX bones a manual pose holds out of the hair and clothing physics (ADR 0376): a posed bone that a dynamic
+    // body drives and the dynamic bones above it up to the first one that is not; their bodies follow the pose.
+    std::vector<uint8_t> pinned;
+    bool pinnedBone(size_t bone) const {return bone<pinned.size()&&pinned[bone];}
+    bool updatePins();
     bool presentationDriven=false;
     uint64_t presentationFrame=0;
     bool presentationDirty=false;
@@ -391,6 +407,8 @@ struct Instance {
     void stepSource();
     void submitSourcePose(std::span<const btTransform> physical,std::span<const btTransform> manipulation,double timestamp,bool defer=false);
     void submitPresentationPose(std::span<const btTransform> bones,double timestamp,uint64_t frame);
+    // With each bone's scale (empty: all 1).
+    void submitPresentationPose(std::span<const btTransform> bones,std::span<const btVector3> scales,double timestamp,uint64_t frame);
     std::vector<bool> materialVisible;
     uint64_t sceneOwner=0;
     std::vector<bool> materialForceOpaque;
@@ -439,6 +457,8 @@ struct Instance {
     void applyPose();
     void updatePose();
     void setBonePose(size_t,const btTransform&);
+    // With the bone's scale (the pose of the bone and of its part, ADR 0376).
+    void setBonePose(size_t,const btTransform&,const btVector3& scale);
     void freeze(bool);
     Json diagnostics(bool detailed=true) const;
 };

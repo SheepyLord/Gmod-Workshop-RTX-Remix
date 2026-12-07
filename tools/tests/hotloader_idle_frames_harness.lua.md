@@ -36,4 +36,5 @@ shipped physics LOD and water readers, and a client-only copy with two damaged
 bones. It switches paths four times, checks mixed batches, capture refusal,
 incomplete palettes and an older module, and counts matrix allocations.
 `pose_state` runs the shipped material and morph synchronizers through unchanged
-frames, edits, a failed visibility send and both switch positions.
+frames, edits, a failed visibility send and both switch positions; it loads `bone_pose.lua`, through which
+`instances.lua` applies the PMX bones' manual poses since ADR 0376 (read once per revision).

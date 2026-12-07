@@ -272,6 +272,32 @@ owners and positions as `unsupported`, which `mmdhl/secondary_collision.lua` nam
 [ADR 0337](../../../docs/decisions/0337-skip-vphysics-pure-virtual-collisions-in-scene-capture.md)
 and [the handover](../../../docs/handover/gmall-pureclass-report.md) retain the stack and map checks.
 
+## Changes made here (2026-12-07: bone scale and pinned bones)
+
+`bone-tools.patch` applies after `scene-collision-guard.patch` and gives `mmdhl/` as it is now. It holds this
+repository's changes for the rest of GitHub issue 29 ([ADR 0376](../../../docs/decisions/0376-bone-scale-and-a-characters-own-bones-for-posing-tools.md),
+[report](../../../docs/handover/issue29-bone-tools-report.md)). Not in the origin repository:
+
+- `native/presentation_matrix.hpp`: `presentationBone` reads a bone matrix as rotation, position and the length of each
+  column; a column of length 0 takes its direction from the other two, two or three gone keep a given rotation, a
+  mirrored basis reads as the rotation nearest it. `presentationTransform` keeps the rotation it always read.
+- `native/module.cpp`: both capture paths keep each bone's scale (a collapsed bone takes its parent's rotation as at
+  rest, else its own last one) and hand it to the presentation; `SetBonePose` takes an optional `scale` (0 to 100);
+  `GetState` and `SetState` carry it; `GetAlignmentProbe` reports each bone's scale, checks vertices with the part
+  scales and lists the pinned and manually scaled bones.
+- `native/physics.cpp`, `native/runtime.hpp`: `submitPresentationPose` with scales (`presentationScales`, kept only
+  while one differs from 1); `setBonePose` with a scale; `updatePins` (the dynamic bones below a posed bone, and a
+  posed dynamic bone with the dynamic bones above it), a changed set rebuilding the secondary world through `reset`.
+- `native/model.cpp`: `Instance::bonePostTransforms`, each PMX bone's part scale (the carrier bones' scales gathered
+  down the carrier's own bones, for the PMX bones they drive and those hanging from them, a manual scale inside it) folded into the palette after the rigid pose, and the
+  same scales blended by weight for vertices skinned from the rigid transforms; `boneBodyKinds`, each bone's rigid
+  body kind, which `AssetInfo` adds to its bone list (`module.cpp`; not in `Model::info()`, whose hash is the asset's
+  id, and not computed in the module, which would link nanoem into it).
+- `native/secondary.cpp`: a pinned bone's body is a follower, and a pinned spring bone counts as controlled.
+- `tests/bone_scale_tests.cpp`, `tests/pinned_bone_tests.cpp` (CMake targets `mmdhl_bone_scale_tests` and
+  `mmdhl_pinned_bone_tests`, tests `bone_scale` and `pinned_bones` on `native-chain.pmx`), and `tests/native_tests.cpp`'s
+  collapsed column, which is now read instead of refused.
+
 ## Lua installation override (R21-B)
 
 `../overrides/installation.lua` replaces the add-on's `mmdhl/installation.lua` through

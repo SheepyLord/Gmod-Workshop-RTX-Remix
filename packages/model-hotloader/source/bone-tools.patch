@@ -1,0 +1,674 @@
+diff --git a/mmdhl/CMakeLists.txt b/mmdhl/CMakeLists.txt
+index f2ebc864..2ee2af6d 100644
+--- a/mmdhl/CMakeLists.txt
++++ b/mmdhl/CMakeLists.txt
+@@ -349,6 +349,18 @@ target_link_libraries(mmdhl_boneless_body_tests PRIVATE mmd_runtime)
+ target_compile_options(mmdhl_boneless_body_tests PRIVATE ${MMDHL_UTF8})
+ set_target_properties(mmdhl_boneless_body_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+ add_test(NAME secondary_boneless_bodies COMMAND mmdhl_boneless_body_tests ${CMAKE_SOURCE_DIR}/tests/fixtures/native-boneless.pmx)
++# Bone scale and pinned bones (ADR 0376): a carrier bone's scale and a PMX bone's manual scale reach the drawn
++# character; a manual pose holds a physics-driven strand.
++add_executable(mmdhl_bone_scale_tests tests/bone_scale_tests.cpp)
++target_link_libraries(mmdhl_bone_scale_tests PRIVATE mmd_runtime)
++target_compile_options(mmdhl_bone_scale_tests PRIVATE ${MMDHL_UTF8})
++set_target_properties(mmdhl_bone_scale_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
++add_test(NAME bone_scale COMMAND mmdhl_bone_scale_tests ${CMAKE_SOURCE_DIR}/tests/fixtures/native-chain.pmx)
++add_executable(mmdhl_pinned_bone_tests tests/pinned_bone_tests.cpp)
++target_link_libraries(mmdhl_pinned_bone_tests PRIVATE mmd_runtime)
++target_compile_options(mmdhl_pinned_bone_tests PRIVATE ${MMDHL_UTF8})
++set_target_properties(mmdhl_pinned_bone_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
++add_test(NAME pinned_bones COMMAND mmdhl_pinned_bone_tests ${CMAKE_SOURCE_DIR}/tests/fixtures/native-chain.pmx)
+ add_executable(mmdhl_broadphase_tests tests/broadphase_tests.cpp)
+ target_link_libraries(mmdhl_broadphase_tests PRIVATE mmd_runtime)
+ add_test(NAME secondary_broadphase COMMAND mmdhl_broadphase_tests)
+diff --git a/mmdhl/native/model.cpp b/mmdhl/native/model.cpp
+index 1f031d99..530afbd7 100644
+--- a/mmdhl/native/model.cpp
++++ b/mmdhl/native/model.cpp
+@@ -2,6 +2,7 @@
+ #include "backface_twins.hpp"
+ #include "runtime.hpp"
+ #include "import_error.hpp"
++#include "presentation_matrix.hpp"
+ #include <nanoem_p.h>
+ #include "secondary.hpp"
+ #include <ext/mbwc.h>
+@@ -413,6 +414,11 @@ std::shared_ptr<Model> parse(std::span<const unsigned char> bytes){
+     buildLightOverlaps(*m);
+     m->id=hash(bytes);return m;
+ }
++std::vector<int> boneBodyKinds(const Model& m){
++    std::vector<int> body(m.bones.size(),0);
++    for(auto s:m.bodies){int b=boneIndex(nanoemModelRigidBodyGetBoneObject(s));if(b>=0&&size_t(b)<body.size())body[size_t(b)]=std::max(body[size_t(b)],nanoemModelRigidBodyGetTransformType(s)==NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_TO_SIMULATION?1:2);}
++    return body;
++}
+ Json Model::info() const {
+     Json j={{"id",id},{"name",name},{"vertices",vertices.size()},{"triangles",indices.size()/3},{"bones",bones.size()},{"rigidBodies",bodies.size()},{"joints",joints.size()},{"softBodies",softBodies.size()},{"warnings",warnings},{"morphs",morphNames}};
+     j["bounds"]={{minimum.x(),minimum.y(),minimum.z()},{maximum.x(),maximum.y(),maximum.z()}};
+@@ -581,6 +587,54 @@ void Instance::evaluate(bool physics){
+     evaluateMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+ }
+ void Instance::ensureSnapshot(){if(!snapshot||poseDirty)publish(owner->time);}
++namespace {
++// An affine map of Source world space (inches); `identity` skips the arithmetic.
++struct BoneAffine {btMatrix3x3 linear=btMatrix3x3::getIdentity();btVector3 offset{0,0,0};bool identity=true;};
++// `a` after `b`.
++BoneAffine after(const BoneAffine& a,const BoneAffine& b){if(a.identity)return b;if(b.identity)return a;return {a.linear*b.linear,a.linear*b.offset+a.offset,false};}
++// The scale `s` along the columns of the orthogonal `axes`, about `origin`.
++BoneAffine scaleAbout(const btMatrix3x3& axes,const btVector3& origin,const btVector3& s){
++    const btMatrix3x3 d(s.x(),0,0,0,s.y(),0,0,0,s.z());const auto linear=axes*d*axes.transpose();return {linear,origin-linear*origin,false};}
++}
++// Bone scale (ADR 0376). A Source bone's scale is ManipulateBoneScale's, along the bone's own axes about its origin,
++// and every bone below it inherits it, as with the bone's turns and moves (the user, 2026-12-07): Source scales only
++// the bone itself, so the scales are gathered here down the carrier's own bones (a spine scales the neck, head and
++// eyes above it, an upper arm the forearm, hand and fingers). Each PMX bone a carrier bone drives takes that bone's
++// gathered scale; the PMX bones nothing drives take the one of the bone they hang from, and the ones above the pelvis
++// (MMD's control roots) ride with the pelvis, as their pose does (evaluatePose). A PMX bone's manual scale is along
++// its posed axes about its posed origin, inside the scale of the bone it hangs from, and reaches the PMX bones below
++// it up to the next driven one, as its manual pose does. The hair and clothing physics run unscaled: a part is drawn
++// scaled with everything it carries.
++bool Instance::bonePostTransforms(std::vector<float>& out) const {
++    bool manualScaled=false;for(const auto& s:manualScale)if(scaledBone(s)){manualScaled=true;break;}
++    const bool sourceScaled=sourceRig&&!presentationScales.empty()&&presentationScales.size()==sourceRig->bones.size()&&presentationBones.size()==presentationScales.size();
++    if(!manualScaled&&!sourceScaled){out.clear();return false;}
++    const auto& m=*model;const size_t n=m.bones.size();
++    // Each carrier bone's own scale, then gathered from the carrier's root down (a parent before its children).
++    std::vector<BoneAffine> source(sourceScaled?presentationScales.size():0);
++    for(size_t i=0;i<source.size();i++)if(scaledBone(presentationScales[i]))source[i]=scaleAbout(presentationBones[i].getBasis(),presentationBones[i].getOrigin(),presentationScales[i]);
++    std::vector<BoneAffine> gathered(source.size());std::vector<uint8_t> done(source.size(),0);
++    std::function<const BoneAffine&(size_t,int)> gather=[&](size_t i,int depth)->const BoneAffine&{
++        if(done[i])return gathered[i];
++        const int parent=sourceRig->bones[i].parent;
++        gathered[i]=parent>=0&&size_t(parent)<source.size()&&size_t(parent)!=i&&depth<int(source.size())?after(gather(size_t(parent),depth+1),source[i]):source[i];
++        done[i]=1;return gathered[i];};
++    for(size_t i=0;i<source.size();i++)gather(i,0);
++    const auto c=basis();const float unit=scale/Inch;const btMatrix3x3 placementBasis=placement.getBasis();const btVector3 placementOrigin=placement.getOrigin()/Inch;
++    std::vector<BoneAffine> part(n);
++    for(auto index:m.order){const size_t i=size_t(index);const auto& b=m.bones[i];
++        const int driver=sourceRig&&i<sourceControl.size()?sourceControl[i]:-1;
++        BoneAffine a;
++        if(driver>=0){if(size_t(driver)<gathered.size())a=gathered[size_t(driver)];}
++        else if(b.parent>=0&&size_t(b.parent)<n)a=part[size_t(b.parent)];
++        else if(!gathered.empty())a=gathered[0];
++        if(driver<0&&i<manualScale.size()&&i<global.size()&&scaledBone(manualScale[i])){const auto& g=global[i];
++            a=after(a,scaleAbout(placementBasis*c*g.getBasis(),placementBasis*(c*g.getOrigin())*unit+placementOrigin,manualScale[i]));}
++        part[i]=a;}
++    out.resize(n*12);
++    for(size_t i=0;i<n;i++){const auto& a=part[i];float* row=&out[i*12];for(int r=0;r<3;r++){row[r*4]=a.linear[r].x();row[r*4+1]=a.linear[r].y();row[r*4+2]=a.linear[r].z();row[r*4+3]=a.offset[r];}}
++    return true;
++}
+ void Instance::drawnVertices(const std::function<void(size_t,const btVector3&)>& visit) const {
+     if(!snapshot)return;const auto& s=*snapshot;const auto& m=*model;std::vector<uint8_t> drawn(m.vertices.size(),0);
+     // The renderer skips hidden and fully transparent parts.
+@@ -778,6 +832,11 @@ void Instance::publish(double t){
+     size_t boneCount=skin.size();palette.resize((boneCount+1)*12);
+     {auto c=basis();float unit=scale/Inch;btMatrix3x3 placementBasis=placement.getBasis();btVector3 placementOrigin=placement.getOrigin()/Inch;
+      for(size_t b=0;b<=boneCount;b++){btTransform t=b<boneCount?skin[b]:btTransform::getIdentity();btMatrix3x3 rotation=placementBasis*c*t.getBasis()*unit;btVector3 origin=placementBasis*(c*t.getOrigin())*unit+placementOrigin;float* out=&palette[b*12];for(int r=0;r<3;r++){out[r*4]=rotation[r].x();out[r*4+1]=rotation[r].y();out[r*4+2]=rotation[r].z();out[r*4+3]=origin[r];}}}
++    // Bone scale (ADR 0376): each bone's part scaled after its rigid pose; nothing scaled leaves the palette as it was.
++    const bool scaled=bonePostTransforms(bonePost)&&bonePost.size()==boneCount*12;
++    if(scaled)for(size_t b=0;b<boneCount;b++){const float* a=&bonePost[b*12];float* m=&palette[b*12];float r[12];
++     for(int i=0;i<3;i++){for(int j=0;j<3;j++)r[i*4+j]=a[i*4]*m[j]+a[i*4+1]*m[4+j]+a[i*4+2]*m[8+j];r[i*4+3]=a[i*4]*m[3]+a[i*4+1]*m[7]+a[i*4+2]*m[11]+a[i*4+3];}
++     std::memcpy(m,r,sizeof r);}
+     // Record which palette bones moved since the previous publish, so the
+     // renderer uploads only the vertex spans they influence.
+     {uint64_t seq=result->sequence;changedBones=0;
+@@ -801,6 +860,15 @@ void Instance::publish(double t){
+     // Degenerate normals and tangents fall back to the MMD up axis, expressed in Source space like the scalar path.
+     const btVector3 fallbackAxis=placement.getBasis()*toSource(btVector3(0,1,0));
+     struct Bounds {btVector3 lo{BT_LARGE_FLOAT,BT_LARGE_FLOAT,BT_LARGE_FLOAT},hi{-BT_LARGE_FLOAT,-BT_LARGE_FLOAT,-BT_LARGE_FLOAT};};
++    // A scaled bone's part (ADR 0376) for a vertex skinned from the rigid transforms (SDEF, QDEF, processors without
++    // AVX2): its bones' scales blended by its weights, the normal and tangent through the same linear parts.
++    auto scaleVertex=[&](const Vertex& v,btVector3& p,btVector3& n,btVector3& t){
++        btVector3 sp(0,0,0),sn(0,0,0),st(0,0,0);float sum=0;
++        auto add=[&](int bone,float w){if(bone<0||size_t(bone)>=boneCount||w==0)return;const float* a=&bonePost[size_t(bone)*12];
++            for(int r=0;r<3;r++){const float* row=a+r*4;sp[r]+=w*(row[0]*p.x()+row[1]*p.y()+row[2]*p.z()+row[3]);sn[r]+=w*(row[0]*n.x()+row[1]*n.y()+row[2]*n.z());st[r]+=w*(row[0]*t.x()+row[1]*t.y()+row[2]*t.z());}sum+=w;};
++        if(v.type==NANOEM_MODEL_VERTEX_TYPE_SDEF){add(v.bones[0],v.weights[0]);add(v.bones[1],1-v.weights[0]);}
++        else for(int k=0;k<4;k++)add(v.bones[k],v.weights[k]);
++        if(std::fabs(sum)<=1e-7f)return;p=sp/sum;t=st/sum;if(sn.length2()>1e-12f)n=sn.normalized();};
+     auto store=[&](DrawVertex& d,float x,float y,float z,float nx,float ny,float nz,float tx,float ty,float tz,Bounds& bounds){d.x=x;d.y=y;d.z=z;d.nx=nx;d.ny=ny;d.nz=nz;if(tangents){d.tx=tx;d.ty=ty;d.tz=tz;}btVector3 p(x,y,z);bounds.lo.setMin(p);bounds.hi.setMax(p);};
+     // Scalar reference for SDEF/QDEF vertices and for processors without AVX2.
+     auto deformScalar=[&](size_t i,Bounds& bounds){auto& d=result->vertices[i];const auto& v=model->vertices[i];
+@@ -823,7 +891,7 @@ void Instance::publish(double t){
+         }
+         frame.normal=frame.normal.length2()>1e-12f?frame.normal.normalized():btVector3(0,1,0);
+         auto p=placement*(toSource(frame.position)*scale)/Inch;auto nrm=placement.getBasis()*toSource(frame.normal);
+-        auto tg=placement.getBasis()*toSource(frame.tangent);tg-=nrm*nrm.dot(tg);if(tg.length2()>1e-9f)tg.normalize();
++        auto tg=placement.getBasis()*toSource(frame.tangent);if(scaled)scaleVertex(v,p,nrm,tg);tg-=nrm*nrm.dot(tg);if(tg.length2()>1e-9f)tg.normalize();
+         store(d,p.x(),p.y(),p.z(),nrm.x(),nrm.y(),nrm.z(),tg.x(),tg.y(),tg.z(),bounds);
+     };
+     if(gpu){
+diff --git a/mmdhl/native/module.cpp b/mmdhl/native/module.cpp
+index 8c32253f..39363691 100644
+--- a/mmdhl/native/module.cpp
++++ b/mmdhl/native/module.cpp
+@@ -306,7 +306,11 @@ j.result={{"state","cancelled"}};retireJob(j);}LUA->PushBool(true);return 1;} EN
+ FUNCTION(RequestAsset) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");if(!fs::exists(context->cache/L"assets"/wide(id)/L"manifest.json"))throw std::runtime_error("Model was deleted; import it again");if(!context->assets.contains(id)&&!context->loading.contains(id)){auto cache=context->cache;context->loading[id]=std::async(std::launch::async,[cache,id,closing=context->closing]{return loadAsset(cache,id,closing.get());});}LUA->PushBool(true);return 1;} END_FUNCTION
+ std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();for(auto old=context->assets.begin();old!=context->assets.end()&&context->assets.size()>=8;)if(old->second.use_count()==1)old=context->assets.erase(old);else ++old;context->assets[id]=m;return m;}return {};}
+ // Plus each part's soft triangles (classified at load, so outside the manifest and the asset's identity).
+-FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}auto info=m->info();for(size_t i=0;i<m->materials.size()&&i<info["materials"].size();i++)info["materials"][i]["softTriangles"]=m->materials[i].softTriangles;push(LUA,info);return 1;} END_FUNCTION
++FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}auto info=m->info();for(size_t i=0;i<m->materials.size()&&i<info["materials"].size();i++)info["materials"][i]["softTriangles"]=m->materials[i].softTriangles;
++ // Each bone's rigid body, for the pose window (ADR 0376): 0 none, 1 one that follows the bone, 2 one the physics moves.
++ // Here, not in Model::info(): an asset's identity is a hash of that manifest.
++ {auto body=boneBodyKinds(*m);for(size_t i=0;i<body.size()&&i<info["boneList"].size();i++)info["boneList"][i]["body"]=body[i];}
++ push(LUA,info);return 1;} END_FUNCTION
+ // A Workshop item's files all match their hashes; whether they make up the model the package
+ // names is checked as using it would: a character as loadAsset reads it (manifest version and
+ // identity, model and texture checksums, the model itself), a prop's bundle as decode reads it.
+@@ -513,15 +517,16 @@ FUNCTION(RebindSourceEntity) {auto& p=world().get(number(LUA,1));if(p.secondary)
+ FUNCTION(GetBoundsValues) {auto& p=world().get(number(LUA,1));auto s=p.snapshot;if(!s){LUA->PushNil();return 1;}for(float v:{s->minimum.x(),s->minimum.y(),s->minimum.z(),s->maximum.x(),s->maximum.y(),s->maximum.z()})LUA->PushNumber(v);LUA->PushNumber(double(s->sequence));return 7;} END_FUNCTION
+ FUNCTION(GetBounds) {auto& p=world().get(number(LUA,1));auto s=p.snapshot;if(!s){LUA->PushNil();return 1;}auto a=s->minimum,b=s->maximum,c=(a+b)*.5f;push(LUA,{{"minimum",{a.x(),a.y(),a.z()}},{"maximum",{b.x(),b.y(),b.z()}},{"center",{c.x(),c.y(),c.z()}},{"sequence",s->sequence}});return 1;} END_FUNCTION
+ FUNCTION(GetState) {auto& p=world().get(number(LUA,1));p.ensureSnapshot();auto s=p.snapshot;auto c=(s->minimum+s->maximum)*.5f;Json j={{"center",{c.x(),c.y(),c.z()}},{"bodies",Json::array()},{"morphs",p.morphWeights},{"frozen",p.frozen}};
+- j["manual"]=Json::array();for(auto& t:p.manual){auto v=t.getOrigin();auto q=t.getRotation();j["manual"].push_back({{"translation",{v.x(),v.y(),v.z()}},{"rotation",{q.x(),q.y(),q.z(),q.w()}}});}
++ j["manual"]=Json::array();for(size_t i=0;i<p.manual.size();i++){const auto& t=p.manual[i];auto v=t.getOrigin();auto q=t.getRotation();Json pose={{"translation",{v.x(),v.y(),v.z()}},{"rotation",{q.x(),q.y(),q.z(),q.w()}}};if(i<p.manualScale.size()&&scaledBone(p.manualScale[i])){auto s=p.manualScale[i];pose["scale"]={s.x(),s.y(),s.z()};}j["manual"].push_back(pose);}
+  j["soft"]=Json::array();for(auto& soft:p.softBodies){Json nodes=Json::array();for(int n=0;n<soft.body->m_nodes.size();n++){auto v=soft.body->m_nodes[n].m_x/Inch;nodes.push_back({v.x(),v.y(),v.z()});}j["soft"].push_back(nodes);}
+  for(auto& b:p.bodies){auto t=b->rigid->getWorldTransform();auto v=t.getOrigin()/Inch;auto q=t.getRotation();j["bodies"].push_back({{"position",{v.x(),v.y(),v.z()}},{"rotation",{q.x(),q.y(),q.z(),q.w()}}});}push(LUA,j);return 1;} END_FUNCTION
+ FUNCTION(SetState) {requireServer();auto& p=world().get(number(LUA,1));auto j=json(LUA,2);auto c=j.at("center").get<std::vector<float>>();if(c.size()!=3||j.at("bodies").size()!=p.bodies.size())throw std::runtime_error("State does not match rig");auto offset=vector(LUA,3)-btVector3(c[0],c[1],c[2]);
+  for(float x:c)if(!std::isfinite(x))throw std::runtime_error("Invalid state center");
+- auto manual=p.manual;if(j.contains("manual")){if(j["manual"].size()!=manual.size())throw std::runtime_error("Manual bone state does not match rig");for(size_t i=0;i<manual.size();i++){auto v=j["manual"][i].at("translation").get<std::vector<float>>(),q=j["manual"][i].at("rotation").get<std::vector<float>>();if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid saved pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid saved translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid saved rotation");btQuaternion rot(q[0],q[1],q[2],q[3]);if(rot.length2()<1e-8f)throw std::runtime_error("Zero saved quaternion");manual[i]=btTransform(rot.normalized(),btVector3(v[0],v[1],v[2]));}}
++ auto manual=p.manual;auto manualScale=p.manualScale;if(j.contains("manual")){if(j["manual"].size()!=manual.size())throw std::runtime_error("Manual bone state does not match rig");for(size_t i=0;i<manual.size();i++){auto v=j["manual"][i].at("translation").get<std::vector<float>>(),q=j["manual"][i].at("rotation").get<std::vector<float>>();if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid saved pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid saved translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid saved rotation");btQuaternion rot(q[0],q[1],q[2],q[3]);if(rot.length2()<1e-8f)throw std::runtime_error("Zero saved quaternion");manual[i]=btTransform(rot.normalized(),btVector3(v[0],v[1],v[2]));
++  auto sc=j["manual"][i].value("scale",std::vector<float>{1,1,1});if(sc.size()!=3)throw std::runtime_error("Invalid saved scale");for(float x:sc)if(!std::isfinite(x)||x<0||x>100)throw std::runtime_error("Invalid saved scale");manualScale[i]=btVector3(sc[0],sc[1],sc[2]);}}
+  std::vector<std::vector<btVector3>> softPos;if(j.contains("soft")){if(j["soft"].size()!=p.softBodies.size())throw std::runtime_error("Soft state does not match rig");for(size_t i=0;i<p.softBodies.size();i++){auto& nodes=j["soft"][i];if(nodes.size()!=p.softBodies[i].body->m_nodes.size())throw std::runtime_error("Soft node count mismatch");std::vector<btVector3> out;for(auto& entry:nodes){auto v=entry.get<std::vector<float>>();if(v.size()!=3)throw std::runtime_error("Invalid soft node");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid soft coordinate");out.push_back((btVector3(v[0],v[1],v[2])+offset)*Inch);}softPos.push_back(std::move(out));}}
+  std::vector<btTransform> poses;for(auto& b:j["bodies"]){auto v=b.at("position").get<std::vector<float>>(),q=b.at("rotation").get<std::vector<float>>();if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid body state");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid body position");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid body rotation");auto rot=btQuaternion(q[0],q[1],q[2],q[3]);if(rot.length2()<1e-8f)throw std::runtime_error("Invalid quaternion");poses.emplace_back(rot.normalized(),(btVector3(v[0],v[1],v[2])+offset)*Inch);}
+- p.manual=std::move(manual);p.manualVersion++;for(size_t i=0;i<poses.size();i++){p.bodies[i]->rigid->setWorldTransform(poses[i]);p.bodies[i]->rigid->setInterpolationWorldTransform(poses[i]);p.bodies[i]->rigid->setLinearVelocity({0,0,0});p.bodies[i]->rigid->setAngularVelocity({0,0,0});p.bodies[i]->rigid->clearForces();world().dynamics().updateSingleAabb(p.bodies[i]->rigid.get());}if(j.contains("morphs")){auto m=j["morphs"].get<std::vector<float>>();if(m.size()==p.morphWeights.size())for(size_t i=0;i<m.size();i++)if(std::isfinite(m[i]))p.morphWeights[i]=std::clamp(m[i],-2.f,2.f);}p.freeze(j.value("frozen",false));p.lastImpulseWeights=p.expandedMorphs();p.evaluate(true);p.beforeStep();for(size_t i=0;i<softPos.size();i++){auto& b=*p.softBodies[i].body;for(size_t n=0;n<softPos[i].size();n++){b.m_nodes[int(n)].m_x=b.m_nodes[int(n)].m_q=softPos[i][n];b.m_nodes[int(n)].m_v.setZero();}b.updateNormals();}p.publish(world().time);return 0;} END_FUNCTION
++ p.manual=std::move(manual);p.manualScale=std::move(manualScale);p.manualVersion++;for(size_t i=0;i<poses.size();i++){p.bodies[i]->rigid->setWorldTransform(poses[i]);p.bodies[i]->rigid->setInterpolationWorldTransform(poses[i]);p.bodies[i]->rigid->setLinearVelocity({0,0,0});p.bodies[i]->rigid->setAngularVelocity({0,0,0});p.bodies[i]->rigid->clearForces();world().dynamics().updateSingleAabb(p.bodies[i]->rigid.get());}if(j.contains("morphs")){auto m=j["morphs"].get<std::vector<float>>();if(m.size()==p.morphWeights.size())for(size_t i=0;i<m.size();i++)if(std::isfinite(m[i]))p.morphWeights[i]=std::clamp(m[i],-2.f,2.f);}p.freeze(j.value("frozen",false));p.lastImpulseWeights=p.expandedMorphs();p.evaluate(true);p.beforeStep();for(size_t i=0;i<softPos.size();i++){auto& b=*p.softBodies[i].body;for(size_t n=0;n<softPos[i].size();n++){b.m_nodes[int(n)].m_x=b.m_nodes[int(n)].m_q=softPos[i][n];b.m_nodes[int(n)].m_v.setZero();}b.updateNormals();}p.publish(world().time);return 0;} END_FUNCTION
+ FUNCTION(GetSecondaryCapabilities) {push(LUA,{{"reference",true},{"cpu_mt",true},{"cpu_mt_v2",true},{"gpu_opencl",openclCapabilities()},{"gpu_vulkan",vulkanCapabilities()},{"sleep",Secondary::sleepPolicy()},{"tuning",Secondary::tuning()},{"buoyancy",Secondary::buoyancy()},{"workers",workerCount()},{"waitBudgetMs",Secondary::asyncWaitBudget()}});return 1;} END_FUNCTION
+ FUNCTION(GetSecondaryBackend) {auto& p=world().get(number(LUA,1));if(!p.secondary)throw std::runtime_error("This entity has no secondary physics");auto d=p.secondary->diagnostics(false);push(LUA,{{"requested",d["secondaryBackendRequested"]},{"effective",d["secondaryBackend"]},{"reason",d["secondaryBackendFallback"]},{"compute",d.value("compute",Json::object())}});return 1;} END_FUNCTION
+ FUNCTION(SetVulkanSolverOrdering) {auto order=stringArg(LUA,1);if(order!="colored"&&order!="ordered")throw std::runtime_error("Ordering must be colored or ordered");setVulkanColoring(order=="colored");LUA->PushBool(true);return 1;} END_FUNCTION
+@@ -537,7 +542,10 @@ FUNCTION(Step) {requireServer();world().step(LUA->GetNumber(1),vector(LUA,2)*Inc
+ FUNCTION(ResetPhysics) {world().get(number(LUA,1)).reset();LUA->PushBool(true);return 1;} END_FUNCTION
+ FUNCTION(SetFrozen) {requireServer();world().get(number(LUA,1)).freeze(LUA->GetBool(2));return 0;} END_FUNCTION
+ FUNCTION(SetMorph) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);float v=float(LUA->GetNumber(3));if(i>=p.morphWeights.size()||!std::isfinite(v))throw std::runtime_error("Invalid morph");v=std::clamp(v,-2.f,2.f);if(p.morphWeights[i]!=v){p.morphWeights[i]=v;p.updatePose();}return 0;} END_FUNCTION
+-FUNCTION(SetBonePose) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);if(i>=p.manual.size())throw std::runtime_error("Invalid bone");auto j=json(LUA,3);auto v=j.value("translation",std::vector<float>{0,0,0});auto q=j.value("rotation",std::vector<float>{0,0,0,1});if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid pose translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid pose rotation");if(btQuaternion(q[0],q[1],q[2],q[3]).length2()<1e-8f)throw std::runtime_error("Zero pose quaternion");p.setBonePose(i,btTransform(btQuaternion(q[0],q[1],q[2],q[3]).normalized(),btVector3(v[0],v[1],v[2])));return 0;} END_FUNCTION
++FUNCTION(SetBonePose) {auto& p=world().get(number(LUA,1));size_t i=number(LUA,2);if(i>=p.manual.size())throw std::runtime_error("Invalid bone");auto j=json(LUA,3);auto v=j.value("translation",std::vector<float>{0,0,0});auto q=j.value("rotation",std::vector<float>{0,0,0,1});if(v.size()!=3||q.size()!=4)throw std::runtime_error("Invalid pose");for(float x:v)if(!std::isfinite(x))throw std::runtime_error("Invalid pose translation");for(float x:q)if(!std::isfinite(x))throw std::runtime_error("Invalid pose rotation");if(btQuaternion(q[0],q[1],q[2],q[3]).length2()<1e-8f)throw std::runtime_error("Zero pose quaternion");
++ // The bone's scale of its part (ADR 0376): 0 to 100 on each axis, 1 when not given.
++ auto s=j.value("scale",std::vector<float>{1,1,1});if(s.size()!=3)throw std::runtime_error("Invalid pose scale");for(float x:s)if(!std::isfinite(x)||x<0||x>100)throw std::runtime_error("Invalid pose scale");
++ p.setBonePose(i,btTransform(btQuaternion(q[0],q[1],q[2],q[3]).normalized(),btVector3(v[0],v[1],v[2])),btVector3(s[0],s[1],s[2]));return 0;} END_FUNCTION
+ FUNCTION(SetMirror) {requireServer();auto id=number(LUA,1);auto j=json(LUA,2);std::string buffer=LUA->IsType(3,GarrysMod::Lua::Type::String)?stringArg(LUA,3):std::string();if(buffer.size()%sizeof(float))throw std::runtime_error("Invalid collider buffer");world().setMirror(id,j,std::span(reinterpret_cast<const float*>(buffer.data()),buffer.size()/sizeof(float)));return 0;} END_FUNCTION
+ FUNCTION(RemoveMirror) {requireServer();world().removeMirror(number(LUA,1));return 0;} END_FUNCTION
+ FUNCTION(TakeImpulses) {requireServer();push(LUA,world().takeImpulses());return 1;} END_FUNCTION
+@@ -623,9 +631,16 @@ FUNCTION(CapturePresentationBones) {
+  if(!p.sourceRig || p.sourceRig->bones.size()!=count || p.sceneOwner!=uint64_t(entity)){
+   LUA->PushBool(false);return 1;
+  }
+- p.capturedBones.resize(count);
++ // Each bone's scale too (ADR 0376). A bone scaled to nothing keeps its parent's rotation as at rest, else its own
++ // last one: it carries the parts hanging from it, which it scales to nothing with it.
++ const bool previous=p.capturedBones.size()==count;
++ p.capturedBones.resize(count);p.capturedScales.resize(count);
+  for(size_t i=0;i<count;i++){
+-  p.capturedBones[i]=presentationTransform(bones[i].m);
++  btQuaternion fallback;const btQuaternion* hint=nullptr;const int parent=p.sourceRig->bones[i].parent;
++  if(parent>=0&&size_t(parent)<i){fallback=(p.capturedBones[size_t(parent)]*p.sourceRig->bones[size_t(parent)].rest.inverse()*p.sourceRig->bones[i].rest).getRotation();hint=&fallback;}
++  else if(previous){fallback=p.capturedBones[i].getRotation();hint=&fallback;}
++  auto bone=presentationBone(bones[i].m,hint);
++  p.capturedBones[i]=bone.transform;p.capturedScales[i]=bone.scale;
+   LUA->PushNumber(double(i+1));LUA->RawGet(3);
+   auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
+   if(!matrix){LUA->Pop();throw std::runtime_error("Missing capture matrix");}
+@@ -637,12 +652,18 @@ FUNCTION(CapturePresentationBones) {
+ static void readPresentationMatrices(GarrysMod::Lua::ILuaBase* LUA,Instance& p,int table,double timestamp,uint64_t frame){
+  if(!p.sourceRig)throw std::runtime_error("No Source rig");
+  thread_local std::vector<btTransform> palette;palette.clear();palette.reserve(p.sourceRig->bones.size());
++ thread_local std::vector<btVector3> scales;scales.clear();scales.reserve(p.sourceRig->bones.size());
++ const bool previous=p.presentationBones.size()==p.sourceRig->bones.size();
+  for(size_t i=0;i<p.sourceRig->bones.size();i++){
+   LUA->PushNumber(double(i+1));LUA->GetTable(table);auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);
+   if(!matrix){LUA->Pop();throw std::runtime_error("Presentation palette entry is not a matrix");}
+-  palette.push_back(presentationTransform(matrix->m));LUA->Pop();
++  // As the capture reads them (CapturePresentationBones): rotation, position and scale.
++  btQuaternion fallback;const btQuaternion* hint=nullptr;const int parent=p.sourceRig->bones[i].parent;
++  if(parent>=0&&size_t(parent)<i){fallback=(palette[size_t(parent)]*p.sourceRig->bones[size_t(parent)].rest.inverse()*p.sourceRig->bones[i].rest).getRotation();hint=&fallback;}
++  else if(previous){fallback=p.presentationBones[i].getRotation();hint=&fallback;}
++  auto bone=presentationBone(matrix->m,hint);palette.push_back(bone.transform);scales.push_back(bone.scale);LUA->Pop();
+  }
+- p.submitPresentationPose(palette,timestamp,frame);
++ p.submitPresentationPose(palette,scales,timestamp,frame);
+ }
+ FUNCTION(SubmitPresentationMatrixBatch) {
+  double timestamp=LUA->GetNumber(2);auto frame=number(LUA,3);
+@@ -652,7 +673,7 @@ FUNCTION(SubmitPresentationMatrixBatch) {
+   LUA->PushNumber(2);LUA->GetTable(entry);
+   if(LUA->IsType(-1,GarrysMod::Lua::Type::Bool) && LUA->GetBool(-1)){
+    if(p.capturedBoneFrame!=frame)throw std::runtime_error("No carrier bone capture for this frame");
+-   p.capturedBoneFrame.reset();p.submitPresentationPose(p.capturedBones,timestamp,frame);
++   p.capturedBoneFrame.reset();p.submitPresentationPose(p.capturedBones,p.capturedScales,timestamp,frame);
+   }else readPresentationMatrices(LUA,p,LUA->Top(),timestamp,frame);
+   LUA->Pop(2);
+  }
+@@ -684,10 +705,16 @@ FUNCTION(GetAlignmentProbe) {
+   if(spread>=0)farthest={{"index",farAt},{"distance",std::sqrt(spread)},{"position",{farPos.x(),farPos.y(),farPos.z()}},{"modelHeight",(p.model->maximum.y()-p.model->minimum.y())*p.scale/Inch}};
+   if(closest<BT_LARGE_FLOAT)nearest={{"index",nearAt},{"distance",std::sqrt(closest)},{"position",{nearPos.x(),nearPos.y(),nearPos.z()}}};}
+  p.requireCpuVertices();Json bones=Json::array(),vertices=Json::array();
+- if(p.sourceRig)for(size_t i=0;i<p.sourceRig->bones.size();i++){auto& b=p.sourceRig->bones[i];if(b.mmd<0)continue;auto t=p.placement*convert(p.snapshot->bones[b.mmd],p.scale);auto pos=t.getOrigin()/Inch;Json j={{"source",i},{"mmd",b.mmd},{"meshBone",{pos.x(),pos.y(),pos.z()}}};if(i<p.presentationBones.size()){auto v=p.presentationBones[i].getOrigin();j["sourceBone"]={v.x(),v.y(),v.z()};j["error"]=(pos-v).length();}bones.push_back(j);}
++ if(p.sourceRig)for(size_t i=0;i<p.sourceRig->bones.size();i++){auto& b=p.sourceRig->bones[i];if(b.mmd<0)continue;auto t=p.placement*convert(p.snapshot->bones[b.mmd],p.scale);auto pos=t.getOrigin()/Inch;Json j={{"source",i},{"mmd",b.mmd},{"meshBone",{pos.x(),pos.y(),pos.z()}}};if(i<p.presentationBones.size()){auto v=p.presentationBones[i].getOrigin();j["sourceBone"]={v.x(),v.y(),v.z()};j["error"]=(pos-v).length();}
++  // The bone's scale as presented (ADR 0376).
++  if(i<p.presentationScales.size()){auto s=p.presentationScales[i];j["scale"]={s.x(),s.y(),s.z()};}bones.push_back(j);}
++ // Scaled parts (ADR 0376): the expected place of a vertex includes its bone's part scale (Instance::bonePost).
++ auto post=[&](int bone,const btVector3& v){if(bone<0||p.bonePost.size()<size_t(bone+1)*12)return v;const float* a=&p.bonePost[size_t(bone)*12];btVector3 out;for(int r=0;r<3;r++)out[r]=a[r*4]*v.x()+a[r*4+1]*v.y()+a[r*4+2]*v.z()+a[r*4+3];return out;};
+  // Independent rigidly weighted vertices detect skinning/bind errors that a bone-only comparison misses.
+- for(size_t i=0;i<p.model->vertices.size();i++){auto& v=p.model->vertices[i];if(v.weights[0]<.9999f||v.bones[0]<0||!p.sourceRig)continue;int b=p.sourceControl[v.bones[0]];if(b<0||size_t(b)>=p.presentationBones.size())continue;if(i%37!=0)continue;auto facing=rigMeshBind(*p.sourceRig);auto expected=p.presentationBones[b]*p.sourceRig->bones[b].rest.inverse()*(facing*(toSource(v.position)*p.sourceRig->scale));auto& d=p.snapshot->vertices[i];auto rendered=btVector3(d.x,d.y,d.z);vertices.push_back({{"index",i},{"sourceBone",b},{"expected",{expected.x(),expected.y(),expected.z()}},{"rendered",{d.x,d.y,d.z}},{"error",(expected-rendered).length()}});if(vertices.size()>=128)break;}
+- push(LUA,{{"frame",p.presentationFrame},{"time",p.sourceTimestamp},{"bones",bones},{"vertices",vertices},{"farthestVertex",farthest},{"nearestToOrigin",nearest},{"skinning",skinning}});return 1;
++ for(size_t i=0;i<p.model->vertices.size();i++){auto& v=p.model->vertices[i];if(v.weights[0]<.9999f||v.bones[0]<0||!p.sourceRig)continue;int b=p.sourceControl[v.bones[0]];if(b<0||size_t(b)>=p.presentationBones.size())continue;if(i%37!=0)continue;auto facing=rigMeshBind(*p.sourceRig);auto expected=post(v.bones[0],p.presentationBones[b]*p.sourceRig->bones[b].rest.inverse()*(facing*(toSource(v.position)*p.sourceRig->scale)));auto& d=p.snapshot->vertices[i];auto rendered=btVector3(d.x,d.y,d.z);vertices.push_back({{"index",i},{"sourceBone",b},{"expected",{expected.x(),expected.y(),expected.z()}},{"rendered",{d.x,d.y,d.z}},{"error",(expected-rendered).length()}});if(vertices.size()>=128)break;}
++ Json pinned=Json::array();for(size_t i=0;i<p.pinned.size();i++)if(p.pinned[i])pinned.push_back(i);
++ Json manualScaled=Json::array();for(size_t i=0;i<p.manualScale.size();i++)if(scaledBone(p.manualScale[i]))manualScaled.push_back(i);
++ push(LUA,{{"frame",p.presentationFrame},{"time",p.sourceTimestamp},{"bones",bones},{"vertices",vertices},{"farthestVertex",farthest},{"nearestToOrigin",nearest},{"skinning",skinning},{"scaledParts",!p.bonePost.empty()},{"pinned",pinned},{"manualScaled",manualScaled}});return 1;
+ } END_FUNCTION
+ FUNCTION(GetModelAnimationDiagnostics) {auto value=modelAnimationDiagnostics(stringArg(LUA,1));LUA->PushString(value.c_str());return 1;} END_FUNCTION
+ FUNCTION(CreateEditorPreview) {auto m=asset(stringArg(LUA,1));if(!m)throw std::runtime_error("Asset not loaded");auto host=std::make_unique<World>();host->next=1000000000+context->sequence++;auto rig=json(LUA,2);auto id=host->create(m,{{"backend","source"},{"rigManifest",rig},{"frozen",true}});context->editors[id]=std::move(host);LUA->PushNumber(double(id));return 1;} END_FUNCTION
+diff --git a/mmdhl/native/physics.cpp b/mmdhl/native/physics.cpp
+index c0273406..d9673cc2 100644
+--- a/mmdhl/native/physics.cpp
++++ b/mmdhl/native/physics.cpp
+@@ -3,6 +3,7 @@
+ #include "scene.hpp"
+ #include "jobs.hpp"
+ #include "compute_solver.hpp"
++#include "presentation_matrix.hpp"
+ #include <BulletSoftBody/btSoftBodyRigidBodyCollisionConfiguration.h>
+ #include <BulletSoftBody/btSoftBodyHelpers.h>
+ #include <BulletDynamics/ConstraintSolver/btGeneric6DofSpringConstraint.h>
+@@ -192,7 +193,7 @@ Instance::Instance(World& w,std::shared_ptr<Model> m,uint64_t handle,const Json&
+     float height=model->maximum.y()-model->minimum.y();scale=resolveSourceScale(options,height)*Inch;if(!std::isfinite(scale)||scale<.0001f||scale>100)throw std::runtime_error("Invalid model scale");
+     auto position=jvec(options.value("position",Json::array()))*Inch;auto rotation=jvec(options.value("angles",Json::array()));btQuaternion q;q.setEulerZYX(rotation.y()*SIMD_RADS_PER_DEG,rotation.x()*SIMD_RADS_PER_DEG,rotation.z()*SIMD_RADS_PER_DEG);placement=btTransform(q,position);
+     if(options.contains("center"))placement.setOrigin(jvec(options.at("center"))*Inch-placement.getBasis()*toSource((model->minimum+model->maximum)*.5f)*scale);
+-    size_t n=model->bones.size();local.resize(n,btTransform::getIdentity());global=skin=manual=local;drivers.resize(n,-1);morphWeights.resize(model->morphs.size());lastImpulseWeights=morphWeights;
++    size_t n=model->bones.size();local.resize(n,btTransform::getIdentity());global=skin=manual=local;manualScale.assign(n,btVector3(1,1,1));drivers.resize(n,-1);morphWeights.resize(model->morphs.size());lastImpulseWeights=morphWeights;
+     sourceControl.resize(n,-1);evaluate(false);
+     try{sceneOwner=options.value("sourceEntity",uint64_t(0));if(options.value("backend","")=="source"){secondaryBackend=options.value("secondaryBackend",std::string("reference"));sourceRig=std::make_shared<Rig>(options.contains("rigManifest")?rigFromManifest(options.at("rigManifest")):fitRig(*model,options));validateRig(*sourceRig,*model);secondaryBroadphase=options.value("secondaryBroadphase",secondaryBroadphaseDefault());isSapBroadphase(secondaryBroadphase);presentationDriven=options.value("presentationDriven",false);scale=sourceRig->scale*Inch;sourcePose=global;for(size_t i=0;i<sourceRig->bones.size();i++){int b=sourceRig->bones[i].mmd;if(b>=0)sourceControl[b]=int(i);for(int alias:sourceRig->bones[i].aliases)sourceControl[alias]=int(i);}secondary=std::make_unique<Secondary>(*this);secondary->setCollisionFlags(options.contains("collisionFlags")?options.at("collisionFlags").get<unsigned>():options.contains("secondaryCollision")?collisionFlagsForLevel(options.at("secondaryCollision").get<int>()):Collide::Default);}else buildPhysics(options);publish(0);}catch(...){for(auto& s:softBodies)w.dynamics().removeSoftBody(s.body.get());for(auto& j:joints)w.dynamics().removeConstraint(j.get());for(auto& b:bodies)w.dynamics().removeRigidBody(b->rigid.get());throw;}
+     if(!sourceRig&&options.value("frozen",false))freeze(true);
+@@ -345,7 +346,29 @@ void Instance::freeze(bool value){
+ }
+ void Instance::applyPose(){evaluate(false);for(auto& b:bodies)if(b->bone>=0){auto t=placement*convert(global[b->bone],scale)*b->offset;b->rigid->setWorldTransform(t);b->rigid->setInterpolationWorldTransform(t);b->rigid->setLinearVelocity(btVector3(0,0,0));b->rigid->setAngularVelocity(btVector3(0,0,0));owner->dynamics().updateSingleAabb(b->rigid.get());}for(auto& s:softBodies){for(size_t i=0;i<s.vertexIndices.size();i++){auto& n=s.body->m_nodes[int(i)];n.m_x=n.m_q=placement*(toSource(skinPosition(model->vertices[s.vertexIndices[i]],skin))*scale);n.m_v.setZero();}s.body->updateNormals();}publish(owner->time);}
+ void Instance::updatePose(){evaluate(true);poseDirty=true;}
+-void Instance::setBonePose(size_t bone,const btTransform& transform){
++// The pins follow the manual pose (ADR 0376): a posed bone's children inherit its pose (the user, 2026-12-07), so
++// every bone a dynamic body drives below a posed bone (through the bones nothing drives) follows it; a posed bone a
++// dynamic body drives is held too, with the dynamic bones above it up to the first that is not.
++bool Instance::updatePins(){
++    const auto& m=*model;const size_t n=m.bones.size();std::vector<uint8_t> pins(n,0);
++    if(sourceRig){
++        std::vector<uint8_t> dynamic(n,0);
++        for(auto body:m.bodies){int b=boneIndex(nanoemModelRigidBodyGetBoneObject(body));
++            if(b>=0&&size_t(b)<n&&sourceControl[size_t(b)]<0&&nanoemModelRigidBodyGetTransformType(body)!=NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_TO_SIMULATION)dynamic[size_t(b)]=1;}
++        // Spring bones (VRM): the ones the springs drive now, and the ones pinned before.
++        if(secondary)for(size_t i=0;i<n;i++)if(sourceControl[i]<0&&(secondary->drives(i)||pinnedBone(i)))dynamic[i]=1;
++        auto posed=[&](size_t i){const auto& t=manual[i];return t.getOrigin().length2()>1e-12f||std::fabs(t.getRotation().w())<1-1e-6f;};
++        std::vector<uint8_t> below(n,0);
++        for(auto index:m.order){const size_t i=size_t(index);const int parent=m.bones[i].parent;
++            below[i]=sourceControl[i]<0&&(posed(i)||(parent>=0&&size_t(parent)<n&&below[size_t(parent)]));if(below[i]&&dynamic[i])pins[i]=1;}
++        for(size_t i=0;i<n;i++)if(dynamic[i]&&posed(i))
++            for(int b=m.bones[i].parent,depth=0;b>=0&&depth<=int(n)&&dynamic[size_t(b)]&&!pins[size_t(b)];b=m.bones[size_t(b)].parent,depth++)pins[size_t(b)]=1;
++    }
++    if(pins==pinned)return false;
++    pinned=std::move(pins);return true;
++}
++void Instance::setBonePose(size_t bone,const btTransform& transform){setBonePose(bone,transform,manualScale.at(bone));}
++void Instance::setBonePose(size_t bone,const btTransform& transform,const btVector3& boneScale){
+     if(frozen){
+         auto pivot=placement*convert(global.at(bone),scale);
+         auto delta=pivot*convert(manual.at(bone).inverse()*transform,scale)*pivot.inverse();
+@@ -359,7 +382,10 @@ void Instance::setBonePose(size_t bone,const btTransform& transform){
+             auto& node=soft.body->m_nodes[int(n)];node.m_x=node.m_q=node.m_x.lerp(delta*node.m_x,std::clamp(weight,0.f,1.f));node.m_v.setZero();
+         }soft.body->updateNormals();}
+     }
+-    manual.at(bone)=transform;manualVersion++;updatePose();
++    manual.at(bone)=transform;manualScale.at(bone)=boneScale;manualVersion++;
++    // A change of the pinned bones rebuilds the hair and clothing world with them as followers.
++    if(secondary&&updatePins())reset();
++    updatePose();
+ }
+ void Instance::reset(){if(secondary){
+     // Rebuild only the secondary world, including its solver/contact history.
+@@ -476,9 +502,14 @@ bool Instance::waterPlane(btVector3& normal,float& offset)const{
+  offset=normal.dot(fromSource(placement.inverse()*btVector3(0,0,waterHeight*Inch))/scale);
+  return true;
+ }
+-void Instance::submitPresentationPose(std::span<const btTransform> raw,double timestamp,uint64_t frame){
+- if(!sourceRig||!presentationDriven||raw.size()!=sourceRig->bones.size()||!std::isfinite(timestamp))throw std::runtime_error("Invalid presentation pose");
++void Instance::submitPresentationPose(std::span<const btTransform> raw,double timestamp,uint64_t frame){submitPresentationPose(raw,{},timestamp,frame);}
++void Instance::submitPresentationPose(std::span<const btTransform> raw,std::span<const btVector3> scales,double timestamp,uint64_t frame){
++ if(!sourceRig||!presentationDriven||raw.size()!=sourceRig->bones.size()||!std::isfinite(timestamp)||(!scales.empty()&&scales.size()!=raw.size()))throw std::runtime_error("Invalid presentation pose");
+  if(frame==presentationFrame)return;
++ // Each bone's scale (ADR 0376), magnitudes up to 1000; kept only while one differs from 1.
++ {bool scaled=false;for(const auto& s:scales){for(int k=0;k<3;k++)if(!std::isfinite(s[k]))throw std::runtime_error("Invalid presentation scale");scaled=scaled||scaledBone(s);}
++  if(scaled){presentationScales.resize(scales.size());for(size_t i=0;i<scales.size();i++)for(int k=0;k<3;k++)presentationScales[i][k]=std::clamp(std::fabs(scales[i][k]),0.f,1000.f);}
++  else presentationScales.clear();}
+  // A clock rewind resets anyway; a window left from the old clock must not outlive it.
+  if(sourceTimestamp>=0&&timestamp<sourceTimestamp)teleportMarkUntil=-1;
+  if(teleportMarkSeconds>=0){teleportMarkUntil=std::max(teleportMarkUntil,timestamp+teleportMarkSeconds);teleportMarkSeconds=-1;}
+diff --git a/mmdhl/native/presentation_matrix.hpp b/mmdhl/native/presentation_matrix.hpp
+index cafabf3b..b046d536 100644
+--- a/mmdhl/native/presentation_matrix.hpp
++++ b/mmdhl/native/presentation_matrix.hpp
+@@ -14,25 +14,65 @@ inline void copyBoneMatrix(const SourceBoneMatrix& source, LuaBoneMatrix& lua) {
+     lua.m[3][3] = 1;
+ }
+ 
+-// Both Source's bone-to-world matrix and GLua's VMatrix store these three rows
+-// in the same order. Presentation drops the column scales. Lua keeps them.
+-inline btTransform presentationTransform(const float m[][4]) {
++// A bone matrix as the presentation reads it (ADR 0286, ADR 0376): its rotation and position, and the length of
++// each column, the scale ManipulateBoneScale sets along the bone's own axes. Both Source's bone-to-world matrix and
++// GLua's VMatrix store these three rows in the same order.
++// - A column of length 0 (a part scaled to nothing) takes its direction from the other two; with two or three gone
++//   the rotation is `fallback` (else the identity).
++// - A mirrored basis (a negative scale) is read as the rotation nearest `fallback` with the magnitudes: mirroring
++//   is not carried.
++// A basis with neither keeps exactly the rotation the presentation always read.
++struct PresentationBone { btTransform transform; btVector3 scale{1, 1, 1}; };
++inline PresentationBone presentationBone(const float m[][4], const btQuaternion* fallback = nullptr) {
++    constexpr float Collapsed = 1e-6f;
+     btVector3 axes[3];
++    float length[3];
++    int gone = -1, collapsed = 0;
+     for (int c = 0; c < 3; ++c) {
+         axes[c] = btVector3(m[0][c], m[1][c], m[2][c]);
+-        float length = axes[c].length();
+-        if (!std::isfinite(length) || length < 1e-6f)
++        length[c] = axes[c].length();
++        if (!std::isfinite(length[c]))
+             throw std::runtime_error("Invalid presentation matrix");
+-        axes[c] /= length;
++        if (length[c] < Collapsed) { ++collapsed; gone = c; }
++        else axes[c] /= length[c];
+     }
+     btVector3 origin(m[0][3], m[1][3], m[2][3]);
+     if (!std::isfinite(origin.x()) || !std::isfinite(origin.y()) || !std::isfinite(origin.z()))
+         throw std::runtime_error("Invalid presentation position");
+-    btMatrix3x3 basis(axes[0].x(), axes[1].x(), axes[2].x(),
+-                      axes[0].y(), axes[1].y(), axes[2].y(),
+-                      axes[0].z(), axes[1].z(), axes[2].z());
+-    btQuaternion rotation;
++    btVector3 scale(length[0], length[1], length[2]);
++    btQuaternion rotation = fallback ? *fallback : btQuaternion::getIdentity();
++    auto basisOf = [&](const btVector3& x, const btVector3& y, const btVector3& z) {
++        return btMatrix3x3(x.x(), y.x(), z.x(), x.y(), y.y(), z.y(), x.z(), y.z(), z.z());
++    };
++    if (collapsed == 1) {
++        // The two that remain, made orthonormal; the third completes a right-handed frame.
++        const int a = (gone + 1) % 3, b = (gone + 2) % 3;
++        btVector3 y = axes[b] - axes[a] * axes[a].dot(axes[b]);
++        if (y.length2() < 1e-12f) collapsed = 2;
++        else { axes[b] = y.normalized(); axes[gone] = axes[a].cross(axes[b]); }
++    }
++    if (collapsed >= 2) return {btTransform(rotation.normalized(), origin), scale};
++    btMatrix3x3 basis = basisOf(axes[0], axes[1], axes[2]);
++    if (basis.determinant() < 0) {
++        // Flipping any one axis gives a rotation; keep the one nearest the fallback (else the first).
++        float best = -1;
++        for (int k = 0; k < 3; ++k) {
++            btVector3 flipped[3] = {axes[0], axes[1], axes[2]};
++            flipped[k] = -flipped[k];
++            btQuaternion q;
++            basisOf(flipped[0], flipped[1], flipped[2]).getRotation(q);
++            const float closeness = fallback ? std::fabs(q.normalized().dot(fallback->normalized())) : float(k == 0);
++            if (closeness > best) { best = closeness; rotation = q; }
++        }
++        return {btTransform(rotation.normalized(), origin), scale};
++    }
+     basis.getRotation(rotation);
+-    return btTransform(rotation.normalized(), origin);
++    return {btTransform(rotation.normalized(), origin), scale};
++}
++// The rotation and position alone.
++inline btTransform presentationTransform(const float m[][4]) { return presentationBone(m).transform; }
++// Whether a scale differs from 1 on any axis (a bone the presentation scales).
++inline bool scaledBone(const btVector3& s) {
++    return std::fabs(s.x() - 1) > 1e-5f || std::fabs(s.y() - 1) > 1e-5f || std::fabs(s.z() - 1) > 1e-5f;
+ }
+ }
+diff --git a/mmdhl/native/runtime.hpp b/mmdhl/native/runtime.hpp
+index 94221c68..be22a818 100644
+--- a/mmdhl/native/runtime.hpp
++++ b/mmdhl/native/runtime.hpp
+@@ -197,6 +197,8 @@ std::shared_ptr<Model> parse(std::span<const unsigned char>);
+ btVector3 vec(const float*);
+ btQuaternion quat(const float*);
+ int boneIndex(const nanoem_model_bone_t*);
++// Each bone's rigid body kind (ADR 0376): 0 none, 1 one that follows the bone, 2 one the physics moves.
++std::vector<int> boneBodyKinds(const Model&);
+ int bodyIndex(const nanoem_model_rigid_body_t*);
+ int vertexIndex(const nanoem_model_vertex_t*);
+ btVector3 skinPosition(const Vertex&,const std::vector<btTransform>&);
+@@ -357,7 +359,21 @@ struct Instance {
+     // Main thread only. Capture precedes each actor's Lua physics and water
+     // decisions. The batch consumes this frame's transforms after all of them.
+     std::vector<btTransform> capturedBones;
++    std::vector<btVector3> capturedScales;
+     std::optional<uint64_t> capturedBoneFrame;
++    // Bone scale (ADR 0376). presentationScales: each Source bone's column lengths as last presented (empty when
++    // none differs from 1). manualScale: each PMX bone's scale of its manual pose. bonePost: what the last publish
++    // folded into the palette per PMX bone (12 floats, Source world; empty when nothing was scaled): a carrier
++    // bone's scale about that bone along its axes, for the PMX bones it drives and those hanging from them up to the
++    // next driven bone, after the scales of manually scaled PMX bones above, each about its own posed frame.
++    std::vector<btVector3> presentationScales,manualScale;
++    std::vector<float> bonePost;
++    bool bonePostTransforms(std::vector<float>& out) const;
++    // PMX bones a manual pose holds out of the hair and clothing physics (ADR 0376): a posed bone that a dynamic
++    // body drives and the dynamic bones above it up to the first one that is not; their bodies follow the pose.
++    std::vector<uint8_t> pinned;
++    bool pinnedBone(size_t bone) const {return bone<pinned.size()&&pinned[bone];}
++    bool updatePins();
+     bool presentationDriven=false;
+     uint64_t presentationFrame=0;
+     bool presentationDirty=false;
+@@ -391,6 +407,8 @@ struct Instance {
+     void stepSource();
+     void submitSourcePose(std::span<const btTransform> physical,std::span<const btTransform> manipulation,double timestamp,bool defer=false);
+     void submitPresentationPose(std::span<const btTransform> bones,double timestamp,uint64_t frame);
++    // With each bone's scale (empty: all 1).
++    void submitPresentationPose(std::span<const btTransform> bones,std::span<const btVector3> scales,double timestamp,uint64_t frame);
+     std::vector<bool> materialVisible;
+     uint64_t sceneOwner=0;
+     std::vector<bool> materialForceOpaque;
+@@ -439,6 +457,8 @@ struct Instance {
+     void applyPose();
+     void updatePose();
+     void setBonePose(size_t,const btTransform&);
++    // With the bone's scale (the pose of the bone and of its part, ADR 0376).
++    void setBonePose(size_t,const btTransform&,const btVector3& scale);
+     void freeze(bool);
+     Json diagnostics(bool detailed=true) const;
+ };
+diff --git a/mmdhl/native/secondary.cpp b/mmdhl/native/secondary.cpp
+index c9094570..bbabafeb 100644
+--- a/mmdhl/native/secondary.cpp
++++ b/mmdhl/native/secondary.cpp
+@@ -376,7 +376,7 @@ Secondary::Secondary(Instance& owner):instance(owner){
+  try{
+  nanoemPhysicsWorldSetGroundEnabled(world,false);nanoemPhysicsWorldSetPreferredFPS(world,60);nanoemPhysicsWorldSetActive(world,true);drivers.resize(owner.model->bones.size(),-1);
+  bodies.reserve(owner.model->bodies.size());
+- for(auto source:owner.model->bodies){Rigid b;b.bone=boneIndex(nanoemModelRigidBodyGetBoneObject(source));b.mode=nanoemModelRigidBodyGetTransformType(source);b.follower=b.mode==0||(b.bone>=0&&owner.sourceControl[b.bone]>=0);b.value=nanoemPhysicsRigidBodyCreate(source,nullptr,&status);if(!b.value||status!=NANOEM_STATUS_SUCCESS)throw std::runtime_error("nanoem rigid body creation failed");
++ for(auto source:owner.model->bodies){Rigid b;b.bone=boneIndex(nanoemModelRigidBodyGetBoneObject(source));b.mode=nanoemModelRigidBodyGetTransformType(source);b.follower=b.mode==0||(b.bone>=0&&(owner.sourceControl[b.bone]>=0||owner.pinnedBone(size_t(b.bone))));b.value=nanoemPhysicsRigidBodyCreate(source,nullptr,&status);if(!b.value||status!=NANOEM_STATUS_SUCCESS)throw std::runtime_error("nanoem rigid body creation failed");
+   float m[16];nanoemPhysicsMotionStateGetInitialWorldTransform(nanoemPhysicsRigidBodyGetMotionState(b.value),m);b.initial.setFromOpenGLMatrix(m);b.current=b.initial;
+   if(b.follower)nanoemPhysicsRigidBodySetKinematic(b.value,true);nanoemPhysicsWorldAddRigidBody(world,b.value);
+   if(b.bone>=0&&!b.follower)drivers[b.bone]=int(bodies.size());bodies.push_back(b);
+@@ -402,7 +402,7 @@ Secondary::Secondary(Instance& owner):instance(owner){
+  displayCompensation.assign(bodies.size(),btVector3(0,0,0));
+  if(owner.model->springs){
+   std::vector<uint8_t> controlled(owner.model->bones.size(),0);
+-  for(size_t i=0;i<controlled.size();i++)controlled[i]=owner.sourceControl[i]>=0;
++  for(size_t i=0;i<controlled.size();i++)controlled[i]=owner.sourceControl[i]>=0||owner.pinnedBone(i);
+   springs=std::make_unique<SpringSystem>(*owner.model,owner.model->springs,controlled,owner.sourceRig->bones[0].mmd);
+   springDisplay.assign(owner.model->springs->joints.size(),btQuaternion::getIdentity());springOnly=bodies.empty()&&soft.empty();
+  }
+diff --git a/mmdhl/tests/bone_scale_tests.cpp b/mmdhl/tests/bone_scale_tests.cpp
+new file mode 100644
+index 00000000..1a4e156c
+--- /dev/null
++++ b/mmdhl/tests/bone_scale_tests.cpp
+@@ -0,0 +1,97 @@
++// Bone scale (ADR 0376): ManipulateBoneScale on a carrier bone and a PMX bone's manual scale reach the drawn
++// character. Reading a bone matrix keeps its column lengths, a collapsed or mirrored basis gives a proper rotation;
++// a Source bone's scale scales the part it carries about the bone, along its axes, through the CPU and the hardware
++// skinning alike; an unscaled pose publishes the same palette as before; a PMX bone's manual scale scales its own
++// part inside the scale of the part it hangs from.
++// Usage: mmdhl_bone_scale_tests <native-chain.pmx>
++#include "runtime.hpp"
++#include "rig.hpp"
++#include "secondary.hpp"
++#include "presentation_matrix.hpp"
++#include "jobs.hpp"
++#include <cstring>
++#include <iostream>
++#include "wide_main.hpp"
++using namespace mmd;
++namespace {
++// A 3x4 bone matrix: the columns of `basis` scaled by `s`, and `origin`.
++SourceBoneMatrix matrix(const btMatrix3x3& basis,const btVector3& s,const btVector3& origin){
++ SourceBoneMatrix out{};for(int r=0;r<3;r++){for(int c=0;c<3;c++)out.m[r][c]=basis[r][c]*s[c];out.m[r][3]=origin[r];}return out;}
++float angle(const btQuaternion& a,const btQuaternion& b){return 2*std::acos(std::min(1.f,std::fabs(a.normalized().dot(b.normalized()))));}
++// Every vertex the renderer draws, where it draws it (Source units), and which ones it draws.
++struct Drawn {std::vector<btVector3> at;std::vector<uint8_t> drawn;};
++Drawn drawn(const Instance& p){Drawn d{std::vector<btVector3>(p.model->vertices.size()),std::vector<uint8_t>(p.model->vertices.size(),0)};
++ p.drawnVertices([&](size_t i,const btVector3& v){d.at[i]=v;d.drawn[i]=1;});return d;}
++// The worst distance between what is drawn and what is expected for each drawn vertex.
++template<class Expect> double worst(const Drawn& now,const Drawn& before,Expect expect){double e=0;size_t n=0;
++ for(size_t i=0;i<now.at.size();i++)if(now.drawn[i]&&before.drawn[i]){e=std::max(e,double((now.at[i]-expect(before.at[i])).length()));n++;}
++ if(!n)throw std::runtime_error("no vertex is drawn");return e;}
++}
++int wmain(int argc,wchar_t** argv){try{
++ if(argc<2)throw std::runtime_error("Usage: mmdhl_bone_scale_tests <native-chain.pmx>");
++ int checks=0;auto check=[&](bool ok,const std::string& name){if(!ok)throw std::runtime_error(name);++checks;std::cout<<"PASS "<<name<<"\n";};
++
++ // Reading a bone matrix.
++ {const btQuaternion q(btVector3(.3f,.8f,-.2f).normalized(),1.1f);const btMatrix3x3 r(q);const btVector3 o(120,-40,7);
++  auto plain=presentationBone(matrix(r,{1,1,1},o).m),scaled=presentationBone(matrix(r,{2,3,.5f},o).m);
++  check(angle(plain.transform.getRotation(),q)<1e-4f&&(plain.transform.getOrigin()-o).length()<1e-4f&&!scaledBone(plain.scale),"an unscaled bone reads its rotation, position and a scale of 1");
++  check(angle(scaled.transform.getRotation(),q)<1e-4f&&(scaled.scale-btVector3(2,3,.5f)).length()<1e-5f,"a scaled bone keeps its rotation and reads each axis's scale");
++  check(scaled.transform.getRotation()==presentationTransform(matrix(r,{2,3,.5f},o).m).getRotation(),"the presentation's rotation is the one it read before");
++  auto flat=presentationBone(matrix(r,{0,1,1},o).m);
++  check(angle(flat.transform.getRotation(),q)<1e-4f&&flat.scale.x()==0,"an axis scaled to nothing takes its direction from the other two");
++  const btQuaternion hint(btVector3(0,0,1),.4f);auto gone=presentationBone(matrix(r,{0,0,0},o).m,&hint);
++  check(angle(gone.transform.getRotation(),hint)<1e-5f&&(gone.transform.getOrigin()-o).length()<1e-4f&&gone.scale.length()==0,"a bone scaled to nothing keeps the rotation it is given and its position");
++  auto mirrored=presentationBone(matrix(r,{1,-2,1},o).m,&q);
++  check(angle(mirrored.transform.getRotation(),q)<1e-4f&&(mirrored.scale-btVector3(1,2,1)).length()<1e-5f,"a mirrored bone reads as its rotation with the magnitudes");
++  bool thrown=false;auto bad=matrix(r,{1,1,1},o);bad.m[1][1]=std::numeric_limits<float>::quiet_NaN();try{presentationBone(bad.m);}catch(const std::runtime_error&){thrown=true;}
++  check(thrown,"a matrix that is not a number is refused");}
++
++ auto model=parse(readFile(argv[1]));const auto& m=*model;
++ int lower=-1,head=-1,cloth=-1;for(size_t i=0;i<m.bones.size();i++){if(m.bones[i].name=="lower body")lower=int(i);if(m.bones[i].name=="head")head=int(i);if(m.bones[i].name=="root")cloth=int(i);}
++ check(lower>=0&&head>=0&&cloth>=0&&m.bones[size_t(cloth)].parent==lower,"the fixture's cloth hangs from the lower body");
++ const btTransform placed(btQuaternion(btVector3(0,0,1),.7f)*btQuaternion(btVector3(1,0,0),.3f),btVector3(1200,-1600,40));
++ for(int hardware=0;hardware<2;hardware++){
++  const std::string label=hardware?"hardware skinning: ":"CPU skinning: ";
++  World host;host.gpuSkinning=hardware;auto& p=host.get(host.create(model,{{"backend","source"},{"presentationDriven",true},{"secondaryCollision",0}}));p.secondary.reset();
++  const auto& rig=*p.sourceRig;const int pelvis=p.sourceControl[size_t(lower)],skull=p.sourceControl[size_t(head)];
++  check(pelvis>=0&&skull>=0&&p.sourceControl[size_t(cloth)]<0,label+"the lower body and the head are driven, the cloth is not");
++  std::vector<btTransform> pose;for(auto& bone:rig.bones)pose.push_back(placed*bone.rest);
++  uint64_t frame=0;
++  auto show=[&](const std::vector<btVector3>& scales){p.submitPresentationPose(pose,scales,double(frame+1),++frame);p.evaluate(false);p.poseDirty=true;p.publish(double(frame));return drawn(p);};
++  std::vector<btVector3> ones(rig.bones.size(),btVector3(1,1,1));
++  auto before=show({});auto palette=p.palette;
++  check(p.snapshot->gpu==bool(hardware),label+"the pose publishes through that path");
++  auto same=show(ones);
++  check(p.bonePost.empty()&&p.palette.size()==palette.size()&&std::memcmp(p.palette.data(),palette.data(),palette.size()*sizeof(float))==0&&worst(same,before,[](const btVector3& v){return v;})==0,label+"a scale of 1 everywhere publishes the palette and vertices as before");
++  const btVector3 pivot=pose[size_t(pelvis)].getOrigin();const btMatrix3x3 axes=pose[size_t(pelvis)].getBasis();
++  auto scaleAbout=[&](const btVector3& s){return [=](const btVector3& v){return pivot+axes*(btVector3(s.x(),s.y(),s.z())*(axes.transpose()*(v-pivot)));};};
++  for(auto s:{btVector3(2,2,2),btVector3(1,3,.5f),btVector3(0,0,0)}){
++   auto scales=ones;scales[size_t(pelvis)]=s;auto now=show(scales);double e=worst(now,before,scaleAbout(s));
++   std::cout<<"  "<<label<<"lower body scaled "<<s.x()<<" "<<s.y()<<" "<<s.z()<<": largest vertex error "<<e<<" Source units\n";
++   check(e<2e-3,label+"the lower body's scale scales the cloth hanging from it about the bone, along its axes");}
++  {auto scales=ones;scales[size_t(skull)]=btVector3(2,2,2);auto now=show(scales);
++   check(!p.bonePost.empty()&&worst(now,before,[](const btVector3& v){return v;})<1e-4,label+"the head's scale leaves the cloth alone");}
++  // The bones below a scaled carrier bone inherit its scale (the user, 2026-12-07): the head's PMX bone takes the scale
++  // of the carrier bone above the head's, about that bone, then its own.
++  {const int above=rig.bones[size_t(skull)].parent;check(above>=0,label+"the head's carrier bone has a parent");
++   auto scales=ones;scales[size_t(above)]=btVector3(2,1.5f,1);scales[size_t(skull)]=btVector3(1.25f,1.25f,1.25f);show(scales);
++   auto about=[&](int bone,const btVector3& s,const btVector3& v){const auto& o=pose[size_t(bone)].getOrigin();const auto& r=pose[size_t(bone)].getBasis();return o+r*(s*(r.transpose()*(v-o)));};
++   const btVector3 probe=pose[size_t(skull)].getOrigin()+btVector3(3,-2,5);
++   const btVector3 expected=about(above,btVector3(2,1.5f,1),about(skull,btVector3(1.25f,1.25f,1.25f),probe));
++   const float* a=&p.bonePost[size_t(head)*12];btVector3 got;for(int r=0;r<3;r++)got[r]=a[r*4]*probe.x()+a[r*4+1]*probe.y()+a[r*4+2]*probe.z()+a[r*4+3];
++   std::cout<<"  "<<label<<"head under a scaled carrier bone: "<<(got-expected).length()<<" Source units from the inherited scale\n";
++   check((got-expected).length()<1e-3,label+"a carrier bone's scale reaches the bones below it");}
++  // A PMX bone's manual scale: the cloth's own root, about its posed origin, inside the lower body's scale.
++  show(ones);p.setBonePose(size_t(cloth),btTransform::getIdentity(),btVector3(2,2,2));
++  const btVector3 root=p.placement*(toSource(p.global[size_t(cloth)].getOrigin())*p.scale)/Inch;
++  {auto now=show(ones);double e=worst(now,before,[&](const btVector3& v){return root+(v-root)*2;});
++   std::cout<<"  "<<label<<"cloth root scaled 2 by its manual pose: largest vertex error "<<e<<" Source units\n";
++   check(e<2e-3,label+"a PMX bone's manual scale scales its part about the bone");}
++  {auto scales=ones;scales[size_t(pelvis)]=btVector3(1,3,.5f);auto now=show(scales);auto outer=scaleAbout(btVector3(1,3,.5f));
++   double e=worst(now,before,[&](const btVector3& v){return outer(root+(v-root)*2);});
++   check(e<2e-3,label+"a manual scale is inside the scale of the part it hangs from");}
++  p.setBonePose(size_t(cloth),btTransform::getIdentity(),btVector3(1,1,1));
++  {auto now=show(ones);check(p.bonePost.empty()&&worst(now,before,[](const btVector3& v){return v;})<1e-5,label+"a scale set back to 1 draws the character as before");}
++ }
++ shutdownJobs();std::cout<<checks<<" bone scale checks passed\n";return 0;
++}catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<"\n";shutdownJobs();return 1;}}
+diff --git a/mmdhl/tests/native_tests.cpp b/mmdhl/tests/native_tests.cpp
+index fd28f6cb..d98468da 100644
+--- a/mmdhl/tests/native_tests.cpp
++++ b/mmdhl/tests/native_tests.cpp
+@@ -31,10 +31,17 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
+         check(pose==legacy && pose.getOrigin()==btVector3(1500,-900,64) &&
+               (pose.getBasis()*btVector3(1,0,0)-btVector3(0,1,0)).length()<1e-5f,
+               "both presentation paths preserve world position, column order and rotation");
++        // ADR 0376: a column scaled to nothing (Edit Bones' scale 0) takes its direction from the other two.
+         rows.m[1][0]=0;
++        bool accepted=true;PresentationBone collapsed;
++        try { collapsed=presentationBone(rows.m); } catch(const std::runtime_error&) { accepted=false; }
++        check(accepted && collapsed.scale==btVector3(0,3,4) && collapsed.transform.getOrigin()==btVector3(1500,-900,64) &&
++              (collapsed.transform.getBasis()*btVector3(1,0,0)-btVector3(0,1,0)).length()<1e-5f,
++              "a collapsed column reads as the same rotation with a scale of 0 on that axis");
++        rows.m[1][3]=std::numeric_limits<float>::infinity();
+         bool rejected=false;
+-        try { presentationTransform(rows.m); } catch(const std::runtime_error&) { rejected=true; }
+-        check(rejected,"a collapsed column still requires the copy repair or the original error");
++        try { presentationBone(rows.m); } catch(const std::runtime_error&) { rejected=true; }
++        check(rejected,"a position that is not finite is still refused");
+     }
+     for(int type=0;type<5;type++){Vertex v;v.type=type;v.position=btVector3(2,3,4);v.normal=btVector3(0,1,0);v.bones={0,1,2,3};v.weights={.25f,.25f,.25f,.25f};if(type==0)v.weights={1,0,0,0};if(type==1||type==3)v.weights={.3f,.7f,0,0};v.c=btVector3(1,2,3);v.r0=btVector3(0,1,0);v.r1=btVector3(1,0,0);
+         std::vector<btTransform> transforms(4,btTransform::getIdentity());check((skinPosition(v,transforms)-v.position).length()<1e-4,"bind pose survives skinning");for(auto& t:transforms)t.setOrigin(btVector3(4,5,6));check((skinPosition(v,transforms)-(v.position+btVector3(4,5,6))).length()<1e-4,"all skinning modes preserve rigid translation");}
+diff --git a/mmdhl/tests/pinned_bone_tests.cpp b/mmdhl/tests/pinned_bone_tests.cpp
+new file mode 100644
+index 00000000..d323bfd7
+--- /dev/null
++++ b/mmdhl/tests/pinned_bone_tests.cpp
+@@ -0,0 +1,47 @@
++// Pinned bones (ADR 0376): a manual pose on a bone that the hair and clothing physics drive holds that bone, the
++// dynamic bones above it up to the first one that is not and the dynamic bones below it, as followers of the pose: the
++// children inherit the pose (the user, 2026-12-07); a pose set back to rest gives the bones back to the physics. On native-chain.pmx's hair chain hanging
++// from the head, for the reference and the asynchronous (v2) worlds. Uses only the interfaces the natives had
++// before ADR 0376, so it runs (and fails) on them too.
++// Usage: mmdhl_pinned_bone_tests <native-chain.pmx>
++#include "runtime.hpp"
++#include "rig.hpp"
++#include "secondary.hpp"
++#include "jobs.hpp"
++#include <iostream>
++#include "wide_main.hpp"
++using namespace mmd;
++int wmain(int argc,wchar_t** argv){try{
++ if(argc<2)throw std::runtime_error("Usage: mmdhl_pinned_bone_tests <native-chain.pmx>");
++ int checks=0;auto check=[&](bool ok,const std::string& name){if(!ok)throw std::runtime_error(name);++checks;std::cout<<"PASS "<<name<<"\n";};
++ auto model=parse(readFile(argv[1]));const auto& m=*model;
++ std::vector<int> hair;for(int k=0;k<8;k++)for(size_t i=0;i<m.bones.size();i++)if(m.bones[i].name=="hair"+std::to_string(k))hair.push_back(int(i));
++ check(hair.size()==8,"the fixture has a hair chain of eight bones");
++ const btTransform placed(btQuaternion(btVector3(0,0,1),.4f),btVector3(300,-200,20));
++ for(auto backend:{"reference","cpu_mt_v2"}){
++  const std::string label=std::string(backend)+": ";
++  World host;auto& p=host.get(host.create(model,{{"backend","source"},{"presentationDriven",true},{"secondaryCollision",0},{"secondaryBackend",backend}}));
++  std::vector<btTransform> pose;for(auto& bone:p.sourceRig->bones)pose.push_back(placed*bone.rest);
++  uint64_t frame=0;auto run=[&](int frames){for(int f=0;f<frames;f++){++frame;p.submitPresentationPose(pose,frame/60.,frame);p.secondary->waitAsyncIdle();p.stepSource();}};
++  // Which hair bones' bodies follow their bone instead of the simulation (the physics no longer drives the bone).
++  auto followers=[&]{std::vector<int> out(hair.size(),-1);for(size_t k=0;k<hair.size();k++)out[k]=p.secondary->drives(size_t(hair[k]))?0:1;return out;};
++  run(60);
++  auto free=followers();bool dynamic=true;for(int f:free)dynamic=dynamic&&f==0;
++  check(dynamic,label+"the hair bodies are simulated");
++  // Pose the fourth hair bone 40 degrees about the head's side axis, then let the world run a second.
++  const btTransform bent(btQuaternion(btVector3(1,0,0),40*SIMD_RADS_PER_DEG),btVector3(0,0,0));
++  p.setBonePose(size_t(hair[3]),bent);run(60);
++  auto held=followers();bool pinned=true;for(size_t k=0;k<hair.size();k++)pinned=pinned&&held[k]==1;
++  std::cout<<"  "<<label<<"followers after the pose:";for(int f:held)std::cout<<" "<<f;std::cout<<"\n";
++  check(pinned,label+"the posed hair bone and the hair bones above and below it follow the pose");
++  // The strand is where the pose puts it, the bones below the posed one turned with it: the same pose without physics.
++  std::vector<btTransform> local,global,skin,effective;evaluatePose(m,p.manual,std::vector<float>(m.morphs.size(),0.f),&p.sourceControl,&p.sourcePose,nullptr,local,global,skin,effective,p.sourceRig->bones[0].mmd);
++  double off=0,turn=0;for(int k=0;k<8;k++){auto& a=p.global[size_t(hair[k])];auto& b=global[size_t(hair[k])];off=std::max(off,double((a.getOrigin()-b.getOrigin()).length()));auto d=a.getRotation().inverse()*b.getRotation();turn=std::max(turn,double(2*std::asin(std::min(1.f,btVector3(d.x(),d.y(),d.z()).length()))));}
++  std::cout<<"  "<<label<<"posed strand against its pose: "<<off<<" PMX units, "<<turn*SIMD_DEGS_PER_RAD<<" degrees\n";
++  check(off<1e-3&&turn<1e-3,label+"the posed strand holds its pose under the physics, the bones below it inheriting it");
++  p.setBonePose(size_t(hair[3]),btTransform::getIdentity());run(10);
++  auto back=followers();bool released=true;for(int f:back)released=released&&f==0;
++  check(released,label+"a pose set back to rest gives the strand back to the physics");
++ }
++ shutdownJobs();std::cout<<checks<<" pinned bone checks passed\n";return 0;
++}catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<"\n";shutdownJobs();return 1;}}

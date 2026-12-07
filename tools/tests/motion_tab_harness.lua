@@ -634,6 +634,17 @@ elseif scenario == "fallback" then
     spawnmenu_window()
     by_text(launchers, "Motion Manager", "DButton"):DoClick()
     equal(opened, "manager", "window opened")
+elseif scenario == "remote" then
+    -- ADR 0365: on another player's server that blocks client Lua the importer is not there, nor is the tab.
+    NATIVELOADER_VERIFIED_MULTIPLAYER = true
+    local tabs = {}
+    spawnmenu = {
+        AddCreationTab = function(name, build) tabs[name] = build end,
+        GetCreationTabs = function() return tabs end,
+    }
+    dofile(tabFile)
+    assert(tabs["#nativeloader.motion_importer"] == nil, "no tab under the verified multiplayer start")
+    NATIVELOADER_VERIFIED_MULTIPLAYER = nil
 elseif scenario == "broken" then
     -- A builder that fails: one report, the window buttons instead, no retry every frame (review R4).
     load_addon(true)

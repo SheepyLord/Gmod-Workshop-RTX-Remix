@@ -131,7 +131,8 @@ announcements cannot obtain a broader native source policy than the client boots
 Catalog keys identify an add-on and virtual Lua path. Callback reads are exact map lookups into an
 immutable verified snapshot, not arbitrary filesystem reads. Source is limited to 2 MiB per file
 and 64 MiB total, with NUL text and case-colliding keys refused. Generic developer automation
-rtx_agent and mmdhl/debug.lua is excluded from this multiplayer path. Other community files and
+rtx_agent and the RTX debug transport are excluded from this multiplayer path, and so are the Model
+Hotloader and the Character Motion Importer (`mmd_hotloader`, `mmd_vmd_npc`, ADR 0365). Other community files and
 server code remain subject to the original engine APIs.
 
 `secure_render_patch_set` recognizes only the exact SHA-256 fingerprints of the seven reviewed

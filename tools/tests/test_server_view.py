@@ -41,6 +41,11 @@ class ServerViewTests(unittest.TestCase):
     def test_libraries_answer_without_the_package_and_take_writes(self):
         self.run_case('facades')
 
+    def test_debug_functions_keep_luas_argument_counts(self):
+        # The user's server of 2026-12-06: debug.traceback() answered nil in the view, so its gamemode's hook.Add
+        # failed on every call and the client was kicked for too many Lua errors.
+        self.run_case('debug')
+
     def test_a_kept_upvalue_table_is_the_live_one(self):
         # Live check of 2026-12-06: a copy of vgui's panel table left DLib without the game's derma controls.
         self.run_case('panels')

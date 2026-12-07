@@ -4,6 +4,9 @@
 -- ADR 0206: nothing in a start where this machine's loader did not activate RTX (NativeLoaderRTXStart, set by
 -- !!!!nativeloader_engine_guard.lua, which runs first).
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
+-- ADR 0365: on another player's server that blocks client Lua the module leaves the Character Motion Importer out,
+-- so the tab would stay empty there.
+if NATIVELOADER_VERIFIED_MULTIPLAYER == true then return end
 local i18n = include("nativeloader/i18n.lua")
 local L = i18n.L
 if not spawnmenu or not isfunction(spawnmenu.AddCreationTab) then return end

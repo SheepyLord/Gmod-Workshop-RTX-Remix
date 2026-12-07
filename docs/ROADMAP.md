@@ -7,6 +7,10 @@ core of its own) and, being made of copies, ran ULX's and DLib's hooks twice a f
 render guard and kept DarkRP's and ULib's player methods from the game. The user chose to fix the view first: it
 stands aside instead of disconnecting (ADR 0363) and is a live window on the game (ADR 0364); single-player no longer
 hashes every Lua file. A hold (ADR 0362) keeps the Workshop item as it is until the user releases it.
+The user's test on their own server ended in a kick for too many Lua errors: the view's `debug.traceback()`
+answered nil, and the gamemode's `hook.Add` read it on every call; fixed. At their word a server script's error now
+goes through GMod's own protected call, reported to the server as a vanilla client's (ADR 0366), and servers that
+block client Lua no longer load the Model Hotloader (ADR 0365).
 [Report](handover/server-view-merge-report.md).
 
 **Physgun console spam follow-up (2026-12-06).** A remote map may never track

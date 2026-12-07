@@ -30,13 +30,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
   [ADR 0346](docs/decisions/0346-verified-client-lua-keeps-its-own-global-table.md) to
   [ADR 0349](docs/decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md),
   [ADR 0357](docs/decisions/0357-remote-spawn-menu-survives-late-addon-resets.md)).
-- **You stay on the server.** A server add-on's Lua error is printed in your console and the game goes on, as
-  without RTX. Where the filter cannot follow a server's start (a server on another game version, another Lua
+- **You stay on the server.** A server add-on's Lua error is reported as without RTX, in your console with its
+  stack and to the server, and the game goes on
+  ([ADR 0366](docs/decisions/0366-server-script-errors-go-through-gmods-own-protected-call.md)). Where the filter cannot follow a server's start (a server on another game version, another Lua
   packer, a core library of its own), it stands aside for that server instead of disconnecting you
   ([ADR 0363](docs/decisions/0363-the-server-view-stands-aside-instead-of-disconnecting.md)). The reviewed GluaPack
   start of the `scp_plus+` servers runs with the filter
   ([ADR 0358](docs/decisions/0358-reviewed-packed-lua-startup.md),
   [ADR 0359](docs/decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md)).
+- **Faster joins of servers that block client Lua.** The Model Hotloader and the Character Motion Importer no
+  longer load there, nor the Motion importer tab: they need their server side, and a server that runs them
+  sends its own ([ADR 0365](docs/decisions/0365-no-model-hotloader-on-servers-that-block-client-lua.md)).
 - **Hotloader, material editor and portal settings stay on your computer.** Nine preferences are no longer sent to
   every server you join. Character and separated-prop choices travel with the action that uses them, and the
   material editor's RTX mode with its existing hello. Single-player and a server you host use your saved choices as

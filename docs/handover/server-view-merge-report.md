@@ -125,6 +125,46 @@ Vacation Pool item (its own update of 2026-12-06) changed version, and the loade
 backup (5,943 files). `nlctl status --verify` found no drift, and all 2,901 Steam depot files match
 (`garrysmod/cfg/autoexec.cfg`, a user config, differs as before). The field game was not started.
 
+## After the user's test on their server
+
+The user played the deployed package on their own server (`scp_plus+`, `rx_site19_cn_gamma_final`, with Nova
+Defender, ULX and gProfiler) and was disconnected with "Too many Lua Errors! Sorry!". Their log: once the gamemode's
+client code arrived (a net message, `RequestGamemodeScripts`, run with `RunString` as the chunk `GamemodeScripts`),
+every `hook.Add` failed in `string.EndsWith` (`bad argument #1 to 'string_sub' (string expected, got nil)`) at
+`GamemodeScripts:9`, the gamemode's own `hook.Add`, whoever called it: ULib's queue, Sandbox's spawn menu, the
+gamemode's flashlight, Nova's own wrapper. They asked for three things: errors that reach the server as a vanilla
+client's do, no Model Hotloader content on servers that block client Lua, and the disconnect fixed.
+
+**The disconnect.** The view's `debug.traceback` override always passed GMod's `traceback` two arguments, a message and
+a level. Called with none, it passed `(nil, 2)`, and LuaJIT returns a message that is not a string as it is: nil instead
+of the traceback. A `hook.Add` that reads `debug.traceback()` then fails on every call, as the gamemode's did; Nova's
+`RunString` wrapper, which exempts code a net message runs by looking for `net.lua` in the traceback, read `""`. The
+coroutine forms of `traceback`, `getlocal` and `setlocal` lost arguments the same way. The override now keeps Lua's
+argument counts; `getinfo` returns `func` only when asked, and a package function's fields only those asked for.
+The harness's `debug` scenario fails on the merged view with the user's exact error and passes now. The live fixture
+gained a server-sent `hook.Add` replacement that reads `debug.traceback()`, as the gamemode's does: with the merged
+package (msi4) the client logged 26 Lua errors, 63 of those `string_sub` lines, Nova could not verify it and the
+fixture's own check never ran; with the fix (msi5) the usual 4 error lines (the fixture's three deliberate errors and GMod's line for the failed `SendLua`), `debug.traceback()` a string, Nova verified with 0 detections, each hook once a frame.
+
+**Errors as a vanilla client reports them** ([ADR 0366](../decisions/0366-server-script-errors-go-through-gmods-own-protected-call.md)).
+The view only compiles a server chunk (`prepare`); the module runs it with `ILuaInterface::CallFunctionProtected`,
+GMod's own protected call, and calls the view's `finish` after it. A syntax error gives no chunk, and the module hands
+the call to GMod's own `RunStringEx`, which compiles the same source, reports the same error and runs nothing.
+
+**No Model Hotloader on servers that block client Lua** ([ADR 0365](../decisions/0365-no-model-hotloader-on-servers-that-block-client-lua.md)).
+The module leaves `mmd_hotloader` and `mmd_vmd_npc` out of the payload it runs there and reads none of their files;
+the companion's Motion importer tab is not added there.
+
+Live checks of msi6 (all three), on the fixture with the traceback-reading `hook.Add`:
+
+| Run | Result |
+|---|---|
+| msi6-stock-off (the loader off) | 2 Lua error lines, 3 `Lua Error:` reports received by the server (the broken include, the broken autorun file, the `SendLua`), `include` returned `okvalue,2` |
+| msi6-stock | the same 2 lines and the same 3 reports, word for word, except one more `unknown - [C]:-1` frame under an included file's error (the view's `include` calls GMod's); `include` returned `okvalue,2`; Nova verified, 0 detections; each hook once a frame |
+| msi6-dlib, msi6-ulib | connected, each hook once a frame, Nova verified with 0 detections; with DLib the server also received the errors this DLib copy raises in any client (its `DLib.Enum` error, in the loader-off run of msi2 too) |
+| msi6-custom-core | the view stood aside by design; 134 package commands seen there instead of 154, the Hotloader's and the importer's no longer registered (ADR 0365) |
+
+
 ## Next
 
 The user's field test: single-player as before, and their own servers (with ULX, DLib or DarkRP if they use them). If

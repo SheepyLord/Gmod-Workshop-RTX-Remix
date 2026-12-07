@@ -8,7 +8,7 @@ creation tab and the Character Motion Importer's builders (`MMDVMDNPC.BuildMotio
 luajit tools\tests\motion_tab_harness.lua <scenario> <tab .lua> <add-on lua\mmd_vmd_npc folder>
 ```
 
-Scenarios: `late`, `unavailable`, `windows`, `shared`, `fallback`, `broken`, `scale`, `guiscaler`, `translations`,
+Scenarios: `late`, `unavailable`, `windows`, `shared`, `fallback`, `remote`, `broken`, `scale`, `guiscaler`, `translations`,
 `quiet`, `tool_list`, `timeline`, `debug_windows`, `dance_music` (what each checks: the test's table). The add-on's catalogs and lookups are loaded
 from `sh_core.lua` (the text between `MMDVMDNPC.I18N =` and its `if CLIENT then` block), then its client files run
 whole; `tool_list` also runs the tool file (`../weapons/gmod_tool/stools/mmd_vmd_npc.lua`) and builds its panel.

@@ -53,6 +53,7 @@ ILuaBase* server = nullptr;  // ADR 0206: the engine's server state that require
 ILuaInterface* client = nullptr;
 ILuaInterface* server_view_state = nullptr;
 int server_view_ref = -1;
+int server_view_finish_ref = -1;
 int server_view_refresh_ref = -1;
 int server_view_env_ref = -1;
 ILuaBase* disconnected_view_state = nullptr;
@@ -532,7 +533,7 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
   const int top = lua->Top();
   try {
     if (server_view_state != lua) {
-      server_view_state = lua; server_view_ref = -1; server_view_refresh_ref = -1;
+      server_view_state = lua; server_view_ref = -1; server_view_finish_ref = -1; server_view_refresh_ref = -1;
       server_view_env_ref = -1;
     }
     if (server_view_ref < 0) {
@@ -558,9 +559,9 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_SERVER_LUA");
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_INCLUDE");
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_DIAGNOSTIC");
-      if (!initialized || lua->Top() != top + 3 ||
+      if (!initialized || lua->Top() != top + 4 ||
           !lua->IsType(-1, Type::Table) || !lua->IsType(-2, Type::Function) ||
-          !lua->IsType(-3, Type::Function)) {
+          !lua->IsType(-3, Type::Function) || !lua->IsType(-4, Type::Function)) {
         origin_trace_line("fixture_env\tbootstrap failed");
         if (lua->Top() > top) lua->Pop(lua->Top() - top);
         // ADR 0363: no server Lua has entered a view yet; this server's Lua runs as it would without one.
@@ -569,39 +570,46 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
       }
       server_view_env_ref = lua->ReferenceCreate();
       server_view_refresh_ref = lua->ReferenceCreate();
+      server_view_finish_ref = lua->ReferenceCreate();
       server_view_ref = lua->ReferenceCreate();
       origin_trace_line("fixture_env\tbootstrap ready");
     }
+    // The view compiles the chunk into itself (prepare). A syntax error comes back as no chunk: GMod's own
+    // RunStringEx compiles the same source, finds the same error and reports it as it does without the view, running
+    // nothing (ADR 0366).
     lua->ReferencePush(server_view_ref);
     lua->PushString(source);
     lua->PushString(filename);
-    if (lua->PCall(2, -1, 0) != 0 || lua->Top() < top + 1 ||
-        !lua->IsType(top + 1, Type::Bool)) {
+    if (lua->PCall(2, 2, 0) != 0) {
       origin_trace_line("fixture_env\trunner failed");
       if (lua->Top() > top) lua->Pop(lua->Top() - top);
       disconnect_filtered_client(lua, "runner failed");
       return false;
     }
-    const bool ok = lua->GetBool(top + 1);
-    lua->Remove(top + 1);
-    std::string detail;
-    std::string message;
-    if (!ok && lua->Top() > top && lua->IsType(top + 1, Type::String)) {
-      unsigned length = 0;
-      const char* text = lua->GetString(top + 1, &length);
-      detail = trace_field(text ? std::string_view(text, length) : std::string_view{});
-      message = printable_error(text ? std::string_view(text, length) : std::string_view{});
+    if (!lua->IsType(top + 1, Type::Function)) {
+      if (lua->Top() > top) lua->Pop(lua->Top() - top);
+      origin_trace_line("fixture_env\tsyntax error\t" + trace_field(filename));
+      const auto reported = nl::client::prelude::run_original(lua, filename, path, source, run, print_errors,
+                                                              dont_push_errors, no_returns);
+      return reported.value_or(false);
     }
-    origin_trace_line(std::string("fixture_env\t") + (ok ? "executed\t" : "script error\t") +
-                      trace_field(filename) + (detail.empty() ? "" : "\t" + detail));
+    const int before_ref = lua->ReferenceCreate();
+    // GMod's own protected call runs it, so a script's error is printed with its stack, counted and sent to the
+    // server as a vanilla client's is (ADR 0366); no frame of the view's is under it. Its returns (include's) stay.
+    const bool ok = lua->CallFunctionProtected(0, no_returns ? 0 : -1, print_errors);
+    // finish: a hook library the file installed gets the package's hooks (ADR 0364).
+    const int after = lua->Top();
+    lua->ReferencePush(server_view_finish_ref);
+    lua->ReferencePush(before_ref);
+    lua->ReferenceFree(before_ref);
+    if (lua->PCall(1, 0, 0) != 0) {
+      origin_trace_line("fixture_env\tfinish failed");
+      if (lua->Top() > after) lua->Pop(lua->Top() - after);
+    }
+    origin_trace_line(std::string("fixture_env\t") + (ok ? "executed\t" : "script error\t") + trace_field(filename));
     if (!ok || no_returns) {
       if (lua->Top() > top) lua->Pop(lua->Top() - top);
     }
-    // A syntax or run-time error in the server's own script is the server's: a vanilla client prints it and
-    // keeps playing, and so does this one. The script ran in the view, so nothing of the real realm was
-    // exposed; only a failure of the view itself (above) disconnects. The line stays in this console.
-    if (!ok) lua->Msg("%s", ("[ERROR] " + (message.empty() ? std::string(trace_field(filename)) + ": error"
-                                                              : message) + "\n").c_str());
     return ok;
   } catch (...) {
     origin_trace_line("fixture_env\tnative exception");
@@ -887,7 +895,7 @@ bool run_prelude(void* state) noexcept {
     if (begun) return false;
     raw_get(lua, GarrysMod::Lua::SPECIAL_GLOB, "RunConsoleCommand");
     raw_set(lua, GarrysMod::Lua::SPECIAL_REG, kRealRunConsoleCommand);
-    server_view_state = nullptr; server_view_ref = -1; server_view_refresh_ref = -1;
+    server_view_state = nullptr; server_view_ref = -1; server_view_finish_ref = -1; server_view_refresh_ref = -1;
     server_view_env_ref = -1; reviewed_core_seen = false; reviewed_hook_seen = false;
     disconnected_view_state = nullptr;
     bypassed_view_state = nullptr;
@@ -1261,7 +1269,7 @@ GMOD_MODULE_CLOSE() {
     try { hook(LUA, false); } catch (...) { }
     nl::client::prelude::set_origin_interceptor(nullptr);
     nl::client::prelude::set_hosted_check(nullptr);
-    server_view_state = nullptr; server_view_ref = -1; server_view_refresh_ref = -1;
+    server_view_state = nullptr; server_view_ref = -1; server_view_finish_ref = -1; server_view_refresh_ref = -1;
     server_view_env_ref = -1; reviewed_core_seen = false; reviewed_hook_seen = false;
     disconnected_view_state = nullptr; bypassed_view_state = nullptr;
     nl::client::prelude::clear_client_state();

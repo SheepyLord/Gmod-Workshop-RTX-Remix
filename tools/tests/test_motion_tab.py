@@ -38,6 +38,10 @@ class MotionTabTests(unittest.TestCase):
     def test_addon_without_builders_gets_window_buttons(self):
         self.run_lua('fallback')
 
+    def test_no_tab_on_a_server_that_blocks_client_lua(self):
+        # ADR 0365: the module leaves the Character Motion Importer out there, so the tab would stay empty.
+        self.run_lua('remote')
+
     def test_a_failing_builder_is_reported_once_and_offers_the_windows(self):
         self.run_lua('broken')
 

@@ -18,7 +18,7 @@ local setupvalue, upvalueid, upvaluejoin = debug.setupvalue, debug.upvalueid, de
 local setlocal, getregistry, traceback = debug.setlocal, debug.getregistry, debug.traceback
 local concat = table.concat
 local debugGetmetatable, debugSetmetatable = debug.getmetatable, debug.setmetatable
-local lower, find, match, gsub = string.lower, string.find, string.match, string.gsub
+local lower, find, match, gsub, sub = string.lower, string.find, string.match, string.gsub, string.sub
 local realStringDump = string.dump
 local realFindMetaTable, realRegisterMetaTable = FindMetaTable, RegisterMetaTable
 local realRequire = require
@@ -86,9 +86,18 @@ local function ownedFunction(fn)
     ownedFunctions[fn] = result
     return result
 end
-local function cInfo(fn)
-    return {what = "C", source = "=[C]", short_src = "[C]", linedefined = -1, lastlinedefined = -1,
-        currentline = -1, nups = 0, func = fn, namewhat = ""}
+-- What debug.getinfo answers for a C function, the fields `what` asks for only (all without it), as Lua does.
+local function cInfo(fn, what)
+    local all = type(what) ~= "string"
+    local info = {}
+    if all or find(what, "S", 1, true) then
+        info.what, info.source, info.short_src, info.linedefined, info.lastlinedefined = "C", "=[C]", "[C]", -1, -1
+    end
+    if all or find(what, "l", 1, true) then info.currentline = -1 end
+    if all or find(what, "u", 1, true) then info.nups = 0 end
+    if all or find(what, "n", 1, true) then info.namewhat = "" end
+    if all or find(what, "f", 1, true) then info.func = fn end
+    return info
 end
 local function ownedPath(value, realm)
     if type(value) ~= "string" then return false end
@@ -428,11 +437,13 @@ facade("render", renderOverrides)
 local debugOverrides = {}
 debugOverrides.getinfo = function(target, what, ...)
     if type(target) == "number" then
-        local info = getinfo(target + 1, type(what) == "string" and what .. "f" or "flnSu")
-        if info and ownedFunction(info.func) then return cInfo(info.func) end
+        local asked = type(what) == "string" and what or nil
+        local info = getinfo(target + 1, asked and asked .. "f" or "flnSu")
+        if info and ownedFunction(info.func) then return cInfo(info.func, asked) end
+        if info and asked and not find(asked, "f", 1, true) then info.func = nil end
         return info
     end
-    if ownedFunction(target) then return cInfo(target) end
+    if ownedFunction(target) then return cInfo(target, what) end
     return getinfo(target, what, ...)
 end
 debugOverrides.getupvalue = function(fn, index)
@@ -452,22 +463,25 @@ debugOverrides.upvaluejoin = function(first, firstIndex, second, secondIndex)
     if ownedFunction(second) then error("bad argument #3 to 'upvaluejoin' (Lua function expected)", 2) end
     return upvaluejoin(first, firstIndex, second, secondIndex)
 end
-debugOverrides.getlocal = function(target, index)
+-- The coroutine forms (getlocal(thread, level, n), setlocal(thread, level, n, value)) keep all their arguments.
+debugOverrides.getlocal = function(...)
+    local target, index = ...
     if type(target) == "number" then
         local info = getinfo(target + 1, "f")
         if info and ownedFunction(info.func) then return nil end
         return getlocal(target + 1, index)
     end
     if ownedFunction(target) then return nil end
-    return getlocal(target, index)
+    return getlocal(...)
 end
-debugOverrides.setlocal = function(level, index, value)
+debugOverrides.setlocal = function(...)
+    local level, index, value = ...
     if type(level) == "number" then
         local info = getinfo(level + 1, "f")
         if info and ownedFunction(info.func) then return nil end
         return setlocal(level + 1, index, value)
     end
-    return setlocal(level, index, value)
+    return setlocal(...)
 end
 local visibleGlobalMeta  -- the server's own metatable on its _G (see special.setmetatable)
 debugOverrides.getmetatable = function(value)
@@ -500,11 +514,18 @@ debugOverrides.getregistry = function()
     return registry
 end
 -- A traceback leaves out the package's frames (the view's runner is under every server file it runs, the render
--- guard under hook calls), as its other introspection does.
-debugOverrides.traceback = function(first, second, third)
+-- guard under hook calls), as its other introspection does. Lua tells debug.traceback() from debug.traceback(nil):
+-- the first is the traceback, the second returns its nil message, so the call keeps its argument count (live check
+-- of 2026-12-06: a server's hook.Add that reads debug.traceback() failed on every call, and the client was kicked for
+-- too many Lua errors).
+debugOverrides.traceback = function(...)
+    local count, first, second = select("#", ...), ...
     local text
     if type(first) == "thread" then
-        text = traceback(first, second, third)
+        text = traceback(...)
+    elseif count == 0 then
+        text = traceback("", 2)
+        if type(text) == "string" and sub(text, 1, 1) == "\n" then text = sub(text, 2) end
     else
         text = traceback(first, (type(second) == "number" and second or 1) + 1)
     end
@@ -887,23 +908,25 @@ local function refresh(privateTools)
     if not ok then note("NL_MENU_SYNC failed=" .. tostring(reason)) end
 end
 
--- One server file or LuaCmd. The module prints a script's own error and the game goes on (ADR 0363).
+-- One server file or LuaCmd. prepare compiles it into the view; the module runs it through GMod's own protected call,
+-- so its error is printed, counted and sent to the server as a vanilla client does (ADR 0366), then calls finish,
+-- which gives a hook library the file installed the package's hooks. A syntax error returns nothing: the module
+-- leaves it to GMod's own RunStringEx, which finds and reports it the same way and runs nothing.
 local runningDepth = 0
-local function pack(...) return {n = select("#", ...), ...} end
-local function run(source, identifier)
+local function prepare(source, identifier)
     local chunk = compileIn(source, identifier, false)
-    if type(chunk) ~= "function" then return false, tostring(chunk) end
-    local before = runningDepth == 0 and hookState() or nil
+    if type(chunk) ~= "function" then return nil end
+    local before = runningDepth == 0 and hookState() or false
     runningDepth = runningDepth + 1
-    local result = pack(pcall(chunk))
-    runningDepth = runningDepth - 1
+    return chunk, before
+end
+local function finish(before)
+    if runningDepth > 0 then runningDepth = runningDepth - 1 end
     if before then
         local ok, reason = pcall(keepOwnedHooks, before)
         if not ok then note("NL_HOOK_TAKEOVER failed=" .. tostring(reason)) end
     end
-    if not result[1] then return false, tostring(result[2]) end
-    return true, unpack(result, 2, result.n)
 end
 
 note("NL_SERVER_VIEW live")
-return run, refresh, environment
+return prepare, finish, refresh, environment

@@ -44,9 +44,11 @@ constexpr std::string_view kAddons = "garrysmod/addons/";
 // Automation that accepts arbitrary source and the optional RTX debug transport are not forced into a remote client
 // realm. They remain normal local add-ons in single-player and on a listen host. The debug runner of ADR 0336 is
 // the companion's own, behind its switch.
-bool excluded(std::string_view addon, std::string_view path) {
-  return addon == "rtx_agent" || addon == "rtx_debug" ||
-         (addon == "mmd_hotloader" && path == "mmdhl/debug.lua");
+// The Model Hotloader and the Character Motion Importer stay out of it too (the user's request of 2026-12-06, ADR
+// 0365): their client Lua needs their server side, and a server that runs them sends its own copy; leaving them out
+// saves the join their load (the Hotloader's library, its Workshop scan, its natives).
+bool excluded(std::string_view addon) {
+  return addon == "rtx_agent" || addon == "rtx_debug" || addon == "mmd_hotloader" || addon == "mmd_vmd_npc";
 }
 // ADR 0336: another package's file may be larger than the RTX package's 2 MiB (the gm_construct remaster's sky data,
 // read through file.Read, is 2.2 MB); the snapshot as a whole stays bounded.
@@ -68,7 +70,7 @@ std::map<std::string, Script> collect_other(const std::filesystem::path& root, c
     if (slash == std::string::npos || name.substr(slash, 5) != "/lua/") continue;
     const auto addon = name.substr(kAddons.size(), slash - kAddons.size());
     const auto path = name.substr(slash + 5);
-    if (excluded(addon, path)) continue;
+    if (excluded(addon)) continue;
     if (reserved.contains(addon)) throw std::runtime_error("its add-on folder " + addon + " is the RTX package's");
     fs::refuse_links(root, file.path);
     const auto bytes = fs::read_file(fs::join(root, file.path), kOtherFileLimit);
@@ -177,6 +179,9 @@ Catalog prepare(const std::filesystem::path& root, const config::Config& config,
   out.runtime = owner->payload + "/" + owner->remix->entry;
   std::size_t total = 0;
   bool module_verified = false;
+  // Every add-on folder of the RTX package, the ones left out of a remote realm included: no other package may use
+  // one of them (ADR 0336).
+  std::set<std::string> reserved;
   for (const auto& file : generation.files) {
     if (file.package != kPackage) continue;
     if (!paths::is_safe(file.path)) throw std::runtime_error("RTX client file path is not safe");
@@ -192,7 +197,8 @@ Catalog prepare(const std::filesystem::path& root, const config::Config& config,
     if (slash == std::string::npos || name.substr(slash, 5) != "/lua/") continue;
     const auto addon = name.substr(kAddons.size(), slash - kAddons.size());
     const auto path = name.substr(slash + 5);
-    if (excluded(addon, path)) continue;
+    reserved.insert(addon);
+    if (excluded(addon)) continue;
     fs::refuse_links(root, file.path);
     const auto bytes = fs::read_file(fs::join(root, file.path), std::size_t{2} << 20);
     if (bytes.size() != file.size || sha256::of(bytes) != file.sha256 || bytes.find('\0') != std::string::npos)
@@ -205,8 +211,6 @@ Catalog prepare(const std::filesystem::path& root, const config::Config& config,
   if (!module_verified || out.scripts.empty()) throw std::runtime_error("RTX client payload is incomplete");
   // ADR 0336: then every other package of the committed generation from an allowed content source, in the journal's
   // order. A package that fails a check is left out whole; the RTX package keeps its payload.
-  std::set<std::string> reserved;
-  for (const auto& [key, script] : out.scripts) reserved.insert(script.addon);
   for (const auto& package : generation.packages) {
     if (package.id == kPackage) continue;
     const bool has_lua = std::any_of(generation.files.begin(), generation.files.end(), [&](const auto& file) {

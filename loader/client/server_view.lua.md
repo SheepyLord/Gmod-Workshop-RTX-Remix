@@ -29,7 +29,11 @@ ones, so server add-ons draw through the render guard. `FindMetaTable` answers t
 **Introspection.** A function is the package's when its source names `nativeloader` or the verified catalog compiled
 it (its environment carries `NATIVELOADER_VERIFIED_MULTIPLAYER`). To the server's Lua it reads as a C function
 (`debug.getinfo`, `jit.util`), cannot be dumped, has no upvalues, locals or environment to read, and refuses
-`upvaluejoin`, `setupvalue` and `setfenv`; `debug.traceback` leaves the package's frames out. Every other function's
+`upvaluejoin`, `setupvalue` and `setfenv`; `debug.traceback` leaves the package's frames out. The debug functions keep
+Lua's argument counts: `debug.traceback()` is the traceback and `debug.traceback(nil)` nil, and the coroutine forms of
+`traceback`, `getlocal` and `setlocal` keep their arguments (the first rework passed an explicit nil, so
+`debug.traceback()` answered nil; a gamemode's `hook.Add` that read it failed on every call, and the user was kicked
+from their server for too many Lua errors). `getinfo` returns `func` only when asked. Every other function's
 upvalues are the live values, as without the view: DLib keeps the panel table it finds in `vgui.GetControlTable`'s
 upvalue and creates every panel from it, and the copy the view first gave left it without every panel registered after
 it loaded (the game's own derma controls among them, in the live check of 2026-12-06).
@@ -39,8 +43,11 @@ functions in a tail call, so no frame of the view's is in the traceback; `RunStr
 (with `handleError` false the error is returned); `include` is the module's native (owned paths the server did not send
 are not found).
 
-**Runner.** `run(source, identifier)` compiles and runs one top-level chunk and returns `true, ...` or `false, error`;
-the module prints a script's own error and the game goes on ([ADR 0363](../../docs/decisions/0363-the-server-view-stands-aside-instead-of-disconnecting.md)).
+**Runner.** `prepare(source, identifier)` compiles one top-level server chunk into the view and returns it with the
+hook library's state, or nothing for a syntax error; the module runs the chunk with GMod's own protected call, so a
+script's error is printed, counted and sent to the server as a vanilla client's, and leaves a syntax error to GMod's
+own `RunStringEx` ([ADR 0366](../../docs/decisions/0366-server-script-errors-go-through-gmods-own-protected-call.md));
+`finish(state)` then gives a hook library the file installed the package's hooks.
 `refresh(privateTools)` rebuilds the server's tool menu once the package's RTX Remix tab is there
 ([ADR 0357](../../docs/decisions/0357-remote-spawn-menu-survives-late-addon-resets.md)).
 

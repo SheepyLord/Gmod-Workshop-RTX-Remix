@@ -4,6 +4,8 @@ The "Motion importer" creation tab beside External Models. It is the bundled Cha
 Importer's in-game importer and Motion Manager, filling the whole tab in the look of External Models
 ([ADR 0060](../../../../../docs/decisions/0060-motion-tab-hosts-the-importer.md); it replaces the
 launcher button of [ADR 0049](../../../../../docs/decisions/0049-importer-normals-material-labels-and-motion-access.md)).
+Not on another player's server that blocks client Lua, where the RTX client module leaves the Character Motion Importer
+out ([ADR 0365](../../../../../docs/decisions/0365-no-model-hotloader-on-servers-that-block-client-lua.md)).
 
 - **Top bar:** two section buttons, the add-on's "Import MMD Motion" and "Motion Manager" (the
   desktop importer's Inputs and Motion Manager tabs), and on the right **Open in window**, which

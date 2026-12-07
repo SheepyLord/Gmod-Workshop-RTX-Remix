@@ -71,6 +71,8 @@ cvars = {GetConVarCallbacks = function(name) return {name} end, AddChangeCallbac
     RemoveChangeCallback = function() end}
 render = {SupportsPixelShaders_2_0 = function() return false end, DrawText = function() return 'stock' end,
     GetDXLevel = function() return 90 end}
+-- GMod's lua/includes/extensions/string.lua
+function string.EndsWith(str, endStr) return endStr == '' or string.sub(str, -string.len(endStr)) == endStr end
 vgui = {}
 do
     local PanelFactory = {}  -- GMod's scriptedpanels.lua keeps the panel classes in this upvalue
@@ -113,9 +115,18 @@ __NATIVELOADER_VIEW_INCLUDE = function(path) INCLUDED = path end
 local viewFile = assert(io.open(viewPath, 'rb'))
 local viewSource = viewFile:read('*a')
 viewFile:close()
-local run, refresh, view = assert(loadstring(viewSource, '@nativeloader/server-view-bootstrap'))()
-check(type(run) == 'function' and type(refresh) == 'function' and type(view) == 'table', 'the view loads')
+local prepare, finish, refresh, view = assert(loadstring(viewSource, '@nativeloader/server-view-bootstrap'))()
+check(type(prepare) == 'function' and type(finish) == 'function' and type(refresh) == 'function' and
+    type(view) == 'table', 'the view loads')
 check(__NATIVELOADER_VIEW_OWNED == nil, 'the natives leave the real globals')
+-- What the module does with one server file (ADR 0366): prepare, GMod's own protected call, finish.
+local function run(source, identifier)
+    local chunk, before = prepare(source, identifier)
+    if not chunk then return false, 'syntax error' end
+    local result = {pcall(chunk)}
+    finish(before)
+    return unpack(result)
+end
 
 local function server(source)
     local result = {run(source, 'addons/server/lua/autorun/client/test.lua')}
@@ -224,6 +235,14 @@ elseif scenario == 'introspection' then
     check(tostring(info):find('addons/server/lua/autorun/client/test.lua', 1, true),
         'getinfo(1) is the server chunk: ' .. tostring(info))
 elseif scenario == 'compile' then
+    -- A server file with a syntax error: no chunk, so the module leaves it to GMod's own RunStringEx (ADR 0366).
+    check(select('#', prepare('x = ', 'addons/server/lua/autorun/client/broken.lua')) == 1 and
+        prepare('x = ', 'broken') == nil, 'a syntax error gives no chunk')
+    local chunk, before = prepare('PREPARED = true', 'addons/server/lua/autorun/client/fine.lua')
+    check(type(chunk) == 'function' and getfenv(chunk) == view and before ~= nil, 'prepare compiles into the view')
+    chunk()
+    finish(before)
+    check(PREPARED == true, 'the prepared chunk ran in the view and wrote the game\'s global')
     server([[
         RunString('RUNSTRING_RAN = true')
         assert(RUNSTRING_RAN, 'RunString runs in the view')
@@ -260,6 +279,42 @@ elseif scenario == 'facades' then
         file.CustomWrite = 6
     ]])
     check(render.ServerAdded == 5 and file.CustomWrite == 6, 'writes into a library reach the real one')
+elseif scenario == 'debug' then
+    -- The user's server of 2026-12-06: its gamemode replaces hook.Add with one that reads debug.traceback(), and
+    -- every hook.Add failed once the view answered nil (the client was kicked for too many Lua errors).
+    render.DrawText = setfenv(loadstring('return function(...) return "guarded" end', '@lua/autorun/_nativeloader_guard.lua')(),
+        verifiedEnv)
+    server([[
+        local stockAdd = hook.Add
+        function hook.Add(event, id, fn, ...)
+            local trace = debug.traceback()
+            if string.EndsWith(trace, '[C]: in ?') then return end
+            return stockAdd(event, id, fn, ...)
+        end
+        hook.Add('Think', 'ServerThink', function() end)
+        assert(hook.GetTable().Think.ServerThink, 'the replaced hook.Add adds')
+        local trace = debug.traceback()
+        assert(type(trace) == 'string' and trace:find('^stack traceback:'), 'no argument: the traceback')
+        assert(debug.traceback(nil) == nil, 'an explicit nil message is returned as Lua does')
+        assert(debug.traceback('message'):find('^message\nstack traceback:'), 'a message heads it')
+        local marker = {}
+        assert(debug.traceback(marker) == marker, 'a table message is returned as is')
+        local co = coroutine.create(function(a) local inside = a coroutine.yield() return inside end)
+        coroutine.resume(co, 'first')
+        assert(type(debug.traceback(co)) == 'string', 'a coroutine alone: its traceback')
+        local name, value = debug.getlocal(co, 1, 1)
+        assert(name == 'a' and value == 'first', 'getlocal(thread, level, n): ' .. tostring(name))
+        assert(debug.setlocal(co, 1, 2, 'second') == 'inside', 'setlocal(thread, level, n, value)')
+        local _, result = coroutine.resume(co)
+        assert(result == 'second', 'the coroutine sees the local it was given')
+        local info = debug.getinfo(1, 'S')
+        assert(info.source and info.func == nil, 'getinfo(level, "S") has no func')
+        assert(debug.getinfo(1, 'Sf').func ~= nil, 'getinfo(level, "Sf") has it')
+        local guard = render.DrawText
+        local guardInfo = debug.getinfo(guard, 'S')
+        assert(guardInfo.what == 'C' and guardInfo.func == nil and guardInfo.currentline == nil,
+            'the package function reads as C with the fields asked for only')
+    ]])
 elseif scenario == 'panels' then
     -- DLib's luabridge: it takes vgui's panel table from GetControlTable's upvalue when it loads and creates every
     -- panel from it, the classes registered after it loaded (the game's own derma controls among them) included.

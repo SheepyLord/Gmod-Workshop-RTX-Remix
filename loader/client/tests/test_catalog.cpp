@@ -192,6 +192,26 @@ TEST_CASE("client catalog: generic developer source bridges stay excluded") {
   CHECK(catalog.scripts.find("mmd_hotloader/mmdhl/debug.lua") == catalog.scripts.end());
 }
 
+TEST_CASE("client catalog: the Model Hotloader and the motion importer stay out of a remote realm (ADR 0365)") {
+  Fixture f("client_catalog_hotloader");
+  f.add("garrysmod/addons/mmd_hotloader/lua/autorun/client/mmdhl_init.lua", "MMDHL = {}\n");
+  f.add("garrysmod/addons/mmd_hotloader/lua/mmdhl/library.lua", "LIBRARY = true\n");
+  f.add("garrysmod/addons/mmd_vmd_npc/lua/autorun/client/mmd_vmd_npc.lua", "MMDVMDNPC = {}\n");
+  // Another package's script in one of those folders does not run there either; its own folder's does.
+  f.other("hotloader-folder", "workshop", f.workshop("1007"));
+  f.add("garrysmod/addons/mmd_hotloader/lua/autorun/other.lua", "OTHER = true\n", "hotloader-folder");
+  f.add("garrysmod/addons/hotloader_folder/lua/autorun/own.lua", "OWN = true\n", "hotloader-folder");
+  const auto catalog = f.prepare();
+  CHECK(catalog.scripts.size() == 2);
+  CHECK(catalog.scripts.count("nativeloader/autorun/client/owned.lua") == 1);
+  CHECK(catalog.scripts.count("hotloader_folder/autorun/own.lua") == 1);
+  CHECK(catalog.scripts.count("mmd_hotloader/autorun/client/mmdhl_init.lua") == 0);
+  CHECK(catalog.scripts.count("mmd_hotloader/mmdhl/library.lua") == 0);
+  CHECK(catalog.scripts.count("mmd_hotloader/autorun/other.lua") == 0);
+  CHECK(catalog.scripts.count("mmd_vmd_npc/autorun/client/mmd_vmd_npc.lua") == 0);
+  CHECK(catalog.skipped.empty());
+}
+
 TEST_CASE("client catalog: disabled missing and unsupported owners fail closed") {
   Fixture f("client_catalog_owner_gate");
   f.config.from_file = false;

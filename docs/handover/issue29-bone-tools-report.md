@@ -68,7 +68,10 @@ Branch `claude/fervent-fermat-406af1` (this session's worktree; the worktree hoo
   decision index row without its status column.
 - The gate (`tools	est.ps1 -Config Release` in `out/worktrees/i29` at `13744816`): all checks passed (2,727 Python
   tests, 15 skipped; the C++ build and CTest). The Debug configuration fails in `fs_accel`'s `test_index.cpp` static
-  asserts, as it does on `main`; the gate is run in Release.
+  asserts, as it does on `main`; the gate is run in Release. Again after the move onto `main` (`95c3170c`): 2,752
+  Python tests passed (15 skipped) and 63 of 64 C++ tests; `nl_loader_update_bin`'s `race` case failed once under the
+  gate's parallel load ("Windows could not lock the update file") and passed 3 of 3 runs alone (the loader is
+  unchanged here).
 
 ## PoC
 

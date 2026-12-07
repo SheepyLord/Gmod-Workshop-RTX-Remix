@@ -6,8 +6,9 @@ bone manipulation"), after the QoL round of the same day ([report](qol-issues-26
 while it was built they added: "when scaling / moving / rotating a bone, all child bone should inherit the given
 transition correctly". [ADR 0376](../decisions/0376-bone-scale-and-a-characters-own-bones-for-posing-tools.md).
 Branch `claude/fervent-fermat-406af1` (this session's worktree; the worktree hook allows edits only there), built on
-`23b8b4d8` and then moved onto `origin/main` `3c34f806` as one commit (the earlier series stays on the local branch
-`issue29-bone-tools`), gated in `out/worktrees/i29`; nothing merged, pushed, published or posted.
+`23b8b4d8` and then moved onto `origin/main` as one commit (now on `4d128982`, the QoL round's record; the earlier
+series stays on the local branch `issue29-bone-tools`), gated in `out/worktrees/i29`; nothing merged, pushed,
+published or posted.
 
 ## Part 1: a carrier bone's scale
 
@@ -68,7 +69,7 @@ Branch `claude/fervent-fermat-406af1` (this session's worktree; the worktree hoo
   decision index row without its status column.
 - The gate (`tools	est.ps1 -Config Release` in `out/worktrees/i29` at `13744816`): all checks passed (2,727 Python
   tests, 15 skipped; the C++ build and CTest). The Debug configuration fails in `fs_accel`'s `test_index.cpp` static
-  asserts, as it does on `main`; the gate is run in Release. Again after the move onto `main` (`95c3170c`): 2,752
+  asserts, as it does on `main`; the gate is run in Release. Again after the move onto `main` (`95c3170c` on `3c34f806`): 2,752
   Python tests passed (15 skipped) and 63 of 64 C++ tests; `nl_loader_update_bin`'s `race` case failed once under the
   gate's parallel load ("Windows could not lock the update file") and passed 3 of 3 runs alone (the loader is
   unchanged here).

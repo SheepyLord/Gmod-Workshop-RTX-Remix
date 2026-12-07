@@ -6,8 +6,9 @@ a carrier bone's `ManipulateBoneScale` (Edit Bones' and Ragdoll Mover's scale mo
 imported character it carries and, as the user asked while it was built, every bone below it; a scale of 0 hides it
 instead of stopping the frame's later characters; **Pose bones…** in the context menu poses the PMX bones the carrier
 does not drive (hair, clothing, accessories), the bones below a posed bone following it, with an API for other add-ons
-(ADR 0376). The Model Hotloader's natives
-rebuilt. Not merged, pushed or published. [Report](handover/issue29-bone-tools-report.md).
+(ADR 0376). The Model Hotloader's natives rebuilt. Not merged, pushed or published.
+[Report](handover/issue29-bone-tools-report.md).
+
 **GitHub issues 26, 27, 29, 31 and 32 (2026-12-07, merged into `main` as `3c34f806` and published on 2026-12-07 as `0.0.0-dev.20261207191157+ef4cb62f`).** Given by the
 coordinating session as QoL fixes. RTX Water: High and 60 updates by default, a Simulation quality Ultra with a third
 native patch built into both modules (ADR 0374; Ultra as the default left to the user). GMod's widgets (Edit Bones)

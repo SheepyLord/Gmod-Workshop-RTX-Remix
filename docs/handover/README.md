@@ -7,7 +7,7 @@
   [issue29-bone-tools-report.md](issue29-bone-tools-report.md). A carrier bone's scale reaches the imported
   character with every bone below it (the natives' palette), a scale of 0 no longer stops the frame's later
   characters; the Pose bones window and its API for the character's own PMX bones, a posed bone's children following
-  it (ADR 0376). Not merged.
+  it (ADR 0376). The user accepted it; merged into `main` as `3b405ac2` and published on 2026-12-07 as `0.0.0-dev.20261207203649+c4a2a46c`.
 - **2026-12-07 · Claude · GitHub issues 26, 27, 29, 31 and 32**, given by the coordinating session as QoL fixes:
   [qol-issues-26-32-report.md](qol-issues-26-32-report.md). Branch `qol-issues-32-26` (`out/worktrees/qi`),
   merged into `main` as `3c34f806` and published on 2026-12-07 as `0.0.0-dev.20261207191157+ef4cb62f`. RTX Water High by default with a Simulation quality Ultra and its third native patch built into

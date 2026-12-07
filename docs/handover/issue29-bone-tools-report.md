@@ -7,8 +7,9 @@ while it was built they added: "when scaling / moving / rotating a bone, all chi
 transition correctly". [ADR 0376](../decisions/0376-bone-scale-and-a-characters-own-bones-for-posing-tools.md).
 Branch `claude/fervent-fermat-406af1` (this session's worktree; the worktree hook allows edits only there), built on
 `23b8b4d8` and then moved onto `origin/main` as one commit (now on `4d128982`, the QoL round's record; the earlier
-series stays on the local branch `issue29-bone-tools`), gated in `out/worktrees/i29`; nothing merged, pushed,
-published or posted.
+series stays on the local branch `issue29-bone-tools`), gated in `out/worktrees/i29`. On the user's "Issue 29 fixes are
+accepted" the coordinating session gated `3b405ac2` again (64 of 64 CTests, 2,752 Python tests) and fast-forwarded
+`main` to it; item 3829070317 took `0.0.0-dev.20261207203649+c4a2a46c`. Nothing posted on GitHub.
 
 ## Part 1: a carrier bone's scale
 
@@ -98,7 +99,7 @@ moving.
 
 ## Not done / for the coordinating session and the user
 
-- Merge, push and the Workshop upload.
+- Replies on the GitHub issue: none posted.
 - The bone tools' handles stay where Source keeps the carrier's bones: with a scaled spine, Ragdoll Mover's gizmo for
   the head sits at the unscaled head. Ragdoll Mover's own "scale children" doubles the inherited scale.
 - The window's in-world axes are drawn, not dragged (design option B, not built).

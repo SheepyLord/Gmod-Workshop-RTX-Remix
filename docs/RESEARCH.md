@@ -13245,3 +13245,51 @@ The final `si5` field client on that backend reached the Breach menu and started
 A field report contains repeated `Think hook timeout (6/7 materials found)` and `Reached max periodic checks (6/7 materials found)`. The seventh physgun effect may legitimately remain untracked on a server map. The RTX fixes script removes its `Think` hook at its frame limit, but its callback has no stopped guard if a replacement hook library continues dispatching it. Several startup paths also schedule periodic checks against one shared counter; every outstanding timer prints the terminal message after the limit. The fix is to invalidate old hook callbacks, keep one periodic timer chain per map, and emit at most one terminal notice per check run. The colour sync and missing-material retry remain active during their bounded windows.
 
 The copied field-build client reproduced the map's **6/7** state with the fixed package, kept the remaining six physgun material hashes, logged one periodic terminal line and exited with zero Lua errors. The actual field client also stayed at **6/7**, but did not hit either timeout before its bounded run ended; it logged zero repeated messages and zero Lua errors. `hook.Remove` behavior itself was not isolated from that server's hook library, so the inert callback guard is deliberately independent of whether removal succeeds. The user's field log had 79 `Think` and 161 periodic terminal lines; the two post-fix sessions recorded no such repeated sequence. The field test's server-provided config values were removed by restoring exact pre-test `config.cfg` bytes. Evidence: `out/server-invisible/physgun-spam/`.
+
+## A thigh folded on its back: the hard flexion stop and nothing passive in front of it (2026-12-06, Claude; [ADR 0369](decisions/0369-a-hip-folded-past-its-swing-end-is-pushed-back.md))
+
+Two Model Hotloader ragdolls in the user's game, lying on their backs, the Dynamic Ragdoll
+Collision Joint on with anatomical ranges, body weights and sleep, limpness 50, `sv_gravity` 515; read with server Lua
+probes through the console (read-only, then their poses saved and put back between trials).
+
+- **Where the thighs were.** Each folded thigh's turn from the bind pose in its own bind axes, as XYZ Euler angles
+  (`R = Rx Ry Rz`): z -130.1, -128.0 and -128.6 against ADR 0299's z range -130 to 30, and the first also x -52.5
+  against -50; ZYX gave z -124 to -136: the XYZ order matched the stop. The joints' own angles
+  for the same thighs: flexion 99, 115 and 120, abduction 82, 44 and 45; the size of the swing 128, 123 and 128.
+- **The moments there.** Riener & Edrich's hip flexion terms: +2.8, +1.1 and +0.3 N m (towards flexion) with the knees at
+  136-137 degrees; the abduction's end on the first thigh -814 to -879 N m (capped exponent not reached), the character's
+  scale 1.494 (123.8 kg of ragdoll, stature 1.48 m); the second character's scale 0.241 (19.4 kg). Gravity's moment on
+  the flexion of thigh, calf and foot, from the ragdoll's own masses: +31.0, +33.5 and +5.1 N m.
+- **Awake, nothing moved.** Woken, the thigh on two stops kept its angles to a degree for 4 s while the joints' driver
+  served it every tick (`st.batch` rising by 3 a 0.05 s, the thigh's acceleration about 3,000 degrees/s^2 in its own
+  frame), then the game put the bodies to sleep again after about 0.9 s of rest.
+- **A swing end, tried.** Each hip given an end on the size of its swing (the rotation vector's length in degrees), its
+  moment along the swing's gradient: from 95 degrees (8 N m, 0.08 a degree) the thighs left the stop and stopped at
+  110-120; from 90 (10 N m, 0.07; and 14, 0.08) they stayed 15-47 degrees past vertical, the lumbar spine flexed 25-28
+  (the pelvis rolled back) and the feet on the ground; from 85 (12 or 14 N m, 0.07, two runs each) the heavier
+  character's thighs came down (90 and 102 degrees from straight up, lumbar 17-18), the smaller one's left thigh to a
+  swing of 77-88, from fallen out to the side to 13 degrees past vertical. Runs from the same saved pose with the same
+  end were alike to a degree; ends a little apart can end differently (a foot that holds or slides).
+
+## What a server's Lua expects of files, RunString and hook.GetTable (2026-12-07, Claude; [ADR 0370](decisions/0370-the-server-view-answers-files-and-runstring-as-the-game-does.md))
+
+Read for the review of the server view, from GMod's own Lua and behaviour:
+
+- **Search paths.** Besides `GAME`, `MOD`, `LUA`, `LCL`, `LSV`, `DATA` and `BASE_PATH`, `file.Find`, `file.Exists` and
+  `file.Open` take `WORKSHOP`, `DOWNLOAD`, `THIRDPARTY`, `BSP`, a mounted game's folder name (`cstrike`, `hl2`, `tf`)
+  and a Workshop add-on's title. Sandbox's spawn menu lists a mounted game's and an add-on's models with
+  `file.Find(path, <game folder or add-on title>)` (its `gameprops.lua` and `addonprops.lua` content types), and on
+  another player's server those gamemode files run in the server view (they are not under `lua/`, so they are never
+  pinned stock bytes).
+- **`RunString(code, identifier, handleError)`.** With `handleError` true or left out it reports a syntax or runtime
+  error and returns nothing; the calling function continues. With false it returns the error text. The engine's
+  `RunStringEx` pushes a message only for a compile error; a runtime error goes through its protected call.
+- **`hook.GetTable()`** returns the hook library's own table (stock `hook.lua`: `return Hooks`), not a copy; code
+  that clears `hook.GetTable()[event][id]` removes the hook. The view answers copies on purpose: a server's files
+  run before the package's late start, when no event holds a package hook, so a live table handed over then would
+  show the package's hook to a script that kept it.
+- **`package.loaded._G`** is the global table itself, and `package.loaded.<library>` the library: a script in
+  another environment reaches the game's globals through them unless they are answered too.
+- **A package's archive is mounted like any add-on's.** Its `native/manifest.json` and payload are files of the
+  `GAME` and `WORKSHOP` search paths; the journal lists only what the loader deployed, not the archive's own names.
+- **`config_default.cfg`** (the PoC's): every default bind is a command ADR 0368's list of GMod's controls allows.

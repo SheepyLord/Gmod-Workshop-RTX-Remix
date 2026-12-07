@@ -15,6 +15,11 @@ if CLIENT then
 end
 local function clientChoice(tool,key)
  local ply=tool:GetOwner()
+ -- ADR 0371: what the player's client told this server (old userinfo, the synced choices, a host's own ConVar).
+ if SERVER and mmdhl and mmdhl.PlayerSetting then
+  local told=mmdhl.PlayerSetting(ply,'mmdhl_prop_'..key,nil)
+  if told~=nil then return told end
+ end
  if SERVER and (game.SinglePlayer() or (IsValid(ply) and ply.IsListenServerHost and ply:IsListenServerHost())) then
   local value=GetConVar('mmdhl_prop_'..key)
   if value then return value:GetString() end

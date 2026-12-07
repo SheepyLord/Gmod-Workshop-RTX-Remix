@@ -24,5 +24,12 @@ the spawn action without replacing an explicit per-spawn choice.
 `prop_tool_settings` loads the actual Static Prop tool on a listen-server stand-in and checks that a click uses the
 host's local collision, gravity and surface settings even though those ConVars are not userinfo.
 
+Since the review of 2026-12-07 ([ADR 0371](../../docs/decisions/0371-a-hotloader-server-is-told-the-choices-it-reads-without-a-request.md)):
+`userinfo` also sends the server `mmdhl_player_settings` and checks that only the four synced names are kept, per
+player, bounded and at the client's pace, and that old userinfo still wins; `settings_sync` loads the real
+`settings.lua` as the client and checks that nothing is sent to a server without the channel or in single-player,
+and the four choices after the join and after a change; `prop_tool_settings` also clicks as another player whose
+client told the server its choices, and as one that told nothing.
+
 **Output:** `PASS <scenario>`, exit 0; a failed check raises `FAIL <scenario>: <why>` (exit 1).
 **Writes:** nothing on disk.

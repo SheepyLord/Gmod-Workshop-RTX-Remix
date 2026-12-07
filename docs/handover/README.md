@@ -2,6 +2,12 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-07 · Claude · the review before the upload**, the user's "Perform a round of code review for all
+  changes, fix potential issue you found, then push to GitHub and Workshop":
+  [review-2026-12-07-report.md](review-2026-12-07-report.md). Seven findings in the changes since `75752c1b`: the
+  server view's files and `RunString` (ADR 0370), the Hotloader's choices on its own servers (ADR 0371); hook
+  tables that take a server's edits were built and taken out again. The hip swing end (ADR 0369, built by its own session) merged with it. The Workshop hold released on
+  the user's word; the item carries the server view from this upload on.
 - **2026-12-06 · Claude · `codex/rtx-server-si` reviewed, fixed and merged**, the user's "Review, validate and commit /
   merge ... don't upload to workshop, deploy into my field game for me to test first" and their choice "Fix the view
   first": [server-view-merge-report.md](server-view-merge-report.md). The view no longer disconnects (a server

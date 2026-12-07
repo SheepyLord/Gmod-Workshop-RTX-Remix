@@ -51,5 +51,20 @@ TEST_CASE("owned paths: package files use each GMod search path without hiding u
   CHECK(!paths.hidden("lua/includes/init.lua", "GAME"));
   CHECK(paths.hidden("addons/nativeloader/../ordinary", "GAME"));
   CHECK(paths.hidden("C:/outside", "GAME"));
-  CHECK(paths.hidden("anything", "UNKNOWN_REALM"));
+  // ADR 0370: another search path is a part of the game's. Its files are there for a server's Lua (a mounted game's
+  // models, an add-on's by its title, downloads), the package's are not, and no package's native/ folder is.
+  CHECK(!paths.hidden("models/props/cs_office/chair_office.mdl", "cstrike"));
+  CHECK(!paths.hidden("models/*", "Some Workshop Addon"));
+  CHECK(!paths.hidden("sound/server/intro.mp3", "DOWNLOAD"));
+  CHECK(!paths.hidden("maps/*.bsp", "WORKSHOP"));
+  CHECK(!paths.hidden("materials/maps/cubemap.vtf", "BSP"));
+  CHECK(paths.hidden("addons/nativeloader/lua/autorun/client/menu.lua", "THIRDPARTY"));
+  CHECK(paths.hidden("lua/bin/gmsv_nlrtxclient_win64.dll", "WORKSHOP"));
+  CHECK(paths.hidden("C:/outside", "WORKSHOP"));
+  CHECK(paths.hidden("native/manifest.json", "GAME"));
+  CHECK(paths.hidden("native/manifest.json", "WORKSHOP"));
+  CHECK(paths.hidden("NATIVE", "Some Workshop Addon"));
+  CHECK(paths.hidden("native/*", "GAME"));
+  CHECK(!paths.hidden("natives/readme.txt", "GAME"));
+  CHECK(!paths.hidden("native/manifest.json", "DATA"));
 }

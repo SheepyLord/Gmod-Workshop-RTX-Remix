@@ -8,7 +8,7 @@
 -- puts its own rawget or pairs in place of GMod's cannot hand the view's machinery anything.
 local type, rawget, rawset, rawequal, pairs, ipairs, next, select, unpack = type, rawget, rawset, rawequal, pairs,
     ipairs, next, select, unpack
-local pcall, error, tostring, assert = pcall, error, tostring, assert
+local pcall, xpcall, error, tostring, assert = pcall, xpcall, error, tostring, assert
 local setmetatable, getmetatable, setfenv, getfenv = setmetatable, getmetatable, setfenv, getfenv
 local real = _G
 local realCompile = CompileString
@@ -134,6 +134,9 @@ local function serverVisibleLua(path)
 end
 -- A copy of a table with the package's entries left out (string keys of the package's names, its functions, and
 -- records whose `fn` is one, as ULib keeps them), to the given depth. Values are shared, never copied.
+-- Every table to that depth is a copy, also one that holds nothing of the package's (ADR 0370): the server's files
+-- run before the package's late start, so an event's own table handed over then would show the package's hook to a
+-- script that kept it. The price is known: an edit of what hook.GetTable() answers does not reach the game.
 local function withoutOwned(source, depth)
     if type(source) ~= "table" then return source end
     local result = {}
@@ -323,7 +326,7 @@ fileOverrides.Find = function(pattern, realm, sorting)
         local result = {}
         for _, name in ipairs(source) do
             local candidate = folder .. tostring(name)
-            local hidden = ownedPath(name, where) or ownedPath(candidate, where)
+            local hidden = ownedPath(candidate, where)
             if not hidden or (luaRealm(realm) and serverVisibleLua(candidate)) then result[#result + 1] = name end
         end
         return result
@@ -504,9 +507,21 @@ debugOverrides.setmetatable = function(value, meta)
     end
     return debugSetmetatable(value, meta)
 end
+-- package.loaded without the package's modules. A module's entry is what the view answers for that module (ADR
+-- 0370): `_G` is the view, not the game's global table, and a library the view answers through a facade is that
+-- facade, so package.loaded.debug is the debug the server's Lua has.
 local function loadedView()
     local package = library("package")
-    return package and withoutOwned(package.loaded, 1) or nil
+    if not package then return nil end
+    local result = withoutOwned(package.loaded, 1)
+    for key, value in pairs(result) do
+        if value == real then
+            result[key] = environment
+        elseif type(key) == "string" and facadeSource[special[key]] == key and value == rawget(real, key) then
+            result[key] = special[key]
+        end
+    end
+    return result
 end
 -- GMod's own debug.getregistry (includes/util.lua) is not Lua's registry: it returns one table that finds a
 -- metatable by name through FindMetaTable and registers a table written into it. The view's answers the same way
@@ -632,19 +647,36 @@ local function compileIn(source, identifier, handleError)
     return realCompile(source, identifier, handleError)
 end
 special.CompileString = compileIn
+-- GMod's RunString with error handling on (the default) reports a chunk's error and returns: the calling function
+-- goes on (ADR 0370). The view's raised it into the caller, so a server's receiver that runs sent code stopped at
+-- the first chunk that failed. The report is GMod's own ErrorNoHalt, with the chunk's stack and none of the view's.
+local function reportError(reason)
+    local lines = {}
+    for line in (tostring(reason) .. "\n"):gmatch("(.-)\n") do
+        if not find(lower(line), "nativeloader", 1, true) then lines[#lines + 1] = line end
+    end
+    local text = concat(lines, "\n") .. "\n"
+    local report = rawget(real, "ErrorNoHalt")
+    if type(report) ~= "function" then report = rawget(real, "MsgN") end
+    if type(report) == "function" then pcall(report, text) end
+end
+local function withStack(message) return traceback(tostring(message), 2) end
 local function runString(code, identifier, handleError)
     if type(identifier) ~= "string" then identifier = "RunString" end
+    if type(code) ~= "string" then return realCompile(code, identifier, handleError) end
     local chunk = compileIn(code, identifier, false)
     if type(chunk) ~= "function" then
         if handleError == false then return chunk end
-        return realCompile(code, identifier, true)
+        reportError(chunk)
+        return
     end
     if handleError == false then
         local ok, reason = pcall(chunk)
         if not ok then return tostring(reason) end
         return nil
     end
-    return chunk()
+    local ok, reason = xpcall(chunk, withStack)
+    if not ok then reportError(reason) end
 end
 special.RunString = runString
 special.RunStringEx = runString

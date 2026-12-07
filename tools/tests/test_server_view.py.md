@@ -25,3 +25,11 @@ python -I tools\tests\test_server_view.py
 | a kept upvalue table is the live one | `panels` | DLib's way with vgui: the panel table taken from `vgui.GetControlTable`'s upvalue is the game's, so a class registered after it was taken is in it, a class written into it is the game's, and each read gives the same table (a copy left DLib without the game's derma controls in the live check of 2026-12-06) |
 
 **Exit codes:** unittest's. **Side effects:** none.
+
+Since the review of 2026-12-07 ([ADR 0370](../../docs/decisions/0370-the-server-view-answers-files-and-runstring-as-the-game-does.md)):
+`compile` also checks that `RunString` with error handling on reports a runtime and a syntax error once, with the
+chunk's stack and no frame of the view's, runs the chunk up to its error and returns nothing; `hooks` that a table
+a server's script kept from `hook.GetTable()` before the package hooked that event never shows the package's hook;
+`facades` that `file.Find` keeps a folder called `native` inside another folder and leaves the packages' `native`
+out at the game's root; `globals` that `package.loaded._G` and the registry's `_LOADED._G` are the view and a
+facaded library's entry is its facade.

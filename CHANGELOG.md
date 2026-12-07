@@ -6,6 +6,16 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Dynamic Ragdoll Collision Joint: no thigh left folded up on a ragdoll's back (2026-12-06)
+
+- **A ragdoll on its back no longer rests with a thigh folded up towards its chest.** With the Dynamic Ragdoll
+  Collision Joint on, a thigh that went past vertical with the knee bent stayed there, held up by its own weight against
+  the hip's end of range, a pose a relaxed body cannot keep. Now the hip pushes back once the thigh swings more than 85
+  degrees from hanging, forwards, outwards or both, so the leg comes down. Pushed, or under a body lying face down, the
+  hip still folds as far as before ([ADR 0369](docs/decisions/0369-a-hip-folded-past-its-swing-end-is-pushed-back.md)).
+- **Still possible:** a bent leg can stand with its knee up near vertical when its foot rests on the ground. A seated
+  ragdoll leans back a little more against a backrest.
+
 ### RTX on other players' servers (2026-12-06)
 
 - **No more anti-cheat alerts for the RTX reload commands.** Nova Defender 1.12.0 reported `poolrtx_reload` and
@@ -32,6 +42,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
   [ADR 0346](docs/decisions/0346-verified-client-lua-keeps-its-own-global-table.md) to
   [ADR 0349](docs/decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md),
   [ADR 0357](docs/decisions/0357-remote-spawn-menu-survives-late-addon-resets.md)).
+- **Reviewed before the upload.** In that view a server's add-ons read files from every search path (mounted
+  games, Workshop add-ons, downloads, the map) and `RunString` reports a failing chunk and carries on, both as
+  without RTX ([ADR 0370](docs/decisions/0370-the-server-view-answers-files-and-runstring-as-the-game-does.md)).
 - **You stay on the server.** A server add-on's Lua error is reported as without RTX, in your console with its stack
   and to the server, and the game goes on
   ([ADR 0366](docs/decisions/0366-server-script-errors-go-through-gmods-own-protected-call.md)). Where the filter
@@ -53,8 +66,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - **Hotloader, material editor and portal settings stay on your computer.** Nine preferences are no longer sent to
   every server you join. Character and separated-prop choices travel with the action that uses them, and the
   material editor's RTX mode with its existing hello. Single-player and a server you host use your saved choices as
-  before; on another player's server that runs the Model Hotloader, the Static Prop tool places with its default
-  collision, gravity and surface ([ADR 0345](docs/decisions/0345-enhancement-settings-travel-with-actions.md)).
+  before; a server that runs the Model Hotloader is told the Static Prop tool's choices and your NPC health, and
+  no other server is ([ADR 0345](docs/decisions/0345-enhancement-settings-travel-with-actions.md),
+  [ADR 0371](docs/decisions/0371-a-hotloader-server-is-told-the-choices-it-reads-without-a-request.md)).
 - **The debug commands follow the host.** `nativeloader_debug_report` and `nativeloader_debug_run` exist only in
   single-player and on a listen server you host, also after a late start or a map change there, and write nothing
   under `data/` anywhere else. Resetting the classic RTX settings on another server changes only your own

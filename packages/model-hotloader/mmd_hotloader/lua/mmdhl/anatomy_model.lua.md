@@ -19,7 +19,10 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   mean principal inertias and centres of mass. The neutral pose is the bind pose with each upper arm turned to hang
   down; for each joint it keeps the neutral relative rotation, each degree of freedom's axis in the parent's frame (a
   swing's axis turns the bone's far end towards a named direction: forward, back, up, down, left, right, lateral,
-  medial, palm, radial) or a twist's sign, and the inertia of each side about the joint. It also gives the plan's
+  medial, palm, radial) or a twist's sign, and the inertia of each side about the joint. A third kind, `cone`, is the
+  size of the bone's swing from its neutral direction, whichever way (an end only; the hip's `fold` since
+  [ADR 0369](../../../../../docs/decisions/0369-a-hip-folded-past-its-swing-end-is-pushed-back.md); its inertias are
+  taken about the flexion's axis). It also gives the plan's
   stature and moment scale (mass / 70 times stature / 1.75).
 - **Angles:** `A.Angles(plan, q)` reads every joint's angles from world quaternions: the child relative to its parent,
   relative to the neutral pose, split into swing (a rotation vector, projected on the joint's axes) and twist about the
@@ -89,7 +92,8 @@ LuaJIT; [anatomy.lua](anatomy.lua.md) applies it in the game. It defines `mmdhl.
   takes the radius of the anatomical axis it lies closest to in the bind pose), from the rig's segment lengths
   (`anatomy.lua`'s body weights setting uses them).
 - **The data** (end of the file): `A.JOINTS` (spine, neck, shoulders, elbows, wrists, hips, knees, ankles; the
-  clavicles, and since ADR 0301 the wrist's axial turn, are left to their hard limits), `A.COUPLED`, `A.SEGMENTS` and `A.FINGER_DATA` (the relaxed fingers: Lee
+  clavicles, and since ADR 0301 the wrist's axial turn, are left to their hard limits; since ADR 0369 each hip's
+  swing ends at 85 degrees from hanging, flexion and abduction together), `A.COUPLED`, `A.SEGMENTS` and `A.FINGER_DATA` (the relaxed fingers: Lee
   2008's pattern scaled to Su 2005's relaxed means since ADR 0298), each with its source in a comment and in
   [RESEARCH.md](../../../../../docs/RESEARCH.md), "Realistic ragdoll joints (ADR 0295)".
 

@@ -102,10 +102,15 @@ bool OwnedPaths::owns_workshop_item(std::string_view item) const noexcept {
 }
 bool OwnedPaths::hidden(std::string_view path, std::string_view realm) const noexcept {
   try {
-    const auto index = index_of(realm);
-    if (index >= files_.size()) return true;  // unsupported search paths never reveal owned files
+    auto index = index_of(realm);
+    // ADR 0370: any other search path (WORKSHOP, DOWNLOAD, THIRDPARTY, BSP, a mounted game's folder, an add-on's
+    // title) is a part of the game's own and is judged as the game's. Answering "hidden" for everything there left a
+    // server's Lua without any file: Sandbox's spawn menu lists a game's and an add-on's models through them.
+    if (index >= files_.size()) index = static_cast<std::size_t>(Realm::game);
     auto name = normalize(path);
     if (!name) return true;
+    // Every native loader package's archive holds native/ (its manifest and payload); GMod has no such folder.
+    if (index == static_cast<std::size_t>(Realm::game) && (*name == "native" || begins(*name, "native/"))) return true;
     if (const auto wildcard = name->find_first_of("*?"); wildcard != name->npos) {
       name->resize(wildcard);
       while (!name->empty() && name->back() == '/') name->pop_back();

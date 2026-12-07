@@ -281,6 +281,19 @@ elseif scenario=='prop_tool_settings' then
  check(TOOL:LeftClick({})==true,'listen host tool click was refused')
  check(chosen and chosen.collide=='all' and chosen.gravity==false and chosen.physprop=='metal',
   'listen host tool lost its local placement choices')
+ -- ADR 0371: another player's tool on this server places with the choices their client told it.
+ host,chosen=false,nil clock=clock+1
+ mmdhl.PlayerSetting=function(ply,name,default)
+  if ply~=owner then return default end
+  return ({mmdhl_prop_collide='none',mmdhl_prop_gravity='0',mmdhl_prop_physprop='glass'})[name] or default
+ end
+ check(TOOL:LeftClick({})==true,'a remote player\'s tool click was refused')
+ check(chosen and chosen.collide=='none' and chosen.gravity==false and chosen.physprop=='glass',
+  'a remote player\'s tool lost the choices their client told the server')
+ mmdhl.PlayerSetting=function(_,_,default) return default end
+ chosen=nil clock=clock+1
+ check(TOOL:LeftClick({})==true and chosen.collide=='' and chosen.gravity==true,
+  'a client that told nothing does not fall back to the tool\'s own protocol')
 elseif scenario=='spawn_preference' then
  -- Run the actual client request function: the health choice travels with this spawn, not as player userinfo.
  CLIENT,SERVER=true,false
@@ -325,6 +338,64 @@ elseif scenario=='userinfo' then
  check(localGame.frozen==true and localGame.collisionFlags==7,'listen host lost its client settings')
  info.mmdhl_collide_with='3'
  check(mmdhl.GetGlobalSettings(owner).collisionFlags==3,'an old client\'s explicit userinfo was ignored')
+ -- ADR 0371: a client tells a server that runs the Hotloader the choices its Lua reads without a request. Only the
+ -- four synced names are kept, bounded, at the client's pace; they are that player's alone.
+ dedicated,host=true,false
+ check(mmdhl.PlayerSetting(owner,'mmdhl_prop_collide','world')=='world','a remote player has the default before it tells')
+ receive('mmdhl_player_settings',owner,4,'mmdhl_prop_collide','none','mmdhl_npc_health','500',
+  'mmdhl_spawn_frozen','1','mmdhl_prop_physprop',string.rep('x',65))
+ check(mmdhl.PlayerSetting(owner,'mmdhl_prop_collide','world')=='none','a told choice was not kept')
+ check(mmdhl.PlayerSetting(owner,'mmdhl_npc_health','0')=='500','the told NPC health was not kept')
+ check(mmdhl.PlayerSetting(owner,'mmdhl_spawn_frozen','0')=='0','a name outside the synced four was kept')
+ check(mmdhl.PlayerSetting(owner,'mmdhl_prop_physprop','default')=='default','an oversized value was kept')
+ check(mmdhl.PlayerSetting(other,'mmdhl_prop_collide','world')=='world','one player\'s choice reached another')
+ receive('mmdhl_player_settings',owner,1,'mmdhl_prop_collide','all')
+ check(mmdhl.PlayerSetting(owner,'mmdhl_prop_collide','world')=='none','a second message within the pace was taken')
+ clock=clock+1
+ receive('mmdhl_player_settings',owner,1,'mmdhl_prop_collide','all')
+ check(mmdhl.PlayerSetting(owner,'mmdhl_prop_collide','world')=='all','a later change was not taken')
+ info.mmdhl_prop_collide='noplayers'
+ check(mmdhl.PlayerSetting(owner,'mmdhl_prop_collide','world')=='noplayers','an old client\'s userinfo lost to the message')
+elseif scenario=='settings_sync' then
+ -- ADR 0371, the client's side with the real settings.lua: nothing is sent to a server without the channel (one
+ -- that does not run the Hotloader) or in single-player; a server with it gets the four choices after the join and
+ -- after a change.
+ CLIENT,SERVER=true,false
+ mmdhl.CollideDefault,mmdhl.MaxNPCHealth,mmdhl.Collide=6,10000,{character=2,world=1}
+ local values={mmdhl_prop_collide='none',mmdhl_prop_gravity='0',mmdhl_prop_physprop='metal'}
+ local function convar(name)
+  return {GetString=function() return values[name] end,GetInt=function() return tonumber(values[name]) or 0 end,
+   SetInt=function(_,v) values[name]=tostring(v) end,SetString=function(_,v) values[name]=v end}
+ end
+ CreateClientConVar=function(name,default) if values[name]==nil then values[name]=default end return convar(name) end
+ GetConVar=function(name) return values[name]~=nil and convar(name) or nil end
+ local callbacks,single,pooled,written={},false,false,{}
+ cvars={AddChangeCallback=function(name,fn,id) callbacks[name]={fn=fn,id=id} end}
+ timer.Create=function(_,_,_,fn) fn() end timer.Simple=function(_,fn) fn() end
+ game={SinglePlayer=function() return single end}
+ util.NetworkStringToID=function(name) return pooled and name=='mmdhl_player_settings' and 7 or 0 end
+ net.WriteUInt=function(value) written[#written+1]=value end
+ net.WriteString=function(value) written[#written+1]=value end
+ dofile(folder..'/settings.lua')
+ local joined=hooks.InitPostEntity and hooks.InitPostEntity['MMDHL.PlayerSettings']
+ check(type(joined)=='function','no send after the join')
+ joined()
+ check(count('mmdhl_player_settings')==0 and #written==0,'a server without the Hotloader was told the choices')
+ pooled,single=true,true
+ joined()
+ check(count('mmdhl_player_settings')==0,'single-player sent the choices')
+ single=false
+ joined()
+ check(count('mmdhl_player_settings')==1,'a server with the Hotloader was not told after the join')
+ check(table.concat(written,' ')=='4 mmdhl_npc_health 0 mmdhl_prop_collide none mmdhl_prop_gravity 0 mmdhl_prop_physprop metal',
+  'the message is not the four choices: '..table.concat(written,' '))
+ for _,name in ipairs({'mmdhl_prop_collide','mmdhl_prop_gravity','mmdhl_prop_physprop','mmdhl_npc_health'}) do
+  check(callbacks[name] and callbacks[name].id=='MMDHL.PlayerSettings','no change callback for '..name)
+ end
+ check(callbacks.mmdhl_spawn_frozen==nil,'a choice that travels with its request is sent too')
+ values.mmdhl_npc_health='250' written={}
+ callbacks.mmdhl_npc_health.fn()
+ check(count('mmdhl_player_settings')==2 and written[3]=='250','a changed choice was not sent')
 elseif scenario=='separator_place' then
  -- Review finding 21: a piece placed where it was must be at its model (within 64 units of the model's box).
  local placed,placedSettings={},nil

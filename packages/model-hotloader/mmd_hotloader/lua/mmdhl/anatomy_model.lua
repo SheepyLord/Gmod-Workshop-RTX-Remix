@@ -86,7 +86,9 @@ function A.SwingTwist(x,y,z,w)
 end
 
 -- The joints. dof: id; kind 'swing' (an axis across the bone: the rotation that moves the bone's far end towards
--- `dir`, a direction at the neutral pose) or 'twist' (about the bone: positive turns `from` towards `to`).
+-- `dir`, a direction at the neutral pose), 'twist' (about the bone: positive turns `from` towards `to`) or 'cone'
+-- (how far the bone has swung from its neutral direction, whichever way: the size of the swing, never negative; an
+-- end only, hi, mhi and bhi).
 -- Directions: F forward, B back, U up, D down, L/R the character's left/right, LAT/MED away from/towards the
 -- midline, PALM the palm's side, RAD the thumb's side. lo/hi (degrees): where the passive moment reaches mlo (pushing
 -- the angle up) and mhi (pushing it down), N m; blo/bhi: how fast it rises past them, per degree.
@@ -98,7 +100,8 @@ A.JOINTS={}
 A.COUPLED={}
 local function swing(id,dir,lo,hi,mlo,mhi,blo,bhi) return {id=id,kind='swing',dir=dir,lo=lo,hi=hi,mlo=mlo,mhi=mhi,blo=blo,bhi=bhi or blo} end
 local function twist(id,from,to,lo,hi,mlo,mhi,blo,bhi) return {id=id,kind='twist',from=from,to=to,lo=lo,hi=hi,mlo=mlo,mhi=mhi,blo=blo,bhi=bhi or blo} end
-A.Swing,A.Twist=swing,twist
+local function cone(id,hi,mhi,bhi) return {id=id,kind='cone',hi=hi,mhi=mhi,bhi=bhi} end
+A.Swing,A.Twist,A.Cone=swing,twist,cone
 -- Viscous damping in the middle of the range (N m s/rad) and the share of critical damping near the ends.
 A.DAMPING_RATIO=.6
 A.RELAX=.8
@@ -314,6 +317,13 @@ function A.Setup(rig,mass,own,com)
     if al<1e-3 then return nil,def.name..' '..d.id..': the direction runs along the bone' end
     e.axis={qrot(-cx,-cy,-cz,cw,ax,ay,az)}
     e.ic,e.ip=sides(ax,ay,az,false)
+   elseif d.kind=='cone' then
+    -- A cone's direction changes with the pose: its inertias are taken about the axis of the joint's flexion (across
+    -- the bone and the front), which a hip's swing is mostly made of.
+    local vx,vy,vz=directionVector(frame,'F',side,extra)
+    local ax,ay,az,al=norm(cross(xx,xy,xz,vx,vy,vz))
+    if al<1e-3 then return nil,def.name..' '..d.id..': the front runs along the bone' end
+    e.ic,e.ip=sides(ax,ay,az,false)
    else
     local fx,fy,fz=directionVector(frame,d.from,side,extra) local tx,ty,tz=directionVector(frame,d.to,side,extra)
     if not fx then return unknown(d.from) end
@@ -470,6 +480,7 @@ local function jointAngles(j,a,bx,by,bz,bw,out)
  local px,py,pz=qrot(n[1],n[2],n[3],n[4],sx,sy,sz)
  for k,e in ipairs(j.dofs) do
   if e.kind=='swing' then local x=e.axis out[k]=dot(px,py,pz,x[1],x[2],x[3])*DEG+(e.offset or 0)
+  elseif e.kind=='cone' then out[k]=sqrt(px*px+py*py+pz*pz)*DEG
   else out[k]=tw*e.sign*DEG end
  end
  return out
@@ -633,7 +644,9 @@ function A.JointAngle(plan,child,a,b,id)
  local Qx,Qy,Qz,Qw=qmul(-a[1],-a[2],-a[3],a[4],b[1],b[2],b[3],b[4])
  local n=j.Qn local tw,sx,sy,sz=A.SwingTwist(qmul(-n[1],-n[2],-n[3],n[4],Qx,Qy,Qz,Qw))
  if e.kind=='twist' then return tw*e.sign*DEG end
- local px,py,pz=qrot(n[1],n[2],n[3],n[4],sx,sy,sz) local x=e.axis
+ local px,py,pz=qrot(n[1],n[2],n[3],n[4],sx,sy,sz)
+ if e.kind=='cone' then return sqrt(px*px+py*py+pz*pz)*DEG end
+ local x=e.axis
  return dot(px,py,pz,x[1],x[2],x[3])*DEG
 end
 
@@ -820,8 +833,18 @@ A.JOINTS={
  -- Hip: flexion is Riener & Edrich's (A.COUPLED); adduction resisted by 1.276 exp(-0.137 abduction) N m
  -- (Mirshams Shahshahani & Ashton-Miller 2020); abduction end estimated from the AAOS range; rotation's slack region
  -- and 0.8 N m per degree beyond it (van Arkel 2015).
- [12]={name='hip',damping=.4,dofs={swing('flex','F'),swing('abd','LAT',-20,45,19.8,20,.137,.1),twist('rot','F','LAT',-40,45,10,10,.08)}},
- [15]={name='hip',damping=.4,dofs={swing('flex','F'),swing('abd','LAT',-20,45,19.8,20,.137,.1),twist('rot','F','LAT',-40,45,10,10,.08)}},
+ -- The swing's end (ADR 0369): the thigh folded past 85 degrees from hanging, by flexion, abduction or both, is pushed
+ -- back, 12 N m there rising 7 % a degree (34 N m at 100, 69 at 110, 139 at 120). Riener & Edrich's equations hold
+ -- a hip with the knee bent with next to nothing (0.3 N m at 90 with the knee at 90, 11.3 at 120; their terms are the
+ -- hamstrings', which a bent knee slackens), and the hard ranges let the hip flex to 130 (ADR 0299), the end of
+ -- the normal range with the knee bent measured under an examiner's push (AAOS 120, CDC 130-134). A ragdoll on its
+ -- back whose thigh went past vertical was held there by the thigh's own weight, on the hard stop, sometimes against
+ -- the rotation's too, where the abduction's end could no longer move it (two ragdolls in the user's game,
+ -- 2026-12-06). The end's values are estimates, tried on those two: from 85 degrees their thighs came back past
+ -- vertical (from 90 two stayed past it, held by their weight and a foot on the ground). Face down a body's weight
+ -- is estimated to fold a hip to about 115 against it; a push still takes it to the hard stop.
+ [12]={name='hip',damping=.4,dofs={swing('flex','F'),swing('abd','LAT',-20,45,19.8,20,.137,.1),twist('rot','F','LAT',-40,45,10,10,.08),cone('fold',85,12,.07)}},
+ [15]={name='hip',damping=.4,dofs={swing('flex','F'),swing('abd','LAT',-20,45,19.8,20,.137,.1),twist('rot','F','LAT',-40,45,10,10,.08),cone('fold',85,12,.07)}},
  -- Knee and ankle flexion: Riener & Edrich (A.COUPLED); the rest estimated from their ranges.
  [13]={name='knee',damping=.25,dofs={swing('flex','B'),twist('rot','F','LAT',-20,20,5,5,.1)}},
  [16]={name='knee',damping=.25,dofs={swing('flex','B'),twist('rot','F','LAT',-20,20,5,5,.1)}},

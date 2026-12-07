@@ -49,6 +49,9 @@ class AnatomyTests(unittest.TestCase):
     def test_a_spread_leg_is_pulled_back_and_settles(self):
         self.run_lua('step_returns')
 
+    def test_a_thigh_folded_past_its_swing_end_is_pushed_back(self):
+        self.run_lua('hip_fold')
+
     def test_a_joints_reaction_stays_on_its_own_bodies(self):
         self.run_lua('step_reactions')
 

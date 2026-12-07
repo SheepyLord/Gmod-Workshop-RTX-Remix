@@ -27,6 +27,7 @@ function CompileFile(path, showError)
     return nil
 end
 function MsgN() end
+function ErrorNoHalt(text) REPORTED = REPORTED or {} REPORTED[#REPORTED + 1] = tostring(text) end
 jit.util = jit.util or require('jit.util')  -- GMod has it on jit; standalone LuaJIT loads it
 local registry = debug.getregistry()
 function FindMetaTable(name) return registry[name] end
@@ -58,7 +59,7 @@ package.loaded.hook = hook
 file = {
     Read = function(path, realm) return 'content:' .. tostring(path) .. ':' .. tostring(realm) end,
     Exists = function() return true end,
-    Find = function() return {'a.lua', 'remix_x.lua'}, {'remixdir', 'other'} end,
+    Find = function() return {'a.lua', 'remix_x.lua'}, {'remixdir', 'other', 'native'} end,
     Write = function() WROTE = true end,
 }
 util = {IsBinaryModuleInstalled = function() return true end}
@@ -121,7 +122,9 @@ input = {TranslateAlias = function(name) return ALIASES[name] end}
 
 -- The module's natives, then the view ------------------------------------------------------------------------------
 __NATIVELOADER_VIEW_OWNED = function(path, realm)
-    return type(path) == 'string' and type(realm) == 'string' and path:lower():find('remix', 1, true) ~= nil
+    -- As owned_paths.cpp: the package's files, and every package's native/ folder at the game's root.
+    return type(path) == 'string' and type(realm) == 'string'
+        and (path:lower():find('remix', 1, true) ~= nil or path == 'native')
 end
 __NATIVELOADER_VIEW_WORKSHOP = function(item) return item == '3829070317' end
 __NATIVELOADER_VIEW_CONVAR = function(name) return type(name) == 'string' and name:sub(1, 4) == 'rtx_' end
@@ -171,6 +174,12 @@ if scenario == 'globals' then
         RTXServerHud = 'mine'
         assert(RTXServerHud == 'mine', 'a server global of such a name stays readable to the server')
         assert(_G == _G._G, '_G is the view')
+        -- ADR 0370: package.loaded names the view's own tables, never the game's global table.
+        assert(package.loaded._G == _G, 'package.loaded._G is the view')
+        assert(package.loaded.string == string and package.loaded.debug == debug, 'a module entry is the view\'s library')
+        assert(package.loaded.hook == hook and package.loaded.table == table, 'an unfiltered library is the game\'s')
+        assert(package.loaded.rtxfixes == nil, 'a package module is not listed')
+        assert(debug.getregistry()._LOADED._G == _G, 'the registry\'s _LOADED answers the same')
         assert(rawget(_G, 'SomeGlobal') == 2, 'rawget on _G reads the real table')
         rawset(_G, 'RawServerGlobal', 3)
         local names = 0
@@ -191,6 +200,23 @@ elseif scenario == 'hooks' then
     -- The server's hook is the game's table itself (DLib keeps it as its ghook, where the render guard looks).
     server("HOOK_SEEN_BY_SERVER = hook")
     check(rawget(_G, 'HOOK_SEEN_BY_SERVER') == hook, 'the server gets the game\'s hook table, not a copy')
+    -- ADR 0370: what hook.GetTable() answers is a copy down to each event's entries, also for an event the package
+    -- has no hook on yet. The server's files run before the package's late start: a table a script kept from then
+    -- must not show the hook the package adds to that event later.
+    hook.Add('HUDShouldDraw', 'SomeAddon', function() end)
+    server([[
+        KEPT_ALL = hook.GetTable()
+        KEPT_EVENT = KEPT_ALL.HUDShouldDraw
+        assert(KEPT_EVENT.SomeAddon, 'the server sees a stock hook')
+    ]])
+    hook.Add('HUDShouldDraw', 'NLPrivateCarrier_HUDShouldDraw', ownedCarrier)
+    server([[
+        assert(KEPT_EVENT.NLPrivateCarrier_HUDShouldDraw == nil, 'a kept event table shows the package hook')
+        assert(KEPT_ALL.HUDShouldDraw.NLPrivateCarrier_HUDShouldDraw == nil, 'a kept answer shows the package hook')
+        local now = hook.GetTable().HUDShouldDraw
+        assert(now.SomeAddon and now.NLPrivateCarrier_HUDShouldDraw == nil, 'a fresh answer leaves it out too')
+    ]])
+    check(hook.GetTable().HUDShouldDraw.NLPrivateCarrier_HUDShouldDraw ~= nil, 'the package hook is the game\'s')
     -- A ULib-shaped library takes over: it imports hook.GetTable() and redefines the module in place.
     server([[
         local pairs = pairs  -- ULib keeps what it needs as locals before module()
@@ -276,6 +302,17 @@ elseif scenario == 'compile' then
         assert(RUNSTRING_RAN, 'RunString runs in the view')
         assert(RunString('error("boom")', 'id', false):find('boom'), 'handleError false returns the error')
         assert(RunStringEx == RunString, 'RunStringEx is the view\'s')
+        -- ADR 0370: with error handling on (the default) GMod reports the error and the caller goes on.
+        REPORTED = {}
+        local results = {RunString('AFTER_ERROR = 1 error("handled boom")', 'handled')}
+        assert(#results == 0, 'RunString returns nothing after a handled error')
+        assert(AFTER_ERROR == 1, 'the chunk ran up to its error')
+        assert(#REPORTED == 1 and REPORTED[1]:find('handled boom', 1, true), 'the error is reported once')
+        assert(REPORTED[1]:find('stack traceback', 1, true), 'with its stack')
+        assert(not REPORTED[1]:lower():find('nativeloader', 1, true), 'and none of the view\'s frames')
+        assert(select('#', RunString('x = ', 'broken')) == 0, 'a syntax error is reported, not raised')
+        assert(#REPORTED == 2 and REPORTED[2]:find('broken', 1, true), 'the syntax error names its chunk')
+        assert(select('#', RunString('return 5', 'fine')) == 0, 'RunString returns nothing, as GMod\'s')
         assert(type(CompileString('x = 1', 'id')) == 'function', 'CompileString compiles')
         assert(type(CompileString('x = ', 'id', false)) == 'string', 'handleError false returns the syntax error')
         local ok, reason = xpcall(function() return CompileString('x = ', 'broken') end, debug.traceback)
@@ -293,7 +330,12 @@ elseif scenario == 'facades' then
         assert(file.Read('data/remix/settings.txt') == nil, 'a package data file is not there')
         assert(file.Read('maps/x.txt', true) == 'content:maps/x.txt:true', 'file.Read with the legacy realm reads')
         local found, folders = file.Find('lua/*', 'GAME')
-        assert(#found == 1 and found[1] == 'a.lua' and #folders == 1, 'file.Find leaves the package out')
+        -- ADR 0370: a listed name is judged by its whole path. A server folder called "native" inside another folder
+        -- is listed; the packages' native/ folder at the game's root is not.
+        assert(#found == 1 and found[1] == 'a.lua', 'file.Find leaves the package out')
+        assert(#folders == 2 and folders[1] == 'other' and folders[2] == 'native', 'and keeps a folder named native')
+        local _, root = file.Find('*', 'GAME')
+        assert(#root == 1 and root[1] == 'other', 'the packages\' native folder is not listed at the root')
         local commands, completes = concommand.GetTable()
         assert(commands.kill and commands.rtx_reload == nil and completes.rtx_reload == nil, 'commands filtered')
         assert(GetConVar('rtx_quality') == nil and GetConVar('sv_cheats'), 'package convars are not there')

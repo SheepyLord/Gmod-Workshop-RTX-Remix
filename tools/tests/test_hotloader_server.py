@@ -82,6 +82,11 @@ class HotloaderServerTests(unittest.TestCase):
     def test_listen_host_prop_tool_keeps_local_choices(self):
         self.run_lua('prop_tool_settings')
 
+    def test_a_hotloader_server_is_told_the_choices_it_reads_without_a_request(self):
+        # Review of 2026-12-07 (ADR 0371): since ADR 0345 another player's Static Prop tool placed with the defaults
+        # on a server that runs the Hotloader, and their NPC health was lost outside the library's request.
+        self.run_lua('settings_sync')
+
     def test_saved_rigs_are_bounded_and_previews_never_saved(self):
         self.run_lua('rigs')
 

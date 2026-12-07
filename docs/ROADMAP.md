@@ -1,5 +1,17 @@
 # Roadmap
 
+**Review before the upload (2026-12-07).** The user asked for a code review of every change since the item's
+last upload, its findings fixed, then GitHub and the Workshop. Seven findings: on a server you join the view hid
+every file of the search paths it did not know (Sandbox's Games and Addons lists were empty) and its `RunString`
+raised errors into the caller, fixed in ADR 0370 with `native/` hidden in the game's search paths and
+`package.loaded._G` answered as the view; another player's Static Prop tool and NPC health used the defaults on a
+server that runs the Model Hotloader, fixed with a message only such a server gets (ADR 0371); one absolute path
+in a record. Left as known limits: edits of what `hook.GetTable()` answers (handing over the game's own tables
+was built and taken out: a kept table would show the package's later hooks), a server's own names that contain
+one of the package's words, and the package's add-on files under their mounted names. The hip swing end of the Dynamic Ragdoll Collision Joint, handed over by
+its session, went in with it as ADR 0369. The hold was released on the user's word and the item updated.
+[Report](handover/review-2026-12-07-report.md).
+
 **`codex/rtx-server-si` merged after a review (2026-12-06).** The user asked for the branch on `main` and GitHub,
 not on the Workshop, and deployed in their field game first. The review found that the filtered server view
 disconnected players wherever it could not follow a server (any script error, another game version or Lua packer, a

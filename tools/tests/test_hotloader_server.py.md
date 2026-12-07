@@ -32,5 +32,6 @@ python -I -m unittest discover -s tools/tests -p test_hotloader_server.py    # f
 | `test_a_piece_placed_where_it_was_is_at_its_model` | Finding 21: the Mesh Separator's in-place placement 1000 units from its model is refused; at its model it goes on |
 | `test_saved_rigs_are_bounded_and_previews_never_saved` | Finding 4: of 20 player rigs of one model the newest 16 stay in `approved.json` (with the arms rigs they name; old previews go) and the newest 4 are registered at the map's start; arms previews stay out of `approved.json`, 64 kept this session (sliced from `sharing.lua`) |
 | `test_remote_shapes_the_module_dropped_are_asked_for_again` | MH-05: a shape `PublishRemoteScene` says it dropped is requested again when a frame names it; one the module refused waits ten seconds |
+| `test_a_hotloader_server_is_told_the_choices_it_reads_without_a_request` | Review of 2026-12-07, ADR 0371: the client sends the Static Prop tool's collision, gravity and surface and the NPC health only to a server that pooled `mmdhl_player_settings`, after the join and after a change, never in single-player |
 
 LuaJIT is optional: without it (CI) the tests are skipped. Writes only its scratch file. Exit code 0 on success.

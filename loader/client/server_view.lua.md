@@ -234,3 +234,17 @@ stock menu was created before the verified bootstrap. It also leaves menu data
 reachable through ordinary server Lua UI inspection; the menu is a known
 visibility trade-off. The copied-field screenshot and server-view probe found the tab and panel
 on both sides of a dedicated-server map change.
+
+## Review of 2026-12-07 (ADR 0370)
+
+- `RunString` and `RunStringEx` with error handling on (the default) run the chunk protected, report its error
+  through GMod's `ErrorNoHalt` with the chunk's stack and none of the view's frames, and return nothing, as GMod's
+  do; a syntax error is reported the same way. With `handleError` false the error text is returned.
+- `hook.GetTable()` and `hook.GetULibTable()` still answer copies down to each event's entries. Handing over an
+  event's own table where the package has no hook was built and taken out: a script that kept it from before the
+  package's late start would see the package's hook in it later. An edit of the answer does not reach the game.
+- `package.loaded` (and the registry's `_LOADED`) names the view's own tables: `_G` is the view, a facaded
+  library's entry is its facade.
+- `file.Find` judges each listed name by its whole path; the module judges a search path it does not project
+  (`WORKSHOP`, `DOWNLOAD`, a mounted game's folder, an add-on's title) as the game's own, and hides `native/` there
+  ([ADR 0370](../../docs/decisions/0370-the-server-view-answers-files-and-runstring-as-the-game-does.md)).

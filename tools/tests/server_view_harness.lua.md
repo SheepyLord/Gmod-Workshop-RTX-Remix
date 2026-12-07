@@ -21,5 +21,9 @@ Scenarios: `globals`, `hooks`, `metatables`, `introspection`, `compile`, `facade
 `keys`; what each checks is in
 [`test_server_view.py.md`](test_server_view.py.md).
 
+Since the review of 2026-12-07 (ADR 0370) it also stands in for `ErrorNoHalt` (what `RunString` reports is kept in
+`REPORTED`), lists a folder called `native`, and its owned-path stand-in hides `native` at the game's root as
+`owned_paths.cpp` does.
+
 **Output:** `PASS <scenario>` on stdout and exit 0; `FAIL <scenario>: <why>` on stderr and exit 1.
 **Side effects:** none. Run by [`test_server_view.py`](test_server_view.py.md).

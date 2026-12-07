@@ -223,8 +223,14 @@ function scenarios.angles_injected()
   near(angleOf(p,t,c[5],c[6]),c[7],.5,c[1])
   -- and nothing else of that joint
   local j=p.jointOf[c[5]]
-  -- (a turn about an axis not quite square to a bone, the foot's, also twists it a little)
-  for k,e in ipairs(j.dofs) do if e.id~=c[6] then near(j.angle[k],0,1,c[1]..': '..e.id) end end
+  -- (a turn about an axis not quite square to a bone, the foot's, also twists it a little; a hip's swing end reads
+  -- the size of any swing: a flexion's or an abduction's, not a rotation's)
+  for k,e in ipairs(j.dofs) do
+   if e.id~=c[6] then
+    local want=(e.kind=='cone' and c[6]~='rot') and math.abs(c[7]) or 0
+    near(j.angle[k],want,1,c[1]..': '..e.id)
+   end
+  end
  end
  -- The shoulder from its A pose: down to the side, then forwards; the elbow and wrist flexed.
  for _,side in ipairs({1,-1}) do
@@ -331,6 +337,45 @@ local function momentAt(p,angles,child,id)
  A.Moments(p)
  local j=p.jointOf[child] return j.moment[j.byId[id].index]
 end
+-- The hip's swing end (ADR 0369): how far the thigh has swung from hanging, whichever way, and a push back from 85
+-- degrees on; nothing while the thigh hangs or swings within its range with the pull inside the range let go; a thigh
+-- folded past vertical with the knee bent, which Riener & Edrich's terms hold with next to nothing, pushed back hard.
+function scenarios.hip_fold()
+ local rig=makeRig() local p=plan(rig)
+ for _,hip in ipairs({12,15}) do
+  local j=p.jointOf[hip] local e=j.byId.fold
+  check(e and e.kind=='cone','hip '..hip..' has its swing end')
+  local function fold(q) A.Angles(p,q) return j.angle[e.index] end
+  local side=hip==12 and 1 or -1
+  near(fold(bindQ(rig)),0,.5,'hip '..hip..' hanging')
+  near(fold(turn(bindQ(rig),hip,LEFT,-100)),100,.5,'hip '..hip..' flexed 100')
+  near(fold(turn(bindQ(rig),hip,FWD,30*side)),30,.5,'hip '..hip..' abducted 30')
+  near(fold(turn(bindQ(rig),hip,UP,30*side)),0,1,'hip '..hip..' turned about the thigh 30')
+  -- abducted 40, then flexed 80: the size of the swing is the angle between the thigh's direction and its hanging one
+  local q2=turn(turn(bindQ(rig),hip,FWD,40*side),hip,LEFT,-80)
+  local b0,b1=bindQ(rig)[hip],q2[hip]
+  local x0={A.QRot(b0[1],b0[2],b0[3],b0[4],1,0,0)} local x1={A.QRot(b1[1],b1[2],b1[3],b1[4],1,0,0)}
+  local between=math.deg(math.acos(math.max(-1,math.min(1,x0[1]*x1[1]+x0[2]*x1[2]+x0[3]*x1[3]))))
+  near(fold(q2),between,.5,'hip '..hip..' abducted 40 and flexed 80')
+  check(between>80,'hip '..hip..': abducted and flexed swings it further than the flexion alone: '..between)
+  local q=turn(bindQ(rig),hip,LEFT,-100)
+  near(A.JointAngle(p,hip,q[0],q[hip],'fold'),100,.5,'hip '..hip..': JointAngle reads the swing')
+ end
+ local e=p.jointOf[12].byId.fold
+ near(A.Moment(e,85),-12,1e-9,'12 N m at its end')
+ check(A.Moment(e,120)<-130,'more than 130 N m at 120: '..A.Moment(e,120))
+ check(math.abs(A.Moment(e,60,1))<1,'next to nothing at 60 with the pull inside the range let go: '..A.Moment(e,60,1))
+ -- Folded 120 with the knee bent 130, as the settings come (the pull inside the ranges let go): along the flexion the
+ -- hip's own terms push back with under 15 N m, the swing's end with more than 130.
+ local j=p.jointOf[12] local k=p.jointOf[13]
+ for _,jj in ipairs(p.joints) do jj.angle=jj.angle or {} for n=1,#jj.dofs do jj.angle[n]=0 end end
+ j.angle[j.byId.flex.index]=120 j.angle[e.index]=120 k.angle[k.byId.flex.index]=130
+ A.Moments(p,{limpness=1})
+ local own,fold=j.moment[j.byId.flex.index],j.moment[e.index]
+ check(own>-15,'the hip\'s own terms hold a bent knee\'s thigh with little: '..own)
+ check(fold<-130,'the swing\'s end pushes it back: '..fold)
+end
+
 -- Riener & Edrich 1999's own values at known postures (hip and knee flexion, ankle plantarflexion positive in the
 -- paper; here the ankle's dorsiflexion is positive and its moment turned): both legs.
 function scenarios.riener()
@@ -785,12 +830,15 @@ function scenarios.passive()
  for _,j in ipairs(p.joints) do
   local a,b=q[j.parent],q[j.child] local g=A.JointGradients(j,a,b)
   for k,e in ipairs(j.dofs) do
-   local ax,ay,az
-   if e.kind=='swing' then local x=e.axis ax,ay,az=A.QRot(a[1],a[2],a[3],a[4],x[1],x[2],x[3])
-   else ax,ay,az=A.QRot(b[1],b[2],b[3],b[4],e.sign,0,0) end
-   local gk=g[k]
-   near(gk[1]*ax+gk[2]*ay+gk[3]*az,1,1e-4,j.name..' '..e.id..' at the neutral pose: the gradient is the axis')
-   near(gk[1]*gk[1]+gk[2]*gk[2]+gk[3]*gk[3],1,1e-4,j.name..' '..e.id..': of length 1')
+   -- (a swing's size has no direction at the neutral pose, where its end pushes with nothing: the hip's fold)
+   if e.kind~='cone' then
+    local ax,ay,az
+    if e.kind=='swing' then local x=e.axis ax,ay,az=A.QRot(a[1],a[2],a[3],a[4],x[1],x[2],x[3])
+    else ax,ay,az=A.QRot(b[1],b[2],b[3],b[4],e.sign,0,0) end
+    local gk=g[k]
+    near(gk[1]*ax+gk[2]*ay+gk[3]*az,1,1e-4,j.name..' '..e.id..' at the neutral pose: the gradient is the axis')
+    near(gk[1]*gk[1]+gk[2]*gk[2]+gk[3]*gk[3],1,1e-4,j.name..' '..e.id..': of length 1')
+   end
   end
  end
 end

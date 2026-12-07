@@ -17,7 +17,7 @@ python tools\tests\test_hotloader_anatomy.py
 The tests: Source's angle convention both ways; swing and twist; the character's frame and palms; the angles of known
 poses on both sides of the body; one-joint moments that rise only at the ends of a range; Riener & Edrich's published
 moments at known postures and the hamstring and gastrocnemius couplings; internal, finite impulses; a spread leg pulled
-back into its range that comes to rest; a joint's reaction kept on its own bodies (ADR 0301; it was a light pelvis
+back into its range that comes to rest; a thigh folded past its swing end pushed back (ADR 0369); a joint's reaction kept on its own bodies (ADR 0301; it was a light pelvis
 sharing a hip's reaction with the torso); no push on a hand turned about its own long axis, and the light joints'
 anatomical ranges within their soft ends (ADR 0301); no work done by the joints round closed loops of the leg, and a pelvis several joints share not corrected once by each
 (ADR 0304); the fingers' bind pose and flexion towards the palm, their rest, tenodesis and

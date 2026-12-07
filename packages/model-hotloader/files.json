@@ -58,14 +58,14 @@
    "imported": "2026-12-05T05:50:18+00:00"
   },
   "mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua": {
-   "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua",
+   "source": "<repo>\\out\\worktrees\\rv7\\out\\review-stage\\model-hotloader\\mmd_hotloader\\lua\\weapons\\gmod_tool\\stools\\mmdhl_prop.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/rv7",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "c88aa98da81fd237e630a1e367daec5046bb31f8",
+    "commit": "93be020315747334b0be7c18cbe4fd1576846d8d",
     "dirty": false
    },
-   "imported": "2026-12-05T12:28:30+00:00"
+   "imported": "2026-12-07T04:42:18+00:00"
   },
   "mmd_hotloader/resource/localization/ru/mmdhl.properties": {
    "source": "<repo>/packages/model-hotloader/mmd_hotloader/resource/localization/ru/mmdhl.properties",
@@ -1171,24 +1171,24 @@
    "imported": "2026-12-05T07:31:14+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua",
+   "source": "<repo>\\out\\worktrees\\rv7\\out\\review-stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua",
    "git": {
-    "repository": "<repo>",
-    "remote": "origin",
-    "commit": "390b7a4d3241f9bfcadbbc9fc27f1aeb11b58d64",
+    "repository": "<repo>/out/worktrees/rv7",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "93be020315747334b0be7c18cbe4fd1576846d8d",
     "dirty": false
    },
-   "imported": "2026-12-02T12:31:00+00:00"
+   "imported": "2026-12-07T04:42:17+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua.md": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua.md",
+   "source": "<repo>\\out\\worktrees\\rv7\\out\\review-stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua.md",
    "git": {
-    "repository": "<repo>",
-    "remote": "origin",
-    "commit": "390b7a4d3241f9bfcadbbc9fc27f1aeb11b58d64",
+    "repository": "<repo>/out/worktrees/rv7",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "93be020315747334b0be7c18cbe4fd1576846d8d",
     "dirty": false
    },
-   "imported": "2026-12-02T12:31:00+00:00"
+   "imported": "2026-12-07T04:42:17+00:00"
   },
   "mmd_hotloader/lua/mmdhl/physics_editor_ui.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\physics_editor_ui.lua",
@@ -1471,24 +1471,24 @@
    "imported": "2026-12-05T01:02:44+00:00"
   },
   "mmd_hotloader/lua/mmdhl/settings.lua": {
-   "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/mmdhl/settings.lua",
+   "source": "<repo>\\out\\worktrees\\rv7\\out\\review-stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\settings.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/rv7",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "c88aa98da81fd237e630a1e367daec5046bb31f8",
+    "commit": "93be020315747334b0be7c18cbe4fd1576846d8d",
     "dirty": false
    },
-   "imported": "2026-12-05T12:04:56+00:00"
+   "imported": "2026-12-07T04:42:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/settings.lua.md": {
-   "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/mmdhl/settings.lua.md",
+   "source": "<repo>\\out\\worktrees\\rv7\\out\\review-stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\settings.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/rv7",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "c88aa98da81fd237e630a1e367daec5046bb31f8",
+    "commit": "93be020315747334b0be7c18cbe4fd1576846d8d",
     "dirty": false
    },
-   "imported": "2026-12-05T12:04:56+00:00"
+   "imported": "2026-12-07T04:42:18+00:00"
   },
   "mmd_hotloader/lua/mmdhl/actors.lua.md": {
    "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/mmdhl/actors.lua.md",
@@ -1541,14 +1541,14 @@
    "imported": "2026-12-05T12:04:56+00:00"
   },
   "mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua.md": {
-   "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua.md",
+   "source": "<repo>\\out\\worktrees\\rv7\\out\\review-stage\\model-hotloader\\mmd_hotloader\\lua\\weapons\\gmod_tool\\stools\\mmdhl_prop.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/rv7",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "c88aa98da81fd237e630a1e367daec5046bb31f8",
+    "commit": "93be020315747334b0be7c18cbe4fd1576846d8d",
     "dirty": false
    },
-   "imported": "2026-12-05T12:28:30+00:00"
+   "imported": "2026-12-07T04:42:18+00:00"
   }
  },
  "files": {
@@ -1989,15 +1989,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
-   "size": 65813,
-   "sha256": "effa19ade372a702e9bd37362fa1416790e3754d0e5277f7104f325d3d4fc773",
-   "mtime_ns": 1796213379773554400,
+   "size": 67854,
+   "sha256": "4b8bd9cb4d95126b3963c87baea7994e0387ef78a9fd9e50766b859294ad0367",
+   "mtime_ns": 1796618085293791200,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua.md": {
-   "size": 10262,
-   "sha256": "61edd4dbc76c16e025439042c2b597674ef818a9cb58bbf16d5f1351e4e7122f",
-   "mtime_ns": 1796213379774059700,
+   "size": 10648,
+   "sha256": "7c484904a501795a73dad26c7e08a426a1df2a7dcd386fe7a3d14a3c1fd8a230",
+   "mtime_ns": 1796618085340482100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_ui.lua": {
@@ -2373,15 +2373,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/settings.lua": {
-   "size": 5391,
-   "sha256": "98ae73d668174183d1a8238567fb812292b1db9d62c5bb8896f96aba0e25f8f6",
-   "mtime_ns": 1796472004600938400,
+   "size": 7533,
+   "sha256": "688a9793cef5bd9c504fadbbc3092e0e6b19eeb3b43f6c95d029a4840861f60c",
+   "mtime_ns": 1796618279686322100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/settings.lua.md": {
-   "size": 720,
-   "sha256": "104357fb76992042ed365bc948083282ab3be6146b705b7d7e3886141a8e5d52",
-   "mtime_ns": 1796472256920768400,
+   "size": 1363,
+   "sha256": "be0e7ddf3b9be1f57244a6eefb17bf77a0c9a96e4bc616fb2c5bcf0956f25a40",
+   "mtime_ns": 1796618478327605500,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/sharing.lua": {
@@ -2433,15 +2433,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua": {
-   "size": 6237,
-   "sha256": "b00bd96085cc27ca550c4e7ebc4ad625546c7f781f51a5d9fc107f59e550197a",
-   "mtime_ns": 1796473663340315600,
+   "size": 6507,
+   "sha256": "7c53dc92a75e594f6dad63112c5ce4d45244e588cab381bdd6f23333f065a665",
+   "mtime_ns": 1796618279687322700,
    "stored": "plain"
   },
   "mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_prop.lua.md": {
-   "size": 923,
-   "sha256": "6de5087353b26ebead64a49c3f67ab1f417651d7cfdc441c3f42173d0bcded06",
-   "mtime_ns": 1796473663340315600,
+   "size": 1042,
+   "sha256": "f990a7aee01834f6e5271dc77b224fdbcf82df201314335c3831ea1a55951fc6",
+   "mtime_ns": 1796618478327605500,
    "stored": "plain"
   },
   "mmd_hotloader/lua/weapons/gmod_tool/stools/mmdhl_separator.lua": {

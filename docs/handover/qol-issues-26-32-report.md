@@ -2,7 +2,8 @@
 
 A QoL round given by the coordinating session: issues 32 (RTX Water's simulation quality, and a higher setting),
 31, 29, 27 and 26 of `SheepyLord/Gmod-Workshop-RTX-Remix`. Branch `qol-issues-32-26` in `out/worktrees/qi`, from
-`origin/main` `23b8b4d8`; nothing committed to `main`, pushed, published or posted on GitHub. Claude did the round;
+`origin/main` `23b8b4d8`, merged into `main` as `3c34f806` and published on 2026-12-07 as `0.0.0-dev.20261207191157+ef4cb62f` (item 3829070317) on the user's "Yes, merge and publish"; nothing
+posted on GitHub. Claude did the round;
 an Opus subagent wrote and built RTX Water's native patch, which Claude reviewed and tested in the game. PoC runs
 01-08 under `out/qi/poc` of the worktree (git-ignored: probes, driver, evidence and screenshots).
 
@@ -99,8 +100,9 @@ French "Ultra" recorded as reviewed-identical); "Wave detail" left the catalogs.
 
 ## Not done / for the user
 
-- Push, merge and the Workshop upload: the coordinating session's and the user's decision (a push of `main` uploads
-  item 3829070317). No GitHub comment posted.
+- Replies on the GitHub issues: none posted. The merge and the upload were done on the user's "Yes, merge and
+  publish" (the gate passed again on `3c34f806`, the commit pushed to `main`; item 3829070317 took
+  `0.0.0-dev.20261207191157+ef4cb62f`).
 - Ultra as RTX Water's default (see above).
 - The Model Hotloader's bone scale and its characters' own bones for bone tools (issue 29's remainder).
 - The Release gate, `tools\test.ps1 -Config Release` in `out/worktrees/qi` with `NL_FIXES_CLONE` set, passed on

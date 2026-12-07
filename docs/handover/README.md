@@ -3,8 +3,8 @@
 ## Claude and Codex handoffs
 
 - **2026-12-07 · Claude · GitHub issues 26, 27, 29, 31 and 32**, given by the coordinating session as QoL fixes:
-  [qol-issues-26-32-report.md](qol-issues-26-32-report.md). Branch `qol-issues-32-26` (`out/worktrees/qi`), not
-  merged or pushed. RTX Water High by default with a Simulation quality Ultra and its third native patch built into
+  [qol-issues-26-32-report.md](qol-issues-26-32-report.md). Branch `qol-issues-32-26` (`out/worktrees/qi`),
+  merged into `main` as `3c34f806` and published on 2026-12-07 as `0.0.0-dev.20261207191157+ef4cb62f`. RTX Water High by default with a Simulation quality Ultra and its third native patch built into
   both modules (ADR 0374; Ultra as the default left to the user); GMod's widgets and Ragdoll Mover's discs drawn
   under RTX (ADR 0375); translated model names with their original (ADR 0373); the MMD player's hidden debug windows
   hide the actors' tags (ADR 0372). Issue 29's remainder (bone scale, a character's own bones) needs the Model

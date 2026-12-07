@@ -1,6 +1,6 @@
 # Roadmap
 
-**GitHub issues 26, 27, 29, 31 and 32 (2026-12-07, on branch `qol-issues-32-26`, not merged).** Given by the
+**GitHub issues 26, 27, 29, 31 and 32 (2026-12-07, merged into `main` as `3c34f806` and published on 2026-12-07 as `0.0.0-dev.20261207191157+ef4cb62f`).** Given by the
 coordinating session as QoL fixes. RTX Water: High and 60 updates by default, a Simulation quality Ultra with a third
 native patch built into both modules (ADR 0374; Ultra as the default left to the user). GMod's widgets (Edit Bones)
 drawn over the path-traced picture from the main view, Ragdoll Mover's plain discs in RTX sessions (ADR 0375). A

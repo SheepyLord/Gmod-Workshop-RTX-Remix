@@ -7,6 +7,7 @@
 #include "former_rtx.h"
 #include "leftovers.h"
 #include "owned_paths.h"
+#include "server_keys.h"
 #include "steam_switch.h"
 #include "stock_lua.h"
 #include "system_facts.h"
@@ -41,6 +42,8 @@ namespace Type = GarrysMod::Lua::Type;
 std::optional<nl::client::Catalog> catalog;
 std::optional<nl::client::OwnedPaths> owned_paths;
 std::unordered_set<std::string> owned_convars;
+// ADR 0368: the key and mouse-button enum names (KEY_P) the server's client Lua of the current realm names.
+std::unordered_set<std::string> server_key_names;
 std::string convar_key(std::string_view name) {
   if (name.empty() || name.find('\0') != name.npos) return {};
   std::string key(name);
@@ -258,6 +261,25 @@ LUA_FUNCTION_STATIC(ViewOwnedConVar) {
   LUA->PushBool(!key.empty() && owned_convars.contains(key));
   return 1;
 }
+// ADR 0368: the view hands each source it compiles to NoteKeys; KeyNamed answers whether a key enum was named.
+LUA_FUNCTION_STATIC(ViewNoteKeys) {
+  unsigned length = 0;
+  const char* source = LUA->IsType(1, Type::String) ? LUA->GetString(1, &length) : nullptr;
+  if (source) {
+    try { nl::client::server_keys::collect(std::string_view(source, length), server_key_names); } catch (...) { }
+  }
+  return 0;
+}
+LUA_FUNCTION_STATIC(ViewKeyNamed) {
+  unsigned length = 0;
+  const char* name = LUA->IsType(1, Type::String) ? LUA->GetString(1, &length) : nullptr;
+  bool named = false;
+  if (name && length > 0 && length < 64) {
+    try { named = server_key_names.contains(std::string(name, length)); } catch (...) { named = false; }
+  }
+  LUA->PushBool(named);
+  return 1;
+}
 LUA_FUNCTION_STATIC(ViewServerLuaFile) {
   unsigned length = 0;
   const char* path = LUA->IsType(1, Type::String) ? LUA->GetString(1, &length) : nullptr;
@@ -366,6 +388,7 @@ LUA_FUNCTION_STATIC(PackedStockLua) {
                 (nl::client::stock_lua::matches(origin_build, name, std::string_view(source, source_size)) ||
                  reviewed_hook);
       if (matched && reviewed_hook) reviewed_hook_seen = true;
+      if (!matched) nl::client::server_keys::collect(std::string_view(source, source_size), server_key_names);
       if (tracing())
         origin_trace_line("packed_compile\t" + trace_field(name) + "\t" +
                           (matched ? "stock" : "server") + "\t" +
@@ -535,6 +558,7 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
     if (server_view_state != lua) {
       server_view_state = lua; server_view_ref = -1; server_view_finish_ref = -1; server_view_refresh_ref = -1;
       server_view_env_ref = -1;
+      server_key_names.clear();
     }
     if (server_view_ref < 0) {
       // ADR 0364: the live view needs only the module's answers about what the package owns.
@@ -549,6 +573,10 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
       raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_SERVER_LUA");
       lua->PushCFunction(ViewInclude);
       raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_INCLUDE");
+      lua->PushCFunction(ViewNoteKeys);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_NOTE_KEYS");
+      lua->PushCFunction(ViewKeyNamed);
+      raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_KEY_NAMED");
       lua->PushBool(!origin_trace_path().empty());
       raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_DIAGNOSTIC");
       const bool initialized = lua->RunStringEx("@nativeloader/server-view-bootstrap", "",
@@ -558,6 +586,8 @@ std::optional<bool> intercept_origin_fixture(void* state, const char* filename, 
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_CONVAR");
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_SERVER_LUA");
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_INCLUDE");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_NOTE_KEYS");
+      lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_KEY_NAMED");
       lua->PushNil(); raw_set(lua, GarrysMod::Lua::SPECIAL_GLOB, "__NATIVELOADER_VIEW_DIAGNOSTIC");
       if (!initialized || lua->Top() != top + 4 ||
           !lua->IsType(-1, Type::Table) || !lua->IsType(-2, Type::Function) ||
@@ -1277,6 +1307,7 @@ GMOD_MODULE_CLOSE() {
     menu = nullptr; client = nullptr; shared = nullptr; catalog.reset(); verified_root.clear(); rtx_item.clear();
     owned_paths.reset();
     owned_convars.clear();
+    server_key_names.clear();
     footprints.clear();
   }
   return 0;

@@ -31,11 +31,14 @@ local ownedConvarNative = rawget(real, "__NATIVELOADER_VIEW_CONVAR")
 local serverLuaNative = rawget(real, "__NATIVELOADER_VIEW_SERVER_LUA")
 local includeNative = rawget(real, "__NATIVELOADER_VIEW_INCLUDE")
 local diagnostic = rawget(real, "__NATIVELOADER_VIEW_DIAGNOSTIC") == true
+local noteKeysNative = rawget(real, "__NATIVELOADER_VIEW_NOTE_KEYS")
+local keyNamedNative = rawget(real, "__NATIVELOADER_VIEW_KEY_NAMED")
 for _, key in ipairs({"__NATIVELOADER_VIEW_FILTER", "__NATIVELOADER_VIEW_PRIVATE_HOOKS",
     "__NATIVELOADER_VIEW_STOCK_API", "__NATIVELOADER_VIEW_CARRIER", "__NATIVELOADER_VIEW_GLOBAL_SNAPSHOT",
     "__NATIVELOADER_VIEW_REVIEWED_HOOK", "__NATIVELOADER_VIEW_CLONE", "__NATIVELOADER_VIEW_OWNED",
     "__NATIVELOADER_VIEW_WORKSHOP", "__NATIVELOADER_VIEW_CONVAR", "__NATIVELOADER_VIEW_SERVER_LUA",
-    "__NATIVELOADER_VIEW_INCLUDE", "__NATIVELOADER_VIEW_DIAGNOSTIC"}) do
+    "__NATIVELOADER_VIEW_INCLUDE", "__NATIVELOADER_VIEW_DIAGNOSTIC", "__NATIVELOADER_VIEW_NOTE_KEYS",
+    "__NATIVELOADER_VIEW_KEY_NAMED"}) do
     rawset(real, key, nil)
 end
 local function note(message)
@@ -619,6 +622,7 @@ local function compileIn(source, identifier, handleError)
     if type(source) ~= "string" or type(identifier) ~= "string" then
         return realCompile(source, identifier, handleError)
     end
+    if type(noteKeysNative) == "function" then pcall(noteKeysNative, source) end  -- ADR 0368
     local chunk = realCompile(source, identifier, false)
     if type(chunk) == "function" then
         setfenv(chunk, environment)
@@ -914,6 +918,98 @@ local function refresh(privateTools)
     pcall(wrapHookAnswers)
     local ok, reason = pcall(syncOwnedToolMenu, privateTools)
     if not ok then note("NL_MENU_SYNC failed=" .. tostring(reason)) end
+end
+
+-- Keys the server's own Lua uses (ADR 0368). A server's mode or interface may take keys of its own: P for voice, F3
+-- for a menu. On a key whose enum the server's client Lua names (KEY_P, MOUSE_4; the module notes each name in what
+-- the view compiles and in packed code), the player's own bind runs only where it is one of GMod's controls, a
+-- setting, a command of the server's own Lua or of the game's, or an alias of those. Another add-on's command, the
+-- package's own, or one this game does not have gives way there, so the key does what the server's mode does with it
+-- and nothing else. Binds on every other key run as always. Single-player and a server the player hosts have no view.
+local keyEnumNames = {}
+for name, value in pairs(real) do
+    if type(name) == "string" and type(value) == "number"
+        and (sub(name, 1, 4) == "KEY_" or sub(name, 1, 6) == "MOUSE_") then
+        local names = keyEnumNames[value]
+        if not names then
+            names = {}
+            keyEnumNames[value] = names
+        end
+        names[#names + 1] = name
+    end
+end
+local function serverUsesKey(code)
+    local names = type(code) == "number" and keyEnumNames[code]
+    if not names or type(keyNamedNative) ~= "function" then return false end
+    for index = 1, #names do
+        if keyNamedNative(names[index]) == true then return true end
+    end
+    return false
+end
+-- GMod's own controls: what its keyboard options and default binds run (cfg/config_default.cfg, kb_act.lst), chat,
+-- the Sandbox spawn and tool commands.
+local gameControls = {}
+for _, name in ipairs({"+forward", "+back", "+moveleft", "+moveright", "+moveup", "+movedown", "+left", "+right",
+    "+lookup", "+lookdown", "+strafe", "+klook", "+mlook", "+jlook", "+jump", "+duck", "+speed", "+walk", "+attack",
+    "+attack2", "+attack3", "+reload", "+use", "+zoom", "+showscores", "+score", "+voicerecord", "+menu",
+    "+menu_context", "+graph", "impulse", "lastinv", "invnext", "invprev", "phys_swap", "use", "cancelselect",
+    "toggleconsole", "showconsole", "hideconsole", "pause", "jpeg", "screenshot", "save", "load", "quit", "exit",
+    "disconnect", "retry", "kill", "explode", "say", "say_team", "messagemode", "messagemode2", "gm_showhelp",
+    "gm_showteam", "gm_showspare1", "gm_showspare2", "gmod_undo", "undo", "gmod_cleanup", "noclip", "incrementvar",
+    "toggle", "gm_spawn", "gm_spawnsent", "gm_spawnswep", "gm_spawnvehicle", "gm_spawnnpc", "gm_giveswep",
+    "gmod_tool", "gmod_camera"}) do
+    gameControls[name] = true
+end
+-- The commands of a bind: split at semicolons outside quotes.
+local function bindCommands(bind)
+    local commands, start, quoted = {}, 1, false
+    for index = 1, #bind do
+        local ch = sub(bind, index, index)
+        if ch == "\"" then
+            quoted = not quoted
+        elseif ch == ";" and not quoted then
+            commands[#commands + 1] = sub(bind, start, index - 1)
+            start = index + 1
+        end
+    end
+    commands[#commands + 1] = sub(bind, start)
+    return commands
+end
+local bindAllowed
+local function commandAllowed(command, depth)
+    local name = match(command, "^%s*([^%s\"]+)")
+    if not name then return true end
+    name = lower(name)
+    if sub(name, 1, 1) == "-" then name = "+" .. sub(name, 2) end
+    if gameControls[name] or match(name, "^slot%d+$") then return true end
+    -- A command of Lua: the server's own, or GMod's, may run; the package's gives way.
+    local commands = library("concommand")
+    local list = commands and type(commands.GetTable) == "function" and commands.GetTable()
+    local callback = type(list) == "table" and list[name]
+    if callback ~= nil then return not ownedFunction(callback) end
+    if realConVarExists(name) == true then return true end
+    local input = library("input")
+    local alias = input and type(input.TranslateAlias) == "function" and input.TranslateAlias(name)
+    if type(alias) == "string" and depth < 4 then return bindAllowed(alias, depth + 1) end
+    return false
+end
+bindAllowed = function(bind, depth)
+    local commands = bindCommands(bind)
+    for index = 1, #commands do
+        if not commandAllowed(commands[index], depth) then return false end
+    end
+    return true
+end
+local function serverKeys(_, bind, _, code)
+    if type(bind) ~= "string" or not serverUsesKey(code) then return end
+    local ok, allowed = pcall(bindAllowed, bind, 0)
+    if ok and allowed == false then return true end
+end
+do
+    local hook = library("hook")
+    if hook and type(hook.Add) == "function" then
+        pcall(hook.Add, "PlayerBindPress", "NativeLoaderServerKeys", serverKeys)
+    end
 end
 
 -- One server file or LuaCmd. prepare compiles it into the view; the module runs it through GMod's own protected call,

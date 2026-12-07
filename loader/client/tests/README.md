@@ -11,7 +11,8 @@ its process snapshot.
 `test_owned_paths.cpp` checks the diagnostic server view's journal-owned files,
 virtual Lua paths, Workshop IDs, and search-path normalization. `test_stock_lua.cpp`
 checks that only the pinned stock Lua path and build column can qualify for the
-early exception. The generator's `--check` mode validates all 276 digests
+early exception. `test_server_keys.cpp` (ADR 0368) checks the key and mouse-button enum names noted in server Lua:
+whole upper-case tokens only, never `KEY_NONE`, `KEY_COUNT` and the other bounds, and the set's limit. The generator's `--check` mode validates all 276 digests
 against the two existing game copies, with the field column depot-verified.
 
 `test_module.cpp` checks the `poll.h` throttle and attempt bound, and reads `module.cpp` (its path is

@@ -1,4 +1,4 @@
-add_library(nl_client_catalog STATIC catalog.cpp former_rtx.cpp leftovers.cpp addon_list.cpp steam_switch.cpp prelude.cpp owned_paths.cpp stock_lua.cpp
+add_library(nl_client_catalog STATIC catalog.cpp former_rtx.cpp leftovers.cpp addon_list.cpp steam_switch.cpp prelude.cpp owned_paths.cpp stock_lua.cpp server_keys.cpp
             disk_space.cpp system_facts.cpp)
 target_include_directories(nl_client_catalog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(nl_client_catalog PRIVATE update_request.cpp)

@@ -51,6 +51,11 @@ class ServerViewTests(unittest.TestCase):
         # GMod's registry table was empty, the weapon bases failed and the client was kicked for too many errors.
         self.run_case('registry')
 
+    def test_a_key_the_server_names_takes_the_players_own_bind(self):
+        # The user's request of 2026-12-06: a server's mode or interface takes keys of its own (P for voice); the
+        # player's own bind on such a key gives way there unless it is one of GMod's controls (ADR 0368).
+        self.run_case('keys')
+
     def test_a_kept_upvalue_table_is_the_live_one(self):
         # Live check of 2026-12-06: a copy of vgui's panel table left DLib without the game's derma controls.
         self.run_case('panels')

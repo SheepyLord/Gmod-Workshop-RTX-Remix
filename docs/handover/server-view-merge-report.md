@@ -214,8 +214,29 @@ frame and the game quit normally. The user's game was running, so it is staged:
 copied into the field game's `native-loader/local` and allowlisted; the loader installs it at the game's next start.
 The Workshop hold stays.
 
+**The server's own keys (msi11).** The user, after the same test: "the server's key bind should be applied to override
+player's keybind due to some mode need custom keys", and, asked what they meant, "server's game mode or UI might
+register some keys for special functions like "p" for voice chat". GMod never lets a server set binds; a mode reads
+its keys itself, and the player's own bind on such a key runs as well. In their log a key of theirs bound to
+`faceanim_hotkey_play`, a single-player add-on's command, sent it to the server at each press (`Unknown command:
+faceanim_hotkey_play`, ten times in a row). Now ([ADR
+0368](../decisions/0368-keys-a-servers-lua-uses-go-to-the-server.md)) the module notes the `KEY_`/`MOUSE_` enum names
+the server's client Lua names, in what the view compiles and in packed code (`server_keys.cpp`), and the view adds one
+hidden `PlayerBindPress` hook: on such a key the player's bind runs only if each of its commands is one of GMod's
+controls, a setting, a Lua command that is not the package's, or an alias of those; any other bind gives way. Binds on
+other keys, single-player, a server the player hosts and the saved binds are unchanged. Their `DrawPlayerEffects`
+error (`cl_hud_new.lua:2052`, arithmetic on nil) came from the published build they were playing, which has no view;
+the gamemode's packed code never reaches the disk, so its cause is open until they share those lines or check whether
+players without RTX get it.
+
+The package `0.0.0-dev.20261206+msi11` (msi10 with the keys) passed the stock check: on `KEY_P`, which the fixture's
+Lua names, a missing command gave way and `+jump` ran; on F9, asked for by name, the missing command ran as before;
+the server's `hook.GetTable()` did not list the hook; shader answers false, the DirectX level 90, Nova verified with 0
+detections, the fixture's three deliberate errors, each hook once a frame, a normal quit. It is staged in the field
+game in place of msi10.
+
 ## Next
 
 The user's field test: single-player as before, and their own servers (with ULX, DLib or DarkRP if they use them),
-with the menus that drew white under msi8 opened (the console, the SCP selection, the inventory). If it holds, release
-the hold and the next commit on `main` uploads the item with this section of the changelog.
+with the menus that drew white under msi8 opened (the console, the SCP selection, the inventory) and the mode's own
+keys. If it holds, release the hold and the next commit on `main` uploads the item with this section of the changelog.

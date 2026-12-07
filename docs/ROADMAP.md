@@ -12,7 +12,8 @@ answered nil, and the gamemode's `hook.Add` read it on every call; fixed. At the
 goes through GMod's own protected call, reported to the server as a vanilla client's (ADR 0366), and servers that
 block client Lua no longer load the Model Hotloader (ADR 0365). Their third test: menus that drew white panels and
 text as blocks under the view; its DirectX 9 shader answers led interface code to shader effects RTX cannot draw,
-and server Lua now sees the real answers again (ADR 0367).
+and server Lua now sees the real answers again (ADR 0367). At their request a key the server's Lua names now goes
+to the server's function: the player's own bind on it gives way unless it is one of GMod's controls (ADR 0368).
 [Report](handover/server-view-merge-report.md).
 
 **Physgun console spam follow-up (2026-12-06).** A remote map may never track

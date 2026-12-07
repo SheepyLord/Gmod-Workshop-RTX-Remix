@@ -27,6 +27,16 @@ read the real library at each access and write into it; they change only what wo
 `render`'s shader checks answer what RTX can draw
 ([ADR 0367](../../docs/decisions/0367-server-lua-sees-the-shader-support-rtx-has.md)). `FindMetaTable` answers the real metatable.
 
+**Keys the server uses** ([ADR 0368](../../docs/decisions/0368-keys-a-servers-lua-uses-go-to-the-server.md)). Each
+source the view compiles goes to the module's `__NATIVELOADER_VIEW_NOTE_KEYS`, which notes the `KEY_`/`MOUSE_` enum
+names in it (packed code the module notes itself). The view adds one hidden `PlayerBindPress` hook,
+`NativeLoaderServerKeys`: on a key one of whose enum names the server's Lua named (`__NATIVELOADER_VIEW_KEY_NAMED`),
+it answers true, and GMod does not run the player's bind, unless each command of the bind (semicolons outside quotes)
+is one of GMod's controls (movement, attack, use, voice, chat, the scoreboard, slots, the F1 to F4, spawn and context
+menus, undo, noclip, the Sandbox spawn and tool commands; a `-` command as its `+`), a convar, a Lua command that is
+not the package's, or an alias of those (`input.TranslateAlias`, four levels deep). Binds on other keys, and a press
+without a key code, are left alone.
+
 **Introspection.** A function is the package's when its source names `nativeloader` or the verified catalog compiled
 it (its environment carries `NATIVELOADER_VERIFIED_MULTIPLAYER`). To the server's Lua it reads as a C function
 (`debug.getinfo`, `jit.util`), cannot be dumped, has no upvalues, locals or environment to read, and refuses

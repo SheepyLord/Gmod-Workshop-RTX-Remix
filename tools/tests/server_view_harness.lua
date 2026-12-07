@@ -114,6 +114,11 @@ local stockThink = function() STOCK_RUNS = (STOCK_RUNS or 0) + 1 end
 hook.Add('Think', 'RealFrameTime', stockThink)
 hook.Add('Think', 'NLPrivateCarrier_Think', ownedCarrier)
 
+-- Key enums and the input library's alias lookup (ADR 0368)
+KEY_NONE, KEY_P, KEY_F3, KEY_F9, KEY_COUNT, MOUSE_4 = 0, 26, 94, 100, 107, 110
+ALIASES = {}
+input = {TranslateAlias = function(name) return ALIASES[name] end}
+
 -- The module's natives, then the view ------------------------------------------------------------------------------
 __NATIVELOADER_VIEW_OWNED = function(path, realm)
     return type(path) == 'string' and type(realm) == 'string' and path:lower():find('remix', 1, true) ~= nil
@@ -122,6 +127,17 @@ __NATIVELOADER_VIEW_WORKSHOP = function(item) return item == '3829070317' end
 __NATIVELOADER_VIEW_CONVAR = function(name) return type(name) == 'string' and name:sub(1, 4) == 'rtx_' end
 __NATIVELOADER_VIEW_SERVER_LUA = function() return 0, false end
 __NATIVELOADER_VIEW_INCLUDE = function(path) INCLUDED = path end
+-- The module's key scan (server_keys.cpp): whole KEY_/MOUSE_ tokens, never the enums' bounds.
+local namedKeys, notKeys = {}, {KEY_NONE = true, KEY_FIRST = true, KEY_LAST = true, KEY_COUNT = true,
+    MOUSE_FIRST = true, MOUSE_LAST = true, MOUSE_COUNT = true}
+__NATIVELOADER_VIEW_NOTE_KEYS = function(source)
+    for _, prefix in ipairs({'KEY_', 'MOUSE_'}) do
+        for name in source:gmatch('%f[%w_](' .. prefix .. '[%u%d_]+)%f[^%w_]') do
+            if not notKeys[name] then namedKeys[name] = true end
+        end
+    end
+end
+__NATIVELOADER_VIEW_KEY_NAMED = function(name) return namedKeys[name] == true end
 -- The module runs the view under this chunk name; the package's functions are told by it.
 local viewFile = assert(io.open(viewPath, 'rb'))
 local viewSource = viewFile:read('*a')
@@ -129,7 +145,8 @@ viewFile:close()
 local prepare, finish, refresh, view = assert(loadstring(viewSource, '@nativeloader/server-view-bootstrap'))()
 check(type(prepare) == 'function' and type(finish) == 'function' and type(refresh) == 'function' and
     type(view) == 'table', 'the view loads')
-check(__NATIVELOADER_VIEW_OWNED == nil, 'the natives leave the real globals')
+check(__NATIVELOADER_VIEW_OWNED == nil and __NATIVELOADER_VIEW_NOTE_KEYS == nil and
+    __NATIVELOADER_VIEW_KEY_NAMED == nil, 'the natives leave the real globals')
 -- What the module does with one server file (ADR 0366): prepare, GMod's own protected call, finish.
 local function run(source, identifier)
     local chunk, before = prepare(source, identifier)
@@ -358,6 +375,35 @@ elseif scenario == 'panels' then
         assert(PANEL_DEFINITIONS.DPanel ~= nil, 'a class registered after the table was taken is in it')
         assert(PANEL_DEFINITIONS == select(2, debug.getupvalue(vgui.GetControlTable, 1)), 'the same table each time')
     ]])
+elseif scenario == 'keys' then
+    -- The user's server of 2026-12-06: its mode takes P (voice); the player's own P ran an add-on's command there.
+    local serverCommand = function() end
+    concommand.GetTable = function() return {scp_menu = serverCommand, rtx_toggle = ownedCarrier, kill = 1}, {} end
+    server([[
+        hook.Add('PlayerButtonDown', 'voice', function(ply, button) if button == KEY_P then VOICE = true end end)
+        local menuKey = KEY_F3
+        local entries = hook.GetTable().PlayerBindPress or {}
+        assert(next(entries) == nil, 'the server does not see the package hook')
+    ]])
+    local function press(bind, code) return hook.Call('PlayerBindPress', nil, {}, bind, true, code) end
+    check(press('faceanim_hotkey_play', KEY_P) == true, 'a command this game does not have gives way on the server key')
+    check(press('faceanim_hotkey_play', KEY_F9) == nil, 'on a key the server does not name, the player bind runs')
+    check(press('+voicerecord', KEY_P) == nil and press('-voicerecord', KEY_P) == nil, 'GMod controls run')
+    check(press('say "hi; there"; +jump', KEY_P) == nil, 'chat and movement run, a quoted semicolon kept')
+    check(press('slot3', KEY_F3) == nil and press('gm_showspare1', KEY_F3) == nil, 'slots and the F-key menus run')
+    check(press('sv_cheats 1', KEY_P) == nil, 'a setting runs')
+    check(press('scp_menu', KEY_P) == nil, 'the server own command runs')
+    check(press('rtx_toggle', KEY_P) == true, 'the package own command gives way')
+    check(press('+jump; faceanim_hotkey_play', KEY_P) == true, 'a bind with a command that gives way gives way whole')
+    ALIASES['+myjump'], ALIASES.myface, ALIASES.loop = '+jump', 'faceanim_hotkey_play', 'loop'
+    check(press('+myjump', KEY_P) == nil, 'an alias of a control runs')
+    check(press('myface', KEY_P) == true and press('loop', KEY_P) == true, 'an alias of a missing command gives way')
+    check(press('faceanim_hotkey_play', nil) == nil, 'without a key code nothing changes')
+    check(press('faceanim_hotkey_play', MOUSE_4) == nil, 'a mouse button the server does not name')
+    server('local side = MOUSE_4 local none = KEY_NONE + KEY_COUNT')
+    check(press('faceanim_hotkey_play', MOUSE_4) == true, 'a mouse button the server names')
+    check(press('faceanim_hotkey_play', KEY_COUNT) == nil, 'an enum bound is no key')
+    check(press(nil, KEY_P) == nil, 'no bind, nothing')
 else
     check(false, 'unknown scenario')
 end

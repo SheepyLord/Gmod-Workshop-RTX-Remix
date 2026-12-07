@@ -32,14 +32,21 @@ Versions follow the loader's CMake project version once it ships; until then eve
   [ADR 0346](docs/decisions/0346-verified-client-lua-keeps-its-own-global-table.md) to
   [ADR 0349](docs/decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md),
   [ADR 0357](docs/decisions/0357-remote-spawn-menu-survives-late-addon-resets.md)).
-- **You stay on the server.** A server add-on's Lua error is reported as without RTX, in your console with its
-  stack and to the server, and the game goes on
-  ([ADR 0366](docs/decisions/0366-server-script-errors-go-through-gmods-own-protected-call.md)). Where the filter cannot follow a server's start (a server on another game version, another Lua
-  packer, a core library of its own), it stands aside for that server instead of disconnecting you
+- **You stay on the server.** A server add-on's Lua error is reported as without RTX, in your console with its stack
+  and to the server, and the game goes on
+  ([ADR 0366](docs/decisions/0366-server-script-errors-go-through-gmods-own-protected-call.md)). Where the filter
+  cannot follow a server's start (a server on another game version, another Lua packer, a core library of its own), it
+  stands aside for that server instead of disconnecting you
   ([ADR 0363](docs/decisions/0363-the-server-view-stands-aside-instead-of-disconnecting.md)). The reviewed GluaPack
   start of the `scp_plus+` servers runs with the filter
   ([ADR 0358](docs/decisions/0358-reviewed-packed-lua-startup.md),
   [ADR 0359](docs/decisions/0359-keep-reviewed-hook-priorities-and-bound-model-textures.md)).
+- **A server's own keys come first.** On a server that blocks client Lua, a key its mode or interface uses (P for
+  voice, F3 for a menu: a key its Lua names) no longer also runs your own bind of an add-on command on that key, so
+  you no longer send the server commands it does not have (`Unknown command: ...`). GMod's controls (moving, voice,
+  chat, weapon slots, the F1 to F4 and spawn menus and the like), settings, aliases of those and the server's own
+  commands still run; binds on every other key and your saved binds stay as they are
+  ([ADR 0368](docs/decisions/0368-keys-a-servers-lua-uses-go-to-the-server.md)).
 - **Faster joins of servers that block client Lua.** The Model Hotloader and the Character Motion Importer no
   longer load there, nor the Motion importer tab: they need their server side, and a server that runs them
   sends its own ([ADR 0365](docs/decisions/0365-no-model-hotloader-on-servers-that-block-client-lua.md)).

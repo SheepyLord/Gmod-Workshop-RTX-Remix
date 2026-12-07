@@ -33,7 +33,10 @@ it (its environment carries `NATIVELOADER_VERIFIED_MULTIPLAYER`). To the server'
 Lua's argument counts: `debug.traceback()` is the traceback and `debug.traceback(nil)` nil, and the coroutine forms of
 `traceback`, `getlocal` and `setlocal` keep their arguments (the first rework passed an explicit nil, so
 `debug.traceback()` answered nil; a gamemode's `hook.Add` that read it failed on every call, and the user was kicked
-from their server for too many Lua errors). `getinfo` returns `func` only when asked. Every other function's
+from their server for too many Lua errors). `getinfo` returns `func` only when asked. `debug.getregistry` answers as
+GMod's own does (its `includes/util.lua`): one table that finds a metatable by name through the view's
+`FindMetaTable` and registers one written into it, `_LOADED` the view's `package.loaded` (a copy of GMod's table,
+which is empty, had no `Player`: CW 2.0's weapon bases failed on the user's server). Every other function's
 upvalues are the live values, as without the view: DLib keeps the panel table it finds in `vgui.GetControlTable`'s
 upvalue and creates every panel from it, and the copy the view first gave left it without every panel registered after
 it loaded (the game's own derma controls among them, in the live check of 2026-12-06).

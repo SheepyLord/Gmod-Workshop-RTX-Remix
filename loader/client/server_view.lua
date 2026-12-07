@@ -508,11 +508,20 @@ local function loadedView()
     local package = library("package")
     return package and withoutOwned(package.loaded, 1) or nil
 end
-debugOverrides.getregistry = function()
-    local registry = withoutOwned(getregistry(), 1)
-    if type(registry) == "table" then registry._LOADED = loadedView() end
-    return registry
-end
+-- GMod's own debug.getregistry (includes/util.lua) is not Lua's registry: it returns one table that finds a
+-- metatable by name through FindMetaTable and registers a table written into it. The view's answers the same way
+-- through the view's FindMetaTable and RegisterMetaTable, so old code's `local reg = debug.getregistry()` and
+-- `reg.Player.X` work (CW 2.0 and its KK INS2 bases on the user's server, 2026-12-06: a copy of GMod's table, which is
+-- empty, had no Player, and every weapon built on them failed), and a metatable the package registered under its own
+-- name is not found.
+local registryView = setmetatable({}, {
+    __index = function(_, key) return special.FindMetaTable(key) end,
+    __newindex = function(self, key, value)
+        rawset(self, key, value)
+        if type(key) == "string" and type(value) == "table" then special.RegisterMetaTable(key, value) end
+    end,
+})
+debugOverrides.getregistry = function() return registryView end
 -- A traceback leaves out the package's frames (the view's runner is under every server file it runs, the render
 -- guard under hook calls), as its other introspection does. Lua tells debug.traceback() from debug.traceback(nil):
 -- the first is the traceback, the second returns its nil message, so the call keeps its argument count (live check
@@ -589,6 +598,8 @@ end
 local serverMetas = {}
 special.FindMetaTable = function(name)
     if ownedName(name) and serverMetas[name] == nil then return nil end
+    -- GMod's FindMetaTable reads the registry by name, so "_LOADED" is package.loaded: the view's, without the package.
+    if name == "_LOADED" then return loadedView() end
     return realFindMetaTable(name)
 end
 special.RegisterMetaTable = function(name, value)

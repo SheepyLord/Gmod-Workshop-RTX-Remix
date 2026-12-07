@@ -171,6 +171,21 @@ tab's check made exact), passed the same stock check as msi6 and the Release gat
 `native-loader/local` and allowlisted in place of msi4 (the earlier config is kept in `out/merge-si/` of this
 worktree); `nlctl plan` shows the loader installs it at the game's next start. The Workshop hold stays.
 
+**The second test on the user's server (msi7).** The user was disconnected again, now by the server's KK INS2 weapons:
+`cw_kk_ins2_base_main` never registered ("Trying to derive weapon cw_kk_ins2_base from non existant SWEP
+cw_kk_ins2_base_main!"), so every muzzle flash failed on `getMuzzleModel`. A copy of the user's field client joined
+the same server with msi7 and its full console showed why: 14 files of CW 2.0's `cw_base` and of the KK INS2 bases
+failed on `attempt to index field 'Player'` (`'Entity'`, `'Weapon'`), each reported by GMod itself now (ADR 0366).
+They read metatables as `local reg = debug.getregistry(); reg.Player`. GMod's own `debug.getregistry` (its
+`includes/util.lua`) is not Lua's registry but one table that finds a metatable by name through `FindMetaTable`; the
+view answered with a filtered copy of that table, which is empty. The view now answers the same way through its own
+`FindMetaTable` (a metatable the package registered under its own name stays hidden, `_LOADED` is the view's
+`package.loaded`). The harness's `registry` scenario models GMod's table and fails on msi7's view. The other lines of
+that log (`Unknown command: faceanim_hotkey_play`, `hr_*`, `redo`) are the user's own key binds for add-ons that server
+does not have. With the fix (msi8) the same client on the same server ran all 2,721 server files without an error,
+the weapon bases among them, logged no "derive" line, no muzzle-flash error and 0 Lua errors in seven minutes in game,
+and quit normally.
+
 ## Next
 
 The user's field test: single-player as before, and their own servers (with ULX, DLib or DarkRP if they use them). If

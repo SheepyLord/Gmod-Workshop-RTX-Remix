@@ -46,6 +46,11 @@ class ServerViewTests(unittest.TestCase):
         # failed on every call and the client was kicked for too many Lua errors.
         self.run_case('debug')
 
+    def test_the_registry_answers_metatables_as_gmods_does(self):
+        # The user's server of 2026-12-06: CW 2.0 reads metatables through debug.getregistry(); the view's copy of
+        # GMod's registry table was empty, the weapon bases failed and the client was kicked for too many errors.
+        self.run_case('registry')
+
     def test_a_kept_upvalue_table_is_the_live_one(self):
         # Live check of 2026-12-06: a copy of vgui's panel table left DLib without the game's derma controls.
         self.run_case('panels')

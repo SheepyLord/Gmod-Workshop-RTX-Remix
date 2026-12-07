@@ -16,7 +16,8 @@ under the module's chunk name, `@nativeloader/server-view-bootstrap`, and runs s
 luajit tools\tests\server_view_harness.lua loader\client\server_view.lua <scenario>
 ```
 
-Scenarios: `globals`, `hooks`, `metatables`, `introspection`, `compile`, `facades`, `debug`, `panels`; what each
+Scenarios: `globals`, `hooks`, `metatables`, `introspection`, `compile`, `facades`, `debug`, `registry`, `panels`; what
+each
 checks is in
 [`test_server_view.py.md`](test_server_view.py.md).
 

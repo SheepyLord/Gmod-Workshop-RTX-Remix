@@ -20,7 +20,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
   DirectX 9 game does. The package sends no network message and registers no receiver there, and RTXDebug's
   transport stays off. You keep the RTX sky, the map lights, the enhancement packages and the RTX Remix tab, and the
   server's add-ons work as they do without RTX: ULX's and DLib's hook libraries, a gamemode's player names and admin
-  checks, colours, and the RTX render fixes in front of their drawing
+  checks, colours, weapon bases that read metatables through the registry (CW 2.0), and the RTX render fixes
+  in front of their drawing
   ([ADR 0364](docs/decisions/0364-the-server-view-is-a-live-window-on-the-game.md)). The RTX package's menu buttons
   and binds work there too. Single-player and a server you host are unchanged. Two things stay visible by choice: three of the render guard's
   sky callbacks, to a server that inspects the gamemode, and the RTX Remix tab itself. The filter works on the two

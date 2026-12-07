@@ -83,6 +83,17 @@ local ColorMeta = {}
 ColorMeta.__index = ColorMeta
 function ColorMeta:Unpack() return self.r, self.g, self.b, self.a end
 RegisterMetaTable('Color', ColorMeta)
+-- GMod's lua/includes/util.lua: debug.getregistry() is a table that finds metatables by name and registers new ones.
+do
+    local meta = {}
+    function meta.__index(self, key) return FindMetaTable(key) end
+    function meta.__newindex(self, key, value)
+        rawset(self, key, value)
+        if type(key) == 'string' and type(value) == 'table' then RegisterMetaTable(key, value) end
+    end
+    local tbl = setmetatable({}, meta)
+    function debug.getregistry() return tbl end
+end
 color_white = setmetatable({r = 255, g = 255, b = 255, a = 255}, ColorMeta)
 local PlayerMeta = {}
 PlayerMeta.__index = PlayerMeta
@@ -315,6 +326,21 @@ elseif scenario == 'debug' then
         assert(guardInfo.what == 'C' and guardInfo.func == nil and guardInfo.currentline == nil,
             'the package function reads as C with the fields asked for only')
     ]])
+elseif scenario == 'registry' then
+    -- CW 2.0 and its KK INS2 bases (the user's server, 2026-12-06): `local reg = debug.getregistry()` and the
+    -- metatables in it by name, as GMod's own debug.getregistry answers them.
+    RegisterMetaTable('RemixLight', {})
+    server([[
+        local reg = debug.getregistry()
+        assert(type(reg) == 'table' and reg == debug.getregistry(), 'one registry table')
+        assert(reg.Player == FindMetaTable('Player'), 'Player in the registry: ' .. tostring(reg.Player))
+        assert(reg.Color == FindMetaTable('Color'), 'Color in the registry')
+        assert(reg.RemixLight == nil, "a metatable the package registered under its own name is not there")
+        assert(reg._LOADED and reg._LOADED.rtxfixes == nil, "_LOADED without the package's modules")
+        reg.ServerMeta = {kind = 'server'}
+        assert(FindMetaTable('ServerMeta').kind == 'server', 'a metatable written into it is registered')
+    ]])
+    check(FindMetaTable('ServerMeta') ~= nil, 'the server\'s metatable is the game\'s')
 elseif scenario == 'panels' then
     -- DLib's luabridge: it takes vgui's panel table from GetControlTable's upvalue when it loads and creates every
     -- panel from it, the classes registered after it loaded (the game's own derma controls among them) included.

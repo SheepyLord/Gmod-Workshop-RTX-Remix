@@ -72,7 +72,8 @@ published or posted.
   asserts, as it does on `main`; the gate is run in Release. Again after the move onto `main` (`95c3170c` on `3c34f806`): 2,752
   Python tests passed (15 skipped) and 63 of 64 C++ tests; `nl_loader_update_bin`'s `race` case failed once under the
   gate's parallel load ("Windows could not lock the update file") and passed 3 of 3 runs alone (the loader is
-  unchanged here).
+  unchanged here). On `4d128982` (`be943af4`): 2,752 Python tests passed (15 skipped) and 63 of 64 C++ tests; this
+  time `nl_client_catalog_tests` failed once in the gate, a known intermittent test, and passed 3 of 3 runs alone.
 
 ## PoC
 

@@ -114,8 +114,16 @@ One difference from a vanilla client is known and left for a change of its own (
 ## The field deployment and the hold
 
 The Workshop hold is set (`out/workshop/hold.json` of the main checkout) before the push, so the publish hooks build
-nothing for the item; it stays until the user releases it (`python tools\publish_workshop.py --unhold`). The tested
-package is deployed into the user's field game as a local package, after a snapshot of what it touches. FIELD_RESULTS
+nothing for the item (the push's publish log: `held`); it stays until the user releases it
+(`python tools\publish_workshop.py --unhold`).
+
+The tested package, `0.0.0-dev.20261206+msi4` (the inputs of `058ff6ca`), is deployed into the user's field game as a
+local package in place of Codex's `si6`, after a [`field_snapshot.py`](../../tools/field_snapshot.py.md) snapshot
+(`out/merge-si/field-snapshot` of this worktree; its `rollback` puts the install back). `nlctl apply` made
+generation 154: 35 packages and 31,875 files, the same files as generation 153; only the RTX package and the
+Vacation Pool item (its own update of 2026-12-06) changed version, and the loader pruned its previous rollback
+backup (5,943 files). `nlctl status --verify` found no drift, and all 2,901 Steam depot files match
+(`garrysmod/cfg/autoexec.cfg`, a user config, differs as before). The field game was not started.
 
 ## Next
 

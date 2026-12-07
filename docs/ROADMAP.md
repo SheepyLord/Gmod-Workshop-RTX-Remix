@@ -9,7 +9,8 @@ server that runs the Model Hotloader, fixed with a message only such a server ge
 in a record. Left as known limits: edits of what `hook.GetTable()` answers (handing over the game's own tables
 was built and taken out: a kept table would show the package's later hooks), a server's own names that contain
 one of the package's words, and the package's add-on files under their mounted names. The hip swing end of the Dynamic Ragdoll Collision Joint, handed over by
-its session, went in with it as ADR 0369. The hold was released on the user's word and the item updated.
+its session, went in with it as ADR 0369. The hold was released on the user's word and the item updated from
+`1f7501c2`: `0.0.0-dev.20261207050551+b03eda7b`.
 [Report](handover/review-2026-12-07-report.md).
 
 **`codex/rtx-server-si` merged after a review (2026-12-06).** The user asked for the branch on `main` and GitHub,

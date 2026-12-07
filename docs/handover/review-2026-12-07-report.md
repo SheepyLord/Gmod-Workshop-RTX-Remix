@@ -50,9 +50,28 @@ waited) and `anatomy_model.lua` indexed again. Its own tests pass (`test_hotload
 
 Not tested: none of the fixes in a running game (the view's fixes need another player's server on one of the two
 checked builds; the Hotloader's message needs two players). The user's field game ran the test package of
-2026-12-06, which has none of this review's fixes; it gets them with the Workshop item.
+2026-12-06, which has none of this review's fixes; it gets them when it runs the Workshop item again (see "Left for
+the user").
 
 ## The upload
 
-The hold was released on the user's word in this request, and item 3829070317 was updated from `main` after the
-gate. The first build with the server view for every subscriber.
+The hold was released on the user's word in this request (`publish_workshop.py --unhold`), `main` was pushed as
+`1f7501c2` after two full Release gates (64 native tests, 2,720 Python tests; the second after the second pass
+below), and item 3829070317 was updated by the push: **0.0.0-dev.20261207050551+b03eda7b**, 3,508,241,421 bytes, one
+change note. The first build with the server view for every subscriber.
+
+## The second pass
+
+While the first gate ran, the fixes were read again. One was changed: `hook.GetTable()` had been made to hand over
+an event's own table where it held nothing of the package's, so that a server add-on's edit reached the game. A
+server's files run before the package's late start, when no event holds a package hook, so every event's table
+would have been the game's own then, and a script that kept one would have found the package's hook in it later.
+The copies stay, and a test now keeps a table from before and looks again afterwards. Found in the same pass and
+fixed: `package.loaded._G` answered the game's own global table.
+
+## Left for the user
+
+- The field game still allows the local test package of 2026-12-06 beside the Workshop item
+  (`native-loader/config.json`, `allow.local`); that package has none of this review's fixes. Putting the game
+  back on the Workshop item alone is a change of the field install and waits for the user's word.
+- The retest on their own server (white menus, the keys) was still open when the hold was released.

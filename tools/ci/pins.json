@@ -134,10 +134,11 @@
     "rtxwater_why": "native RTX Water Version 4 as shipped; the base's source/rtx_water is Version 5 (SetCameraInWater), a behaviour change",
     "rtxwater_patches": [
       "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
-      "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch"
+      "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
+      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch"
     ],
     "rtxwater_tree": {
-      "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+      "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
     }
   },
   "rtxdebug": {

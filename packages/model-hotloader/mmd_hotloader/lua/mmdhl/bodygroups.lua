@@ -34,7 +34,7 @@ function mmdhl.OpenBodygroupEditor(id,onChange)
  local header=frame:Add('DPanel') header:Dock(TOP) header:SetTall(s(38)) header:SetPaintBackground(false)
  local close=UI.button(header,L'common.close',function() frame:Close() end,s(32),f.Body) close:Dock(RIGHT) close:SetWide(s(90))
  local title=UI.label(header,L'bodygroups.title'..' · '..entry.name,f.Title,s(36)) title:Dock(FILL)
- if mmdhl.names then mmdhl.names.Bind(title,function(p) p:SetText(L'bodygroups.title'..' · '..(mmdhl.names.EntryName('character',entry))) end) end
+ if mmdhl.names then mmdhl.names.Bind(title,function(p) p:SetText(L'bodygroups.title'..' · '..(mmdhl.names.EntryLabel('character',entry))) end) end
  local hint=UI.label(frame,L'bodygroups.hint',f.Small,s(36)) hint:Dock(TOP) hint:SetWrap(true) hint:SetTextColor(UI.colors.muted)
  local left=frame:Add('DPanel') left:Dock(LEFT) left:SetWide(s(390)) left:SetPaintBackground(false) left:DockMargin(0,s(6),s(14),0)
  local presets=table.Copy(mmdhl.BodygroupPresets(id)) local default=mmdhl.BodygroupDefault(id)

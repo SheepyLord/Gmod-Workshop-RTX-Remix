@@ -5550,7 +5550,14 @@ net.Receive("mmdvmd_delete_motion_done", function()
     ))
 end)
 
+-- GitHub issue 31: debug mode's Hide windows leaves nothing of the player's on the screen, so the build bar, the
+-- actors' outlines and the tags above them are hidden with the windows and come back with them (ADR 0372).
+local function debug_overlays_hidden()
+    return MMDVMDNPC.DebugWindowsHidden ~= nil and MMDVMDNPC.DebugWindowsHidden() == true
+end
+
 hook.Add("HUDPaint", "MMDVMDNPCBuildProgressHUD", function()
+    if debug_overlays_hidden() then return end
     local status = MMDVMDNPC.BuildStatus or {}
     if status.status ~= "building" and status.status ~= "queued" and status.status ~= "countdown" then return end
 
@@ -5576,7 +5583,7 @@ end)
 
 hook.Add("PreDrawHalos", "MMDVMDNPCAssignedActorHalos", function()
     if not halo or not halo.Add then return end
-    if GetConVar("mmd_vmd_npc_show_halos"):GetInt() == 0 then return end 
+    if GetConVar("mmd_vmd_npc_show_halos"):GetInt() == 0 or debug_overlays_hidden() then return end
     local assignments = MMDVMDNPC.AssignedActors or {}
     local first = {}
     local selected = {}
@@ -5616,7 +5623,7 @@ end
 
 hook.Add("PostDrawTranslucentRenderables", "MMDVMDNPCAssignedActorLabels", function()
     local assignments = MMDVMDNPC.AssignedActors or {}
-    if not assignments.order or #assignments.order <= 0 then return end
+    if not assignments.order or #assignments.order <= 0 or debug_overlays_hidden() then return end
 
     local eyeAng = EyeAngles()
     local ang = Angle(0, eyeAng.y - 90, 90)

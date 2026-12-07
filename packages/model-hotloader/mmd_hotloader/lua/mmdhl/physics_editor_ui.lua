@@ -1096,7 +1096,7 @@ function mmdhl.OpenPhysicsEditor(ent)
  local e=setmetatable({ent=ent,asset=mmdhl.GetAsset(ent),rig=mmdhl.GetRig(ent),selected=6,syncs={},undo={},redo={},issues={},pages={},tabButtons={},s=s,f=f,level=P.Level()},Editor) E=e
  if not e.rig then notification.AddLegacy(L'physics_editor.error.not_ragdoll',NOTIFY_ERROR,5) E=nil return end
  local entry=mmdhl.library and mmdhl.library.entries and mmdhl.library.entries[e.asset]
- e.name=entry and (mmdhl.names and mmdhl.names.EntryName('character',entry) or entry.name) or e.asset:sub(1,12)
+ e.name=entry and (mmdhl.names and mmdhl.names.EntryLabel('character',entry) or entry.name) or e.asset:sub(1,12)
  local scale=math.Clamp(ScrH()/1080,1,2) e.mono='MMDHL.PhysicsMono.'..math.Round(scale,2)
  surface.CreateFont(e.mono,{font='Consolas',size=math.Round(14*scale),weight=500,extended=true})
  -- The world layer: clicks select bodies, the right button orbits, the wheel zooms.

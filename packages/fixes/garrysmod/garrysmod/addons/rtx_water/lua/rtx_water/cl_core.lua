@@ -58,7 +58,7 @@ W.cv = {
 	interaction = cvar("rtx_water_interaction", "1", "Waves from players, NPCs and objects", 0, 1),
 	interactionStrength = cvar("rtx_water_interaction_strength", "1", "How hard bodies and bullets push the water", 0, 3),
 	reach = cvar("rtx_water_interaction_reach", "1", "How far waves from bodies and bullets travel before they die out (multiplier)", 0.25, 4),
-	quality = cvar("rtx_water_interaction_quality", "2", "Wave detail: 1 low, 2 medium, 3 high", 1, 3),
+	quality = cvar("rtx_water_interaction_quality", "3", "Water simulation quality: 1 low, 2 medium, 3 high, 4 ultra", 1, 4),
 	bullets = cvar("rtx_water_bullets", "1", "Bullet impacts make waves", 0, 1),
 	splashes = cvar("rtx_water_splashes", "1", "Splashes: drops, sheets and jets thrown up by bodies and bullets", 0, 1),
 	splashStrength = cvar("rtx_water_splash_strength", "1", "How high and how much water splashes (multiplier)", 0, 3),
@@ -66,6 +66,31 @@ W.cv = {
 	splashRandom = cvar("rtx_water_splash_randomness", "0.5", "How much splashes vary (0: the same every time)", 0, 1),
 	mesh = cvar("rtx_water_mesh", "1", "Draw the water surface with RTX Water (0: the map's own faces, no waves from interaction)", 0, 1),
 }
+
+-- GitHub issue 32 (ADR 0374): the defaults became High simulation quality and 60 wave updates a
+-- second. A game keeps archived settings as they were, so one that still holds an old default
+-- (Medium, 30) is moved to the new one once; a value the player chose otherwise stays.
+-- rtx_water_defaults records the version of the defaults the settings were moved to; it is not
+-- a setting (rtx_water_reset leaves it alone).
+W.DEFAULTS_VERSION = 2
+W.OLD_DEFAULTS = {
+	{ name = "rtx_water_interaction_quality", old = "2", new = "3" },
+	{ name = "rtx_water_interaction_rate", old = "30", new = "60" },
+}
+local defaultsVersion = CreateClientConVar("rtx_water_defaults", "0", true, false,
+	"Version of RTX Water's defaults the settings were moved to (set by the game)", 0, 1000)
+function W.MoveOldDefaults()
+	if defaultsVersion:GetInt() >= W.DEFAULTS_VERSION then return false end
+	for _, d in ipairs(W.OLD_DEFAULTS) do
+		local c = GetConVar(d.name)
+		if c and c:GetString() == d.old then
+			if c.SetString then c:SetString(d.new) else RunConsoleCommand(d.name, d.new) end
+		end
+	end
+	if defaultsVersion.SetInt then defaultsVersion:SetInt(W.DEFAULTS_VERSION)
+	else RunConsoleCommand("rtx_water_defaults", tostring(W.DEFAULTS_VERSION)) end
+	return true
+end
 
 -- Map profiles. Map addons can answer hook "RTXWater_MapProfile" (map name) with a
 -- table: type, waves, wave_strength, wave_speed, wave_scale, interaction.
@@ -90,7 +115,7 @@ function W.Resolve()
 		interaction = interaction,
 		interactionStrength = W.cv.interactionStrength:GetFloat(),
 		reach = math.Clamp(W.cv.reach:GetFloat(), 0.25, 4),
-		quality = math.Clamp(W.cv.quality:GetInt(), 1, 3),
+		quality = math.Clamp(W.cv.quality:GetInt(), 1, 4),
 		bullets = W.cv.bullets:GetBool(),
 		-- splashes come from what the interaction tracks
 		splashes = interaction and W.cv.splashes:GetBool(),

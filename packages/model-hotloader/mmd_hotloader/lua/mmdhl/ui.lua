@@ -137,7 +137,8 @@ local WORKSHOP,DELETED='\2workshop','\2deleted'
 local function special(path) return isstring(path) and path:sub(1,1)=='\2' end
 local function kindOf(mode) return mode=='static' and 'static' or 'character' end
 -- A model's name as shown, and its name as authored when they differ (names.lua).
-local function shownName(mode,entry) if mmdhl.names and entry then return mmdhl.names.EntryName(kindOf(mode),entry) end return entry and entry.name,nil end
+-- A translated name shows the model's own name beside it (GitHub issue 26, ADR 0373).
+local function shownName(mode,entry) if mmdhl.names and entry then return (mmdhl.names.EntryLabel or mmdhl.names.EntryName)(kindOf(mode),entry) end return entry and entry.name,nil end
 -- A small pill at the right end of the name column: where a model comes from.
 local function badge(row,text,color,font,s)
  row.PaintOver=function(r,w,h)

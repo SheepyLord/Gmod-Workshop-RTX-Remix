@@ -6,6 +6,31 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### GitHub issues 26, 27, 29, 31 and 32: water quality, bone tools, model names, debug screenshots (2026-12-07)
+
+- **RTX Water has a higher simulation quality, Ultra, and High is now the default** (issue 32). In the spawn menu's
+  Utilities > RTX > RTX Water, **Simulation quality** (it was Wave detail) offers Ultra: the waves near you are drawn
+  twice as finely, between the points the water is simulated at, the water is simulated 120 times a second and drawn
+  anew every frame, and detailed waves reach farther out. Ultra uses more processor time while there are waves; High
+  stays the default. Players who never changed it get High and 60 wave updates a second (it was Medium and 30), and
+  60 a second now really is 60 at high frame rates ([ADR 0374](docs/decisions/0374-rtx-water-high-by-default-and-an-ultra-quality.md)).
+- **Edit Bones works under RTX again** (issues 27 and 29). Its arrows were invisible and its overlay was drawn into the
+  path-traced scene. GMod's widgets, those of Edit Bones and of other tools built on them, are now drawn over the
+  finished picture, as without RTX.
+- **Ragdoll Mover's rotation discs show under RTX** (issue 27). They need a shader RTX cannot run, so they were
+  invisible though still there to click. In RTX sessions Ragdoll Mover now draws them its own simpler way (its "old
+  disc" setting), and the setting is put back when you leave ([ADR 0375](docs/decisions/0375-tool-overlays-drawn-over-the-path-traced-picture.md)).
+- **Ragdoll Mover and Edit Bones on Model Hotloader characters** (issue 29): selecting a character and turning its
+  bones, fingers included, moves the character. **Still missing:** a bone's size (scale) does not change the
+  character, and its own hair, skirt and accessory bones are not offered to bone tools.
+- **Model names in other languages keep their original beside the translation** (issue 26). Machine translation
+  turned some character names into ordinary words ("Rock", "I know", "Secret"). The library now shows
+  "translation (original name)" for every translated name: in the list, the header, the editors, the NPC list and the
+  tool lists ([ADR 0373](docs/decisions/0373-a-translated-model-name-keeps-its-original-beside-it.md)).
+- **Hide windows in the MMD animation player's debug mode hides everything** (issue 31): the tags above the dancers,
+  their outlines and the build bar go with the windows and come back with them, for clean screenshots
+  ([ADR 0372](docs/decisions/0372-hidden-debug-windows-hide-the-actors-tags.md)).
+
 ### Skills: rpai finds the game on Garry's Mod's main branches (2026-12-07)
 
 - **The `mmd-remix-pbr` skill's `rpai` talks to a game started on the default, prerelease or dev branch.** Its game

@@ -30,3 +30,16 @@ Release/x64. Built 2026-11-05 on this machine: 281,088 bytes, SHA-256
 compiles and runs it from this copy).
 
 Both engine-line builds use this Version 4 input and its Lua input checks. The [engine-line patch](engine-lines/README.md) records the shared open check and the additional queue layout.
+
+**Fine detail** (GitHub issue 32, the loader's
+[ADR 0374](../../../../../docs/decisions/0374-rtx-water-high-by-default-and-an-ultra-quality.md)):
+[rtxwater-fine-detail.patch](rtxwater-fine-detail.patch) applies after the engine-line patch and is the third entry
+of `fixes.rtxwater_patches` (`source/rtx_water` `e727d3727f00ad8496f48f20529b28c6d50a95c8`). `Sim::sampleNodes` draws
+32 nodes a tile side, between the simulation's (Catmull-Rom heights from the 4x4 cells around, slopes their
+derivative; a node on a cell keeps the simulation's values); `Settings::step` (default 1/60, kept within
+1/240-1/30) is the simulation's step, set with `SetWaves{ step }`, with the per-step constants scaled so the water
+behaves the same per second; `RTXWaterNative.MaxDetail = 32` says the module can do both. Built 2026-12-07 with
+`build_modules.ps1 -Only rtxwater,rtxwater-classic`: `gmcl_rtxwater_win64.dll` 309,248 bytes, SHA-256
+`9d22657f9ccdb42077f304dc2863403fde37b27e2d3210f66b8fbfaa52d0c8bf`; `gmcl_rtxwaterMain_win64.dll` 309,760 bytes,
+SHA-256 `cff911ace651e9bed3f5baf608401dd1eb920b07d2a8d43bbeeb819d18f1edb1`. The patch's `test/wavetest.cpp check`
+compares 32 and 16 nodes, the overshoot of a ring and a splash at 1/60, 1/120 and 1/240 s.

@@ -1667,7 +1667,7 @@ msgid "Calm (mirror flat)"
 msgstr "Calme (surface miroir)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua:155
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:82
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:83
 msgid "Ripples"
 msgstr "Ondulations"
 
@@ -1742,8 +1742,8 @@ msgid "Maximum airborne droplets"
 msgstr "Nombre maximal de gouttes en l'air"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:47
-msgid "Wave detail"
-msgstr "Détail des vagues"
+msgid "Simulation quality"
+msgstr "Qualité de la simulation"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:48
 msgid "Low"
@@ -1757,76 +1757,84 @@ msgstr "Moyen"
 msgid "High"
 msgstr "Élevé"
 
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:48
+msgid "Ultra"
+msgstr "Ultra"
+
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:50
+msgid "Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."
+msgstr "Ultra : des vagues plus fines dessinées jusqu'à une eau plus lointaine ; avec le cœur natif, également entre les points de la simulation, simulée 120 fois par seconde et mise à jour à chaque image."
+
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:51
 msgid "Wave mesh updates per second (0 = every frame)"
 msgstr "Mises à jour du maillage par seconde (0 = chaque image)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:51
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:52
 msgid "Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"
 msgstr "Dessiner la surface avec RTX Water (désactivé : surfaces de la carte, sans ondulations d'interaction)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:52
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:53
 msgid "Use the native core when installed (fastest)"
 msgstr "Utiliser le module natif s'il est installé (le plus rapide)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:54
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:55
 msgid "Custom water look (native core only):"
 msgstr "Aspect de l'eau personnalisé (module natif uniquement) :"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:55
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:56
 msgid "Use a custom colour and clarity"
 msgstr "Personnaliser la couleur et la clarté"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:68
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:69
 msgid "Clarity (units for that colour)"
 msgstr "Clarté (distance correspondant à cette couleur)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:69
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:70
 msgid "Refraction index"
 msgstr "Indice de réfraction"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:77
 msgid "Not active on this map."
 msgstr "Inactif sur cette carte."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:76
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:77
 msgid "RTX Remix API not available."
 msgstr "L'API RTX Remix n'est pas disponible."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:79
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:80
 msgid "native core"
 msgstr "module natif"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:79
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:80
 msgid "Lua meshes"
 msgstr "maillages Lua"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:79
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:80
 msgid " (native core: "
 msgstr " (module natif : "
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:80
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:81
 #, c-format
 msgid "%s, %s; %s. %s: %d, %d tiles, %d vertices, %.2f ms per update%s. Splash drops: %d."
 msgstr "%s, %s ; %s. %s : %d, %d tuiles, %d sommets, %.2f ms par mise à jour%s. Gouttes : %d."
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:82
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:83
 msgid "Bodies in the water"
 msgstr "Objets dans l'eau"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:83
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:84
 msgid " (worker thread)"
 msgstr " (thread de travail)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:92
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:93
 msgid "Reset settings"
 msgstr "Réinitialiser les paramètres"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:93
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:94
 msgid "Rebuild water for this map"
 msgstr "Reconstruire l'eau de cette carte"
 
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:97
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:98
 msgid "RTX Water"
 msgstr "RTX Water"
 

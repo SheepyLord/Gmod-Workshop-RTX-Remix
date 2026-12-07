@@ -82,7 +82,7 @@ if CLIENT then
    if not IsValid(list) or not P then return end
    list:Clear() local query=string.Trim(search:GetValue()):lower() local current=GetConVar('mmdhl_prop_asset'):GetString()
    local rows={} for id,entry in pairs(P.library.entries) do
-    local shown=mmdhl.names and mmdhl.names.EntryName('static',entry) or entry.name
+    local shown=mmdhl.names and mmdhl.names.EntryLabel('static',entry) or entry.name
     if query=='' or (shown..' '..entry.name):lower():find(query,1,true) then rows[#rows+1]={id=id,entry=entry,name=shown} end
    end
    table.sort(rows,function(a,b) return a.name:lower()<b.name:lower() end)

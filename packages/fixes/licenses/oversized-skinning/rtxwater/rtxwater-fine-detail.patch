@@ -1,0 +1,583 @@
+diff --git a/source/rtx_water/README.md b/source/rtx_water/README.md
+index ef94f98931c73b751876d374f0b82f40b48e45e3..bf5346bebcbb79a8cf8a16706093ffb8d39bcd95 100644
+--- a/source/rtx_water/README.md
++++ b/source/rtx_water/README.md
+@@ -9,12 +9,18 @@ the parts that are built rather than shipped as they are:
+ - `lua_input.h`: what `RTXWaterNative` takes from Lua, which any server's client Lua reaches:
+   `SetSurface` validates a complete replacement before committing it, and
+   `SetMaterial` keeps the current material when a texture path would leave the game folder.
+-- `test/`: offline wave scenarios (`build_test.bat`, `wavetest.cpp`, `view.py`), the Lua input
++- `test/`: offline wave scenarios (`build_test.bat`, `wavetest.cpp`, `view.py`; `wavetest check`
++  checks the finest drawn surface and the time step and exits 1 on a failure), the Lua input
+   check (`lua_input_test.cpp`, standard C++ only) and scripted in-game tests on gm_poolrooms'
+   canal (`test/ingame/`).
+ - `tools/`: `build_water.py` builds the Remix mod, tag textures and `cl_data.lua` from
+   `presets.json` into `garrysmod/`; `fit_wave_kernel.py` fits the simulation's kernel.
+ 
++Detail and time step: `Update` draws up to 32 nodes a tile side (`RTXWaterNative.MaxDetail`); at 32 every
++other node is a cell and the nodes between are a Catmull-Rom interpolation of the cells, with its slopes.
++`SetWaves{ step = s }` sets the simulation's time step (1/60 s by default, kept within 1/240 and 1/30 s); the
++per-step constants are scaled so the water behaves the same per second.
++
+ `build/`, `test/build/` and `work/` are local outputs and are not in git.
+ 
+ The package patch also compiles engine_open.cpp/engine_open.h. water_queue.h identifies the two render contexts,
+diff --git a/source/rtx_water/rtxwater.cpp b/source/rtx_water/rtxwater.cpp
+index a5702c726640d163243533b779557cb4333594f1..00ee4a3e30a687e04236ec8ac8ee1d6f91a753a9 100644
+--- a/source/rtx_water/rtxwater.cpp
++++ b/source/rtx_water/rtxwater.cpp
+@@ -1372,8 +1372,9 @@ LUA_FUNCTION(Native_AddImpulse) {
+ 	return 0;
+ }
+ 
+-// SetWaves{ damping, strength, headMax, tau, maxTiles }: simulation settings (missing ones
+-// stay as they are).
++// SetWaves{ damping, strength, headMax, tau, maxTiles, step }: simulation settings (missing
++// ones stay as they are). step: the simulation's time step in seconds, kept within
++// [1/240, 1/30] (wave::kStepMin, kStepMax).
+ LUA_FUNCTION(Native_SetWaves) {
+ 	LUA->CheckType(1, Type::Table);
+ 	const int top = LUA->Top();
+@@ -1384,6 +1385,7 @@ LUA_FUNCTION(Native_SetWaves) {
+ 		auto head = rawNumber(LUA, 1, "headMax", 0, 256);
+ 		auto tau = rawNumber(LUA, 1, "tau", 0.001, 60);
+ 		auto tiles = rawNumber(LUA, 1, "maxTiles", 1, 2048);
++		auto step = rawNumber(LUA, 1, "step", 0, 1);
+ 		std::lock_guard lock(g_state);
+ 		auto& settings = g_sim->settings;
+ 		if (damping) settings.damping = static_cast<float>(*damping);
+@@ -1391,12 +1393,14 @@ LUA_FUNCTION(Native_SetWaves) {
+ 		if (head) settings.headMax = static_cast<float>(*head);
+ 		if (tau) settings.tau = static_cast<float>(*tau);
+ 		if (tiles) settings.maxTiles = static_cast<int>(*tiles);
++		if (step) settings.step = std::clamp(*step, wave::kStepMin, wave::kStepMax);
+ 	} catch (const SurfaceRefusal& e) { failure = e.reason; }
+ 	if (failure) { LUA->Pop(LUA->Top() - top); LUA->PushNil(); LUA->PushString(failure); return 2; }
+ 	return 0;
+ }
+ 
+ // Update(now, ex, ey, ez, fx, fy, fz, cosView, cellsPerTile, vertexBudget, near, far)
++// cellsPerTile: 2, 4, 8, 16 or 32 (MaxDetail); far tiles are drawn with half as many.
+ // Asks the worker for an update from this view and returns the last finished update's
+ // vertices, tiles and milliseconds (worker time).
+ LUA_FUNCTION(Native_Update) {
+@@ -1537,6 +1541,8 @@ GMOD_MODULE_OPEN() {
+ 	LUA->PushCFunction(Native_Shutdown); LUA->SetField(-2, "Shutdown");
+ 	LUA->PushCFunction(Native_Stats); LUA->SetField(-2, "Stats");
+ 	LUA->PushNumber(4); LUA->SetField(-2, "Version");
++	// The largest cells per tile Update draws correctly; it also tells Lua SetWaves takes step.
++	LUA->PushNumber(2 * wave::kN); LUA->SetField(-2, "MaxDetail");
+ 	LUA->SetField(-2, "RTXWaterNative");
+ 	LUA->Pop();
+ 	g_owner = LUA;
+diff --git a/source/rtx_water/test/wavetest.cpp b/source/rtx_water/test/wavetest.cpp
+index 672fc0ba6d491e5a547515d228ec3b01761ea80e..fe7f5b8fe548186b18afc9af114ca616bcd9db4e 100644
+--- a/source/rtx_water/test/wavetest.cpp
++++ b/source/rtx_water/test/wavetest.cpp
+@@ -8,8 +8,12 @@
+ //     wavetest float            a crate floating at rest
+ //     wavetest plank [speed]    a beam pushed lengthwise, then sideways
+ //     wavetest bullet           a bullet's impulse, next to a round pillar
++//     wavetest check            checks, exit code 1 on a failure: n = 32 sampling against n = 16,
++//                               a splash stepped at 1/120 s and 1/240 s against 1/60 s, a step
++//                               changed mid-run
+ #include "../wavesim.h"
+ 
++#include <algorithm>
+ #include <chrono>
+ #include <cmath>
+ #include <cstdio>
+@@ -95,10 +99,231 @@ void dump(const Sim& sim, const char* path) {
+ 	std::fclose(f);
+ }
+ 
++// The drawn height of every cell of the pool (nodes of n = kN; 0 where nothing is simulated).
++std::vector<float> heights(const Sim& sim) {
++	const int W = kTilesX * kN, H = kTilesY * kN;
++	std::vector<float> img(static_cast<size_t>(W) * H, 0.0f);
++	std::vector<float> h((kN + 1) * (kN + 1)), sx(h.size()), sy(h.size());
++	for (int gy = 0; gy < kTilesY; ++gy)
++		for (int gx = 0; gx < kTilesX; ++gx) {
++			int tile = g_tileIndex[gy * kTilesX + gx];
++			if (tile < 0 || !sim.simulated(tile)) continue;
++			sim.sampleNodes(tile, kN, h.data(), sx.data(), sy.data());
++			for (int j = 0; j < kN; ++j)
++				for (int i = 0; i < kN; ++i) img[static_cast<size_t>(gy * kN + j) * W + gx * kN + i] = h[j * (kN + 1) + i];
++		}
++	return img;
++}
++
++struct Ring {
++	float peak = 0;        // largest |h|
++	float peakR = 0;       // its distance from the splash
++	float energyR = 0;     // mean distance weighted by h^2
++	float front = 0;       // farthest distance with |h| a tenth of the peak
++	bool finite = true;
++};
++
++Ring ring(const Sim& sim, float x0, float y0) {
++	const int W = kTilesX * kN;
++	std::vector<float> img = heights(sim);
++	Ring r;
++	double e = 0, er = 0;
++	for (size_t k = 0; k < img.size(); ++k) {
++		float h = img[k];
++		if (!std::isfinite(h)) r.finite = false;
++		float dx = (k % W) * kCell - x0, dy = (k / W) * kCell - y0, d = std::sqrt(dx * dx + dy * dy);
++		if (std::fabs(h) > r.peak) {
++			r.peak = std::fabs(h);
++			r.peakR = d;
++		}
++		e += static_cast<double>(h) * h;
++		er += static_cast<double>(h) * h * d;
++	}
++	r.energyR = e > 0 ? static_cast<float>(er / e) : 0.0f;
++	for (size_t k = 0; k < img.size(); ++k) {
++		float dx = (k % W) * kCell - x0, dy = (k / W) * kCell - y0;
++		if (std::fabs(img[k]) >= 0.1f * r.peak) r.front = std::max(r.front, std::sqrt(dx * dx + dy * dy));
++	}
++	return r;
++}
++
++int g_failures = 0;
++void expect(bool ok, const char* what) {
++	std::printf("%s %s\n", ok ? "PASS" : "FAIL", what);
++	if (!ok) ++g_failures;
++}
++
++// A splash in open water, frames at 60 per second, the simulation at `step` (a second step
++// from `switchAt` on when given); the ring `seconds` after it.
++Ring splash(double step, double seconds, double switchAt = -1, double step2 = 0, float* peakSeen = nullptr) {
++	Sim sim;
++	surface(sim, "check");
++	sim.settings.step = step;
++	const float x0 = 1280.0f, y0 = 640.0f;
++	float seen = 0;
++	const int frames = static_cast<int>(std::lround(seconds * 60.0)) + 1;
++	for (int i = 0; i <= frames; ++i) {
++		double t = i / 60.0;
++		if (switchAt >= 0 && t >= switchAt) sim.settings.step = step2;
++		if (i == 1) sim.addImpulse(0, x0, y0, 2.0f, 6.0f);
++		sim.advance(t);
++		if (peakSeen) seen = std::max(seen, ring(sim, x0, y0).peak);
++	}
++	if (peakSeen) *peakSeen = seen;
++	return ring(sim, x0, y0);
++}
++
++// n = 32 against n = 16 and against the cells: `seconds` after a splash of `radius` in open
++// water. Every node is checked against Catmull-Rom's weights at 0 and 1/2 written out here,
++// apart from the simulation's own code.
++struct Fine {
++	int tiles = 0;
++	bool same = true;        // even nodes bit for bit as n = 16
++	float formula = 0;       // largest difference from the written-out interpolant, of its scale
++	float over = 0;          // largest overshoot past the 4 x 4 cells' range, of that range
++	float overAbs = 0;       // ...in units
++	float peak = 0;
++};
++
++Fine fineNodes(float radius, double seconds) {
++	Sim sim;
++	surface(sim, "check");
++	const float x0 = 1282.0f, y0 = 642.0f;
++	const int frames = static_cast<int>(std::lround(seconds * 60.0));
++	for (int i = 0; i <= frames; ++i) {
++		if (i == 1) sim.addImpulse(0, x0, y0, 2.0f, radius);
++		sim.advance(i / 60.0);
++	}
++	const int W = kTilesX * kN;
++	std::vector<float> img = heights(sim);
++	auto cell = [&](int cx, int cy) { return img[static_cast<size_t>(cy) * W + cx]; };
++	constexpr int n = 2 * kN, row = n + 1;
++	// weights of the cells cx - 1 .. cx + 2 at a node on cell cx (t = 0) and half way to cx + 1
++	const float w0[4] = { 0, 1, 0, 0 }, d0[4] = { -0.5f, 0, 0.5f, 0 };
++	const float w5[4] = { -1 / 16.0f, 9 / 16.0f, 9 / 16.0f, -1 / 16.0f }, d5[4] = { 1 / 8.0f, -11 / 8.0f, 11 / 8.0f, -1 / 8.0f };
++	std::vector<float> h16((kN + 1) * (kN + 1)), sx16(h16.size()), sy16(h16.size());
++	std::vector<float> h32(row * row), sx32(h32.size()), sy32(h32.size());
++	Fine f;
++	for (int gy = 1; gy + 1 < kTilesY; ++gy)
++		for (int gx = 1; gx + 1 < kTilesX; ++gx) {
++			int tile = g_tileIndex[gy * kTilesX + gx];
++			if (!sim.simulated(tile)) continue;
++			++f.tiles;
++			sim.sampleNodes(tile, kN, h16.data(), sx16.data(), sy16.data());
++			sim.sampleNodes(tile, n, h32.data(), sx32.data(), sy32.data());
++			for (int j = 0; j <= kN; ++j)
++				for (int i = 0; i <= kN; ++i) {
++					size_t a = static_cast<size_t>(j) * (kN + 1) + i, b = static_cast<size_t>(2 * j) * row + 2 * i;
++					f.same &= std::memcmp(&h16[a], &h32[b], 4) == 0 && std::memcmp(&sx16[a], &sx32[b], 4) == 0 &&
++					          std::memcmp(&sy16[a], &sy32[b], 4) == 0;
++				}
++			for (int j = 0; j <= n; ++j)
++				for (int i = 0; i <= n; ++i) {
++					if (i % 2 == 0 && j % 2 == 0) continue;
++					size_t k = static_cast<size_t>(j) * row + i;
++					const int cx = gx * kN + i / 2, cy = gy * kN + j / 2;
++					const float* wx = i % 2 ? w5 : w0;
++					const float* dx = i % 2 ? d5 : d0;
++					const float* wy = j % 2 ? w5 : w0;
++					const float* dy = j % 2 ? d5 : d0;
++					float hv = 0, gxv = 0, gyv = 0, scale = 0, lo = 1e30f, hi = -1e30f;
++					for (int b = 0; b < 4; ++b)
++						for (int a = 0; a < 4; ++a) {
++							float c = cell(cx - 1 + a, cy - 1 + b);
++							hv += wx[a] * wy[b] * c;
++							gxv += dx[a] * wy[b] * c / kCell;
++							gyv += wx[a] * dy[b] * c / kCell;
++							scale = std::max(scale, std::fabs(c));
++							lo = std::min(lo, c);
++							hi = std::max(hi, c);
++						}
++					if (scale > 0) {
++						float e = std::max({ std::fabs(hv - h32[k]), std::fabs(gxv - sx32[k]) * kCell, std::fabs(gyv - sy32[k]) * kCell });
++						f.formula = std::max(f.formula, e / scale);
++					}
++					float over = std::max({ h32[k] - hi, lo - h32[k], 0.0f });
++					if (hi > lo) f.over = std::max(f.over, over / (hi - lo));
++					f.overAbs = std::max(f.overAbs, over);
++				}
++		}
++	f.peak = ring(sim, x0, y0).peak;
++	return f;
++}
++
++int check() {
++	// (a) n = 32: a sharp splash half a second on (its middle still a few cells wide), and the
++	// single ring a wider one makes a second on
++	{
++		const Fine sharp = fineNodes(6.0f, 0.5), wide = fineNodes(16.0f, 1.0);
++		const Fine* runs[] = { &sharp, &wide };
++		const char* names[] = { "splash of radius 6 after 0.5 s", "ring of radius 16 after 1 s" };
++		for (int i = 0; i < 2; ++i)
++			std::printf("n = 32, %s: %d tiles, peak %.4f; Catmull-Rom written out: at most %.1e of the cells' size; overshoot "
++			            "past the 4 x 4 cells' range at most %.2f %% of it (%.5f units)\n",
++			            names[i], runs[i]->tiles, runs[i]->peak, runs[i]->formula, 100.0f * runs[i]->over, runs[i]->overAbs);
++		expect(sharp.tiles > 0 && wide.tiles > 0, "n = 32: tiles to check");
++		expect(sharp.same && wide.same, "n = 32: even nodes equal n = 16 (heights and slopes, bit for bit)");
++		expect(sharp.formula < 1e-5f && wide.formula < 1e-5f, "n = 32: the nodes between are Catmull-Rom's heights and its slopes");
++		expect(wide.overAbs <= 0.03f * wide.peak,
++		       "n = 32, a single ring: no overshoot past the 4 x 4 cells' range by more than 3 % of the ring's height");
++		// at a node half way in both directions the positive weights add up to (9/8)^2 + (1/8)^2
++		expect(sharp.over <= 0.282f, "n = 32, a sharp splash: overshoot within Catmull-Rom's bound (28 % of the cells' range)");
++	}
++	// (b) a splash at 1/120 s and 1/240 s against 1/60 s, a second after it
++	{
++		float seen[6] = {};
++		const Ring a = splash(1.0 / 60.0, 1.0, -1, 0, &seen[0]);
++		const Ring b = splash(1.0 / 120.0, 1.0, -1, 0, &seen[1]);
++		const Ring c = splash(1.0 / 240.0, 1.0, -1, 0, &seen[2]);
++		const Ring d = splash(1.0 / 60.0, 1.0, 0.5, 1.0 / 240.0, &seen[3]);
++		const Ring e = splash(1.0 / 240.0, 1.0, 0.5, 1.0 / 30.0, &seen[4]);
++		const Ring f = splash(1.0 / 30.0, 1.0, -1, 0, &seen[5]);
++		const Ring a2 = splash(1.0 / 60.0, 2.0), b2 = splash(1.0 / 120.0, 2.0);
++		const Ring longRun = splash(1.0 / 120.0, 4.0);
++		const char* names[] = { "1/60", "1/120", "1/240", "1/60 then 1/240", "1/240 then 1/30", "1/30" };
++		const Ring* rings[] = { &a, &b, &c, &d, &e, &f };
++		for (int i = 0; i < 6; ++i)
++			std::printf("step %s: after 1 s peak %.4f at %.1f units, energy at %.1f units, front at %.1f units; largest |h| %.4f\n",
++			            names[i], rings[i]->peak, rings[i]->peakR, rings[i]->energyR, rings[i]->front, seen[i]);
++		std::printf("after 2 s: energy at %.1f (1/60) and %.1f (1/120) units, front at %.1f and %.1f; at 1/120 after 4 s peak %.5f\n",
++		            a2.energyR, b2.energyR, a2.front, b2.front, longRun.peak);
++		auto near = [](float x, float y, float tol) { return std::fabs(x - y) <= tol * std::max(std::fabs(x), std::fabs(y)); };
++		bool finite = longRun.finite && a2.finite && b2.finite;
++		for (const Ring* r : rings) finite &= r->finite;
++		expect(finite, "steps: every height finite");
++		expect(near(a.energyR, b.energyR, 0.03f) && near(a2.energyR, b2.energyR, 0.03f),
++		       "step 1/120: the ring travels as far as at 1/60 after 1 s and 2 s (within 3 %)");
++		expect(near(a.energyR, c.energyR, 0.03f), "step 1/240: the ring travels as far as at 1/60 (within 3 %)");
++		expect(near(a.energyR, d.energyR, 0.03f) && near(a.energyR, e.energyR, 0.03f),
++		       "steps changed mid-run: the ring travels as far (within 3 %)");
++		expect(near(a.peak, b.peak, 0.15f) && near(a.peak, c.peak, 0.15f), "steps: the same height after 1 s (within 15 %)");
++		bool bounded = true;
++		for (float s : seen) bounded &= s <= seen[0] * 1.15f;
++		expect(bounded, "steps: no larger waves than at 1/60 (within 15 %)");
++		expect(longRun.peak < b.peak, "step 1/120: the waves die down");
++	}
++	// Settings::step outside its range
++	{
++		Settings s;
++		s.step = 1.0;
++		bool ok = stepOf(s) == kStepMax;
++		s.step = 0.0;
++		ok &= stepOf(s) == kStepMin;
++		s.step = std::nan("");
++		ok &= stepOf(s) == kStep;
++		s.step = 1.0 / 120.0;
++		ok &= stepOf(s) == 1.0 / 120.0;
++		expect(ok, "Settings::step kept within [1/240, 1/30]");
++	}
++	std::printf("%s: %d failure(s)\n", g_failures ? "FAIL" : "PASS", g_failures);
++	return g_failures ? 1 : 0;
++}
++
+ }  // namespace
+ 
+ int main(int argc, char** argv) {
+ 	std::string what = argc > 1 ? argv[1] : "wake";
++	if (what == "check") return check();
+ 	Sim sim;
+ 	surface(sim, what);
+ 	double total = 0;
+diff --git a/source/rtx_water/wavesim.cpp b/source/rtx_water/wavesim.cpp
+index 8fbebe1f844fbedbd3ed5bd6a9434b3b3126dd76..164fd2e0851aa14dcc7602e7b5d8b56b3780e07f 100644
+--- a/source/rtx_water/wavesim.cpp
++++ b/source/rtx_water/wavesim.cpp
+@@ -84,7 +84,7 @@ constexpr float kSub = kCell * 0.5f;   // bodies are rasterised at 2 x 2 samples
+ constexpr float kDeepFade = 16.0f;     // a part wholly under water pushes less: exp(-depth / this)
+ constexpr int kMaxBodyCells = 128;     // body footprints larger than this many cells a side are skipped
+ constexpr int kHistory = 8;            // body samples kept for interpolation
+-constexpr int kMaxSteps = 6;           // steps an advance takes at most (keeps real time down to 10 fps)
++constexpr int kMaxSteps = 6;           // steps of kStep an advance takes at most (keeps real time down to 10 fps)
+ constexpr float kBreakSlope = 0.45f;   // free-surface slope above which waves break
+ constexpr float kViscosity = 0.04f;    // damping of the surface velocity's curvature (short waves die first)
+ constexpr float kBreakRate = 0.5f;     // how much of the excess a step takes out
+@@ -204,6 +204,8 @@ struct Sim::Impl {
+ 
+ 	std::vector<Offset> kernel = expandKernel();
+ 	double simTime = -1;
++	double stepNow = kStep;             // the step the surface's velocities (h - hp) are in
++	float ratio = 1.0f;                 // stepNow / kStep: per-step constants are scaled by it
+ 	int stamp = 0;
+ 	Stats stats;
+ 
+@@ -575,7 +577,8 @@ struct Sim::Impl {
+ 					if (t < 0 || !tiles[t].water[ly * kN + lx]) continue;
+ 					Slot* S = activate(t);
+ 					if (!S) continue;
+-					S->head[ly * kN + lx] += im.depth * kImpulseHead * std::exp(-d2 / (2.0f * sigma * sigma));
++					// a head held for one step: the same push per second whatever the step
++					S->head[ly * kN + lx] += im.depth * (kImpulseHead / ratio) * std::exp(-d2 / (2.0f * sigma * sigma));
+ 					S->hasHead = true;
+ 				}
+ 		}
+@@ -656,6 +659,8 @@ struct Sim::Impl {
+ 			std::memset(brk, 0, sizeof(float) * kN * kN);
+ 			return;
+ 		}
++		// the same damping per second whatever the step
++		const float rate = ratio == 1.0f ? kBreakRate : 1.0f - std::pow(1.0f - kBreakRate, ratio);
+ 		float raw[M * M];
+ 		for (int y = -1; y <= kN; ++y)
+ 			for (int x = -1; x <= kN; ++x) {
+@@ -664,7 +669,7 @@ struct Sim::Impl {
+ 				float gy = (2.0f * (c[kPad] - c[-kPad]) + (c[kPad + 1] - c[-kPad + 1]) + (c[kPad - 1] - c[-kPad - 1])) * (0.125f / kCell);
+ 				float s2 = gx * gx + gy * gy;
+ 				raw[(y + 1) * M + x + 1] = s2 > kBreakSlope * kBreakSlope
+-				                               ? std::min(1.0f, (std::sqrt(s2) - kBreakSlope) / kBreakSlope) * kBreakRate
++				                               ? std::min(1.0f, (std::sqrt(s2) - kBreakSlope) / kBreakSlope) * rate
+ 				                               : 0.0f;
+ 			}
+ 		for (int y = 0; y < kN; ++y)
+@@ -686,8 +691,20 @@ struct Sim::Impl {
+ 			}
+ 	}
+ 
++	// The surface's velocities are h - hp, a step's travel: a new step keeps them per second.
++	void setStep(double next) {
++		if (next == stepNow) return;
++		const float scale = static_cast<float>(next / stepNow);
++		for (int tile : active) {
++			Slot& S = *slots[tiles[tile].slot];
++			for (int k = 0; k < kN * kN; ++k) S.hp[k] = S.h[k] - (S.h[k] - S.hp[k]) * scale;
++		}
++		stepNow = next;
++		ratio = static_cast<float>(stepNow / kStep);
++	}
++
+ 	void step(double t) {
+-		const float dt = static_cast<float>(kStep);
++		const float dt = static_cast<float>(stepNow);
+ 		++stamp;
+ 		for (int tile : active) {
+ 			Slot& S = *slots[tiles[tile].slot];
+@@ -724,6 +741,9 @@ struct Sim::Impl {
+ 		}
+ 		const float c2 = 1.0f / (1.0f + settings.damping * dt);
+ 		const float cg = kGravity * dt * dt * c2, cs = kSpring * dt * dt * c2;
++		// viscosity, the quiet test: per step, so scaled to stay the same per second
++		const float cv = kViscosity * ratio, quietRate = kQuietRate * ratio;
++		const int quietSteps = ratio == 1.0f ? kQuietSteps : static_cast<int>(std::ceil(kQuietSteps / ratio));
+ 		size_t keep = 0;
+ 		for (size_t ai = 0; ai < active.size(); ++ai) {
+ 			int tile = active[ai];
+@@ -736,7 +756,7 @@ struct Sim::Impl {
+ 				for (int x = 0; x < kN; ++x) {
+ 					int k = y * kN + x;
+ 					float v = S.h[k] - S.hp[k];
+-					float hn = (S.h[k] + c2 * (v * (1.0f - S.brk[k]) + kViscosity * S.visc[k]) - cg * S.vd[k] - cs * (S.h[k] + S.head[k])) * T.water[k];
++					float hn = (S.h[k] + c2 * (v * (1.0f - S.brk[k]) + cv * S.visc[k]) - cg * S.vd[k] - cs * (S.h[k] + S.head[k])) * T.water[k];
+ 					float a = std::fabs(hn);
+ 					rate = std::max(rate, std::fabs(hn - S.h[k]));
+ 					S.hp[k] = S.h[k];
+@@ -753,8 +773,8 @@ struct Sim::Impl {
+ 			std::copy(std::begin(edge), std::end(edge), S.edge);
+ 			for (int n = 0; n < 9; ++n)
+ 				if (n != 4 && edge[n] > kSpread && T.nb[n] >= 0 && tiles[T.nb[n]].slot < 0) wake.push_back(T.nb[n]);
+-			S.quiet = (amp < kQuietAmp && rate < kQuietRate && !S.hasHead) ? S.quiet + 1 : 0;
+-			if (S.quiet > kQuietSteps) {
++			S.quiet = (amp < kQuietAmp && rate < quietRate && !S.hasHead) ? S.quiet + 1 : 0;
++			if (S.quiet > quietSteps) {
+ 				release(tile);
+ 				continue;
+ 			}
+@@ -764,6 +784,13 @@ struct Sim::Impl {
+ 	}
+ };
+ 
++double stepOf(const Settings& s) {
++	// by the bits first: the module is compiled with /fp:fast; not a number: the default
++	if (SurfaceLimits::InRange(s.step, kStepMin, kStepMax)) return s.step;
++	if (!SurfaceLimits::InRange(s.step, -1e300, 1e300)) return kStep;
++	return s.step > kStepMax ? kStepMax : kStepMin;
++}
++
+ Sim::Sim() : p_(std::make_unique<Impl>(settings)) {}
+ Sim::~Sim() = default;
+ 
+@@ -837,15 +864,19 @@ void Sim::advance(double now) {
+ 	LARGE_INTEGER f, t0, t1;
+ 	QueryPerformanceFrequency(&f);
+ 	QueryPerformanceCounter(&t0);
+-	double target = now - kStep;  // a step behind: body samples are interpolated, not extrapolated
+-	if (I.simTime < 0 || target - I.simTime > 0.5 || target < I.simTime - 1.0) I.simTime = target - kStep;
++	I.setStep(stepOf(settings));
++	const double dt = I.stepNow;
++	// as much simulated time at most as kMaxSteps of kStep
++	const int maxSteps = std::max(1, static_cast<int>(std::floor(kMaxSteps * kStep / dt + 1e-6)));
++	double target = now - dt;  // a step behind: body samples are interpolated, not extrapolated
++	if (I.simTime < 0 || target - I.simTime > 0.5 || target < I.simTime - 1.0) I.simTime = target - dt;
+ 	int n = 0;
+-	while (I.simTime + kStep <= target && n < kMaxSteps) {
+-		I.simTime += kStep;
++	while (I.simTime + dt <= target && n < maxSteps) {
++		I.simTime += dt;
+ 		I.step(I.simTime);
+ 		++n;
+ 	}
+-	if (I.simTime + kStep <= target) I.simTime = target;  // fell behind: skip ahead
++	if (I.simTime + dt <= target) I.simTime = target;  // fell behind: skip ahead
+ 	QueryPerformanceCounter(&t1);
+ 	I.stats.steps = n;
+ 	I.stats.ms = (t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart;
+@@ -864,8 +895,76 @@ float Sim::amplitude(int tile) const {
+ 
+ void Sim::simulatedTiles(std::vector<int>& out) const { out = p_->active; }
+ 
++namespace {
++
++// Catmull-Rom weights of the four samples around t in [0, 1), and of their derivative.
++void catmullRom(float t, float w[4], float d[4]) {
++	const float t2 = t * t, t3 = t2 * t;
++	w[0] = 0.5f * (-t + 2.0f * t2 - t3);
++	w[1] = 0.5f * (2.0f - 5.0f * t2 + 3.0f * t3);
++	w[2] = 0.5f * (t + 4.0f * t2 - 3.0f * t3);
++	w[3] = 0.5f * (-t2 + t3);
++	d[0] = 0.5f * (-1.0f + 4.0f * t - 3.0f * t2);
++	d[1] = 0.5f * (-10.0f * t + 9.0f * t2);
++	d[2] = 0.5f * (1.0f + 8.0f * t - 9.0f * t2);
++	d[3] = 0.5f * (-2.0f * t + 3.0f * t2);
++}
++
++}  // namespace
++
+ void Sim::sampleNodes(int tile, int n, float* h, float* sx, float* sy) const {
+ 	const Impl& I = *p_;
++	if (n > kN) {
++		// Finer than the cells: the drawn heights of cells -1 .. kN + 1 (within displayAt's
++		// reach, kR >= 2), then each node from the 4 x 4 cells around it. A node on a cell
++		// takes exactly what n = kN gives there.
++		static_assert(kR >= 2, "displayAt reaches the cells sampleNodes reads");
++		constexpr int G = kN + 3;
++		float g[G * G];
++		for (int cy = -1; cy <= kN + 1; ++cy)
++			for (int cx = -1; cx <= kN + 1; ++cx) g[(cy + 1) * G + cx + 1] = I.displayAt(tile, cx, cy);
++		auto at = [&](int cx, int cy) { return g[(cy + 1) * G + cx + 1]; };
++		const float inv = 1.0f / (2.0f * kCell), invCell = 1.0f / kCell;
++		const float scale = static_cast<float>(kN) / static_cast<float>(n);
++		size_t k = 0;
++		for (int j = 0; j <= n; ++j) {
++			const float v = j * scale;
++			const int cy = std::min(static_cast<int>(v), kN);
++			const float fy = v - cy;
++			float wy[4], dy[4];
++			catmullRom(fy, wy, dy);
++			for (int i = 0; i <= n; ++i, ++k) {
++				const float u = i * scale;
++				const int cx = std::min(static_cast<int>(u), kN);
++				const float fx = u - cx;
++				if (fx == 0.0f && fy == 0.0f) {
++					h[k] = at(cx, cy);
++					sx[k] = (at(cx + 1, cy) - at(cx - 1, cy)) * inv;
++					sy[k] = (at(cx, cy + 1) - at(cx, cy - 1)) * inv;
++					continue;
++				}
++				float wx[4], dx[4];
++				catmullRom(fx, wx, dx);
++				float hv = 0, gx = 0, gy = 0;
++				for (int b = 0; b < 4; ++b) {
++					float row = 0, rowD = 0;
++					for (int a = 0; a < 4; ++a) {
++						// a node on the last column or row has fx or fy 0: its weights past it are 0
++						const float c = at(std::min(cx - 1 + a, kN + 1), std::min(cy - 1 + b, kN + 1));
++						row += wx[a] * c;
++						rowD += dx[a] * c;
++					}
++					hv += wy[b] * row;
++					gx += wy[b] * rowD;
++					gy += dy[b] * row;
++				}
++				h[k] = hv;
++				sx[k] = gx * invCell;
++				sy[k] = gy * invCell;
++			}
++		}
++		return;
++	}
+ 	int st = kN / n;
+ 	const float inv = 1.0f / (2.0f * kCell);
+ 	size_t k = 0;
+diff --git a/source/rtx_water/wavesim.h b/source/rtx_water/wavesim.h
+index adfebc485f6123510081ab86fbdd9695280469f7..3cb267a0a70afc927c1c97c101882cd9c46de6c8 100644
+--- a/source/rtx_water/wavesim.h
++++ b/source/rtx_water/wavesim.h
+@@ -33,7 +33,9 @@ constexpr float kTile = 64.0f;          // units; must match the water layout
+ constexpr float kCell = kTile / kN;     // 4 units (the kernel is fitted for this)
+ constexpr int kR = 6;                   // kernel radius, cells
+ constexpr float kGravity = 386.0f;      // units/s^2 (1 unit = 1 inch)
+-constexpr double kStep = 1.0 / 60.0;    // simulation time step, s
++constexpr double kStep = 1.0 / 60.0;    // default simulation time step, s (the kernel is fitted for it)
++constexpr double kStepMin = 1.0 / 240.0; // Settings::step is kept within these
++constexpr double kStepMax = 1.0 / 30.0;
+ 
+ // Row-major 3x4 transform: world = m * (x, y, z, 1).
+ struct Mat34 {
+@@ -60,8 +62,16 @@ struct Settings {
+ 	float depthMax = 48.0f;             // submerged depth that counts towards the head, units
+ 	float tau = 0.5f;                   // s; heads of parts wholly under water are high-passed with this
+ 	int maxTiles = 1500;                // simulated tiles at most
++	// Time step, s, within [kStepMin, kStepMax] (other values are clamped when used). Per-step
++	// quantities (viscosity, breaking, impulses, the quiet test, the steps an advance may take)
++	// are scaled so the water behaves the same per second; a change mid-run keeps the surface's
++	// velocity.
++	double step = kStep;
+ };
+ 
++// Settings::step as the simulation uses it.
++double stepOf(const Settings& s);
++
+ struct Stats {
+ 	int tiles = 0;                      // simulated tiles
+ 	int bodies = 0;                     // bodies pushing the water
+@@ -94,7 +104,10 @@ public:
+ 	bool simulated(int tile) const;
+ 	float amplitude(int tile) const;    // largest drawn height on the tile after the last step
+ 	void simulatedTiles(std::vector<int>& out) const;
+-	// Drawn heights and slopes at the (n + 1)^2 nodes of a tile (n = 16, 8, 4 or 2).
++	// Drawn heights and slopes at the (n + 1)^2 nodes of a tile (n = 32, 16, 8, 4 or 2). For
++	// n <= kN the nodes are cells; for n = 32 every other node is a cell (with the same values as
++	// n = 16) and the nodes between them are a bicubic (Catmull-Rom) interpolation of the drawn
++	// heights, their slopes its derivative.
+ 	void sampleNodes(int tile, int n, float* h, float* sx, float* sy) const;
+ 	Stats stats() const;
+ 

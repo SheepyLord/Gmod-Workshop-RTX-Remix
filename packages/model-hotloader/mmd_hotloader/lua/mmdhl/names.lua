@@ -276,6 +276,16 @@ function N.EntryName(kind,entry)
  if entry.name~=info.name and not entry.workshop and not entry.shared then return entry.name,nil end
  return N.Display(entry.name,entry.id,englishName(kind,entry.id))
 end
+-- A library entry's name where it names the model (the library's rows and header, editor titles, tool lists): a
+-- translated name always has the name the model or its package came with beside it, since a machine translation
+-- of a character's name can be wrong (GitHub issue 26, ADR 0373). Returns the label and the original, or the name.
+function N.EntryLabel(kind,entry)
+ local shown,original=N.EntryName(kind,entry)
+ if isstring(shown) and isstring(original) and original~='' and original~=shown then
+  return L('names.both',{translation=shown,original=original}),original
+ end
+ return shown,nil
+end
 -- An expression's label: a recognized standard name stays; a name shown as
 -- authored is translated (English readers get the PMX English morph name).
 function N.MorphLabel(morph,id)

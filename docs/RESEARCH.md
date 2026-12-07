@@ -13293,3 +13293,41 @@ Read for the review of the server view, from GMod's own Lua and behaviour:
 - **A package's archive is mounted like any add-on's.** Its `native/manifest.json` and payload are files of the
   `GAME` and `WORKSHOP` search paths; the journal lists only what the loader deployed, not the archive's own names.
 - **`config_default.cfg`** (the PoC's): every default bind is a command ADR 0368's list of GMod's controls allows.
+
+## Tool overlays, Ragdoll Mover and RTX Water's quality under RTX (2026-12-07, Claude; ADRs [0374](decisions/0374-rtx-water-high-by-default-and-an-ultra-quality.md), [0375](decisions/0375-tool-overlays-drawn-over-the-path-traced-picture.md))
+
+Measured in the PoC (x86-64 build, RTX on, runs 01-08 of `out/qi/poc` in the round's worktree):
+
+- **GMod's widgets** render from `PostDrawEffects` (`includes/modules/widget.lua`: `RenderWidgets` does
+  `cam.Start3D(EyePos(), EyeAngles())` and each widget's `OverlayRender`; the hook is added by an `OnEntityCreated`
+  timer for every widget and removed with the last). Under RTX Edit Bones' move arrows (`widget_arrow`:
+  `render.DrawBeam` with `widgets/arrow.png`, `render.DepthRange(0, 0.01)`) did not draw at all; its bones
+  (`widget_bone`, `DrawBeam` with `cam.IgnoreZ`) and the rotation disc facing the camera did. Run from `PostDrawHUD`,
+  everything drew. Widgets ask to be drawn from their `ENT:Draw` (`widgets.RenderMe`), so they need to be in view.
+- **`EyePos()`/`EyeAngles()` after the HUD** answered another view than the player's in one run (the overlay 14
+  degrees of pitch low, the same size) and the player's in another; `RenderScene(origin, angles, fov)` gives the main
+  view every frame.
+- **Ragdoll Mover** (Workshop 104575630, the user's copy) draws its gizmo from `TOOL:DrawHUD` with
+  `cam.Start({type = "3D"})`, already after the picture is composed: its arrows (`CreateMaterial("rgmGizmoMaterial",
+  "UnlitGeneric", ...)` quads) draw correctly. Its rotation discs use `ragdollmover/disc*.vmt`, `screenspace_general`
+  with `rgm_disc_vs20`/`rgm_disc_ps20b` and distances passed through `render.SetModelLighting` plus a scale-0
+  `models/shadertest/vertexlit.mdl` draw; under RTX the console says `Material "ragdollmover/disc" uses unknown shader
+  "screenspace_general"`, the render guard refuses the binding, and with the guard off they drew as white quad
+  outlines. `ragdollmover_disc_old 1` (its pre-3.4.5 `OldDrawLines`: `rgmGizmoMaterial` quads) draws them correctly.
+  Its change callback indexes `RAGDOLLMOVER[LocalPlayer()].Axis` without a check, so a change before the gizmo
+  exists errors in the add-on. Its skeleton lines are `surface.DrawLine` (one pixel).
+- **Model Hotloader carriers and bone tools.** A carrier ragdoll has 58 Source bones (ValveBiped) and 18 physics
+  objects. `mmdhl.native.GetAlignmentProbe(instance)` returns JSON (a string): per carrier bone `source`, `mmd`,
+  `sourceBone` (what the native received) and `meshBone` (the character's mapped bone) and `error`. After
+  `ManipulateBoneAngles` on the right hand's finger bones the carrier's `R_Finger11` moved 1.0 unit and `R_Finger12`
+  2.2 units and the mesh bones followed within 0.0001. `ManipulateBoneScale(head, 1.7)` showed on a citizen ragdoll
+  and not on the character: `CapturePresentationBones` normalizes the columns and the presentation pose is a
+  `btTransform` (no scale). `ManipulateBonePosition` on a ragdoll's physics bone (the head) moved neither.
+- **RTX Water's native input checks** (`rtxwater-lua-input.patch`, R19) refuse an `Update` whose vertex budget is
+  outside 0-150,000 (it returns nothing and nothing is drawn anew) and `cells` outside 2-32.
+- **RTX Water's cost, gm_construct's lake** (5,342 tiles on one plane), crates dropped every 0.6 s, `fps_max 0`,
+  1280x720: High (16 nodes, 100,000 budget, 60 updates a second) mean frame 8.73 ms, worker 3.56 ms per update (5.53
+  at most), up to 89,029 vertices on 357 tiles; Ultra (32 nodes near, 150,000 budget, 120 steps a second, every
+  frame) mean frame 8.18 ms, worker 8.53 ms per update (14.63 at most), 149,771 vertices on 139 tiles.
+- **The update rate's limiter** timed the next update from the frame that made the last one
+  (`R.nextUpdate = real + 1 / rate`): at 144 frames a second, 60 a second gave 48.

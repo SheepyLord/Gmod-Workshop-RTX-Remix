@@ -1,5 +1,14 @@
 # Roadmap
 
+**GitHub issues 26, 27, 29, 31 and 32 (2026-12-07, on branch `qol-issues-32-26`, not merged).** Given by the
+coordinating session as QoL fixes. RTX Water: High and 60 updates by default, a Simulation quality Ultra with a third
+native patch built into both modules (ADR 0374; Ultra as the default left to the user). GMod's widgets (Edit Bones)
+drawn over the path-traced picture from the main view, Ragdoll Mover's plain discs in RTX sessions (ADR 0375). A
+translated Model Hotloader name keeps its original beside it (ADR 0373). The MMD player's hidden debug windows hide
+the actors' tags (ADR 0372). Issue 29's remainder, bone scale and a character's own bones for bone tools, needs the
+Model Hotloader's natives: proposed as its own task. PoC runs 01-08; nothing pushed or published.
+[Report](handover/qol-issues-26-32-report.md).
+
 **Review before the upload (2026-12-07).** The user asked for a code review of every change since the item's
 last upload, its findings fixed, then GitHub and the Workshop. Seven findings: on a server you join the view hid
 every file of the search paths it did not know (Sandbox's Games and Addons lists were empty) and its `RunString`

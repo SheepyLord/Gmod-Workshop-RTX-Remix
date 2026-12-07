@@ -1,7 +1,7 @@
 -- The Motion importer tab and the Character Motion Importer's builders under mocked Derma.
 -- luajit motion_tab_harness.lua <scenario> <companion tab file> <add-on lua/mmd_vmd_npc folder>
 -- Scenarios: late, unavailable, windows, shared, fallback, broken, scale, guiscaler, translations, quiet, tool_list,
--- timeline, debug_windows, dance_music.
+-- timeline, debug_windows, debug_tags, dance_music.
 -- Prints PASS <scenario>.
 local scenario, tabFile, addonDir = arg[1], arg[2], arg[3]
 assert(scenario and tabFile and addonDir, "usage: motion_tab_harness.lua <scenario> <tab> <addon dir>")
@@ -928,6 +928,51 @@ elseif scenario == "debug_windows" then
             end
         end
     end
+elseif scenario == "debug_tags" then
+    -- GitHub issue 31 (ADR 0372): with the debug windows hidden, nothing of the player's is drawn: not the tags above
+    -- the actors, their outlines or the build bar; they come back with the windows.
+    load_addon(true)
+    named_timers()
+    Panel.Label = false
+    function Panel:MakePopup() end
+    input = { IsKeyDown = function() return false end, IsMouseDown = function() return false end,
+        GetKeyName = function() return nil end, LookupBinding = function() return "c" end }
+    function LocalPlayer() return { valid = true, IsTyping = function() return false end } end
+    local tags, outlines, bars = 0, 0, 0
+    cam = { Start3D2D = function() tags = tags + 1 end, End3D2D = noop }
+    halo = { Add = function() outlines = outlines + 1 end }
+    draw.RoundedBox = function() bars = bars + 1 end
+    function EyeAngles() return Angle(0, 0, 0) end
+    local actor = { valid = true, OBBMins = function() return Vector(0, 0, 0) end,
+        OBBMaxs = function() return Vector(0, 0, 72) end, LocalToWorld = function(_, v) return v end }
+    MMDVMDNPC.AssignedActors = { order = { actor }, byEnt = { [actor] = { index = 1, motionID = "m", status = "built",
+        first = true } } }
+    MMDVMDNPC.BuildStatus = { status = "building", progress = 0.5, message = "m" }
+    convar_set("mmd_vmd_npc_show_halos", "1")
+    local function draw_all()
+        tags, outlines, bars = 0, 0, 0
+        hooks.PostDrawTranslucentRenderables.MMDVMDNPCAssignedActorLabels()
+        hooks.PreDrawHalos.MMDVMDNPCAssignedActorHalos()
+        hooks.HUDPaint.MMDVMDNPCBuildProgressHUD()
+        return tags, outlines, bars
+    end
+    -- Without debug mode the tags, outlines and the bar are drawn.
+    local t, o, b = draw_all()
+    assert(t == 1 and o == 1 and b > 0, "nothing drawn before debug mode: " .. t .. " " .. o .. " " .. b)
+    MMDVMDNPC.OpenDebugMenu("m", -1)
+    t, o, b = draw_all()
+    assert(t == 1 and o == 1 and b > 0, "debug mode with its windows shown hid the tags")
+    -- Hide windows: nothing of the player's on the screen.
+    MMDVMDNPC.DebugFrame.HideWindows:DoClick()
+    assert(MMDVMDNPC.DebugWindowsHidden(), "the windows did not hide")
+    t, o, b = draw_all()
+    equal(t, 0, "tags above the actors with the windows hidden")
+    equal(o, 0, "the actors' outlines with the windows hidden")
+    equal(b, 0, "the build bar with the windows hidden")
+    -- Shown again (the context menu's key): the tags come back.
+    hooks.OnContextMenuOpen.MMDVMDNPCDebugWindows()
+    t, o, b = draw_all()
+    assert(t == 1 and o == 1 and b > 0, "the tags did not come back with the windows")
 elseif scenario == "dance_music" then
     -- The user's report of 2026-11-16: a dance's music ends with its dancer, also without the server's stop, and an
     -- NPC spawned later at the dancer's entity index does not bring the song back.

@@ -44,9 +44,10 @@ local function build(panel)
 	panel:NumSlider(NL("Splash strength"), "rtx_water_splash_strength", 0, 3, 2)
 	panel:NumSlider(NL("Splash randomness (0 = the same every time)"), "rtx_water_splash_randomness", 0, 1, 2)
 	panel:NumSlider(NL("Maximum airborne droplets"), "rtx_water_splash_drops", 0, 1000, 0)
-	combo(panel, NL("Wave detail"), "rtx_water_interaction_quality", {
-		{ NL("Low"), "1" }, { NL("Medium"), "2" }, { NL("High"), "3" },
+	combo(panel, NL("Simulation quality"), "rtx_water_interaction_quality", {
+		{ NL("Low"), "1" }, { NL("Medium"), "2" }, { NL("High"), "3" }, { NL("Ultra"), "4" },
 	})
+	panel:ControlHelp(NL("Ultra: finer waves drawn out to farther water; with the native core also between the simulation's points, simulated 120 times a second and updated every frame."))
 	panel:NumSlider(NL("Wave mesh updates per second (0 = every frame)"), "rtx_water_interaction_rate", 0, 120, 0)
 	panel:CheckBox(NL("Draw the surface with RTX Water (off: the map's own faces, no waves from interaction)"), "rtx_water_mesh")
 	panel:CheckBox(NL("Use the native core when installed (fastest)"), "rtx_water_native")

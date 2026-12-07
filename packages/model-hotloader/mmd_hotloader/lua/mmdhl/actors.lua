@@ -131,7 +131,8 @@ local function publish(rig,arms,lazy)
   end
  end
  local role=rig.role local key='mmd_'..rig.key:sub(1,16)
- local name=CLIENT and mmdhl.names and (mmdhl.names.Display(rig.name,rig.asset)) or rig.name
+ -- A translated name keeps the model's own beside it (GitHub issue 26, ADR 0373).
+ local name=CLIENT and mmdhl.names and (mmdhl.names.Both(rig.name,rig.asset)) or rig.name
  mmdhl.actorRegistrations[rig.model]={rig=rig,arms=arms,lazy=lazy or nil}
  if role=='player' then
   player_manager.AddValidModel(key,rig.model,rig.name,mmdhl.Localize(L'common.external_models'))
@@ -609,7 +610,7 @@ if CLIENT then
   else
    local rig=mmdhl.GetRigForModel and mmdhl.GetRigForModel(model)
    local name=rig and rig.name or model:match('([^/]+)%.mdl$') or model
-   if rig and mmdhl.names and mmdhl.names.Display then name=mmdhl.names.Display(name,rig.asset) end
+   if rig and mmdhl.names and mmdhl.names.Both then name=mmdhl.names.Both(name,rig.asset) end
    panel:SetText(name) panel:SetWrap(true) panel:SetContentAlignment(5) panel:SetFont('DermaDefault')
    panel:SetTextColor(Color(235,240,248))
    panel.Paint=function(_,w,h) draw.RoundedBox(4,2,2,w-4,h-4,Color(52,64,82,230)) end

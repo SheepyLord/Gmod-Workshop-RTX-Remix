@@ -435,7 +435,9 @@ Imported 2026-11-05 with `inputs.py --file`; every other indexed input is unchan
 - `modules/gmcl_rtxwater_win64.dll` (281,088 bytes, SHA-256 `970f9dbd...fe5a9`): Version 4 with
   [rtxwater-lua-input.patch](licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch): surface
   polygons of an even length of at least six, texture paths below the game folder.
-  [Source and rebuild](licenses/oversized-skinning/rtxwater/Source.md).
+  [Source and rebuild](licenses/oversized-skinning/rtxwater/Source.md). Since 2026-12-07 both engine lines'
+  builds also carry [rtxwater-fine-detail.patch](licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch)
+  (32 drawn nodes a tile side, a settable simulation step, `MaxDetail` 32; GitHub issue 32, ADR 0374).
 - `remixlua/sv/sv_remix_flashlight.lua`: a 0.3 s cooldown per player on switches, colours coalesced to
   one broadcast per 0.1 s, and no flashlight where the gamemode or `CanUseFlashlight()` refuses one
   (the dead, spectators). `remixlua/cl/remixapi/cl_remix_flashlight.lua`: a repeated "on" replaces the

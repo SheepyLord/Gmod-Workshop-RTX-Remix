@@ -23,6 +23,8 @@ end
 
 RTXWater = RTXWater or {}
 for _, f in ipairs(FILES) do include(f) end
+-- Settings that still hold an old default move to the new one once (GitHub issue 32).
+RTXWater.MoveOldDefaults()
 
 -- World brush surfaces exist from InitPostEntity on; gmRTX finishes its own map setup
 -- (texture categories, material fixers) in the seconds after, so start after it.

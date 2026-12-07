@@ -68,6 +68,10 @@ class MotionTabTests(unittest.TestCase):
         # The user's request of 2026-11-24 (ADR 0264): hide the motion and camera debug windows, keep debug mode.
         self.run_lua('debug_windows')
 
+    def test_hidden_debug_windows_hide_the_tags_above_the_actors(self):
+        # GitHub issue 31 (ADR 0372): the tags above the NPCs, their outlines and the build bar hide with the windows.
+        self.run_lua('debug_tags')
+
     def test_a_dances_music_ends_with_its_dancer(self):
         # The user's report of 2026-11-16: the song came back with an NPC spawned later at the dancer's index.
         self.run_lua('dance_music')

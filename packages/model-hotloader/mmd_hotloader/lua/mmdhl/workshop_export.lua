@@ -86,7 +86,7 @@ function mmdhl.OpenPackageExport(kind,ids)
  local lastKind
  for _,c in ipairs(all) do
   if c.kind~=lastKind then lastKind=c.kind local header=UI.label(scroll,c.kind=='static' and L'export.props' or L'export.characters',f.Small,s(24)) header:Dock(TOP) header:DockMargin(s(8),s(4),0,0) header:SetTextColor(UI.colors.muted) end
-  local shown=mmdhl.names and mmdhl.names.EntryName(c.kind,c.entry) or c.entry.name
+  local shown=mmdhl.names and mmdhl.names.EntryLabel(c.kind,c.entry) or c.entry.name
   local box=UI.checkbox(scroll,shown..(c.entry.workshop and '  ·  '..L'ui.badge.workshop' or ''),nil,f.Body,s(26)) box:Dock(TOP) box:DockMargin(s(8),0,s(8),0)
   box:SetChecked(chosen[c.kind..':'..c.id]==true) box.candidate=c box.OnChange=refreshCount
   if c.entry.workshop then box:SetTooltip(L('ui.tooltip.workshop_origin',{title=c.entry.workshop.title})) end

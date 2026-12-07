@@ -14,21 +14,22 @@
   "delivery": {
     "x86-64": {
       "path": "modules/gmcl_rtxwater_win64.dll",
-      "size": 299520,
-      "sha256": "6e9cd2eef1ad84594b67b5bca3d829091d7a2d7e3a40287ba76a55bee1725e5d",
-      "text_bytes": 202096,
-      "text_sha256": "b96b0ccb706290f4daa32fd2686a38156e8e79ad0be501af893828dcb00bfbdc",
+      "size": 309248,
+      "sha256": "9d22657f9ccdb42077f304dc2863403fde37b27e2d3210f66b8fbfaa52d0c8bf",
+      "text_bytes": 208816,
+      "text_sha256": "0ae7f300b8ff83033dc6749a41be8916283da1e97c395cf08e869f34349c62aa",
       "commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
       "patches": [
         "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
-        "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch"
+        "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch"
       ],
       "patched_tree": {
-        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+        "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
       },
       "sdk_pin": "garrysmod_common",
       "shared_open_tree": {
-        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+        "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
       },
       "fixes_tree": {
         "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",
@@ -48,21 +49,22 @@
     },
     "classic": {
       "path": "modules/gmcl_rtxwaterMain_win64.dll",
-      "size": 300032,
-      "sha256": "8938c1df807c8a4939657f91fa86c7098b77c67bb256f04fd8946af5a8ff11bd",
-      "text_bytes": 202384,
-      "text_sha256": "adafc70b29144e00bf45a2097509abe4fa696f5f46da81cc254726a454d12472",
+      "size": 309760,
+      "sha256": "cff911ace651e9bed3f5baf608401dd1eb920b07d2a8d43bbeeb819d18f1edb1",
+      "text_bytes": 209104,
+      "text_sha256": "2c7e47eeb8a20e24ea32657016c6af832a6c3ba8236f789037e9dd1c12e09798",
       "commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
       "patches": [
         "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
-        "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch"
+        "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch"
       ],
       "patched_tree": {
-        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+        "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
       },
       "sdk_pin": "garrysmod_common_classic",
       "shared_open_tree": {
-        "source/rtx_water": "dba324fac9f27bf82985313123c096454b6894a3"
+        "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
       },
       "fixes_tree": {
         "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",

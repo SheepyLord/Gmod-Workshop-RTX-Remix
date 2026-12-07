@@ -73,7 +73,9 @@ def imports(path):
 
 class OptionalEngineLines(unittest.TestCase):
     def test_patches_match_complete_files_and_before_images(self):
-        for module, folder, pin in (("rtxwater", WATER, PINS["fixes"]["rtxwater_patches"][-1]),
+        # The engine-lines patch by its folder: RTX Water's fine-detail patch (GitHub issue 32) applies after it.
+        water_pin = next(p for p in PINS["fixes"]["rtxwater_patches"] if "/engine-lines/" in p)
+        for module, folder, pin in (("rtxwater", WATER, water_pin),
                                     ("rtxdebug", DEBUG, PINS["rtxdebug"]["patches"][-1])):
             patch = REPO / pin
             self.assertEqual(patch.parent, folder)

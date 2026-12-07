@@ -58,20 +58,29 @@ end
 
 ---------------------------------------------------------------- settings
 
--- Cells per 64-unit tile side and vertex budget per update, by rtx_water_interaction_quality.
--- The native core draws its simulation's nodes (16 a tile side, every other one at low
--- detail and far away), and its vertices are cheap, so it gets a bigger budget.
+-- Cells per 64-unit tile side and vertex budget per update, by rtx_water_interaction_quality
+-- (the menu's Simulation quality). The native core draws its simulation's nodes (16 a tile
+-- side, every other one at low detail and far away), and its vertices are cheap, so it gets a
+-- bigger budget. Ultra (GitHub issue 32, ADR 0374): full detail out to farther water and, with a
+-- core that can (RTXWaterNative.MaxDetail 32), the surface drawn between the simulation's
+-- nodes as well (32 a tile side, 2 units), simulated 120 times a second and updated every frame.
 local QUALITY = {
 	[1] = { n = 4, budget = 12000 },
 	[2] = { n = 8, budget = 22000 },
 	[3] = { n = 16, budget = 36000 },
+	[4] = { n = 16, budget = 60000, near = 1600, far = 3200 },
 }
 local QUALITY_NATIVE = {
 	[1] = { n = 8, budget = 24000 },
 	[2] = { n = 16, budget = 50000 },
 	[3] = { n = 16, budget = 100000 },
+	[4] = { n = 32, budget = 150000, near = 1400, far = 3200, step = 1 / 120, everyFrame = true },
 }
+-- Ultra for a core that draws at most its simulation's nodes and steps 60 times a second. The core refuses
+-- a whole update whose vertex budget is over 150,000 (its Lua input checks).
+local ULTRA_PLAIN = { n = 16, budget = 150000, near = 1600, far = 3200 }
 local NEAR, FAR = 900, 2200  -- full detail within NEAR, half up to FAR, flat beyond
+R.QUALITY, R.QUALITY_NATIVE, R.ULTRA_PLAIN = QUALITY, QUALITY_NATIVE, ULTRA_PLAIN
 local AMP_MIN = 0.02         -- summed ripple height (units) below which a tile stays flat
 local MAX_SOURCES = 96
 local MAX_STRIP = 30000      -- vertices per mesh
@@ -87,7 +96,8 @@ R.dropRings = 0
 R.stats = { verts = 0, tiles = 0, ms = 0 }
 local sources = R.sources
 
-local rateCvar = CreateClientConVar("rtx_water_interaction_rate", "30",
+-- 60 a second by default (30 until GitHub issue 32), so every step of the simulation is drawn.
+local rateCvar = CreateClientConVar("rtx_water_interaction_rate", "60",
 	true, false, "Ripple geometry updates per second (0: every frame)", 0, 240)
 cvars.AddChangeCallback("rtx_water_interaction_rate", function() R.rate = rateCvar:GetFloat() end, "RTXWater")
 W.cv.rate = rateCvar
@@ -99,7 +109,11 @@ function R.Configure(s)
 	R.strength = s.interactionStrength
 	R.reach = s.reach
 	local q = s.native and QUALITY_NATIVE or QUALITY
-	R.quality = q[s.quality] or q[2]
+	R.quality = q[s.quality] or q[3]
+	-- An older core draws at most its simulation's nodes and knows no other step.
+	local maxDetail = s.native and tonumber(RTXWaterNative.MaxDetail) or 16
+	if s.native and R.quality.n > maxDetail then R.quality = ULTRA_PLAIN end
+	R.near, R.far = R.quality.near or NEAR, R.quality.far or FAR
 	-- shortest ripple the grid can carry: a bit over two cells per wavelength
 	R.minLambda = 2.2 * T / R.quality.n
 	R.bullets = s.bullets
@@ -107,7 +121,11 @@ function R.Configure(s)
 	R.nextUpdate = 0
 	-- reach: waves lose their energy over 1 / damping seconds, so they travel that much
 	-- further before they die out
-	if s.native then RTXWaterNative.SetWaves({ strength = s.interactionStrength, damping = DAMPING / s.reach }) end
+	if s.native then
+		local waves = { strength = s.interactionStrength, damping = DAMPING / s.reach }
+		if maxDetail >= 32 then waves.step = R.quality.step or 1 / 60 end
+		RTXWaterNative.SetWaves(waves)
+	end
 	if not R.enabled then R.Clear() end
 end
 
@@ -239,7 +257,7 @@ local function selectTiles(eye, fwd, cosView)
 		if tile.amp >= thr then
 			local dx, dy, dz = tile.x0 + T * 0.5 - ex, tile.y0 + T * 0.5 - ey, tile.plane.z - ez
 			local d = sqrt(dx * dx + dy * dy + dz * dz)
-			if d < FAR and (d < T * 2 or (dx * fx + dy * fy + dz * fz) > cosView * d) then
+			if d < (R.far or FAR) and (d < T * 2 or (dx * fx + dy * fy + dz * fz) > cosView * d) then
 				tile.dist = d
 				tile.score = tile.amp / (d + 150)
 				keep[#keep + 1] = tile
@@ -250,7 +268,7 @@ local function selectTiles(eye, fwd, cosView)
 	local q = R.quality
 	local used, list = 0, {}
 	for _, tile in ipairs(keep) do
-		local n = tile.dist < NEAR and q.n or max(2, q.n / 2)
+		local n = tile.dist < (R.near or NEAR) and q.n or max(2, q.n / 2)
 		local c = S.TileCells(tile, n)
 		local cost = c.verts + 2 * c.nsegs + 3 * c.ntris
 		if used + cost <= q.budget then
@@ -473,14 +491,18 @@ function R.Update()
 			end
 		end
 	end
-	local everyFrame = (R.rate or 0) <= 0
+	-- Ultra on the native core shows every step it simulates: an update every frame.
+	local everyFrame = (R.rate or 0) <= 0 or (R.native and R.quality.everyFrame == true)
 	local real = RealTime()
 	if not everyFrame and real < (R.nextUpdate or 0) then return end
-	R.nextUpdate = real + (everyFrame and 0 or 1 / R.rate)
+	-- The rate holds its cadence (60 a second gives 60 at 144 frames a second, not one every third frame);
+	-- after a pause it starts again from now.
+	local interval = everyFrame and 0 or 1 / R.rate
+	R.nextUpdate = math.max((R.nextUpdate or 0) + interval, real)
 	if R.native then
 		local eye, fwd, q = EyePos(), EyeVector(), R.quality
 		local verts, tiles, ms = RTXWaterNative.Update(CurTime(), eye.x, eye.y, eye.z, fwd.x, fwd.y, fwd.z, viewCone(),
-			q.n, q.budget, NEAR, FAR)
+			q.n, q.budget, R.near or NEAR, R.far or FAR)
 		R.stats.verts, R.stats.tiles, R.stats.ms = verts, tiles, ms
 		return
 	end

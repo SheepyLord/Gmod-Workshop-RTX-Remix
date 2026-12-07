@@ -551,6 +551,7 @@ lua/autorun/client/nativeloader_mmd_alpha.lua
 lua/autorun/client/nativeloader_model_layers.lua
 lua/autorun/client/nativeloader_motion_tab.lua
 lua/autorun/client/nativeloader_pbr_progress.lua
+lua/autorun/client/nativeloader_tool_overlays.lua
 lua/autorun/client/nativeloader_toolgun.lua
 lua/autorun/client/nativeloader_upscaling_hint.lua
 lua/autorun/client/nativeloader_vram.lua

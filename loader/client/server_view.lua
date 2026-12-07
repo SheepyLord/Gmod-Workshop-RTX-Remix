@@ -422,13 +422,10 @@ if type(realGetConVarInternal) == "function" then
     end
 end
 
--- The renderer answers as a DirectX 9 game does (ADR 0246, ADR 0356). Every other render function is the real one,
--- the render guard's included, so server add-ons draw through the guard as they would without the view.
-local renderOverrides = {}
-renderOverrides.SupportsPixelShaders_2_0 = function() return true end
-renderOverrides.SupportsPixelShaders_1_4 = function() return true end
-renderOverrides.SupportsVertexShaders_2_0 = function() return true end
-facade("render", renderOverrides)
+-- `render` is the game's own table, the render guard's functions included, so server add-ons draw through the guard as
+-- they would without the view. Its shader checks answer what RTX can draw (ADR 0246, ADR 0367): answered true, a
+-- server's menus chose shader effects the renderer cannot run, and their panels, icons and text came out white or as
+-- blocks (the user's server, 2026-12-06).
 
 -- Introspection: the package's functions read like C functions, its upvalues, locals and environments are not there.
 -- Every other function's upvalues are the live values, as without the view: a library may keep a table it finds there

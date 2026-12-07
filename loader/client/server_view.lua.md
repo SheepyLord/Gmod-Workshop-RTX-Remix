@@ -18,13 +18,14 @@ redefines it as it would without RTX (`module()` follows Lua 5.1 on the real tab
 once. `hook.GetTable`, `GetULibTable` and `GetPriority` answer without the package's entries; after a top-level server
 file that changed the library, the package's entries are added to the new one (it imported the filtered answer).
 
-**Facades.** `render`, `file`, `util`, `engine`, `steamworks`, `concommand`, `cvars`, `debug`, `string`, `jit` and
-`package` read the real library at each access and write into it; they change only what would show the package: its
-files (`file.*`, with `file.Read`'s legacy boolean realm as the game path), Workshop item (`engine.GetAddons`,
+**Facades.** `file`, `util`, `engine`, `steamworks`, `concommand`, `cvars`, `debug`, `string`, `jit` and `package`
+read the real library at each access and write into it; they change only what would show the package: its files
+(`file.*`, with `file.Read`'s legacy boolean realm as the game path), Workshop item (`engine.GetAddons`,
 `steamworks.*`), binary modules (`util.IsBinaryModuleInstalled`, `require`), convars (`GetConVar`, `ConVarExists`,
-`cvars.*`), commands (`concommand.GetTable`), loaded modules (`package.loaded`, the registry's `_LOADED`), and the
-DirectX 9 shader answers (`render.SupportsPixelShaders_2_0` and kin). `surface`, `cam`, `mesh` and `timer` are the real
-ones, so server add-ons draw through the render guard. `FindMetaTable` answers the real metatable.
+`cvars.*`), commands (`concommand.GetTable`) and loaded modules (`package.loaded`, the registry's `_LOADED`).
+`render`, `surface`, `cam`, `mesh` and `timer` are the real ones, so server add-ons draw through the render guard, and
+`render`'s shader checks answer what RTX can draw
+([ADR 0367](../../docs/decisions/0367-server-lua-sees-the-shader-support-rtx-has.md)). `FindMetaTable` answers the real metatable.
 
 **Introspection.** A function is the package's when its source names `nativeloader` or the verified catalog compiled
 it (its environment carries `NATIVELOADER_VERIFIED_MULTIPLAYER`). To the server's Lua it reads as a C function

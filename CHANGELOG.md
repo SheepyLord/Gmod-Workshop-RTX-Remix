@@ -16,17 +16,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
   ([ADR 0343](docs/decisions/0343-the-rtx-package-is-server-invisible.md),
   [ADR 0361](docs/decisions/0361-reload-map-remasters-from-the-menu-bar.md)).
 - **What a server you join sees of RTX.** Its client Lua now gets a filtered view of the RTX package: the package's
-  commands, settings, hooks, files, modules and globals are not listed there, and the renderer answers as a
-  DirectX 9 game does. The package sends no network message and registers no receiver there, and RTXDebug's
-  transport stays off. You keep the RTX sky, the map lights, the enhancement packages and the RTX Remix tab, and the
-  server's add-ons work as they do without RTX: ULX's and DLib's hook libraries, a gamemode's player names and admin
-  checks, colours, weapon bases that read metatables through the registry (CW 2.0), and the RTX render fixes
-  in front of their drawing
+  commands, settings, hooks, files, modules and globals are not listed there, and the DirectX level answers 90 while
+  shader checks see what RTX can draw, so the server's menus choose effects RTX can show
+  ([ADR 0367](docs/decisions/0367-server-lua-sees-the-shader-support-rtx-has.md)). The package sends no network
+  message and registers no receiver there, and RTXDebug's transport stays off. You keep the RTX sky, the map lights,
+  the enhancement packages and the RTX Remix tab, and the server's add-ons work as they do without RTX: ULX's and
+  DLib's hook libraries, a gamemode's player names and admin checks, colours, weapon bases that read metatables
+  through the registry (CW 2.0), and the RTX render fixes in front of their drawing
   ([ADR 0364](docs/decisions/0364-the-server-view-is-a-live-window-on-the-game.md)). The RTX package's menu buttons
-  and binds work there too. Single-player and a server you host are unchanged. Two things stay visible by choice: three of the render guard's
-  sky callbacks, to a server that inspects the gamemode, and the RTX Remix tab itself. The filter works on the two
-  game builds it was tested on (the public branch and the x86-64 beta of early December 2026); on another build it
-  stays off and everything works as before. It is no promise of invisibility to every probe
+  and binds work there too. Single-player and a server you host are unchanged. Two things stay visible by choice:
+  three of the render guard's sky callbacks, to a server that inspects the gamemode, and the RTX Remix tab itself. The
+  filter works on the two game builds it was tested on (the public branch and the x86-64 beta of early December 2026);
+  on another build it stays off and everything works as before. It is no promise of invisibility to every probe
   ([ADR 0356](docs/decisions/0356-filtered-server-lua-view-with-gamemode-exception.md),
   [ADR 0346](docs/decisions/0346-verified-client-lua-keeps-its-own-global-table.md) to
   [ADR 0349](docs/decisions/0349-optional-rtx-debug-transport-stays-off-other-servers.md),

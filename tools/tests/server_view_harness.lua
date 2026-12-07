@@ -271,6 +271,7 @@ elseif scenario == 'compile' then
     ]])
     check(type(ulx) == 'table' and type(ulx.sub) == 'table' and ulx.sub.x == 1, 'module() makes real tables')
 elseif scenario == 'facades' then
+    RENDER_REAL = render
     server([[
         assert(file.Read('data/remix/settings.txt') == nil, 'a package data file is not there')
         assert(file.Read('maps/x.txt', true) == 'content:maps/x.txt:true', 'file.Read with the legacy realm reads')
@@ -282,7 +283,8 @@ elseif scenario == 'facades' then
         assert(ConVarExists('rtx_quality') == false, 'ConVarExists too')
         local addons = engine.GetAddons()
         assert(#addons == 1 and addons[1].title == 'Other', 'the RTX item is not listed')
-        assert(render.SupportsPixelShaders_2_0() == true, 'the DirectX 9 answer')
+        assert(render.SupportsPixelShaders_2_0() == false, 'the shader checks answer what RTX can draw (ADR 0367)')
+        assert(rawequal(render, RENDER_REAL), 'render is the game\'s own table')
         assert(hook.GetULibTable == nil and hook.GetPriority == nil, 'no ULib or Srlion, none of their functions')
         assert(package.loaded.rtxfixes == nil and package.loaded.hook, 'package.loaded leaves the package out')
         assert(util.IsBinaryModuleInstalled('nlrtxclient') == true or true, 'util reads')

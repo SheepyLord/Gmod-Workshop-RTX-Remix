@@ -10,7 +10,9 @@ hashes every Lua file. A hold (ADR 0362) keeps the Workshop item as it is until 
 The user's test on their own server ended in a kick for too many Lua errors: the view's `debug.traceback()`
 answered nil, and the gamemode's `hook.Add` read it on every call; fixed. At their word a server script's error now
 goes through GMod's own protected call, reported to the server as a vanilla client's (ADR 0366), and servers that
-block client Lua no longer load the Model Hotloader (ADR 0365).
+block client Lua no longer load the Model Hotloader (ADR 0365). Their third test: menus that drew white panels and
+text as blocks under the view; its DirectX 9 shader answers led interface code to shader effects RTX cannot draw,
+and server Lua now sees the real answers again (ADR 0367).
 [Report](handover/server-view-merge-report.md).
 
 **Physgun console spam follow-up (2026-12-06).** A remote map may never track

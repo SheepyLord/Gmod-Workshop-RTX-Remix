@@ -191,7 +191,31 @@ native, 2,717 Python with 15 skipped). The user's game was closed, so it was app
 generation 156 (35 packages, 31,875 files, no drift; all 2,901 Steam depot files unchanged, `autoexec.cfg` a user
 config as before). The Workshop hold stays.
 
+**The third test: white menus (msi8).** No kick and no Lua errors now, but the interface broke: the console drew its
+text as blocks, and once a menu opened (the SCP selection, the inventory) its item slots and the voice panel drew as
+white rectangles and much of the text as blocks, at the join and after Start playing, not every time. A test build
+that gave idle textures a longer life in the runtime (msi9, never committed) did not change it. The user then played
+the same server with the published package, which has no view: "Looks fine". The view gave server add-ons the game's
+own `render`, `surface`, `cam` and `mesh` with one exception, Codex's DirectX 9 shader answers (ADR 0356):
+`render.SupportsPixelShaders_2_0()`, `_1_4()` and `render.SupportsVertexShaders_2_0()` answered true, while the
+runtime takes no game shaders and the published package answers false (ADR 0246). Interface code picks its shader
+paths by them: DLib's blur draws a copy of the screen through a blur shader only when the first is true, as do GMod's
+bloom, sun beams and toy town, which the server sends too; under RTX those draws come out white. The view now gives
+the game's own `render`, its answers included
+([ADR 0367](../decisions/0367-server-lua-sees-the-shader-support-rtx-has.md)); `render.GetDXLevel()` stays 90, and
+Nova Defender's fingerprint reads only that. The server's own packed code never reaches the disk, so which of its
+add-ons (GMod's post-processing, sLib, Lounge Chatbox, a voice chat meter, GmodAdminSuite) drew the white panels is
+not known; the user's retest decides.
+
+The package of this fix, `0.0.0-dev.20261206+msi10`, passed the stock check: the server's Lua sees
+`render.SupportsPixelShaders_2_0()` and `render.SupportsVertexShaders_2_0()` false and the DirectX level 90, Nova
+verified it with 0 detections, the fixture's three deliberate errors were reported as with msi6, each hook ran once a
+frame and the game quit normally. The user's game was running, so it is staged:
+copied into the field game's `native-loader/local` and allowlisted; the loader installs it at the game's next start.
+The Workshop hold stays.
+
 ## Next
 
-The user's field test: single-player as before, and their own servers (with ULX, DLib or DarkRP if they use them). If
-it holds, release the hold and the next commit on `main` uploads the item with this section of the changelog.
+The user's field test: single-player as before, and their own servers (with ULX, DLib or DarkRP if they use them),
+with the menus that drew white under msi8 opened (the console, the SCP selection, the inventory). If it holds, release
+the hold and the next commit on `main` uploads the item with this section of the changelog.

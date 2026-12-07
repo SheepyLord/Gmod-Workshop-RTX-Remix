@@ -44,7 +44,8 @@ def _process_path(pid: int) -> Path | None:
 
 
 def find_game_windows() -> list[tuple[int, int, Path]]:
-    """All (hwnd, pid, exe) for visible Source windows owned by gmod.exe/hl2.exe."""
+    """All (hwnd, pid, exe) for visible Source windows owned by gmod.exe, gmod_win64.exe (the game of the
+    default, prerelease and dev branches, at the install root since 2026-12) or hl2.exe."""
     found = []
 
     @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
@@ -55,7 +56,7 @@ def find_game_windows() -> list[tuple[int, int, Path]]:
             pid = wt.DWORD()
             _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             exe = _process_path(pid.value)
-            if exe and exe.name.lower() in ("gmod.exe", "hl2.exe"):
+            if exe and exe.name.lower() in ("gmod.exe", "gmod_win64.exe", "hl2.exe"):
                 found.append((hwnd, pid.value, exe))
         return True
 
@@ -76,7 +77,7 @@ class GameBridge:
         if game_root is not None:
             windows = [w for w in windows if game_root_from_exe(w[2]).resolve() == Path(game_root).resolve()]
         if not windows:
-            raise RuntimeError("Garry's Mod is not running (no Valve001 window owned by gmod.exe).")
+            raise RuntimeError("Garry's Mod is not running (no Valve001 window owned by gmod.exe or gmod_win64.exe).")
         self.hwnd, self.pid, self.exe = windows[0]
         self.game_root = game_root_from_exe(self.exe)
         self.data_dir = self.game_root / "garrysmod" / "data" / "rpai"

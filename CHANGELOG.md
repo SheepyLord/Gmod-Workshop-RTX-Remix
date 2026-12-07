@@ -6,6 +6,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Skills: rpai finds the game on Garry's Mod's main branches (2026-12-07)
+
+- **The `mmd-remix-pbr` skill's `rpai` talks to a game started on the default, prerelease or dev branch.** Its game
+  bridge looked only for a `gmod.exe` window, so on a game that runs as `gmod_win64.exe` at the install root it
+  reported "Garry's Mod is not running" and could read no live texture hashes. It now takes `gmod_win64.exe` too.
+
 ### Dynamic Ragdoll Collision Joint: no thigh left folded up on a ragdoll's back (2026-12-06)
 
 - **A ragdoll on its back no longer rests with a thigh folded up towards its chest.** With the Dynamic Ragdoll

@@ -15,7 +15,9 @@ Run with the rpai venv's Python (`%USERPROFILE%\.rpai\venv\Scripts\python.exe`).
 
 ## Side effects
 
-Sends console text to the game's `Valve001` window (`WM_COPYDATA`); writes a request file into the game's `garrysmod\data\rpai` and deletes the answer file after reading it. Picks the window by class and by the game root of its `gmod.exe`.
+Sends console text to the game's `Valve001` window (`WM_COPYDATA`); writes a request file into the game's `garrysmod\data\rpai` and deletes the answer file after reading it. Picks the window by class and by the game root of its executable: `gmod.exe` on the x86-64 branch,
+`gmod_win64.exe` at the install root on the default, prerelease and dev branches (the field game since 2026-12),
+or `hl2.exe`.
 
 ## Exit codes
 

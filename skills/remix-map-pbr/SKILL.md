@@ -511,6 +511,7 @@ calling them standards for a new map):
 | A tiling texture's stripe, rusty top edge or grass repeated halfway down at the tile's edges; a road's verge in the middle of the lane | `oai_tex.py --prepare` blended in a copy shifted half a tile across the bands: the band-safe step (gm_fork's `banded_axes`), the first pass kept in `work/ai_dat`, the finals prepared again and their jobs run again (`band_audit.py` lists them; lessons, FK) |
 | A re-prepared texture unchanged in the build | `ai_tex.py` skips a job whose `done.json` still matches, and a new `final.png` does not change the job: delete the `done.json` of the finals that changed |
 | Another remaster's results changed though nobody ran it; `work/ai_dat` the same as the second pass | A hard link written through: `keep_dat.py` and `seed_ai.py` link, and `ai_tex.py` saves into the existing file. Copy instead, and check link counts before a second pass (lessons) |
+| A tinted unlit texture (`$color` per material) turns pink or white with the remaster | Its emissive replacement cannot take the material's tint: leave the texture to Remix (lessons, FX) |
 | A green "180 FPS" in the top-right corner of every window capture | An overlay's FPS counter (Steam's or NVIDIA's, both loaded into the game; the user's setting, leave it) drawn into the frame that `PrintWindow` captures: `workshop_shots.py export` paints it out; evidence shots keep it (lessons, MP) |
 
 ## Done criteria for a map

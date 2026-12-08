@@ -16,7 +16,8 @@ furnished two-storey house closed in black panels (2026-12-01), GM = gm_gmall_2,
 gm_vacationpool, Vacation Pool: a motel's indoor pool and hot tub in a sunroom hall, 132 textures (2026-12-06), AM = gm_abandoned_mall, an abandoned mall's two-storey atrium under a broken
 skylight, 163 textures (2026-12-06), AA = gm_atmospheric_apartment, a loft apartment of The Sims 2 furniture among
 tower blocks, 195 textures (2026-12-06), CA = gm_converted_apartment and its empty version, a loft in a converted
-building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (2026-12-06).
+building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (2026-12-06), FX = gm_flux2, an
+abstract exploration map of 50+ rooms floating in a void, joined by teleports, 731 textures (2026-12-08).
 
 ## Getting the map
 
@@ -210,6 +211,12 @@ building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (202
   40 leaves them out (27 entities, 13 lights).
 - The loft's big windows light it by day: the 13 lights cost 1.7-1.9 ms and shots with and without them could hardly be
   told apart, so every light became a night light (`gen_lights.py`'s `all_night`), as on Vacation Pool.
+
+**A map of rooms in one void: every light on, and a range limit that changes nothing** (FX, 2026-12-08, RTX 5090, 4K)
+- gm_flux2's rooms float in one open void, so the camera's PAS holds the whole map and all 475 API lights stayed on in
+  every room. They cost about 2 ms (on and off three times on four rooms); a 2500-unit light range left the frame
+  within 0.1 ms, as the light counts on Atmospheric Apartment did: Remix's cost of local lights hardly follows their
+  number. The lights stayed (stock RTX leaves several rooms black); the package measured 15.4 ms against stock's 13.2.
 
 ## Loading
 
@@ -674,6 +681,24 @@ building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (202
 - A walkable roof deck named `metal_roof` came out metallic and mirrored the sky; stock draws it matte grey. A class
   rule to `painted_metal` and a matte `rough` override.
 
+**A checker tinted per material, and an emissive replacement** (FX, 2026-12-08)
+- One grey checker (`flux2/missing`) drew six materials, each tinting it with `$color` (magenta, red, green, blue,
+  yellow). The unlit backdrop recipe made it emissive from the untinted texture, so every room turned pink. Check unlit
+  textures shared by materials with a `$color` before giving them an emissive replacement; this one was left to Remix
+  (a `skip` class and a `"drop": true` material in `overrides.json`: compose.py keeps a composed entry whatever its
+  class, build_mod.py drops it).
+- In `overrides.json`, a hand material with `"textures"` takes those textures' hashes and ignores `"hashes"`: a tag's
+  hash goes in `"extra_hashes"` beside them (the mirror tag was dropped silently and the mirrors drew as grey quads).
+
+**Autumn leaves lit green** (FX)
+- The foliage recipe's light-through colour (`transmission.albedo`, a grass green) turned the deciduous tree's autumn
+  leaf and twig cards lime where the sun lit them from behind. A per-texture `transmission` override (a warm brown for
+  the leaves, `null` for the twigs) in `overrides.json`.
+
+**A LightmappedReflective floor is not glass** (FX)
+- `classify.py` called every LightmappedReflective material glass; gm_flux2's `flux/wood_reflective` is a wood floor
+  Source drew 25 % mirror. Class it as the floor it is (`wood_floor`) with a low roughness.
+
 ## AI albedo with OpenAI's image model
 
 **Re-rendering each albedo before PBRify** (AG, the user's request, 2026-11-18)
@@ -834,6 +859,14 @@ request "avoid wasting usage", 2026-11-20)
 - Parallax height maps were a third of the local AI's time; on wallpaper, plaster and ceiling tiles their relief is
   invisible (AH), and below 0.01 % of the faces a store's corner each: height maps only for the rest
   (`tex_jobs.py` `NO_PARALLAX`, `HEIGHT_MIN_SHARE`; `compose.py` leaves the others flat).
+
+**Windows turned black, and the score passed them** (FX, 2026-12-08)
+- Two building facades came back with their curtained windows as black panes; the layout score accepted them (the
+  windows stayed in place). `band_audit.py`'s sheet showed it: put each listed texture's source and composed albedo
+  side by side, tiled 2x2, before the tour. Refused by eye, their first pass run again.
+- What not to send on a map of many styles (97 of 129 planned sent, $7.47): planet maps, flat solid-colour tiles,
+  alpha cut-out plants, artwork and lettering, stylised toy textures, dev textures; 16 px Minecraft blocks stay as
+  drawn (pixel art turns to mush in any upscaler).
 
 ## Lights and sky
 
@@ -1074,6 +1107,17 @@ request "avoid wasting usage", 2026-11-20)
   binds one or the other with `Material:SetTexture` by the sun (`city.lua`, `UpdateCity`) and the original texture on
   unload (`gen_handmade.py`).
 
+**A map's own starfield under path tracing** (FX, 2026-12-08)
+- gm_flux2's sky is a galaxy skybox: its rooms float in space. Shown with a sky file (`"sky": "map"`) the dark starfield
+  came out as coloured speckle (auto-exposure lifts a dark scene) and the rooms open to the void lost their sky light.
+  The sky file stays, with `"default": false`: the RTX sky by default, the map's one choice away. A map sky needs the
+  game's directional light, so the add-on must not set `rtx.ignoreGameDirectionalLights`.
+- The test drivers freeze the companion's clock (`nativeloader_sky_hour`), which counts as the player's own sky
+  setting: a map's default sky file is then "taken" and the RTX sky shows. Choose it with `nativeloader_sky_here <id>`
+  and restart the map to see it in a test, then put the choice back (`nativeloader_sky_here auto`).
+- Saturated light entities again: lifting the 0.6 cap did not bring back a room's mood that came from its textures and
+  flooded the torch rooms gold. Keep the cap.
+
 ## Mirrors, sprites and map clean-up
 
 **Mirrors missing** (MH, 2026-10-27)
@@ -1308,6 +1352,17 @@ request "avoid wasting usage", 2026-11-20)
   placements (static props) told the rooms apart for hand-placed tour cameras.
 - In-game `util.TraceLine(...).HitTexture` names a surface's material at a spot when `where.py`'s clusters are too
   coarse (the roof deck).
+
+**Cameras on a map of rooms in a void** (FX, 2026-12-08)
+- `survey.py` put most of its spots outside the rooms (on their roofs, looking into the void). `anchor_cams.py --pick 1
+  700` from the map's soundscapes and teleport destinations gave one camera in each of 47 rooms.
+- Find what a surface is before theorising: an in-game `util.TraceLine` from the camera gives `HitTexture` for brushes
+  (`**studio**` for a static prop: then the nearest static props' models and `mdl.materials`); a trace that passes
+  through a drawn quad points at the add-on's own meshes (the restored mirrors).
+
+**Other remasters' development mods in the PoC** (FX)
+- The PoC held six junctions to other remasters' development mods (`rtx-remix/mods`), which replace the shared Valve
+  textures on any map. Take them out for a map's sessions (record each target), and put them back after.
 
 ## Packaging and licensing
 

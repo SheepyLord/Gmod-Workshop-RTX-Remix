@@ -10,8 +10,11 @@ It checks, for one build folder (or the parts given one by one):
                will see (names.lua), the default bodygroup preset, terms that mention restrictions;
                --deep also unpacks every packet and compares its SHA-256 (Windows)
   Remix mod    mod.usda and its layers, every referenced file present, only Remix data, ASCII
-               paths, unreferenced files; --hashes-json checks the live texture hashes rpai
-               recorded against the layers (a sheet with maps but no material for its hash fails)
+               paths, unreferenced files; every text layer as USD's parser reads it (usd_refs.text_outline:
+               brackets that balance, no repeated prim) with its materials at /RootNode/Looks/mat_<hash>,
+               and, with the RTX Remix Toolkit installed, every layer opened by USD itself; --hashes-json
+               checks the live texture hashes rpai recorded against the layers (a sheet with maps but no
+               material for its hash fails)
   archive      the .gma header (type, tags, title), its native/manifest.json is content only
                (lua-addon and root-files under rtx-remix/mods and garrysmod/addons), and, when nlctl
                is found or given, nlctl manifest and nlctl verify
@@ -21,6 +24,7 @@ It checks, for one build folder (or the parts given one by one):
 Usage:
 
     python -I check_pack.py <build folder> [--nlctl <nlctl.exe>] [--deep] [--hashes-json FILE]... [--keep-name ASSET]...
+                            [--toolkit DIR | --no-usd]
     python -I check_pack.py --addon DIR --mod DIR [--gma FILE] [--icon FILE] [--description FILE] [...]
 
 --keep-name names a model (its asset id's first 8 or more hex digits) whose published display name the
@@ -31,6 +35,10 @@ A build folder holds one mmdhl_<n> folder, one pbr_<n> folder (a folder with mod
 icon.jpg and description.txt, as out\\packages\\<n>\\ does. Each found part is checked; a part given
 explicitly wins over the found one. Without --nlctl it looks for out\\build\\win64-release (or
 win64-debug)\\loader\\cli\\nlctl.exe in the folders above the archive.
+
+--toolkit names the RTX Remix Toolkit's folder (default: %ProgramFiles%\\NVIDIA Corporation\\RTX Remix when
+it holds kit\\python\\python.exe and extscache\\omni.usd.libs-*); its Python opens each layer with Pixar's Sdf,
+which reads and writes nothing else. --no-usd skips that.
 
 Prints "ok", "WARN" and "ERROR" lines and a total. Exit codes: 0 no errors (warnings allowed),
 1 errors, 2 bad command line.
@@ -388,7 +396,87 @@ def check_item(r: Report, item: dict, files: dict, keep=()):
 
 # ---- the Remix mod -----------------------------------------------------------------------------
 
-def check_mod(r: Report, mod: str, hashes_files):
+MAT_NAME = re.compile(r"mat_([0-9A-Fa-f]{1,16})")
+LOOKS = "/RootNode/Looks"
+
+
+def material_layout(prims):
+    """(hashes, errors) of a text layer's prims (usd_refs.text_outline) as Remix reads material replacements: the
+    children of /RootNode/Looks named mat_<hex> (the runtime reads the hex with strtoull, so mat_3D50DE8B3E6E698 is
+    0x03D50DE8B3E6E698), each hash as 16 upper-case hex digits. errors are (line, text).
+
+    A material block cut at the wrong place (the HSR pack's packer, 2026-12-08, began each block at the previous
+    `over`, the Shader of the material before) can leave braces that balance and still put a material inside another
+    prim, or a Shader outside its material: USD reads that, and Remix never sees the material."""
+    hashes, errors = [], []
+    for path, line in prims:
+        parent, _, name = path.rpartition("/")
+        holder = parent.rpartition("/")[2]
+        mat = MAT_NAME.fullmatch(name)
+        if mat and parent == LOOKS:
+            hashes.append("%016X" % int(mat.group(1), 16))
+        elif mat:
+            errors.append((line, "material %s sits at %s; Remix reads it only at %s/%s" % (name, path, LOOKS, name)))
+        elif name == "Shader" and holder in ("", "RootNode", "Looks"):
+            errors.append((line, "a Shader outside any material, at %s" % path))
+        elif parent == LOOKS and name in ("RootNode", "Looks"):
+            errors.append((line, "a prim %s inside %s" % (name, LOOKS)))
+    return hashes, errors
+
+
+def find_toolkit(folder=None):
+    """(python.exe, omni.usd.libs folder) of an RTX Remix Toolkit install, or None. Default: the Toolkit's own
+    install folder, %ProgramFiles%\\NVIDIA Corporation\\RTX Remix."""
+    root = folder or os.path.join(os.environ.get("ProgramFiles", ""), "NVIDIA Corporation", "RTX Remix")
+    python = os.path.join(root, "kit", "python", "python.exe")
+    libs = sorted(glob.glob(os.path.join(root, "extscache", "omni.usd.libs-*")))
+    return (python, libs[-1]) if os.path.isfile(python) and libs else None
+
+
+# Run by the Toolkit's Python: each layer path read from stdin opened with Pixar's Sdf, one JSON line back each.
+USD_OPEN = r"""
+import json, os, sys
+libs = sys.argv[1]
+os.add_dll_directory(os.path.join(libs, "bin"))
+os.environ["PATH"] = os.path.join(libs, "bin") + os.pathsep + os.environ.get("PATH", "")
+sys.path.insert(0, libs)
+from pxr import Sdf, Tf
+for path in sys.stdin.buffer.read().decode("utf-8").splitlines():
+    try:
+        words = "" if Sdf.Layer.FindOrOpen(path) is not None else "USD did not open it"
+    except Tf.ErrorException as error:
+        words = " ".join(str(error).split())
+    print(json.dumps([path, words]), flush=True)
+"""
+
+
+def usd_words(text: str) -> str:
+    """The parser's own words from a Tf error ("syntax error at '}' in </> on line 17"), without its file path."""
+    m = re.search(r"\.yy : '(.*?)(?: in file |'\s*$)", text)
+    return (m.group(1) if m else text[:240]).strip()
+
+
+def usd_open(toolkit, paths):
+    """{path: "" when USD opened the layer, else its error}, or a string saying why the Toolkit could not run."""
+    python, libs = toolkit
+    try:
+        done = subprocess.run([python, "-I", "-B", "-c", USD_OPEN, libs], input="\n".join(paths), capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return str(error)
+    found = {}
+    for row in done.stdout.splitlines():
+        try:
+            path, words = json.loads(row)
+        except ValueError:
+            continue
+        found[path] = usd_words(words) if words else ""
+    if len(found) < len(set(paths)):
+        return (done.stderr.strip().splitlines() or ["exit code %d" % done.returncode])[-1][:300]
+    return found
+
+
+def check_mod(r: Report, mod: str, hashes_files, toolkit=None):
     mod_usda = os.path.join(mod, "mod.usda")
     if not os.path.isfile(mod_usda):
         r.error("%s has no mod.usda" % mod)
@@ -439,21 +527,62 @@ def check_mod(r: Report, mod: str, hashes_files):
         for layer in set(layers):
             count, size = per_layer.get(layer, (0, 0))
             per_layer[layer] = (count + 1, size + os.path.getsize(os.path.join(mod, inner)))
+    # Every layer USD must read: a layer it cannot parse is skipped by Remix with every material in it (the HSR
+    # pack, 2026-12-08: blocks cut at the wrong place left 116 of 120 layers with braces that do not balance).
+    # usd_refs.text_outline reads the nesting; with the RTX Remix Toolkit at hand USD itself opens each layer too.
+    opened = {}
+    if toolkit:
+        unread = {layer for layer, _ in walk.errors}
+        readable = [layer for layer in walk.layers if layer not in unread]
+        result = usd_open(toolkit, [os.path.abspath(os.path.join(mod, layer)) for layer in readable])
+        if isinstance(result, str):
+            r.warn("the RTX Remix Toolkit's USD did not run (%s): the layers are read by check_pack only" % result)
+        else:
+            opened = {layer: result.get(os.path.abspath(os.path.join(mod, layer))) for layer in readable}
+            refused = sum(1 for words in opened.values() if words)
+            r.ok("USD (the RTX Remix Toolkit's) opened %d of %d layers" % (len(opened) - refused, len(opened)))
     crate_ok = 0
     for layer in walk.layers:
+        usd = opened.get(layer)  # None: not opened; "": USD opened it; else USD's error
         if layer in walk.crate:
+            if usd:
+                r.error("layer %s: USD cannot open it (%s); Remix skips the layer" % (layer, usd))
+                bad[layer] = True
             crate_ok += 0 if layer in bad else 1
             continue
         with open(os.path.join(mod, layer), encoding="utf-8", errors="replace") as fh:
             body = fh.read()
         key = os.path.splitext(layer)[0]
-        materials = MATERIAL.findall(body)
+        prims, problems = usd_refs.text_outline(body)
+        materials, layout = material_layout(prims)
+        if problems:
+            line, text = problems[0]
+            r.error("layer %s does not parse as USD, line %d: %s; Remix skips the layer and all %d materials in it"
+                    % (layer, line, text, len(MATERIAL.findall(body))))
+            for line, text in problems[1:4]:
+                r.info("  line %d: %s" % (line, text))
+            if len(problems) > 4:
+                r.info("  and %d more" % (len(problems) - 4))
+            if usd:
+                r.info("  USD itself: %s" % usd)
+            bad[layer], materials = True, []
+        elif usd:
+            r.error("layer %s: USD cannot open it (%s); Remix skips the layer and every material in it" % (layer, usd))
+            bad[layer], materials = True, []
+        if layout and not problems:
+            line, text = layout[0]
+            r.error("layer %s, line %d: %s (a material block cut at the wrong place?)" % (layer, line, text))
+            for line, text in layout[1:4]:
+                r.info("  line %d: %s" % (line, text))
+            if len(layout) > 4:
+                r.info("  and %d more" % (len(layout) - 4))
+            bad[layer] = True
         for digest in materials:
-            found.setdefault(digest.upper(), []).append(key)
+            found.setdefault(digest, []).append(key)
         count, size = per_layer.get(layer, (0, 0))
         if layer not in bad and (materials or count):
-            r.ok("layer %s: %d materials, %d textures, %.0f MB, every reference present"
-                 % (key, len(materials), count, size / 1e6))
+            r.ok("layer %s: %d materials, %d textures, %.0f MB, every reference present, %s"
+                 % (key, len(materials), count, size / 1e6, "USD opened it" if usd == "" else "prims nested in place"))
     if walk.crate:
         count = sum(per_layer.get(layer, (0, 0))[0] for layer in walk.crate)
         size = sum(per_layer.get(layer, (0, 0))[1] for layer in walk.crate)
@@ -719,6 +848,10 @@ def main(argv=None) -> int:
                     help="rpai work\\<key>\\hashes.json of a packed model (repeatable)")
     ap.add_argument("--nlctl", help="nlctl.exe (default: found above the archive)")
     ap.add_argument("--deep", action="store_true", help="unpack every Hotloader packet and compare its SHA-256")
+    ap.add_argument("--toolkit", metavar="DIR",
+                    help="the RTX Remix Toolkit's folder, whose USD also opens every layer (default: "
+                         "%%ProgramFiles%%\\NVIDIA Corporation\\RTX Remix when it is there)")
+    ap.add_argument("--no-usd", action="store_true", help="do not open the layers with the Toolkit's USD")
     ap.add_argument("--keep-name", action="append", default=[], metavar="ASSET",
                     help="a model (8 or more hex digits of its asset id) whose published display name the user "
                          "keeps: its name is a warning, not an error (repeatable)")
@@ -729,6 +862,9 @@ def main(argv=None) -> int:
         if not re.fullmatch(r"[0-9a-fA-F]{8,64}", asset):
             ap.error("--keep-name %s: give 8 to 64 hex digits of the model's asset id" % asset)
     keep = tuple(asset.lower() for asset in args.keep_name)
+    toolkit = None if args.no_usd else find_toolkit(args.toolkit)
+    if args.toolkit and not args.no_usd and not toolkit:
+        ap.error("--toolkit %s: no kit\\python\\python.exe and extscache\\omni.usd.libs-* there" % args.toolkit)
     parts = discover(args.build) if args.build else {}
     for key in ("addon", "mod", "gma", "icon", "description"):
         if getattr(args, key):
@@ -754,7 +890,9 @@ def main(argv=None) -> int:
         r.info("%s has no data_static/mmdhl: checked as a plain Lua add-on (map remaster)" % addon)
     if mod:
         print("== Remix mod")
-        check_mod(r, mod, args.hashes_json)
+        if not toolkit and not args.no_usd:
+            r.info("no RTX Remix Toolkit found (--toolkit): the layers are read by check_pack only")
+        check_mod(r, mod, args.hashes_json, toolkit)
     print("== icon and description")
     if parts.get("icon"):
         check_icon(r, parts["icon"])

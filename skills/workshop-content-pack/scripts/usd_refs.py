@@ -14,6 +14,7 @@ token table is LZ4-compressed (TfFastCompression), which this module decodes its
 """
 from __future__ import annotations
 
+import bisect
 import os
 import re
 import struct
@@ -128,6 +129,138 @@ def prim_spans(text: str):
                 out.append((name, path, start, i))
         i += 1
     return out
+
+
+# Where text_outline stops: a comment, a string, an asset or prim path, a bracket, or a prim specifier.
+OUTLINE_STOP = re.compile(r"""[#"'@<(){}\[\]]|\b(?:over|def|class)\b""")
+OPENER = {"}": "{", ")": "(", "]": "["}
+
+
+def text_outline(text: str):
+    """(prims, problems) of a .usda text, nested as USD's text parser nests it, without pxr.
+
+    prims: (path, line) of every prim in file order, its path the prim names from the layer's root
+    ("/RootNode/Looks/mat_0123456789ABCDEF"). problems: (line, text), sorted by line, of what USD's parser refuses
+    and a reader of brackets can see: a '}', ')' or ']' that closes nothing or the wrong bracket, a bracket never
+    closed, a prim header with no { } body, a string or asset path never closed, the same prim given twice in the
+    layer. Comments, strings, asset paths and <prim paths> are skipped. Braces in metadata, dictionaries, time
+    samples and variant sets are counted but open no prim; a variant's prims are listed under the prim that holds
+    the variant set (and are not taken for repeats of each other)."""
+    newlines = [m.start() for m in re.finditer("\n", text)]
+
+    def line(pos):
+        return bisect.bisect_left(newlines, pos) + 1
+
+    def line_end(pos):
+        j = text.find("\n", pos)
+        return len(text) if j < 0 else j
+
+    prims, problems, seen = [], [], set()
+    # (bracket, position, prim, scope, key): prim is the path a { opens (None for other braces), scope the path
+    # prims inside hang under, key the scope's identity for the repeat check (variant bodies differ in it).
+    stack = []
+    pending = None    # (name, position, depth) of a prim header waiting for its { } body
+    flat = 0          # open ( and [ on the stack: no prim starts inside metadata or a list
+    i, n = 0, len(text)
+    while True:
+        m = OUTLINE_STOP.search(text, i)
+        if m is None:
+            break
+        i = m.start()
+        c = text[i]
+        if c.isalpha():
+            head = PRIM_HEAD.match(text, i)
+            if head is None or flat:
+                i = m.end()
+                continue
+            if pending:
+                problems.append((line(pending[1]), 'prim "%s" has no { } body' % pending[0]))
+            pending = (head.group(1), i, len(stack))
+            i = head.end()
+            continue
+        if c == "#":
+            i = line_end(i)
+            continue
+        if c in "\"'":
+            if text.startswith(c * 3, i):
+                j = text.find(c * 3, i + 3)
+                if j < 0:
+                    problems.append((line(i), "a %s string never closed" % (c * 3)))
+                    break
+                i = j + 3
+                continue
+            j = i + 1
+            while j < n and text[j] != c and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            if j >= n or text[j] != c:
+                problems.append((line(i), "a string not closed on its line"))
+            i = j + 1
+            continue
+        if c == "@":
+            if text.startswith("@@@", i):
+                j = text.find("@@@", i + 3)
+                if j < 0:
+                    problems.append((line(i), "an @@@ asset path never closed"))
+                    break
+                i = j + 3
+                continue
+            if text.startswith("@@", i):  # the empty asset
+                i += 2
+                continue
+            j = text.find("@", i + 1)
+            if j < 0 or j > line_end(i):
+                problems.append((line(i), "an asset path not closed on its line (USD: syntax error at '@')"))
+                i = line_end(i)
+                continue
+            i = j + 1
+            continue
+        if c == "<":
+            j = text.find(">", i + 1)
+            i = j + 1 if 0 <= j < line_end(i) else i + 1
+            continue
+        if c in "([":
+            stack.append((c, i, None, None, None))
+            flat += 1
+            i += 1
+            continue
+        if c == "{":
+            outer = next((entry for entry in reversed(stack) if entry[0] == "{"), None)
+            scope, key = (outer[3], outer[4]) if outer else ("", "")
+            if pending and pending[2] == len(stack):
+                path, key = scope + "/" + pending[0], key + "/" + pending[0]
+                if key in seen:
+                    problems.append((line(pending[1]), "prim %s given twice (USD: Duplicate prim)" % path))
+                seen.add(key)
+                prims.append((path, line(pending[1])))
+                stack.append(("{", i, path, path, key))
+                pending = None
+            else:
+                stack.append(("{", i, None, scope, key + "{%d}" % i))
+            i += 1
+            continue
+        # c closes: } ) ]
+        if pending and pending[2] == len(stack):
+            problems.append((line(pending[1]), 'prim "%s" has no { } body' % pending[0]))
+            pending = None
+        want = OPENER[c]
+        if any(entry[0] == want for entry in stack):
+            while stack[-1][0] != want:
+                bracket, pos = stack.pop()[:2]
+                flat -= bracket != "{"
+                problems.append((line(pos), "a '%s' never closed: a '%s' on line %d closes past it"
+                                 % (bracket, c, line(i))))
+            stack.pop()
+            flat -= c != "}"
+        else:
+            problems.append((line(i), "a '%s' that closes nothing (USD: syntax error at '%s')" % (c, c)))
+        i += 1
+    if pending:
+        problems.append((line(pending[1]), 'prim "%s" has no { } body' % pending[0]))
+    for bracket, pos, prim, _scope, _key in stack:
+        what = "the body of %s" % prim if prim else "a '%s'" % bracket
+        problems.append((line(pos), "%s never closed (USD: syntax error at the end of the file)" % what))
+    problems.sort(key=lambda p: p[0])
+    return prims, problems
 
 
 def blank_missing(text: str, layer_dir: str, exists=os.path.isfile):

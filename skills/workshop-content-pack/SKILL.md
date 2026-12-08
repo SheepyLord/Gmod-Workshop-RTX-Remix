@@ -219,7 +219,10 @@ $B     = "$repo\out\packages\<n>"                              # the build folde
    record are errors: rename (in Model Hotloader, or `--item <id8>=<Name>`), record the terms, build
    again. A package that is not in Workshop mode is an error too: rebuild it with either route, never
    edit its mode by hand. An update of an item whose published name the user keeps (Guinaifen) passes `--keep-name
-   <id8>`, which reports the name as a warning.
+   <id8>`, which reports the name as a warning. A mod layer USD cannot parse (braces that do not balance), or a
+   material outside `/RootNode/Looks`, is an error too: Remix skips such a layer and every material in it, so fix
+   the script that wrote the layer, never the layer by hand. With the RTX Remix Toolkit installed, USD itself also
+   opens every layer.
    - **Check it in the game before the upload,** on the PoC, never the user's install:
      `python -I $repo\tools\poc_session.py --evidence $B\poc install --allow-workshop 3829070317 --allow-local "$B\<n>-rtx.gma" --replace-config`,
      then `python -I $repo\tools\poc_session.py --evidence $B\poc run --name 01-pack --addons --map gm_construct --settle 40 --screenshots 1`:
@@ -677,7 +680,7 @@ Funkis RTX 3840655643, Country Estate RTX 3840656009. The page descriptions (eac
 | `scripts/pbr_mod.py` | fallback for `stage_pbr_mod.py` | the Remix mod folder with only the referenced files |
 | `scripts/add_hashes.py` | both | add hashes to a staged layer; `--check-json` coverage of rpai's live hashes |
 | `scripts/gma_diff.py` | diagnosis | compare two archives member by member (two imports' textures, a build and a download) |
-| `scripts/check_pack.py` | both | read-only preflight of a build folder: names, Hotloader package, mod, archive, nlctl, icon, description |
+| `scripts/check_pack.py` | both | read-only preflight of a build folder: names, Hotloader package, mod (every layer as USD reads it, opened by the Toolkit's USD when installed), archive, nlctl, icon, description |
 | `scripts/texture_archives.py` | a pack over about 6,000 files | a mod folder's DDS in stored `.usdz` archives the runtime reads (patch 0138, ADR 0340); verify and list them |
 | `scripts/fit_map_mod.py` | map remasters over about 4 GB | split a remaster's Remix mod by map into parts and fit each under a budget: top mips left out (no re-encoding), constant maps as 16 px tails, identical files once |
 | `scripts/test_fit_map_mod.py` | tests | `python -I -m unittest discover -p "test_fit_map_mod.py"` in `scripts\`: the split, the lossless step, the tier order, refusals |
@@ -685,7 +688,7 @@ Funkis RTX 3840655643, Country Estate RTX 3840656009. The page descriptions (eac
 | `scripts/astra_companion_harness.lua` | tests | the converted add-on against mocked GMod and Remix APIs (LuaJIT): lifecycle, restores, sky and haze ownership, the shell, no other per-frame hook |
 | `scripts/test_astra_companion.py` | tests | `python -I -m unittest discover -p "test_astra_companion.py"` in `scripts\`: a synthetic companion with real BC7 blocks, the conversion, the BC4 encoder, refusals, the harness |
 | `scripts/port_classic_mods.py` | a classic install's map mod | one mod folder from the mod folders a map was played with, ranked as the runtime ranked them; refuses a merge that would change a hash; blanks references to files the mod never had |
-| `scripts/usd_refs.py` | module | every layer and file a mod references, text and binary crate layers alike (no `pxr`); used by `check_pack.py` and `port_classic_mods.py` |
+| `scripts/usd_refs.py` | module | every layer and file a mod references, text and binary crate layers alike, and a text layer's prims as USD nests them (no `pxr`); used by `check_pack.py` and `port_classic_mods.py` |
 | `scripts/rekey_mod_hashes.py` | another author's mod | renames a mod's XXH3-keyed materials to the XXH64 keys the RTX package's runtime uses; its dry run says which hash a mod uses and how many materials a map explains |
 | `scripts/vtf_hash.py` | module | both Remix hashes of every VTF in a map item, legacy .bin, BSP pakfile, VPK or folder, with a cache |
 | `scripts/tune_displacement.py` | another author's mod | no parallax on model and decal textures, world depth capped at 0.008 |

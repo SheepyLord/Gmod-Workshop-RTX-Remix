@@ -13605,3 +13605,25 @@ package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `
   138, gm_bank 36); gm_construct's static props are version 6 (64 bytes), gm_bank's, Cathedral of Mercury's and
   gm_subway's version 10 in Source 2013's 72-byte layout. Lumps the fallback reads: 2.3 MiB on gm_construct, 3.7 MiB
   on gm_bank.
+## What USD and the runtime accept of a Remix mod layer (2026-12-08, Claude; the content-pack skill's `check_pack.py`)
+
+- **Where the runtime reads materials.** `rtx_mod_usd.cpp` (the runtime fork at `e40f22e1b`, 2026-12-04) takes the
+  active children of `/RootNode/Looks` (`:2450`) and nothing else. `getNamedHash` (`:623`) reads the hash from a
+  `mat_` name with `std::strtoull(name + 4, nullptr, 16)`, so a 15-digit name (`~gmod_topbr`'s
+  `mat_3D50DE8B3E6E698`) is the zero-padded hash; a child without the prefix is hashed from where its Shader was
+  authored, only if it is typed `Material` (`getMaterialHash`, `:667`). `findMaterialShader` (`:653`) takes a child
+  named `Shader`, else the first Shader-typed child (`breakable_glass/glass.usda` names them `shader_<hash>`).
+- **What USD's text parser refuses** (the RTX Remix Toolkit's `omni.usd.libs-1.0.1`, USD 0.22, `Sdf.Layer.FindOrOpen`):
+  a `}` that closes nothing (`syntax error at '}' in </> on line <n>`, the line where the nesting runs out, not
+  where the stray brace was written: a brace that closes `/RootNode/Looks` early is reported at the file's last
+  `}`), a body never closed (`syntax error at '' in </RootNode/Looks> on line <last>`), a prim header without
+  `{ }`, an asset path with no closing `@` on its line (`syntax error at '@'`), and the same prim path twice in one
+  layer (`Duplicate prim '/RootNode/Looks/mat_...'`). It accepts single-quoted strings and trailing commas in time
+  samples; a relationship target with a variant selection (`</A{v=x}>`) is refused for its meaning, not its syntax.
+- **Running the Toolkit's `pxr` from another script.** `os.add_dll_directory(<libs>\bin)` lets `pxr` import, but
+  its plugins (`usd.dll`) load only with `<libs>\bin` also on `PATH`; without it `Sdf.Layer.CreateAnonymous` fails
+  with `Failed to load plugin 'usd'`. Its Python reads stdin in the system code page (cp932 on this machine), so a
+  list of paths goes in as UTF-8 bytes (`sys.stdin.buffer`). 745 layers of 133 mods opened in 1.6 s in one process.
+- **The cut blocks in the field install.** The field install's `rtx-remix\mods\pbr_acheron_to_firefly` (an earlier
+  build of the HSR pack's first part) has 25 layers USD refuses and its materials at `/RootNode/Looks/Looks/mat_...`
+  or `/RootNode/mat_...`; the part rebuilt on 2026-12-08 opens whole (26 of 26 layers).

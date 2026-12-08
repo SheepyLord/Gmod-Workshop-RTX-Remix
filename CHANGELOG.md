@@ -81,6 +81,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
   pressed Refresh, for up to a minute or more on a large library: the library listed them again only once its check of
   every Workshop model's files had finished. It now lists them under their packages as soon as it knows the packages,
   about a second after the map starts, while the check goes on.
+### Skills: the pack check refuses a Remix layer that USD cannot read (2026-12-08)
+
+- **For pack makers: `check_pack.py` of the `workshop-content-pack` skill now reads every Remix mod layer as USD
+  does.** A content pack's packer had cut each material block at the previous `over`, so 116 of its 120 layers had
+  braces that do not balance: USD refuses such a layer and Remix skips every material in it, yet the check reported
+  0 errors. Now a layer USD cannot parse, and a material outside `/RootNode/Looks` (where Remix never sees it), is an
+  error with its line. Where the RTX Remix Toolkit is installed, its USD also opens every layer and its own words are
+  shown; `--no-usd` skips that. On 719 layers of 133 existing mods the new reader and USD agreed on every one.
+
 ### Model Hotloader: bone scale and posing a character's own bones (GitHub issue 29, 2026-12-07)
 
 - **Scaling a bone of an imported character now shows on the character.** Edit Bones' scale handles and Ragdoll

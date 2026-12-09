@@ -686,7 +686,8 @@ abstract exploration map of 50+ rooms floating in a void, joined by teleports, 7
   yellow). The unlit backdrop recipe made it emissive from the untinted texture, so every room turned pink. Check unlit
   textures shared by materials with a `$color` before giving them an emissive replacement; this one was left to Remix
   (a `skip` class and a `"drop": true` material in `overrides.json`: compose.py keeps a composed entry whatever its
-  class, build_mod.py drops it).
+  class, build_mod.py drops it). Later the same day each tint got a tag texture and an unlit material of its own:
+  "A `$color` tint on a shared texture" below.
 - In `overrides.json`, a hand material with `"textures"` takes those textures' hashes and ignores `"hashes"`: a tag's
   hash goes in `"extra_hashes"` beside them (the mirror tag was dropped silently and the mirrors drew as grey quads).
 
@@ -1363,6 +1364,76 @@ request "avoid wasting usage", 2026-11-20)
 **Other remasters' development mods in the PoC** (FX)
 - The PoC held six junctions to other remasters' development mods (`rtx-remix/mods`), which replace the shared Valve
   textures on any map. Take them out for a map's sessions (record each target), and put them back after.
+
+## Matching the original's look
+
+Flux 2 RTX's first build failed the user's inspection: "a style change is required. Your work should match the
+original style of the map as good as possible." What it took, in the order that paid most (FX, 2026-12-08, RTX 5090,
+4K; measured over 43 tour cameras against the original's frames).
+
+**Shoot the original first** (FX)
+- Every tour camera and Workshop view in the PoC without RTX (the loader's `remix off`, the player placed at the
+  camera, a `CalcView` hook of the script's own, the engine's `jpeg` command: a window capture of plain D3D9 on the
+  hidden desktop is black). Measure every change against those frames per camera; without them "looks better"
+  drifted away from the map.
+
+**Fix the exposure, per room** (FX)
+- Remix's auto-exposure takes every view towards middle grey: dark rooms came out grey, a white room grey, a bright
+  one dim (a median error of 0.74 EV, 4 of 43 cameras within a quarter of a stop). With
+  `rtx.autoExposure.enabled False` and `rtx.tonemap.exposureBias 0` half the cameras were within 0.5 EV already.
+- The rest is a room table: each BSP visibility cluster goes to the nearest tour camera whose PVS holds it, each
+  camera's room gets the EV at which the frame's mean displayed brightness (sRGB, clipped) matches the original's (a
+  bisection on the EV), and the add-on sets `rtx.tonemap.exposureBias` from the camera's cluster, eased. Measure at
+  EV 0, then once more with the table in force: 0.01 EV median, 41 of 43 within a quarter.
+
+**The RTX package's tone curve bleaches** (FX)
+- Psycho17, the default operator, has Hunt-effect bleaching: neon grids and magenta checkers came out pastel. A
+  stylised map wants `rtx.tonemap.tonemapOperator 0` (scale and clip, as Source) while it runs.
+  `rtx.tonemap.psycho17.bleachingIntensity 0` turns the whole image black.
+
+**UnlitGeneric is not lit** (FX)
+- Remix lights every surface: unlit walls came out shaded, shiny and with corners, unlit pictures dark. Give each an
+  unlit replacement: its colour emits at 1 / the fixed exposure, its albedo a tenth of the colour (light barely moves
+  it). WorldUI is no substitute (it emits twice the albedo and stays lit).
+- A texture that scrolls (`texturescroll` proxies: neon grids, pulse lines, screens) keeps its whole colour as the
+  albedo, or DLSS ray reconstruction smears it.
+- An animated unlit texture needs a material per frame hash (and preloaded textures: a streamed frame was a blurred
+  low mip while it showed); drop the whole texture's composite, which claims every frame's hash first.
+- Black void walls: a dielectric's 4 % reflection at roughness 1 spread nearby lamps into grey glows and mirrored the
+  scrolling grids into smears. Smooth and a black metal (`metallic_constant 1`: a metal's reflectance is its colour)
+  they are black.
+
+**Look behind the sky faces** (FX)
+- A room of `toolsskybox` walls can hold a `func_brush` box of an unlit texture just inside them (Flux 2's sea room:
+  the white void is `flux/sky` on a func_brush at the room's own extents). Brush entities' faces are stored relative
+  to the entity's `origin`: add it before comparing positions.
+
+**A `$color` tint on a shared texture** (FX)
+- A missing-texture checker tinted five ways cannot be one replacement: give each tint a tag texture (the tinted
+  pixels at 64 px, only the hash matters) and a material composed from the tinted image.
+
+**Every flat colour moves** (FX)
+- The RTX fixes' solid-colour fixer (`rtx_solidcolor_<material>_rt`) gave all sixteen of Flux 2's flat-colour
+  materials other hashes in a later session. Scan the live game for materials whose `$basetexture` starts with
+  `rtx_solidcolor_` and keep their own textures (the add-on's `mapTextures`).
+
+**Detail textures can hand Remix the lightmap** (FX)
+- The realworldtextures2 pack's detail textures (DXT5, no mipmaps) made Remix draw the lightmap as the material's
+  colour: a parquet floor came out black with orange luxel blocks, and the albedo debug view showed them. Leaving
+  `$detail` out at run time (`SetUndefined`, `Recompute`, put back on leaving) fixed it; the replacement has the
+  detail baked in.
+
+**VRAD's attenuation is not inverse-square** (FX)
+- A light entity's brightness is the light at 100 units (VRAD scales by `c + 100 l + 10^4 q`), so a
+  `_linear_attn 1` light lights a room's far end ten times brighter at 1000 units than a quadratic one of the same
+  brightness. Match each to its own falloff at a room-scale distance (384 units on Flux 2: the bowling alley went from
+  2.6 EV too dark to 0.7). A bigger sphere radius does not soften a hot spot: a sphere lights what is outside it like
+  a point.
+
+**A tour camera can miss brush entities** (FX)
+- A `func_door` was dormant at capture time in several tours and the garage looked open; it drew once the player
+  stood at the camera with the server's visibility updated. Check a room that differs from the original by its
+  entities before changing materials.
 
 ## Packaging and licensing
 

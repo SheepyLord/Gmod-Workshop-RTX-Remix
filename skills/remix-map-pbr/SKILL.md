@@ -197,7 +197,8 @@ other two maps' equivalents are in `references/pipeline.md`.
 3. **Extract.** `python extract_map.py [path to .gma]` unpacks the Workshop addon to `map_extract/gma`,
    each BSP's pakfile to `map_extract/<map>/pak`, its entities and static props to JSON, and the parsed
    faces to `work/<map>/faces.pkl`. Without a path it reads Steam's copy under the game's library.
-4. **Survey the map and take the stock shots.** With the map loaded in a test session (no remaster yet, or
+4. **Survey the map, shoot the original and take the stock shots.** Shoot the map without RTX at every tour camera
+   first (`references/lessons.md`, "Matching the original's look"): the look is measured against it. With the map loaded in a test session (no remaster yet, or
    `python stock.py on`), find one camera per region: `python survey.py <label>` (spread over the AI nodes)
    or Backrooms' `find_cameras.py <map>` (teleport destinations, scored by light) or gm_stelliferous's `anchor_cams.py
    --pick N GAP` (the map's soundscape origins and teleport destinations: one camera per region spot). Write

@@ -81,7 +81,11 @@ through day and night tags ($3.80 in realtime for 91 kept, 7 of them reused); bo
 density though the builds fit. gm_converted_apartment (`source/gm_converted_apartment_rtx/tools`, branch
 `claude/convapt-rtx`) is gm_atmospheric_apartment's for a loft in a converted building with a yard and a road, two maps
 in one package: Source's fill lights left out and the ceiling spots night-only, a Refract-shader privacy pane and a
-pillar-material mirror found by their live hashes ($7.68 in realtime for 84 kept and 16 reused).
+pillar-material mirror found by their live hashes ($7.68 in realtime for 84 kept and 16 reused). gm_gtav_mp_apa_06
+(`source/gm_gtav_mp_apa_06_rtx/tools`, branch `claude/gtaapt-rtx`) is gm_flux2's after its style round for GTA Online's
+apartments: matched to the original's frames (21 room exposures), the 3D skybox's night panorama at its true scale 90,
+`$selfillum` at its own tint, the wall switches followed on the server, a reflection trick's water planes left out
+(PBRify only: OpenAI's key had expired).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it

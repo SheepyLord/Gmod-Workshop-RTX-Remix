@@ -17,7 +17,8 @@ gm_vacationpool, Vacation Pool: a motel's indoor pool and hot tub in a sunroom h
 skylight, 163 textures (2026-12-06), AA = gm_atmospheric_apartment, a loft apartment of The Sims 2 furniture among
 tower blocks, 195 textures (2026-12-06), CA = gm_converted_apartment and its empty version, a loft in a converted
 building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (2026-12-06), FX = gm_flux2, an
-abstract exploration map of 50+ rooms floating in a void, joined by teleports, 731 textures (2026-12-08).
+abstract exploration map of 50+ rooms floating in a void, joined by teleports, 731 textures (2026-12-08), GA = gm_gtav_mp_apa_06 and its empty version, GTA Online's
+high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-12-08/09).
 
 ## Getting the map
 
@@ -217,6 +218,18 @@ abstract exploration map of 50+ rooms floating in a void, joined by teleports, 7
   every room. They cost about 2 ms (on and off three times on four rooms); a 2500-unit light range left the frame
   within 0.1 ms, as the light counts on Atmospheric Apartment did: Remix's cost of local lights hardly follows their
   number. The lights stayed (stock RTX leaves several rooms black); the package measured 15.4 ms against stock's 13.2.
+
+**Lights that follow the map's switches** (GA, 2026-12-09)
+- The add-on's client switched a group by `GetGlobal2Bool("<prefix>_on_<group>")`, but no server code in the
+  Garry's Mall 2 lineage set it, so a room's switch changed nothing. The server now follows every named light entity
+  (`AcceptInput`: TurnOn, TurnOff, Toggle) and publishes per name once a tick. A `Toggle` reaches each entity of the
+  name, so the state is kept per entity (a group-wide flip toggled 36 times and ended where it began). Test it from
+  the server: `Fire("Press")` on the `func_button` nearest the switch, then read the global and the active light count.
+- With the geometry mode drawing the whole map ("all"), the lights followed it and all 267 stayed on wherever the
+  camera was. In a map of separate places (three apartments and a garage) the lights follow the camera's PAS anyway.
+- In an open-plan floor two light groups can disagree with the original in opposite ways (the kitchen 0.5 EV bright,
+  the living room 0.4 EV dark): no room exposure fixes that. Scale the groups' boxes in `lights_style.json` "regions",
+  then calibrate again.
 
 ## Loading
 
@@ -700,6 +713,25 @@ abstract exploration map of 50+ rooms floating in a void, joined by teleports, 7
 - `classify.py` called every LightmappedReflective material glass; gm_flux2's `flux/wood_reflective` is a wood floor
   Source drew 25 % mirror. Class it as the floor it is (`wood_floor`) with a low roughness.
 
+**`$selfillum` is added at its own tint** (GA, 2026-12-09)
+- Source adds the base texture times `$selfillumtint` under the mask (the base's alpha; the whole texture when it has
+  none) whatever lights the room. compose.py's light class emitted eight times its brightest texels (the garage's
+  ceiling panels blew out) and lit a mask-less lamp shade in spots. `gen_selfillum.py` gives each `$selfillum`
+  texture `emit_source` at its tint read from the VMT (the inventory does not keep it): `{r g b}` is 0-255, `[r g b]`
+  0-1 and may exceed 1 (`[10 10 10]`; capped at 3, Source saturates there).
+- Glowing surfaces light the room under path tracing: the darker shades darkened two apartments by about half a stop,
+  which the room exposures then took back.
+
+**A reflection trick under a see-through floor** (GA)
+- The garage floor was a `$translucent` model over a Water-shader sheet and its underside ("set Water detail - Reflect
+  All"). Clearing `MATERIAL_VAR_TRANSLUCENT` (2097152) in `$flags` while the map runs makes the floor opaque (the
+  replacement glossy); the water planes are left out by their own textures' live hashes. Check those first: the sheet's
+  `$bumpmap` was `tools/toolsblack`, which black frames draw too, and an IGNORE on it would have hidden them.
+
+**The upscaler turns a baked detail into pebbles** (GA)
+- The main walls' plaster had a concrete detail baked in at 0.2; the upscaler made it a pebbly stucco. A smaller
+  colour lock (`style_sigma` 0.003: 12 px at 4096) keeps the plaster as smooth as the original.
+
 ## AI albedo with OpenAI's image model
 
 **Re-rendering each albedo before PBRify** (AG, the user's request, 2026-11-18)
@@ -1119,6 +1151,15 @@ request "avoid wasting usage", 2026-11-20)
 - Saturated light entities again: lifting the 0.6 cap did not bring back a room's mood that came from its textures and
   flooded the torch rooms gold. Keep the cap.
 
+**A 3D skybox at another scale than 16** (GA, 2026-12-08)
+- The windows showed Los Santos at night: a dome with a painted panorama (`gta5skysphere.mdl`) on an aerial plate in a
+  3D skybox at scale 90. The native loader shows a map's 3D skybox at scale 16 only, so stock RTX put a daytime sky in
+  the windows. `gen_skybox.py` reads the scale from the `sky_camera` (the dome lands 18,450 units round the
+  apartments) and Garry's Mall 2's `cl_skybox.lua` draws it; the panorama is `$selfillum` in a skybox no light
+  reaches, so it emits as Source shows it (`gen_unlit.py`'s `SELF_LIT`, at 0.6 after the original's frames).
+- A dome that closes every direction keeps the RTX sky and its sun out; the add-on still answers
+  `NativeLoaderSkyFixed`.
+
 ## Mirrors, sprites and map clean-up
 
 **Mirrors missing** (MH, 2026-10-27)
@@ -1365,6 +1406,20 @@ request "avoid wasting usage", 2026-11-20)
 - The PoC held six junctions to other remasters' development mods (`rtx-remix/mods`), which replace the shared Valve
   textures on any map. Take them out for a map's sessions (record each target), and put them back after.
 
+**Cameras from the lights' names** (GA, 2026-12-08)
+- The mapper named each room's lights (`light_kitchen`, `light_bedroom`, ...). A camera at the room's AI node farthest
+  from its lights' centre, on the floor right under them (nodes below the lights' median height), looking at the
+  centre and turned to the longest sightline within 35 degrees (props count: `MASK_SOLID`), gave half the tour at
+  once; one round of hand placements did the rest (`helpers/pick_cams.py`).
+- A noclip player touches no trigger: the original's frames missed the bathroom mirrors, which a trigger enables
+  while the player is in the bathroom. Read a map's triggers before matching what a room shows.
+- The physics gun's glow sprite showed in the original's frames (the player stands at the camera): strip the weapons.
+
+**Empty rooms under stock RTX** (GA, 2026-12-08)
+- In a fresh RTX start the engine's `r_drawstaticprops` was 0 with the package's own static prop renderer off
+  (`rtx_spr_enable 0`): stock RTX showed empty apartments (they are 529 static props). It did not happen again in later
+  fresh starts and its cause was not found; the remaster keeps it at 1 while the map runs.
+
 ## Matching the original's look
 
 Flux 2 RTX's first build failed the user's inspection: "a style change is required. Your work should match the
@@ -1434,6 +1489,19 @@ original style of the map as good as possible." What it took, in the order that 
 - A `func_door` was dormant at capture time in several tours and the garage looked open; it drew once the player
   stood at the camera with the server's visibility updated. Check a room that differs from the original by its
   entities before changing materials.
+
+**Calibrating split rooms** (GA)
+- `calib.py` takes a room's previous EV from its region in the base `exposure.json`; a region newly split off another
+  (the garage's hall from its bays) is not there and got the default, off by more than a stop. Give a new region its
+  parent's EV first.
+
+**When the AI runs** (GA, 2026-12-08)
+- OpenAI's key can expire before the user's stated date: it answered HTTP 401 `expired_secret_key` on every request
+  (nothing charged). Check it with a free `GET /v1/models` before planning; the plan stays for a new key.
+- The AI guard looked for `gmod.exe`; the main branches' game is `gmod_win64.exe` (the user's field game was one).
+  Watch both.
+- The second GPU machine (a laptop RTX 4090) did about 1.5 jobs a minute; this PC's RTX 5090 did 442 small jobs in
+  11 minutes. Splitting the list (the remote from the front, here from the back) only pays for the large textures.
 
 ## Packaging and licensing
 

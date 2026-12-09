@@ -13365,3 +13365,41 @@ Measured in the PoC (x86-64 build, RTX on, runs 01-08 of `out/qi/poc` in the rou
 - **A mirrored bone.** For a mirrored basis `M = W diag(s)` has three decompositions with one
   axis's sign moved; they differ by a 180-degree turn of `W`, which moves what hangs from the bone, so the presentation
   keeps the one nearest the parent's rest rotation and drops the mirror.
+
+## GMod's duplicator and the Model Hotloader's library at a map's start (2026-12-08, Claude; ADRs [0377](decisions/0377-workshop-models-listed-before-the-scans-checks.md), [0378](decisions/0378-copies-of-what-the-active-ragdoll-has-are-the-games-own.md))
+
+- **An entity the duplicator may not copy gives an empty dupe, and the tool still says it copied.**
+  `GetAllConstrainedEntitiesAndConstraints` (`lua/includes/modules/duplicator.lua`) returns before it adds an entity
+  whose class is not allowed or whose table has `DoNotDuplicate`; `Copy` then returns `Entities = {}`, and the
+  Duplicator tool's `RightClick` (`gamemode/sandbox/entities/weapons/gmod_tool/stools/duplicator.lua`) returns true and
+  sends `CopiedDupe` with 0 entities. A paste makes nothing. Measured in the PoC on the body that stands in for a hit
+  Hotloader citizen under the Dynamic Active Ragdoll: `entities=0`, paste `created=0`.
+- **What a copy keeps of an entity** (`EntitySaver.Save`): per physics object `Frozen` (`!IsMoveable()`) and `NoGrav`
+  (gravity off), loaded back by `EnableMotion(false)` and `EnableGravity(false)`; `BoneManip` for every bone with a
+  manipulation, which `DoBoneManipulator` puts back through a `manipulate_bone` entity on the paste; and the entity's
+  table merged in shallowly (`table.Merge(data, ent:GetTable())`), so `data.EntityMods` is the entity's own table, and
+  on a pasted entity so is `data.PhysicsObjects`. Functions are dropped, `OnDieFunctions` too.
+- **Wrappers reach the module's own calls.** The module is `module("duplicator", package.seeall)`: `Copy`, `CopyEnts`
+  and `Paste` call `GetAllConstrainedEntitiesAndConstraints`, `CopyEntTable` and `CreateEntityFromTable` through the
+  module's table, so a function assigned there replaces them for the tool and for saves (persistence.lua's
+  `CopyEntTable` wrapper relies on it).
+- **The tool gun** traces with `CONTENTS_SOLID|MOVEABLE|MONSTER|WINDOW|DEBRIS|GRATE|AUX` and a hull trace when the line
+  meets no entity (`gmod_tool/shared.lua`, `DoToolTrace`); Sandbox's `CanTool` refuses an entity whose
+  `m_tblToolsAllowed` does not list the mode (`gamemode/shared.lua`). Sandbox registers NPC classes with
+  `GenericNPCDuplicator` and `prop_ragdoll` with `MakeRagdoll` (`gamemode/commands.lua`). The active ragdoll's hidden
+  body shapes are never met by the tool's trace (custom collisions with no answer): the copy of a living citizen with
+  18 shapes around it met the citizen.
+- **What the Dynamic Active Ragdoll left in copies before ADR 0378** (PoC, published package): a ragdoll brought to
+  life was copied with `NoGrav` on all 18 bodies (the drive turns gravity off, `active_drive.lua`) and the face
+  module's morph weights (0.65 in all), and pasted hanging in the air; a citizen's switch-on paste carried a
+  `manipulate_bone` (the face module's turned chest), none with the switch off.
+- **The library before the Workshop scan.** `library.lua` lists the character library when it loads, at the client
+  Lua's start, before `mmdhl.workshop` knows a package (`W.provided` empty, so `W.Origin` is nil and there is no
+  Workshop folder). The scan starts a second after `InitPostEntity`. PoC, the library window opened 0.2 s after
+  `InitPostEntity`, one Workshop package (seconds after the client Lua's start; `InitPostEntity`, packages known,
+  folder shown): before ADR 0377 2.00, 3.13, 3.75 and 7.27, 10.93, 12.24; after 6.91, 10.65, 11.16. With each look
+  at a cached model's file slowed to 150 ms (`file.Size`, `file.Time` and `file.Exists` under `mmd_hotloader/assets/`
+  and `textures/`): before, packages known at 4.85, the checks ended at 14.15 and the folder came at 20.04; after, packages known at
+  4.06, the folder at 10.63 and the checks ended at 17.63. The slowed looks slow the listing too (two looks at each
+  cached model's manifest, about 6 s in both runs). One listing per run before and after.
+- **Advanced Duplicator 2** is not installed in the user's game (no Workshop item and no add-on folder of it).

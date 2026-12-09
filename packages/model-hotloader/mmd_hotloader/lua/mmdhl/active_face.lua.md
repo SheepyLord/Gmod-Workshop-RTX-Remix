@@ -37,6 +37,13 @@ without it. EEER's code is not changed and not needed.
   of `M.EYE_COS` of where the body's face points; nil when there is none.
 - **`F.KeysOf(rag)`**: the model's morph for each key of `M.FACE_MORPHS`, by the rig (cached; nil for a model that has
   none of them).
+- **`F.CopyOwn(ent, data, records)`** ([ADR 0378](../../../../../docs/decisions/0378-copies-of-what-the-active-ragdoll-has-are-the-games-own.md)):
+  a copy of a character by the duplicator or a save (`data`, the table `duplicator.CopyEntTable` made) as it is
+  without this module. For each record that names `ent` (a body's state, a living character's face and eyes), the
+  morphs it owns go into the copy's native state at their weight from before, its eye offsets and turns and the turned
+  chest into the copy's bone turns as they were, and its eye target back to the one the character had. What another
+  writer changed since stays as it is now; the entity itself is not touched. active.lua calls it for every copy while
+  the switch is on.
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (scenario `round6`: a pained face over the NPC's, the eyes on the shooter, the setting off, a dying face).

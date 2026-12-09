@@ -6,6 +6,13 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Model Hotloader: the Workshop folder at a map's start (2026-12-08)
+
+- **The Workshop folder in the Model Hotloader's library is there without pressing Refresh.** Opened soon after a map
+  started, the library sometimes showed your Workshop models without their Workshop folder and badges until you
+  pressed Refresh, for up to a minute or more on a large library: the library listed them again only once its check of
+  every Workshop model's files had finished. It now lists them under their packages as soon as it knows the packages,
+  about a second after the map starts, while the check goes on.
 ### Model Hotloader: bone scale and posing a character's own bones (GitHub issue 29, 2026-12-07)
 
 - **Scaling a bone of an imported character now shows on the character.** Edit Bones' scale handles and Ragdoll

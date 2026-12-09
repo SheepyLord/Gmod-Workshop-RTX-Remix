@@ -49,4 +49,9 @@ replacement committed there; once the server offers the replacement, or in singl
 installed models of eight files each a slow disk (2 ms a size or a time): `W.Reconcile` with the scan's pacer (a yield
 once `mmdhl.workshop.ScanBudget` is used) looks at each file's size and time in more than 100 steps, none longer than
 the budget and 5 ms, queues nothing and hashes nothing; without a pacer it is one step of half a second.
+`scan_lists_first` ([ADR 0377](../../docs/decisions/0377-workshop-models-listed-before-the-scans-checks.md)) gives six
+installed models a slow disk: a reconciliation from a scan that found other packages asks for the libraries' listing
+in its first step, before its paced checks end, and the listing runs once while they go on; no second listing is asked
+for at the end. Called from outside a scan it lists at its end, as before; a scan of the packages listed already lists
+nothing.
 Prints `PASS <scenario>` and exits 0. A failed assertion or Lua error exits nonzero. Writes nothing.

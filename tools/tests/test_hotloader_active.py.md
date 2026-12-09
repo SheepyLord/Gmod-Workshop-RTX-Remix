@@ -43,6 +43,8 @@ python tools\tests\test_hotloader_active.py
     trial one is shown (35 with the switch), the switch is off by default, and the companion's render guard lists
     the nine Lua files (`active_eeer.lua` from the fifth round). The module has 66 functions (64 before the fifth round), and the Lua asks for the fourth round's (`Host`, `Sync`,
     `Lead`) before it switches on.
+- `copies` ([ADR 0378](../../docs/decisions/0378-copies-of-what-the-active-ragdoll-has-are-the-games-own.md)): the
+  duplicator copies the game's own characters (the harness's page says what it covers).
 - The fourth round's scenarios: `driven`, `lasting`, `proposals` (the harness's page says what each covers); and
   `defaults` (ADR 0321): a setting the game kept at an old default is moved to the new one once per server.
 - The fifth round's scenario, `round5` (ADR 0325): hits by the part they meet and the model's hitboxes, a waiting

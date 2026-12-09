@@ -23,7 +23,9 @@ SCENARIOS = ('parallel', 'failures', 'replace', 'library_add',
              'supersede_field', 'supersede_settings', 'legacy_other_binary', 'journal_owners', 'supersede_previous',
              'supersede_demo', 'supersede_rollback', 'supersede_server_old',
              # The stutter round (2026-12-03): a scan's reconciliation paced by its share of a frame.
-             'scan_paced')
+             'scan_paced',
+             # ADR 0377: a scan that found other packages lists them before its paced checks.
+             'scan_lists_first')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')

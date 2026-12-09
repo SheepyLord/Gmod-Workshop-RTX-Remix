@@ -504,6 +504,32 @@ function isstring(s) return type(s)=='string' end
  gamemode={Call=function() end}
  properties={Add=function(name,t) w.properties=w.properties or {} w.properties[name]=t end}
  scripted_ents={Register=function(t,class) w.sents[class]=t w.registered=(w.registered or 0)+1 end}
+ -- GMod's duplicator as far as a copy goes (ADR 0378): its walk, which leaves out what may not be copied, and the table
+ -- its EntitySaver makes of an entity, with the native state the Model Hotloader's own wrapper adds (persistence.lua).
+ -- (And GMod's table.Copy: a deep copy that keeps metatables.)
+ table.Copy=table.Copy or function(t,seen)
+  seen=seen or {}
+  if seen[t] then return seen[t] end
+  local out=setmetatable({},getmetatable(t)) seen[t]=out
+  for k,v in pairs(t) do if type(v)=='table' then out[k]=table.Copy(v,seen) else out[k]=v end end
+  return out
+ end
+ duplicator={}
+ function duplicator.GetAllConstrainedEntitiesAndConstraints(ent,list,constraints)
+  if not IsValid(ent) or ent.DoNotDuplicate then return end
+  list[ent:EntIndex()]=ent
+  return list,constraints
+ end
+ function duplicator.CopyEntTable(ent)
+  local data={Class=ent:GetClass(),PhysicsObjects={}}
+  for i,p in pairs(ent.bodies or {[0]=ent.phys}) do data.PhysicsObjects[i]={Frozen=not p:IsMotionEnabled() or nil,NoGrav=not p:IsGravityEnabled() or nil} end
+  for b,a in pairs(ent.manipulated or {}) do data.BoneManip=data.BoneManip or {} data.BoneManip[b]={a=Angle(a.p,a.y,a.r)} end
+  if ent.asset then
+   local morphs={} for i=1,3 do morphs[i]=ent.morphs and ent.morphs[i] or 0 end
+   data.EntityMods={MMDHLNative={morphs=morphs,eyeTarget=ent.MMDEyeTarget and Vector(ent.MMDEyeTarget) or nil,eyeWorld=not ent:IsRagdoll()}}
+  end
+  return data
+ end
  player={GetAll=function() return w.players end}
  function LocalPlayer() return NULL end
  function print() end
@@ -911,6 +937,71 @@ function scenarios.off_is_inert()
  local w=game('client',true)
  w.hooks.InitPostEntity['MMDHL.Active']()
  check(w.hookCount('MMDHL.Active')==0 and w.M.active==false and w.properties==nil,'read once, still off')
+end
+
+function scenarios.copies()
+ -- The duplicator and saves (ADR 0378): a copy is of the game's own character, not of what the engine does with it.
+ local function copy(ent)
+  local list={} duplicator.GetAllConstrainedEntitiesAndConstraints(ent,list,{})
+  local out={} for _,e in pairs(list) do out[#out+1]=e end
+  return out
+ end
+ local function loose(data,what)
+  for i=0,17 do local o=data.PhysicsObjects[i] check(o and o.Frozen==nil and o.NoGrav==nil,what..': body '..i..' loose, with its gravity') end
+ end
+ local w=game('server',true,{drive=true})
+ local A=w.M
+ -- Off: the game's own walk and copy, as they are.
+ local plain=w.ragdoll() plain.DoNotDuplicate=true
+ plain.bodies[3]:EnableGravity(false) plain.bodies[4]:EnableMotion(false)
+ check(#copy(plain)==0,'off: what may not be copied is not')
+ plain.DoNotDuplicate=nil
+ local data=duplicator.CopyEntTable(plain)
+ check(data.PhysicsObjects[3].NoGrav==true and data.PhysicsObjects[4].Frozen==true,'off: a copy is the body as it is')
+ w.set('mmdhl_active_ragdoll',1)
+ data=duplicator.CopyEntTable(plain)
+ check(data.PhysicsObjects[3].NoGrav==true and data.PhysicsObjects[4].Frozen==true,'on: a body the engine does not have is copied as it is')
+ -- A living character the engine takes: the body that stands in is not copied itself; a copy of it is its NPC.
+ local npc=w.char({asset='asset',health=40,full=40,pos=Vector(10,20,30)})
+ npc:TakeDamageInfo(w.damage(5,M.DMG.CLUB))
+ local rag=w.created[1] local st=A.Driven()[rag]
+ check(st and st.npc==npc and A.Waiting(npc) and rag.DoNotDuplicate==true,'a body stands in for the living character')
+ local list=copy(rag) check(#list==1 and list[1]==npc,'a copy of the body the player sees is a copy of its character')
+ list=copy(npc) check(#list==1 and list[1]==npc,'and so is a copy of the character itself')
+ -- The body the engine has is copied loose and with the game's gravity: the game's physics moves it without.
+ check(st.host==true and rag.bodies[0].gravity==false and rag.bodies[0].motion==true,'the engine moves the body without gravity')
+ loose(duplicator.CopyEntTable(rag),'the driven body')
+ check(rag.bodies[0].gravity==false,'the body itself is left as the engine has it')
+ -- It dies: the body is its corpse, a body of the game's, and copied as itself.
+ rag:TakeDamageInfo(w.damage(500))
+ check(npc.dead and st.kind=='corpse' and rag.DoNotDuplicate==nil,'the corpse may be copied')
+ list=copy(rag) check(#list==1 and list[1]==rag,'as itself')
+ check(st.id~=nil,'still the engine\'s') loose(duplicator.CopyEntTable(rag),'the dying body')
+ -- A ragdoll brought to life.
+ local woken=w.ragdoll() check(A.Wake(woken,NULL)==true,'brought to life')
+ check(woken.bodies[0].gravity==false,'moved without gravity')
+ loose(duplicator.CopyEntTable(woken),'a ragdoll brought to life')
+ -- A living character's face, turned chest and eye target as they were before the face module wrote them; what
+ -- another writer changed since stays.
+ local other=w.char({asset='asset',health=40,full=40,pos=Vector(200,0,0)})
+ local c=A.Characters()[other] check(c~=nil,'a character of the engine\'s')
+ other.morphs={0,.7,.3}
+ other:ManipulateBoneAngles(4,Angle(0,12,0)) other:ManipulateBoneAngles(5,Angle(0,9,0))
+ other.MMDEyeTarget=Vector(50,0,60)
+ c.hitFace={ent=other,faceOwn={[1]={base=.1,last=.7,weight=.7},[2]={base=0,last=.5,weight=.5}},
+  torsoPose={bone=4,base=Angle(0,0,0),last=Angle(0,12,0)},eyeSent=Vector(50,0,60)}
+ data=duplicator.CopyEntTable(other)
+ local morphs=data.EntityMods.MMDHLNative.morphs
+ near(morphs[2],.1,1e-9,'its own weight under the hit face') near(morphs[3],.3,1e-9,'a weight another writer set since')
+ check(data.BoneManip[4]==nil and data.BoneManip[5].a.y==9,'the chest as it was, another bone as it is')
+ check(data.EntityMods.MMDHLNative.eyeTarget:IsZero(),'no eye target of the engine\'s')
+ check(other.morphs[2]==.7 and other:GetManipulateBoneAngles(4).y==12 and other.MMDEyeTarget.x==50,'the character itself as it is')
+ -- Off again: every copy is the game's as it is.
+ w.set('mmdhl_active_ragdoll',0)
+ near(other.morphs[2],.1,1e-9,'switched off, the face is the character\'s again')
+ other.morphs[2]=.7 c.hitFace={ent=other,faceOwn={[1]={base=.1,last=.7,weight=.7}}}
+ data=duplicator.CopyEntTable(other)
+ near(data.EntityMods.MMDHLNative.morphs[2],.7,1e-9,'off: nothing of a copy changed')
 end
 
 function scenarios.switch()

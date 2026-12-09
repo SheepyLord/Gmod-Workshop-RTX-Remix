@@ -76,4 +76,13 @@ The fourth round's scenarios ask for what they test (`game(realm, installed, {dr
 the scenarios of the rounds before run with the body placed and with no lingering, hurt limbs or flinch, as they
 were written.
 
+`copies` ([ADR 0378](../../docs/decisions/0378-copies-of-what-the-active-ragdoll-has-are-the-games-own.md)) has the made-up
+game's duplicator (its walk, which leaves out what may not be copied, and the table its EntitySaver makes, with the
+Model Hotloader's native state) and GMod's `table.Copy`: with the switch off a copy is the body as it is; on, the body
+that stands in for a hit citizen is copied as that citizen, the body the engine moves without gravity is copied loose
+with its gravity (the body itself left as it is), the corpse it becomes is copied as itself, a ragdoll brought to life
+is copied loose, and a living character's face morph, turned chest and eye target go into the copy as they were
+before the face module wrote them while a morph and a bone another writer changed stay; switched off again, nothing
+of a copy changes.
+
 The harness also checks native stepping under a level beam, one impulse per stock pistol hit, live leg-contact transfers, suspended fatigue, exclusive physgun selection and camera lock, face ownership, and restoration when the feature releases a body.

@@ -1,5 +1,12 @@
 # Roadmap
 
+**The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
+Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body
+that stands in for a hit character, or of its corpse, was empty and a woken ragdoll's copy pasted floating: copies are
+now of the game's own character (ADR 0378). The Workshop folder waited for the end of the Workshop scan's paced
+checks; the library now lists the Workshop models as soon as the scan knows the packages (ADR 0377). Branch
+`hotloader-dupe-tab`; not merged, pushed or published. [Report](handover/dupe-workshop-folder-report.md).
+
 **GitHub issue 29's remainder: bone scale and a character's own bones (2026-12-07).** After the QoL round's tool
 overlays (ADR 0375), the user approved "Part 1 and option A" of the [design](handover/issue29-bone-tools-design.md):
 a carrier bone's `ManipulateBoneScale` (Edit Bones' and Ragdoll Mover's scale modes) now scales the part of the

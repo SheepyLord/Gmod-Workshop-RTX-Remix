@@ -338,6 +338,38 @@ elseif scenario=='scan_paced' then
  eq(count,1,'an unpaced reconciliation in steps') eq(looks,40*8,'a size of each file')
  assert(longest>.5,'the slow disk was not slow: '..longest)
  eq(#errors,0,'errors: '..table.concat(errors,' | '))
+elseif scenario=='scan_lists_first' then
+ -- The Workshop folder (ADR 0377): a scan that found other packages than the libraries list asks for their listing
+ -- once, before its paced checks, so the Workshop models show under their packages while the checks go on (more than
+ -- a minute in the user's game). The checks change nothing the libraries show: no second listing at the end. Called
+ -- from outside a scan (a restore) it lists at the end, as before; a scan of the packages listed already lists nothing.
+ local list={} for n=1,6 do list[n]=addModel(n,{n*6,n*6+1,n*6+2}) end
+ for _,a in ipairs(list) do installedEarlier(a,{},{package=package.id}) end
+ load() provide()
+ local W=mmdhl.workshop
+ local size=file.Size
+ file.Size=function(...) now=now+.002 return size(...) end
+ local started=SysTime()
+ local function pace() if SysTime()-started>=W.ScanBudget then coroutine.yield() started=SysTime() end end
+ local co=coroutine.create(function() W.Reconcile(true,pace) end)
+ assert(coroutine.resume(co))
+ assert(coroutine.status(co)~='dead','the checks ended in their first step')
+ assert(named['MMDHL.WorkshopRefresh'],'no listing asked for before the checks')
+ local before=refreshes
+ for _=1,30 do tick() end
+ eq(refreshes,before+1,'listed once while the checks go on')
+ assert(coroutine.status(co)~='dead','the checks ended before the listing')
+ repeat assert(coroutine.resume(co)) until coroutine.status(co)=='dead'
+ assert(not named['MMDHL.WorkshopRefresh'],'a second listing asked for at the end')
+ assert(not W.Busy(),'an up-to-date model queued')
+ W.Reconcile()
+ assert(named['MMDHL.WorkshopRefresh'],'a reconciliation outside a scan did not list')
+ for _=1,30 do tick() end
+ eq(refreshes,before+2,'listed at its end')
+ co=coroutine.create(function() W.Reconcile(false,pace) end)
+ repeat assert(coroutine.resume(co)) until coroutine.status(co)=='dead'
+ assert(not named['MMDHL.WorkshopRefresh'],'a scan of the packages listed already lists')
+ eq(#errors,0,'errors: '..table.concat(errors,' | '))
 elseif scenario=='legacy_same_package' then
  -- A record from before ADR 0278 that this very package installed: its files are this package's, so the hashes are
  -- recorded at once, without reading a file.

@@ -38,3 +38,6 @@ validation of 2026-12-01, H2).
 ([ADR 0328](../../docs/decisions/0328-scans-after-a-maps-start-take-a-share-of-each-frame.md)): a scan's
 reconciliation on a slow disk takes many short steps with the scan's pacer and gives the same result; the shipped
 `W.Scan` hands its pacer to `discover` and `W.Reconcile`, and `complete` and `verify` call it before each file.
+
+`scan_lists_first` ([ADR 0377](../../docs/decisions/0377-workshop-models-listed-before-the-scans-checks.md)): a scan that
+found other packages lists the Workshop models before its paced checks, once; no second listing at the end.

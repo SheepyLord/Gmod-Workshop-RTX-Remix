@@ -791,12 +791,21 @@ if CLIENT then
  -- keys, so a model provided in between is left to the next scan rather than met half way through a walk of the table.
  function W.Reconcile(fresh,pace)
   local dirty=W.IndexReplacements()
+  -- A scan that found other packages than the libraries list (the first scan of a map, a subscription) lists them
+  -- now, once, before the checks below: those look at every file of every Workshop model, paced over as many frames
+  -- as they need (ADR 0328), more than a minute in the user's game, and until they ended the libraries showed what
+  -- they had listed at the map's start, before any package was known: no Workshop folder, no Workshop badges (ADR
+  -- 0377). The checks change what the libraries show only where a model becomes the player's (adopted); then the
+  -- libraries list again when they end. The models they queue for installing are listed as each one is in.
+  local listed=pace~=nil and fresh~=false
+  if listed then refreshLibraries() end
+  local relist=false
   local keys={} for key in pairs(W.provided) do keys[#keys+1]=key end
   for _,key in ipairs(keys) do local list=W.provided[key] if list then
    if pace then pace() end
    local kind,id=split(key) local rec=W.state.assets[key] local package=provider(key) local item=itemFor(package,kind,id)
    local user=false for _,pid in ipairs(list) do if W.packages[pid].install=='user' then user=true end end
-   if rec and rec.installed and user and not rec.adopted then rec.adopted=true dirty=true end
+   if rec and rec.installed and user and not rec.adopted then rec.adopted=true dirty=true relist=true end
    if not (rec and rec.hidden) then
     -- A subscribed package always provides its models (the user, 2026-10-31): the player's own
     -- import of this model is installed again from the package, which overwrites it, and is then
@@ -826,8 +835,10 @@ if CLIENT then
   if dirty then saveState() end
   W.AfterInstalls=removeOrphans
   if not W.Busy() then removeOrphans() end
-  -- Re-reading every manifest is costly; only when the packages changed.
-  if fresh~=false or dirty then refreshLibraries() end
+  -- Re-reading every manifest is costly; only when the packages changed, and after an early listing only when the
+  -- checks changed what it shows.
+  if listed then if relist then refreshLibraries() end
+  elseif fresh~=false or dirty then refreshLibraries() end
  end
  -- Deleting a model a mounted package provides records the choice, so it is not
  -- installed again, and lists it under Deleted Workshop models for restoring.

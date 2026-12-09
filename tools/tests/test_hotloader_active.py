@@ -168,6 +168,9 @@ class ActiveTests(unittest.TestCase):
     def test_a_body_the_games_physics_moves_for_the_engine(self):
         self.run_lua('driven')
 
+    def test_the_duplicator_copies_the_games_own_characters(self):
+        self.run_lua('copies')
+
     def test_lingering_hurt_limbs_the_ground_the_guns_hold_and_deep_water(self):
         self.run_lua('lasting')
 

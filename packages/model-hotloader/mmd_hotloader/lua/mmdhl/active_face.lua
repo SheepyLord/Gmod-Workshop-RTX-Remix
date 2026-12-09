@@ -834,6 +834,45 @@ end
 function F.ReleaseLiving(c)
  if c.hitFace then freeHead(c.hitFace) F.Release(c.hitFace) c.hitFace=nil end
 end
+-- A copy of a character (the duplicator's, a save's) as it is without this module (ADR 0378): what the records hold
+-- for ent (a body's state, a living character's face and eyes) goes into data, the table duplicator.CopyEntTable made,
+-- as it was before this module wrote it, as F.Release, freeHead and F.ReleaseEyes would put it back: the face's
+-- morphs, the eyes' offsets and turns, the turned chest, the eye target. What another writer changed since stays.
+function F.CopyOwn(ent,data,records)
+ local mods=istable(data.EntityMods) and data.EntityMods or nil
+ local state=mods and istable(mods.MMDHLNative) and mods.MMDHLNative or nil
+ -- (The copy's own tables: the entity keeps what it stored.)
+ if state then mods=table.Copy(mods) data.EntityMods=mods state=mods.MMDHLNative end
+ -- (key 'a': an angle, 'p': a position, as the duplicator keeps them: only what is not zero.)
+ local function manip(index,key,value)
+  local bones=istable(data.BoneManip) and data.BoneManip or {}
+  local b=bones[index] or {}
+  local zero=key=='a' and value.p==0 and value.y==0 and value.r==0 or key=='p' and value:IsZero()
+  if zero then b[key]=nil else b[key]=value end
+  bones[index]=next(b)~=nil and b or nil
+  data.BoneManip=next(bones)~=nil and bones or nil
+ end
+ for _,st in ipairs(records) do
+  if istable(st) and st.ent==ent then
+   if state and istable(state.morphs) then
+    for i,r in pairs(st.faceOwn or {}) do
+     if r.last~=nil and state.morphs[i+1]~=nil and math.abs((mmdhl.GetMorphWeight(ent,i) or 0)-r.last)<.001 then state.morphs[i+1]=r.base end
+    end
+   end
+   for _,b in ipairs(st.eyeBones or {}) do
+    if b.last and ent:GetManipulateBonePosition(b.index):DistToSqr(b.last)<.000001 then manip(b.index,'p',Vector(b.base)) end
+    if b.turn and sameAngle(ent:GetManipulateBoneAngles(b.index),b.turn) then manip(b.index,'a',Angle(b.angle.p,b.angle.y,b.angle.r)) end
+   end
+   local t=st.torsoPose
+   if t and t.last and sameAngle(ent:GetManipulateBoneAngles(t.bone),t.last) then manip(t.bone,'a',Angle(t.base.p,t.base.y,t.base.r)) end
+   if state and st.eyeSent and isvector(ent.MMDEyeTarget) and ent.MMDEyeTarget:DistToSqr(st.eyeSent)<.01 then
+    local from=st.eyesFrom or vector_origin
+    if state.eyeWorld and not from:IsZero() then from=ent:WorldToLocal(from) end
+    state.eyeTarget=from
+   end
+  end
+ end
+end
 function F.Living(c,npc,now,eligible)
  local idle=M.Setting('idle',1)~=0
  local soreness=M.Soreness(c.soreness,now)

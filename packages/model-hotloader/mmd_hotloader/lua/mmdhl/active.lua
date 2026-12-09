@@ -1329,6 +1329,9 @@ local function died(st)
  if pending and st.id then react(st,pending.kind,pending.pos,pending.force,pending.amount,pending.attacker,0,pending.shaped,pending.bits,pending.ammo,pending.carrierDamage) end
  if IsValid(rag) then
   rag:SetNW2String('MMDHLActiveKind','corpse')
+  -- It is a body of the game's like any other from here, and the duplicator and saves copy it (ADR 0378): only while
+  -- it stood in for a living NPC was it left to the NPC.
+  rag.DoNotDuplicate=nil
   -- (Its dying is the engine's: EEER's own death motion and stiffness are not started for it.)
   if st.id then E.Dying(rag) end
   -- What the game tells add-ons when an NPC leaves a body (the bodygroup destruction marks it, the Hotloader binds it).
@@ -3029,6 +3032,50 @@ function M.TakeNPC(npc)
  manage(npc)
  if not takeable(npc) then return false end
  return takeNPC(chars[npc])~=nil
+end
+
+-- The duplicator and saves (ADR 0378) ------------------------------------------------------------------------------
+-- A copy is of the game's own character, not of what the engine does with it at the moment. The body that stands in
+-- for a living NPC (takeNPC) is never copied itself (DoNotDuplicate: a save holds the character once, as its NPC), and
+-- a copy of it, the body the player sees and aims the tool at, is a copy of that NPC, which waits under the body's
+-- hips. A body the engine has is copied loose and with the gravity it had: the engine holds its bodies placed, or
+-- moves them through the game's physics without gravity, and a copy pasted so stayed frozen or floated in the air
+-- (the user's report of 2026-12-08). A character's face, eyes and turned chest are copied as they were before the face
+-- module wrote them (F.CopyOwn). With the switch off nothing of this runs.
+local function copiedAs(ent)
+ local st=actors[ent] local npc=st and st.npc
+ if IsValid(npc) and byNPC[npc]==st then return npc end
+end
+local function cleanCopy(ent,data)
+ local st=actors[ent]
+ if st and st.id and istable(data.PhysicsObjects) then
+  local objects=table.Copy(data.PhysicsObjects) data.PhysicsObjects=objects
+  for i,o in pairs(objects) do
+   if istable(o) then
+    o.Frozen=nil
+    local k=st.host and st.keep and st.keep[i]
+    if k then o.NoGrav=(not k.gravity) or nil end
+   end
+  end
+ end
+ local c=chars[ent]
+ F.CopyOwn(ent,data,{st or false,c and c.hitFace or false,c and c.eyeControl or false})
+end
+M.CopiedAs,M.CleanCopy=copiedAs,cleanCopy
+-- Put in once (a reloaded file finds them in place); each call goes on to what this file has now. After the Model
+-- Hotloader's own (persistence.lua), so a copy has its state first.
+if istable(duplicator) and not M.duplicatorHooked then
+ M.duplicatorHooked=true
+ local walk,copy=duplicator.GetAllConstrainedEntitiesAndConstraints,duplicator.CopyEntTable
+ duplicator.GetAllConstrainedEntitiesAndConstraints=function(ent,...)
+  if M.active and M.CopiedAs and IsValid(ent) then ent=M.CopiedAs(ent) or ent end
+  return walk(ent,...)
+ end
+ duplicator.CopyEntTable=function(ent,...)
+  local data=copy(ent,...)
+  if M.active and M.CleanCopy and istable(data) and IsValid(ent) then M.CleanCopy(ent,data) end
+  return data
+ end
 end
 
 -- The switch ------------------------------------------------------------------------------------------------------

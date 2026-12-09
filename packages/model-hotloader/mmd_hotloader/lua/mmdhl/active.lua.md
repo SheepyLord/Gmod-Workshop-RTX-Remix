@@ -304,5 +304,23 @@ The arms at rest are the engine's module's (`Engine::rest_arms`), the hands' sta
 - The impact record a meeting keeps is `keeper.met` (until this round `keeper.hurt`, the name a driven body keeps its
   hurt limbs under).
 
+## The duplicator and saves
+
+[ADR 0378](../../../../../docs/decisions/0378-copies-of-what-the-active-ragdoll-has-are-the-games-own.md): a copy (GMod's
+Duplicator tool, a save) is of the game's own character, not of what the engine does with it at that moment. Two
+wrappers, put in once when the file loads (`M.duplicatorHooked`), after the Model Hotloader's own in persistence.lua,
+and doing nothing while the switch is off:
+
+- `duplicator.GetAllConstrainedEntitiesAndConstraints`: the body that stands in for a living NPC (`DoNotDuplicate`, so
+  a save holds the character once) is copied as that NPC (`M.CopiedAs`), which waits under the body's hips. Before, a
+  copy of the body the player sees was empty, and the tool pasted nothing.
+- `duplicator.CopyEntTable` (`M.CleanCopy`): a body the engine has is copied with its bodies loose and with the gravity
+  they had before the engine (`st.keep`), not frozen or floating as the engine holds them; and the face, eyes and
+  turned chest of a body or a living character go into the copy as they were before the face module wrote them
+  (`F.CopyOwn` in [active_face.lua](active_face.lua.md)).
+
+`died` clears the body's `DoNotDuplicate` when it becomes its NPC's corpse: from then on it is copied and saved as any
+ragdoll.
+
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (a made-up game and a recorder in place of the module).

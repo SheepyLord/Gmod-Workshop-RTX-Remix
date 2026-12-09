@@ -6,8 +6,9 @@
   coordinating session for two bugs the user reported: [dupe-workshop-folder-report.md](dupe-workshop-folder-report.md).
   A copy of the body that stands in for a hit character is a copy of that character, its corpse is copied, a body the
   engine has is copied loose with its gravity and without the face module's writes (ADR 0378); the library lists the
-  Workshop models as soon as the scan knows the packages (ADR 0377). Branch `hotloader-dupe-tab` (`out/worktrees/dupe`),
-  not merged, pushed or published.
+  Workshop models as soon as the scan knows the packages (ADR 0377). Branch `hotloader-dupe-tab` (`out/worktrees/dupe`);
+  at the user's "Merge and publish", merged into `main` as `af8a43d5` and published on 2026-12-08 as
+  `0.0.0-dev.20261209041908+369e666c`.
 - **2026-12-07 · Claude · GitHub issue 29's remainder**, a task of the coordinating session, the user's choice "Part
   1 and option A" of [issue29-bone-tools-design.md](issue29-bone-tools-design.md):
   [issue29-bone-tools-report.md](issue29-bone-tools-report.md). A carrier bone's scale reaches the imported

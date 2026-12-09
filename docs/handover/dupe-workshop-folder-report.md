@@ -9,7 +9,9 @@ Two Model Hotloader bugs the user reported on 2026-12-08, given to this side ses
 Branch `hotloader-dupe-tab` from `origin/main` `5fce871f`, worktree `out/worktrees/dupe`. Package only
 (`packages/model-hotloader`). [ADR 0377](../decisions/0377-workshop-models-listed-before-the-scans-checks.md) (the
 Workshop folder), [ADR 0378](../decisions/0378-copies-of-what-the-active-ragdoll-has-are-the-games-own.md) (copies).
-Nothing merged, pushed or published.
+At the user's "Merge and publish" (2026-12-08) pushed to `main` as `af8a43d5` (a fast-forward) and published from the
+worktree as `0.0.0-dev.20261209041908+369e666c` (result "uploaded", one change note: the commit's neutral subject and
+the Workshop folder's changelog line).
 
 ## What was wrong
 

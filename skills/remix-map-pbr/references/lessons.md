@@ -18,7 +18,8 @@ skylight, 163 textures (2026-12-06), AA = gm_atmospheric_apartment, a loft apart
 tower blocks, 195 textures (2026-12-06), CA = gm_converted_apartment and its empty version, a loft in a converted
 building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (2026-12-06), FX = gm_flux2, an
 abstract exploration map of 50+ rooms floating in a void, joined by teleports, 731 textures (2026-12-08), GA = gm_gtav_mp_apa_06 and its empty version, GTA Online's
-high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-12-08/09).
+high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-12-08/09), CC = gm_concretecity, brutalist terraces of HL2 concrete over a void under a stormy dusk, 93 materials (2026-12-10), CR =
+gm_construct_renovation, a modern district of white cladding and orange panels round a park, a mall and a metro under GMod's painted day sky, 256 materials (2026-12-10).
 
 ## Getting the map
 
@@ -792,6 +793,67 @@ high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-
 - Under RTX this map floods the console with `R_DrawDecalsAll: overflowing m_aBatches` (stock too): the tools read
   console.log, so a command could time out; retry once.
 - Measure the tone curves per map: Psycho17 was closest here (GT7 on GTA V Apartment).
+
+**A day map under the RTX package's sky: exposure as a bias** (CR, 2026-12-10)
+- GMod's painted sky (`env_skypaint`, `skyname painted`) is a gradient the path tracer cannot draw: keep the RTX
+  package's sky (`sky = nil`, gm_fork's choice), whose day starts at the map's sun with "Follow the map's sun". For the
+  original's frames and the calibration tour, stop the clock there: `nativeloader_sky_follow_map 1`, then
+  `nativeloader_sky_time_passes 0` a moment later; setting `nativeloader_sky_hour` takes the sun off the map's (the PoC's
+  archived settings may already hold follow 0 and hour 14 from earlier runs).
+- Stock RTX's auto-exposure brought every place to the same middle grey: the sunny park 0.6-1.2 EV darker than the
+  original, its dark store rooms and the metro tunnel up to 2.5 EV brighter. With the player's clock a fixed exposure
+  would leave nights black, so auto-exposure stays on and each place takes a bias (`rtx.tonemap.exposureBias` is applied
+  after the meter): calibrated by day, faded with the daylight while the camera sees the sky straight up
+  (`M.NightLevel()` from the companion's `rtx.atmosphere.sunElevation` calls). Median -0.02 EV against the original.
+- Recalibrate after choosing the tone curve: Hable brightened the middle tones by 0.26 EV against Psycho17.
+
+**Tour cameras and their zones** (CR, 2026-12-10)
+- `anchor_cams.py` writes the soundscape group as each camera's `region`; `calib.py` then averaged a dark store room with
+  a white corridor. Give every camera a region of its own before calibrating.
+- Two cameras in one visibility cluster (a park's clusters are large): `gen_zones.py` gave the cluster to the first,
+  and the second camera kept whatever the first measured (0.77 EV off). A shared cluster now takes their mean. A camera
+  whose point falls in a solid leaf looks for its cluster a few units around.
+- A view of Source's HDR original is itself auto-exposed; a white corridor blown out in the original (mean 0.60) took
+  half its measured correction, as gm_concretecity's colonnade did.
+
+**Lamps that cost the most** (CR, 2026-12-10)
+- The remaster's 171 lights cost 1.7-3.6 ms a frame at 4K (`abtest.py`: base against `nolights`), about 3.3 ms inside
+  whatever their number or shape: spheres instead of rects saved 0.4-1.0 ms, the lights' volumetric share 0.1-0.5, the
+  direct light's sample counts 0.1-0.8. Any local light in view starts the path tracer's direct-light work, which stock
+  RTX barely does on such a map (its lamps are fixed-function lights around drawn models). Report it as the price of
+  real lamp light and leave the switches (`crnrtx_fast`, `crnrtx_cull`, `crnrtx_lights 0`) for slower cards.
+- On an open map every camera's PAS holds every light. Under the open sky, lights within 1,500 units only
+  (`outdoorLightRange`) saved 1.6-1.8 ms on the park's cameras with nothing visible lost.
+- In an A/B, destroying and creating Remix API lights under the same hashes in one Lua call left them dark (the
+  runtime applies the destruction after the creation): make the new ones a moment later (`timer.Simple`).
+
+**A mapper's fake glow in front of each lamp** (CR, 2026-12-10)
+- The map set a faint point light (brightness 20) 10 units in front of each of its 134 wall bar lamps, Source's glow.
+  As Remix lights they were 133 bright dots in the polished floors; the fixture's own light is that glow, so
+  `gen_lights.py` folds such fills into the fixture (`absorb` in the kind's style). A wall bar's rect light sits just
+  off its lens (`shape "face"` with `face_offset`), or it starts inside the bar's front face.
+
+**Colour that the light moves** (CR, 2026-12-10)
+- The image model returned the lawns greener and brighter; `oai_tex.py --prepare` now moves each answer's mean
+  brightness and chroma (and the chroma's spread, 0.5-1.5) to its source's before the second pass. `compose.py`'s style
+  lock fixes the low frequencies anyway; this keeps the fine colour's spread too.
+- Under the path-traced sun and sky the lawns still read yellower and greyer than the original's (hue 100-113 against
+  118-125 degrees): Source lit them with a near-white sun and a blue ambient. `albedo_tint` after the style lock fixed
+  it (0.58 1 0.64: hue 122 against 122.5). A recipe's `saturation` works before the lock, which undoes it.
+- Path tracing bleeds a sunlit orange wall's colour onto the dark steel and white walls beside it; Source's baked
+  light had none of that. Check the material's own colour (`helpers/tex_means.py`) before calling it a texture bug.
+- Lawns whose materials name no `%detailtype` have no detail sprites in the original: no grass tufts to bring back.
+
+**A tag of a stock atlas needs a hash of its own map's** (CR, 2026-12-10)
+- `gen_tags.py` wrote the same pixels for `detail/detailsprites` on two maps, so both packages replaced one hash and
+  the one sorting first would have dressed both maps' grass. The tag's corner texel now takes a colour from the map's
+  name (its alpha kept).
+
+**A package smaller than the build** (CR, 2026-12-10)
+- The full build was 2.4 GB; `pack_mod.py` keeps it whole while it fits the budget. A budget under the whole build
+  (here 2 GB) applies the size rules, which at their highest density gave 1.13 GB with every texture the player sees
+  most at full size: pass it when the user asks for a size-optimized package.
+- The author's names may lie: this map's `cum/water1-3` are the pond's concrete panels (classed `water` by name).
 
 **A game's own normal map under a gloss** (GA, 2026-12-10)
 - GTA V's slate tiles carry a stone relief in their own normal map, which Source shows only in the diffuse light

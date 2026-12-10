@@ -90,7 +90,11 @@ wants no "None" curve) ($6.36 in realtime for 66 kept). gm_concretecity (`source
 `claude/concretecity-rtx`) is GTA V Apartment's for an outdoor map of stock HL2 concrete over a void: Source's fog as
 Remix's volumetric layer, the map's colour-correction table as the grade and baked into its sky, the detail sprites'
 grass back through a tag, exposure by place with each camera owning its cluster, the tone curves measured again
-(Psycho17 won) ($2.83 in realtime for 23 kept, 22 reused).
+(Psycho17 won) ($2.83 in realtime for 23 kept, 22 reused). gm_construct_renovation (`source/gm_construct_renovation_rtx/tools`, branch
+`claude/construct-renovation-rtx`) is gm_concretecity's for a modern district under GMod's painted day sky: the RTX package's sky kept,
+exposure by place as a bias on Remix's auto-exposure that fades with the daylight outdoors, rect lights on its wall bar
+lamps with the mapper's fake-glow fills folded in, lights limited by distance under the open sky, the lawns greened after
+the style lock, Hable measured closest ($4.52 in realtime for 32 kept, 45 reused).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it

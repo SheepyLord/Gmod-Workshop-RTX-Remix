@@ -84,8 +84,9 @@ in one package: Source's fill lights left out and the ceiling spots night-only, 
 pillar-material mirror found by their live hashes ($7.68 in realtime for 84 kept and 16 reused). gm_gtav_mp_apa_06
 (`source/gm_gtav_mp_apa_06_rtx/tools`, branch `claude/gtaapt-rtx`) is gm_flux2's after its style round for GTA Online's
 apartments: matched to the original's frames (21 room exposures), the 3D skybox's night panorama at its true scale 90,
-`$selfillum` at its own tint, the wall switches followed on the server, a reflection trick's water planes left out
-(PBRify only: OpenAI's key had expired).
+`$selfillum` at its own tint, the wall switches followed on the server, a reflection trick's water planes left out,
+and a real tone mapper chosen by measurement (GT7 with the grading's saturation, a soft bloom and vignette: the user
+wants no "None" curve) ($6.36 in realtime for 66 kept).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it

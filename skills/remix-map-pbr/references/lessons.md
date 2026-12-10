@@ -728,6 +728,14 @@ high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-
   replacement glossy); the water planes are left out by their own textures' live hashes. Check those first: the sheet's
   `$bumpmap` was `tools/toolsblack`, which black frames draw too, and an IGNORE on it would have hidden them.
 
+**A game's own normal map under a gloss** (GA, 2026-12-10)
+- GTA V's slate tiles carry a stone relief in their own normal map, which Source shows only in the diffuse light
+  (`$envmaptint` 0.01). Glossy (the tile class, roughness 0.23) it mirrored every lamp as crumpled waves; matte (0.5-0.7)
+  it is the original's slate. Read a material's `$envmaptint` before giving its class's gloss. Glazed tiles in general
+  kept a third of the AI relief and no parallax.
+- Pendant shades whose inner and outer faces lie on each other show both, mottled, under the path tracer (stock RTX
+  too); the material's `$nocull` was already 0, so it is the model's geometry.
+
 **The upscaler turns a baked detail into pebbles** (GA)
 - The main walls' plaster had a concrete detail baked in at 0.2; the upscaler made it a pebbly stucco. A smaller
   colour lock (`style_sigma` 0.003: 12 px at 4096) keeps the plaster as smooth as the original.
@@ -1445,6 +1453,23 @@ original style of the map as good as possible." What it took, in the order that 
 - Psycho17, the default operator, has Hunt-effect bleaching: neon grids and magenta checkers came out pastel. A
   stylised map wants `rtx.tonemap.tonemapOperator 0` (scale and clip, as Source) while it runs.
   `rtx.tonemap.psycho17.bleachingIntensity 0` turns the whole image black.
+- Superseded for the user's maps on 2026-12-10 (GA): "don't use \"None\" tone mapper", and adjust the post-process.
+  Measure the curves instead (below).
+
+**A real tone mapper, measured against the original** (GA, 2026-12-10, RTX 5090, 4K)
+- None left GTA V Apartment's frames flat: against the original at the same brightness, 0.81 of its saturation and
+  0.84 of its contrast. All nine operators (0 None, 1 ACES Hill, 2 ACES Narkowicz, 3 Hable, 4 AgX, 5 Lottes, 6 Psycho17,
+  7 GT7, 8 Neutwo) were shot on 14 views, each set live through the add-on (`helpers/tm_ab.py`), and compared after
+  scaling each frame to the original's mean luminance (`helpers/tmcmp.py`: CIELAB dE, chroma ratio, hue shift,
+  contrast). GT7 was closest (dE 7.72, contrast 0.95); Hable kept the hues best; ACES turned reds orange (7 degrees),
+  AgX washed them out (0.55), Neutwo drew exactly as None, and Psycho17's bleaching setting changed nothing.
+- Every curve left the colour less saturated than Source's. The runtime's grading (`rtx.tonemap.colorGradingEnabled`,
+  `saturation`, `contrast`) closes it, but its contrast is steep: 1.02 already pushed the colour 21 % past the
+  original's and 1.05 by 32 % with a 12 degree hue shift, while saturation is near linear (1.04, 1.08, 1.12 gave 0.90,
+  0.94, 0.98). GT7 with saturation 1.10 and contrast 1: saturation 1.00 and contrast 0.99 over 29 cameras.
+- Post-process from Lua (`rtx.bloom.*`, `rtx.postfx.*`): a soft bloom (`burnIntensity` 0.6; the runtime's 1.0 is
+  strong) and a light vignette (0.25 from 0.8, softness 0.4); motion blur and chromatic aberration off. Neither
+  showed in frame time. The exposure table moves with the curve (GT7 needed +0.72 EV): calibrate after choosing.
 
 **UnlitGeneric is not lit** (FX)
 - Remix lights every surface: unlit walls came out shaded, shiny and with corners, unlit pictures dark. Give each an

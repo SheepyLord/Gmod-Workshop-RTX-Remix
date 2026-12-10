@@ -728,6 +728,71 @@ high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-
   replacement glossy); the water planes are left out by their own textures' live hashes. Check those first: the sheet's
   `$bumpmap` was `tools/toolsblack`, which black frames draw too, and an IGNORE on it would have hidden them.
 
+**Source's fog as Remix volumetrics** (CC, 2026-12-10)
+- Source's `env_fog_controller` fog is unlit and leaves the sky alone; Remix's volumetrics are lit and cover the sky
+  too. An infinite medium (`rtx.volumetrics.enableAtmosphere False`) dimmed the sun to nothing: a distant light's ray
+  is attenuated over five measurement distances (`maxAttenuationDistanceForNoAtmosphere`), so a dense haze left every
+  surface black. The "atmosphere" is a solid ball of fog whose top lies `atmosphereHeightMeters` over height 0 under
+  the camera (`planetCenter` is the camera projected onto the plane through the world origin, minus the radius): with
+  the top just above the highest place (10 m here), a view across the towers crosses a long path and the sky overhead
+  a short one. `atmosphereInverted` puts the fog above the plane, and a small planet radius makes the ball round.
+- Remix counts 100 units a metre in GMod (`getMeterToWorldUnitScale()` is 100 x `rtx.sceneScale`, 1 here): "10 m" is
+  1,000 units, a haze of "100 m" 10,000. In-scattered light is gathered only inside the froxel grid
+  (`froxelMaxDistanceMeters`, 20 by default); beyond it the medium only darkens what it covers, so raise it to the view
+  (300 cost nothing measurable).
+- Strong forward scattering (0.7-0.8) cleared the sky away from the sun but blazed white towards it, with a hard edge;
+  0.3 kept the haze even, as Source's is. A place deep under the layer (a void's floor 200 m down) stays black: a zone
+  with a thinner haze while the camera is down there lets light in.
+
+**A map's colour-correction table** (CC, 2026-12-10)
+- `color_correction` with a `.raw` table (32^3 RGB, red fastest) is part of the original's look, and Source applies it
+  to the finished frame; Remix does not. gm_concretecity's lifts green by about 40 % in the shadows and middle tones and
+  leaves the highlights alone. The runtime's `rtx.tonemap.colorBalance` is one gain in linear light after the tone
+  curve (values up to 1): the table's least-squares gain (`helpers/lut_fit.py`) left the hue 31 degrees off, a greener
+  0.66 1 0.71 24-26. What reaches the screen unlit, the sky's faces, can carry the table itself: through the table in
+  sRGB, then divided by the colour balance (`grade_sky.py`).
+- Shoot the original with the table off too (`mat_colorcorrection 0`): it shows what the table does (here the hue moved
+  46 degrees) and what the lighting must do instead.
+- A colour balance for the map's own dusk turns a daytime sky green: set it only while the add-on owns the sky
+  (`withSky`), with the fixed exposure and the haze, so the player's RTX sky gets the package's values back.
+
+**The sun of a light_environment, and the sky's hashes** (CC, 2026-12-10)
+- With the pipeline's `SunDirection` (the direction away from a sun at `azimuth`), a `light_environment` with angles
+  "-40 -40 0" needs an azimuth of 140, its yaw plus 180: at 320 every shadow fell on the wrong side of its wall. Check
+  the shadows against the original's frames before anything else.
+- Under the RTX package (DirectX level 80) the HDR sky materials fall back to `UnlitGeneric_DX6` and draw the LDR faces
+  (`$basetexture`, BGR888): their predicted hashes apply. `RemixMaterial.GetAllTextureHashes` on the sky materials gave
+  each face the neighbouring face's hash (and none for some), so the "live" sky hashes are not to be used.
+- Below the horizon the sky faces of an HL2 sky are a dark band that Source's fog covered; from above a haze layer it
+  shows as a navy stripe. Give those rows the horizon's colour, smoothed along the horizon (a copy of the row drew the
+  clouds as vertical streaks).
+
+**Detail sprites under RTX** (CC, 2026-12-10)
+- `detail.vbsp`'s grass and flowers (`detail/detailsprites`) are missing in stock RTX: the classic defaults list the
+  atlas in `rtx.ignoreTextures`. A tag of the same pixels (`gen_tags.py`'s PARTICLE list) gives it a hash of its own,
+  and its replacement is a foliage material (an AI job kept with `tex_jobs.py`'s `keep`: the atlas has no faces or
+  prop instances). Under a warm sun the foliage recipe's transmission turned every tuft orange: `albedo_tint` (a
+  per-channel gain, compose.py) and half the transmission. They cost up to 2 ms a frame at 4K where they are in view.
+
+**Exposure by place on a stacked map** (CC, 2026-12-10)
+- A stub `zones.lua` (`default = 0`) wins over `sh_config.lua`'s `exposure`: every tour ran at 0 EV until the real
+  zones were written. Check `CCTRTX.evNow` in the game before calibrating.
+- `gen_zones.py` gave each cluster to the camera nearest its centre; a void floor's clusters are so large that their
+  centres lay nearer to cameras on the towers, and calibration then corrected a region other than the one the frame was
+  taken under. A camera now owns its own cluster and height counts three times; `helpers/recal.py` rebuilds the regions
+  from the EV each camera was really shot at.
+- `calib.py` clamped the absolute EV to -3..+3; this map's places run from -0.6 to +4: clamp the correction instead.
+
+**What a session teaches about itself** (CC, 2026-12-10)
+- The 3D skybox room is part of the world: with the RTX package's whole-map drawing it showed as a miniature floating
+  in the sky. The camera's PAS (`cctrtx_vis pas`) leaves it out; its contents are drawn at true scale. At true scale
+  the towers cost up to 6 ms a frame where they fill the view (rays that went to the sky hit them); their trees 0.5 ms.
+- A development session with many hot reloads of the mod and live option changes grew to 32 GB of video memory in an
+  hour and a half and ended in `VK_ERROR_DEVICE_LOST`; fresh sessions held 9 GB. Restart before measuring.
+- Under RTX this map floods the console with `R_DrawDecalsAll: overflowing m_aBatches` (stock too): the tools read
+  console.log, so a command could time out; retry once.
+- Measure the tone curves per map: Psycho17 was closest here (GT7 on GTA V Apartment).
+
 **A game's own normal map under a gloss** (GA, 2026-12-10)
 - GTA V's slate tiles carry a stone relief in their own normal map, which Source shows only in the diffuse light
   (`$envmaptint` 0.01). Glossy (the tile class, roughness 0.23) it mirrored every lamp as crumpled waves; matte (0.5-0.7)

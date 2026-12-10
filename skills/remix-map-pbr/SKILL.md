@@ -86,7 +86,11 @@ pillar-material mirror found by their live hashes ($7.68 in realtime for 84 kept
 apartments: matched to the original's frames (21 room exposures), the 3D skybox's night panorama at its true scale 90,
 `$selfillum` at its own tint, the wall switches followed on the server, a reflection trick's water planes left out,
 and a real tone mapper chosen by measurement (GT7 with the grading's saturation, a soft bloom and vignette: the user
-wants no "None" curve) ($6.36 in realtime for 66 kept).
+wants no "None" curve) ($6.36 in realtime for 66 kept). gm_concretecity (`source/gm_concretecity_rtx/tools`, branch
+`claude/concretecity-rtx`) is GTA V Apartment's for an outdoor map of stock HL2 concrete over a void: Source's fog as
+Remix's volumetric layer, the map's colour-correction table as the grade and baked into its sky, the detail sprites'
+grass back through a tag, exposure by place with each camera owning its cluster, the tone curves measured again
+(Psycho17 won) ($2.83 in realtime for 23 kept, 22 reused).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it

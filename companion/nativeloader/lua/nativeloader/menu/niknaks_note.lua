@@ -1,6 +1,7 @@
 -- A note on the main menu of an RTX start: RTX Remix reads map data with NikNaks, Nak2's Lua library (Workshop item
 -- 2861839844), and the note asks a player whose Steam account does not subscribe to it to subscribe. The RTX package
--- carries a copy of NikNaks either way; the note only invites the subscription. A small panel at the top right of the
+-- carries no NikNaks (its licence does not allow it in the Workshop, ADR 0389): without it the fixes read maps with
+-- their own reader, and the note invites the subscription. A small panel at the top right of the
 -- main menu, as the PBR note's (pbr_note.lua): a title, one line and three buttons. "Open NikNaks" opens the item's page,
 -- "Hide" hides the note until the next start and "Don't show again" for good. It appears only once the menu's list of
 -- the account's subscriptions is known and NikNaks is not in it, never while the PBR note is on screen and never while a

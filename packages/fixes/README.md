@@ -15,12 +15,21 @@ previous release's files. The package carries them under `native/payload/loader/
 ([ADR 0323](../../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Empty until the first
 release that can update itself.
 
+## NikNaks no longer carried (2026-12-11)
+
+[ADR 0389](../../docs/decisions/0389-the-rtx-package-carries-no-niknaks.md): NikNaks' licence (BSD-3-Clause with a
+fourth clause) does not allow redistribution in the Steam Workshop without its author's written permission, so this
+part no longer holds `garrysmod/garrysmod/addons/niknaks`, and `tools/package_fixes.py` leaves out an add-on of that
+name should a later import of the fixes fork, where it is a submodule, bring it back (`RETIRED_ADDONS`). Players get
+NikNaks from its own Workshop item, which the RTX item lists under Required Items; without it the fixes read the map
+with the reader below.
+
 ## The map read without NikNaks (2026-12-11)
 
 The twenty-third patch, `niknaks-fallback`, follows `render-thread-vars`
 ([ADR 0388](../../docs/decisions/0388-the-rtx-fixes-read-the-map-without-niknaks.md)). The fixes' Lua reads the map
-with NikNaks, Nak2's Lua library that this part also carries (`garrysmod/garrysmod/addons/niknaks`, unchanged from its
-upstream commit `3ff7b4d`). Where NikNaks did not load, `autorun/cl_rtx.lua` stopped at its `require("niknaks")` and
+with NikNaks, Nak2's Lua library, which this part carried until ADR 0389 (`garrysmod/garrysmod/addons/niknaks`,
+unchanged from its upstream commit `3ff7b4d`). Where NikNaks did not load, `autorun/cl_rtx.lua` stopped at its `require("niknaks")` and
 none of the fixes' client Lua ran. The module now has a reader of Source maps, the global table `RTXMapReader`, written
 from Valve's format, and `remixlua/niknaks_fallback.lua` puts in NikNaks' place what the fixes use of it: `cl_rtx.lua`
 tries NikNaks in a protected call and, when it is not loaded, installs that file; `sv_rtx.lua` tries NikNaks the same

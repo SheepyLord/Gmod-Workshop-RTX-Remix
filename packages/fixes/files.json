@@ -1246,14 +1246,14 @@
    "imported": "2026-12-11T02:14:46+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/niknaks_fallback.lua": {
-   "source": "<repo>\\out\\tmp\\nkimp\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\niknaks_fallback.lua",
+   "source": "<repo>\\out\\tmp\\nkimp3\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\niknaks_fallback.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "c0ce28c0766a4c3f1f2ce815e4ac88449ce0eb2b",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
     "dirty": false
    },
-   "imported": "2026-12-11T02:14:46+00:00"
+   "imported": "2026-12-11T22:16:49+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/niknaks_fallback.lua.md": {
    "source": "<repo>\\out\\tmp\\nkimp\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\niknaks_fallback.lua.md",
@@ -1667,260 +1667,6 @@
    "size": 43,
    "sha256": "02f4aeb6a3730abb4f6a9d9e7fe18b3735a01d08962a94c1fc8a3a39a503d77a",
    "mtime_ns": 1792912213844877100,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/assets/banner.png": {
-   "size": 86460,
-   "sha256": "27042f105698275628307d5b462b621c967f0d40a355e910094ed57d441e36d4",
-   "mtime_ns": 1792912216836345600,
-   "stored": "xz",
-   "stored_size": 80636,
-   "stored_sha256": "693e1e0adbbc59458900566ef247e0f7d76147c37dff8481ddf15d0ff922158a"
-  },
-  "garrysmod/garrysmod/addons/niknaks/LICENSE": {
-   "size": 1749,
-   "sha256": "18629e698392fb34d7d704df52729353b881c05a759e37e436d6a0d4883b5dfb",
-   "mtime_ns": 1792912216835341900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/includes/modules/niknaks.lua": {
-   "size": 3568,
-   "sha256": "ac3a0a7312e9c6f731f0a0ac6ea89bdbbdb6981007f1af4c7adab923236b33ed",
-   "mtime_ns": 1792912216837345900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/framework/sh_localbsp.lua": {
-   "size": 859,
-   "sha256": "deff3ca438df88e826f2a83a6f11faae3b231bf9b1a4e5a3779354401309c78e",
-   "mtime_ns": 1792912216837345900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bignumber.lua": {
-   "size": 24380,
-   "sha256": "aa5af96285a8657038caf656383f88f96166deaa619998ad8d30695aec601fa6",
-   "mtime_ns": 1792912216837345900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bitbuffer.lua": {
-   "size": 28442,
-   "sha256": "36ee30426b693d191e897b41e60be76fa453d392c48f693b4713ba2c85358628",
-   "mtime_ns": 1792912216838346600,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_brushes.lua": {
-   "size": 11893,
-   "sha256": "3ddbbe7355930267bbd184284014457a116b4af66879c6c991751430ac4f4dd3",
-   "mtime_ns": 1792912216838346600,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_entities.lua": {
-   "size": 6101,
-   "sha256": "957c5a4c2107192903a8c5f1c61e48f96d0f4f21ba5b68c1bdd7d5ac8cf9d585",
-   "mtime_ns": 1792912216838346600,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_faces.lua": {
-   "size": 27184,
-   "sha256": "cf1bfe19ba499692b6cfd78b5ac15827e3c7f0599e268b81239482a48ab4f1cc",
-   "mtime_ns": 1792912216839345900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_leafs.lua": {
-   "size": 30487,
-   "sha256": "7aba1972b076fab216ad053a15df987bb14e6477e6e0ff69064e9a4ef56f2366",
-   "mtime_ns": 1792912216839345900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_module.lua": {
-   "size": 49685,
-   "sha256": "d26b5ce5f730c9b09ce3c54153d7a2f4b943079143863663b698842ad9d75573",
-   "mtime_ns": 1792912216839345900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_pvspas.lua": {
-   "size": 8394,
-   "sha256": "9e31cf0d182336ce1fa0328e1b915bfbd596aa56fac33bcd766627fa737e1a96",
-   "mtime_ns": 1792912216839345900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_staticprops.lua": {
-   "size": 15219,
-   "sha256": "6e8c3704a5494333448f631af9c6e29046adf25ad64417cf036aa04918cdf732",
-   "mtime_ns": 1792912216840346000,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_trace.lua": {
-   "size": 8995,
-   "sha256": "80a1be71c1c24a669afa7119ac488930ae02ed9986559919338110f30f811fb8",
-   "mtime_ns": 1792912216840346000,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_bsp_worldlights.lua": {
-   "size": 9218,
-   "sha256": "34c85c116e0a38bfe7163cce2b99be99543a55addef10b5261fb82dd325bb4a4",
-   "mtime_ns": 1792912216840346000,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_color_extended.lua": {
-   "size": 5189,
-   "sha256": "bb63886c849ae7b8c6bec7e5941b9df436d86b6fdd4d1476944fede01dbe3620",
-   "mtime_ns": 1792912216840346000,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_datapackage.lua": {
-   "size": 5871,
-   "sha256": "7134ce5d6a9a7c035d5286af49067e49fefd7637f1837970e20a12c4627ca3bf",
-   "mtime_ns": 1792912216840848200,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_datetime.lua": {
-   "size": 11332,
-   "sha256": "3010063b9191abee524e80b5f2e50d5bf5b07c1e60810b85bb2c2d090e126bba",
-   "mtime_ns": 1792912216840848200,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_enums.lua": {
-   "size": 1789,
-   "sha256": "e4fdce967b4d6359fc4496af59d2536d690374c4ad84453cd00323c75241b3a5",
-   "mtime_ns": 1792912216840848200,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_file_extended.lua": {
-   "size": 1345,
-   "sha256": "6c9ce2695a324d8b083622368030db9ac004de0cedb9aea336db476368a75ff5",
-   "mtime_ns": 1792912216840848200,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_hooks.lua": {
-   "size": 148,
-   "sha256": "31acb6f7f6210005880aa090c666746c49bbeacf4d341ff4ab2a0ed530d10feb",
-   "mtime_ns": 1792912216840848200,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_linq_module.lua": {
-   "size": 10877,
-   "sha256": "a466f9a26ef23d347bc0af476e2b0f04b5d346397c012498c270550afe8fa842",
-   "mtime_ns": 1792912216840848200,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_model_extended.lua": {
-   "size": 1773,
-   "sha256": "f7ee6a286d587d8a409c488266d7d28c8e7440786d6385178cba8459e68b2e48",
-   "mtime_ns": 1792912216840848200,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_randomizer.lua": {
-   "size": 4933,
-   "sha256": "19acb76e862f661b42f85352acec1f7f3ca2412391ab0403d611fa36f41daa7a",
-   "mtime_ns": 1792912216841850300,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_sound_module.lua": {
-   "size": 5174,
-   "sha256": "53010b16a8fb2b02b6387c611fe9ab3c8df2e8475ba391a2c9e3898d344d57b2",
-   "mtime_ns": 1792912216841850300,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_timedelta.lua": {
-   "size": 11892,
-   "sha256": "db339d3a41e360b63664b04b0b256bf1f633139aa655e5413a1628263beddcec",
-   "mtime_ns": 1792912216841850300,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/modules/sh_util_extended.lua": {
-   "size": 3035,
-   "sha256": "1bd6b2548cd87be306630cafcd2466d1e8b693a49c8f25fa5fbeb6859404f91b",
-   "mtime_ns": 1792912216841850300,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/submodules/ai/sh_file.lua": {
-   "size": 16946,
-   "sha256": "ca5b0e1c625ebfb43c2d1d460a1a7fe8784a5cd22d19da9077cd30f90db82c98",
-   "mtime_ns": 1792912216841850300,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/submodules/ai/sh_map.lua": {
-   "size": 13406,
-   "sha256": "dfebdb167caca03768dd1d5ccfb754d6f78d2c53cf0c13a02b8afee08d5392e9",
-   "mtime_ns": 1792912216842852900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/submodules/ai/sh_node.lua": {
-   "size": 25193,
-   "sha256": "121a16d745d4cc78d3de579284126153ded1abffec8a45cdf6f6e39e98e38bfb",
-   "mtime_ns": 1792912216842852900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/submodules/ai/sh_pathfinder.lua": {
-   "size": 26355,
-   "sha256": "468ddc6c6edbf217e8438af40296e2c39bdfd86f283af27fd4d470c47de503e8",
-   "mtime_ns": 1792912216842852900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/niknaks/submodules/sh_submodules.lua": {
-   "size": 698,
-   "sha256": "22b82d8ae332da0d2c717461342a2d2cd6cb94b306c31b3012315300ada222e7",
-   "mtime_ns": 1792912216842852900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/bignumber.lua": {
-   "size": 25688,
-   "sha256": "5c70af67d86fa171203f4fd80224237745b70252d221093da5cdfbf4e17601c2",
-   "mtime_ns": 1792912216842852900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/bitbuffer.lua": {
-   "size": 13614,
-   "sha256": "50fb20d596fb3df2a8f5fdb330b98f045e74e19603f59d6227396bbbc28e7666",
-   "mtime_ns": 1792912216843854900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/bsp.lua": {
-   "size": 3509,
-   "sha256": "efd4fcaa15e65e578446496fa7b886e18f6108fa064801155d563d0790546abf",
-   "mtime_ns": 1792912216843854900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/color.lua": {
-   "size": 6684,
-   "sha256": "75a958e131f8ede4d91d846ce2c8ea45824deb71e17e78174e4787ca313823de",
-   "mtime_ns": 1792912216843854900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/datetime.lua": {
-   "size": 14296,
-   "sha256": "ce83a8ffc410baa07c85fd290d4d3b5c6c523c9d50526db8bbb946154aa7429e",
-   "mtime_ns": 1792912216843854900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/gunit_emmy.lua": {
-   "size": 4166,
-   "sha256": "9e2d77fc999d95a7559eaed2209a5c677d8214f3a1da66331390dfa5764fde4f",
-   "mtime_ns": 1792912216843854900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/linq.lua": {
-   "size": 10153,
-   "sha256": "536004b0e81dc6d5637657777e1b61b7860eedf9024f98aabbbc01fd74578426",
-   "mtime_ns": 1792912216843854900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/main.lua": {
-   "size": 772,
-   "sha256": "2aaf85db7ee7e74e9348c09403c9cc90c370a713e2b38732068bf18f845e1a0f",
-   "mtime_ns": 1792912216843854900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/lua/unittest/niknaks/timedelta.lua": {
-   "size": 13704,
-   "sha256": "0f23b54e5fda1108d969a2886a8b8f25aae63c8f3831999ee40f713b6d827d5d",
-   "mtime_ns": 1792912216843854900,
-   "stored": "plain"
-  },
-  "garrysmod/garrysmod/addons/niknaks/README.md": {
-   "size": 1160,
-   "sha256": "b881a94af8b7fb3518f5a98aff7e14d182e71874206eaad3f02ad99f7148e56a",
-   "mtime_ns": 1792912216835341900,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/autorun/cl_rtx.lua": {
@@ -2368,9 +2114,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/niknaks_fallback.lua": {
-   "size": 25155,
-   "sha256": "8e2de60ab180cd30028a4b76cea675435f9681d62f076661ef4fbcd415035796",
-   "mtime_ns": 1796955284986416300,
+   "size": 25405,
+   "sha256": "220cae8ee501865e22f5d28d9c62920ba9d4f2831fcb51840889bea650308a57",
+   "mtime_ns": 1797027409472439700,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/niknaks_fallback.lua.md": {

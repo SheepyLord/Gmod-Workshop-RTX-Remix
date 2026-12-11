@@ -124,11 +124,15 @@ class LuaTests(unittest.TestCase):
                 source = text(LUA / name)
                 self.assertIn('if NikNaks == nil then require("niknaks") end', source)
                 self.assertNotRegex(source, r'(?m)^require\("niknaks"\)')
-        # Only the packaged NikNaks provides includes/modules/niknaks.lua: the verified multiplayer initializer
-        # finds a module by that path and refuses a name two files share.
+        # ADR 0389: the package carries no NikNaks. No part provides includes/modules/niknaks.lua, so on a server that
+        # blocks client Lua the multiplayer initializer hands require("niknaks") to the game's own require.
         modules = [p for p in (REPO / 'packages').rglob('niknaks.lua') if 'includes' in p.parts]
-        self.assertEqual([p.relative_to(REPO).as_posix() for p in modules],
-                         ['packages/fixes/garrysmod/garrysmod/addons/niknaks/lua/includes/modules/niknaks.lua'])
+        self.assertEqual(modules, [])
+        self.assertFalse((REPO / 'packages/fixes/garrysmod/garrysmod/addons/niknaks').exists())
+        # A real NikNaks loaded after the fallback compares NikNaks.VERSION with its own before it takes over.
+        fallback = text(LUA / 'remixlua/niknaks_fallback.lua')
+        self.assertRegex(fallback, r'(?m)^\s+VERSION = 0,$')
+        self.assertRegex(fallback, r'(?m)^\s+Version = 0,$')
         self.assertTrue((LUA / 'remixlua/niknaks_fallback.lua').is_file())
 
 

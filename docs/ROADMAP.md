@@ -24,6 +24,13 @@ longer stops without it, and a main-menu note asks for the subscription (ADR 038
 copy of the public build on gm_construct and gm_flatgrass. Merged into `main` and published on 2026-12-11.
 [Report](handover/niknaks-fallback-report.md).
 
+**NikNaks out of the RTX package (2026-12-11).** The user's decisions under NikNaks' licence, which does not allow it
+in the Steam Workshop without its author's written permission. Stage one, done: the bundled NikNaks 0.73 leaves the
+fixes part and every later package (`RETIRED_ADDONS`), the RTX item lists NikNaks under Required Items, and a NikNaks
+loaded after the fixes' reader takes over (ADR 0389). Stage two, in progress: the fixes' own map interface, NikNaks'
+public API behind it when the player has NikNaks and the fixes' reader otherwise, so nothing shaped after NikNaks
+ships (ADR 0390). Branch `niknaks-unbundle`. [Report](handover/niknaks-unbundle-report.md).
+
 **The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
 Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body
 that stands in for a hit character, or of its corpse, was empty and a woken ragdoll's copy pasted floating: copies are

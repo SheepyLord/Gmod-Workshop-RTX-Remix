@@ -45,7 +45,9 @@ MODULES = (MAIN_MODULE, CLASSIC_MODULE, 'gmcl_rtxwater_win64.dll', 'gmcl_rtxwate
 DEBUG_MODULES = ('gmcl_rtxdebug_win64.dll', 'gmcl_rtxdebugMain_win64.dll')
 DEBUG_ADDON = 'rtx_debug'
 # G1 owns the replacement. Keep Remix's glass materials and every other fixes add-on/mod.
-RETIRED_ADDONS = {'glass-rewrite-remix'}
+# NikNaks, the fixes fork's submodule, may not be redistributed in the Steam Workshop without its author's written
+# permission (its licence's fourth clause): players get it from its own Workshop item (ADR 0389).
+RETIRED_ADDONS = {'glass-rewrite-remix', 'niknaks'}
 CLIENT_BOOTSTRAP = 'gmsv_nlrtxclient_win64.dll'
 SHADER_DLL = 'stdshader_dx6.dll'
 LUA_BIN_NAME = re.compile(r'gm(?:cl|sv)_[A-Za-z0-9_]{1,40}_win64\.dll')

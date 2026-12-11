@@ -6,6 +6,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX fixes: NikNaks from its own Workshop item, no longer inside the package (2026-12-11)
+
+- **The RTX package no longer carries NikNaks**, Nak2's map library that the RTX fixes use: its licence does not allow
+  it to be re-uploaded to the Steam Workshop. The RTX item lists NikNaks under Required Items, so Steam offers it when
+  you subscribe, and the main menu's note asks if your account does not subscribe to it. The copy earlier updates put
+  in `garrysmod/addons/niknaks` is removed at the next start; a copy you put there yourself stays.
+- **Without NikNaks the RTX fixes keep working**, on their own map reader, as on a server without NikNaks.
+- **A NikNaks loaded after the RTX fixes' own reader takes over** instead of stopping with a Lua error.
+
 ### RTX fixes: maps read without NikNaks, and a note about NikNaks in the main menu (2026-12-11)
 
 - **The RTX fixes keep working where NikNaks is not loaded.** The fixes read each map with NikNaks, Nak2's map

@@ -85,9 +85,11 @@ FAKE = {
     'garrysmod/garrysmod/addons/Glass-Rewrite-Remix/README.md': b'# Glass\n',
     'garrysmod/garrysmod/addons/Glass-Rewrite-Remix/lua/autorun/glass.lua': b'-- glass\n',
     'garrysmod/garrysmod/addons/Glass-Rewrite-Remix/lua/Thumbs.db': b'junk',
-    'garrysmod/garrysmod/addons/niknaks/.git/config': b'[core]\n',
-    'garrysmod/garrysmod/addons/niknaks/lua/includes/modules/niknaks.lua': b'-- niknaks\n',
-    'garrysmod/garrysmod/addons/niknaks/desktop.ini': b'junk',
+    'garrysmod/garrysmod/addons/maplib/.git/config': b'[core]\n',
+    'garrysmod/garrysmod/addons/maplib/lua/includes/modules/maplib.lua': b'-- maplib\n',
+    'garrysmod/garrysmod/addons/maplib/desktop.ini': b'junk',
+    # ADR 0389: NikNaks may not be redistributed in the Steam Workshop, so its add-on is never packaged.
+    'garrysmod/garrysmod/addons/NikNaks/lua/includes/modules/niknaks.lua': b'-- niknaks\n',
     'garrysmod/garrysmod/addons/rtx_agent/lua/autorun/client/rtx_agent.lua': b'-- agent\n',
     'garrysmod/garrysmod/addons/loose.txt': b'not an add-on',
     'garrysmod/garrysmod/cfg/autoexec.cfg': AUTOEXEC,
@@ -112,7 +114,7 @@ FAKE = {
 DEBUG_ADDON_FILE = 'source/debug/addon/lua/autorun/client/rtx_debug.lua'
 FAKE_MOD = 'garrysmod/rtx-remix/mods/base_mod/textures/a.dds'
 EXPECTED_ROOTS = [
-    'garrysmod/addons/nativeloader', 'garrysmod/addons/niknaks',
+    'garrysmod/addons/maplib', 'garrysmod/addons/nativeloader',
     'garrysmod/addons/remixbinary', 'garrysmod/addons/rtx_agent', 'garrysmod/data/remix_map_configs',
     'garrysmod/lua/bin/gmcl_RTXFixesBinary_win64.dll',
     'garrysmod/lua/bin/gmcl_RTXFixesBinaryMain_win64.dll',
@@ -126,8 +128,8 @@ EXPECTED_LEFT_OUT = [
     'garrysmod/lua/menu/problems/problems.lua', 'rtx.conf',
 ]
 EXPECTED_JUNK = [
-    'garrysmod/addons/niknaks/.git',
-    'garrysmod/addons/niknaks/desktop.ini', 'garrysmod/addons/remixbinary/lua/old.lua.bak',
+    'garrysmod/addons/maplib/.git',
+    'garrysmod/addons/maplib/desktop.ini', 'garrysmod/addons/remixbinary/lua/old.lua.bak',
 ]
 
 
@@ -206,7 +208,7 @@ class PackageFixesTests(unittest.TestCase):
                                  ('garrysmod/garrysmod/data/', 'native/root/garrysmod/data/'),
                                  ('garrysmod/rtx-remix/mods/', 'native/root/rtx-remix/mods/')):
                 if rel.startswith(area) and rel.count('/') > area.count('/') and not any(
-                        j in rel for j in ('.git', 'Thumbs.db', 'desktop.ini', '.bak', '/Glass-Rewrite-Remix/')):
+                        j in rel for j in ('.git', 'Thumbs.db', 'desktop.ini', '.bak', '/Glass-Rewrite-Remix/', '/NikNaks/')):
                     files[target + rel[len(area):]] = rel
         out = {key: self.repo / rel for key, rel in files.items()}
         out.update(companion_files())
@@ -239,8 +241,8 @@ class PackageFixesTests(unittest.TestCase):
         self.assertEqual((summary['files'], summary['id'], summary['version']), (len(expected), 'rtx-fixes', m['version']))
         self.assertEqual(summary['mods'], ['base_mod', '~gmod_topbr'])
         self.assertEqual(summary['empty_mods'], ['empty_mod'])
-        self.assertEqual(summary['addons'], ['niknaks', 'remixbinary', 'rtx_agent', 'nativeloader'])
-        self.assertEqual(summary['excluded_addons'], ['Glass-Rewrite-Remix'])
+        self.assertEqual(summary['addons'], ['maplib', 'remixbinary', 'rtx_agent', 'nativeloader'])
+        self.assertEqual(summary['excluded_addons'], ['Glass-Rewrite-Remix', 'NikNaks'])
         self.assertEqual(summary['left_out'], EXPECTED_LEFT_OUT)
         self.assertEqual(summary['junk'], EXPECTED_JUNK)
         self.assertEqual(summary['patches'], 7)
@@ -698,19 +700,19 @@ class PackageFixesTests(unittest.TestCase):
             self.assertTrue(notes[rel].startswith('allowed with --allow-private: '), rel)
 
     def test_lua_sidecar_docs_stay_in_source_and_out_of_deployed_scripts(self):
-        source = self.repo / 'garrysmod/garrysmod/addons/niknaks'
+        source = self.repo / 'garrysmod/garrysmod/addons/maplib'
         lua = self.write(source / 'lua/entities/fixture.lua', b'ENT.Type="anim"')
         doc = self.write(source / 'lua/entities/fixture.lua.md', b'# Source documentation')
         readme = self.write(source / 'README.md', b'# Addon license and documentation')
         folder = self.root / 'pkg'
         summary = self.build('--out', folder)
         files = self.manifest(folder)['files']
-        prefix = 'native/root/garrysmod/addons/niknaks/'
+        prefix = 'native/root/garrysmod/addons/maplib/'
         self.assertIn(prefix + 'lua/entities/fixture.lua', files)
         self.assertIn(prefix + 'README.md', files)
         self.assertNotIn(prefix + 'lua/entities/fixture.lua.md', files)
         self.assertEqual(doc.read_bytes(), b'# Source documentation')
-        self.assertIn('garrysmod/addons/niknaks/lua/entities/fixture.lua.md', summary['junk'])
+        self.assertIn('garrysmod/addons/maplib/lua/entities/fixture.lua.md', summary['junk'])
         self.assertTrue(lua.is_file() and readme.is_file())
 
     def test_map_compile_logs_stay_out_as_junk(self):

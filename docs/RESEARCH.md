@@ -13605,6 +13605,38 @@ package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `
   138, gm_bank 36); gm_construct's static props are version 6 (64 bytes), gm_bank's, Cathedral of Mercury's and
   gm_subway's version 10 in Source 2013's 72-byte layout. Lumps the fallback reads: 2.3 MiB on gm_construct, 3.7 MiB
   on gm_bank.
+## NikNaks' licence, the Workshop's NikNaks and how much of it the fallback shares (2026-12-11, Claude; [ADR 0389](decisions/0389-the-rtx-package-carries-no-niknaks.md))
+
+- **The licence.** NikNaks' `LICENSE` is BSD-3-Clause with a fourth clause: redistribution in the Steam Workshop,
+  with or without modification, needs the author's specific prior written permission. Clause 3 is BSD's usual one
+  (the author's name not used to promote products derived from it). The README (lines 6-8) says it may not be
+  re-uploaded to the Workshop and asks an add-on that needs it to add the official item, 2861839844, to its Required
+  Items; `lua/includes/modules/niknaks.lua`'s header says "All Rights Reserved. Not allowed to be reuploaded."
+- **The Workshop's NikNaks** (`<SteamLibrary>\steamapps\workshop\content\4000\2861839844\niknaks.gma`, 499,551
+  bytes, 37 files: `addon.json` and 36 Lua) is 0.98 (`local version = 0.98`), newer than GitHub `main`'s 0.90. Beside
+  0.73's modules it has `cl_lightmap_atlas`, `cl_mesh_builder`, `sh_bsp_detailprops`, `sh_bsp_physics`,
+  `sh_bsp_physmesh` and `sh_uuid`, and no `unittest` folder. Every method of the map, leaf, face and static-prop
+  objects that the fixes call and 0.73 defines (56, counted as `function <meta>:<name>(` definitions) is defined in
+  0.98 as often as in 0.73, and so is `NikNaks.ModelMaterials`; `GetBounds` and `GetModelScale`, which the fallback
+  offers, are defined in neither.
+- **Both loaders begin** `if NikNaks and NikNaks.VERSION > version then return end`, then set `NikNaks = {}`. A global
+  `NikNaks` without `VERSION` (ADR 0388's fallback before ADR 0389) makes a later real NikNaks stop at that comparison
+  with a Lua error; with `VERSION = 0` it takes over.
+- **What the fallback shares with NikNaks 0.73's Lua**, in runs of tokens (identifiers, numbers, strings and
+  operators; comments left out; `out/tmp/overlap.py`, scratch): `niknaks_fallback.lua` 73 of its 4,280 runs of 8 tokens
+  and none of 16, the longest 14 tokens (`bit.band(self.contents, CONTENTS_SOLID) ~= 0 end function`); its 37 shared
+  stretches are one-line accessors returning a field (`GetCluster`, `GetPos` of `Origin`, `GetModel` of `PropType`)
+  and Lua idioms (`out[#out + 1] =`, `for _, leaf in pairs(self:GetLeafs()) do`). The fixes module's reader:
+  `map_reader.cpp` 27 of 9,509 runs of 8 tokens, none of 16, the longest 15 (an interpolation, `a.y + (b.y - a.y) *`);
+  `map_reader_lua.cpp` 6 of 5,643, the longest 13 (`Vector(v.x, v.y, v.z`). No code is copied; what the fallback
+  takes from NikNaks is its interface: the global's name, method and field names, and 0.73's answers.
+- **What the loader does with a dropped payload** (`loader/core/src/deploy.cpp`, the plan for a file no generation
+  names): `Act::remove` when the loader placed it and it is unchanged and not behind a link, `Act::drop` (left in
+  place, forgotten) when the loader had adopted someone else's identical file. So the deployed `addons/niknaks` goes
+  at the first start of a package without it, and a player's own copy stays.
+- **The package without NikNaks**: 2,404 files, 3,508,346,614 bytes, 564,135 fewer than
+  `0.0.0-dev.20261211212330+f9ceb15b` (the 42 files of `addons/niknaks`, the banner the largest).
+
 ## What USD and the runtime accept of a Remix mod layer (2026-12-08, Claude; the content-pack skill's `check_pack.py`)
 
 - **Where the runtime reads materials.** `rtx_mod_usd.cpp` (the runtime fork at `e40f22e1b`, 2026-12-04) takes the

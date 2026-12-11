@@ -663,6 +663,10 @@ function F.Install()
         CurrentMap = F.NewMap(game.GetMap()),
         ModelMaterials = F.ModelMaterials,
         RTXFallback = true,
+        -- NikNaks' loader compares its version with NikNaks.VERSION before it replaces this table; with none it
+        -- stopped with an error. 0 lets a real NikNaks loaded later take over (ADR 0389).
+        VERSION = 0,
+        Version = 0,
     }
     F.Installed = true
     return true

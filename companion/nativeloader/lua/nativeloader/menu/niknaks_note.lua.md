@@ -5,8 +5,10 @@ library on the Steam Workshop (item 2861839844, <https://steamcommunity.com/shar
 subscribe to it. RTX Remix reads map data with NikNaks: the RTX fixes' light updater, Automatic Categorization and ToPBR
 read the map's BSP through it ([ADR 0144](../../../../../docs/decisions/0144-the-light-updater-draws-what-the-runtime-needs.md),
 [ADR 0213](../../../../../docs/decisions/0213-automatic-categorization-hardened.md),
-[ADR 0229](../../../../../docs/decisions/0229-topbr-takes-the-maps-own-surfaces-unless-the-player-widens-it.md)). The RTX
-package carries a copy of NikNaks either way; the note only invites the subscription.
+[ADR 0229](../../../../../docs/decisions/0229-topbr-takes-the-maps-own-surfaces-unless-the-player-widens-it.md)). Since
+[ADR 0389](../../../../../docs/decisions/0389-the-rtx-package-carries-no-niknaks.md) the RTX package carries no copy of
+NikNaks, whose licence does not allow it in the Steam Workshop: without a subscription the fixes read maps with their
+own reader, and the note invites the subscription. The RTX item lists NikNaks under its Required Items.
 
 ## What the player sees
 

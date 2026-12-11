@@ -6,7 +6,9 @@ The fixes' Lua reads the map with NikNaks, a library by Nak2 (Steam Workshop ite
 carries (version 0.73). Where NikNaks does not load in the client realm (it is not installed, a server's client Lua
 does not carry it, a test install without the Workshop), `cl_rtx.lua` includes this file and calls
 `RTXNikNaksFallback.Install()`, which sets the global `NikNaks` to a table with what the fixes use of it: `CurrentMap`
-and `ModelMaterials` (and `RTXFallback = true`). NikNaks itself is used whenever it loads; this file never replaces a
+and `ModelMaterials` (and `RTXFallback = true`, and `VERSION` and `Version` 0: NikNaks' loader compares them with its
+own version before it replaces the table, so a real NikNaks loaded later takes over instead of stopping with an error;
+ADR 0389). NikNaks itself is used whenever it loads; this file never replaces a
 loaded NikNaks. `rtx_niknaks_fallback 1` (archived, from the next map) has `cl_rtx.lua` use this reader even when NikNaks
 is installed, for tests, unless another add-on has already loaded NikNaks.
 

@@ -23,8 +23,10 @@ that stands in for NikNaks.
   client setting.
 - `test_server_and_sub_files_do_not_stop_without_niknaks`: `sv_rtx.lua` tries NikNaks in a protected call and sends the
   fallback's file with the client files; the four client files that required NikNaks at their top do so only when
-  `NikNaks` is unset; the packaged NikNaks is the only `includes/modules/niknaks.lua` in `packages/` (the verified
-  multiplayer initializer refuses a module path two files share).
+  `NikNaks` is unset; no part of `packages/` provides `includes/modules/niknaks.lua` and the fixes part has no NikNaks
+  add-on (ADR 0389: on a server that blocks client Lua the verified multiplayer initializer hands `require("niknaks")`
+  to the game's own `require`); the fallback's table sets `VERSION` and `Version` to 0, so a real NikNaks loaded after
+  it takes over instead of stopping at its version check.
 
 Usage, from `tools`: `python -m unittest discover -s tests -p test_niknaks_fallback.py -v`. Reads the repository only;
 writes a scratch folder under `out/tmp` and removes it. Exit code 0 when every test passes or is skipped (no MSVC, no

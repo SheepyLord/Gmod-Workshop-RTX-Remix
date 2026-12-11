@@ -20,7 +20,7 @@ class ARC9CamoTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('PASS ' + scenario, done.stdout)
 
-    def test_without_the_guard_arc9s_camo_draws_a_pass_the_material_was_not_computed_with(self):
+    def test_without_the_guard_every_draw_of_a_part_with_a_camo_has_a_detail_pass(self):
         self.run_case('bug')
 
     def test_the_guard_keeps_the_camos_detail_off_and_computes_the_material_again_once(self):

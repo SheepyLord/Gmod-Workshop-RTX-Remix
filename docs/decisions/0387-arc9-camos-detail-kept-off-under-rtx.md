@@ -75,5 +75,5 @@ for one weapon base's pattern).
 - The detail remover calls the material's `$detail` "removed" for almost every material with that parameter, since
   the error texture is truthy (261 of 269 at a map start in `camoA`), and recomputes each; noted, not changed here.
 - Tests: `tools/tests/test_arc9_camos.py` with `arc9_camos_harness.lua` (ARC9's proxies, GMod's `matproxy` and the
-  fixed-function material modelled; mutations of the guard fail it), and the copy's runs `camoA` and `camoB` (the
-  guard off and on in one session).
+  fixed-function material modelled; mutations of the guard fail it), the copy's runs `camoA` and `camoB` (the
+  guard off and on in one session) and `camoC` (the package built from the branch, the guard as shipped).

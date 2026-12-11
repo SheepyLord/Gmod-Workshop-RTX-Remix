@@ -40,7 +40,10 @@ QoL round used), gm_construct, 1920 x 1080, with the QoL round's package q10f (t
 add-on, `nl_camo_qa`, for `camoB`) and ARC9 and Gunsmith Reloaded from the user's Workshop folder linked in; each run
 held `out\r10\poc.lock`. Scripts and evidence in this worktree's git-ignored `out\camo` (`camo_poc.py`,
 `poc\camo_diag.lua`, `poc\camo_guard.lua`, `evidence\camoA`, `evidence\camoB`, the crops `camoA-grid1.png`,
-`camoB-grid1.png` to `camoB-grid3.png`).
+`camoB-grid1.png` to `camoB-grid3.png`). Then the package built from the branch's gated commit,
+`0.0.0-dev.20261210camo` (2,434 files, digest `7014d01d47ebd5aa`, checked with the gate's `nlctl.exe`), in the same copy
+with nothing included by hand (`camoC`, `poc\camo_package.lua`, `camoC-grid.png`): the patcher applied `arc9_camos`
+from the deployed fixes.
 
 Mean colour (0-255) of the aimed sight's body (region 860-1060 x 640-860):
 
@@ -54,6 +57,9 @@ Mean colour (0-255) of the aimed sight's body (region 860-1060 x 640-860):
 | camoB 05-07, 09 | guard on | 18.9 | 22.7 | 26.8, 35.4 |
 | camoB 08, 11 | off again | 2.5 | | 254.8 |
 | camoB 12 | on again | 17.8 | | |
+| camoC 01-03 | the built package as shipped | 18.4 | 22.5 | 28.1 |
+| camoC 04 | the built package, `rtx_patcher_arc9_camos 0` | 3.0 | | |
+| camoC 05 | the built package, on again | 19.5 | | |
 
 The AK47 with the camo through its iron sights: 53.8 (camoA), 51.4 (camoB, guard on). At the hip the Barska's mean was
 59, 64, 69 with the guard off and 59, 65, 70 on.
@@ -62,14 +68,15 @@ The AK47 with the camo through its iron sights: 53.8 (camoA), 51.4 (camoB, guard
 `PostDrawViewModel` then errored every frame and no holosight was drawn (RESEARCH, "Test pitfalls"); `camoB` repeated
 them with the function put back.
 
+`tools\test.ps1 -Config Release` passed on the commit (64 C++ tests; 2,763 Python tests, 14 skipped), run in a
+short-path detached worktree (`out\worktrees\camo`) because of long paths in this one.
+
 The harness models GMod's `matproxy` module, ARC9's two camo proxies as they behave, the detail remover and a
 fixed-function material; ten scenarios. Mutations of the guard (no undefine, no recompute, no recompute after a switch,
 wrapping twice) each fail at least one scenario.
 
 ## Not tested
 
-- The patch loaded by the patcher from a built package (the runs included the branch's file from a scratch add-on into
-  the QoL round's package); the gate's package checks cover the file's place in the part.
 - Multiplayer, other ARC9 packs than Gunsmith Reloaded, ARC9's advanced camo slots in game (the harness covers the
   proxy), other camos than Desert Tan (the flat ones are the same 8 x 8 textures), the x86-64 branch (the patch is Lua).
 - Why the detail pass comes out flat black or white in the rasterized zero-alpha draw (not followed into the runtime's

@@ -6,6 +6,20 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX fixes: maps read without NikNaks, and a note about NikNaks in the main menu (2026-12-11)
+
+- **The RTX fixes keep working where NikNaks is not loaded.** The fixes read each map with NikNaks, Nak2's map
+  library, which the RTX package carries. When NikNaks did not load (it was not installed, a server's Lua did not
+  carry it, or a test install had no Workshop), the fixes' Lua stopped at its first line about NikNaks, and none of the
+  fixes' client features ran: no light updater, no material pipeline, no map lights, no categorisation. The fixes'
+  binary module now has a map reader of its own, written from Valve's map format, and the fixes use it in NikNaks'
+  place for everything they ask of the map. NikNaks itself is still used whenever it loads. `rtx_niknaks_fallback 1`
+  uses the fixes' own reader even with NikNaks installed, for tests, from the next map.
+- **New: a note in the main menu asks you to subscribe to NikNaks.** When your Steam account does not subscribe to
+  NikNaks (Workshop item 2861839844), a small note at the top right of the main menu says that RTX Remix reads map data
+  with it, with **Open NikNaks**, **Hide** and **Don't show again**. It never appears over a game, a load or the PBR
+  note, hides itself after ten seconds, and is in all six languages.
+
 ### QoL round of 2026-12-10: the Model Hotloader's library, Edit Bones, ARC9, the MMD flashlight, the sky, the main menu
 
 - **The Model Hotloader shows a character's height in metres too.** Below the Model size slider the line now reads,
@@ -60,20 +74,6 @@ Versions follow the loader's CMake project version once it ships; until then eve
   of an aimed sight's body, the one that places the reticle, came out black or white. In RTX sessions ARC9's camos now
   leave that texture off, so the aimed sight is shaded, with its markings and reticle; guns and parts look as before
   (the camo still does not show under RTX). `rtx_patcher_arc9_camos 0` turns this off. Without RTX nothing changes.
-### RTX fixes: maps read without NikNaks, and a note about NikNaks in the main menu (2026-12-11)
-
-- **The RTX fixes keep working where NikNaks is not loaded.** The fixes read each map with NikNaks, Nak2's map
-  library, which the RTX package carries. When NikNaks did not load (it was not installed, a server's Lua did not
-  carry it, or a test install had no Workshop), the fixes' Lua stopped at its first line about NikNaks, and none of the
-  fixes' client features ran: no light updater, no material pipeline, no map lights, no categorisation. The fixes'
-  binary module now has a map reader of its own, written from Valve's map format, and the fixes use it in NikNaks'
-  place for everything they ask of the map. NikNaks itself is still used whenever it loads. `rtx_niknaks_fallback 1`
-  uses the fixes' own reader even with NikNaks installed, for tests, from the next map.
-- **New: a note in the main menu asks you to subscribe to NikNaks.** When your Steam account does not subscribe to
-  NikNaks (Workshop item 2861839844), a small note at the top right of the main menu says that RTX Remix reads map data
-  with it, with **Open NikNaks**, **Hide** and **Don't show again**. It never appears over a game, a load or the PBR
-  note, hides itself after ten seconds, and is in all six languages.
-
 ### Model Hotloader: the Workshop folder at a map's start (2026-12-08)
 
 - **The Workshop folder in the Model Hotloader's library is there without pressing Refresh.** Opened soon after a map

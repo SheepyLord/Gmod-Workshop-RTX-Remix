@@ -1,6 +1,6 @@
 # 0386: ARC9's gun screens redrawn with ARC9's own camera
 
-- Status: Accepted 2026-12-10 (on its branch, awaiting the user's word to merge)
+- Status: Accepted 2026-12-10 (merged into `main` on 2026-12-11)
 - Context of the report: the coordinating session's QoL round of 2026-12-10 tested the user's ARC9 loadout under RTX
   (ARC9 Gunsmith Reloaded's `arc9_go_mp5` with ARC9's Basic Clock charm, `charm_gs_clock`): while aiming the clock showed twice, once on the gun and once beside it, larger
   and lower down. At the hip the two coincided. The same with that round's view-model pass on and off.

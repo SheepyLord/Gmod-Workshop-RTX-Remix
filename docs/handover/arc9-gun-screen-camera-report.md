@@ -9,7 +9,8 @@ screens, and then either project the copy with the camera ARC9 draws with or lea
 
 Branch `claude/elastic-wilbur-1c4bbe` from `main` `c0ce28c0`. Package only: the companion's
 `nativeloader_toolgun.lua` and the RTX fixes' `cl_arc9.lua`.
-[ADR 0386](../decisions/0386-arc9-gun-screens-redrawn-with-arc9s-own-camera.md). Not merged, pushed or published.
+[ADR 0386](../decisions/0386-arc9-gun-screens-redrawn-with-arc9s-own-camera.md). Merged into `main` and published on 2026-12-11 at the user's word
+("please merge everything that does not require a loader update").
 
 ## What was wrong
 
@@ -90,6 +91,5 @@ Branch `claude/elastic-wilbur-1c4bbe` from `main` `c0ce28c0`. Package only: the 
 
 ## Left for the merge
 
-- The user's word to merge and publish; `AGENTS.md`'s status line at the merge (left alone here: the QoL branch edits
-  the same line).
+- Done on 2026-12-11: the user's word to merge, the merge with the QoL branch and `AGENTS.md`'s status line.
 - ADR numbers: 0379 is the Proton branch's, 0380-0385 the QoL branch's; this one is 0386.

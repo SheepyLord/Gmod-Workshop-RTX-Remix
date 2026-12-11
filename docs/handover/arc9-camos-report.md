@@ -5,7 +5,8 @@ the public build found an older fault. With Gunsmith Reloaded's MP5 (`arc9_go_mp
 (`csgo_optic_barska`) and ARC9's flat Desert Tan camo (`camo_arc9_base_flat_deserttan`), the Barska's body was pitch
 black when aimed under RTX; with the camo off it was shaded. [ADR 0387](../decisions/0387-arc9-camos-detail-kept-off-under-rtx.md).
 
-Branch `claude/agitated-meninsky-3b744e` (base `c0ce28c0`). Nothing merged, pushed or published.
+Branch `claude/agitated-meninsky-3b744e` (base `c0ce28c0`), merged into `main` and published on 2026-12-11 at the
+user's word ("please merge everything that does not require a loader update").
 
 ## What was wrong
 

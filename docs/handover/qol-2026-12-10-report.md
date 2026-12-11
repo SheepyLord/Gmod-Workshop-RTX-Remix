@@ -4,7 +4,8 @@ The user's ten requests of 2026-12-10, given to this side session by the coordin
 improvements and bug fixes, some tasks are minor UI modification, run Sonnet subagents if needed. Please coordinate
 PoC and session usage with other Claude sessions."). Branch `qol-2026-12-10` from `origin/main` `b8320937`, worktree
 `out/worktrees/q10`. The user's screenshots are kept in the main checkout's `out/qol-2026-12-10/user-shots/` (not
-tracked). Nothing merged, pushed or published.
+tracked). Merged into `main` and published on 2026-12-11 at the user's word ("please merge everything that does not require a loader update"),
+with the other branches of those days.
 
 Items 1, 2, 4, 5, 6 and 10 were coded by three Sonnet subagents from briefs of this session (one for the Model
 Hotloader's library, one for the companion, one for the MMD player), each reviewed here; items 3, 7, 8 and 9 were

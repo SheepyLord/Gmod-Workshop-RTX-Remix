@@ -4,7 +4,8 @@ The user's request of 2026-12-10, relayed from a side chat: "We still keep Nikna
 small prompt users in the main menu to subscribe to NikNak if they are not currently doing so. Make a new fall back
 code in the binary to take place in the functions my addons is calling from Niknak in case user is not subscribed to
 NikNak, in a server without NikNak or in a test environment without workshop mount. Work in a separate branch, don't
-push yet." Branch `niknaks-fallback`, worktree `out/worktrees/nik`; nothing merged, pushed or published.
+push yet." Branch `niknaks-fallback`, worktree `out/worktrees/nik`; merged into `main` and published on 2026-12-11
+at the user's later word ("please merge everything that does not require a loader update").
 [ADR 0388](../decisions/0388-the-rtx-fixes-read-the-map-without-niknaks.md).
 
 ## What NikNaks is here
@@ -120,8 +121,8 @@ Offline:
 - **The x86-64 build** of the module (`gmcl_RTXFixesBinary`) was built and its regression passes, but it ran in no
   game. Only the Main build was run in the copy of the public build.
 - **Multiplayer** was not tested: neither a server that blocks client Lua nor a listen server.
-- **ADR numbers:** 0388. 0379 (Proton), 0380-0385 (the QoL round), 0386 (ARC9 gun screens) and 0387 (ARC9 camos) are
-  taken on other branches that are not merged yet.
+- **ADR numbers:** 0388. 0379 (Proton), 0380-0385 (the QoL round), 0386 (ARC9 gun screens) and 0387 (ARC9 camos) were
+  taken on other branches, merged with this one on 2026-12-11.
 
 ## Where things are
 

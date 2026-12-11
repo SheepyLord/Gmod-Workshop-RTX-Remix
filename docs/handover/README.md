@@ -2,25 +2,32 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-11 · Claude · The branches of 2026-12-08 to 2026-12-11 merged**, the user's "There are a few branches we
+  worked on, please merge everything that does not require a loader update, and bookmark everything else that
+  does": the QoL round of 2026-12-10 (ADRs 0380-0385), ARC9 gun screens (ADR 0386), ARC9 camos (ADR 0387), the
+  map read without NikNaks (ADR 0388) and the content-pack check's rule for Remix layers USD cannot read, each
+  picked onto `origin/main` `c0ce28c0` on the branch `integrate-2026-12-11` (`out/worktrees/i11`): the shared docs
+  kept from both sides, `packages/fixes/files.json` merged entry by entry, the Release gate run there before the
+  push. The Proton branch (`proton-compat`, ADR 0379) needs a loader release: bookmarked in the roadmap's row "The next
+  loader release: bookmarked changes" beside `loader-diagnostics-main` and `loader-manifest-4mib`.
 - **2026-12-10 · Claude · The QoL round of 2026-12-10**, ten requests of the user given by the coordinating session:
   [qol-2026-12-10-report.md](qol-2026-12-10-report.md). The Model Hotloader's library (heights in metres, each tab's
   place, a Users folder; ADR 0380), the MMD flashlight in the RTX Remix tab (ADR 0381), a 24-hour day, the PBR note
   (ADR 0382), Edit Bones' reason (the engine's entity limit, ADR 0383), ARC9's icons (ADR 0384), path tracing through
-  the view models (ADR 0385); the first-scope lag not explained. Branch `qol-2026-12-10` (`out/worktrees/q10`); tests
-  in a copy of the public build; nothing merged, pushed or published.
-- **2026-12-10 · Claude · ARC9 gun screens while aiming**, a side task of the QoL round of 2026-12-10, which saw the Basic Clock charm twice while aiming the user's ARC9 MP5 under RTX: [arc9-gun-screen-camera-report.md](arc9-gun-screen-camera-report.md). The companion's 2D copy of ARC9's gun screens now projects with the camera ARC9 drew its gun with, named by the ARC9 patch's screen provider (ADR 0386); why the path-traced screen shows the time now and why the copy stays. Branch `claude/elastic-wilbur-1c4bbe`, not merged.
+  the view models (ADR 0385); the first-scope lag not explained. Tests in a copy of the public build; merged into
+  `main` and published on 2026-12-11.
+- **2026-12-10 · Claude · ARC9 gun screens while aiming**, a side task of the QoL round of 2026-12-10, which saw the Basic Clock charm twice while aiming the user's ARC9 MP5 under RTX: [arc9-gun-screen-camera-report.md](arc9-gun-screen-camera-report.md). The companion's 2D copy of ARC9's gun screens now projects with the camera ARC9 drew its gun with, named by the ARC9 patch's screen provider (ADR 0386); why the path-traced screen shows the time now and why the copy stays. Merged into `main` and published on 2026-12-11.
 - **2026-12-10 · Claude · ARC9 camos and an aimed red dot under RTX**, a task of the coordinating session from the QoL
   round's ARC9 checks: [arc9-camos-report.md](arc9-camos-report.md). With an ARC9 camo, an aimed holosight's body
   drew flat black (Barska, EOTech) or white (Kobra): ARC9's camo proxies set `$detail` at every bind, and the
   fixed-function detail pass broke ARC9's zero-alpha holosight draw after the path-traced image. A second RTX fixes
-  patch keeps that `$detail` off in RTX sessions (ADR 0387). Branch `claude/agitated-meninsky-3b744e`; nothing
-  merged, pushed or published.
+  patch keeps that `$detail` off in RTX sessions (ADR 0387). Merged into `main` and published on 2026-12-11.
 - **2026-12-11 · Claude · The map read without NikNaks, and a NikNaks note in the main menu**, the coordinating
   session's task from the user's request of 2026-12-10: [niknaks-fallback-report.md](niknaks-fallback-report.md). The
   fixes' twenty-third native patch gives the binary module a map reader; `remixlua/niknaks_fallback.lua` stands in for
   NikNaks where it does not load, answering as the packaged NikNaks 0.73 does (compared on gm_construct and
   gm_flatgrass); `cl_rtx.lua` no longer stops without NikNaks; a main-menu note asks for the subscription (ADR 0388).
-  Branch `niknaks-fallback` (`out/worktrees/nik`), committed locally; not merged, pushed or published.
+  Merged into `main` and published on 2026-12-11.
 - **2026-12-08 · Claude · The duplicator with the Dynamic Active Ragdoll and the Workshop folder**, a task of the
   coordinating session for two bugs the user reported: [dupe-workshop-folder-report.md](dupe-workshop-folder-report.md).
   A copy of the body that stands in for a hit character is a copy of that character, its corpse is copied, a body the

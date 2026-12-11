@@ -190,8 +190,10 @@ util = {TraceLine = trace, TraceHull = function() return {Hit = false, StartSoli
 -- The mock file stands for its CRC. The Python model test checks the actual compiled bytes.
 util.CRC = function(data) return data end
 
--- The map: light entities and world lights (the engine's list), as NikNaks gives them.
+-- The map: light entities and world lights (the engine's list), as the fixes' map interface (RTXMap) gives them. Every
+-- map lists worldspawn first; it is no light, and the updater must leave it out.
 local entities, world_lights, options = {}, {}, {}
+entities[1] = {classname = "worldspawn", origin = Vector(0, 0, 0), angles = Angle(0, 0, 0)}
 local function light(class, x, y, z, extra)
     local entity = {classname = class, origin = Vector(x, y, z), angles = Angle(0, 0, 0)}
     for key, value in pairs(extra or {}) do entity[key] = value end
@@ -205,22 +207,30 @@ local function world_light(kind, x, y, z, brightness, extra)
     world_lights[#world_lights + 1] = entry
     return entry
 end
-local map = {}
-function map:FindByClass(class)
+-- The map interface, as far as the updater asks it: entities of one class (all without one) in a new list, the world
+-- lights listed from 1, the map's box, nothing outside it and no static props.
+RTXMap = {}
+function RTXMap.Ready() return true end
+function RTXMap.Entities(class)
     local found = {}
-    for _, entity in ipairs(entities) do if entity.classname == class then found[#found + 1] = entity end end
+    for _, entity in ipairs(entities) do
+        if class == nil or entity.classname == class then found[#found + 1] = entity end
+    end
     return found
 end
-function map:GetBrushBounds() return Vector(-8000, -8000, -8000), Vector(8000, 8000, 8000) end
-function map:IsAABBOutsideMap() return false end
-function map:FindStaticInSphere() return {} end
-function map:GetWorldLights()
+function RTXMap.Bounds() return Vector(-8000, -8000, -8000), Vector(8000, 8000, 8000) end
+function RTXMap.IsBoxOutside() return false end
+function RTXMap.StaticPropsNear() return {} end
+function RTXMap.WorldLights()
     local list = {}
-    for index, entry in ipairs(world_lights) do list[index - 1] = entry end
+    for index, entry in ipairs(world_lights) do list[index] = entry end
     return list
 end
+-- Without visibility data a spot is in no cluster: the engine then takes every light.
+function RTXMap.Cluster() return -1 end
+function RTXMap.Visible() return nil end
 -- Visibility, for the scenarios that ask for it: the row is cut into clusters of ten lights, each of which sees
--- itself alone; a spot at or beyond no_cluster_from is in none.
+-- itself alone; a spot at or beyond no_cluster_from is in none. One set per cluster, as the map interface keeps them.
 local clustered, no_cluster_from = false, nil
 local function cluster_at(x)
     if no_cluster_from and x >= no_cluster_from then return -1 end
@@ -229,12 +239,15 @@ end
 local function with_clusters()
     clustered = true
     for _, entry in ipairs(world_lights) do entry.cluster = cluster_at(entry.origin.x) end
-    function map:ClusterFromPoint(pos) return cluster_at(pos.x) end
-    function map:PVSForOrigin(pos) return {[cluster_at(pos.x)] = true, __map = self} end
+    local sets = {}
+    function RTXMap.Cluster(pos) return cluster_at(pos.x) end
+    function RTXMap.Visible(pos)
+        local cluster = cluster_at(pos.x)
+        if cluster < 0 then return nil end
+        sets[cluster] = sets[cluster] or {[cluster] = true}
+        return sets[cluster]
+    end
 end
-NikNaks = {CurrentMap = map}
-local real_require = require
-function require(name) if name == "niknaks" then return NikNaks end return real_require(name) end
 RemixConfig = {GetConfigVariable = function(name) return options[name] or "" end}
 
 ---------------------------------------------------------------- driving it

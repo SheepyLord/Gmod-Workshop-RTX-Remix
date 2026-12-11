@@ -52,7 +52,8 @@ A copy of the public build (`GarrysMod_Main`), gm_construct, one start each, the
 
 No Lua error in any of the four consoles. On gm_construct NikNaks 0.98 and the reader differ in 180 places: 162 are
 fields only 0.98 returns (displacement vertices' lightmap coordinates, colour and user data, more displacement info),
-which the fixes do not read; 14 are `GetTextures`, which in 0.98 still leaves out the map's first material name; one is
+which the fixes did not read, except the displacement renderer, which passed NikNaks' lightmap coordinates on as a
+second texture coordinate (stage two drops them: Remix does not use them, and the reader never gave them); 14 are `GetTextures`, which in 0.98 still leaves out the map's first material name; one is
 a displacement's `minTess` (0.98 reads it as 16 bits); one of the 26 traces meets another face. The leaf and
 displacement pairs, 12 of 1,916 apart against 0.73, are equal against 0.98.
 

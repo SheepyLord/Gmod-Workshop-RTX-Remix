@@ -23,7 +23,7 @@ at the user's later word ("please merge everything that does not require a loade
   NikNaks. Its twenty-third native patch, [niknaks-fallback](../../packages/fixes/licenses/oversized-skinning/niknaks-fallback/README.md),
   adds `RTXMapReader`: a reader of Source maps written from Valve's format (not from NikNaks' code), reading through a
   Lua callback, so maps in add-ons and VPKs are found as the game finds them.
-- **The Lua in NikNaks' place:** [`remixlua/niknaks_fallback.lua`](../../packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/niknaks_fallback.lua.md).
+- **The Lua in NikNaks' place:** `remixlua/niknaks_fallback.lua` (removed by ADR 0390, replaced by the fixes' own map interface).
 - **The autoruns:** `cl_rtx.lua` tries NikNaks in a protected call and installs the fallback only when NikNaks is not
   loaded; `sv_rtx.lua` and four client files no longer stop without NikNaks. `rtx_niknaks_fallback 1` forces the
   fallback for tests. The debug agent's health report says `NikNaksFallback`.

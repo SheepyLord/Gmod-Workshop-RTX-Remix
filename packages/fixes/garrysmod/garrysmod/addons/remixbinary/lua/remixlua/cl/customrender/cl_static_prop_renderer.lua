@@ -616,7 +616,7 @@ end
 
 -- Process a static prop and prepare rendering data
 local function ProcessStaticProp(propData)
-    local modelPath = propData.PropType
+    local modelPath = propData.model
     if not modelPath or modelPath == "" then
         DebugPrint("Static prop has no model path")
         return nil
@@ -625,10 +625,10 @@ local function ProcessStaticProp(propData)
     -- Create the prop data structure
     local prop = {
         model = modelPath,
-        origin = propData.Origin,
-        angles = propData.Angles,
-        skin = propData.Skin or 0,
-        color = propData.DiffuseModulation or Color(255, 255, 255),
+        origin = propData.origin,
+        angles = propData.angles,
+        skin = propData.skin or 0,
+        color = propData.color or Color(255, 255, 255),
         vertexCount = 0 -- Will be set during mesh processing
     }
 
@@ -641,13 +641,14 @@ local function ProcessStaticProp(propData)
     -- Check if this is a skybox prop
     local isSkyboxProp = false
     prop.skyMatrix = nil  -- render-time skybox-to-world matrix (nil for world props)
-    if NikNaks and NikNaks.CurrentMap and NikNaks.CurrentMap:HasSkyBox() then
-        local skyPos = NikNaks.CurrentMap:GetSkyBoxPos()
-        local skyMinBounds, skyMaxBounds = NikNaks.CurrentMap:GetSkyboxSize()
+    local sky = RTXMap and RTXMap.Ready() and RTXMap.Sky()
+    if sky then
+        local skyPos = sky.origin
+        local skyMinBounds, skyMaxBounds = sky.mins, sky.maxs
         
         -- Check if the prop is within skybox bounds
-        if skyMinBounds and skyMaxBounds and propData.Origin then
-            isSkyboxProp = propData.Origin:WithinAABox(skyMinBounds, skyMaxBounds)
+        if skyMinBounds and skyMaxBounds and propData.origin then
+            isSkyboxProp = propData.origin:WithinAABox(skyMinBounds, skyMaxBounds)
         end
         
         -- For skybox props, keep prop.matrix at the original skybox-space transform
@@ -655,16 +656,16 @@ local function ProcessStaticProp(propData)
         -- (inside BSP) so the engine won't cull them. A separate skybox-to-world
         -- matrix is applied at render time to visually place them in world space.
         if isSkyboxProp and skyPos then
-            local skyScale = NikNaks.CurrentMap:GetSkyBoxScale() or 16
+            local skyScale = sky.scale or 16
             local m = Matrix()
             m:Scale(Vector(skyScale, skyScale, skyScale))
             m:Translate(-skyPos)
             prop.skyMatrix = m
             -- Pre-compute the world-space origin for AABB-based culling in CollectWorldProps.
             prop.worldOrigin = Vector(
-                (propData.Origin.x - skyPos.x) * skyScale,
-                (propData.Origin.y - skyPos.y) * skyScale,
-                (propData.Origin.z - skyPos.z) * skyScale
+                (propData.origin.x - skyPos.x) * skyScale,
+                (propData.origin.y - skyPos.y) * skyScale,
+                (propData.origin.z - skyPos.z) * skyScale
             )
             prop.skyWorldScale = skyScale
         end
@@ -679,7 +680,7 @@ local function ProcessStaticProp(propData)
     -- Cache BSP clusters for PVS checks (multi-cluster for better precision)
     -- Use AABB to find all clusters this prop touches
     prop.clusters = {}
-    if NikNaks and NikNaks.CurrentMap and meshCache[cacheKey] and not meshCache[cacheKey].error then
+    if RTXMap and RTXMap.Ready() and meshCache[cacheKey] and not meshCache[cacheKey].error then
         local meshData = meshCache[cacheKey]
         if meshData.mins and meshData.maxs then
             -- Transform bounds to world space
@@ -705,30 +706,26 @@ local function ProcessStaticProp(propData)
                 if corner.z > worldMaxs.z then worldMaxs.z = corner.z end
             end
             
-            -- Get all leaves that intersect this AABB (pcall the entire loop to
+            -- Get the clusters of all leaves that intersect this AABB (pcall it to
             -- prevent a single bad leaf from killing the caching coroutine)
-            if NikNaks.CurrentMap.AABBInLeafs then
-                local ok, leaves = pcall(function() return NikNaks.CurrentMap:AABBInLeafs(0, worldMins, worldMaxs) end)
-                if ok and leaves then
-                    local clusterOk, clusterErr = pcall(function()
-                        for _, leaf in ipairs(leaves) do
-                            local cl = leaf.GetCluster and leaf:GetCluster() or -1
-                            if cl and cl >= 0 then
-                                prop.clusters[cl] = true
-                            end
+            do
+                local ok, clusters = pcall(RTXMap.ClustersInBox, worldMins, worldMaxs)
+                if ok and clusters then
+                    for cl in pairs(clusters) do
+                        if type(cl) == "number" and cl >= 0 then
+                            prop.clusters[cl] = true
                         end
-                    end)
-                    if not clusterOk then
-                        DebugPrint("AABB cluster extraction error:", clusterErr)
                     end
+                else
+                    DebugPrint("AABB cluster extraction error:", clusters)
                 end
             end
         end
     end
     -- Always include the origin-based cluster as a safety net so props whose
     -- model origin is outside their geometry bounds are never missed by PVS
-    if NikNaks and NikNaks.CurrentMap and NikNaks.CurrentMap.ClusterFromPoint then
-        local cl = NikNaks.CurrentMap:ClusterFromPoint(prop.origin) or -1
+    if RTXMap and RTXMap.Ready() then
+        local cl = RTXMap.Cluster(prop.origin) or -1
         if cl >= 0 then
             prop.clusters[cl] = true
         end
@@ -894,27 +891,20 @@ local function CollectWorldProps()
                         #worldProps, skyboxCount))
 end
 
--- Cache static props from NikNaks data
+-- Cache static props from the map interface's data
 local function CacheMapStaticProps()
     if isCachingInProgress then return end
     
-    DebugPrint("Checking NikNaks availability...")
+    DebugPrint("Checking the map interface's availability...")
     
-    if not NikNaks then
-        DebugPrint("NikNaks module not found!")
+    if not RTXMap then
+        DebugPrint("The map interface (RTXMap) not found!")
         timer.Simple(1, CacheMapStaticProps)
         return
     end
     
-    if not NikNaks.CurrentMap then
-        DebugPrint("NikNaks.CurrentMap not available yet.")
-        timer.Simple(1, CacheMapStaticProps)
-        return
-    end
-    
-    if not NikNaks.CurrentMap.GetStaticProps then
-        DebugPrint("NikNaks.CurrentMap.GetStaticProps function doesn't exist!")
-        DebugPrint("Available functions:", table.concat(table.GetKeys(NikNaks.CurrentMap), ", "))
+    if not RTXMap.Ready() then
+        DebugPrint("The map interface cannot read the current map (yet).")
         timer.Simple(1, CacheMapStaticProps)
         return
     end
@@ -929,27 +919,27 @@ local function CacheMapStaticProps()
     -- Clear previous caches
     table.Empty(cachedStaticProps)
     
-    -- Get static props data from NikNaks
-    local okProps, staticPropsRaw = pcall(function() return NikNaks.CurrentMap:GetStaticProps() end)
+    -- Get static props data from the map interface
+    local okProps, staticPropsRaw = pcall(RTXMap.StaticProps)
     if not okProps then
-        print("[Static Render] GetStaticProps() errored")
+        print("[Static Render] StaticProps() errored")
         isCachingInProgress = false
         sprBuildStats.active = false
         isDataReady = true
         return
     end
     if not staticPropsRaw or type(staticPropsRaw) ~= "table" then
-        print("[Static Render] GetStaticProps() returned invalid data:", staticPropsRaw)
+        print("[Static Render] StaticProps() returned invalid data:", staticPropsRaw)
         isCachingInProgress = false
         sprBuildStats.active = false
         isDataReady = true -- Mark as ready to prevent retries
         return
     end
     
-    -- NikNaks stores static props with 0-based indices; build a sequential list
-    -- so we can safely iterate and count them.
+    -- The map interface lists static props from 1 and shares its list; build our own
+    -- sequential list so we can safely iterate and count them.
     local staticPropsList = {}
-    for _, propData in pairs(staticPropsRaw) do
+    for _, propData in ipairs(staticPropsRaw) do
         staticPropsList[#staticPropsList + 1] = propData
     end
     
@@ -1037,7 +1027,7 @@ end
 RenderCore.Register("InitPostEntity", "CustomStaticRender_InitCache", function()
     -- Only start caching if the addon is enabled
     if convar_Enable:GetBool() then
-        -- Delay slightly to ensure NikNaks has loaded its data
+        -- Delay slightly to ensure the map interface has loaded its data
         timer.Simple(3, CacheMapStaticProps)
     else
         print("[Custom Static Renderer] Skipping initial cache (addon disabled)")

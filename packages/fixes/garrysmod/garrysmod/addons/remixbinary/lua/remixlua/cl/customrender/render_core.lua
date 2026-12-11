@@ -608,7 +608,7 @@ do
     end
     
     function RemixRenderCore.GetPVS(eyePos)
-        if _pvsUnavailable or not NikNaks or not NikNaks.CurrentMap or not eyePos then
+        if _pvsUnavailable or not (RTXMap and RTXMap.Ready()) or not eyePos then
             return nil
         end
         
@@ -634,9 +634,10 @@ do
             end
         end
         
-        -- Try cached leaf lookup first
-        if NikNaks.CurrentMap.PointInLeafCache then
-            local leaf, changed = NikNaks.CurrentMap:PointInLeafCache(0, eyePos, _pvsLastLeaf)
+        -- Try cached leaf lookup first: the same leaf as last time keeps the PVS
+        do
+            local leaf = RTXMap.Leaf(eyePos)
+            local changed = leaf ~= _pvsLastLeaf
             if not changed and RemixRenderCore.IsPVSValid(_pvsCache) then
                 _pvsFrame = frame
                 return _pvsCache
@@ -644,19 +645,21 @@ do
             _pvsLastLeaf = leaf
         end
         
-        -- Calculate new PVS (this can be expensive) - TRACK ALLOCATION
+        -- Calculate new PVS (this can be expensive) - TRACK ALLOCATION. The map interface's set of the clusters
+        -- seen from the eye's cluster ({ [cluster] = true }, one shared table per cluster: never changed here);
+        -- nil outside the map.
         local ok, newPVS, pvsTime
         if debugEnabled:GetBool() then
             trackAllocStart("PVS_Calculation")
             local pvsStart = SysTime()
-            ok, newPVS = pcall(function() return NikNaks.CurrentMap:PVSForOrigin(eyePos) end)
+            ok, newPVS = pcall(RTXMap.Visible, eyePos)
             pvsTime = SysTime() - pvsStart
             trackAllocEnd("PVS_Calculation")
             if pvsTime > perfThreshold then
                 RemixRenderCore.RecordPerf("PVS_Calc", pvsTime)
             end
         else
-            ok, newPVS = pcall(function() return NikNaks.CurrentMap:PVSForOrigin(eyePos) end)
+            ok, newPVS = pcall(RTXMap.Visible, eyePos)
         end
         
         if ok and RemixRenderCore.IsPVSValid(newPVS) then
@@ -670,6 +673,10 @@ do
             _pvsUnavailable = true
             _pvsCache = nil
             print("[RemixRenderCore] PVS unavailable for this map (invalid cluster data), disabling PVS culling")
+        else
+            -- The eye is outside the map: no cluster sees it, and the engine draws everything. Drop the last set so
+            -- nothing is culled until the eye is back inside.
+            _pvsCache = nil
         end
         
         return nil

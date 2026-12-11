@@ -183,9 +183,9 @@ end
 
 -- Create ideterministc spawn marker
 function MapMarker:CreateSpawnMarker()
-    if not NikNaks or not NikNaks.CurrentMap then return end
+    if not (RTXMap and RTXMap.Ready()) then return end
     
-    local spawnEntities = NikNaks.CurrentMap:FindByClass("info_player_start")
+    local spawnEntities = RTXMap.Entities("info_player_start")
     if #spawnEntities > 0 then
         -- Sort the spawn points deterministically by position
         table.sort(spawnEntities, function(a, b)
@@ -198,7 +198,7 @@ function MapMarker:CreateSpawnMarker()
         local selectedSpawn = spawnEntities[1]
         local markerName = "map_spawn_point"
         local markerPos = selectedSpawn.origin + Vector(0, 0, 10)
-        local markerAng = selectedSpawn.angles
+        local markerAng = Angle(selectedSpawn.angles) -- a copy: the map interface shares its entities
         
         -- Create the marker
         local id = self:AddMarker(markerName, markerPos, markerAng, Color(255, 255, 255, 255))
@@ -238,7 +238,7 @@ function MapMarker:Initialize()
         self:RenderMarkers()
     end)
     
-    -- Create deterministic spawn marker with a delay to ensure NikNaks is loaded
+    -- Create deterministic spawn marker with a delay to ensure the map can be read
     if self.Config.AutoCreateSpawnMarkers then
         timer.Simple(2, function()
             self:CreateSpawnMarker()

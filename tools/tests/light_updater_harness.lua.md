@@ -3,8 +3,11 @@
 Loads the RTX fixes' light updater (GPL, `packages/fixes`, `cl_rtx_light_updater.lua`) under a fake GMod API
 and checks which helpers a frame draws since R28
 ([ADR 0144](../../docs/decisions/0144-the-light-updater-draws-what-the-runtime-needs.md)). The fake map is a
-row of forty plain `light` entities, one every 256 units, each with its point world light; a scenario adds to
-it. Walls are planes across the row that stop a trace; the sky is seen from above a height. The harness sets
+row of forty plain `light` entities after a `worldspawn`, one every 256 units, each with its point world light; a
+scenario adds to it. The updater reads it through a stand-in `RTXMap`, the fixes' map interface
+([ADR 0390](../../docs/decisions/0390-the-rtx-fixes-own-map-interface.md)): entities by exact class, bounds,
+boxes outside the map, props near a point, 1-based world lights, clusters and one shared visibility set per
+cluster. Walls are planes across the row that stop a trace; the sky is seen from above a height. The harness sets
 `rtx_lightupdater_all -1`: the default, 0, uses the list only on maps with 256 lights or more.
 
 | Scenario | What it checks |

@@ -658,9 +658,8 @@ local function MapSurfaceNames(add)
         for _, name in ipairs(world:GetMaterials() or {}) do add(name) end
     end
     -- The BSP's whole texture list also has the brush entities' and overlays' materials.
-    local bsp = NikNaks and NikNaks.CurrentMap
-    if bsp and bsp.GetTextures then
-        local ok, textures = pcall(bsp.GetTextures, bsp)
+    if RTXMap and RTXMap.Ready() then
+        local ok, textures = pcall(RTXMap.MaterialNames)
         if ok and istable(textures) then
             for _, name in ipairs(textures) do add(name) end
         end
@@ -676,9 +675,8 @@ end
 
 -- Props: each static prop model once, each prop entity when first seen or when its model changed.
 local function PropNames(add)
-    local bsp = NikNaks and NikNaks.CurrentMap
-    if bsp and bsp.GetStaticPropModels then
-        local ok, models = pcall(bsp.GetStaticPropModels, bsp)
+    if RTXMap and RTXMap.Ready() then
+        local ok, models = pcall(RTXMap.StaticPropModels)
         if ok and istable(models) then
             for _, model in ipairs(models) do ModelNames(model, add) end
         end
@@ -738,7 +736,7 @@ RTXToPBR.EnsureScope = EnsureScope
 hook.Add("InitPostEntity", "RTXToPBR_Scope", function()
     SendScope(true)
     QueueIfEnabled()
-    -- NikNaks may read the BSP later than the first frame; its texture list then completes the map's names.
+    -- The map may not be readable in the first frame; a second pass then completes the map's names.
     timer.Simple(10, function()
         if SendScope(true) > 0 then QueueIfEnabled() end
     end)

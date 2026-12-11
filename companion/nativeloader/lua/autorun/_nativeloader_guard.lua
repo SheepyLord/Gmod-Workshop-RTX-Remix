@@ -809,7 +809,7 @@ lua/remixlua/cl/remixapi/wrappers/cl_remix_light_wrapper_menu.lua
 lua/remixlua/cl/remixapi/wrappers/cl_remix_maplight_animator.lua
 lua/remixlua/cl/remixapi/wrappers/cl_remix_projectedtexture_wrapper.lua
 lua/remixlua/cl/remixapi/wrappers/cl_remix_projectedtexture_wrapper_menu.lua
-lua/remixlua/niknaks_fallback.lua
+lua/remixlua/rtx_map.lua
 lua/remixlua/sh/sh_flashlight_override.lua
 lua/remixlua/sv/sv_nonapi_flashlight.lua
 lua/remixlua/sv/sv_remix_flashlight.lua

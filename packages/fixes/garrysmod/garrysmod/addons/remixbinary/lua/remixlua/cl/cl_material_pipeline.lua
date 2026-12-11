@@ -172,7 +172,7 @@ local function ProcessEntityMaterials(ent)
 end
 
 -- Materials of a model, read from the .mdl header: its texture names and $cdmaterials
--- folders. NikNaks.ModelMaterials builds every mesh of the model (util.GetModelMeshes) to
+-- folders. RTXMap.ModelMaterials builds every mesh of the model (util.GetModelMeshes) to
 -- find them; called once per static prop, that froze maps with thousands of props
 -- (gm_br_pitfalls: 3250 props, several minutes) until Windows closed the game.
 local modelMaterialCache = {}
@@ -262,20 +262,15 @@ local function CollectBSPMaterials(add)
         end
     end
 
-    if not (NikNaks and NikNaks.CurrentMap) then return end
-    local bsp = NikNaks.CurrentMap
+    if not (RTXMap and RTXMap.Ready()) then return end
 
-    if bsp.GetTextures then
-        for _, texture in ipairs(bsp:GetTextures()) do
-            add(texture)
-        end
+    for _, texture in ipairs(RTXMap.MaterialNames()) do
+        add(texture)
     end
 
-    if bsp.GetStaticPropModels then
-        for _, modelPath in ipairs(bsp:GetStaticPropModels() or {}) do
-            for _, matName in ipairs(GetModelMaterialNames(modelPath)) do
-                add(matName)
-            end
+    for _, modelPath in ipairs(RTXMap.StaticPropModels()) do
+        for _, matName in ipairs(GetModelMaterialNames(modelPath)) do
+            add(matName)
         end
     end
 end

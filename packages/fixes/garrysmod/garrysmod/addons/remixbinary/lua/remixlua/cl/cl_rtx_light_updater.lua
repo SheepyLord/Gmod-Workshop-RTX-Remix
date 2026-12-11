@@ -5,13 +5,12 @@ local NL = bundle_i18n and bundle_i18n.A or function(text) return text end
 local NP = bundle_i18n and bundle_i18n.P or function(text) return text end
 local function NN(text) return text end
 if not CLIENT then return end
--- cl_rtx.lua has loaded NikNaks or the fixes' own reader in its place (ADR 0388).
-if NikNaks == nil then require("niknaks") end
+-- The map is read through the fixes' map interface, RTXMap (remixlua/rtx_map.lua, ADR 0390), which cl_rtx.lua starts.
 
 local lights
 local light_positions -- Cache calculated positions
 local known_lights = {} -- Track all lights we've encountered
-local all_discovered_lights = {} -- Track ALL lights found from NikNaks and dynamic scanning
+local all_discovered_lights = {} -- Track ALL lights found from the map interface and dynamic scanning
 local stash
 local current_map_name
 local showlights = CreateConVar( "rtx_lightupdater_show", 0,  FCVAR_ARCHIVE )
@@ -90,11 +89,21 @@ local function shuffle(tbl)
 	return tbl
 end
 
-local function TableConcat(t1,t2)
-	for i=1,#t2 do
-		t1[#t1+1] = t2[i]
+-- The map's light entities, each once and in map order, in a new list: every class whose name contains "light". That
+-- is the set the updater has always made helpers for: light, light_spot, light_environment and light_dynamic, and with
+-- them point_spotlight, env_lightglow, info_lighting and the like, each drawn every frame like any light that is not a
+-- steady point light. (The map library the fixes used before matched class names by part: its lookup of "light" found
+-- all of these, and the lookups of light_spot, light_environment and light_dynamic added to it listed those a second
+-- time, which made no second helper: both copies had one light id.)
+local function MapLightEntities()
+	local found = {}
+	for _, entity in ipairs(RTXMap.Entities()) do
+		local class = entity.classname
+		if type(class) == "string" and string.find(class, "light", 1, true) then
+			found[#found + 1] = entity
+		end
 	end
-	return t1
+	return found
 end
 
 -- Clean up existing model and reset data
@@ -122,7 +131,7 @@ local function GetLightID(light)
 	end
 end
 
--- Proper world bounds check using NikNaks BSP data
+-- Proper world bounds check using the map interface's BSP data
 local function IsInWorld(pos)
 	-- First, strict coordinate check to catch extreme values
 	local max_coord = 8192 -- More conservative than 16384
@@ -130,8 +139,8 @@ local function IsInWorld(pos)
 		return false
 	end
 	
-    if not NikNaks or not NikNaks.CurrentMap then
-		-- More conservative fallback if NikNaks unavailable
+    if not (RTXMap and RTXMap.Ready()) then
+		-- More conservative fallback if the map interface is unavailable
 		local fallback_max = 4096
 		return not (math.abs(pos.x) > fallback_max or math.abs(pos.y) > fallback_max or math.abs(pos.z) > fallback_max)
 	end
@@ -139,7 +148,7 @@ local function IsInWorld(pos)
     -- Use cached world bounds if available
     local worldMin, worldMax = cached_world_min, cached_world_max
     if not cached_bounds_valid then
-        worldMin, worldMax = NikNaks.CurrentMap:GetBrushBounds()
+        worldMin, worldMax = RTXMap.Bounds()
         cached_world_min, cached_world_max = worldMin, worldMax
         cached_bounds_valid = worldMin ~= nil and worldMax ~= nil
     end
@@ -169,10 +178,8 @@ local function IsInWorld(pos)
 	local test_max = pos + Vector(small_offset, small_offset, small_offset)
 	
     -- Check if any part of this small AABB is outside the map (fail closed once errors are observed)
-    if not outside_check_failed and NikNaks.CurrentMap.IsAABBOutsideMap then
-        local ok, result = pcall(function()
-            return NikNaks.CurrentMap:IsAABBOutsideMap(test_min, test_max)
-        end)
+    if not outside_check_failed then
+        local ok, result = pcall(RTXMap.IsBoxOutside, test_min, test_max)
         if not ok then
             outside_check_failed = true
         elseif result then
@@ -185,19 +192,19 @@ end
 
 -- Check if a position conflicts with static props
 local function IsPositionInStaticProp(pos)
-	if not NikNaks or not NikNaks.CurrentMap then
+	if not (RTXMap and RTXMap.Ready()) then
 		return false
 	end
 	
 	-- Check against static props in a small area around the position
 	local check_radius = 8 -- Increased radius to catch more props
-	local nearby_props = NikNaks.CurrentMap:FindStaticInSphere(pos, check_radius)
+	local nearby_props = RTXMap.StaticPropsNear(pos, check_radius)
 	
 	for _, prop in ipairs(nearby_props) do
 		-- Check ALL static props, not just ones with collision
 		-- Many decorative props have no collision but still occupy visual space
-		local prop_pos = prop:GetPos()
-		local prop_mins, prop_maxs = prop:GetModelBounds()
+		local prop_pos = prop.origin
+		local prop_mins, prop_maxs = prop.mins, prop.maxs
 		
 		-- Add small padding to prop bounds to avoid placing too close
 		local padding = Vector(2, 2, 2)
@@ -255,10 +262,10 @@ local function IsPositionReasonable(pos, light_origin)
 	
 	-- Check if position is significantly below reasonable ground level
 	-- Use BSP world bounds for more accurate ground estimation
-	if NikNaks and NikNaks.CurrentMap then
+	if RTXMap and RTXMap.Ready() then
         local worldMin, worldMax = cached_world_min, cached_world_max
         if not cached_bounds_valid then
-            worldMin, worldMax = NikNaks.CurrentMap:GetBrushBounds()
+            worldMin, worldMax = RTXMap.Bounds()
             cached_world_min, cached_world_max = worldMin, worldMax
             cached_bounds_valid = worldMin ~= nil and worldMax ~= nil
         end
@@ -387,8 +394,8 @@ local function FindBestDirection(light_origin, max_distance, sample_directions)
 	
 	-- Get nearby static props to account for in space calculations
 	local nearby_props = {}
-	if NikNaks and NikNaks.CurrentMap then
-		nearby_props = NikNaks.CurrentMap:FindStaticInSphere(light_origin, max_distance * 1.5)
+	if RTXMap and RTXMap.Ready() then
+		nearby_props = RTXMap.StaticPropsNear(light_origin, max_distance * 1.5)
 	end
 	
 	-- Test each direction to find available space
@@ -404,8 +411,8 @@ local function FindBestDirection(light_origin, max_distance, sample_directions)
 		-- Additional check: reduce available distance if ANY static props are in the way
 		-- Check all props, not just ones with collision (decorative props matter too)
 		for _, prop in ipairs(nearby_props) do
-			local prop_pos = prop:GetPos()
-			local prop_mins, prop_maxs = prop:GetModelBounds()
+			local prop_pos = prop.origin
+			local prop_mins, prop_maxs = prop.mins, prop.maxs
 			
 			-- Simple check: if prop center is roughly in this direction, reduce available space
 			local to_prop = prop_pos - light_origin
@@ -681,7 +688,7 @@ end
 
 -- Initialize or reinitialize lights data
 local function InitializeLights()
-	if not NikNaks or not NikNaks.CurrentMap then
+	if not (RTXMap and RTXMap.Ready()) then
 		return false
 	end
 	
@@ -692,12 +699,8 @@ local function InitializeLights()
 	end
 	
 	if lights == nil then
-		-- Find static map lights using NikNaks
-		lights = NikNaks.CurrentMap:FindByClass( "light" ) or {}
-		
-		lights = TableConcat(lights, NikNaks.CurrentMap:FindByClass( "light_spot" ) or {})
-		lights = TableConcat(lights, NikNaks.CurrentMap:FindByClass( "light_environment" ) or {})
-		lights = TableConcat(lights, NikNaks.CurrentMap:FindByClass( "light_dynamic" ) or {})
+		-- Find static map lights through the map interface
+		lights = MapLightEntities()
 		
 		-- Find dynamic GMod light entities
 		local gmod_lights = ents.FindByClass("gmod_light") or {}
@@ -1215,7 +1218,8 @@ end
 -- light style. Only these are point lights whose colour and position never change.
 local function IsSteadyPointLight(light)
     if not light or light.entity or light.classname ~= "light" or not light.origin then return false end
-    local name, style = light.targetname, light.style
+    -- The map interface gives the style as the map's text: "0" and "0.0" alike are style 0.
+    local name, style = light.targetname, tonumber(light.style) or light.style
     if name ~= nil and name ~= "" then return false end
     if style ~= nil and style ~= 0 and style ~= "0" and style ~= "" then return false end
     local origin = light.origin
@@ -1230,8 +1234,8 @@ local sight_out, sight_world = {}, nil
 local study_cache, study_mark = {}, nil
 local study_queue, study_next, study_total = {}, 1, 0
 local study_frame = -1
--- Per cluster of the map: the clusters that can be seen from it (the map's PVS), as NikNaks reads them. Only
--- the last few are kept, and none once the study is done: a set has an entry for every cluster in sight.
+-- Per cluster of the map: the clusters that can be seen from it (the map's PVS), as the map interface gives them.
+-- Only the last few are kept here, and none once the study is done: a set has an entry for every cluster in sight.
 local pvs_cache, pvs_count = {}, 0
 
 local function OriginKey(x, y, z)
@@ -1242,26 +1246,19 @@ local function ReadWorldLights()
     world, world_map = false, current_map_name
     study_cache, study_mark, pvs_cache, pvs_count = {}, nil, {}, 0
     sight_world = game.GetWorld and game.GetWorld() or nil
-    local map = NikNaks and NikNaks.CurrentMap
-    if not map or not map.GetWorldLights then return end
-    local ok, list = pcall(function()
-        local found
-        if render.GetHDREnabled and render.GetHDREnabled() and map.GetWorldLightsHDR then
-            found = map:GetWorldLightsHDR()
-        end
-        if type(found) ~= "table" or found[0] == nil then found = map:GetWorldLights() end
-        return found
-    end)
-    if not ok or type(list) ~= "table" or list[0] == nil then return end
+    if not (RTXMap and RTXMap.Ready()) then return end
+    -- The HDR set when HDR is on and the map has one, else the LDR set (the map interface picks), listed from 1.
+    local ok, list = pcall(RTXMap.WorldLights)
+    if not ok or type(list) ~= "table" or list[1] == nil then return end
     local w = { count = 0, x = {}, y = {}, z = {}, pos = {}, gray = {}, radius = {}, c = {}, l = {}, q = {},
         surface = {}, steady = {}, slot = {}, kept = {}, cluster = {}, sky = {} }
     local count = 0
-    for index = 0, WORLD_LIGHTS_MAX do
+    for index = 1, WORLD_LIGHTS_MAX + 1 do
         local light = list[index]
         if not light then break end
-        if index == WORLD_LIGHTS_MAX then return end
+        if index > WORLD_LIGHTS_MAX then return end
         local kind, origin, intensity = light.type, light.origin, light.intensity
-        -- Anything but the six emit types means the lump is not the layout NikNaks reads: no study.
+        -- Anything but the six emit types means the lump is not the layout the map interface reads: no study.
         if not Finite(kind) or kind < 0 or kind > 5 or kind % 1 ~= 0 or not origin or not intensity then return end
         if kind == 3 then
             -- The sun: set for a model that sees the sky along it.
@@ -1317,18 +1314,17 @@ end
 local PVS_AROUND = { { 0, 0, 0 }, { 12, 0, 0 }, { -12, 0, 0 }, { 0, 12, 0 }, { 0, -12, 0 }, { 0, 0, 12 }, { 0, 0, -12 } }
 
 local function VisibleSets(pos)
-    local map = NikNaks.CurrentMap
     local sets, count = {}, 0
     for index = 1, #PVS_AROUND do
         local around = PVS_AROUND[index]
         local spot = index == 1 and pos or Vector(pos.x + around[1], pos.y + around[2], pos.z + around[3])
-        local cluster = map:ClusterFromPoint(spot)
+        local cluster = RTXMap.Cluster(spot)
         if not Finite(cluster) or cluster < 0 then
             if index == 1 then return nil end
         else
             local set = pvs_cache[cluster]
             if set == nil then
-                set = map:PVSForOrigin(spot)
+                set = RTXMap.Visible(spot)
                 if type(set) ~= "table" then return nil end
                 if pvs_count >= 64 then pvs_cache, pvs_count = {}, 0 end
                 pvs_cache[cluster], pvs_count = set, pvs_count + 1

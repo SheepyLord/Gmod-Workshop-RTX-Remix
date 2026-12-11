@@ -35,8 +35,8 @@ timer={Simple=function(delay,fn) timers[#timers+1]=fn end}
 local mapName="gm_scope"
 local world={GetMaterials=function() return {"CONCRETE/FLOOR01","maps/gm_scope/nature/blend_grass_wvt_patch"} end}
 game={GetWorld=function() return world end,GetMap=function() return mapName end}
-NikNaks={CurrentMap={GetTextures=function() return {"glass/window01","CONCRETE/FLOOR01"} end,
-    GetStaticPropModels=function() return {"models/props_c17/oildrum001.mdl"} end}}
+RTXMap={Ready=function() return true end,MaterialNames=function() return {"glass/window01","concrete/floor01"} end,
+    StaticPropModels=function() return {"models/props_c17/oildrum001.mdl"} end}
 RTXMaterialPipeline={ModelMaterialNames=function(model)
     assert(model=="models/props_c17/oildrum001.mdl") return {"models/props_c17/oildrum001"} end}
 local crate={GetModel=function() return "models/props_junk/wood_crate001a.mdl" end,
@@ -145,7 +145,7 @@ assert(scopeNames["CONCRETE/FLOOR01"] and scopeNames["maps/gm_scope/nature/blend
 assert(scopeNames["glass/window01"], "the BSP's whole texture list (brush entities, overlays)")
 assert(not scopeNames["models/props_c17/oildrum001"] and not scopeNames["models/props_junk/wood_crate001a"], "no props by default")
 assert(calls.queue and calls.queueAtScope==1, "with ToPBR on, the drawn materials are queued after the names")
-assert(#timers==1, "a second pass once NikNaks has read the BSP") timers[1]() timers={}
+assert(#timers==1, "a second pass once the map can be read") timers[1]() timers={}
 -- Props in range: static prop models and prop entities; a narrower range clears what the wider one converted.
 calls.clear=nil
 RunConsoleCommand("rtx_topbr_scope","1")

@@ -740,45 +740,19 @@ end
 
 -- Check if a position is within map bounds and clamp it if needed
 local function validateAndClampPosition(pos, classname)
-    if not NikNaks or not NikNaks.CurrentMap then return pos end
-    
-    local bsp = NikNaks.CurrentMap
+    if not (RTXMap and RTXMap.Ready()) then return pos end
     
     -- Try to get map bounds from BSP
     local mins, maxs
     
-    -- Method 1: Try GetModels() to get world geometry bounds (model 0 = worldspawn)
-    if bsp.GetModels then
-        local models = bsp:GetModels()
-        if models and models[0] then
-            local worldModel = models[0]
-            if worldModel.min and worldModel.max then
-                mins = worldModel.min
-                maxs = worldModel.max
-                DebugPrint(string.format("Got map bounds from model: mins=(%.1f, %.1f, %.1f) maxs=(%.1f, %.1f, %.1f)", 
-                    mins.x, mins.y, mins.z, maxs.x, maxs.y, maxs.z))
-            end
-        end
-    end
-    
-    -- Method 2: Try GetModel(0) directly
-    if not mins and bsp.GetModel then
-        local worldModel = bsp:GetModel(0)
-        if worldModel and worldModel.min and worldModel.max then
-            mins = worldModel.min
-            maxs = worldModel.max
-            DebugPrint(string.format("Got map bounds from GetModel(0): mins=(%.1f, %.1f, %.1f) maxs=(%.1f, %.1f, %.1f)", 
-                mins.x, mins.y, mins.z, maxs.x, maxs.y, maxs.z))
-        end
-    end
-    
-    -- Method 3: Calculate bounds from all brush entities
-    if not mins and bsp.GetEntities then
+    -- Method 1: Calculate bounds from all brush entities. The map interface gives no brush model boxes (nor did the
+    -- map library these lights were written for): the bounds are the entities' origins, every map light among them.
+    do
         local calcMins = Vector(999999, 999999, 999999)
         local calcMaxs = Vector(-999999, -999999, -999999)
         local foundAny = false
         
-        for _, ent in pairs(bsp:GetEntities()) do
+        for _, ent in ipairs(RTXMap.Entities()) do
             if ent.origin then
                 local entPos = StringToVector(ent.origin)
                 if entPos ~= Vector(0, 0, 0) then
@@ -803,7 +777,7 @@ local function validateAndClampPosition(pos, classname)
         end
     end
     
-    -- Method 4: Use a reasonable default fallback (very large bounds)
+    -- Method 2: Use a reasonable default fallback (very large bounds)
     if not mins or not maxs then
         mins = Vector(-16384, -16384, -16384)
         maxs = Vector(16384, 16384, 16384)
@@ -835,9 +809,9 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
     local isInSolid = false
     local checkMethod = "none"
     
-    -- Method 1: Check BSP geometry using NikNaks
-    if NikNaks and NikNaks.CurrentMap and NikNaks.CurrentMap.PointContents then
-        local contents = NikNaks.CurrentMap:PointContents(pos)
+    -- Method 1: Check BSP geometry using the map interface
+    if RTXMap and RTXMap.Ready() then
+        local contents = RTXMap.Contents(pos)
         local CONTENTS_SOLID = 1
         if contents and bit.band(contents, CONTENTS_SOLID) ~= 0 then
             isInSolid = true
@@ -877,19 +851,17 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
     
     -- Method 3: Check if light is inside a prop_static bounding box
     -- This catches non-solid props (like lamp fixtures) that don't have collision
-    if not isInSolid and NikNaks and NikNaks.CurrentMap then
-        local bsp = NikNaks.CurrentMap
-        
-        -- Get static props from BSP using NikNaks API
-        if bsp.GetStaticProps then
-            local props = bsp:GetStaticProps()
+    if not isInSolid and RTXMap and RTXMap.Ready() then
+        -- Get static props from BSP using the map interface
+        do
+            local props = RTXMap.StaticProps()
             local propCount = #props
             local nearbyProps = 0
             
-            for _, prop in pairs(props) do
-                -- StaticProp has Origin (capital O) and PropType fields
-                local propOrigin = prop.Origin
-                local propModel = prop.PropType
+            for _, prop in ipairs(props) do
+                -- A static prop record has origin and model fields
+                local propOrigin = prop.origin
+                local propModel = prop.model
                 
                 if propOrigin and propModel then
                     -- Check if prop is nearby (within 100 units) before doing expensive checks
@@ -897,11 +869,11 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
                     if dist < 100 then
                         nearbyProps = nearbyProps + 1
                         
-                        -- Get model bounds using NikNaks StaticProp:GetModelBounds() method
+                        -- Model bounds from the prop record (the model's box in its own space)
                         -- This automatically includes scale
-                        local mins, maxs = prop:GetModelBounds()
+                        local mins, maxs = prop.mins, prop.maxs
                         
-                        -- Fallback if GetModelBounds fails
+                        -- Fallback if the record has no bounds
                         if not mins or not maxs then
                             mins = Vector(-32, -32, -32)
                             maxs = Vector(32, 32, 32)
@@ -936,10 +908,6 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             
             if debug_mode:GetBool() then
                 DebugPrint(string.format("Prop check: found %d total props, %d nearby", propCount, nearbyProps))
-            end
-        else
-            if debug_mode:GetBool() then
-                DebugPrint("Prop check: NikNaks doesn't support GetStaticProps()")
             end
         end
     end
@@ -999,8 +967,8 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             local isValid = true
             
             -- Check BSP if available
-            if NikNaks and NikNaks.CurrentMap and NikNaks.CurrentMap.PointContents then
-                local testContents = NikNaks.CurrentMap:PointContents(testPos)
+            if RTXMap and RTXMap.Ready() then
+                local testContents = RTXMap.Contents(testPos)
                 local CONTENTS_SOLID = 1
                 if testContents and bit.band(testContents, CONTENTS_SOLID) ~= 0 then
                     isValid = false
@@ -1023,17 +991,16 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             end
             
             -- Check if still inside a prop bounding box
-            if isValid and NikNaks and NikNaks.CurrentMap then
-                local bsp = NikNaks.CurrentMap
-                if bsp.GetStaticProps then
-                    local props = bsp:GetStaticProps()
-                    for _, prop in pairs(props) do
-                        local propOrigin = prop.Origin
-                        local propModel = prop.PropType
+            if isValid and RTXMap and RTXMap.Ready() then
+                do
+                    local props = RTXMap.StaticProps()
+                    for _, prop in ipairs(props) do
+                        local propOrigin = prop.origin
+                        local propModel = prop.model
                         if propOrigin and propModel then
                             local propDist = testPos:Distance(propOrigin)
                             if propDist < 150 then
-                                local mins, maxs = prop:GetModelBounds()
+                                local mins, maxs = prop.mins, prop.maxs
                                 if not mins or not maxs then
                                     mins = Vector(-32, -32, -32)
                                     maxs = Vector(32, 32, 32)
@@ -1099,8 +1066,8 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             local isValid = true
             
             -- Check BSP if available
-            if NikNaks and NikNaks.CurrentMap and NikNaks.CurrentMap.PointContents then
-                local testContents = NikNaks.CurrentMap:PointContents(testPos)
+            if RTXMap and RTXMap.Ready() then
+                local testContents = RTXMap.Contents(testPos)
                 local CONTENTS_SOLID = 1
                 if testContents and bit.band(testContents, CONTENTS_SOLID) ~= 0 then
                     isValid = false
@@ -1123,17 +1090,16 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             end
             
             -- Check if still inside a prop bounding box
-            if isValid and NikNaks and NikNaks.CurrentMap then
-                local bsp = NikNaks.CurrentMap
-                if bsp.GetStaticProps then
-                    local props = bsp:GetStaticProps()
-                    for _, prop in pairs(props) do
-                        local propOrigin = prop.Origin
-                        local propModel = prop.PropType
+            if isValid and RTXMap and RTXMap.Ready() then
+                do
+                    local props = RTXMap.StaticProps()
+                    for _, prop in ipairs(props) do
+                        local propOrigin = prop.origin
+                        local propModel = prop.model
                         if propOrigin and propModel then
                             local dist = testPos:Distance(propOrigin)
                             if dist < 100 then
-                                local mins, maxs = prop:GetModelBounds()
+                                local mins, maxs = prop.mins, prop.maxs
                                 if not mins or not maxs then
                                     mins = Vector(-32, -32, -32)
                                     maxs = Vector(32, 32, 32)
@@ -1210,17 +1176,17 @@ end
 
 -- Find lights in the BSP data
 local function findLightsInBSP()
-    if not NikNaks or not NikNaks.CurrentMap then 
-        print("[Light2RTX] NikNaks or current map data not available!")
+    if not (RTXMap and RTXMap.Ready()) then 
+        print("[Light2RTX] The current map's data is not available!")
         return {} 
     end
     
     local lights = {}
-    local bsp = NikNaks.CurrentMap
+    local entities = RTXMap.Entities()
     
     -- Build a map of targetname -> position for aiming spotlights at targets
     local nameToPos = {}
-    for _, e in pairs(bsp:GetEntities()) do
+    for _, e in ipairs(entities) do
         local tn = e.targetname or e._targetname
         if tn then
             local p = StringToVector(e.origin)
@@ -1229,7 +1195,7 @@ local function findLightsInBSP()
     end
     
     -- Check entities in the BSP
-    for _, ent in pairs(bsp:GetEntities()) do
+    for _, ent in ipairs(entities) do
         if ent.classname and lightClasses[ent.classname] then
             -- ADD DIAGNOSTIC: Show all keys for light entities
             if debug_mode:GetBool() then
@@ -1293,8 +1259,11 @@ local function findLightsInBSP()
                 local spawnflags = tonumber(ent.spawnflags or ent._spawnflags or 0) or 0
                 local initiallyDark = (bit.band(spawnflags, 1) == 1)
                 
-                -- Read lightstyle/appearance pattern (style field)
+                -- Read lightstyle/appearance pattern (style field), as a number: the map interface gives the map's
+                -- text, and the animator reads text it has no style for as a pattern of letters (a switchable light's
+                -- style "32" would dim it to half; the number 32 is no pattern).
                 local style = ent.style or ent._style
+                style = tonumber(style) or style
                 
                 table.insert(lights, {
                     pos = pos,
@@ -2126,15 +2095,14 @@ concommand.Add("rtx_api_map_lights_debug_env", function()
     print("[Light2RTX] light_environment Diagnostic Report")
     print("====================================================================")
     
-    if not NikNaks or not NikNaks.CurrentMap then
-        print("  ERROR: NikNaks/BSP data not available")
+    if not (RTXMap and RTXMap.Ready()) then
+        print("  ERROR: BSP data not available")
         return
     end
     
-    local bsp = NikNaks.CurrentMap
     local envCount = 0
     
-    for _, ent in pairs(bsp:GetEntities()) do
+    for _, ent in ipairs(RTXMap.Entities()) do
         if ent.classname == "light_environment" then
             envCount = envCount + 1
             print(string.format("\n--- light_environment #%d ---", envCount))

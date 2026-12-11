@@ -5047,17 +5047,38 @@ gm_construct item; the after package is this branch's build and the patched item
 place.
 
 - **Offline:** [`tools/tests/test_niknaks_fallback.py`](../tools/tests/test_niknaks_fallback.py.md) checks the twenty-third
-  native patch (its order, trees and complete files), compiles its SDK-free C++ regression (a map built in memory, read
-  back and queried; malformed input refused), runs `remixlua/niknaks_fallback.lua` in LuaJIT against a stand-in reader,
-  and checks that `cl_rtx.lua`, `sv_rtx.lua` and the four client files no longer stop without NikNaks.
+  native patch (its order, trees and complete files) and compiles its SDK-free C++ regression (a map built in memory,
+  read back and queried; malformed input refused). Until ADR 0390 it also ran `remixlua/niknaks_fallback.lua` in LuaJIT
+  and checked that `cl_rtx.lua`, `sv_rtx.lua` and four client files no longer stop without NikNaks; those checks are
+  now [`test_rtx_map.py`](../tools/tests/test_rtx_map.py.md)'s (below).
   `test_ci_tools.py` replays the patches and checks the tree before the twenty-third; `fixes_selection_harness.lua`
   now stops at the fallback's include instead of at NikNaks' require.
 - **Real maps without a game:** compiled against the reader, a scratch driver parsed gm_construct, gm_flatgrass,
   gm_bank, gm_subway, Cathedral of Mercury and xuanzhou_luofu from the field install (read only) without an error.
 - **In a game:** hold `out\r10\poc.lock`, install a package built from the branch in a test install (`poc_session.py
   install --allow-local <gma> --remix on`), and run `--addons --map <map> --lua tools\qa\niknaks_probe.lua --lua-shots
-  900 --screenshots 0`: the probe asks NikNaks and a fresh fallback the same questions and writes both answers under the
-  game's `data/niknaks_probe/`; [`tools/qa/niknaks_compare.py`](../tools/qa/niknaks_compare.py.md) lists where they
-  differ. A run with `--console "rtx_niknaks_fallback 1"` makes the next start use the fallback in NikNaks' place
+  900 --screenshots 0`: the probe asked NikNaks and a fresh fallback the same questions and wrote both answers under the
+  game's `data/niknaks_probe/`; `tools/qa/niknaks_compare.py` listed where they differed. Both tools went with the
+  fallback in ADR 0390; `tools/qa/rtx_map_probe.lua` and `rtx_map_compare.py` compare the map interface's two sources
+  (below). A run with `--console "rtx_niknaks_fallback 1"` makes the next start use the fallback in NikNaks' place
   (archived: put the install's `cfg\client.vdf` back afterwards); its console shows `Reading the map with the RTX fixes'
   own reader`.
+## The RTX fixes' own map interface
+
+[ADR 0390](decisions/0390-the-rtx-fixes-own-map-interface.md): the fixes ask the map through `remixlua/rtx_map.lua`,
+from NikNaks' public methods or from their own reader.
+
+- **Offline:** [`tools/tests/test_rtx_map.py`](../tools/tests/test_rtx_map.py.md) runs
+  [`rtx_map_harness.lua`](../tools/tests/rtx_map_harness.lua.md) in LuaJIT (both sources over stand-ins describing the
+  same small map: every answer's shape and value, how the source is chosen), checks that `cl_rtx.lua` starts the
+  interface and `sv_rtx.lua` sends it, and that no Lua file of the fixes part stands in for NikNaks or names the global
+  `NikNaks` outside the four files that call or report it. The harnesses of the light updater, the categoriser and the
+  fixes' selection stub `RTXMap`.
+- **In a game:** with NikNaks loaded (its Workshop item's files as a local add-on in the test install, or a
+  subscription with `--workshop`), run `--addons --map <map> --lua tools\qa\rtx_map_probe.lua --lua-shots 900
+  --screenshots 0`: the probe asks the interface from NikNaks and then from the reader and writes both answers under
+  the game's `data/rtx_map_probe/`; [`tools/qa/rtx_map_compare.py`](../tools/qa/rtx_map_compare.py.md) lists where they
+  differ. Without NikNaks the console shows `Reading the map with the RTX fixes' own reader: NikNaks did not load`, and
+  the debug agent's health report says `MapSource` `reader`. `rtx_map_source reader` (archived: put the install's
+  `cfg\client.vdf` back afterwards) makes the next start use the reader with NikNaks loaded.
+

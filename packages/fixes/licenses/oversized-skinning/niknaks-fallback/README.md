@@ -9,9 +9,11 @@ follows [render-thread-vars](../render-thread-vars/README.md), whose `source` tr
 The fixes' Lua reads the map with NikNaks, a Lua library by Nak2 (Steam Workshop item 2861839844) that the package
 carries. Where NikNaks does not load (it is not installed, a server's client Lua does not carry it, a test install
 without the Workshop), `cl_rtx.lua` stopped at its `require("niknaks")` and none of the fixes' client Lua ran. This
-patch gives the binary module a reader of Source maps, the global table `RTXMapReader`, and the package's
-[`remixlua/niknaks_fallback.lua`](../../../garrysmod/garrysmod/addons/remixbinary/lua/remixlua/niknaks_fallback.lua.md)
-puts in NikNaks' place what the fixes use of it, read through that table. NikNaks itself is used whenever it loads.
+patch gives the binary module a reader of Source maps, the global table `RTXMapReader`. Until ADR 0390 the package's
+`remixlua/niknaks_fallback.lua` put in NikNaks' place what the fixes used of it, read through that table; since ADR
+0390 the fixes' own map interface,
+[`remixlua/rtx_map.lua`](../../../garrysmod/garrysmod/addons/remixbinary/lua/remixlua/rtx_map.lua.md), reads through it
+when NikNaks is not loaded, and through NikNaks' public methods when it is.
 
 The reader is written from Valve's published map format (the records the Source SDK's `public/bspfile.h` and
 `gamebspfile.h` describe), not from NikNaks' code. It reads VBSP versions 19 to 21 through a Lua callback (GMod's own
@@ -57,5 +59,6 @@ checked against `fixes.patched_tree`:
 | gmcl_RTXFixesBinaryMain_win64.dll | 1,936,896 | `db34b9eda8352b21842d859a911d5fbc4b6f5e089051d07dc59f40d93f0ca2f9` |
 
 The [offline test](../../../../../tools/tests/test_niknaks_fallback.py.md) checks the complete files against both
-sides of the patch, that the module registers the table and reads only through its callback, compiles the regression
-with MSVC and runs the Lua that stands in for NikNaks against a stand-in reader.
+sides of the patch, that the module registers the table and reads only through its callback, and compiles the
+regression with MSVC; [`test_rtx_map.py`](../../../../../tools/tests/test_rtx_map.py.md) runs the map interface over a
+stand-in reader.

@@ -47,8 +47,8 @@ if (SERVER) then
 					end
 				end
 			end
-			-- The fixes' own map reader, which cl_rtx.lua includes where NikNaks does not load (ADR 0388).
-			AddCSLuaFile("remixlua/niknaks_fallback.lua")
+			-- The fixes' map interface, which cl_rtx.lua includes (ADR 0390).
+			AddCSLuaFile("remixlua/rtx_map.lua")
 		else
 			DebugPrint("sv_allowcslua is disabled, not sending files to clients")
 		end

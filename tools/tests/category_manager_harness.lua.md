@@ -1,7 +1,9 @@
 # category_manager_harness.lua
 
 Loads the packaged RTX fixes' automatic categorization (`remixlua/cl/remixapi/cl_remix_category_0_manager.lua`)
-under stand-ins for GMod, NikNaks and the native `RemixMaterial` API, and checks
+under stand-ins for GMod, the fixes' map interface (`RTXMap`,
+[ADR 0390](../../docs/decisions/0390-the-rtx-fixes-own-map-interface.md)) and the native `RemixMaterial` API, and
+checks
 [ADR 0213](../../docs/decisions/0213-automatic-categorization-hardened.md):
 
 - a map load's delayed start runs the map scan as a job spread over frames (each frame's step stays small, with a
@@ -15,7 +17,9 @@ under stand-ins for GMod, NikNaks and the native `RemixMaterial` API, and checks
 - the queue merges a material's requests into one entry, and a frame checks at most 64 entries;
 - a manual `rtx_set_material_category` write is not automatic;
 - switching automatic categorization off stops the scan and drops its queued work, keeping manual entries;
-- a map change stops the old map's scan and queue, and the old map's delayed start does nothing.
+- a map change stops the old map's scan and queue, and the old map's delayed start does nothing;
+- `rtx_look_hash` on a displacement names the nearest one the line meets, under its tracker name; a later look reads
+  only the displacements the line can reach; a line that meets none says so.
 
 Usage: `luajit tools/tests/category_manager_harness.lua <cl_remix_category_0_manager.lua>`. Reads only its argument;
 no game, network or file writes. Prints `PASS category manager: ...` and exits 0, nonzero on a failed assertion.

@@ -1,6 +1,5 @@
 if not CLIENT then return end
--- cl_rtx.lua has loaded NikNaks or the fixes' own reader in its place (ADR 0388).
-if NikNaks == nil then require("niknaks") end
+-- The map comes from the RTX fixes' map interface, RTXMap (remixlua/rtx_map.lua, ADR 0390), which cl_rtx.lua starts.
 local RenderCore = include("remixlua/cl/customrender/render_core.lua") or RemixRenderCore
 
 -- ConVars
@@ -36,6 +35,18 @@ local function IsMaterialAllowed(matName)
         return RenderCore.IsMaterialAllowed(matName, CONVARS.MAT_WHITELIST:GetString(), CONVARS.MAT_BLACKLIST:GetString())
     end
     return true
+end
+
+-- The material of a map surface, made from the map's name for it once per name.
+local surfaceMaterials = {}
+local function GetSurfaceMaterial(name)
+    if not name or name == "" then return nil end
+    local material = surfaceMaterials[name]
+    if material == nil then
+        material = Material(name)
+        surfaceMaterials[name] = material
+    end
+    return material
 end
 
 -- Try to get or build a material that supports 2-texture blending.
@@ -300,7 +311,7 @@ local function BuildDisplacementMeshes(cancelToken)
     end
     dispMeshes = {}
 
-    if not NikNaks or not NikNaks.CurrentMap then return end
+    if not (RTXMap and RTXMap.Ready()) then return end
 
     DebugPrint("Building displacement meshes...")
 
@@ -317,19 +328,17 @@ local function BuildDisplacementMeshes(cancelToken)
         local skyMins, skyMaxs
         local skyPos, skyScale
         skyboxWorldMatrix = nil
-        if NikNaks.CurrentMap and NikNaks.CurrentMap.HasSkyBox and NikNaks.CurrentMap:HasSkyBox() and NikNaks.CurrentMap.GetSkyboxSize then
-            local okSky, mins, maxs = pcall(function() return NikNaks.CurrentMap:GetSkyboxSize() end)
-            if okSky and mins and maxs then
-                hasSkyAABB = true
-                skyMins, skyMaxs = mins, maxs
-                skyPos = NikNaks.CurrentMap:GetSkyBoxPos()
-                skyScale = NikNaks.CurrentMap:GetSkyBoxScale() or 16
-                -- Build a matrix: worldPos = (pos - skyPos) * skyScale
-                local m = Matrix()
-                m:Scale(Vector(skyScale, skyScale, skyScale))
-                m:Translate(-skyPos)
-                skyboxWorldMatrix = m
-            end
+        local okSky, sky = pcall(RTXMap.Sky)
+        if okSky and sky then
+            hasSkyAABB = true
+            skyMins, skyMaxs = sky.mins, sky.maxs
+            skyPos = sky.origin
+            skyScale = sky.scale or 16
+            -- Build a matrix: worldPos = (pos - skyPos) * skyScale
+            local m = Matrix()
+            m:Scale(Vector(skyScale, skyScale, skyScale))
+            m:Translate(-skyPos)
+            skyboxWorldMatrix = m
         end
         -- For seam-free blending, collect vertex alphas across all displacements and average by position
         local faceRecords = {}
@@ -349,131 +358,100 @@ local function BuildDisplacementMeshes(cancelToken)
             return ix + iy * 100000 + iz * 10000000000
         end
 
-        -- Iterate leafs and include displacements (may insert duplicates across leaves)
-        local okLeafs, allLeafs = pcall(function() return NikNaks.CurrentMap:GetLeafs() end)
-        if not okLeafs or not allLeafs then
-            ErrorNoHalt("[DispRenderer] GetLeafs failed\n")
+        -- Every displacement of the map, each once (RTXMap.Displacements)
+        local okDisps, displacements = pcall(RTXMap.Displacements)
+        if not okDisps or not displacements then
+            ErrorNoHalt("[DispRenderer] RTXMap.Displacements failed: " .. tostring(displacements) .. "\n")
             return
         end
-        local seenFaces = {}
+        -- Every record is a displacement, given once: notDisp and duplicate stay 0.
         local skipStats = { notDisp = 0, duplicate = 0, noMaterial = 0, filtered = 0, noGrid = 0, total = 0 }
         buildState.active = true
         buildState.processed = 0
-        buildState.total = 0
-        for _ in pairs(allLeafs) do buildState.total = buildState.total + 1 end
+        buildState.total = #displacements
         local faceCheckCounter = 0
-        for _, leaf in pairs(allLeafs) do
-            if cancelToken and cancelToken.cancelled then return end
-            if leaf then
-                local okFaces, leafFaces = pcall(function() return leaf:GetFaces(true) end) -- include displacements
-                if leafFaces then
-                    for _, face in pairs(leafFaces) do
-                        -- Check cancellation every 100 faces to avoid long delays
-                        faceCheckCounter = faceCheckCounter + 1
-                        if faceCheckCounter >= 100 then
-                            faceCheckCounter = 0
-                            if cancelToken and cancelToken.cancelled then return end
-                        end
-                        repeat
-                            skipStats.total = skipStats.total + 1
-                            if not face or not face.IsDisplacement or not face:IsDisplacement() then 
-                                skipStats.notDisp = skipStats.notDisp + 1
-                                break 
-                            end
-                            local faceId = face.GetIndex and face:GetIndex() or tostring(face)
-                            if seenFaces[faceId] then 
-                                skipStats.duplicate = skipStats.duplicate + 1
-                                break 
-                            end
-                            seenFaces[faceId] = true
-                            -- REMOVED: ShouldRender check - it culls based on build-time viewpoint
-                            -- if not face.ShouldRender or not face:ShouldRender() then break end
-
-                            local mat = face.GetMaterial and face:GetMaterial() or nil
-                            if not mat then 
-                                skipStats.noMaterial = skipStats.noMaterial + 1
-                                DebugPrint("Skipped displacement face " .. tostring(faceId) .. ": no material")
-                                break 
-                            end
-                            local matName = mat.GetName and mat:GetName() or ""
-                            if not IsMaterialAllowed(matName) then 
-                                skipStats.filtered = skipStats.filtered + 1
-                                DebugPrint("Skipped displacement face " .. tostring(faceId) .. ": material filtered - " .. matName)
-                                break 
-                            end
-
-                            -- Determine center from base quad (use vertex grid average)
-                            local grid = face.GenerateVertexData and face:GenerateVertexData() or nil
-                            if not grid or #grid == 0 then 
-                                skipStats.noGrid = skipStats.noGrid + 1
-                                DebugPrint("Skipped displacement face " .. tostring(faceId) .. ": no vertex grid")
-                                break 
-                            end
-                            local cx, cy, cz = 0, 0, 0
-                            for i = 1, #grid do local p = grid[i].pos cx = cx + p.x cy = cy + p.y cz = cz + p.z end
-                            cx = cx / #grid cy = cy / #grid cz = cz / #grid
-                            local center = Vector(cx, cy, cz)
-
-                            -- Check if displacement is inside the 3D skybox area
-                            local isInSkybox = hasSkyAABB and center:WithinAABox(skyMins, skyMaxs)
-
-                            -- Build per-vertex alpha from disp verts (pass 1: accumulate by position)
-                            local dispInfo = face.GetDisplacementInfo and face:GetDisplacementInfo() or nil
-                            local power = dispInfo and dispInfo.power or 2
-                            local w = (2 ^ power) + 1
-                            local vertStart = dispInfo and dispInfo.DispVertStart or 0
-                            local vertEnd = vertStart + (w * w)
-                            local dispVerts = NikNaks.CurrentMap:GetDispVerts()
-                            local alphaKeys = {}
-                            local rawAlphas = {}  -- Store raw alpha values
-                            for v = vertStart, vertEnd - 1 do
-                                local dv = dispVerts[v]
-                                local idx = (v - vertStart) + 1
-                                local rawAlpha = (dv and dv.alpha) or 0
-                                rawAlphas[idx] = rawAlpha
-                                
-                                -- Track min/max for auto-normalization
-                                if rawAlpha < alphaMin then alphaMin = rawAlpha end
-                                if rawAlpha > alphaMax then alphaMax = rawAlpha end
-                                
-                                -- Store position key for averaging
-                                local pk = posKey(grid[idx].pos)
-                                alphaKeys[idx] = pk
-                            end
-
-                            -- Choose material now and record for pass 2
-                            local useMat = GetDispBlendMaterial(mat)
-                            local useName = (useMat and useMat.GetName and useMat:GetName()) or matName or "__unnamed__"
-
-                            faceRecords[#faceRecords + 1] = {
-                                grid = grid,
-                                alphaKeys = alphaKeys,
-                                rawAlphas = rawAlphas,
-                                mat = useMat,
-                                matName = useName,
-                                -- Centroid used for Morton sort before pass 2
-                                cx = cx, cy = cy, cz = cz,
-                                isSkybox = isInSkybox or false
-                            }
-                        until true
-
-                        if SysTime() - startTime > frameBudget then
-                            coroutine.yield()
-                            local spent = SysTime() - startTime
-                            if RenderCore and RenderCore.UpdateFrameBudget then
-                                frameBudget = RenderCore.UpdateFrameBudget(spent, frameBudget)
-                            else
-                                if spent > frameBudget * 1.2 then
-                                    frameBudget = math.max(0.001, frameBudget * 0.95)
-                                elseif spent < frameBudget * 0.8 then
-                                    frameBudget = math.min(0.006, frameBudget * 1.05)
-                                end
-                            end
-                            startTime = SysTime()
-                        end
-                    end
-                end
+        for _, disp in ipairs(displacements) do
+            -- Check cancellation every 100 displacements to avoid long delays
+            faceCheckCounter = faceCheckCounter + 1
+            if faceCheckCounter >= 100 then
+                faceCheckCounter = 0
+                if cancelToken and cancelToken.cancelled then return end
             end
+            repeat
+                skipStats.total = skipStats.total + 1
+                local faceId = disp.index
+                -- REMOVED: a should-render check - it culls based on build-time viewpoint
+
+                local mat = GetSurfaceMaterial(disp.material)
+                if not mat then
+                    skipStats.noMaterial = skipStats.noMaterial + 1
+                    DebugPrint("Skipped displacement face " .. tostring(faceId) .. ": no material")
+                    break
+                end
+                local matName = mat.GetName and mat:GetName() or ""
+                if not IsMaterialAllowed(matName) then
+                    skipStats.filtered = skipStats.filtered + 1
+                    DebugPrint("Skipped displacement face " .. tostring(faceId) .. ": material filtered - " .. matName)
+                    break
+                end
+
+                -- The vertex grid (rows of disp.size, in the map's own order) as this build's own copy: the map
+                -- interface's records are shared, and pass 1.5 writes the averaged normals into the grid. The
+                -- position and normal vectors themselves are only read.
+                local verts = disp.vertices
+                if not verts or #verts == 0 then
+                    skipStats.noGrid = skipStats.noGrid + 1
+                    DebugPrint("Skipped displacement face " .. tostring(faceId) .. ": no vertex grid")
+                    break
+                end
+                local grid = {}
+                for i = 1, #verts do
+                    local dv = verts[i]
+                    grid[i] = { pos = dv.pos, normal = dv.normal, u = dv.u, v = dv.v }
+                end
+
+                -- Determine center from base quad (use vertex grid average)
+                local cx, cy, cz = 0, 0, 0
+                for i = 1, #grid do local p = grid[i].pos cx = cx + p.x cy = cy + p.y cz = cz + p.z end
+                cx = cx / #grid cy = cy / #grid cz = cz / #grid
+                local center = Vector(cx, cy, cz)
+
+                -- Check if displacement is inside the 3D skybox area
+                local isInSkybox = hasSkyAABB and center:WithinAABox(skyMins, skyMaxs)
+
+                -- Build per-vertex alpha from the displacement's vertices (pass 1: accumulate by position)
+                local alphaKeys = {}
+                local rawAlphas = {}  -- Store raw alpha values
+                for idx = 1, #verts do
+                    local dv = verts[idx]
+                    local rawAlpha = (dv and dv.alpha) or 0
+                    rawAlphas[idx] = rawAlpha
+
+                    -- Track min/max for auto-normalization
+                    if rawAlpha < alphaMin then alphaMin = rawAlpha end
+                    if rawAlpha > alphaMax then alphaMax = rawAlpha end
+
+                    -- Store position key for averaging
+                    local pk = posKey(grid[idx].pos)
+                    alphaKeys[idx] = pk
+                end
+
+                -- Choose material now and record for pass 2
+                local useMat = GetDispBlendMaterial(mat)
+                local useName = (useMat and useMat.GetName and useMat:GetName()) or matName or "__unnamed__"
+
+                faceRecords[#faceRecords + 1] = {
+                    grid = grid,
+                    alphaKeys = alphaKeys,
+                    rawAlphas = rawAlphas,
+                    mat = useMat,
+                    matName = useName,
+                    -- Centroid used for Morton sort before pass 2
+                    cx = cx, cy = cy, cz = cz,
+                    isSkybox = isInSkybox or false
+                }
+            until true
+
             buildState.processed = buildState.processed + 1
             if SysTime() - startTime > frameBudget then
                 coroutine.yield()
@@ -874,7 +852,7 @@ local function BuildDisplacementMeshes(cancelToken)
         end
         local totalGroups = 0
         for _ in pairs(dispMeshes) do totalGroups = totalGroups + 1 end
-        local totalFaces = table.Count(seenFaces)
+        local totalFaces = #displacements
         print(string.format("[DispRenderer] Built %d material groups, %d faces, %d render items", totalGroups, totalFaces, #flatDispList))
         DebugPrint(string.format("Skipped faces: %d total, %d not disp, %d duplicate, %d no material, %d filtered, %d no grid",
             skipStats.total, skipStats.notDisp, skipStats.duplicate, skipStats.noMaterial, skipStats.filtered, skipStats.noGrid))

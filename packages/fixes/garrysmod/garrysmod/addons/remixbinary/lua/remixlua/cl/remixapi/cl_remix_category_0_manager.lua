@@ -12,7 +12,7 @@ if not (jit.arch == "x64") then return end
     texture hash detection. It includes:
     - Category flag constants matching the Remix API
     - Hash-to-category mapping management
-    - BSP parsing integration with niknaks for automatic world geometry detection
+    - BSP reading through the RTX fixes' map interface (RTXMap) for automatic world geometry detection
     - Utilities for marking world geometry as Decal for proper blending
 ]]--
 
@@ -1357,63 +1357,45 @@ end
 function RemixCategoryManager.MarkWorldTextures(categoryFlags)
     categoryFlags = categoryFlags or RemixCategoryManager.PRESET.WORLD_GEOMETRY
     
-    if not NikNaks or not NikNaks.CurrentMap then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: NikNaks library not available!\n")
-        MsgC(Color(255, 200, 100), "[RemixCategoryManager] Install NikNaks addon: https://github.com/Nak2/NikNaks\n")
-        return 0
-    end
-    
-    local bsp = NikNaks.CurrentMap
-    if not bsp then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: Could not load current map BSP!\n")
+    if not (RTXMap and RTXMap.Ready()) then
+        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: the map could not be read!\n")
         return 0
     end
     
     MsgC(Color(100, 200, 255), "[RemixCategoryManager] Parsing BSP for world textures...\n")
     MsgC(Color(200, 200, 200), "[RemixCategoryManager] Map name: " .. game.GetMap() .. "\n")
     
-    local ok, textures = pcall(function() return bsp:GetTextures() end)
+    local ok, textures = pcall(RTXMap.MaterialNames)
     if not ok then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error calling GetTextures: " .. tostring(textures) .. "\n")
+        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error calling MaterialNames: " .. tostring(textures) .. "\n")
         return 0
     end
     
-    MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Got %d textures from GetTextures()\n", textures and #textures or 0))
+    MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Got %d textures from MaterialNames()\n", textures and #textures or 0))
     
-    -- If GetTextures returns nothing, try getting from faces instead
+    -- If MaterialNames returns nothing, try the map's surfaces instead
     if not textures or #textures == 0 then
-        MsgC(Color(255, 200, 100), "[RemixCategoryManager] GetTextures() returned empty, trying GetFaces() instead...\n")
+        MsgC(Color(255, 200, 100), "[RemixCategoryManager] MaterialNames() returned empty, trying Surfaces() instead...\n")
         
-        local faces = bsp:GetFaces()
-        if faces then
-            MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Got %d faces from BSP\n", #faces))
+        local surfaces = RTXMap.Surfaces()
+        if surfaces then
+            MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Got %d surfaces from BSP\n", #surfaces))
             
-            -- Extract unique texture names from faces
+            -- Extract unique texture names from surfaces
             local textureSet = {}
-            for _, face in pairs(faces) do
-                if face then
-                    -- Try GetMaterial first (returns IMaterial)
-                    if face.GetMaterial then
-                        local ok2, material = pcall(function() return face:GetMaterial() end)
-                        if ok2 and material and material.GetName then
-                            local matName = material:GetName()
-                            if matName and matName ~= "" then
-                                textureSet[matName] = true
-                            end
+            for _, surface in ipairs(surfaces) do
+                local name = surface.material
+                if isstring(name) and name ~= "" then
+                    -- The material the engine loads for it, by its own name
+                    local ok2, material = pcall(Material, name)
+                    if ok2 and material and material.GetName then
+                        local matName = material:GetName()
+                        if matName and matName ~= "" then
+                            textureSet[matName] = true
                         end
                     end
-                    -- Also try GetTexture (might return texture object or string)
-                    if face.GetTexture then
-                        local ok3, texture = pcall(function() return face:GetTexture() end)
-                        if ok3 and texture then
-                            -- Could be string or object
-                            if type(texture) == "string" then
-                                textureSet[texture] = true
-                            elseif type(texture) == "table" and texture.name then
-                                textureSet[texture.name] = true
-                            end
-                        end
-                    end
+                    -- And the map's own name for it
+                    textureSet[name] = true
                 end
             end
             
@@ -1423,7 +1405,7 @@ function RemixCategoryManager.MarkWorldTextures(categoryFlags)
                 table.insert(textures, texName)
             end
             
-            MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Extracted %d unique textures from faces\n", #textures))
+            MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Extracted %d unique textures from surfaces\n", #textures))
         end
     end
     
@@ -1431,91 +1413,80 @@ function RemixCategoryManager.MarkWorldTextures(categoryFlags)
     MsgC(Color(200, 200, 200), "[RemixCategoryManager] Checking for displacements...\n")
     MsgC(Color(255, 255, 0), "[RemixCategoryManager] DEBUG: Displacement code version 2.0\n")
     
-    local okLeafs, allLeafs = pcall(function() return bsp:GetLeafs() end)
-    MsgC(Color(255, 255, 0), string.format("[RemixCategoryManager] GetLeafs result: ok=%s, leafs=%s\n", 
-        tostring(okLeafs), allLeafs and table.Count(allLeafs) or "nil"))
+    local okDisplacements, allDisplacements = pcall(RTXMap.Displacements)
+    MsgC(Color(255, 255, 0), string.format("[RemixCategoryManager] Displacements result: ok=%s, displacements=%s\n",
+        tostring(okDisplacements), istable(allDisplacements) and #allDisplacements or "nil"))
     
-    if okLeafs and allLeafs then
+    if okDisplacements and istable(allDisplacements) then
         textures = textures or {}
         local dispCount = 0
         local seenDisplacements = {}
-        local leafCount = 0
-        local faceCount = 0
         local dispFaceCount = 0
         
-        for _, leaf in pairs(allLeafs) do
-            leafCount = leafCount + 1
-            if leaf then
-                local okFaces, leafFaces = pcall(function() return leaf:GetFaces(true) end) -- include displacements
-                if okFaces and leafFaces then
-                    for _, face in pairs(leafFaces) do
-                        faceCount = faceCount + 1
-                        if face and face.IsDisplacement and face:IsDisplacement() then
-                            dispFaceCount = dispFaceCount + 1
-                            -- Get material from this displacement face
-                            local ok_mat, material = pcall(function() return face:GetMaterial() end)
-                            if dispFaceCount <= 3 then  -- Only log first 3 to avoid spam
-                                MsgC(Color(255, 255, 0), string.format("[RemixCategoryManager] Disp face %d: GetMaterial ok=%s, material=%s\n",
-                                    dispFaceCount, tostring(ok_mat), tostring(material)))
-                            end
-                            if ok_mat and material then
-                                -- Get the ACTUAL material name being rendered by the engine
-                                -- This is what gets tracked by D3D9 (e.g., "maps/.../blend_blacktop_01_wvt_patch")
-                                local matName = material:GetName()
-                                
-                                -- Normalize the material name. Source Engine generates runtime WVT patch
-                                -- materials for blend displacements with names like
-                                -- "maps/<mapname>/nature/blend_foo_wvt_patch". The D3D9 tracker stores
-                                -- them under the base material name without that prefix/suffix, so we
-                                -- strip both here to match what GetAllTextureHashes expects.
-                                local normalizedMatName = matName
-                                normalizedMatName = string.gsub(normalizedMatName, "^materials/", "")
-                                normalizedMatName = string.gsub(normalizedMatName, "%.vmt$", "")
-                                normalizedMatName = string.gsub(normalizedMatName, "^maps/[^/]+/", "")
-                                normalizedMatName = string.gsub(normalizedMatName, "_wvt_patch$", "")
-                                if matName and matName ~= "" and not seenDisplacements[normalizedMatName] then
-                                    seenDisplacements[normalizedMatName] = true
-                                    dispCount = dispCount + 1
-                                    
-                                    if dispFaceCount <= 3 then
-                                        MsgC(Color(255, 255, 0), string.format("[RemixCategoryManager] Displacement material: '%s'\n", normalizedMatName))
-                                        
-                                        -- Also show the base textures for debug
-                                        local baseTex = material:GetTexture("$basetexture")
-                                        local baseTex2 = material:GetTexture("$basetexture2")
-                                        if baseTex and baseTex.GetName then
-                                            MsgC(Color(200, 200, 200), string.format("    $basetexture: %s\n", baseTex:GetName()))
-                                        end
-                                        if baseTex2 and baseTex2.GetName then
-                                            MsgC(Color(200, 200, 200), string.format("    $basetexture2: %s\n", baseTex2:GetName()))
-                                        end
-                                    end
-                                    
-                                    -- Track the material (it will be tracked automatically when rendered, but this ensures it's in our list)
-                                    RemixMaterial.TrackMaterial(normalizedMatName)
-                                    
-                                    -- Check if not already in main texture list
-                                    local found = false
-                                    for _, existingTex in ipairs(textures) do
-                                        if existingTex == normalizedMatName then
-                                            found = true
-                                            break
-                                        end
-                                    end
-                                    
-                                    if not found then
-                                        table.insert(textures, normalizedMatName)
-                                    end
-                                end
-                            end
+        for _, displacement in ipairs(allDisplacements) do
+            dispFaceCount = dispFaceCount + 1
+            -- Get material from this displacement face
+            local ok_mat, material = false, nil
+            if isstring(displacement.material) and displacement.material ~= "" then
+                ok_mat, material = pcall(Material, displacement.material)
+            end
+            if dispFaceCount <= 3 then  -- Only log first 3 to avoid spam
+                MsgC(Color(255, 255, 0), string.format("[RemixCategoryManager] Disp face %d: Material ok=%s, material=%s\n",
+                    dispFaceCount, tostring(ok_mat), tostring(material)))
+            end
+            if ok_mat and material then
+                -- Get the ACTUAL material name being rendered by the engine
+                -- This is what gets tracked by D3D9 (e.g., "maps/.../blend_blacktop_01_wvt_patch")
+                local matName = material:GetName()
+                
+                -- Normalize the material name. Source Engine generates runtime WVT patch
+                -- materials for blend displacements with names like
+                -- "maps/<mapname>/nature/blend_foo_wvt_patch". The D3D9 tracker stores
+                -- them under the base material name without that prefix/suffix, so we
+                -- strip both here to match what GetAllTextureHashes expects.
+                local normalizedMatName = matName
+                normalizedMatName = string.gsub(normalizedMatName, "^materials/", "")
+                normalizedMatName = string.gsub(normalizedMatName, "%.vmt$", "")
+                normalizedMatName = string.gsub(normalizedMatName, "^maps/[^/]+/", "")
+                normalizedMatName = string.gsub(normalizedMatName, "_wvt_patch$", "")
+                if matName and matName ~= "" and not seenDisplacements[normalizedMatName] then
+                    seenDisplacements[normalizedMatName] = true
+                    dispCount = dispCount + 1
+                    
+                    if dispFaceCount <= 3 then
+                        MsgC(Color(255, 255, 0), string.format("[RemixCategoryManager] Displacement material: '%s'\n", normalizedMatName))
+                        
+                        -- Also show the base textures for debug
+                        local baseTex = material:GetTexture("$basetexture")
+                        local baseTex2 = material:GetTexture("$basetexture2")
+                        if baseTex and baseTex.GetName then
+                            MsgC(Color(200, 200, 200), string.format("    $basetexture: %s\n", baseTex:GetName()))
                         end
+                        if baseTex2 and baseTex2.GetName then
+                            MsgC(Color(200, 200, 200), string.format("    $basetexture2: %s\n", baseTex2:GetName()))
+                        end
+                    end
+                    
+                    -- Track the material (it will be tracked automatically when rendered, but this ensures it's in our list)
+                    RemixMaterial.TrackMaterial(normalizedMatName)
+                    
+                    -- Check if not already in main texture list
+                    local found = false
+                    for _, existingTex in ipairs(textures) do
+                        if existingTex == normalizedMatName then
+                            found = true
+                            break
+                        end
+                    end
+                    
+                    if not found then
+                        table.insert(textures, normalizedMatName)
                     end
                 end
             end
         end
         
-        MsgC(Color(255, 255, 0), string.format("[RemixCategoryManager] Traversed %d leafs, %d faces, found %d displacement faces\n", 
-            leafCount, faceCount, dispFaceCount))
+        MsgC(Color(255, 255, 0), string.format("[RemixCategoryManager] Found %d displacement faces\n", dispFaceCount))
         
         if dispCount > 0 then
             MsgC(Color(100, 255, 100), string.format("[RemixCategoryManager] Added %d displacement textures\n", dispCount))
@@ -1523,7 +1494,7 @@ function RemixCategoryManager.MarkWorldTextures(categoryFlags)
             MsgC(Color(200, 200, 200), "[RemixCategoryManager] No displacement textures found\n")
         end
     else
-        MsgC(Color(255, 200, 100), "[RemixCategoryManager] Could not get leafs from BSP\n")
+        MsgC(Color(255, 200, 100), "[RemixCategoryManager] Could not get displacements from BSP\n")
     end
     
     local count = 0
@@ -1592,21 +1563,9 @@ end
 RemixCategoryManager.TrackerMaterialName = TrackerMaterialName
 
 function RemixCategoryManager.SmartMarkWorldTextures()
-    if not NikNaks or not NikNaks.CurrentMap then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: NikNaks library not available!\n")
-        return { error = "NikNaks not available" }
-    end
-
-    local bsp = NikNaks.CurrentMap
-    if not bsp then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: Could not load current map BSP!\n")
-        return { error = "BSP not loaded" }
-    end
-
-    -- Check if GetTextures exists
-    if not bsp.GetTextures then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: BSP has no GetTextures method!\n")
-        return { error = "GetTextures not available" }
+    if not (RTXMap and RTXMap.Ready()) then
+        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: the map could not be read!\n")
+        return { error = "map not readable" }
     end
 
     local markWorld = GetConVar("rtx_auto_categorize_world"):GetBool()
@@ -1616,10 +1575,10 @@ function RemixCategoryManager.SmartMarkWorldTextures()
     MsgC(Color(100, 200, 255), string.format("[RemixCategoryManager] Smart-marking world textures of %s (world %s, decals %s, emissive %s)...\n",
         game.GetMap(), markWorld and "on" or "off", markDecals and "on" or "off", markEmissive and "on" or "off"))
 
-    local ok, textures = pcall(function() return bsp:GetTextures() end)
+    local ok, textures = pcall(RTXMap.MaterialNames)
     if not ok then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error calling GetTextures: " .. tostring(textures) .. "\n")
-        return { error = "GetTextures failed: " .. tostring(textures) }
+        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error calling MaterialNames: " .. tostring(textures) .. "\n")
+        return { error = "MaterialNames failed: " .. tostring(textures) }
     end
 
     -- Each material once, in the order found: a set beside the list (the old list searches were quadratic).
@@ -1634,28 +1593,20 @@ function RemixCategoryManager.SmartMarkWorldTextures()
     end
     for _, texName in ipairs(textures or {}) do add(texName) end
 
-    -- If GetTextures returns nothing, try getting from faces instead
-    if #list == 0 and bsp.GetFaces then
-        MsgC(Color(255, 200, 100), "[RemixCategoryManager] GetTextures() returned empty, trying GetFaces() instead...\n")
-        local okFaces, faces = pcall(function() return bsp:GetFaces() end)
-        for _, face in pairs(okFaces and faces or {}) do
+    -- If MaterialNames returns nothing, try the map's surfaces instead
+    if #list == 0 then
+        MsgC(Color(255, 200, 100), "[RemixCategoryManager] MaterialNames() returned empty, trying Surfaces() instead...\n")
+        local okSurfaces, surfaces = pcall(RTXMap.Surfaces)
+        for _, surface in ipairs(okSurfaces and istable(surfaces) and surfaces or {}) do
             Step()
-            if face then
-                if face.GetMaterial then
-                    local ok2, material = pcall(function() return face:GetMaterial() end)
-                    if ok2 and material and material.GetName then add(material:GetName()) end
-                end
-                if face.GetTexture then
-                    local ok3, texture = pcall(function() return face:GetTexture() end)
-                    if ok3 and type(texture) == "string" then
-                        add(texture)
-                    elseif ok3 and type(texture) == "table" and texture.name then
-                        add(texture.name)
-                    end
-                end
+            local name = surface.material
+            if isstring(name) and name ~= "" then
+                local ok2, material = pcall(Material, name)
+                if ok2 and material and material.GetName then add(material:GetName()) end
+                add(name)
             end
         end
-        MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Extracted %d unique textures from faces\n", #list))
+        MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Extracted %d unique textures from surfaces\n", #list))
     end
 
     -- Track which materials are from BSP world geometry (these get DECAL_STATIC)
@@ -1666,85 +1617,76 @@ function RemixCategoryManager.SmartMarkWorldTextures()
     local displacementTextures = {}
     local propTextures = {}
     if markWorld then
-        local okLeafs, allLeafs = pcall(function() return bsp:GetLeafs() end)
-        if okLeafs and allLeafs then
+        local okDisplacements, displacements = pcall(RTXMap.Displacements)
+        if okDisplacements and istable(displacements) then
             local dispCount = 0
-            for _, leaf in pairs(allLeafs) do
+            for _, displacement in ipairs(displacements) do
                 Step()
-                local okFaces, leafFaces = pcall(function() return leaf:GetFaces(true) end) -- include displacements
-                if okFaces and leafFaces then
-                    for _, face in pairs(leafFaces) do
-                        if face and face.IsDisplacement and face:IsDisplacement() then
-                            local ok_mat, material = pcall(function() return face:GetMaterial() end)
-                            local matName = ok_mat and material and material:GetName()
-                            if isstring(matName) and matName ~= "" then
-                                local tracked = TrackerMaterialName(matName)
-                                if not displacementTextures[tracked] then
-                                    displacementTextures[tracked] = true
-                                    displacementTextures[string.lower(tracked)] = true
-                                    dispCount = dispCount + 1
-                                    add(tracked)
-                                    -- Track the material (will be auto-tracked when rendered)
-                                    RemixMaterial.TrackMaterial(tracked)
-                                end
-                            end
-                        end
+                local name = displacement.material
+                local ok_mat, material = false, nil
+                if isstring(name) and name ~= "" then ok_mat, material = pcall(Material, name) end
+                local matName = ok_mat and material and material:GetName()
+                if isstring(matName) and matName ~= "" then
+                    local tracked = TrackerMaterialName(matName)
+                    if not displacementTextures[tracked] then
+                        displacementTextures[tracked] = true
+                        displacementTextures[string.lower(tracked)] = true
+                        dispCount = dispCount + 1
+                        add(tracked)
+                        -- Track the material (will be auto-tracked when rendered)
+                        RemixMaterial.TrackMaterial(tracked)
                     end
                 end
             end
             MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Found %d unique displacement materials\n", dispCount))
         else
-            MsgC(Color(255, 200, 100), "[RemixCategoryManager] Could not get leafs from BSP\n")
+            MsgC(Color(255, 200, 100), "[RemixCategoryManager] Could not get displacements from BSP\n")
         end
 
         -- Process static props baked into the BSP. These are map-owned static
         -- geometry just like brush faces, so their material slots belong in the
         -- persistent DECAL_STATIC world list too. This is important for decal-card
         -- models that use ordinary translucent VertexLitGeneric materials.
-        if bsp.GetStaticProps then
-            local ok_props, staticProps = pcall(function() return bsp:GetStaticProps() end)
-            if ok_props and staticProps then
-                local propCount, propMatCount = 0, 0
-                local processedModelSkins = {}
-                for _, prop in pairs(staticProps) do
-                    Step()
-                    local modelName = prop.PropType
-                    local skin = tonumber(prop.Skin) or 0
-                    local modelSkinKey = string.lower(modelName or "") .. "#" .. skin
-                    if modelName and not processedModelSkins[modelSkinKey] then
-                        processedModelSkins[modelSkinKey] = true
-                        propCount = propCount + 1
-                        local okNames, matNames = pcall(function()
-                            local names = {}
-                            if util.GetModelMaterials then
-                                names = util.GetModelMaterials(modelName) or {}
-                            elseif NikNaks and NikNaks.ModelMaterials then
-                                for _, mat in pairs(NikNaks.ModelMaterials(modelName) or {}) do
-                                    if mat and mat.GetName then table.insert(names, mat:GetName()) end
-                                end
-                            end
-                            -- util.GetModelMaterials always reports skin 0. Resolve the
-                            -- actual skin family used by this BSP static prop so every
-                            -- authored material variant enters the persistent world list.
-                            if RTXModelSkinResolver and RTXModelSkinResolver.GetMaterialNames then
-                                names = RTXModelSkinResolver.GetMaterialNames(modelName, skin, names)
-                            end
-                            return names
-                        end)
-                        for _, matName in ipairs(okNames and matNames or {}) do
-                            propTextures[matName] = true
-                            if add(matName) then propMatCount = propMatCount + 1 end
+        local ok_props, staticProps = pcall(RTXMap.StaticProps)
+        if ok_props and istable(staticProps) then
+            local propCount, propMatCount = 0, 0
+            local processedModelSkins = {}
+            for _, prop in ipairs(staticProps) do
+                Step()
+                local modelName = prop.model
+                local skin = tonumber(prop.skin) or 0
+                local modelSkinKey = string.lower(modelName or "") .. "#" .. skin
+                if modelName and not processedModelSkins[modelSkinKey] then
+                    processedModelSkins[modelSkinKey] = true
+                    propCount = propCount + 1
+                    local okNames, matNames = pcall(function()
+                        local names = {}
+                        if util.GetModelMaterials then
+                            names = util.GetModelMaterials(modelName) or {}
+                        elseif RTXMap.ModelMaterials then
+                            names = RTXMap.ModelMaterials(modelName) or {}
                         end
+                        -- util.GetModelMaterials always reports skin 0. Resolve the
+                        -- actual skin family used by this BSP static prop so every
+                        -- authored material variant enters the persistent world list.
+                        if RTXModelSkinResolver and RTXModelSkinResolver.GetMaterialNames then
+                            names = RTXModelSkinResolver.GetMaterialNames(modelName, skin, names)
+                        end
+                        return names
+                    end)
+                    for _, matName in ipairs(okNames and matNames or {}) do
+                        propTextures[matName] = true
+                        if add(matName) then propMatCount = propMatCount + 1 end
                     end
                 end
-                MsgC(Color(100, 255, 100), string.format("[RemixCategoryManager] Scanned %d unique static prop model/skin variants, added %d new textures\n", propCount, propMatCount))
-            else
-                MsgC(Color(255, 200, 100), "[RemixCategoryManager] GetStaticProps returned error or nil\n")
             end
+            MsgC(Color(100, 255, 100), string.format("[RemixCategoryManager] Scanned %d unique static prop model/skin variants, added %d new textures\n", propCount, propMatCount))
+        else
+            MsgC(Color(255, 200, 100), "[RemixCategoryManager] StaticProps returned error or nil\n")
         end
     end
 
-    -- Send the complete NikNaks-derived list to C++ after brushes,
+    -- Send the complete map-derived list to C++ after brushes,
     -- displacements, and static props have all been collected. C++ retains
     -- this list and categorizes materials that do not render until later.
     -- With World Geometry off it keeps none, so nothing drawn later becomes a decal for being in the map.
@@ -1988,6 +1930,86 @@ concommand.Add("rtx_clear_categories", function(ply, cmd, args)
     MsgC(Color(100, 255, 100), "[RemixCategoryManager] All category mappings cleared\n")
 end, nil, "Clear all hash-to-category mappings")
 
+-- rtx_look_hash on a displacement: the first of the map's displacements (RTXMap.Displacements) the line from the eye
+-- meets. A displacement's box is kept once its vertices have been read, so a look tests the cells of only the
+-- displacements the line can reach.
+local lookDisplacementBoxes = setmetatable({}, {__mode = "k"})
+
+-- The fraction (0 to 1) along a segment (start sx sy sz, direction dx dy dz) where it meets triangle a b c, from
+-- either side; nil when it does not.
+local function SegmentMeetsTriangle(sx, sy, sz, dx, dy, dz, a, b, c)
+    local e1x, e1y, e1z = b.x - a.x, b.y - a.y, b.z - a.z
+    local e2x, e2y, e2z = c.x - a.x, c.y - a.y, c.z - a.z
+    local px, py, pz = dy * e2z - dz * e2y, dz * e2x - dx * e2z, dx * e2y - dy * e2x
+    local det = e1x * px + e1y * py + e1z * pz
+    if det > -1e-9 and det < 1e-9 then return nil end
+    local inv = 1 / det
+    local tx, ty, tz = sx - a.x, sy - a.y, sz - a.z
+    local u = (tx * px + ty * py + tz * pz) * inv
+    if u < 0 or u > 1 then return nil end
+    local qx, qy, qz = ty * e1z - tz * e1y, tz * e1x - tx * e1z, tx * e1y - ty * e1x
+    local v = (dx * qx + dy * qy + dz * qz) * inv
+    if v < 0 or u + v > 1 then return nil end
+    local fraction = (e2x * qx + e2y * qy + e2z * qz) * inv
+    if fraction < 0 or fraction > 1 then return nil end
+    return fraction
+end
+
+-- A displacement's box from its vertices, {minx, miny, minz, maxx, maxy, maxz}; nil without vertices.
+local function DisplacementBox(displacement)
+    local box = lookDisplacementBoxes[displacement]
+    if box == nil then
+        box = false
+        for _, vertex in ipairs(displacement.vertices or {}) do
+            local p = vertex.pos
+            if not box then
+                box = {p.x, p.y, p.z, p.x, p.y, p.z}
+            else
+                box[1], box[2], box[3] = math.min(box[1], p.x), math.min(box[2], p.y), math.min(box[3], p.z)
+                box[4], box[5], box[6] = math.max(box[4], p.x), math.max(box[5], p.y), math.max(box[6], p.z)
+            end
+        end
+        lookDisplacementBoxes[displacement] = box
+    end
+    return box or nil
+end
+
+-- The displacement (its RTXMap record) the segment from startPos to endPos meets first, or nil. Each cell of its
+-- grid is tried cut along both diagonals, so the map's own cut is among them.
+local function TraceDisplacements(startPos, endPos)
+    local sx, sy, sz = startPos.x, startPos.y, startPos.z
+    local dx, dy, dz = endPos.x - sx, endPos.y - sy, endPos.z - sz
+    local lox, loy, loz = math.min(sx, endPos.x), math.min(sy, endPos.y), math.min(sz, endPos.z)
+    local hix, hiy, hiz = math.max(sx, endPos.x), math.max(sy, endPos.y), math.max(sz, endPos.z)
+    local best, bestFraction = nil, math.huge
+    local function try(displacement, a, b, c)
+        local fraction = SegmentMeetsTriangle(sx, sy, sz, dx, dy, dz, a, b, c)
+        if fraction and fraction < bestFraction then best, bestFraction = displacement, fraction end
+    end
+    for _, displacement in ipairs(RTXMap.Displacements()) do
+        local box = DisplacementBox(displacement)
+        -- A unit of slack, for a line along the box's side
+        if box and box[1] <= hix + 1 and box[4] >= lox - 1 and box[2] <= hiy + 1 and box[5] >= loy - 1
+            and box[3] <= hiz + 1 and box[6] >= loz - 1 then
+            local vertices, size = displacement.vertices, displacement.size or 0
+            for row = 0, size - 2 do
+                for column = 0, size - 2 do
+                    local i = row * size + column + 1
+                    local a, b, c, d = vertices[i], vertices[i + 1], vertices[i + size], vertices[i + size + 1]
+                    if a and b and c and d then
+                        a, b, c, d = a.pos, b.pos, c.pos, d.pos
+                        try(displacement, a, b, d)
+                        try(displacement, a, d, c)
+                        try(displacement, a, b, c)
+                        try(displacement, b, d, c)
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
 --[[
     Console command to get texture hash of the surface the player is currently looking at.
     Useful for cross-referencing what Remix reports vs what the Lua tracker has.
@@ -2006,26 +2028,26 @@ concommand.Add("rtx_look_hash", function(ply, cmd, args)
     end
 
     -- GMod returns "**displacement**" for displacement surfaces instead of the material name.
-    -- Fall back to a NikNaks BSP trace to get the actual face and its material.
+    -- Fall back to the map's own displacements to get the actual face and its material.
     if texName == "**displacement**" then
-        if not NikNaks or not NikNaks.CurrentMap then
-            MsgC(Color(255, 100, 100), "[RTX Look Hash] Hit a displacement but NikNaks is not available\n")
+        if not (RTXMap and RTXMap.Ready()) then
+            MsgC(Color(255, 100, 100), "[RTX Look Hash] Hit a displacement but the map could not be read\n")
             return
         end
         local eyePos = LocalPlayer():EyePos()
         local endPos = trace.HitPos + LocalPlayer():GetAimVector() * 5
-        local bspTrace = NikNaks.CurrentMap:SurfaceTraceLine(eyePos, endPos)
-        if not bspTrace.Hit or not bspTrace.Face then
-            MsgC(Color(255, 100, 100), "[RTX Look Hash] NikNaks BSP trace did not hit a face\n")
+        local face = TraceDisplacements(eyePos, endPos)
+        if not face then
+            MsgC(Color(255, 100, 100), "[RTX Look Hash] The line met none of the map's displacements\n")
             return
         end
-        local mat = bspTrace.Face:GetMaterial()
+        local mat = isstring(face.material) and face.material ~= "" and Material(face.material) or nil
         if not mat then
             MsgC(Color(255, 100, 100), "[RTX Look Hash] Could not get material from BSP face\n")
             return
         end
         texName = mat:GetName()
-        MsgC(Color(200, 200, 200), "[RTX Look Hash] (displacement — resolved via NikNaks BSP trace)\n")
+        MsgC(Color(200, 200, 200), "[RTX Look Hash] (displacement — resolved through the map's displacements)\n")
     end
 
     -- Normalize to the form the tracker uses (no materials/ prefix, no .vmt, no maps/<map>/ prefix, no _wvt_patch)
@@ -2657,12 +2679,12 @@ local function AutoInitFunction()
         return
     end
     
-    -- Get delay from ConVar (default 5 seconds to ensure NikNaks is ready)
+    -- Get delay from ConVar (so the map and its textures are ready)
     local delay = GetConVar("rtx_auto_categorize_delay"):GetFloat()
     
     MsgC(Color(200, 200, 200), string.format("[RemixCategoryManager] Will parse BSP and send world textures to C++ in %.1f seconds...\n", delay))
     
-    -- Wait for NikNaks and textures to be ready, then run full categorization
+    -- Wait for the map and its textures to be ready, then run full categorization
     local token = currentMapToken
     timer.Simple(delay, function()
         if token ~= currentMapToken then return end -- set for a map that is gone
@@ -2801,18 +2823,14 @@ local function GetModelMaterialNames(ent, modelName)
         return util.GetModelMaterials(modelName) or {}
     end
 
-    -- The engine already knows the model's materials. NikNaks.ModelMaterials extracts every
+    -- The engine already knows the model's materials. RTXMap.ModelMaterials extracts every
     -- mesh of the model (util.GetModelMeshes) to find them: tens of ms for a character.
     local names = ent:GetMaterials()
     if names and #names > 0 then return names end
 
     names = {}
-    if NikNaks and NikNaks.ModelMaterials then
-        for _, mat in pairs(NikNaks.ModelMaterials(modelName) or {}) do
-            if mat and mat.GetName then
-                table.insert(names, mat:GetName())
-            end
-        end
+    if RTXMap and RTXMap.ModelMaterials then
+        names = RTXMap.ModelMaterials(modelName) or {}
     end
     return names
 end
@@ -2948,19 +2966,13 @@ end, nil, "Manually mark a material as decal by name")
 concommand.Add("rtx_send_world_textures", function()
     MsgC(Color(100, 200, 255), "[RemixCategoryManager] Manually parsing BSP...\n")
     
-    if not NikNaks or not NikNaks.CurrentMap then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: NikNaks not available!\n")
-        return
-    end
-    
-    local bsp = NikNaks.CurrentMap
-    if not bsp or not bsp.GetTextures then
-        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: BSP not loaded!\n")
+    if not (RTXMap and RTXMap.Ready()) then
+        MsgC(Color(255, 100, 100), "[RemixCategoryManager] Error: the map could not be read!\n")
         return
     end
     
     local textures = {}
-    local ok, bspTextures = pcall(function() return bsp:GetTextures() end)
+    local ok, bspTextures = pcall(RTXMap.MaterialNames)
     
     if ok and bspTextures then
         textures = bspTextures

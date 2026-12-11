@@ -1,8 +1,7 @@
 -- Disables source engine world rendering and replaces it with chunked mesh rendering instead, fixes engine culling issues. 
 -- MAJOR THANK YOU to the creator of NikNaks, a lot of this would not be possible without it.
 if not CLIENT then return end
--- cl_rtx.lua has loaded NikNaks or the fixes' own reader in its place (ADR 0388).
-if NikNaks == nil then require("niknaks") end
+-- The map comes from the RTX fixes' map interface, RTXMap (remixlua/rtx_map.lua, ADR 0390), which cl_rtx.lua starts.
 local RenderCore = include("remixlua/cl/customrender/render_core.lua") or RemixRenderCore
 
 -- ConVars
@@ -61,21 +60,26 @@ local function ValidateVertex(pos)
     return true
 end
 
-local function IsBrushEntity(face)
-    if not face then return false end
-    
-    -- First check if it's a brush model
-    if face.__bmodel and face.__bmodel > 0 then
-        return true -- Any non-zero bmodel index indicates it's a brush entity
+-- The material of a map surface, made from the map's name for it once per name.
+local surfaceMaterials = {}
+local function GetSurfaceMaterial(name)
+    if not name or name == "" then return nil end
+    local material = surfaceMaterials[name]
+    if material == nil then
+        material = Material(name)
+        surfaceMaterials[name] = material
     end
-    
-    -- Secondary check for brush entities using parent entity
-    local parent = face.__parent
-    if parent and isentity(parent) and parent:GetClass() then
-        -- If the face has a valid parent entity, it's likely a brush entity
+    return material
+end
+
+local function IsBrushEntity(surf)
+    if not surf then return false end
+
+    -- A face of any brush model but the world's belongs to a brush entity
+    if not surf.world then
         return true
     end
-    
+
     return false
 end
 
@@ -84,10 +88,10 @@ local function IsReflectiveGlassMaterial(matName)
     return matName:lower():find("glass/reflectiveglass", 1, true) ~= nil
 end
 
-local function IsSkyboxFace(face)
-    if not face then return false end
-    
-    local material = face:GetMaterial()
+local function IsSkyboxFace(surf)
+    if not surf then return false end
+
+    local material = GetSurfaceMaterial(surf.material)
     if not material then return false end
     
     local matName = material:GetName():lower()
@@ -131,7 +135,7 @@ end
 -- Triangles sorted by Morton code are spatially coherent, which gives the
 -- GPU BVH builder better BLAS quality and improves ray traversal performance.
 --
--- Each face record is {face=..., cx=..., cy=..., cz=...} where cx/cy/cz is the
+-- Each face record is {surf=..., cx=..., cy=..., cz=...} where cx/cy/cz is the
 -- face centroid.  Source maps fit inside ±32768 world units; we map that range
 -- to [0, 1023] for 10-bit per-axis Morton encoding (30-bit total code).
 local _bit = bit
@@ -266,7 +270,7 @@ local function BuildMapMeshes(cancelToken)
     totalVertexCount = 0
     UpdateWorldReady()
     
-    if not NikNaks or not NikNaks.CurrentMap then return end
+    if not (RTXMap and RTXMap.Ready()) then return end
 
     print("[RTX Fixes] Building chunked meshes...")
     local startTime = SysTime()
@@ -285,9 +289,9 @@ local function BuildMapMeshes(cancelToken)
         local batchCount = 0
         local processed = 0
         for _, rec in ipairs(faces) do
-            local verts = rec.face:GenerateVertexTriangleData()
+            local verts = RTXMap.Triangles(rec.surf)
             if verts then
-                
+
                 local faceValid = true
                 for _, vert in ipairs(verts) do
                     if not ValidateVertex(vert.pos) then
@@ -366,32 +370,31 @@ local function BuildMapMeshes(cancelToken)
         local skyMins, skyMaxs
         local skyPos, skyScale
         skyboxWorldMatrix = nil
-        if NikNaks.CurrentMap and NikNaks.CurrentMap.HasSkyBox and NikNaks.CurrentMap:HasSkyBox() and NikNaks.CurrentMap.GetSkyboxSize then
-            local okSky, mins, maxs = pcall(function() return NikNaks.CurrentMap:GetSkyboxSize() end)
-            if okSky and mins and maxs then
-                hasSkyAABB = true
-                skyMins, skyMaxs = mins, maxs
-                skyPos = NikNaks.CurrentMap:GetSkyBoxPos()
-                skyScale = NikNaks.CurrentMap:GetSkyBoxScale() or 16
-                -- Build a matrix: worldPos = (pos - skyPos) * skyScale
-                -- Matrix order: Scale first, then Translate by -skyPos*skyScale
-                local m = Matrix()
-                m:Scale(Vector(skyScale, skyScale, skyScale))
-                m:Translate(-skyPos)
-                skyboxWorldMatrix = m
-            end
+        local okSky, sky = pcall(RTXMap.Sky)
+        if okSky and sky then
+            hasSkyAABB = true
+            skyMins, skyMaxs = sky.mins, sky.maxs
+            skyPos = sky.origin
+            skyScale = sky.scale or 16
+            -- Build a matrix: worldPos = (pos - skyPos) * skyScale
+            -- Matrix order: Scale first, then Translate by -skyPos*skyScale
+            local m = Matrix()
+            m:Scale(Vector(skyScale, skyScale, skyScale))
+            m:Translate(-skyPos)
+            skyboxWorldMatrix = m
         end
 
-        -- Sort faces into chunks with time-budgeted yields
-        local okLeafs, allLeafs = pcall(function() return NikNaks.CurrentMap:GetLeafs() end)
-        if not okLeafs or not allLeafs then
-            ErrorNoHalt("[RTX Fixes] GetLeafs failed\n")
+        -- Sort faces into chunks with time-budgeted yields. RTXMap.Surfaces() gives the faces of the leafs inside
+        -- the map, displacements included, each once: a BSP face is listed in every leaf it touches, and meshing
+        -- each listing stacked coplanar duplicates in the scene.
+        local okSurfaces, surfaces = pcall(RTXMap.Surfaces)
+        if not okSurfaces or not surfaces then
+            ErrorNoHalt("[RTX Fixes] RTXMap.Surfaces failed: " .. tostring(surfaces) .. "\n")
             return
         end
         buildState.active = true
         buildState.processed = 0
-        buildState.total = 0
-        for _ in pairs(allLeafs) do buildState.total = buildState.total + 1 end
+        buildState.total = #surfaces
 
         -- Accumulate world (non-skybox) face vertex bounds during the face scan
         -- so skybox faces can later be clipped to remove overlap with the main map.
@@ -399,146 +402,111 @@ local function BuildMapMeshes(cancelToken)
         local worldFaceMaxs = Vector(-math_huge, -math_huge, -math_huge)
 
         local faceCheckCounter = 0
-        -- A BSP face is listed in every leaf it touches; without this each shared
-        -- face was meshed once per leaf, stacking coplanar duplicates in the scene.
-        local seenFaces = {}
-        for _, leaf in pairs(allLeafs) do
-            if cancelToken and cancelToken.cancelled then return end
-            if leaf and not leaf:IsOutsideMap() then
-                local okFaces, leafFaces = pcall(function() return leaf:GetFaces(true) end)
-                if leafFaces then
-                    for _, face in pairs(leafFaces) do
-                        -- Check cancellation every 100 faces to avoid long delays
-                        faceCheckCounter = faceCheckCounter + 1
-                        if faceCheckCounter >= 100 then
-                            faceCheckCounter = 0
-                            if cancelToken and cancelToken.cancelled then return end
-                        end
-                        local process = true
-                        local mirrorOverride = false
-                        local faceId = face and face:GetIndex() or -1
-                        if faceId >= 0 then
-                            if seenFaces[faceId] then
-                                face = nil
-                            else
-                                seenFaces[faceId] = true
-                            end
-                        end
-                        if not face or face:IsDisplacement() or IsSkyboxFace(face) then
-                            process = false
-                        elseif IsBrushEntity(face) then
-                            -- Allow brush entities whose face material is reflective glass
-                            if CONVARS.REFLECTIVE_GLASS:GetBool() then
-                                local bmat = face:GetMaterial()
-                                if bmat and IsReflectiveGlassMaterial(bmat:GetName()) then
-                                    mirrorOverride = true
-                                else
-                                    process = false
-                                end
-                            else
-                                process = false
-                            end
-                        elseif not face:ShouldRender() then
-                            process = false
-                        end
-                        if process then
-                            local vertices = face:GetVertexs()
-                            if not vertices or #vertices == 0 then
-                                process = false
-                            else
-                                -- Optimized center calculation using reusable vector
-                                _tempCenter:Zero()
-                                local vertCount = #vertices
-                                for i = 1, vertCount do
-                                    local vert = vertices[i]
-                                    if vert then _tempCenter:Add(vert) end
-                                end
-                                _tempCenter:Div(vertCount)
-                                -- Mirror glass is always world-space; never treat as skybox geometry
-                                local isInSkybox = not mirrorOverride and hasSkyAABB and _tempCenter.WithinAABox and _tempCenter:WithinAABox(skyMins, skyMaxs)
+        for _, surf in ipairs(surfaces) do
+            -- Check cancellation every 100 surfaces to avoid long delays
+            faceCheckCounter = faceCheckCounter + 1
+            if faceCheckCounter >= 100 then
+                faceCheckCounter = 0
+                if cancelToken and cancelToken.cancelled then return end
+            end
+            local process = true
+            local mirrorOverride = false
+            if surf.displacement or IsSkyboxFace(surf) then
+                process = false
+            elseif IsBrushEntity(surf) then
+                -- Allow brush entities whose face material is reflective glass
+                if CONVARS.REFLECTIVE_GLASS:GetBool() then
+                    local bmat = GetSurfaceMaterial(surf.material)
+                    if bmat and IsReflectiveGlassMaterial(bmat:GetName()) then
+                        mirrorOverride = true
+                    else
+                        process = false
+                    end
+                else
+                    process = false
+                end
+            elseif not surf.drawn then
+                process = false
+            end
+            if process then
+                local vertices = RTXMap.Corners(surf)
+                if not vertices or #vertices == 0 then
+                    process = false
+                else
+                    -- Optimized center calculation using reusable vector
+                    _tempCenter:Zero()
+                    local vertCount = #vertices
+                    for i = 1, vertCount do
+                        local vert = vertices[i]
+                        if vert then _tempCenter:Add(vert) end
+                    end
+                    _tempCenter:Div(vertCount)
+                    -- Mirror glass is always world-space; never treat as skybox geometry
+                    local isInSkybox = not mirrorOverride and hasSkyAABB and _tempCenter.WithinAABox and _tempCenter:WithinAABox(skyMins, skyMaxs)
 
-                                -- Expand world AABB from non-skybox face vertices
-                                if not isInSkybox then
-                                    for _, vert in ipairs(vertices) do
-                                        if vert.x < worldFaceMins.x then worldFaceMins.x = vert.x end
-                                        if vert.y < worldFaceMins.y then worldFaceMins.y = vert.y end
-                                        if vert.z < worldFaceMins.z then worldFaceMins.z = vert.z end
-                                        if vert.x > worldFaceMaxs.x then worldFaceMaxs.x = vert.x end
-                                        if vert.y > worldFaceMaxs.y then worldFaceMaxs.y = vert.y end
-                                        if vert.z > worldFaceMaxs.z then worldFaceMaxs.z = vert.z end
-                                    end
-                                end
-
-                                local material, matName
-                                local faceMat = not mirrorOverride and face:GetMaterial()
-                                if faceMat then
-                                    matName = faceMat:GetName()
-                                    -- World faces using the reflective glass material also get the mirror override
-                                    if CONVARS.REFLECTIVE_GLASS:GetBool() and IsReflectiveGlassMaterial(matName) then
-                                        mirrorOverride = true
-                                    end
-                                end
-                                if mirrorOverride then
-                                    matName = MIRROR_MATERIAL_NAME
-                                    material = RenderCore and RenderCore.GetMaterial and RenderCore.GetMaterial(matName) or Material(matName)
-                                elseif matName and IsMaterialAllowed(matName) then
-                                    material = RenderCore and RenderCore.GetMaterial and RenderCore.GetMaterial(matName) or faceMat
-                                end
-
-                                if material then
-                                    -- Mirror glass is always opaque; other faces respect translucency
-                                    local chunkGroup = (mirrorOverride or not face:IsTranslucent()) and chunks.opaque or chunks.translucent
-                                    -- Include skybox flag in key so world and skybox faces with
-                                    -- the same material never get merged into one group (wrong matrix)
-                                    local groupKey = isInSkybox and (matName .. "\0sky") or matName
-                                    chunkGroup[groupKey] = chunkGroup[groupKey] or {
-                                        material = material,
-                                        faces    = {},
-                                        isSkybox = isInSkybox
-                                    }
-                                    -- Store face + centroid so Morton sort can run after the scan
-                                    local rec = chunkGroup[groupKey].faces
-                                    rec[#rec + 1] = {
-                                        face = face,
-                                        cx   = _tempCenter.x,
-                                        cy   = _tempCenter.y,
-                                        cz   = _tempCenter.z,
-                                    }
-                                end
-                            end
+                    -- Expand world AABB from non-skybox face vertices
+                    if not isInSkybox then
+                        for _, vert in ipairs(vertices) do
+                            if vert.x < worldFaceMins.x then worldFaceMins.x = vert.x end
+                            if vert.y < worldFaceMins.y then worldFaceMins.y = vert.y end
+                            if vert.z < worldFaceMins.z then worldFaceMins.z = vert.z end
+                            if vert.x > worldFaceMaxs.x then worldFaceMaxs.x = vert.x end
+                            if vert.y > worldFaceMaxs.y then worldFaceMaxs.y = vert.y end
+                            if vert.z > worldFaceMaxs.z then worldFaceMaxs.z = vert.z end
                         end
-                        if SysTime() - frameStartTime > frameBudget then
-                            -- Publish world face bounds incrementally so the displacement
-                            -- renderer (running concurrently) can use them at clip time.
-                            if hasSkyAABB and worldFaceMins.x < math_huge and RenderCore and RenderCore.ExpandWorldGeometryAABB then
-                                RenderCore.ExpandWorldGeometryAABB(worldFaceMins, worldFaceMaxs)
-                            end
-                            coroutine.yield()
-                            local spent = SysTime() - frameStartTime
-                            if RenderCore and RenderCore.UpdateFrameBudget then
-                                frameBudget = RenderCore.UpdateFrameBudget(spent, frameBudget)
-                            else
-                                -- Fallback: simple adaptation
-                                if spent > frameBudget * 1.2 then
-                                    frameBudget = math.max(0.001, frameBudget * 0.95)
-                                elseif spent < frameBudget * 0.8 then
-                                    frameBudget = math.min(0.006, frameBudget * 1.05)
-                                end
-                            end
-                            frameStartTime = SysTime()
-                            -- More frequent cancellation checks after yield
-                            if cancelToken and cancelToken.cancelled then return end
+                    end
+
+                    local material, matName
+                    local faceMat = not mirrorOverride and GetSurfaceMaterial(surf.material)
+                    if faceMat then
+                        matName = faceMat:GetName()
+                        -- World faces using the reflective glass material also get the mirror override
+                        if CONVARS.REFLECTIVE_GLASS:GetBool() and IsReflectiveGlassMaterial(matName) then
+                            mirrorOverride = true
                         end
+                    end
+                    if mirrorOverride then
+                        matName = MIRROR_MATERIAL_NAME
+                        material = RenderCore and RenderCore.GetMaterial and RenderCore.GetMaterial(matName) or Material(matName)
+                    elseif matName and IsMaterialAllowed(matName) then
+                        material = RenderCore and RenderCore.GetMaterial and RenderCore.GetMaterial(matName) or faceMat
+                    end
+
+                    if material then
+                        -- Mirror glass is always opaque; other faces respect translucency
+                        local chunkGroup = (mirrorOverride or not surf.translucent) and chunks.opaque or chunks.translucent
+                        -- Include skybox flag in key so world and skybox faces with
+                        -- the same material never get merged into one group (wrong matrix)
+                        local groupKey = isInSkybox and (matName .. "\0sky") or matName
+                        chunkGroup[groupKey] = chunkGroup[groupKey] or {
+                            material = material,
+                            faces    = {},
+                            isSkybox = isInSkybox
+                        }
+                        -- Store face + centroid so Morton sort can run after the scan
+                        local rec = chunkGroup[groupKey].faces
+                        rec[#rec + 1] = {
+                            surf = surf,
+                            cx   = _tempCenter.x,
+                            cy   = _tempCenter.y,
+                            cz   = _tempCenter.z,
+                        }
                     end
                 end
             end
             buildState.processed = buildState.processed + 1
             if SysTime() - frameStartTime > frameBudget then
+                -- Publish world face bounds incrementally so the displacement
+                -- renderer (running concurrently) can use them at clip time.
+                if hasSkyAABB and worldFaceMins.x < math_huge and RenderCore and RenderCore.ExpandWorldGeometryAABB then
+                    RenderCore.ExpandWorldGeometryAABB(worldFaceMins, worldFaceMaxs)
+                end
                 coroutine.yield()
                 local spent = SysTime() - frameStartTime
                 if RenderCore and RenderCore.UpdateFrameBudget then
                     frameBudget = RenderCore.UpdateFrameBudget(spent, frameBudget)
                 else
+                    -- Fallback: simple adaptation
                     if spent > frameBudget * 1.2 then
                         frameBudget = math.max(0.001, frameBudget * 0.95)
                     elseif spent < frameBudget * 0.8 then
@@ -546,6 +514,8 @@ local function BuildMapMeshes(cancelToken)
                     end
                 end
                 frameStartTime = SysTime()
+                -- More frequent cancellation checks after yield
+                if cancelToken and cancelToken.cancelled then return end
             end
         end
 
@@ -568,7 +538,7 @@ local function BuildMapMeshes(cancelToken)
         -- Clipping stats accumulated across CreateSkyboxMeshGroupBaked calls
         local mwrSkyClipStats = { groupsIn = 0, trisIn = 0, trisOut = 0, groupsEmpty = 0 }
 
-        -- Auto clip margin: scan projected sky face vertices (cheap GetVertexs(), no triangle data)
+        -- Auto clip margin: scan projected sky face vertices (cheap RTXMap.Corners(), no triangle data)
         -- to measure how far sky geometry bleeds above the map floor and into/past the world AABB.
         --
         -- The algorithm only activates when at least one projected sky vertex lands INSIDE the
@@ -593,7 +563,7 @@ local function BuildMapMeshes(cancelToken)
                 for _, groupData in pairs(chunkSet) do
                     if groupData.isSkybox then
                         for _, rec in ipairs(groupData.faces) do
-                            local verts = rec.face:GetVertexs()
+                            local verts = RTXMap.Corners(rec.surf)
                             if verts then
                                 for _, vert in ipairs(verts) do
                                     local px = (vert.x - spx) * sc
@@ -694,7 +664,7 @@ local function BuildMapMeshes(cancelToken)
             -- Collect all face vertices, bake to world space
             local allVerts = {}
             for _, rec in ipairs(faces) do
-                local verts = rec.face:GenerateVertexTriangleData()
+                local verts = RTXMap.Triangles(rec.surf)
                 if verts then
                     for _, vert in ipairs(verts) do
                         if ValidateVertex(vert.pos) then

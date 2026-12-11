@@ -1,5 +1,5 @@
-"""Verify the RTX fixes' NikNaks fallback (ADR 0388): the native patch niknaks-fallback (the twenty-third), its
-complete files and SDK-free C++ regression, the Lua that stands in for NikNaks, and the autoruns that use it."""
+"""Verify the RTX fixes' map reader (ADR 0388): the native patch niknaks-fallback (the twenty-third), its complete
+files and SDK-free C++ regression. The Lua over it, the map interface, is test_rtx_map.py's (ADR 0390)."""
 import hashlib
 import json
 import os
@@ -16,10 +16,6 @@ FOLDER = LICENSES / 'niknaks-fallback'
 PATCH = FOLDER / 'niknaks-fallback.patch'
 BEFORE = '36a904743cf8db2cce1a886c0a9a4c1060afdf2d'
 TREE = 'a882f07bcd48e1e3097aba5fb27f45ca2ffeb094'
-LUA = REPO / 'packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua'
-LUAJIT = shutil.which('luajit') or next((str(path) for path in [
-    Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
-] if path.is_file()), None)
 
 
 def blob_id(path):
@@ -88,52 +84,6 @@ class NativePatchTests(unittest.TestCase):
         result = run_regression(FOLDER / 'tests/map_reader_test.cpp')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS map reader', result.stdout)
-
-
-class LuaTests(unittest.TestCase):
-    @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
-    def test_the_fallback_answers_as_the_fixes_expect(self):
-        result = subprocess.run([LUAJIT, str(Path(__file__).with_name('niknaks_fallback_harness.lua')), str(REPO)],
-                                cwd=REPO, capture_output=True, encoding='utf-8', errors='replace', timeout=30)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('PASS niknaks fallback', result.stdout)
-
-    def test_cl_rtx_keeps_loading_without_niknaks(self):
-        source = text(LUA / 'autorun/cl_rtx.lua')
-        self.assertNotRegex(source, r'(?m)^require\("niknaks"\)')
-        attempt = source.index('pcall(function() require("niknaks") end)')
-        fallback = source.index('include("remixlua/niknaks_fallback.lua")')
-        install = source.index('RTXNikNaksFallback.Install()')
-        self.assertLess(source.index('NATIVELOADER_RTX_NORMAL_LOAD'), attempt)
-        self.assertLess(attempt, fallback)
-        self.assertLess(fallback, install)
-        self.assertLess(install, source.index('LoadSubAddons()'))
-        self.assertIn('CreateClientConVar("rtx_niknaks_fallback", "0", true, false', source)
-        # The native module is chosen before: the reader is in it.
-        self.assertLess(source.index('loadNative("RTXFixesBinary"'), attempt)
-
-    def test_server_and_sub_files_do_not_stop_without_niknaks(self):
-        server = text(LUA / 'autorun/sv_rtx.lua')
-        self.assertIn('pcall(function() require("niknaks") end)', server)
-        self.assertNotRegex(server, r'(?m)^\s*require\("niknaks"\)')
-        self.assertIn('AddCSLuaFile("remixlua/niknaks_fallback.lua")', server)
-        for name in ('remixlua/cl/cl_rtx_light_updater.lua', 'remixlua/cl/customrender/cl_displacement_renderer.lua',
-                     'remixlua/cl/customrender/cl_rtx_meshed_world_renderer.lua',
-                     'remixlua/cl/customrender/cl_rtx_skybox_boundary_renderer.lua'):
-            with self.subTest(name=name):
-                source = text(LUA / name)
-                self.assertIn('if NikNaks == nil then require("niknaks") end', source)
-                self.assertNotRegex(source, r'(?m)^require\("niknaks"\)')
-        # ADR 0389: the package carries no NikNaks. No part provides includes/modules/niknaks.lua, so on a server that
-        # blocks client Lua the multiplayer initializer hands require("niknaks") to the game's own require.
-        modules = [p for p in (REPO / 'packages').rglob('niknaks.lua') if 'includes' in p.parts]
-        self.assertEqual(modules, [])
-        self.assertFalse((REPO / 'packages/fixes/garrysmod/garrysmod/addons/niknaks').exists())
-        # A real NikNaks loaded after the fallback compares NikNaks.VERSION with its own before it takes over.
-        fallback = text(LUA / 'remixlua/niknaks_fallback.lua')
-        self.assertRegex(fallback, r'(?m)^\s+VERSION = 0,$')
-        self.assertRegex(fallback, r'(?m)^\s+Version = 0,$')
-        self.assertTrue((LUA / 'remixlua/niknaks_fallback.lua').is_file())
 
 
 if __name__ == '__main__':

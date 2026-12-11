@@ -2,8 +2,7 @@
 -- Useful for identifying map leaks or the "non-playable" boundary.
 
 if not CLIENT then return end
--- cl_rtx.lua has loaded NikNaks or the fixes' own reader in its place (ADR 0388).
-if NikNaks == nil then require("niknaks") end
+-- The map comes from the RTX fixes' map interface, RTXMap (remixlua/rtx_map.lua, ADR 0390), which cl_rtx.lua starts.
 local RenderCore = include("remixlua/cl/customrender/render_core.lua") or RemixRenderCore
 
 -- ConVars
@@ -53,9 +52,21 @@ local function ValidateVertex(pos)
     return true
 end
 
-local function IsSkyboxFace(face)
-    if not face then return false end
-    local material = face:GetMaterial()
+-- The material of a map surface, made from the map's name for it once per name.
+local surfaceMaterials = {}
+local function GetSurfaceMaterial(name)
+    if not name or name == "" then return nil end
+    local material = surfaceMaterials[name]
+    if material == nil then
+        material = Material(name)
+        surfaceMaterials[name] = material
+    end
+    return material
+end
+
+local function IsSkyboxFace(surf)
+    if not surf then return false end
+    local material = GetSurfaceMaterial(surf.material)
     if not material then return false end
     local matName = material:GetName():lower()
     return matName:find("tools/toolsskybox", 1, true) ~= nil or
@@ -149,7 +160,7 @@ local function BuildSkyboxMeshes(cancelToken)
     CleanupMeshes()
     local totalVertexCount = 0
     
-    if not NikNaks or not NikNaks.CurrentMap then return end
+    if not (RTXMap and RTXMap.Ready()) then return end
     print("[RTX SBR] Building skybox boundary meshes...")
     local startTime = SysTime()
 
@@ -161,52 +172,40 @@ local function BuildSkyboxMeshes(cancelToken)
         local chunkSize = CONVARS.CHUNK_SIZE:GetInt()
         local debugMat = GetDebugMaterial()
 
-        local ok, allLeafs = pcall(function() return NikNaks.CurrentMap:GetLeafs() end)
-        if not ok or not allLeafs then return end
+        -- The faces of the leafs inside the map, displacements included, each once (a BSP face is listed in every
+        -- leaf it touches; each is meshed only once).
+        local ok, surfaces = pcall(RTXMap.Surfaces)
+        if not ok or not surfaces then return end
 
         buildState.active = true
-        buildState.total = 0
-        for _ in pairs(allLeafs) do buildState.total = buildState.total + 1 end
+        buildState.total = #surfaces
         buildState.processed = 0
 
-        -- A BSP face is listed in every leaf it touches; mesh each one only once.
-        local seenFaces = {}
-        for _, leaf in pairs(allLeafs) do
+        for _, surf in ipairs(surfaces) do
             if cancelToken and cancelToken.cancelled then return end
 
-            -- Only process leaves that might have skybox faces (usually outer leaves)
-            if leaf then
-                local okFaces, leafFaces = pcall(function() return leaf:GetFaces(true) end)
-                if leafFaces then
-                    for _, face in pairs(leafFaces) do
-                        local faceId = face:GetIndex()
-                        local firstTime = faceId < 0 or not seenFaces[faceId]
-                        if faceId >= 0 then seenFaces[faceId] = true end
-                        -- THE CORE FILTER LOGIC: Only allow Skybox faces
-                        if firstTime and IsSkyboxFace(face) then
-                            local vertices = face:GetVertexs()
-                            if vertices and #vertices > 0 then
-                                -- Calculate center for chunking
-                                local cx, cy, cz = 0, 0, 0
-                                for _, v in ipairs(vertices) do
-                                    cx = cx + v.x
-                                    cy = cy + v.y
-                                    cz = cz + v.z
-                                end
-                                cx = cx / #vertices
-                                cy = cy / #vertices
-                                cz = cz / #vertices
-
-                                local chunkX = math_floor(cx / chunkSize)
-                                local chunkY = math_floor(cy / chunkSize)
-                                local chunkZ = math_floor(cz / chunkSize)
-                                local chunkKey = GetChunkKey(chunkX, chunkY, chunkZ)
-
-                                chunks[chunkKey] = chunks[chunkKey] or { faces = {} }
-                                table_insert(chunks[chunkKey].faces, face)
-                            end
-                        end
+            -- THE CORE FILTER LOGIC: Only allow Skybox faces
+            if IsSkyboxFace(surf) then
+                local vertices = RTXMap.Corners(surf)
+                if vertices and #vertices > 0 then
+                    -- Calculate center for chunking
+                    local cx, cy, cz = 0, 0, 0
+                    for _, v in ipairs(vertices) do
+                        cx = cx + v.x
+                        cy = cy + v.y
+                        cz = cz + v.z
                     end
+                    cx = cx / #vertices
+                    cy = cy / #vertices
+                    cz = cz / #vertices
+
+                    local chunkX = math_floor(cx / chunkSize)
+                    local chunkY = math_floor(cy / chunkSize)
+                    local chunkZ = math_floor(cz / chunkSize)
+                    local chunkKey = GetChunkKey(chunkX, chunkY, chunkZ)
+
+                    chunks[chunkKey] = chunks[chunkKey] or { faces = {} }
+                    table_insert(chunks[chunkKey].faces, surf)
                 end
             end
 
@@ -223,8 +222,8 @@ local function BuildSkyboxMeshes(cancelToken)
             if cancelToken and cancelToken.cancelled then return end
             
             local batchVerts = {}
-            for _, face in ipairs(group.faces) do
-                local verts = face:GenerateVertexTriangleData()
+            for _, surf in ipairs(group.faces) do
+                local verts = RTXMap.Triangles(surf)
                 if verts then
                     for _, v in ipairs(verts) do
                         if ValidateVertex(v.pos) then

@@ -1,6 +1,6 @@
 # fixes_selection_harness.lua
 
-Run `luajit tools/tests/fixes_selection_harness.lua <worktree>`. It executes the real fixes autorun in fresh client realms up to the NikNaks handoff. Both lines report the same Lua branch string. Cases cover the two on-disk DLL layouts, both or neither file present, incorrect layout hints in both directions, Lua source prefixes, preservation of unrelated errors including non-string objects, and the multiplayer missing-module message. A double mismatch must print one line naming both attempts in order and propagate the exact second error.
+Run `luajit tools/tests/fixes_selection_harness.lua <worktree>`. It executes the real fixes autorun in fresh client realms up to the handoff to the fixes' map interface (`remixlua/rtx_map.lua`, ADR 0390). Both lines report the same Lua branch string. Cases cover the two on-disk DLL layouts, both or neither file present, incorrect layout hints in both directions, Lua source prefixes, preservation of unrelated errors including non-string objects, and the multiplayer missing-module message. A double mismatch must print one line naming both attempts in order and propagate the exact second error.
 
 The harness also runs the shipped Water and debug adapters in each realm. Both layouts exercise native success,
 a corrected hint, an unrelated failure on either attempt, two mismatches and neither binary installed. Missing or

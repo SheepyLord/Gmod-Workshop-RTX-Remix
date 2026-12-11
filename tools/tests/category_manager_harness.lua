@@ -1,5 +1,6 @@
 -- Regression for the RTX fixes' automatic categorization (ADR 0213), without a game: the packaged
--- cl_remix_category_0_manager.lua against stand-ins for GMod, NikNaks and the native RemixMaterial API.
+-- cl_remix_category_0_manager.lua against stand-ins for GMod, the fixes' map interface (RTXMap) and the native
+-- RemixMaterial API.
 -- Usage: luajit tools/tests/category_manager_harness.lua <cl_remix_category_0_manager.lua>
 local path = assert(arg[1], "usage: category_manager_harness.lua <cl_remix_category_0_manager.lua>")
 
@@ -58,7 +59,7 @@ local mapName = "gm_test"
 game = {GetMap = function() return mapName end}
 ents = {GetAll = function() return {} end}
 local propMaterials = {["models/props/crate.mdl"] = {"models/props/crate_sheet"}}
-util = {GetModelMaterials = function(model) return propMaterials[model] or {} end}
+util = {} -- no GetModelMaterials, as in the game: static props' materials come from RTXMap.ModelMaterials
 
 -- Materials: name -> {shader, kv (key values), ints, throws}. Unknown names are error materials.
 local mats = {}
@@ -101,18 +102,39 @@ RemixMaterial = {
     SetDecalCategorization = function() end, SetEmissiveCategorization = function() end, SetDebugOutput = function() end,
 }
 
--- The map: two brushes, a $decal overlay, glass, a material that cannot be read, a blended displacement (its runtime
--- patch material's name) and a static prop.
-local function face(material) return {IsDisplacement = function() return true end, GetMaterial = function() return Material(material) end} end
-local bsp = {
-    GetTextures = function() return {"concrete/wall", "concrete/wall", "decals/poster", "glass/window01", "broken/material", "tile/floor"} end,
-    GetLeafs = function()
-        return {{GetFaces = function() return {face("maps/gm_test/nature/blend_grass_wvt_patch")} end},
-            {GetFaces = function() return {face("maps/gm_test/nature/blend_grass_wvt_patch")} end}}
-    end,
-    GetStaticProps = function() return {{PropType = "models/props/crate.mdl", Skin = 0}} end,
+-- The map, through the fixes' map interface: two brushes, a $decal overlay, glass, a material that cannot be read, two
+-- blended displacements with one material (its runtime patch material's name) and a static prop.
+local VectorMeta = {}
+function Vector(x, y, z) return setmetatable({x = x or 0, y = y or 0, z = z or 0}, VectorMeta) end
+VectorMeta.__add = function(a, b) return Vector(a.x + b.x, a.y + b.y, a.z + b.z) end
+VectorMeta.__mul = function(a, b)
+    if type(a) == "number" then a, b = b, a end
+    return Vector(a.x * b, a.y * b, a.z * b)
+end
+-- A displacement: a flat 3 by 3 grid over a 64-unit square at height z; its vertices count their reads.
+local vertexReads = {}
+local function displacement(index, material, x0, z)
+    vertexReads[index] = 0
+    local vertices = {}
+    for row = 0, 2 do
+        for column = 0, 2 do
+            local pos = Vector(x0 + column * 32, row * 32, z)
+            vertices[#vertices + 1] = setmetatable({}, {__index = function(_, key)
+                if key == "pos" then vertexReads[index] = vertexReads[index] + 1 return pos end
+            end})
+        end
+    end
+    return {index = index, material = material, power = 1, size = 3, vertices = vertices}
+end
+local displacements = {displacement(1, "maps/gm_test/nature/blend_grass_wvt_patch", 0, 0),
+    displacement(2, "maps/gm_test/nature/blend_grass_wvt_patch", 64, 0)}
+RTXMap = {
+    Ready = function() return true end,
+    MaterialNames = function() return {"concrete/wall", "concrete/wall", "decals/poster", "glass/window01", "broken/material", "tile/floor"} end,
+    Displacements = function() return displacements end,
+    StaticProps = function() return {{index = 0, model = "models/props/crate.mdl", skin = 0}} end,
+    ModelMaterials = function(model) return propMaterials[model] or {} end,
 }
-NikNaks = {CurrentMap = bsp}
 mats["concrete/wall"] = {kv = {["$basetexture"] = "concrete/wall"}}
 mats["tile/floor"] = {kv = {}}
 mats["decals/poster"] = {kv = {["$decal"] = "1"}, ints = {["$decal"] = 1}}
@@ -255,5 +277,32 @@ timers[#timers]()
 assert(RemixCategoryManager.IsWorldScanRunning(), "the new map's own start runs")
 RunScan()
 
+-- 9. rtx_look_hash on a displacement (GMod names none): the first of the map's displacements the line from the eye
+-- meets names it, under the tracker's name; a later look reads the vertices of only the displacements the line can
+-- reach; a line that meets none says so.
+table.insert(displacements, 1, displacement(3, "maps/gm_test/nature/blend_rock_wvt_patch", 0, -2)) -- below, listed first
+local eye, hit = Vector(20, 13, 64), Vector(20, 13, 0)
+function LocalPlayer()
+    return {GetEyeTrace = function() return {Hit = true, HitTexture = "**displacement**", HitPos = hit} end,
+        EyePos = function() return eye end, GetAimVector = function() return Vector(0, 0, -1) end}
+end
+local function Look()
+    log = {}
+    for index in pairs(vertexReads) do vertexReads[index] = 0 end
+    commands.rtx_look_hash(nil, nil, {})
+    for i, line in ipairs(log) do
+        if line == "[RTX Look Hash] Surface: " then return log[i + 1] end
+    end
+end
+assert(Look() == "nature/blend_grass\n", "the displacement the line meets first, under the tracker's name")
+assert(vertexReads[1] > 0 and vertexReads[2] > 0 and vertexReads[3] > 0, "the first look reads every displacement")
+assert(Look() == "nature/blend_grass\n")
+assert(vertexReads[2] == 0, "a later look reads only the displacements the line can reach: " .. vertexReads[2])
+eye, hit = Vector(500, 500, 64), Vector(500, 500, 0)
+assert(Look() == nil, "no surface is named when no displacement meets the line")
+local said = false
+for _, line in ipairs(log) do if line:find("met none of the map's displacements", 1, true) then said = true end end
+assert(said, "the look says that no displacement met the line")
+
 print = io.write
-print("PASS category manager: scan job in steps, switches obeyed, tracker names, one VMT read, unreadable material skipped, idempotent, bounded merged queue, manual vs automatic, master switch and map change\n")
+print("PASS category manager: scan job in steps, switches obeyed, tracker names, one VMT read, unreadable material skipped, idempotent, bounded merged queue, manual vs automatic, master switch and map change, the look at a displacement\n")

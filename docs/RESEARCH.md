@@ -13553,3 +13553,55 @@ package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `
   MP5 without camo and charm until `camoA` put them back. GMod copies a weapon's functions into the entity's table, so
   `DoHolosight` is an own key there: `tbl.DoHolosight = nil` leaves the weapon without one and ARC9's
   `PostDrawViewModel` errors every frame (the render guard contains it); keep the original and put it back.
+## NikNaks as the fixes use it, and what its answers are (2026-12-11, Claude; [ADR 0388](decisions/0388-the-rtx-fixes-read-the-map-without-niknaks.md))
+
+- **The packaged copy.** `packages/fixes/garrysmod/garrysmod/addons/niknaks` is byte for byte Nak2/NikNaks at
+  `3ff7b4d` (2026-06-02; 42 of 42 files, the banner after unpacking its xz), the fixes fork's submodule; it reports
+  itself as 0.73 (`[NN] NikNaks 0.73 loaded.`). Upstream `main` was at `621055e` on 2026-12-11, 61 commits on
+  (versions 0.76 and 0.90, leaf reference and displacement info alignment fixes, displacement support in
+  `SurfaceTraceLine`, faster parsing). Its `LICENSE` is BSD-3-Clause with a fourth clause: "Redistribution in the
+  Steam® Workshop with or without modification, is not permitted without specific prior written permission."
+- **What the fixes use.** Fifteen files: `NikNaks.CurrentMap` with 24 methods (and the leaf, face, static prop, entity,
+  world light, PVS and trace objects they return) and `NikNaks.ModelMaterials`; no other member, no enum. `cl_rtx.lua`'s
+  bare `require("niknaks")` ended the autorun when NikNaks was missing, before `LoadSubAddons`; `sv_rtx.lua`'s did the
+  same on the server (its net receivers); four client files required it at their top. On a server that blocks client
+  Lua the RTX client module's initializer finds `includes/modules/<name>.lua` among the package's files and refuses a
+  path two files share (`loader/client/bootstrap.lua`). `util.GetModelMaterials`, which the categoriser tries first,
+  is neither GMod's nor NikNaks 0.73's: it is nil in a game with the package.
+- **NikNaks 0.73's answers** (probe in a copy of the public build, gm_construct rev 1765 and gm_flatgrass rev 146):
+  - `FindByClass(name)` finds the class names that contain it: "light" gave 142 on gm_construct (108 `light`, 28
+    `light_spot`, 1 `light_environment`, 5 `point_spotlight`) and 2 on gm_flatgrass.
+  - Entity values: a number where the text is one (`"90000.0"` 90000, `"-60"` -60), `origin` a Vector, `angles` an
+    Angle, `rendercolor` a Color (alpha 255); other text stays text (`_light`, `fogcolor`, `world_mins`). Every entity
+    has an origin and angles: worldspawn (neither in the file) has `Vector(0, 0, 0)` and `Angle(0, 0, 0)`.
+  - `GetBrushBounds()` is worldspawn's `world_mins`/`world_maxs` (gm_construct -5640 -4576 -960 to 2168 6464 2976): vbsp
+    writes the box of the world's faces that are not sky, the 3D sky box left out; computed that way from the faces it
+    is the same on both maps.
+  - `GetSkyboxSize()` is the box of the leafs of the sky camera's area in the clusters the sky camera's cluster sees
+    (gm_construct -15104 -15104 10367 to 15616 15104 15231); the PVS alone reached down to z 0 there.
+  - `GetTextures()` is the texdata string table in lower case without its first name, though that one is used by faces
+    (gm_construct 203 of 204, `BUILDING_TEMPLATE/ROOF_TEMPLATE001A` left out; gm_flatgrass 17 of 18).
+  - `IsAABBOutsideMap(mins, maxs)` is true when any leaf the box touches is solid in no cluster (a 4-unit box at a
+    spawn point on a floor is "outside"); `AABBInLeafs` counts a box that touches a node's plane on both sides; a
+    leaf's `IsOutsideMap` is solid and cluster -1 (3,184 leafs on gm_construct, 2,224 on gm_flatgrass).
+  - Every face's `ShouldRender()` was true (9,460 and 2,922; vbsp keeps no nodraw face in these maps). A face's normal
+    is its plane's whatever its `side`: every face's corners wind against its plane's normal (Newell's normal opposite
+    on 4,000 of gm_construct's faces and all of gm_flatgrass's, side 0 and 1 alike).
+  - `GetFaces(true)` on a leaf adds displacements, which the map's leaf face lists never hold (0 of 10,153 references
+    on gm_construct; 97 are brush-model faces): 1,916 leaf and displacement pairs on gm_construct, 614 on gm_flatgrass.
+    The leafs a displacement's base face's box touches give 1,904 and 614; the displaced surface's box 2,077 and 649.
+  - Displacement grids: the map's vertex order, positions and texture coordinates from the surface before displacement
+    equal the fallback's; each vertex normal is the mean of its triangles' normals; vertices also carry lightmap
+    coordinates (`u1`, `v1`), a `color` and `userdata`.
+  - Static props: keyed from 0; fields `Index`, `version`, `PropType`, `Origin`, `Angles`, `Skin`, `Solid`, `Flags`,
+    `FadeMinDist`, `FadeMaxDist`, `LightingOrigin`, `ForcedFadeScale`, `MinDXLevel`, `MaxDXLevel`, `First_leaf`,
+    `LeafCount`; `GetModelBounds` the model's hull; `FindStaticInSphere` by origin.
+  - `ModelMaterials(model)` lists the materials of the first skin's default body groups (oildrum001: `oil_drum001a`
+    only, of six textures).
+  - `SurfaceTraceLine` met no displacement, missed walls a segment crossed (gm_construct, x +4096 from the spawns), and on
+    gm_flatgrass went through the floor to the slab's underside.
+  - No `GetModels` or `GetModel`: the map lights take their bounds from entity origins instead.
+- **Map facts.** GMod's version 20 maps keep 88-byte world lights (with `flags`) under lump version 0 (gm_construct
+  138, gm_bank 36); gm_construct's static props are version 6 (64 bytes), gm_bank's, Cathedral of Mercury's and
+  gm_subway's version 10 in Source 2013's 72-byte layout. Lumps the fallback reads: 2.3 MiB on gm_construct, 3.7 MiB
+  on gm_bank.

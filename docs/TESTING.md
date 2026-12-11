@@ -5024,3 +5024,40 @@ runs in its own minimised console window (a redirected stdin makes Source's text
 desktop through `tools/lib/hidden_desktop.py`. The before package is the published main build and the user's original
 gm_construct item; the after package is this branch's build and the patched item. Evidence:
 `out/server-invisible/{before,after}`; [report](handover/server-invisible-report.md).
+
+## The NikNaks note on the main menu
+
+[ADR 0388](decisions/0388-the-rtx-fixes-read-the-map-without-niknaks.md).
+
+- [`tools/tests/test_niknaks_note.py`](../tools/tests/test_niknaks_note.py.md): the note's nineteen scenarios in a mocked
+  menu realm with GMod's timers on the mocked clock: decided only from a list of subscriptions that is not empty and
+  kept its size for four seconds (nothing with `-noworkshop`, a list still growing or two looks a second apart, and the
+  looks ending after two minutes), never for a subscribed account (`engine.GetAddons` or `steamworks.IsSubscribed`),
+  never over a game, a load or the PBR note, ten seconds on screen, Hide, Don't show again kept at the next start, the
+  console commands, `gui.OpenURL`, and a later subscription closing it. Eleven copies of the script, each with one of these behaviours taken out (the wait for the
+  PBR note, the list's stability and its four seconds, the end of the looks after two minutes and once subscribed, the
+  hooks, Open's looks, `IsSubscribed`, the cookie, the game check, the pointer), were each caught by the scenarios that
+  cover it.
+- Not run: no game session. The panel is the PBR note's and the subscription check the unsubscribed notice's, both seen
+  in the PoC before.
+
+## The map read without NikNaks
+
+[ADR 0388](decisions/0388-the-rtx-fixes-read-the-map-without-niknaks.md): the RTX fixes' own map reader in NikNaks'
+place.
+
+- **Offline:** [`tools/tests/test_niknaks_fallback.py`](../tools/tests/test_niknaks_fallback.py.md) checks the twenty-third
+  native patch (its order, trees and complete files), compiles its SDK-free C++ regression (a map built in memory, read
+  back and queried; malformed input refused), runs `remixlua/niknaks_fallback.lua` in LuaJIT against a stand-in reader,
+  and checks that `cl_rtx.lua`, `sv_rtx.lua` and the four client files no longer stop without NikNaks.
+  `test_ci_tools.py` replays the patches and checks the tree before the twenty-third; `fixes_selection_harness.lua`
+  now stops at the fallback's include instead of at NikNaks' require.
+- **Real maps without a game:** compiled against the reader, a scratch driver parsed gm_construct, gm_flatgrass,
+  gm_bank, gm_subway, Cathedral of Mercury and xuanzhou_luofu from the field install (read only) without an error.
+- **In a game:** hold `out\r10\poc.lock`, install a package built from the branch in a test install (`poc_session.py
+  install --allow-local <gma> --remix on`), and run `--addons --map <map> --lua tools\qa\niknaks_probe.lua --lua-shots
+  900 --screenshots 0`: the probe asks NikNaks and a fresh fallback the same questions and writes both answers under the
+  game's `data/niknaks_probe/`; [`tools/qa/niknaks_compare.py`](../tools/qa/niknaks_compare.py.md) lists where they
+  differ. A run with `--console "rtx_niknaks_fallback 1"` makes the next start use the fallback in NikNaks' place
+  (archived: put the install's `cfg\client.vdf` back afterwards); its console shows `Reading the map with the RTX fixes'
+  own reader`.

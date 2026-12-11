@@ -722,6 +722,7 @@ lua/nativeloader/menu/load_accel.lua
 lua/nativeloader/menu/loading_status.lua
 lua/nativeloader/menu/multiplayer_cheats.lua
 lua/nativeloader/menu/multiplayer_notice.lua
+lua/nativeloader/menu/niknaks_note.lua
 lua/nativeloader/menu/pbr_note.lua
 lua/nativeloader/menu/requirements.lua
 lua/nativeloader/menu/unsubscribed_notice.lua
@@ -838,6 +839,7 @@ lua/remixlua/cl/remixapi/wrappers/cl_remix_light_wrapper_menu.lua
 lua/remixlua/cl/remixapi/wrappers/cl_remix_maplight_animator.lua
 lua/remixlua/cl/remixapi/wrappers/cl_remix_projectedtexture_wrapper.lua
 lua/remixlua/cl/remixapi/wrappers/cl_remix_projectedtexture_wrapper_menu.lua
+lua/remixlua/niknaks_fallback.lua
 lua/remixlua/sh/sh_flashlight_override.lua
 lua/remixlua/sv/sv_nonapi_flashlight.lua
 lua/remixlua/sv/sv_remix_flashlight.lua

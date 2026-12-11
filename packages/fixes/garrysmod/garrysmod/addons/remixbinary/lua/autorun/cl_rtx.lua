@@ -69,8 +69,26 @@ end
 -- payload (a listen host, sv_allowcslua 1, a server shipping these add-ons), so it is not run twice.
 if not NATIVELOADER_VERIFIED_MULTIPLAYER then NATIVELOADER_RTX_NORMAL_LOAD = true end
 
--- Initialize NikNaks
-require("niknaks")
+-- Initialize NikNaks, which reads the map for the fixes. Where it does not load (it is not installed, this server's
+-- client Lua does not carry it, a test install without the Workshop), the fixes' own reader in the binary module takes
+-- its place for what the fixes use of it, instead of stopping here (ADR 0388). rtx_niknaks_fallback 1 uses that reader
+-- even when NikNaks is installed (for tests; from the next map), unless another add-on has loaded NikNaks already.
+local cv_niknaks_fallback = CreateClientConVar("rtx_niknaks_fallback", "0", true, false,
+    "1: read maps with the RTX fixes' own reader even when NikNaks is installed (for tests; from the next map)")
+local nikNaksError
+if NikNaks == nil and not cv_niknaks_fallback:GetBool() then
+    local loaded, reason = pcall(function() require("niknaks") end)
+    if not loaded then nikNaksError = tostring(reason) end
+end
+if NikNaks == nil then
+    include("remixlua/niknaks_fallback.lua")
+    if RTXNikNaksFallback and RTXNikNaksFallback.Install() then
+        print("[gmRTX-cl] Reading the map with the RTX fixes' own reader: " ..
+            (nikNaksError and ("NikNaks did not load (" .. nikNaksError .. ").") or "rtx_niknaks_fallback is 1."))
+    else
+        print("[gmRTX-cl] NikNaks did not load and the RTX fixes' own map reader is not available; map features are off.")
+    end
+end
 
 -- Create debug ConVar here so it's available for DebugPrint
 local cv_debug = CreateClientConVar("rtx_rt_debug", "0", true, false, "Enable debug messages for RT States")

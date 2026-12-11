@@ -4110,6 +4110,28 @@ msgstr "我已了解，继续"
 msgid "Back"
 msgstr "返回"
 
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:26
+msgid "NikNaks on the Workshop"
+msgstr "创意工坊中的 NikNaks"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
+msgid "RTX Remix reads map data with NikNaks, a library by Nak2. Please subscribe to it on the Workshop."
+msgstr "RTX Remix 使用 Nak2 编写的库 NikNaks 读取地图数据。请在创意工坊订阅 NikNaks。"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
+msgid "Open NikNaks"
+msgstr "打开 NikNaks"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
+#: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
+msgid "Hide"
+msgstr "隐藏"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
+#: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
+msgid "Don't show again"
+msgstr "不再显示"
+
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:19
 msgid "More RTX Remix PBR resources"
 msgstr "更多 RTX Remix PBR 资源"
@@ -4121,14 +4143,6 @@ msgstr "更多 Remix PBR 资源可在 SheepyLord 的 RTX Remix Steam 创意工�
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:21
 msgid "Open the collection"
 msgstr "打开合集"
-
-#: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
-msgid "Hide"
-msgstr "隐藏"
-
-#: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
-msgid "Don't show again"
-msgstr "不再显示"
 
 #: nativeloader/lua/nativeloader/menu/requirements.lua:24
 msgid "This computer is below the minimum specification for RTX Remix"

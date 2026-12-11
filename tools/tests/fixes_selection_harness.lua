@@ -27,6 +27,13 @@ local function selection(layout, installed, failures, single, autorun)
         game = { SinglePlayer = function() return single == true end },
         util = { IsBinaryModuleInstalled = function(name) return installed[name] == true end },
         print = function(message) messages[#messages + 1] = message end,
+        -- ADR 0388: NikNaks' require no longer stops the autorun; without NikNaks it includes the fixes' own map
+        -- reader, which is where this harness stops now.
+        CreateClientConVar = function() return { GetBool = function() return false end } end,
+        include = function(name)
+            if name == "remixlua/niknaks_fallback.lua" then error(handoff, 0) end
+            error("unexpected include " .. tostring(name), 0)
+        end,
         require = function(name)
             if name == "niknaks" then error(handoff, 0) end
             calls[#calls + 1] = name

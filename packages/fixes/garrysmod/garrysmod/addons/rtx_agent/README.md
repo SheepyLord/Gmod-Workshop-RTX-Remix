@@ -5,7 +5,7 @@ A client-side addon that makes a running GMod RTX session measurable from outsid
 ## Driving it
 
 - **Console commands.** These work from any console channel, for example a `WM_COPYDATA` message to the `Valve001` window (`-hijack`):
-  - `rtx_agent_health`: writes `health.json`. It covers the loaded RTX components (`RemixConfig`, `RemixLight`, `MaterialPipeline`, `NikNaks`, `mmdhl`, ...), entity and MMD-model counts, Lua memory, Remix VRAM (`RemixResource.GetVramStats`), key convars, key Remix options, and the number of hooks per event.
+  - `rtx_agent_health`: writes `health.json`. It covers the loaded RTX components (`RemixConfig`, `RemixLight`, `MaterialPipeline`, `NikNaks`, `mmdhl`, ...; `NikNaksFallback` when the RTX fixes' own map reader stands in for NikNaks, ADR 0388), entity and MMD-model counts, Lua memory, Remix VRAM (`RemixResource.GetVramStats`), key convars, key Remix options, and the number of hooks per event.
   - `rtx_agent_frames <seconds> [name]`: frame-time summary (fps, median, p99, max) and a list of hitches. A hitch is a frame over 25 ms and over twice the running median.
   - `rtx_agent_profile <seconds> [name]`: times every Lua hook for the window, then restores it.
     - `top_per_frame`: cost per frame and calls per frame of each hook.

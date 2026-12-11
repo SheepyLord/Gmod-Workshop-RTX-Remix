@@ -5,7 +5,8 @@ local NL = bundle_i18n and bundle_i18n.A or function(text) return text end
 local NP = bundle_i18n and bundle_i18n.P or function(text) return text end
 local function NN(text) return text end
 if not CLIENT then return end
-require("niknaks")
+-- cl_rtx.lua has loaded NikNaks or the fixes' own reader in its place (ADR 0388).
+if NikNaks == nil then require("niknaks") end
 
 local lights
 local light_positions -- Cache calculated positions

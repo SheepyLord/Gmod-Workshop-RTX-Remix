@@ -170,3 +170,7 @@ night and Reset the night sky) and one help line on the Sky and weather panel th
 all six catalogs are agent-written by Claude and not yet human-reviewed; they reuse the catalogs' own words for the
 night sky, the night sky image, the simulated stars, the moon and Time passes. French keeps "Constellations" (in the
 script's `UNCHANGED` table).
+The main menu's NikNaks note (`menu/niknaks_note.lua`) adds three messages: its title, its line and **Open NikNaks**
+(**Hide** and **Don't show again** are the PBR note's). Their translations in all six catalogs are agent-written by
+Claude and not yet human-reviewed; "Workshop" is written as in the PBR note (创意工坊 in zh-CN, 工作坊 in zh-TW, the
+English word elsewhere), and NikNaks and Nak2 stay as they are.

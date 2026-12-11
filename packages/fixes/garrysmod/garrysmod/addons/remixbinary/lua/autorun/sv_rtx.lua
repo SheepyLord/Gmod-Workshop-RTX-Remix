@@ -3,8 +3,9 @@
 -- verified multiplayer initializer; an off switch, a removed loader or files a loader left behind run none of this.
 if not (NATIVELOADER_VERIFIED_MULTIPLAYER or NativeLoaderRTXStart and NativeLoaderRTXStart()) then return end
 if (SERVER) then
-	-- Initialize NikNaks
-	require("niknaks")
+	-- Initialize NikNaks (the clients read the map with it). The server's own Lua does not use it, so one that does
+	-- not load must not stop the rest of this file (ADR 0388).
+	pcall(function() require("niknaks") end)
 
 	-- Create debug ConVar for server-side debugging
 	local cv_debug = CreateConVar("rtx_rt_debug_sv", "0", FCVAR_ARCHIVE, "Enable debug messages for RT States on server")
@@ -46,6 +47,8 @@ if (SERVER) then
 					end
 				end
 			end
+			-- The fixes' own map reader, which cl_rtx.lua includes where NikNaks does not load (ADR 0388).
+			AddCSLuaFile("remixlua/niknaks_fallback.lua")
 		else
 			DebugPrint("sv_allowcslua is disabled, not sending files to clients")
 		end

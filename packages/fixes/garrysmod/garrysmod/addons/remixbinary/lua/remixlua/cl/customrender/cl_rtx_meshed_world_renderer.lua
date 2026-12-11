@@ -1,7 +1,8 @@
 -- Disables source engine world rendering and replaces it with chunked mesh rendering instead, fixes engine culling issues. 
 -- MAJOR THANK YOU to the creator of NikNaks, a lot of this would not be possible without it.
 if not CLIENT then return end
-require("niknaks")
+-- cl_rtx.lua has loaded NikNaks or the fixes' own reader in its place (ADR 0388).
+if NikNaks == nil then require("niknaks") end
 local RenderCore = include("remixlua/cl/customrender/render_core.lua") or RemixRenderCore
 
 -- ConVars

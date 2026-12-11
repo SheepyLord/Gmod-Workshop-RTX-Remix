@@ -4110,6 +4110,28 @@ msgstr "Je comprends, continuer"
 msgid "Back"
 msgstr "Retour"
 
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:26
+msgid "NikNaks on the Workshop"
+msgstr "NikNaks sur le Workshop"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
+msgid "RTX Remix reads map data with NikNaks, a library by Nak2. Please subscribe to it on the Workshop."
+msgstr "RTX Remix lit les données des cartes avec NikNaks, une bibliothèque de Nak2. Merci de vous y abonner sur le Workshop."
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
+msgid "Open NikNaks"
+msgstr "Ouvrir NikNaks"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
+#: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
+msgid "Hide"
+msgstr "Masquer"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
+#: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
+msgid "Don't show again"
+msgstr "Ne plus afficher"
+
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:19
 msgid "More RTX Remix PBR resources"
 msgstr "Plus de ressources PBR pour RTX Remix"
@@ -4121,14 +4143,6 @@ msgstr "Plus de ressources PBR pour Remix dans la collection RTX Remix de Sheepy
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:21
 msgid "Open the collection"
 msgstr "Ouvrir la collection"
-
-#: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
-msgid "Hide"
-msgstr "Masquer"
-
-#: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
-msgid "Don't show again"
-msgstr "Ne plus afficher"
 
 #: nativeloader/lua/nativeloader/menu/requirements.lua:24
 msgid "This computer is below the minimum specification for RTX Remix"

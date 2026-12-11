@@ -16,6 +16,13 @@ fixed-function detail pass broke ARC9's zero-alpha holosight draw, rasterized af
 fixes patch, `cl_arc9_camos.lua`, keeps that `$detail` off in RTX sessions (`rtx_patcher_arc9_camos`, ADR 0387); the
 camo never showed under RTX. Branch `claude/agitated-meninsky-3b744e`; nothing merged, pushed or published.
 [Report](handover/arc9-camos-report.md).
+**The map read without NikNaks, and a note about NikNaks in the main menu (2026-12-11).** The user's request of
+2026-12-10: keep NikNaks in the package, ask players who do not subscribe to it to subscribe, and put a fallback in the
+binary for the NikNaks calls the fixes make. The fixes' twenty-third native patch, `niknaks-fallback`, gives the
+module a map reader, `remixlua/niknaks_fallback.lua` stands in for NikNaks where it does not load, `cl_rtx.lua` no
+longer stops without it, and a main-menu note asks for the subscription (ADR 0388). Compared with NikNaks 0.73 in a
+copy of the public build on gm_construct and gm_flatgrass. On the branch `niknaks-fallback`, not merged or pushed.
+[Report](handover/niknaks-fallback-report.md).
 
 **The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
 Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body

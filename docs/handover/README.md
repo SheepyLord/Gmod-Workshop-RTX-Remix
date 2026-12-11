@@ -15,6 +15,12 @@
   fixed-function detail pass broke ARC9's zero-alpha holosight draw after the path-traced image. A second RTX fixes
   patch keeps that `$detail` off in RTX sessions (ADR 0387). Branch `claude/agitated-meninsky-3b744e`; nothing
   merged, pushed or published.
+- **2026-12-11 · Claude · The map read without NikNaks, and a NikNaks note in the main menu**, the coordinating
+  session's task from the user's request of 2026-12-10: [niknaks-fallback-report.md](niknaks-fallback-report.md). The
+  fixes' twenty-third native patch gives the binary module a map reader; `remixlua/niknaks_fallback.lua` stands in for
+  NikNaks where it does not load, answering as the packaged NikNaks 0.73 does (compared on gm_construct and
+  gm_flatgrass); `cl_rtx.lua` no longer stops without NikNaks; a main-menu note asks for the subscription (ADR 0388).
+  Branch `niknaks-fallback` (`out/worktrees/nik`), committed locally; not merged, pushed or published.
 - **2026-12-08 · Claude · The duplicator with the Dynamic Active Ragdoll and the Workshop folder**, a task of the
   coordinating session for two bugs the user reported: [dupe-workshop-folder-report.md](dupe-workshop-folder-report.md).
   A copy of the body that stands in for a hit character is a copy of that character, its corpse is copied, a body the

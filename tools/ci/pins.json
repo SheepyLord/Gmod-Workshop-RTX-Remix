@@ -112,7 +112,8 @@
       "packages/fixes/licenses/oversized-skinning/hook-entry/hook-entry.patch",
       "packages/fixes/licenses/oversized-skinning/bind-pins/bind-pins.patch",
       "packages/fixes/licenses/oversized-skinning/engine-lines/engine-lines.patch",
-      "packages/fixes/licenses/oversized-skinning/render-thread-vars/render-thread-vars.patch"
+      "packages/fixes/licenses/oversized-skinning/render-thread-vars/render-thread-vars.patch",
+      "packages/fixes/licenses/oversized-skinning/niknaks-fallback/niknaks-fallback.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -120,7 +121,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "36a904743cf8db2cce1a886c0a9a4c1060afdf2d",
+      "source": "a882f07bcd48e1e3097aba5fb27f45ca2ffeb094",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },

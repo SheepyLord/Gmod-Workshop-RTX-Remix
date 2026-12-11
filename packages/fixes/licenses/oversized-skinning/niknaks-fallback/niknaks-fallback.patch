@@ -1,0 +1,2444 @@
+diff --git a/source/map_reader.cpp b/source/map_reader.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..718b3bc136902d5a63a1e2b14c05cc3307026348
+--- /dev/null
++++ b/source/map_reader.cpp
+@@ -0,0 +1,854 @@
++// A reader of Source engine maps for the RTX fixes' NikNaks fallback (ADR 0388). See map_reader.h.
++#include "map_reader.h"
++
++#include <algorithm>
++#include <cctype>
++#include <cmath>
++#include <cstring>
++#include <limits>
++
++namespace rtxmap {
++namespace {
++
++void need(bool condition, const char* message) {
++    if (!condition) throw Error(message);
++}
++Bytes slice(Bytes bytes, std::size_t at, std::size_t length) {
++    need(at <= bytes.size && length <= bytes.size - at, "map record outside its lump");
++    return Bytes(bytes.data + at, length);
++}
++std::uint32_t u32(Bytes b, std::size_t at) {
++    const auto s = slice(b, at, 4).data;
++    return std::uint32_t(s[0]) | (std::uint32_t(s[1]) << 8) | (std::uint32_t(s[2]) << 16) | (std::uint32_t(s[3]) << 24);
++}
++std::int32_t i32(Bytes b, std::size_t at) {
++    const std::uint32_t bits = u32(b, at);
++    std::int32_t value;
++    std::memcpy(&value, &bits, 4);
++    return value;
++}
++unsigned u16(Bytes b, std::size_t at) {
++    const auto s = slice(b, at, 2).data;
++    return unsigned(s[0]) | (unsigned(s[1]) << 8);
++}
++int i16(Bytes b, std::size_t at) { return static_cast<std::int16_t>(u16(b, at)); }
++unsigned u8(Bytes b, std::size_t at) { return slice(b, at, 1).data[0]; }
++// Floats are taken as stored; a value that is not finite becomes 0 so no NaN or infinity reaches Lua or a query.
++float f32(Bytes b, std::size_t at) {
++    const std::uint32_t bits = u32(b, at);
++    float v;
++    std::memcpy(&v, &bits, 4);
++    return std::isfinite(v) ? v : 0.0f;
++}
++Vec3 vec(Bytes b, std::size_t at) { return {f32(b, at), f32(b, at + 4), f32(b, at + 8)}; }
++
++std::size_t records(Bytes lump, std::size_t stride, std::size_t limit, const char* message) {
++    need(lump.size % stride == 0 && lump.size / stride <= limit, message);
++    return lump.size / stride;
++}
++
++constexpr std::uint32_t kVBSP = 0x50534256; // "VBSP"
++constexpr std::uint32_t kLZMA = 0x414d5a4c; // "LZMA"
++constexpr std::uint32_t kSPRP = 0x73707270; // 'sprp'
++
++enum Lump : unsigned {
++    kEntities = 0, kPlanes = 1, kTexData = 2, kVertexes = 3, kVisibility = 4, kNodes = 5, kTexInfo = 6, kFaces = 7,
++    kLeafs = 10, kEdges = 12, kSurfEdges = 13, kModels = 14, kWorldLights = 15, kLeafFaces = 16, kLeafBrushes = 17,
++    kBrushes = 18, kBrushSides = 19, kDispInfo = 26, kDispVerts = 33, kGame = 35, kTexDataStringData = 43,
++    kTexDataStringTable = 44, kDispTris = 48, kWorldLightsHDR = 54,
++};
++constexpr std::array<unsigned, 23> kRead{kEntities, kPlanes, kTexData, kVertexes, kVisibility, kNodes, kTexInfo, kFaces,
++    kLeafs, kEdges, kSurfEdges, kModels, kWorldLights, kLeafFaces, kLeafBrushes, kBrushes, kBrushSides, kDispInfo,
++    kDispVerts, kTexDataStringData, kTexDataStringTable, kDispTris, kWorldLightsHDR};
++
++struct Entry {
++    std::uint32_t offset = 0, length = 0, version = 0, fourCC = 0;
++};
++
++class Loader {
++public:
++    Loader(std::uint64_t size, const ReadAt& readAt, const Inflate& inflate)
++        : size_(size), readAt_(readAt), inflate_(inflate) {}
++
++    std::vector<std::uint8_t> read(std::uint64_t offset, std::size_t length) {
++        need(offset <= size_ && length <= size_ - offset, "map range outside the file");
++        std::vector<std::uint8_t> out(length);
++        if (length) readAt_(offset, out.data(), out.size());
++        return out;
++    }
++    // A lump's bytes, inflated when stored with LZMA, counted against the budget.
++    std::vector<std::uint8_t> lump(const Entry& e) {
++        if (!e.length) return {};
++        auto stored = read(e.offset, e.length);
++        if (stored.size() >= 4 && u32(stored, 0) == kLZMA) return inflated(stored, e.fourCC);
++        charge(stored.size());
++        return stored;
++    }
++    std::vector<std::uint8_t> inflated(const std::vector<std::uint8_t>& stored, std::size_t expected) {
++        need(stored.size() >= 17 && u32(stored, 0) == kLZMA, "invalid LZMA lump header");
++        const std::size_t actual = u32(stored, 4), packed = u32(stored, 8);
++        need(actual > 0 && packed == stored.size() - 17 && (!expected || expected == actual),
++             "LZMA lump sizes do not match");
++        need(stored[12] < 9 * 5 * 5 && u32(stored, 13) <= 64u * 1024 * 1024, "LZMA lump properties out of range");
++        charge(actual);
++        need(static_cast<bool>(inflate_), "the map stores a lump compressed and no decoder is available");
++        std::vector<std::uint8_t> out(actual);
++        need(inflate_(Bytes(stored), out.data(), out.size()), "an LZMA lump of the map is corrupt");
++        return out;
++    }
++    void charge(std::size_t bytes) {
++        need(bytes <= kMaxLoadedBytes - used_, "the map's lumps exceed the reader's 256 MiB budget");
++        used_ += bytes;
++    }
++
++private:
++    std::uint64_t size_;
++    const ReadAt& readAt_;
++    const Inflate& inflate_;
++    std::size_t used_ = 0;
++};
++
++std::array<Entry, 64> directory(Bytes header, std::uint64_t fileSize, int& version, int& revision) {
++    need(header.size >= kHeaderBytes && u32(header, 0) == kVBSP, "not a VBSP map");
++    version = i32(header, 4);
++    need(version >= 19 && version <= 21, "unsupported map version (expected 19 to 21)");
++    // Left 4 Dead 2's version 21 stores version, offset, length; every other game offset, length, version.
++    const bool swapped = version == 21 && u32(header, 8) < kHeaderBytes && u32(header, 12) >= kHeaderBytes;
++    std::array<Entry, 64> entries{};
++    for (unsigned i = 0; i < entries.size(); ++i) {
++        const std::size_t at = 8 + i * 16;
++        auto& e = entries[i];
++        e.offset = u32(header, at + (swapped ? 4 : 0));
++        e.length = u32(header, at + (swapped ? 8 : 4));
++        e.version = u32(header, at + (swapped ? 0 : 8));
++        e.fourCC = u32(header, at + 12);
++        need(!e.length || (e.offset >= kHeaderBytes && e.offset <= fileSize && e.length <= fileSize - e.offset),
++             "a lump lies outside the map file");
++    }
++    revision = i32(header, 1032);
++    return entries;
++}
++
++void readStaticProps(Loader& loader, Bytes game, Map& map) {
++    if (game.size < 4) return;
++    const auto count = u32(game, 0);
++    need(count <= 128 && 4 + std::size_t(count) * 16 <= game.size, "invalid game lump directory");
++    for (std::size_t at = 4; at < 4 + std::size_t(count) * 16; at += 16) {
++        if (u32(game, at) != kSPRP) continue;
++        const unsigned flags = u16(game, at + 4), version = u16(game, at + 6);
++        const std::uint32_t offset = u32(game, at + 8), length = u32(game, at + 12);
++        need(version >= 4 && version <= 12 && !(flags & ~1u), "unsupported static prop lump");
++        std::vector<std::uint8_t> payload;
++        if (flags & 1) {
++            const auto head = loader.read(offset, 17);
++            need(u32(head, 0) == kLZMA, "invalid compressed static prop lump");
++            // The directory holds the packed or the actual length, as the game that wrote it did.
++            const std::size_t packed = std::size_t(u32(head, 8)) + 17;
++            need(length == packed || length == u32(head, 4), "compressed static prop lump size mismatch");
++            payload = loader.inflated(loader.read(offset, packed), 0);
++        } else {
++            payload = loader.read(offset, length);
++            loader.charge(payload.size());
++        }
++        const Bytes data(payload);
++        const auto names = u32(data, 0);
++        need(names <= 65536, "too many static prop models");
++        std::size_t cursor = 4;
++        map.staticPropModels.reserve(names);
++        for (unsigned n = 0; n < names; ++n, cursor += 128) {
++            const auto raw = slice(data, cursor, 128);
++            const auto end = std::find(raw.data, raw.data + raw.size, std::uint8_t(0));
++            map.staticPropModels.emplace_back(reinterpret_cast<const char*>(raw.data), std::size_t(end - raw.data));
++        }
++        const auto leafs = u32(data, cursor);
++        cursor += 4;
++        need(leafs <= 4u * 1024 * 1024, "too many static prop leafs");
++        const auto leafBytes = slice(data, cursor, std::size_t(leafs) * 2);
++        map.staticPropLeafs.resize(leafs);
++        for (unsigned l = 0; l < leafs; ++l) map.staticPropLeafs[l] = u16(leafBytes, std::size_t(l) * 2);
++        cursor += std::size_t(leafs) * 2;
++        const auto props = u32(data, cursor);
++        cursor += 4;
++        need(props <= 1024u * 1024, "too many static props");
++        map.staticPropVersion = static_cast<int>(version);
++        if (!props) return;
++        const std::size_t rest = data.size - std::min(cursor, data.size);
++        need(rest % props == 0, "static prop records do not fill their lump");
++        const std::size_t stride = rest / props;
++        need(stride >= 56 && stride <= 128 && stride % 4 == 0, "unsupported static prop record size");
++        map.staticProps.resize(props);
++        for (unsigned p = 0; p < props; ++p) {
++            const auto r = slice(data, cursor + std::size_t(p) * stride, stride);
++            auto& s = map.staticProps[p];
++            s.origin = vec(r, 0);
++            s.angles = vec(r, 12);
++            s.propType = u16(r, 24);
++            s.firstLeaf = u16(r, 26);
++            s.leafCount = u16(r, 28);
++            s.solid = u8(r, 30);
++            s.flags = u8(r, 31);
++            s.skin = i32(r, 32);
++            s.fadeMinDist = f32(r, 36);
++            s.fadeMaxDist = f32(r, 40);
++            s.lightingOrigin = vec(r, 44);
++            if (stride >= 60) s.forcedFadeScale = f32(r, 56);
++            // Source 2013's version 10 (and TF2's version 7) keep DirectX levels, then 32-bit flags and the
++            // lightmap resolution: 72 bytes. Left 4 Dead's 7 and 8 have levels or CPU/GPU levels, then a colour;
++            // 9 adds the Xbox 360 switch; CS:GO's 10 adds wider flags and its 11 a uniform scale.
++            const bool source2013 = stride == 72 && (version == 10 || version == 7);
++            if (version <= 7 || source2013) {
++                if (stride >= 64) {
++                    s.minDXLevel = u16(r, 60);
++                    s.maxDXLevel = u16(r, 62);
++                }
++            } else if (stride >= 64) {
++                s.minCPULevel = u8(r, 60);
++                s.maxCPULevel = u8(r, 61);
++                s.minGPULevel = u8(r, 62);
++                s.maxGPULevel = u8(r, 63);
++            }
++            if (source2013) {
++                s.flags = u32(r, 64);
++                s.lightmapResX = u16(r, 68);
++                s.lightmapResY = u16(r, 70);
++            } else {
++                if (stride >= 68 && version >= 7)
++                    for (unsigned c = 0; c < 4; ++c) s.diffuseModulation[c] = static_cast<std::uint8_t>(u8(r, 64 + c));
++                if (stride >= 72 && version >= 9) s.disableX360 = u8(r, 68);
++                if (stride >= 76 && version >= 10) s.flagsEx = u32(r, 72);
++                if (stride >= 80 && version >= 11) {
++                    const float scale = f32(r, 76);
++                    s.uniformScale = scale > 0 ? scale : 1;
++                }
++            }
++        }
++        return; // a map has one static prop lump
++    }
++}
++
++std::string lower(std::string_view text) {
++    std::string out(text);
++    for (auto& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++    return out;
++}
++
++} // namespace
++
++const std::string* Entity::find(std::string_view key) const {
++    for (const auto& [k, v] : keys) {
++        if (k.size() != key.size()) continue;
++        bool same = true;
++        for (std::size_t i = 0; i < k.size() && same; ++i)
++            same = std::tolower(static_cast<unsigned char>(k[i])) == std::tolower(static_cast<unsigned char>(key[i]));
++        if (same) return &v;
++    }
++    return nullptr;
++}
++
++std::vector<Entity> parseEntities(std::string_view text) {
++    std::vector<Entity> out;
++    std::size_t i = 0;
++    auto skip = [&] {
++        while (i < text.size() && (std::isspace(static_cast<unsigned char>(text[i])) || text[i] == '\0')) ++i;
++    };
++    auto token = [&](std::string& value) {
++        skip();
++        need(i < text.size(), "entity text ends inside an entity");
++        if (text[i] == '"') {
++            const auto end = text.find('"', i + 1);
++            need(end != std::string_view::npos, "entity text has an unterminated string");
++            value.assign(text.substr(i + 1, end - i - 1));
++            i = end + 1;
++        } else {
++            const auto start = i;
++            while (i < text.size() && !std::isspace(static_cast<unsigned char>(text[i])) && text[i] != '"' &&
++                   text[i] != '{' && text[i] != '}' && text[i] != '\0')
++                ++i;
++            need(i > start, "entity text has an empty token");
++            value.assign(text.substr(start, i - start));
++        }
++    };
++    while (true) {
++        skip();
++        if (i >= text.size()) break;
++        need(text[i] == '{', "entity text expected '{'");
++        ++i;
++        Entity entity;
++        while (true) {
++            skip();
++            need(i < text.size(), "entity text ends inside an entity");
++            if (text[i] == '}') {
++                ++i;
++                break;
++            }
++            std::string key, value;
++            token(key);
++            token(value);
++            entity.keys.emplace_back(std::move(key), std::move(value));
++            need(entity.keys.size() <= 65536, "an entity has too many keys");
++        }
++        out.push_back(std::move(entity));
++        need(out.size() <= 1024u * 1024, "too many entities");
++    }
++    return out;
++}
++
++Map Map::read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& inflate) {
++    Loader loader(fileSize, readAt, inflate);
++    Map map;
++    const auto header = loader.read(0, kHeaderBytes);
++    const auto entries = directory(header, fileSize, map.version, map.revision);
++    std::array<std::vector<std::uint8_t>, 64> lumps;
++    for (const unsigned i : kRead) lumps[i] = loader.lump(entries[i]);
++    auto get = [&](unsigned i) { return Bytes(lumps[i]); };
++
++    // Planes, vertexes, edges, surfedges.
++    {
++        const auto b = get(kPlanes);
++        map.planes.resize(records(b, 20, 1u << 20, "invalid plane lump"));
++        for (std::size_t n = 0; n < map.planes.size(); ++n)
++            map.planes[n] = {vec(b, n * 20), f32(b, n * 20 + 12), i32(b, n * 20 + 16)};
++    }
++    {
++        const auto b = get(kVertexes);
++        map.vertexes.resize(records(b, 12, 1u << 21, "invalid vertex lump"));
++        for (std::size_t n = 0; n < map.vertexes.size(); ++n) map.vertexes[n] = vec(b, n * 12);
++    }
++    {
++        const auto b = get(kEdges);
++        map.edges.resize(records(b, 4, 1u << 22, "invalid edge lump"));
++        for (std::size_t n = 0; n < map.edges.size(); ++n) {
++            map.edges[n] = {u16(b, n * 4), u16(b, n * 4 + 2)};
++            need(map.edges[n][0] < map.vertexes.size() && map.edges[n][1] < map.vertexes.size(), "edge vertex index");
++        }
++    }
++    {
++        const auto b = get(kSurfEdges);
++        map.surfedges.resize(records(b, 4, 1u << 23, "invalid surfedge lump"));
++        for (std::size_t n = 0; n < map.surfedges.size(); ++n) {
++            map.surfedges[n] = i32(b, n * 4);
++            const auto index = map.surfedges[n] < 0 ? -std::int64_t(map.surfedges[n]) : std::int64_t(map.surfedges[n]);
++            need(std::uint64_t(index) < map.edges.size(), "surfedge edge index");
++        }
++    }
++    // Texture names, texdata, texinfo.
++    {
++        const auto table = get(kTexDataStringTable), data = get(kTexDataStringData);
++        const auto n = records(table, 4, 65536, "invalid texture name table");
++        map.textureNames.resize(n);
++        for (std::size_t t = 0; t < n; ++t) {
++            const auto at = u32(table, t * 4);
++            need(at < data.size, "texture name outside its lump");
++            const auto* begin = data.data + at;
++            const auto* end = std::find(begin, data.data + data.size, std::uint8_t(0));
++            map.textureNames[t].assign(reinterpret_cast<const char*>(begin), std::size_t(end - begin));
++        }
++    }
++    {
++        const auto b = get(kTexData);
++        map.texdata.resize(records(b, 32, 65536, "invalid texdata lump"));
++        for (std::size_t n = 0; n < map.texdata.size(); ++n) {
++            auto& t = map.texdata[n];
++            const auto at = n * 32;
++            t.reflectivity = vec(b, at);
++            t.nameId = i32(b, at + 12);
++            t.width = i32(b, at + 16);
++            t.height = i32(b, at + 20);
++            t.viewWidth = i32(b, at + 24);
++            t.viewHeight = i32(b, at + 28);
++        }
++    }
++    {
++        const auto b = get(kTexInfo);
++        map.texinfo.resize(records(b, 72, 1u << 20, "invalid texinfo lump"));
++        for (std::size_t n = 0; n < map.texinfo.size(); ++n) {
++            auto& t = map.texinfo[n];
++            const auto at = n * 72;
++            for (unsigned r = 0; r < 2; ++r)
++                for (unsigned c = 0; c < 4; ++c) {
++                    t.textureVecs[r][c] = f32(b, at + (r * 4 + c) * 4);
++                    t.lightmapVecs[r][c] = f32(b, at + 32 + (r * 4 + c) * 4);
++                }
++            t.flags = i32(b, at + 64);
++            t.texdata = i32(b, at + 68);
++        }
++    }
++    // Faces.
++    {
++        const auto b = get(kFaces);
++        need(entries[kFaces].version <= 2, "unsupported face lump version");
++        map.faces.resize(records(b, 56, 1u << 21, "invalid face lump"));
++        for (std::size_t n = 0; n < map.faces.size(); ++n) {
++            auto& f = map.faces[n];
++            const auto at = n * 56;
++            f.planenum = u16(b, at);
++            f.side = u8(b, at + 2);
++            f.onNode = u8(b, at + 3);
++            f.firstedge = i32(b, at + 4);
++            f.numedges = i16(b, at + 8);
++            f.texinfo = i16(b, at + 10);
++            f.dispinfo = i16(b, at + 12);
++            f.surfaceFogVolumeID = i16(b, at + 14);
++            for (unsigned s = 0; s < 4; ++s) f.styles[s] = static_cast<std::uint8_t>(u8(b, at + 16 + s));
++            f.lightofs = i32(b, at + 20);
++            f.area = f32(b, at + 24);
++            f.lightmapMins[0] = i32(b, at + 28);
++            f.lightmapMins[1] = i32(b, at + 32);
++            f.lightmapSize[0] = i32(b, at + 36);
++            f.lightmapSize[1] = i32(b, at + 40);
++            f.origFace = i32(b, at + 44);
++            f.numPrims = u16(b, at + 48);
++            f.firstPrimID = u16(b, at + 50);
++            f.smoothingGroups = u32(b, at + 52);
++            need(f.planenum < map.planes.size(), "face plane index");
++            need(f.firstedge >= 0 && f.numedges >= 0 &&
++                     std::size_t(f.firstedge) + std::size_t(f.numedges) <= map.surfedges.size(),
++                 "face edge range");
++        }
++    }
++    // Nodes and leafs.
++    {
++        const auto b = get(kNodes);
++        map.nodes.resize(records(b, 32, 1u << 21, "invalid node lump"));
++        for (std::size_t n = 0; n < map.nodes.size(); ++n) {
++            auto& node = map.nodes[n];
++            const auto at = n * 32;
++            node.planenum = i32(b, at);
++            node.children[0] = i32(b, at + 4);
++            node.children[1] = i32(b, at + 8);
++            for (unsigned a = 0; a < 3; ++a) {
++                node.mins[a] = static_cast<std::int16_t>(i16(b, at + 12 + a * 2));
++                node.maxs[a] = static_cast<std::int16_t>(i16(b, at + 18 + a * 2));
++            }
++            node.firstface = u16(b, at + 24);
++            node.numfaces = u16(b, at + 26);
++            node.area = i16(b, at + 28);
++            need(node.planenum >= 0 && std::size_t(node.planenum) < map.planes.size(), "node plane index");
++        }
++    }
++    {
++        const auto b = get(kLeafs);
++        const auto leafVersion = entries[kLeafs].version;
++        need(leafVersion <= 1, "unsupported leaf lump version");
++        // Version 0 keeps each leaf's ambient light cube inside the record (56 bytes); version 1 does not (32).
++        const std::size_t stride = leafVersion == 0 ? 56 : 32;
++        map.leafs.resize(records(b, stride, 1u << 21, "invalid leaf lump"));
++        for (std::size_t n = 0; n < map.leafs.size(); ++n) {
++            auto& leaf = map.leafs[n];
++            const auto at = n * stride;
++            leaf.contents = i32(b, at);
++            leaf.cluster = i16(b, at + 4);
++            const unsigned bits = u16(b, at + 6);
++            leaf.area = static_cast<int>(bits & 0x1ff); // area:9
++            leaf.flags = static_cast<int>(bits >> 9);   // flags:7
++            for (unsigned a = 0; a < 3; ++a) {
++                leaf.mins[a] = static_cast<std::int16_t>(i16(b, at + 8 + a * 2));
++                leaf.maxs[a] = static_cast<std::int16_t>(i16(b, at + 14 + a * 2));
++            }
++            leaf.firstleafface = u16(b, at + 20);
++            leaf.numleaffaces = u16(b, at + 22);
++            leaf.firstleafbrush = u16(b, at + 24);
++            leaf.numleafbrushes = u16(b, at + 26);
++            leaf.leafWaterDataID = i16(b, at + 28);
++        }
++    }
++    for (const auto& node : map.nodes)
++        for (const int child : node.children) {
++            if (child >= 0) need(std::size_t(child) < map.nodes.size(), "node child index");
++            else need(std::size_t(-std::int64_t(child) - 1) < map.leafs.size(), "node leaf index");
++        }
++    {
++        const auto b = get(kLeafFaces);
++        map.leafFaces.resize(records(b, 2, 1u << 22, "invalid leaf face lump"));
++        for (std::size_t n = 0; n < map.leafFaces.size(); ++n) map.leafFaces[n] = u16(b, n * 2);
++    }
++    {
++        const auto b = get(kLeafBrushes);
++        map.leafBrushes.resize(records(b, 2, 1u << 22, "invalid leaf brush lump"));
++        for (std::size_t n = 0; n < map.leafBrushes.size(); ++n) map.leafBrushes[n] = u16(b, n * 2);
++    }
++    for (const auto& leaf : map.leafs) {
++        need(std::size_t(leaf.firstleafface) + leaf.numleaffaces <= map.leafFaces.size(), "leaf face range");
++        need(std::size_t(leaf.firstleafbrush) + leaf.numleafbrushes <= map.leafBrushes.size(), "leaf brush range");
++    }
++    // Models, brushes, brush sides.
++    {
++        const auto b = get(kModels);
++        map.models.resize(records(b, 48, 1u << 16, "invalid model lump"));
++        need(!map.models.empty(), "the map has no world model");
++        for (std::size_t n = 0; n < map.models.size(); ++n) {
++            auto& m = map.models[n];
++            const auto at = n * 48;
++            m.mins = vec(b, at);
++            m.maxs = vec(b, at + 12);
++            m.origin = vec(b, at + 24);
++            m.headnode = i32(b, at + 36);
++            m.firstface = i32(b, at + 40);
++            m.numfaces = i32(b, at + 44);
++            need(m.headnode >= 0 && (map.nodes.empty() || std::size_t(m.headnode) < map.nodes.size()),
++                 "model head node index");
++            need(m.firstface >= 0 && m.numfaces >= 0 &&
++                     std::size_t(m.firstface) + std::size_t(m.numfaces) <= map.faces.size(),
++                 "model face range");
++        }
++    }
++    {
++        const auto b = get(kBrushes);
++        map.brushes.resize(records(b, 12, 1u << 20, "invalid brush lump"));
++        for (std::size_t n = 0; n < map.brushes.size(); ++n)
++            map.brushes[n] = {i32(b, n * 12), i32(b, n * 12 + 4), i32(b, n * 12 + 8)};
++    }
++    {
++        const auto b = get(kBrushSides);
++        map.brushSides.resize(records(b, 8, 1u << 22, "invalid brush side lump"));
++        for (std::size_t n = 0; n < map.brushSides.size(); ++n) {
++            map.brushSides[n] = {u16(b, n * 8), i16(b, n * 8 + 2), i16(b, n * 8 + 4), i16(b, n * 8 + 6)};
++            need(map.brushSides[n].planenum < map.planes.size(), "brush side plane index");
++        }
++    }
++    for (const auto& brush : map.brushes)
++        need(brush.firstside >= 0 && brush.numsides >= 0 &&
++                 std::size_t(brush.firstside) + std::size_t(brush.numsides) <= map.brushSides.size(),
++             "brush side range");
++    for (const auto index : map.leafBrushes) need(index < map.brushes.size(), "leaf brush index");
++    for (const auto index : map.leafFaces) need(index < map.faces.size(), "leaf face index");
++    // Displacements.
++    {
++        const auto b = get(kDispInfo);
++        map.dispInfos.resize(records(b, 176, 1u << 16, "invalid displacement lump"));
++        for (std::size_t n = 0; n < map.dispInfos.size(); ++n) {
++            auto& d = map.dispInfos[n];
++            const auto at = n * 176;
++            d.startPosition = vec(b, at);
++            d.dispVertStart = i32(b, at + 12);
++            d.dispTriStart = i32(b, at + 16);
++            d.power = i32(b, at + 20);
++            d.minTess = i32(b, at + 24);
++            d.smoothingAngle = f32(b, at + 28);
++            d.contents = i32(b, at + 32);
++            d.mapFace = u16(b, at + 36);
++            d.lightmapAlphaStart = i32(b, at + 40);
++            d.lightmapSamplePositionStart = i32(b, at + 44);
++            for (unsigned v = 0; v < 10; ++v) d.allowedVerts[v] = u32(b, at + 136 + v * 4);
++        }
++    }
++    {
++        const auto b = get(kDispVerts);
++        map.dispVerts.resize(records(b, 20, 1u << 23, "invalid displacement vertex lump"));
++        for (std::size_t n = 0; n < map.dispVerts.size(); ++n)
++            map.dispVerts[n] = {vec(b, n * 20), f32(b, n * 20 + 12), f32(b, n * 20 + 16)};
++    }
++    {
++        const auto b = get(kDispTris);
++        map.dispTris.resize(records(b, 2, 1u << 24, "invalid displacement triangle lump"));
++        for (std::size_t n = 0; n < map.dispTris.size(); ++n) map.dispTris[n] = static_cast<std::uint16_t>(u16(b, n * 2));
++    }
++    // World lights: 88 bytes with flags; the early 84-byte record has none. GMod's version 20 maps store 88-byte
++    // records under lump version 0, so the record size follows the lump's length where only one size fits.
++    auto lights = [&](unsigned lump, std::vector<WorldLight>& out) {
++        const auto b = get(lump);
++        if (b.empty()) return;
++        std::size_t stride = entries[lump].version >= 1 ? 88 : (b.size % 88 == 0 ? 88 : 84);
++        if (entries[lump].version == 0 && b.size % 88 == 0 && b.size % 84 == 0 && map.version < 20) stride = 84;
++        out.resize(records(b, stride, 1u << 16, "invalid world light lump"));
++        for (std::size_t n = 0; n < out.size(); ++n) {
++            auto& l = out[n];
++            const auto at = n * stride;
++            l.origin = vec(b, at);
++            l.intensity = vec(b, at + 12);
++            l.normal = vec(b, at + 24);
++            l.cluster = i32(b, at + 36);
++            l.type = i32(b, at + 40);
++            l.style = i32(b, at + 44);
++            l.stopdot = f32(b, at + 48);
++            l.stopdot2 = f32(b, at + 52);
++            l.exponent = f32(b, at + 56);
++            l.radius = f32(b, at + 60);
++            l.constantAttn = f32(b, at + 64);
++            l.linearAttn = f32(b, at + 68);
++            l.quadraticAttn = f32(b, at + 72);
++            const std::size_t tail = stride == 88 ? 80 : 76;
++            if (stride == 88) l.flags = i32(b, at + 76);
++            l.texinfo = i32(b, at + tail);
++            l.owner = i32(b, at + tail + 4);
++        }
++    };
++    lights(kWorldLights, map.worldLights);
++    lights(kWorldLightsHDR, map.worldLightsHDR);
++    // Visibility.
++    {
++        const auto b = get(kVisibility);
++        if (b.size >= 4) {
++            const auto clusters = i32(b, 0);
++            need(clusters >= 0 && clusters <= (1 << 20) && 4 + std::size_t(clusters) * 8 <= b.size,
++                 "invalid visibility lump");
++            map.numClusters = clusters;
++            map.visOffsets.resize(std::size_t(clusters));
++            for (std::size_t c = 0; c < map.visOffsets.size(); ++c) {
++                map.visOffsets[c] = {u32(b, 4 + c * 8), u32(b, 8 + c * 8)};
++                need(map.visOffsets[c][0] <= b.size && map.visOffsets[c][1] <= b.size, "visibility offset");
++            }
++            map.visData.assign(b.data, b.data + b.size);
++        }
++    }
++    // Entities: text, ended by a NUL.
++    {
++        const auto b = get(kEntities);
++        std::string_view text(reinterpret_cast<const char*>(b.data), b.size);
++        if (const auto nul = text.find('\0'); nul != std::string_view::npos) text = text.substr(0, nul);
++        map.entities = parseEntities(text);
++    }
++    // The game lump: only the static props.
++    if (entries[kGame].length) {
++        const auto game = loader.lump(entries[kGame]);
++        readStaticProps(loader, Bytes(game), map);
++    }
++    for (const auto& prop : map.staticProps) {
++        need(prop.propType < map.staticPropModels.size() || map.staticPropModels.empty(), "static prop model index");
++        need(std::size_t(prop.firstLeaf) + prop.leafCount <= map.staticPropLeafs.size(), "static prop leaf range");
++    }
++    return map;
++}
++
++std::string_view Map::texinfoTexture(int index) const {
++    if (index < 0 || std::size_t(index) >= texinfo.size()) return {};
++    const int data = texinfo[std::size_t(index)].texdata;
++    if (data < 0 || std::size_t(data) >= texdata.size()) return {};
++    const int name = texdata[std::size_t(data)].nameId;
++    if (name < 0 || std::size_t(name) >= textureNames.size()) return {};
++    return textureNames[std::size_t(name)];
++}
++
++std::vector<Vec3> Map::faceVertices(std::size_t index) const {
++    std::vector<Vec3> out;
++    if (index >= faces.size()) return out;
++    const auto& f = faces[index];
++    out.reserve(std::size_t(f.numedges));
++    for (int e = 0; e < f.numedges; ++e) {
++        const int edge = surfedges[std::size_t(f.firstedge + e)];
++        const auto& pair = edges[std::size_t(edge < 0 ? -std::int64_t(edge) : edge)];
++        out.push_back(vertexes[edge < 0 ? pair[1] : pair[0]]);
++    }
++    return out;
++}
++
++int Map::leafAt(const Vec3& p, int node) const {
++    if (nodes.empty()) return leafs.empty() ? -1 : 0;
++    if (node < 0) return -1 - node;
++    std::size_t steps = 0;
++    while (node >= 0) {
++        if (std::size_t(node) >= nodes.size() || ++steps > nodes.size()) return -1;
++        const auto& n = nodes[std::size_t(node)];
++        const auto& plane = planes[std::size_t(n.planenum)];
++        const float d = plane.normal.x * p.x + plane.normal.y * p.y + plane.normal.z * p.z - plane.dist;
++        node = n.children[d >= 0 ? 0 : 1];
++    }
++    return -1 - node;
++}
++
++int Map::contentsAt(const Vec3& p) const {
++    const int leaf = leafAt(p);
++    if (leaf < 0 || std::size_t(leaf) >= leafs.size()) return 0;
++    const auto& l = leafs[std::size_t(leaf)];
++    int contents = l.contents;
++    for (unsigned i = 0; i < l.numleafbrushes; ++i) {
++        const auto& brush = brushes[leafBrushes[l.firstleafbrush + i]];
++        bool inside = brush.numsides > 0;
++        for (int s = 0; s < brush.numsides && inside; ++s) {
++            const auto& plane = planes[brushSides[std::size_t(brush.firstside + s)].planenum];
++            inside = plane.normal.x * p.x + plane.normal.y * p.y + plane.normal.z * p.z - plane.dist <= 0;
++        }
++        if (inside) contents |= brush.contents;
++    }
++    return contents;
++}
++
++std::vector<int> Map::leafsInBox(const Vec3& mins, const Vec3& maxs, int node) const {
++    std::vector<int> out;
++    if (nodes.empty()) {
++        if (!leafs.empty()) out.push_back(0);
++        return out;
++    }
++    std::vector<int> stack{node};
++    std::vector<bool> seen(leafs.size());
++    std::size_t steps = 0;
++    while (!stack.empty()) {
++        const int current = stack.back();
++        stack.pop_back();
++        if (++steps > nodes.size() + leafs.size() + 1) break;
++        if (current < 0) {
++            const auto leaf = std::size_t(-std::int64_t(current) - 1);
++            if (leaf < leafs.size() && !seen[leaf]) {
++                seen[leaf] = true;
++                out.push_back(static_cast<int>(leaf));
++            }
++            continue;
++        }
++        if (std::size_t(current) >= nodes.size()) continue;
++        const auto& n = nodes[std::size_t(current)];
++        const auto& pl = planes[std::size_t(n.planenum)];
++        // The box's extent along the plane's normal: the nearest and farthest corners.
++        float nearD = -pl.dist, farD = -pl.dist;
++        const float normal[3] = {pl.normal.x, pl.normal.y, pl.normal.z};
++        const float lo[3] = {mins.x, mins.y, mins.z}, hi[3] = {maxs.x, maxs.y, maxs.z};
++        for (unsigned a = 0; a < 3; ++a) {
++            nearD += normal[a] * (normal[a] >= 0 ? lo[a] : hi[a]);
++            farD += normal[a] * (normal[a] >= 0 ? hi[a] : lo[a]);
++        }
++        // Pushed in reverse so the front child is walked first. A box that touches the plane counts on both sides.
++        if (nearD <= 0) stack.push_back(n.children[1]);
++        if (farD >= 0) stack.push_back(n.children[0]);
++    }
++    return out;
++}
++
++std::vector<std::uint8_t> Map::visibleClusters(int cluster, bool pas) const {
++    std::vector<std::uint8_t> row;
++    if (cluster < 0 || cluster >= numClusters || visData.empty()) return row;
++    const std::size_t bytes = (std::size_t(numClusters) + 7) / 8;
++    row.assign(bytes, 0);
++    std::size_t in = visOffsets[std::size_t(cluster)][pas ? 1 : 0], out = 0;
++    // Run-length coding of zero bytes: a 0 is followed by how many zero bytes it stands for.
++    while (out < bytes && in < visData.size()) {
++        const std::uint8_t value = visData[in++];
++        if (value) {
++            row[out++] = value;
++            continue;
++        }
++        if (in >= visData.size()) break;
++        out += visData[in++];
++    }
++    return row;
++}
++
++Map::DispSurface Map::displacement(std::size_t index) const {
++    DispSurface s;
++    if (index >= dispInfos.size()) return s;
++    const auto& info = dispInfos[index];
++    need(info.power >= 2 && info.power <= 4, "unsupported displacement power");
++    need(info.mapFace < faces.size(), "displacement face index");
++    const auto corners = faceVertices(info.mapFace);
++    need(corners.size() == 4, "a displacement's face is not a quad");
++    const int side = (1 << info.power) + 1;
++    const std::size_t count = std::size_t(side) * std::size_t(side);
++    need(info.dispVertStart >= 0 && std::size_t(info.dispVertStart) + count <= dispVerts.size(),
++         "displacement vertex range");
++    // The grid starts at the corner nearest the stored start position and runs around the quad's winding.
++    unsigned first = 0;
++    auto distance = [&](const Vec3& v) {
++        const float dx = v.x - info.startPosition.x, dy = v.y - info.startPosition.y, dz = v.z - info.startPosition.z;
++        return dx * dx + dy * dy + dz * dz;
++    };
++    for (unsigned c = 1; c < 4; ++c)
++        if (distance(corners[c]) < distance(corners[first])) first = c;
++    const Vec3 c0 = corners[first], c1 = corners[(first + 1) % 4], c2 = corners[(first + 2) % 4],
++               c3 = corners[(first + 3) % 4];
++    s.side = side;
++    s.positions.resize(count);
++    s.alphas.resize(count);
++    for (int y = 0; y < side; ++y)
++        for (int x = 0; x < side; ++x) {
++            const float u = float(x) / float(side - 1), v = float(y) / float(side - 1);
++            // Rows run from c0 towards c1 and from c3 towards c2; columns from the c0-c3 edge to the c1-c2 edge.
++            const Vec3 a{c0.x + (c3.x - c0.x) * u, c0.y + (c3.y - c0.y) * u, c0.z + (c3.z - c0.z) * u};
++            const Vec3 b{c1.x + (c2.x - c1.x) * u, c1.y + (c2.y - c1.y) * u, c1.z + (c2.z - c1.z) * u};
++            const Vec3 base{a.x + (b.x - a.x) * v, a.y + (b.y - a.y) * v, a.z + (b.z - a.z) * v};
++            const auto& dv = dispVerts[std::size_t(info.dispVertStart) + std::size_t(y) * side + x];
++            s.positions[std::size_t(y) * side + x] = {base.x + dv.vec.x * dv.dist, base.y + dv.vec.y * dv.dist,
++                                                      base.z + dv.vec.z * dv.dist};
++            s.alphas[std::size_t(y) * side + x] = dv.alpha;
++        }
++    for (int y = 0; y + 1 < side; ++y)
++        for (int x = 0; x + 1 < side; ++x) {
++            const unsigned a = unsigned(y * side + x), b = a + 1, c = a + unsigned(side), d = c + 1;
++            if ((x + y) & 1) {
++                s.triangles.push_back({a, c, b});
++                s.triangles.push_back({b, c, d});
++            } else {
++                s.triangles.push_back({a, c, d});
++                s.triangles.push_back({a, d, b});
++            }
++        }
++    // Each vertex's normal: the sum of its triangles' normals (each as long as twice its area), made unit length;
++    // turned to the base face's side, the side the map's own normal points to.
++    s.normals.assign(count, Vec3{});
++    for (const auto& t : s.triangles) {
++        const auto& p0 = s.positions[t[0]];
++        const auto& p1 = s.positions[t[1]];
++        const auto& p2 = s.positions[t[2]];
++        const Vec3 e1{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z}, e2{p2.x - p0.x, p2.y - p0.y, p2.z - p0.z};
++        const Vec3 n{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
++        for (const auto v : t) s.normals[v] = {s.normals[v].x + n.x, s.normals[v].y + n.y, s.normals[v].z + n.z};
++    }
++    const auto& plane = planes[faces[info.mapFace].planenum];
++    for (auto& n : s.normals) {
++        const float length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
++        n = length > 0 ? Vec3{n.x / length, n.y / length, n.z / length} : plane.normal;
++        if (n.x * plane.normal.x + n.y * plane.normal.y + n.z * plane.normal.z < 0) n = {-n.x, -n.y, -n.z};
++    }
++    return s;
++}
++
++std::vector<std::vector<unsigned>> Map::displacementLeafs() const {
++    std::vector<std::vector<unsigned>> out(leafs.size());
++    for (const auto& info : dispInfos) {
++        if (info.mapFace >= faces.size()) continue;
++        const auto corners = faceVertices(info.mapFace);
++        if (corners.empty()) continue;
++        // The base face's box: a displacement lives in the leafs around the face it replaces.
++        Vec3 lo = corners[0], hi = lo;
++        for (const auto& p : corners) {
++            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
++            hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
++        }
++        for (const int leaf : leafsInBox(lo, hi)) out[std::size_t(leaf)].push_back(info.mapFace);
++    }
++    return out;
++}
++
++bool Map::boxOutside(const Vec3& mins, const Vec3& maxs) const {
++    const auto touched = leafsInBox(mins, maxs);
++    if (touched.empty()) return true;
++    for (const int leaf : touched) {
++        const auto& l = leafs[std::size_t(leaf)];
++        if ((l.contents & 1) && l.cluster < 0) return true;
++    }
++    return false;
++}
++
++bool Map::worldFaceBounds(Vec3& mins, Vec3& maxs, bool skip, const Vec3& skipMins, const Vec3& skipMaxs) const {
++    bool any = false;
++    const auto& world = models[0];
++    for (int f = world.firstface; f < world.firstface + world.numfaces; ++f) {
++        const auto& face = faces[std::size_t(f)];
++        const int flags = face.texinfo >= 0 && std::size_t(face.texinfo) < texinfo.size()
++                              ? texinfo[std::size_t(face.texinfo)].flags
++                              : 0;
++        if (flags & 0x6) continue; // SKY2D, SKY
++        const auto corners = faceVertices(std::size_t(f));
++        if (corners.empty()) continue;
++        if (skip) {
++            bool inside = true;
++            for (const auto& p : corners)
++                inside = inside && p.x >= skipMins.x && p.y >= skipMins.y && p.z >= skipMins.z && p.x <= skipMaxs.x &&
++                         p.y <= skipMaxs.y && p.z <= skipMaxs.z;
++            if (inside) continue;
++        }
++        for (const auto& p : corners) {
++            if (!any) {
++                mins = maxs = p;
++                any = true;
++            }
++            mins = {std::min(mins.x, p.x), std::min(mins.y, p.y), std::min(mins.z, p.z)};
++            maxs = {std::max(maxs.x, p.x), std::max(maxs.y, p.y), std::max(maxs.z, p.z)};
++        }
++    }
++    return any;
++}
++
++ModelBoxes modelBoxes(Bytes mdl) {
++    need(mdl.size >= 152 && u32(mdl, 0) == 0x54534449, "not a compiled model (IDST)");
++    return {vec(mdl, 104), vec(mdl, 116), vec(mdl, 128), vec(mdl, 140)};
++}
++
++} // namespace rtxmap
+diff --git a/source/map_reader.h b/source/map_reader.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..6382f43a78b4a80fa4549a66e521ac6af9e22d97
+--- /dev/null
++++ b/source/map_reader.h
+@@ -0,0 +1,224 @@
++// A reader of Source engine maps (VBSP versions 19 to 21) for the RTX fixes' NikNaks fallback (ADR 0388).
++// Written from Valve's published BSP format (the Source SDK's public/bspfile.h and gamebspfile.h describe the
++// same records); it shares no code with NikNaks. It reads the map through a callback, never a path, checks every
++// count, offset and index against the bytes it has, and throws rtxmap::Error on anything it cannot trust.
++#pragma once
++
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <functional>
++#include <stdexcept>
++#include <string>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++namespace rtxmap {
++
++struct Error : std::runtime_error {
++    using std::runtime_error::runtime_error;
++};
++
++struct Vec3 {
++    float x = 0, y = 0, z = 0;
++};
++
++// A view of bytes (the module is C++17: no std::span).
++struct Bytes {
++    const std::uint8_t* data = nullptr;
++    std::size_t size = 0;
++    Bytes() = default;
++    Bytes(const std::uint8_t* d, std::size_t n) : data(d), size(n) {}
++    Bytes(const std::vector<std::uint8_t>& v) : data(v.data()), size(v.size()) {}
++    bool empty() const { return size == 0; }
++};
++
++// Fills `out` with the map file's bytes at `offset`, or throws.
++using ReadAt = std::function<void(std::uint64_t offset, std::uint8_t* out, std::size_t length)>;
++// Decodes one LZMA lump as Valve stores it ("LZMA", actual size, packed size, 5 property bytes, then the packed
++// stream) into `out`, which has the actual size. Returns false when it cannot. May be empty: compressed lumps
++// are then refused.
++using Inflate = std::function<bool(Bytes lump, std::uint8_t* out, std::size_t outSize)>;
++
++constexpr std::size_t kHeaderBytes = 1036;
++constexpr std::size_t kMaxLoadedBytes = 256u * 1024 * 1024; // the lumps read and inflated, together
++
++struct Plane {
++    Vec3 normal;
++    float dist = 0;
++    int type = 0;
++};
++struct TexInfo {
++    float textureVecs[2][4]{};
++    float lightmapVecs[2][4]{};
++    int flags = 0;
++    int texdata = -1;
++};
++struct TexData {
++    Vec3 reflectivity;
++    int nameId = -1;
++    int width = 0, height = 0, viewWidth = 0, viewHeight = 0;
++};
++struct Node {
++    int planenum = 0;
++    int children[2]{};
++    std::int16_t mins[3]{}, maxs[3]{};
++    unsigned firstface = 0, numfaces = 0;
++    int area = 0;
++};
++struct Face {
++    unsigned planenum = 0;
++    unsigned side = 0, onNode = 0;
++    int firstedge = 0, numedges = 0;
++    int texinfo = -1, dispinfo = -1, surfaceFogVolumeID = -1;
++    std::uint8_t styles[4]{};
++    int lightofs = -1;
++    float area = 0;
++    int lightmapMins[2]{}, lightmapSize[2]{};
++    int origFace = -1;
++    unsigned numPrims = 0, firstPrimID = 0;
++    std::uint32_t smoothingGroups = 0;
++};
++struct Leaf {
++    int contents = 0;
++    int cluster = -1;
++    int area = 0;
++    int flags = 0;
++    std::int16_t mins[3]{}, maxs[3]{};
++    unsigned firstleafface = 0, numleaffaces = 0;
++    unsigned firstleafbrush = 0, numleafbrushes = 0;
++    int leafWaterDataID = -1;
++};
++struct Model {
++    Vec3 mins, maxs, origin;
++    int headnode = 0, firstface = 0, numfaces = 0;
++};
++struct Brush {
++    int firstside = 0, numsides = 0, contents = 0;
++};
++struct BrushSide {
++    unsigned planenum = 0;
++    int texinfo = -1, dispinfo = -1, bevel = 0;
++};
++struct DispInfo {
++    Vec3 startPosition;
++    int dispVertStart = 0, dispTriStart = 0, power = 0, minTess = 0;
++    float smoothingAngle = 0;
++    int contents = 0;
++    unsigned mapFace = 0;
++    int lightmapAlphaStart = 0, lightmapSamplePositionStart = 0;
++    std::uint32_t allowedVerts[10]{};
++};
++struct DispVert {
++    Vec3 vec;
++    float dist = 0, alpha = 0;
++};
++struct WorldLight {
++    Vec3 origin, intensity, normal;
++    int cluster = -1, type = 0, style = 0;
++    float stopdot = 0, stopdot2 = 0, exponent = 0, radius = 0;
++    float constantAttn = 0, linearAttn = 0, quadraticAttn = 0;
++    int flags = 0, texinfo = -1, owner = 0;
++};
++struct StaticProp {
++    Vec3 origin, angles;
++    unsigned propType = 0, firstLeaf = 0, leafCount = 0;
++    unsigned solid = 0, flags = 0;
++    int skin = 0;
++    float fadeMinDist = 0, fadeMaxDist = 0;
++    Vec3 lightingOrigin;
++    float forcedFadeScale = 1;
++    unsigned minDXLevel = 0, maxDXLevel = 0;
++    unsigned minCPULevel = 0, maxCPULevel = 0, minGPULevel = 0, maxGPULevel = 0;
++    std::uint8_t diffuseModulation[4]{255, 255, 255, 255};
++    unsigned disableX360 = 0;
++    std::uint32_t flagsEx = 0;
++    float uniformScale = 1;
++    unsigned lightmapResX = 0, lightmapResY = 0;
++};
++struct Entity {
++    // Key/value pairs in file order; a key may repeat (outputs).
++    std::vector<std::pair<std::string, std::string>> keys;
++    // The value of the first pair with `key` (case-insensitive), or nullptr.
++    const std::string* find(std::string_view key) const;
++};
++
++class Map {
++public:
++    // Reads the header and the lumps the fallback needs (the lumps it does not need are never read).
++    static Map read(std::uint64_t fileSize, const ReadAt& readAt, const Inflate& inflate);
++
++    int version = 0;
++    int revision = 0;
++
++    std::vector<Plane> planes;
++    std::vector<TexData> texdata;
++    std::vector<Vec3> vertexes;
++    std::vector<Node> nodes;
++    std::vector<TexInfo> texinfo;
++    std::vector<Face> faces;
++    std::vector<Leaf> leafs;
++    std::vector<std::array<unsigned, 2>> edges;
++    std::vector<int> surfedges;
++    std::vector<Model> models;
++    std::vector<WorldLight> worldLights, worldLightsHDR;
++    std::vector<unsigned> leafFaces, leafBrushes;
++    std::vector<Brush> brushes;
++    std::vector<BrushSide> brushSides;
++    std::vector<DispInfo> dispInfos;
++    std::vector<DispVert> dispVerts;
++    std::vector<std::uint16_t> dispTris;
++    std::vector<std::string> textureNames; // the texdata string table, in table order
++    std::vector<Entity> entities;
++    std::vector<std::string> staticPropModels;
++    std::vector<unsigned> staticPropLeafs;
++    std::vector<StaticProp> staticProps;
++    int staticPropVersion = 0;
++    int numClusters = 0;
++    std::vector<std::array<std::uint32_t, 2>> visOffsets; // per cluster: PVS and PAS offsets into `visData`
++    std::vector<std::uint8_t> visData;                    // the visibility lump as stored
++
++    // The texture name of texinfo `index` (empty when it has none).
++    std::string_view texinfoTexture(int index) const;
++    // A face's corners in winding order, from its surfedges.
++    std::vector<Vec3> faceVertices(std::size_t face) const;
++    // The leaf that holds `point`, walking down from `node` (0: the world's head node).
++    int leafAt(const Vec3& point, int node = 0) const;
++    // The contents at `point`: its leaf's contents, with those of every brush of that leaf that holds the point.
++    int contentsAt(const Vec3& point) const;
++    // Every leaf a box touches, walking down from `node`, each once, in tree order.
++    std::vector<int> leafsInBox(const Vec3& mins, const Vec3& maxs, int node = 0) const;
++    // The clusters `cluster` can see (the PVS, `pas` false) or hear (the PAS), one bit per cluster; empty when the
++    // map has no visibility data or `cluster` is outside it.
++    std::vector<std::uint8_t> visibleClusters(int cluster, bool pas = false) const;
++    // A displacement's grid of positions, (2^power + 1)^2 in rows, and the triangles' indices into it.
++    struct DispSurface {
++        int side = 0;
++        std::vector<Vec3> positions;
++        std::vector<Vec3> normals; // per vertex: the mean of the normals of the triangles that share it
++        std::vector<float> alphas;
++        std::vector<std::array<unsigned, 3>> triangles;
++    };
++    DispSurface displacement(std::size_t dispinfo) const;
++    // For each leaf, the faces of the displacements whose base face's box touches it. The map's leaf face lists
++    // never hold displacement faces; this is how a leaf's displacements are found.
++    std::vector<std::vector<unsigned>> displacementLeafs() const;
++    // True when a leaf the box touches is solid outside any cluster: outside the map or inside its solid.
++    bool boxOutside(const Vec3& mins, const Vec3& maxs) const;
++    // The box of the world model's faces that are not sky, leaving out faces whose corners all lie in the box
++    // [skipMins, skipMaxs] when `skip` is set (the 3D sky box): what vbsp writes as worldspawn's world_mins and
++    // world_maxs. False when no face counts.
++    bool worldFaceBounds(Vec3& mins, Vec3& maxs, bool skip, const Vec3& skipMins, const Vec3& skipMaxs) const;
++};
++
++// Parses the entity lump's text into entities. Throws on text it cannot parse.
++std::vector<Entity> parseEntities(std::string_view text);
++
++// A compiled model's boxes from its header (studiohdr_t): the hull and the view box, in model space.
++struct ModelBoxes {
++    Vec3 hullMin, hullMax, viewMin, viewMax;
++};
++ModelBoxes modelBoxes(Bytes mdl);
++
++} // namespace rtxmap
+diff --git a/source/map_reader_lua.cpp b/source/map_reader_lua.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..22980b072e355e791ca5c70ff264f960564994f5
+--- /dev/null
++++ b/source/map_reader_lua.cpp
+@@ -0,0 +1,754 @@
++// The NikNaks fallback's native half (ADR 0388): the global table RTXMapReader. See map_reader_lua.h.
++#include "map_reader_lua.h"
++#include "map_reader.h"
++
++#include <GarrysMod/Lua/Interface.h>
++#include <mathlib/vector.h>
++#include <tier1/lzmaDecoder.h>
++
++#include <cmath>
++#include <cstring>
++#include <memory>
++#include <string>
++
++namespace RTXMapReader {
++namespace {
++
++using GarrysMod::Lua::ILuaBase;
++namespace Type = GarrysMod::Lua::Type;
++
++std::unique_ptr<rtxmap::Map> g_map;
++// Reads cost at most this: maps are at most a few hundred MiB and Lua strings of that size are fine.
++constexpr double kMaxFileBytes = 4.0 * 1024 * 1024 * 1024;
++
++const rtxmap::Map* loaded(ILuaBase* L) {
++    if (!g_map) L->ThrowError("RTXMapReader: no map is loaded");
++    return g_map.get();
++}
++
++void setNumber(ILuaBase* L, const char* key, double value) {
++    L->PushNumber(value);
++    L->SetField(-2, key);
++}
++void setBool(ILuaBase* L, const char* key, bool value) {
++    L->PushBool(value);
++    L->SetField(-2, key);
++}
++void setString(ILuaBase* L, const char* key, const std::string& value) {
++    L->PushString(value.c_str(), static_cast<unsigned int>(value.size()));
++    L->SetField(-2, key);
++}
++void pushVector(ILuaBase* L, const rtxmap::Vec3& v) { L->PushVector(Vector(v.x, v.y, v.z)); }
++void setVector(ILuaBase* L, const char* key, const rtxmap::Vec3& v) {
++    pushVector(L, v);
++    L->SetField(-2, key);
++}
++void setVector16(ILuaBase* L, const char* key, const std::int16_t (&v)[3]) {
++    L->PushVector(Vector(v[0], v[1], v[2]));
++    L->SetField(-2, key);
++}
++// t[index] = the value on top of the stack (the table just below it).
++void append(ILuaBase* L, int index) {
++    L->PushNumber(index);
++    L->Insert(-2);
++    L->SetTable(-3);
++}
++rtxmap::Vec3 vectorArg(ILuaBase* L, int at) {
++    L->CheckType(at, Type::Vector);
++    const Vector& v = L->GetVector(at);
++    if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) L->ArgError(at, "the vector is not finite");
++    return {v.x, v.y, v.z};
++}
++int intArg(ILuaBase* L, int at, int low, int high) {
++    const double value = L->CheckNumber(at);
++    if (!(value >= low && value <= high) || std::floor(value) != value) L->ArgError(at, "index out of range");
++    return static_cast<int>(value);
++}
++
++// Load(size, reader): reader(offset, length) returns the map file's bytes there (file:Seek, file:Read).
++// Returns true, or false and the reason. The previous map is dropped either way.
++LUA_FUNCTION_STATIC(Load) {
++    const double size = LUA->CheckNumber(1);
++    LUA->CheckType(2, Type::Function);
++    g_map.reset();
++    if (!(size >= rtxmap::kHeaderBytes && size <= kMaxFileBytes) || std::floor(size) != size) {
++        LUA->PushBool(false);
++        LUA->PushString("the map file's size is out of range");
++        return 2;
++    }
++    ILuaBase* L = LUA;
++    const rtxmap::ReadAt readAt = [L](std::uint64_t offset, std::uint8_t* out, std::size_t length) {
++        L->Push(2);
++        L->PushNumber(static_cast<double>(offset));
++        L->PushNumber(static_cast<double>(length));
++        // A protected call: a Lua error must not unwind through this C++ frame.
++        if (L->PCall(2, 1, 0) != 0) {
++            const char* message = L->IsType(-1, Type::String) ? L->GetString(-1) : "the reader failed";
++            const std::string copy = message ? message : "the reader failed";
++            L->Pop();
++            throw rtxmap::Error("reading the map failed: " + copy);
++        }
++        unsigned int got = 0;
++        const char* bytes = L->IsType(-1, Type::String) ? L->GetString(-1, &got) : nullptr;
++        if (!bytes || got != length) {
++            L->Pop();
++            throw rtxmap::Error("the map file is shorter than its header says");
++        }
++        std::memcpy(out, bytes, length);
++        L->Pop();
++    };
++    const rtxmap::Inflate inflate = [](rtxmap::Bytes lump, std::uint8_t* out, std::size_t outSize) {
++        // The reader checked the header: "LZMA", the actual size (outSize) and the packed size that fills the lump.
++        auto* input = const_cast<std::uint8_t*>(lump.data);
++        CLZMA lzma;
++        if (lump.size < 17 || !lzma.IsCompressed(input) || lzma.GetActualSize(input) != outSize) return false;
++        return lzma.Uncompress(input, out) == outSize;
++    };
++    try {
++        g_map = std::make_unique<rtxmap::Map>(rtxmap::Map::read(static_cast<std::uint64_t>(size), readAt, inflate));
++    } catch (const std::exception& e) {
++        g_map.reset();
++        LUA->PushBool(false);
++        LUA->PushString(e.what());
++        return 2;
++    } catch (...) {
++        g_map.reset();
++        LUA->PushBool(false);
++        LUA->PushString("the map could not be read");
++        return 2;
++    }
++    LUA->PushBool(true);
++    return 1;
++}
++
++LUA_FUNCTION_STATIC(Unload) {
++    g_map.reset();
++    return 0;
++}
++
++LUA_FUNCTION_STATIC(IsLoaded) {
++    LUA->PushBool(static_cast<bool>(g_map));
++    return 1;
++}
++
++// Header(): version, revision and the number of each kind of record.
++LUA_FUNCTION_STATIC(Header) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    setNumber(LUA, "version", map->version);
++    setNumber(LUA, "revision", map->revision);
++    setNumber(LUA, "faces", static_cast<double>(map->faces.size()));
++    setNumber(LUA, "leafs", static_cast<double>(map->leafs.size()));
++    setNumber(LUA, "nodes", static_cast<double>(map->nodes.size()));
++    setNumber(LUA, "models", static_cast<double>(map->models.size()));
++    setNumber(LUA, "brushes", static_cast<double>(map->brushes.size()));
++    setNumber(LUA, "clusters", map->numClusters);
++    setNumber(LUA, "staticPropVersion", map->staticPropVersion);
++    return 1;
++}
++
++// Entities(): one table per entity, in lump order; each is a list of {key, value} pairs in file order.
++LUA_FUNCTION_STATIC(Entities) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    int index = 0;
++    for (const auto& entity : map->entities) {
++        LUA->CreateTable();
++        int pair = 0;
++        for (const auto& [key, value] : entity.keys) {
++            LUA->CreateTable();
++            LUA->PushString(key.c_str(), static_cast<unsigned int>(key.size()));
++            append(LUA, 1);
++            LUA->PushString(value.c_str(), static_cast<unsigned int>(value.size()));
++            append(LUA, 2);
++            append(LUA, ++pair);
++        }
++        append(LUA, ++index);
++    }
++    return 1;
++}
++
++// Textures(): the texdata string table, in order.
++LUA_FUNCTION_STATIC(Textures) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    int index = 0;
++    for (const auto& name : map->textureNames) {
++        LUA->PushString(name.c_str(), static_cast<unsigned int>(name.size()));
++        append(LUA, ++index);
++    }
++    return 1;
++}
++
++void pushFace(ILuaBase* L, const rtxmap::Map& map, std::size_t index) {
++    const auto& f = map.faces[index];
++    L->CreateTable();
++    setNumber(L, "index", static_cast<double>(index));
++    setNumber(L, "planenum", f.planenum);
++    setNumber(L, "side", f.side);
++    setNumber(L, "onNode", f.onNode);
++    setNumber(L, "firstedge", f.firstedge);
++    setNumber(L, "numedges", f.numedges);
++    setNumber(L, "texinfo", f.texinfo);
++    setNumber(L, "dispinfo", f.dispinfo);
++    setNumber(L, "surfaceFogVolumeID", f.surfaceFogVolumeID);
++    setNumber(L, "lightofs", f.lightofs);
++    setNumber(L, "area", f.area);
++    setNumber(L, "origFace", f.origFace);
++    setNumber(L, "smoothingGroups", f.smoothingGroups);
++    // The face's normal is its plane's: the map stores each face with the plane it faces (its corners wind against
++    // that normal whatever its side), so the side is not applied again.
++    const auto& plane = map.planes[f.planenum];
++    setVector(L, "normal", plane.normal);
++    setNumber(L, "dist", plane.dist);
++    if (f.texinfo >= 0 && std::size_t(f.texinfo) < map.texinfo.size()) {
++        const auto& t = map.texinfo[std::size_t(f.texinfo)];
++        setNumber(L, "flags", t.flags);
++        setString(L, "texture", std::string(map.texinfoTexture(f.texinfo)));
++    } else {
++        setNumber(L, "flags", 0);
++        setString(L, "texture", "");
++    }
++}
++
++// Faces(): every face, 1-based in Lua (field `index` is the map's 0-based index).
++LUA_FUNCTION_STATIC(Faces) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < map->faces.size(); ++i) {
++        pushFace(LUA, *map, i);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    return 1;
++}
++
++// Face(index): one face by its 0-based index, or nil.
++LUA_FUNCTION_STATIC(Face) {
++    const auto* map = loaded(LUA);
++    const double value = LUA->CheckNumber(1);
++    if (!(value >= 0 && value < static_cast<double>(map->faces.size())) || std::floor(value) != value) {
++        LUA->PushNil();
++        return 1;
++    }
++    pushFace(LUA, *map, static_cast<std::size_t>(value));
++    return 1;
++}
++
++// FaceVertices(index): a face's corners in winding order.
++LUA_FUNCTION_STATIC(FaceVertices) {
++    const auto* map = loaded(LUA);
++    const int index = intArg(LUA, 1, 0, static_cast<int>(map->faces.size()) - 1);
++    LUA->CreateTable();
++    int n = 0;
++    for (const auto& v : map->faceVertices(static_cast<std::size_t>(index))) {
++        pushVector(LUA, v);
++        append(LUA, ++n);
++    }
++    return 1;
++}
++
++// TexInfo(index): a texinfo record (texture and lightmap vectors as 4-number lists), or nil.
++LUA_FUNCTION_STATIC(TexInfo) {
++    const auto* map = loaded(LUA);
++    const double value = LUA->CheckNumber(1);
++    if (!(value >= 0 && value < static_cast<double>(map->texinfo.size())) || std::floor(value) != value) {
++        LUA->PushNil();
++        return 1;
++    }
++    const auto& t = map->texinfo[static_cast<std::size_t>(value)];
++    LUA->CreateTable();
++    auto rows = [&](const char* key, const float (&m)[2][4]) {
++        LUA->CreateTable();
++        for (int r = 0; r < 2; ++r) {
++            LUA->CreateTable();
++            for (int c = 0; c < 4; ++c) {
++                LUA->PushNumber(m[r][c]);
++                append(LUA, c + 1);
++            }
++            append(LUA, r + 1);
++        }
++        LUA->SetField(-2, key);
++    };
++    rows("textureVecs", t.textureVecs);
++    rows("lightmapVecs", t.lightmapVecs);
++    setNumber(LUA, "flags", t.flags);
++    setNumber(LUA, "texdata", t.texdata);
++    setString(LUA, "texture", std::string(map->texinfoTexture(static_cast<int>(value))));
++    if (t.texdata >= 0 && std::size_t(t.texdata) < map->texdata.size()) {
++        const auto& d = map->texdata[std::size_t(t.texdata)];
++        setVector(LUA, "reflectivity", d.reflectivity);
++        setNumber(LUA, "width", d.width);
++        setNumber(LUA, "height", d.height);
++    }
++    return 1;
++}
++
++void pushLeaf(ILuaBase* L, const rtxmap::Map& map, std::size_t index) {
++    const auto& l = map.leafs[index];
++    L->CreateTable();
++    setNumber(L, "index", static_cast<double>(index));
++    setNumber(L, "contents", l.contents);
++    setNumber(L, "cluster", l.cluster);
++    setNumber(L, "area", l.area);
++    setNumber(L, "flags", l.flags);
++    setVector16(L, "mins", l.mins);
++    setVector16(L, "maxs", l.maxs);
++    setNumber(L, "firstleafface", l.firstleafface);
++    setNumber(L, "numleaffaces", l.numleaffaces);
++    setNumber(L, "firstleafbrush", l.firstleafbrush);
++    setNumber(L, "numleafbrushes", l.numleafbrushes);
++    setNumber(L, "leafWaterDataID", l.leafWaterDataID);
++}
++
++// Leafs(): every leaf, 1-based in Lua (field `index` is the map's 0-based index).
++LUA_FUNCTION_STATIC(Leafs) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < map->leafs.size(); ++i) {
++        pushLeaf(LUA, *map, i);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    return 1;
++}
++
++// LeafFaces(index): the 0-based indices of a leaf's faces.
++LUA_FUNCTION_STATIC(LeafFaces) {
++    const auto* map = loaded(LUA);
++    const int index = intArg(LUA, 1, 0, static_cast<int>(map->leafs.size()) - 1);
++    const auto& l = map->leafs[static_cast<std::size_t>(index)];
++    LUA->CreateTable();
++    for (unsigned i = 0; i < l.numleaffaces; ++i) {
++        LUA->PushNumber(map->leafFaces[l.firstleafface + i]);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    return 1;
++}
++
++// Models(): the brush models, 1-based in Lua (`index` is 0-based; model 0 is the world).
++LUA_FUNCTION_STATIC(Models) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < map->models.size(); ++i) {
++        const auto& m = map->models[i];
++        LUA->CreateTable();
++        setNumber(LUA, "index", static_cast<double>(i));
++        setVector(LUA, "mins", m.mins);
++        setVector(LUA, "maxs", m.maxs);
++        setVector(LUA, "origin", m.origin);
++        setNumber(LUA, "headnode", m.headnode);
++        setNumber(LUA, "firstface", m.firstface);
++        setNumber(LUA, "numfaces", m.numfaces);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    return 1;
++}
++
++// StaticProps(): every static prop, 1-based in Lua (`index` is the map's 0-based index), with its model's name.
++LUA_FUNCTION_STATIC(StaticProps) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < map->staticProps.size(); ++i) {
++        const auto& p = map->staticProps[i];
++        LUA->CreateTable();
++        setNumber(LUA, "index", static_cast<double>(i));
++        setString(LUA, "model", p.propType < map->staticPropModels.size() ? map->staticPropModels[p.propType] : "");
++        setVector(LUA, "origin", p.origin);
++        LUA->PushAngle(QAngle(p.angles.x, p.angles.y, p.angles.z));
++        LUA->SetField(-2, "angles");
++        setNumber(LUA, "propType", p.propType);
++        setNumber(LUA, "firstLeaf", p.firstLeaf);
++        setNumber(LUA, "leafCount", p.leafCount);
++        setNumber(LUA, "solid", p.solid);
++        setNumber(LUA, "flags", p.flags);
++        setNumber(LUA, "skin", p.skin);
++        setNumber(LUA, "fadeMinDist", p.fadeMinDist);
++        setNumber(LUA, "fadeMaxDist", p.fadeMaxDist);
++        setVector(LUA, "lightingOrigin", p.lightingOrigin);
++        setNumber(LUA, "forcedFadeScale", p.forcedFadeScale);
++        setNumber(LUA, "minDXLevel", p.minDXLevel);
++        setNumber(LUA, "maxDXLevel", p.maxDXLevel);
++        setNumber(LUA, "minCPULevel", p.minCPULevel);
++        setNumber(LUA, "maxCPULevel", p.maxCPULevel);
++        setNumber(LUA, "minGPULevel", p.minGPULevel);
++        setNumber(LUA, "maxGPULevel", p.maxGPULevel);
++        LUA->CreateTable();
++        for (int c = 0; c < 4; ++c) {
++            LUA->PushNumber(p.diffuseModulation[c]);
++            append(LUA, c + 1);
++        }
++        LUA->SetField(-2, "diffuseModulation");
++        setNumber(LUA, "disableX360", p.disableX360);
++        setNumber(LUA, "flagsEx", p.flagsEx);
++        setNumber(LUA, "uniformScale", p.uniformScale);
++        setNumber(LUA, "lightmapResX", p.lightmapResX);
++        setNumber(LUA, "lightmapResY", p.lightmapResY);
++        LUA->CreateTable();
++        for (unsigned l = 0; l < p.leafCount; ++l) {
++            LUA->PushNumber(map->staticPropLeafs[p.firstLeaf + l]);
++            append(LUA, static_cast<int>(l + 1));
++        }
++        LUA->SetField(-2, "leafs");
++        append(LUA, static_cast<int>(i + 1));
++    }
++    return 1;
++}
++
++// StaticPropModels(): the static prop model dictionary, in order.
++LUA_FUNCTION_STATIC(StaticPropModels) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    int index = 0;
++    for (const auto& name : map->staticPropModels) {
++        LUA->PushString(name.c_str(), static_cast<unsigned int>(name.size()));
++        append(LUA, ++index);
++    }
++    return 1;
++}
++
++// WorldLights(hdr): the world lights of the LDR (false) or HDR (true) lump, 1-based in Lua.
++LUA_FUNCTION_STATIC(WorldLights) {
++    const auto* map = loaded(LUA);
++    const bool hdr = LUA->IsType(1, Type::Bool) && LUA->GetBool(1);
++    const auto& lights = hdr ? map->worldLightsHDR : map->worldLights;
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < lights.size(); ++i) {
++        const auto& l = lights[i];
++        LUA->CreateTable();
++        setVector(LUA, "origin", l.origin);
++        setVector(LUA, "intensity", l.intensity);
++        setVector(LUA, "normal", l.normal);
++        setNumber(LUA, "cluster", l.cluster);
++        setNumber(LUA, "type", l.type);
++        setNumber(LUA, "style", l.style);
++        setNumber(LUA, "stopdot", l.stopdot);
++        setNumber(LUA, "stopdot2", l.stopdot2);
++        setNumber(LUA, "exponent", l.exponent);
++        setNumber(LUA, "radius", l.radius);
++        setNumber(LUA, "constant_attn", l.constantAttn);
++        setNumber(LUA, "linear_attn", l.linearAttn);
++        setNumber(LUA, "quadratic_attn", l.quadraticAttn);
++        setNumber(LUA, "flags", l.flags);
++        setNumber(LUA, "texinfo", l.texinfo);
++        setNumber(LUA, "owner", l.owner);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    return 1;
++}
++
++// DispInfos(): every displacement's record, 1-based in Lua (`index` 0-based).
++LUA_FUNCTION_STATIC(DispInfos) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < map->dispInfos.size(); ++i) {
++        const auto& d = map->dispInfos[i];
++        LUA->CreateTable();
++        setNumber(LUA, "index", static_cast<double>(i));
++        setVector(LUA, "startPosition", d.startPosition);
++        setNumber(LUA, "dispVertStart", d.dispVertStart);
++        setNumber(LUA, "dispTriStart", d.dispTriStart);
++        setNumber(LUA, "power", d.power);
++        setNumber(LUA, "minTess", d.minTess);
++        setNumber(LUA, "smoothingAngle", d.smoothingAngle);
++        setNumber(LUA, "contents", d.contents);
++        setNumber(LUA, "mapFace", d.mapFace);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    return 1;
++}
++
++// DispVerts(): every displacement vertex record, 1-based in Lua: {vec = Vector, dist, alpha}.
++LUA_FUNCTION_STATIC(DispVerts) {
++    const auto* map = loaded(LUA);
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < map->dispVerts.size(); ++i) {
++        const auto& v = map->dispVerts[i];
++        LUA->CreateTable();
++        setVector(LUA, "vec", v.vec);
++        setNumber(LUA, "dist", v.dist);
++        setNumber(LUA, "alpha", v.alpha);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    return 1;
++}
++
++// Displacement(index): a displacement's surface: side, positions and normals (Vectors, rows of side), alphas, triangles
++// (each three 1-based indices into positions), or nil and the reason.
++LUA_FUNCTION_STATIC(Displacement) {
++    const auto* map = loaded(LUA);
++    const int index = intArg(LUA, 1, 0, static_cast<int>(map->dispInfos.size()) - 1);
++    rtxmap::Map::DispSurface s;
++    try {
++        s = map->displacement(static_cast<std::size_t>(index));
++    } catch (const std::exception& e) {
++        LUA->PushNil();
++        LUA->PushString(e.what());
++        return 2;
++    }
++    LUA->CreateTable();
++    setNumber(LUA, "side", s.side);
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < s.positions.size(); ++i) {
++        pushVector(LUA, s.positions[i]);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    LUA->SetField(-2, "positions");
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < s.normals.size(); ++i) {
++        pushVector(LUA, s.normals[i]);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    LUA->SetField(-2, "normals");
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < s.alphas.size(); ++i) {
++        LUA->PushNumber(s.alphas[i]);
++        append(LUA, static_cast<int>(i + 1));
++    }
++    LUA->SetField(-2, "alphas");
++    LUA->CreateTable();
++    for (std::size_t i = 0; i < s.triangles.size(); ++i) {
++        LUA->CreateTable();
++        for (int c = 0; c < 3; ++c) {
++            LUA->PushNumber(s.triangles[i][static_cast<std::size_t>(c)] + 1);
++            append(LUA, c + 1);
++        }
++        append(LUA, static_cast<int>(i + 1));
++    }
++    LUA->SetField(-2, "triangles");
++    return 1;
++}
++
++// LeafAt(position[, node]): the 0-based index of the leaf holding the position, walking from `node` (0).
++LUA_FUNCTION_STATIC(LeafAt) {
++    const auto* map = loaded(LUA);
++    const auto p = vectorArg(LUA, 1);
++    const int node = LUA->IsType(2, Type::Number) ? intArg(LUA, 2, 0, static_cast<int>(map->nodes.size())) : 0;
++    LUA->PushNumber(map->leafAt(p, node));
++    return 1;
++}
++
++// ContentsAt(position): the contents at a position (its leaf's, with those of its brushes that hold it).
++LUA_FUNCTION_STATIC(ContentsAt) {
++    const auto* map = loaded(LUA);
++    LUA->PushNumber(map->contentsAt(vectorArg(LUA, 1)));
++    return 1;
++}
++
++// LeafsInBox(mins, maxs[, node]): the 0-based indices of the leafs a box touches.
++LUA_FUNCTION_STATIC(LeafsInBox) {
++    const auto* map = loaded(LUA);
++    const auto mins = vectorArg(LUA, 1), maxs = vectorArg(LUA, 2);
++    const int node = LUA->IsType(3, Type::Number) ? intArg(LUA, 3, 0, static_cast<int>(map->nodes.size())) : 0;
++    LUA->CreateTable();
++    int n = 0;
++    for (const int leaf : map->leafsInBox(mins, maxs, node)) {
++        LUA->PushNumber(leaf);
++        append(LUA, ++n);
++    }
++    return 1;
++}
++
++// VisibleClusters(cluster[, pas]): the clusters a cluster can see (or hear), as a list of 0-based numbers; an
++// empty list without visibility data or for a cluster outside the map.
++LUA_FUNCTION_STATIC(VisibleClusters) {
++    const auto* map = loaded(LUA);
++    const int cluster = static_cast<int>(LUA->CheckNumber(1));
++    const bool pas = LUA->IsType(2, Type::Bool) && LUA->GetBool(2);
++    const auto row = map->visibleClusters(cluster, pas);
++    LUA->CreateTable();
++    int n = 0;
++    for (std::size_t byte = 0; byte < row.size(); ++byte)
++        for (int bit = 0; bit < 8; ++bit)
++            if (row[byte] & (1u << bit)) {
++                LUA->PushNumber(static_cast<double>(byte * 8 + static_cast<std::size_t>(bit)));
++                append(LUA, ++n);
++            }
++    return 1;
++}
++
++// Clusters(): the number of clusters (0 without visibility data).
++LUA_FUNCTION_STATIC(Clusters) {
++    LUA->PushNumber(loaded(LUA)->numClusters);
++    return 1;
++}
++
++struct Hit {
++    float fraction = 2;
++    int face = -1;
++    int dispinfo = -1;
++    rtxmap::Vec3 normal;
++};
++
++// Moeller-Trumbore, both sides: the segment's fraction where it meets the triangle, or a value above 1.
++float segmentTriangle(const rtxmap::Vec3& o, const rtxmap::Vec3& d, const rtxmap::Vec3& a, const rtxmap::Vec3& b,
++                      const rtxmap::Vec3& c, rtxmap::Vec3& normal) {
++    const rtxmap::Vec3 e1{b.x - a.x, b.y - a.y, b.z - a.z}, e2{c.x - a.x, c.y - a.y, c.z - a.z};
++    const rtxmap::Vec3 p{d.y * e2.z - d.z * e2.y, d.z * e2.x - d.x * e2.z, d.x * e2.y - d.y * e2.x};
++    const float det = e1.x * p.x + e1.y * p.y + e1.z * p.z;
++    if (std::fabs(det) < 1e-9f) return 2;
++    const float inv = 1 / det;
++    const rtxmap::Vec3 t{o.x - a.x, o.y - a.y, o.z - a.z};
++    const float u = (t.x * p.x + t.y * p.y + t.z * p.z) * inv;
++    if (u < 0 || u > 1) return 2;
++    const rtxmap::Vec3 q{t.y * e1.z - t.z * e1.y, t.z * e1.x - t.x * e1.z, t.x * e1.y - t.y * e1.x};
++    const float v = (d.x * q.x + d.y * q.y + d.z * q.z) * inv;
++    if (v < 0 || u + v > 1) return 2;
++    const float f = (e2.x * q.x + e2.y * q.y + e2.z * q.z) * inv;
++    if (f < 0 || f > 1) return 2;
++    normal = {e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
++    const float length = std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
++    if (length > 0) normal = {normal.x / length, normal.y / length, normal.z / length};
++    return f;
++}
++
++// TraceFaces(start, end): the first world face the segment meets (displacements by their surfaces), or nil.
++// Returns {fraction, position = Vector, normal = Vector, face = 0-based index, dispinfo (or -1), texture, flags}.
++LUA_FUNCTION_STATIC(TraceFaces) {
++    const auto* map = loaded(LUA);
++    const auto start = vectorArg(LUA, 1), end = vectorArg(LUA, 2);
++    const rtxmap::Vec3 dir{end.x - start.x, end.y - start.y, end.z - start.z};
++    Hit best;
++    const auto& world = map->models[0];
++    for (int f = world.firstface; f < world.firstface + world.numfaces; ++f) {
++        const auto& face = map->faces[std::size_t(f)];
++        rtxmap::Vec3 normal;
++        if (face.dispinfo >= 0 && std::size_t(face.dispinfo) < map->dispInfos.size()) {
++            rtxmap::Map::DispSurface s;
++            try {
++                s = map->displacement(std::size_t(face.dispinfo));
++            } catch (const std::exception&) {
++                continue;
++            }
++            for (const auto& tri : s.triangles) {
++                const float t = segmentTriangle(start, dir, s.positions[tri[0]], s.positions[tri[1]],
++                                                s.positions[tri[2]], normal);
++                if (t < best.fraction) best = {t, f, face.dispinfo, normal};
++            }
++            continue;
++        }
++        const auto corners = map->faceVertices(std::size_t(f));
++        for (std::size_t c = 1; c + 1 < corners.size(); ++c) {
++            const float t = segmentTriangle(start, dir, corners[0], corners[c], corners[c + 1], normal);
++            if (t < best.fraction) best = {t, f, -1, normal};
++        }
++    }
++    if (best.face < 0) {
++        LUA->PushNil();
++        return 1;
++    }
++    const auto& face = map->faces[std::size_t(best.face)];
++    // The face's normal faces the segment's start.
++    rtxmap::Vec3 n = best.normal;
++    if (n.x * dir.x + n.y * dir.y + n.z * dir.z > 0) n = {-n.x, -n.y, -n.z};
++    LUA->CreateTable();
++    setNumber(LUA, "fraction", best.fraction);
++    setVector(LUA, "position", {start.x + dir.x * best.fraction, start.y + dir.y * best.fraction,
++                                start.z + dir.z * best.fraction});
++    setVector(LUA, "normal", n);
++    setNumber(LUA, "face", best.face);
++    setNumber(LUA, "dispinfo", best.dispinfo);
++    setString(LUA, "texture", std::string(map->texinfoTexture(face.texinfo)));
++    setNumber(LUA, "flags", face.texinfo >= 0 && std::size_t(face.texinfo) < map->texinfo.size()
++                                ? map->texinfo[std::size_t(face.texinfo)].flags
++                                : 0);
++    return 1;
++}
++
++// LeafDisplacements(): for each leaf a displacement's base face's box touches, keyed by the leaf's 0-based index,
++// the 0-based indices of those displacements' faces.
++LUA_FUNCTION_STATIC(LeafDisplacements) {
++    const auto* map = loaded(LUA);
++    const auto leafs = map->displacementLeafs();
++    LUA->CreateTable();
++    for (std::size_t leaf = 0; leaf < leafs.size(); ++leaf) {
++        if (leafs[leaf].empty()) continue;
++        LUA->PushNumber(static_cast<double>(leaf));
++        LUA->CreateTable();
++        int n = 0;
++        for (const auto face : leafs[leaf]) {
++            LUA->PushNumber(face);
++            append(LUA, ++n);
++        }
++        LUA->SetTable(-3);
++    }
++    return 1;
++}
++
++// BoxOutside(mins, maxs): true when a leaf the box touches is solid outside any cluster.
++LUA_FUNCTION_STATIC(BoxOutside) {
++    const auto* map = loaded(LUA);
++    const auto mins = vectorArg(LUA, 1), maxs = vectorArg(LUA, 2);
++    LUA->PushBool(map->boxOutside(mins, maxs));
++    return 1;
++}
++
++// WorldFaceBounds([skipMins, skipMaxs]): the box of the world's faces that are not sky, leaving out faces wholly
++// inside the given box (the 3D sky box); nil when no face counts.
++LUA_FUNCTION_STATIC(WorldFaceBounds) {
++    const auto* map = loaded(LUA);
++    const bool skip = LUA->IsType(1, Type::Vector) && LUA->IsType(2, Type::Vector);
++    rtxmap::Vec3 skipMins, skipMaxs, mins, maxs;
++    if (skip) {
++        skipMins = vectorArg(LUA, 1);
++        skipMaxs = vectorArg(LUA, 2);
++    }
++    if (!map->worldFaceBounds(mins, maxs, skip, skipMins, skipMaxs)) {
++        LUA->PushNil();
++        return 1;
++    }
++    pushVector(LUA, mins);
++    pushVector(LUA, maxs);
++    return 2;
++}
++
++// ModelBoxes(mdl): a compiled model's hull and view boxes from its header bytes (hullMin, hullMax, viewMin,
++// viewMax), or nil and the reason. Needs no map.
++LUA_FUNCTION_STATIC(ModelBoxes) {
++    LUA->CheckString(1);
++    unsigned int length = 0;
++    const char* bytes = LUA->GetString(1, &length);
++    rtxmap::ModelBoxes boxes;
++    try {
++        boxes = rtxmap::modelBoxes(rtxmap::Bytes(reinterpret_cast<const std::uint8_t*>(bytes), length));
++    } catch (const std::exception& e) {
++        LUA->PushNil();
++        LUA->PushString(e.what());
++        return 2;
++    }
++    pushVector(LUA, boxes.hullMin);
++    pushVector(LUA, boxes.hullMax);
++    pushVector(LUA, boxes.viewMin);
++    pushVector(LUA, boxes.viewMax);
++    return 4;
++}
++
++} // namespace
++
++void RegisterLua(ILuaBase* lua) {
++    if (!lua) return;
++    lua->PushSpecial(GarrysMod::Lua::SPECIAL_GLOB);
++    lua->CreateTable();
++    setNumber(lua, "API_VERSION", 1);
++    struct Entry {
++        const char* name;
++        GarrysMod::Lua::CFunc function;
++    };
++    for (const auto& e : {Entry{"Load", Load}, Entry{"Unload", Unload}, Entry{"IsLoaded", IsLoaded},
++                          Entry{"Header", Header}, Entry{"Entities", Entities}, Entry{"Textures", Textures},
++                          Entry{"Faces", Faces}, Entry{"Face", Face}, Entry{"FaceVertices", FaceVertices},
++                          Entry{"TexInfo", TexInfo}, Entry{"Leafs", Leafs}, Entry{"LeafFaces", LeafFaces},
++                          Entry{"Models", Models}, Entry{"StaticProps", StaticProps},
++                          Entry{"StaticPropModels", StaticPropModels}, Entry{"WorldLights", WorldLights},
++                          Entry{"DispInfos", DispInfos}, Entry{"DispVerts", DispVerts},
++                          Entry{"Displacement", Displacement}, Entry{"LeafAt", LeafAt}, Entry{"ContentsAt", ContentsAt},
++                          Entry{"LeafsInBox", LeafsInBox}, Entry{"VisibleClusters", VisibleClusters},
++                          Entry{"Clusters", Clusters}, Entry{"TraceFaces", TraceFaces},
++                          Entry{"LeafDisplacements", LeafDisplacements}, Entry{"BoxOutside", BoxOutside},
++                          Entry{"WorldFaceBounds", WorldFaceBounds}, Entry{"ModelBoxes", ModelBoxes}}) {
++        lua->PushCFunction(e.function);
++        lua->SetField(-2, e.name);
++    }
++    lua->SetField(-2, "RTXMapReader");
++    lua->Pop();
++}
++
++} // namespace RTXMapReader
+diff --git a/source/map_reader_lua.h b/source/map_reader_lua.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..72bd1d9076f5e0493cefcc11a4f1761a81c25d3d
+--- /dev/null
++++ b/source/map_reader_lua.h
+@@ -0,0 +1,12 @@
++#pragma once
++
++namespace GarrysMod { namespace Lua { class ILuaBase; } }
++
++namespace RTXMapReader {
++
++// Registers the global table RTXMapReader: the native half of the NikNaks fallback (ADR 0388). It reads the map
++// through a Lua reader callback (GMod's own file system, so maps in add-ons and VPKs work), keeps one parsed map
++// and answers the queries the RTX fixes' Lua makes of NikNaks when NikNaks is not loaded.
++void RegisterLua(GarrysMod::Lua::ILuaBase* lua);
++
++}
+diff --git a/source/module.cpp b/source/module.cpp
+index 956d7cf8e32ef11bb699e74f2c72b81ae2470f5d..bb3edca5ce3c2c638e96e6bcbe0176c5c8ded274 100644
+--- a/source/module.cpp
++++ b/source/module.cpp
+@@ -28,6 +28,7 @@
+ #include "patch_manager.h"
+ #include "culling_patches.h"
+ #include "startup_lua_bindings.h"
++#include "map_reader_lua.h"
+ #endif // _WIN64
+ 
+ #include "prop_fixes.h" 
+@@ -456,6 +457,10 @@ GMOD_MODULE_OPEN() {
+         // status and scoped fallback API; no separate material-writer module.
+         AstraStartup::RegisterLua(LUA);
+ 
++        // The NikNaks fallback's map reader (ADR 0388): the RTX fixes' Lua reads maps through it when NikNaks is
++        // not loaded.
++        RTXMapReader::RegisterLua(LUA);
++
+         // Register native Remix API frame callbacks to submit lights (resolve dynamically)
+         {
+             typedef remixapi_ErrorCode (REMIXAPI_CALL* PFN_remixapi_RegisterCallbacks)(
+diff --git a/tests/map_reader_test.cpp b/tests/map_reader_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..98ff2a34323b9c0c582d63aee4908220b4b66f66
+--- /dev/null
++++ b/tests/map_reader_test.cpp
+@@ -0,0 +1,547 @@
++// Offline regression of the NikNaks fallback's map reader (ADR 0388): a small map built in memory, read back
++// through the reader, and every query checked; malformed input must throw rtxmap::Error, never crash.
++#include "../source/map_reader.cpp"
++
++#include <cstdio>
++#include <cstdlib>
++#include <map>
++
++namespace {
++
++int failures = 0;
++#define CHECK(condition)                                                                       \
++    do {                                                                                       \
++        if (!(condition)) {                                                                    \
++            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);                   \
++            ++failures;                                                                        \
++        }                                                                                      \
++    } while (0)
++
++struct Writer {
++    std::vector<std::uint8_t> bytes;
++    void u8(unsigned v) { bytes.push_back(static_cast<std::uint8_t>(v)); }
++    void u16(unsigned v) {
++        u8(v & 0xff);
++        u8((v >> 8) & 0xff);
++    }
++    void u32(std::uint32_t v) {
++        for (int i = 0; i < 4; ++i) u8((v >> (8 * i)) & 0xff);
++    }
++    void i32(std::int32_t v) {
++        std::uint32_t bits;
++        std::memcpy(&bits, &v, 4);
++        u32(bits);
++    }
++    void f32(float v) {
++        std::uint32_t bits;
++        std::memcpy(&bits, &v, 4);
++        u32(bits);
++    }
++    void vec(float x, float y, float z) {
++        f32(x);
++        f32(y);
++        f32(z);
++    }
++    void text(const std::string& s, std::size_t pad = 0) {
++        for (char c : s) u8(static_cast<unsigned char>(c));
++        for (std::size_t i = s.size(); i < pad; ++i) u8(0);
++    }
++};
++
++// A map: a world 256 units wide split at x = 0 by node 0. Leaf 0 is solid outside (cluster -1), leaf 1 empty
++// (cluster 0) for x < 0, leaf 2 empty (cluster 1) for x >= 0 behind node 1 at z = 64. One floor face, a 5x5
++// displacement on it, one brush, two lights, a static prop and the entities a sky box needs.
++struct Lumps {
++    std::map<unsigned, std::vector<std::uint8_t>> data;
++    std::map<unsigned, unsigned> versions;
++    int version = 20;
++};
++
++std::vector<std::uint8_t> assemble(const Lumps& lumps) {
++    Writer w;
++    w.u32(0x50534256);
++    w.i32(lumps.version);
++    std::vector<std::uint8_t> body;
++    std::array<std::array<std::uint32_t, 4>, 64> dir{};
++    for (const auto& [index, bytes] : lumps.data) {
++        const auto at = rtxmap::kHeaderBytes + body.size();
++        dir[index] = {static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(bytes.size()),
++                      lumps.versions.count(index) ? lumps.versions.at(index) : 0u, 0u};
++        body.insert(body.end(), bytes.begin(), bytes.end());
++        while (body.size() % 4) body.push_back(0);
++    }
++    for (const auto& e : dir)
++        for (auto v : e) w.u32(v);
++    w.i32(77); // map revision
++    w.bytes.insert(w.bytes.end(), body.begin(), body.end());
++    return w.bytes;
++}
++
++Lumps sampleLumps(int propVersion = 6, std::size_t propStride = 64, std::size_t lightStride = 88) {
++    Lumps l;
++    { // planes: 0: x = 0, 1: z = 64, 2-7: a brush box x -32..-16, y -8..8, z 0..16
++        Writer w;
++        auto plane = [&](float nx, float ny, float nz, float d) {
++            w.vec(nx, ny, nz);
++            w.f32(d);
++            w.i32(0);
++        };
++        plane(1, 0, 0, 0);
++        plane(0, 0, 1, 64);
++        plane(1, 0, 0, -16);  // x <= -16
++        plane(-1, 0, 0, 32);  // x >= -32
++        plane(0, 1, 0, 8);    // y <= 8
++        plane(0, -1, 0, 8);   // y >= -8
++        plane(0, 0, 1, 16);   // z <= 16
++        plane(0, 0, -1, 0);   // z >= 0
++        l.data[1] = w.bytes;
++    }
++    { // vertexes: the floor quad at z = 0
++        Writer w;
++        w.vec(-128, -128, 0);
++        w.vec(-128, 128, 0);
++        w.vec(128, 128, 0);
++        w.vec(128, -128, 0);
++        l.data[3] = w.bytes;
++    }
++    { // edges and surfedges: 0-1, 1-2, 2-3, 3-0; the face walks edge 3 backwards to test the sign
++        Writer e;
++        e.u16(0); e.u16(1);
++        e.u16(1); e.u16(2);
++        e.u16(2); e.u16(3);
++        e.u16(0); e.u16(3);
++        l.data[12] = e.bytes;
++        Writer s;
++        s.i32(0); s.i32(1); s.i32(2); s.i32(-3);
++        l.data[13] = s.bytes;
++    }
++    { // texture names, texdata, texinfo
++        Writer strings;
++        strings.text("DEV/DEV_MEASUREGENERIC01B");
++        strings.u8(0);
++        strings.text("TOOLS/TOOLSSKYBOX");
++        strings.u8(0);
++        l.data[43] = strings.bytes;
++        Writer table;
++        table.u32(0);
++        table.u32(26);
++        l.data[44] = table.bytes;
++        Writer td;
++        for (int n = 0; n < 2; ++n) {
++            td.vec(0.5f, 0.5f, 0.5f);
++            td.i32(n);
++            td.i32(512); td.i32(512); td.i32(512); td.i32(512);
++        }
++        l.data[2] = td.bytes;
++        Writer ti;
++        for (int n = 0; n < 2; ++n) {
++            for (int v = 0; v < 16; ++v) ti.f32(v == 0 || v == 5 ? 1.0f : 0.0f);
++            ti.i32(n == 1 ? 0x4 : 0); // SURF_SKY on the second
++            ti.i32(n);
++        }
++        l.data[6] = ti.bytes;
++    }
++    { // faces: one floor quad using displacement 0
++        Writer w;
++        w.u16(1); w.u8(0); w.u8(0);
++        w.i32(0); w.u16(4); w.u16(0); w.u16(0); w.u16(0xffff);
++        w.u8(0); w.u8(255); w.u8(255); w.u8(255);
++        w.i32(-1); w.f32(65536);
++        w.i32(0); w.i32(0); w.i32(16); w.i32(16);
++        w.i32(-1); w.u16(0); w.u16(0); w.u32(0);
++        l.data[7] = w.bytes;
++        l.versions[7] = 1;
++    }
++    { // nodes: 0 splits x, front (x >= 0) -> node 1, back -> leaf 1; node 1 splits z = 64: front leaf 0, back leaf 2
++        Writer w;
++        auto node = [&](int plane, int front, int back) {
++            w.i32(plane);
++            w.i32(front);
++            w.i32(back);
++            for (int i = 0; i < 3; ++i) w.u16(static_cast<std::uint16_t>(-128));
++            for (int i = 0; i < 3; ++i) w.u16(128);
++            w.u16(0); w.u16(0); w.u16(0); w.u16(0);
++        };
++        node(0, 1, -2);
++        node(1, -1, -3);
++        l.data[5] = w.bytes;
++    }
++    { // leafs (version 1, 32 bytes): 0 solid outside, 1 empty x < 0 (area 1, holds the brush), 2 empty x >= 0
++        Writer w;
++        auto leaf = [&](int contents, int cluster, unsigned area, unsigned firstBrush, unsigned numBrushes) {
++            w.i32(contents);
++            w.u16(static_cast<std::uint16_t>(cluster));
++            w.u16(area | (1u << 9));
++            for (int i = 0; i < 3; ++i) w.u16(static_cast<std::uint16_t>(-128));
++            for (int i = 0; i < 3; ++i) w.u16(128);
++            w.u16(0); w.u16(cluster == 0 ? 1 : 0);
++            w.u16(firstBrush); w.u16(numBrushes);
++            w.u16(0xffff); w.u16(0);
++        };
++        leaf(1, -1, 0, 0, 0);
++        leaf(0, 0, 1, 0, 1);
++        leaf(0, 1, 2, 0, 0);
++        l.data[10] = w.bytes;
++        l.versions[10] = 1;
++        Writer lf;
++        lf.u16(0);
++        l.data[16] = lf.bytes;
++        Writer lb;
++        lb.u16(0);
++        l.data[17] = lb.bytes;
++    }
++    { // models: the world
++        Writer w;
++        w.vec(-128, -128, -16);
++        w.vec(128, 128, 128);
++        w.vec(0, 0, 0);
++        w.i32(0); w.i32(0); w.i32(1);
++        l.data[14] = w.bytes;
++    }
++    { // brushes and sides: one water box (contents 0x20)
++        Writer b;
++        b.i32(0); b.i32(6); b.i32(0x20);
++        l.data[18] = b.bytes;
++        Writer s;
++        for (unsigned p = 2; p < 8; ++p) {
++            s.u16(p); s.u16(0); s.u16(0); s.u16(0);
++        }
++        l.data[19] = s.bytes;
++    }
++    { // displacement 0: power 2 on face 0, started at corner (-128, 128, 0); its vertices rise by row
++        Writer w;
++        w.vec(-128, 128, 0);
++        w.i32(0); w.i32(0); w.i32(2); w.i32(0);
++        w.f32(0); w.i32(1); w.u16(0); w.u16(0);
++        w.i32(0); w.i32(0);
++        for (int i = 0; i < 136 - 48; ++i) w.u8(0); // edge and corner neighbours
++        for (int i = 0; i < 10; ++i) w.u32(0xffffffffu);
++        l.data[26] = w.bytes;
++        Writer v;
++        for (int y = 0; y < 5; ++y)
++            for (int x = 0; x < 5; ++x) {
++                v.vec(0, 0, 1);
++                v.f32(float(y * 10));
++                v.f32(float(x));
++            }
++        l.data[33] = v.bytes;
++        Writer t;
++        for (int i = 0; i < 32; ++i) t.u16(0);
++        l.data[48] = t.bytes;
++    }
++    { // world lights: a point light and a spot light
++        Writer w;
++        auto light = [&](float x, int type, int flags) {
++            w.vec(x, 0, 32);
++            w.vec(10, 20, 30);
++            w.vec(0, 0, -1);
++            w.i32(0); w.i32(type); w.i32(0);
++            w.f32(0.9f); w.f32(0.8f); w.f32(1); w.f32(0);
++            w.f32(0); w.f32(0); w.f32(1);
++            if (lightStride == 88) w.i32(flags);
++            w.i32(-1); w.i32(0);
++        };
++        light(-64, 1, 0);
++        light(64, 2, 2);
++        l.data[15] = w.bytes;
++        l.data[54] = w.bytes;
++    }
++    { // visibility: 2 clusters; cluster 0 sees 0 and 1, cluster 1 sees itself; the PAS of 0 is RLE (0 then 1)
++        Writer w;
++        w.i32(2);
++        w.u32(20); w.u32(21);
++        w.u32(23); w.u32(23);
++        w.u8(0x03);           // row 0 PVS
++        w.u8(0x00); w.u8(1);  // row 0 PAS: one zero byte
++        w.u8(0x02);           // row 1
++        l.data[4] = w.bytes;
++    }
++    { // entities
++        const std::string text =
++            "{\n\"classname\" \"worldspawn\"\n\"skyname\" \"sky_day01_01\"\n}\n"
++            "{\n\"classname\" \"sky_camera\"\n\"origin\" \"-64 0 32\"\n\"scale\" \"16\"\n}\n"
++            "{\n\"classname\" \"light\"\n\"origin\" \"-64 0 32\"\n\"_light\" \"255 255 255 200\"\n"
++            "\"OnTrigger\" \"a\"\n\"OnTrigger\" \"b\"\n}\n";
++        Writer w;
++        w.text(text);
++        w.u8(0);
++        l.data[0] = w.bytes;
++    }
++    { // game lump: one sprp entry
++        Writer prop;
++        prop.u32(2);
++        prop.text("models/props_c17/oildrum001.mdl", 128);
++        prop.text("models/props_junk/wood_crate001a.mdl", 128);
++        prop.u32(2);
++        prop.u16(2); prop.u16(1);
++        prop.u32(1);
++        const std::size_t start = prop.bytes.size();
++        prop.vec(64, 16, 0);
++        prop.vec(0, 90, 0);
++        prop.u16(1); prop.u16(0); prop.u16(2);
++        prop.u8(6); prop.u8(1);
++        prop.i32(2);
++        prop.f32(100); prop.f32(200);
++        prop.vec(64, 16, 8);
++        if (propStride >= 60) prop.f32(1);
++        if (propVersion == 10 && propStride == 72) {
++            prop.u16(80); prop.u16(95);
++            prop.u32(0x103);
++            prop.u16(32); prop.u16(32);
++        } else {
++            if (propStride >= 64) { prop.u16(80); prop.u16(95); }
++            while (prop.bytes.size() - start < propStride - (propStride == 80 ? 4 : 0)) prop.u8(0);
++            if (propStride == 80) prop.f32(2.5f);
++        }
++        Writer game;
++        game.u32(1);
++        game.u32(0x73707270);
++        game.u16(0);
++        game.u16(static_cast<unsigned>(propVersion));
++        game.u32(0); // offset patched below
++        game.u32(static_cast<std::uint32_t>(prop.bytes.size()));
++        game.bytes.insert(game.bytes.end(), prop.bytes.begin(), prop.bytes.end());
++        l.data[35] = game.bytes;
++    }
++    return l;
++}
++
++// The game lump's sprp offset is absolute: assemble, then patch it to where the payload landed.
++std::vector<std::uint8_t> sampleMap(int propVersion = 6, std::size_t propStride = 64, std::size_t lightStride = 88,
++                                    int bspVersion = 20) {
++    auto lumps = sampleLumps(propVersion, propStride, lightStride);
++    lumps.version = bspVersion;
++    auto bytes = assemble(lumps);
++    const auto at = 8 + 35 * 16;
++    const std::uint32_t gameOffset = std::uint32_t(bytes[at]) | (std::uint32_t(bytes[at + 1]) << 8) |
++                                     (std::uint32_t(bytes[at + 2]) << 16) | (std::uint32_t(bytes[at + 3]) << 24);
++    const std::uint32_t payload = gameOffset + 4 + 16;
++    for (int i = 0; i < 4; ++i) bytes[gameOffset + 4 + 8 + i] = static_cast<std::uint8_t>(payload >> (8 * i));
++    return bytes;
++}
++
++rtxmap::Map readBytes(const std::vector<std::uint8_t>& bytes) {
++    const rtxmap::ReadAt readAt = [&](std::uint64_t offset, std::uint8_t* out, std::size_t length) {
++        if (offset > bytes.size() || length > bytes.size() - offset) throw rtxmap::Error("short read");
++        std::memcpy(out, bytes.data() + offset, length);
++    };
++    return rtxmap::Map::read(bytes.size(), readAt, {});
++}
++
++bool near(float a, float b) { return std::fabs(a - b) < 1e-3f; }
++
++void testStructure() {
++    const auto map = readBytes(sampleMap());
++    CHECK(map.version == 20 && map.revision == 77);
++    CHECK(map.planes.size() == 8 && map.vertexes.size() == 4 && map.faces.size() == 1 && map.leafs.size() == 3);
++    CHECK(map.nodes.size() == 2 && map.models.size() == 1 && map.brushes.size() == 1 && map.brushSides.size() == 6);
++    CHECK(map.textureNames.size() == 2 && map.textureNames[1] == "TOOLS/TOOLSSKYBOX");
++    CHECK(map.texinfoTexture(0) == "DEV/DEV_MEASUREGENERIC01B" && map.texinfoTexture(1) == "TOOLS/TOOLSSKYBOX");
++    CHECK(map.texinfoTexture(7).empty() && map.texinfoTexture(-1).empty());
++    CHECK(map.texinfo[1].flags == 4);
++    CHECK(map.leafs[1].area == 1 && map.leafs[1].flags == 1 && map.leafs[0].cluster == -1);
++    const auto corners = map.faceVertices(0);
++    CHECK(corners.size() == 4);
++    CHECK(near(corners[3].x, 128) && near(corners[3].y, -128)); // edge 3 walked backwards starts at vertex 3
++    CHECK(map.faces[0].dispinfo == 0 && map.faces[0].surfaceFogVolumeID == -1 && map.faces[0].styles[1] == 255);
++}
++
++void testQueries() {
++    const auto map = readBytes(sampleMap());
++    CHECK(map.leafAt({-10, 0, 0}) == 1);
++    CHECK(map.leafAt({10, 0, 0}) == 2);
++    CHECK(map.leafAt({10, 0, 100}) == 0);
++    CHECK(map.leafAt({0, 0, 0}) == 2); // on the plane: front
++    CHECK(map.contentsAt({10, 0, 100}) == 1);
++    CHECK(map.contentsAt({-20, 0, 8}) == 0x20); // inside the water brush of leaf 1
++    CHECK(map.contentsAt({-40, 0, 8}) == 0);
++    auto leafs = map.leafsInBox({-10, -10, -10}, {10, 10, 10});
++    std::sort(leafs.begin(), leafs.end());
++    CHECK((leafs == std::vector<int>{1, 2}));
++    leafs = map.leafsInBox({10, -10, 50}, {20, 10, 70});
++    std::sort(leafs.begin(), leafs.end());
++    CHECK((leafs == std::vector<int>{0, 2}));
++    CHECK((map.leafsInBox({-20, -1, -1}, {-10, 1, 1}) == std::vector<int>{1}));
++    CHECK((map.visibleClusters(0) == std::vector<std::uint8_t>{3}));
++    CHECK((map.visibleClusters(1) == std::vector<std::uint8_t>{2}));
++    CHECK((map.visibleClusters(0, true) == std::vector<std::uint8_t>{0}));
++    CHECK(map.visibleClusters(-1).empty() && map.visibleClusters(2).empty());
++    // A box is outside when any leaf it touches is solid in no cluster.
++    CHECK(map.boxOutside({10, -1, 99}, {12, 1, 101}));
++    CHECK(!map.boxOutside({8, -1, -1}, {12, 1, 1}));
++    CHECK(map.boxOutside({10, -1, 50}, {12, 1, 70}));
++    // A box that touches a node's plane counts on both sides.
++    auto touching = map.leafsInBox({10, -1, 60}, {12, 1, 64});
++    std::sort(touching.begin(), touching.end());
++    CHECK((touching == std::vector<int>{0, 2}));
++}
++
++void testDisplacement() {
++    const auto map = readBytes(sampleMap());
++    const auto s = map.displacement(0);
++    CHECK(s.side == 5 && s.positions.size() == 25 && s.triangles.size() == 32);
++    // Start corner (-128, 128); rows walk towards the next corner of the winding (128, 128), columns towards the
++    // previous one (-128, -128); each row rises 10 units.
++    CHECK(near(s.positions[0].x, -128) && near(s.positions[0].y, 128) && near(s.positions[0].z, 0));
++    CHECK(near(s.positions[4].x, -128) && near(s.positions[4].y, -128));
++    CHECK(near(s.positions[20].x, 128) && near(s.positions[20].y, 128) && near(s.positions[20].z, 40));
++    CHECK(near(s.alphas[3], 3));
++    CHECK(s.normals.size() == 25);
++    for (const auto& n : s.normals) CHECK(near(n.x * n.x + n.y * n.y + n.z * n.z, 1) && n.z > 0);
++    // Rows run along +x and each rises 10 units over 64: the surface faces back towards -x.
++    CHECK(s.normals[12].x < -0.1f && near(s.normals[12].y, 0));
++    bool threw = false;
++    try {
++        (void)map.displacement(0);
++        auto broken = map;
++        broken.dispInfos[0].dispVertStart = 10;
++        (void)broken.displacement(0);
++    } catch (const rtxmap::Error&) {
++        threw = true;
++    }
++    CHECK(threw);
++}
++
++void testLightsAndEntities() {
++    for (const std::size_t stride : {std::size_t(88), std::size_t(84)}) {
++        const auto map = readBytes(sampleMap(6, 64, stride, stride == 84 ? 19 : 20));
++        CHECK(map.worldLights.size() == 2 && map.worldLightsHDR.size() == 2);
++        CHECK(map.worldLights[1].type == 2 && near(map.worldLights[1].origin.x, 64));
++        CHECK(map.worldLights[1].flags == (stride == 88 ? 2 : 0));
++        CHECK(map.worldLights[0].texinfo == -1 && near(map.worldLights[0].quadraticAttn, 1));
++    }
++    const auto map = readBytes(sampleMap());
++    CHECK(map.entities.size() == 3);
++    CHECK(*map.entities[1].find("CLASSNAME") == "sky_camera" && *map.entities[1].find("scale") == "16");
++    CHECK(map.entities[2].keys.size() == 5 && map.entities[2].keys[4].second == "b");
++    CHECK(map.entities[0].find("missing") == nullptr);
++    const auto loose = rtxmap::parseEntities("{ classname info_target \"origin\" \"1 2 3\" }");
++    CHECK(loose.size() == 1 && *loose[0].find("classname") == "info_target");
++    bool threw = false;
++    try {
++        (void)rtxmap::parseEntities("{ \"classname\" \"x\"");
++    } catch (const rtxmap::Error&) {
++        threw = true;
++    }
++    CHECK(threw);
++}
++
++void testStaticProps() {
++    struct Case { int version; std::size_t stride; };
++    for (const auto& c : {Case{4, 56}, Case{5, 60}, Case{6, 64}, Case{10, 72}, Case{11, 80}}) {
++        const auto map = readBytes(sampleMap(c.version, c.stride));
++        CHECK(map.staticPropVersion == c.version);
++        CHECK(map.staticPropModels.size() == 2 && map.staticPropModels[1] == "models/props_junk/wood_crate001a.mdl");
++        CHECK(map.staticPropLeafs.size() == 2 && map.staticPropLeafs[0] == 2);
++        CHECK(map.staticProps.size() == 1);
++        const auto& p = map.staticProps[0];
++        CHECK(near(p.origin.x, 64) && near(p.angles.y, 90) && p.propType == 1 && p.leafCount == 2 && p.solid == 6);
++        CHECK(p.skin == 2 && near(p.fadeMinDist, 100) && near(p.fadeMaxDist, 200) && near(p.lightingOrigin.z, 8));
++        if (c.version == 10) CHECK(p.flags == 0x103 && p.lightmapResX == 32 && p.minDXLevel == 80);
++        else CHECK(p.flags == 1);
++        if (c.version == 6) CHECK(p.minDXLevel == 80 && p.maxDXLevel == 95);
++        CHECK(near(p.uniformScale, c.version == 11 ? 2.5f : 1.0f));
++    }
++}
++
++void testDerived() {
++    const auto map = readBytes(sampleMap());
++    // The displacement on the floor face: in the leafs its base face's box touches.
++    const auto byLeaf = map.displacementLeafs();
++    CHECK(byLeaf.size() == 3 && byLeaf[0].empty());
++    CHECK((byLeaf[1] == std::vector<unsigned>{0}) && (byLeaf[2] == std::vector<unsigned>{0}));
++    // The world's faces without the sky flag: the floor.
++    rtxmap::Vec3 mins, maxs;
++    CHECK(map.worldFaceBounds(mins, maxs, false, {}, {}));
++    CHECK(near(mins.x, -128) && near(mins.y, -128) && near(mins.z, 0) && near(maxs.x, 128) && near(maxs.z, 0));
++    CHECK(!map.worldFaceBounds(mins, maxs, true, {-200, -200, -10}, {200, 200, 10}));
++}
++
++void testMalformed() {
++    auto expectThrow = [&](std::vector<std::uint8_t> bytes, const char* what) {
++        bool threw = false;
++        try {
++            (void)readBytes(bytes);
++        } catch (const rtxmap::Error&) {
++            threw = true;
++        }
++        if (!threw) std::printf("no error for %s\n", what);
++        CHECK(threw);
++    };
++    const auto good = sampleMap();
++    auto bad = good;
++    bad[0] = 'X';
++    expectThrow(bad, "a bad ident");
++    bad = good;
++    bad[4] = 30;
++    expectThrow(bad, "an unknown version");
++    expectThrow(std::vector<std::uint8_t>(good.begin(), good.begin() + 500), "a short header");
++    bad = good;
++    bad[8 + 7 * 16 + 4] = 0xff; // the face lump's length beyond the file
++    bad[8 + 7 * 16 + 5] = 0xff;
++    bad[8 + 7 * 16 + 6] = 0xff;
++    expectThrow(bad, "a lump past the end of the file");
++    { // a node child pointing at a missing leaf
++        auto lumps = sampleLumps();
++        auto& nodes = lumps.data[5];
++        nodes[8] = 0xf0; // node 0's back child: leaf 15
++        expectThrow(assemble(lumps), "a bad node child");
++    }
++    { // a face whose edges run past the surfedges
++        auto lumps = sampleLumps();
++        lumps.data[7][8] = 40;
++        expectThrow(assemble(lumps), "a bad face edge range");
++    }
++    { // a static prop lump whose records do not fill it
++        auto lumps = sampleLumps();
++        lumps.data[35].push_back(0);
++        lumps.data[35].push_back(0);
++        bool threw = false;
++        try {
++            auto bytes = assemble(lumps);
++            const auto at = 8 + 35 * 16;
++            std::uint32_t gameOffset = 0;
++            for (int i = 0; i < 4; ++i) gameOffset |= std::uint32_t(bytes[at + i]) << (8 * i);
++            const std::uint32_t payload = gameOffset + 20, length = std::uint32_t(lumps.data[35].size() - 20);
++            for (int i = 0; i < 4; ++i) {
++                bytes[gameOffset + 12 + i] = static_cast<std::uint8_t>(payload >> (8 * i));
++                bytes[gameOffset + 16 + i] = static_cast<std::uint8_t>(length >> (8 * i));
++            }
++            (void)readBytes(bytes);
++        } catch (const rtxmap::Error&) {
++            threw = true;
++        }
++        CHECK(threw);
++    }
++    { // an LZMA lump without a decoder is refused, not misread
++        auto lumps = sampleLumps();
++        Writer z;
++        z.u32(0x414d5a4c);
++        z.u32(4);
++        z.u32(1);
++        for (int i = 0; i < 5; ++i) z.u8(0);
++        z.u8(0);
++        lumps.data[44] = z.bytes;
++        expectThrow(assemble(lumps), "a compressed lump without a decoder");
++    }
++}
++
++} // namespace
++
++int main() {
++    for (auto* test : {testStructure, testQueries, testDisplacement, testLightsAndEntities, testStaticProps,
++                       testDerived, testMalformed}) {
++        try {
++            test();
++        } catch (const std::exception& e) {
++            std::printf("FAIL: an unexpected error: %s\n", e.what());
++            ++failures;
++        }
++    }
++    if (failures) {
++        std::printf("%d failure(s)\n", failures);
++        return 1;
++    }
++    std::printf("PASS map reader\n");
++    return 0;
++}

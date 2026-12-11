@@ -83,6 +83,8 @@ function A.Health()
             RemixMesh = has("RemixMesh"), RemixInstance = has("RemixInstance"), RemixResource = has("RemixResource"),
             MaterialPipeline = has("MaterialPipeline"), NikNaks = has("NikNaks"), mmdhl = has("mmdhl"),
             AdvMat = has("AdvMat"),
+            -- ADR 0388: NikNaks' place taken by the RTX fixes' own map reader.
+            NikNaksFallback = istable(NikNaks) and NikNaks.RTXFallback == true,
         },
         convars = {},
         vram = vram,

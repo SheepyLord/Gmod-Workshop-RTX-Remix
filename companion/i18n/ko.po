@@ -4110,6 +4110,28 @@ msgstr "이해했으며 계속하기"
 msgid "Back"
 msgstr "뒤로"
 
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:26
+msgid "NikNaks on the Workshop"
+msgstr "Workshop의 NikNaks"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
+msgid "RTX Remix reads map data with NikNaks, a library by Nak2. Please subscribe to it on the Workshop."
+msgstr "RTX Remix는 Nak2가 만든 라이브러리인 NikNaks로 맵 데이터를 읽습니다. Workshop에서 NikNaks를 구독해 주세요."
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
+msgid "Open NikNaks"
+msgstr "NikNaks 열기"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
+#: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
+msgid "Hide"
+msgstr "숨기기"
+
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
+#: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
+msgid "Don't show again"
+msgstr "다시 표시하지 않음"
+
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:19
 msgid "More RTX Remix PBR resources"
 msgstr "더 많은 RTX Remix PBR 리소스"
@@ -4121,14 +4143,6 @@ msgstr "SheepyLord의 RTX Remix 컬렉션(Steam 창작마당)에서 더 많은 R
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:21
 msgid "Open the collection"
 msgstr "컬렉션 열기"
-
-#: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
-msgid "Hide"
-msgstr "숨기기"
-
-#: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
-msgid "Don't show again"
-msgstr "다시 표시하지 않음"
 
 #: nativeloader/lua/nativeloader/menu/requirements.lua:24
 msgid "This computer is below the minimum specification for RTX Remix"

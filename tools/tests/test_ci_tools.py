@@ -295,6 +295,10 @@ class CiToolTests(unittest.TestCase):
                 # And engine-lines' before the twenty-second.
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), '6a473f8dd6d6ee760e008eb390b41dacb3be5656')
+            if Path(patch).name == 'niknaks-fallback.patch':
+                # And render-thread-vars' before the twenty-third (ADR 0388).
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), '36a904743cf8db2cce1a886c0a9a4c1060afdf2d')
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

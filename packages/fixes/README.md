@@ -15,6 +15,25 @@ previous release's files. The package carries them under `native/payload/loader/
 ([ADR 0323](../../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Empty until the first
 release that can update itself.
 
+## The map read without NikNaks (2026-12-11)
+
+The twenty-third patch, `niknaks-fallback`, follows `render-thread-vars`
+([ADR 0388](../../docs/decisions/0388-the-rtx-fixes-read-the-map-without-niknaks.md)). The fixes' Lua reads the map
+with NikNaks, Nak2's Lua library that this part also carries (`garrysmod/garrysmod/addons/niknaks`, unchanged from its
+upstream commit `3ff7b4d`). Where NikNaks did not load, `autorun/cl_rtx.lua` stopped at its `require("niknaks")` and
+none of the fixes' client Lua ran. The module now has a reader of Source maps, the global table `RTXMapReader`, written
+from Valve's format, and `remixlua/niknaks_fallback.lua` puts in NikNaks' place what the fixes use of it: `cl_rtx.lua`
+tries NikNaks in a protected call and, when it is not loaded, installs that file; `sv_rtx.lua` tries NikNaks the same
+way, and the four client files that required it at their top do so only when `NikNaks` is unset. NikNaks itself is
+used whenever it loads; `rtx_niknaks_fallback 1` uses the fixes' reader anyway, for tests. The part ships both builds:
+
+- `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,945,088 bytes, SHA-256
+  `9e027071a156c3be816000fe92973987bb2caaaaccf044e23f21120f179a0980`
+- `modules/gmcl_RTXFixesBinaryMain_win64.dll`, for the others: 1,936,896 bytes, SHA-256
+  `db34b9eda8352b21842d859a911d5fbc4b6f5e089051d07dc59f40d93f0ca2f9`
+
+[Patch, tests and build record](licenses/oversized-skinning/niknaks-fallback/README.md)
+
 ## Material variables off the main thread (2026-12-03)
 
 The twenty-second patch, `render-thread-vars`, follows `engine-lines`

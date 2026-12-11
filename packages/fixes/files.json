@@ -698,14 +698,14 @@
    "imported": "2026-12-06T21:55:12+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
-   "source": "<repo>\\out\\worktrees\\r25\\out\\r25\\fixes-lua\\cl_arc9.lua",
+   "source": "<repo>\\.claude\\worktrees\\elastic-wilbur-1c4bbe\\out\\gscam\\fixes-lua\\cl_arc9.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/r25",
+    "repository": "<repo>/.claude/worktrees/elastic-wilbur-1c4bbe",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7c3b05cf38b554767ec8fe927874b9623b1aca4c",
+    "commit": "eb58fd111a285ac703ff2111ea2542fda4022b38",
     "dirty": false
    },
-   "imported": "2026-11-09T06:27:30+00:00"
+   "imported": "2026-12-11T01:15:13+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_viewmodel_materials.lua": {
    "source": "<repo>\\out\\tmp\\gates\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_viewmodel_materials.lua",
@@ -1956,9 +1956,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
-   "size": 52619,
-   "sha256": "492c26d9a5dd4622775c73eea9246077ead367b138502f12e425c7f44abd86cb",
-   "mtime_ns": 1794205613784439200,
+   "size": 54127,
+   "sha256": "aaf43399c22a49d0da56d565f987cca1a7a306f9dc992cad3261172db28755e2",
+   "mtime_ns": 1796951713404114300,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_mwbase.lua": {

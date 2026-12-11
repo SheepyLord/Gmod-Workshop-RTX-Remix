@@ -18,6 +18,10 @@ Bind refusals retain their bounded per-site `[nativeloader] RTX guard:` console 
 The round 2 Enhanced sky editor, its Derma page and the four built-in looks are named in the bundled
 Lua path list. The guard's rendering checks otherwise follow the existing policy.
 
+[ADR 0387](../../../../docs/decisions/0387-arc9-camos-detail-kept-off-under-rtx.md) adds the RTX fixes'
+`lua/patcher/addons/cl_arc9_camos.lua` (ARC9's camos kept off in RTX sessions) to the bundled Lua path list. No guard
+function, wildcard or render policy changes.
+
 R24 adds the round's four new shipped Lua paths to the exact bundled-source inventory, as the repository's
 completeness check requires: the RTX fixes' `lua/patcher/addons/cl_arc9.lua` and
 `lua/remixlua/cl/cl_viewmodel_materials.lua` ([ADR 0135](../../../../docs/decisions/0135-view-model-materials-and-arc9.md)),

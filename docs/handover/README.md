@@ -9,6 +9,12 @@
   the view models (ADR 0385); the first-scope lag not explained. Branch `qol-2026-12-10` (`out/worktrees/q10`); tests
   in a copy of the public build; nothing merged, pushed or published.
 - **2026-12-10 · Claude · ARC9 gun screens while aiming**, a side task of the QoL round of 2026-12-10, which saw the Basic Clock charm twice while aiming the user's ARC9 MP5 under RTX: [arc9-gun-screen-camera-report.md](arc9-gun-screen-camera-report.md). The companion's 2D copy of ARC9's gun screens now projects with the camera ARC9 drew its gun with, named by the ARC9 patch's screen provider (ADR 0386); why the path-traced screen shows the time now and why the copy stays. Branch `claude/elastic-wilbur-1c4bbe`, not merged.
+- **2026-12-10 · Claude · ARC9 camos and an aimed red dot under RTX**, a task of the coordinating session from the QoL
+  round's ARC9 checks: [arc9-camos-report.md](arc9-camos-report.md). With an ARC9 camo, an aimed holosight's body
+  drew flat black (Barska, EOTech) or white (Kobra): ARC9's camo proxies set `$detail` at every bind, and the
+  fixed-function detail pass broke ARC9's zero-alpha holosight draw after the path-traced image. A second RTX fixes
+  patch keeps that `$detail` off in RTX sessions (ADR 0387). Branch `claude/agitated-meninsky-3b744e`; nothing
+  merged, pushed or published.
 - **2026-12-08 · Claude · The duplicator with the Dynamic Active Ragdoll and the Workshop folder**, a task of the
   coordinating session for two bugs the user reported: [dupe-workshop-folder-report.md](dupe-workshop-folder-report.md).
   A copy of the body that stands in for a hit character is a copy of that character, its corpse is copied, a body the

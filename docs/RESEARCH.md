@@ -13512,3 +13512,44 @@ with this branch's `nativeloader_toolgun.lua` and `cl_arc9.lua` loaded over it (
 - **ARC9 keeps a weapon's loadout** in `data/arc9_presets/<class>/autosave.txt` when `arc9_autosave` is on, so a probe
   that detaches a part changes the next session's weapon; a client `SWEP:Attach(address, name, true)` on a slot whose
   `CanAttach` allows it puts it back (with `arc9_free_atts 1`).
+## ARC9's camos and an aimed holosight under RTX (2026-12-10, Claude; [ADR 0387](decisions/0387-arc9-camos-detail-kept-off-under-rtx.md))
+
+A copy of the public build 27128702 (made from the field install), gm_construct, 1920 x 1080, the QoL round's
+package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `camoA` and `camoB`
+([report](handover/arc9-camos-report.md)).
+
+- **ARC9's camo proxies** (`arc9/client/cl_matproxy.lua`). `CustomCamo` keeps the VMT's `camoTexture` (`$detail` in
+  every Gunsmith Reloaded VMT) as `DetailResult` and sets it with `SetTexture` at every bind of an entity that has
+  `CustomCamoTexture`; it calls `Recompute()` only in the branch that undefines it, and only after a set
+  (`ShouldRecomputeIfSet`). `Arc9CustomCamoAdvanced` does the same with `wep:GetAdvancedCamo`. ARC9 puts
+  `CustomCamoTexture`, `CustomCamoScale` and `CustomBlendFactor` (not the `CustomCamoBlend` the proxy reads) on the
+  view model (`weapons/arc9_base/sh_bodygroups.lua`) and every part model (`cl_model.lua`, `cl_drawmodel.lua`). 85 of
+  Gunsmith Reloaded's VMTs name `CustomCamo` (`$detailblendmode 4`, `$detailblendfactor` 0.4-0.8). The flat camos
+  are 8 x 8 DXT1 VTFs with four mips (`flat_deserttan`, reflectivity 0.59, 0.47, 0.23).
+- **Under RTX these materials are `VertexLitGeneric_DX7`** (`GetShader()`). There `$detail` is Source's
+  `FixedFunctionMultiplyByDetailPass`: one more pass, blended `DST_COLOR, SRC_COLOR`; stage 0 binds the detail
+  texture itself unless the base texture counts as translucent (only with `$translucent` or `$alphatest`), stage 1
+  the detail scaled by `$detailscale`, faded to grey by the material's alpha through the constant colour.
+  `$detailblendmode` does nothing there. A material's passes are taken when it is computed; setting a texture
+  variable only raises its change id.
+- **Where the black was.** Mean colour (0-255) of an aimed sight's body: with the camo's `$detail` at the draw the
+  Barska 2.6, the EOTech 0.0, the Kobra 255.0 (flat white); with ARC9's `DoHolosight` doing nothing the Barska 18.8;
+  the AK47's iron sights with the camo 53.8 (normal). Within `camoB` with the guard off, the Barska stayed black after
+  the RTX fixes' detail remover computed the material without `$detail` (2.9) and after a recompute while it was set
+  (2.7). Guard on: Barska 18.9, EOTech 22.7, Kobra 26.8-35.4; off again 2.5 (Kobra 254.8); on again 17.8. At the hip
+  the Barska was the same either way (59, 64, 69 against 59, 65, 70): the camo never showed in the path-traced image.
+- **ARC9's holosight body draw** (`DoHolosight`, `cl_holosight.lua`) runs only while the sight amount is above 0:
+  `render.SetBlend(0)`, stencil `REPLACE`, the sight model drawn again, then the reticle against the stencil. The ARC9
+  patch keeps it for after the screen read that ends path tracing (ADR 0136), so it is rasterized over the image.
+- **`IMaterial:GetTexture` answers the error texture, not nil**, for an undefined texture variable the material's
+  shader has (`$detail` after `SetUndefined`). The detail remover tests `if mat:GetTexture(parameter)`, so it
+  undefines and recomputes almost every material with a `$detail` parameter: `removed=261 cached=269` at a gm_construct
+  start, 276 of 284 once the MP5 was out.
+- **The texture tracker** keeps a material's detail stage from its first stage-0 bind (`m_detailTextureCache`, by
+  name): the Barska, first drawn without its camo, kept 0, and no `_detail` entry was made for the camo
+  (`MaterialPipeline.FindTextures("barska")`: the material and its lens, category flags 0).
+- **Test pitfalls.** ARC9 saves a weapon's attachments at every client `PostModify`
+  (`data/arc9_presets/<class>/autosave.txt`, LZMA and base64 of JSON): the QoL round's `Detach` calls left the copy's
+  MP5 without camo and charm until `camoA` put them back. GMod copies a weapon's functions into the entity's table, so
+  `DoHolosight` is an own key there: `tbl.DoHolosight = nil` leaves the weapon without one and ARC9's
+  `PostDrawViewModel` errors every frame (the render guard contains it); keep the original and put it back.

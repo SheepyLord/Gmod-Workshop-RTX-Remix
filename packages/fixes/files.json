@@ -1214,6 +1214,16 @@
     "dirty": false
    },
    "imported": "2026-12-07T16:55:08+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9_camos.lua": {
+   "source": "<repo>\\.claude\\worktrees\\agitated-meninsky-3b744e\\out\\camo\\fixes-lua\\cl_arc9_camos.lua",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/agitated-meninsky-3b744e",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "c0ce28c0766a4c3f1f2ce815e4ac88449ce0eb2b",
+    "dirty": false
+   },
+   "imported": "2026-12-11T01:21:22+00:00"
   }
  },
  "files": {
@@ -1959,6 +1969,12 @@
    "size": 54127,
    "sha256": "aaf43399c22a49d0da56d565f987cca1a7a306f9dc992cad3261172db28755e2",
    "mtime_ns": 1796951713404114300,
+   "stored": "plain"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9_camos.lua": {
+   "size": 6367,
+   "sha256": "a8fe9347c7d974b67131e72b389d26d4814a6558676babcebdbd6405504ec534",
+   "mtime_ns": 1796952033738228700,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_mwbase.lua": {

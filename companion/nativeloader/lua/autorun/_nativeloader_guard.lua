@@ -784,6 +784,7 @@ lua/nlglass/protocol.lua
 lua/nlglass/server.lua
 lua/nlglass/world.lua
 lua/patcher/addons/cl_arc9.lua
+lua/patcher/addons/cl_arc9_camos.lua
 lua/patcher/addons/cl_mwbase.lua
 lua/patcher/cl_init.lua
 lua/patcher/cl_intercepts.lua

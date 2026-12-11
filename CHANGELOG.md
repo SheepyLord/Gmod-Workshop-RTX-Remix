@@ -51,6 +51,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
   view of its own, which does not zoom with the sight, and the copy used the game's view model field of view, which
   does. The copy now uses ARC9's and lies on the gun's screen at the hip and while aiming. The toolgun's screen is
   unchanged. (ADR 0386)
+### ARC9: camos and aimed red dots under RTX (2026-12-10)
+
+- **An aimed red dot or holographic sight with an ARC9 camo is no longer black or white.** With a camo on the gun,
+  such as ARC9's flat Desert Tan, aiming through Gunsmith Reloaded's Barska red dot or EOTech turned the sight's body
+  pitch black under RTX, and the Kobra's flat white; at the hip, and with the camo off, it looked right. ARC9 puts a
+  camo on as a detail texture at every draw. The path-traced picture never showed it, but with it ARC9's second draw
+  of an aimed sight's body, the one that places the reticle, came out black or white. In RTX sessions ARC9's camos now
+  leave that texture off, so the aimed sight is shaded, with its markings and reticle; guns and parts look as before
+  (the camo still does not show under RTX). `rtx_patcher_arc9_camos 0` turns this off. Without RTX nothing changes.
 
 ### Model Hotloader: the Workshop folder at a map's start (2026-12-08)
 

@@ -9,6 +9,13 @@ entity limit, ADR 0383); ARC9's attachment icons drawn again (ADR 0384); screen 
 lag was seen in 2 of 6 sessions and is not explained. Branch `qol-2026-12-10` (`out/worktrees/q10`); nothing merged,
 pushed or published. [Report](handover/qol-2026-12-10-report.md).
 **ARC9 gun screens while aiming (2026-12-10).** Found by the QoL round of 2026-12-10 with the user's ARC9 loadout and given to a side session by the coordinating session: under RTX the Basic Clock charm showed twice while aiming. ARC9 draws its gun with a field of view of its own, and the companion's 2D copy of the screen (R24) used the engine's view model field of view, which follows the sight's zoom; a screen provider now names the camera its model was drawn with and the ARC9 patch names ARC9's (ADR 0386). The path-traced gun shows the screen's render target too since runtime patch 0034, but lit by the scene (barely readable at night), so the copy stays. Branch `claude/elastic-wilbur-1c4bbe`, awaiting the user's word to merge. [Report](handover/arc9-gun-screen-camera-report.md).
+**ARC9 camos and an aimed red dot under RTX (2026-12-10).** Found by the QoL round's ARC9 checks, given by the
+coordinating session; package only. With an ARC9 camo (the user's Desert Tan), an aimed holosight's body was flat black
+(Gunsmith Reloaded's Barska and EOTech) or white (its Kobra): ARC9's camo proxies set `$detail` at every bind, and the
+fixed-function detail pass broke ARC9's zero-alpha holosight draw, rasterized after the path-traced image. A second RTX
+fixes patch, `cl_arc9_camos.lua`, keeps that `$detail` off in RTX sessions (`rtx_patcher_arc9_camos`, ADR 0387); the
+camo never showed under RTX. Branch `claude/agitated-meninsky-3b744e`; nothing merged, pushed or published.
+[Report](handover/arc9-camos-report.md).
 
 **The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
 Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body

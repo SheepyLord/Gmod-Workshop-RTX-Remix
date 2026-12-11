@@ -17,7 +17,8 @@ luajit tools\tests\pbr_note_harness.lua <repo> <scenario>
 
 Scenarios: `shows` (the title and one line, three buttons), `game-and-loading`, `hide`, `auto-hide` (gone after 10
 seconds, back for 10 more with `nativeloader_pbr_note`), `pointer` (the time stops while the pointer is over a button),
-`never` (Don't show again), `dismissed`, `open` (`gui.OpenURL` first), `french`, `throttle`, `tiny-screen`,
+`never` (Don't show again), `dismissed` (the new cookie key `nativeloader.pbr-resources`, then the reset command),
+`old-dismissed` (the first version's key `nativeloader.pbr-note` no longer hides the note), `open` (`gui.OpenURL` first), `french`, `throttle`, `tiny-screen`,
 `build-fails`, `once`. Each prints `PASS <scenario>` and exits 0, or raises an error (exit 1) naming what differed.
 
 Run by [`test_pbr_note.py`](test_pbr_note.py.md). No side effects.

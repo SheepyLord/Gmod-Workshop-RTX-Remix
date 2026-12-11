@@ -553,6 +553,7 @@ lua/autorun/client/nativeloader_motion_tab.lua
 lua/autorun/client/nativeloader_pbr_progress.lua
 lua/autorun/client/nativeloader_tool_overlays.lua
 lua/autorun/client/nativeloader_toolgun.lua
+lua/autorun/client/nativeloader_view_model_pass.lua
 lua/autorun/client/nativeloader_upscaling_hint.lua
 lua/autorun/client/nativeloader_vram.lua
 lua/autorun/client/removehalo.lua
@@ -571,6 +572,7 @@ lua/autorun/rtx_water.lua
 lua/autorun/server/hl2rtx_model_compat.lua
 lua/autorun/server/nativeloader_leftovers.lua
 lua/autorun/server/nativeloader_model_reload.lua
+lua/autorun/server/nativeloader_edit_bones.lua
 lua/autorun/server/sv_portals_pvs.lua
 lua/autorun/server/sv_prop_teleport.lua
 lua/autorun/sh_detours.lua
@@ -1731,6 +1733,15 @@ function policy.suppressed()
     end
     return false
 end
+-- ADR 0385: whether this guard refuses a screen read or a screen-space draw made by the Lua function `level` frames
+-- above the caller of this one. nativeloader_view_model_pass.lua moves or leaves out only what this guard lets through,
+-- and lets the rest reach it with the add-on still its caller.
+function state.WouldRefuse(level)
+    if not active() then return false end
+    local source = location(getinfo((tonumber(level) or 1) + 2, "Sl"))
+    local effect = policy.effect(source)
+    return policy.suppressed() or (effect ~= nil and effect ~= false)
+end
 -- Install each closer once. End and End3D share the native 3D counter; End2D has its own
 -- painter counter. Capturing an already wrapped pop as an undo hid aliases (ADR 0122).
 local closers = {}
@@ -2534,6 +2545,9 @@ if not late then
         if not events[name] or not active() then return originalCall(name, gm, ...) end
         if name == "NeedsDepthPass" then return false end
         if name == "PreRender" then frameBegins() end
+        -- ADR 0385: what runs before every callback of the event, whatever their order (the view model pass's window).
+        local before = state.BeforeEvent and state.BeforeEvent[name]
+        if before then pcall(before) end
         local entries = getHooks()[name]
         local stopped = quarantine[name]
         if not stopped then stopped = setmetatable({}, {__mode = "k"}) quarantine[name] = stopped end

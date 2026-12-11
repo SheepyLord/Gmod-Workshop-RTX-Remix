@@ -104,7 +104,7 @@ end, GetHoveredPanel = function() return hovered end }
 
 -- The companion's catalog as the RTX client module reads it (a Lua chunk returning { language = { english = text } }).
 local CATALOG = [[return { fr = {
-    ["Obtaining more PBR resources"] = "Obtenir plus de ressources PBR",
+    ["More RTX Remix PBR resources"] = "Plus de ressources PBR pour RTX Remix",
     ["Open the collection"] = "Ouvrir la collection",
 } }]]
 rawset(_G, "__NATIVELOADER_MENU_API", { read = function(name)
@@ -164,8 +164,8 @@ if scenario == "shows" then
     eq(n.x + n.w, width - 16, "the note's right edge")
     eq(n.y, 16, "the note's top")
     local text = paint(n)
-    assert(text:find("Obtaining more PBR resources", 1, true), text)
-    assert(text:find("SheepyLord's RTX Remix collection", 1, true), text)
+    assert(text:find("More RTX Remix PBR resources", 1, true), text)
+    assert(text:find("SheepyLord's RTX Remix collection on the Steam Workshop", 1, true), text)
     -- One line of text under the title: the summary's label is one line tall (20 in this mock).
     local lines = 0
     for _, p in ipairs(panels) do
@@ -198,7 +198,7 @@ elseif scenario == "hide" then
     eq(note(), nil, "the note after Hide")
     run(10)
     eq(note(), nil, "the note again before the next start")
-    eq(cookies["nativeloader.pbr-note"], nil, "Hide is not remembered past this start")
+    eq(cookies["nativeloader.pbr-resources"], nil, "Hide is not remembered past this start")
 elseif scenario == "auto-hide" then
     start()
     frame()
@@ -209,7 +209,7 @@ elseif scenario == "auto-hide" then
     eq(note(), nil, "the note after 10 seconds")
     run(10)
     eq(note(), nil, "the note again before the next start")
-    eq(cookies["nativeloader.pbr-note"], nil, "the 10 seconds are not remembered past this start")
+    eq(cookies["nativeloader.pbr-resources"], nil, "the 10 seconds are not remembered past this start")
     commands.nativeloader_pbr_note()
     run(0.25)
     assert(note(), "the console command shows the note again")
@@ -232,11 +232,12 @@ elseif scenario == "never" then
     frame()
     button("Don't show again", note()).DoClick()
     eq(note(), nil, "the note after Don't show again")
-    eq(cookies["nativeloader.pbr-note"], "dismissed", "the choice is remembered")
+    eq(cookies["nativeloader.pbr-resources"], "dismissed", "the choice is remembered")
+    eq(cookies["nativeloader.pbr-note"], nil, "the old key is left alone")
     run(3)
     eq(note(), nil, "the note later")
 elseif scenario == "dismissed" then
-    cookies["nativeloader.pbr-note"] = "dismissed"
+    cookies["nativeloader.pbr-resources"] = "dismissed"
     start()
     frame()
     eq(note(), nil, "a dismissed note")
@@ -244,15 +245,22 @@ elseif scenario == "dismissed" then
     run(3)
     eq(note(), nil, "the console command keeps Don't show again")
     commands.nativeloader_pbr_note_reset()
-    eq(cookies["nativeloader.pbr-note"], "shown", "reset")
+    eq(cookies["nativeloader.pbr-resources"], "shown", "reset")
     run(0.25)
     assert(note(), "the note after the reset")
+elseif scenario == "old-dismissed" then
+    -- The first version's key (nativeloader.pbr-note) no longer hides the note: it shows once more for everyone.
+    cookies["nativeloader.pbr-note"] = "dismissed"
+    start()
+    frame()
+    assert(note(), "the note shows again for a player who closed the first version for good")
+    eq(cookies["nativeloader.pbr-note"], "dismissed", "the old key is left alone")
 elseif scenario == "open" then
     start()
     frame()
     button("Open the collection", note()).DoClick()
     eq(#opened, 1, "the address opened")
-    eq(opened[1], "https://steamcommunity.com/sharedfiles/filedetails/?id=" .. COLLECTION, "the collection's address")
+    eq(opened[1], "https://steamcommunity.com/workshop/filedetails/?id=" .. COLLECTION, "the collection's address")
     eq(#viewed, 0, "steamworks.ViewFile, which shows nothing without the overlay")
     assert(logs[#logs]:find("opening https://steamcommunity.com", 1, true), logs[#logs])
     gui.OpenURL = nil
@@ -264,7 +272,7 @@ elseif scenario == "french" then
     start()
     frame()
     local text = paint(note())
-    assert(text:find("Obtenir plus de ressources PBR", 1, true), text)
+    assert(text:find("Plus de ressources PBR pour RTX Remix", 1, true), text)
     button("Ouvrir la collection", note())
     button("Hide", note()) -- untranslated text falls back to English
 elseif scenario == "throttle" then

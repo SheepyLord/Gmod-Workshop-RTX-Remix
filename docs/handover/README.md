@@ -2,6 +2,12 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-10 · Claude · The QoL round of 2026-12-10**, ten requests of the user given by the coordinating session:
+  [qol-2026-12-10-report.md](qol-2026-12-10-report.md). The Model Hotloader's library (heights in metres, each tab's
+  place, a Users folder; ADR 0380), the MMD flashlight in the RTX Remix tab (ADR 0381), a 24-hour day, the PBR note
+  (ADR 0382), Edit Bones' reason (the engine's entity limit, ADR 0383), ARC9's icons (ADR 0384), path tracing through
+  the view models (ADR 0385); the first-scope lag not explained. Branch `qol-2026-12-10` (`out/worktrees/q10`); tests
+  in a copy of the public build; nothing merged, pushed or published.
 - **2026-12-08 · Claude · The duplicator with the Dynamic Active Ragdoll and the Workshop folder**, a task of the
   coordinating session for two bugs the user reported: [dupe-workshop-folder-report.md](dupe-workshop-folder-report.md).
   A copy of the body that stands in for a hit character is a copy of that character, its corpse is copied, a body the

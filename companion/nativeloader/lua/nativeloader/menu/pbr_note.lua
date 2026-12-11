@@ -1,4 +1,4 @@
--- A note on the main menu of an RTX start (ADR 0217, ADR 0219): more PBR resources for maps are in SheepyLord's RTX
+-- A note on the main menu of an RTX start (ADR 0217, ADR 0219): more RTX Remix PBR resources are in SheepyLord's RTX
 -- Remix collection on the Steam Workshop. A small panel at the top right of the main menu, hidden while a map loads or
 -- runs: a title, one line and three buttons. "Open the collection" opens it, "Hide" hides the note until the next start
 -- and "Don't show again" for good. The note hides itself 10 seconds after it appears; the time stops while the pointer
@@ -12,18 +12,19 @@ local function N(text) return text end
 
 -- SheepyLord's collection of RTX Remix resources: the RTX package, PBR packs for maps, and more.
 local COLLECTION = "3834474695"
-local URL = "https://steamcommunity.com/sharedfiles/filedetails/?id=" .. COLLECTION
+local URL = "https://steamcommunity.com/workshop/filedetails/?id=" .. COLLECTION
 local SHOWN_SECONDS = 10
 
 local TEXT = {
-    title = N"Obtaining more PBR resources",
-    short = N"Demo PBR packs for maps are in SheepyLord's RTX Remix collection on the Workshop.",
+    title = N"More RTX Remix PBR resources",
+    short = N"More Remix PBR resources are in SheepyLord's RTX Remix collection on the Steam Workshop.",
     open = N"Open the collection",
     hide = N"Hide",
     never = N"Don't show again",
 }
 
-local COOKIE = "nativeloader.pbr-note"
+-- A new key (ADR 0382): the note shows again once for players who closed the first version for good.
+local COOKIE = "nativeloader.pbr-resources"
 
 local ALIASES = { zh = "zh-CN", ["zh-cn"] = "zh-CN", ["zh-tw"] = "zh-TW" }
 local catalog

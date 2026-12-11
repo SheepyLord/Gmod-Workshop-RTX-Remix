@@ -1940,6 +1940,20 @@ msgstr "コンソールではnl_vr_startとnl_vr_exitを使います。VRはシ�
 msgid "VR may be slow on this GPU: less than 12 GB VRAM or a low performance tier. You can still start VR; Auto starts at its lowest step."
 msgstr "このGPUではVRが遅くなる場合があります。VRAMが12 GB未満か、性能区分が低です。VRは開始でき、自動は最も低い段階から始めます。"
 
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:15
+#, c-format
+msgid "Edit Bones could not start: the game has %d of its 8192 networked entities in use and Edit Bones needs %d more for this one. The most: %s."
+msgstr "ボーンを編集を開始できませんでした：ゲームは 8192 個のネットワークエンティティのうち %d 個を使用中で、これにはさらに %d 個が必要です。最も多いもの：%s。"
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:16
+msgid "Edit Bones could not start: the game does not know the entity class widget_bone, which an add-on has replaced."
+msgstr "ボーンを編集を開始できませんでした：ゲームはエンティティクラス widget_bone を認識できません。アドオンが置き換えています。"
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:17
+#, c-format
+msgid "Edit Bones could not start, with %d of the game's 8192 networked entities in use. The console says why."
+msgstr "ボーンを編集を開始できませんでした（ゲームの 8192 個のネットワークエンティティのうち %d 個が使用中）。理由はコンソールに表示されます。"
+
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
 msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
 msgstr "ローダー（bin/win64/winmm.dll）が見つからないため、RTX Remix をこのゲームから削除しました。削除を完了するには Garry's Mod を再起動してください。"
@@ -4097,12 +4111,12 @@ msgid "Back"
 msgstr "戻る"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:19
-msgid "Obtaining more PBR resources"
-msgstr "PBR リソースをさらに入手"
+msgid "More RTX Remix PBR resources"
+msgstr "RTX Remix 用 PBR リソースをもっと"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:20
-msgid "Demo PBR packs for maps are in SheepyLord's RTX Remix collection on the Workshop."
-msgstr "マップ用のデモ PBR パックは、Steam Workshop の SheepyLord の RTX Remix コレクションにあります。"
+msgid "More Remix PBR resources are in SheepyLord's RTX Remix collection on the Steam Workshop."
+msgstr "SheepyLord の RTX Remix コレクション(Steam ワークショップ)に、Remix 用の PBR リソースがさらにあります。"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:21
 msgid "Open the collection"

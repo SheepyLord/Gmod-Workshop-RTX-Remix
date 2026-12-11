@@ -14,7 +14,7 @@ LUAJIT = shutil.which('luajit') or next((str(p) for p in [
     Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs/LuaJIT/bin/luajit.exe'
 ] if p.is_file()), None)
 SCENARIOS = ('record', 'rows_like_a_rebuild', 'views', 'empty_view', 'multi_selection', 'listed_again', 'rebuilds',
-             'gui_scaler', 'random')
+             'gui_scaler', 'random', 'users_tree', 'tab_memory', 'height_metres')
 
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')

@@ -217,6 +217,15 @@ enter guard records. Real exception text goes only to the engine error output. A
 change in this Lua state. There are no file/config writes, network operations or Steam changes.
 This autorun has no process exit code.
 
+`NativeLoaderRenderGuard.WouldRefuse(level)` (ADR 0385) answers whether the guard refuses a screen read or a
+screen-space draw made by the Lua function `level` frames above the caller of `WouldRefuse` (a suppressed target scope,
+or an add-on whose screen-space effects it keeps inert). The companion's
+[nativeloader_view_model_pass.lua](client/nativeloader_view_model_pass.lua.md) moves or leaves out only calls the guard
+lets through and passes the rest on to it by a tail call, so the guard still names the add-on. Its dispatcher also runs
+`NativeLoaderRenderGuard.BeforeEvent[<event>]` (if set, in `pcall`) before every callback of a guarded event; that file
+sets `PreRender`, `PreDrawViewModels`, `PreDrawEffects`, `RenderScreenspaceEffects`, `PreDrawHUD` and`
+`PostRender` there.
+
 [The LuaJIT harness](../../../../tools/tests/render_guard_harness.lua.md) executes this complete
 production file with fake engine functions. [R8 call replays](../../../../tools/tests/render_guard_addon_replays.lua.md)
 use original minimal snippets reproducing eight add-ons' calls, never third-party add-on code.

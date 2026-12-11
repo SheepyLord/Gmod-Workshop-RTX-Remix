@@ -696,3 +696,114 @@ end)
 -- Free the light on map change / lua refresh so it never leaks.
 hook.Add("ShutDown", "MMDVMDNPCFlashlightCleanup", destroy_flashlight)
 hook.Add("OnReloaded", "MMDVMDNPCFlashlightCleanup", destroy_flashlight)
+
+-- Lighting controls (the tool's "RTX Lighting" sub-tab and the RTX Remix spawn-menu page) --------
+-- One builder for both pages: each control binds its client convar, so a change on one page shows on
+-- the other. DForm checkboxes and sliders and the DBinder follow their convar by their own Think.
+local function lang(key)
+    return MMDVMDNPC.L and MMDVMDNPC.L(key, key) or key
+end
+
+function MMDVMDNPC.BuildLightingControls(panel)
+    local L = lang
+    local function add_slider(parent, label, cvar, minv, maxv, decimals)
+        return parent:NumSlider(label, cvar, minv, maxv, decimals or 2)
+    end
+    local function add_checkbox_with_help(parent, label, cvar, helpText)
+        local checkbox = parent:CheckBox(label, cvar)
+        if helpText and helpText ~= "" then parent:Help(helpText) end
+        return checkbox
+    end
+    local function section(parent, title, color)
+        local header = vgui.Create("DLabel")
+        header:SetText(title)
+        header:SetFont("DermaDefaultBold")
+        header:SetTextColor(color or Color(80, 170, 255))
+        header:DockMargin(0, 8, 0, 2)
+        parent:AddItem(header)
+        return header
+    end
+    local function key_binder(parent, labelText, cvarName, color)
+        local row = vgui.Create("DPanel")
+        row:SetTall(30)
+        row.Paint = nil
+        local label = vgui.Create("DLabel", row)
+        label:Dock(FILL)
+        label:SetText(labelText)
+        label:SetTextColor(color or Color(255, 200, 90))
+        label:SetFont("DermaDefaultBold")
+        local binder = vgui.Create("DBinder", row)
+        binder:Dock(RIGHT)
+        binder:SetWide(130)
+        local cvar = GetConVar(cvarName)
+        binder:SetValue(cvar and cvar:GetInt() or 0)
+        -- DBinder reads its convar in Think (ConVarNumberThink), so a key set on the other page shows here.
+        if binder.SetConVar then binder:SetConVar(cvarName) end
+        binder.OnChange = function(_, num)
+            RunConsoleCommand(cvarName, tostring(math.max(0, math.floor(tonumber(num) or 0))))
+        end
+        parent:AddItem(row)
+        return binder
+    end
+
+    section(panel, L("mmd_vmd_npc.ui.tab.lighting"), Color(255, 220, 120))
+    panel:Help(L("mmd_vmd_npc.lighting.tab_help"))
+    add_checkbox_with_help(panel, L("mmd_vmd_npc.lighting.enable"), "mmd_vmd_npc_flashlight_enabled", L("mmd_vmd_npc.lighting.enable_help"))
+    key_binder(panel, L("mmd_vmd_npc.lighting.hotkey_label"), "mmd_vmd_npc_flashlight_key", Color(255, 220, 120))
+    panel:Help(L("mmd_vmd_npc.lighting.hotkey_help"))
+    add_checkbox_with_help(panel, L("mmd_vmd_npc.lighting.follow_eye"), "mmd_vmd_npc_flashlight_follow_eye", L("mmd_vmd_npc.lighting.follow_eye_help"))
+    add_checkbox_with_help(panel, L("mmd_vmd_npc.lighting.shadows"), "mmd_vmd_npc_flashlight_shadows", L("mmd_vmd_npc.lighting.shadows_help"))
+
+    -- Presets and character lighting (ADR 0209; cl_flashlight.lua defines the presets).
+    local presetCombo = panel:ComboBox(L("mmd_vmd_npc.lighting.preset"))
+    presetCombo:SetValue(L("mmd_vmd_npc.lighting.preset_choose"))
+    for _, preset in ipairs(MMDVMDNPC.FlashlightPresets or {}) do
+        presetCombo:AddChoice(L(preset.label), preset.id)
+    end
+    presetCombo.OnSelect = function(_, _, _, id)
+        if MMDVMDNPC.ApplyFlashlightPreset then MMDVMDNPC.ApplyFlashlightPreset(id) end
+    end
+    panel:Help(L("mmd_vmd_npc.lighting.preset_help"))
+
+    section(panel, L("mmd_vmd_npc.lighting.character"), Color(255, 220, 120))
+    add_checkbox_with_help(panel, L("mmd_vmd_npc.lighting.uniform"), "mmd_vmd_npc_flashlight_uniform", L("mmd_vmd_npc.lighting.uniform_help"))
+    add_slider(panel, L("mmd_vmd_npc.lighting.strength"), "mmd_vmd_npc_flashlight_uniform_strength", 0, 1, 2)
+    add_slider(panel, L("mmd_vmd_npc.lighting.normal_distance"), "mmd_vmd_npc_flashlight_uniform_distance", 32, 1024, 0)
+    add_slider(panel, L("mmd_vmd_npc.lighting.max_boost"), "mmd_vmd_npc_flashlight_uniform_max", 1, 64, 0)
+    add_checkbox_with_help(panel, L("mmd_vmd_npc.lighting.aim"), "mmd_vmd_npc_flashlight_aim", L("mmd_vmd_npc.lighting.aim_help"))
+    add_slider(panel, L("mmd_vmd_npc.lighting.rim"), "mmd_vmd_npc_flashlight_rim", 0, 2, 2)
+    panel:Help(L("mmd_vmd_npc.lighting.rim_help"))
+
+    section(panel, L("mmd_vmd_npc.lighting.beam"), Color(255, 220, 120))
+    add_slider(panel, L("mmd_vmd_npc.lighting.brightness"), "mmd_vmd_npc_flashlight_brightness", 0, 100, 2)
+    add_slider(panel, L("mmd_vmd_npc.lighting.fov"), "mmd_vmd_npc_flashlight_fov", 5, 170, 0)
+    add_slider(panel, L("mmd_vmd_npc.lighting.distance"), "mmd_vmd_npc_flashlight_distance", 128, 8192, 0)
+    add_slider(panel, L("mmd_vmd_npc.lighting.nearz"), "mmd_vmd_npc_flashlight_nearz", 1, 64, 0)
+
+    section(panel, L("mmd_vmd_npc.lighting.rtx_shaping"), Color(255, 220, 120))
+    panel:Help(L("mmd_vmd_npc.lighting.rtx_shaping_help"))
+    add_slider(panel, L("mmd_vmd_npc.lighting.rtx_radius"), "mmd_vmd_npc_flashlight_rtx_radius", 1, 200, 0)
+    add_slider(panel, L("mmd_vmd_npc.lighting.rtx_softness"), "mmd_vmd_npc_flashlight_rtx_softness", 0, 1, 2)
+    add_slider(panel, L("mmd_vmd_npc.lighting.rtx_volumetric"), "mmd_vmd_npc_flashlight_rtx_volumetric", 0, 5, 1)
+
+    section(panel, L("mmd_vmd_npc.lighting.color"), Color(255, 220, 120))
+    add_slider(panel, L("mmd_vmd_npc.lighting.temperature"), "mmd_vmd_npc_flashlight_temperature", 0, 12000, 0)
+    panel:Help(L("mmd_vmd_npc.lighting.temperature_help"))
+    add_slider(panel, L("mmd_vmd_npc.lighting.color_r"), "mmd_vmd_npc_flashlight_color_r", 0, 255, 0)
+    add_slider(panel, L("mmd_vmd_npc.lighting.color_g"), "mmd_vmd_npc_flashlight_color_g", 0, 255, 0)
+    add_slider(panel, L("mmd_vmd_npc.lighting.color_b"), "mmd_vmd_npc_flashlight_color_b", 0, 255, 0)
+
+    section(panel, L("mmd_vmd_npc.lighting.offset"), Color(255, 220, 120))
+    add_slider(panel, L("mmd_vmd_npc.lighting.offset_forward"), "mmd_vmd_npc_flashlight_offset_forward", -64, 64, 0)
+    add_slider(panel, L("mmd_vmd_npc.lighting.offset_right"), "mmd_vmd_npc_flashlight_offset_right", -64, 64, 0)
+    add_slider(panel, L("mmd_vmd_npc.lighting.offset_up"), "mmd_vmd_npc_flashlight_offset_up", -64, 64, 0)
+end
+
+-- The same controls in the spawn menu's RTX Remix tab (category Lights), in RTX starts only. The hook
+-- name is fixed, so loading this file twice registers one page; the spawn menu calls the hook again
+-- each time it rebuilds.
+hook.Add("PopulateToolMenu", "MMDVMDNPCLightingPage", function()
+    if not (NativeLoaderRTXStart and NativeLoaderRTXStart()) then return end
+    spawnmenu.AddToolMenuOption("RTX Remix", "Lights", "mmd_vmd_npc_lighting", lang("mmd_vmd_npc.lighting.page"), "", "",
+        function(panel) MMDVMDNPC.BuildLightingControls(panel) end)
+end)

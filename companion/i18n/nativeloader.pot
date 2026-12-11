@@ -1923,6 +1923,20 @@ msgstr ""
 msgid "VR may be slow on this GPU: less than 12 GB VRAM or a low performance tier. You can still start VR; Auto starts at its lowest step."
 msgstr ""
 
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:15
+#, c-format
+msgid "Edit Bones could not start: the game has %d of its 8192 networked entities in use and Edit Bones needs %d more for this one. The most: %s."
+msgstr ""
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:16
+msgid "Edit Bones could not start: the game does not know the entity class widget_bone, which an add-on has replaced."
+msgstr ""
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:17
+#, c-format
+msgid "Edit Bones could not start, with %d of the game's 8192 networked entities in use. The console says why."
+msgstr ""
+
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
 msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
 msgstr ""
@@ -4075,11 +4089,11 @@ msgid "Back"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:19
-msgid "Obtaining more PBR resources"
+msgid "More RTX Remix PBR resources"
 msgstr ""
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:20
-msgid "Demo PBR packs for maps are in SheepyLord's RTX Remix collection on the Workshop."
+msgid "More Remix PBR resources are in SheepyLord's RTX Remix collection on the Steam Workshop."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:21

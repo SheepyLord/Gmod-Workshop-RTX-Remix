@@ -1,5 +1,14 @@
 # Roadmap
 
+**The QoL round of 2026-12-10.** Ten requests of the user, given by the coordinating session; package only. The Model
+Hotloader's library shows heights in metres, keeps each tab's place and puts the player's folders under Users (ADR
+0380); the MMD player's light also under RTX Remix > Lights (ADR 0381); a day of up to 24 hours; the main-menu note
+on more PBR resources, once more for everyone (ADR 0382); Edit Bones says why it could not start (the engine's
+entity limit, ADR 0383); ARC9's attachment icons drawn again (ADR 0384); screen reads moved after the view models and
+2D inside them left out, so a gun, its attachments and a magnified scope stay path traced (ADR 0385). The first-scope
+lag was seen in 2 of 6 sessions and is not explained. Branch `qol-2026-12-10` (`out/worktrees/q10`); nothing merged,
+pushed or published. [Report](handover/qol-2026-12-10-report.md).
+
 **The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
 Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body
 that stands in for a hit character, or of its corpse, was empty and a woken ragdoll's copy pasted floating: copies are

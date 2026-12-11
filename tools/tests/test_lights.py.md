@@ -13,7 +13,7 @@ python -I -m pytest tools\tests\test_lights.py -q
 |---|---|
 | `SharedGainTests` | The fixes' `cl_remix_light_gain.lua` and the motion importer's `cl_light_gain.lua` are the same bytes; the motion importer's autorun sends its copy to clients; [light_gain_harness.lua](light_gain_harness.lua.md) on both copies |
 | `DanceLightTests` | One test per scenario of [dance_light_harness.lua](dance_light_harness.lua.md): the defaults keep the light as it was, uniform lighting, the subject, aim, colour temperature, the rim light, presets, the vanilla projected texture |
-| `DanceLightMenuTests` | Every `mmd_vmd_npc.lighting.*` key the tool's Lighting tab shows, and every preset's label, is in the add-on's English catalog (`sh_core.lua`; a missing one shows as its raw name); every `mmd_vmd_npc_flashlight_*` setting the light creates has a control in that tab |
+| `DanceLightMenuTests` | The tool's Lighting tab is built by `MMDVMDNPC.BuildLightingControls` in `cl_flashlight.lua`, which the RTX Remix tab's MMD flashlight page also calls ([ADR 0381](../../docs/decisions/0381-the-mmd-flashlight-in-the-rtx-remix-tab.md)); every `mmd_vmd_npc.lighting.*` key those controls show, and every preset's label, is in the add-on's English catalog (`sh_core.lua`; a missing one shows as its raw name); every `mmd_vmd_npc_flashlight_*` setting the light creates has a control there |
 
 Reads only repository files; no game or network. A missing LuaJIT skips the LuaJIT tests (reported); the byte and
 catalog checks run without it. A failed harness assertion fails its test with the harness's message.

@@ -130,15 +130,26 @@ if scenario == "client" or scenario == "guard" then
     ask("models/arc9/reticle", nil)
     ask("entities/arc9_att_c.png", "vertexlitgeneric")
     eq(#decoded, 3, "what is not an attachment's icon is GMod's own")
-    -- First draw: decoded into the stand-in, once.
+    -- First draw: decoded once, and GMod's own material is drawn in the stand-in's place (ADR 0384: under RTX a texture
+    -- set on the stand-in after it was made did not reach the picture).
     surface.SetMaterial(icon)
     eq(#decoded, 4)
     eq(decoded[4], "entities/arc9_att_a.png|mips smooth")
-    eq(rawget(icon, "texture").name, "decoded:entities/arc9_att_a.png")
-    assert(rawequal(drawn[#drawn], icon), "the stand-in itself is drawn")
+    eq(rawget(icon, "texture").name, "decoded:entities/arc9_att_a.png", "the texture is still put into the stand-in")
+    local own = drawn[#drawn]
+    assert(not rawequal(own, icon), "the stand-in itself is not drawn")
+    eq(rawget(own, "name"), "mips smoothentities/arc9_att_a.png", "GMod's own material for the icon is drawn")
     surface.SetMaterial(icon)
+    assert(rawequal(drawn[#drawn], own), "the same material at the next draw")
     render.SetMaterial(icon)
+    assert(rawequal(drawn[#drawn], own), "render.SetMaterial draws it too")
     eq(#decoded, 4, "decoded once")
+    -- A stand-in whose texture cannot be set (as measured under RTX) still draws its icon.
+    local stuck = ask("entities/arc9_att_e.png", "mips smooth")
+    rawset(stuck, "SetTexture", function() end)
+    render.ModelMaterialOverride(stuck)
+    eq(rawget(drawn[#drawn], "name"), "mips smoothentities/arc9_att_e.png", "the override draws GMod's own material")
+    eq(stuck:Width(), 64, "a read answers with GMod's own material")
     -- Read before any draw: decoded first, then answered.
     eq(plain:GetTexture("$basetexture").name, "decoded:entities/arc9_att_b.png")
     eq(decoded[#decoded], "entities/arc9_att_b.png|nil")
@@ -148,10 +159,10 @@ if scenario == "client" or scenario == "guard" then
     -- A missing icon is an error once decoded.
     eq(missing:IsError(), true)
     eq(icon:IsError(), false)
-    eq(NLLOADACCEL_ICONS.standIns, 4)
+    eq(NLLOADACCEL_ICONS.standIns, 5)
     -- After the load, an attachment file's Material is GMod's own (a reload of ARC9's attachments decodes).
     run("InitPostEntity")
-    assert(printed[#printed]:find("4 ARC9 attachment icons left to be decoded when first drawn", 1, true), printed[#printed])
+    assert(printed[#printed]:find("5 ARC9 attachment icons left to be decoded when first drawn", 1, true), printed[#printed])
     local before = #decoded
     ask("entities/arc9_att_d.png", "mips smooth")
     eq(#decoded, before + 1)

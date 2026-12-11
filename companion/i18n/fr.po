@@ -1940,6 +1940,20 @@ msgstr "Utilisez nl_vr_start et nl_vr_exit dans la console. La VR ne fonctionne 
 msgid "VR may be slow on this GPU: less than 12 GB VRAM or a low performance tier. You can still start VR; Auto starts at its lowest step."
 msgstr "La VR peut être lente sur ce GPU : moins de 12 Go de VRAM ou niveau de performance bas. Vous pouvez démarrer ; Auto commence à son palier le plus bas."
 
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:15
+#, c-format
+msgid "Edit Bones could not start: the game has %d of its 8192 networked entities in use and Edit Bones needs %d more for this one. The most: %s."
+msgstr "Modifier les os n'a pas pu démarrer : le jeu utilise %d de ses 8192 entités réseau et il en faut encore %d pour celle-ci. Les plus nombreuses : %s."
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:16
+msgid "Edit Bones could not start: the game does not know the entity class widget_bone, which an add-on has replaced."
+msgstr "Modifier les os n'a pas pu démarrer : le jeu ne connaît pas la classe d'entité widget_bone, qu'un add-on a remplacée."
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:17
+#, c-format
+msgid "Edit Bones could not start, with %d of the game's 8192 networked entities in use. The console says why."
+msgstr "Modifier les os n'a pas pu démarrer, avec %d des 8192 entités réseau du jeu utilisées. La console en donne la raison."
+
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
 msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
 msgstr "RTX Remix a été retiré de ce jeu, car son chargeur (bin/win64/winmm.dll) n'est plus là. Redémarrez Garry's Mod pour terminer."
@@ -4097,12 +4111,12 @@ msgid "Back"
 msgstr "Retour"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:19
-msgid "Obtaining more PBR resources"
-msgstr "Obtenir plus de ressources PBR"
+msgid "More RTX Remix PBR resources"
+msgstr "Plus de ressources PBR pour RTX Remix"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:20
-msgid "Demo PBR packs for maps are in SheepyLord's RTX Remix collection on the Workshop."
-msgstr "Des packs PBR de démonstration pour les cartes se trouvent dans la collection RTX Remix de SheepyLord sur le Workshop."
+msgid "More Remix PBR resources are in SheepyLord's RTX Remix collection on the Steam Workshop."
+msgstr "Plus de ressources PBR pour Remix dans la collection RTX Remix de SheepyLord sur le Steam Workshop."
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:21
 msgid "Open the collection"

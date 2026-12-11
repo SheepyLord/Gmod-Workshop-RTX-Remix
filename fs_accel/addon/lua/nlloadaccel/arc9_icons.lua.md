@@ -22,8 +22,13 @@ attachment file (`arc9/common/attachments...`) gets a stand-in:
   decoded the first time anything draws the stand-in (`surface.SetMaterial`, `render.SetMaterial`,
   `render.MaterialOverride`, `ModelMaterialOverride`, `BrushMaterialOverride`, `WorldMaterialOverride`,
   `MaterialOverrideByIndex`) or reads it (`GetTexture`, `GetString`, `GetInt`, `GetFloat`, the vector and matrix
-  getters, `GetKeyValues`, `Width`, `Height`, `GetColor`, `IsError`): GMod's own `Material` decodes it, and its texture
-  (with its flags) goes into the stand-in. A missing icon answers `IsError()` true once decoded. `GetName` and
+  getters, `GetKeyValues`, `Width`, `Height`, `GetColor`, `IsError`): GMod's own `Material` decodes it, and from then
+  on every one of those draws and reads uses GMod's own material in the stand-in's place
+  ([ADR 0384](../../../../docs/decisions/0384-arc9-icons-drawn-with-gmods-own-material.md)). Measured under RTX on
+  2026-12-10: a stand-in whose `$basetexture` was set to the icon's texture after it was made still drew its first
+  texture (white or grey squares in ARC9's menus), also after `Recompute()` and with the RTX fixes' bind cache off,
+  while a material made with the icon's texture drew the icon. The texture (with its flags) still goes into the
+  stand-in, for a path these wrappers do not see. A missing icon answers `IsError()` true once decoded. `GetName` and
   `GetShader` stay the stand-in's.
 
 Not deferred: flags other than `mips`, `smooth` and `noclamp` (they change the material, not the texture), any call
@@ -33,10 +38,11 @@ then passes the call on unchanged (two values: the material and its time).
 
 - **Switch:** `nativeloader_load_accel_arc9` (archived, 1): 0 leaves `Material` alone from the next map. The load
   accelerator's `nativeloader_load_accel 0` leaves this file out too.
-- **State:** `NLLOADACCEL_ICONS` = `{server, standIns, decoded, broken, fill}` (counts; `fill` decodes a stand-in now).
+- **State:** `NLLOADACCEL_ICONS` = `{server, standIns, decoded, broken, fill, resolve}` (counts; `fill` decodes a
+  stand-in now and returns GMod's own material for it; `resolve` gives the material drawn and read for any material).
 - **Output:** at `InitPostEntity`, `[nativeloader] load accelerator (<realm>): N ARC9 attachment icons not decoded (the
   server never draws them)` / `... left to be decoded when first drawn`.
 - **Side effects:** `Material` replaced for the session; the draw functions above and the IMaterial getters wrapped
-  (a table lookup while stand-ins wait). Nothing written to disk.
+  (two table lookups a call once a stand-in exists, none before). Nothing written to disk.
 - **Tests:** [`test_arc9_icons.py`](../../../../tools/tests/test_arc9_icons.py.md) with
   [`arc9_icons_harness.lua`](../../../../tools/tests/arc9_icons_harness.lua.md).

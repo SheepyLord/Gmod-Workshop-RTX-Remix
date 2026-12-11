@@ -6,6 +6,44 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### QoL round of 2026-12-10: the Model Hotloader's library, Edit Bones, ARC9, the MMD flashlight, the sky, the main menu
+
+- **The Model Hotloader shows a character's height in metres too.** Below the Model size slider the line now reads,
+  for example, "103% of original size · height ≈ 64 units (1.58 m)", with the importer's own scale (0.08 m per MMD
+  unit). Static props keep their size in units: their files come in different units.
+- **The Model Hotloader's library remembers where you were in each tab.** Switching between Character Models, Static
+  Props, In this map and Physics & Performance and back no longer resets the chosen model, the folder, the search or
+  the scroll: each tab gets them back, with the model's preview, for as long as the game runs
+  ([ADR 0380](docs/decisions/0380-the-hotloader-library-keeps-each-tabs-place-a-users-folder-and-heights-in-metres.md)).
+- **Your own folders are under one Users folder in the library**, like the Workshop's packages under Workshop. Users
+  holds Unfiled and every folder you made; clicking it lists all your own models. New folder there, or while Users,
+  Workshop or Deleted is chosen, makes a folder at the top level of your own.
+- **The Advanced MMD Animation Player's light is also in the spawn menu's RTX Remix tab**, under Lights > MMD
+  flashlight. It is the same page as the player's RTX Lighting tab, with the same settings: a change on one shows on
+  the other ([ADR 0381](docs/decisions/0381-the-mmd-flashlight-in-the-rtx-remix-tab.md)).
+- **A day can now last up to 24 hours.** RTX Remix > Sky and weather > Day length goes up to 1440 minutes (it stopped
+  at 240), for a sky that follows real time.
+- **The main menu's note on PBR resources is back, for everyone once.** It now says that more RTX Remix PBR resources
+  are in SheepyLord's collection on the Steam Workshop and opens it; players who had chosen Don't show again on the
+  first note see this one once. Hide and Don't show again work as before
+  ([ADR 0382](docs/decisions/0382-the-pbr-note-again-more-rtx-remix-resources.md)).
+- **Edit Bones says why it could not start.** "Failed to initialize bone manipulation widget." means the game has run
+  out of room for networked entities: Garry's Mod allows about 8,180, and Edit Bones needs one for each bone of the
+  model. A second chat line now says how many are in use, how many Edit Bones needs and which kinds of entity hold the
+  most, so you know what to remove (or which add-on leaves entities behind)
+  ([ADR 0383](docs/decisions/0383-edit-bones-says-why-it-could-not-start.md)).
+- **ARC9's customization menu shows its attachment icons again under RTX.** Every icon was a white or a black square:
+  the load speed-up that decodes an icon only when it is first drawn put the icon into a stand-in material, which
+  under RTX kept drawing white. Once decoded, the icon itself is drawn now; loads stay as fast
+  ([ADR 0384](docs/decisions/0384-arc9-icons-drawn-with-gmods-own-material.md)).
+- **Your weapon stays path traced when an add-on reads the screen before it is drawn.** An ARC9 gun could show its
+  suppressor and rail clamps laid over the gun in the wrong place, and a magnified scope such as the AUG's a black
+  lens, whenever some add-on read the screen or drew 2D before or while the gun was drawn: the RTX renderer stops
+  path tracing at the first such call and draws everything after it unlit on top. Such reads are now made after your
+  weapon and hands are drawn, and 2D drawn into the screen in the middle of them is left out, so gun, attachments and
+  scope stay path traced. The console names the add-on once; `nativeloader_guard_view_models 0` turns this off
+  ([ADR 0385](docs/decisions/0385-path-tracing-through-the-view-models.md)).
+
 ### Model Hotloader: the Workshop folder at a map's start (2026-12-08)
 
 - **The Workshop folder in the Model Hotloader's library is there without pressing Refresh.** Opened soon after a map

@@ -7,7 +7,9 @@
 --   * the server realm, which never draws an icon, gets one shared material for all of them;
 --   * the client realm gets one material per icon (by path and flags, as GMod's own cache), made without decoding;
 --     the first time anything draws it (surface.SetMaterial, render.SetMaterial, the material overrides) or reads it
---     (its texture, size, values, IsError), the icon is decoded and its texture put into the stand-in.
+--     (its texture, size, values, IsError), the icon is decoded, and from then on GMod's own material for the icon is
+--     drawn and read in the stand-in's place (ADR 0384: a texture put into the stand-in after it was made did not
+--     reach the picture, so ARC9's menus showed white and grey squares).
 -- Icons nobody opens are never decoded. With ARC9's arc9_atts_generate_entities on (it reads every icon's texture name
 -- at load) and for flags other than mips, smooth and noclamp, Material is GMod's own. Documented in arc9_icons.lua.md.
 if NLLOADACCEL_ICONS ~= nil then return end
@@ -53,11 +55,13 @@ local function generatesEntities()
 end
 
 local sharedStandIn
-local pending = {}    -- stand-in -> { path, params }
+local pending = {}    -- stand-in -> { path, params }, until it is decoded
+local real = {}       -- stand-in -> GMod's own material for its icon, once decoded (drawn and read in its place)
 local made = {}       -- params .. "\n" .. path -> stand-in
 local names = {}      -- material name -> the key it stands in for (two keys with one CRC get different names)
 local broken = setmetatable({}, { __mode = "k" })
 local remaining = 0
+local anyStandIn = false -- a stand-in was made: draws and reads look for one
 
 local function standIn(path, params)
     local key = (params or "") .. "\n" .. path:lower()
@@ -73,29 +77,44 @@ local function standIn(path, params)
     made[key] = mat
     pending[mat] = { path, params }
     remaining = remaining + 1
+    anyStandIn = true
     state.standIns = state.standIns + 1
     return mat
 end
 
--- The icon itself, decoded now, into its stand-in.
+-- The icon itself, decoded now. GMod's own material for it is what draws and reads use from here (`real`): measured
+-- under RTX (2026-12-10), a stand-in whose `$basetexture` was set to the icon's texture after it was made still drew
+-- its first texture, also after Recompute, while a material made with the icon's texture drew the icon. The texture is
+-- still put into the stand-in, for anything that reaches it some other way.
 local function fill(mat)
     local want = pending[mat]
-    if not want then return end
+    if not want then return real[mat] end
     pending[mat] = nil
     remaining = remaining - 1
-    local ok, real = pcall(nativeMaterial, want[1], want[2])
-    if not ok or not real then broken[mat] = true state.broken = state.broken + 1 return end
+    local ok, decoded = pcall(nativeMaterial, want[1], want[2])
+    if not ok or not decoded then broken[mat] = true state.broken = state.broken + 1 return nil end
     state.decoded = state.decoded + 1
-    if real:IsError() then
+    if decoded:IsError() then
         broken[mat] = true
         state.broken = state.broken + 1
     end
-    local texture = real:GetTexture("$basetexture")
+    real[mat] = decoded
+    local texture = decoded:GetTexture("$basetexture")
     if texture then mat:SetTexture("$basetexture", texture) end
-    local flags = real:GetInt("$flags")
+    local flags = decoded:GetInt("$flags")
     if flags and mat:GetInt("$flags") ~= flags then mat:SetInt("$flags", flags) end
+    return decoded
 end
 state.fill = fill
+-- The material to draw or read for `mat`: GMod's own for a stand-in (decoded now if it was not yet), else `mat`.
+local function resolve(mat)
+    if mat == nil then return mat end
+    local own = real[mat]
+    if own then return own end
+    if pending[mat] then return fill(mat) or mat end
+    return mat
+end
+state.resolve = resolve
 
 Material = function(name, params, ...)
     if loading and isstring(name) and name:sub(-4):lower() == ".png" and fromAttachment() then
@@ -114,18 +133,18 @@ Material = function(name, params, ...)
 end
 
 if CLIENT then
-    -- What draws a material: the icon is decoded first.
+    -- What draws a material: a stand-in's icon is decoded first, and GMod's own material for it is drawn instead.
     local function filling(tbl, name, position)
         local original = istable(tbl) and tbl[name]
         if not isfunction(original) then return end
         if position == 2 then
             tbl[name] = function(a, mat, ...)
-                if remaining > 0 and mat ~= nil and pending[mat] then fill(mat) end
+                if anyStandIn and mat ~= nil then mat = resolve(mat) end
                 return original(a, mat, ...)
             end
         else
             tbl[name] = function(mat, ...)
-                if remaining > 0 and mat ~= nil and pending[mat] then fill(mat) end
+                if anyStandIn and mat ~= nil then mat = resolve(mat) end
                 return original(mat, ...)
             end
         end
@@ -137,8 +156,8 @@ if CLIENT then
     filling(render, "BrushMaterialOverride")
     filling(render, "WorldMaterialOverride")
     filling(render, "MaterialOverrideByIndex", 2)
-    -- What reads a material: decoded first, so the answer is the icon's. The name and the shader stay the
-    -- stand-in's (UnlitGeneric, as GMod's PNG materials).
+    -- What reads a material: a stand-in is decoded first and the answer is GMod's own material's. The name and the
+    -- shader stay the stand-in's (UnlitGeneric, as GMod's PNG materials).
     local meta = FindMetaTable("IMaterial")
     if meta then
         for _, method in ipairs({ "GetTexture", "GetString", "GetInt", "GetFloat", "GetVector", "GetVector4D",
@@ -146,7 +165,7 @@ if CLIENT then
             local original = meta[method]
             if isfunction(original) then
                 meta[method] = function(self, ...)
-                    if remaining > 0 and pending[self] then fill(self) end
+                    if anyStandIn then self = resolve(self) end
                     return original(self, ...)
                 end
             end
@@ -154,8 +173,11 @@ if CLIENT then
         local isError = meta.IsError
         if isfunction(isError) then
             meta.IsError = function(self, ...)
-                if remaining > 0 and pending[self] then fill(self) end
-                if broken[self] then return true end
+                if anyStandIn then
+                    local own = resolve(self)
+                    if broken[self] then return true end
+                    self = own
+                end
                 return isError(self, ...)
             end
         end

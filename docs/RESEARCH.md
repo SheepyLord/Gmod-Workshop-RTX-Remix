@@ -13403,3 +13403,83 @@ Measured in the PoC (x86-64 build, RTX on, runs 01-08 of `out/qi/poc` in the rou
   4.06, the folder at 10.63 and the checks ended at 17.63. The slowed looks slow the listing too (two looks at each
   cached model's manifest, about 6 s in both runs). One listing per run before and after.
 - **Advanced Duplicator 2** is not installed in the user's game (no Workshop item and no add-on folder of it).
+
+## The QoL round of 2026-12-10 (Claude; ADRs [0380](decisions/0380-the-hotloader-library-keeps-each-tabs-place-a-users-folder-and-heights-in-metres.md)-[0385](decisions/0385-path-tracing-through-the-view-models.md))
+
+- **The Model Hotloader's sizes.** A PMX character is imported at SCMI's scale: 0.08 m per PMX unit at 40.457 Source
+  units per metre, 3.23656 units a PMX unit (`packages/model-hotloader/source/mmdhl/native/runtime.hpp`,
+  `ScmiSourceUnitsPerPmx`; `props/pmx.cpp`; `tests/native_tests.cpp:140`). The library's height line takes the head and
+  left ankle bones' height x 1.2 x 3.23656 x the size slider. Static props differ by format (`props/import.cpp`,
+  `props/blend.cpp`): glTF/GLB and Blender 39.3700787 units a metre (an inch a unit), FBX 0.393700787 x its
+  `UnitScaleFactor` (centimetres a unit), OBJ 1, or 39.3700787 when the model is under 8 units across.
+- **The main menu's PBR note in the user's game.** Its menu cookie (`garrysmod/mn.db`, table `cookies`, read with
+  SQLite's `mode=ro&immutable=1`) held `nativeloader.pbr-note` = `dismissed` on 2026-12-10: the note of ADR 0219 had
+  been closed for good, not lost.
+- **A loose `.gma` in `garrysmod/addons/` is not mounted.** ARC9's base and Gunsmith Reloaded copied there as
+  `.gma` files: ARC9's console variables were unknown in the session (`Unknown command: arc9_free_atts`). Extracted into
+  folders (here linked by directory junctions) they load.
+- **ARC9 names in the user's MP5 loadout** (Gunsmith Reloaded, Workshop 2910537020, with ARC9's base 2910505837):
+  PBS-1 `go_supp_pbs01`, Sight Rail `csgo_rail_optic_1`, Barska `csgo_optic_barska`, UB Rail `csgo_rail_ub_1`,
+  Stumpy `go_grip_kac`, GenRas L `go_tac_laser_genras_laser`, Folding `csgo_mp5_stock_k`; the AUG's default optic is
+  `csgo_optic_acog_2` (an RT scope, 2.75x, lens sub-material 4, reticle `hud/arc9_csgo/scopes/acog_alt.png`).
+  `ARC9:GetPhraseForAtt(name, "CompactName")` is the name the customize menu shows.
+- **Remix's render-target descriptor hash** is XXH3-64 over the 44-byte `D3D9_COMMON_TEXTURE_DESC` (width, height,
+  depth, layers, levels, usage, D3DFORMAT, pool, samples, quality, then four bytes: discard, back buffer, attachment
+  only, a zero pad; `src/d3d9/d3d9_common_texture.h`): 1016 x 508, one level, `D3DUSAGE_RENDERTARGET`, `D3DFMT_X8R8G8B8`
+  gives the ARC9 patch's `0x9F721457A944740A` (Python's `xxhash.xxh3_64_intdigest`); `D3DFMT_A8R8G8B8` would give
+  `0xFD095F9157F30AA4`.
+- **Edit Bones in the PoC** (x86-64 build of 2026-11-12, gm_construct, this round's package): a vanilla `male_02`
+  ragdoll has 56 bones, 37 of them get a `widget_bone` (parent above 0 and `BONE_USED_BY_VERTEX_LOD0`); an imported
+  character's carrier ragdoll 58 bones and 54 widgets; the same with `mmdhl_active_ragdoll` 1. The map held 293-294
+  entities, 147-148 of them networked (`ents.GetEdictCount()`).
+- **The field game's build** (2026-12-10): public branch, build 27128702, the main layout (`<root>\gmod_win64.exe`). Its
+  `engine.dll`, `studiorender.dll`, `client.dll`, `server.dll`, `lua_shared.dll` and `launcher.dll` differ from the
+  public build 27124575 of 2026-12-03; `shaderapidx9.dll`, `materialsystem.dll` and `gmod_win64.exe` do not.
+- **The engine's entity limit** (public build 27128702, `server.dll`, read in the disassembly and measured): before
+  it makes an entity the engine counts the networked entities in use and refuses at 8,186 less a value of the game's
+  globals (8,185 in a single-player game), with the console line "Not creating entity '%s' - too many edicts! (%i
+  current, %i allocated, %i max)"; with no edict free and 8,192 less that value allocated, "reached absolute edict
+  limit". In a copy of that build on gm_construct, `prop_dynamic` entities made one after another were refused at the
+  8,038th (8,185 in use, 0.4 s for all of them). Edit Bones then said "Failed to initialize bone manipulation widget."
+  right after "Not creating entity 'widget_bone' - too many edicts! (8185 current, 8185 allocated, 8192 max)".
+- **Edit Bones' widgets and their ragdoll**: removing a ragdoll while Edit Bones is on it removes its `widget_bones`
+  and `widget_bone` entities too (counts after `Remove` in the copy of the public build: 0 and 0, the entity count back
+  to 293, 147 networked), although `widget_base` has no code for it.
+- **No add-on of the user's** (808 `.gma` files of the Workshop folder and the loose add-ons, read on 2026-12-10)
+  replaces `ents.Create`, `scripted_ents.Register`, `scripted_ents.Get`, the widget entity files or Edit Bones; the one
+  `PreRegisterSENT` hook (Draconic Base, `lua/draconic/drc_lib.lua:4274`) answers only for `drc_npc_` classes.
+- **A stand-in material's texture set after it was made does not reach the picture under RTX** (the PoC and the copy
+  of the public build, ARC9's customization menu): ADR 0240's stand-ins with their icon decoded (`$basetexture` read
+  back as the icon's texture, `NLLOADACCEL_ICONS.decoded` counting) drew white; `SetTexture` again with `Recompute()`
+  and `rtx_texture_bind_cache 0` did not change it; GMod's own `Material(path, "mips smooth")` and a fresh
+  `CreateMaterial` with the icon's texture name drew the icon. 267 stand-ins in the client with ARC9 and Gunsmith
+  Reloaded; with ADR 0384, 8 decoded when the MP5's customization menu opened.
+- **What an early end of path tracing does to an ARC9 view model** (the copy of the public build, a
+  `render.UpdateScreenEffectTexture()` in `PreDrawViewModels` each frame): the AUG's 2.75x lens black with a small
+  green dot and the scope body flat, as in the user's screenshot; the MP5 unlit, its rail clamps bright chrome and its
+  suppressor pale grey. Without that read, in the same session, both are path traced and the lens shows the magnified
+  view. The ARC9 patch's scope target is used (`raytracedTarget` counted by `rtx.logGameRenderTargetUse`, X8R8G8B8
+  1016 x 508) in both cases; only the lens draw is rasterized.
+- **An ARC9 scope's first use in a session stalls the game** (the copy of the public build, AUG, nothing aimed through
+  before): five frames after the aim, then none for the rest of a 10 s window; aiming again, no frame over 28 ms. Made
+  before the first aim, the ARC9 patch's render target (`GetRenderTargetEx`, 0.000 s) and its hash through
+  `RemixConfig` (0.000 s) left no frame over 30 ms.
+- **Path tracing ended inside the view model pass** (the copy of the public build, a screen read at the start of
+  ARC9's `ViewModelDrawn`, after the gun's own model and before `DrawCustomModel`): the gun's body path traced
+  with the runtime's view-model handling, its attachments rasterized afterwards where the game projects them, nothing
+  between them in depth: the PBS-1 suppressor in front of the front sight showing its rear end and bore, the rail
+  clamps large and chrome over the receiver, as in the user's screenshot. ARC9's own order: the engine draws the view
+  model (through the RTX fixes' `RenderOverride` `DrawFix`, `cl_rtx_misc.lua:145`), which calls `SWEP:ViewModelDrawn`,
+  which calls `DrawCustomModel` for the attachments (`cl_vm.lua:292-298`).
+- **`ScrW()` and `ScrH()` answer the bound render target's size** inside `render.PushRenderTarget` (measured: 256 x 256
+  inside ARC9's `arc9_gunscreen`), while `render.GetRenderTarget()` answers the pushed target (`arc9_gunscreen 256x256`
+  inside the clock charm's `DrawFunc`, `charms_default.lua:168`; also with and without a viewport from a `Think`).
+  A size test of "the screen" therefore needs the screen's size read while the screen is bound.
+- **A tail call hides its caller from `debug.getinfo`** (LuaJIT 2.1): a wrapper that ends in `return fn(...)` leaves
+  no frame between `fn` and the wrapper's caller, so the render guard's `getinfo(3)` still names the add-on; a
+  wrapper that calls `fn` and returns its result names the wrapper.
+- **No early end in the user's subscriptions alone**: with all 858 Workshop items mounted in the copy (gm_construct),
+  no `render.UpdateScreenEffectTexture`, `UpdateRefractTexture`, `UpdatePowerOfTwoTexture`,
+  `UpdateFullScreenDepthTexture`, `CopyRenderTargetToTexture`, `CapturePixels`, screen quad or 2D draw into the screen
+  came between `PreRender` and `PreDrawViewModels` in 210 frames with empty hands, 1,733 with the MP5 and 2,682 with
+  the AUG aimed.

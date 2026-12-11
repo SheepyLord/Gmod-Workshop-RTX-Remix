@@ -772,6 +772,11 @@ cmd("nativeloader_sky_status")
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class SkyTests(unittest.TestCase):
+    def test_day_length_goes_up_to_a_whole_day(self):
+        # 1440 minutes (24 hours) is the slider's maximum; the clock's step dt / (minutes * 60) * 24 has no other limit.
+        text = (LUA / 'autorun/nativeloader_sky.lua').read_text(encoding='utf-8')
+        self.assertIn('"nativeloader_sky_day_minutes", 2, 1440, 0)', text)
+
     def run_lua(self, body: str, **globals_) -> dict:
         with tempfile.TemporaryDirectory(dir=REPO / 'out' / 'tmp') as scratch:
             script = Path(scratch) / 'harness.lua'

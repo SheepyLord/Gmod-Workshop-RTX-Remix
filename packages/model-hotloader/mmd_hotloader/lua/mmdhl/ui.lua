@@ -132,8 +132,18 @@ end
 mmdhl.UI={button=button,checkbox=checkbox,label=label,pair=pair,expander=expander,stackHeight=stackHeight,styleChoices=styleChoices,convarChoices=convarChoices,metrics=metrics,ownScale=ownScale,colors={ink=ink,muted=muted,accent=accent}}
 
 local PANEL={}
--- Virtual folders: Workshop models (optionally one package) and deleted Workshop models.
-local WORKSHOP,DELETED='\2workshop','\2deleted'
+-- Virtual folders: Workshop models (optionally one package), deleted Workshop models and Users (every model that is not
+-- from a Workshop package: Unfiled and all the player's folders).
+local WORKSHOP,DELETED,USERS='\2workshop','\2deleted','\2users'
+-- What each top tab had when the player left it: its folder, chosen model (or scene entity), search and the scroll of
+-- its list and folder tree. File-local, so a panel built again (a language change) still finds it.
+local tabMemory={}
+local function scrollOf(panel) local bar=IsValid(panel) and panel.VBar return istable(bar) and bar:GetScroll() or 0 end
+-- The canvas is laid out first: a bar clamps the scroll to the range the last layout gave it.
+local function setScrollOf(panel,value)
+ if not IsValid(panel) or not value or value<=0 then return end
+ panel:InvalidateLayout(true) local bar=panel.VBar if istable(bar) then bar:SetScroll(value) end
+end
 local function special(path) return isstring(path) and path:sub(1,1)=='\2' end
 local function kindOf(mode) return mode=='static' and 'static' or 'character' end
 -- A model's name as shown, and its name as authored when they differ (names.lua).
@@ -523,10 +533,32 @@ function PANEL:ResetCamera(face)
  local delta=target-center self.target=Vector(delta.z,-delta.x,delta.y)*scale
  self.distance=math.Clamp(bodyHeight*scale*(face and .3 or 1.4),(face and 18 or 30)*self.cameraScale,400*self.cameraScale)
 end
+-- Whether a remembered folder is still in the tree (a folder removed, a package unsubscribed meanwhile).
+function PANEL:FolderExists(path)
+ if path==nil or path=='' or path==USERS then return true end
+ if path==DELETED then return #(mmdhl.workshop and mmdhl.workshop.Deleted(kindOf(self.mode)) or {})>0 end
+ if path==WORKSHOP then return #self:WorkshopGroups()>0 end
+ for _,g in ipairs(self:WorkshopGroups()) do if WORKSHOP..':'..g.id==path then return true end end
+ for _,p in ipairs(self:Lib().Folders()) do if p==path then return true end end
+ return false
+end
+function PANEL:SaveTab()
+ if not self.mode then return end
+ tabMemory[self.mode]={folder=self.folder,selected=self.selected,entity=self.entity,query=self.Search:GetText(),
+  list=scrollOf(self.Models),tree=scrollOf(self.Folders)}
+end
 function PANEL:SetMode(mode)
- -- Workshop packages and deleted models differ per tab.
- if special(self.folder) then self.folder=nil end
- self.mode=mode self.selected=nil self.entity=nil releasePreview(self) self.Search:SetText('') self:Refresh()
+ -- Each tab gets back what it had when the player left it: folder, chosen model, search and scroll. The chosen model is
+ -- set before Refresh, which selects its row and shows its details; the preview starts again from Think.
+ self:SaveTab()
+ local m=tabMemory[mode] or {}
+ self.mode=mode releasePreview(self) self.previewError=nil
+ self.folder=(mode=='library' or mode=='static') and self:FolderExists(m.folder) and m.folder or nil
+ self.selected=m.selected self.entity=m.entity
+ if mode=='scene' and not IsValid(self.entity) then self.selected=nil self.entity=nil end
+ self.Search:SetText(m.query or '') self:Refresh()
+ if mode~='physics' then setScrollOf(self.Models,m.list) end
+ if mode=='library' or mode=='static' then setScrollOf(self.Folders,m.tree) end
  self:SetStatus(mode=='physics' and L'ui.status.physics_tab' or mode=='scene' and L'ui.status.scene_tab'
   or mode=='static' and L'ui.status.static_tab'
   or L'ui.status.library_tab')
@@ -546,14 +578,17 @@ function PANEL:RefreshFolders()
   self.Folders:SetSelectedItem(self.folderNodes[self.folder or false]) return
  end
  self.folderLayout=layout self.packageNodes={}
- self.FolderPanel:SetTall(self.S(math.min(190,74+(#paths+(#groups>0 and #groups+1 or 0)+(#deleted>0 and 1 or 0))*22)))
+ self.FolderPanel:SetTall(self.S(math.min(190,74+(#paths+1+(#groups>0 and #groups+1 or 0)+(#deleted>0 and 1 or 0))*22)))
  self.folderNodes={}
  self.Folders:Clear() local nodes={}
  local function node(parent,name,path,icon)
   local n=parent:AddNode(name,icon or 'icon16/folder.png') n.Label:SetFont(self.Fonts.Small)
   self.folderNodes[path or false]=n
   n.DoClick=function() self.folder=path self.selected=nil releasePreview(self) self:Refresh() end
-  if path and path~='' and not special(path) then
+  if path==USERS then
+   -- A folder made here goes to the top level of the player's folders.
+   n.DoRightClick=function() local menu=DermaMenu() menu:AddOption(L'ui.folder.new',function() self:NewFolder('') end) menu:Open() end
+  elseif path and path~='' and not special(path) then
    n.DoRightClick=function()
     local menu=DermaMenu()
     menu:AddOption(L'ui.folder.new_subfolder',function() self:NewFolder(path) end)
@@ -569,11 +604,14 @@ function PANEL:RefreshFolders()
   if path==self.folder then self.Folders:SetSelectedItem(n) end
   return n
  end
- node(self.Folders,self.mode=='static' and L'ui.folder.all_props' or L'ui.folder.all_models',nil,self.mode=='static' and 'icon16/box.png' or 'icon16/group.png') node(self.Folders,L'common.unfiled','','icon16/page_white.png')
+ node(self.Folders,self.mode=='static' and L'ui.folder.all_props' or L'ui.folder.all_models',nil,self.mode=='static' and 'icon16/box.png' or 'icon16/group.png')
+ -- Users: the player's own models, as Workshop holds the packages' (Unfiled and every folder with its subfolders).
+ local users=node(self.Folders,L'ui.folder.users',USERS,'icon16/folder_user.png') node(users,L'common.unfiled','','icon16/page_white.png')
  for _,path in ipairs(paths) do local parent=path:match('^(.*)/[^/]+$')
-  nodes[path]=node(nodes[parent] or self.Folders,path:match('[^/]+$'),path)
+  nodes[path]=node(nodes[parent] or users,path:match('[^/]+$'),path)
   if nodes[parent] then nodes[parent]:SetExpanded(true) end
  end
+ users:SetExpanded(true)
  if #groups>0 then
   local root=node(self.Folders,L'ui.folder.workshop',WORKSHOP,'icon16/world.png')
   for _,g in ipairs(groups) do self.packageNodes[g.id]=node(root,L('ui.folder.workshop_package',{title=g.title,count=g.count}),WORKSHOP..':'..g.id,g.workshop and 'icon16/package.png' or 'icon16/package_green.png') end
@@ -597,6 +635,8 @@ function PANEL:WorkshopGroups()
 end
 function PANEL:NewFolder(parent)
  if parent==nil then parent=self.folder end
+ -- Users, Workshop and Deleted are not folders to make one in: the new folder goes to the top level.
+ if special(parent) then parent=nil end
  Derma_StringRequest(L'ui.folder.new_title',parent and parent~='' and L('ui.folder.create_inside',{folder=parent}) or (self.mode=='static' and L'ui.folder.new_props_prompt' or L'ui.folder.new_characters_prompt'),'',function(name)
   local path,err=self:Lib().CreateFolder(name,parent) if path then self.folder=path self.selected=nil self:Refresh() else self:SetStatus(err,true) end
  end,nil,L'common.ok',L'common.cancel')
@@ -614,12 +654,13 @@ end
 function PANEL:MoveSelected()
  local menu=DermaMenu() self:PopulateMoveMenu(menu) menu:Open()
 end
--- Whether the chosen folder lists an entry: all models, the Workshop's, one package's, the unfiled or a folder with
--- its subfolders.
+-- Whether the chosen folder lists an entry: all models, the Workshop's, one package's, the Users' (everything not from a
+-- Workshop package), the unfiled or a folder with its subfolders.
 function PANEL:FolderShows(entry)
  local folder=entry.settings.folder or ''
  if self.folder==nil then return true
  elseif self.folder==WORKSHOP then return entry.workshop~=nil
+ elseif self.folder==USERS then return entry.workshop==nil
  elseif special(self.folder) then return entry.workshop~=nil and WORKSHOP..':'..entry.workshop.package==self.folder
  elseif self.folder=='' then return folder=='' and not entry.workshop
  else return self.folder==folder or folder:sub(1,#self.folder+1)==self.folder..'/' end
@@ -1017,7 +1058,9 @@ function PANEL:Think()
  if self.mode=='static' then self:ThinkProp() return end
  local info=self.selected and library.entries[self.selected] and library.entries[self.selected].info
  if info then local head,foot for _,b in ipairs(info.boneList or {}) do if b.name=='頭' or (b.english or ''):lower()=='head' then head=b.position[2] end if b.name=='左足首' or (b.english or ''):lower()=='leftfoot' then foot=b.position[2] end end
-  local ratio=3.23656*self.ScaleMultiplier:GetValue() self.SizeInfo:SetText(L('ui.character.size_percent',{percent=math.Round(self.ScaleMultiplier:GetValue()*100)})..(head and foot and '  ·  '..L('ui.character.height',{height=string.format('%.0f',(head-foot)*ratio*1.2)}) or ''))
+  -- 3.23656 = 0.08 m per PMX unit x 40.457 Source units per metre (SCMI's scale, as the importer uses): units / 40.457 is metres.
+  local ratio=3.23656*self.ScaleMultiplier:GetValue() local units=head and foot and (head-foot)*ratio*1.2
+  self.SizeInfo:SetText(L('ui.character.size_percent',{percent=math.Round(self.ScaleMultiplier:GetValue()*100)})..(units and '  ·  '..L('ui.character.height',{height=string.format('%.0f',units),meters=string.format('%.2f',units/40.457)}) or ''))
  else self.SizeInfo:SetText('') end
  if self.mode=='physics' then return end
  if self.selected and (mmdhl.previewOwner~=self or self.previewAsset~=self.selected) and not self.previewError then

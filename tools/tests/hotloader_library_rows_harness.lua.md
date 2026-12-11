@@ -45,5 +45,14 @@ Scenarios:
   of characters listed again with other settings (a duplicate id sometimes), with or without a frame between them; a
   rebuild is expected exactly when a row has to go. It prints how many updates it checked of each kind and needs more
   than 100 as rows and more than 10 rebuilds.
+- `users_tree`: the tree's top level is All models, Users and Workshop; Users is expanded and holds Unfiled and the
+  player's folders (a subfolder under its folder); choosing Users lists exactly the models that are not from a package
+  and Workshop the rest; a folder made while Users is chosen, or from Users' right-click, is a top-level folder.
+- `tab_memory`: a tab switch round trip keeps the folder, the chosen model (its row selected, its name and details
+  shown, the preview started again by `Think`), the search and the list's and tree's scroll (stand-in scroll bars);
+  Workshop, Users and Unfiled stay chosen; a removed folder falls back to All models and a model that is gone to
+  nothing chosen; a panel made again finds the memory; the props tab has its own.
+- `height_metres`: the character's height line shows units and metres (units / 40.457, two decimals) for a known head
+  and left ankle, and follows the size slider.
 
 Prints `PASS <scenario>` and exits 0; otherwise a Lua error names the failed check (exit 1). Writes nothing.

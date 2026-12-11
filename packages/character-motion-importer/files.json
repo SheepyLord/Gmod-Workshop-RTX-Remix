@@ -23,24 +23,24 @@
    "imported": "2026-10-31T12:53:27+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sh_core.lua": {
-   "source": "<repo>\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sh_core.lua",
+   "source": "<repo>\\out\\worktrees\\q10\\out\\qol\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sh_core.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/q10",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4173c298b6e0e75c1af4ba2c0e3243b8578c174f",
-    "dirty": true
+    "commit": "b8320937f73ee9b29ea613977b71aa4bfdd84ddf",
+    "dirty": false
    },
-   "imported": "2026-11-24T07:43:53+00:00"
+   "imported": "2026-12-10T10:56:39+00:00"
   },
   "mmd_vmd_npc/lua/weapons/gmod_tool/stools/mmd_vmd_npc.lua": {
-   "source": "<repo>\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\weapons\\gmod_tool\\stools\\mmd_vmd_npc.lua",
+   "source": "<repo>\\out\\worktrees\\q10\\out\\qol\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\weapons\\gmod_tool\\stools\\mmd_vmd_npc.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/q10",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4173c298b6e0e75c1af4ba2c0e3243b8578c174f",
-    "dirty": true
+    "commit": "b8320937f73ee9b29ea613977b71aa4bfdd84ddf",
+    "dirty": false
    },
-   "imported": "2026-11-24T07:43:53+00:00"
+   "imported": "2026-12-10T10:56:39+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_camera.lua": {
    "source": "<repo>\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_camera.lua",
@@ -163,14 +163,14 @@
    "imported": "2026-12-02T09:44:18+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\q-light\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_flashlight.lua",
+   "source": "<repo>\\out\\worktrees\\q10\\out\\qol\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_flashlight.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/q-light",
+    "repository": "<repo>/out/worktrees/q10",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bfbe23502de14b444d9dc562f16b996927699dfc",
+    "commit": "b8320937f73ee9b29ea613977b71aa4bfdd84ddf",
     "dirty": false
    },
-   "imported": "2026-11-14T08:33:07+00:00"
+   "imported": "2026-12-10T10:56:39+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_light_gain.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\q-light\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_light_gain.lua",
@@ -239,9 +239,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua": {
-   "size": 34241,
-   "sha256": "efef76f401c4bb4c442842d31901a93bc59cc763649c5e2853a2ee440c8e6a0d",
-   "mtime_ns": 1794644885790364200,
+   "size": 41070,
+   "sha256": "cf68c60f31e108d6fbfea7cb379928dd7a842a1aecf17cea81f14eed3217b5c1",
+   "mtime_ns": 1796900160980586300,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_import_bake.lua": {
@@ -281,9 +281,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sh_core.lua": {
-   "size": 511815,
-   "sha256": "2bc1ca94d7e0d2708df5f0d79f9080d9240da7ffec5a1259ee7b5af65160853e",
-   "mtime_ns": 1795506094034680500,
+   "size": 512301,
+   "sha256": "d9cd1a297b3b822a9f752fb31e4fdbce8c1842d343c4c2cd20b3d3f4503f9be2",
+   "mtime_ns": 1796900160991622200,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_cache.lua": {
@@ -305,9 +305,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/weapons/gmod_tool/stools/mmd_vmd_npc.lua": {
-   "size": 70948,
-   "sha256": "db932e2c837495db841d884cff99d451d4b48c39475699246834bdb90dadabfb",
-   "mtime_ns": 1795506066346097900,
+   "size": 66819,
+   "sha256": "2b3e3635f6af4a4b98b8bb05b7e89f6651efcba4042429851ec879c1fdaaa7d2",
+   "mtime_ns": 1796900160985153700,
    "stored": "plain"
   },
   "mmd_vmd_npc/materials/mmd_vmd_npc/alt.png": {

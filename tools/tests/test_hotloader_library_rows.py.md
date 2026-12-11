@@ -17,7 +17,7 @@ the folder, a selection of two), `rebuilds` (a row that has to go, renames, favo
 frame, names translated, more updates than the record keeps, a column sort, a changed folder, the deleted view, the
 props and scene tabs: the list built again), `gui_scaler` (new rows carry GUI Scaler's mark) and `random` (150 random
 libraries, views, selections and batches of new characters and characters listed again, each checked as rows or as a
-rebuild where a row had to go). Each compares the window with a window built afresh on the same library and view, row
+rebuild where a row had to go), `users_tree` (the Users node, its listing and where a new folder goes), `tab_memory` (each top tab's folder, chosen model, search and scroll kept across a tab switch) and `height_metres` (the height line in units and metres). Each compares the window with a window built afresh on the same library and view, row
 by row.
 
 `LibraryRowsSourceTests` reads the shipped sources: the window's `Think` brings rows up to date when `AddedSince` names

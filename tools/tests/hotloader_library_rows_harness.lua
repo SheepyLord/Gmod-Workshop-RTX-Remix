@@ -271,7 +271,7 @@ ui,hits=ui:gsub('(original=original,entity=ent})\n  end','%1\n  ::mmdhl_skip::\n
 assert(not ui:find('%f[%w]continue%f[%W]'),'another continue in ui.lua')
 assert(loadstring(ui,'@ui.lua'))()
 local library=mmdhl.library
-local WORKSHOP,DELETED='\2workshop','\2deleted'
+local WORKSHOP,DELETED,USERS='\2workshop','\2deleted','\2users'
 
 -- What a window shows: every row in display order, the selection, the count, the details and the folder tree.
 local function row(line,selection)
@@ -581,6 +581,80 @@ elseif scenario=='random' then
  end
  print(string.format('random: %d updates as rows, %d that had to build the list again',counts.rows,counts.rebuilt))
  assert(counts.rows>100 and counts.rebuilt>10,'the random batches cover both kinds of update')
+elseif scenario=='users_tree' then
+ -- Users holds Unfiled and the player's folders (with their subfolders); Workshop and Deleted stay beside it; clicking
+ -- Users lists every model that is not from a Workshop package; a folder made while it is chosen goes to the top level.
+ assert(library.CreateFolder('Spare'))
+ local panel=window({})
+ local top={} for _,n in ipairs(panel.Folders.nodes) do top[#top+1]=n.__name end
+ eq(table.concat(top,','),'ui.folder.all_models,ui.folder.users,ui.folder.workshop','top level of the tree')
+ local users=panel.Folders.nodes[2]
+ eq(users.__expanded,true,'Users expanded') eq(users.__icon,'icon16/folder_user.png','Users icon')
+ local kids={} for _,n in ipairs(users.nodes) do kids[#kids+1]=n.__name end
+ eq(table.concat(kids,','),'common.unfiled,Heroes,Ignored,Spare','Users holds Unfiled and the folders')
+ eq(users.nodes[2].nodes[1].__name,'Sub','a subfolder stays under its folder')
+ eq(panel.folderNodes[USERS],users,'the node of the Users path')
+ -- Users lists every model that is not from a package.
+ panel.folder=USERS panel.selected=nil panel:Refresh()
+ local expected=0 for _,entry in pairs(library.entries) do if not entry.workshop then expected=expected+1 end end
+ assert(expected>0 and expected<table.Count(library.entries),'the library has both kinds')
+ eq(#panel.Models:GetLines(),expected,'Users lists the non-Workshop models')
+ for _,line in ipairs(panel.Models:GetLines()) do eq(line.entry.workshop,nil,'a package model in Users') end
+ eq(panel.Folders.selectedNode,users,'Users selected in the tree')
+ panel.folder=WORKSHOP panel:Refresh()
+ eq(#panel.Models:GetLines(),table.Count(library.entries)-expected,'Workshop and Users split the library')
+ -- A folder made with Users chosen is a top-level folder, never inside the special path.
+ local made
+ local create=library.CreateFolder
+ library.CreateFolder=function(name,parent) made={name=name,parent=parent} return create(name,parent) end
+ Derma_StringRequest=function(_,_,_,callback) callback('Fresh') end
+ panel.folder=USERS panel:NewFolder()
+ eq(made.parent,nil,'parent of a folder made in Users') eq(panel.folder,'Fresh','the new folder is chosen')
+ panel:NewFolder('')
+ eq(made.parent,'','a right click on Users') eq(made.name,'Fresh') -- exists: refused, status only
+ library.CreateFolder=create Derma_StringRequest=noop
+elseif scenario=='tab_memory' then
+ -- Each top tab gets back its folder, chosen model, search and scroll; a missing folder or model falls back.
+ local function bar(value) local b={value=value} b.GetScroll=function(self) return self.value end b.SetScroll=function(self,v) self.value=v end return b end
+ local panel=window({folder='Heroes',selected=hex(4)})
+ panel.Models.VBar=bar(37) panel.Folders.VBar=bar(12)
+ panel.Search:SetText('hu') panel:Refresh()
+ eq(panel.selected,hex(4),'a chosen model') local name,details=panel.Name:GetText(),panel.Details:GetText()
+ panel:SetMode('scene')
+ eq(panel.selected,nil,'the scene tab has its own') eq(panel.Search:GetText(),'','its own search')
+ panel.Models.VBar.value=0 panel.Folders.VBar.value=0
+ panel:SetMode('library')
+ eq(panel.folder,'Heroes','the folder') eq(panel.selected,hex(4),'the chosen model') eq(panel.Search:GetText(),'hu','the search')
+ eq(panel.Models:GetSelected()[1].asset,hex(4),'its row selected') eq(panel.Name:GetText(),name,'its name shown') eq(panel.Details:GetText(),details,'its details shown')
+ eq(panel.Models.VBar.value,37,'the list scroll') eq(panel.Folders.VBar.value,12,'the tree scroll')
+ eq(panel.previewAsset,nil,'the preview starts again from Think')
+ -- A special folder is kept too; a folder or package that went falls back to All models.
+ panel.folder=WORKSHOP panel.selected=nil panel.Search:SetText('') panel:Refresh()
+ panel:SetMode('scene') panel:SetMode('library') eq(panel.folder,WORKSHOP,'the Workshop folder kept')
+ panel.folder=USERS panel:Refresh() panel:SetMode('scene') panel:SetMode('library') eq(panel.folder,USERS,'Users kept')
+ panel.folder='Heroes/Sub' panel:Refresh() panel:SetMode('scene')
+ assert(library.RemoveFolder('Heroes/Sub')) panel:SetMode('library')
+ eq(panel.folder,nil,'a removed folder falls back to All models')
+ panel.folder='' panel.selected=hex(5000) panel:SetMode('scene') panel:SetMode('library')
+ eq(panel.folder,'','Unfiled kept') eq(panel.selected,nil,'a model that is gone is not chosen') eq(panel.Details:GetText(),'ui.select_row')
+ -- A panel built again (a language change) restores its tab as it was and still finds the other tabs' memory.
+ panel.folder='Heroes' panel.selected=hex(4) panel.Search:SetText('') panel:Refresh() panel:SetMode('scene')
+ local again=mmdhl.CreateLibrary(nil) again.mode='scene' again:Refresh()
+ again:SetMode('library')
+ eq(again.folder,'Heroes','the memory outlives the panel') eq(again.selected,hex(4),'the model outlives the panel')
+ -- The static tab keeps its own folder.
+ again:SetMode('static') eq(again.folder,nil,'the props tab has its own') again:SetMode('library') eq(again.folder,'Heroes')
+elseif scenario=='height_metres' then
+ -- The character's height shows in metres after the Source units (units / 40.457), from the head and the left ankle.
+ local id=put(500,{name='Tall'})
+ disk['mmd_hotloader/assets/'..id..'/manifest.json'].boneList={{name='頭',position={0,20,0}},{name='左足首',position={0,2,0}}}
+ library.Refresh()
+ local panel=window({selected=id})
+ panel.ScaleMultiplier:SetValue(1) panel:Think()
+ -- (20 - 2) x 3.23656 x 1.2 = 69.91 units = 1.73 m
+ eq(panel.SizeInfo:GetText():match('ui%.character%.height{[^}]*}'),'ui.character.height{height=70,meters=1.73}','height in units and metres')
+ panel.ScaleMultiplier:SetValue(.5) panel:Think()
+ eq(panel.SizeInfo:GetText():match('ui%.character%.height{[^}]*}'),'ui.character.height{height=35,meters=0.86}','half size')
 else
  error('unknown scenario '..tostring(scenario))
 end

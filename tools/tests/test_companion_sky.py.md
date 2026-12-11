@@ -84,6 +84,8 @@ The harness is written to a scratch folder under `out\tmp`.
   - `hh:mm` both ways;
   - the variation noise.
 
+- The Day length slider's maximum is 1440 minutes (24 hours).
+
 ## The session
 
 - **The start of gm_construct.** The physical sky is on (`rtx.skyMode 1`), the map's own sun is ignored

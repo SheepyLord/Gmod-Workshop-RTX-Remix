@@ -1940,6 +1940,20 @@ msgstr "在主控台中使用 nl_vr_start 和 nl_vr_exit。VR 僅適用於單人
 msgid "VR may be slow on this GPU: less than 12 GB VRAM or a low performance tier. You can still start VR; Auto starts at its lowest step."
 msgstr "此 GPU 的 VR 可能較慢：顯示記憶體低於 12 GB 或效能等級為低。仍可啟動 VR，自動會從最低檔位開始。"
 
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:15
+#, c-format
+msgid "Edit Bones could not start: the game has %d of its 8192 networked entities in use and Edit Bones needs %d more for this one. The most: %s."
+msgstr "無法開始編輯骨骼：遊戲的 8192 個網路實體中已使用 %d 個，編輯此物件還需要 %d 個。最多的是：%s。"
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:16
+msgid "Edit Bones could not start: the game does not know the entity class widget_bone, which an add-on has replaced."
+msgstr "無法開始編輯骨骼：遊戲不認識實體類別 widget_bone，它已被某個附加元件取代。"
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:17
+#, c-format
+msgid "Edit Bones could not start, with %d of the game's 8192 networked entities in use. The console says why."
+msgstr "無法開始編輯骨骼，遊戲的 8192 個網路實體中已使用 %d 個。原因請見主控台。"
+
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
 msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
 msgstr "由於 RTX Remix 的載入器（bin/win64/winmm.dll）已不存在，RTX Remix 已從此遊戲中移除。請重新啟動 Garry's Mod 以完成移除。"
@@ -4097,12 +4111,12 @@ msgid "Back"
 msgstr "返回"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:19
-msgid "Obtaining more PBR resources"
-msgstr "取得更多 PBR 資源"
+msgid "More RTX Remix PBR resources"
+msgstr "更多 RTX Remix PBR 資源"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:20
-msgid "Demo PBR packs for maps are in SheepyLord's RTX Remix collection on the Workshop."
-msgstr "地圖的示範 PBR 套件位於工作坊中 SheepyLord 的 RTX Remix 收藏集。"
+msgid "More Remix PBR resources are in SheepyLord's RTX Remix collection on the Steam Workshop."
+msgstr "更多 Remix PBR 資源可在 SheepyLord 的 RTX Remix Steam 工作坊合集中取得。"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:21
 msgid "Open the collection"

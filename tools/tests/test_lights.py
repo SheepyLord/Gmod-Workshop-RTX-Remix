@@ -79,10 +79,21 @@ class DanceLightMenuTests(unittest.TestCase):
         start = core.index('MMDVMDNPC.I18N.en = {')
         return core[start:core.index('\n}', start)]
 
+    def controls(self):
+        # The Lighting tab's controls are built by MMDVMDNPC.BuildLightingControls in cl_flashlight.lua,
+        # which the tool's tab and the RTX Remix tab's page both call (ADR 0381).
+        light = DANCE_LIGHT.read_text(encoding='utf-8')
+        start = light.index('function MMDVMDNPC.BuildLightingControls(')
+        return light[start:]
+
+    def test_the_tool_builds_its_lighting_tab_with_the_shared_builder(self):
+        stool = STOOL.read_text(encoding='utf-8')
+        self.assertIn('MMDVMDNPC.BuildLightingControls(lightingTab)', stool)
+        self.assertNotIn('"mmd_vmd_npc_flashlight_enabled"', stool)
+
     def test_every_lighting_label_and_preset_is_in_the_english_catalog(self):
         # A key missing from the catalog shows as its raw name in the tool's Lighting tab.
-        stool = STOOL.read_text(encoding='utf-8')
-        keys = set(re.findall(r'L\("(mmd_vmd_npc\.lighting\.[a-z_]+)"\)', stool))
+        keys = set(re.findall(r'L\("(mmd_vmd_npc\.lighting\.[a-z_]+)"\)', self.controls()))
         keys |= set(re.findall(r'label = "(mmd_vmd_npc\.lighting\.[a-z_]+)"', DANCE_LIGHT.read_text(encoding='utf-8')))
         english = self.english()
         self.assertGreaterEqual(len(keys), 40)
@@ -92,10 +103,10 @@ class DanceLightMenuTests(unittest.TestCase):
     def test_every_dance_light_setting_has_a_control(self):
         settings = set(re.findall(r'CreateClientConVar\("(mmd_vmd_npc_flashlight_[a-z_]+)"',
                                   DANCE_LIGHT.read_text(encoding='utf-8')))
-        stool = STOOL.read_text(encoding='utf-8')
+        controls = self.controls()
         self.assertGreaterEqual(len(settings), 24)
         for name in sorted(settings):
-            self.assertIn(f'"{name}"', stool, name)
+            self.assertIn(f'"{name}"', controls, name)
 
 
 if __name__ == '__main__':

@@ -1940,6 +1940,20 @@ msgstr "在控制台中使用 nl_vr_start 和 nl_vr_exit。VR 仅适用于单人
 msgid "VR may be slow on this GPU: less than 12 GB VRAM or a low performance tier. You can still start VR; Auto starts at its lowest step."
 msgstr "此 GPU 的 VR 可能较慢：显存低于 12 GB 或性能档为低。仍可启动 VR，自动会从最低档位开始。"
 
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:15
+#, c-format
+msgid "Edit Bones could not start: the game has %d of its 8192 networked entities in use and Edit Bones needs %d more for this one. The most: %s."
+msgstr "无法开始编辑骨骼：游戏的 8192 个网络实体中已使用 %d 个，编辑此对象还需要 %d 个。最多的是：%s。"
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:16
+msgid "Edit Bones could not start: the game does not know the entity class widget_bone, which an add-on has replaced."
+msgstr "无法开始编辑骨骼：游戏不认识实体类 widget_bone，它已被某个插件替换。"
+
+#: nativeloader/lua/autorun/server/nativeloader_edit_bones.lua:17
+#, c-format
+msgid "Edit Bones could not start, with %d of the game's 8192 networked entities in use. The console says why."
+msgstr "无法开始编辑骨骼，游戏的 8192 个网络实体中已使用 %d 个。原因见控制台。"
+
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:25
 msgid "RTX Remix was removed from this game because its loader (bin/win64/winmm.dll) is gone. Restart Garry's Mod to finish."
 msgstr "由于 RTX Remix 的加载器（bin/win64/winmm.dll）已不存在，RTX Remix 已从此游戏中移除。请重新启动 Garry's Mod 以完成移除。"
@@ -4097,12 +4111,12 @@ msgid "Back"
 msgstr "返回"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:19
-msgid "Obtaining more PBR resources"
-msgstr "获取更多 PBR 资源"
+msgid "More RTX Remix PBR resources"
+msgstr "更多 RTX Remix PBR 资源"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:20
-msgid "Demo PBR packs for maps are in SheepyLord's RTX Remix collection on the Workshop."
-msgstr "地图的演示 PBR 包位于创意工坊中 SheepyLord 的 RTX Remix 合集。"
+msgid "More Remix PBR resources are in SheepyLord's RTX Remix collection on the Steam Workshop."
+msgstr "更多 Remix PBR 资源可在 SheepyLord 的 RTX Remix Steam 创意工坊合集中获取。"
 
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:21
 msgid "Open the collection"

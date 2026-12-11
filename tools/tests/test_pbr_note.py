@@ -21,7 +21,8 @@ class PbrNoteSourceTests(unittest.TestCase):
     def test_it_names_the_collection_the_user_gave(self):
         text = SCRIPT.read_text(encoding='utf-8')
         self.assertIn('local COLLECTION = "3834474695"', text)
-        self.assertIn('https://steamcommunity.com/sharedfiles/filedetails/?id=', text)
+        self.assertIn('https://steamcommunity.com/workshop/filedetails/?id=', text)
+        self.assertIn('local COOKIE = "nativeloader.pbr-resources"', text)
 
     def test_the_guard_knows_the_file_as_the_packages_own(self):
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')
@@ -56,6 +57,9 @@ class PbrNoteTests(unittest.TestCase):
 
     def test_a_dismissed_note_and_the_console_commands(self):
         self.run_case('dismissed')
+
+    def test_the_first_versions_dismissal_does_not_hide_it(self):
+        self.run_case('old-dismissed')
 
     def test_the_collection_opens_through_gui_openurl(self):
         self.run_case('open')

@@ -74,6 +74,8 @@ Branch `claude/elastic-wilbur-1c4bbe` from `main` `c0ce28c0`. Package only: the 
   and restored the copy's `config.json`, `client.vdf`, `server.vdf` and the MP5's ARC9 autosave, and removed its add-ons
   and junctions; the game ended with the field's own `config.cfg` (`poc_session.py`). The user's field game was running
   meanwhile and was left alone.
+- **The gate**: `tools\test.ps1 -Config Release` passed at `3981ac0a` from a short-path worktree (repo conventions, 64
+  of 64 C++ tests, 2,754 Python tests with 15 skipped); the next commit changed only ADR 0135's status line.
 - Evidence (git-ignored, in this branch's worktree): `out/gscam/evidence/gsA` (eleven shots, the console with the
   measured fields of view), `out/gscam/evidence/gsA-aimed-crops.png` (the aimed crops side by side), the probe
   `out/gscam/probe_gscam.lua` and the driver `out/gscam/poc_gscam.py`.

@@ -8,7 +8,9 @@
   map read without NikNaks (ADR 0388) and the content-pack check's rule for Remix layers USD cannot read, each
   picked onto `origin/main` `c0ce28c0` on the branch `integrate-2026-12-11` (`out/worktrees/i11`): the shared docs
   kept from both sides, `packages/fixes/files.json` merged entry by entry, the Release gate run there before the
-  push. The Proton branch (`proton-compat`, ADR 0379) needs a loader release: bookmarked in the roadmap's row "The next
+  push. Pushed as `be9b0c5e`; its own publish found Steam closed, and a retry once Steam ran again uploaded
+  `0.0.0-dev.20261211212330+f9ceb15b` (item 3829070317; ADR 0058's publisher copy got past a stale Steam process
+  id). The Proton branch (`proton-compat`, ADR 0379) needs a loader release: bookmarked in the roadmap's row "The next
   loader release: bookmarked changes" beside `loader-diagnostics-main` and `loader-manifest-4mib`.
 - **2026-12-10 · Claude · The QoL round of 2026-12-10**, ten requests of the user given by the coordinating session:
   [qol-2026-12-10-report.md](qol-2026-12-10-report.md). The Model Hotloader's library (heights in metres, each tab's

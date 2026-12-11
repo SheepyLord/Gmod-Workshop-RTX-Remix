@@ -574,7 +574,7 @@ class PackageFixesTests(unittest.TestCase):
         self.assertNotIn('garrysmod/addons/rtx_agent', roots)
         self.assertNotIn('garrysmod/addons/nativeloader', roots)
         self.assertFalse([f for f in m['files'] if '/rtx_agent/' in f or '/nativeloader/' in f])
-        self.assertEqual(summary['excluded_addons'], ['Glass-Rewrite-Remix', 'nativeloader', 'rtx_agent'])
+        self.assertEqual(summary['excluded_addons'], ['Glass-Rewrite-Remix', 'nativeloader', 'NikNaks', 'rtx_agent'])
         self.assertIsNone(summary['session_cvars'])
         self.assertEqual(summary['patches'], 0)
         self.assertEqual(summary['left_out'], EXPECTED_LEFT_OUT)  # an excluded add-on is reported by name only

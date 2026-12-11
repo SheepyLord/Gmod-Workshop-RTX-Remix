@@ -8,6 +8,7 @@ entity limit, ADR 0383); ARC9's attachment icons drawn again (ADR 0384); screen 
 2D inside them left out, so a gun, its attachments and a magnified scope stay path traced (ADR 0385). The first-scope
 lag was seen in 2 of 6 sessions and is not explained. Branch `qol-2026-12-10` (`out/worktrees/q10`); nothing merged,
 pushed or published. [Report](handover/qol-2026-12-10-report.md).
+**ARC9 gun screens while aiming (2026-12-10).** Found by the QoL round of 2026-12-10 with the user's ARC9 loadout and given to a side session by the coordinating session: under RTX the Basic Clock charm showed twice while aiming. ARC9 draws its gun with a field of view of its own, and the companion's 2D copy of the screen (R24) used the engine's view model field of view, which follows the sight's zoom; a screen provider now names the camera its model was drawn with and the ARC9 patch names ARC9's (ADR 0386). The path-traced gun shows the screen's render target too since runtime patch 0034, but lit by the scene (barely readable at night), so the copy stays. Branch `claude/elastic-wilbur-1c4bbe`, awaiting the user's word to merge. [Report](handover/arc9-gun-screen-camera-report.md).
 
 **The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
 Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body

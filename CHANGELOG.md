@@ -43,6 +43,14 @@ Versions follow the loader's CMake project version once it ships; until then eve
   weapon and hands are drawn, and 2D drawn into the screen in the middle of them is left out, so gun, attachments and
   scope stay path traced. The console names the add-on once; `nativeloader_guard_view_models 0` turns this off
   ([ADR 0385](docs/decisions/0385-path-tracing-through-the-view-models.md)).
+### ARC9 gun screens while aiming (2026-12-10)
+
+- **An ARC9 gun screen charm shows once while you aim under RTX.** The Basic Clock and the Kill Counter are drawn
+  again flat over the picture, so their text stays sharp and bright, also at night. While aiming that copy landed
+  beside the gun's own screen, larger and lower down, and the clock showed twice: ARC9 draws the gun with a field of
+  view of its own, which does not zoom with the sight, and the copy used the game's view model field of view, which
+  does. The copy now uses ARC9's and lies on the gun's screen at the hip and while aiming. The toolgun's screen is
+  unchanged. (ADR 0386)
 
 ### Model Hotloader: the Workshop folder at a map's start (2026-12-08)
 

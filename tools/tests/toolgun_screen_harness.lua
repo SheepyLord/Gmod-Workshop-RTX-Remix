@@ -20,8 +20,13 @@ matrix.__mul = function(a,b)
     return a.offset+b
 end
 -- Source's axes for angles (0, 0, 0): forward +x, right -y, up +z.
-local angles = {Forward=function() return Vector(1,0,0) end,Right=function() return Vector(0,-1,0) end,
+local angles = {isAngle=true,Forward=function() return Vector(1,0,0) end,Right=function() return Vector(0,-1,0) end,
     Up=function() return Vector(0,0,1) end}
+-- Angles (0, 90, 0): forward +y, right +x, up +z.
+local turned = {isAngle=true,Forward=function() return Vector(0,1,0) end,Right=function() return Vector(1,0,0) end,
+    Up=function() return Vector(0,0,1) end}
+isvector=function(value) return getmetatable(value)==vector end
+isangle=function(value) return type(value)=="table" and value.isAngle==true end
 local texture = {GetName=function() return "DTScreen_Screen512" end,IsError=function() return false end}
 local originalWrites = 0
 local original = {GetTexture=function() return texture end,SetTexture=function() originalWrites=originalWrites+1 end}
@@ -45,7 +50,8 @@ function player:Alive() return true end
 function player:ShouldDrawLocalPlayer() return scenario=="third_person" end
 function player:GetHands() return nil end
 local weapon={valid=true,GetClass=function()
-    return (scenario=="other_weapon" or scenario=="provider") and "weapon_pistol" or "gmod_tool"
+    return (scenario=="other_weapon" or scenario=="provider" or scenario=="provider_camera"
+        or scenario=="provider_bad_camera") and "weapon_pistol" or "gmod_tool"
 end}
 local model={valid=true}
 function model:GetModel() return "models/weapons/c_toolgun.mdl" end
@@ -97,6 +103,23 @@ if scenario=="provider" then
         return {{model=model,screen=is_screen,texture=function() return texture end}}
     end}}
 end
+-- ADR 0386: a provider names the camera its model was drawn with (ARC9 draws its gun with a field of view of its own).
+local own_camera = {origin=Vector(1,2,3),angles=turned,fov=60}
+if scenario=="provider_camera" or scenario=="mixed_cameras" then
+    NativeLoaderScreens={providers={own=function(p, w)
+        return {{model=model,screen=is_screen,texture=function() return texture end,
+            origin=own_camera.origin,angles=own_camera.angles,fov=own_camera.fov}}
+    end}}
+elseif scenario=="provider_bad_camera" then
+    -- What is not a camera is left out: the frame's view stands in (0 and 180 degrees, not a number, a string).
+    NativeLoaderScreens={providers={bad=function(p, w)
+        local item=function(fields)
+            fields.model,fields.screen,fields.texture=model,is_screen,function() return texture end
+            return fields
+        end
+        return {item({fov=0}),item({fov=0/0,origin="here"}),item({fov=180,angles=5}),item({fov="60"})}
+    end}}
+end
 dofile(source)
 if scenario=="provider_failure" then
     -- Providers whose callbacks fail are skipped; the toolgun's screen still draws and nothing is turned off.
@@ -120,9 +143,33 @@ local function expected(width, height)
     local depth, aspect = 14.5, width / height
     return (1 + (-25.25) / depth) * width * 0.5, (1 - 36 * aspect / depth) * height * 0.5
 end
+local function expected_own(width, height)
+    -- The same vertex from (1, 2, 3), facing +y: offset (13.5, 23.25, 33), depth 23.25; 60 degrees: scale 1/tan(30).
+    local depth, aspect, scale = 23.25, width / height, 1 / math.tan(math.rad(30))
+    return (1 + 13.5 * scale / depth) * width * 0.5, (1 - 33 * scale * aspect / depth) * height * 0.5
+end
+local function near(poly, x, y) return math.abs(poly[1].x-x)<0.001 and math.abs(poly[1].y-y)<0.001 end
 draw()
 assert(originalWrites==0,"Original material was modified")
-if scenario=="no_api" or scenario=="third_person" or scenario=="other_weapon" or scenario=="unsupported" or scenario=="subview" then
+if scenario=="provider_camera" then
+    assert(#polys==128,"The provider's screen was not drawn once")
+    local x, y = expected_own(1280, 720)
+    assert(near(polys[1],x,y),"Not projected with the provider's camera")
+    nowWidth,nowHeight=1920,1080 frame=frame+1 draw()
+    x, y = expected_own(1920, 1080)
+    assert(#polys==256 and near(polys[129],x,y),"The provider's camera did not follow the output size")
+elseif scenario=="mixed_cameras" then
+    -- The toolgun's screen with the view's camera, the provider's with its own, in one frame.
+    assert(#polys==256,"Both screens were not drawn")
+    local x, y = expected(1280, 720)
+    assert(near(polys[1],x,y),"The toolgun's screen left the view's camera")
+    x, y = expected_own(1280, 720)
+    assert(near(polys[129],x,y),"The provider's screen was not projected with its own camera")
+elseif scenario=="provider_bad_camera" then
+    assert(#polys==512 and warnings==0,"Screens with unusable cameras were not drawn with the view's")
+    local x, y = expected(1280, 720)
+    for first=1,385,128 do assert(near(polys[first],x,y),"Screen "..first.." was not projected with the view's camera") end
+elseif scenario=="no_api" or scenario=="third_person" or scenario=="other_weapon" or scenario=="unsupported" or scenario=="subview" then
     assert(#polys==0 and warnings==0,"Unsupported view was changed")
 elseif scenario=="behind" then
     assert(#polys==0 and warnings==0,"A screen behind the camera was drawn")

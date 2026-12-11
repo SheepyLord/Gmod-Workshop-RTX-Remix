@@ -189,6 +189,55 @@ elseif scenario == "screens-first" then
     assert(first[1].screen("models/sherrifdoggo/gunscreen/GS_Screen.vmt"), "the screen's material")
     assert(not first[1].screen("models/sherrifdoggo/gunscreen/board"), "not another material")
     eq(first[1].texture().name, "effects/arc9/gunscreen#texture")
+elseif scenario == "screen-camera" then
+    -- ADR 0386: the provider names the camera ARC9 drew its view model with (cl_vm.lua: cam.Start3D(EyePos(),
+    -- EyeAngles(), self:WidescreenFix(vmfov)), vmfov in self.ViewModelFOV), once for all the weapon's screens.
+    local eye, view = { at = "eye" }, { at = "angles" }
+    function EyePos() return eye end
+    function EyeAngles() return view end
+    function GetConVar(name)
+        if name == "arc9_dev_benchgun" then
+            return { GetBool = function() return convars.arc9_dev_benchgun == "1" end }
+        end
+    end
+    local provider = patch.ScreenProvider
+    assert(isfunction(provider), "the provider is on the patch module")
+    local first, second = gunscreen("clock"), gunscreen("counter")
+    first.NLARC9GunScreen, second.NLARC9GunScreen = true, true
+    local w = weapon({ VModel = { first, part("receiver"), second } })
+    w.ViewModelFOV = 75
+    function w:WidescreenFix(fov) return fov + 10 end
+    local items = provider(nil, w)
+    eq(#items, 2, "both screens")
+    for _, item in ipairs(items) do
+        eq(item.fov, 85, "ARC9's own field of view, widened as ARC9 widens it")
+        eq(item.origin, eye, "ARC9's camera position")
+        eq(item.angles, view, "ARC9's camera angles")
+    end
+    -- No camera of ARC9's own (its bench gun mode), or none it could have started: the companion takes the view's.
+    local function cameraless(what)
+        local got = provider(nil, w)
+        eq(#got, 2, what .. ": the screens are still provided")
+        for _, item in ipairs(got) do
+            eq(item.fov, nil, what) eq(item.origin, nil, what) eq(item.angles, nil, what)
+        end
+    end
+    convars.arc9_dev_benchgun = "1"
+    cameraless("bench gun")
+    convars.arc9_dev_benchgun = "0"
+    w.ViewModelFOV = nil
+    cameraless("no field of view yet")
+    w.ViewModelFOV = 75
+    function w:WidescreenFix() error("ARC9 failed") end
+    cameraless("a failing widescreen fix")
+    function w:WidescreenFix() return 0 end
+    cameraless("no field of view")
+    function w:WidescreenFix() return 0 / 0 end
+    cameraless("not a number")
+    w.WidescreenFix = nil
+    cameraless("no widescreen fix")
+    -- A weapon without a screen gives nothing, as before.
+    eq(provider(nil, weapon({ VModel = { part("receiver") } })), nil, "no screens")
 elseif scenario == "screens-after" then
     local got = {}
     NativeLoaderScreens = { providers = {}, Register = function(id, provider) got[id] = provider end }

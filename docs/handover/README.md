@@ -8,6 +8,7 @@
   (ADR 0382), Edit Bones' reason (the engine's entity limit, ADR 0383), ARC9's icons (ADR 0384), path tracing through
   the view models (ADR 0385); the first-scope lag not explained. Branch `qol-2026-12-10` (`out/worktrees/q10`); tests
   in a copy of the public build; nothing merged, pushed or published.
+- **2026-12-10 · Claude · ARC9 gun screens while aiming**, a side task of the QoL round of 2026-12-10, which saw the Basic Clock charm twice while aiming the user's ARC9 MP5 under RTX: [arc9-gun-screen-camera-report.md](arc9-gun-screen-camera-report.md). The companion's 2D copy of ARC9's gun screens now projects with the camera ARC9 drew its gun with, named by the ARC9 patch's screen provider (ADR 0386); why the path-traced screen shows the time now and why the copy stays. Branch `claude/elastic-wilbur-1c4bbe`, not merged.
 - **2026-12-08 · Claude · The duplicator with the Dynamic Active Ragdoll and the Workshop folder**, a task of the
   coordinating session for two bugs the user reported: [dupe-workshop-folder-report.md](dupe-workshop-folder-report.md).
   A copy of the body that stands in for a hit character is a copy of that character, its corpse is copied, a body the

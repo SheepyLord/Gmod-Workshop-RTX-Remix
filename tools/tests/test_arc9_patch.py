@@ -45,6 +45,9 @@ class ARC9PatchTests(unittest.TestCase):
         self.run_case('screens-first')
         self.run_case('screens-after')
 
+    def test_the_gun_screens_come_with_the_camera_arc9_drew_them_with(self):
+        self.run_case('screen-camera')
+
 
 if __name__ == '__main__':
     unittest.main()

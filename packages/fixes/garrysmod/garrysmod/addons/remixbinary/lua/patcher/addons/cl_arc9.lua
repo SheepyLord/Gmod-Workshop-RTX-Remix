@@ -12,8 +12,9 @@ if not RTXPatcher then return end
 --    a white plate z-fighting with the receiver), and a gun screen charm puts its live screen on index 2. While ARC9
 --    draws its custom models, those parts are drawn through render.MaterialOverrideByIndex instead, which does reach
 --    the image; the sticker materials also go through the view model material pass, which makes them Remix decals.
--- 3. Gun screens. Their render target is black in the path-traced image; the companion's screen redraw draws them as
---    2D in the HUD pass, as it does the toolgun's screen.
+-- 3. Gun screens. ARC9 draws their text into a render target while it draws the gun. The path-traced gun shows that
+--    target too, lit by the scene like any surface; the companion's screen redraw draws the screens as 2D in the HUD
+--    pass, as it does the toolgun's screen, projected with the camera ARC9 drew its view model with (ADR 0386).
 -- 4. Magnified scopes (R25). ARC9 draws a scope's picture with a second view of the world into a render target and
 --    puts it on the lens through screen-space shaders RTX cannot run: the lens showed the error material and nothing
 --    was magnified. Under RTX the lens is drawn with a render target of this patch's own that the RTX runtime treats
@@ -908,18 +909,38 @@ local function gunScreenTexture()
     local screen = material(GUNSCREEN)
     return screen and screen:GetTexture("$basetexture") or nil
 end
+-- The camera ARC9 draws its view model with (weapons/arc9_base/cl_vm.lua, PreDrawViewModel: cam.Start3D(EyePos(),
+-- EyeAngles(), self:WidescreenFix(vmfov), ...), vmfov kept in self.ViewModelFOV), as the lens copy above projects with
+-- it. Its field of view is ARC9's own and does not follow an aimed sight's zoom, while the engine's view model field of
+-- view does: the companion's copy, projected with the engine's, landed beside the screen while aiming (ADR 0386).
+-- Nothing when ARC9 starts no camera of its own (arc9_dev_benchgun): the companion then takes the view's.
+local cvBenchGun
+local function viewModelCamera(weapon)
+    if not cvBenchGun and GetConVar then cvBenchGun = GetConVar("arc9_dev_benchgun") end
+    if cvBenchGun and cvBenchGun:GetBool() then return nil end
+    local vmfov = weapon.ViewModelFOV
+    if type(vmfov) ~= "number" or not isfunction(weapon.WidescreenFix) then return nil end
+    local ok, fov = pcall(weapon.WidescreenFix, weapon, vmfov)
+    if not ok or type(fov) ~= "number" or not (fov > 0 and fov < 180) then return nil end
+    return EyePos(), EyeAngles(), fov
+end
 local function screenProvider(player, weapon)
     if not cvEnabled:GetBool() or not cvParts:GetBool() then return nil end
     if not IsValid(weapon) or not weapon.ARC9 or not istable(weapon.VModel) then return nil end
-    local out
+    local out, origin, angles, fov
     for _, model in ipairs(weapon.VModel) do
         if IsValid(model) and model.NLARC9GunScreen and not model.hidden then
-            out = out or {}
-            out[#out + 1] = { model = model, screen = isGunScreen, texture = gunScreenTexture }
+            if not out then
+                out = {}
+                origin, angles, fov = viewModelCamera(weapon)
+            end
+            out[#out + 1] = { model = model, screen = isGunScreen, texture = gunScreenTexture, origin = origin,
+                angles = angles, fov = fov }
         end
     end
     return out
 end
+ARC9Patch.ScreenProvider = screenProvider
 
 -- The companion's screen redraw keeps a table that is already there, so the provider is in place whichever of the
 -- two loads first.

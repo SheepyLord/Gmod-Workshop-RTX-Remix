@@ -14,6 +14,13 @@ ARC9 patch can) and draws another weapon's screen from it; `provider_failure` re
 texture callback or provider itself fails, or that return a number for a texture: the toolgun's screen still draws
 once and nothing is reported or turned off.
 
+The camera a provider names ([ADR 0386](../../docs/decisions/0386-arc9-gun-screens-redrawn-with-arc9s-own-camera.md)):
+`provider_camera` gives the item its own origin, angles (facing +y) and a 60-degree field of view, and checks the
+projection against hand-computed coordinates at two output sizes; `mixed_cameras` draws the toolgun's screen with the
+view's camera and a provider's with its own in one frame; `provider_bad_camera` gives fields of view of 0, NaN, 180 and
+a string, an origin that is a string and angles that are a number: each screen is drawn with the view's camera and
+nothing is reported. The mocks add `isvector` and `isangle`.
+
 `hud_first` / `hud_after_ui` model the runtime's orthographic UI injection boundary. Before injection,
 an opaque depth-writing material enters the lit scene; after injection, the same draw accidentally
 rasterizes. Both orders must draw every screen triangle in the raster HUD. This is a CPU contract

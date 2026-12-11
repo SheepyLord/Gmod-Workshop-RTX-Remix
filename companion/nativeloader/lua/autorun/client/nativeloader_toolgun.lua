@@ -2,7 +2,9 @@
 -- Its original renderer still owns the texture; custom tool screens and Dynamic Toolgun Screen
 -- keep updating it normally. No captured render-target hashes or persistent Remix categories.
 -- R24: other live screens on the view model come from providers (NativeLoaderScreens.Register): the RTX fixes'
--- ARC9 patch gives its gun screen charms (kill counter, clock), whose render target is black in the path-traced image.
+-- ARC9 patch gives its gun screen charms (kill counter, clock). The path-traced gun shows their render target too, lit
+-- by the scene like any surface; this copy keeps the screen readable. ADR 0386: a provider names the camera its model
+-- was drawn with (ARC9 draws its gun with a field of view of its own), so the copy lies on the gun's screen.
 -- ADR 0206: nothing in a start where this machine's loader did not activate RTX (NativeLoaderRTXStart, set by
 -- !!!!nativeloader_engine_guard.lua, which runs first).
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
@@ -13,14 +15,17 @@ local others = CreateClientConVar("nativeloader_weapon_screens", "1", true, fals
 local captured, drawing, failed = nil, false, false
 local cache, cacheSize = {}, 0
 -- Providers: function(player, weapon) returning a list of {model = <entity>, screen = function(material name) -> bool,
--- texture = function(material name) -> ITexture or nil}; the model must have been set up for this frame.
+-- texture = function(material name) -> ITexture or nil}; the model must have been set up for this frame. An item may
+-- also name the camera the model was drawn with this frame: origin (Vector), angles (Angle) and fov (the horizontal
+-- field of view in degrees, as cam.Start3D takes it); what it leaves out is the frame's view, with the view model's
+-- field of view.
 -- A table already there is kept: the RTX fixes' ARC9 patch may have left its provider in it before this file ran.
 NativeLoaderScreens = istable(NativeLoaderScreens) and NativeLoaderScreens or {}
 NativeLoaderScreens.providers = istable(NativeLoaderScreens.providers) and NativeLoaderScreens.providers or {}
 function NativeLoaderScreens.Register(id, provider)
     if isstring(id) and (provider == nil or isfunction(provider)) then NativeLoaderScreens.providers[id] = provider end
 end
-local stats = {captures = 0, draws = 0}
+local stats = {captures = 0, draws = 0, fov = {}}
 local white = "models/debug/debugwhite"
 local screen = CreateMaterial("nativeloader_toolgun_screen", "UnlitGeneric", {
     ["$basetexture"] = white, ["$nocull"] = "1", ["$ignorez"] = "1",
@@ -76,8 +81,9 @@ local function base_texture(name)
     return Material(name):GetTexture("$basetexture")
 end
 
--- Adds a model's screen triangles, posed for this frame, to `parts`; false when a vertex has no bone pose.
-local function capture_model(parts, model, is_screen, texture_of)
+-- Adds a model's screen triangles, posed for this frame, to `parts` with the camera they are projected with; false
+-- when a vertex has no bone pose.
+local function capture_model(parts, model, is_screen, texture_of, camera)
     local data = template(model, is_screen)
     if #data.screens == 0 then return true end
     local matrices = {}
@@ -101,10 +107,24 @@ local function capture_model(parts, model, is_screen, texture_of)
                 if total == 0 then return false end
                 vertices[#vertices + 1] = {position = position / total, u = vertex.u, v = vertex.v}
             end
-            parts[#parts + 1] = {texture = texture, vertices = vertices}
+            parts[#parts + 1] = {texture = texture, vertices = vertices, camera = camera}
         end
     end
     return true
+end
+
+-- The camera a screen's model was drawn with: the frame's view with the view model's field of view, or what its
+-- provider names instead. A weapon base may draw its view model inside a camera of its own. ARC9 does, with a field of
+-- view that does not follow an aimed sight's zoom, while the engine's view model field of view does (Source takes the
+-- world's zoom off it): projected with the view's, its screen landed beside the gun's own while aiming.
+local function camera_of(item, view)
+    local fov = item and item.fov
+    if type(fov) ~= "number" or not (fov > 0 and fov < 180) then fov = view.fovviewmodel or view.fov end
+    return {
+        origin = item and isvector(item.origin) and item.origin or view.origin,
+        angles = item and isangle(item.angles) and item.angles or view.angles,
+        fov = fov,
+    }
 end
 
 local function capture(model, player, weapon)
@@ -125,10 +145,10 @@ local function capture(model, player, weapon)
     local view = render.GetViewSetup(true)
     if VIEW_MAIN and view.viewid and view.viewid ~= VIEW_MAIN then return end
     local parts = {}
-    if toolgun and not capture_model(parts, model, screen_material, base_texture) then return end
+    if toolgun and not capture_model(parts, model, screen_material, base_texture, camera_of(nil, view)) then return end
     for _, item in ipairs(provided) do
         if istable(item) and IsValid(item.model) and isfunction(item.screen) and isfunction(item.texture) then
-            capture_model(parts, item.model, item.screen, item.texture)
+            capture_model(parts, item.model, item.screen, item.texture, camera_of(item, view))
         end
     end
     if #parts > 0 then
@@ -136,7 +156,10 @@ local function capture(model, player, weapon)
         stats.texture = parts[1].texture:GetName()
         stats.triangles = #parts[1].vertices / 3
         stats.screens = #parts
-        captured = {frame = FrameNumber(), model = model, hands = player:GetHands(), view = view, parts = parts}
+        local fovs = stats.fov
+        for index, part in ipairs(parts) do fovs[index] = math.floor(part.camera.fov * 100 + 0.5) / 100 end
+        for index = #parts + 1, #fovs do fovs[index] = nil end
+        captured = {frame = FrameNumber(), model = model, hands = player:GetHands(), parts = parts}
     end
 end
 
@@ -150,19 +173,21 @@ hook.Add("PostDrawViewModel", "nativeloader_toolgun_screen", function(model, pla
     end
 end)
 
--- The screen is drawn as screen-space triangles, projected here with the view model's own field of
--- view: Remix rasterizes 2D HUD draws after its upscaling, while any perspective draw, even one made in
+-- The screen is drawn as screen-space triangles, projected here with the camera its model was drawn
+-- with: Remix rasterizes 2D HUD draws after its upscaling, while any perspective draw, even one made in
 -- HUDPaint into a render target, is taken into the path-traced scene (review R4: the earlier 3D redraw
 -- never reached the screen, and scrolling text kept Remix's temporal smear). Each triangle is cut into
 -- SUBDIVISIONS^2 smaller ones so the texture follows the perspective closely.
 local SUBDIVISIONS = 8
-local function projector(view, w, h)
-    local forward, right, up = view.angles:Forward(), view.angles:Right(), view.angles:Up()
-    -- CViewSetup's view model field of view is horizontal and already scaled to the aspect ratio.
-    local scale = 1 / math.tan(math.rad(view.fovviewmodel or view.fov) * 0.5)
+local function projector(camera, w, h)
+    local forward, right, up = camera.angles:Forward(), camera.angles:Right(), camera.angles:Up()
+    -- A horizontal field of view, already scaled to the aspect ratio: CViewSetup's view model field of
+    -- view, and what cam.Start3D takes.
+    local scale = 1 / math.tan(math.rad(camera.fov) * 0.5)
     local aspect = w / h
+    local origin = camera.origin
     return function(position)
-        local offset = position - view.origin
+        local offset = position - origin
         local depth = offset:Dot(forward)
         if depth <= 0.5 then return end
         local x = offset:Dot(right) * scale / depth
@@ -199,9 +224,14 @@ local function draw_triangle(project, a, b, c)
 end
 
 local function render_screen(data)
-    local project = projector(data.view, ScrW(), ScrH())
+    local w, h, projectors = ScrW(), ScrH(), {}
     surface.SetDrawColor(255, 255, 255, 255)
     for _, part in ipairs(data.parts) do
+        local project = projectors[part.camera]
+        if not project then
+            project = projector(part.camera, w, h)
+            projectors[part.camera] = project
+        end
         screen:SetTexture("$basetexture", part.texture)
         surface.SetMaterial(screen)
         local vertices = part.vertices

@@ -13,6 +13,9 @@ while an RT scope renders, the base model alone at LOD 2), `view-model-skipped` 
 ownerless weapon's), `preset` (a preset icon draws the preset's models), `left-to-arc9` (animation proxies, charm
 models and translucent parts), `error` (ARC9's error goes on with its own message, after NoDraw is put back), `off`
 (`rtx_patcher_arc9_parts 0`), `screens-first` (the provider waits in the table the companion keeps when the patch
-applies first; one screen function and one texture function for every frame) and `screens-after` (registered through
-the companion; the DirectX check answers "fine"). Reads only the patch. Run by
+applies first; one screen function and one texture function for every frame), `screens-after` (registered through
+the companion; the DirectX check answers "fine") and `screen-camera` ([ADR 0386](../../docs/decisions/0386-arc9-gun-screens-redrawn-with-arc9s-own-camera.md):
+every gun screen of the weapon comes with the camera ARC9 drew its view model with, `EyePos()`, `EyeAngles()` and
+`WidescreenFix(ViewModelFOV)`, and with none under ARC9's bench gun mode, without a field of view yet, when the
+widescreen fix fails, is missing or answers 0 or NaN; the screens are still provided). Reads only the patch. Run by
 [`test_arc9_patch.py`](test_arc9_patch.py.md).

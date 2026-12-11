@@ -7,7 +7,8 @@ of the live texture.
 
 HUDPaint draws the screen as screen-space triangles: each captured screen vertex is projected with the
 view's origin, angles and view model field of view (CViewSetup's horizontal field of view, already
-scaled to the aspect ratio), and each mesh triangle is cut into 8 x 8 smaller ones so the texture
+scaled to the aspect ratio), or with the camera a provider names (below), and each mesh triangle is cut into 8 x 8
+smaller ones so the texture
 follows the perspective. Remix rasterizes such 2D HUD draws after its upscaling, so scrolling text stays
 sharp. Review R4 (2026-10-31) replaced the earlier redraw, which rendered the screen through a 3D camera
 into an offscreen target: Remix takes every perspective draw into its path-traced scene, even one made
@@ -37,9 +38,22 @@ Other live screens on the view model come from providers: `NativeLoaderScreens.R
 `provider(player, weapon)` returns a list of `{model = <entity>, screen = function(material name) -> bool,
 texture = function(material name) -> ITexture}` for models posed for this frame. The RTX fixes' ARC9 patch
 (`patcher/addons/cl_arc9.lua`, [ADR 0135](../../../../../docs/decisions/0135-view-model-materials-and-arc9.md))
-registers ARC9's gun screen charms (kill counter, clock): their screen shows a render target, which is black in the
-path-traced image. Their screen meshes are captured and drawn the same way, after the toolgun's. Templates are
-cached per model, skin, bodygroups and screen test (a provider passes the same function every frame; at most 16).
+registers ARC9's gun screen charms (kill counter, clock): their screen shows a render target ARC9 draws text into
+while it draws the gun. The path-traced gun shows that target too, but lit by the scene like any surface; the copy
+keeps the text bright and sharp. Their screen meshes are captured and drawn the same way, after the toolgun's.
+Templates are cached per model, skin, bodygroups and screen test (a provider passes the same function every frame;
+at most 16).
+
+An item may also name the camera its model was drawn with this frame
+([ADR 0386](../../../../../docs/decisions/0386-arc9-gun-screens-redrawn-with-arc9s-own-camera.md)): `origin` (a
+Vector), `angles` (an Angle) and `fov` (the horizontal field of view in degrees, as `cam.Start3D` takes it, between 0
+and 180). What it leaves out, or gives as something else, is the frame's view: its origin, angles and view model field
+of view, as for the toolgun. ARC9 draws its view model inside `cam.Start3D(EyePos(), EyeAngles(),
+WidescreenFix(vmfov))` with a field of view of its own that does not follow an aimed sight's zoom, while the engine's
+view model field of view does (Source takes the world's zoom off it): projected with the view's, the clock landed
+beside the gun's screen, larger and lower down, while aiming, and showed twice. The ARC9 patch now names ARC9's
+camera. `nativeloader_toolgun_status` also prints the field of view each screen of the last capture was projected
+with (`fov`).
 A `NativeLoaderScreens` table that is already there is kept with its providers (the patch may apply before this file
 runs). A provider, its screen test or its texture callback that fails, or a texture that is not one, only leaves that
 screen out; the toolgun's screen goes on. `nativeloader_weapon_screens 0` (archived) turns the provided screens off;

@@ -13483,3 +13483,32 @@ Measured in the PoC (x86-64 build, RTX on, runs 01-08 of `out/qi/poc` in the rou
   `UpdateFullScreenDepthTexture`, `CopyRenderTargetToTexture`, `CapturePixels`, screen quad or 2D draw into the screen
   came between `PreRender` and `PreDrawViewModels` in 210 frames with empty hands, 1,733 with the MP5 and 2,682 with
   the AUG aimed.
+## ARC9's gun screens and the companion's copy while aiming (2026-12-10, Claude; [ADR 0386](decisions/0386-arc9-gun-screens-redrawn-with-arc9s-own-camera.md))
+
+Measured in a copy of the public build 27128702 at 1920 x 1080 on gm_construct, ARC9's base and
+Gunsmith Reloaded's `arc9_go_mp5` (Barska red dot, Basic Clock charm), the published package `0.0.0-dev.20261209041908+369e666c`
+with this branch's `nativeloader_toolgun.lua` and `cl_arc9.lua` loaded over it (a temporary add-on), one session.
+
+- **ARC9's view model camera** (`weapons/arc9_base/cl_vm.lua`): its `PreDrawViewModel` starts
+  `cam.Start3D(EyePos(), EyeAngles(), self:WidescreenFix(vmfov), nil, nil, nil, nil, 0.5, 10000)` with
+  `vmfov = self:GetViewModelFOV()`, also written to `self.ViewModelFOV`; its `PostDrawViewModel` ends it. The gamemode's
+  `PostDrawViewModel` calls the weapon's after the hooks, so a `PostDrawViewModel` hook runs inside ARC9's camera.
+  `GetViewModelFOV` (`cl_vmposition.lua`) is `ViewModelFOVBase` (or the owner's FOV) plus `arc9_fov`, eased towards the
+  sight's `ViewModelFOV` (or 75 plus `arc9_fov`) while aiming; `WidescreenFix` is `ScaleFOVByWidthRatio(fov, ScrW/ScrH /
+  (4/3))` with the ratio taken when `sh_util.lua` loads. ARC9's `CalcView` (`cl_camera.lua`) divides the world's field
+  of view by `GetSmoothedFOVMag()`.
+- **The fields of view** (`render.GetViewSetup(true)` in a `PostDrawViewModel` hook; 16:9 degrees, 4:3 in brackets):
+  at the hip the view 91.31 (75), its view model 75.18 (60), ARC9's `ViewModelFOV` 60 and camera 75.18; aimed the view
+  80.93 (65.22), its view model 59.28 (46.22), ARC9's `ViewModelFOV` 56 and camera 70.67. The engine's view model field of
+  view is the weapon's `ViewModelFOV` (which ARC9 writes) less the world's zoom: 56 - (75 - 65.22) = 46.22, Source SDK
+  2013's `fovViewmodel = GetViewModelFOV() - (default_fov - fov)`. The toolgun's view model: 77.40.
+- **The copy before ADR 0386**, projected with the view's 59.28 while ARC9 drew with 70.67: the clock's text 1.25 times
+  too large and 1.24 times too far from the middle of the screen (text box 682-756 x 1006-1042 against the screen's
+  737-795 x 913-946; tan(35.34) / tan(29.64) = 1.246). With ARC9's camera the copy's text lies on the path-traced text
+  within 2-5 pixels, the gun's idle sway between the two shots compared.
+- **The path-traced gun shows the screen's render target** (`arc9_gunscreen`, drawn in the charm's `DrawFunc` during
+  the view model pass). The brightest text pixels (99.5th percentile of luminance over the text, 0-255) with the copy
+  off: 128 aimed and 88 at the hip by day, 36 and 30 at the RTX sky's midnight; the copy's 255 in all four.
+- **ARC9 keeps a weapon's loadout** in `data/arc9_presets/<class>/autosave.txt` when `arc9_autosave` is on, so a probe
+  that detaches a part changes the next session's weapon; a client `SWEP:Attach(address, name, true)` on a slot whose
+  `CanAttach` allows it puts it back (with `arc9_free_atts 1`).

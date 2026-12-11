@@ -1,7 +1,9 @@
 # 0135: View model materials through the material pipeline; an ARC9 patch
 
 - Status: Accepted 2026-11-08 (R24, the user's item 2). §3's last sentence (the DirectX level servers see) superseded by
-  [0246](0246-the-directx-level-servers-see.md) (2026-11-18)
+  [0246](0246-the-directx-level-servers-see.md) (2026-11-18). §2's last point (gun screens "black in the path-traced
+  image", redrawn with the view's camera) amended by [0386](0386-arc9-gun-screens-redrawn-with-arc9s-own-camera.md)
+  (2026-12-10): the path-traced gun shows them, and the 2D copy is projected with ARC9's own camera
 - Context: the user: "Make fixes related to the first person view models, especially custom ones. In ARC9, custom view
   models has incorrect shading and material processing. Also, suppress the ARC9 compatibility warning about the game
   setting." Their screenshot: an ARC9 M249 with a white plate z-fighting on the receiver and a black square in a green

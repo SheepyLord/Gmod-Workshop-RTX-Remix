@@ -112,6 +112,19 @@ Graphics cards
 - The integrated Radeon graphics of a Ryzen processor could not run an RTX session in a test: the GPU
   was lost about a minute in. With a separate graphics card, Remix uses that card.
 
+Linux (Proton)
+--------------
+
+- Garry's Mod's Windows build runs RTX through Proton with an NVIDIA RTX card and NVIDIA's own
+  driver (tested with Proton 11.0). In Steam, force Proton for Garry's Mod (Properties >
+  Compatibility), put winmm.dll and wsock32.dll in bin\win64 as on Windows, and set the launch
+  options to:
+    WINEDLLOVERRIDES="winmm,wsock32=n,b" %command%
+  Without them Wine loads its own winmm.dll and wsock32.dll and the loader never starts.
+- Under Proton there is no DLSS frame generation and no Reflex (NVIDIA does not offer Reflex
+  there), and the Model Hotloader needs Proton 11 or newer. AMD cards and the Steam Deck are not
+  supported.
+
 Memory and smaller computers
 ----------------------------
 

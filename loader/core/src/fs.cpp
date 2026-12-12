@@ -1,10 +1,12 @@
 #include "nl/fs.h"
 
 #include "nl/sha256.h"
+#include "nl/wine.h"
 
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <cwchar>
 #include <set>
@@ -568,6 +570,47 @@ void FileSystem::erase(StableFile& file, Parents& parents, bool disposable) {
     fail("cannot delete verified file", file.path_, GetLastError());
 }
 
+namespace {
+std::atomic<std::uint64_t> g_handle_listings{0};
+}  // namespace
+
+std::uint64_t handle_listings() noexcept { return g_handle_listings.load(); }
+
+bool visit_by_handle(const Path& dir, const std::function<bool(const Item&)>& accept) {
+  ++g_handle_listings;
+  Handle folder{CreateFileW(long_path(dir).c_str(), FILE_LIST_DIRECTORY | SYNCHRONIZE,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+  if (folder.value == INVALID_HANDLE_VALUE) fail("cannot list", dir, GetLastError());
+  // FILE_ID_BOTH_DIR_INFO entries are 8-byte aligned; a buffer of 64-bit words keeps the first one so.
+  std::vector<std::uint64_t> buffer(64 * 1024 / sizeof(std::uint64_t));
+  const std::size_t size = buffer.size() * sizeof(std::uint64_t);
+  const auto* bytes = reinterpret_cast<const unsigned char*>(buffer.data());
+  FILE_INFO_BY_HANDLE_CLASS kind = FileIdBothDirectoryRestartInfo;
+  for (;;) {
+    if (!GetFileInformationByHandleEx(folder.value, kind, buffer.data(), static_cast<DWORD>(size))) {
+      const DWORD code = GetLastError();
+      if (code == ERROR_NO_MORE_FILES) return true;
+      fail("cannot list", dir, code);
+    }
+    kind = FileIdBothDirectoryInfo;
+    for (std::size_t offset = 0;;) {
+      constexpr std::size_t header = offsetof(FILE_ID_BOTH_DIR_INFO, FileName);
+      const auto* entry = reinterpret_cast<const FILE_ID_BOTH_DIR_INFO*>(bytes + offset);
+      if (size - offset < header || entry->FileNameLength > size - offset - header || entry->FileNameLength % 2)
+        fail("cannot list", dir, ERROR_INVALID_DATA);
+      const std::wstring name(entry->FileName, entry->FileNameLength / sizeof(wchar_t));
+      if (name != L"." && name != L"..") {
+        if (!accept({name, (entry->FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0,
+                     (entry->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0})) return false;
+      }
+      if (!entry->NextEntryOffset) break;
+      if (entry->NextEntryOffset > size - offset) fail("cannot list", dir, ERROR_INVALID_DATA);
+      offset += entry->NextEntryOffset;
+    }
+  }
+}
+
 bool visit(const Path& dir, const std::function<bool(const Item&)>& accept) {
   std::wstring pattern = long_path(dir);
   if (pattern.back() != L'\\') pattern += L'\\';
@@ -577,6 +620,10 @@ bool visit(const Path& dir, const std::function<bool(const Item&)>& accept) {
   if (find == INVALID_HANDLE_VALUE) {
     const DWORD code = GetLastError();
     if (code == ERROR_FILE_NOT_FOUND) return true;
+    // Under Wine only (GitHub issue 33, ADR 0379): Wine's FindFirstFileW opens the folder without
+    // FILE_SHARE_DELETE, so a folder the loader holds open for a rename is read through a handle of its
+    // own. On Windows wine::active() is false and a sharing violation fails here as it always has.
+    if (code == ERROR_SHARING_VIOLATION && wine::active()) return visit_by_handle(dir, accept);
     fail("cannot list", dir, code);
   }
   struct CloseFind { HANDLE h; ~CloseFind() { FindClose(h); } } close{find};

@@ -3,6 +3,7 @@
 
 #include <windows.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <array>
@@ -183,4 +184,70 @@ TEST_CASE("cmdline: USHORT checks include the terminator and unwinding restores 
     REQUIRE(result.ok);
   }
   CHECK(std::memcmp(records.slots.data(), before.data(), sizeof(before)) == 0);
+}
+
+namespace {
+// Wine's kernelbase (ADR 0379): GetCommandLineW/A return plain pointers, with other variables beside them.
+struct PlainPointers {
+  wchar_t wide[4] = L"old";
+  char ansi[4] = "old";
+  wchar_t next_wide[10] = L"old extra";
+  char next_ansi[10] = "old extra";
+  struct Slot { std::uint64_t before; void* pointer; std::uint64_t after; };
+  Slot w{0x1111111111111111ull, wide, 0x2222222222222222ull};
+  Slot a{0x3333333333333333ull, ansi, 0x4444444444444444ull};
+  cmdline::StringRecord peb{6, 8, 0xabcdef12, wide};
+  auto edits() {
+    return std::array<cmdline::RecordChange, 3>{{
+      {reinterpret_cast<cmdline::StringRecord*>(&w.pointer), wide, 6, next_wide, 18, 2, true},
+      {reinterpret_cast<cmdline::StringRecord*>(&a.pointer), ansi, 3, next_ansi, 9, 1, true},
+      {&peb, wide, 6, next_wide, 18, 2}}};
+  }
+  bool neighbours_intact() const {
+    return w.before == 0x1111111111111111ull && w.after == 0x2222222222222222ull &&
+           a.before == 0x3333333333333333ull && a.after == 0x4444444444444444ull;
+  }
+};
+}  // namespace
+
+TEST_CASE("cmdline: a plain pointer slot (Wine's kernelbase, ADR 0379) swaps only its pointer and restores it") {
+  PlainPointers p;
+  const auto peb_before = p.peb;
+  auto result = cmdline::swap_records(p.edits());
+  REQUIRE(result.ok);
+  CHECK(p.w.pointer == p.next_wide);
+  CHECK(p.a.pointer == p.next_ansi);
+  CHECK(p.neighbours_intact());  // nothing around a plain pointer is read as a length or written
+  CHECK(p.peb.buffer == p.next_wide && p.peb.length == 18 && p.peb.maximum_length == 20);
+  CHECK(result.restore());
+  CHECK(p.w.pointer == p.wide);
+  CHECK(p.a.pointer == p.ansi);
+  CHECK(p.neighbours_intact());
+  CHECK(std::memcmp(&p.peb, &peb_before, sizeof(peb_before)) == 0);
+}
+
+TEST_CASE("cmdline: a plain pointer slot is checked before any write and left alone once replaced by someone else") {
+  {
+    PlainPointers p;
+    p.a.pointer = p.next_ansi;  // not the current string: refused, nothing written
+    const auto peb_before = p.peb;
+    auto result = cmdline::swap_records(p.edits());
+    CHECK(!result.ok);
+    CHECK(result.detail == "command-line pointer does not match the current string");
+    CHECK(p.w.pointer == p.wide);
+    CHECK(std::memcmp(&p.peb, &peb_before, sizeof(peb_before)) == 0);
+    CHECK(p.neighbours_intact());
+  }
+  {
+    PlainPointers p;
+    auto result = cmdline::swap_records(p.edits());
+    REQUIRE(result.ok);
+    wchar_t theirs[] = L"theirs";
+    p.w.pointer = theirs;
+    CHECK(!result.restore());
+    CHECK(p.w.pointer == theirs);
+    CHECK(p.a.pointer == p.ansi);
+    CHECK(p.neighbours_intact());
+    p.w.pointer = p.wide;  // so the result's destructor has nothing left to do
+  }
 }

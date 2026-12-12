@@ -50,7 +50,8 @@ add_library(nl_core STATIC
   src/status.cpp
   src/utf8.cpp
   src/vdf.cpp
-  src/version.cpp)
+  src/version.cpp
+  src/wine.cpp)
 if(NL_RELEASE_BUILD)
   target_compile_definitions(nl_core PRIVATE NL_RELEASE_BUILD)
 endif()

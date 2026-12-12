@@ -1,4 +1,5 @@
 #include "nl/cmdline.h"
+#include "nl/wine.h"
 
 #include <windows.h>
 #include <winternl.h>
@@ -33,6 +34,27 @@ bool read_record(const StringRecord* address, StringRecord& record) noexcept {
   } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+bool read_pointer(void* const* address, void*& value) noexcept {
+  __try {
+    std::memcpy(&value, address, sizeof(value));
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// Under Wine only (ADR 0379): writes the one pointer kernelbase returns, and nothing beside it.
+bool write_pointer(void** address, void* value) noexcept {
+  DWORD previous = 0;
+  if (!VirtualProtect(address, sizeof(value), PAGE_READWRITE, &previous)) return false;
+  bool written = false;
+  __try {
+    std::memcpy(address, &value, sizeof(value));
+    written = true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { written = false; }
+  DWORD ignored = 0;
+  const bool protected_again = VirtualProtect(address, sizeof(value), previous, &ignored) != FALSE;
+  return written && protected_again;
+}
+
 bool write_record(StringRecord* address, const StringRecord& value, void*) noexcept {
   DWORD previous = 0;
   if (!VirtualProtect(address, sizeof(value), PAGE_READWRITE, &previous)) return false;
@@ -54,7 +76,20 @@ struct SwapState {
     StringRecord before;
     StringRecord after;
     bool needs_restore = false;
+    bool pointer = false;  // Wine only (ADR 0379): `address` holds a plain pointer, before/after only .buffer
   };
+  // One slot written back: a counted string through the writer, or under Wine a plain pointer.
+  bool put(const Saved& change, const StringRecord& value) noexcept {
+    if (change.pointer) return write_pointer(reinterpret_cast<void**>(change.address), value.buffer);
+    return writer(change.address, value, context);
+  }
+  bool current_buffer(const Saved& change, void*& buffer) noexcept {
+    if (change.pointer) return read_pointer(reinterpret_cast<void* const*>(change.address), buffer);
+    StringRecord current;
+    if (!read_record(change.address, current)) return false;
+    buffer = current.buffer;
+    return true;
+  }
   std::vector<Saved> saved;
   RecordWriter writer = &write_record;
   void* context = nullptr;
@@ -69,12 +104,12 @@ struct SwapState {
     bool restored = true;
     for (auto it = saved.rbegin(); it != saved.rend(); ++it) {
       if (!it->needs_restore) continue;
-      StringRecord current;
-      if (verify && (!read_record(it->address, current) || current.buffer != it->after.buffer)) {
+      void* current = nullptr;
+      if (verify && (!current_buffer(*it, current) || current != it->after.buffer)) {
         restored = false;
         continue;
       }
-      if (writer(it->address, it->before, context)) it->needs_restore = false;
+      if (put(*it, it->before)) it->needs_restore = false;
       else restored = false;
     }
     return restored;
@@ -120,6 +155,19 @@ SwapResult swap_records(std::span<const RecordChange> changes, RecordWriter writ
       result.detail = "command-line descriptor size or pointer is invalid (USHORT capacity includes the terminator)";
       return result;
     }
+    if (change.pointer_slot) {
+      // Under Wine only (ADR 0379): a plain pointer, so only the pointer is checked and swapped.
+      void* current = nullptr;
+      if (!read_pointer(reinterpret_cast<void* const*>(change.record), current) || current != change.expected_buffer) {
+        result.detail = "command-line pointer does not match the current string";
+        return result;
+      }
+      StringRecord before, after;
+      before.buffer = current;
+      after.buffer = change.replacement;
+      state.saved.push_back({change.record, before, after, false, true});
+      continue;
+    }
     StringRecord before;
     if (!read_record(change.record, before) || before.buffer != change.expected_buffer ||
         before.length != change.current_bytes || before.maximum_length != change.current_bytes + width) {
@@ -135,7 +183,7 @@ SwapResult swap_records(std::span<const RecordChange> changes, RecordWriter writ
   for (auto& change : state.saved) {
     change.needs_restore = true;
     state.published = true;
-    if (!state.writer(change.address, change.after, state.context)) {
+    if (!state.put(change, change.after)) {
       result.detail = state.restore(false) ? "command-line write failed; all descriptors restored" :
                                             "command-line write failed; descriptor restoration also failed";
       return result;
@@ -274,12 +322,16 @@ SwapResult rewrite_arguments(std::wstring_view expected, std::wstring_view repla
   std::memcpy(heap_w.get(), new_w.c_str(), (new_w.size() + 1) * sizeof(wchar_t));
   auto heap_a = std::make_unique<char[]>(new_a.size() + 1);
   std::memcpy(heap_a.get(), new_a.c_str(), new_a.size() + 1);
-  const auto descriptor = [](void** slot) {
-    return reinterpret_cast<StringRecord*>(reinterpret_cast<unsigned char*>(slot) - offsetof(StringRecord, buffer));
+  // Windows' kernelbase returns the Buffer of a counted string kept around the slot. Wine's returns a plain pointer
+  // (ADR 0379), so under Wine only the slot itself is the record and only its pointer changes.
+  const bool plain_pointers = wine::active();
+  const auto descriptor = [plain_pointers](void** slot) {
+    return plain_pointers ? reinterpret_cast<StringRecord*>(slot)
+                          : reinterpret_cast<StringRecord*>(reinterpret_cast<unsigned char*>(slot) - offsetof(StringRecord, buffer));
   };
   const std::array<RecordChange, 3> edits{{
-    {descriptor(slot_w), current_w, std::wcslen(current_w) * sizeof(wchar_t), heap_w.get(), new_w.size() * sizeof(wchar_t), sizeof(wchar_t)},
-    {descriptor(slot_a), current_a, std::strlen(current_a), heap_a.get(), new_a.size(), sizeof(char)},
+    {descriptor(slot_w), current_w, std::wcslen(current_w) * sizeof(wchar_t), heap_w.get(), new_w.size() * sizeof(wchar_t), sizeof(wchar_t), plain_pointers},
+    {descriptor(slot_a), current_a, std::strlen(current_a), heap_a.get(), new_a.size(), sizeof(char), plain_pointers},
     {reinterpret_cast<StringRecord*>(&peb->ProcessParameters->CommandLine), current_w,
      std::wcslen(current_w) * sizeof(wchar_t), heap_w.get(), new_w.size() * sizeof(wchar_t), sizeof(wchar_t)}
   }};

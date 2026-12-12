@@ -21,6 +21,7 @@
 #include "nl/startup.h"
 #include "nl/status.h"
 #include "nl/version.h"
+#include "nl/wine.h"
 #include <chrono>
 #include <cstdio>
 #include <cwchar>
@@ -131,6 +132,12 @@ HANDLE write_log(const status::Report& report) {
     log << "forwarder.system_wsock32.load_error=" << g_bootstrap.forwarder_load_error
         << "\nforwarder.exports.resolved=" << g_bootstrap.forwarder_resolved
         << "\nforwarder.exports.total=" << g_bootstrap.forwarder_total << '\n';
+  }
+  // Under Wine or Proton only (ADR 0379): which Wine runs the game. Windows' ntdll has no such export, so a
+  // Windows start writes neither line.
+  if (const auto wine = nl::wine::version(); !wine.empty()) {
+    log << "wine.version=" << wine << '\n';
+    if (const auto build = nl::wine::build_id(); !build.empty()) log << "wine.build=" << build << '\n';
   }
   LARGE_INTEGER end{};
   QueryPerformanceCounter(&end);

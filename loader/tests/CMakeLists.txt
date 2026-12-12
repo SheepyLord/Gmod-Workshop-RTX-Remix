@@ -40,6 +40,7 @@ add_executable(nl_tests
   test_patch_pages.cpp
   test_status.cpp
   test_vdf.cpp
+  test_wine.cpp
   test_version.cpp)
 target_link_libraries(nl_tests PRIVATE nl_core nl_build_options)
 target_sources(nl_tests PRIVATE ../core/src/pinned_file.cpp ../core/src/patch.cpp $<TARGET_OBJECTS:nl_test_keys>)

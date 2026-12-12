@@ -209,6 +209,14 @@ struct Item {
 };
 // Stream entries until the callback rejects one (false) or enumeration completes (true).
 bool visit(const Path& dir, const std::function<bool(const Item&)>& accept);
+// As visit(), reading the folder through a handle of its own (FILE_LIST_DIRECTORY, sharing reading,
+// writing and deletion) with GetFileInformationByHandleEx instead of FindFirstFileW. visit() calls it
+// under Wine only, after a sharing violation: Wine's FindFirstFileW opens the folder without
+// FILE_SHARE_DELETE, so it cannot list a folder the loader itself holds open for a rename, which
+// Windows' can (GitHub issue 33, ADR 0379). Errors are visit()'s: "cannot list <dir> (Windows error N)".
+bool visit_by_handle(const Path& dir, const std::function<bool(const Item&)>& accept);
+// How many times visit_by_handle() has been called in this process. On Windows visit() never calls it.
+std::uint64_t handle_listings() noexcept;
 std::vector<Item> list(const Path& dir);  // the folder's entries, not recursive
 bool empty_directory(const Path& dir);    // an ordinary folder that holds nothing
 

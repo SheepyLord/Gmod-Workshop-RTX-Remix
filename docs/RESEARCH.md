@@ -13705,3 +13705,78 @@ package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `
 - **The cut blocks in the field install.** The field install's `rtx-remix\mods\pbr_acheron_to_firefly` (an earlier
   build of the HSR pack's first part) has 25 layers USD refuses and its materials at `/RootNode/Looks/Looks/mat_...`
   or `/RootNode/mat_...`; the part rebuilt on 2026-12-08 opens whole (26 of 26 layers).
+## Proton and Wine (GitHub issue 33, 2026-12-10, Claude; [ADR 0379](decisions/0379-garrys-mod-under-proton.md))
+
+Measured on a Linux test machine (Ubuntu 26.04, kernel 7.0, `CONFIG_HZ=1000`, ext4, an RTX 4090 Laptop GPU with the
+NVIDIA 595.112.07 driver and an Intel iGPU) with Wine 10.0 from Ubuntu's archive and with Valve's Proton 11.0
+(Wine 11.0) through the Steam client and the Steam Linux Runtime 4; the public branch's game (build 25375506 under
+Wine 10, 27128702 under Proton) and the RTX package `0.0.0-dev.20261209041908+369e666c`.
+[Report](handover/proton-report.md).
+
+- **Which DLL Wine loads.** With no override, `+loaddll` shows `bin\win64\WSOCK32.dll ... builtin` and no
+  `loader.log`. With `WINEDLLOVERRIDES="wsock32=n,b"` the forwarder loads (`native`) but `bin\win64\winmm.dll`, which it
+  loads by full path, is Wine's builtin again, so nothing starts. Only `winmm,wsock32=n,b` starts the loader. Source:
+  `LO_DEFAULT` in `dlls/ntdll/unix/loadorder.c` (builtin first for a DLL Wine builds) in Wine 10 and Proton 10 and 11;
+  upstream Wine 11.6 and later load a non-Microsoft DLL beside the game natively (commit `a31ec8d`, the version
+  resource's CompanyName), no Proton yet. `n,b`, not `n`: each proxy loads the system32 DLL of its name, a builtin image
+  under Wine, which `n` alone refuses. Proton appends its own overrides after the player's (`d3d9=n`, `dxgi=n`,
+  `nvapi64=n` with DXVK and NVAPI); for one DLL the last entry wins.
+- **`FindFirstFileW` and deletion.** Wine 10.0 and Proton 10 and 11 open the folder with
+  `FILE_SHARE_READ | FILE_SHARE_WRITE` (`dlls/kernelbase/file.c`), Windows with deletion shared as well (upstream Wine
+  commit `999d003`, Wine 11.17, removed the `todo_wine` of the test that shows it). With another handle holding the
+  folder with `DELETE` access (whatever it shares), `FindFirstFileW` fails with error 32 under Wine and succeeds on
+  Windows (a probe, both). Reading the folder through a handle of its own (`FILE_LIST_DIRECTORY`, sharing all three,
+  `GetFileInformationByHandleEx(FileIdBothDirectoryInfo)`) works under both. Loader 1.0.5 under Wine 10 with the real
+  package: `error="cannot list S:\steamapps\common\GarrysMod\native-loader/staging/1/dir-claims/0 (Windows error 32);
+  the change was undone"`, `startup.complete=1` after 35.7 s, the issue's line word for word.
+- **kernelbase's command line under Wine** is two plain pointers, `GetCommandLineW` at `X` and `GetCommandLineA` at
+  `X + 8` (both `mov rax, [rip+d]; ret`), not the `Buffer` of a counted string as on Windows; the 8 bytes before each
+  are another variable. Loader 1.0.5's guarded swap read them as `Length`/`MaximumLength` and refused:
+  `activation.reason="command-line swap refused: command-line Buffer, Length or MaximumLength does not match the current
+  string"`, `activation.rolled_back=1`. The PEB's `ProcessParameters->CommandLine` is a counted string under Wine too.
+- **Start-up under Wine 10 with both loader fixes**: `deployment.outcome=deployed` (2,162 changes, 65,782 operations,
+  41.7 s), `activation.outcome=active`, the launch arguments `-dxlevel 90 -nod3d9ex -windowed -noborder -w 2560 -h 1600`
+  added, the runtime's DLLs loaded, 7 engine patches and the signed render recipes (`project-dev-1`) applied. Without
+  a display, Wine 10's own `dxgi` saw only the Intel adapter (`gpu_vendors=[32902]`, 1,536 MiB).
+- **Under Proton 11** with the branch's loader and the launch options: `wine.version=11.0`, deployed in 40.0 s,
+  `activation.outcome=active`, `gpu_vendors=[4318,32902]`, the RTX 4090 Laptop GPU with 16,376 MiB (tier medium with
+  the laptop adjustment, memory profile recommended). The runtime picked the NVIDIA GPU (skipping the iGPU and
+  llvmpipe), Vulkan 1.4.329 with `VK_KHR_ray_tracing_pipeline`, `VK_KHR_ray_query`,
+  `VK_NV_ray_tracing_invocation_reorder`, `VK_NVX_binary_import`, `VK_NVX_image_view_handle`; a 3840x2400 FIFO swap
+  chain; `Failed to initialize the Vulkan device as a Reflex low latency device: Not implemented in current driver
+  installation`; `[RTX Upscaling State] startup resolved: 1 1 1 0 0 0 1` (ready, upscaler 1, frame generation 0, FSR
+  frame generation available). Proton 11's prefix holds `nvngx.dll`, `_nvngx.dll`, `nvapi64.dll` and `nvcuda.dll`.
+  The main menu drew with the package's menu UI and its diagnostics panel. `GetShaderModule: Out of range of supported
+  shader model` appears on Windows too (28 lines in a PoC log).
+- **The Model Hotloader under Proton**: loading `gm_construct` ended the game with `0x80000100`
+  (`EXCEPTION_WINE_STUB`): `wine: Call from ... to unimplemented function Cabinet.dll.40, aborting`, from
+  `mmdhl_runtime_win64.dll+0x1852D9` called by `gmcl_mmdhl_win64.dll`. Ordinal 40 of Windows' `cabinet.dll` is
+  `CreateDecompressor` (30-45 are the Compression API); Wine's `cabinet.dll` has none of them. The Hotloader unpacks
+  the model packages it ships (`data_static/mmdhl/files/*.dat`, `MMDPACK2`, XPRESS Huffman blocks from Windows'
+  `Compress`) at a map's start (`sharing.cpp`, `packSharedFile`). The loader's crash window and evidence folder worked
+  under Proton.
+- **Wine 10.0 against the loader's own test suite** (`nl_tests.exe "--skip=deploy faults:"`): 280 of 364 passed before
+  the fixes, 355 of 370 after. The 15 left: 8 need junctions (`mklink /J` and `FSCTL_SET_REPARSE_POINT` return error 50
+  in Wine 10.0; Wine 10.19 and Proton 11 have reparse points, stored as `user.WINEREPARSE` xattrs on a renamed
+  `name?`); 1 expects a symbolic link to be seen (Wine 10 makes `CreateSymbolicLinkW` a Unix symlink without
+  `FILE_ATTRIBUTE_REPARSE_POINT`); 2 rely on NTFS's hold on open files (a folder with open files is renamed freely, and
+  a delete or rename through a handle follows the name the handle was opened with, so a file swapped in between is the
+  one changed); 2 evidence tests write a file and look at it in the same instant (below); 1 game claim (no
+  `MutantOwnerInformation` from `NtQueryMutant`); 1 memory sample (`PrivateUsage` 0).
+- **Clocks.** Wine's `GetSystemTimeAsFileTime` reads `CLOCK_REALTIME_COARSE` when its resolution is 1 ms or better;
+  with multigrain timestamps, 300 of 300 new ext4 files had an mtime later than that clock, by up to 1.96 ms.
+- **Other Wine answers** (a probe): `FileIdInfo` gives the inode with the volume serial (`0x00000000ca71b956`);
+  `GetVolumeInformationByHandleW` says `NTFS` on ext4; `FlushFileBuffers` on a folder opened with `FILE_ADD_FILE`
+  works; `FileDispositionInfoEx` with POSIX semantics keeps the name until the handle closes; a name opens in another
+  case; Toolhelp lists only the prefix's processes (8 under Wine 10); `GetSystemCpuSetInformation` answers and
+  `SetProcessDefaultCpuSets` is a stub; `WerGetFlags` fails (`wer.early=WER snapshots unchanged: process flags
+  unreadable`).
+- **Proton's prefix** (source, ValveSoftware/Proton `proton_11.0`): `S:` is the library that holds the game for every
+  game since Proton 11 (opt-in before, since 5.13), `C:` and `Z:` always; `HKCU\Software\Valve\Steam` has `SteamPath`
+  `C:\Program Files (x86)\Steam` with `steamapps\libraryfolders.vdf` and an empty `config`, no `userdata`, and
+  `ActiveProcess\ActiveUser` is never written, so `workshop.account` "auto" falls back to the library's
+  `appworkshop_4000.acf` (`deployment.note="Workshop subscriptions: not used (Steam's folder could not be read)..."`).
+- **The Steam client on the test machine** synced Garry's Mod's Steam Cloud files down at the first start despite
+  `cloudenabled` "0"; the game keeps `cfg/config.cfg` in Steam's remote storage (`userdata/<id>/4000/remote/cfg`), not
+  in the game folder. A first launch on a new machine waits for the game's EULA (`4000_eula_0` version 10,
+  `4000_eula_1` version 4 in `localconfig.vdf` once accepted) and for Steam's Vulkan shader processing.

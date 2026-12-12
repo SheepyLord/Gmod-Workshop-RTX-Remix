@@ -1,3 +1,5 @@
+**Garry's Mod under Proton (GitHub issue 33, 2026-12-10).** Investigated on a Linux machine under Wine 10 and Proton 11 with an RTX 4090 Laptop GPU: with two DLL overrides in the launch options and three Wine-only fixes (the deployment's folder listing and the command line in the loader, the Model Hotloader's codec), the path-traced game runs under Proton; nothing changes on Windows. On the branch `proton-compat`, awaiting the user's approval and a loader release. DLSS frame generation, AMD GPUs and the Steam Deck are outside it. [Report](handover/proton-report.md), [ADR 0379](decisions/0379-garrys-mod-under-proton.md).
+
 # Roadmap
 
 **The QoL round of 2026-12-10.** Ten requests of the user, given by the coordinating session; package only. The Model

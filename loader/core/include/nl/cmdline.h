@@ -56,6 +56,10 @@ struct RecordChange {
   void* replacement = nullptr;
   std::size_t replacement_bytes = 0;
   std::size_t terminator_bytes = 0;  // 1 (ANSI) or 2 (Unicode)
+  // Under Wine only (ADR 0379): `record` is the address of a plain pointer, not of a counted string.
+  // Wine's kernelbase returns GetCommandLineW/A from such pointers; only the pointer is compared and
+  // written, never the bytes around it. Windows' kernelbase keeps counted strings, so this stays false.
+  bool pointer_slot = false;
 };
 
 // A false return may have changed the record: restore it and every earlier attempted write.

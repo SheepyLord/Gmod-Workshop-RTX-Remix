@@ -41,6 +41,7 @@
   NikNaks where it does not load, answering as the packaged NikNaks 0.73 does (compared on gm_construct and
   gm_flatgrass); `cl_rtx.lua` no longer stops without NikNaks; a main-menu note asks for the subscription (ADR 0388).
   Merged into `main` and published on 2026-12-11.
+- **2026-12-10 · Claude · Garry's Mod under Proton (GitHub issue 33)**, a task of the coordinating session: [proton-report.md](proton-report.md). Reproduced on a Linux machine (Wine 10, then Proton 11 through Steam, an RTX 4090 Laptop GPU): Wine loads its own `winmm.dll` and `wsock32.dll` unless the launch options override both; loader 1.0.5's deployment failed with the issue's error 32 (Wine's `FindFirstFileW` does not share deletion), then its activation (kernelbase's command line is plain pointers under Wine), then the Model Hotloader at every map's start (no Compression API in Wine). All three fixed under Wine only (ADR 0379), Windows unchanged; the draft reply to the issue is in the report. Branch `proton-compat` (`out/worktrees/proton`), nothing pushed or published; loader changes await the user's approval.
 - **2026-12-08 · Claude · The duplicator with the Dynamic Active Ragdoll and the Workshop folder**, a task of the
   coordinating session for two bugs the user reported: [dupe-workshop-folder-report.md](dupe-workshop-folder-report.md).
   A copy of the body that stands in for a hit character is a copy of that character, its corpse is copied, a body the

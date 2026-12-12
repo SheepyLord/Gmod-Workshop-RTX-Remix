@@ -136,5 +136,15 @@ its own worktree (the drivers now run it from `out/worktrees/i11`), and a `.gma`
 mounted by the game (the Workshop map ran from a real subscription instead). The listen-server client deploys alone
 first: the loader does not deploy while another game of the same install runs.
 
+### The gate and the publication
+
+The Release gate passed on the branch before its last two commits (documents and the index's provenance only).
+On the last commit its C++ suite had one failure, `nl_loader_update_bin`'s case `race` ("Windows could not lock the
+update file"), a timing test of the loader's self-update with another session's work on the machine; the branch
+changes no loader code, and the test passed three times alone. `main` went from `3498c097` to `c015ae92` as a fast
+forward; the push's publish met a stale Steam process id, went on with ADR 0058's publisher copy and uploaded
+`0.0.0-dev.20261212015059+4ae98331` to item 3829070317. Its package digest, `aa71cc0c`, is the one the game sessions
+ran.
+
 Not tested: a map inside a mounted game's VPK (no Source game is installed on this machine); a dedicated server; DLSS
 frame generation; the field install.

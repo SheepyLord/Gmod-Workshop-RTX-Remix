@@ -9,7 +9,10 @@
   run on their reader, NikNaks 0.98 used when present, 0.98 takes over a forced reader), published. Stage two (ADR
   0390): the fixes' own map interface, `RTXMap`, from NikNaks' public methods or the fixes' reader, the thirteen files
   that read the map converted by three subagents and reviewed, both sources compared in game on four maps, the x86-64
-  build and a listen server that blocks client Lua; branch `rtx-map-interface` (`out/worktrees/s2`).
+  build and a listen server that blocks client Lua; branch `rtx-map-interface` (`out/worktrees/s2`). Pushed as
+  `c015ae92` after the Release gate (its one failure, `nl_loader_update_bin`'s timing case `race`, passed three times
+  alone); uploaded `0.0.0-dev.20261212015059+4ae98331` (item 3829070317), byte for byte the package the game sessions
+  ran (digest `aa71cc0c`).
 - **2026-12-11 · Claude · The branches of 2026-12-08 to 2026-12-11 merged**, the user's "There are a few branches we
   worked on, please merge everything that does not require a loader update, and bookmark everything else that
   does": the QoL round of 2026-12-10 (ADRs 0380-0385), ARC9 gun screens (ADR 0386), ARC9 camos (ADR 0387), the

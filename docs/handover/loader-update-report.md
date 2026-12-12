@@ -91,7 +91,24 @@ What the switch itself still needs, from ADR 0391:
 
 ## Tests and CI
 
-(The gate, the release-trust rehearsal, the bundle and the antivirus check go here.)
+- **What CI runs, here** (`tools\workflow.ps1` on `6436e528`, the code complete): conventions OK, the Release build and
+  CTest 64 of 64, the Python suites (2,873 tests, 14 skipped), and the bundle
+  `gmod-native-loader-1.1.0+6436e528.zip` with its symbols.
+- **A `v*` tag's gate, rehearsed** (`tools\test.ps1 -Config Release -ReleaseTrust` on `74c6abbe`, the documents
+  after the code): the same results with a build that trusts only the release keys.
+- **The antivirus check** of `docs/releases/README.md` on the candidate (`tools\av_check.py --copy --web-url <the
+  release's address> --wait 300`): the bundle, `winmm.dll` and `wsock32.dll` clean.
+- **GitHub's own run** (`build.yml`) is not done: it needs the branch on GitHub, which the rules leave to the user.
+- **The layout branch's gate** on its own commits: the same, but for the four module records refreshed here.
+- **In a game:** this build (`1.1.0`) in the copy of the public build with the published RTX package
+  (`0.0.0-dev.20261212015059+4ae98331`, layout 1), gm_construct twice (`out/smoke/run_smoke.py`, scratch). The
+  first start deployed it fresh: 3,507,594,640 bytes unpacked, 65,601 file operations, 27.1 s; the runtime was
+  active and path traced, the map loaded, the game quit normally. The second start: `unchanged`, 0 operations,
+  nothing unpacked, 0.3 s. Both read 92 bytes back: `rtx-remix/mods/~gmod_topbr/materials.usda`, a create-only
+  file the game rewrites, compared at each start as before.
+- Not tested: an account switch between two real Steam accounts in a game (the deployer's path is the one the tests
+  and the bench drive by allowlist; ADR 0313's account reading is unchanged), Proton on the Linux machine with this
+  build (the loader side was tested there on `proton-compat`), the x86-64 and dev branch copies.
 
 ## What waits for the user
 

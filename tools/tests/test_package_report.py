@@ -85,6 +85,25 @@ class PackageReportTests(unittest.TestCase):
         self.assertEqual(data['from_packages'], 2)
         self.assertIn('taken from packages/ (not built in this workflow)', package_report.markdown(data))
 
+    def test_a_layout_2_archive_reports_package_paths_and_its_binaries(self):
+        # ADR 0391: native/<x> is stored as data_static/native-loader-package/<id>/<x>.dat; a binary by its package path.
+        prefix = 'data_static/native-loader-package/x/'
+        files = {'lua/autorun/client/notice.lua': b'print(1)', prefix + 'manifest.json': b'{"id": "x"}',
+                 prefix + 'payload/runtime/d3d9.dll.dat': b'MZ' + bytes(50), prefix + 'root/rtx-remix/mods/m/mod.usda.dat': b'#usda',
+                 'materials/notice/a.png': b'PNG'}
+        path = self.dir / 'v.gma'
+        path.write_bytes(gma(files))
+        data = package_report.report(path)
+        self.assertEqual([f['path'] for f in data['files']], list(files))
+        by_path = {f['path']: f for f in data['files']}
+        self.assertEqual(by_path[prefix + 'manifest.json']['package_path'], 'native/manifest.json')
+        self.assertEqual(by_path[prefix + 'payload/runtime/d3d9.dll.dat']['package_path'], 'native/payload/runtime/d3d9.dll')
+        self.assertEqual(by_path[prefix + 'payload/runtime/d3d9.dll.dat']['origin'], 'packages')
+        self.assertNotIn('package_path', by_path['lua/autorun/client/notice.lua'])
+        self.assertEqual((data['count'], data['binaries'], data['from_packages']), (5, 1, 1))
+        # Layout 1 is reported as before: no package paths.
+        self.assertTrue(all('package_path' not in f for f in package_report.report(self.path)['files']))
+
     def test_an_unreadable_archive_exits_2(self):
         bad = self.dir / 'bad.gma'
         bad.write_bytes(b'nope')

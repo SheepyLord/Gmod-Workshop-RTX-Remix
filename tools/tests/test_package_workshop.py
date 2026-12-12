@@ -185,6 +185,89 @@ class CombineTests(unittest.TestCase):
         with self.assertRaisesRegex(pw.CombineError, 'surprise'):
             self.combine([self.fixes, odd])
 
+    def test_layout_vanilla_keeps_the_package_where_vanilla_gmod_mounts_it(self):
+        # ADR 0391: the same manifest bytes, every other file under data_static/native-loader-package/<id>/ with .dat.
+        native = self.combine([self.runtime, self.fixes], out=self.root / 'n', gma=self.root / 'n.gma')
+        vanilla = self.combine([self.runtime, self.fixes], out=self.root / 'v', gma=self.root / 'v.gma', layout='vanilla')
+        self.assertEqual((native['layout'], vanilla['layout']), ('native', 'vanilla'))
+        self.assertNotIn('warnings', vanilla)
+        prefix = 'data_static/native-loader-package/combined/'
+        manifest_bytes = (self.root / 'n' / 'native' / 'manifest.json').read_bytes()
+        self.assertEqual((self.root / 'v' / prefix / 'manifest.json').read_bytes(), manifest_bytes)
+        self.assertFalse((self.root / 'v' / 'native').exists())
+        self.assertTrue((self.root / 'v' / 'addon.json').is_file())
+        m = json.loads(manifest_bytes)
+        for rel in m['files']:
+            self.assertEqual((self.root / 'v' / pw.package_layout.archive_name(rel, 'combined')).read_bytes(),
+                             (self.root / 'n' / rel).read_bytes(), rel)
+        with pw.gmapack.read_gma(str(self.root / 'v.gma')) as g:
+            sizes = {e['name']: e['size'] for e in g.files}
+        self.assertEqual(sorted(sizes), sorted([prefix + 'manifest.json'] +
+                                               [pw.package_layout.archive_name(rel, 'combined').lower() for rel in m['files']]))
+        self.assertTrue(all(pw.gmapack.whitelisted(name) for name in sizes))
+        self.assertEqual(sizes[prefix + 'manifest.json'], len(manifest_bytes))
+        # Layout 1's digest is what it always was; layout 2's differs, so the publisher uploads the switch.
+        body = {k: v for k, v in m.items() if k not in ('version', 'name')}
+        before = hashlib.sha256(json.dumps({'manifest': body, 'addon': ADDON}, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        self.assertEqual(native['digest'], before)
+        self.assertNotEqual(vanilla['digest'], native['digest'])
+        with pw.gmapack.read_gma(str(self.root / 'n.gma')) as g:
+            self.assertEqual({e['name'] for e in g.files}, {n.lower() for n in m['files']} | {'native/manifest.json'})
+        with self.assertRaisesRegex(pw.CombineError, 'layout'):
+            self.combine([self.runtime, self.fixes], layout='mountable')
+
+    def test_layout_vanilla_refuses_a_file_vanilla_gmod_refuses_and_warns_past_4_gib(self):
+        layout = pw.package_layout
+        file_limit, data_limit = layout.MAX_FILE_BYTES, layout.MAX_DATA_BYTES
+        try:
+            layout.MAX_FILE_BYTES = 9  # smaller than the manifest and the runtime's d3d9.dll
+            with self.assertRaisesRegex(pw.CombineError, 'refuses an archive holding a file over 9 bytes'):
+                self.combine([self.runtime, self.fixes], layout='vanilla')
+            self.assertFalse((self.root / 'out').exists() or (self.root / 'out.gma').exists())
+            self.combine([self.runtime, self.fixes])  # layout 1 has no such limit
+            layout.MAX_FILE_BYTES, layout.MAX_DATA_BYTES = file_limit, 64
+            summary = self.combine([self.runtime, self.fixes], layout='vanilla')
+            self.assertIn("past 4 GiB: vanilla Garry's Mod refuses to mount it", summary['warnings'][0])
+            self.assertTrue((self.root / 'out.gma').is_file())  # a warning: the loader still reads it
+            self.assertNotIn('warnings', self.combine([self.runtime, self.fixes]))
+        finally:
+            layout.MAX_FILE_BYTES, layout.MAX_DATA_BYTES = file_limit, data_limit
+
+    def test_a_part_in_layout_2_is_read_as_in_layout_1(self):
+        self.combine([self.runtime, self.fixes], out=self.root / 'pv', gma=self.root / 'pv.gma', layout='vanilla')
+        self.combine([self.runtime, self.fixes], out=self.root / 'pn', gma=self.root / 'pn.gma')
+        other = write_package(self.root / 'other', {'schema': 1, 'id': 'o', 'version': '1.0.0', 'kinds': ['root-files'],
+                                                    'root_files': [{'path': 'rtx-remix/mods/o'}]},
+                              {'native/root/rtx-remix/mods/o/mod.usda': b'#usda o\n'})
+        digests = set()
+        for n, part in enumerate((self.root / 'pv.gma', self.root / 'pv', self.root / 'pn.gma', self.root / 'pn')):
+            summary = pw.combine([part, other], 'again', '1.0.0', None, ADDON, self.root / f'again{n}', None, force=True, validate=False)
+            digests.add(summary['digest'])
+            self.assertEqual((self.root / f'again{n}' / 'native/payload/runtime/d3d9.dll').read_bytes(), b'MZ runtime')
+        self.assertEqual(len(digests), 1)
+        # A layout-2 folder must be named after its manifest's id, as the loader requires.
+        packages = self.root / 'pv' / 'data_static' / 'native-loader-package'
+        (packages / 'combined').rename(packages / 'elsewhere')
+        with self.assertRaisesRegex(pw.CombineError, "not named after its manifest's id"):
+            pw.combine([self.root / 'pv', other], 'again', '1.0.0', None, ADDON, self.root / 'again9', None, force=True, validate=False)
+
+    @unittest.skipUnless(pw.find_nlctl(), 'nlctl.exe is not built')
+    def test_nlctl_reads_a_layout_2_combination(self):
+        mods = write_package(self.root / 'mods', {'schema': 1, 'id': 'm', 'version': '1.0.0', 'kinds': ['root-files'],
+                                                  'root_files': [{'path': 'rtx-remix/mods/m'}]},
+                             {'native/root/rtx-remix/mods/m/mod.usda': b'#usda 1.0\n'})
+        module = write_package(self.root / 'module', {'schema': 1, 'id': 'b', 'version': '1.0.0', 'kinds': ['lua-binary-module'],
+                                                      'root_files': [{'path': 'garrysmod/lua/bin/gmcl_b_win64.dll'}]},
+                               {'native/root/garrysmod/lua/bin/gmcl_b_win64.dll': b'MZ module'})
+        code = pw.main(['--part', str(mods), '--part', str(module), '--id', 'mb', '--version', '1.0.0', '--title', 't',
+                        '--out', str(self.root / 'valid'), '--gma', str(self.root / 'valid.gma'), '--layout', 'vanilla', '--force'])
+        self.assertEqual(code, 0)
+        for location in (self.root / 'valid', self.root / 'valid.gma'):
+            done = subprocess.run([str(pw.find_nlctl()), 'manifest', str(location), '--json'], capture_output=True, text=True,
+                                  encoding='utf-8')
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual((json.loads(done.stdout)['id'], json.loads(done.stdout)['layout']), ('mb', 'data_static'))
+
     @unittest.skipUnless(pw.find_nlctl(), 'nlctl.exe is not built')
     def test_nlctl_validates_a_real_combination(self):
         mods = write_package(self.root / 'mods', {'schema': 1, 'id': 'm', 'version': '1.0.0', 'kinds': ['root-files'],

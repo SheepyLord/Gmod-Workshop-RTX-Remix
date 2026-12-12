@@ -211,6 +211,9 @@ $B     = "$repo\out\packages\<n>"                              # the build folde
    git -C $repo status --short    # unchanged
    ```
    Add `--force` to rebuild an existing archive. It writes `<n>-rtx.gma` and `<n>-rtx.gma.inventory.txt`.
+   `--layout vanilla` writes layout 2, which vanilla GMod mounts ([ADR 0391](../../docs/decisions/0391-two-package-layouts.md));
+   only at the user's word, once a loader that reads it is released: a released loader keeps its whole deployment
+   when a pack it deployed switches, so a switch also stops that player's RTX package updates until they update.
 8. **Validate.** `& $nlctl manifest "$B\<n>-rtx.gma"` (`OK: valid native package`), `& $nlctl verify
    "$B\<n>-rtx.gma"` (`OK: gmad, <files> files`), then
    `python -I $K\check_pack.py $B --hashes-json $env:USERPROFILE\.rpai\work\<key>\hashes.json --deep`:

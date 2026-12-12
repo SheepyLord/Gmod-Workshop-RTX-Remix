@@ -1,6 +1,7 @@
 """The RTX package's hash report (R16, ADR 0106): the SHA-256 of a built .gma and of every file in it,
 and where each native binary in it came from. CI prints it in the run's summary and keeps it as an
-artifact; tools/publish_workshop.py checks the .gma it uploads against it.
+artifact; tools/publish_workshop.py checks the .gma it uploads against it. A package in layout 2
+(ADR 0391) is read as the loader reads it: each file there also has its package path.
 
   python tools/package_report.py <package.gma> [--provenance a.json b.json ...] [--run-url URL]
                                  [--commit SHA] [--json out.json] [--markdown out.md] [--sums out.txt]
@@ -15,7 +16,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools' / 'gmapack'))
+sys.path.insert(0, str(REPO / 'tools'))
 import gmapack  # noqa: E402
+import package_layout  # noqa: E402
 
 CHUNK = 4 * 1024 * 1024
 BINARY = ('.dll', '.exe', '.so', '.sys')
@@ -67,11 +70,20 @@ def report(gma: Path, provenance: list[dict] | dict | None = None, run_url: str 
     records = provenance if isinstance(provenance, list) else [provenance] if provenance else []
     built = merge(records)
     files = entries(gma)
+    # Layout 2 (ADR 0391) stores native/<x> as data_static/native-loader-package/<id>/<x>.dat: a file there is reported
+    # under its name in the archive, with its package path, and is a binary by that path.
+    try:
+        _, _, presented = package_layout.present([f['path'] for f in files])
+    except package_layout.LayoutError:
+        presented = {}  # not a package the loader reads: every file by its own name
+    package_paths = {stored: name for name, stored in presented.items() if name != stored}
     for f in files:
         source = built.get(f['sha256'])
         if source:
             f['built'] = source
-        if f['path'].lower().endswith(BINARY):
+        if f['path'] in package_paths:
+            f['package_path'] = package_paths[f['path']]
+        if f.get('package_path', f['path']).lower().endswith(BINARY):
             f['origin'] = origin(source)
     binaries = [f for f in files if 'origin' in f]
     count = {key: sum(1 for f in binaries if f['origin'] == key) for key in ('compiled', 'fetched', 'packages')}

@@ -13662,6 +13662,23 @@ package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `
 - **The eye outside the map.** NikNaks' `PVSForOrigin` outside the map returned a table holding only `__map`, which the
   render core took for a valid set: every world static prop was culled. Its `PointInLeafCache` kept the last leaf while
   the eye stayed inside that leaf's box, so a neighbouring cluster's set could stay in use.
+- **Brush entities' faces.** A brush model's faces are stored in its own space; the engine draws them where the entity
+  that names the model (`model` "`*N`") puts them, with its `origin` and `angles`. NikNaks 0.98's
+  `GenerateVertexData` (`sh_bsp_faces.lua` ~907-936, "WorldPos -> Entity Brush") does the same for the triangles, while
+  `GetVertexs()` returns the corners as stored. The reader had returned the stored positions for both: on gm_construct
+  the triangles of 64 brush-entity faces differed between the sources. `Corners` and `Triangles` place them from both
+  sources now; texture coordinates stay in the model's space. The world renderers use the corners only to put a face
+  into a chunk (a mirror-glass brush entity's).
+- **Points and boxes on a split plane.** The engine's `CM_PointLeafnum_r` sends `d >= 0` to the front child, and the
+  reader does the same. NikNaks 0.98's `PointInLeaf` (`sh_bsp_module.lua` ~1068) takes a point within 0.1 unit of a
+  plane to the front child when the leaf found there is in a cluster and to the back otherwise; its box walk
+  (`locateBoxLeaf`, `sh_bsp_leafs.lua` ~477) goes down both sides of a plane a box comes within 0.01 unit of. Its
+  `IsOutsideMap()` is a leaf with cluster -1 and `CONTENTS_SOLID`: any solid leaf, walls included. On the motel map
+  (ph_motel_blacke_v6) 14 of 146 probed places sat on a plane, 10 of them static props' origins that the engine's
+  rule puts in solid, 9 of those on the plane z = 224. Three lights that print as x = 0 are at x = -1.33514e-005 and
+  -1.52588e-005 in the entity text, and one prop at -1.525880e-05 in the static prop lump: just behind the plane
+  x = 0. One prop box of 56 rested on the floor within float rounding (z = 64) and touched solid only within
+  NikNaks' 0.01. On gm_bigcity 1 of 128 places did; on gm_construct none.
 - **Not changed, found in passing:** `render_core.lua`'s `_AABBClipOnePlane` uses `minSide and (x < limit) or (x > limit)`;
   on the min planes a vertex strictly inside reads as outside, so `ClipTrianglesOutsideAABB` never splits a triangle and
   only drops triangles wholly inside the box (the same before this change).

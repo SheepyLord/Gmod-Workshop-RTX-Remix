@@ -1300,10 +1300,10 @@
    "git": {
     "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/s2",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9c2795beb4228148e3abc55f020cfb5f4fcff8e3",
+    "commit": "15913f596f6044e522ca9ab64b611ef9e8ea9d0e",
     "dirty": false
    },
-   "imported": "2026-12-12T00:07:53+00:00"
+   "imported": "2026-12-12T01:16:09+00:00"
   }
  },
  "files": {
@@ -2140,9 +2140,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/rtx_map.lua.md": {
-   "size": 5245,
-   "sha256": "dabb3c39c9025c16f2d245b597a055925e6696f6c0a11ead154fbdbe248c932a",
-   "mtime_ns": 1797033877383744000,
+   "size": 5734,
+   "sha256": "c89c7bcc25702871caca24941785b31c14a131cdb2dba230ff26400e35e4e90d",
+   "mtime_ns": 1797038168873840400,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/sh/sh_flashlight_override.lua": {

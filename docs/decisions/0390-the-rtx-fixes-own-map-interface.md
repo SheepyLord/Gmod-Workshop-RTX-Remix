@@ -51,9 +51,13 @@ face, static prop, world light, entity and visibility objects they return, some 
 ## Consequences
 
 - Players with and without NikNaks get the same map features; with NikNaks the answers are NikNaks', reshaped.
-- The two sources differ only where NikNaks and Valve's format do: NikNaks leaves the map's first material name out of
-  its list; NikNaks' own notion of a face that should be drawn may cover more than the nodraw flag. A probe in the game
-  compares the two sources on the same map (`tools/qa/rtx_map_probe.lua`, `tools/qa/rtx_map_compare.py`).
+- The two sources differ only where NikNaks departs from the map's own data or the engine's rules: NikNaks adds three
+  keys to every entity and leaves the first entry of the map's texture name table out of its list; a point within
+  0.1 unit of a split plane, or a box within 0.01 unit of one, is placed by NikNaks 0.98's own test of both sides and
+  by the reader as the engine does. Positions are the engine's from both: a brush entity's faces are placed by their entity.
+  A probe in the game compares the two sources on the same map (`tools/qa/rtx_map_probe.lua`,
+  `tools/qa/rtx_map_compare.py`); the [report](../handover/niknaks-unbundle-report.md) lists what it found on four
+  maps.
 - Add-ons that look for the global `NikNaks` find it only when NikNaks is really loaded.
 - A NikNaks that renames or drops a method the interface calls is not used until the interface follows it; the
   fixes keep working on their reader meanwhile.

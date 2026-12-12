@@ -6,8 +6,10 @@
   and their amendment under NikNaks' licence: [niknaks-unbundle-report.md](niknaks-unbundle-report.md). Stage one
   (ADR 0389): the bundled NikNaks 0.73 removed and kept out of later packages, the fallback's table made safe for a
   NikNaks loaded after it; four starts in a copy of the public build (the loader removes the deployed copy, the fixes
-  run on their reader, NikNaks 0.98 used when present, 0.98 takes over a forced reader). Stage two, the fixes' own map
-  interface (ADR 0390), in progress on the branch `niknaks-unbundle` (`out/worktrees/i11`).
+  run on their reader, NikNaks 0.98 used when present, 0.98 takes over a forced reader), published. Stage two (ADR
+  0390): the fixes' own map interface, `RTXMap`, from NikNaks' public methods or the fixes' reader, the thirteen files
+  that read the map converted by three subagents and reviewed, both sources compared in game on four maps, the x86-64
+  build and a listen server that blocks client Lua; branch `rtx-map-interface` (`out/worktrees/s2`).
 - **2026-12-11 · Claude · The branches of 2026-12-08 to 2026-12-11 merged**, the user's "There are a few branches we
   worked on, please merge everything that does not require a loader update, and bookmark everything else that
   does": the QoL round of 2026-12-10 (ADRs 0380-0385), ARC9 gun screens (ADR 0386), ARC9 camos (ADR 0387), the

@@ -27,9 +27,10 @@ copy of the public build on gm_construct and gm_flatgrass. Merged into `main` an
 **NikNaks out of the RTX package (2026-12-11).** The user's decisions under NikNaks' licence, which does not allow it
 in the Steam Workshop without its author's written permission. Stage one, done: the bundled NikNaks 0.73 leaves the
 fixes part and every later package (`RETIRED_ADDONS`), the RTX item lists NikNaks under Required Items, and a NikNaks
-loaded after the fixes' reader takes over (ADR 0389). Stage two, in progress: the fixes' own map interface, NikNaks'
-public API behind it when the player has NikNaks and the fixes' reader otherwise, so nothing shaped after NikNaks
-ships (ADR 0390). Branch `niknaks-unbundle`. [Report](handover/niknaks-unbundle-report.md).
+loaded after the fixes' reader takes over (ADR 0389). Stage two, done: the fixes' own map interface, NikNaks' public
+methods behind it when the player has NikNaks and the fixes' reader otherwise, so nothing shaped after NikNaks ships
+(ADR 0390); its two sources compared in game on four maps (one a Workshop map from its archive), on the x86-64 build
+and on a listen server that blocks client Lua. [Report](handover/niknaks-unbundle-report.md).
 
 **The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
 Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body

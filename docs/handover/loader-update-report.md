@@ -52,7 +52,42 @@ rollback copy instead of `native-loader/backup/edits`, and its bytes are kept if
 
 ## Packages in the vanilla layout (ADR 0391)
 
-(The layout work's results go here once it is merged.)
+Built by an Opus subagent on the branch `loader-layouts` (`out/worktrees/lv`, three commits) from the design of
+2026-12-11 ([vanilla-mount-design.md](vanilla-mount-design.md)), reviewed and merged here.
+
+- **The loader reads both layouts, for good.** Layout 1 is `native/manifest.json`; layout 2 is a package folder
+  `data_static/native-loader-package/<id>/` with `manifest.json` (byte for byte layout 1's) and `<x>.dat` for every
+  `native/<x>`. The package reader presents layout 2 under layout 1's names, so the manifest checks, the content-only
+  rules, planning, deployment, the journal, activation and `nlctl` are unchanged. It refuses both layouts in one
+  archive, two manifests, a file under the prefix outside the package's folder or without `.dat`, two files standing
+  for one name, and a folder not named after the manifest's id. Discovery's subscribed-content scan and development
+  folders accept either layout.
+- **The RTX package and the content packs**, as the user asked today (the design had the RTX package only).
+- **No unpack at the switch.** A package version is `id@manifest_sha256` in the journal, and the manifest is the
+  same in both layouts: the same manifest in the other layout is an unchanged start with nothing unpacked, and a new
+  version unpacks only the files whose bytes changed. `test_layouts.cpp` proves both directions with Workshop items
+  under new archive names (runtime payload files linked, root files kept). By hand: the real RTX package built in both
+  layouts and switched in a scratch game folder, unchanged with nothing unpacked; a subscribed layout-2 content pack.
+  Added here (ADR 0392): such a start records the new archive's place, so the menu's presentation of the package
+  (ADR 0039) prepares its display archive from it instead of noting the old archive as missing.
+- **The builders write layout 2 behind a switch**, layout 1 by default and byte for byte as before:
+  `package_workshop.py --layout vanilla` and `package_content.py --layout vanilla`, `workshop.json`'s
+  `package.layout`, `build_package.py --layout`; every name checked against Garry's Mod's whitelist, no file over
+  2,000,000,000 bytes, a warning past 4 GiB. `package_report.py` and the content-pack skill's `check_pack.py` read
+  both.
+
+What the switch itself still needs, from ADR 0391:
+
+1. This loader released and offered for a while (layout 1 carrying its signed update record and
+   `loader-release.json`) before **any** item switches, content packs included: a released loader keeps its whole
+   last deployment once any deployed package's archive is unreadable to it, so one content pack switched early also
+   freezes the RTX package's later updates for players on 1.0.4 or 1.0.5 until they update the loader.
+2. The notice in the layout-2 package (client Lua offering the new loader, its window and texts).
+3. The server view (ADR 0370) hides `native/` from a server's Lua but not `data_static/native-loader-package/`, which
+   Garry's Mod mounts in layout 2: to add before the switch.
+4. The main checkout's `nlctl` rebuilt before any layout-2 build there (an older `nlctl` refuses layout 2; the
+   builders say so).
+5. The six packs over 4 GiB stay refused by vanilla Garry's Mod in any layout unless split.
 
 ## Tests and CI
 

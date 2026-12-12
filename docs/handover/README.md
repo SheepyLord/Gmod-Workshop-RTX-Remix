@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-12 · Claude · The next loader update, prepared as loader 1.1.0**, the user's request of 2026-12-12:
+  [loader-update-report.md](loader-update-report.md). The four bookmarked loader changes gathered (the diagnostics
+  label, the bundle README's graphics cards, the 4 MiB manifest, Proton's loader side), packages in the vanilla layout
+  read beside the old one with nothing unpacked at the switch (ADR 0391, built by an Opus subagent and reviewed), and an
+  account switch that costs what changed (ADR 0392: with 4 GiB of packs per account, 51-56 s, 16 GB read and 4.1 GB
+  written per switch down to 2.5 s, 4.5 MB and 7.5 MB); branch `loader-update` (`out/worktrees/lu`), nothing pushed,
+  tagged, released or published, for the user's decision.
 - **2026-12-11 · Claude · NikNaks out of the RTX package**, the user's request of 2026-12-11 relayed from a side chat
   and their amendment under NikNaks' licence: [niknaks-unbundle-report.md](niknaks-unbundle-report.md). Stage one
   (ADR 0389): the bundled NikNaks 0.73 removed and kept out of later packages, the fallback's table made safe for a

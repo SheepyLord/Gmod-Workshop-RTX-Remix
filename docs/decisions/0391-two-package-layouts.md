@@ -1,6 +1,7 @@
 # 0391. Two package layouts: the loader also reads the one vanilla Garry's Mod mounts
 
-- **Status** Proposed 2026-12-12, on the branch `loader-layouts`: the loader side of the design the user chose on
+- **Status** Proposed 2026-12-12, built on the branch `loader-layouts` and merged into `loader-update` (loader 1.1.0,
+  [report](../handover/loader-update-report.md)): the loader side of the design the user chose on
   2026-12-11 ([vanilla-mount-design.md](../handover/vanilla-mount-design.md), option 1), for the next loader release,
   which only the user starts. Nothing is switched, deployed or published by it.
 - **Scope** The loader (`nl_core`'s package reader and discovery, `nlctl manifest`); the package builders, behind a
@@ -67,9 +68,10 @@ The user's decisions:
 5. **No unpack at the switch.** The journal names a package version by `id@manifest_sha256` (`package_set` in
    `deploy.cpp`) and records nothing of the archive's layout; the manifest's bytes are the same in both layouts; root
    files whose SHA-256 is unchanged are kept by their size and time; an exact payload folder is kept and unchanged
-   payload files are linked from it. So the same manifest in the other layout is `unchanged` (nothing written,
-   nothing extracted), and a new version in either layout extracts only the files whose bytes changed. Tests prove
-   both directions (`loader/tests/test_layouts.cpp`, below).
+   payload files are linked from it. So the same manifest in the other layout is `unchanged` (nothing extracted;
+   the journal alone is written, its package records taking the new archive's place, [ADR 0392](0392-an-account-switch-costs-what-changed.md)),
+   and a new version in either layout extracts only the files whose bytes changed. Tests prove both directions
+   (`loader/tests/test_layouts.cpp`, below).
 6. **`nlctl manifest`** reads both layouts, prints a `layout` line for layout 2 and has `"layout"` (`native`,
    `data_static`) in `--json`.
 7. **The builders write layout 2 behind a switch**, layout 1 by default and as before:
@@ -106,10 +108,9 @@ The user's decisions:
 - In a start of this loader, the presentation (ADR 0039) still replaces a deployed Workshop package's archive with
   its display archive, so the notice in a layout-2 archive runs only without the loader, or where the presentation
   cannot be prepared.
-- An `unchanged` start does not rewrite the journal, so after a switch that keeps the manifest under a new archive
-  name the journal names the earlier archive until the next version deploys, as for any such upload. The
-  presentation then notes that source as missing and Garry's Mod mounts the layout-2 archive itself, which it now
-  can; keep-last-good and the client module find the item by its folder, not the archive's name.
+- After a switch that keeps the manifest under a new archive name, the `unchanged` start records the new archive's
+  place in the journal (ADR 0392), so the presentation prepares the display archive from it; keep-last-good and the
+  client module find the item by its folder, not the archive's name.
 - The client module's server view hides `native/` from a server's Lua in the game's search paths
   ([ADR 0370](0370-the-server-view-answers-files-and-runstring-as-the-game-does.md)), not
   `data_static/native-loader-package/`; a layout-2 archive that Garry's Mod mounts itself shows those names. Left for
@@ -122,6 +123,7 @@ The user's decisions:
   package from a subscription, the switch both ways with Workshop items under new archive names, start-up, an
   LZMA-wrapped layout-2 archive); `tools/tests/test_package_layout.py`, `test_package_workshop.py`,
   `test_package_content.py`, `test_package_report.py`, `test_check_pack_layouts.py`. Once by hand on 2026-12-12: the
-  real RTX package built in both layouts and switched in a scratch game folder (`unchanged`, 0 operations), `nlctl
+  real RTX package built in both layouts and switched in a scratch game folder (`unchanged`, 0 operations, before
+  ADR 0392 made such a start record the new archive's place), `nlctl
   plan` and `apply` on a subscribed layout-2 content pack and its switch back, and the reader checked against the Python
   rules on 4,000 random archives, LZMA-wrapped ones among them (RESEARCH.md).

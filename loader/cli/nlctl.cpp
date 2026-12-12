@@ -587,7 +587,8 @@ int cmd_activation(const fs::path& game_root, bool json) {
 std::string report_json(const nl::deploy::Report& r) {
   std::string out = "{\n  \"action\": " + nl::json::quote(r.action) + ",\n  \"outcome\": " + nl::json::quote(r.outcome);
   out += ",\n  \"generation\": " + std::to_string(r.generation) + ",\n  \"recovered\": " + (r.recovered ? "true" : "false");
-  out += ",\n  \"operations\": " + std::to_string(r.operations) + ",\n  \"packages\": " + string_array_json(r.packages);
+  out += ",\n  \"operations\": " + std::to_string(r.operations) + ",\n  \"verified_bytes\": " + std::to_string(r.verified_bytes) +
+         ",\n  \"unpacked_bytes\": " + std::to_string(r.unpacked_bytes) + ",\n  \"packages\": " + string_array_json(r.packages);
   out += ",\n  \"skipped\": [";
   for (std::size_t i = 0; i < r.skipped.size(); ++i) {
     out += (i ? ",\n    " : "\n    ") + std::string("{\"package\": ") + nl::json::quote(r.skipped[i].package) +

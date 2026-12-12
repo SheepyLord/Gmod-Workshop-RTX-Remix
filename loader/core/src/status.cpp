@@ -97,6 +97,7 @@ std::string serialize(const Report& r) {
       ",\"reason\":" + json::quote(d.error) + ",\"blocked_by\":" + json::quote(blocked_by(d.blocked_by)) +
       ",\"generation\":" + std::to_string(d.generation) + ",\"recovered\":" + (d.recovered ? "true" : "false") +
       ",\"change_count\":" + std::to_string(d.changes.size()) + ",\"operations\":" + std::to_string(d.operations) +
+      ",\"verified_bytes\":" + std::to_string(d.verified_bytes) + ",\"unpacked_bytes\":" + std::to_string(d.unpacked_bytes) +
       ",\"elapsed_ms\":" + std::to_string(r.deployment_ms) + ",\"packages\":" + strings(d.packages) +
       ",\"notes\":" + strings(d.notes) + ",\"skipped\":[";
   for (std::size_t i = 0; i < d.skipped.size(); ++i) {
@@ -128,6 +129,7 @@ std::string log_fields(const Report& r) {
   out << "previous_session=" << evidence::serialize(r.previous_session) << '\n';
   out << "deployment.outcome=" << r.deployment.outcome << "\ndeployment.generation=" << r.deployment.generation
       << "\ndeployment.change_count=" << r.deployment.changes.size() << "\ndeployment.operations=" << r.deployment.operations
+      << "\ndeployment.verified_bytes=" << r.deployment.verified_bytes << "\ndeployment.unpacked_bytes=" << r.deployment.unpacked_bytes
       << "\ndeployment.elapsed_ms=" << r.deployment_ms << "\ndeployment.recovered=" << r.deployment.recovered
       << "\ndeployment.blocked_by=" << blocked_by(r.deployment.blocked_by)
       << "\ndeployment.error=" << json::quote(r.deployment.error) << '\n';

@@ -138,6 +138,9 @@ struct Hash {
 };
 // SHA-256 of a file's contents, read with full sharing. Links and folders are refused.
 Hash hash_file(const Path& file);
+// Bytes this process has read to hash files (hash_file and StableFile::hash), for reports and tests
+// (ADR 0392).
+std::uint64_t hashed_bytes() noexcept;
 
 // An owned Win32 handle. The read and mutation constructors exclude concurrent writers.
 // Mutations request DELETE access; their durability is the Parents' (below). A disposable entry instead opens the

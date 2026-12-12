@@ -18,6 +18,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -860,6 +861,8 @@ TEST_CASE("deploy: refused links are charged as extraction, and unknown volume i
 }
 
 TEST_CASE("deploy: a root edit through another name during staging is rechecked before its backup move") {
+  // A program already holds the file open for writing when the deployer looks at it, so the deployer
+  // cannot hold it closed to writers (ADR 0392): it reads the file, and reads it again before the move.
   Game g("deploy_late_link_edit");
   version_1(g);
   REQUIRE(apply_at(g.root).outcome == "deployed");
@@ -867,21 +870,59 @@ TEST_CASE("deploy: a root edit through another name during staging is rechecked 
   const std::string mod = kModDir + "mod.usda";
   const auto alias = g.dir / "writer.usda";
   sfs::create_hard_link(g.root / mod, alias);
-  const auto original_time = sfs::last_write_time(alias);
+  const HANDLE writer = CreateFileW(alias.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  REQUIRE(writer != INVALID_HANDLE_VALUE);
+  FILETIME original_time{};
+  REQUIRE(GetFileTime(writer, nullptr, nullptr, &original_time));
   bool edited = false;
   nl::fs::Counting disk(g_fast, [&](std::uint64_t, std::string_view op) {
     if (op == "create_file" && !edited) {
       edited = true;  // the planning pass has already selected this file for replacement
-      write_file(alias, std::string(g.read(mod).size(), 'X'));
-      sfs::last_write_time(alias, original_time);
+      const std::string bytes(g.read(mod).size(), 'X');
+      DWORD written = 0;
+      REQUIRE(WriteFile(writer, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr));
+      REQUIRE(SetFileTime(writer, nullptr, nullptr, &original_time));
+      CloseHandle(writer);
     }
   });
   const auto late = apply_at(g.root, &disk);
   CHECK(edited && late.outcome == "failed" && late.error.find(mod) != std::string::npos);
   CHECK(g.journal().current->number == 1 && !g.journal().pending);
   CHECK(g.read(mod).starts_with("X"));
-  const auto repair = apply_at(g.root);
-  CHECK(repair.outcome == "deployed" && has_change(repair, "put-back", mod));
+  // The edit kept the file's size and its time, so the next update takes it for the loader's file, as
+  // every start does (ADR 0392): it goes to the rollback copy, and its bytes are kept there. Deleting
+  // that copy later reads it first and keeps it.
+  const auto update = apply_at(g.root);
+  CHECK(update.outcome == "deployed" && has_change(update, "replace", mod));
+  CHECK(g.read(mod) == "#usda v2\n");
+  const auto j = g.journal();
+  CHECK(nl::fs::read_file(nl::fs::join(g.root, j.previous_backup + "/" + mod), 1 << 20).starts_with("X"));
+}
+
+TEST_CASE("deploy: a root file replaced by an update is held closed to writers until it moves (ADR 0392)") {
+  Game g("deploy_held_replace");
+  version_1(g);
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  version_2(g);
+  const std::string mod = kModDir + "mod.usda";
+  const auto alias = g.dir / "writer.usda";
+  sfs::create_hard_link(g.root / mod, alias);
+  bool tried = false, refused = false;
+  nl::fs::Counting disk(g_fast, [&](std::uint64_t, std::string_view op) {
+    if (op == "create_file" && !tried) {
+      tried = true;  // the file is checked by size and time and held; a writer through another name is refused
+      const HANDLE writer = CreateFileW(alias.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+      refused = writer == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
+      if (writer != INVALID_HANDLE_VALUE) CloseHandle(writer);
+    }
+  });
+  const auto update = apply_at(g.root, &disk);
+  CHECK(tried && refused);
+  CHECK(update.outcome == "deployed" && has_change(update, "replace", mod));
+  CHECK(g.read(mod) == "#usda v2\n");
+  CHECK(nl::fs::read_file(nl::fs::join(g.root, "native-loader/backup/2/" + mod), 1 << 20) == "#usda v1\n");
 }
 
 TEST_CASE("review: verified deletion and backup rename do not take the new occupant of a name") {
@@ -3269,4 +3310,180 @@ TEST_CASE("deploy faults: user withdrawals that do not wait, interrupted, failin
   CHECK(prune_fails > 5);
   CHECK(hold_kills > 10);
   CHECK(hold_fails > 10);
+}
+
+// --- ADR 0392: an account switch and a re-check cost what changed, not what is installed -------------
+
+namespace {
+
+// Another root-files package, as a second Steam account's subscription would bring.
+Pkg other_mods(const std::string& version, const Files& files) {
+  return {"test-mods-b", version, "[\"root-files\"]", ", \"root_files\": [{\"path\": \"rtx-remix/mods/test_mod_b\"}]", files};
+}
+const std::string kModB = "native/root/rtx-remix/mods/test_mod_b/";
+const std::string kModDirB = "rtx-remix/mods/test_mod_b/";
+
+// A game with a runtime and two root-files packages, each account wanting one of them. `size` is the
+// size of each package's big texture.
+struct Accounts {
+  Accounts(const Game& game, std::size_t size) : g(game), a(size, 'a'), b(size, 'b') {
+    g.add("runtime.gma", runtime("1.0.0", "MZ" + std::string(size, 'r')));
+    g.add("mods.gma", mods("1.0.0", {{kMod + "mod.usda", "#usda a\n"}, {kMod + "a.dds", a}}));
+    g.add("modsb.gma", other_mods("1.0.0", {{kModB + "mod.usda", "#usda b\n"}, {kModB + "b.dds", b}}));
+  }
+  void first() const { g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods.gma"}); }
+  void second() const { g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/modsb.gma"}); }
+
+  const Game& g;
+  std::string a, b;
+};
+
+void later_time(const sfs::path& file) {
+  sfs::last_write_time(file, sfs::last_write_time(file) + std::chrono::seconds(10));
+}
+
+}  // namespace
+
+TEST_CASE("deploy: an account switch moves packages aside and back without reading or unpacking them (ADR 0392)") {
+  Game g("deploy_switch");
+  const Accounts accounts(g, std::size_t{1} << 20);
+  accounts.first();
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+
+  accounts.second();
+  const auto to_second = apply_at(g.root);
+  CHECK(to_second.outcome == "deployed");
+  CHECK(has_change(to_second, "remove", kModDir + "a.dds"));
+  CHECK(to_second.verified_bytes == 0);  // a.dds moved aside unread; the unchanged runtime's payload is not read either
+  CHECK(to_second.unpacked_bytes >= accounts.b.size());  // b is new to this install
+  CHECK(g.read(kModDirB + "b.dds") == accounts.b);
+  CHECK(!g.has(kModDir + "a.dds"));
+
+  accounts.first();
+  nl::fs::Counting counting(nl::fs::win32());
+  const auto to_first = apply_at(g.root, &counting);
+  CHECK(to_first.outcome == "deployed");
+  CHECK(to_first.unpacked_bytes == 0);  // a's files came back from the rollback copy
+  CHECK(to_first.verified_bytes == 0);
+  CHECK(mentions(to_first.notes, "2 files (" + std::to_string(accounts.a.size() + 8) + " bytes) moved back from the rollback copy"));
+  CHECK(has_change(to_first, "add", kModDir + "a.dds"));
+  CHECK(g.read(kModDir + "a.dds") == accounts.a);
+  CHECK(!g.has(kModDirB + "b.dds"));
+  CHECK(!g.has("native-loader/staging"));
+
+  accounts.second();
+  const auto again = apply_at(g.root);
+  CHECK(again.outcome == "deployed");
+  CHECK(again.unpacked_bytes == 0);
+  CHECK(g.read(kModDirB + "b.dds") == accounts.b);
+
+  // Every record matches its file, nothing waits for deletion, and the next start has nothing to do.
+  const auto j = g.journal();
+  CHECK(j.retired.empty());
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+  const auto settled = apply_at(g.root);
+  CHECK(settled.outcome == "unchanged");
+  CHECK(settled.operations == 0);
+  CHECK(settled.verified_bytes == 0);
+}
+
+TEST_CASE("deploy: a rollback copy that changed since it was moved aside is unpacked again (ADR 0392)") {
+  Game g("deploy_switch_changed_copy");
+  const Accounts accounts(g, 4096);
+  accounts.first();
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  accounts.second();
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  // The rollback copy of a.dds no longer has the time recorded: it is not trusted, and comes from the package.
+  const auto aside = sfs::path(nl::fs::join(g.root, "native-loader/backup/2/" + kModDir + "a.dds"));
+  REQUIRE(sfs::exists(aside));
+  write_file(aside, std::string(4096, 'x'));
+  accounts.first();
+  const auto back = apply_at(g.root);
+  CHECK(back.outcome == "deployed");
+  CHECK(back.unpacked_bytes == accounts.a.size());  // a.dds unpacked; mod.usda still came from the copy
+  CHECK(mentions(back.notes, "1 files (8 bytes) moved back from the rollback copy"));
+  CHECK(g.read(kModDir + "a.dds") == accounts.a);
+  CHECK(apply_at(g.root).outcome == "unchanged");
+}
+
+TEST_CASE("deploy: a file whose time changed is read once and its record takes the new time (ADR 0392)") {
+  Game g("deploy_new_time");
+  const Accounts accounts(g, std::size_t{1} << 20);
+  accounts.first();
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  const auto file = sfs::path(nl::fs::join(g.root, kModDir + "a.dds"));
+  later_time(file);  // the same bytes: a copy tool, a restore or a drive's own time keeping
+
+  const auto first = apply_at(g.root);
+  CHECK(first.outcome == "unchanged");
+  CHECK(first.verified_bytes == accounts.a.size());  // read once
+  CHECK(mentions(first.notes, "1 files have the bytes the loader placed but a new time"));
+  const auto j = g.journal();
+  const auto record = std::find_if(j.current->files.begin(), j.current->files.end(),
+                                   [&](const nl::journal::File& f) { return f.path == kModDir + "a.dds"; });
+  REQUIRE(record != j.current->files.end());
+  CHECK(record->mtime == nl::fs::stat(file).mtime);
+
+  nl::fs::Counting counting(nl::fs::win32());
+  const auto second = apply_at(g.root, &counting);
+  CHECK(second.outcome == "unchanged");
+  CHECK(second.verified_bytes == 0);  // trusted by size and time again
+  CHECK(counting.operations() == 0);
+  CHECK(nl::deploy::status(g.root, true).drift.empty());
+}
+
+TEST_CASE("deploy: an update moves the files it replaces aside without reading them (ADR 0392)") {
+  Game g("deploy_replace_unread");
+  const std::string one(std::size_t{1} << 20, '1'), two(std::size_t{1} << 20, '2');
+  g.add("runtime.gma", runtime("1.0.0", "MZ-one"));
+  g.add("mods.gma", mods("1.0.0", {{kMod + "a.dds", one}}));
+  g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods.gma"});
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  g.add("mods.gma", mods("1.1.0", {{kMod + "a.dds", two}}));
+  const auto update = apply_at(g.root);
+  CHECK(update.outcome == "deployed");
+  CHECK(has_change(update, "replace", kModDir + "a.dds"));
+  CHECK(update.verified_bytes < 1024);
+  CHECK(g.read(kModDir + "a.dds") == two);
+  CHECK(nl::deploy::rollback(g.root).outcome == "rolled-back");
+  CHECK(g.read(kModDir + "a.dds") == one);
+}
+
+TEST_CASE("deploy: a withdrawn file the player changed is still left in place (ADR 0392)") {
+  Game g("deploy_withdraw_edited");
+  const Accounts accounts(g, 4096);
+  accounts.first();
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  // One edit changes the size, the other only the bytes and the time: both are read and kept by the player.
+  write_file(nl::fs::join(g.root, kModDir + "mod.usda"), "#usda a, edited by the player\n");
+  write_file(nl::fs::join(g.root, kModDir + "a.dds"), std::string(4096, 'e'));
+  accounts.second();
+  const auto withdrawn = apply_at(g.root);
+  CHECK(withdrawn.outcome == "deployed");
+  CHECK(g.read(kModDir + "mod.usda") == "#usda a, edited by the player\n");
+  CHECK(g.read(kModDir + "a.dds") == std::string(4096, 'e'));
+  CHECK(!has_change(withdrawn, "remove", kModDir + "a.dds"));
+}
+
+TEST_CASE("deploy faults: an account switch back, taken from the rollback copy, interrupted or failing anywhere (ADR 0392)") {
+  Game g("deploy_kill_switch");
+  const Accounts accounts(g, 64);
+  accounts.first();
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  accounts.second();
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  accounts.first();
+  const sfs::path before = g.dir / "before";
+  copy_tree(g.root, before);
+  {
+    // The copies keep the files' times, so every run below takes a's files back from the rollback copy.
+    const sfs::path probe = g.dir / "probe";
+    copy_tree(before, probe);
+    const auto r = apply_at(probe);
+    REQUIRE(r.outcome == "deployed");
+    REQUIRE(r.unpacked_bytes == 0);
+  }
+  CHECK(interrupt_everywhere(g.dir / "kill", before, kApply, 2) > 10);
+  CHECK(fail_everywhere(g.dir / "fail", before, kApply) > 10);
 }

@@ -185,6 +185,12 @@ struct Run {
   // Sources verified for a new generation or rollback stay closed to writers through the commit.
   std::vector<std::unique_ptr<fs::StableFile>> payload_handles;
   std::map<std::string, std::unique_ptr<fs::StableFile>> fresh_files, staged_links;
+  // The loader's own files checked by size and time while held closed to writers (ADR 0392): a
+  // removal, a replacement or a file taken back from the rollback copy moves this very file without
+  // reading it again. Kept by the move's source until it moves, then by its target until the commit,
+  // so that an undo in this run moves the same file back.
+  std::map<std::string, std::unique_ptr<fs::StableFile>> held_moves, moved_held;
+  std::uint64_t taken_back_files = 0, taken_back_bytes = 0;  // moved back from the rollback copy (ADR 0392)
   using PackageHash = std::pair<std::string, std::string>;
   std::map<PackageHash, std::set<std::string>> private_names;
   std::set<PackageHash> damaged;
@@ -306,6 +312,12 @@ void undo(Run& run, const Step& step, std::size_t i, const DirClaims& claims, bo
     return;
   }
   parents.pin(from);
+  // A file this run moved through a held handle goes back through it: the same file (ADR 0392).
+  if (const auto held = run.moved_held.find(step.to); completed && held != run.moved_held.end()) {
+    run.disk.rename(*held->second, from, parents);
+    run.moved_held.erase(held);
+    return;
+  }
   const bool directory = step.sha256.empty();
   if (directory != fs::stat(to).directory || (directory && !fs::empty_directory(to))) return;
   fs::StableFile source(to, directory ? fs::StableFile::Access::directory : fs::StableFile::Access::mutate);
@@ -519,6 +531,8 @@ void finish(Run& run) {
   run.fresh_files.clear();
   run.staged_links.clear();
   run.payload_handles.clear();
+  run.held_moves.clear();
+  run.moved_held.clear();
   try {
     collect(run);
   } catch (const std::exception& e) {
@@ -606,6 +620,14 @@ void place_step(Run& run, const Step& step, std::size_t i, std::uint64_t tx, con
   }
   const auto from = run.at(step.from);
   parents.pin(from);
+  const auto held = run.held_moves.find(step.from);
+  if (held != run.held_moves.end()) {
+    // Checked by size and time and held closed to writers since (ADR 0392): this very file moves.
+    run.disk.rename(*held->second, target, parents);
+    run.moved_held[step.to] = std::move(held->second);
+    run.held_moves.erase(held);
+    return;
+  }
   const auto fresh = run.fresh_files.find(step.from);
   if (fresh != run.fresh_files.end()) {
     // This is the same non-write-shared kernel file that received and flushed the hashed bytes.
@@ -678,11 +700,13 @@ bool transact(Run& run, Journal next, const std::vector<Step>& steps, std::uint6
     run.payload_handles.clear();
     run.staged_links.clear();
     run.fresh_files.clear();
+    run.held_moves.clear();  // not moved yet; the moved ones stay held for the undo below
     run.report.outcome = "failed";
     run.report.error = e.what();
     record_space_error(run, e);
     try {
       while (completed) { --completed; undo(run, steps[completed], completed, claims, true); }
+      run.moved_held.clear();
       j.pending.reset();
       journal::save(run.disk, run.root, j);
       run.report.error += "; the change was undone";
@@ -690,9 +714,12 @@ bool transact(Run& run, Journal next, const std::vector<Step>& steps, std::uint6
       if (!run.report.space_failure) record_space_error(run, again);
       run.report.error += std::string("; undoing it failed too (") + again.what() + "), so the next run finishes undoing it";
     }
+    run.moved_held.clear();
     return false;
   }
   run.payload_handles.clear();  // a retired generation may name a file we held via another link
+  run.held_moves.clear();
+  run.moved_held.clear();
   run.journal = std::move(next);
   return true;
 }
@@ -904,6 +931,32 @@ bool private_folder(const journal::Package& p) {
 
 bool placed(const fs::Stat& s, const File& f) {
   return s.exists && !s.directory && !s.link && s.size == f.size && s.mtime == f.mtime;
+}
+
+// The loader's own file at `relative`, held closed to writers, if its size and time are still the
+// ones recorded (ADR 0392); null when they are not, when it is gone, or when another program has it
+// open for writing. A null answer sends the caller back to reading the file's SHA-256.
+std::unique_ptr<fs::StableFile> hold_unchanged(Run& run, std::string_view relative, const File& record) {
+  try {
+    fs::refuse_links(run.root, relative);
+    auto held = std::make_unique<fs::StableFile>(run.at(relative), fs::StableFile::Access::mutate);
+    if (!placed(held->info(), record)) return nullptr;
+    return held;
+  } catch (const fs::Error&) {
+    return nullptr;
+  }
+}
+
+// The time of a file that kept the size and SHA-256 recorded but not the time (ADR 0392): read under
+// one handle closed to writers, so the time found goes with the bytes hashed. nullopt when the bytes
+// changed; throws fs::Error when the file cannot be read that way.
+std::optional<std::uint64_t> same_bytes_since(Run& run, std::string_view relative, const File& record) {
+  fs::refuse_links(run.root, relative);
+  fs::StableFile file(run.at(relative));
+  const fs::Stat info = file.info();
+  if (!info.exists || info.directory || info.link || info.size != record.size) return std::nullopt;
+  if (file.hash().sha256 != record.sha256) return std::nullopt;
+  return info.mtime;
 }
 
 // Keep only journal names inside the owning package's private version directories. A normalized
@@ -1147,6 +1200,9 @@ struct RootPlan {
   const File* current = nullptr;  // the current generation's record
   Act act = Act::install;
   std::uint64_t mtime = 0;  // adopt, put_back, take_over: the file's time
+  // keep: the time found, when only the time changed and the bytes are the ones recorded; the record
+  // takes it, so later starts check the file by size and time again instead of reading it (ADR 0392)
+  std::optional<std::uint64_t> seen_mtime;
   bool missing = false;     // drop: the file is gone
   bool linked = false;      // drop: its path passes through a link now
   // put_back, take_over: the file in place, and where it goes (journal::kOriginals for the first file
@@ -1209,7 +1265,16 @@ RootPlan decide(Run& run, const Planned::Root& r, const File* current, std::uint
     rp.act = Act::install;
   } else if (current) {
     if (current->sha256 == r.info.sha256) {
-      if ((s.size == current->size && s.mtime == current->mtime) || unchanged(run, r.path, *current, true)) {
+      bool same = s.size == current->size && s.mtime == current->mtime;
+      if (!same && s.size == current->size) {
+        try {
+          rp.seen_mtime = same_bytes_since(run, r.path, *current);
+          same = rp.seen_mtime.has_value();
+        } catch (const fs::Error&) {
+          same = unchanged(run, r.path, *current, true);  // open for writing elsewhere: read it as before
+        }
+      }
+      if (same) {
         rp.act = Act::keep;
       } else {
         rp.act = create_only ? Act::keep_edited : current->adopted ? Act::take_over : Act::put_back;
@@ -1218,6 +1283,9 @@ RootPlan decide(Run& run, const Planned::Root& r, const File* current, std::uint
       rp.act = Act::keep;  // never replaced, not even by a new version
     } else if (current->adopted) {
       rp.act = Act::take_over;  // the user's file, which the package no longer matches
+    } else if (auto held = hold_unchanged(run, r.path, *current)) {
+      rp.act = Act::replace;  // as placed, by size and time; held closed to writers until it moves (ADR 0392)
+      run.held_moves[r.path] = std::move(held);
     } else {
       rp.act = unchanged(run, r.path, *current, true) ? Act::replace : Act::put_back;
     }
@@ -1273,7 +1341,16 @@ std::vector<RootPlan> check_roots(Run& run, const std::vector<Planned>& planned,
       rp.info = {f.size, f.sha256};
       rp.linked = through_link(run, f.path);
       rp.missing = !rp.linked && !run.stat(f.path).exists;
-      rp.act = !rp.linked && !f.adopted && unchanged(run, f.path, f, true) ? Act::remove : Act::drop;
+      if (rp.linked || rp.missing || f.adopted) {
+        rp.act = Act::drop;
+      } else if (auto held = hold_unchanged(run, f.path, f)) {
+        // As placed, by size and time: moved aside without being read, held closed to writers until
+        // it moves. Its bytes are read only if it is ever deleted (collect) (ADR 0392).
+        rp.act = Act::remove;
+        run.held_moves[f.path] = std::move(held);
+      } else {
+        rp.act = unchanged(run, f.path, f, true) ? Act::remove : Act::drop;
+      }
       out.push_back(std::move(rp));
     }
   }
@@ -1520,6 +1597,60 @@ std::optional<std::string> carry_conflict(const Generation& current, const plann
 // One planning pass of apply. Throws Broken to have a package re-planned as broken. `release_hold`:
 // a rollback's hold is in place and the plan no longer names the packages it came from, so the hold
 // ends with this run, which therefore writes the journal even when it changes nothing else.
+// Kept files whose time changed while their bytes did not: the current generation's records, and the
+// previous generation's records of the same files in place, take the time found (ADR 0392). Returns
+// how many files had it.
+std::size_t refresh_times(Journal& journal, const std::vector<RootPlan>& roots) {
+  std::map<std::string, std::uint64_t> seen;  // folded path @ SHA-256 -> the time found
+  for (const RootPlan& r : roots) {
+    if (r.act == Act::keep && r.seen_mtime && r.current) seen[fold(r.path) + "@" + r.current->sha256] = *r.seen_mtime;
+  }
+  if (seen.empty()) return 0;
+  for (std::optional<Generation>* g : {&journal.current, &journal.previous}) {
+    if (!*g) continue;
+    for (File& f : (*g)->files) {
+      const auto found = is_payload(f.path) ? seen.end() : seen.find(fold(f.path) + "@" + f.sha256);
+      if (found != seen.end()) f.mtime = found->second;
+    }
+  }
+  return seen.size();
+}
+
+// Root files the plan places that the rollback copy holds byte for byte (a package an account switch
+// withdrew and wants again, an update undone): moved back from there instead of unpacked again
+// (ADR 0392). The caller asks only when this run drops the previous generation anyway, so no rollback
+// target loses its copy. Each file is checked by its recorded size and time and held closed to writers
+// until it moves; one that fails the check is unpacked as before.
+void take_back(Run& run, const std::vector<Planned>& planned, const std::vector<RootPlan>& roots, StagedByPackage& staged) {
+  if (!run.journal.previous || run.journal.previous_backup.empty()) return;
+  std::set<std::string> in_place;  // the current generation's files: a previous file among them was not moved aside
+  if (run.journal.current) {
+    for (const File& f : run.journal.current->files) in_place.insert(fold(f.path) + "@" + f.sha256);
+  }
+  std::map<std::string, const File*> aside;  // folded path @ SHA-256 -> the previous generation's record
+  for (const File& f : run.journal.previous->files) {
+    const std::string key = fold(f.path) + "@" + f.sha256;
+    if (!f.adopted && !is_payload(f.path) && !in_place.count(key)) aside.emplace(key, &f);
+  }
+  if (aside.empty()) return;
+  for (const RootPlan& r : roots) {
+    if (!places(r.act) || r.planned == kNoPackage) continue;
+    const auto found = aside.find(fold(r.path) + "@" + r.info.sha256);
+    if (found == aside.end()) continue;
+    StagedFiles& done = staged[planned[r.planned].index];
+    const std::string key = fold(r.package_path);
+    if (done.count(key)) continue;
+    const File& kept = *found->second;
+    const std::string from = run.journal.previous_backup + "/" + kept.path;
+    auto held = hold_unchanged(run, from, kept);
+    if (!held) continue;
+    done.emplace(key, Staged{from, kept.sha256, kept.size, kept.mtime});
+    run.held_moves[from] = std::move(held);
+    ++run.taken_back_files;
+    run.taken_back_bytes += kept.size;
+  }
+}
+
 void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedByPackage& staged, bool release_hold,
                  const std::set<std::string>& carried = {}, bool withdraw_only = false) {
   run.staging_space = {};
@@ -1540,6 +1671,11 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     }
   }
   std::vector<RootPlan> roots = check_roots(run, planned, tx, carried);
+  const std::size_t refreshed = run.dry_run ? 0 : refresh_times(run.journal, roots);
+  if (refreshed) {
+    run.note(std::to_string(refreshed) + " files have the bytes the loader placed but a new time; their records take it, "
+             "so later starts check them by size and time again instead of reading them");
+  }
   legacy::Migration migration;
   if (!withdraw_only && std::any_of(plan.decisions.begin(), plan.decisions.end(),
                   [](const planner::Decision& d) { return d.active && d.activate_runtime; })) {
@@ -1640,6 +1776,8 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       run.journal.hold.reset();
       journal::save(run.disk, run.root, run.journal);
       run.note("the hold after the rollback has ended: the planned packages are no longer the ones it rolled back from");
+    } else if (refreshed) {
+      journal::save(run.disk, run.root, run.journal);
     }
     // An earlier pass of this run staged a package that then failed its checks and was planned
     // without it, which left nothing to do: its bytes go now, not at the next run (NLCORE-02).
@@ -1648,11 +1786,16 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   }
 
   // A no-op needs only activation's direct size/time checks. A new generation using an old
-  // folder needs its actual bytes, even if an edit preserved both of those attributes.
+  // folder needs its actual bytes, even if an edit preserved both of those attributes: a folder
+  // another version or an older generation left. A package the current generation has as it is, in
+  // the same folder, is the no-op's case and keeps its checks (ADR 0392): another package changed.
   run.listings.forget();
   records.clear();
   for (Planned& p : planned) {
-    if (!p.payload.empty() && !reuse_payload(run, p, true)) fresh_payload(run, p, tx);
+    const bool as_current = std::any_of(cur.packages.begin(), cur.packages.end(), [&](const journal::Package& c) {
+      return c.id == p.record.id && c.manifest_sha256 == p.record.manifest_sha256 && c.payload == p.record.payload;
+    });
+    if (!p.payload.empty() && !reuse_payload(run, p, !as_current)) fresh_payload(run, p, tx);
     records.push_back(p.record);
   }
   add_carried(records);
@@ -1691,6 +1834,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     run.try_links = false;
     run.note("volume space information unavailable; staging by extraction with the filesystem's write checks");
   }
+  if (wanted != package_set(cur.packages)) take_back(run, planned, roots, staged);
   for (std::size_t i = 0; i < planned.size(); ++i) {
     targets.push_back(staging_targets(planned[i], i, roots, tx));
     link_unchanged(run, planned[i], tx, staged[planned[i].index]);
@@ -1726,6 +1870,9 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       if (!done.count(target.first)) missing.insert(target.first);
     }
     if (missing.empty()) continue;
+    for (const auto& file : planned[i].package->manifest.files) {
+      if (missing.count(fold(file.first))) run.report.unpacked_bytes += file.second.size;
+    }
     StagingSink sink(run, planned[i].package->manifest, targets[i], done);
     try {
       planned[i].package->contents->extract(missing, sink);
@@ -1941,6 +2088,10 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
   list_packages(run.report, records);
   append(run.report.changes, changes);
   append(run.report.notes, notes);
+  if (run.taken_back_files) {
+    run.report.notes.push_back(std::to_string(run.taken_back_files) + " files (" + std::to_string(run.taken_back_bytes) +
+                               " bytes) moved back from the rollback copy instead of unpacked again");
+  }
   finish(run);
 }
 
@@ -2232,6 +2383,7 @@ void check_last_good(Run& run) {
 // Runs a command; anything that goes wrong (other than an invalid journal) becomes a failed report.
 template <class Body>
 Report guarded(Run& run, Body&& body) {
+  const std::uint64_t hashed_before = fs::hashed_bytes();
   try {
     body();
   } catch (const journal::Error&) {
@@ -2245,6 +2397,7 @@ Report guarded(Run& run, Body&& body) {
   if (!run.report.activation_error.empty()) run.note(run.report.activation_error);
   if (!run.listings.fallback_note().empty()) run.note(run.listings.fallback_note());
   run.report.operations = run.disk.operations();
+  run.report.verified_bytes = fs::hashed_bytes() - hashed_before;
   return std::move(run.report);
 }
 

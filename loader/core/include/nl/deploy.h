@@ -82,6 +82,10 @@ struct Report {
   std::string error;                  // why it failed or was refused
   std::string activation_error;       // this start found damage in the generation still selected
   std::uint64_t operations = 0;       // file-system changes made; 0 means nothing was written
+  // What else the command cost (ADR 0392): bytes it read back from files on disk to check their
+  // SHA-256, and bytes it unpacked from packages into staging.
+  std::uint64_t verified_bytes = 0;
+  std::uint64_t unpacked_bytes = 0;
   BlockedBy blocked_by = BlockedBy::none;
   std::optional<SpaceFailure> space_failure;
   // This run withdrew packages instead of keeping the generation (ADR 0313): other packages were

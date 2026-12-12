@@ -340,9 +340,11 @@ HANDLE open_for_reading(const Path& file, DWORD sharing = FILE_SHARE_READ | FILE
   return handle;
 }
 
+std::atomic<std::uint64_t> g_hashed_bytes{0};
+
 Hash read_hash(HANDLE handle, const Path& file) {
   sha256::Hasher hasher;
-  std::vector<unsigned char> buffer(64 * 1024);
+  std::vector<unsigned char> buffer(1024 * 1024);
   Hash out;
   for (;;) {
     DWORD got = 0;
@@ -352,6 +354,7 @@ Hash read_hash(HANDLE handle, const Path& file) {
     if (got == 0) break;
     hasher.update(buffer.data(), got);
     out.size += got;
+    g_hashed_bytes.fetch_add(got, std::memory_order_relaxed);
   }
   out.sha256 = hasher.finish_hex();
   return out;
@@ -363,6 +366,8 @@ Hash hash_file(const Path& file) {
   const Handle handle{open_for_reading(file)};
   return read_hash(handle.value, file);
 }
+
+std::uint64_t hashed_bytes() noexcept { return g_hashed_bytes.load(std::memory_order_relaxed); }
 
 StableFile::StableFile(const Path& file, bool allow_rename)
     : path_(file), handle_(open_for_reading(file, FILE_SHARE_READ | (allow_rename ? FILE_SHARE_DELETE : 0))) {}

@@ -6,6 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX fixes: their own map interface, with or without NikNaks (2026-12-11)
+
+- **Every RTX map feature works whether or not you subscribe to NikNaks.** The RTX fixes read the map through an
+  interface of their own: with NikNaks loaded (your subscription, or a server that sends it) it asks NikNaks, and
+  without it the fixes' own reader. Map lights, the world mesh, displacements, static props, the 3D sky box, material
+  categories, ToPBR's material lists and the spawn markers come out the same either way, and nothing in the package
+  stands in for NikNaks any more.
+- **Nothing is culled while you are outside the map** (noclip through a wall): the static props and world mesh of the
+  RTX fixes no longer cull with the last place inside the map, or with nothing at all.
+- `rtx_map_source reader` makes the fixes use their own reader even with NikNaks loaded (for tests) and replaces
+  `rtx_niknaks_fallback`; `rtx_look_hash` on a displacement finds it with or without NikNaks.
+
 ### RTX fixes: NikNaks from its own Workshop item, no longer inside the package (2026-12-11)
 
 - **The RTX package no longer carries NikNaks**, Nak2's map library that the RTX fixes use: its licence does not allow

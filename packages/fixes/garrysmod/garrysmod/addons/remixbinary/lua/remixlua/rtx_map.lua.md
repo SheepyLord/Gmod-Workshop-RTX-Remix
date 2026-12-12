@@ -39,7 +39,7 @@ never change a shared record.
 | `StaticProps()` | Shared records `{ index, model, origin, angles, skin, solid, flags, scale, color, lighting_origin, fade_min, fade_max, mins, maxs }`; `mins`/`maxs` the model's box in its own space, scaled (±16 when the model cannot be read), read from the model only when first asked for |
 | `StaticPropsNear(pos, radius)` | The props whose origin lies within `radius` |
 | `WorldLights()` | Shared records of the lights the map was compiled with, the HDR set when HDR is on and the map has one: `origin`, `intensity` (a Vector), `normal`, `cluster`, `type`, `style`, `stopdot`, `stopdot2`, `exponent`, `radius`, `constant_attn`, `linear_attn`, `quadratic_attn`, `flags`, `texinfo`, `owner`, as Valve's map format names them |
-| `Contents(pos)` | The `CONTENTS_` flags at a position |
+| `Contents(pos)` | The `CONTENTS_` flags of the leaf a position is in (a detail brush, which splits no leaf, does not count) |
 | `Cluster(pos)` | The visibility cluster, -1 outside the map |
 | `Leaf(pos)` | The leaf's number, to tell when a position moves into another leaf |
 | `Visible(pos)` | `{ [cluster] = true }` for the clusters seen from the position's cluster, its own included; nil outside. One shared table per cluster while it is kept (the last 128 clusters asked about) |

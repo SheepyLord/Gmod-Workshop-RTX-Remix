@@ -13637,6 +13637,35 @@ package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `
 - **The package without NikNaks**: 2,404 files, 3,508,346,614 bytes, 564,135 fewer than
   `0.0.0-dev.20261211212330+f9ceb15b` (the 42 files of `addons/niknaks`, the banner the largest).
 
+## What the fixes took from NikNaks' answers, found while giving them their own map interface (2026-12-11, Claude; [ADR 0390](decisions/0390-the-rtx-fixes-own-map-interface.md))
+
+- **`FindByClass` is a pattern match.** NikNaks 0.73's `FindByClass(name)` compares with `string.match`, so "light"
+  returned every class containing it (`light`, `light_spot`, `light_environment`, `light_dynamic`, `point_spotlight`,
+  `env_lightglow`, `info_lighting`): 142 entities on gm_construct. The light updater's further searches for
+  `light_spot`, `light_environment` and `light_dynamic` only listed some of those again (about 171 entries on
+  gm_construct) and made no further helper, since `known_lights` is keyed by class and origin. The interface matches a
+  class exactly; the updater keeps every class containing "light", each once.
+- **Values the fixes used as numbers.** With NikNaks, a light's `style` was a number; as text a switchable light's
+  "32" was read by the map light animator as a pattern of non-letters and held at half brightness. The interface keeps
+  values as text, and the callers convert them (`style`, `pitch`, `_pitch`, `yaw`, `angle`, `range`, `cone`).
+- **Displacements in leafs outside the map.** Over 90 Workshop maps and gm_construct and gm_flatgrass, read offline
+  with the reader's rule (a displacement belongs to the leafs its base face's box touches): all 8,019 displacements
+  touch some leaf, 343 touch only leafs outside the map (4 of 110 on gm_construct), and on 6 maps a displacement
+  material appears only on those (gm_combine_onslaught_v2, bl6, day_one, the Site 19 maps, gm_flux2). Callers that
+  want every displacement ask for `Displacements()`, not the surfaces of leafs inside the map.
+- **NikNaks' face drawing test.** 0.98's `ShouldRender()` is false for the nodraw (0x80) and skip (0x200) flags; the
+  interface's `drawn` follows it from both sources. NikNaks gives a face without a texture name the `__error`
+  material; the world renderer drew it with that, and skips it now, as it did with the reader.
+- **Displacement vertices' extra fields.** NikNaks' displacement vertices carry lightmap coordinates (`u1`, `v1`),
+  which the displacement renderer passed on as a second texture coordinate (`mesh.TexCoord(1, ...)`); Remix does not use
+  it, and the interface does not give it.
+- **The eye outside the map.** NikNaks' `PVSForOrigin` outside the map returned a table holding only `__map`, which the
+  render core took for a valid set: every world static prop was culled. Its `PointInLeafCache` kept the last leaf while
+  the eye stayed inside that leaf's box, so a neighbouring cluster's set could stay in use.
+- **Not changed, found in passing:** `render_core.lua`'s `_AABBClipOnePlane` uses `minSide and (x < limit) or (x > limit)`;
+  on the min planes a vertex strictly inside reads as outside, so `ClipTrianglesOutsideAABB` never splits a triangle and
+  only drops triangles wholly inside the box (the same before this change).
+
 ## What USD and the runtime accept of a Remix mod layer (2026-12-08, Claude; the content-pack skill's `check_pack.py`)
 
 - **Where the runtime reads materials.** `rtx_mod_usd.cpp` (the runtime fork at `e40f22e1b`, 2026-12-04) takes the

@@ -341,11 +341,12 @@ local function leafOutside(leaf)
     return leaf.cluster < 0 and bit.band(leaf.contents, CONTENTS_SOLID) ~= 0
 end
 
--- The CONTENTS_ flags at a position.
+-- The CONTENTS_ flags of the leaf a position is in (a detail brush, which splits no leaf, does not count).
 function M.Contents(pos)
     if state.source == "niknaks" then return state.nk:PointContents(pos) or 0 end
     if not fromReader() then return 0 end
-    return R.ContentsAt(pos)
+    local leaf = M.Leafs()[R.LeafAt(pos, 0)]
+    return leaf and leaf.contents or 0
 end
 
 -- The visibility cluster of a position; -1 outside the map.
@@ -422,6 +423,32 @@ end
 
 -- Surfaces ---------------------------------------------------------------------------------------------------------
 
+-- A brush entity's model is stored in its own space; the entity that names it ("*N" in its model key) places it with
+-- its origin and angles, as the engine draws it.
+local function placements()
+    return cached("placements", function()
+        local out = {}
+        for _, e in ipairs(allEntities()) do
+            local n = isstring(e.model) and tonumber(string.match(e.model, "^%*(%d+)$"))
+            if n and n > 0 and out[n] == nil then out[n] = { origin = e.origin, angles = e.angles } end
+        end
+        return out
+    end) or {}
+end
+
+local function placed(model, pos)
+    local p = model and model > 0 and placements()[model]
+    if not p then return Vector(pos) end
+    return (LocalToWorld(pos, Angle(0, 0, 0), p.origin, p.angles))
+end
+
+local function placedNormal(model, normal)
+    local n = Vector(normal)
+    local p = model and model > 0 and placements()[model]
+    if p then n:Rotate(p.angles) end
+    return n
+end
+
 local surfaceFace = setmetatable({}, { __mode = "k" })   -- a surface record -> NikNaks' face (the NikNaks source)
 local surfaceRaw = setmetatable({}, { __mode = "k" })    -- a surface record -> the reader's face record
 
@@ -446,6 +473,7 @@ local function surfaceFromReader(raw)
         material = raw.texture or "",
         displacement = raw.dispinfo >= 0,
         world = raw.model == 0,
+        model = raw.model,
         drawn = bit.band(raw.flags, SURF_NODRAW + SURF_SKIP) == 0,
         translucent = bit.band(raw.flags, SURF_TRANS) ~= 0,
         normal = Vector(raw.normal),
@@ -460,6 +488,7 @@ local function surfaceFromNikNaks(face)
         material = asText(face:GetTexture() or ""),
         displacement = face:IsDisplacement() == true,
         world = face:IsWorld() == true,
+        model = isfunction(face.GetBModel) and tonumber(face:GetBModel()) or 0,
         drawn = face:ShouldRender() == true,
         translucent = face:IsTranslucent() == true,
         normal = copyVector(face:GetNormal()) or Vector(0, 0, 1),
@@ -509,17 +538,20 @@ function M.Surfaces()
     end) or {}
 end
 
--- A surface's corners, in a new list of new Vectors.
+-- A surface's corners in the world (a brush entity's placed by its entity), in a new list of new Vectors.
 function M.Corners(surface)
     local face = surfaceFace[surface]
+    local list
     if face then
-        local out = {}
-        for i, v in ipairs(face:GetVertexs() or {}) do out[i] = Vector(v) end
-        return out
+        list = face:GetVertexs() or {}
+    else
+        local raw = surfaceRaw[surface]
+        if not (raw and fromReader()) then return {} end
+        list = R.FaceVertices(raw.index)
     end
-    local raw = surfaceRaw[surface]
-    if not (raw and fromReader()) then return {} end
-    return R.FaceVertices(raw.index)
+    local out = {}
+    for i, v in ipairs(list) do out[i] = placed(surface.model, v) end
+    return out
 end
 
 local texinfos = {}
@@ -567,8 +599,8 @@ local function readerGrid(raw)
     return grid, surface, d
 end
 
--- A surface's triangles as a new flat list of { pos, normal, u, v }, three per triangle (texture coordinates over the
--- material's size); nil when it has none.
+-- A surface's triangles as a new flat list of { pos, normal, u, v }, three per triangle, in the world (a brush
+-- entity's placed by its entity; texture coordinates over the material's size); nil when it has none.
 function M.Triangles(surface)
     local face = surfaceFace[surface]
     if face then
@@ -597,10 +629,12 @@ function M.Triangles(surface)
     local corners = R.FaceVertices(raw.index)
     if #corners < 3 then return nil end
     local info = texinfo(raw.texinfo)
+    local normal = placedNormal(raw.model, raw.normal)
     for c = 2, #corners - 1 do
         for _, pos in ipairs({ corners[1], corners[c], corners[c + 1] }) do
+            -- Texture coordinates follow the model's own space; the position is placed in the world.
             local u, v = uvOf(info, pos)
-            out[#out + 1] = { pos = Vector(pos), normal = Vector(raw.normal), u = u, v = v }
+            out[#out + 1] = { pos = placed(raw.model, pos), normal = Vector(normal), u = u, v = v }
         end
     end
     return out

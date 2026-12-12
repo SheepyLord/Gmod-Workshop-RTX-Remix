@@ -29,6 +29,12 @@ VectorMeta.__mul = function(a, b)
 end
 VectorMeta.__eq = function(a, b) return a.x == b.x and a.y == b.y and a.z == b.z end
 function VectorMeta:DistToSqr(o) return (self.x - o.x) ^ 2 + (self.y - o.y) ^ 2 + (self.z - o.z) ^ 2 end
+-- Only turns about the vertical axis (yaw), which is all the stand-in map's brush entity has.
+function VectorMeta:Rotate(a)
+    local r = math.rad(a.y or 0)
+    local c, s = math.cos(r), math.sin(r)
+    self.x, self.y = self.x * c - self.y * s, self.x * s + self.y * c
+end
 local AngleMeta = {}
 AngleMeta.__eq = function(a, b) return a.p == b.p and a.y == b.y and a.r == b.r end
 local function Angle(p, y, r)
@@ -37,6 +43,12 @@ local function Angle(p, y, r)
 end
 local function Color(r, g, b, a) return { r = r, g = g, b = b, a = a or 255, __color = true } end
 local function near(a, b) return math.abs(a - b) < 1e-6 end
+local function vnear(a, b) return a ~= nil and near(a.x, b.x) and near(a.y, b.y) and near(a.z, b.z) end
+local function placeLocal(pos) -- the stand-in brush entity: origin 100 0 0, angles 0 90 0
+    local v = Vector(pos)
+    v:Rotate(Angle(0, 90, 0))
+    return v + Vector(100, 0, 0)
+end
 
 -- The stand-in native reader -------------------------------------------------------------------------------------
 local loads = 0
@@ -58,6 +70,7 @@ function reader.Entities()
           { "OnTrigger", "a" }, { "OnTrigger", "b" } },
         { { "classname", "light_spot" }, { "origin", "4 5 6" }, { "angles", "-90 0 0" } },
         { { "classname", "info_player_start" }, { "origin", "bad" } },
+        { { "classname", "func_brush" }, { "model", "*1" }, { "origin", "100 0 0" }, { "angles", "0 90 0" } },
     }
 end
 function reader.Textures() return { "CONCRETE/FLOOR", "TOOLS/TOOLSSKYBOX" } end
@@ -166,6 +179,11 @@ local env = setmetatable({
     bit = require("bit"),
     game = { GetMap = function() return "gm_test" end },
     render = { GetHDREnabled = function() return hdrEnabled end },
+    LocalToWorld = function(pos, ang, origin, angles)
+        local v = Vector(pos)
+        v:Rotate(angles)
+        return v + origin, Angle(angles)
+    end,
     CreateClientConVar = function(name, default)
         assert(name == "rtx_map_source" and default == "auto")
         return { GetString = function() return setting end }
@@ -220,7 +238,7 @@ local function common(source)
     check(light._light == "255 255 255 200", tag .. "key values are text")
     check(light.pitch == "-60", tag .. "a number in the map stays text: " .. tostring(light.pitch))
     check(M.Entities("light") ~= lights, tag .. "a new list each call")
-    check(#M.Entities() == 5, tag .. "every entity without a class")
+    check(#M.Entities() == 6, tag .. "every entity without a class")
     local spot = M.Entities("light_spot")[1]
     check(spot.angles == Angle(-90, 0, 0), tag .. "an entity's angles are an Angle")
     check(M.Entities("info_player_start")[1].origin == Vector(0, 0, 0), tag .. "an unreadable origin is 0 0 0")
@@ -282,6 +300,14 @@ local function common(source)
     check(byIndex[3].translucent and not byIndex[0].translucent, tag .. "translucent surfaces")
     check(byIndex[0].drawn and byIndex[4] == nil, tag .. "drawn surfaces; a leaf outside the map adds none")
     check(byIndex[0].normal == Vector(0, 0, 1), tag .. "a surface's normal")
+    local glass = byIndex[3]
+    check(glass.model == 1 and byIndex[0].model == 0, tag .. "a surface names its brush model")
+    local gc = M.Corners(glass)
+    check(vnear(gc[2], Vector(36, 0, 0)) and vnear(gc[3], Vector(36, 64, 0)),
+        tag .. "a brush entity's corners are placed by its entity")
+    local gt = M.Triangles(glass)
+    check(gt and vnear(gt[2].pos, Vector(36, 0, 0)) and near(gt[2].u, 0) and near(gt[2].v, 0.75),
+        tag .. "and its triangles, texture coordinates from the model's own space")
 
     local corners = M.Corners(byIndex[0])
     check(#corners == 4 and corners[3] == Vector(64, 64, 0), tag .. "corners")
@@ -335,6 +361,7 @@ function FaceMethods:IsWorld() return self._world end
 function FaceMethods:ShouldRender() return self._drawn end
 function FaceMethods:IsTranslucent() return self._trans end
 function FaceMethods:GetNormal() return Vector(0, 0, 1) end
+function FaceMethods:GetBModel() return self._world and 0 or 1 end
 function FaceMethods:GetVertexs() return { Vector(0, 0, 0), Vector(0, 64, 0), Vector(64, 64, 0), Vector(64, 0, 0) } end
 function FaceMethods:GenerateVertexTriangleData()
     if self._disp then
@@ -348,7 +375,8 @@ function FaceMethods:GenerateVertexTriangleData()
     local c = self:GetVertexs()
     local out = {}
     for _, i in ipairs({ 1, 2, 3, 1, 3, 4 }) do
-        out[#out + 1] = { pos = c[i], normal = Vector(0, 0, 1), u = c[i].x / 64, v = (c[i].y + 32) / 128 }
+        local pos = self._world and c[i] or placeLocal(c[i])
+        out[#out + 1] = { pos = pos, normal = Vector(0, 0, 1), u = c[i].x / 64, v = (c[i].y + 32) / 128 }
     end
     return out
 end
@@ -409,7 +437,8 @@ function MapMethods:GetEntities()
              { classname = "sky_camera", origin = Vector(100, 0, 1000), angles = Angle(0, 0, 0), scale = 16 },
              { classname = "light", origin = Vector(1, 2, 3), _light = "255 255 255 200", pitch = -60, OnTrigger = "a" },
              { classname = "light_spot", origin = Vector(4, 5, 6), angles = Angle(-90, 0, 0) },
-             { classname = "info_player_start", origin = Vector(0, 0, 0) } }
+             { classname = "info_player_start", origin = Vector(0, 0, 0) },
+             { classname = "func_brush", model = "*1", origin = Vector(100, 0, 0), angles = Angle(0, 90, 0) } }
 end
 function MapMethods:GetBrushBounds() return Vector(-500, -500, -60), Vector(500, 500, 900) end
 function MapMethods:IsAABBOutsideMap(mins) return mins.x < 0 end

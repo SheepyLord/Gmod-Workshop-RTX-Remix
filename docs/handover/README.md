@@ -7,8 +7,9 @@
   [issue40-weapon-copy-report.md](issue40-weapon-copy-report.md). The floating model is where the RTX fixes' weapon copy
   is drawn; a copy of the public build with the published package showed nothing in nine runs (two maps, two player
   models, cheats off before the map as a menu start, Hardware Skinning, a listen server, shots right after a switch); the package's Remix layer now
-  counts the player's copies as the player's at any distance (ADR 0393). Branch `issue40` (`out/worktrees/i40`). What
-  to ask the reporters is in the report.
+  counts the player's copies as the player's at any distance (ADR 0393). Branch `issue40` (`out/worktrees/i40`), pushed
+  as `5f01a0b0` after the Release gate; uploaded `0.0.0-dev.20261212235649+055c3e7f` (item 3829070317), the package the
+  game run played (digest `45104cb7`). What to ask the reporters is in the report.
 - **2026-12-11 · Claude · NikNaks out of the RTX package**, the user's request of 2026-12-11 relayed from a side chat
   and their amendment under NikNaks' licence: [niknaks-unbundle-report.md](niknaks-unbundle-report.md). Stage one
   (ADR 0389): the bundled NikNaks 0.73 removed and kept out of later packages, the fallback's table made safe for a

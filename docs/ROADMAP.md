@@ -39,7 +39,7 @@ any configuration tried (two maps, two player models, cheats as a menu start lea
 server, the first seconds after a switch). The package's Remix layer counts the player's copies as the player's at any
 distance, so the runtime's one distance test cannot put a categorized copy back in view (ADR 0393);
 `shadow_copies_session.py`'s `verify` now looks down at the weapon copy. The reporters' trigger is not known.
-[Report](handover/issue40-weapon-copy-report.md).
+Published on 2026-12-12 as `0.0.0-dev.20261212235649+055c3e7f`. [Report](handover/issue40-weapon-copy-report.md).
 
 **The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
 Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body

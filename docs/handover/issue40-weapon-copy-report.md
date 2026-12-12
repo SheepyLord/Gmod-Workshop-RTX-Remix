@@ -84,6 +84,9 @@ In every run both copies carried their categories. Learned on the way, for the n
 - The package built from the branch (`build_package.py --require-nlctl`), `0.0.0-dev.20261212223752+ec554707`:
   3,508,350,131 bytes, 106 more than the published one (the two lines), content digest `45104cb7`. Run 10 above played
   it: the runtime's log reads both distances as `1e+06`, and the copies stayed out of view.
+- Pushed to `main` as `5f01a0b0`; its publish uploaded `0.0.0-dev.20261212235649+055c3e7f` to item 3829070317, content
+  digest `45104cb7`, the package run 10 played. Steam's record of the item: 3,508,350,131 bytes, updated 2026-12-12
+  23:58 UTC.
 
 ## Not done, and what would settle it
 

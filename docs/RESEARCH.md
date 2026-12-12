@@ -13780,3 +13780,33 @@ Wine 10, 27128702 under Proton) and the RTX package `0.0.0-dev.20261209041908+36
   `cloudenabled` "0"; the game keeps `cfg/config.cfg` in Steam's remote storage (`userdata/<id>/4000/remote/cfg`), not
   in the game folder. A first launch on a new machine waits for the game's EULA (`4000_eula_0` version 10,
   `4000_eula_1` version 4 in `localconfig.vdf` once accepted) and for Steam's Vulkan shader processing.
+- **Performance under Proton 11** (2026-12-10, the test laptop: RTX 4090 Laptop GPU, i9-13980HX, NVIDIA 595.112.07,
+  GNOME 50.1 at 133 % on a 2560x1600 panel; `gm_construct`, the package's defaults, tier medium with DLSS at
+  Performance; `rtx_agent_frames 30` after 100 s): 42.2 and 41.3 fps (median 23.7-24.2 ms, p99 25.3-25.4 ms, no hitch)
+  at 3840x2400 with the GPU at 100 % and 4.5 GiB; FSR 3 frame generation 35.7 drawn and 70 shown; at 2560x1600 with the
+  runtime's vsync off 81.7 fps (12.2 / 13.9 ms), with FSR 3 frame generation and vsync 59.3 drawn and 115 shown. The
+  game's busiest threads used about a third of a core each; `taskset -a -c 0-15` (the performance cores) changed
+  nothing. Details: [proton-report.md](handover/proton-report.md#performance-under-proton-the-users-question-of-2026-12-10).
+- **GNOME's fractional scaling and X11 games**: at 133 % GNOME 50 gives Xwayland a screen of twice the logical size
+  (`xrandr`: eDP-1 3840x2400 at 239.94 Hz on a 2560x1600 panel; Mutter's `GetCurrentState`: scale 1.333, logical
+  monitor at 0,0) and scales it down, so a borderless game draws 2.25 times the panel's pixels; the loader adds
+  `-w 3840 -h 2400`. GNOME 50's `org.gnome.mutter experimental-features` lists only `kms-modifiers` and
+  `autoclose-xwayland`.
+- **Xwayland's windowed presents**: a 2560x1600 FIFO swap chain in a window on that 3840x2400 X screen ran at 57.9-58.0
+  fps in three launches with the GPU at 58-61 %; `rtx.enableVsync = 0` (present mode `IMMEDIATE`) gave 81.7 fps with
+  the GPU at 100 %. A window that does not cover the screen cannot be flipped, and Xwayland paces such presents with
+  its own timer near 60 Hz. The runtime takes the swap chain's present mode from the game's vsync
+  (`d3d9_swapchain.cpp`, `PresentationInterval`) unless `rtx.enableVsync` says otherwise.
+- **Proton and the runtime's log**: the `proton` script sets `DXVK_LOG_LEVEL=none` unless `PROTON_LOG` is set (line 1777
+  of Proton 11.0-3's script; `info` with `PROTON_LOG`), and the runtime then writes no
+  `rtx-remix/logs/remix-dxvk.log`; `DXVK_LOG_LEVEL=info` in the launch options brings it back. The same script sets
+  `WINEFSYNC=1` unless `PROTON_NO_FSYNC`; kernel 7.0-44 on Ubuntu had no `/dev/ntsync`.
+- **DLSS under Proton 11**: Super Resolution runs (internal resolution half the output, `[NUMOS] [Cloud render]
+  extent=1920x1200` at 3840x2400, no `DLSS context creation failed. Switching to TAA-U.`); Proton copies `nvngx.dll`
+  and `_nvngx.dll` from the driver into the prefix's `system32`, and the runtime deploys `nvngx_dlss.dll`,
+  `nvngx_dlssd.dll`, `nvngx_dlssg.dll`, `nvngx_dlssnr.dll` and `NvLowLatencyVk.dll`. The DLSS-NR support query fails
+  (`NVSDK_NGX_Result_FAIL_UnsupportedParameter`). The startup line `[RTX Upscaling State] startup resolved` reads
+  `1 1 1 0 0 0 1` (DLSS 0) because `publishUpscalingState` (`rtx_initializer.cpp`) runs before NGX's asynchronous
+  start finishes; the DLSS-NR warning follows 0.4-0.6 s later. Proton 11.0-3 ships `nvapi64.dll` and `nvofapi64.dll`
+  from dxvk-nvapi and nothing for `NvLowLatencyVk.dll`, which reports Reflex "Not implemented in current driver
+  installation".

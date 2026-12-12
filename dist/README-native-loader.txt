@@ -124,6 +124,16 @@ Linux (Proton)
 - Under Proton there is no DLSS frame generation and no Reflex (NVIDIA does not offer Reflex
   there), and the Model Hotloader needs Proton 11 or newer. AMD cards and the Steam Deck are not
   supported.
+- For more frames, choose Frame generation: FSR 3 in the RTX Remix tab's Remix settings, or in
+  Alt+X. In our test (an RTX 4090 Laptop GPU, gm_construct) it took the frames on screen from 42 to
+  70 at 3840x2400, with DLSS on as the default settings have it.
+- With fractional display scaling (GNOME at 125 %, 133 %, 150 % or 175 %), Windows games get a
+  screen larger than your panel and the game draws all of it. On that laptop's 2560x1600 panel at
+  133 % the game drew 3840x2400 at 42 fps; at the panel's own size it drew 82. Set the display to
+  100 % or 200 % while you play.
+- To report a problem, add DXVK_LOG_LEVEL=info to the launch options first:
+    WINEDLLOVERRIDES="winmm,wsock32=n,b" DXVK_LOG_LEVEL=info %command%
+  Without it Proton turns RTX Remix's log (rtx-remix\logs\remix-dxvk.log) off.
 
 Memory and smaller computers
 ----------------------------

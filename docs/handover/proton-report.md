@@ -131,11 +131,65 @@ options `WINEDLLOVERRIDES="winmm,wsock32=n,b" PROTON_LOG=1 %command%`, the RTX p
 ### Not tested
 
 - An AMD GPU, the Steam Deck, Proton 10 or Experimental, other Linux distributions, a Flatpak or Snap Steam.
-- DLSS Super Resolution and Ray Reconstruction were not checked in the picture (the runtime's upscaler choice stood
-  at its setting; the state line does not say whether NGX created the feature).
+- DLSS Ray Reconstruction (its support query fails: `NVSDK_NGX_Result_FAIL_UnsupportedParameter`). DLSS Super
+  Resolution runs: see [Performance under Proton](#performance-under-proton-the-users-question-of-2026-12-10).
+- Performance with the game covering a 2560x1600 screen (GNOME at 100 % or 200 %), Proton's Wayland driver
+  (`PROTON_ENABLE_WAYLAND`), other desktops, and the same laptop on Windows.
 - VR (SteamVR on Linux with Proton), multiplayer, the self-update, the Model Hotloader's imports and the worker process.
 - The loader's x86-64-branch route (`winmm.dll` at `bin\win64\gmod.exe`'s entry point) under Wine; only the default
   branch's launcher route was run.
+
+## Performance under Proton (the user's question of 2026-12-10)
+
+The user asked whether the game is at least playable under Proton, and noted that players can turn upscaling and frame
+generation on. Measured on the same machine: an RTX 4090 Laptop GPU (175 W limit; it ran at 136-152 W, 1590-2355 MHz,
+84-89 C), an i9-13980HX (8 performance and 16 efficiency cores), NVIDIA 595.112.07, kernel 7.0, GNOME 50.1 on a
+2560x1600 panel at 133 % scaling, Proton 11.0-3, the branch's loader and Hotloader natives, and the package's defaults
+for that machine (performance tier medium: DLSS at Performance, frame generation off). Each run: a launch through
+Steam, `gm_construct` loaded from the console, 100 s to settle, then the package's `rtx_agent_frames 30` (the game's
+frame times from `RealFrameTime()`; a hitch is over twice the running median and 25 ms) beside `nvidia-smi` every
+second, and a capture whose runtime overlay gives the frames shown on screen. Options came from a file the launch
+options named in `DXVK_RTX_CONFIG_FILE`; nothing in the package was changed. Scripts: `out/proton/perf_run.sh`,
+`perf_series.sh`.
+
+| Output | Frame generation | Frames drawn (fps; median, p99 ms) | Shown on screen | GPU |
+|---|---|---|---|---|
+| 3840x2400 (what GNOME gives X11 at 133 %) | off | 42.2 and 41.3 (23.7-24.2; 25.3-25.4) | 43 | 100 %, 4.5 GiB |
+| 3840x2400 | FSR 3 | 35.7 (28.1; 29.5) | 70 (65-77) | 100 %, 5.2 GiB |
+| 2560x1600 (the panel's) | off, vsync off | 81.7 (12.2; 13.9) | 82 | 100 %, 3.4 GiB |
+| 2560x1600 | off, the game's vsync | 57.9, 57.9, 58.0 (17.3; 18.5-18.9) | 58 | 58-61 % |
+| 2560x1600 | FSR 3, the game's vsync | 59.3 (16.9; 18.7) | 115 (103-123) | 100 % |
+
+- **Playable: yes.** With the package's defaults the GPU draws 42 fps at the 3840x2400 GNOME hands the game and 82 at
+  the panel's own 2560x1600; FSR 3 frame generation shows 70 and 115. Frame times are even: the 99th percentile stays
+  within 2 ms of the median, and no run had a hitch but the one below.
+- **The GPU sets the pace, not Proton.** The GPU was at 100 % in every run the vsync did not cap, while the game's
+  busiest threads each used about a third of a core. Holding every thread of the game to the performance cores
+  (`taskset`, CPUs 0-15) changed nothing (58.0 fps against 57.9). How the same laptop does on Windows was not measured.
+- **GNOME's fractional scaling costs half the frames.** At 133 %, GNOME gives X11 programs, which Wine's default driver
+  is, a screen of twice the logical size (3840x2400) and shrinks the result to the panel, so the game draws 2.25 times
+  the panel's pixels: the loader sizes the window from what the game sees (`-w 3840 -h 2400`). At 100 % or 200 %
+  scaling X11 sees 2560x1600. The loader cannot tell the panel's size from inside the game.
+- **58 fps with vsync at 2560x1600 is the test window, not the GPU.** A 2560x1600 window on the 3840x2400 X screen
+  cannot be flipped, and Xwayland paces its presents with its own timer near 60 Hz: three launches gave 57.9-58.0 fps
+  with the GPU at 58-61 %, and the runtime's vsync off (`rtx.enableVsync = 0`) gave 81.7 with the GPU at 100 %. A
+  player at 100 % or 200 % scaling gets a window that covers the screen; that was not measured.
+- **DLSS Super Resolution runs.** The runtime's internal resolution is half the output (`[NUMOS] [Cloud render]
+  extent=1920x1200` at 3840x2400, `1280x800` at 2560x1600), and no run logged `DLSS context creation failed.
+  Switching to TAA-U.` The startup state line's DLSS field reads 0 under Proton because it is written before NGX has
+  finished starting (NGX's DLSS-NR warning comes 0.4-0.6 s after it).
+- **Frame generation is FSR 3's.** DLSS frame generation and Reflex stay unavailable (above). FSR 3 doubles the frames
+  on screen at a cost of 4-5 ms a drawn frame at 3840x2400. By its logic the package's start-up hint already names
+  FSR 3 under Proton (it reads the runtime's live state: DLSS-G unsupported, FSR frame generation supported); the
+  hint was not looked at on screen in these runs.
+- **Proton turns the runtime's log off.** Without `PROTON_LOG`, Proton sets `DXVK_LOG_LEVEL=none`, which the runtime
+  obeys: no `rtx-remix/logs/remix-dxvk.log` is written. `DXVK_LOG_LEVEL=info` in the launch options brings it back
+  (used from the second run on).
+- **One outlier.** The first launch after Steam restarted drew 22.1 fps with 97 hitches while `nvidia-smi` showed
+  12.2 GiB in use and the overlay one core at 100 %; the repeat drew 41.3 fps at 4.5 GiB without a hitch. Not
+  explained, not seen again.
+- **Before the series**, another program on that machine held 14.6 of the GPU's 16 GiB: the game got 1.2 GiB and drew
+  10 fps. The user had it stopped (and left off) for these runs.
 
 ## For the release
 
@@ -189,6 +243,13 @@ options `WINEDLLOVERRIDES="winmm,wsock32=n,b" PROTON_LOG=1 %command%`, the RTX p
 > - DLSS frame generation isn't available under Proton: NVIDIA Reflex isn't, and frame generation needs it.
 > - AMD GPUs may run it slowly through Mesa's RADV. We haven't tested that.
 > - The Steam Deck isn't a realistic target for path tracing.
+>
+> Performance is close to what the GPU gives on its own: on an RTX 4090 Laptop GPU, `gm_construct` with the default
+> settings (DLSS) ran at about 82 fps at 2560x1600 and 42 fps at 3840x2400, with even frame times. FSR 3 frame
+> generation (RTX Remix > Remix settings, or Alt+X) roughly doubles the frames on screen. If your desktop uses
+> fractional scaling (GNOME at 125-175 %), Windows games get a larger screen than your panel and the game draws all
+> of it; 100 % or 200 % while you play avoids that. For a bug report, add `DXVK_LOG_LEVEL=info` to the launch
+> options: Proton turns RTX Remix's log off otherwise.
 >
 > We'll post here when the release is out. If you try it before then and something else breaks, the main menu's
 > **Copy diagnostics** and `native-loader\logs\loader.log` are the most useful things to attach. Under Proton, the log

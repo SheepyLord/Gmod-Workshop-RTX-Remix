@@ -18,6 +18,7 @@ add_executable(nl_tests
   test_gpu_diagnostics.cpp
   test_journal.cpp
   test_json.cpp
+  test_layouts.cpp
   test_legacy_detect.cpp
   test_legacy_migrate.cpp
   test_lzma.cpp

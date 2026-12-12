@@ -1,12 +1,14 @@
 """Combines native packages into one package, so a single Workshop item can carry everything a
 subscriber needs: for example the RTX Remix runtime and the RTX fixes (ADR 0016).
 
-Each --part is a package folder (native/manifest.json beside its files) or a .gma archive. The
-manifests are merged: kinds and the session extras are united, exactly one part may carry the
-runtime ("remix") and at most one ReShade ("reshade"), and no file may come from two parts. Every
-file is copied and checked against its part's manifest (size, SHA-256). The result is a package folder (--out) and/or a .gma packed
-with gmapack (--gma), with addon.json giving the Workshop title, type and tags. A content digest
-(the merged manifest without its version and name, plus the Workshop metadata) tells whether two
+Each --part is a package folder (native/manifest.json beside its files) or a .gma archive, in either
+package layout (package_layout.py). The manifests are merged: kinds and the session extras are united,
+exactly one part may carry the runtime ("remix") and at most one ReShade ("reshade"), and no file may
+come from two parts. Every file is copied and checked against its part's manifest (size, SHA-256). The
+result is a package folder (--out) and/or a .gma packed with gmapack (--gma), with addon.json giving the
+Workshop title, type and tags, in layout 1 (native/, the default) or, with --layout vanilla, in layout 2,
+which vanilla Garry's Mod mounts (ADR 0391). A content digest (the merged manifest without its version
+and name, plus the Workshop metadata, and the layout when it is not the default) tells whether two
 builds differ. See package_workshop.py.md.
 """
 from __future__ import annotations
@@ -27,6 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools' / 'gmapack'))
 import gmapack  # noqa: E402
 import loader_update_release
+import package_layout
 
 MANIFEST = 'native/manifest.json'
 # The loader reads at most this much manifest (loader/core/include/nl/package.h, kMaxManifestBytes).
@@ -54,28 +57,37 @@ def check_file_path(rel) -> str:
 
 
 class Part:
-    """One input package: a package folder or a .gma archive (read in place, never extracted whole)."""
+    """One input package: a package folder or a .gma archive (read in place, never extracted whole), in either
+    layout (ADR 0391); its files are named and copied by their package paths (native/...) whatever the layout."""
 
     def __init__(self, path: Path):
         self.path = path
         self.gma = None
         self.entries: dict[str, dict] = {}
+        self.folder = None  # layout 2's folder under data_static/native-loader-package/
         try:
             if path.is_dir():
-                manifest = path / 'native' / 'manifest.json'
-                if not manifest.is_file():
-                    raise CombineError(f'{path}: no native/manifest.json')
+                found = package_layout.folder_layout(path)
+                if not found:
+                    raise CombineError(f'{path}: no native/manifest.json or {package_layout.PREFIX}<id>/manifest.json')
+                self.folder = found[1]
+                manifest = path / (package_layout.archive_name(MANIFEST, self.folder) if self.folder else MANIFEST)
                 self.manifest = json.loads(manifest.read_text(encoding='utf-8'))
             elif path.is_file():
                 self.gma = gmapack.read_gma(str(path))
-                self.entries = {e['name'].replace('\\', '/').lower(): e for e in self.gma.files}
+                by_name = {e['name']: e for e in self.gma.files}
+                _, self.folder, presented = package_layout.present(by_name)
+                self.entries = {name.replace('\\', '/').lower(): by_name[stored] for name, stored in presented.items()}
                 entry = self.entries.get(MANIFEST)
                 if not entry:
-                    raise CombineError(f'{path}: no native/manifest.json')
+                    raise CombineError(f'{path}: no native/manifest.json or {package_layout.PREFIX}<id>/manifest.json')
                 self.manifest = json.loads(self._read(entry).decode('utf-8'))
             else:
                 raise CombineError(f'{path}: not found')
+            package_layout.check_folder(self.folder, self.manifest.get('id') if isinstance(self.manifest, dict) else None)
         except SystemExit as error:  # gmapack reports a damaged archive this way
+            raise CombineError(f'{path}: {error}') from None
+        except package_layout.LayoutError as error:
             raise CombineError(f'{path}: {error}') from None
         except json.JSONDecodeError as error:
             raise CombineError(f'{path}: native/manifest.json is not JSON: {error}') from None
@@ -98,6 +110,10 @@ class Part:
         self.gma.fh.seek(entry['offset'])
         return self.gma.fh.read(entry['size'])
 
+    def file(self, rel: str) -> Path:
+        """Where a folder part keeps the file of a package path."""
+        return self.path / (package_layout.archive_name(rel, self.folder) if self.folder else rel)
+
     def copy(self, rel: str, target: Path, info: dict) -> None:
         """Copies one listed file to `target`; its size and SHA-256 must match the part's manifest."""
         digest, size = hashlib.sha256(), 0
@@ -118,7 +134,7 @@ class Part:
                     size += len(chunk)
                     remaining -= len(chunk)
             else:
-                source = self.path / rel
+                source = self.file(rel)
                 if not source.is_file() or source.is_symlink():
                     raise CombineError(f'{self.path}: {rel} is listed but not a plain file')
                 with open(source, 'rb') as handle:
@@ -199,11 +215,16 @@ def merge(manifests: list[dict], ident: str, version: str, name: str | None) -> 
     return out
 
 
-def content_digest(manifest: dict, addon: dict) -> str:
+def content_digest(manifest: dict, addon: dict, layout: str = package_layout.NATIVE) -> str:
     """SHA-256 of what the package delivers: the manifest without version and name (every file's
-    SHA-256 is in it), and the Workshop metadata. Two builds with the same digest are the same item."""
+    SHA-256 is in it), and the Workshop metadata. Two builds with the same digest are the same item.
+    Layout 2 counts too (ADR 0391): switching the item to it is an upload of the same files; layout 1's
+    digest is the one it always was."""
     body = {k: v for k, v in manifest.items() if k not in ('version', 'name')}
-    text = json.dumps({'manifest': body, 'addon': addon}, sort_keys=True, separators=(',', ':'))
+    record = {'manifest': body, 'addon': addon}
+    if layout != package_layout.NATIVE:
+        record['layout'] = layout
+    text = json.dumps(record, sort_keys=True, separators=(',', ':'))
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
@@ -224,11 +245,13 @@ def find_nlctl() -> Path | None:
 
 
 def combine(parts: list[Path], ident: str, version: str, name: str | None, addon: dict, out: Path | None, gma: Path | None,
-            force: bool = False, nlctl: Path | None = None, validate: bool = True) -> dict:
+            force: bool = False, nlctl: Path | None = None, validate: bool = True, layout: str = package_layout.NATIVE) -> dict:
     if len(parts) < 2:
         raise CombineError('give at least two parts')
     if not out and not gma:
         raise CombineError('give --out, --gma or both')
+    if layout not in package_layout.LAYOUTS:
+        raise CombineError(f'layout {layout!r}: give one of {", ".join(package_layout.LAYOUTS)}')
     for target in (out, gma):
         if target and target.exists() and not force:
             raise CombineError(f'{target} exists; --force replaces it')
@@ -256,7 +279,7 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                             raise CombineError('missing or oversized reserved recipe member')
                         data = part._read(member)
                     else:
-                        data = recipe_inputs.capture(part.path / rel, name)
+                        data = recipe_inputs.capture(part.file(rel), name)
                     if len(data) != info['size'] or hashlib.sha256(data).hexdigest() != info['sha256']:
                         raise CombineError('reserved recipe member differs from its manifest')
                     reserved[name] = data
@@ -284,22 +307,40 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                 raise CombineError(f'the combined manifest is {len(text.encode("utf-8"))} bytes; the loader reads at most {MANIFEST_LIMIT}')
             (folder / 'native' / 'manifest.json').write_text(text, encoding='utf-8')
             (folder / 'addon.json').write_text(json.dumps(addon, indent=2) + '\n', encoding='utf-8')
+            warnings = []
+            if layout == package_layout.VANILLA:
+                # ADR 0391: what vanilla Garry's Mod needs to mount the archive, checked before anything is packed; then
+                # the folder takes layout 2's names (renames only).
+                entries = [(package_layout.archive_name(rel, ident), info['size']) for rel, info in manifest['files'].items()]
+                entries.append((package_layout.archive_name(MANIFEST, ident), (folder / MANIFEST).stat().st_size))
+                try:
+                    warnings = package_layout.check_vanilla(entries)
+                    package_layout.to_vanilla(folder, ident)
+                except package_layout.LayoutError as error:
+                    raise CombineError(f'layout vanilla: {error}') from None
+            # An nlctl built before ADR 0391 reads layout 1 only.
+            hint = ' (layout 2 needs an nlctl built with ADR 0391)' if layout == package_layout.VANILLA else ''
             checker = (nlctl or find_nlctl()) if validate else None
             validated = None
             if checker:
                 done = subprocess.run([str(checker), 'manifest', str(folder)], capture_output=True, text=True)
                 if done.returncode:
-                    raise CombineError('nlctl refuses the combined manifest: ' + (done.stdout + done.stderr).strip()[-1500:])
+                    raise CombineError('nlctl refuses the combined manifest: ' + (done.stdout + done.stderr).strip()[-1500:] + hint)
                 validated = str(checker)
-            summary = {'id': ident, 'version': version, 'digest': content_digest(manifest, addon), 'files': len(manifest['files']),
-                       'bytes': sum(info['size'] for info in manifest['files'].values()), 'kinds': manifest['kinds'],
-                       'parts': [str(p) for p in parts], 'validated_by': validated, 'out': None, 'gma': None}
+            summary = {'id': ident, 'version': version, 'digest': content_digest(manifest, addon, layout),
+                       'files': len(manifest['files']), 'bytes': sum(info['size'] for info in manifest['files'].values()),
+                       'kinds': manifest['kinds'], 'parts': [str(p) for p in parts], 'validated_by': validated, 'out': None,
+                       'gma': None, 'layout': layout}
+            if warnings:
+                summary['warnings'] = warnings
             if gma:
                 gma.parent.mkdir(parents=True, exist_ok=True)
                 pack = [sys.executable, '-I', '-B', str(REPO / 'tools' / 'gmapack' / 'gmapack.py'), 'create', '--folder', str(folder),
                         '--out', str(gma), '--quiet']
                 if force:
                     pack.append('--force')
+                if layout == package_layout.VANILLA:
+                    pack.append('--strict')  # gmapack refuses a name off Garry's Mod's whitelist too
                 done = subprocess.run(pack, capture_output=True, text=True)
                 if done.returncode:
                     raise CombineError('gmapack could not pack the package: ' + (done.stdout + done.stderr).strip()[-1500:])
@@ -309,7 +350,7 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                 if checker:
                     done = subprocess.run([str(checker), 'manifest', str(gma)], capture_output=True, text=True)
                     if done.returncode:
-                        raise CombineError('nlctl refuses the packed archive: ' + (done.stdout + done.stderr).strip()[-1500:])
+                        raise CombineError('nlctl refuses the packed archive: ' + (done.stdout + done.stderr).strip()[-1500:] + hint)
                 summary['gma_sha256'] = sha256_file(gma)
             if out:
                 if out.exists():
@@ -338,6 +379,10 @@ def main(argv=None) -> int:
     parser.add_argument('--tag', action='append', default=[], choices=ADDON_TAGS, help='GMod add-on tag (repeatable, at most two)')
     parser.add_argument('--out', type=Path, help='package folder to write')
     parser.add_argument('--gma', type=Path, help='.gma archive to write')
+    parser.add_argument('--layout', choices=package_layout.LAYOUTS, default=package_layout.NATIVE,
+                        help="native: the package under native/, which every released loader reads (default); vanilla: "
+                             "under data_static/native-loader-package/<id>/, which vanilla Garry's Mod mounts and loaders "
+                             "with ADR 0391 read")
     parser.add_argument('--nlctl', type=Path, help='nlctl.exe that validates the result (default: the built one, if any)')
     parser.add_argument('--no-validate', action='store_true', help='skip the nlctl check (tests with partial manifests)')
     parser.add_argument('--force', action='store_true', help='replace an earlier folder or archive')
@@ -348,14 +393,18 @@ def main(argv=None) -> int:
     addon = {'title': args.title, 'type': args.type, 'tags': args.tag, 'description': args.description}
     try:
         summary = combine(args.part, args.id, args.version, args.name, addon, args.out, args.gma, args.force, args.nlctl,
-                          not args.no_validate)
+                          not args.no_validate, args.layout)
     except (CombineError, recipe_inputs.RecipeError, OSError) as error:
         print(f'package_workshop: {error}', file=sys.stderr)
         return 1
+    for warning in summary.get('warnings', []):
+        print(f'package_workshop: warning: {warning}', file=sys.stderr)
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
         print(f"{summary['id']} {summary['version']}: {summary['files']} files, {summary['bytes']} bytes, digest {summary['digest'][:16]}")
+        if summary['layout'] != package_layout.NATIVE:
+            print(f"  layout: {summary['layout']} ({package_layout.PREFIX}{summary['id']}/)")
         for key in ('out', 'gma'):
             if summary[key]:
                 print(f'  {key}: {summary[key]}')

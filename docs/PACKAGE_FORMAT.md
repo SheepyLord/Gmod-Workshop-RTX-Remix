@@ -7,6 +7,10 @@
 A **package** is an ordinary `.gma` (GMAD v1-v3, plain or LZMA-wrapped like the Workshop's
 `*_legacy.bin`) that contains `native/manifest.json`, or an unpacked **development folder** with the
 same layout. GMod mounts the rest of an archive as usual; the loader reads the file directly.
+From [ADR 0391](decisions/0391-two-package-layouts.md) the loader also reads
+[layout 2](#layout-2-the-package-where-vanilla-garrys-mod-mounts-it), the same package under
+`data_static/native-loader-package/<id>/`, which vanilla Garry's Mod mounts; every released loader reads layout 1
+only.
 Archives are built with [`tools/gmapack`](../tools/gmapack/gmapack.py.md); container details are in
 [tools/gmapack/GMA_FORMAT.md](../tools/gmapack/GMA_FORMAT.md) and [RESEARCH.md](RESEARCH.md) §5.
 
@@ -28,10 +32,41 @@ unchanged record can produce an update reminder; mounted content aliases cannot.
 native/manifest.json        what the package is and how to activate it (below), at most 4 MiB (1 MiB before ADR 0339)
 native/payload/**           extracted to native-loader\packages\<id>\<version>_<generation>\  (runtime DLLs, configs)
 native/root/<path>/**       deployed to <game root>\<path>, only in the allowed areas (below)
-lua/**, materials/**, ...   normal GMod content, mounted by GMod; the loader ignores it
+lua/**, materials/**, ...   normal GMod content; the loader ignores it (vanilla GMod refuses this whole archive: layout 2)
 ```
 
 Paths compare without case, as Windows does; `gmad` lowercases them anyway.
+
+## Layout 2: the package where vanilla Garry's Mod mounts it
+
+Vanilla Garry's Mod checks every name of an archive against its whitelist when it mounts it and refuses the whole
+archive at the first name off it: a layout-1 package is refused ("File not on whitelist: native/manifest.json",
+"Failed to parse addon file" on the Addons page). Layout 2 keeps the same package where Garry's Mod takes every name
+([ADR 0391](decisions/0391-two-package-layouts.md); loaders from that release read it, released loaders only layout 1):
+
+```
+data_static/native-loader-package/<id>/manifest.json   the manifest, byte for byte as layout 1's native/manifest.json
+data_static/native-loader-package/<id>/<x>.dat         the file native/<x> of layout 1, for every file but the manifest
+lua/**, materials/**, ...                              Garry's Mod's own content (the in-game notice); the loader ignores it
+```
+
+- **The manifest does not change**: its `files` keep their `native/...` names, sizes and SHA-256 values, and its
+  SHA-256, which names the package version in the journal, is the same in both layouts. The reader presents layout 2
+  under layout 1's names, so every rule on this page applies to it as written, and a package deployed from one layout
+  is unchanged when its source switches to the other: nothing is unpacked again, and a new version unpacks only the
+  files whose bytes changed.
+- **Recognised** by exactly one `data_static/native-loader-package/<id>/manifest.json` (names compare without ASCII
+  case). `<id>` is the manifest's `id`, case aside.
+- **Refused**: both layouts in one archive (`native/manifest.json` beside a file under the prefix, or a layout-2
+  manifest beside a file under `native/`); two manifests under the prefix; a file under the prefix outside the
+  package's folder; a file in the folder other than its top `manifest.json` that is not named `<name>.dat`; two files
+  that stand for one name; a folder not named after the manifest's id. A development folder follows the same rules.
+- **Garry's Mod's limits stay**: it refuses an archive holding a file over 2,000,000,000 bytes, or whose data passes
+  0xFFFFFFFF bytes (4 GiB). The loader reads such an archive all the same; the builders refuse the first and warn of
+  the second.
+- **Built** by [`package_workshop.py`](../tools/package_workshop.py.md) and
+  [`package_content.py`](../tools/package_content.py.md) with `--layout vanilla` (layout 1 is the default), which check
+  every name against the whitelist; `nlctl manifest` reads both layouts and names layout 2.
 
 ## manifest.json
 
@@ -237,8 +272,8 @@ Such a package may hold:
   [`package_content.py`](../tools/package_content.py.md) filters add-ons that way already.
 
 The loader finds such a package by reading the index of every installed `.gma` for
-`native/manifest.json`. A package that holds anything else is skipped, with a reason that says to list
-its item in `allow.workshop`, which then deploys all of it.
+`native/manifest.json`, or, from ADR 0391, layout 2's manifest. A package that holds anything else is skipped, with a
+reason that says to list its item in `allow.workshop`, which then deploys all of it.
 
 ## Path rules
 

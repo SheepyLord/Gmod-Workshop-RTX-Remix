@@ -88,8 +88,18 @@ Junk is left out as [package_fixes.py](package_fixes.py.md) leaves it out (`.git
   ([ADR 0013](../docs/decisions/0013-rtx-only-addons-hidden-without-rtx.md)).
 - **Workshop metadata:** `--title` (default: the name), `--description`, `--type` (a GMod add-on type,
   default `tool`), `--tag` (a GMod tag, at most two).
-- **Outputs:** `--out FOLDER` and/or `--gma FILE`, at least one; `--force` replaces an earlier one;
-  `--link` (below).
+- **Outputs:** `--out FOLDER` and/or `--gma FILE`, at least one; `--force` replaces an earlier one
+  (a package folder in either layout, also one the loader would refuse for holding both); `--link` (below).
+- **`--layout native|vanilla`** ([ADR 0391](../docs/decisions/0391-two-package-layouts.md),
+  [`package_layout.py`](package_layout.py.md)): `native`, the default, is layout 1, the paths above, which every
+  released loader reads and vanilla Garry's Mod refuses to mount; the same output as before the option. `vanilla` is
+  layout 2, which vanilla Garry's Mod mounts and loaders with ADR 0391 read: the folder and the archive keep the
+  manifest, byte for byte the same (the summary's `manifest_sha256` too), as
+  `data_static/native-loader-package/<id>/manifest.json`, and every package path `native/<x>` as
+  `data_static/native-loader-package/<id>/<x>.dat`. Before packing, every name must be on Garry's Mod's whitelist and
+  no file over 2,000,000,000 bytes (refused otherwise); data past 4 GiB is a warning (vanilla Garry's Mod refuses to
+  mount it, the loader still reads it); `gmapack` packs with `--strict`. `nlctl` must be built with ADR 0391 to check
+  layout 2.
 - `--allow-private PATH` (repeatable), `--no-validate` (skip the `nlctl manifest` check), `--json`.
 
 ## Outputs and side effects
@@ -106,7 +116,10 @@ Junk is left out as [package_fixes.py](package_fixes.py.md) leaves it out (`.git
   with hard-linked files (a package may not alias other files), so a linked build is checked as the
   packed archive: staged as `<gma>.unchecked-<pid>` and moved into place only when it passes.
 - **Inventory.** `<output>.inventory.txt` beside each output lists every file: size, SHA-256, package
-  path, source and note, `native/manifest.json` last.
+  path, source and note, `native/manifest.json` last. In layout 2 its title line says so and names the folder; the
+  rows keep the package paths.
+- **Summary** (`--json`): also `layout`, and `warnings` when there are any (the text summary prints a `layout` line
+  for layout 2 and a `WARNING` line for each).
 - **Reads only the inputs.** It writes only the outputs and their inventories, never a game install.
 - **Refusals** (exit 1):
   - inputs: a folder or file that is missing, linked, badly named or empty (an add-on with nothing gmad
@@ -116,6 +129,7 @@ Junk is left out as [package_fixes.py](package_fixes.py.md) leaves it out (`.git
   - `--addon-file` without a path in the add-on, for an add-on not given or a file it does not have,
     with a missing FILE, or given twice;
   - paths: one the loader's path rules reject, or two that differ only in case;
+  - layout 2: a name off Garry's Mod's whitelist or a file over 2,000,000,000 bytes;
   - outputs: one inside an input (or the reverse); `--gma` inside `--out`; a non-empty `--out` without
     `--force`, or one that is not a package folder.
 

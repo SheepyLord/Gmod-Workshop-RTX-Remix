@@ -30,6 +30,12 @@ written to a scratch folder under `out\tmp`. No game files are read.
   and without the filter, or in a mod, refused unless `--allow-private` names it.
 - An inventory beside each output; the text summary.
 - With a built `nlctl.exe` (0.2.0 or newer): it accepts the folder and the archive.
+- `--layout vanilla` (ADR 0391): the folder and archive in layout 2 with the same manifest bytes and `manifest_sha256`
+  as layout 1, every file under its `.dat` name with its bytes, every archive name on Garry's Mod's whitelist,
+  `addon.json` kept, the inventory's title naming layout 2; the default build's archive and inventory as before; a
+  `--link` build rearranges links and leaves the sources; `--force` replaces a layout-2 folder; the text summary's
+  layout line. With the file limit lowered a file over it is refused and nothing is left; layout 1 is unaffected. With
+  a built `nlctl.exe` (with ADR 0391): `nlctl manifest --json` reads the layout-2 folder and archive as `data_static`.
 
 Run with the other tool tests: `python -m unittest discover -s tests` from `tools\` (as
 `tools\test.ps1` does). Exit 0 when the tests pass.

@@ -211,6 +211,72 @@ class PackageContentTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertRegex(out, r'^Package house-rtx 0\.0\.0-dev\.\d{12}\+[0-9a-f]{8}: 7 files')
         self.assertIn('mods       house_rtx', out)
+        self.assertNotIn('  layout ', out)  # layout 1, the default, as before
+
+    def test_layout_vanilla_folder_and_archive(self):
+        # ADR 0391: layout 2, which vanilla Garry's Mod mounts: the same manifest bytes, every other file under
+        # data_static/native-loader-package/<id>/ with .dat added; the default build is layout 1 as before.
+        native = self.build('--out', self.root / 'n', '--gma', self.root / 'n.gma', '--version', '1.0.0')
+        out, gma = self.root / 'v', self.root / 'v.gma'
+        summary = self.build('--out', out, '--gma', gma, '--version', '1.0.0', '--layout', 'vanilla')
+        self.assertEqual((native['layout'], summary['layout']), ('native', 'vanilla'))
+        self.assertEqual(summary['manifest_sha256'], native['manifest_sha256'])
+        prefix = 'data_static/native-loader-package/house-rtx/'
+        m = self.manifest(self.root / 'n')
+        self.assertEqual((out / prefix / 'manifest.json').read_bytes(), (self.root / 'n' / 'native' / 'manifest.json').read_bytes())
+        self.assertFalse((out / 'native').exists())
+        self.assertEqual(json.loads((out / 'addon.json').read_text(encoding='utf-8'))['title'], 'house-rtx')
+        expected = sorted([prefix + 'manifest.json'] + [prefix + rel[len('native/'):] + '.dat' for rel in m['files']])
+        for rel in m['files']:
+            self.assertEqual((out / (prefix + rel[len('native/'):] + '.dat')).read_bytes(), (self.root / 'n' / rel).read_bytes())
+        with gmapack.read_gma(str(gma)) as g:
+            names = sorted(e['name'] for e in g.files)
+        self.assertEqual(names, expected)
+        self.assertTrue(all(gmapack.whitelisted(name) for name in names))
+        with gmapack.read_gma(str(self.root / 'n.gma')) as g:
+            self.assertEqual(sorted(e['name'] for e in g.files), sorted([*m['files'], 'native/manifest.json']))
+        self.assertIn('in layout 2 (data_static/native-loader-package/house-rtx/)',
+                      Path(str(gma) + '.inventory.txt').read_text(encoding='utf-8').splitlines()[0])
+        self.assertNotIn('layout', Path(str(self.root / 'n.gma') + '.inventory.txt').read_text(encoding='utf-8').splitlines()[0])
+        # An archive-only build of links rearranges the links, never the sources.
+        linked = self.build('--gma', self.root / 'linked.gma', '--version', '1.0.0', '--layout', 'vanilla', '--link')
+        self.assertTrue(linked['linked'])
+        with gmapack.read_gma(str(self.root / 'linked.gma')) as g:
+            self.assertEqual(sorted(e['name'] for e in g.files), expected)
+        self.assertEqual(self.mod.joinpath('textures', 'A.dds').read_bytes(), b'DDS a')
+        # --force replaces an earlier layout-2 package folder, as it does a layout-1 one.
+        self.assertEqual(self.build('--out', out, '--version', '1.0.1', '--layout', 'vanilla', '--force')['version'], '1.0.1')
+        code, text, err = self.run_tool('--id', 'house-rtx', '--addon', self.addon, '--out', self.root / 't', '--layout', 'vanilla')
+        self.assertEqual(code, 0, err)
+        self.assertIn('layout     2, under data_static/native-loader-package/house-rtx/', text)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_layout_vanilla_refuses_a_file_vanilla_gmod_refuses(self):
+        layout = package_content.package_layout
+        saved = layout.MAX_FILE_BYTES
+        layout.MAX_FILE_BYTES = 4
+        try:
+            code, _, err = self.run_tool('--id', 'house-rtx', '--addon', self.addon, '--mod', self.mod, '--gma', self.root / 'v.gma',
+                                         '--layout', 'vanilla')
+            self.assertEqual(code, 1)
+            self.assertIn('refuses an archive holding a file over 4 bytes', err)
+            self.assertFalse((self.root / 'v.gma').exists())
+            self.assertEqual(self.build('--gma', self.root / 'n.gma')['layout'], 'native')  # layout 1 has no such limit
+        finally:
+            layout.MAX_FILE_BYTES = saved
+        self.assertEqual(self.leftovers(), [])
+
+    @unittest.skipUnless(built_nlctl(), 'nlctl.exe is not built (tools\\build.ps1)')
+    def test_nlctl_reads_the_layout_2_folder_and_archive(self):
+        out, gma = self.root / 'pkg', self.root / 'pkg.gma'
+        summary = self.build('--out', out, '--gma', gma, '--requires-remix', '--layout', 'vanilla')
+        self.assertTrue(summary['validated_by'])
+        for location in (out, gma):
+            done = subprocess.run([str(built_nlctl()), 'manifest', str(location), '--json'], capture_output=True, text=True,
+                                  encoding='utf-8')
+            self.assertEqual(done.returncode, 0, done.stderr)
+            data = json.loads(done.stdout)
+            self.assertEqual((data['id'], data['layout']), ('house-rtx', 'data_static'))
 
     def test_addons_keep_only_what_gmad_would_publish(self):
         dev = self.src / 'dev_addon'

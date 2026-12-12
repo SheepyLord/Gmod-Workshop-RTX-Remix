@@ -22,6 +22,7 @@ python tools\build_package.py --require-nlctl --built out\ci\built --keep-packag
 | `--keep-work` | Keep the built part folders in `out\tmp\package-work` |
 | `--built DIR` | R16 ([ADR 0106](../docs/decisions/0106-the-rtx-package-built-on-github.md)): the native binaries a workflow built or fetched, as `<part>\<path in the part>` ([`tools/ci`](ci/README.md)). They replace the stored files (whose Git LFS content need not be there), and every `.dll`/`.exe` a part indexes must come from there ([`inputs.py`](inputs.py.md) `unpack --overlay`); the summary records the folder |
 | `--keep-packaged PART/PATH` | With `--built`: a native binary (or a folder, ending in `/`) still taken from `packages\` (repeatable) |
+| `--layout native\|vanilla` | The archive's package layout ([ADR 0391](../docs/decisions/0391-two-package-layouts.md)): `native` (layout 1, every released loader reads it) or `vanilla` (layout 2, which vanilla Garry's Mod mounts and loaders with ADR 0391 read). Default: the config's `package.layout` ([`publish_workshop.py`](publish_workshop.py.md)), else `native`. A layout other than the config's is part of the input fingerprint, so the default version differs |
 | `--json` | Print the summary as JSON (progress goes to stderr) |
 
 ## What it does
@@ -30,9 +31,9 @@ python tools\build_package.py --require-nlctl --built out\ci\built --keep-packag
 `packages\` ([`inputs.py`](inputs.py.md) `unpack`, checked against the indexes), runs each part's
 packager into `out\tmp\package-work\<part>`, and combines everything with
 [`package_workshop.py`](package_workshop.py.md) into `<out>\gmod-rtx-remix-<version>.gma`. The
-summary (`id`, `version`, `digest`, `files`, `gma`, `gma_bytes`, `gma_sha256`, `nlctl`, and
+summary (`id`, `version`, `digest`, `files`, `gma`, `gma_bytes`, `gma_sha256`, `layout`, `nlctl`, and
 `compared_with`) goes beside it as `<name>.json`. The content digest leaves out versions, so two
-builds of the same inputs have the same digest.
+builds of the same inputs have the same digest; layout 2 counts in it, so the switch of the item is new content.
 
 **Exit:** 0; 1 on an error (`build_package: ...`); 3 when `--compare` finds other content.
 **Writes:** `out\inputs\`, `out\tmp\package-work\` (removed afterwards), the `.gma`, its inventory and

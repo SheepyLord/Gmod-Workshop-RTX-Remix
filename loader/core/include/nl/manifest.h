@@ -1,6 +1,6 @@
 #pragma once
-// Package manifests: native/manifest.json, schema 1 (docs/PACKAGE_FORMAT.md). The manifest is
-// untrusted input. parse() validates every field strictly (unknown keys are errors), and
+// Package manifests: native/manifest.json, schema 1 (docs/PACKAGE_FORMAT.md), also in layout 2's place (below). The
+// manifest is untrusted input. parse() validates every field strictly (unknown keys are errors), and
 // check_contents() matches it against the files the package actually holds.
 
 #include "nl/paths.h"
@@ -139,6 +139,20 @@ struct ContentEntry {
 void check_contents(const Manifest& manifest, const std::vector<ContentEntry>& entries);
 
 inline constexpr std::string_view kManifestPath = "native/manifest.json";
+// Layout 2 (ADR 0391), an archive vanilla Garry's Mod mounts: the package is a folder of its own under
+// data_static/native-loader-package/, named after the manifest's id. The manifest is <id>/manifest.json, byte for byte as
+// layout 1's native/manifest.json, and every other file native/<x> is <id>/<x>.dat. The package reader presents those
+// files under their layout-1 names (nl/package.h), so the manifest's `files` keep their native/ names and nothing after
+// the reader knows the layout.
+inline constexpr std::string_view kDataStaticPrefix = "data_static/native-loader-package/";
+inline constexpr std::string_view kDataStaticManifest = "manifest.json";
+inline constexpr std::string_view kDataStaticSuffix = ".dat";
+
+// True if `path`, a name an archive or a folder stores, is a package's manifest in either layout: native/manifest.json,
+// or manifest.json in a folder directly under data_static/native-loader-package/ (ASCII case ignored). Discovery's test
+// for a package; the package reader then checks the rest (nl/package.h).
+bool manifest_name(std::string_view path);
+
 // A manifest's limits (ADR 0339): its bytes and the JSON values in it. A content package of a large map's loose
 // textures lists about 12,000 files in about 1.9 MB; loaders before this limit read at most 1 MiB and 100,000
 // values, so the RTX package's own manifest stays within those (tools/package_workshop.py).

@@ -75,7 +75,7 @@ BACKGROUND_FLAGS = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROC
 # ships LICENSE and third_party/gmod/LICENSE as notices; .gitattributes sets the bytes a checkout
 # gives some of these (/LICENSE, the guard).
 REPO_INPUTS = ('companion', 'packages', 'tools/recipe_inputs.py', 'tools/loader_update_release.py', 'tools/inputs.py', 'tools/package_fixes.py', 'tools/package_runtime.py',
-               'tools/package_workshop.py', 'tools/package_content.py', 'tools/package_reshade.py', 'third_party/reshade',
+               'tools/package_workshop.py', 'tools/package_content.py', 'tools/package_layout.py', 'tools/package_reshade.py', 'third_party/reshade',
                'tools/gmapack/gmapack.py', 'tools/workshop.json', 'tools/companion_i18n.py', 'LICENSE',
                'third_party/gmod/LICENSE', '.gitattributes', 'glass/addon', 'third_party/jolt/LICENSE',
                'fs_accel/addon', 'vr/addon', 'vr/input', 'third_party/openvr/LICENSE')
@@ -90,6 +90,8 @@ NOT_IN_PACKAGE = (':(exclude)packages/README.md', ':(exclude,glob)packages/*/REA
 SHIPPED_INPUTS = (*REPO_INPUTS, *NOT_IN_PACKAGE)
 BUILDERS = {'package_fixes': 'tools/package_fixes.py', 'package_runtime': 'tools/package_runtime.py',
             'package_content': 'tools/package_content.py', 'package_reshade': 'tools/package_reshade.py'}
+# The package layouts package_workshop.py writes (tools/package_layout.py, ADR 0391): the first is the default.
+LAYOUTS = ('native', 'vanilla')
 LOCK_WAIT = 2 * 60 * 60
 # One reviewed Steam build: its obsolete process-presence check can reject an initialized client
 # when Steam's ActiveProcess PID is stale. The actual Steam API/auth/ownership checks stay intact.
@@ -155,6 +157,9 @@ def load_config(path: Path) -> dict:
             raise PublishError(f'{path}: "{key}" is missing')
     if not str(config['item']).isdigit():
         raise PublishError(f'{path}: "item" must be a Workshop item id')
+    # ADR 0391: the archive's layout, "native" (layout 1, every released loader) unless the user switched the item.
+    if config['package'].get('layout', LAYOUTS[0]) not in LAYOUTS:
+        raise PublishError(f'{path}: "package.layout" must be one of {", ".join(LAYOUTS)}')
     for part in config['parts']:
         if ('package' in part) == ('build' in part):
             raise PublishError(f'{path}: each part needs exactly one of "package" and "build"')
@@ -336,11 +341,16 @@ def build(config: dict, version: str, work: Path, log, dest: Path | None = None,
         command += ['--tag', tag]
     if recipe_reader:
         command += ['--nlctl', str(recipe_reader)]
+    if package.get('layout', LAYOUTS[0]) != LAYOUTS[0]:
+        command += ['--layout', package['layout']]  # ADR 0391: the item switched to the layout vanilla GMod mounts
     log('combining: ' + ' '.join(str(a) for a in command[1:]))
     done = subprocess.run(command, cwd=REPO, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if done.returncode:
         raise PublishError('combining: ' + (done.stdout + done.stderr).strip()[-2000:])
-    return json.loads(done.stdout)
+    summary = json.loads(done.stdout)
+    for warning in summary.get('warnings', []):
+        log('warning: ' + warning)
+    return summary
 
 
 def steam_running() -> bool:

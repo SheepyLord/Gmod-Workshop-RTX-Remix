@@ -15,9 +15,10 @@ It checks, for one build folder (or the parts given one by one):
                and, with the RTX Remix Toolkit installed, every layer opened by USD itself; --hashes-json
                checks the live texture hashes rpai recorded against the layers (a sheet with maps but no
                material for its hash fails)
-  archive      the .gma header (type, tags, title), its native/manifest.json is content only
-               (lua-addon and root-files under rtx-remix/mods and garrysmod/addons), and, when nlctl
-               is found or given, nlctl manifest and nlctl verify
+  archive      the .gma header (type, tags, title), its manifest is content only (lua-addon and
+               root-files under rtx-remix/mods and garrysmod/addons), in either package layout:
+               native/manifest.json, or layout 2's data_static/native-loader-package/<id>/manifest.json
+               (the loader's ADR 0391), and, when nlctl is found or given, nlctl manifest and nlctl verify
   icon         a 512x512 baseline JPEG (what worked for gmpublish)
   description  names the RTX package 3829070317 and the loader, no straight double quotes
 
@@ -73,6 +74,11 @@ ADDON_TAGS = ("fun", "roleplay", "scenic", "movie", "realism", "cartoon", "water
 PLACEHOLDER = re.compile(r"^(new\s+)?(mmd\s+)?model(\s*\d+)?$|^untitled|^unnamed|^character$", re.I)
 CONTENT_KINDS = {"lua-addon", "root-files"}
 NATIVE_KEYS = ("remix", "reshade", "patch_sets", "module_overrides", "session_cvars", "module_dependencies")
+# The two package layouts (the loader repository's ADR 0391): layout 1 keeps the package under native/, which vanilla
+# Garry's Mod refuses to mount; layout 2 keeps it in data_static/native-loader-package/<id>/, its manifest.json and
+# every other file native/<x> as <x>.dat, which vanilla Garry's Mod mounts.
+NATIVE_MANIFEST = "native/manifest.json"
+PACKAGE_PREFIX = "data_static/native-loader-package/"
 RESTRICTION = re.compile(r"禁止|禁転載|二次配布|再配布|prohibit|forbid|not allowed|do not (re)?distribut|no redistribut|"
                          r"redistribution is|unauthori[sz]ed|permission", re.I)
 BLOCK = 1 << 20
@@ -680,6 +686,34 @@ def read_gma(path: str):
     return title, description, author, entries
 
 
+def manifest_entry(r: Report, entries: dict):
+    """The package manifest's name as the loader finds it, in either layout (the loader repository's ADR 0391):
+    (native/manifest.json, None) in layout 1; (data_static/native-loader-package/<id>/manifest.json, <id> as stored)
+    in layout 2. (None, None) after an error: neither, both layouts, or two packages."""
+    def in_folder(name):  # <folder>/manifest.json directly under the prefix
+        _, slash, rest = name.lower()[len(PACKAGE_PREFIX):].partition("/")
+        return bool(slash) and rest == "manifest.json"
+
+    natives = [n for n in entries if n.lower().startswith("native/")]
+    prefixed = [n for n in entries if n.lower().startswith(PACKAGE_PREFIX)]
+    manifests = [n for n in prefixed if in_folder(n)]
+    if not manifests:
+        if NATIVE_MANIFEST not in (n.lower() for n in natives):
+            r.error("the archive has no %s or %s<id>/manifest.json: the loader would not see it" % (NATIVE_MANIFEST, PACKAGE_PREFIX))
+            return None, None
+        if prefixed:
+            r.error("the archive holds both package layouts (%s and %s): the loader refuses it" % (NATIVE_MANIFEST, prefixed[0]))
+            return None, None
+        return next(n for n in natives if n.lower() == NATIVE_MANIFEST), None
+    if natives:
+        r.error("the archive holds both package layouts (%s and %s): the loader refuses it" % (natives[0], manifests[0]))
+        return None, None
+    if len(manifests) > 1:
+        r.error("the archive holds %d package manifests (%s and %s): the loader refuses it" % (len(manifests), manifests[0], manifests[1]))
+        return None, None
+    return manifests[0], manifests[0][len(PACKAGE_PREFIX):].split("/")[0]
+
+
 def find_nlctl(start: str):
     here = os.path.dirname(os.path.abspath(start))
     while True:
@@ -715,13 +749,22 @@ def check_gma(r: Report, gma: str, addon, mod, nlctl):
         r.error("the archive description is not addon.json JSON")
     if size > 4 * 1000 ** 3:
         r.warn("the archive is over 4 GB, the Workshop's size guideline")
-    if "native/manifest.json" not in entries:
-        r.error("the archive has no native/manifest.json: the loader would not see it")
+    name, folder = manifest_entry(r, entries)
+    if not name:
         return None
-    offset, length = entries["native/manifest.json"]
+    offset, length = entries[name]
     with open(gma, "rb") as fh:
         fh.seek(offset)
         manifest = json.loads(fh.read(length))
+    if folder is not None:
+        if folder.lower() != str(manifest.get("id", "")).lower():
+            r.error("the package's folder %s%s/ is not its manifest's id %r: the loader refuses it" % (PACKAGE_PREFIX, folder, manifest.get("id")))
+        data = sum(length for _, length in entries.values())
+        if data > 0xFFFFFFFF:
+            r.warn("the archive holds %d bytes of data, past 4 GiB: vanilla Garry's Mod refuses to mount it (the loader "
+                   "still reads it)" % data)
+        r.ok("layout 2: the package under %s%s/, which vanilla Garry's Mod mounts; loaders before the one that reads "
+             "this layout keep what they deployed" % (PACKAGE_PREFIX, folder))
     kinds = set(manifest.get("kinds") or [])
     content_only = True
     if not kinds <= CONTENT_KINDS:

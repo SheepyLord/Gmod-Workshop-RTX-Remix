@@ -76,6 +76,18 @@ std::string utf8(const fs::path& path) {
   return std::string(text.begin(), text.end());
 }
 
+// A development folder holds a package in either layout (ADR 0391): native/manifest.json, or a manifest.json in a
+// folder directly under data_static/native-loader-package/. The package reader checks the rest when it loads it.
+bool folder_lists_manifest(const fs::path& folder) {
+  if (is_file(folder / fs::path(std::string(manifest::kManifestPath)))) return true;
+  const fs::path packages = folder / "data_static" / "native-loader-package";
+  if (!is_dir(packages)) return false;
+  for (const auto& item : fs::directory_iterator(nl::fs::long_path(packages))) {
+    if (is_file(item.path() / fs::path(std::string(manifest::kDataStaticManifest)))) return true;
+  }
+  return false;
+}
+
 // The reasons a content-only candidate's Workshop item no longer counts (ADR 0025, ADR 0111).
 constexpr std::string_view kGone =
     "not subscribed: Steam no longer has the item (appworkshop_4000.acf), so a package it deployed is removed";
@@ -200,8 +212,8 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
     try {
       if (!is_dir(c.location)) {
         c.problem = "folder not found";
-      } else if (!is_file(c.location / fs::path(std::string(manifest::kManifestPath)))) {
-        c.problem = "no native/manifest.json in the folder";
+      } else if (!folder_lists_manifest(c.location)) {
+        c.problem = "no native/manifest.json or data_static/native-loader-package/<id>/manifest.json in the folder";
       }
     } catch (const fs::filesystem_error& error) { c.problem = error.what(); }
     out.push_back(std::move(c));
@@ -392,8 +404,10 @@ bool lists_native_manifest(const fs::path& archive) {
   try {
     gma::FileSource source(archive, gma::Links::follow_workshop);
     const gma::Index index = gma::read_index(source);
+    // Either layout's manifest (ADR 0391). An archive with more than one is a candidate too: loading it says why it
+    // is refused, where a scan that passed over it would say nothing.
     return std::any_of(index.entries.begin(), index.entries.end(),
-                       [](const gma::Entry& e) { return paths::fold(e.path) == manifest::kManifestPath; });
+                       [](const gma::Entry& e) { return manifest::manifest_name(e.path); });
   } catch (const std::exception&) {
     return false;  // unreadable, not a GMAD archive, or beyond the reader's limits
   }

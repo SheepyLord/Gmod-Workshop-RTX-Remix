@@ -15,12 +15,23 @@ python tools\package_workshop.py --part out\packages\m5\runtime-b.gma --part out
 
 - `--part PATH`, at least twice. Each is a package folder (`native/manifest.json` beside the files,
   as `package_runtime.py --out` and `package_fixes.py --out` write it) or a `.gma` archive, which is
-  read in place and never extracted whole.
+  read in place and never extracted whole. Either may be in layout 2
+  ([`package_layout.py`](package_layout.py.md)): it is read as the loader reads it, by its package paths,
+  and refused where the loader refuses it (both layouts, two packages, a folder not named after the id).
 - `--id`, `--version`, `--name`: the combined package's identity.
 - `--title`, `--description`, `--type`, `--tag`: written to `addon.json`. `gmapack` puts them in the
   archive header, and `gmpublish` takes the type and tags from there. `--tag` is repeatable, at most
   two; `--type` defaults to `tool`.
 - `--out FOLDER` and/or `--gma FILE`; `--force` replaces an earlier one.
+- `--layout native|vanilla` ([ADR 0391](../docs/decisions/0391-two-package-layouts.md)): `native`, the default,
+  writes layout 1, `native/` (every released loader reads it; vanilla Garry's Mod refuses the archive), the same
+  archive as before the option. `vanilla` writes layout 2, which vanilla Garry's Mod mounts and loaders with ADR 0391
+  read: the manifest, byte for byte the same, as `data_static/native-loader-package/<id>/manifest.json` and every other
+  file `native/<x>` as `data_static/native-loader-package/<id>/<x>.dat`, the folder (`--out`) as well as the archive.
+  Before packing, every name is checked against Garry's Mod's whitelist and every file against its 2,000,000,000-byte
+  limit (refused otherwise), and data past 4 GiB is a warning (vanilla Garry's Mod refuses to mount it; the loader
+  still reads it); `gmapack` packs with `--strict`. The layout-2 folder and archive are checked by `nlctl`, which must
+  be built with ADR 0391.
 - `--nlctl`: the `nlctl.exe` that validates the result (default: the built one in `out\build`, if
   any): the combined folder, and the packed archive as the loader reads it. `--no-validate` skips that
   check, for tests with partial manifests.
@@ -59,7 +70,9 @@ that file outside the package).
   the archive's size and SHA-256.
   - The summary also has a **content digest**: the SHA-256 of the merged manifest without `version`
     and `name`, plus the Workshop metadata. Every file's SHA-256 is in that manifest, so two builds
-    with the same digest deliver the same item.
+    with the same digest deliver the same item. Layout 2 is part of the digest (layout 1's is the digest it
+    always was), so switching the item to layout 2 is a change the publisher uploads.
+  - `layout` (`native` or `vanilla`), and `warnings` when there are any (they are also printed on stderr).
 - Scratch goes to `out\tmp` and is removed afterwards.
 
 Exit 0 on success, 1 when the parts cannot be combined, a file does not match, `gmapack` fails or

@@ -19,6 +19,10 @@ cd tools; python -m unittest tests.test_package_workshop
 | a path outside the package is refused before anything is written | R3-008: absolute paths (either slash), `..`, an empty segment, a backslash, a path outside `native/` and a colon are refused, and the file the absolute path names keeps its bytes |
 | conflicting session values and unknown keys are refused | |
 | nlctl validates a real combination | runs only when `nlctl.exe` is built: a mod package plus a binary-module package passes `nlctl manifest` |
+| layout vanilla keeps the package where vanilla gmod mounts it | ADR 0391: the folder and archive in layout 2, the manifest byte for byte layout 1's, every file under its `.dat` name with its bytes, every archive name on Garry's Mod's whitelist, no `native/`; layout 1's archive and digest as before (the digest recomputed the old way), layout 2's digest another; an unknown layout refused |
+| layout vanilla refuses a file vanilla gmod refuses and warns past 4 GiB | with the limits lowered: a file over the limit refused, nothing written, layout 1 unaffected; data past the limit a warning in the summary, the archive written |
+| a part in layout 2 is read as in layout 1 | a layout-2 archive and folder part and a layout-1 archive and folder part give the same digest and files; a layout-2 folder not named after its id is refused |
+| nlctl reads a layout 2 combination | runs only when `nlctl.exe` is built (with ADR 0391): `--layout vanilla` through `main`, then `nlctl manifest --json` reads the folder and the archive as layout `data_static` |
 
 Exit 0 when every test passes.
 

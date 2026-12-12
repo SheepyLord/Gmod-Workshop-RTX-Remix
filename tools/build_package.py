@@ -4,7 +4,7 @@ with the built nlctl.exe, into out/dist/. It uploads nothing; publish_workshop.p
 
   python tools/build_package.py [--config tools/workshop.json] [--out out/dist] [--version V]
                                 [--require-nlctl] [--compare <published .gma or its build.json>] [--json]
-                                [--built out/ci/built [--keep-packaged PART/PATH ...]]
+                                [--built out/ci/built [--keep-packaged PART/PATH ...]] [--layout native|vanilla]
 """
 from __future__ import annotations
 
@@ -38,10 +38,15 @@ def main(argv=None) -> int:
                              'stored ones, and every native binary must come from there (ADR 0106)')
     parser.add_argument('--keep-packaged', action='append', default=[], metavar='PART/PATH',
                         help='with --built: a native binary, or a folder ending in /, still taken from packages/')
+    parser.add_argument('--layout', choices=pw.LAYOUTS,
+                        help="the archive's package layout (ADR 0391): native (layout 1) or vanilla (layout 2, which "
+                             "vanilla Garry's Mod mounts); default: the config's package.layout, else native")
     parser.add_argument('--json', action='store_true', help='print the summary as JSON')
     args = parser.parse_args(argv)
     try:
         config = pw.load_config(args.config)
+        if args.layout and args.layout != config['package'].get('layout', pw.LAYOUTS[0]):
+            config['package']['layout'] = args.layout  # also in the input fingerprint, so the default version differs
         nlctl = args.nlctl.resolve() if args.nlctl else find_nlctl()
         if args.require_nlctl and nlctl is None:
             raise pw.PublishError('no built nlctl.exe (run tools\\build.ps1 -Config Release first)')
@@ -78,6 +83,8 @@ def main(argv=None) -> int:
         print(f"{summary['id']} {summary['version']}: {summary['files']} files, {summary['gma_bytes']:,} bytes, "
               f"digest {summary['digest'][:16]}")
         print(f"  gma      {summary['gma']}")
+        if summary.get('layout', pw.LAYOUTS[0]) != pw.LAYOUTS[0]:
+            print(f"  layout   {summary['layout']} (layout 2: data_static/native-loader-package/{summary['id']}/)")
         print(f"  checked  {'with ' + summary['nlctl'] if summary['nlctl'] else 'without nlctl (none built)'}")
         if 'compared_with' in summary:
             same = summary['compared_with']['same_content']

@@ -5,7 +5,8 @@ root-files), each --lua-bin file to garrysmod/lua/bin/<name> (kind lua-binary-mo
 replace-owned; --load-first declares a module's runtime DLL (ADR 0024); --addon-file takes one file
 of an add-on from elsewhere (ADR 0026). Writes a package folder and/or a .gma packed with
 tools/gmapack, with addon.json giving the Workshop title, type and tags; every file is hashed as it is
-copied.
+copied. The package is in layout 1 (native/, which every released loader reads) unless --layout vanilla
+asks for layout 2, which vanilla Garry's Mod mounts (ADR 0391, package_layout.py).
 
 Usage: python tools/package_content.py --id <id> [--addon <folder>]... [--mod <folder>]... --gma <file.gma>
 See package_content.py.md for the options, outputs and exit codes."""
@@ -26,6 +27,7 @@ from package_fixes import add_to_addons, collect, regular_file
 from package_runtime import (GMAPACK, ID, SEMVER, PackageError, check_private, copy_hashed, inside, inventory_paths,
                              is_link, path_problem, replace_folder, sha256_of, write_inventories)
 from package_workshop import ADDON_TAGS, ADDON_TYPES, find_nlctl
+import package_layout
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gmapack'))
 import gmapack  # noqa: E402
@@ -59,6 +61,15 @@ def addon_filter(folder, found, prefix, extra_ignores=()):
         else:
             left_out.append(rel)
     return kept, left_out
+
+
+def package_folder(path):
+    """A package folder in either layout, which --force may replace (ADR 0391); one the loader would refuse for holding
+    both layouts or two packages is still a package folder."""
+    try:
+        return package_layout.folder_layout(path) is not None
+    except package_layout.LayoutError:
+        return True
 
 
 def link_hashed(source, target):
@@ -194,7 +205,7 @@ def build(args):
     if out and os.path.lexists(out):
         if is_link(out) or not os.path.isdir(out):
             raise PackageError('--out %s exists and is not a folder' % out)
-        if os.listdir(out) and not (args.force and os.path.isfile(os.path.join(out, 'native', 'manifest.json'))):
+        if os.listdir(out) and not (args.force and package_folder(out)):
             raise PackageError('--out %s is not empty (--force replaces an earlier package folder)' % out)
     if gma and os.path.lexists(gma) and not args.force:
         raise PackageError('--gma %s exists (use --force)' % gma)
@@ -253,12 +264,23 @@ def build(args):
         addon = {'title': args.title or name, 'type': args.type, 'tags': args.tag, 'description': args.description}
         with open(os.path.join(work, 'addon.json'), 'x', encoding='utf-8', newline='\n') as fh:
             fh.write(json.dumps(addon, indent=2) + '\n')
+        warnings = []
+        if args.layout == package_layout.VANILLA:
+            # ADR 0391: what vanilla Garry's Mod needs to mount the archive, checked before it is packed; then the
+            # work folder takes layout 2's names (renames only).
+            entries = [(package_layout.archive_name(rel, args.id), info['size']) for rel, info in listed.items()]
+            entries.append((package_layout.archive_name(package_layout.MANIFEST, args.id), len(text)))
+            try:
+                warnings = package_layout.check_vanilla(entries)
+                package_layout.to_vanilla(work, args.id)
+            except package_layout.LayoutError as error:
+                raise PackageError('--layout vanilla: %s' % error)
 
         # nlctl refuses a folder with hard-linked files (packages may not alias other files), so a work
         # folder of links is checked as the packed archive instead.
         checker = find_nlctl() if not args.no_validate else None
         if checker and place is copy_hashed:
-            validate(checker, work)
+            validate(checker, work, args.layout)
         summary = {
             'id': args.id,
             'version': version,
@@ -280,13 +302,16 @@ def build(args):
             'linked': place is link_hashed,
             'folder': out,
             'gma': gma,
+            'layout': args.layout,
         }
+        if warnings:
+            summary['warnings'] = warnings
         if gma:
             staged = gma + '.unchecked-%d' % os.getpid()
             try:
-                pack(work, staged, int(newest))
+                pack(work, staged, int(newest), strict=args.layout == package_layout.VANILLA)
                 if checker and place is link_hashed:
-                    validate(checker, staged)
+                    validate(checker, staged, args.layout)
                 os.replace(staged, gma)
             finally:
                 if os.path.lexists(staged):
@@ -296,9 +321,10 @@ def build(args):
         if out:
             replace_folder(work, out)
             work = None
+        where = '' if args.layout == package_layout.NATIVE else ' in layout 2 (%s%s/)' % (package_layout.PREFIX, args.id)
         summary['inventory'] = write_inventories(
-            inventories, '%s %s: %d files and native/manifest.json, %s bytes; written by package_content.py' % (
-                args.id, version, len(listed), format(summary['bytes'], ',')),
+            inventories, '%s %s: %d files and native/manifest.json, %s bytes%s; written by package_content.py' % (
+                args.id, version, len(listed), format(summary['bytes'], ','), where),
             listed, files, text, {rel: 'allowed with --allow-private: ' + reason for rel, reason in allowed.items()})
         return summary
     finally:
@@ -306,18 +332,22 @@ def build(args):
             shutil.rmtree(work)
 
 
-def validate(checker, location):
+def validate(checker, location, layout=package_layout.NATIVE):
     done = subprocess.run([str(checker), 'manifest', location], capture_output=True, text=True)
     if done.returncode:
-        raise PackageError('nlctl refuses the package: ' + (done.stdout + done.stderr).strip()[-1500:])
+        # An nlctl built before ADR 0391 reads layout 1 only.
+        hint = ' (layout 2 needs an nlctl built with ADR 0391)' if layout == package_layout.VANILLA else ''
+        raise PackageError('nlctl refuses the package: ' + (done.stdout + done.stderr).strip()[-1500:] + hint)
 
 
-def pack(folder, gma, timestamp):
+def pack(folder, gma, timestamp, strict=False):
     """gmapack takes the title, type and tags from addon.json, keeps the case of every path and writes
     the archive through a temporary file. The timestamp is the newest input's, so the same inputs give
-    the same bytes."""
+    the same bytes. `strict` (layout 2) has gmapack refuse a name off Garry's Mod's whitelist."""
     command = [sys.executable, GMAPACK, 'create', '--folder', folder, '--out', gma, '--preserve-case', '--quiet',
                '--author', 'package_content.py', '--timestamp', str(timestamp)]
+    if strict:
+        command.append('--strict')
     done = subprocess.run(command, capture_output=True, text=True)
     if done.returncode != 0:
         raise PackageError('gmapack failed (%d): %s' % (done.returncode, (done.stderr or done.stdout).strip()))
@@ -346,6 +376,11 @@ def print_summary(s):
         print('  private    %s (allowed with --allow-private)' % rel)
     print('  manifest   sha256 %s, %s' % (s['manifest_sha256'], 'checked by ' + s['validated_by'] if s['validated_by']
                                          else 'not checked (no nlctl built)'))
+    if s['layout'] != package_layout.NATIVE:
+        print('  layout     2, under %s%s/ (vanilla Garry\'s Mod mounts it; loaders with ADR 0391 read it)' % (
+            package_layout.PREFIX, s['id']))
+    for warning in s.get('warnings', []):
+        print('  WARNING    %s' % warning)
     if s['folder']:
         print('  folder     %s' % s['folder'])
     if s['gma']:
@@ -390,6 +425,10 @@ def main(argv=None):
     ap.add_argument('--tag', action='append', default=[], choices=ADDON_TAGS, help='GMod add-on tag (at most two)')
     ap.add_argument('--out', help='package folder to write (a development-folder source)')
     ap.add_argument('--gma', help='.gma archive to write (a local or Workshop source)')
+    ap.add_argument('--layout', choices=package_layout.LAYOUTS, default=package_layout.NATIVE,
+                    help="native: the package under native/, which every released loader reads (default); vanilla: under "
+                         "data_static/native-loader-package/<id>/, which vanilla Garry's Mod mounts and loaders with ADR 0391 "
+                         "read (ADR 0391)")
     ap.add_argument('--allow-private', action='append', default=[], metavar='PATH',
                     help='package this file although it looks private or machine-specific: its package path (repeatable)')
     ap.add_argument('--link', action='store_true',

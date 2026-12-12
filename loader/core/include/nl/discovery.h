@@ -88,10 +88,11 @@ std::set<std::string> read_addonnomount(const std::filesystem::path& game_root);
 
 // One candidate per allowlisted entry: dev folders, then local archives, then Workshop items, each
 // in config order. Then, unless config.subscribed_content is false, the content-only candidates in
-// item order: every other installed item whose .gma lists native/manifest.json and that an account on
-// this computer subscribed to, and every other item in env.deployed_workshop (legacy _legacy.bin items
-// are never scanned; ADR 0027). Without a readable Steam record that has WorkshopItemDetails, no
-// installed item is new content; the deployed ones keep their candidates (ADR 0111).
+// item order: every other installed item whose .gma lists a package manifest (lists_native_manifest)
+// and that an account on this computer subscribed to, and every other item in env.deployed_workshop
+// (legacy _legacy.bin items are never scanned; ADR 0027). Without a readable Steam record that has
+// WorkshopItemDetails, no installed item is new content; the deployed ones keep their candidates
+// (ADR 0111). A development folder is a candidate when it holds a manifest in either layout (ADR 0391).
 std::vector<Candidate> discover(const config::Config& config, const Environment& env);
 
 // Steam's `subscribedby` value (WorkshopItemDetails in appworkshop_4000.acf): the accounts on this
@@ -100,8 +101,9 @@ std::vector<Candidate> discover(const config::Config& config, const Environment&
 // value this code does not understand neither adds nor removes a package (ADR 0111).
 std::optional<bool> subscribed_by_an_account(std::string_view subscribedby);
 
-// True if the archive's index lists native/manifest.json: a native-loader package. Reads the header
-// and index only; false for anything that is not a readable GMAD archive.
+// True if the archive's index lists a package manifest in either layout (manifest::manifest_name, ADR 0391):
+// native/manifest.json, or data_static/native-loader-package/<id>/manifest.json. Reads the header and index only;
+// false for anything that is not a readable GMAD archive. Whether the package is usable is load()'s to say.
 bool lists_native_manifest(const std::filesystem::path& archive);
 
 }  // namespace nl::discovery

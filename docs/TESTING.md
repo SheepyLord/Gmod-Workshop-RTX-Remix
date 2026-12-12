@@ -5082,3 +5082,16 @@ from NikNaks' public methods or from their own reader.
   the debug agent's health report says `MapSource` `reader`. `rtx_map_source reader` (archived: put the install's
   `cfg\client.vdf` back afterwards) makes the next start use the reader with NikNaks loaded.
 
+## Account switches and re-checks (ADR 0392)
+
+- **Unit tests:** `test_deploy.cpp`'s cases marked ADR 0392 switch between two allowlisted sets of root-files packages,
+  as an account switch withdraws one account's packages and wants the other's: the switch moves files aside and back
+  with `verified_bytes == 0` and `unpacked_bytes == 0` (the report's new counters), a changed rollback copy is
+  unpacked instead, a kept file with a new time is read once and then trusted by its new time, an update moves the
+  files it replaces aside unread, an edited withdrawn file stays in place, and a switch back taken from the rollback
+  copy is interrupted and failed at every change (`interrupt_everywhere`, `fail_everywhere`). Two cases cover an edit
+  through another name while an update stages: detected when a writer already held the file, refused when the
+  deployer holds it.
+- **Measurement:** [`tools/qa/account_switch_bench.py`](../tools/qa/account_switch_bench.py.md) builds a replica with two
+  accounts' content packs on the volume given and runs `nlctl apply` builds through install, switches and two starts
+  after the files' times changed, recording time and the bytes each process read and wrote.

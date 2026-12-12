@@ -62,7 +62,9 @@ Both routes: the game root is the folder two levels above the proxy file.
                generation if an unavailable/invalid still-allowlisted source would remove/replace it
      deploy    stage → verify CRC32 + SHA-256 → atomic rename; journal every write; back up
                anything replaced; never touch user-edited files or user.conf; a first install that
-               does not fit shows the disk window with Continue without RTX (ADR 0314)
+               does not fit shows the disk window with Continue without RTX (ADR 0314); its own
+               files moved aside, replaced or taken back from the rollback copy by size and time
+               under a handle that shuts out writers, read only to delete them (ADR 0392)
      processor the optional processor set, when performance.processor_set asks for it (ADR 0316)
      activate  the render recipes chosen (the signed file's sets when its signature and conditions
                hold, else the manifest's) and published with the activation commit (ADR 0311);

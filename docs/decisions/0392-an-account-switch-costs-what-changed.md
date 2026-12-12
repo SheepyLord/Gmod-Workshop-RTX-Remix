@@ -80,7 +80,26 @@ reused by a new generation is checked (read in full: it is native code, ADR 0312
 
 ## Measured
 
-(Filled from the bench run before the release.)
+[`tools/qa/account_switch_bench.py`](../../tools/qa/account_switch_bench.py.md) on 2026-12-12, on one NVMe volume, while
+another worktree's builds and tests ran on the machine (times are inflated; the bytes are exact). Two accounts, each
+wanting 4 content packs of 1 GiB (1,024 files of 1 MiB each), so 4,096 files and 4 GiB per account. "Old" is `main`'s
+`nlctl` (85fa16f1's deployer, loader 1.0.5), "new" this change. Read and written are the `nlctl` process's own I/O
+counters.
+
+| Step | Old: time, read, written | New: time, read, written |
+|---|---|---|
+| Install A | 30.2 s, 4,098 MB, 4,098 MB | 32.4 s, 4,098 MB, 4,098 MB |
+| Switch to B, the first time (B unpacked) | 55.8 s, 12,291 MB, 4,103 MB | 34.6 s, 4,099 MB, 4,103 MB |
+| Switch back to A | 50.8 s, 16,389 MB, 4,105 MB | 2.5 s, 4.6 MB, 7.5 MB |
+| Switch to B again | 53.8 s, 16,389 MB, 4,105 MB | 2.7 s, 4.5 MB, 7.5 MB |
+| Switch to A again | 54.8 s, 16,389 MB, 4,105 MB | 2.6 s, 4.5 MB, 7.5 MB |
+| A's files given new times, start 1 | 4.8 s, 4,101 MB, 0 | 5.9 s, 4,101 MB, 1.7 MB |
+| A, start 2 | 5.0 s, 4,101 MB, 0 | 0.24 s, 4.5 MB, 0 |
+
+Every later switch of the old deployer read four times the size of the packs that change (each withdrawn file twice,
+the archives of the returning packs once, the retired rollback copy once) and wrote the returning packs in full; the new
+one moves the files and writes the journal. At the hundreds of gigabytes the user has installed, that is the
+difference between an hour and seconds to a few minutes (one rename per file).
 
 ## Alternatives
 

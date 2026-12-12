@@ -13637,6 +13637,30 @@ package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `
 - **The package without NikNaks**: 2,404 files, 3,508,346,614 bytes, 564,135 fewer than
   `0.0.0-dev.20261211212330+f9ceb15b` (the 42 files of `addons/niknaks`, the banner the largest).
 
+## What an account switch cost the deployer (2026-12-12, Claude; [ADR 0392](decisions/0392-an-account-switch-costs-what-changed.md))
+
+Read from `loader/core/src/deploy.cpp` as on `main` 85fa16f1 (loader 1.0.5):
+
+- **A withdrawal read each file twice.** `check_roots` (`:1276`) chose between moving a file the plan no longer has into
+  the rollback copy and leaving a changed one in place with `unchanged(run, f.path, f, true)` (`:215`), whose `hash`
+  argument skips the size-and-time rule and always reads the file's SHA-256. `place_step` (`:594`) then opened the file
+  again and read its SHA-256 before the move, to be sure the transaction moved the file it had decided on.
+- **A package wanted again was unpacked.** Its files were `Act::install` (the target is free), and every placed file
+  came from staging. The rollback copy at `previous_backup` held the same bytes; it belonged to the generation the
+  run replaced, so it was retired, and `collect` (`:429`) read each file again before deleting it.
+- **An update read each file it replaced twice**: `decide` (`:1190`) with `unchanged(..., true)`, then `place_step`.
+- **A kept file whose time changed was read at every start.** `decide` kept a file by size and time or else by reading
+  it, but `Act::keep` copied the old record and an unchanged start saved nothing, so the time stayed stale.
+- **A new generation re-read every reused payload folder** (`:1655`, `reuse_payload(run, p, true)`), the unchanged
+  runtime's included. The RTX package of 2026-12-12 has 272 payload files of 1.49 GiB and 2,132 root files of
+  1.77 GiB (`gmod-rtx-remix-0.0.0-dev.20261212003935_baa8a01a.gma`).
+- **Reading to hash** went through `read_hash` (`loader/core/src/fs.cpp:341`) 64 KiB at a time; SHA-256 itself is
+  Windows CNG (`loader/core/src/sha256.cpp`), so it uses the processor's SHA extensions where it has them.
+- `fs::StableFile` with `Access::mutate` asks for `DELETE | GENERIC_READ` and shares only `FILE_SHARE_READ |
+  FILE_SHARE_DELETE`: while it is open no program can open the file for writing, through any of its names (a hard
+  link included: sharing belongs to the file, not the name), and it can be renamed through the handle. A writer that
+  already has the file open makes the open fail with a sharing violation.
+
 ## What the fixes took from NikNaks' answers, found while giving them their own map interface (2026-12-11, Claude; [ADR 0390](decisions/0390-the-rtx-fixes-own-map-interface.md))
 
 - **`FindByClass` is a pattern match.** NikNaks 0.73's `FindByClass(name)` compares with `string.match`, so "light"

@@ -309,6 +309,7 @@ std::string manifest_json(const nl::package::Package& package) {
   std::vector<std::string> kinds;
   for (const auto kind : m.kinds) kinds.emplace_back(nl::manifest::kind_name(kind));
   std::string out = "{\n  \"location\": " + nl::json::quote(utf8(package.contents->location()));
+  out += ",\n  \"layout\": " + nl::json::quote(nl::package::layout_name(package.layout));
   out += ",\n  \"id\": " + nl::json::quote(m.id) + ",\n  \"name\": " + nl::json::quote(m.name);
   out += ",\n  \"version\": " + nl::json::quote(m.version.text);
   out += ",\n  \"kinds\": " + string_array_json(kinds);
@@ -349,6 +350,9 @@ int cmd_manifest(const fs::path& location, bool json) {
       for (const auto kind : m.kinds) kinds += (kinds.empty() ? "" : ", ") + std::string(nl::manifest::kind_name(kind));
       print("package      " + m.id + " " + m.version.text + " (" + m.name + ")\nkinds        " + kinds + "\nfiles        " +
             std::to_string(m.files.size()) + "\n");
+      // ADR 0391: layout 2 keeps the package where vanilla Garry's Mod mounts it.
+      if (package.layout == nl::package::Layout::data_static)
+        print("layout       2, under " + std::string(nl::manifest::kDataStaticPrefix) + m.id + "/\n");
       if (m.remix) print("remix entry  native/payload/" + m.remix->entry + "\n");
       for (const auto& rf : m.root_files) print("root file    " + rf.path + " (" + nl::manifest::policy_name(rf.policy) + ")\n");
       print("OK: valid native package\n");

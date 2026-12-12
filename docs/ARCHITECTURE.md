@@ -126,6 +126,15 @@ Packages are found without the Steam API (it is not initialised yet at step 2), 
 - Local `.gma` / `.bin` archives and unpacked development folders.
 - Later, if chosen: a manifest-declared URL with a pinned SHA-256 ([ADR 0002](decisions/0002-source-agnostic-payloads.md)).
 
+A package is in one of two layouts ([ADR 0391](decisions/0391-two-package-layouts.md),
+[PACKAGE_FORMAT.md](PACKAGE_FORMAT.md#layout-2-the-package-where-vanilla-garrys-mod-mounts-it)): layout 1 under
+`native/`, which every released loader reads and vanilla Garry's Mod refuses to mount, and layout 2 under
+`data_static/native-loader-package/<id>/`, which vanilla Garry's Mod mounts. Discovery takes an archive or a
+development folder that holds either layout's manifest (the subscribed-content scan reads only the index). The
+package reader decides the layout from the stored names and presents layout 2 under layout 1's names, so the manifest
+checks, the plan, deployment, the journal and activation see one layout; the manifest's bytes, and so the package
+version's identity, are the same in both.
+
 Each candidate's package is loaded (`nl::package::load`: manifest read, parsed against schema 1 and
 checked against the files) and `nl::planner::make_plan` decides what is active, with a reason for
 everything that is not: precedence dev folder > local > Workshop, one runtime, no overlapping root

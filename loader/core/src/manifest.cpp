@@ -586,6 +586,16 @@ Manifest parse(std::string_view json_text) {
   }
 }
 
+bool manifest_name(std::string_view path) {
+  const std::string folded = paths::fold(path);
+  if (folded == kManifestPath) return true;
+  if (!std::string_view(folded).starts_with(kDataStaticPrefix)) return false;
+  // data_static/native-loader-package/<folder>/manifest.json: the folder is one component (load() compares it with the id).
+  const std::string_view rest = std::string_view(folded).substr(kDataStaticPrefix.size());
+  const std::size_t slash = rest.find('/');
+  return slash != std::string_view::npos && rest.substr(slash + 1) == kDataStaticManifest;
+}
+
 void check_contents(const Manifest& manifest, const std::vector<ContentEntry>& entries) {
   std::map<std::string, std::uint64_t> present;
   for (const ContentEntry& e : entries) present.emplace(paths::fold(e.path), e.size);

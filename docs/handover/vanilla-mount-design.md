@@ -1,10 +1,14 @@
 # The RTX package in a game without the loader: a design (2026-12-11)
 
-Status: **design chosen by the user on 2026-12-11; not built yet.** They chose option 1 (one archive GMod mounts) for
-the RTX package only, with a loader update that reads both layouts. They will switch the item to the new layout
-themselves, some weeks later. Nothing is in the main menu without the loader. Their answers are in
-[The user's answers](#the-users-answers-2026-12-11). Nothing is built, merged, pushed or published. The evidence
-(scripts, consoles, screenshots) is in the git-ignored `out\vanilla-notice\` of the checkout that ran it.
+Status: **design chosen by the user on 2026-12-11; the loader side is built on the branch `loader-layouts`
+(2026-12-12, [ADR 0391](../decisions/0391-two-package-layouts.md), proposed, not merged or released).** They chose
+option 1 (one archive GMod mounts), with a loader update that reads both layouts; on 2026-12-12 they extended it to
+the content packs too (map and model enhancements), where the answers below say the RTX package only. The branch reads
+both layouts, and the builders write layout 2 behind `--layout vanilla` (layout 1 stays the default). The user will
+switch the items to the new layout themselves, some weeks later; the notice Lua, the loader release and the switch
+are not built. Nothing is in the main menu without the loader. Their answers are in
+[The user's answers](#the-users-answers-2026-12-11). Nothing is merged, pushed or published. The evidence (scripts,
+consoles, screenshots) is in the git-ignored `out\vanilla-notice\` of the checkout that ran it.
 
 ## The request
 

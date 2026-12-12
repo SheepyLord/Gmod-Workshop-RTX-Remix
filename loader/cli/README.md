@@ -98,7 +98,12 @@ for want of `-insecure`, the configuration that crashed
 library for that recipe check. Exit `0` always (or `2` for an invalid journal/config).
 
 `manifest` exits `0` for a valid package, `1` when the input has no `native/manifest.json` or the
-manifest breaks a schema-1 rule (the message names the field), `2` for a damaged archive.
+manifest breaks a schema-1 rule (the message names the field), `2` for a damaged archive. It reads
+either package layout ([ADR 0391](../../docs/decisions/0391-two-package-layouts.md)): a package kept
+under `data_static/native-loader-package/<id>/` (layout 2) prints a `layout` line, and `--json` has
+`"layout"` (`native` or `data_static`); an input the reader refuses for its layout (both layouts, two
+manifests, a file outside layout 2's rules, a folder that is not the manifest's id) exits `1` with
+the reason.
 
 Plain (`.gma`) and LZMA-wrapped (Workshop `*_legacy.bin`) archives are both read.
 

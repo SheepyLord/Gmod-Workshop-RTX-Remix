@@ -13810,3 +13810,58 @@ Wine 10, 27128702 under Proton) and the RTX package `0.0.0-dev.20261209041908+36
   start finishes; the DLSS-NR warning follows 0.4-0.6 s later. Proton 11.0-3 ships `nvapi64.dll` and `nvofapi64.dll`
   from dxvk-nvapi and nothing for `NvLowLatencyVk.dll`, which reports Reflex "Not implemented in current driver
   installation".
+
+## Vanilla Garry's Mod's add-on mount and the two package layouts (2026-12-11 and 2026-12-12, ADR 0391)
+
+The facts behind [ADR 0391](decisions/0391-two-package-layouts.md). The first four come from the design's probes
+(2026-12-11, [vanilla-mount-design.md](handover/vanilla-mount-design.md#evidence), which has the runs and their
+evidence folder); the rest were read or measured on 2026-12-12 for the loader side.
+
+- **Garry's Mod checks its whitelist when it mounts an archive**, not only gmad when it packs: the table is in
+  `bin\win64\filesystem_stdio.dll` (the public build 27128702 and an older x86-64 build alike), the same patterns as
+  [`tools/gmapack`](../tools/gmapack/gmapack.py.md)'s `WHITELIST`, among them `data_static/*.dat` and
+  `data_static/*.json`; a `*` matches `/`. The first name off it refuses the whole archive:
+  `Not loading addon '<title>' - File not on whitelist: native/manifest.json`, then
+  `Couldn't mount addon file '<path>' from '<title>' (<item>)`; the Addons page shows "Failed to parse addon file" in
+  place of the description, and no Problems entry is raised. In a vanilla start of the user's account 41 of 858
+  subscriptions were refused, every one a package of this project.
+- **Limits**: a file over 2,000,000,000 bytes (`cmp rcx, 0x77359400`: `... is too large! (1.9 GB)`) or a file table
+  whose running offset passes 0xFFFFFFFF (`file size too large (above 4GB)`) refuses the archive, whatever its names.
+- **A mount reads the index only**: a 1,900,000,000-byte probe mounted from client Lua (`game.MountGMA`) in 0.0030 s;
+  a layout-2 probe's `data_static` files were visible under the `GAME` path, not `DATA`, and nothing was written.
+- **Released loaders** (0.16.0, 1.0.4, 1.0.5) know a package only by the index entry `native/manifest.json`
+  (`kManifestPath`), and keep their last deployment when a deployed package's source is unreadable to them.
+- **That last rule keeps the whole generation** (`keep_last_good_reason` in `loader/core/src/startup.cpp`): the first
+  deployed package whose still-eligible source cannot be loaded keeps every package as deployed, the others' updates
+  included (a withdrawal by the user is carried instead, ADR 0313, in 1.0.4 and later). A deployed content pack's
+  candidate exists even when its archive lists no manifest (the `deployed_workshop` loop of
+  `loader/core/src/discovery.cpp`), so one content pack switched to layout 2 freezes a released loader's whole
+  deployment, the RTX package's later layout-1 updates included.
+- **The journal ties a package to nothing of its archive's layout**: a version is `id@manifest_sha256`
+  (`package_set` in `loader/core/src/deploy.cpp`); a root file whose SHA-256 is unchanged is kept by its size and time
+  (`decide`); an exact payload folder is reused and unchanged payload files are linked (ADR 0312). Only `location`, the
+  archive's path, is recorded, and an `unchanged` run does not rewrite the journal, so it keeps naming the archive of
+  the last deployment. Keep-last-good (`same_source`), the client module's catalog and its owned paths take a Workshop
+  package's item from the location's folder; the presentation of ADR 0039 opens the location itself and notes
+  "Workshop source is missing" when Steam replaced the archive under another name.
+- **The RTX package in layout 2** (`gmod-rtx-remix-0.0.0-dev.20261212015059_4ae98331.gma`, the last local build, read
+  through its index): 2,405 files, 3,508,101,977 bytes of data (3.267 GiB), 786,865,318 bytes under 0xFFFFFFFF; the
+  largest `payload/runtime/d3d9.dll.dat`, 593,163,264 bytes; the longest name 149 characters in layout 1 and 195 in
+  layout 2 (a texture of `!hl2_pbr_rtx_shipped_2k`); every layout-2 name on the whitelist, and the names present back
+  as the stored ones.
+- **The switch with the real RTX package**: built from the branch `loader-layouts` by `build_package.py` in both
+  layouts with one version (2,404 files and the manifest, 3,507,663,214 bytes; archives of 3,508,350,011 and
+  3,508,460,637 bytes, each checked by `nlctl` as a folder and as an archive, no warning), then deployed into a scratch
+  game folder: `nlctl apply` from layout 1 deployed generation 1 (a payload folder and 2,132 root files, 65,624
+  file-system operations, 37 s); with the layout-2 archive in its place, `nlctl apply` was `unchanged` (0 operations,
+  under a second) and `nlctl status --verify` found no drift.
+- **The reader against the Python rules**: 1,000 random archives (layouts 1 and 2 with one or two of 17 mutations: a
+  stray file under `native/` or under the prefix, a second manifest, a name without `.dat`, a nested manifest, another
+  folder, `manifest.json.dat`, an unlisted or missing file, upper case, a wrong folder) gave the same answer from
+  `nlctl manifest` and from `tools/package_layout.py` with the manifest checks (205 accepted, 795 refused).
+- **gmapack's case**: `create` lowercases every name unless `--preserve-case`; `package_workshop.py` packs without it
+  (the RTX package's names are lowercase in either layout), `package_content.py` with it. The loader folds ASCII case
+  only (`nl::paths::fold`), as `package_layout.fold` does.
+- **The subscribed-content scan reads plain `.gma` files only**: `lists_native_manifest` opens the archive with
+  `gma::read_index` on the file, without the LZMA wrapper, so a `*_legacy.bin` is never a content-only candidate; an
+  allowlisted item's `_legacy.bin` is read through `package::open_archive`, LZMA included, in either layout.

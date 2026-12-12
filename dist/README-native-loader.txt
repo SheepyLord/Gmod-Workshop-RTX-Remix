@@ -90,8 +90,12 @@ Install
 Graphics cards
 --------------
 
-- RTX Remix needs a GPU with hardware ray tracing: NVIDIA RTX 20 or newer, AMD Radeon RX 6000 or
-  newer, Intel Arc. An older card cannot start an RTX session: turn RTX off with
+- The minimum graphics card is an NVIDIA GeForce RTX 3060 8 GB Laptop GPU or an AMD Radeon RX 6700 XT
+  12 GB, or newer, with at least 8 GB of video memory: in the 30 series the RTX 3060 and up, any
+  GeForce RTX of the 40 series and later; the Radeon RX 6700 and up, RX 7600 and up, RX 9060 and up.
+  The RTX 20 series, the RTX 3050, Intel graphics and integrated graphics are below it; the main
+  menu's Problems window (its "RTX Remix" tab) compares your computer with it.
+- A card without hardware ray tracing cannot start an RTX session: turn RTX off with
   "remix": { "enabled": false } (Settings, below). The loader then keeps the package's RTX-only
   add-ons out of the game and puts back the console settings that RTX sessions changed.
 - Loader 0.11.0 matches Remix's settings to your NVIDIA card (performance tiers). "high" keeps the

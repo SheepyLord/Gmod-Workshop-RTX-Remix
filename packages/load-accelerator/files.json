@@ -7,38 +7,38 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "96f6337cd8d007374f05862c7ad1c9dbfeeca20e",
+    "commit": "b690d399a9cdec0d06a1969659b2da79d839350d",
     "dirty": false
    },
-   "imported": "2026-12-03T12:33:04+00:00"
+   "imported": "2026-12-12T11:51:11+00:00"
   },
   "bin/gmsv_nlfsaccel_win64.dll": {
    "source": "<repo>\\out\\build\\win64-release\\fs_accel\\gmsv_nlfsaccel_win64.dll",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "96f6337cd8d007374f05862c7ad1c9dbfeeca20e",
+    "commit": "b690d399a9cdec0d06a1969659b2da79d839350d",
     "dirty": false
    },
-   "imported": "2026-12-03T12:33:04+00:00"
+   "imported": "2026-12-12T11:51:13+00:00"
   }
  },
  "files": {
   "bin/gmcl_nlfsaccel_win64.dll": {
    "size": 358912,
-   "sha256": "8f9377c57f93715097a9808fec702a4ca2f8ed894d4c8cfa72bfc7b48051a161",
-   "mtime_ns": 1796301153583128900,
+   "sha256": "6d75f2c1ead00e633413a30601680c11067566013b3572177219c5d042c4afe0",
+   "mtime_ns": 1797070987608895600,
    "stored": "xz",
-   "stored_size": 145124,
-   "stored_sha256": "e3a167bb59d3a4cd41d21c016c4288d6ec347a35bbfcc6330efa1ab6747932de"
+   "stored_size": 145256,
+   "stored_sha256": "a923b93acf6c03a4843122d2452491791734c7a3d8765d5d9b7e93ca9add4c5a"
   },
   "bin/gmsv_nlfsaccel_win64.dll": {
    "size": 358912,
-   "sha256": "d9945e097b120b1f06f5602e602b2fbbf69e01b313d55f04eeb6aa3dfa286d34",
-   "mtime_ns": 1796301153687756700,
+   "sha256": "3d3ff039a5da013c8fb3c184b67f4e4c888103553de1386cceef498d044534f6",
+   "mtime_ns": 1797070987617418500,
    "stored": "xz",
-   "stored_size": 145144,
-   "stored_sha256": "f5eca0ac9fe8d4fd340ae146fb8c83007f2530fbb29305b8624a2fb9189ef249"
+   "stored_size": 145248,
+   "stored_sha256": "535b3ede1478e22f9e44850756e1628a8545a94f743ffe3630eb541b70ed9112"
   }
  }
 }

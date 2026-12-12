@@ -13705,3 +13705,42 @@ package q10f, ARC9 and Gunsmith Reloaded from the user's Workshop folder; runs `
 - **The cut blocks in the field install.** The field install's `rtx-remix\mods\pbr_acheron_to_firefly` (an earlier
   build of the HSR pack's first part) has 25 layers USD refuses and its materials at `/RootNode/Looks/Looks/mat_...`
   or `/RootNode/mat_...`; the part rebuilt on 2026-12-08 opens whole (26 of 26 layers).
+
+## The weapon copy floating in first person (GitHub issues 39 and 40) (2026-12-12, Claude; [ADR 0393](decisions/0393-the-players-copies-are-the-players-at-any-distance.md))
+
+- **What the reporters saw.** In first person the held weapon's world model floated in front of the camera beside the
+  view model, at the hand and aimed where the player looks: the .357 on a public-branch game with a Model Hotloader
+  character as the player model (issue 40, loader 1.0.5, package `0.0.0-dev.20261212015059+4ae98331`), the physics gun
+  on gm_poolrooms (issue 39) and the tool gun on gm_bigcity (issue 38, the same reporter, with the package of
+  2026-12-08). Every screenshot looks down. That is where the RTX fixes' weapon copy (`rtx_pseudoweapon`) is drawn.
+- **The runtime's player-model test.** `InstanceManager::filterPlayerModelInstances` (`src/dxvk/rtx_render/
+  rtx_instance_manager.cpp` at the fork's base, about line 1837) takes the frame's last instance with the player-body
+  category as the body and makes every other player-model instance an ordinary opaque one (`OBJECT_MASK_OPAQUE`, seen
+  by the camera) when its transform's origin lies more than `rtx.playerModel.horizontalDetectionDistance` (34) across
+  or `verticalDetectionDistance` (64) up or down from the body's (`isInsidePlayerModel`, about line 1824; the options at
+  `rtx_options.h:489-497`). Without a body instance nothing is tested. The body serves nothing else in GMod: the
+  virtual copies need ray portals and `rtx.playerModel.backwardOffset` is 0. The player-model flag is read again at
+  every draw (`m_isPlayerModel`, about line 1052).
+- **A draw's transform.** For a fixed-function draw `D3D9Rtx::processRenderState` (`src/d3d9/d3d9_rtx.cpp`, about line
+  357) takes `D3DTS_WORLD`: the RTX fixes' hardware skinning path sets it to the first bone of the draw's palette
+  (`HardwareSkinningHooks.cpp`), and a model skinned on the CPU arrives in world space with the identity, the map's
+  origin. So two copies skinned in different ways, or a body copy moved by `rtx_pseudoplayer_offset_z`, can fail the
+  test while both carry their categories.
+- **Positions measured** (Kleiner on gm_construct, standing about 1,240 units from the map's origin): the body copy's
+  first bone at (951.8, -799.1, -105.7), the .357 copy's at (927.1, -797.8, -102.9), 24.7 units across.
+- **Not reproduced.** A copy of the public build (2026.12.03, build 27128702) with the published package showed nothing
+  floating in any of: gm_construct and gm_poolrooms; Kleiner and a Model Hotloader character; cheats on (a console
+  start), off after the map loaded, and off before it loaded (as a menu start: `mat_softwareskin` 0 at level start);
+  Hardware Skinning (`r_forcehwskin 1`) with cheats on and off; a four-slot listen server; six shots in the first five
+  seconds after each switch. In each, the weapon copy's materials carried `0x80000` and the body copy's `0x180000`.
+- **A menu start, measured.** GMod's New Game screen runs `RunConsoleCommand("sv_cheats", "0")` from the menu state
+  before the map (`garrysmod/html/js/menu/control.NewGame.js:162-164` in the public build; section 32 has the cheat
+  variable's reset). With cheats on, `mat_softwareskin` is 1 (the session settings); after the console's
+  `sv_cheats 0` it is 0. Client Lua's `RunConsoleCommand("sv_cheats", "0")` changes nothing; the server's
+  `game.ConsoleCommand("sv_cheats 0\n")` prints `game.ConsoleCommand blocked! (sv_cheats)`. With cheats off,
+  `lua_run_cl` (how `poc_session.py --lua` sends a probe) does nothing unless `sv_allowcslua` is 1.
+- **The guard measured.** With the package carrying `PLAYER_DETECTION`, the runtime log's options read
+  `rtx.playerModel.horizontalDetectionDistance = 1e+06` and `verticalDetectionDistance = 1e+06`; the copies stayed out
+  of view with cheats off before the map.
+- **Remix's welcome window** stays while the cursor rests on it (the hidden desktop leaves the cursor in the window's
+  middle); `input.SetCursorPos` from a probe's coroutine stopped its `Think` until the run was ended.

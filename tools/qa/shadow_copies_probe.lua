@@ -60,6 +60,7 @@ local function state(label)
     local ply = LocalPlayer()
     local entry = { label = label, time = math.Round(CurTime(), 1),
         rtx_pseudoplayer = cvar("rtx_pseudoplayer"), rtx_pseudoweapon = cvar("rtx_pseudoweapon"),
+        sv_cheats = cvar("sv_cheats"), mat_softwareskin = cvar("mat_softwareskin"),
         body_copies = #ents.FindByClass("rtx_pseudoplayer"), weapon_copies = #ents.FindByClass("rtx_pseudoweapon"),
         third_person = IsValid(ply) and ply:ShouldDrawLocalPlayer() or nil,
         weapon = IsValid(ply) and IsValid(ply:GetActiveWeapon()) and ply:GetActiveWeapon():GetClass() or nil,

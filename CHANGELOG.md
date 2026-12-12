@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A guard against a second weapon floating in first person (GitHub issues 39 and 40, 2026-12-12)
+
+- **Remix now always counts your weapon's and body's shadow copies as part of you.** Two players saw the weapon they
+  hold a second time, floating in front of them in first person. That model is the copy on your hand that gives your
+  weapon its shadow and reflection. Remix hides such a copy only while it measures it within 34 units of your body
+  copy, and the package's Remix settings now make that any distance. We could not reproduce the report on our
+  machines, so this is a guard: if you still see a second weapon, tell us in GitHub issue 40, and whether unticking
+  **Pseudoweapon Enabled** (the spawn menu's RTX Remix tab > Rendering > Base Options) makes it go away.
+- A texture you tag as Player Model yourself in the Remix menu (Alt+X) is now hidden from your camera wherever it is
+  drawn, also far from you.
+
 ### RTX fixes: their own map interface, with or without NikNaks (2026-12-11)
 
 - **Every RTX map feature works whether or not you subscribe to NikNaks.** The RTX fixes read the map through an

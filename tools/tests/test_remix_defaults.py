@@ -115,6 +115,24 @@ class RemixDefaultsTest(unittest.TestCase):
         self.assertEqual(values['rtx.playerModel.enableInPrimarySpace'], 'False')
         self.assertEqual(values['rtx.decalTextures'], '0xDD')
 
+    def test_the_players_copies_are_the_players_at_any_distance(self):
+        # GitHub issues 39 and 40 (ADR 0393, a guard): past Remix's own 34 and 64 units from the body piece, measured
+        # between transforms, a player-model piece becomes an ordinary object in the camera's view. A file with Remix's
+        # distances does not decide the package's.
+        classic = self.write('user.conf', 'rtx.playerModel.horizontalDetectionDistance = 34\n'
+                             'rtx.playerModel.verticalDetectionDistance = 64\nrtx.playerModel.eyeHeight = 64\n')
+        out = self.root / 'defaults.conf'
+        self.assertEqual(rd.main([str(classic), '--out', str(out)]), 0)
+        values = rd.read_conf(out)
+        self.assertEqual(values['rtx.playerModel.horizontalDetectionDistance'], '1000000')
+        self.assertEqual(values['rtx.playerModel.verticalDetectionDistance'], '1000000')
+        self.assertEqual(values['rtx.playerModel.eyeHeight'], '64')
+        # Farther than any map reaches (twice 32768 units), and pinned with no input naming them.
+        self.assertGreater(float(rd.PLAYER_DETECTION['rtx.playerModel.horizontalDetectionDistance']), 2 * 32768)
+        empty = self.write('rtx.conf', '# nothing\n')
+        self.assertEqual(rd.main([str(empty), '--out', str(out)]), 0)
+        self.assertEqual(rd.read_conf(out)['rtx.playerModel.verticalDetectionDistance'], '1000000')
+
 
 if __name__ == '__main__':
     unittest.main()

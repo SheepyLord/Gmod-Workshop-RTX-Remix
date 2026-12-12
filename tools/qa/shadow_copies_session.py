@@ -54,20 +54,24 @@ DIAGNOSE = [
 
 
 # Both copies with the tool gun in first person and in third person, then the gravity gun and the tool gun again
-# (each weapon change makes the weapon copy's private textures anew).
+# (each weapon change makes the weapon copy's private textures anew), then looking down at the weapon copy on your
+# hand, with the tool gun and the .357: looking ahead it is out of the frame (GitHub issues 39 and 40, ADR 0393).
+LOOK_DOWN = 'local p = LocalPlayer() p:SetEyeAngles(Angle(50, p:EyeAngles().y, 0))'
 VERIFY = [
     {'label': '02_body_on', 'set': [(BODY, '1')]},
     {'label': '03_both_on', 'set': [(WEAPON, '1')]},
     {'label': '04_third_both', 'view': 'third'},
     {'label': '05_gravity_gun', 'view': 'first', 'set': [('nlshadow_weapon', 'weapon_physcannon')]},
     {'label': '06_tool_gun_again', 'set': [('nlshadow_weapon', 'gmod_tool')]},
+    {'label': '07_look_down_tool_gun', 'lua': LOOK_DOWN, 'wait': 6},
+    {'label': '08_look_down_357', 'set': [('nlshadow_weapon', 'weapon_357')], 'lua': LOOK_DOWN, 'wait': 14},
 ]
 
 
 def steps(args) -> list[dict]:
     if args.order == 'verify':
         rows = [dict(row) for row in VERIFY]
-        rows.append({'label': '07_both_off', 'set': [(BODY, '0'), (WEAPON, '0')]})
+        rows.append({'label': '09_both_off', 'set': [(BODY, '0'), (WEAPON, '0')]})
         return rows
     if args.order == 'diagnose':
         rows = [dict(row) for row in DIAGNOSE]
@@ -121,8 +125,9 @@ def summary(folder: Path) -> dict:
     if client.is_file():
         data = json.loads(client.read_text(encoding='utf-8'))
         out['original'] = data.get('original')
-        out['steps'] = [{key: step.get(key) for key in ('label', 'rtx_pseudoplayer', 'rtx_pseudoweapon', 'body_copies',
-                                                        'weapon_copies', 'frame')} for step in data.get('steps', [])]
+        out['steps'] = [{key: step.get(key) for key in ('label', 'rtx_pseudoplayer', 'rtx_pseudoweapon', 'sv_cheats',
+                                                        'mat_softwareskin', 'body_copies', 'weapon_copies', 'frame')}
+                        for step in data.get('steps', [])]
     if server.is_file():
         data = json.loads(server.read_text(encoding='utf-8'))
         out['asked'] = [{key: row.get(key) for key in ('class', 'model', 'time', 'caller')} for row in data.get('asked') or []]

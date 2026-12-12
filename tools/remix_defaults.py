@@ -68,6 +68,14 @@ GPU_DEPENDENT = {'rtx.frameGenerationType': '0', 'rtx.dlfg.enable': 'False', 'rt
 PLAYER_CATEGORIES = {'rtx.playerModelTextures': '', 'rtx.playerModelBodyTextures': '',
                      'rtx.playerModel.enableInPrimarySpace': 'False'}
 
+# Those private copies are the local player's at any distance from the body copy (GitHub issues 39 and 40,
+# ADR 0393, a guard). Remix keeps a player-model piece out of the camera's view only within 34 units across and 64 up
+# or down of the body piece it finds, measured between the pieces' transforms (the first bone for a model skinned on
+# the GPU, the map's origin for one skinned on the CPU); the test tells Portal's held gun from the guns on pedestals,
+# and in GMod nothing but the copies carries these categories.
+PLAYER_DETECTION = {'rtx.playerModel.horizontalDetectionDistance': '1000000',
+                    'rtx.playerModel.verticalDetectionDistance': '1000000'}
+
 # Path bounces default to 1 to 12, as in the runtime's metadata and graphics presets (ADR 0051),
 # whatever the merged files say.
 PATH_BOUNCES = {'rtx.pathMinBounces': '1', 'rtx.pathMaxBounces': '12'}
@@ -77,7 +85,7 @@ PATH_BOUNCES = {'rtx.pathMinBounces': '1', 'rtx.pathMaxBounces': '12'}
 # (GitHub issue 1, ADR 0220).
 EYES = {'rtx.eye.enable': 'True'}
 
-PINNED = GPU_DEPENDENT | PLAYER_CATEGORIES | PATH_BOUNCES | EYES
+PINNED = GPU_DEPENDENT | PLAYER_CATEGORIES | PLAYER_DETECTION | PATH_BOUNCES | EYES
 
 
 def main(argv=None) -> int:

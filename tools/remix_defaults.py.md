@@ -52,8 +52,13 @@ that install has at start-up (apart from the pinned options below).
     ([ADR 0037](../docs/decisions/0037-frame-generation-off-by-default.md)); the header says so;
   - player categories (`PLAYER_CATEGORIES`): empty `rtx.playerModelTextures` and
     `rtx.playerModelBodyTextures`, `rtx.playerModel.enableInPrimarySpace = False` (ADR 0043);
+  - player detection (`PLAYER_DETECTION`): `rtx.playerModel.horizontalDetectionDistance` and
+    `rtx.playerModel.verticalDetectionDistance` 1000000, so the RTX fixes' private body and weapon copies stay out of
+    the camera's view wherever the runtime measures them (a guard for GitHub issues 39 and 40,
+    [ADR 0393](../docs/decisions/0393-the-players-copies-are-the-players-at-any-distance.md));
   - path bounces (`PATH_BOUNCES`): `rtx.pathMinBounces = 1`, `rtx.pathMaxBounces = 12`
-    ([ADR 0051](../docs/decisions/0051-path-bounce-defaults.md)).
+    ([ADR 0051](../docs/decisions/0051-path-bounce-defaults.md));
+  - Source eyes (`EYES`): `rtx.eye.enable = True` (ADR 0220).
 
 ## Output
 

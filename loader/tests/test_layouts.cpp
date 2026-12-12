@@ -712,10 +712,10 @@ TEST_CASE("layouts: switching a deployed package to layout 2 and back unpacks no
     REQUIRE(apply_watched(g.root, env, watch).outcome == "deployed");
     CHECK(watch.extracted.size() == rt1.files.size() + mods1.files.size());
   }
-  const std::string journal = g.read("native-loader/state.json");
   const auto placed = snapshot(g.root);
 
-  // The switch: the same manifests in layout 2, under the new uploads' names. Nothing to do, nothing unpacked.
+  // The switch: the same manifests in layout 2, under the new uploads' names. Nothing to do, nothing unpacked; the
+  // records take the new archives' names (ADR 0392), so the journal is all that is written.
   w.publish("123", "gmod-rtx-remix-1.0.0-vanilla.gma", archive_of(rt1, Layout::two));
   w.publish("124", "test-mods-1.0.0-vanilla.gma", archive_of(mods1, Layout::two));
   {
@@ -724,13 +724,20 @@ TEST_CASE("layouts: switching a deployed package to layout 2 and back unpacks no
     const auto switched = apply_watched(g.root, env, watch, &counting);
     CHECK(switched.outcome == "unchanged");
     CHECK(switched.packages.size() == 2);
-    CHECK(switched.operations == 0);
-    CHECK(counting.operations() == 0);
+    CHECK(switched.unpacked_bytes == 0);
+    CHECK(switched.verified_bytes == 0);
     CHECK(watch.extracted.empty());
     CHECK(watch.layouts == std::vector<nl::package::Layout>(2, nl::package::Layout::data_static));
-    CHECK(g.read("native-loader/state.json") == journal);
     CHECK(snapshot(g.root) == placed);
+    const auto j = g.journal();
+    CHECK(j.current->number == 1);
+    for (const auto& package : j.current->packages) CHECK(package.location.ends_with("-vanilla.gma"));
     CHECK(nl::deploy::status(g.root, true).drift.empty());
+    Watch again;
+    nl::fs::Counting quiet(nl::fs::win32());
+    CHECK(apply_watched(g.root, env, again, &quiet).outcome == "unchanged");
+    CHECK(quiet.operations() == 0);  // the next start writes nothing
+    CHECK(again.extracted.empty());
   }
 
   // A new version in layout 2 that changes one root file unpacks that file alone; the unchanged root file stays as
@@ -786,7 +793,6 @@ TEST_CASE("layouts: switching a deployed package to layout 2 and back unpacks no
   }
 
   // And back: the same manifests in layout 1 again, then a version in layout 1 that changes one root file.
-  const std::string journal2 = g.read("native-loader/state.json");
   w.publish("123", "gmod-rtx-remix-1.1.0-native.gma", archive_of(rt2, Layout::one));
   w.publish("124", "test-mods-1.1.0-native.gma", archive_of(mods2, Layout::one));
   {
@@ -794,10 +800,11 @@ TEST_CASE("layouts: switching a deployed package to layout 2 and back unpacks no
     nl::fs::Counting counting(nl::fs::win32());
     const auto back = apply_watched(g.root, env, watch, &counting);
     CHECK(back.outcome == "unchanged");
-    CHECK(counting.operations() == 0);
+    CHECK(back.unpacked_bytes == 0);
     CHECK(watch.extracted.empty());
     CHECK(watch.layouts == std::vector<nl::package::Layout>(2, nl::package::Layout::native));
-    CHECK(g.read("native-loader/state.json") == journal2);
+    const auto j = g.journal();
+    for (const auto& package : j.current->packages) CHECK(package.location.ends_with("-native.gma"));
   }
   const Pkg mods3 = mods("1.2.0", {{"mod.usda", "#usda v2\n"}, {"a.dds", "A3"}});
   w.publish("124", "test-mods-1.2.0.gma", archive_of(mods3, Layout::one));

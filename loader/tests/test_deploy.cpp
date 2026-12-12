@@ -3090,7 +3090,8 @@ void content_switched_off_then_unsubscribed(const Game& g, const Workshop& w, co
   REQUIRE(off.outcome == "deployed");
   REQUIRE(!g.has("rtx-remix/mods/test_content/mod.usda"));
   REQUIRE(g.journal().previous);
-  REQUIRE(std::any_of(g.journal().previous->packages.begin(), g.journal().previous->packages.end(),
+  const auto held_journal = g.journal();  // one copy: begin and end of the same vector
+  REQUIRE(std::any_of(held_journal.previous->packages.begin(), held_journal.previous->packages.end(),
                       [](const auto& p) { return p.id == "test-content"; }));
   sfs::remove_all(w.content / "125");
   subscribed_record(w.acf, {"123"});
@@ -3486,4 +3487,22 @@ TEST_CASE("deploy faults: an account switch back, taken from the rollback copy, 
   }
   CHECK(interrupt_everywhere(g.dir / "kill", before, kApply, 2) > 10);
   CHECK(fail_everywhere(g.dir / "fail", before, kApply) > 10);
+}
+
+TEST_CASE("deploy: a package whose archive moved keeps its deployment and its record follows the archive (ADR 0392)") {
+  Game g("deploy_moved_archive");
+  version_1(g);
+  REQUIRE(apply_at(g.root).outcome == "deployed");
+  sfs::rename(g.root / "garrysmod" / "addons" / "mods.gma", g.root / "garrysmod" / "addons" / "mods-renamed.gma");
+  g.allow({"garrysmod/addons/runtime.gma", "garrysmod/addons/mods-renamed.gma"});
+  const auto moved = apply_at(g.root);
+  CHECK(moved.outcome == "unchanged");
+  CHECK(moved.unpacked_bytes == 0);
+  CHECK(mentions(moved.notes, "1 packages are deployed as they are from an archive in another place"));
+  const auto j = g.journal();
+  CHECK(sfs::path(package_in(*j.current, "test-mods").location).filename() == "mods-renamed.gma");
+  nl::fs::Counting counting(nl::fs::win32());
+  const auto again = apply_at(g.root, &counting);
+  CHECK(again.outcome == "unchanged");
+  CHECK(counting.operations() == 0);
 }

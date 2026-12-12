@@ -1616,6 +1616,24 @@ std::size_t refresh_times(Journal& journal, const std::vector<RootPlan>& roots) 
   return seen.size();
 }
 
+// Packages deployed as they are whose archive moved (a new name, the other layout of ADR 0391, another source): their
+// records take the place and source the plan found, so what reads the journal finds the archive and applies the
+// source's rules (ADR 0392). Returns how many records changed.
+std::size_t refresh_locations(Journal& journal, const std::vector<Planned>& planned) {
+  if (!journal.current) return 0;
+  std::size_t changed = 0;
+  for (const Planned& p : planned) {
+    for (journal::Package& c : journal.current->packages) {
+      if (c.id != p.record.id || c.manifest_sha256 != p.record.manifest_sha256) continue;
+      if (c.location == p.record.location && c.source == p.record.source) continue;
+      c.location = p.record.location;
+      c.source = p.record.source;
+      ++changed;
+    }
+  }
+  return changed;
+}
+
 // Root files the plan places that the rollback copy holds byte for byte (a package an account switch
 // withdrew and wants again, an update undone): moved back from there instead of unpacked again
 // (ADR 0392). The caller asks only when this run drops the previous generation anyway, so no rollback
@@ -1744,6 +1762,8 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
     if (p.stage_payload || same == cur.packages.end() || same->payload != p.record.payload) work = true;
   }
   if (!work && wanted == package_set(cur.packages)) {
+    const std::size_t relocated = run.dry_run ? 0 : refresh_locations(run.journal, planned);
+    if (relocated) run.note(std::to_string(relocated) + " packages are deployed as they are from an archive in another place; their records follow it");
     run.report.outcome = "unchanged";
     run.report.generation = cur.number;
     list_packages(run.report, cur.packages);
@@ -1776,7 +1796,7 @@ void deploy_plan(Run& run, const planner::Plan& plan, std::uint64_t tx, StagedBy
       run.journal.hold.reset();
       journal::save(run.disk, run.root, run.journal);
       run.note("the hold after the rollback has ended: the planned packages are no longer the ones it rolled back from");
-    } else if (refreshed) {
+    } else if (refreshed || relocated) {
       journal::save(run.disk, run.root, run.journal);
     }
     // An earlier pass of this run staged a package that then failed its checks and was planned

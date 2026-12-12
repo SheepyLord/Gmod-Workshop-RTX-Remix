@@ -207,7 +207,7 @@ Not machine-checked, still required:
 | Field install | The user's Steam-managed `GarrysMod` |
 | PoC install | `GarrysMod_PoC`, a vanilla copy for development |
 | Bootstrap | `bin\win64\winmm.dll` and `bin\win64\wsock32.dll`: our proxies of the system DLLs of those names. One of them starts the loader: `winmm.dll` on the x86-64 branch, `wsock32.dll` where the game is `<root>\gmod_win64.exe` (from loader 1.0.4; loader 0.16.0 and older are `winmm.dll` alone and run only on the x86-64 beta). From loader 1.0.5 `wsock32.dll` is a forwarder that holds none of the loader and hands that start to `winmm.dll` (ADR 0324) |
-| Package | A `.gma` with `native/manifest.json`; see [docs/PACKAGE_FORMAT.md](docs/PACKAGE_FORMAT.md) |
+| Package | A `.gma` with `native/manifest.json` (layout 1), or from the next loader release also with its files under `data_static/native-loader-package/<id>/` (layout 2, which vanilla GMod mounts; [ADR 0391](docs/decisions/0391-two-package-layouts.md)); see [docs/PACKAGE_FORMAT.md](docs/PACKAGE_FORMAT.md) |
 | Payload | Files a package deploys outside GMod's virtual file system |
 | Runtime | The RTX Remix `d3d9.dll` and its dependencies (the user's fork, Remix API 0.1000.3) |
 | Journal | `native-loader\state.json`: what the loader deployed, with hashes and backups |

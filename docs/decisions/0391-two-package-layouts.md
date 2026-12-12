@@ -122,5 +122,6 @@ The user's decisions:
   package from a subscription, the switch both ways with Workshop items under new archive names, start-up, an
   LZMA-wrapped layout-2 archive); `tools/tests/test_package_layout.py`, `test_package_workshop.py`,
   `test_package_content.py`, `test_package_report.py`, `test_check_pack_layouts.py`. Once by hand on 2026-12-12: the
-  real RTX package built in both layouts and switched in a scratch game folder (`unchanged`, 0 operations), and the
-  reader checked against the Python rules on 1,000 random archives (RESEARCH.md).
+  real RTX package built in both layouts and switched in a scratch game folder (`unchanged`, 0 operations), `nlctl
+  plan` and `apply` on a subscribed layout-2 content pack and its switch back, and the reader checked against the Python
+  rules on 4,000 random archives, LZMA-wrapped ones among them (RESEARCH.md).

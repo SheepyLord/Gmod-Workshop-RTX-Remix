@@ -13855,10 +13855,15 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
   game folder: `nlctl apply` from layout 1 deployed generation 1 (a payload folder and 2,132 root files, 65,624
   file-system operations, 37 s); with the layout-2 archive in its place, `nlctl apply` was `unchanged` (0 operations,
   under a second) and `nlctl status --verify` found no drift.
-- **The reader against the Python rules**: 1,000 random archives (layouts 1 and 2 with one or two of 17 mutations: a
+- **The reader against the Python rules**: 4,000 random archives (layouts 1 and 2 with one or two of 17 mutations: a
   stray file under `native/` or under the prefix, a second manifest, a name without `.dat`, a nested manifest, another
-  folder, `manifest.json.dat`, an unlisted or missing file, upper case, a wrong folder) gave the same answer from
-  `nlctl manifest` and from `tools/package_layout.py` with the manifest checks (205 accepted, 795 refused).
+  folder, `manifest.json.dat`, an unlisted or missing file, upper case, a wrong folder; about half of the last 3,000
+  LZMA-wrapped as a `*_legacy.bin`) gave the same answer from `nlctl manifest` and from `tools/package_layout.py` with
+  the manifest checks (732 accepted, 3,268 refused).
+- **The command line on a subscribed layout-2 content pack**: in a fake Steam library whose acf names a subscriber,
+  `nlctl plan` made the item's layout-2 archive (built by `package_content.py --layout vanilla`) an active content-only
+  package and `nlctl apply` deployed its four files; Steam's replacement by the same manifest in layout 1 under another
+  name was `unchanged` (0 operations), and `nlctl status --verify` found no drift.
 - **gmapack's case**: `create` lowercases every name unless `--preserve-case`; `package_workshop.py` packs without it
   (the RTX package's names are lowercase in either layout), `package_content.py` with it. The loader folds ASCII case
   only (`nl::paths::fold`), as `package_layout.fold` does.

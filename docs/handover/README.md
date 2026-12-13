@@ -9,7 +9,8 @@
   account switch that costs what changed (ADR 0392: with 4 GiB of packs per account, 51-56 s, 16 GB read and 4.1 GB
   written per switch down to 2.5 s, 4.5 MB and 7.5 MB); branch `loader-update` (`out/worktrees/lu`), with `main`
   merged in and pushed on 2026-12-12, GitHub's `build.yml` passing (run 49072915753 on `a4eed551`, after two of
-  `main`'s tests were fixed for the runner); nothing tagged, released or published, for the user's decision.
+  `main`'s tests were fixed for the runner); merged into `main` as `6db94f57` at the user's word and published as
+  `0.0.0-dev.20261213062537+0e9f00e1`; no tag or release yet.
 - **2026-12-12 · Claude · A guard against a second weapon floating in first person**, GitHub issues 39 and 40, the
   user's "Address issues #40 and #39 first" and, after the reports could not be reproduced, "No, ship the guard":
   [issue40-weapon-copy-report.md](issue40-weapon-copy-report.md). The floating model is where the RTX fixes' weapon copy

@@ -11,7 +11,9 @@ Please optimize this part. Don't upload to workshop or create new release. Prese
 
 Branch `loader-update` (worktree `out/worktrees/lu`), from `main` 85fa16f1, with `main` 780d3c19 merged in on
 2026-12-12 and pushed to GitHub the same day at the user's word ("Bring loader-update up to date with main, then push
-and run CI"). Nothing published, tagged or released.
+and run CI"). Merged into `main` the same day at the user's word ("Merge into main, but don't create a new release
+yet") as a fast-forward to `6db94f57` and published as `0.0.0-dev.20261213062537+0e9f00e1`: the RTX package with the rebuilt modules
+that link `nl_core`. No tag and no release.
 
 ## The list
 
@@ -121,9 +123,8 @@ What the switch itself still needs, from ADR 0391:
 
 ## What waits for the user
 
-- The decision on this update: merge `loader-update` into `main` (the RTX package then carries the rebuilt modules
-  that link `nl_core`, a Workshop upload), and a loader release (a `v1.1.0` tag, GitHub's build and the antivirus
-  checks of `docs/releases/README.md`).
+- The loader release (a `v1.1.0` tag, GitHub's build and the antivirus checks of `docs/releases/README.md`); the
+  merge into `main` is done (2026-12-12).
 - Proton's package side, a package update of its own.
 - For the layout switch itself, later: the in-game notice that offers the new loader, and publishing the packages in
   the vanilla layout.

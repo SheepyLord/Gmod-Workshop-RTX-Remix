@@ -19,9 +19,66 @@ tower blocks, 195 textures (2026-12-06), CA = gm_converted_apartment and its emp
 building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (2026-12-06), FX = gm_flux2, an
 abstract exploration map of 50+ rooms floating in a void, joined by teleports, 731 textures (2026-12-08), GA = gm_gtav_mp_apa_06 and its empty version, GTA Online's
 high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-12-08/09), CC = gm_concretecity, brutalist terraces of HL2 concrete over a void under a stormy dusk, 93 materials (2026-12-10), CR =
-gm_construct_renovation, a modern district of white cladding and orange panels round a park, a mall and a metro under GMod's painted day sky, 256 materials (2026-12-10).
+gm_construct_renovation, a modern district of white cladding and orange panels round a park, a mall and a metro under GMod's painted day sky, 256 materials (2026-12-10), TH =
+gm_thermae, the user's own map: a city of bathing halls in glazed tile and turquoise pools above and below the sea, 371 materials over 30 textures (2026-12-12).
 
 ## Getting the map
+
+**Pools: RTX Water alone** (TH, 2026-12-12/13)
+- The RTX package's water (RTX Water) picks its type by the water material's `$fogcolor`: a tiled swimming pool's
+  blue-green fog matched "Ocean", a deep blue. The map's add-on answers the hook `RTXWater_MapProfile` (map name) from
+  its autorun file, before RTX Water reads the profile; the player's own choice in RTX Water's menu still wins. Over
+  a turquoise mosaic the user chose Clear spring, calm (`{ type = "clear", waves = "calm" }`): clear water lets the
+  mosaic give the colour; the pool type tinted it a bright cyan (gm_poolrooms keeps pool).
+- The map drew its pools' light net as an animated detail texture (Remix draws no `$detail`). A first build rebuilt it
+  as an additive mesh layer on the pool floors; the user asked for it gone, "let RTX water handle everything". Leave
+  water, its waves and the light under it to RTX Water: no layers or effects of the remaster's own.
+- Keep such textures out of the detail bake (`JOB_OVERRIDES` `detail_bake: False`): baking froze one frame of the
+  caustics into the pool mosaics, and a dial floor's ring (`$detailscale` 1/20, one material's) onto every tile that
+  shares the base texture.
+- The image model painted caustics into both pool mosaics and darkened a woven porcelain's stripes: refuse such
+  answers by eye even when the layout score accepts them. One request of seven kept ($0.88).
+
+**A map's own weather on the RTX sky** (TH, 2026-12-13)
+- The user prefers the RTX package's sky over a map's painted skybox, with a weather designed for the map. The package
+  has no per-map weather: the add-on (`cl_weather.lua`) sets the player's own settings at the game's start on the map
+  (hook `Initialize`, after every autorun made its convars): `nativeloader_weather clear` (no rain; the Standard sky's
+  look), then, a tick later, the Enhanced sky editor's look keys (`nativeloader_sky_look_<key in snake case>`) and its
+  ground colour (`nativeloader_sky_style_ground_color`, the sea past the map's edge) and `nativeloader_sky_own_look 1`.
+  A weather change writes that weather's look into the editor (ADR 0333), so the weather goes first.
+- What was there is kept in a data file and put back at `ShutDown` (weather first, then the look, then "My own
+  look"), or at the next start of another map after a crash; if the player changed the weather or "My own look" on
+  the map, nothing is put back. Verified in two PoC sessions: 49 settings back.
+- Designing it against the map's sky (`tianxi_sea`, a painted noon with cumulus along the horizon): any aerosol or
+  height fog above clean air greyed the blue in the A/B; low cloud bases (500-700 m) put big heaps overhead, 1.1 km
+  bases kept them small while far ones crowd towards the horizon. The PoC's archived sky was Standard
+  (`nativeloader_sky_enhanced 0`): switch Enhanced on for such a test and put `client.vdf` back after.
+- Under the RTX sky the exposure is Remix's auto-exposure plus a bias by place (as on gm_construct_renovation): the
+  fixed exposures made for the painted sky were dropped and three calibration rounds took the median to +0.01 EV.
+  Without the painted sky's own haze settings (a froxel grid out to 300 m) the package ran 17.9 ms a frame at 4K
+  against 24.9.
+
+**RGB888 textures and an empty thumbnail** (TH, 2026-12-12)
+- A VTF 7.2 whose low-resolution thumbnail is 0x0 DXT1 stores no thumbnail bytes; a reader that counts the minimum
+  block (8 bytes) misreads every texture (`vtf.py`).
+- RGB888 textures upload as BGRX with red and blue swapped and X = 0: the top mip's hash is over that layout
+  (`tex_jobs.py`). Verified on three live hashes.
+
+**Production BC7 is the CPU's** (TH, 2026-12-12)
+- `nvtt_export --quality production` encodes BC7 on the CPU: six 4096 sky faces ran over 40 minutes at six cores each
+  without finishing, while the normal quality (CUDA, the default) builds the whole 700 MB mod in minutes. Release
+  builds stay at normal; `THRRTX_DDS_NORMAL=<prefix,...>` keeps chosen textures at normal in a production build.
+
+**A lantern of porcelain** (TH, 2026-12-12)
+- A glowing porcelain ribbon (the map's self-illuminated ceramics): emissive 6 with a warm subsurface transmission
+  (distance 0.06, albedo 0.95 0.78 0.5) and a sphere light of 360 units inside it with a share of the haze; the
+  original's light shaft cards (`ray_*`) stay unlit backdrops.
+
+**Light hotspots that are props' lamps** (TH, 2026-12-12)
+- Blue blobs between a gallery's fins were a row of the map's light entities between props (the fins are models, not
+  in `faces.pkl`, so a wall-distance check finds nothing). A larger sphere (4 to 14 units, the same power) did not
+  soften them; they read as accent light and stayed. To find such lights, project every light into a tour camera's
+  frame.
 
 **The gma tools refuse an old Workshop item: "LZMA output exceeds its declared size"** (AG, 2026-11-18)
 - An item uploaded years ago (1280291772, 2017) is a legacy `.bin`: one LZMA stream in the "alone" format

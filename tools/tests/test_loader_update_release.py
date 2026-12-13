@@ -246,9 +246,19 @@ class LoaderUpdateRelease(unittest.TestCase):
     def test_the_packaged_delivered_update_is_a_signed_release(self):
         # I2, the hand route: whatever packages/fixes/loader/ holds (a bare inputs.py import included) must be exactly
         # a release record a release key signed for loader-update and the two DLLs it names. Empty, it checks nothing.
+        # Its DLLs are Git LFS content: a checkout without it (GitHub's build.yml checks out pointers) cannot unpack
+        # them, so it is skipped there; every gate that publishes the package has the content and checks it.
+        import inputs
+        held = sorted((inputs.PACKAGES/release.PART/release.FOLDER).glob('*'))
+        if any(inputs.lfs_pointer(path) for path in held):
+            self.skipTest('packages/fixes/loader/ holds Git LFS pointers in this checkout (no "git lfs pull")')
         cli = BUILD/'cli/nlctl.exe'
         count = release.check_packaged(nlctl=cli if cli.is_file() else None)
         self.assertGreaterEqual(count, 0)
+
+    def test_a_delivered_update_a_development_key_signed_is_refused(self):
+        # The same check on a temporary packages/: a bare inputs.py import of a development-signed release is refused,
+        # and passes only against a table that trusts the development key. Needs no Git LFS content.
         if not SIGNER.is_file():
             self.skipTest('requires the compiled test CLI')
         import inputs

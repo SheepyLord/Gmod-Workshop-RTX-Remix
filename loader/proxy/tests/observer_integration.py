@@ -297,10 +297,17 @@ def main():
                 write(root, 'crashes/fresh.dmp', 'OUT OF MEMORY!')
             if name == 'commit-sample':
                 status = json.loads((root / 'garrysmod/data/native-loader/status.json').read_text(encoding='utf-8'))
-                write(root, 'garrysmod/data/native-loader/memory.json', json.dumps({
-                    'schema': 1, 'session_token': status['session_token'],
+                token = status['session_token']
+                commit = root / 'garrysmod/data/native-loader/memory.json'
+                # The loader's own memory worker writes this file by replacement as it starts, then every ten
+                # seconds (memory::kIntervalMs). Replace its first sample instead of racing it: wait for that sample,
+                # then write ours, again while a replacement still holds the file (GitHub's runner met one).
+                wait_for(lambda: token in commit.read_text(encoding='utf-8'))
+                sample = json.dumps({
+                    'schema': 1, 'session_token': token,
                     'time_utc': datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
-                    'commit_total': 90 << 30, 'commit_limit': 90 << 30}))
+                    'commit_total': 90 << 30, 'commit_limit': 90 << 30})
+                wait_for(lambda: commit.write_text(sample, encoding='utf-8'))
             if name == 'fast-restart':
                 with evidence_gate(root):
                     assert kernel.TerminateProcess(wintypes.HANDLE(int(process._handle)), code)

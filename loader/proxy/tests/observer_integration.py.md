@@ -29,6 +29,10 @@ interpreter outside both game folders, a matching PID and creation time, and an 
 It must return `0x4E4C0000 + 7` (image path), leave the event unsignalled and write nothing.
 The entry CTest runs 24 cases and the main-layout CTest runs 25.
 The chosen exit codes simulate failures; no actual memory exhaustion or driver reset occurs.
+The `commit-sample` case replaces the loader's own commit sample (`garrysmod/data/native-loader/memory.json`, which
+the loader's memory worker writes by replacement as it starts and then every ten seconds): it waits for the worker's
+first sample with the session's token, then writes its own, retrying while a replacement holds the file. Writing at
+once raced the worker; GitHub's runner met the collision as `PermissionError` (2026-12-12).
 The manual export call is refused for its process id (exit code `0x4E4C0000 + 2`). A case without an
 `exit observer ready` note fails, with the loader log, which names a refusal's reason.
 First (R19, proxy F-06), rundll32 calls the proxy's forwarded `timeGetTime` (winmm) or

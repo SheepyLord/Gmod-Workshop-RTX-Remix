@@ -12,7 +12,7 @@ then records `01_before` and each step of `steps`: the view (`view`: `third` dra
 (`set`: a console variable or command and its value; `run`: a command such as `nlshadow_player_model`), a diagnostic
 change in client Lua (`lua`, run with `RunString`; an error prints `NLSH_LUA_ERROR`), a wait (`wait`, 12 s), a state and
 a screenshot. A state is the
-switches' values, the copies counted (`ents.FindByClass`), whether the player is drawn in third person, the held
+switches' values, `sv_cheats` and `mat_softwareskin`, the copies counted (`ents.FindByClass`), whether the player is drawn in third person, the held
 weapon's class and the frame times over three seconds (`frames`, `median_ms`, `p90_ms`); it is printed as
 `NLSH_STATE <json>`. A screenshot is `NL_SHOT <step>`, answered by the run with `nl_shot_taken <n>`; the RTX Remix
 guide and the loader's update reminder are closed first.

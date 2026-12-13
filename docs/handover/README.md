@@ -9,6 +9,14 @@
   account switch that costs what changed (ADR 0392: with 4 GiB of packs per account, 51-56 s, 16 GB read and 4.1 GB
   written per switch down to 2.5 s, 4.5 MB and 7.5 MB); branch `loader-update` (`out/worktrees/lu`), nothing pushed,
   tagged, released or published, for the user's decision.
+- **2026-12-12 · Claude · A guard against a second weapon floating in first person**, GitHub issues 39 and 40, the
+  user's "Address issues #40 and #39 first" and, after the reports could not be reproduced, "No, ship the guard":
+  [issue40-weapon-copy-report.md](issue40-weapon-copy-report.md). The floating model is where the RTX fixes' weapon copy
+  is drawn; a copy of the public build with the published package showed nothing in nine runs (two maps, two player
+  models, cheats off before the map as a menu start, Hardware Skinning, a listen server, shots right after a switch); the package's Remix layer now
+  counts the player's copies as the player's at any distance (ADR 0393). Branch `issue40` (`out/worktrees/i40`), pushed
+  as `5f01a0b0` after the Release gate; uploaded `0.0.0-dev.20261212235649+055c3e7f` (item 3829070317), the package the
+  game run played (digest `45104cb7`). What to ask the reporters is in the report.
 - **2026-12-11 · Claude · NikNaks out of the RTX package**, the user's request of 2026-12-11 relayed from a side chat
   and their amendment under NikNaks' licence: [niknaks-unbundle-report.md](niknaks-unbundle-report.md). Stage one
   (ADR 0389): the bundled NikNaks 0.73 removed and kept out of later packages, the fallback's table made safe for a

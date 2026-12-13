@@ -34,6 +34,15 @@ methods behind it when the player has NikNaks and the fixes' reader otherwise, s
 (ADR 0390); its two sources compared in game on four maps (one a Workshop map from its archive), on the x86-64 build
 and on a listen server that blocks client Lua. [Report](handover/niknaks-unbundle-report.md).
 
+**A guard against a second weapon floating in first person (GitHub issues 39 and 40, 2026-12-12).** The user's
+"Address issues #40 and #39 first", then "No, ship the guard"; package only. Two players saw the held weapon's world
+model in front of the camera, where the RTX fixes' weapon copy is drawn; a copy of the public build showed nothing in
+any configuration tried (two maps, two player models, cheats as a menu start leaves them, Hardware Skinning, a listen
+server, the first seconds after a switch). The package's Remix layer counts the player's copies as the player's at any
+distance, so the runtime's one distance test cannot put a categorized copy back in view (ADR 0393);
+`shadow_copies_session.py`'s `verify` now looks down at the weapon copy. The reporters' trigger is not known.
+Published on 2026-12-12 as `0.0.0-dev.20261212235649+055c3e7f`. [Report](handover/issue40-weapon-copy-report.md).
+
 **The duplicator with the Dynamic Active Ragdoll and the Workshop folder at a map's start (2026-12-08).** Two
 Model Hotloader bugs the user reported, given by the coordinating session. With the experiment on, a copy of the body
 that stands in for a hit character, or of its corpse, was empty and a woken ragdoll's copy pasted floating: copies are

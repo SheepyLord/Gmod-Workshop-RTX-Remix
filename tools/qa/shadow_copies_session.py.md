@@ -11,6 +11,7 @@ python -I tools\qa\shadow_copies_session.py --evidence out\lshadow\run1 --packag
 python -I tools\qa\shadow_copies_session.py --evidence out\lshadow\run2 --package <gma> --order weapon-first
 python -I tools\qa\shadow_copies_session.py --evidence out\lshadow\run3 --package <gma> --character --player-model
 python -I tools\qa\shadow_copies_session.py --evidence out\lshadow\run4 --package <gma> --weapon gmod_tool --hour 13
+python -I tools\qa\shadow_copies_session.py --evidence out\lshadow\run5 --package <gma> --order verify --weapon gmod_tool
 python -I tools\qa\shadow_copies_session.py --evidence out\lshadow\run1 --rollback   # after an interrupted run
 ```
 
@@ -45,8 +46,20 @@ The steps, each a wait, a state line and a screenshot, after `01_before`:
   (`08_private_textures`, `rtx_pseudoweapon_unique_hashes 1`).
 - `verify` (hold the tool gun with `--weapon gmod_tool`): the body copy (`02_body_on`), both copies (`03_both_on`), both
   in third person (`04_third_both`), the gravity gun in first person (`05_gravity_gun`), the tool gun again
-  (`06_tool_gun_again`: the weapon copy makes its textures anew).
-- With `--player-model`, `06_player_model`; at the end the copies off (`07_both_off`, or `09_both_off` after `diagnose`).
+  (`06_tool_gun_again`: the weapon copy makes its textures anew), then looking down at the weapon copy on your hand
+  with the tool gun (`07_look_down_tool_gun`) and the .357 (`08_look_down_357`); looking ahead it is out of the frame
+  (GitHub issues 39 and 40, [ADR 0393](../../docs/decisions/0393-the-players-copies-are-the-players-at-any-distance.md)).
+- With `--player-model`, `06_player_model`; at the end the copies off (`07_both_off`, or `09_both_off` after `diagnose`
+  and `verify`).
+
+Each state also records `sv_cheats` and `mat_softwareskin`. The session's map starts from the command line, with the
+loader's session settings' cheats on; a map started from GMod's main menu runs with cheats off
+(`control.NewGame.js`), and the engine then puts every cheat variable, `mat_softwareskin` among them, back to its
+default. Lua cannot set `sv_cheats` (`game.ConsoleCommand blocked! (sv_cheats)`). To run as a menu start, the cheats
+must be off before the map loads (the console's `sv_cheats 0`, then `map` again); the probe then needs to start with
+that map (an autorun file), since a map change ends the client's Lua, and `lua_run_cl` does nothing with cheats off
+unless `sv_allowcslua` is 1. The session does not do this; [the report of ADR 0393](../../docs/handover/issue40-weapon-copy-report.md)
+says how its runs did.
 
 At the end the switches, `rtx_pseudoweapon_unique_hashes`, `dts_enabled` and the sky's clock
 (`nativeloader_sky_time_passes`, `nativeloader_sky_hour`) go back to the values the session found.

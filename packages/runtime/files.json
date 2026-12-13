@@ -23,9 +23,9 @@
    "imported": "2026-10-30T00:42:29+00:00"
   },
   "files/d3d9.dll": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r17\\out\\runtime-src\\_CompRelease_x64\\src\\d3d9\\d3d9.dll",
+   "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/d3d9/d3d9.dll",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r17/out/runtime-src",
+    "repository": "<repo>/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
     "commit": "e40f22e1be774b8012878449d6e369dabad4c1ee",
     "dirty": false
@@ -33,14 +33,14 @@
    "imported": "2026-12-05T06:12:07+00:00"
   },
   "layers/classic_remix_defaults.conf": {
-   "source": "<repo>/out/worktrees/fx/out/layers/classic_remix_defaults.conf",
+   "source": "<repo>/out/worktrees/i40/out/layers/classic_remix_defaults.conf",
    "git": {
-    "repository": "<repo>/out/worktrees/fx",
+    "repository": "<repo>/out/worktrees/i40",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "a8c4c8b68c1554364c1fb675a857a5f75bacab26",
+    "commit": "85fa16f1aa716ac614688e2bea0aa96e037fde4e",
     "dirty": false
    },
-   "imported": "2026-11-14T21:16:43+00:00"
+   "imported": "2026-12-12T22:30:13+00:00"
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
    "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/usd-plugins/RemixCategories/RemixCategories.dll",
@@ -2487,9 +2487,9 @@
    "stored_sha256": "22f5e82095e47f0bf09ad339332a9a96401c3bd785c7ccbd3c2c841d813851eb"
   },
   "layers/classic_remix_defaults.conf": {
-   "size": 159399,
-   "sha256": "37e84ce12e9122e900ec8455e5ba92b8abf89d3145284a1753fddfc4e3e45394",
-   "mtime_ns": 1794691003822763300,
+   "size": 159505,
+   "sha256": "89e7aff9dc4c90f3821aa5f1c6c1cd6bab8523023cf1629419f24a97097de2d8",
+   "mtime_ns": 1797114386604569800,
    "stored": "plain"
   },
   "layers/compiler_threads.conf": {

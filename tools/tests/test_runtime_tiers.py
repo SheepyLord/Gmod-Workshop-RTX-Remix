@@ -45,8 +45,10 @@ OPTIONS = {
 # Every *.conf is scanned; any other layer must pass OPTIONS, so a new file cannot bypass it.
 # ADR 0220 (2026-11-14) reviewed the classic layer's change: one header line and rtx.eye.enable = True, pinned by
 # tools/remix_defaults.py (EYES); no other option changed.
+# ADR 0393 (2026-12-12, GitHub issues 39 and 40) added rtx.playerModel.horizontalDetectionDistance and
+# verticalDetectionDistance = 1000000 at the end, pinned by tools/remix_defaults.py (PLAYER_DETECTION); nothing else.
 BASELINE_HASHES = {
-    'classic_remix_defaults.conf': '37e84ce12e9122e900ec8455e5ba92b8abf89d3145284a1753fddfc4e3e45394',
+    'classic_remix_defaults.conf': '89e7aff9dc4c90f3821aa5f1c6c1cd6bab8523023cf1629419f24a97097de2d8',
     'compiler_threads.conf': 'fdb168ee65505699c13d8f8396825dc22e38666cf9f2864c5026677ce9f1ebb0',
 }
 

@@ -7,8 +7,9 @@
   label, the bundle README's graphics cards, the 4 MiB manifest, Proton's loader side), packages in the vanilla layout
   read beside the old one with nothing unpacked at the switch (ADR 0391, built by an Opus subagent and reviewed), and an
   account switch that costs what changed (ADR 0392: with 4 GiB of packs per account, 51-56 s, 16 GB read and 4.1 GB
-  written per switch down to 2.5 s, 4.5 MB and 7.5 MB); branch `loader-update` (`out/worktrees/lu`), nothing pushed,
-  tagged, released or published, for the user's decision.
+  written per switch down to 2.5 s, 4.5 MB and 7.5 MB); branch `loader-update` (`out/worktrees/lu`), with `main`
+  merged in and pushed on 2026-12-12, GitHub's `build.yml` passing (run 49072915753 on `a4eed551`, after two of
+  `main`'s tests were fixed for the runner); nothing tagged, released or published, for the user's decision.
 - **2026-12-12 · Claude · A guard against a second weapon floating in first person**, GitHub issues 39 and 40, the
   user's "Address issues #40 and #39 first" and, after the reports could not be reproduced, "No, ship the guard":
   [issue40-weapon-copy-report.md](issue40-weapon-copy-report.md). The floating model is where the RTX fixes' weapon copy

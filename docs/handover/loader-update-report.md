@@ -9,8 +9,9 @@ validate the installed RTX enhancement, it takes a very very long time (like 1 h
 enhancement installed. Also, there is a lot of pack and unpack process which write hundreds of GBs into the disk.
 Please optimize this part. Don't upload to workshop or create new release. Present the final result for me to decide."
 
-Branch `loader-update` (worktree `out/worktrees/lu`), from `main` 85fa16f1. Nothing pushed, published, tagged or
-released.
+Branch `loader-update` (worktree `out/worktrees/lu`), from `main` 85fa16f1, with `main` 780d3c19 merged in on
+2026-12-12 and pushed to GitHub the same day at the user's word ("Bring loader-update up to date with main, then push
+and run CI"). Nothing published, tagged or released.
 
 ## The list
 
@@ -98,7 +99,15 @@ What the switch itself still needs, from ADR 0391:
   after the code): the same results with a build that trusts only the release keys.
 - **The antivirus check** of `docs/releases/README.md` on the candidate (`tools\av_check.py --copy --web-url <the
   release's address> --wait 300`): the bundle, `winmm.dll` and `wsock32.dll` clean.
-- **GitHub's own run** (`build.yml`) is not done: it needs the branch on GitHub, which the rules leave to the user.
+- **GitHub's own run** (`build.yml`, started by hand at the user's word). Run 49070911934 on `904826c7` failed in two
+  tests of `main`'s that met GitHub's runner for the first time (no run since 2026-12-03): `nl_exit_observer_integration`'s
+  commit-sample case wrote `memory.json` while the loader's own memory worker replaced it (`PermissionError`), and
+  `test_the_packaged_delivered_update_is_a_signed_release` unpacked loader 1.0.5's DLLs in `packages/fixes/loader/`,
+  Git LFS content the workflow does not check out. Both fixed in `a4eed551` (the case waits for the worker's first
+  sample; the test skips where those DLLs are pointers, its fixture half a test of its own). Run 49072915753 on
+  `a4eed551` passed: conventions, the Release build, CTest 64 of 64, the Python suites (2,875 tests, 78 skipped on the
+  runner) and the bundle `gmod-native-loader-1.1.0+a4eed551.zip` with its symbols (the artifact expires on
+  2026-12-15).
 - **The layout branch's gate** on its own commits: the same, but for the four module records refreshed here.
 - **In a game:** this build (`1.1.0`) in the copy of the public build with the published RTX package
   (`0.0.0-dev.20261212015059+4ae98331`, layout 1), gm_construct twice (`out/smoke/run_smoke.py`, scratch). The
@@ -115,7 +124,6 @@ What the switch itself still needs, from ADR 0391:
 - The decision on this update: merge `loader-update` into `main` (the RTX package then carries the rebuilt modules
   that link `nl_core`, a Workshop upload), and a loader release (a `v1.1.0` tag, GitHub's build and the antivirus
   checks of `docs/releases/README.md`).
-- GitHub's own CI run of the branch: it needs the branch pushed, which the rules leave to the user.
 - Proton's package side, a package update of its own.
 - For the layout switch itself, later: the in-game notice that offers the new loader, and publishing the packages in
   the vanilla layout.

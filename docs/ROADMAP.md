@@ -35,6 +35,14 @@ methods behind it when the player has NikNaks and the fixes' reader otherwise, s
 (ADR 0390); its two sources compared in game on four maps (one a Workshop map from its archive), on the x86-64 build
 and on a listen server that blocks client Lua. [Report](handover/niknaks-unbundle-report.md).
 
+**Loader updates install by default (2026-12-12).** The user's request after the loader update's merge, "by default,
+the loader update should install automatically [...] still we give user to not to install update", with a short
+changelog in the notice, and their choice "Automatic for everyone now"; package only. The RTX client module records the
+consent the loader's own window records on Install, with the loader's own update code (`loader/proxy/update.cpp` in a
+consent-only build, byte-identical loader DLLs) for loaders 1.0.4, 1.0.5 and 1.1.0; the companion's notice starts it at
+the main menu and shows the version, what is new, Don't install and a tick for automatic installs (ADR 0394). Nobody's
+loader changes until the package delivers 1.1.0. [Report](handover/auto-loader-update-report.md).
+
 **A guard against a second weapon floating in first person (GitHub issues 39 and 40, 2026-12-12).** The user's
 "Address issues #40 and #39 first", then "No, ship the guard"; package only. Two players saw the held weapon's world
 model in front of the camera, where the RTX fixes' weapon copy is drawn; a copy of the public build showed nothing in

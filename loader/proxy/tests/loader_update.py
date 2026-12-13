@@ -371,6 +371,10 @@ def scenario(args, folder, case):
             return
         flag = '--check-update' if case in ('pkg-both', 'pkg-github-newer', 'pkg-github-disabled',
                                              'pkg-github-revoked') else '--review-update'
+        # ADR 0394: the RTX client module's automatic consent, its own copy of the loader's review and consent code.
+        automatic = case.startswith('pkg-auto')
+        if automatic:
+            flag = '--auto-update'
         if case in ('pkg-github-disabled', 'pkg-github-revoked'):
             # Nobody offers: the governing (newer, GitHub's) record says why, not the package's older one (M6).
             p, message = window(flag, ('paused',) if case == 'pkg-github-disabled' else ('revoked',))
@@ -389,9 +393,21 @@ def scenario(args, folder, case):
                 assert not (updates / 'journal.json').exists() and not staged(), staged()
                 check_files(args.old)
                 return
-            p, message = window(flag)
+            p, message = window(flag, ('approved: ' + OFFERED,) if automatic else ('Both files are ready.',))
             expected_source = 'github' if case == 'pkg-github-newer' else 'package'
             assert phase() == 'pending' and journal()['source'] == expected_source, journal()
+            if automatic:
+                assert 'Automatic loader updates approved the two verified DLLs' in log_text(), log_text()
+            if case == 'pkg-auto-withdraw':
+                # Don't install: the module withdraws the waiting approval in a later start of the game; nothing is
+                # replaced when the game closes, and the helper the approval started finds nothing to do.
+                q, said = window('--auto-withdraw', ('withdrawn: ',))
+                assert phase() == 'retired:cancelled', (case, phase(), log_text())
+                assert 'The player withdrew the approved update' in log_text(), log_text()
+                (source / 'hold').unlink()
+                assert p.wait(timeout=20) == 0 and q.wait(timeout=20) == 0
+                check_files(args.old)
+                return
             helpers = finished()
             (source / 'hold').unlink()
             assert p.wait(timeout=20) == 0
@@ -736,7 +752,7 @@ def main():
              'busy', 'image', 'repair', 'manual', 'junction', 'pkg', 'pkg-both', 'pkg-tampered-record',
              'pkg-tampered-file', 'pkg-older', 'pkg-current', 'pkg-untrusted', 'pkg-expired', 'pkg-github-newer',
              'pkg-github-disabled', 'pkg-github-revoked', 'pkg-withdrawn', 'pkg-renewed', 'pkg-rolled-back',
-             'pkg-changed-file', 'pkg-withheld')
+             'pkg-changed-file', 'pkg-withheld', 'pkg-auto', 'pkg-auto-withdraw')
     for case in (args.cases.split(',') if args.cases else cases):
         try:
             scenario(args, base / case, case)

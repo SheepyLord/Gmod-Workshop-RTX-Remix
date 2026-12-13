@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Loader updates install by themselves (2026-12-12)
+
+- **A newer loader that comes with the RTX package now installs by itself.** You no longer need to click Install: when
+  the RTX package brings a newer loader than the one you run, it is installed when you close Garry's Mod, and the next
+  start runs it (two failed starts bring your previous loader back, as before). A box in the main menu says which
+  version it is and what is new, in a few short lines in your language. **Don't install** keeps your loader and skips
+  that version; untick **Install loader updates automatically** in the same box to decide each update yourself (the box
+  then offers Install, Not now and Skip this version). Nothing changes for your loader today. A loader the RTX package
+  cannot update (0.16.0, or 1.0.4 with its `wsock32.dll` removed by Windows Defender) keeps the download reminder.
+  ([ADR 0394](docs/decisions/0394-loader-updates-install-by-default.md))
+
 ### A guard against a second weapon floating in first person (GitHub issues 39 and 40, 2026-12-12)
 
 - **Remix now always counts your weapon's and body's shadow copies as part of you.** Two players saw the weapon they

@@ -528,14 +528,14 @@
    "imported": "2026-10-30T21:44:41+00:00"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "source": "<repo>\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\lau\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
    "git": {
-    "repository": "<repo>",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "b690d399a9cdec0d06a1969659b2da79d839350d",
+    "commit": "ddb109b7520d668a2f45f10f17b96fded292d0ef",
     "dirty": false
    },
-   "imported": "2026-12-12T11:51:05+00:00"
+   "imported": "2026-12-13T06:49:18+00:00"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "source": "<repo>\\out\\next\\W\\built\\fixes\\modules\\gmcl_rtxdebug_win64.dll",
@@ -4356,12 +4356,12 @@
    "stored_sha256": "cfb2d00bd5c85e61e2f11ead76fa9cd6ac2d3690a58696d0712f8a6d753c404b"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
-   "size": 1047040,
-   "sha256": "44076d62be6e2099156a1ece5d89147babacc1f0d7e927889a69e355bebbf921",
-   "mtime_ns": 1797076258591363500,
+   "size": 1590784,
+   "sha256": "416318f0445b2af47a369d45f657d66d46de8ea25a15a0f1a2efc9a6b88a87d0",
+   "mtime_ns": 1797143733502932900,
    "stored": "xz",
-   "stored_size": 375368,
-   "stored_sha256": "552d0ef3240e5e737f1f17bfd6ac9165432e3f903ff22173ab904c0fd29ea44a"
+   "stored_size": 449588,
+   "stored_sha256": "afccfda42ad180d7720d7ad94a318bb4c6c6a03d456a43f8fbea03f0b1f380ff"
   },
   "recipes/render-recipes.json": {
    "size": 4942,

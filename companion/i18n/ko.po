@@ -1980,6 +1980,7 @@ msgstr "RTX Remix를 다시 쓰려면 winmm.dll을 GarrysMod\\bin\\win64에 다�
 
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:32
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:45
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
 msgid "OK"
 msgstr "확인"
@@ -3996,6 +3997,80 @@ msgstr "%s GB"
 msgid "%s MB"
 msgstr "%s MB"
 
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:26
+msgid "wsock32.dll only hands the start to winmm.dll now, so Windows Defender no longer mistakes it for a threat."
+msgstr "이제 wsock32.dll은 시작을 winmm.dll에 넘기기만 하므로 Windows Defender가 더 이상 위협으로 오인하지 않습니다."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:29
+msgid "Switching Steam accounts, or a full check of your RTX content, takes seconds instead of up to an hour, and no longer rewrites gigabytes on your disk."
+msgstr "Steam 계정 전환이나 RTX 콘텐츠 전체 확인이 최대 1시간에서 몇 초로 줄었고, 더 이상 디스크에 수 GB를 다시 쓰지 않습니다."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:30
+msgid "Ready for the RTX package's coming format, which Garry's Mod reads by itself: the switch will not unpack everything again."
+msgstr "Garry's Mod가 직접 읽는 RTX 패키지의 새 형식에 대비했습니다. 전환할 때 모든 것을 다시 풀지 않습니다."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:31
+msgid "Runs on Linux with Proton."
+msgstr "Linux에서 Proton으로 실행됩니다."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:32
+msgid "Accepts larger content packs, such as maps with thousands of textures."
+msgstr "수천 개의 텍스처가 든 맵처럼 더 큰 콘텐츠 팩을 받아들입니다."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:37
+#, c-format
+msgid "RTX Remix loader update: %s"
+msgstr "RTX Remix 로더 업데이트: %s"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:38
+msgid "Getting the update ready..."
+msgstr "업데이트를 준비하는 중..."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:39
+msgid "It will be installed when you close Garry's Mod."
+msgstr "Garry's Mod를 닫으면 설치됩니다."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:40
+msgid "A new loader is ready to install. It is installed when you close Garry's Mod."
+msgstr "새 로더를 설치할 수 있습니다. Garry's Mod를 닫으면 설치됩니다."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:41
+#, c-format
+msgid "The update could not be prepared: %s"
+msgstr "업데이트를 준비하지 못했습니다: %s"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:42
+msgid "Not installed. You can install it later with Check for a loader update in the RTX Remix diagnostics."
+msgstr "설치하지 않았습니다. 나중에 RTX Remix 진단 패널의 '로더 업데이트 확인'으로 설치할 수 있습니다."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:43
+msgid "What's new"
+msgstr "새로운 점"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:44
+msgid "Don't install"
+msgstr "설치하지 않음"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:46
+msgid "Install"
+msgstr "설치"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:47
+msgid "Not now"
+msgstr "나중에"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:48
+msgid "Skip this version"
+msgstr "이 버전 건너뛰기"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:49
+msgid "Review update"
+msgstr "업데이트 검토"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:50
+msgid "Install loader updates automatically"
+msgstr "로더 업데이트 자동 설치"
+
 #: nativeloader/lua/nativeloader/menu/loading_status.lua:18
 msgid "Loading…"
 msgstr "불러오는 중…"
@@ -4110,24 +4185,24 @@ msgstr "이해했으며 계속하기"
 msgid "Back"
 msgstr "뒤로"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:26
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
 msgid "NikNaks on the Workshop"
 msgstr "Workshop의 NikNaks"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
 msgid "RTX Remix reads map data with NikNaks, a library by Nak2. Please subscribe to it on the Workshop."
 msgstr "RTX Remix는 Nak2가 만든 라이브러리인 NikNaks로 맵 데이터를 읽습니다. Workshop에서 NikNaks를 구독해 주세요."
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
 msgid "Open NikNaks"
 msgstr "NikNaks 열기"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
 msgid "Hide"
 msgstr "숨기기"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:31
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
 msgid "Don't show again"
 msgstr "다시 표시하지 않음"

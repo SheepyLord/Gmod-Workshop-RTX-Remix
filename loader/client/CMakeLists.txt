@@ -4,6 +4,13 @@ target_include_directories(nl_client_catalog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}
 target_sources(nl_client_catalog PRIVATE update_request.cpp)
 target_link_libraries(nl_client_catalog PUBLIC nl_core PRIVATE nl_build_options)
 
+# ADR 0394: the loader's own update review, consent and withdrawal (loader/proxy/update.cpp in its consent-only form, and
+# the two update sources it reads), for automatic loader updates. A library of its own: only this module and its tests
+# link it, never the loader, which compiles the same files in full.
+add_library(nl_client_update STATIC update_consent.cpp ../proxy/update_image.cpp ../proxy/update_package.cpp)
+target_include_directories(nl_client_update PRIVATE "${PROJECT_SOURCE_DIR}/loader/proxy")
+target_link_libraries(nl_client_update PUBLIC nl_client_catalog nl_proxy_logic nl_core PRIVATE nl_build_options)
+
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap.lua" NL_CLIENT_BOOTSTRAP)
 string(LENGTH "${NL_CLIENT_BOOTSTRAP}" NL_CLIENT_BOOTSTRAP_LENGTH)
 if(NL_CLIENT_BOOTSTRAP_LENGTH GREATER 8000)
@@ -39,6 +46,6 @@ configure_file(packed_compile_data.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/p
 add_library(nl_rtx_client SHARED module.cpp)
 target_include_directories(nl_rtx_client SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/gmod/include")
 target_include_directories(nl_rtx_client PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(nl_rtx_client PRIVATE nl_client_catalog nl_build_options)
+target_link_libraries(nl_rtx_client PRIVATE nl_client_catalog nl_client_update nl_build_options)
 set_target_properties(nl_rtx_client PROPERTIES OUTPUT_NAME gmsv_nlrtxclient_win64 PREFIX "")
 add_subdirectory(tests)

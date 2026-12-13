@@ -96,6 +96,8 @@ counted, and a second install keeps one hook and only replaces the runner; `call
 only in a client realm of a verified start, only the catalog's prelude scripts, with the marker raw-set while they run,
 and that the hook goes in from the engine's own menu state after verification and the pin, never from `Poll`.
 
+`test_update_consent.cpp` checks the automatic consent's rules (ADR 0394): the player's choices file read back as written and anything else as the defaults, kept only beside a loader's own folder; only this start's active, self-updating loader of a known version takes part; without the start's offer nothing is installed but an approval can be withdrawn; only the update the RTX package delivered is installed by itself.
+
 `test_update_request.cpp` loads a synthetic bootstrap from its expected folder. It checks the current-session capability, exact export and refusal of missing, inactive and stale reports. An unloaded bootstrap stays unloaded.
 
 ADR 0336: `test_catalog.cpp` adds a subscribed Workshop RTX package's Lua joining (a file over the RTX package's 2 MiB, `Script::package`, `Catalog::packages`), local, development, non-RTX, misplaced and non-numeric Workshop packages kept out and reported, packages that fail a check (a changed file, the companion's add-on folder, an unsafe path, a file over 8 MiB) left out whole while the RTX payload stays, and packages without add-on Lua neither loaded nor reported; `test_module.cpp` adds that the menu scripts, the menu's `read` and the prelude take only the RTX package's files and that the client API names the packages.

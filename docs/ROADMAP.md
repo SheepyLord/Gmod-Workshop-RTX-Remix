@@ -1,5 +1,3 @@
-**Garry's Mod under Proton (GitHub issue 33, 2026-12-10).** Investigated on a Linux machine under Wine 10 and Proton 11 with an RTX 4090 Laptop GPU: with two DLL overrides in the launch options and three Wine-only fixes (the deployment's folder listing and the command line in the loader, the Model Hotloader's codec), the path-traced game runs under Proton; nothing changes on Windows. On the branch `proton-compat`, awaiting the user's approval and a loader release. DLSS frame generation, AMD GPUs and the Steam Deck are outside it. Performance measured the same day: `gm_construct` at 42 fps at 3840x2400 and 82 at 2560x1600 with the default settings, 70 and 115 on screen with FSR 3 frame generation; the GPU sets the pace. [Report](handover/proton-report.md), [ADR 0379](decisions/0379-garrys-mod-under-proton.md).
-
 # Roadmap
 
 **The QoL round of 2026-12-10.** Ten requests of the user, given by the coordinating session; package only. The Model
@@ -18,6 +16,9 @@ fixed-function detail pass broke ARC9's zero-alpha holosight draw, rasterized af
 fixes patch, `cl_arc9_camos.lua`, keeps that `$detail` off in RTX sessions (`rtx_patcher_arc9_camos`, ADR 0387); the
 camo never showed under RTX. Merged into `main` and published on 2026-12-11.
 [Report](handover/arc9-camos-report.md).
+
+**Garry's Mod under Proton (GitHub issue 33, 2026-12-10).** Investigated on a Linux machine under Wine 10 and Proton 11 with an RTX 4090 Laptop GPU: with two DLL overrides in the launch options and three Wine-only fixes (the deployment's folder listing and the command line in the loader, the Model Hotloader's codec), the path-traced game runs under Proton; nothing changes on Windows. Its two loader fixes are in the loader update prepared on the branch `loader-update` as loader 1.1.0, for the user's decision; the Model Hotloader's codec waits for a package update. DLSS frame generation, AMD GPUs and the Steam Deck are outside it. Performance measured the same day: `gm_construct` at 42 fps at 3840x2400 and 82 at 2560x1600 with the default settings, 70 and 115 on screen with FSR 3 frame generation; the GPU sets the pace. [Report](handover/proton-report.md), [ADR 0379](decisions/0379-garrys-mod-under-proton.md).
+
 **The map read without NikNaks, and a note about NikNaks in the main menu (2026-12-11).** The user's request of
 2026-12-10: keep NikNaks in the package, ask players who do not subscribe to it to subscribe, and put a fallback in the
 binary for the NikNaks calls the fixes make. The fixes' twenty-third native patch, `niknaks-fallback`, gives the

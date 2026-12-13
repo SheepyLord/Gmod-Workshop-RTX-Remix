@@ -58,6 +58,21 @@ gm_thermae, the user's own map: a city of bathing halls in glazed tile and turqu
   Without the painted sky's own haze settings (a froxel grid out to 300 m) the package ran 17.9 ms a frame at 4K
   against 24.9.
 
+**A 3D skybox at sea level: the sea out to it** (TH, 2026-12-13)
+- A skybox room's far city can stand in a sea the 2D sky paints (gm_thermae's room has no water of its own, its sky
+  camera at the world's sea level). At true scale under the RTX sky the arches stood on the sky's flat ground and the
+  map's sea ended in a dark line at its edge: survey the room straight from the BSP (faces, static props, brush
+  entities) before assuming its water is missing from the generator.
+- The fix lays the sea on: a ring of water and of the map's own sea floor from the map's water rectangle (its water
+  faces filled 910.6 of 912.3 Mu2 of their bounding rectangle, the floor the same) out to 400,000 units, 16
+  triangles (`cl_skybox.lua`, `M.BuildFarSea`). The water is an `UnlitGeneric` with RTX Water's own tag texture for
+  the type and waves it shows (`RTXWater_Data.types[s.type].tags[s.waves].texture` from `RTXWater.GetState()`,
+  texture coordinates x and y over its repeat), which RTX Water's Remix mod turns into the same water material in
+  either core; it follows the player's RTX Water menu every 2 s, and with no RTX Water there is no far sea. Each
+  triangle runs clockwise seen from above, as RTX Water emits its own surface.
+- No seam at the map's edge in the PoC's views, no frame time measurable. A session-to-session colour score moved by
+  about 1.5 with the drifting clouds: compare a change inside one session (here `thrrtx_farsea` 0 and 1).
+
 **RGB888 textures and an empty thumbnail** (TH, 2026-12-12)
 - A VTF 7.2 whose low-resolution thumbnail is 0x0 DXT1 stores no thumbnail bytes; a reader that counts the minimum
   block (8 bytes) misreads every texture (`vtf.py`).

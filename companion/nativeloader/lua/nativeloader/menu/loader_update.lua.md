@@ -71,7 +71,9 @@ lines of at most 160 characters).
 ## Console
 
 `nativeloader_loader_update_status` prints what the notice does in this start and why, the module's state, the journal,
-the loader and offered versions and the player's choices.
+the loader and offered versions and the player's choices. `nativeloader_loader_update_preview [version] [approved|preparing|offered|failed]`
+shows the box in this start for a screenshot, whatever the start decided (the delivered version, else 1.1.0, approved by
+default); a preview installs, withdraws and stores nothing, and each of its buttons only hides it.
 
 Tests: [test_loader_update_notice.py](../../../../../tools/tests/test_loader_update_notice.py.md) (a LuaJIT harness of
 this script, its six translations); the consent itself in `loader/proxy/tests/loader_update.py` (`pkg-auto`,

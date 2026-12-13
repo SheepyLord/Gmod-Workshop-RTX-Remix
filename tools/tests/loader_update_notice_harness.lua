@@ -235,6 +235,24 @@ function S.language()
     eq(last().news_title, "", "no heading without lines")
 end
 
+-- The preview shows the box for a screenshot whatever the start decided, and installs, withdraws and stores nothing.
+function S.preview()
+    reset()
+    state.report.can_install, state.report.no_offer, state.report.offered = false, "the RTX package delivers no newer loader", ""
+    run()
+    eq(#state.configs, 0, "no box before the preview")
+    state.commands.nativeloader_loader_update_preview(nil, nil, { "1.1.0", "offered" })
+    local c = last()
+    eq(c.title, "RTX Remix loader update: 1.1.0", "preview title")
+    eq(ids(c), "install,ok,skip", "the offer's buttons")
+    eq(#c.news, 4, "what is new")
+    NativeLoaderUpdateNotice.Open("install")
+    eq(state.installs, 0, "a preview installs nothing")
+    eq(#state.chosen, 0, "a preview stores nothing")
+    check(hiddenOnPage(), "a preview's button hides it")
+    eq(NativeLoaderUpdateSession, nil, "the reminder is left alone")
+end
+
 local fn = S[scenario]
 if not fn then error("unknown scenario " .. tostring(scenario)) end
 fn()

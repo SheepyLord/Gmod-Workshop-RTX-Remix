@@ -98,6 +98,9 @@ class LoaderUpdateNoticeMenuTests(unittest.TestCase):
     def test_the_box_speaks_the_players_language(self):
         self.run_case('language')
 
+    def test_the_preview_shows_the_box_and_changes_nothing(self):
+        self.run_case('preview')
+
 
 class LoaderUpdateNoticeTextTests(unittest.TestCase):
     def test_every_text_is_translated_in_the_six_languages(self):

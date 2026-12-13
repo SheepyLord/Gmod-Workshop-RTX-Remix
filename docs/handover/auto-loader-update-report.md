@@ -57,11 +57,19 @@ All in the companion's six languages (fr, ja, ko, ru, zh-CN, zh-TW), with the lo
   launcher), beside the existing `pkg` case. The probe is `loader/proxy/tests/auto_update_probe.cpp`.
 - `test_update_consent.cpp` (5 cases): the choices file, who takes part, no offer but a withdrawable approval, the
   known loaders.
-- `test_loader_update_notice.py` (13 tests): the notice in a LuaJIT harness (nine scenarios), every text translated,
-  What's new kept short, the update code's digest.
+- `test_loader_update_notice.py` (14 tests): the notice in a LuaJIT harness (ten scenarios, the screenshot preview
+  `nativeloader_loader_update_preview` among them), every text translated, What's new kept short, the update code's
+  digest.
+- The Release gate on `5f4c20d6`: conventions OK, the Python suites 2,888 tests OK (15 skipped). CTest ran while
+  something else loaded the machine (999 s against about 120 s): eight integration tests failed or timed out (the exit
+  observer's "quiet observer did not exit" within 12 s among them); alone they all passed at their usual times, and the
+  whole suite passed right after, 64 of 64 in 179 s.
 - The loader's own build compared section by section with and without the guards (above).
-- Not tested in a game. The shared test lock was held by another session the whole afternoon, and a run with signed
-  releases needs loader 1.0.4's `wsock32.dll`, which Windows Defender quarantines. The run with real releases is
+- Not tested in a game. The shared test lock was held by another session the whole afternoon, then the user's own game
+  ran; a run with signed releases needs loader 1.0.4's `wsock32.dll`, which Windows Defender quarantines. The check
+  for a quiet machine: a test copy with this branch's package, `nativeloader_loader_update_status` (the module's API
+  reached and the decision, "the RTX package delivers no newer loader" with loader 1.1.0) and
+  `nativeloader_loader_update_preview` for a menu screenshot. The run with real releases is
   1.0.5 to 1.1.0, in a test copy, before the package delivers 1.1.0.
 
 ## What waits

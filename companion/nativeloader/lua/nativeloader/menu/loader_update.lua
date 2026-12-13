@@ -137,6 +137,7 @@ end
 -- What the box shows: "preparing", "approved", "offered", "failed", "withdrawn", or nil for no box.
 local mode, version, message
 local hidden = false
+local previewing = false -- nativeloader_loader_update_preview: shown for a screenshot, its buttons only hide it
 local why = "not decided"
 local state0 = getState()
 local choices = getChoices() or { automatic = true, declined = {} }
@@ -351,7 +352,7 @@ local lastScript
 -- Every second while the box is wanted: the work's state is read again, and the page is given the box's text when it
 -- changed (built again for a language chosen meanwhile). Nothing while a game runs or the page loads.
 local function follow()
-    if mode == "preparing" then
+    if mode == "preparing" and not previewing then
         local s = getState()
         if istable(s) then
             if s.work == "approved" then
@@ -401,6 +402,11 @@ end
 -- What the page's buttons ask for, by name.
 function NativeLoaderUpdateNotice.Open(which)
     if not mode or hidden then return end
+    if previewing then
+        -- A preview installs, withdraws and stores nothing: every button hides it.
+        if which ~= "automatic-on" and which ~= "automatic-off" then hide() end
+        return
+    end
     if which == "ok" then
         hide()
     elseif which == "automatic-on" or which == "automatic-off" then
@@ -448,6 +454,25 @@ if concommand and concommand.Add then
             tostring(s.work), tostring(s.version), tostring(s.message), tostring(s.journal), tostring(s.journal_version),
             tostring(s.loader), tostring(s.offered), tostring(c.automatic), table.concat(istable(c.declined) and c.declined or {}, ",")))
     end, nil, "Print what the loader update notice does in this start, and why")
+    -- For screenshots and tests: the box for the delivered version (or the one named) in this start, in the state named
+    -- (approved, preparing, offered, failed), whatever this start decided. It installs, withdraws and stores nothing.
+    concommand.Add("nativeloader_loader_update_preview", function(_, _, args)
+        if mode and not previewing then
+            MsgN("[nativeloader] loader update preview: the box already shows (" .. mode .. ")")
+            return
+        end
+        local named = istable(args) and isstring(args[1]) and args[1]:match("^%d+%.%d+%.%d+$") and args[1] or nil
+        local offered = istable(state0) and isstring(state0.offered) and state0.offered ~= "" and state0.offered or nil
+        local wanted = istable(args) and args[2] or nil
+        previewing, hidden = true, false
+        version = named or offered or "1.1.0"
+        mode = (wanted == "preparing" or wanted == "offered" or wanted == "failed") and wanted or "approved"
+        message = mode == "failed" and "The release asset is missing." or nil
+        lastScript = nil
+        MsgN("[nativeloader] loader update preview: " .. mode .. " " .. version)
+        install()
+        timer.Create(TIMER, 1, 0, install)
+    end, nil, "Show the loader update box in this start (for screenshots): [version] [approved|preparing|offered|failed]")
 end
 
 if mode then

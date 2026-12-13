@@ -13,7 +13,7 @@ Scenarios: `automatic` (installs by itself, the box, the reminder's session flag
 and the reminder's cookie), `manual` (automatic installs off: Install, Skip this version), `pending` (an approval waits;
 Don't install withdraws and declines), `dont_while_preparing` (the withdrawal waits for the consent), `failed` (the
 loader's sentence and Review update), `not_eligible`, `choice` (the tick), `language` (a catalog; a version without
-lines).
+lines), `preview` (the screenshot command: the box whatever the start decided, nothing installed or stored).
 
 Prints `PASS <scenario>` and exits 0, or raises with what differed (exit 1). Reads the script; writes nothing. Run by
 [test_loader_update_notice.py](test_loader_update_notice.py.md).

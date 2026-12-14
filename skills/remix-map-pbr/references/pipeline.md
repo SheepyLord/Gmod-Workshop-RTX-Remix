@@ -527,6 +527,25 @@ another room.
 
 ### The addon (Lua), behaviour only
 
+- **Nothing without RTX** (the native loader's ADR 0395, the user's report of 2026-12-13: with `-nonativeloader`,
+  Thermae RTX still printed `[THRRTX] r_3dsky 1 -> 0`). An off switch leaves the add-on mounted and the loader idle,
+  so the autorun decides itself, from the RTX companion's answer:
+
+  ```lua
+  if SERVER then
+      AddCSLuaFile(...)   -- the client files, as below
+      -- a local game whose loader did not start RTX; a dedicated server (no companion) keeps its parts
+      if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
+      ...
+      return
+  end
+  -- the client: no companion means no RTX; the verified multiplayer initializer runs it on servers
+  if not (NATIVELOADER_VERIFIED_MULTIPLAYER or NativeLoaderRTXStart and NativeLoaderRTXStart()) then return end
+  ```
+
+  before any setting, hook, `include` (weather, sky, water profile) or console command. Check it with a start through
+  `-nonativeloader`: no line of the add-on in the console, `r_3dsky` and the other scoped settings as the player had
+  them.
 - **Autorun.** Returns unless `game.GetMap()` is one of its maps. Server: `AddCSLuaFile` for the client
   files, hides glow sprites (`env_sprite` HideSprite) and fake beams (`beam_spotlight` LightOff) at
   `InitPostEntity` and `PostCleanupMap`, the PVS-cover hook, the RTX Water profile hook. Client: a list of

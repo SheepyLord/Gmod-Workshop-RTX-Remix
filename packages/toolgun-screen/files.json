@@ -6,6 +6,16 @@
    "source": "H:\\SteamLibrary\\steamapps\\common\\GarrysMod\\garrysmod\\addons\\dynamic_toolgun_screen",
    "git": null,
    "imported": "2026-11-06T10:25:56+00:00"
+  },
+  "dynamic_toolgun_screen/lua/weapons/gmod_tool/stools/dynamic_toolgun_screen.lua": {
+   "source": "<repo>\\out\\wtr\\import\\toolgun-screen\\dynamic_toolgun_screen\\lua\\weapons\\gmod_tool\\stools\\dynamic_toolgun_screen.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
+   },
+   "imported": "2026-12-14T00:01:52+00:00"
   }
  },
  "files": {
@@ -178,9 +188,9 @@
    "stored": "plain"
   },
   "dynamic_toolgun_screen/lua/weapons/gmod_tool/stools/dynamic_toolgun_screen.lua": {
-   "size": 1932,
-   "sha256": "2f8bd8f56b7a41203cb914fe7a8ae8f49bd789791930fcfadd577c5618e90a7c",
-   "mtime_ns": 1792779637168611300,
+   "size": 2171,
+   "sha256": "2340c7b810ae8cbb19b391a3c52654a4ff0a496d458a9f92177ecb264bb29824",
+   "mtime_ns": 1797203170492453900,
    "stored": "plain"
   },
   "dynamic_toolgun_screen/materials/dynamic_toolgun_screen/screen_original.png": {

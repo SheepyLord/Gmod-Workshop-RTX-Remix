@@ -43,3 +43,18 @@ behaves the same per second; `RTXWaterNative.MaxDetail = 32` says the module can
 `9d22657f9ccdb42077f304dc2863403fde37b27e2d3210f66b8fbfaa52d0c8bf`; `gmcl_rtxwaterMain_win64.dll` 309,760 bytes,
 SHA-256 `cff911ace651e9bed3f5baf608401dd1eb920b07d2a8d43bbeeb819d18f1edb1`. The patch's `test/wavetest.cpp check`
 compares 32 and 16 nodes, the overshoot of a ring and a splash at 1/60, 1/120 and 1/240 s.
+
+**A whole sea** (Workshop 3855408641, gm_thermae, the loader's
+[ADR 0396](../../../../../docs/decisions/0396-rtx-water-takes-a-maps-whole-sea.md)):
+[rtxwater-large-water.patch](rtxwater-large-water.patch) applies after the fine-detail patch and is the fourth entry
+of `fixes.rtxwater_patches` (`source/rtx_water` `35dc04218c9cbf2d133decc4f039b4ad6c52095c`). A tile wholly inside one
+face (its corners) is neither clipped nor masked and shares the simulation's one all-water mask; a tile's walls are
+worked out when it starts to be simulated and dropped when it settles, a full tile among full tiles has none; a
+block's full tiles are drawn merged into rectangles; `SetSurface` takes up to 1,048,576 tiles
+(`RTXWaterNative.MaxTiles`), and its clip, mask and output budgets count the water's edges only
+(`surface_limits.h`). Built 2026-12-13 with `build_modules.ps1 -Only rtxwater,rtxwater-classic`:
+`gmcl_rtxwater_win64.dll` 312,832 bytes, SHA-256
+`c41bb99aedb594929ab80f01149f0fcf90476a3db96c48ff31521c3380dba9ed`; `gmcl_rtxwaterMain_win64.dll` 313,344 bytes,
+SHA-256 `0a46f0a678a933f13e3e03ef9cb6fdbf7c94bd9b30401bb4aeb573009471ac50`. The patch's `test/wavetest.cpp check` adds
+a full tile against a masked one beside a wall and a pillar (bit-identical) and a 600 x 600-tile sea (set up in
+113 ms and 65.8 MB on this machine).

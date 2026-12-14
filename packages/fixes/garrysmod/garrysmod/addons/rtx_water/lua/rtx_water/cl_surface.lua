@@ -2,6 +2,11 @@
 -- this addon's own mesh. Calm tiles are flat and live in one static mesh per block;
 -- tiles that carry ripples are tessellated each frame by cl_ripples.lua.
 --
+-- The tiles are Lua's only while it draws the water itself (no native core): the native core
+-- cuts the faces into tiles itself, and a map's whole sea (gm_thermae: 352,240 tiles) would cost
+-- Lua seconds and hundreds of megabytes. Which water lies under a point is answered from the
+-- faces, through a coarse grid, with or without tiles.
+--
 -- Polygons are flat arrays {x1, y1, x2, y2, ...}, counter-clockwise seen from above.
 -- Source treats clockwise as the front, so triangles are emitted reversed: the
 -- surface faces up, as the map's own water faces do, and Remix enters the water
@@ -13,6 +18,10 @@ W.Surface = S
 
 S.TILE = 64    -- units
 S.BLOCK = 16   -- tiles per block side
+S.GRID = 1024  -- units: the cells of the faces' lookup grid
+-- Tiles Lua builds and draws at most; a larger surface without the native core keeps the map's own
+-- faces, with RTX Water's material and no waves from bodies (cl_core.lua's W.Resolve).
+S.LUA_TILES = 32768
 S.planes = S.planes or {}
 S.worldMaterials = S.worldMaterials or {}
 S.entityMaterials = S.entityMaterials or {}
@@ -112,6 +121,30 @@ local function addPolygon(byZ, verts)
 	return true
 end
 
+-- The plane's faces by the cells of a coarse grid their bounds cross.
+local function indexPolys(plane)
+	local G = S.GRID
+	plane.grid = {}
+	for _, poly in ipairs(plane.polys) do
+		local x0, y0, x1, y1 = huge, huge, -huge, -huge
+		for k = 1, #poly, 2 do
+			x0, x1 = math.min(x0, poly[k]), math.max(x1, poly[k])
+			y0, y1 = math.min(y0, poly[k + 1]), math.max(y1, poly[k + 1])
+		end
+		for gx = floor(x0 / G), floor(x1 / G) do
+			for gy = floor(y0 / G), floor(y1 / G) do
+				local k = tileKey(gx, gy)
+				local cell = plane.grid[k]
+				if not cell then
+					cell = {}
+					plane.grid[k] = cell
+				end
+				cell[#cell + 1] = poly
+			end
+		end
+	end
+end
+
 local function buildTiles(plane)
 	local B = S.BLOCK
 	local count = 0
@@ -183,40 +216,74 @@ function S.Discover()
 			end
 		end
 	end
+	-- no tiles yet (S.EnsureTiles): their count is estimated from the faces' area, which tiles on
+	-- the water's edge only add to
 	local tiles = 0
 	for _, plane in pairs(byZ) do
-		tiles = tiles + buildTiles(plane)
 		local x0, y0, x1, y1 = huge, huge, -huge, -huge
+		local a = 0
 		for _, poly in ipairs(plane.polys) do
+			a = a + area(poly)
 			for k = 1, #poly, 2 do
 				x0, x1 = math.min(x0, poly[k]), math.max(x1, poly[k])
 				y0, y1 = math.min(y0, poly[k + 1]), math.max(y1, poly[k + 1])
 			end
 		end
 		plane.bounds = { x0, y0, x1, y1 }
+		plane.tileEstimate = math.ceil(a / (T * T))
+		plane.tiles, plane.blocks = nil, nil
+		indexPolys(plane)
+		tiles = tiles + plane.tileEstimate
 		S.planes[#S.planes + 1] = plane
 	end
 	table.sort(S.planes, function(a, b) return a.z < b.z end)
+	S.tileEstimate = tiles
+	S.tileCount, S.tooLarge = nil, nil
 	return { faces = faces, planes = #S.planes, tiles = tiles }
+end
+
+-- Whether Lua can draw this surface itself (without the native core).
+function S.LuaFits()
+	return not S.tooLarge and (S.tileCount or S.tileEstimate or 0) <= S.LUA_TILES
+end
+
+-- The tiles of every plane, built once for Lua's own meshes and ripples. Returns their count, or
+-- nil when there would be more than `limit` (nothing is kept then).
+function S.EnsureTiles(limit)
+	if S.tileCount then return S.tileCount end
+	limit = limit or S.LUA_TILES
+	if (S.tileEstimate or 0) > limit then return nil end
+	local count = 0
+	for _, plane in ipairs(S.planes) do
+		plane.tiles, plane.blocks = {}, {}
+		count = count + buildTiles(plane)
+		if count > limit then
+			for _, p in ipairs(S.planes) do p.tiles, p.blocks = nil, nil end
+			return nil
+		end
+	end
+	S.tileCount = count
+	return count
 end
 
 ---------------------------------------------------------------- queries
 
-local function tileContains(tile, x, y)
-	if tile.full then return true end
-	for _, p in ipairs(tile.pieces) do
+-- Whether (x, y) lies on one of the plane's faces (the tiles' pieces are those faces cut up).
+local function planeContains(plane, x, y)
+	local G = S.GRID
+	local cell = plane.grid and plane.grid[tileKey(floor(x / G), floor(y / G))]
+	if not cell then return false end
+	for _, p in ipairs(cell) do
 		if inside(p, x, y) then return true end
 	end
 	return false
 end
+S.PlaneContains = planeContains
 
 -- The water plane under (x, y) whose height lies within [zlo, zhi], if any.
 function S.PlaneAt(x, y, zlo, zhi)
 	for _, plane in ipairs(S.planes) do
-		if plane.z >= zlo and plane.z <= zhi then
-			local tile = plane.tiles[tileKey(floor(x / T), floor(y / T))]
-			if tile and tileContains(tile, x, y) then return plane end
-		end
+		if plane.z >= zlo and plane.z <= zhi and planeContains(plane, x, y) then return plane end
 	end
 end
 
@@ -228,8 +295,7 @@ function S.RayHit(start, dir, maxDist)
 		local t = (plane.z - start.z) / dir.z
 		if t > 0 and t < maxDist and (not best or t < best.t) then
 			local x, y = start.x + dir.x * t, start.y + dir.y * t
-			local tile = plane.tiles[tileKey(floor(x / T), floor(y / T))]
-			if tile and tileContains(tile, x, y) then best = { t = t, plane = plane, x = x, y = y } end
+			if planeContains(plane, x, y) then best = { t = t, plane = plane, x = x, y = y } end
 		end
 	end
 	return best
@@ -351,6 +417,13 @@ function S.Build(repeatUnits)
 	S.repeatUnits = repeatUnits
 	local inv = 1 / repeatUnits
 	S.blockList = {}
+	-- W.Resolve sends a surface here only when its estimate fits (S.LuaFits); one whose edges
+	-- take it past S.LUA_TILES is left to the map's own faces at the next refresh
+	if not S.EnsureTiles() then
+		S.tooLarge = true
+		if W.ScheduleRefresh then W.ScheduleRefresh() end
+		return
+	end
 	for _, plane in ipairs(S.planes) do
 		for _, block in pairs(plane.blocks) do
 			block.z = plane.z
@@ -364,7 +437,7 @@ end
 
 function S.Destroy()
 	for _, plane in ipairs(S.planes or {}) do
-		for _, block in pairs(plane.blocks) do
+		for _, block in pairs(plane.blocks or {}) do
 			if block.mesh then block.mesh:Destroy() block.mesh = nil end
 			if block.partMesh then block.partMesh:Destroy() block.partMesh = nil end
 		end

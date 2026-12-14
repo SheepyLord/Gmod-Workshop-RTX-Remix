@@ -34,7 +34,7 @@ delete the loader's two files.
 
 - Two files in the game folder. Everything else, loader updates included, is distributed through the Steam Workshop.
 - Steam's files are never touched, so game updates and file verification still works.
-- Easy to switch off. A setting turns RTX off, the `-nonativeloader` launch option disables RTX-Remix when not needed (useful when you are troubleshooting).
+- Easy to switch off. A setting turns RTX off; the `-nonativeloader` launch option starts one session without RTX, the RTX add-ons standing down by themselves.
 - Your own files, data and settings are safe. It works like a normal Workshop addon and does modify any settings. 
 - If you used RTXLauncher before, you can install into the same folder. This project is compatiable to all other binary modules.
 
@@ -203,9 +203,12 @@ you to restart; when it cannot, a window at the first map says what to do. Eithe
   - If something still looks different after a restart (no 3D skybox, flat lighting), run `r_3dsky 1` and
     `mat_specular 1` in the console.
 
-To skip the loader for one session without uninstalling, add `-nonativeloader` to the game's launch
-options. That option is for troubleshooting: the package's add-ons stay in the game and run without
-Remix. To play without RTX, set `"remix": { "enabled": false }` in `native-loader\config.json`.
+To play one session without RTX, without uninstalling or moving anything, add `-nonativeloader` to the game's launch
+options (or create the empty file `GarrysMod\native-loader\disable`). The loader then does nothing, and the RTX
+package's add-ons stand down by themselves: no RTX menus, tools, entities, settings changes or modules (RTX map
+packs do the same once each is updated for it). Take the option out to have RTX again. A few textures the RTX fixes carry
+over the game's own stay mounted in such a start (the painted skybox, water seen from below); to leave the package
+out completely, set `"remix": { "enabled": false }` in `native-loader\config.json` instead.
 
 ## Troubleshooting
 
@@ -240,9 +243,9 @@ file against its SHA-256 hash when it installs it.
 (`sv_allowcslua 0`). Server-side tools still need the matching add-on on the server. Some servers
 forbid Remix or ReShade, so check each server's rules.
 
-**Can I go back to the normal Garry's Mod?** Yes. To play without RTX, turn it off in `config.json`
-(`"remix": { "enabled": false }`). To go back for good, [uninstall](#uninstalling) the loader.
-`-nonativeloader` skips the loader for one start, for troubleshooting.
+**Can I go back to the normal Garry's Mod?** Yes. For one session, add `-nonativeloader` to the launch options: the
+loader does nothing and the RTX package's add-ons stand down. To play without RTX for longer, turn it off in
+`config.json` (`"remix": { "enabled": false }`). To go back for good, [uninstall](#uninstalling) the loader.
 
 ## How it works
 

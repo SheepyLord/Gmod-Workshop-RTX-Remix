@@ -1,3 +1,5 @@
+-- Native loader (ADR 0395): in a start without RTX this weapon is left out (the companion drops what is marked) and nothing here runs.
+if NativeLoaderRTXStart and not NativeLoaderRTXStart() then SWEP.NativeLoaderStandDown = true return end
 if SERVER then AddCSLuaFile() end
 SWEP.PrintName=mmdhl.Localize(mmdhl.L'weapon.name')
 SWEP.Author='Model Hotloader'

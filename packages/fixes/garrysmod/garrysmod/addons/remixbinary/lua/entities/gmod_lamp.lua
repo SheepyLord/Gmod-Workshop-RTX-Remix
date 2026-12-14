@@ -1,3 +1,5 @@
+-- Native loader (ADR 0395): this file stands in for Sandbox's own gmod_lamp, whose file it shadows; in a start without RTX it runs Sandbox's instead, and nothing here runs.
+if NativeLoaderRTXStart and not NativeLoaderRTXStart() then include("sandbox/entities/entities/gmod_lamp.lua") return end
 -- Localized by the native-loader companion when bundled; standalone use keeps the English.
 local bundle_i18n = CLIENT and file.Exists("nativeloader/i18n.lua", "LUA")
     and include("nativeloader/i18n.lua") or nil

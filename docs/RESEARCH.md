@@ -13959,3 +13959,80 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
 - **The companion's menu scripts run before the loader's reminder reads its state**, so a script can keep the reminder
   away for a start by setting `_G.NativeLoaderUpdateSession` to `status.json`'s `session_token` (what
   `menu_choices.lua` compares).
+
+## A start without RTX, and RTX Water on a map of sea (2026-12-13, Claude; [ADR 0395](decisions/0395-without-rtx-the-whole-package-stands-down.md), [ADR 0396](decisions/0396-rtx-water-takes-a-maps-whole-sea.md))
+
+- **What GMod registers by itself** (read in the PoC's `garrysmod/`): every stool file is included and then registered
+  whether or not it returned early (`gamemodes/sandbox/entities/weapons/gmod_tool/stool.lua:146-167`;
+  `TOOL:CreateConVars()` runs before `hook.Run("PreRegisterTOOL", TOOL, toolmode)`, a `false` keeps it out of
+  `SWEP.Tool`); `scripted_ents.Register` asks `PreRegisterSENT` first (`lua/includes/modules/scripted_ents.lua:55`),
+  before its "invalid base entity" warning (:71-73); `weapons.Register` asks `PreRegisterSWEP` first
+  (`lua/includes/modules/weapons.lua:48`). A `return` in a folder entity's `shared.lua` ends only that file; the entry
+  points are `init.lua` and `cl_init.lua`. Autoruns run before any of them.
+- **Two things only a game showed** (the PoC, a start with `-nonativeloader` on gm_construct): the game itself refuses
+  an entity table that has neither `Type` nor `Base`, before `scripted_ents.Register` and its hook, with the console
+  line "Refusing to load <class> because it is missing Type and Base keys!" (in each realm that loads the file);
+  and an add-on's `lua/entities/gmod_lamp.lua` is loaded instead of Sandbox's `gamemodes/sandbox/entities/entities/
+  gmod_lamp.lua`, not besides it (`scripted_ents.GetStored("gmod_lamp")` was nil with the add-on's copy refused).
+  Of the package's Lua files only the RTX fixes' `gmod_lamp.lua` and `gmod_light.lua` share a path or class with the
+  game's own (checked against the PoC's `garrysmod/lua` and `gamemodes`).
+- **What ran in a start through an off switch before ADR 0395** (an audit of the seventeen parts' add-on folders):
+  the Model Hotloader required `mmdhl` at load in both realms (`overrides/installation.lua:665`), the glass loaded
+  `gmcl_nlglass_win64.dll` on any map with breakable glass (`world.lua:78` from `client.lua:156`), Seamless Portals
+  replaced `util.TraceLine` (`sh_detours.lua:28-56`), the toolgun screen the tool gun's `RenderScreen` and
+  `notification.AddLegacy`, Remove halo `halo.Add`; the Advanced Material Editor printed "Synced N persistent rule(s)
+  from the server." (`cl_40_store.lua:690`) and applied the rules; the motion importer added an "RTX Remix" tool tab
+  (`spawnmenu.AddToolMenuOption` creates a missing tab) and restored other add-ons' `sv_rpe_*` settings; 33 entity,
+  weapon and tool files registered, the RTX fixes' `gmod_lamp.lua` and `gmod_light.lua` (RTX-modified copies of an
+  older Sandbox lamp and light, no projected texture) over Sandbox's own. The ten map remasters on this machine apply
+  `r_3dsky 0`, `r_drawbatchdecals 0` and `rtx_api_map_lights_autospawn 0` at load whatever starts them.
+- **Content an off switch leaves mounted:** `remixbinary/materials/skybox/painted{bk,dn,ft,lf,rt,up}.vmt` (UnlitGeneric
+  over `skybox/g_sky_baked_*`), `nature/water_{beneath,canals_waterbeneath2,coast01_beneath,dx70_beneath}.vmt`
+  (LightmappedGeneric with `$fallbackmaterial rtx/water_beneath`), `detail/*.vmt` (Null), `lights/light_recessedcool00{1,2}.vmt`
+  (UnlitGeneric self-illuminated), `debug/debugwhite.vmt`, `debug/env_cubemap_model.vmt`; Blood Overhaul RTX's
+  `materials/decals/blood*`, `flesh/`, `alienflesh/`, `antlion/`. Lua cannot unmount a folder or change a shader.
+- **gm_thermae (Workshop 3855408641), its water:** 506 water faces of up to 2048 units on three planes, the sea at
+  z 0 (x -15360..15360, y -14848..14848, 222,313 tiles by area), a lower sea at -6400 (129,727) and a third at -14080
+  (27,186); RTX Water found 379,624 tiles. Its BSP's lumps are LZMA-compressed (Valve's `LZMA` lump header).
+- **RTX Water's limits before ADR 0396:** `cl_native.lua` refused over 128 planes, 4,096 faces, 50,000 vertices or
+  8,192 tiles (counted from Lua's own tiles); the core's `surface_limits.h` 192, 6,144, 75,000 and 12,288. Each core
+  tile held a `float water[256]` (1 KB) mask and every tile's walls were built at `setSurface` within a 64 M-probe
+  budget. Measured on gm_thermae in the PoC: refused, Lua ring ripples on 21-23 tiles (about 12,700 vertices), Lua
+  memory 360-525 MB, a start of RTX Water 1.2 s; after: the core with 379,624 tiles in 1,614 static meshes, 54-805
+  tiles simulated, a start 0.30-0.33 s, Lua memory 68-94 MB. `wavetest`: a 600 x 600-tile sea set up in 113 ms and
+  65.8 MB.
+- **Remix's translucent material** (the runtime fork): the transmittance colour, constant or texture, is decoded
+  from sRGB (`translucent_surface_material_interaction.slangh:38-41`), so RTX Water's "Clear spring"
+  (0.9, 0.96, 0.97 over 500 units) is 0.787, 0.913, 0.931 linear over 9.5 m: red is absorbed at about 0.025 a metre
+  against pure water's 0.3; "Swimming pool" (0.62, 0.89, 0.97 over 150 units) is about pure water. The diffuse layer
+  takes its colour and opacity from the transmittance texture's rgb and alpha (:131-138), attenuates both ways by
+  `mix(1, colour, opacity)` and adds in-scattered light from the volumetric radiance cache
+  (`geometry_resolver.slangh`'s `approximateDiffuseLayerRadiance`, the cache's radiance divided by 4).
+  `rtx.translucentMaterial.normalIntensity` scales every translucent material's normal map; the material has no
+  roughness. `rtx.enableDirectTranslucentShadows` and `enableIndirectTranslucentShadows` (both off) only add
+  translucent geometry to visibility rays.
+
+## RTX Water's look against water's physics (2026-12-13, Claude; [ADR 0397](decisions/0397-rtx-water-looks-like-water.md))
+
+- **The wave maps' slopes.** `ripple_normal_def6fb397e.n.rtex.dds` and `swell_normal_330dfda75d.n.rtex.dds` are 2048 x
+  2048 BC5 (DXGI 83) octahedral normal maps (the mod layer's `encoding = 0`), made by the fixes'
+  `source/rtx_water/tools/build_water.py` from `presets.json`: Ripples a band of 0.012-0.2 of its 160-unit repeat,
+  spectral tilt 0.8, patches 0.5, rms slope 6° and soft-clamped at 14°; Waves 0.08-0.55 of 480 units (tilt 1.3)
+  plus a twelfth-weight band of 0.01-0.06. Decoded: Ripples rms 8.0° (p99 16.6°), half its slope energy in
+  wavelengths under 2.2 units (4.2 cm), 10-90 % between 3.3 and 8.2 cm; Waves rms 6.9°, half under 7.2 units
+  (13.8 cm), 75 % under 76 cm, 90 % under 1.3 m.
+- **Water's speeds.** Capillary-gravity waves: c = sqrt(g lambda / 2 pi + 2 pi sigma / (rho lambda)), minimum
+  (4 g sigma / rho)^(1/4) = 0.231 m/s (12.1 units/s) at 1.71 cm. At the maps' median slope wavelengths: 0.28 m/s
+  (14.5 units/s) and 0.47 m/s (24.5 units/s). The published layers scrolled at 9.8 and 10.0 (Ripples) and 10.4 and
+  11.0 units/s (Waves): world speed = |motion| x repeat x Wave speed, independent of Wave size (`cl_core.lua`
+  `applyOptions`).
+- **The water types' absorption** (sRGB-decoded transmittance over the measurement distance, 1 unit = 1.905 cm), per
+  metre in red, green, blue: Swimming pool 0.375, 0.093, 0.025; Clear spring (published) 0.025, 0.0097, 0.0073;
+  Lake 0.77, 0.27, 0.39; Ocean 1.12, 0.46, 0.17. Pure water: 0.34, 0.0565, 0.0092 at 650, 550, 450 nm (Pope and Fry
+  1997; Smith and Baker 1981). Open ocean (Jerlov I-III) attenuates about 0.35-0.5, 0.06-0.12 and 0.02-0.1.
+- **What the material's levers did, measured in the PoC on gm_thermae** at 15:30 (pinned), mean linear luminance of
+  the same water regions: the diffuse layer at 10 % and 20 % opacity (a uniform BC7 texture of the type's colour)
+  -8 % and -15 % in sunlit pool water, -14 % in ocean, +7 % and +15 % in the water beside the camera, which shows
+  the floor in shade; `rtx.enableTransmissionApproximationInIndirectRays = True` (through `DXVK_RTX_CONFIG_FILE`, the
+  runtime log confirms it) -1 % to +1 % in shaded water and -4 % to +5 % in sunlit water, every variant. The
+  package's `classic_remix_defaults.conf` sets that option False and `rtx.integrateIndirectMode = 2`.

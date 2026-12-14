@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-13 · Claude · A start without RTX, RTX Water on a map of sea, and water that looks like water**, the
+  user's report of 2026-12-13 relayed by the coordinating session: [rtx-off-water-report.md](rtx-off-water-report.md).
+  With an off switch every autorun of the package returns and its classes are not registered (ADR 0395; the map
+  skill's add-ons get the gate, Thermae RTX's two lines are in the coordinating session's notes); RTX Water's native
+  core takes gm_thermae's whole sea, fourth native patch, both engine lines (ADR 0396); the wave layers at water's
+  speeds and Clear spring as clear as pure water (ADR 0397, the user's "Keep the look" after the before and
+  after screenshots). Branch `rtx-off-water` (`out/worktrees/wtr`), not merged or pushed; nothing uploaded.
 - **2026-12-12 · Claude · Loader updates install by default**, the user's request of 2026-12-12 and their choice
   "Automatic for everyone now": [auto-loader-update-report.md](auto-loader-update-report.md). The RTX client module
   records the consent the loader's own window records on Install, with the loader's own update code compiled in

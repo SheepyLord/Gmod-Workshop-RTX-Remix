@@ -9,7 +9,11 @@ cd tools; python -m unittest tests.test_engine_guard_lua
 ```
 
 - `off`: no module without this machine's RTX start (an inactive report; a 0.14.0+ report without the
-  session marker); a 0.13.0 report alone, or the marker alone, is one.
+  session marker); a 0.13.0 report alone, or the marker alone, is one. Without RTX the only hooks are the three below.
+- `stand-down` ([ADR 0395](../../docs/decisions/0395-without-rtx-the-whole-package-stands-down.md)): in a start
+  without RTX, `PreRegisterSENT`, `PreRegisterSWEP` and `PreRegisterTOOL` keep out a class whose own table is marked
+  `NativeLoaderStandDown` (the package's gated entity, weapon and tool files) and let every other class through,
+  an inherited mark included; an RTX start adds none of them.
 - `client` / `server`: the client realm sets the translated message and keeps the words in DATA, not
   rewriting them when unchanged; the server realm sets the kept words; Initialize and the first tick
   both end the watch.

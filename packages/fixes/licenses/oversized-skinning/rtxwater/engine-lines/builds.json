@@ -14,25 +14,26 @@
   "delivery": {
     "x86-64": {
       "path": "modules/gmcl_rtxwater_win64.dll",
-      "size": 309248,
-      "sha256": "9d22657f9ccdb42077f304dc2863403fde37b27e2d3210f66b8fbfaa52d0c8bf",
-      "text_bytes": 208816,
-      "text_sha256": "0ae7f300b8ff83033dc6749a41be8916283da1e97c395cf08e869f34349c62aa",
+      "size": 312832,
+      "sha256": "c41bb99aedb594929ab80f01149f0fcf90476a3db96c48ff31521c3380dba9ed",
+      "text_bytes": 212188,
+      "text_sha256": "2a35a83c34e80836d20b5a06c41da05235421b78bddc18baaa35d70abcd91a29",
       "commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
       "patches": [
         "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
         "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
-        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch"
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch",
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch"
       ],
       "patched_tree": {
-        "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
+        "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
       },
       "sdk_pin": "garrysmod_common",
       "shared_open_tree": {
-        "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
+        "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
       },
       "fixes_tree": {
-        "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",
+        "source": "a882f07bcd48e1e3097aba5fb27f45ca2ffeb094",
         "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
         "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
       },
@@ -49,25 +50,26 @@
     },
     "classic": {
       "path": "modules/gmcl_rtxwaterMain_win64.dll",
-      "size": 309760,
-      "sha256": "cff911ace651e9bed3f5baf608401dd1eb920b07d2a8d43bbeeb819d18f1edb1",
-      "text_bytes": 209104,
-      "text_sha256": "2c7e47eeb8a20e24ea32657016c6af832a6c3ba8236f789037e9dd1c12e09798",
+      "size": 313344,
+      "sha256": "0a46f0a678a933f13e3e03ef9cb6fdbf7c94bd9b30401bb4aeb573009471ac50",
+      "text_bytes": 212476,
+      "text_sha256": "2d9a1131c320f2203913cf8dfc79dd08a866bccc34f81f26e2eb38be8dc6de8c",
       "commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
       "patches": [
         "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
         "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
-        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch"
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch",
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch"
       ],
       "patched_tree": {
-        "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
+        "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
       },
       "sdk_pin": "garrysmod_common_classic",
       "shared_open_tree": {
-        "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
+        "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
       },
       "fixes_tree": {
-        "source": "6a473f8dd6d6ee760e008eb390b41dacb3be5656",
+        "source": "a882f07bcd48e1e3097aba5fb27f45ca2ffeb094",
         "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
         "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
       },

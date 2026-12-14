@@ -15,8 +15,9 @@ python -I -m unittest discover -s tools\tests -p "test_rtx_water_quality.py"
   `RTXWaterNative.MaxDetail` 32 (32 nodes, a 1/120 s step, every frame, a vertex budget within the core's 150,000),
   Ultra on an older core (16 nodes, no step sent), High's 60 updates a second at 144 frames a second, and the Lua
   path's Ultra.
-- `WaterQualityRecordTests`: `tools/ci/pins.json` lists `rtxwater-fine-detail.patch` last and both module builds in
-  `rtxwater/engine-lines/builds.json` name the three patches and the pinned tree; the menu offers Ultra under
+- `WaterQualityRecordTests`: `tools/ci/pins.json` lists `rtxwater-fine-detail.patch` third (ADR 0396's large-water
+  patch follows it) and both module builds in
+  `rtxwater/engine-lines/builds.json` name the patches and the pinned tree; the menu offers Ultra under
   Simulation quality.
 
 **Inputs:** RTX Water's Lua in `packages/fixes`, the pins and the build record. **Writes:** nothing.

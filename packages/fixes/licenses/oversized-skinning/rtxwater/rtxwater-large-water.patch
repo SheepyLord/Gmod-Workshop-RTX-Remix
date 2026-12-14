@@ -1,0 +1,607 @@
+diff --git a/source/rtx_water/README.md b/source/rtx_water/README.md
+index bf5346bebcbb79a8cf8a16706093ffb8d39bcd95..3156aa5ee75810a85990da304d7e222f43c37977 100644
+--- a/source/rtx_water/README.md
++++ b/source/rtx_water/README.md
+@@ -21,6 +21,12 @@ other node is a cell and the nodes between are a Catmull-Rom interpolation of th
+ `SetWaves{ step = s }` sets the simulation's time step (1/60 s by default, kept within 1/240 and 1/30 s); the
+ per-step constants are scaled so the water behaves the same per second.
+ 
++Large water: `SetSurface` takes up to `RTXWaterNative.MaxTiles` (1,048,576) tiles, a map's whole sea (gm_thermae:
++379,624 on three planes). A tile wholly inside one face is found by its corners, keeps no piece and shares the
++simulation's all-water mask; a tile's walls are worked out when it starts to be simulated and dropped when it
++settles; a block's full tiles are drawn merged into rectangles (a block of open water is one quad). `wavetest check`
++compares full tiles with masks of all water bit for bit and sets up a sea of 360,000 tiles.
++
+ `build/`, `test/build/` and `work/` are local outputs and are not in git.
+ 
+ The package patch also compiles engine_open.cpp/engine_open.h. water_queue.h identifies the two render contexts,
+diff --git a/source/rtx_water/rtxwater.cpp b/source/rtx_water/rtxwater.cpp
+index 00ee4a3e30a687e04236ec8ac8ee1d6f91a753a9..49a328112c7fe1ba1a2de22b58534ef7b9ffeb7f 100644
+--- a/source/rtx_water/rtxwater.cpp
++++ b/source/rtx_water/rtxwater.cpp
+@@ -390,16 +390,21 @@ struct CellLayout {
+ 	int partVerts = 0, partTris = 0;
+ };
+ 
++struct CellLayouts {
++	std::unique_ptr<CellLayout> byLog2[6];
++};
++
+ struct Tile {
+ 	int gx = 0, gy = 0, plane = 0, block = 0;
+ 	float x0 = 0, y0 = 0;
+-	std::vector<Poly> pieces;
++	std::vector<Poly> pieces;            // none for a full tile: its square is implied
+ 	bool full = false;
++	int squares = 0;                     // while the surface is prepared: faces covering the whole tile
+ 	// drawn with waves
+ 	bool active = false;
+ 	int keep = 0, n = 0;
+ 	float dist = 0, score = 0;
+-	std::unique_ptr<CellLayout> cells[6];  // by log2(n)
++	std::unique_ptr<CellLayouts> cells;  // by log2(n), made when the tile is first drawn with waves
+ };
+ 
+ struct Block {
+@@ -459,7 +464,8 @@ int64_t key(int gx, int gy) { return static_cast<int64_t>((static_cast<uint64_t>
+ int log2i(int n) { int k = 0; while ((1 << k) < n && k < 5) ++k; return k; }
+ 
+ const CellLayout& layout(Tile& t, int n) {
+-	auto& slot = t.cells[log2i(n)];
++	if (!t.cells) t.cells = std::make_unique<CellLayouts>();
++	auto& slot = t.cells->byLog2[log2i(n)];
+ 	if (slot && slot->n == n) return *slot;
+ 	slot = std::make_unique<CellLayout>();
+ 	CellLayout& c = *slot;
+@@ -577,24 +583,52 @@ struct FlatGeometry {
+ 	std::vector<uint32_t> indices;
+ };
+ 
++int blockOrigin(int g) { return static_cast<int>(std::floor(g / static_cast<float>(kBlock))) * kBlock; }
++
++// A block's flat surface: its full tiles merged into rectangles (a block of open water is one
++// quad, where it was 256), the rest as their pieces; with skipActive, without the tiles drawn
++// with waves.
+ FlatGeometry flatGeometry(const Block& b, const std::vector<Tile>& tiles, float repeatInv, bool skipActive) {
+ 	FlatGeometry geometry;
+ 	auto& v = geometry.vertices;
+ 	auto& idx = geometry.indices;
++	auto polygon = [&](const float* p, uint32_t m) {
++		uint32_t base = static_cast<uint32_t>(v.size());
++		for (uint32_t k = 0; k < m; ++k) v.push_back(vert(p[2 * k], p[2 * k + 1], b.z, 0, 0, 1, repeatInv));
++		for (uint32_t k = 1; k + 1 < m; ++k) {  // fan, reversed: clockwise from above
++			idx.push_back(base);
++			idx.push_back(base + k + 1);
++			idx.push_back(base + k);
++		}
++	};
++	if (b.tiles.empty()) return geometry;
++	const int bx = blockOrigin(tiles[b.tiles.front()].gx), by = blockOrigin(tiles[b.tiles.front()].gy);
++	bool open[kBlock][kBlock] = {}, used[kBlock][kBlock] = {};
+ 	for (int ti : b.tiles) {
+ 		const Tile& t = tiles[ti];
+ 		if (skipActive && t.active) continue;
+-		for (const Poly& p : t.pieces) {
+-			uint32_t base = static_cast<uint32_t>(v.size());
+-			uint32_t m = static_cast<uint32_t>(p.size() / 2);
+-			for (uint32_t k = 0; k < m; ++k) v.push_back(vert(p[2 * k], p[2 * k + 1], b.z, 0, 0, 1, repeatInv));
+-			for (uint32_t k = 1; k + 1 < m; ++k) {  // fan, reversed: clockwise from above
+-				idx.push_back(base);
+-				idx.push_back(base + k + 1);
+-				idx.push_back(base + k);
+-			}
++		const int i = t.gx - bx, j = t.gy - by;
++		if (t.full && i >= 0 && j >= 0 && i < kBlock && j < kBlock) {
++			open[j][i] = true;
++			continue;
+ 		}
++		for (const Poly& p : t.pieces) polygon(p.data(), static_cast<uint32_t>(p.size() / 2));
+ 	}
++	for (int j = 0; j < kBlock; ++j)
++		for (int i = 0; i < kBlock; ++i) {
++			if (!open[j][i] || used[j][i]) continue;
++			int w = 1, h = 1;
++			while (i + w < kBlock && open[j][i + w] && !used[j][i + w]) ++w;
++			for (bool grow = true; grow && j + h < kBlock;) {
++				for (int k = 0; k < w && grow; ++k) grow = open[j + h][i + k] && !used[j + h][i + k];
++				if (grow) ++h;
++			}
++			for (int y = 0; y < h; ++y)
++				for (int x = 0; x < w; ++x) used[j + y][i + x] = true;
++			const float x0 = (bx + i) * kTile, y0 = (by + j) * kTile, x1 = x0 + w * kTile, y1 = y0 + h * kTile;
++			const float quad[8] = { x0, y0, x1, y0, x1, y1, x0, y1 };  // counter-clockwise from above
++			polygon(quad, 4);
++		}
+ 	return geometry;
+ }
+ 
+@@ -1120,8 +1154,15 @@ PreparedSurface prepareSurface(const SurfaceInput& input) {
+ 			for (int gx = face.bounds.x0; gx <= face.bounds.x1; ++gx) {
+ 				for (int gy = face.bounds.y0; gy <= face.bounds.y1; ++gy) {
+ 					float tx = gx * kTile, ty = gy * kTile;
+-					Poly piece = clip(Poly { tx, ty, tx + kTile, ty, tx + kTile, ty + kTile, tx, ty + kTile }, poly, &clipSteps);
+-					if (piece.size() < 6 || area(piece) <= 0.05f) continue;
++					// A tile wholly inside the (convex) face needs no clipping and keeps no piece: open
++					// water is mostly such tiles.
++					const bool whole = inside(poly, tx, ty) && inside(poly, tx + kTile, ty) &&
++					                   inside(poly, tx + kTile, ty + kTile) && inside(poly, tx, ty + kTile);
++					Poly piece;
++					if (!whole) {
++						piece = clip(Poly { tx, ty, tx + kTile, ty, tx + kTile, ty + kTile, tx, ty + kTile }, poly, &clipSteps);
++						if (piece.size() < 6 || area(piece) <= 0.05f) continue;
++					}
+ 					Plane& pl = result.planes[planeIndex];
+ 					auto it = pl.tileAt.find(key(gx, gy));
+ 					int ti;
+@@ -1149,7 +1190,12 @@ PreparedSurface prepareSurface(const SurfaceInput& input) {
+ 					} else {
+ 						ti = it->second;
+ 					}
+-					auto& pieces = result.tiles[ti].pieces;
++					Tile& tile = result.tiles[ti];
++					if (whole) {
++						if (++tile.squares > SurfaceLimits::PiecesPerTile) throw SurfaceRefusal{"native water clipped vertex or overlap limit"};
++						continue;
++					}
++					auto& pieces = tile.pieces;
+ 					if (pieces.size() >= SurfaceLimits::PiecesPerTile || !SurfaceLimits::Spend(outputVertices, piece.size() / 2))
+ 						throw SurfaceRefusal{"native water clipped vertex or overlap limit"};
+ 					pieces.push_back(std::move(piece));
+@@ -1157,7 +1203,21 @@ PreparedSurface prepareSurface(const SurfaceInput& input) {
+ 			}
+ 		}
+ 	}
+-	for (Tile& t : result.tiles) t.full = t.pieces.size() == 1 && area(t.pieces[0]) >= kTile * kTile - 0.5f;
++	for (Tile& t : result.tiles) {
++		// One face over the whole tile: full, its square implied. Faces that overlap there keep
++		// their squares as pieces, as any other overlap.
++		if (t.squares == 1 && t.pieces.empty()) {
++			t.full = true;
++			continue;
++		}
++		for (; t.squares > 0; --t.squares) {
++			if (t.pieces.size() >= SurfaceLimits::PiecesPerTile || !SurfaceLimits::Spend(outputVertices, 4))
++				throw SurfaceRefusal{"native water clipped vertex or overlap limit"};
++			t.pieces.push_back(Poly { t.x0, t.y0, t.x0 + kTile, t.y0, t.x0 + kTile, t.y0 + kTile, t.x0, t.y0 + kTile });
++		}
++		t.full = t.pieces.size() == 1 && area(t.pieces[0]) >= kTile * kTile - 0.5f;
++		if (t.full) t.pieces.clear();
++	}
+ 	// the simulation's nodes are on the water where any piece of their tile covers them
+ 	std::vector<float> planeZ;
+ 	for (const Plane& pl : result.planes) planeZ.push_back(pl.z);
+@@ -1168,8 +1228,9 @@ PreparedSurface prepareSurface(const SurfaceInput& input) {
+ 		d.plane = t.plane;
+ 		d.gx = t.gx;
+ 		d.gy = t.gy;
+-		d.water.assign(wave::kN * wave::kN, t.full ? 1 : 0);
+-		if (t.full) continue;
++		d.full = t.full;
++		if (t.full) continue;  // the simulation's shared mask of all water
++		d.water.assign(wave::kN * wave::kN, 0);
+ 		for (const auto& piece : t.pieces)
+ 			if (!SurfaceLimits::Spend(maskSteps, wave::kN * wave::kN * (piece.size() / 2)))
+ 				throw SurfaceRefusal{"native water mask work limit"};
+@@ -1543,6 +1604,9 @@ GMOD_MODULE_OPEN() {
+ 	LUA->PushNumber(4); LUA->SetField(-2, "Version");
+ 	// The largest cells per tile Update draws correctly; it also tells Lua SetWaves takes step.
+ 	LUA->PushNumber(2 * wave::kN); LUA->SetField(-2, "MaxDetail");
++	// The most tiles SetSurface takes: since the large-water patch, open water costs a few bytes a
++	// tile and a map's whole sea fits; Lua sends a larger surface to an older core no more.
++	LUA->PushNumber(static_cast<double>(SurfaceLimits::Tiles)); LUA->SetField(-2, "MaxTiles");
+ 	LUA->SetField(-2, "RTXWaterNative");
+ 	LUA->Pop();
+ 	g_owner = LUA;
+diff --git a/source/rtx_water/surface_limits.h b/source/rtx_water/surface_limits.h
+index c84a064ec23c5497d98ec1a44aba5aa4ceebf590..9c5402efee46afd099598652d88d766363ff09c9 100644
+--- a/source/rtx_water/surface_limits.h
++++ b/source/rtx_water/surface_limits.h
+@@ -7,8 +7,10 @@
+ 
+ namespace SurfaceLimits {
+ constexpr int Planes = 192, Faces = 6144, VerticesPerFace = 128;
+-constexpr size_t InputVertices = 75000, Tiles = 12288, CandidateTiles = 49152, OutputVertices = 196608;
+-constexpr size_t ClipSteps = 8 * 1024 * 1024, MaskSteps = 32 * 1024 * 1024;
++// Tiles and candidates cover a map's whole sea (gm_thermae: 352,240 tiles on two planes); full tiles
++// are neither clipped nor masked, so the clip, mask and output budgets count the water's edges only.
++constexpr size_t InputVertices = 75000, Tiles = 1048576, CandidateTiles = 4194304, OutputVertices = 1048576;
++constexpr size_t ClipSteps = 64 * 1024 * 1024, MaskSteps = 256 * 1024 * 1024;
+ constexpr size_t GhostSteps = 64 * 1024 * 1024;
+ constexpr int PiecesPerTile = 32;
+ constexpr double Coordinate = 65536.0;
+diff --git a/source/rtx_water/test/wavetest.cpp b/source/rtx_water/test/wavetest.cpp
+index fe7f5b8fe548186b18afc9af114ca616bcd9db4e..35ad88d68a6da1b92714a02c217eee67b36d5be5 100644
+--- a/source/rtx_water/test/wavetest.cpp
++++ b/source/rtx_water/test/wavetest.cpp
+@@ -10,9 +10,17 @@
+ //     wavetest bullet           a bullet's impulse, next to a round pillar
+ //     wavetest check            checks, exit code 1 on a failure: n = 32 sampling against n = 16,
+ //                               a splash stepped at 1/120 s and 1/240 s against 1/60 s, a step
+-//                               changed mid-run
++//                               changed mid-run; tiles given as full against the same tiles with
++//                               masks of all water; a sea of 360,000 tiles
+ #include "../wavesim.h"
+ 
++#define WIN32_LEAN_AND_MEAN
++#define NOMINMAX
++#include <windows.h>
++#include <psapi.h>
++#undef near  // windows.h's empty near and far: check() has a lambda of that name
++#undef far
++
+ #include <algorithm>
+ #include <chrono>
+ #include <cmath>
+@@ -55,8 +63,9 @@ Mat34 place(float x, float y, float z, float yaw = 0.0f, float roll = 0.0f) {
+ std::vector<int> g_tileIndex;
+ 
+ // The pool: a wall (the left 4 tiles are dry ground), or a round pillar of radius 40 at
+-// (1000, 640), or open water.
+-void surface(Sim& sim, const std::string& what) {
++// (1000, 640), or open water. fullFlags: tiles wholly on the water are given as full, without
++// a mask (as the module gives open water since the large-water patch).
++void surface(Sim& sim, const std::string& what, bool fullFlags = false) {
+ 	std::vector<TileDesc> tiles;
+ 	g_tileIndex.assign(kTilesX * kTilesY, -1);
+ 	for (int gy = 0; gy < kTilesY; ++gy)
+@@ -73,6 +82,10 @@ void surface(Sim& sim, const std::string& what) {
+ 						float x = (gx * kN + i) * kCell - 1000.0f, y = (gy * kN + j) * kCell - 640.0f;
+ 						if (x * x + y * y < 40.0f * 40.0f) t.water[j * kN + i] = 0;
+ 					}
++			if (fullFlags && std::all_of(t.water.begin(), t.water.end(), [](uint8_t w) { return w != 0; })) {
++				t.full = true;
++				t.water.clear();
++			}
+ 			g_tileIndex[gy * kTilesX + gx] = static_cast<int>(tiles.size());
+ 			tiles.push_back(t);
+ 		}
+@@ -250,7 +263,108 @@ Fine fineNodes(float radius, double seconds) {
+ 	return f;
+ }
+ 
++// A splash next to the wall ("drop") or the pillar ("bullet"), frames at 60 per second: every
++// drawn height after `seconds`, the surface given with masks or as full tiles.
++std::vector<float> splashNear(const std::string& what, bool fullFlags, double seconds) {
++	Sim sim;
++	surface(sim, what, fullFlags);
++	const float x0 = what == "drop" ? 300.0f : 1060.0f, y0 = 640.0f;
++	const int frames = static_cast<int>(std::lround(seconds * 60.0));
++	for (int i = 0; i <= frames; ++i) {
++		if (i == 1) sim.addImpulse(0, x0, y0, 2.0f, 8.0f);
++		sim.advance(i / 60.0);
++	}
++	return heights(sim);
++}
++
++size_t privateBytes() {
++	PROCESS_MEMORY_COUNTERS_EX pmc {};
++	GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof pmc);
++	return pmc.PrivateUsage;
++}
++
++// A sea of side x side open tiles: its set-up (time, memory) and a splash in its middle against
++// the same splash on the small pool.
++struct Sea {
++	double setupMs = 0;
++	double megabytes = 0;
++	int simulated = 0;
++	float peak = 0;
++	bool finite = true;
++};
++
++Sea sea(int side, double seconds) {
++	Sea out;
++	const size_t before = privateBytes();
++	auto sim = std::make_unique<Sim>();
++	std::vector<TileDesc> tiles;
++	tiles.reserve(static_cast<size_t>(side) * side);
++	std::vector<int> index(static_cast<size_t>(side) * side);
++	for (int gy = 0; gy < side; ++gy)
++		for (int gx = 0; gx < side; ++gx) {
++			TileDesc t;
++			t.gx = gx - side / 2;
++			t.gy = gy - side / 2;
++			t.full = true;
++			index[static_cast<size_t>(gy) * side + gx] = static_cast<int>(tiles.size());
++			tiles.push_back(std::move(t));
++		}
++	const auto t0 = std::chrono::steady_clock::now();
++	sim->setSurface({ 0.0f }, tiles);
++	out.setupMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
++	tiles.clear();
++	tiles.shrink_to_fit();
++	out.megabytes = (static_cast<double>(privateBytes()) - static_cast<double>(before)) / (1024.0 * 1024.0);
++	// the small pool's splash point relative to its tile grid: (1280, 640) is a tile corner
++	const float x0 = 0.0f, y0 = 0.0f;
++	const int frames = static_cast<int>(std::lround(seconds * 60.0)) + 1;
++	for (int i = 0; i <= frames; ++i) {
++		if (i == 1) sim->addImpulse(0, x0, y0, 2.0f, 6.0f);
++		sim->advance(i / 60.0);
++	}
++	out.simulated = sim->stats().tiles;
++	std::vector<float> h((kN + 1) * (kN + 1)), sx(h.size()), sy(h.size());
++	for (int gy = side / 2 - 8; gy < side / 2 + 8; ++gy)
++		for (int gx = side / 2 - 8; gx < side / 2 + 8; ++gx) {
++			const int tile = index[static_cast<size_t>(gy) * side + gx];
++			if (!sim->simulated(tile)) continue;
++			sim->sampleNodes(tile, kN, h.data(), sx.data(), sy.data());
++			for (float v : h) {
++				out.finite &= std::isfinite(v);
++				out.peak = std::max(out.peak, std::fabs(v));
++			}
++		}
++	return out;
++}
++
+ int check() {
++	// (c) full tiles and large water (the large-water patch): tiles given as full simulate bit for
++	// bit as the same tiles given with masks of all water, next to a wall and around a pillar,
++	// whose walls are worked out when their tiles start to be simulated; a sea of 360,000 tiles is
++	// set up in a fraction of a second and a few dozen megabytes, and carries a splash as the pool
++	// does.
++	{
++		const char* scenes[] = { "drop", "bullet" };
++		for (const char* scene : scenes) {
++			const std::vector<float> masked = splashNear(scene, false, 1.5), flagged = splashNear(scene, true, 1.5);
++			float peak = 0;
++			for (float v : masked) peak = std::max(peak, std::fabs(v));
++			const bool same = masked.size() == flagged.size() &&
++			                  std::memcmp(masked.data(), flagged.data(), masked.size() * sizeof(float)) == 0;
++			std::printf("full tiles, %s: peak %.4f after 1.5 s, %s\n", scene, peak, same ? "the same bit for bit" : "DIFFERENT");
++			expect(peak > 0.01f && same, scene[0] == 'd' ? "full tiles: a splash by the wall, bit for bit as with masks"
++			                                             : "full tiles: a splash by the pillar, bit for bit as with masks");
++		}
++		const Ring pool = splash(1.0 / 60.0, 1.0);
++		const Sea big = sea(600, 1.0);
++		std::printf("sea of 600 x 600 tiles: set up in %.0f ms, %.1f MB; after 1 s %d tiles simulated, peak %.4f (the pool's %.4f)\n",
++		            big.setupMs, big.megabytes, big.simulated, big.peak, pool.peak);
++		expect(big.finite && big.peak > 0 && std::fabs(big.peak - pool.peak) <= 1e-4f * pool.peak,
++		       "sea: a splash in its middle as in the pool");
++		expect(big.simulated > 0 && big.simulated < 200, "sea: only the tiles with waves are simulated");
++		expect(big.setupMs < 3000.0, "sea: set up in under 3 s");
++		expect(big.megabytes < 160.0, "sea: set up in under 160 MB");
++	}
+ 	// (a) n = 32: a sharp splash half a second on (its middle still a few cells wide), and the
+ 	// single ring a wider one makes a second on
+ 	{
+diff --git a/source/rtx_water/wavesim.cpp b/source/rtx_water/wavesim.cpp
+index 164fd2e0851aa14dcc7602e7b5d8b56b3780e07f..f561aed63bc5d5038f32a54a114ea02e17309284 100644
+--- a/source/rtx_water/wavesim.cpp
++++ b/source/rtx_water/wavesim.cpp
+@@ -97,6 +97,12 @@ int64_t key3(int a, int b, int c) {
+ 
+ int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+ 
++// The mask of a tile wholly on the water, shared by every such tile.
++const float* allWater() {
++	static const std::vector<float> mask(kN * kN, 1.0f);
++	return mask.data();
++}
++
+ // AVX2 and FMA, and an OS that saves the YMM registers.
+ bool hasAvx2() {
+ 	int r[4];
+@@ -143,17 +149,21 @@ struct Sim::Impl {
+ 	struct Tile {
+ 		int plane = 0, gx = 0, gy = 0;
+ 		int nb[9];                       // the 3 x 3 tiles around it, (dy + 1) * 3 + dx + 1; -1: none
+-		float water[kN * kN];
++		const float* water = nullptr;    // kN * kN, 1 on the water: allWater() for a full tile, else in masks
++		bool full = false;               // every node on the water
++		bool walls = false;              // ghostOf and ghosts are worked out (while it is simulated)
+ 		int slot = -1;                   // its simulation state, or -1
+ 		// Walls: each dry position of the kernel's pad (land, or no tile at all) that the
+ 		// kernel reads takes the height of its mirror image in the water, so the edge
+ 		// reflects waves the way a vertical wall does (no flow through it, the surface free
+ 		// to rise and fall against it). ghostOf: pad position -> mirror pad position, or -1;
+-		// empty for tiles with water all around.
++		// empty for tiles with water all around. Worked out when the tile starts to be
++		// simulated (wallsOf) and dropped when it settles.
+ 		std::vector<int16_t> ghostOf;
+ 		std::vector<std::pair<int16_t, int16_t>> ghosts;
+ 	};
+ 	std::vector<Tile> tiles;
++	std::vector<std::unique_ptr<float[]>> masks;  // the masks of the tiles that are not full
+ 	std::unordered_map<int64_t, int> tileAt;
+ 
+ 	struct Slot {
+@@ -224,6 +234,7 @@ struct Sim::Impl {
+ 		Tile& t = tiles[tile];
+ 		if (t.slot >= 0) return slots[t.slot].get();
+ 		if (static_cast<int>(active.size()) >= settings.maxTiles) return nullptr;
++		if (!t.walls) wallsOf(t);
+ 		int s;
+ 		if (!freeSlots.empty()) {
+ 			s = freeSlots.back();
+@@ -252,6 +263,10 @@ struct Sim::Impl {
+ 		if (t.slot < 0) return;
+ 		freeSlots.push_back(t.slot);
+ 		t.slot = -1;
++		// the walls go with the simulation state: a long shore would otherwise keep them all
++		std::vector<int16_t>().swap(t.ghostOf);
++		std::vector<std::pair<int16_t, int16_t>>().swap(t.ghosts);
++		t.walls = false;
+ 	}
+ 
+ 	int tileOf(int plane, int cx, int cy, int& lx, int& ly) const {
+@@ -294,55 +309,57 @@ struct Sim::Impl {
+ 		return S->h[k] - S->dip[k];
+ 	}
+ 
+-	// Mirror positions for the dry pad cells of every tile next to land.
+-	bool buildGhosts(size_t remaining) {
++	// The walls of one tile: mirror positions for the dry cells of its pad. A full tile with full
++	// tiles all around has none, which open water shows at once. The work is bounded per tile (its
++	// pad, each dry cell probing at most (2 (kR + 2) + 1)^2 positions).
++	void wallsOf(Tile& t) {
++		t.walls = true;
++		t.ghostOf.clear();
++		t.ghosts.clear();
++		if (t.full) {
++			bool open = true;
++			for (int n = 0; n < 9 && open; ++n) open = t.nb[n] >= 0 && tiles[t.nb[n]].full;
++			if (open) return;
++		}
+ 		const int search = kR + 2;
+ 		uint8_t wet[kPad * kPad];
+-		for (Tile& t : tiles) {
+-			t.ghostOf.clear();
+-			t.ghosts.clear();
+-			bool dry = false;
+-			for (int py = 0; py < kPad; ++py)
+-				for (int px = 0; px < kPad; ++px) {
+-					int cx = px - kR, cy = py - kR;
+-					int dx = cx < 0 ? -1 : (cx >= kN ? 1 : 0), dy = cy < 0 ? -1 : (cy >= kN ? 1 : 0);
+-					int nt = t.nb[(dy + 1) * 3 + dx + 1];
+-					bool w = nt >= 0 && tiles[nt].water[(cy - dy * kN) * kN + (cx - dx * kN)] > 0;
+-					wet[py * kPad + px] = w;
+-					dry |= !w;
+-				}
+-			if (!dry) continue;
+-			t.ghostOf.assign(kPad * kPad, -1);
+-			for (int py = 0; py < kPad; ++py)
+-				for (int px = 0; px < kPad; ++px) {
+-					if (wet[py * kPad + px]) continue;
+-					// only what the kernel (radius kR + 0.5) of one of the tile's own cells reads
+-					int ox = std::max({ kR - px, 0, px - (kR + kN - 1) }), oy = std::max({ kR - py, 0, py - (kR + kN - 1) });
+-					if (ox * ox + oy * oy > (kR + 1) * (kR + 1)) continue;
+-					constexpr size_t probes = (2 * (kR + 2) + 1) * (2 * (kR + 2) + 1);
+-					if (remaining < probes) return false;
+-					remaining -= probes;
+-					int best = -1, bestD = 1 << 30;
+-					for (int sy = -search; sy <= search; ++sy)
+-						for (int sx = -search; sx <= search; ++sx) {
+-							int qx = px + sx, qy = py + sy;
+-							if (qx < 0 || qy < 0 || qx >= kPad || qy >= kPad || !wet[qy * kPad + qx]) continue;
+-							int d = sx * sx + sy * sy;
+-							if (d < bestD) {
+-								bestD = d;
+-								best = qy * kPad + qx;
+-							}
++		bool dry = false;
++		for (int py = 0; py < kPad; ++py)
++			for (int px = 0; px < kPad; ++px) {
++				int cx = px - kR, cy = py - kR;
++				int dx = cx < 0 ? -1 : (cx >= kN ? 1 : 0), dy = cy < 0 ? -1 : (cy >= kN ? 1 : 0);
++				int nt = t.nb[(dy + 1) * 3 + dx + 1];
++				bool w = nt >= 0 && tiles[nt].water[(cy - dy * kN) * kN + (cx - dx * kN)] > 0;
++				wet[py * kPad + px] = w;
++				dry |= !w;
++			}
++		if (!dry) return;
++		t.ghostOf.assign(kPad * kPad, -1);
++		for (int py = 0; py < kPad; ++py)
++			for (int px = 0; px < kPad; ++px) {
++				if (wet[py * kPad + px]) continue;
++				// only what the kernel (radius kR + 0.5) of one of the tile's own cells reads
++				int ox = std::max({ kR - px, 0, px - (kR + kN - 1) }), oy = std::max({ kR - py, 0, py - (kR + kN - 1) });
++				if (ox * ox + oy * oy > (kR + 1) * (kR + 1)) continue;
++				int best = -1, bestD = 1 << 30;
++				for (int sy = -search; sy <= search; ++sy)
++					for (int sx = -search; sx <= search; ++sx) {
++						int qx = px + sx, qy = py + sy;
++						if (qx < 0 || qy < 0 || qx >= kPad || qy >= kPad || !wet[qy * kPad + qx]) continue;
++						int d = sx * sx + sy * sy;
++						if (d < bestD) {
++							bestD = d;
++							best = qy * kPad + qx;
+ 						}
+-					if (best < 0) continue;
+-					// reflect through the wall, which runs half a cell beyond the nearest water
+-					int wx = best % kPad, wy = best / kPad;
+-					int mx = 2 * wx + (px > wx) - (px < wx) - px, my = 2 * wy + (py > wy) - (py < wy) - py;
+-					int q = (mx >= 0 && my >= 0 && mx < kPad && my < kPad && wet[my * kPad + mx]) ? my * kPad + mx : best;
+-					t.ghostOf[py * kPad + px] = static_cast<int16_t>(q);
+-					t.ghosts.push_back({ static_cast<int16_t>(py * kPad + px), static_cast<int16_t>(q) });
+-				}
+-		}
+-		return true;
++					}
++				if (best < 0) continue;
++				// reflect through the wall, which runs half a cell beyond the nearest water
++				int wx = best % kPad, wy = best / kPad;
++				int mx = 2 * wx + (px > wx) - (px < wx) - px, my = 2 * wy + (py > wy) - (py < wy) - py;
++				int q = (mx >= 0 && my >= 0 && mx < kPad && my < kPad && wet[my * kPad + mx]) ? my * kPad + mx : best;
++				t.ghostOf[py * kPad + px] = static_cast<int16_t>(q);
++				t.ghosts.push_back({ static_cast<int16_t>(py * kPad + px), static_cast<int16_t>(q) });
++			}
+ 	}
+ 
+ 	// ------------------------------------------------------------ bodies
+@@ -795,25 +812,44 @@ Sim::Sim() : p_(std::make_unique<Impl>(settings)) {}
+ Sim::~Sim() = default;
+ 
+ bool Sim::setSurface(const std::vector<float>& planeZ, const std::vector<TileDesc>& tiles, size_t ghostSteps) {
++	(void)ghostSteps;  // the walls are worked out per tile when it starts to be simulated
+ 	Impl& I = *p_;
+ 	clear();
+ 	I.planeZ = planeZ;
+ 	I.tiles.assign(tiles.size(), Impl::Tile {});
++	I.masks.clear();
+ 	I.tileAt.clear();
++	I.tileAt.reserve(tiles.size());
+ 	for (size_t i = 0; i < tiles.size(); ++i) I.tileAt[key3(tiles[i].plane, tiles[i].gx, tiles[i].gy)] = static_cast<int>(i);
++	const float* open = allWater();
+ 	for (size_t i = 0; i < tiles.size(); ++i) {
+ 		Impl::Tile& t = I.tiles[i];
+-		t.plane = tiles[i].plane;
+-		t.gx = tiles[i].gx;
+-		t.gy = tiles[i].gy;
+-		for (int k = 0; k < kN * kN; ++k) t.water[k] = (k < static_cast<int>(tiles[i].water.size()) && tiles[i].water[k]) ? 1.0f : 0.0f;
++		const TileDesc& d = tiles[i];
++		t.plane = d.plane;
++		t.gx = d.gx;
++		t.gy = d.gy;
++		// a mask of all water is the shared one, however the caller gave it
++		bool full = d.full;
++		if (!full) {
++			full = d.water.size() >= static_cast<size_t>(kN * kN);
++			for (int k = 0; k < kN * kN && full; ++k) full = d.water[k] != 0;
++		}
++		t.full = full;
++		if (full) {
++			t.water = open;
++		} else {
++			std::unique_ptr<float[]> mask(new float[kN * kN]);
++			for (int k = 0; k < kN * kN; ++k) mask[k] = (k < static_cast<int>(d.water.size()) && d.water[k]) ? 1.0f : 0.0f;
++			t.water = mask.get();
++			I.masks.push_back(std::move(mask));
++		}
+ 		for (int dy = -1; dy <= 1; ++dy)
+ 			for (int dx = -1; dx <= 1; ++dx) {
+ 				auto it = I.tileAt.find(key3(t.plane, t.gx + dx, t.gy + dy));
+ 				t.nb[(dy + 1) * 3 + dx + 1] = it == I.tileAt.end() ? -1 : it->second;
+ 			}
+ 	}
+-	return I.buildGhosts(ghostSteps);
++	return true;
+ }
+ 
+ void Sim::inheritShapes(Sim& previous) noexcept {
+diff --git a/source/rtx_water/wavesim.h b/source/rtx_water/wavesim.h
+index 3cb267a0a70afc927c1c97c101882cd9c46de6c8..9fae21310bca73cad24cf4d07af35f2b085c75d8 100644
+--- a/source/rtx_water/wavesim.h
++++ b/source/rtx_water/wavesim.h
+@@ -45,6 +45,9 @@ struct Mat34 {
+ struct TileDesc {
+ 	int plane = 0;
+ 	int gx = 0, gy = 0;                 // tile coordinates (x0 = gx * kTile)
++	// Every node on the water; `water` may then be empty. Such tiles share one mask, and one with
++	// such tiles all around has no walls, so open water costs a few bytes a tile.
++	bool full = false;
+ 	std::vector<uint8_t> water;         // kN * kN nodes, 1 where the node is on the water
+ };
+ 
+@@ -84,7 +87,11 @@ public:
+ 	Sim();
+ 	~Sim();
+ 
+-	// planeZ: rest height of each water plane; tiles: in the caller's tile order.
++	// planeZ: rest height of each water plane; tiles: in the caller's tile order. A tile's walls
++	// (the mirror images of the land its kernel reads) are worked out when it starts to be
++	// simulated and dropped when it settles, so a sea of hundreds of thousands of tiles costs no
++	// more to set up than its tile list. ghostSteps is kept for callers of the earlier interface
++	// and not used.
+ 	bool setSurface(const std::vector<float>& planeZ, const std::vector<TileDesc>& tiles,
+ 	                size_t ghostSteps = static_cast<size_t>(-1));
+ 	void inheritShapes(Sim& previous) noexcept;

@@ -104,7 +104,13 @@ function W.Resolve()
 	if not D.types[t] then t = (D.types[p.type or ""] and p.type) or W.detectedType or "lake" end
 	local w = W.cv.waves:GetString()
 	if not D.waves[w] then w = (D.waves[p.waves or ""] and p.waves) or "ripple" end
-	local interaction = W.cv.interaction:GetBool() and p.interaction ~= false and W.cv.mesh:GetBool()
+	-- the native core draws the surface itself, so it needs the redrawn surface
+	local mesh = W.cv.mesh:GetBool()
+	local native = mesh and W.Native ~= nil and W.Native.Wanted()
+	-- Without the native core, water too large for Lua's own meshes keeps the map's faces (with this
+	-- material, no waves from bodies): a map's whole sea would cost Lua seconds and hundreds of MB.
+	if mesh and not native and not W.Surface.LuaFits() then mesh = false end
+	local interaction = W.cv.interaction:GetBool() and p.interaction ~= false and mesh
 	return {
 		type = t,
 		waves = w,
@@ -122,9 +128,8 @@ function W.Resolve()
 		splashStrength = math.Clamp(W.cv.splashStrength:GetFloat(), 0, 3),
 		splashDrops = math.Clamp(W.cv.splashDrops:GetInt(), 0, 1000),
 		splashRandom = math.Clamp(W.cv.splashRandom:GetFloat(), 0, 1),
-		mesh = W.cv.mesh:GetBool(),
-		-- the native core draws the surface itself, so it needs the redrawn surface
-		native = W.cv.mesh:GetBool() and W.Native ~= nil and W.Native.Wanted(),
+		mesh = mesh,
+		native = native,
 	}
 end
 
@@ -442,9 +447,21 @@ function W.Start()
 	timer.Create("RTXWater_Maintain", 5, 0, function()
 		if W.running and W.state then applyMaterials(W.state) end
 	end)
-	log("%d water faces on %d planes (%d tiles), type %s%s; %s", found.faces, found.planes, found.tiles, W.state.type,
-		W.profile and " from the map profile" or (W.detectedType and " matched to the map's water" or ""),
-		W.state.native and "native core" or ("Lua meshes" .. (W.Native.error and " (native core: " .. W.Native.error .. ")" or "")))
+	-- What draws the water, as it turned out: a surface the native core refused goes to Lua's meshes
+	-- at the next refresh, one too large for them to the map's own faces.
+	local how
+	if W.state.native and W.Native.ok then
+		how = string.format("native core, %d tiles", W.Native.tiles or found.tiles)
+	else
+		local why = W.Native.error and " (native core: " .. W.Native.error .. ")" or ""
+		if W.Surface.LuaFits() and W.state.mesh ~= false then
+			how = "Lua meshes" .. why
+		else
+			how = string.format("the map's own faces, about %d tiles being too many for Lua meshes%s", found.tiles, why)
+		end
+	end
+	log("%d water faces on %d planes, type %s%s; %s", found.faces, found.planes, W.state.type,
+		W.profile and " from the map profile" or (W.detectedType and " matched to the map's water" or ""), how)
 	hook.Run("RTXWater_Started", W.state)
 end
 

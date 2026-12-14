@@ -33,14 +33,14 @@
    "imported": "2026-12-10T10:56:39+00:00"
   },
   "mmd_vmd_npc/lua/weapons/gmod_tool/stools/mmd_vmd_npc.lua": {
-   "source": "<repo>\\out\\worktrees\\q10\\out\\qol\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\weapons\\gmod_tool\\stools\\mmd_vmd_npc.lua",
+   "source": "<repo>\\out\\wtr\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\weapons\\gmod_tool\\stools\\mmd_vmd_npc.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/q10",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "b8320937f73ee9b29ea613977b71aa4bfdd84ddf",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
     "dirty": false
    },
-   "imported": "2026-12-10T10:56:39+00:00"
+   "imported": "2026-12-14T00:01:43+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_camera.lua": {
    "source": "<repo>\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_camera.lua",
@@ -103,14 +103,14 @@
    "imported": "2026-11-02T11:14:46+00:00"
   },
   "mmd_vmd_npc/lua/autorun/mmd_vmd_npc.lua": {
-   "source": "<repo>\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\autorun\\mmd_vmd_npc.lua",
+   "source": "<repo>\\out\\wtr\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\autorun\\mmd_vmd_npc.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "36b64fb8a1838a075e923b1a47719cd9cc87fe9d",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
     "dirty": false
    },
-   "imported": "2026-11-22T23:02:34+00:00"
+   "imported": "2026-12-14T00:01:43+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_import_bake.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_import_bake.lua",
@@ -227,9 +227,9 @@
    "stored_sha256": "2fb17ce89fb97c505ffc691950b8d9ce16ef4d86ed618ea826eaf0d76bff0690"
   },
   "mmd_vmd_npc/lua/autorun/mmd_vmd_npc.lua": {
-   "size": 3932,
-   "sha256": "1df817ca3a1512e3065008c033802414e195a30e7336148cf727188b1550b7b8",
-   "mtime_ns": 1795386941062651800,
+   "size": 4215,
+   "sha256": "d6527bab654daccb897cbf62ec97df677b8428659473d08231ac941201f5cd96",
+   "mtime_ns": 1797203170481934900,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_camera.lua": {
@@ -305,9 +305,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/weapons/gmod_tool/stools/mmd_vmd_npc.lua": {
-   "size": 66819,
-   "sha256": "2b3e3635f6af4a4b98b8bb05b7e89f6651efcba4042429851ec879c1fdaaa7d2",
-   "mtime_ns": 1796900160985153700,
+   "size": 67060,
+   "sha256": "fe9763c3def376e9a6f263dbaa074531e889ce5ce987b998f539d818ff1e53a5",
+   "mtime_ns": 1797203170492453900,
    "stored": "plain"
   },
   "mmd_vmd_npc/materials/mmd_vmd_npc/alt.png": {

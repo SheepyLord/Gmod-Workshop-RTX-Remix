@@ -128,7 +128,8 @@ R10-E adds the companion's
 [`nativeloader_eye_whites.lua`](../companion/nativeloader/lua/autorun/client/nativeloader_eye_whites.lua.md),
 pure [name matcher](../companion/nativeloader/lua/nativeloader/eye_white_names.lua.md) and
 [VTF identity encoder](../companion/nativeloader/lua/nativeloader/eye_white_vtf.lua.md). Model outlines
-contains its checkbox/brightness controls. Runtime patch 0019 checks original PBR replacements before
+contained its checkbox/brightness controls (since 2026-12-14 they, with the chooser's button, are a page of
+their own, Rendering > Eye whites). Runtime patch 0019 checks original PBR replacements before
 automatic albedo emission. The [catalogue audit](../tools/qa/eye_white_catalogue.py.md), extended
 [probe](../tools/qa/eye_white_probe.lua.md) and [comparison](../tools/qa/eye_white_patches.py.md) supply
 offline/game evidence; the [Lua harness](../tools/tests/eye_whites_harness.lua.md) covers lifecycle,

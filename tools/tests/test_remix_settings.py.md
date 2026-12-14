@@ -3,7 +3,8 @@
 The bounce_defaults scenario also verifies twelve on explicit activation, rejection of an
 unsupported sixteen-bounce value, and acceptance of a deliberate eight-bounce override.
 
-Runs nine persistence scenarios in [remix_settings_harness.lua](remix_settings_harness.lua.md)
+Runs nine persistence scenarios and the Rendering pages' check (`rendering_pages`: the eye-white settings on
+their own page, Eye whites, and Model outlines without them) in [remix_settings_harness.lua](remix_settings_harness.lua.md)
 using LuaJIT. Each runs with the RTX fixes' real `rtx_pseudoplayer` default, read from
 `packages/fixes/.../remixlua/cl/cl_rtx_misc.lua` (1: the body proxy on), so `fresh` fails if a map
 start writes the player shadow over Remix's saved settings, and `player_shadow` checks that only

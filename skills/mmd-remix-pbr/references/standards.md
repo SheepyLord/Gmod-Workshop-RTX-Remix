@@ -129,8 +129,8 @@ The RTX package's companion gives the eye whites of imported characters a steady
 ([ADR 0088](../../../docs/decisions/0088-imported-character-eye-whites.md)): it finds eye-white
 materials by name (白目, 眼白, sclera, ...), gives them a separate texture identity and lets the runtime
 emit their own albedo with adaptive intensity 0.625, only where no mod replaces the atlas's hash. A
-material the name rules miss is marked by hand in **Choose eye-white materials**
-(`nativeloader_eye_white_materials`, saved per character;
+material the name rules miss is marked by hand in **Choose eye-white materials** (the RTX Remix tab,
+Rendering > Eye whites; `nativeloader_eye_white_materials`, saved per character;
 [ADR 0097](../../../docs/decisions/0097-manual-eye-white-materials.md)). So:
 
 - A character with an rpai layer on its face sheet gets rpai's eye emission, not a second one: the

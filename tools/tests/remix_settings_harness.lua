@@ -2,7 +2,7 @@
 -- body_default: the RTX fixes' own default for rtx_pseudoplayer (cl_rtx_misc.lua), read by the runner.
 local menu, scenario, body_default = ...
 local archive, callbacks, commands, hooks, delayed = {}, {}, {}, {}, {}
-local writes, pending, panels = {}, {}, {}
+local writes, pending, panels, registered = {}, {}, {}, {}
 local runtime = { ["rtx.tonemap.psycho17.purityScale"] = "1.37" }
 local prefix = "nativeloader_remix_"
 local SHADOW = "rtx.playerModel.enablePrimaryShadows"
@@ -56,7 +56,10 @@ hook = {Add = function(event, name, fn)
 end}
 timer = {Simple = function(_, fn) delayed[#delayed + 1] = fn end}
 spawnmenu = {
-    AddToolMenuOption = function(_, _, id, _, _, _, build) panels[id] = build end,
+    AddToolMenuOption = function(tab, category, id, label, _, _, build)
+        panels[id] = build
+        registered[#registered + 1] = {tab = tab, category = category, id = id, label = label}
+    end,
     AddToolTab = function() end, AddToolCategory = function() end,
 }
 istable = function(value) return type(value) == "table" end
@@ -161,6 +164,55 @@ elseif scenario == "player_shadow" then
     before = #writes
     boot()
     assert(#writes == before and runtime[SHADOW] == "False", "A new session overrode the saved shadow")
+elseif scenario == "rendering_pages" then
+    -- The user's request of 2026-12-14: the eye-white settings are a page of their own, Rendering > Eye whites,
+    -- beside Model outlines, which keeps its other settings. Same controls, settings and command as before.
+    local function page(id)
+        local controls = {}
+        local result = {}
+        function result:CheckBox(label, name) controls[#controls + 1] = {"box", label, name} return {} end
+        function result:NumSlider(label, name, lo, hi, places)
+            controls[#controls + 1] = {"slider", label, name, lo, hi, places} return {}
+        end
+        function result:Button(label, name) controls[#controls + 1] = {"button", label, name} return {} end
+        function result:ControlHelp(text) controls[#controls + 1] = {"help", text} return {} end
+        function result:Help(text) controls[#controls + 1] = {"help", text} return {} end
+        assert(panels[id], "no page " .. id)
+        panels[id](result)
+        flush()
+        return controls
+    end
+    local function place(id)
+        for i, entry in ipairs(registered) do if entry.id == id then return i, entry end end
+    end
+    local outlines_at, outlines = place("nativeloader_model_layers")
+    local eyes_at, eyes = place("nativeloader_eye_white_settings")
+    assert(outlines and outlines.tab == "RTX Remix" and outlines.category == "Rendering" and outlines.label == "Model outlines")
+    assert(eyes and eyes.tab == "RTX Remix" and eyes.category == "Rendering" and eyes.label == "Eye whites",
+        "the eye-white settings have no page of their own in Rendering")
+    assert(eyes_at == outlines_at + 1, "the Eye whites page is registered right after Model outlines")
+    before = #writes
+    local archived = {}
+    for name, value in pairs(archive) do archived[name] = value end
+    -- Model outlines: its four settings, no eye-white control.
+    local names = {}
+    for _, control in ipairs(page("nativeloader_model_layers")) do
+        if control[1] ~= "help" then names[#names + 1] = control[1] .. ":" .. tostring(control[3]) end
+    end
+    assert(table.concat(names, " ") == "box:nativeloader_ignore_outlines box:rtx_topbr_game_maps "
+        .. "box:nativeloader_hide_painted_shadows box:nativeloader_solid_hair", "Model outlines: " .. table.concat(names, " "))
+    -- Eye whites: the switch, the brightness slider and the chooser's button, in that order, each with its help.
+    local eye = page("nativeloader_eye_white_settings")
+    assert(#eye == 5, "Eye whites holds " .. #eye .. " controls")
+    assert(eye[1][1] == "box" and eye[1][2] == "Steady eye whites for imported characters" and eye[1][3] == "nativeloader_eye_whites")
+    assert(eye[2][1] == "help" and eye[2][2]:find("choose them yourself below", 1, true), "the switch's help names the chooser below")
+    assert(eye[3][1] == "slider" and eye[3][2] == "Eye-white brightness" and eye[3][3] == "nativeloader_eye_white_brightness"
+        and eye[3][4] == 0 and eye[3][5] == 200 and eye[3][6] == 0, "the brightness slider keeps its setting and range")
+    assert(eye[4][1] == "help" and eye[4][2]:find("100 is the tuned default", 1, true))
+    assert(eye[5][1] == "button" and eye[5][2] == "Choose eye-white materials" and eye[5][3] == "nativeloader_eye_white_materials")
+    -- Opening the pages changes nothing.
+    assert(#writes == before, "opening Model outlines or Eye whites wrote Remix")
+    for name, value in pairs(archive) do assert(archived[name] == value, "opening a page changed " .. name) end
 elseif scenario == "reset" then
     command("colour_purity_enabled", "1") command("colour_purity", "0") command("reapply", "1")
     before = #writes

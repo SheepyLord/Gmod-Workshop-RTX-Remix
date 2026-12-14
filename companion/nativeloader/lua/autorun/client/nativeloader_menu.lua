@@ -341,15 +341,20 @@ local function model_layers_settings(panel)
     panel:ControlHelp(L("Hides the outline shells that many anime models have: path tracing draws them as a dark layer over the model. The model's other materials are not changed."))
     panel:CheckBox(L("Imported game PBR"), "rtx_topbr_game_maps")
     panel:ControlHelp(L("Uses the game's own maps for characters imported from Wuthering Waves, Endfield and Silver Palace. Skin and faces stay as they are. Off restores the original materials."))
+    panel:CheckBox(L("Hide painted shadows"), "nativeloader_hide_painted_shadows")
+    panel:ControlHelp(L("Leaves out the shadows that imported characters have painted over their eyes, under their fringe and on their faces: path tracing casts real shadows there. Their bodygroups and saves do not change."))
+    panel:CheckBox(L("Solid hair"), "nativeloader_solid_hair")
+    panel:ControlHelp(L("Draws an imported character's hair solid when its texture is mostly opaque but the alpha test would cut holes into it, as in hair from Endfield. Hair cut out of its texture strand by strand keeps its cutouts."))
+end
+
+-- The eye-white settings have a page of their own beside Model outlines, where they were until the user's
+-- request of 2026-12-14. The same controls, settings and chooser (nativeloader_eye_whites.lua owns them).
+local function eye_white_settings(panel)
     panel:CheckBox(L("Steady eye whites for imported characters"), "nativeloader_eye_whites")
     panel:ControlHelp(L("Keeps the whites of imported characters' eyes clean and bright. It finds them by their material names; if it misses one, choose them yourself below. Characters with a PBR pack keep its materials."))
     panel:NumSlider(L("Eye-white brightness"), "nativeloader_eye_white_brightness", 0, 200, 0)
     panel:ControlHelp(L("In percent; 100 is the tuned default. A change applies at once, to steady eye whites and to the eye glow of PBR packs that follows the scene's light; 0 removes that glow."))
     panel:Button(L("Choose eye-white materials"), "nativeloader_eye_white_materials")
-    panel:CheckBox(L("Hide painted shadows"), "nativeloader_hide_painted_shadows")
-    panel:ControlHelp(L("Leaves out the shadows that imported characters have painted over their eyes, under their fringe and on their faces: path tracing casts real shadows there. Their bodygroups and saves do not change."))
-    panel:CheckBox(L("Solid hair"), "nativeloader_solid_hair")
-    panel:ControlHelp(L("Draws an imported character's hair solid when its texture is mostly opaque but the alpha test would cut holes into it, as in hair from Endfield. Hair cut out of its texture strand by strand keeps its cutouts."))
 end
 
 concommand.Add("nativeloader_remix_reset", function()
@@ -367,4 +372,5 @@ hook.Add("PopulateToolMenu", "nativeloader_menu", function()
     add_tool_menu_option(TAB, N("Rendering"), "nativeloader_player", L("Player models"), "", "", readable_panel(player_settings))
     add_tool_menu_option(TAB, N("Rendering"), "nativeloader_toolgun", L("Toolgun screen"), "", "", readable_panel(toolgun_settings))
     add_tool_menu_option(TAB, N("Rendering"), "nativeloader_model_layers", L("Model outlines"), "", "", readable_panel(model_layers_settings))
+    add_tool_menu_option(TAB, N("Rendering"), "nativeloader_eye_white_settings", L("Eye whites"), "", "", readable_panel(eye_white_settings))
 end)

@@ -6,6 +6,13 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The eye-white settings have a page of their own (2026-12-14)
+
+- **Eye whites now have their own page in the RTX Remix tab: Rendering > Eye whites.** It holds Steady eye whites for
+  imported characters, Eye-white brightness and Choose eye-white materials, which were in Rendering > Model outlines.
+  Model outlines keeps Hide outline meshes, Imported game PBR, Hide painted shadows and Solid hair. Your settings and
+  the eye-white materials you chose stay as they were; the guide shows the new page.
+
 ### Loader 1.1.0: faster account switches, ready for the RTX package's coming format, installed for you (2026-12-13)
 
 - **The RTX package now carries loader 1.1.0 and installs it for you.** If you run loader 1.0.4 or 1.0.5, a box in the

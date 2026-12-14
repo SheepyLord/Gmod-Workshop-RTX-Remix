@@ -113,7 +113,7 @@ earlier were measured then; the source is named where it is not this skill.
 ## The RTX package's character features (they change what you see and measure)
 
 All in RTX sessions only, for Model Hotloader characters on the map; settings under the RTX Remix
-tab, Rendering > Model outlines.
+tab, Rendering > Model outlines, and the eye whites' under Rendering > Eye whites.
 
 - **Painted shadows left out of the draw** (`nativeloader_hide_painted_shadows`, default 1;
   ADR 0104): overlays such as 目影 over the eyes, 发影 under the fringe, Laevatain's `Moyin` and `Hair+`

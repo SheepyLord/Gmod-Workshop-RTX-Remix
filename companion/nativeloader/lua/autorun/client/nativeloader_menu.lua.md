@@ -1,5 +1,15 @@
 # nativeloader_menu.lua
 
+**Eye whites**, a page of its own in Rendering (the user's request of 2026-12-14, "please give its own tab"), registered
+right after Model outlines as `nativeloader_eye_white_settings`: **Steady eye whites for imported characters**
+(`nativeloader_eye_whites`), **Eye-white brightness** (`nativeloader_eye_white_brightness`, 0-200) and **Choose
+eye-white materials** (`nativeloader_eye_white_materials`), each with its help line, as R10 and R12-D put them into
+Model outlines (below). Model outlines keeps Hide outline meshes, Imported game PBR, Hide painted shadows and Solid hair.
+A move in the menu only: the settings, their defaults, the chooser and its saved choices are unchanged
+([`nativeloader_eye_whites.lua`](nativeloader_eye_whites.lua.md) owns them). The page's label is the guide's heading
+"Eye whites", already in every catalog. [`remix_settings_harness.lua`](../../../../../tools/tests/remix_settings_harness.lua.md)'s
+`rendering_pages` checks both pages.
+
 The fog preset also supplies the [Enhanced sky](../../nativeloader/enhanced_sky.lua.md) with its transmittance
 colour, measuring distance, scattering albedo and anisotropy. The sky converts these to height fog on selection
 or replay and brings the current look's fog back when cleared. In Enhanced the menu leaves the global volumetrics

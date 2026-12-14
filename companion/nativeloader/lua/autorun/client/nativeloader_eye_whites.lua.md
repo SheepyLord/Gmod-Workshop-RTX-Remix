@@ -1,5 +1,10 @@
 # nativeloader_eye_whites.lua
 
+The user's request of 2026-12-14 gives the eye-white settings a page of their own: **Steady eye whites for
+imported characters**, **Eye-white brightness** and **Choose eye-white materials** are in RTX Remix → Rendering →
+Eye whites, beside Model outlines, where they were before. Settings, defaults, the command and saved choices are
+unchanged; [`nativeloader_menu.lua`](nativeloader_menu.lua.md) builds the page.
+
 R14-H rewords the chooser's help, its empty-state and selection notes, the unavailable-texture status
 ("Texture not available") and the save-failure message in the guide's terms; behaviour is unchanged.
 

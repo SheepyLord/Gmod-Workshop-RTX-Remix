@@ -108,8 +108,10 @@ Measured in the PoC with the user's map, before and after (details in ADR 0396 a
 
 ## Left for the coordinating session and the user
 
-- The branch is not merged, pushed or uploaded. The look change is its own commit (ADR 0397); the user's answer to the
-  screenshots was "Keep the look", so it is merged with the rest.
+- Merged into `main` on 2026-12-13 by the coordinating session, the look change (ADR 0397) with the rest after the
+  user's "Keep the look". Its `-nonativeloader` start again with the merged package before the release: the 19 add-on
+  folders mounted, no line from the package's add-ons and no Lua error, the system's `d3d9.dll`, a normal quit
+  ([loader-update-report.md](loader-update-report.md#in-a-game-before-the-release-2026-12-13)).
 - Thermae RTX's two gate lines (notes folder, `thermae-rtx-gate.md`) for the map session or the user; the other packs
   at their next build.
 

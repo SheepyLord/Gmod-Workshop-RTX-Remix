@@ -9,6 +9,7 @@ module gives the consent released loaders honour, so also 1.0.x updates without 
 [ADR 0394](../decisions/0394-loader-updates-install-by-default.md).
 
 Branch `loader-auto-update` (worktree `out/worktrees/lau`), from `main` `ddb109b7`. Package only: no loader change.
+Merged into `main` on 2026-12-13 with the branch `rtx-off-water` (below, "In a game before the release").
 
 ## How it works
 
@@ -78,3 +79,21 @@ All in the companion's six languages (fr, ja, ko, ru, zh-CN, zh-TW), with the lo
 - Before the package delivers 1.1.0: write its What's new lines if they change, and run the update from 1.0.5 in a test
   copy with the signed record (the box, the consent, the swap after the exit, the trial).
 - After a loader release that changes the update code: check `kKnownLoaders` and record the new digest.
+
+## In a game before the release (2026-12-13)
+
+The user's request of 2026-12-13: "Merge all commits and publish a workshop update and loader release. Please ensure the
+changes tested to minimize the possibility of problems and everything should passed the anti virus check." Before the
+push, the merged package (`0.0.0-dev.20261213090000+layouttest`, both branches; its record still names loader 1.0.5) ran
+in the PoC (the x86-64 build of 2026-11-12) with this branch's loader 1.1.0 and the account's Workshop mounted
+(`out/tmp/release_ingame.py`, scratch; evidence `out/ingame-1.1.0-b`):
+
+- `nativeloader_loader_update_status` at the main menu: no box, "the RTX package delivers no newer loader", loader
+  1.1.0, nothing offered, automatic on: a loader newer than the record is not offered the older one.
+- `nativeloader_loader_update_preview 1.1.0 approved`, then `hideconsole`: the box says "It will be installed when you
+  close Garry's Mod.", lists the four What's new lines and has OK, Don't install and the tick for automatic installs;
+  `... offered`: "A new loader is ready to install.", Install, Not now, Skip this version and the tick.
+- gm_construct loaded, no Lua error, a normal quit, the field's settings written back; the same in the three layout
+  runs of [loader-update-report.md](loader-update-report.md#in-a-game-before-the-release-2026-12-13).
+- Still to run: the automatic install itself, from the released 1.0.5 to 1.1.0, once the package delivers 1.1.0's
+  signed record.

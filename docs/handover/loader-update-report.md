@@ -128,3 +128,31 @@ What the switch itself still needs, from ADR 0391:
 - Proton's package side, a package update of its own.
 - For the layout switch itself, later: the in-game notice that offers the new loader, and publishing the packages in
   the vanilla layout.
+
+## In a game before the release (2026-12-13)
+
+The user's request of 2026-12-13 for the release, and their "ensure that the loader will adapt to the package structure
+update we will make in the future": the RTX package of the release branch (with `loader-auto-update` and
+`rtx-off-water` merged) built twice with one version, `0.0.0-dev.20261213090000+layouttest`, in layout 1 and in layout
+2 (`build_package.py --layout vanilla`; the same manifest of 439,121 bytes in both), and started in the PoC (the x86-64
+build of 2026-11-12) with the release branch's loader 1.1.0, holding the test lock. The PoC's own loader, deployment
+and add-ons were moved aside first and put back after, verified by `field_snapshot.py` (`out/tmp/release_ingame.py`,
+scratch; evidence `out/ingame-1.1.0-b`).
+
+| Start | Deployment | Unpacked | Time | The game |
+|---|---|---|---|---|
+| Layout 1, fresh | deployed: 2,135 changes, 65,636 operations | 3,508,308,878 bytes | 47.4 s (a build ran beside it) | RTX active, gm_construct, RTX Water's native core, a normal quit |
+| The same package in layout 2 | `unchanged`: 0 changes, 4 operations, 291 bytes read back | nothing | 0.17 s | the same |
+| Layout 2, fresh (after an uninstall) | deployed: 2,134 changes, 65,622 operations | 3,508,240,304 bytes | 28.2 s | the same |
+| `-nonativeloader` on that deployment | the loader did nothing | | | the system's `d3d9.dll`; the 19 add-on folders mounted, no line from the package's add-ons (the material editor and RTX Water print one at each RTX start), no Lua error (ADR 0395); a normal quit |
+
+The fresh layout-2 start made one change fewer: `rtx-remix/mods/~gmod_topbr/materials.usda`, a create-only file the
+uninstall keeps, was already there (its 92 bytes read back). The first attempt at these runs stopped at a mistake in
+the driver after the layout-1 start; its snapshot had been checked against the field's depot manifests, which now
+describe the public branch's build rather than the PoC's older x86-64 build, so its rollback reported 86 depot files
+missing and 210 different, every one dated 2026-11-12 or earlier. The rerun's snapshot skipped the depot check, and its
+rollback was clean.
+
+Not run in a game: a layout-2 archive from the Workshop, which Garry's Mod mounts itself and whose deployed copy the
+menu presents with its display archive (ADR 0039); that needs a Workshop item of the account in that layout.
+`test_layouts.cpp` covers it with Workshop items under new archive names.

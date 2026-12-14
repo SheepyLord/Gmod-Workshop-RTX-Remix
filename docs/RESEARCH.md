@@ -14036,3 +14036,18 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
   the floor in shade; `rtx.enableTransmissionApproximationInIndirectRays = True` (through `DXVK_RTX_CONFIG_FILE`, the
   runtime log confirms it) -1 % to +1 % in shaded water and -4 % to +5 % in sunlit water, every variant. The
   package's `classic_remix_defaults.conf` sets that option False and `rtx.integrateIndirectMode = 2`.
+
+## Loader 1.1.0 and the two package layouts in a game (2026-12-13, Claude; [ADR 0391](decisions/0391-two-package-layouts.md))
+
+- The RTX package `0.0.0-dev.20261213090000+layouttest`, built in both layouts from one commit: the manifest is the same
+  439,121 bytes (CRC `1b1f4220`) as `native/manifest.json` and as
+  `data_static/native-loader-package/gmod-rtx-remix/manifest.json`; the layout-2 archive is 3,509,106,963 bytes against
+  3,508,996,245 (110,718 bytes more, its longer names in the index).
+- Loader 1.1.0 in the PoC (the x86-64 build of 2026-11-12): layout 1 fresh, 2,135 changes, 65,636 operations,
+  3,508,308,878 bytes unpacked, 25.9 s on a quiet machine and 47.4 s beside a release-trust build; the same package
+  switched to layout 2, `unchanged`, 4 operations, 291 bytes read back, nothing unpacked, 0.17 s; layout 2 fresh, 2,134
+  changes, 65,622 operations, 3,508,240,304 bytes, 28.2 s.
+- `field_snapshot.py` with `--manifests-from` the field install no longer suits the PoC: the field is on the public
+  branch (build 27128702 on 2026-12-13) and the PoC is the x86-64 build of 2026-11-12, so a rollback finds 86 depot files
+  missing and 210 different (all dated 2026-11-12 or earlier) and is not clean. Take the PoC's snapshot with
+  `--no-depot-check` until the PoC is made again from the field.

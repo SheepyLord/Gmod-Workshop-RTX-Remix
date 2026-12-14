@@ -73,6 +73,33 @@ gm_thermae, the user's own map: a city of bathing halls in glazed tile and turqu
 - No seam at the map's edge in the PoC's views, no frame time measurable. A session-to-session colour score moved by
   about 1.5 with the drifting clouds: compare a change inside one session (here `thrrtx_farsea` 0 and 1).
 
+**The author updated the map: rebuild what is keyed to the BSP** (TH, 2026-12-13/14)
+- The user tested the package on a newer build of their own map (198.5 MB against the 182.8 MB the remaster was made
+  from) and reported a grey city, a dark band at the sea's edge and a missing skyline. Before changing anything, diff
+  the map files: here only the sky faces and two water textures changed (the PBR still applied), but the visibility
+  clusters went from 1,178 to 1,275, so the add-on's lamps and its brightness by place (both keyed to clusters) landed
+  in the wrong places, and the 3D skybox room had moved and gained a city of 61 models. Re-extract, then regenerate
+  lights, zones, tags and the skybox, and shoot the original's frames again.
+- A map's own client Lua ships in its `.gma` (`lua/autorun/client/...`), not in the BSP: this one added the switch
+  `thermae_skyline`. Honour such a switch in the add-on that redraws what it controls.
+- A stepped sea edge with walls and no bottom (z -192 down to -1152) is hidden by Source's water fog; under RTX
+  Water's clear water it shows the void as a dark band. Lay a floor at the drop-off's depth under the steps.
+- Distant blocks with baked atlases on `UnlitGeneric` (shading painted in at about 55 % grey) come out blue-grey when
+  the path tracer lights them again. Lift the atlases towards white (sRGB out = 1 - (1 - in) x 0.4) as lit albedo
+  (`gen_city.py`): white in the sun, and still dark at night, which an emissive look would not be.
+
+**"Very white and bright": whites and highlights, not the mean** (TH, 2026-12-14)
+- The calibration matched each place's mean brightness, yet the user found the city grey. With the user's 40
+  screenshots (no camera positions) and the map's own frames at the tour cameras, compare statistics that do not need
+  the same views (`helpers/look_stats.py`): the colour of each frame's brightest fifth of non-sky pixels and the 97th
+  luminance percentile. Lottes left the architecture cream (228 218 203 against 228 228 228) and the top 3 % at 0.87
+  against 0.94.
+- At +0.4 EV over the calibrated match: Neutwo 245 243 238 and 0.96 unclipped, ACES 234 232 227 and 0.91, Lottes
+  cream, Hable and GT7 clip. Neutwo pales colour this bright: saturation 1.25 brought the sky back. The add-on's
+  `exposureOffset` lifts every place over its calibrated bias.
+- The Enhanced sky's ground colour lights the scene from below: a turquoise "sea" ground tinted the white walls. Keep
+  it near neutral and lay real water past the map's edge instead.
+
 **RGB888 textures and an empty thumbnail** (TH, 2026-12-12)
 - A VTF 7.2 whose low-resolution thumbnail is 0x0 DXT1 stores no thumbnail bytes; a reader that counts the minimum
   block (8 bytes) misreads every texture (`vtf.py`).

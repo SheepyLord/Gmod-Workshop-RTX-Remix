@@ -26,6 +26,7 @@ source copy in `packages/model-hotloader/source` ([ADR 0107](../../docs/decision
 | [`collect_repo_build.py`](collect_repo_build.py.md) | Takes this repository's client and glass modules from its Release build, with `provenance-repository.json` |
 | [`fetch_prebuilt.py`](fetch_prebuilt.py.md) | Downloads ReShade's setup, the fixes' `stdshader_dx6.dll` and CoACD's `lib_coacd.dll` and checks their pins, with `provenance-fetched.json` |
 | [`cache_key.py`](cache_key.py.md) | The cache keys of the runtime, module, Hotloader and Delirium builds: a SHA-256 of exactly the sources each reads |
+| `loader-releases/<tag>/` | Older loader releases' own signed update records (`loader-update.json` and `.sig`, byte for byte as released) that `build.yml`'s signing step passes to `loader_update_release.py make --known`, so a release the record's history dropped stays known ([ADR 0398](../../docs/decisions/0398-the-loader-update-record-keeps-every-release-known.md)); today 1.0.4's |
 
 VR-Q ships Valve's OpenVR SDK v2.15.6 in `fetched`: the default checked downloads include it for
 the `vr` part. Local VR tasks can obtain just the DLL with

@@ -162,6 +162,12 @@ jobs:
       # Whether one exists is read from the latest release's list of files, never from a download that failed:
       # a record made as the first one drops the published history (the known releases and the revoked files),
       # so when the latest release cannot be read, or its record cannot be downloaded, nothing is released.
+      # A latest release that lists no record (its files were taken down by hand, as 1.0.4's and 1.0.5's were)
+      # continues the record the RTX package delivers, packages/fixes/loader/, which is that release's record as
+      # imported from it (ADR 0323); make believes it only once nlctl verifies its signature. And every older
+      # release's own record kept in tools/ci/loader-releases/ stays known, so a release dropped from the history
+      # (1.0.5's record was made as the first one and lost 1.0.4) is still recognised where a player installed it by
+      # hand, without the receipt the updater writes (ADR 0398).
       - name: Sign the loader update for this tag
         shell: pwsh
         env:
@@ -177,12 +183,19 @@ jobs:
           $history = @('--first')
           $published = @(gh release view --repo $env:REPOSITORY --json assets --jq '.assets[].name')
           if ($LASTEXITCODE) { throw 'The latest release could not be read. Nothing was released.' }
+          $delivered = 'packages/fixes/loader/loader-update.json'
           if ($published -contains 'loader-update.json') {
             gh release download --repo $env:REPOSITORY --pattern 'loader-update.json*' --dir out/previous
             if ($LASTEXITCODE) { throw 'The published loader-update record could not be downloaded. Nothing was released.' }
             $history = @('--previous', 'out/previous')
+          } elseif ((Test-Path -LiteralPath $delivered) -and (Test-Path -LiteralPath ($delivered + '.sig'))) {
+            'The latest release lists no loader-update record: continuing the one the RTX package delivers.'
+            New-Item -ItemType Directory -Force -Path out/previous | Out-Null
+            Copy-Item -LiteralPath $delivered, ($delivered + '.sig') -Destination out/previous
+            $history = @('--previous', 'out/previous')
           } else { 'No published loader-update record: this is the first release that can update itself.' }
-          python tools/loader_update_release.py make @history --bundle ($bundle[0].FullName) --out dist --tag $env:RELEASE_TAG --nlctl out/release-tools/nlctl.exe --require-release
+          $known = @(if (Test-Path -LiteralPath tools/ci/loader-releases) { Get-ChildItem -LiteralPath tools/ci/loader-releases -Directory | Sort-Object Name | ForEach-Object { '--known'; 'tools/ci/loader-releases/' + $_.Name } })
+          python tools/loader_update_release.py make @history @known --bundle ($bundle[0].FullName) --out dist --tag $env:RELEASE_TAG --nlctl out/release-tools/nlctl.exe --require-release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # The tag's name and the repository reach the shell only as environment variables, never pasted into

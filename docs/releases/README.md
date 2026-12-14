@@ -25,3 +25,12 @@ Defender on this computer (it may upload them to Microsoft, and a detection rais
    again.
 4. Only then: `gh release edit <tag> --latest`, and the usual update of the RTX package with the release's files and
    record ([ADR 0323](../decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)).
+
+## The update record's history ([ADR 0398](../decisions/0398-the-loader-update-record-keeps-every-release-known.md))
+
+A player who extracted a release's zip by hand has no install receipt, so their loader recognises the release it runs
+only among the new record's `known` releases. Leave a release's `loader-update.json` and `.sig` on its page: the next
+release's record continues it. When the latest release lists no record (v1.0.4 and v1.0.5 list their zip alone), the
+signing step continues the record the RTX package delivers in `packages/fixes/loader/`, and every older release's own
+record kept in `tools/ci/loader-releases/<tag>/` stays known. A release whose record is made as the first one drops
+the history: add its predecessors' records there before the next tag.

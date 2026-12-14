@@ -8,6 +8,7 @@ format is [ADR 0320](../docs/decisions/0320-signed-project-files.md).
 ```powershell
 python tools/loader_update_release.py make --previous <folder> --bundle <bundle.zip> --tag v<version> --out <out> --nlctl <nlctl.exe> --require-release
 python tools/loader_update_release.py make --first ...      # the first release that can update itself
+python tools/loader_update_release.py make --previous <folder> --known <older release's folder> ...   # repeatable --known (ADR 0398)
 python tools/loader_update_release.py renew   --previous <folder> --out <out> --nlctl <nlctl.exe>
 python tools/loader_update_release.py disable --previous <folder> --out <out> --nlctl <nlctl.exe>
 python tools/loader_update_release.py revoke  --previous <folder> --digest <sha256> [--digest ...] --out <out> --nlctl <nlctl.exe>
@@ -50,7 +51,14 @@ modes; never in this repository.
 
 1. **A release.** Pushing a `v<version>` tag runs `.github/workflows/build.yml`. Its release job (environment
    `loader-release`) reads the latest release's list of files; when it holds a record the job downloads it and runs
-   `make --previous`, and when it holds none (no record has been published yet) the job runs `make --first`. Then it
+   `make --previous`; when it holds none, the job continues the record the RTX package delivers
+   (`packages/fixes/loader/loader-update.json` and its `.sig`, the latest release's record as `import` took it), and
+   only without that one either does it run `make --first` (ADR 0398: the releases v1.0.4 and v1.0.5 list their zip
+   alone). Every folder under `tools/ci/loader-releases/` is passed as `--known`: an older release's own record and
+   signature, verified like `--previous`, whose DLL pair joins `known` when the history lacks it (1.0.5's record was
+   made as the first one and dropped 1.0.4). A hand-installed loader has no install receipt and recognises its own
+   release only among `known`; a release not older than the new one, or a record that does not verify, stops the
+   signing. Then it
    creates the release with the zip, the two DLL assets, the record and its signature. A latest release that cannot
    be read, or a record that cannot be downloaded, stops the job with nothing released: a failed download must not
    look like "no record yet", since a record made as the first one drops the published history (`known`,

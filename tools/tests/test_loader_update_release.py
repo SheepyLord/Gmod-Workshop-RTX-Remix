@@ -102,6 +102,46 @@ class LoaderUpdateRelease(unittest.TestCase):
         self.assertEqual(self.run_tool('make', '--bundle', self.bundle('0.20.0'), '--tag', 'v0.20.0',
                                        '--out', self.path/'none')[0], 1)
 
+    def test_an_older_release_dropped_from_the_history_stays_known(self):
+        # Loader 1.0.5's record was made as the first one, so it lost 1.0.4. A player who installed a release by hand has
+        # no install receipt: their loader finds its release only among the record's known ones, or is offered nothing.
+        first = self.path/'v0.17.0'
+        self.assertEqual(self.run_tool('make', '--first', '--bundle', self.bundle('0.17.0'), '--tag', 'v0.17.0',
+                                       '--out', first)[0], 0)
+        broken = self.path/'v0.18.0'
+        self.assertEqual(self.run_tool('make', '--first', '--bundle', self.bundle('0.18.0'), '--tag', 'v0.18.0',
+                                       '--out', broken)[0], 0)
+        third = self.path/'v0.19.0'
+        status, err = self.run_tool('make', '--previous', broken, '--known', first, '--bundle', self.bundle('0.19.0'),
+                                    '--tag', 'v0.19.0', '--out', third)
+        self.assertEqual(status, 0, err)
+        r17, r18, r19 = (json.loads((folder/'loader-update.json').read_bytes()) for folder in (first, broken, third))
+
+        def row(record):
+            files = record['release']['files']
+            return dict(version=record['release']['version'], winmm=files['bin/win64/winmm.dll']['sha256'],
+                        wsock32=files['bin/win64/wsock32.dll']['sha256'])
+        self.assertEqual(r19['known'], [row(r17), row(r18)])  # oldest first
+        self.assertGreater(r19['sequence'], r18['sequence'])
+        # A release the history already knows is not listed twice.
+        fourth = self.path/'v0.20.0'
+        status, err = self.run_tool('make', '--previous', third, '--known', first, '--bundle', self.bundle('0.20.0'),
+                                    '--tag', 'v0.20.0', '--out', fourth)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(json.loads((fourth/'loader-update.json').read_bytes())['known'], [row(r17), row(r18), row(r19)])
+        # Refused: a release that is not older than the new one, an unverified record, --known outside make.
+        status, err = self.run_tool('make', '--previous', broken, '--known', third, '--bundle', self.bundle('0.19.0', b'y'),
+                                    '--tag', 'v0.19.0', '--out', self.path/'same')
+        self.assertEqual(status, 1)
+        self.assertIn('not older', err)
+        tampered = self.path/'tampered'
+        shutil.copytree(first, tampered)
+        record = tampered/'loader-update.json'
+        record.write_bytes(record.read_bytes().replace(b'"known": []', b'"known": [ ]'))
+        self.assertEqual(self.run_tool('make', '--previous', broken, '--known', tampered, '--bundle',
+                                       self.bundle('0.19.0', b'z'), '--tag', 'v0.19.0', '--out', self.path/'bad')[0], 1)
+        self.assertEqual(self.run_tool('renew', '--previous', broken, '--known', first, '--out', self.path/'renew')[0], 1)
+
     def test_renew_disable_revoke_sign_newer_records_for_the_same_release(self):
         first = self.path/'v0.17.0'
         self.assertEqual(self.run_tool('make', '--first', '--bundle', self.bundle('0.17.0'), '--tag', 'v0.17.0',

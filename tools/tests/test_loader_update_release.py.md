@@ -4,7 +4,10 @@ Runs the record tool's life cycle with the test CLI (`nlctl_test.exe`) and the f
 release's record carrying the previous release's pair in `known` with a greater sequence even within the same
 second, refusal of a release that is not newer, of a prerelease without `--allow-prerelease` and of `make` without a
 previous record or `--first`; `renew`, `disable` and `revoke` signing newer records for the same release; a previous
-record whose signature does not verify being refused; a missing key stopping everything. With a Release build
+record whose signature does not verify being refused; a missing key stopping everything; a history broken by a
+record made as the first one, repaired with `--known` (the older release's pair kept, oldest first, never twice),
+and `--known` refused for a release that is not older, for a record that does not verify and outside `make`
+(ADR 0398). With a Release build
 present, it bundles the real shipping DLLs, signs with the test CLI and checks that the shipping CLI and the other
 purpose refuse the signature.
 

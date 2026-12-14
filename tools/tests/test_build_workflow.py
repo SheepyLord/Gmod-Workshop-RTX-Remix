@@ -108,12 +108,16 @@ class TagOnlySteps(unittest.TestCase):
         self.path = Path(tmp.name)
         (self.path / 'prelude.ps1').write_text(PRELUDE, encoding='utf-8')
 
-    def run_step(self, shell, name, env):
-        """(exit code, the stand-ins' calls, output) of one step's script in a fresh folder."""
+    def run_step(self, shell, name, env, files=None):
+        """(exit code, the stand-ins' calls, output) of one step's script in a fresh folder, with `files` (relative
+        path: bytes) in it as the checkout would have them."""
         work = self.path / 'work'
         if work.exists():
             shutil.rmtree(work)
         (work / 'dist').mkdir(parents=True)
+        for relative, data in (files or {}).items():
+            (work / relative).parent.mkdir(parents=True, exist_ok=True)
+            (work / relative).write_bytes(data)
         (work / 'dist' / 'gmod-native-loader-9.9.9+abcdef12.zip').write_bytes(b'bundle')
         (work / 'dist' / 'gmod-native-loader-9.9.9+abcdef12-symbols.zip').write_bytes(b'symbols')
         step = self.path / 'step.ps1'
@@ -181,6 +185,47 @@ class TagOnlySteps(unittest.TestCase):
                 self.assertNotEqual(code, 0, out)
                 self.assertEqual(calls, [view, download], out)
                 self.assertIn('Nothing was released', out)
+
+    def test_without_a_published_record_the_delivered_one_is_continued_and_older_releases_stay_known(self):
+        # ADR 0398: loader 1.0.5's release lists only its zip, so its record is read from the RTX package's copy, and
+        # every older release's record in tools/ci/loader-releases/ is passed on, so it stays known.
+        tag = {'RELEASE_TAG': 'v9.9.9', 'REPOSITORY': 'owner/name', 'NL_LOADER_UPDATE_KEY': 'not a key'}
+        view = "GH <release> <view> <--repo> <owner/name> <--json> <assets> <--jq> <.assets[].name>"
+        download = 'GH <release> <download> <--repo> <owner/name> <--pattern> <loader-update.json*> <--dir> <out/previous>'
+        delivered = {'packages/fixes/loader/loader-update.json': b'{"delivered": 1}\n',
+                     'packages/fixes/loader/loader-update.json.sig': b'{"sig": 1}\n'}
+        older = {'tools/ci/loader-releases/v1.0.4/loader-update.json': b'{}', 'tools/ci/loader-releases/v1.0.4/loader-update.json.sig': b'{}',
+                 'tools/ci/loader-releases/v0.9.0/loader-update.json': b'{}', 'tools/ci/loader-releases/v0.9.0/loader-update.json.sig': b'{}'}
+        known = ['--known', 'tools/ci/loader-releases/v0.9.0', '--known', 'tools/ci/loader-releases/v1.0.4']
+        for shell in shells():
+            with self.subTest(shell=Path(shell).name):
+                def make(calls, *history):
+                    line = calls[-1]
+                    self.assertTrue(line.startswith('PYTHON <tools/loader_update_release.py> <make> ' + ' '.join('<%s>' % h for h in history) +
+                                                    ' <--bundle> <'), line)
+                    self.assertTrue(line.endswith('<--require-release>'), line)
+                # The latest release lists no record, the package delivers one: copied and continued, nothing downloaded.
+                code, calls, out = self.run_step(shell, SIGN_STEP, {**tag, 'NL_STUB_VIEW': 'gmod-native-loader-1.0.5+9b681893.zip'},
+                                                 files=delivered)
+                self.assertEqual((code, calls[:-1]), (0, [view]), out)
+                make(calls, '--previous', 'out/previous')
+                for relative, data in delivered.items():
+                    self.assertEqual((self.path / 'work' / 'out/previous' / Path(relative).name).read_bytes(), data)
+                self.assertIn('continuing the one the RTX package delivers', out)
+                # Without its signature the delivered record is not used: the first record, as before.
+                code, calls, out = self.run_step(shell, SIGN_STEP, {**tag, 'NL_STUB_VIEW': 'a.zip'},
+                                                 files={'packages/fixes/loader/loader-update.json': b'{}'})
+                self.assertEqual((code, calls[:-1]), (0, [view]), out)
+                make(calls, '--first')
+                # A published record still comes first; older releases' records are named after the history.
+                names = 'a.zip;loader-update.json;loader-update.json.sig'
+                code, calls, out = self.run_step(shell, SIGN_STEP, {**tag, 'NL_STUB_VIEW': names}, files={**delivered, **older})
+                self.assertEqual((code, calls[:-1]), (0, [view, download]), out)
+                make(calls, '--previous', 'out/previous', *known)
+                self.assertFalse((self.path / 'work' / 'out/previous').exists(), out)  # the stand-in downloads nothing
+                code, calls, out = self.run_step(shell, SIGN_STEP, {**tag, 'NL_STUB_VIEW': 'a.zip'}, files=older)
+                self.assertEqual((code, calls[:-1]), (0, [view]), out)
+                make(calls, '--first', *known)
 
     def test_a_prerelease_gets_no_record_and_a_missing_secret_stops_the_release(self):
         for shell in shells():

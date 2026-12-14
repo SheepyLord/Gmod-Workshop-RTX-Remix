@@ -26,6 +26,9 @@ third_party/** -text
 packages/** -text
 packages/**/*.xz filter=lfs diff=lfs merge=lfs -text
 
+# Older loader releases' own signed update records (ADR 0398): their signatures cover these exact bytes.
+/tools/ci/loader-releases/** -text
+
 # The runtime fork's patches, and those of its submodules, apply byte for byte.
 runtime/patches/*.patch -text
 runtime/submodules/*.patch -text

@@ -14051,3 +14051,19 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
   branch (build 27128702 on 2026-12-13) and the PoC is the x86-64 build of 2026-11-12, so a rollback finds 86 depot files
   missing and 210 different (all dated 2026-11-12 or earlier) and is not clean. Take the PoC's snapshot with
   `--no-depot-check` until the PoC is made again from the field.
+
+## Who a loader update reaches: the install receipt and `known` (2026-12-13, Claude; [ADR 0398](decisions/0398-the-loader-update-record-keeps-every-release-known.md))
+
+- `installed_version` (`loader/core/src/loader_update.cpp`) takes the running release from the install receipt
+  `native-loader/bootstrap-install.json` when there is one, else from the DLL pair's hashes: the record's own release
+  or one of its `known` releases; otherwise "The installed DLLs do not match a known loader release" and no offer.
+  The receipt is written by `tools/install-loader.ps1` and by the updater's swap (`update_files.cpp`); a hand-extracted
+  zip leaves none.
+- On 2026-12-13 the releases v1.0.4 and v1.0.5 list one asset each, the zip (created 2026-12-03 by the workflow's
+  bot); their symbols, DLLs, record and signature are gone, taken down by hand after 1.0.5's files were imported into
+  the package. `build.yml` reads only the latest release's list, so 1.1.0's record would have been made as the first
+  one.
+- 1.0.5's record (`packages/fixes/loader/loader-update.json`): sequence 1796305141 (its issue time, 2026-12-03
+  13:39:01 UTC), `known` and `revoked` empty: it was made as the first one, so 1.0.4 (record sequence 1796295303,
+  pair `ce1d2a1f...`/`50540514...`) was never known to it. 1.0.4's signed record survives in the package's commit
+  `4b480bf5`, verified by `project-release-update-1`.

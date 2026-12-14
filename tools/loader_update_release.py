@@ -110,8 +110,12 @@ def release_files(bundle, version, require_release):
     return release, images
 
 
-def make(previous, bundle, version, now, require_release=False, allow_prerelease=False):
-    """A new release's record: the previous record's history plus the previous release's own pair."""
+def make(previous, bundle, version, now, require_release=False, allow_prerelease=False, earlier=()):
+    """A new release's record: the previous record's history plus the previous release's own pair.
+
+    `earlier`: verified records of older releases whose pair the history lacks (a record made as the first one drops
+    the releases before it; loader 1.0.5's did). A player who installed one of them by hand has no install receipt, so
+    their loader finds its own release only in `known`: without it, it is offered nothing."""
     precedence(version)
     if prerelease(version) and not allow_prerelease:
         raise ValueError('A prerelease would be offered to every player; pass --allow-prerelease to mean it.')
@@ -125,12 +129,23 @@ def make(previous, bundle, version, now, require_release=False, allow_prerelease
         known.append(dict(version=before, winmm=pair['bin/win64/winmm.dll']['sha256'],
                           wsock32=pair['bin/win64/wsock32.dll']['sha256']))
         revoked = check_digests(previous['revoked'])
+    for record in earlier:
+        before = record['release']['version']
+        if precedence(before) >= precedence(version):
+            raise ValueError('An earlier release named with --known is not older than this one: ' + before)
+        revoked = check_digests(list(dict.fromkeys(revoked + list(record['revoked']))))
+        if any(row['version'] == before for row in known):
+            continue
+        pair = record['release']['files']
+        known.append(dict(version=before, winmm=pair['bin/win64/winmm.dll']['sha256'],
+                          wsock32=pair['bin/win64/wsock32.dll']['sha256']))
     seen = set()
     for row in known:
         if set(row) != {'version', 'winmm', 'wsock32'} or row['version'] in seen:
             raise ValueError('The previous record has an invalid known release.')
         check_digests([row['winmm'], row['wsock32']])
         seen.add(row['version'])
+    known.sort(key=lambda row: precedence(row['version']))  # oldest first, as a record continued each time lists them
     release, images = release_files(bundle, version, require_release)
     record = dict(schema=1, sequence=sequence_now(now, previous), issued=stamp(now), expires=stamp(now + VALIDITY),
                   disabled=False, release=release, revoked=revoked, known=known)
@@ -319,6 +334,9 @@ def main(argv=None):
     p.add_argument('--key-env', default='NL_LOADER_UPDATE_KEY')
     p.add_argument('--previous', type=Path, help='folder with the published loader-update.json and its .sig')
     p.add_argument('--first', action='store_true', help='make: no earlier release can update itself')
+    p.add_argument('--known', type=Path, action='append', default=[],
+                   help='make: a folder with an older release\'s own published record and its .sig (repeatable); '
+                        'its DLLs stay known to the new record when the previous record\'s history lacks them')
     p.add_argument('--bundle', type=Path)
     p.add_argument('--tag')
     p.add_argument('--require-release', action='store_true')
@@ -341,6 +359,9 @@ def main(argv=None):
         if args.previous and args.first:
             raise ValueError('--first and --previous exclude each other.')
         previous = previous_record(args.previous, args.nlctl) if args.previous else None
+        if args.known and args.mode != 'make':
+            raise ValueError('--known is for make.')
+        earlier = [previous_record(folder, args.nlctl) for folder in args.known]
         images = {}
         if args.mode == 'make':
             if not args.bundle or not args.tag or not args.tag.startswith('v'):
@@ -348,7 +369,7 @@ def main(argv=None):
             if not previous and not args.first:
                 raise ValueError('make needs --previous, or --first for the first release that can update itself.')
             record, images = make(previous, args.bundle, args.tag[1:], now, args.require_release,
-                                  args.allow_prerelease)
+                                  args.allow_prerelease, earlier)
         else:
             record = change(previous, args.mode, now, args.digest)
         # An unpublished retry must not retain an earlier signer's sidecar for different bytes.

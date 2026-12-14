@@ -194,6 +194,10 @@ the changes tested to minimize the possibility of problems and everything should
   a package the publisher had rebuilt and replaced in the meantime, so it deployed nothing. Then
   `gh release edit v1.1.0 --latest`.
 - **The package delivers 1.1.0.** `loader_update_release.py import` with the release build's `nlctl` (the four files;
-  1.0.5's DLLs removed), `companion/nativeloader/resource/loader-release.json` 1.1.0, the changelog's entry.
+  1.0.5's DLLs removed), `companion/nativeloader/resource/loader-release.json` 1.1.0, the changelog's entry. After the
+  Release gate (native 64 of 64, Python 2,903) and Windows Defender on the three native modules rebuilt this round
+  (both RTX Water builds and the RTX client module, clean), `main` `39d4d100` was published as
+  `0.0.0-dev.20261214032837+d1f9215e` (Steam: 3,509,044,274 bytes, 2026-12-14 03:29:46 UTC), the content digest
+  (`cbcdb540...`) of the package the update tests below ran with.
 - **The released 1.0.5 updated itself to 1.1.0 in a game** on both branches, from a hand-installed 1.0.5:
   [auto-loader-update-report.md](auto-loader-update-report.md#the-released-105-updating-itself-2026-12-13).

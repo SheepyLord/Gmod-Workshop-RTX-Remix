@@ -3399,6 +3399,9 @@ TEST_CASE("deploy: a rollback copy that changed since it was moved aside is unpa
   const auto aside = sfs::path(nl::fs::join(g.root, "native-loader/backup/2/" + kModDir + "a.dds"));
   REQUIRE(sfs::exists(aside));
   write_file(aside, std::string(4096, 'x'));
+  // GitHub's runner keeps a file's time through a same-size rewrite this soon after a deployment (its clock moves in
+  // 15.6 ms steps), so the test moves the time on, as any later edit would.
+  later_time(aside);
   accounts.first();
   const auto back = apply_at(g.root);
   CHECK(back.outcome == "deployed");
@@ -3459,6 +3462,9 @@ TEST_CASE("deploy: a withdrawn file the player changed is still left in place (A
   // One edit changes the size, the other only the bytes and the time: both are read and kept by the player.
   write_file(nl::fs::join(g.root, kModDir + "mod.usda"), "#usda a, edited by the player\n");
   write_file(nl::fs::join(g.root, kModDir + "a.dds"), std::string(4096, 'e'));
+  // GitHub's runner keeps a file's time through a same-size rewrite this soon after a deployment (its clock moves in
+  // 15.6 ms steps), so the test moves the time on, as any later edit would.
+  later_time(sfs::path(nl::fs::join(g.root, kModDir + "a.dds")));
   accounts.second();
   const auto withdrawn = apply_at(g.root);
   CHECK(withdrawn.outcome == "deployed");

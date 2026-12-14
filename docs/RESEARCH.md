@@ -13986,3 +13986,28 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
   `rtx.translucentMaterial.normalIntensity` scales every translucent material's normal map; the material has no
   roughness. `rtx.enableDirectTranslucentShadows` and `enableIndirectTranslucentShadows` (both off) only add
   translucent geometry to visibility rays.
+
+## RTX Water's look against water's physics (2026-12-13, Claude; [ADR 0397](decisions/0397-rtx-water-looks-like-water.md))
+
+- **The wave maps' slopes.** `ripple_normal_def6fb397e.n.rtex.dds` and `swell_normal_330dfda75d.n.rtex.dds` are 2048 x
+  2048 BC5 (DXGI 83) octahedral normal maps (the mod layer's `encoding = 0`), made by the fixes'
+  `source/rtx_water/tools/build_water.py` from `presets.json`: Ripples a band of 0.012-0.2 of its 160-unit repeat,
+  spectral tilt 0.8, patches 0.5, rms slope 6° and soft-clamped at 14°; Waves 0.08-0.55 of 480 units (tilt 1.3)
+  plus a twelfth-weight band of 0.01-0.06. Decoded: Ripples rms 8.0° (p99 16.6°), half its slope energy in
+  wavelengths under 2.2 units (4.2 cm), 10-90 % between 3.3 and 8.2 cm; Waves rms 6.9°, half under 7.2 units
+  (13.8 cm), 75 % under 76 cm, 90 % under 1.3 m.
+- **Water's speeds.** Capillary-gravity waves: c = sqrt(g lambda / 2 pi + 2 pi sigma / (rho lambda)), minimum
+  (4 g sigma / rho)^(1/4) = 0.231 m/s (12.1 units/s) at 1.71 cm. At the maps' median slope wavelengths: 0.28 m/s
+  (14.5 units/s) and 0.47 m/s (24.5 units/s). The published layers scrolled at 9.8 and 10.0 (Ripples) and 10.4 and
+  11.0 units/s (Waves): world speed = |motion| x repeat x Wave speed, independent of Wave size (`cl_core.lua`
+  `applyOptions`).
+- **The water types' absorption** (sRGB-decoded transmittance over the measurement distance, 1 unit = 1.905 cm), per
+  metre in red, green, blue: Swimming pool 0.375, 0.093, 0.025; Clear spring (published) 0.025, 0.0097, 0.0073;
+  Lake 0.77, 0.27, 0.39; Ocean 1.12, 0.46, 0.17. Pure water: 0.34, 0.0565, 0.0092 at 650, 550, 450 nm (Pope and Fry
+  1997; Smith and Baker 1981). Open ocean (Jerlov I-III) attenuates about 0.35-0.5, 0.06-0.12 and 0.02-0.1.
+- **What the material's levers did, measured in the PoC on gm_thermae** at 15:30 (pinned), mean linear luminance of
+  the same water regions: the diffuse layer at 10 % and 20 % opacity (a uniform BC7 texture of the type's colour)
+  -8 % and -15 % in sunlit pool water, -14 % in ocean, +7 % and +15 % in the water beside the camera, which shows
+  the floor in shade; `rtx.enableTransmissionApproximationInIndirectRays = True` (through `DXVK_RTX_CONFIG_FILE`, the
+  runtime log confirms it) -1 % to +1 % in shaded water and -4 % to +5 % in sunlit water, every variant. The
+  package's `classic_remix_defaults.conf` sets that option False and `rtx.integrateIndirectMode = 2`.

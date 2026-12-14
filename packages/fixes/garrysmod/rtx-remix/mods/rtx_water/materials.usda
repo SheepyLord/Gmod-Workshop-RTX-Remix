@@ -4,6 +4,8 @@
     upAxis = "Z"
 )
 
+# The RTX package's copy: Clear spring absorbs as pure water does (ADR 0397); the fixes' presets.json has the older colour.
+
 over "RootNode"
 {
     over "Looks"
@@ -69,8 +71,8 @@ over "RootNode"
                 uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
                 bool inputs:preload_textures = 1
                 float inputs:ior_constant = 1.333
-                color3f inputs:transmittance_color = (0.9, 0.96, 0.97)
-                float inputs:transmittance_measurement_distance = 500
+                color3f inputs:transmittance_color = (0.65, 0.93, 0.985)
+                float inputs:transmittance_measurement_distance = 150
                 bool inputs:thin_walled = 0
                 bool inputs:use_diffuse_layer = 0
             }
@@ -88,8 +90,8 @@ over "RootNode"
                 )
                 int inputs:encoding = 0
                 float inputs:ior_constant = 1.333
-                color3f inputs:transmittance_color = (0.9, 0.96, 0.97)
-                float inputs:transmittance_measurement_distance = 500
+                color3f inputs:transmittance_color = (0.65, 0.93, 0.985)
+                float inputs:transmittance_measurement_distance = 150
                 bool inputs:thin_walled = 0
                 bool inputs:use_diffuse_layer = 0
             }
@@ -107,8 +109,8 @@ over "RootNode"
                 )
                 int inputs:encoding = 0
                 float inputs:ior_constant = 1.333
-                color3f inputs:transmittance_color = (0.9, 0.96, 0.97)
-                float inputs:transmittance_measurement_distance = 500
+                color3f inputs:transmittance_color = (0.65, 0.93, 0.985)
+                float inputs:transmittance_measurement_distance = 150
                 bool inputs:thin_walled = 0
                 bool inputs:use_diffuse_layer = 0
             }

@@ -6,6 +6,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX Water moves and clears like water (2026-12-13)
+
+- **Ripples and waves on RTX Water now move at the speed real water waves of their size move.** Their patterns
+  drifted at about 0.2 m/s, slower than any wave on water can travel, which made the water look thick, like oil:
+  Ripples now move 1.5 times and Waves 2.3 times faster. **Wave speed** in RTX Water's settings still slows or speeds
+  them up.
+- **Clear spring water is now as clear as pure water, not clearer:** it tints the floor below it blue-green with
+  depth, as a real spring or a clean pool does, instead of looking like glass.
+
 ### Starting without RTX leaves the whole RTX package out (2026-12-13)
 
 - **`-nonativeloader` in the launch options now gives you a plain session, without deleting or moving anything.**

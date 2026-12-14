@@ -1,11 +1,12 @@
-# A start without RTX and RTX Water on a map of sea (report)
+# A start without RTX, RTX Water on a map of sea, and water that looks like water (report)
 
 Claude, 2026-12-13, a side session of the coordinating session, on the branch `rtx-off-water` (worktree
 `out\worktrees\wtr`, from `origin/main` `5390abca`). The user's report of 2026-12-13, three issues in the RTX package,
 relayed by the coordinating session. Package only: no loader change. Decisions:
 [ADR 0395](../decisions/0395-without-rtx-the-whole-package-stands-down.md),
-[ADR 0396](../decisions/0396-rtx-water-takes-a-maps-whole-sea.md). The third issue, RTX Water's look, is the next
-commit's.
+[ADR 0396](../decisions/0396-rtx-water-takes-a-maps-whole-sea.md),
+[ADR 0397](../decisions/0397-rtx-water-looks-like-water.md) (proposed: it waits for the user's verdict on the
+screenshots).
 
 ## 1. `-nonativeloader` and what still ran
 
@@ -107,7 +108,43 @@ Measured in the PoC with the user's map, before and after (details in ADR 0396 a
 
 ## Left for the coordinating session and the user
 
-- The branch is not merged, pushed or uploaded. The third issue, RTX Water's look, is the next commit, so it can be
-  merged with the rest or dropped on the user's word.
+- The branch is not merged, pushed or uploaded. The look change is its own commit (ADR 0397), so it can be merged with
+  the rest or dropped on the user's word.
 - Thermae RTX's two gate lines (notes folder, `thermae-rtx-gate.md`) for the map session or the user; the other packs
   at their next build.
+
+## 3. "Looks like oil"
+
+The question was what makes RTX Water read as oil, and which of the material's levers change it. Six PoC sessions on
+gm_thermae: two with the published package (before), four with this branch's; the light pinned (15:30, clear, time
+stopped) from the third on; variants set live through `RTXWaterNative.SetMaterial` and the animated-water options;
+every variant shot from the same views; every shot taken from the game window (`PrintWindow`).
+
+What I found (ADR 0397; numbers in RESEARCH, "RTX Water's look against water's physics"):
+
+- **The ink-like rings were the oiliest thing in any shot.** On gm_thermae the published package fell back to Lua's
+  ring ripples (issue 2 above): a drop left a dark, smeared ring. With the native core the same drops make waves that
+  catch the sky and the sunlit columns. The shaded sea in the tower's shadow and the band of water along a walkway were
+  dark navy before and are turquoise after, at the same light.
+- **The wave layers moved slower than water can.** Ripples' and Waves' normal layers scrolled at 0.19-0.21 m/s, below
+  the slowest wave water has (0.231 m/s): slow, smooth motion is a thick liquid's. Their speeds now follow the
+  dispersion relation at the wavelength that carries the median of each map's slope (Ripples 1.47 times, Waves 2.3
+  times faster).
+- **Clear spring was glass.** It absorbed 14 times less red than pure water. It now absorbs as pure water does: the
+  floor below it a little more cyan (sRGB red 38 to 31 in the pool's tiles), the same in session C's variant and in
+  the shipped data.
+- **Measured and not taken:** the diffuse layer (a scattering stand-in) darkened sunlit water by 8-15 %; a faint
+  drifting ripple on Calm softened its mirror but is not "mirror flat"; the runtime's
+  `rtx.enableTransmissionApproximationInIndirectRays` (indirect rays straight through water) changed shaded water by
+  under 1 %, in a launch whose runtime log shows it on. Water in shade or over deep floors stays dark: the translucent
+  material has no scattering of its own.
+
+**The screenshots** for the user's verdict, before (the published package) and after (this branch), same light and
+camera, in `out\wtr\sheets\ba\` of the worktree (sent to the user on 2026-12-13): `1-drops-pool.jpg` (five drops),
+`2-default-halo10.jpg` and `4-default-halo11.jpg` (Thermae's default water, pool with ripples, in sun and shade),
+`3-clear-spring.jpg` (Clear spring, calm). The new speeds do not show in a still: they wait for the user in game. The
+look commit adds `test_rtx_water_look.py`: the Lua data and the mod layer agree for all 18 tags, no type is clearer
+than pure water, no layer scrolls slower than water's slowest wave; it fails on the published data.
+
+**Left with the look:** the fixes' own `presets.json` (`source/rtx_water/tools` in the fixes' repository) still has the
+older colour and speeds; `build_water.py` run from it would put them back. The package's copies say so in a comment.

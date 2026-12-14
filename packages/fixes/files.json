@@ -378,14 +378,14 @@
    "imported": "2026-12-14T00:01:43+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua": {
-   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_data.lua",
+   "source": "<repo>\\out\\wtr\\import\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_data.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/translation-review",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
-    "dirty": true
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
    },
-   "imported": "2026-10-30T11:10:22+00:00"
+   "imported": "2026-12-14T00:01:43+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua": {
    "source": "<repo>\\out\\worktrees\\qi\\out\\qi\\import\\fixes\\rtx_water\\cl_menu.lua",
@@ -1387,6 +1387,16 @@
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_surface.lua": {
    "source": "<repo>\\out\\wtr\\import\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_surface.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
+   },
+   "imported": "2026-12-14T00:01:43+00:00"
+  },
+  "garrysmod/rtx-remix/mods/rtx_water/materials.usda": {
+   "source": "<repo>\\out\\wtr\\import\\fixes\\garrysmod\\rtx-remix\\mods\\rtx_water\\materials.usda",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
@@ -2772,9 +2782,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua": {
-   "size": 3871,
-   "sha256": "50114a1187ed010eff12d6f9a0de0f9e7daabdaa7e0296feccb055ed187bbbe6",
-   "mtime_ns": 1793347075657986700,
+   "size": 4109,
+   "sha256": "0fe976e88ed1cf67abd92d94f10dfaa558c2330a6d16007fbc16424aca3975b6",
+   "mtime_ns": 1797205185704422200,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua": {
@@ -3622,9 +3632,9 @@
    "stored_sha256": "11c8543156b73e8ae70e3a5efd59abec448fa72c43de4993397b5ae105774048"
   },
   "garrysmod/rtx-remix/mods/rtx_water/materials.usda": {
-   "size": 14700,
-   "sha256": "95c7a62bad4e059bb6b6ded28b77be88d5b5a8d6f56f026de0edb6f688028dab",
-   "mtime_ns": 1793038174133703900,
+   "size": 14831,
+   "sha256": "0e9e8d0edc873173126767cd20d98861bbe5378ebe1c516b0bdf8f6c1eaba9c1",
+   "mtime_ns": 1797205185704926600,
    "stored": "plain"
   },
   "garrysmod/rtx-remix/mods/rtx_water/mod.usda": {

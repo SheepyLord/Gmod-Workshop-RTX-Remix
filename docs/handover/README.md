@@ -9,6 +9,12 @@
   core takes gm_thermae's whole sea, fourth native patch, both engine lines (ADR 0396); the wave layers at water's
   speeds and Clear spring as clear as pure water (ADR 0397, the user's "Keep the look" after the before and
   after screenshots). Merged into `main` on 2026-12-13 by the coordinating session.
+- **2026-12-13 · Claude · Loader 1.1.0 released and delivered**, the user's "Merge all commits and publish a
+  workshop update and loader release": [loader-update-report.md](loader-update-report.md#the-release-2026-12-13). Both branches merged, the
+  merged package checked in a game in both layouts, the first upload; the release's update record would have known
+  no release (ADR 0398, fixed before the tag); v1.1.0 released, every file clean in Windows Defender, started from
+  its own files on both branches, marked latest; the package delivers it, and the released 1.0.5 updated itself to
+  1.1.0 in a game on both branches.
 - **2026-12-12 · Claude · Loader updates install by default**, the user's request of 2026-12-12 and their choice
   "Automatic for everyone now": [auto-loader-update-report.md](auto-loader-update-report.md). The RTX client module
   records the consent the loader's own window records on Install, with the loader's own update code compiled in

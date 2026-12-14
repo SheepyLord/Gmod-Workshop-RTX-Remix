@@ -14067,3 +14067,13 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
   13:39:01 UTC), `known` and `revoked` empty: it was made as the first one, so 1.0.4 (record sequence 1796295303,
   pair `ce1d2a1f...`/`50540514...`) was never known to it. 1.0.4's signed record survives in the package's commit
   `4b480bf5`, verified by `project-release-update-1`.
+
+## Loader 1.1.0's release in numbers (2026-12-13, Claude; [ADR 0398](decisions/0398-the-loader-update-record-keeps-every-release-known.md))
+
+- The update swap from released 1.0.5 to 1.1.0 after a normal quit held the game lock for 282 ms (the public branch's
+  build 27128702, `wsock32.dll` route) and 188 ms (the PoC's x86-64 build, `winmm.dll` route); the first start of 1.1.0
+  completed its startup trial with the deployment `unchanged` in 0.13-0.24 s.
+- The published 1.1.0 record: 1,331 bytes, sequence 1797216790 (2026-12-14 02:53:10 UTC), expires 2027-06-12; its
+  `known` lists 1.0.4 (`ce1d2a1f...`/`50540514...`) and 1.0.5 (`34a74cf3...`/`fb5a547e...`).
+- A run of `tools/publish_workshop.py` whose inputs changed but whose package content did not rebuilds the `.gma` under a
+  new version and replaces the file in `out/workshop`: a test that names the uploaded file must copy it first.

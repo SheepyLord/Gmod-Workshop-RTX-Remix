@@ -95,5 +95,21 @@ in the PoC (the x86-64 build of 2026-11-12) with this branch's loader 1.1.0 and 
   `... offered`: "A new loader is ready to install.", Install, Not now, Skip this version and the tick.
 - gm_construct loaded, no Lua error, a normal quit, the field's settings written back; the same in the three layout
   runs of [loader-update-report.md](loader-update-report.md#in-a-game-before-the-release-2026-12-13).
-- Still to run: the automatic install itself, from the released 1.0.5 to 1.1.0, once the package delivers 1.1.0's
-  signed record.
+- The automatic install itself, from the released 1.0.5 to 1.1.0, ran after the release on both branches (below).
+
+## The released 1.0.5 updating itself (2026-12-13)
+
+After loader 1.1.0's release, with the package of the commit that delivers it
+(`0.0.0-dev.20261214040000+deliver110`, built here) and released 1.0.5's two files put in by hand (no install receipt),
+in a copy of the public branch's build 27128702 (`wsock32.dll` through `LauncherMain`) and in the PoC (x86-64,
+`winmm.dll` at the entry point), three starts each (`out/tmp/release_files_ingame.py`, scratch):
+
+1. Loader 1.0.5 found 1.1.0 delivered (`loader_update` 1.1.0, source `package`); at the main menu the RTX client module
+   approved it ("Automatic loader updates approved the two verified DLLs for installation after exit (ADR 0394)"), the
+   helper waited, and after the normal quit it swapped both DLLs ("the swap held the game lock for 282 ms", 188 ms on
+   x86-64); the box at the main menu: "It will be installed when you close Garry's Mod.", the four What's new lines,
+   OK, Don't install and the tick; the loader's own reminder stayed away.
+2. Loader 1.1.0 "completed its startup trial"; the package unchanged, RTX active, gm_construct, a normal quit.
+3. Loader 1.1.0 again, the same.
+
+Both copies were put back and checked (the public copy against its depot manifests).

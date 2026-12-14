@@ -156,3 +156,44 @@ rollback was clean.
 Not run in a game: a layout-2 archive from the Workshop, which Garry's Mod mounts itself and whose deployed copy the
 menu presents with its display archive (ADR 0039); that needs a Workshop item of the account in that layout.
 `test_layouts.cpp` covers it with Workshop items under new archive names.
+
+## The release (2026-12-13)
+
+The user's request of 2026-12-13: "Merge all commits and publish a workshop update and loader release. Please ensure
+the changes tested to minimize the possibility of problems and everything should passed the anti virus check."
+
+- **The merge and the first upload.** `loader-auto-update` (ADR 0394) and `rtx-off-water` (ADRs 0395-0397) merged on the
+  branch `release-1.1.0`; the Release gate passed (native 64 of 64, Python 2,901); the game checks of
+  [the section above](#in-a-game-before-the-release-2026-12-13); `main` `3485f636` published as
+  `0.0.0-dev.20261214011831+ea14b488` (Steam: 3,508,996,243 bytes, 2026-12-14 01:20 UTC), still delivering 1.0.5. Its
+  change note's header names that commit, whose subject announces no loader.
+- **The update record's history ([ADR 0398](../decisions/0398-the-loader-update-record-keeps-every-release-known.md)).**
+  The releases v1.0.4 and v1.0.5 list their zip alone, so the tag's signing step would have made 1.1.0's record as the
+  first one, with no known release; a loader installed from the zip has no install receipt and would not have been
+  offered 1.1.0. The step now continues the record the package delivers, and `make --known` keeps 1.0.4 from its own
+  record in `tools/ci/loader-releases/v1.0.4`. Commits `00c0e24d`, `a1d9ef4d`.
+- **GitHub.** Run 49190926844 (`3485f636`) passed; run 49195820154 (`a1d9ef4d`) failed in "a withdrawn file the player
+  changed is still left in place": the runner's clock moves in 15.6 ms steps, so the test's same-size rewrite kept the
+  deployed file's time. That test and one like it now move the time on (`34df3f42`); run 49197935472 passed. The
+  release-trust rehearsal (`tools\test.ps1 -Config Release -ReleaseTrust` in `out\worktrees\rt`): Python 2,901 OK,
+  native 63 of 64, `nl_vr_tests`'s 100 ms latency check failing under load and passing 3 of 3 alone. A first rehearsal
+  from a worktree nested in this one failed four tests on paths past 260 characters.
+- **The tag.** `v1.1.0` (annotated, "Remix loader v1.1.0") on `34df3f42`, run 49199493472. The signing step logged
+  "continuing the one the RTX package delivers"; the record: sequence 1797216790, `known` 1.0.4 and 1.0.5, signed by
+  `project-release-update-1`. Assets: the zip (1,162,941 bytes, SHA-256 `a397a99b...`), its symbols,
+  `gmod-native-loader-1.1.0-winmm.dll` (2,749,952, `42827022...`), `-wsock32.dll` (125,952, `fbbb19ba...`),
+  `loader-update.json` and `.sig`; the zip's DLLs are the assets' bytes.
+- **Antivirus.** Before the tag: the local candidate and GitHub's build of the candidate (run 49190926844's artifact),
+  the zip and both DLLs as browser-marked copies scanned after five minutes: clean. After the release: each of the six
+  published files copied with the mark of its own download address and scanned after ten minutes: clean; no Windows
+  Defender detection since the checks began, and none that day involving the loader or a game folder.
+- **The published files in games.** The PoC (x86-64 build of 2026-11-12, `winmm.dll` at the entry point) and a copy of
+  the public branch's build 27128702, the field's (`wsock32.dll` through `LauncherMain`): loader 1.1.0 deployed the RTX
+  package (3,508,308,878 bytes in 36 s and 26 s), RTX active, the render recipes verified by
+  `project-release-recipes-1`, gm_construct, normal quits; both copies put back and checked. A first attempt pointed at
+  a package the publisher had rebuilt and replaced in the meantime, so it deployed nothing. Then
+  `gh release edit v1.1.0 --latest`.
+- **The package delivers 1.1.0.** `loader_update_release.py import` with the release build's `nlctl` (the four files;
+  1.0.5's DLLs removed), `companion/nativeloader/resource/loader-release.json` 1.1.0, the changelog's entry.
+- **The released 1.0.5 updated itself to 1.1.0 in a game** on both branches, from a hand-installed 1.0.5:
+  [auto-loader-update-report.md](auto-loader-update-report.md#the-released-105-updating-itself-2026-12-13).

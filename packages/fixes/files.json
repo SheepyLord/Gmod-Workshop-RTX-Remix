@@ -1006,14 +1006,14 @@
    "imported": "2026-12-03T06:44:15+00:00"
   },
   "loader": {
-   "source": "<repo>\\out\\worktrees\\mb1\\out\\tmp\\tmp8khgibou\\loader",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\lau\\out\\tmp\\tmpkjb9hoxj\\loader",
    "git": {
-    "repository": "<repo>/out/worktrees/mb1",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9b681893a3dfcdac5e916c2eb4a0628f0b6f3deb",
+    "commit": "34df3f4254977e93ab6a4ebf81c68365cb5d2a43",
     "dirty": false
    },
-   "imported": "2026-12-03T13:50:28+00:00"
+   "imported": "2026-12-14T03:05:14+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_fix_pbr_materials.lua": {
    "source": "<repo>\\out\\tmp\\gates\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_fix_pbr_materials.lua",
@@ -4363,32 +4363,32 @@
    "mtime_ns": 1792912214521913000,
    "stored": "plain"
   },
-  "loader/gmod-native-loader-1.0.5-winmm.dll": {
-   "size": 2702336,
-   "sha256": "34a74cf391955ee643156fbde5f60d37a046ad11865db3c6b04b6e0107e2538e",
-   "mtime_ns": 1796305827732831100,
+  "loader/gmod-native-loader-1.1.0-winmm.dll": {
+   "size": 2749952,
+   "sha256": "428270224a52132eaeeb3dc7c1a10e185404166db74814962a71b03413f4075d",
+   "mtime_ns": 1797217513108986300,
    "stored": "xz",
-   "stored_size": 811636,
-   "stored_sha256": "f28fbdff29bcfe17ffa19e32d59ffb16ad17efba988b5f759b4b43bd4da03478"
+   "stored_size": 828068,
+   "stored_sha256": "ed5a4acdb35b66fa8c057da99e60b1d089f23de6b6443c74f17f4676782b5f4c"
   },
-  "loader/gmod-native-loader-1.0.5-wsock32.dll": {
+  "loader/gmod-native-loader-1.1.0-wsock32.dll": {
    "size": 125952,
-   "sha256": "fb5a547e6d228e90ca6b15a20f49f362ce3c7c740646550795e4ee49c8c2002b",
-   "mtime_ns": 1796305827732831100,
+   "sha256": "fbbb19ba6fec56a3987ef625f7f1d01764d5b1e5b3bfc53f2bea929716d47c83",
+   "mtime_ns": 1797217513111047400,
    "stored": "xz",
-   "stored_size": 50988,
-   "stored_sha256": "08a31fae2602345692b86762e952d4d7658ff7619318a0e2202f1e533aeafc81"
+   "stored_size": 50968,
+   "stored_sha256": "b217b8f37b7ca2859332f1851d098d7cb2679e938845837ec188ee9d75dc7101"
   },
   "loader/loader-update.json": {
-   "size": 917,
-   "sha256": "81cc95ecd8c54a3322d62ebb39197a8833e93b739e91832e6b443ca38d681536",
-   "mtime_ns": 1796305827732831100,
+   "size": 1331,
+   "sha256": "4382e06479a18462886e693b7ddb73a02dea671a58553e34220e7efbf70989d8",
+   "mtime_ns": 1797217513112082400,
    "stored": "plain"
   },
   "loader/loader-update.json.sig": {
    "size": 198,
-   "sha256": "6f5ddf284c81bdd00540453500385ec9e9bdad94a32d9d0eb76ddb8c7283c42b",
-   "mtime_ns": 1796305827732831100,
+   "sha256": "a6f32a185f101397c368b10e2f421561ff77f3782d24b874bc49d212f1ca5e6d",
+   "mtime_ns": 1797217513113115100,
    "stored": "plain"
   },
   "modules/gmcl_nlengineguard_win64.dll": {

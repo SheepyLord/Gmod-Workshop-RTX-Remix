@@ -6,6 +6,26 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Loader 1.1.0: faster account switches, ready for the RTX package's coming format, installed for you (2026-12-13)
+
+- **The RTX package now carries loader 1.1.0 and installs it for you.** If you run loader 1.0.4 or 1.0.5, a box in the
+  main menu says so with what is new; 1.1.0 is installed when you close Garry's Mod and runs at the next start (two
+  failed starts bring your loader back). **Don't install** keeps your loader; untick **Install loader updates
+  automatically** to decide each update yourself. Loader 0.16.0, and a 1.0.4 whose `wsock32.dll` Windows Defender
+  removed, still need both files copied by hand from the release page.
+- **What 1.1.0 changes.** Switching Steam accounts with RTX enhancements of both installed takes seconds instead of up
+  to an hour; installed files whose time changed are read once instead of at every start; the loader reads the RTX
+  package's coming format, which Garry's Mod mounts by itself, and the switch to it will not unpack anything again;
+  a content pack's manifest may be up to 4 MiB (about 12,000 loose files); Garry's Mod runs under Proton on Linux with
+  an NVIDIA GPU (launch options `WINEDLLOVERRIDES="winmm,wsock32=n,b" %command%`); the main menu's diagnostics say
+  "main" for the default branch. ([release notes](docs/releases/v1.1.0.md))
+- **A loader you installed by hand is recognised by the update.** The update information that comes with 1.1.0 lists
+  1.0.4 and 1.0.5 as known releases, so a loader without the install record the updater writes is still offered it
+  ([ADR 0398](docs/decisions/0398-the-loader-update-record-keeps-every-release-known.md)).
+- **Checked with Windows Defender before it was announced:** the release's six files, each marked as a browser
+  download from its own address and scanned after ten minutes, were clean, and the loader started from them on
+  Garry's Mod's public branch (build 27128702) and on the x86-64 branch with RTX on, without a detection.
+
 ### RTX Water moves and clears like water (2026-12-13)
 
 - **Ripples and waves on RTX Water now move at the speed real water waves of their size move.** Their patterns

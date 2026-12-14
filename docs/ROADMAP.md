@@ -1,5 +1,11 @@
 # Roadmap
 
+**The eye-white settings on a page of their own (2026-12-14).** The user's QoL comment, "The eye-white material
+selection setting is currently at the model outline tab, please give its own tab"; package only. RTX Remix >
+Rendering > Eye whites holds Steady eye whites for imported characters, Eye-white brightness and Choose eye-white
+materials; Model outlines keeps the outline, Imported game PBR, painted shadow and solid hair settings. Merged into
+`main` and published on 2026-12-14. [Report](handover/eye-white-page-report.md).
+
 **A start without RTX, RTX Water on a map of sea, and water that looks like water (2026-12-13).** The user's report
 of 2026-12-13, three issues, given to a side session by the coordinating session; package only, no loader change.
 With `-nonativeloader` (or any off switch) every autorun of the package returns at once and its entities, weapons

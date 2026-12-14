@@ -4,8 +4,9 @@ The user's QoL comment, relayed by the coordinating session: "The eye-white mate
 the model outline tab, please give its own tab."
 
 Branch `eye-whites-tab` from `main` `db4db6cc` (worktree `out\worktrees\eyw`). Package only: the companion's menu, its
-guide and its translations. No decision record: a move in the menu, and nothing the settings do changed. Not merged,
-pushed or published; the coordinating session merges it on the user's word.
+guide and its translations. No decision record: a move in the menu, and nothing the settings do changed. 
+Merged into `main` as `0d76e776` (replayed onto `eb1924d0`, a skill note pushed meanwhile) and published on
+2026-12-14 at the user's "Merge and publish": `0.0.0-dev.20261214224300+e3f41b16` (Steam: 3,509,011,452 bytes, 22:44 UTC).
 
 ## What changed for the player
 

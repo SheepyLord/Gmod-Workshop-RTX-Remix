@@ -7,7 +7,7 @@
   Steady eye whites for imported characters, Eye-white brightness and Choose eye-white materials, which were in Model
   outlines; Model outlines keeps its four other settings; settings, defaults and saved choices unchanged. The guide's
   texts and picture follow, translated into the six languages; a harness scenario checks both pages; checked in the
-  PoC at 1920x1080, at 3840x2160 with GUI Scaler and in French and Japanese. Branch `eye-whites-tab`, not merged.
+  PoC at 1920x1080, at 3840x2160 with GUI Scaler and in French and Japanese. Merged into `main` (`0d76e776`) and published on 2026-12-14.
 - **2026-12-13 · Claude · A start without RTX, RTX Water on a map of sea, and water that looks like water**, the
   user's report of 2026-12-13 relayed by the coordinating session: [rtx-off-water-report.md](rtx-off-water-report.md).
   With an off switch every autorun of the package returns and its classes are not registered (ADR 0395; the map

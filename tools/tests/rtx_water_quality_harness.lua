@@ -80,7 +80,7 @@ RTXWater = {}
 dofile(dir .. "/cl_data.lua")
 dofile(dir .. "/cl_core.lua")
 local W = RTXWater
-W.Surface = {TILE = 64, tileKey = function() end, built = true, repeatUnits = 256}
+W.Surface = {TILE = 64, tileKey = function() end, built = true, repeatUnits = 256, LuaFits = function() return true end}
 W.Splash = {Think = function() end, Count = function() return 0 end}
 W.Bodies = {Send = function() end}
 dofile(dir .. "/cl_ripples.lua")

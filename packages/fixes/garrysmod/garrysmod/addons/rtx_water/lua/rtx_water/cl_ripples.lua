@@ -218,8 +218,9 @@ local function selectTiles(eye, fwd, cosView)
 	stamp = stamp + 1
 	local cand = {}
 	for _, s in ipairs(sources) do
-		if s.live and s.a >= AMP_MIN * 0.25 then
-			local tiles = s.plane.tiles
+		-- Lua's tiles exist while it draws the surface itself (cl_surface.lua's S.EnsureTiles)
+		local tiles = s.plane.tiles
+		if s.live and s.a >= AMP_MIN * 0.25 and tiles then
 			local hi = s.hi
 			for gx = floor((s.x - hi) / T), floor((s.x + hi) / T) do
 				local tx = gx * T

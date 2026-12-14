@@ -2,6 +2,11 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-13 · Claude · A start without RTX and RTX Water on a map of sea**, the
+  user's report of 2026-12-13 relayed by the coordinating session: [rtx-off-water-report.md](rtx-off-water-report.md).
+  With an off switch every autorun of the package returns and its classes are not registered (ADR 0395; the map
+  skill's add-ons get the gate, Thermae RTX's two lines are in the coordinating session's notes); RTX Water's native
+  core takes gm_thermae's whole sea, fourth native patch, both engine lines (ADR 0396). Branch `rtx-off-water` (`out/worktrees/wtr`), not merged or pushed; nothing uploaded.
 - **2026-12-12 · Claude · The next loader update, prepared as loader 1.1.0**, the user's request of 2026-12-12:
   [loader-update-report.md](loader-update-report.md). The four bookmarked loader changes gathered (the diagnostics
   label, the bundle README's graphics cards, the 4 MiB manifest, Proton's loader side), packages in the vanilla layout

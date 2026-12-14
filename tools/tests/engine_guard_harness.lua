@@ -103,7 +103,12 @@ end
 if scenario == "off" then
     data["native-loader/status.json"] = status("0.16.0", "inactive")
     boot("client")
-    assert(required == 0 and next(hooks) == nil and next(jobs) == nil, "nothing without an RTX start")
+    -- ADR 0395: nothing but the three hooks that keep the package's marked classes out
+    local events = {}
+    for event in pairs(hooks) do events[#events + 1] = event end
+    table.sort(events)
+    assert(required == 0 and next(jobs) == nil, "nothing without an RTX start")
+    assert(table.concat(events, ",") == "PreRegisterSENT,PreRegisterSWEP,PreRegisterTOOL", table.concat(events, ","))
     -- A report from 0.14.0 on needs the session marker: an off-switched start keeps the old report.
     data["native-loader/status.json"] = status("0.16.0", "active")
     boot("client")
@@ -116,6 +121,25 @@ if scenario == "off" then
     data["native-loader/status.json"], data["native-loader/rtx-session.txt"] = nil, ""
     boot("client")
     assert(required == 2)
+elseif scenario == "stand-down" then
+    -- ADR 0395: in a start without RTX a class whose file marked it (NativeLoaderStandDown) is not registered; every
+    -- other class is, and a mark the class only inherits does not count. In an RTX start no class is held back.
+    data["native-loader/status.json"] = status("1.0.5", "active")
+    boot("server")
+    for _, event in ipairs({ "PreRegisterSENT", "PreRegisterSWEP", "PreRegisterTOOL" }) do
+        local fn = hooks[event] and hooks[event].nativeloader_stand_down
+        assert(fn, "no " .. event .. " hook")
+        assert(fn({ NativeLoaderStandDown = true }, "x") == false, event .. ": a marked class registered")
+        assert(fn({}, "gmod_lamp") == nil, event .. ": an unmarked class held back")
+        local inherited = setmetatable({}, { __index = { NativeLoaderStandDown = true } })
+        assert(fn(inherited, "y") == nil, event .. ": an inherited mark counted")
+        assert(fn(nil, "z") == nil, event .. ": not a table")
+    end
+    rtx("1.0.5")
+    boot("client")
+    for _, event in ipairs({ "PreRegisterSENT", "PreRegisterSWEP", "PreRegisterTOOL" }) do
+        assert(hooks[event] == nil, event .. " hooked in an RTX start")
+    end
 elseif scenario == "client" then
     rtx()
     boot("client")

@@ -1,5 +1,12 @@
 # Roadmap
 
+**A start without RTX and RTX Water on a map of sea (2026-12-13).** The user's report
+of 2026-12-13, three issues, given to a side session by the coordinating session; package only, no loader change.
+With `-nonativeloader` (or any off switch) every autorun of the package returns at once and its entities, weapons
+and tools are not registered, Sandbox's lamp and light the game's again; the map skill's add-ons get the same gate
+(ADR 0395). RTX Water's native core takes a map's whole sea: gm_thermae's 379,624 tiles simulated instead of ring
+ripples, its start 1.2 s to 0.3 s and its Lua memory 360-525 MB to about 90 MB (ADR 0396, the core's fourth patch). Branch `rtx-off-water`, not merged. [Report](handover/rtx-off-water-report.md).
+
 **The QoL round of 2026-12-10.** Ten requests of the user, given by the coordinating session; package only. The Model
 Hotloader's library shows heights in metres, keeps each tab's place and puts the player's folders under Users (ADR
 0380); the MMD player's light also under RTX Remix > Lights (ADR 0381); a day of up to 24 hours; the main-menu note

@@ -1,3 +1,5 @@
+-- Native loader (ADR 0395): in a start without RTX this tool is left out (the companion drops what is marked) and nothing here runs.
+if NativeLoaderRTXStart and not NativeLoaderRTXStart() then TOOL.NativeLoaderStandDown = true return end
 -- Mesh Separator (ADR 0232, ADR 0233): take a piece off a model (a Model Hotloader character, a prop, a ragdoll or an
 -- NPC) and make it a prop of its own, with its physics. Left click opens the editor for the model aimed at, where the
 -- piece is selected. The server checks every click (mmdhl/separator/shared.lua S.MayUse); the client keeps the

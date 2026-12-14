@@ -40,7 +40,21 @@ end
 -- that was removed, or files a loader left behind.
 local isRTXStart = rtxStart()
 NativeLoaderRTXStart = function() return isRTXStart end
-if not isRTXStart then return end
+if not isRTXStart then
+    -- ADR 0395: the package's entities, weapons and tools stand down as well. Their files return at their first line,
+    -- marked NativeLoaderStandDown, and the game registers no class so marked: none of the package's tools, entities or
+    -- weapons in the game, and a class of the game a package file stands in for (Sandbox's lamp and light) keeps its
+    -- own. Every other class registers as before.
+    if type(hook) == "table" and type(hook.Add) == "function" then
+        local function standDown(t)
+            if type(t) == "table" and rawget(t, "NativeLoaderStandDown") == true then return false end
+        end
+        hook.Add("PreRegisterSENT", "nativeloader_stand_down", standDown)
+        hook.Add("PreRegisterSWEP", "nativeloader_stand_down", standDown)
+        hook.Add("PreRegisterTOOL", "nativeloader_stand_down", standDown)
+    end
+    return
+end
 
 -- Review finding 16: an RTX start sets sv_cheats 1 for its rendering settings (the loader's session file). GMod's New
 -- Game screen sets it to 0 for the games it starts; a multiplayer game started another way (the command line, the

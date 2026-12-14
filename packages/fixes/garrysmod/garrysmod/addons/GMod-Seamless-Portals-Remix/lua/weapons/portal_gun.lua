@@ -1,3 +1,5 @@
+-- Native loader (ADR 0395): in a start without RTX this weapon is left out (the companion drops what is marked) and nothing here runs.
+if NativeLoaderRTXStart and not NativeLoaderRTXStart() then SWEP.NativeLoaderStandDown = true return end
 -- Localized by the native-loader companion when bundled; standalone use keeps the English.
 local bundle_i18n = CLIENT and file.Exists("nativeloader/i18n.lua", "LUA")
     and include("nativeloader/i18n.lua") or nil

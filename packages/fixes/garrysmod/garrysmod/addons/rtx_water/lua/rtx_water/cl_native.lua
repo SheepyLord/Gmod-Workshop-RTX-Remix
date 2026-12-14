@@ -95,22 +95,28 @@ function N.MaterialFor(s)
 	}
 end
 
+-- The limits of the module's SetSurface (its surface_limits.h). A core with MaxTiles (the large-water
+-- patch) takes a map's whole sea and counts the tiles itself; an older one is sent no more than
+-- before (8,192 tiles, against the faces' area).
+local LIMITS_LARGE = { planes = 192, faces = 6144, vertices = 75000 }
+local LIMITS_OLD = { planes = 128, faces = 4096, vertices = 50000, tiles = 8192 }
+
 -- The discovered water planes in the module's format (same order as S.planes).
 function N.SurfaceTable()
+	local maxTiles = RTXWaterNative and tonumber(RTXWaterNative.MaxTiles)
+	local limit = maxTiles and LIMITS_LARGE or LIMITS_OLD
 	local planes = {}
 	local tiles, faces, vertices = 0, 0, 0
 	for i, plane in ipairs(W.Surface.planes) do
-		if i > 128 then return nil, "native water plane limit" end
+		if i > limit.planes then return nil, "native water plane limit" end
 		faces = faces + #plane.polys
-		if faces > 4096 then return nil, "native water face limit" end
+		if faces > limit.faces then return nil, "native water face limit" end
 		for _, poly in ipairs(plane.polys) do
 			vertices = vertices + #poly / 2
-			if vertices > 50000 then return nil, "native water vertex limit" end
+			if vertices > limit.vertices then return nil, "native water vertex limit" end
 		end
-		for _ in pairs(plane.tiles) do
-			tiles = tiles + 1
-			if tiles > 8192 then return nil, "native water tile limit" end
-		end
+		tiles = tiles + (plane.tileEstimate or 0)
+		if tiles > (maxTiles or limit.tiles) then return nil, "native water tile limit" end
 		plane.index = i
 		planes[i] = { z = plane.z, polys = plane.polys }
 	end

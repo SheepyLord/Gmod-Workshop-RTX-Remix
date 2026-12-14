@@ -53,14 +53,14 @@
    "imported": "2026-10-30T11:10:21+00:00"
   },
   "!advanced_material_editor/lua/weapons/gmod_tool/stools/advmateditor.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\weapons\\gmod_tool\\stools\\advmateditor.lua",
+   "source": "<repo>\\out\\wtr\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\weapons\\gmod_tool\\stools\\advmateditor.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
-    "dirty": true
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
    },
-   "imported": "2026-10-30T11:10:21+00:00"
+   "imported": "2026-12-14T00:01:42+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_71_rtx_source.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_71_rtx_source.lua",
@@ -211,6 +211,16 @@
     "dirty": false
    },
    "imported": "2026-12-05T12:05:04+00:00"
+  },
+  "!advanced_material_editor/lua/autorun/advmat_loader.lua": {
+   "source": "<repo>\\out\\wtr\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\autorun\\advmat_loader.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
+   },
+   "imported": "2026-12-14T00:01:42+00:00"
   }
  },
  "files": {
@@ -581,15 +591,15 @@
    "stored": "plain"
   },
   "!advanced_material_editor/lua/autorun/advmat_loader.lua": {
-   "size": 1410,
-   "sha256": "79173f70f7633cd205cc0da7211f728a34a155cde1bbc95cf67bc0816f848531",
-   "mtime_ns": 1787426173661522300,
+   "size": 1691,
+   "sha256": "8aaf8f9824aa6cf7dd793bbb733e73faf3bce5e255f82838eacd9f2033d97946",
+   "mtime_ns": 1797203170480935900,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/weapons/gmod_tool/stools/advmateditor.lua": {
-   "size": 12454,
-   "sha256": "c9e6ba7775367e8dd89349adbed85727df3ec55f5c683eb8c9abc89484923619",
-   "mtime_ns": 1793354780229199000,
+   "size": 12695,
+   "sha256": "4fc1fa4843a1b9199852692bdddaf8d99e44099fee9e424c77dbe52c41f385cc",
+   "mtime_ns": 1797203170491453900,
    "stored": "plain"
   },
   "!advanced_material_editor/materials/advmat/shift.png": {

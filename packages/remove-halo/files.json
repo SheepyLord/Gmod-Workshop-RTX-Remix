@@ -6,13 +6,23 @@
    "source": "H:\\BACKUP_20260815\\Modding\\ipg\\Remove_halo",
    "git": null,
    "imported": "2026-10-30T00:42:42+00:00"
+  },
+  "Remove_halo/lua/autorun/client/removehalo.lua": {
+   "source": "<repo>\\out\\wtr\\import\\remove-halo\\Remove_halo\\lua\\autorun\\client\\removehalo.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
+   },
+   "imported": "2026-12-14T00:01:52+00:00"
   }
  },
  "files": {
   "Remove_halo/lua/autorun/client/removehalo.lua": {
-   "size": 27,
-   "sha256": "ce6b80ab70119c3fef1e9664dd4d989e155dcddce226d39ec145348f0ada69e2",
-   "mtime_ns": 1793244516252390200,
+   "size": 310,
+   "sha256": "6aa53f610dc9c11bd69d53e5082b5692a7a7bb03cf2c017cb3f70512c387b6df",
+   "mtime_ns": 1797203170482936000,
    "stored": "plain"
   }
  }

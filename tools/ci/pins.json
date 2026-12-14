@@ -136,10 +136,11 @@
     "rtxwater_patches": [
       "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
       "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
-      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch"
+      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch",
+      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch"
     ],
     "rtxwater_tree": {
-      "source/rtx_water": "e727d3727f00ad8496f48f20529b28c6d50a95c8"
+      "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
     }
   },
   "rtxdebug": {

@@ -61,6 +61,16 @@
     "dirty": false
    },
    "imported": "2026-11-09T11:48:07+00:00"
+  },
+  "!gmod_bullet_break_simulator/lua/autorun/bullet_break_simulator_loader.lua": {
+   "source": "<repo>\\out\\wtr\\import\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\autorun\\bullet_break_simulator_loader.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
+   },
+   "imported": "2026-12-14T00:01:52+00:00"
   }
  },
  "files": {
@@ -71,9 +81,9 @@
    "stored": "plain"
   },
   "!gmod_bullet_break_simulator/lua/autorun/bullet_break_simulator_loader.lua": {
-   "size": 1607,
-   "sha256": "b15e1fa19dfbe8f816c1c7d390a657b644a0b3cf93f53d096bd1ae3515182e31",
-   "mtime_ns": 1789788016226409000,
+   "size": 1888,
+   "sha256": "afc41a66229ba98b5db1df120907b1e0447e9c3d2a668792b33953dcb05fe4e2",
+   "mtime_ns": 1797203170481934900,
    "stored": "plain"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_10_i18n.lua": {

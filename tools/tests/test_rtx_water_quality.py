@@ -49,7 +49,8 @@ class WaterQualityTests(unittest.TestCase):
 class WaterQualityRecordTests(unittest.TestCase):
     def test_the_fine_detail_patch_is_built_into_both_modules(self):
         patch = 'packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch'
-        self.assertEqual(PINS['fixes']['rtxwater_patches'][-1], patch)
+        # the third of the core's patches (ADR 0396's large-water patch follows it)
+        self.assertEqual(PINS['fixes']['rtxwater_patches'][2], patch)
         self.assertTrue((REPO / patch).is_file())
         builds = json.loads((REPO / 'packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/builds.json')
                             .read_text(encoding='utf-8'))

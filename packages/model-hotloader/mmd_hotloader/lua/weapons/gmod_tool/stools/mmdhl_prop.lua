@@ -1,3 +1,5 @@
+-- Native loader (ADR 0395): in a start without RTX this tool is left out (the companion drops what is marked) and nothing here runs.
+if NativeLoaderRTXStart and not NativeLoaderRTXStart() then TOOL.NativeLoaderStandDown = true return end
 -- Static Prop tool: place imported props and attach them to bones.
 local L=mmdhl.L
 TOOL.Category='Construction'

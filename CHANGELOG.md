@@ -6,6 +6,28 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Starting without RTX leaves the whole RTX package out (2026-12-13)
+
+- **`-nonativeloader` in the launch options now gives you a plain session, without deleting or moving anything.**
+  The loader does nothing in such a start, and the RTX package's add-ons now stand down by themselves: no RTX Remix
+  tab or menus, none of the bundled add-ons' tools, entities, weapons, settings changes or modules (the Model
+  Hotloader, the material editor and its saved materials, the glass, portals, the toolgun screen, the motion importer
+  and the others), and Sandbox's own lamp and light. Take the option out to have RTX again. The same holds for
+  `NATIVE_LOADER_DISABLE=1`, the file `native-loader\disable` and `"enabled": false` in `config.json`.
+- A few textures the RTX fixes carry over the game's own stay mounted in such a start (the painted skybox, water seen
+  from below, some detail and light textures); `"remix": { "enabled": false }` leaves the package out completely.
+- RTX map packs do the same once each is updated for it: the map skill's add-on now returns at once without RTX
+  (Thermae RTX had turned `r_3dsky` off).
+
+### RTX Water on maps that are mostly water (gm_thermae, 2026-12-13)
+
+- **RTX Water simulates its waves on maps whose water covers the whole map.** On gm_thermae (379,624 tiles of sea)
+  it gave up its simulation for simple ring ripples; its native core now takes a whole sea, so the waves from you,
+  bodies and bullets are the same as on any other map, at the Simulation quality you chose.
+- Such a map also starts faster and costs far less memory: RTX Water's start on gm_thermae went from 1.2 s to 0.3 s,
+  its Lua memory from 360-525 MB to about 90 MB. Open water is drawn with one flat piece per 1,024 units.
+- The console line at a map's start now says what draws the water (the native core and its tile count, or why not).
+
 ### A guard against a second weapon floating in first person (GitHub issues 39 and 40, 2026-12-12)
 
 - **Remix now always counts your weapon's and body's shadow copies as part of you.** Two players saw the weapon they

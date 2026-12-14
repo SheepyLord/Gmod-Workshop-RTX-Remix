@@ -200,12 +200,14 @@ Settings (native-loader\config.json)
 - The loader off:                  add "enabled": false
 - Nothing else in the file is needed. Native code comes only from what "allow" lists.
 - -nonativeloader in the launch options (or the environment variable NATIVE_LOADER_DISABLE=1, or a
-  file named native-loader\disable) skips the loader for that start, for troubleshooting. It is not
-  a way to play without RTX: the loader then deploys, hides and puts back nothing. The package's
-  add-ons stay in the game: its own Lua (the RTX Remix tab, the RTX fixes) does nothing in such a
-  start, the other bundled add-ons run as ordinary add-ons, console settings an RTX session changed
-  stay as they are, and a Workshop update waits for the next start with the loader. It uninstalls
-  nothing.
+  file named native-loader\disable) skips the loader for that start: a session without RTX, with
+  nothing deleted or moved. The loader then deploys, hides and puts back nothing. The package's
+  add-ons stay mounted but stand down by themselves: no RTX Remix tab, no RTX fixes, none of the
+  bundled add-ons' Lua, tools, entities or modules (with a package from 2026-12-13 on; RTX map packs
+  as each is updated for it). A few textures the RTX fixes carry over the game's own stay mounted,
+  console settings an RTX session changed stay as they are, and a Workshop update waits for the next
+  start with the loader. It uninstalls nothing. "remix": { "enabled": false } hides the package
+  completely instead.
 - Loader 0.11.0 also reads these, all optional. An older loader rejects them and starts without
   RTX, so update the loader first.
   - "remix": { "performance_tier": "low" } picks the tier yourself: "high", "medium" or "low";

@@ -8,13 +8,47 @@ local root, mode, a, b = ...
 local function eq(x, y, what) if x ~= y then error((what or "value") .. ": expected " .. tostring(y) .. ", got " .. tostring(x), 2) end end
 
 if mode == "gate" then
-    local path, rtx = a, b == "yes"
-    local chunk = assert(loadfile(path))
+    -- ADR 0395: the file's head, up to and with its first line of code (the gate), then a line of its own work.
+    -- Some of the package's files are GMod's dialect of Lua (!=, continue), which LuaJIT does not read; the head is
+    -- plain Lua, and the test checks that the gate is the file's first line of code.
+    local path, rtx, kind = a, b == "yes", arg[5] or "autorun"
+    local f = assert(io.open(path, "rb"))
+    local head = {}
+    for line in f:lines() do
+        head[#head + 1] = line
+        local s = line:gsub("^%s+", "")
+        if s ~= "" and s:sub(1, 2) ~= "--" then break end
+    end
+    f:close()
+    local chunk = assert(loadstring(table.concat(head, "\n") .. "\nNL_PAST_THE_GATE = true", "=" .. path))
     local touched
+    -- An entity, weapon or tool file may mark its own table (ENT, SWEP, TOOL) and nothing else; an entity's also names a
+    -- type and base, without which the game refuses the table (with a console line) before the companion's hook sees
+    -- it. A file that stands in for Sandbox's own class ("sandbox:<class>") runs Sandbox's file instead and marks nothing.
+    local own = {}
+    local sandbox = kind:match("^sandbox:(.+)$")
+    local table_name = sandbox and "ENT" or kind
+    local marks = setmetatable({}, {
+        __index = function(_, key) touched = touched or ("read " .. tostring(key)) error("read " .. tostring(key), 2) end,
+        __newindex = function(_, key, value)
+            if sandbox then touched = touched or ("set " .. tostring(key)) error("set " .. tostring(key), 2) end
+            if key == "NativeLoaderStandDown" and value == true then own.marked = true return end
+            if kind == "ENT" and key == "Type" and value == "anim" then own.typed = true return end
+            if kind == "ENT" and key == "Base" and value == "base_anim" then own.based = true return end
+            error("set " .. tostring(key), 2)
+        end,
+    })
     local env = setmetatable({}, {
         __index = function(_, key)
             if key == "NativeLoaderRTXStart" then return function() return rtx end end
             if key == "NATIVELOADER_VERIFIED_MULTIPLAYER" then return nil end
+            if key == table_name then return marks end
+            if key == "include" and sandbox then
+                return function(file)
+                    if file ~= "sandbox/entities/entities/" .. sandbox .. ".lua" then error("included " .. tostring(file), 2) end
+                    own.included = true
+                end
+            end
             touched = touched or key
             error("touched " .. tostring(key), 2)
         end,
@@ -25,8 +59,15 @@ if mode == "gate" then
     if rtx then
         -- Past the gate the file goes on to its own work, which this empty environment refuses.
         if ok or not touched then error("the file did nothing past the gate: " .. tostring(err)) end
+        if own.marked then error("an RTX start marked the class") end
     elseif not ok then
         error("a start without RTX ran past the gate: " .. tostring(err))
+    elseif sandbox and not own.included then
+        error("a start without RTX did not run Sandbox's own " .. sandbox)
+    elseif kind ~= "autorun" and not sandbox and not own.marked then
+        error("a start without RTX left the class unmarked")
+    elseif kind == "ENT" and not (own.typed and own.based) then
+        error("a start without RTX left the entity without a type and base, which the game refuses with a console line")
     end
     print("PASS gate " .. path .. " " .. b)
     return

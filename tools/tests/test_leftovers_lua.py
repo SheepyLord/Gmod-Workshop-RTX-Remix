@@ -1,4 +1,6 @@
-"""ADR 0206: the companion's clean-up of RTX a removed loader left, and the RTX-start gates (LuaJIT harness)."""
+"""ADR 0206: the companion's clean-up of RTX a removed loader left, and the RTX-start gates (LuaJIT harness); ADR 0395:
+the gates of every add-on of the RTX package, its entities, weapons and tools included."""
+import json
 import os
 from pathlib import Path
 import re
@@ -31,19 +33,110 @@ def first_code_line(path):
 
 DEBUG = REPO / 'packages/fixes/source/debug/addon/lua/autorun/client/rtx_debug.lua'
 LOAD_ACCEL = REPO / 'fs_accel/addon/lua/autorun/!!!!!nlloadaccel.lua'
+FIXES_ADDONS = REPO / 'packages/fixes/garrysmod/garrysmod/addons'
+RETIRED = {'glass-rewrite-remix', 'niknaks'}  # tools/package_fixes.py's RETIRED_ADDONS, never packaged
+CLASS_GATE = {
+    'ENT': 'if NativeLoaderRTXStart and not NativeLoaderRTXStart() then '
+           'ENT.Type = "anim" ENT.Base = "base_anim" ENT.NativeLoaderStandDown = true return end',
+    'SWEP': 'if NativeLoaderRTXStart and not NativeLoaderRTXStart() then SWEP.NativeLoaderStandDown = true return end',
+    'TOOL': 'if NativeLoaderRTXStart and not NativeLoaderRTXStart() then TOOL.NativeLoaderStandDown = true return end',
+}
+# The RTX fixes' lamp and light stand in for Sandbox's classes of the same name, whose files theirs shadow: without RTX
+# they run Sandbox's own file instead (seen in the PoC: with a marked copy there was no lamp or light class at all).
+SANDBOX_CLASSES = {'gmod_lamp', 'gmod_light'}
+SANDBOX_GATE = ('if NativeLoaderRTXStart and not NativeLoaderRTXStart() then '
+                'include("sandbox/entities/entities/{}.lua") return end')
+
+
+def package_addons():
+    """ADR 0395: every add-on folder the RTX package deploys, as (source folder, its autoruns' gate, the files the
+    packager puts in its place or adds to it): the RTX fixes' (the gate of remixbinary, which the verified
+    multiplayer initializer passes) and every other part's (the companion's gate), as tools/workshop.json lists them."""
+    out = []
+    for folder in sorted(FIXES_ADDONS.iterdir()):
+        if folder.is_dir() and folder.name.lower() not in RETIRED:
+            out.append((folder, FIXES_GATE, {}))
+    out.append((REPO / 'packages/fixes/source/debug/addon', FIXES_GATE, {}))
+    workshop = json.loads((REPO / 'tools/workshop.json').read_text(encoding='utf-8'))
+    for part in workshop['parts']:
+        args = part.get('args', [])
+        sources, placed = {}, {}
+        for i, arg in enumerate(args):
+            if arg == '--addon':
+                source = args[i + 1]
+                sources[Path(source).name] = source
+            elif arg == '--addon-as':
+                sources[args[i + 1]] = args[i + 2]
+            elif arg in ('--addon-file', '--add-to-addon'):
+                placed[args[i + 1]] = args[i + 2]
+        for name, source in sources.items():
+            if source.startswith('out/inputs/'):
+                source = 'packages/' + source[len('out/inputs/'):]
+            files = {target.split('/', 1)[1]: REPO / given for target, given in placed.items()
+                     if target.split('/', 1)[0] == name}
+            out.append((REPO / source, COMPANION_GATE, files))
+    return out
+
+
+def deployed(folder, extra):
+    """The add-on's Lua as deployed: its own files, with what the packager puts in their place or adds."""
+    files = {p.relative_to(folder).as_posix(): p for p in folder.rglob('*.lua') if p.is_file()} if folder.is_dir() else {}
+    files.update({rel: path for rel, path in extra.items() if rel.endswith('.lua')})
+    return files
+
+
+def entry_kind(rel):
+    """The kind of class whose entry file rel is (ENT, SWEP, TOOL), or None; GMod runs these files by itself."""
+    parts = rel.split('/')
+    if parts[:4] == ['lua', 'weapons', 'gmod_tool', 'stools'] and len(parts) == 5:
+        return 'TOOL'
+    for top, kind in (('entities', 'ENT'), ('weapons', 'SWEP')):
+        if parts[:2] == ['lua', top] and parts[2:3] != ['gmod_tool']:
+            if len(parts) == 3:
+                return kind
+            if len(parts) == 4 and parts[3] in ('init.lua', 'cl_init.lua'):
+                return kind
+    return None
 
 
 def gated():
     files = [(path, COMPANION_GATE) for path in sorted(COMPANION.rglob('*.lua')) if path.name not in UNGATED]
     files += [(path, FIXES_GATE) for path in sorted(FIXES.glob('*.lua'))]
     files.append((DEBUG, FIXES_GATE))  # the fixes' debug add-on, which loads its own module (seen on the PoC)
+    # ADR 0395: every other add-on of the package, its autoruns and the entry files of its classes
+    seen = {path for path, _ in files}
+    for folder, gate, extra in package_addons():
+        for rel, path in sorted(deployed(folder, extra).items()):
+            if path in seen or path == LOAD_ACCEL or path.parent.parent == COMPANION or path.parent == COMPANION:
+                continue
+            if re.fullmatch(r'lua/autorun/(client/|server/)?[^/]+\.lua', rel):
+                files.append((path, gate))
+                seen.add(path)
+            elif entry_kind(rel):
+                cls = rel.split('/')[2].removesuffix('.lua')
+                if entry_kind(rel) == 'ENT' and cls in SANDBOX_CLASSES and folder.name == 'remixbinary':
+                    files.append((path, SANDBOX_GATE.format(cls)))
+                else:
+                    files.append((path, CLASS_GATE[entry_kind(rel)]))
+                seen.add(path)
     return files
+
+
+def gate_kind(gate):
+    """What the LuaJIT harness checks for a gate: autorun, ENT, SWEP, TOOL or sandbox:<class>."""
+    for kind, class_gate in CLASS_GATE.items():
+        if gate == class_gate:
+            return kind
+    for cls in SANDBOX_CLASSES:
+        if gate == SANDBOX_GATE.format(cls):
+            return 'sandbox:' + cls
+    return 'autorun'
 
 
 class GateSourceTests(unittest.TestCase):
     def test_every_companion_and_fixes_autorun_starts_with_its_gate(self):
         files = gated()
-        self.assertGreater(len(files), 25)
+        self.assertGreater(len(files), 80)
         for path, gate in files:
             with self.subTest(path=path.relative_to(REPO).as_posix()):
                 self.assertEqual(first_code_line(path), gate)
@@ -51,9 +144,15 @@ class GateSourceTests(unittest.TestCase):
     def test_the_answer_is_set_before_the_engine_guard_stops_outside_rtx(self):
         text = (COMPANION / '!!!!nativeloader_engine_guard.lua').read_text(encoding='utf-8')
         answer = text.find('NativeLoaderRTXStart = function() return isRTXStart end')
-        stop = text.find('if not isRTXStart then return end')
+        stop = text.find('\nif not isRTXStart then\n')
         self.assertGreater(answer, 0)
         self.assertGreater(stop, answer)
+        # ADR 0395: before it stops, it keeps the package's marked classes out of the game, and nothing else
+        block = text[stop:text.find('\n    return\nend\n', stop)]
+        for event in ('PreRegisterSENT', 'PreRegisterSWEP', 'PreRegisterTOOL'):
+            self.assertIn(f'hook.Add("{event}", "nativeloader_stand_down", standDown)', block)
+        self.assertIn('rawget(t, "NativeLoaderStandDown") == true then return false end', block)
+        self.assertNotIn('require', block)
         self.assertLess(text.find('if NativeLoaderEngineGuardAutorun then return end'), answer)
         # It sorts before every other autorun of the package, the RTX fixes' included.
         names = [p.name for p in COMPANION.glob('*.lua')] + [p.name for p in FIXES.glob('*.lua')]
@@ -112,10 +211,11 @@ class GateSourceTests(unittest.TestCase):
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class GateRunTests(unittest.TestCase):
     def test_outside_rtx_each_file_returns_before_touching_anything(self):
-        for path, _ in gated():
+        for path, gate in gated():
+            kind = gate_kind(gate)
             for rtx in ('no', 'yes'):
                 with self.subTest(path=path.relative_to(REPO).as_posix(), rtx=rtx):
-                    done = subprocess.run([LUAJIT, str(HARNESS), str(REPO), 'gate', str(path), rtx],
+                    done = subprocess.run([LUAJIT, str(HARNESS), str(REPO), 'gate', str(path), rtx, kind],
                                           capture_output=True, text=True, timeout=20)
                     self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 

@@ -26,6 +26,11 @@ class EngineGuardAutorunTests(unittest.TestCase):
     def test_only_in_this_machines_rtx_start(self):
         self.run_case('off')
 
+    def test_without_rtx_the_packages_marked_classes_are_not_registered(self):
+        # ADR 0395: an off switch left the package's tools, entities and weapons in the game, Sandbox's lamp and light
+        # replaced by the RTX fixes' own.
+        self.run_case('stand-down')
+
     def test_client_translates_the_message_and_keeps_it_for_the_other_realms(self):
         self.run_case('client')
         self.run_case('server')

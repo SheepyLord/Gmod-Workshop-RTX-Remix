@@ -13934,3 +13934,55 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
 - **The subscribed-content scan reads plain `.gma` files only**: `lists_native_manifest` opens the archive with
   `gma::read_index` on the file, without the LZMA wrapper, so a `*_legacy.bin` is never a content-only candidate; an
   allowlisted item's `_legacy.bin` is read through `package::open_archive`, LZMA included, in either layout.
+
+## A start without RTX, and RTX Water on a map of sea (2026-12-13, Claude; [ADR 0395](decisions/0395-without-rtx-the-whole-package-stands-down.md), [ADR 0396](decisions/0396-rtx-water-takes-a-maps-whole-sea.md))
+
+- **What GMod registers by itself** (read in the PoC's `garrysmod/`): every stool file is included and then registered
+  whether or not it returned early (`gamemodes/sandbox/entities/weapons/gmod_tool/stool.lua:146-167`;
+  `TOOL:CreateConVars()` runs before `hook.Run("PreRegisterTOOL", TOOL, toolmode)`, a `false` keeps it out of
+  `SWEP.Tool`); `scripted_ents.Register` asks `PreRegisterSENT` first (`lua/includes/modules/scripted_ents.lua:55`),
+  before its "invalid base entity" warning (:71-73); `weapons.Register` asks `PreRegisterSWEP` first
+  (`lua/includes/modules/weapons.lua:48`). A `return` in a folder entity's `shared.lua` ends only that file; the entry
+  points are `init.lua` and `cl_init.lua`. Autoruns run before any of them.
+- **Two things only a game showed** (the PoC, a start with `-nonativeloader` on gm_construct): the game itself refuses
+  an entity table that has neither `Type` nor `Base`, before `scripted_ents.Register` and its hook, with the console
+  line "Refusing to load <class> because it is missing Type and Base keys!" (in each realm that loads the file);
+  and an add-on's `lua/entities/gmod_lamp.lua` is loaded instead of Sandbox's `gamemodes/sandbox/entities/entities/
+  gmod_lamp.lua`, not besides it (`scripted_ents.GetStored("gmod_lamp")` was nil with the add-on's copy refused).
+  Of the package's Lua files only the RTX fixes' `gmod_lamp.lua` and `gmod_light.lua` share a path or class with the
+  game's own (checked against the PoC's `garrysmod/lua` and `gamemodes`).
+- **What ran in a start through an off switch before ADR 0395** (an audit of the seventeen parts' add-on folders):
+  the Model Hotloader required `mmdhl` at load in both realms (`overrides/installation.lua:665`), the glass loaded
+  `gmcl_nlglass_win64.dll` on any map with breakable glass (`world.lua:78` from `client.lua:156`), Seamless Portals
+  replaced `util.TraceLine` (`sh_detours.lua:28-56`), the toolgun screen the tool gun's `RenderScreen` and
+  `notification.AddLegacy`, Remove halo `halo.Add`; the Advanced Material Editor printed "Synced N persistent rule(s)
+  from the server." (`cl_40_store.lua:690`) and applied the rules; the motion importer added an "RTX Remix" tool tab
+  (`spawnmenu.AddToolMenuOption` creates a missing tab) and restored other add-ons' `sv_rpe_*` settings; 33 entity,
+  weapon and tool files registered, the RTX fixes' `gmod_lamp.lua` and `gmod_light.lua` (RTX-modified copies of an
+  older Sandbox lamp and light, no projected texture) over Sandbox's own. The ten map remasters on this machine apply
+  `r_3dsky 0`, `r_drawbatchdecals 0` and `rtx_api_map_lights_autospawn 0` at load whatever starts them.
+- **Content an off switch leaves mounted:** `remixbinary/materials/skybox/painted{bk,dn,ft,lf,rt,up}.vmt` (UnlitGeneric
+  over `skybox/g_sky_baked_*`), `nature/water_{beneath,canals_waterbeneath2,coast01_beneath,dx70_beneath}.vmt`
+  (LightmappedGeneric with `$fallbackmaterial rtx/water_beneath`), `detail/*.vmt` (Null), `lights/light_recessedcool00{1,2}.vmt`
+  (UnlitGeneric self-illuminated), `debug/debugwhite.vmt`, `debug/env_cubemap_model.vmt`; Blood Overhaul RTX's
+  `materials/decals/blood*`, `flesh/`, `alienflesh/`, `antlion/`. Lua cannot unmount a folder or change a shader.
+- **gm_thermae (Workshop 3855408641), its water:** 506 water faces of up to 2048 units on three planes, the sea at
+  z 0 (x -15360..15360, y -14848..14848, 222,313 tiles by area), a lower sea at -6400 (129,727) and a third at -14080
+  (27,186); RTX Water found 379,624 tiles. Its BSP's lumps are LZMA-compressed (Valve's `LZMA` lump header).
+- **RTX Water's limits before ADR 0396:** `cl_native.lua` refused over 128 planes, 4,096 faces, 50,000 vertices or
+  8,192 tiles (counted from Lua's own tiles); the core's `surface_limits.h` 192, 6,144, 75,000 and 12,288. Each core
+  tile held a `float water[256]` (1 KB) mask and every tile's walls were built at `setSurface` within a 64 M-probe
+  budget. Measured on gm_thermae in the PoC: refused, Lua ring ripples on 21-23 tiles (about 12,700 vertices), Lua
+  memory 360-525 MB, a start of RTX Water 1.2 s; after: the core with 379,624 tiles in 1,614 static meshes, 54-805
+  tiles simulated, a start 0.30-0.33 s, Lua memory 68-94 MB. `wavetest`: a 600 x 600-tile sea set up in 113 ms and
+  65.8 MB.
+- **Remix's translucent material** (the runtime fork): the transmittance colour, constant or texture, is decoded
+  from sRGB (`translucent_surface_material_interaction.slangh:38-41`), so RTX Water's "Clear spring"
+  (0.9, 0.96, 0.97 over 500 units) is 0.787, 0.913, 0.931 linear over 9.5 m: red is absorbed at about 0.025 a metre
+  against pure water's 0.3; "Swimming pool" (0.62, 0.89, 0.97 over 150 units) is about pure water. The diffuse layer
+  takes its colour and opacity from the transmittance texture's rgb and alpha (:131-138), attenuates both ways by
+  `mix(1, colour, opacity)` and adds in-scattered light from the volumetric radiance cache
+  (`geometry_resolver.slangh`'s `approximateDiffuseLayerRadiance`, the cache's radiance divided by 4).
+  `rtx.translucentMaterial.normalIntensity` scales every translucent material's normal map; the material has no
+  roughness. `rtx.enableDirectTranslucentShadows` and `enableIndirectTranslucentShadows` (both off) only add
+  translucent geometry to visibility rays.

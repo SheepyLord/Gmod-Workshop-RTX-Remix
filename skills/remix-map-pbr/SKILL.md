@@ -381,6 +381,11 @@ Decided or confirmed by the user:
   remasters, the user kept the office's versions, which sort first and so show on those maps too, rather
   than confining them to the office with tag textures.
 - **No add-on forces `r_forcehwlight 1`** (R3-016, 2026-10-29; the user confirmed the fix in game).
+- **Nothing without RTX** (2026-12-13, the user's report: launched with `-nonativeloader`, Thermae RTX still turned
+  `r_3dsky` off): the add-on's client realm returns before anything unless `NATIVELOADER_VERIFIED_MULTIPLAYER` or
+  `NativeLoaderRTXStart()` says RTX started; its server realm, after `AddCSLuaFile`, returns when
+  `NativeLoaderRTXStart()` says no. The code is in `references/pipeline.md` ("Nothing without RTX"; the native
+  loader's ADR 0395).
 - No size limit on a remaster's resources (said in all four requests); performance still counts.
 - **Low-resolution textures may be replaced, not only upscaled** (lestnicha3, 2026-11-08: "You don't have to
   stick on the textures on the original map ... you could upscale or replace them", free resources
@@ -539,6 +544,7 @@ calling them standards for a new map):
   on the last build lists nothing but tone changes or near-flat panels, each looked at against its source.
 - A frame-time table, stock against remaster in one session, median and slowest region, with the noise.
 - Load time from the `map` command, and that the addon's `created` line appears with no Lua errors.
+- A start through `-nonativeloader` on the map: no line of the add-on, no setting changed (`r_3dsky` as before).
 - Outdoors at noon the sky is the sky: look straight up (a map's own skybox copy is a dark cube until marked; lessons,
   GM).
 - Unloading the map puts back every Remix option and engine setting it changed; nothing forced that R3-016

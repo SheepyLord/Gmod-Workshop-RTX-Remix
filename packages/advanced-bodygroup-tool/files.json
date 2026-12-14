@@ -23,14 +23,24 @@
    "imported": "2026-10-30T11:10:21+00:00"
   },
   "!advanced_bodygroup_tool/lua/weapons/gmod_tool/stools/advanced_bodygroup.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-bodygroup-tool\\!advanced_bodygroup_tool\\lua\\weapons\\gmod_tool\\stools\\advanced_bodygroup.lua",
+   "source": "<repo>\\out\\wtr\\import\\advanced-bodygroup-tool\\!advanced_bodygroup_tool\\lua\\weapons\\gmod_tool\\stools\\advanced_bodygroup.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
     "dirty": false
    },
-   "imported": "2026-11-05T22:31:19+00:00"
+   "imported": "2026-12-14T00:01:42+00:00"
+  },
+  "!advanced_bodygroup_tool/lua/autorun/advanced_bodygroup_tool.lua": {
+   "source": "<repo>\\out\\wtr\\import\\advanced-bodygroup-tool\\!advanced_bodygroup_tool\\lua\\autorun\\advanced_bodygroup_tool.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
+   },
+   "imported": "2026-12-14T00:01:42+00:00"
   }
  },
  "files": {
@@ -59,15 +69,15 @@
    "stored": "plain"
   },
   "!advanced_bodygroup_tool/lua/autorun/advanced_bodygroup_tool.lua": {
-   "size": 36178,
-   "sha256": "6041ac5cb5ecd228ee560c78e0fd1201c0df857e5d9120abf5e7c7b5f555b2c5",
-   "mtime_ns": 1793917864095246600,
+   "size": 36459,
+   "sha256": "b1ee63057888f87f8700456824d2398592477d3dc3c3f9665ec0c6c26e418b86",
+   "mtime_ns": 1797203170481934900,
    "stored": "plain"
   },
   "!advanced_bodygroup_tool/lua/weapons/gmod_tool/stools/advanced_bodygroup.lua": {
-   "size": 20641,
-   "sha256": "485c47824058107eeba16b1cb11a5d31ed161693bee0cc4f7881f074f2d80bf1",
-   "mtime_ns": 1793916111060565100,
+   "size": 20880,
+   "sha256": "040f607dbc9c2d6accbd79b4c2db16a444fccaa130a7fb0de243f8c0e1af4fc7",
+   "mtime_ns": 1797203170491453900,
    "stored": "plain"
   }
  }

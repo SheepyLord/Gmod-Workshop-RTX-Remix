@@ -1980,6 +1980,7 @@ msgstr "Pour utiliser à nouveau RTX Remix, remettez winmm.dll dans GarrysMod\\b
 
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:32
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:45
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
 msgid "OK"
 msgstr "D'accord"
@@ -3996,6 +3997,80 @@ msgstr "%s Go"
 msgid "%s MB"
 msgstr "%s Mo"
 
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:26
+msgid "wsock32.dll only hands the start to winmm.dll now, so Windows Defender no longer mistakes it for a threat."
+msgstr "wsock32.dll ne fait plus que passer le démarrage à winmm.dll : Windows Defender ne le prend plus pour une menace."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:29
+msgid "Switching Steam accounts, or a full check of your RTX content, takes seconds instead of up to an hour, and no longer rewrites gigabytes on your disk."
+msgstr "Changer de compte Steam ou vérifier entièrement votre contenu RTX prend quelques secondes au lieu d'une heure, sans réécrire des gigaoctets sur votre disque."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:30
+msgid "Ready for the RTX package's coming format, which Garry's Mod reads by itself: the switch will not unpack everything again."
+msgstr "Prêt pour le prochain format du paquet RTX, que Garry's Mod lit lui-même : le passage ne décompressera pas tout à nouveau."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:31
+msgid "Runs on Linux with Proton."
+msgstr "Fonctionne sous Linux avec Proton."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:32
+msgid "Accepts larger content packs, such as maps with thousands of textures."
+msgstr "Accepte des packs de contenu plus grands, comme des cartes aux milliers de textures."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:37
+#, c-format
+msgid "RTX Remix loader update: %s"
+msgstr "Mise à jour du chargeur RTX Remix : %s"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:38
+msgid "Getting the update ready..."
+msgstr "Préparation de la mise à jour..."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:39
+msgid "It will be installed when you close Garry's Mod."
+msgstr "Elle sera installée quand vous fermerez Garry's Mod."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:40
+msgid "A new loader is ready to install. It is installed when you close Garry's Mod."
+msgstr "Un nouveau chargeur est prêt à être installé. Il s'installe quand vous fermez Garry's Mod."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:41
+#, c-format
+msgid "The update could not be prepared: %s"
+msgstr "La mise à jour n'a pas pu être préparée : %s"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:42
+msgid "Not installed. You can install it later with Check for a loader update in the RTX Remix diagnostics."
+msgstr "Non installée. Vous pourrez l'installer plus tard avec « Rechercher une mise à jour du chargeur » dans les diagnostics RTX Remix."
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:43
+msgid "What's new"
+msgstr "Nouveautés"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:44
+msgid "Don't install"
+msgstr "Ne pas installer"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:46
+msgid "Install"
+msgstr "Installer"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:47
+msgid "Not now"
+msgstr "Pas maintenant"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:48
+msgid "Skip this version"
+msgstr "Ignorer cette version"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:49
+msgid "Review update"
+msgstr "Examiner la mise à jour"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:50
+msgid "Install loader updates automatically"
+msgstr "Installer automatiquement les mises à jour du chargeur"
+
 #: nativeloader/lua/nativeloader/menu/loading_status.lua:18
 msgid "Loading…"
 msgstr "Chargement…"
@@ -4110,24 +4185,24 @@ msgstr "Je comprends, continuer"
 msgid "Back"
 msgstr "Retour"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:26
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
 msgid "NikNaks on the Workshop"
 msgstr "NikNaks sur le Workshop"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
 msgid "RTX Remix reads map data with NikNaks, a library by Nak2. Please subscribe to it on the Workshop."
 msgstr "RTX Remix lit les données des cartes avec NikNaks, une bibliothèque de Nak2. Merci de vous y abonner sur le Workshop."
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
 msgid "Open NikNaks"
 msgstr "Ouvrir NikNaks"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
 msgid "Hide"
 msgstr "Masquer"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:31
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
 msgid "Don't show again"
 msgstr "Ne plus afficher"

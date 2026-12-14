@@ -30,13 +30,21 @@ target_compile_definitions(nl_proxy_tests PRIVATE
 
 # What the synthetic game does once it runs (the probes, the marker): one copy for both stand-ins.
 # The SDK import library gives whatever links it a real static WINMM.dll import.
+# ADR 0394: the RTX client module's automatic consent (loader/client/update_consent.cpp, the loader's own review and
+# consent code) with the test seams, for the synthetic game's --auto-update and --auto-withdraw probes. The binaries that
+# run it take the test key (nl_test_keys), as the test proxies do.
+add_library(nl_client_update_test STATIC ../../client/update_consent.cpp ../update_image.cpp ../update_package.cpp)
+target_compile_definitions(nl_client_update_test PRIVATE NL_TEST_HOOKS)
+target_include_directories(nl_client_update_test PUBLIC "${PROJECT_SOURCE_DIR}/loader/client"
+  PRIVATE "${PROJECT_SOURCE_DIR}/loader/proxy")
+target_link_libraries(nl_client_update_test PUBLIC nl_client_catalog nl_proxy_logic nl_core PRIVATE nl_build_options)
 add_library(nl_proxy_host_logic STATIC host_logic.cpp activation_probe.cpp session_probe.cpp)
-target_sources(nl_proxy_host_logic PRIVATE update_probe.cpp)
+target_sources(nl_proxy_host_logic PRIVATE update_probe.cpp auto_update_probe.cpp)
 target_compile_definitions(nl_proxy_host_logic PRIVATE NL_TEST_HOOKS)
 target_include_directories(nl_proxy_host_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(nl_proxy_host_logic PUBLIC nl_core winmm PRIVATE nl_build_options)
+target_link_libraries(nl_proxy_host_logic PUBLIC nl_client_update_test nl_core winmm PRIVATE nl_build_options)
 # The x86-64 branch's bin\win64\gmod.exe: the loader's winmm.dll loads with it.
-add_executable(nl_proxy_host host.cpp)
+add_executable(nl_proxy_host host.cpp $<TARGET_OBJECTS:nl_test_keys>)
 target_link_libraries(nl_proxy_host PRIVATE nl_proxy_host_logic nl_build_options)
 add_executable(nl_fallback_host fallback_host.cpp)
 target_link_libraries(nl_fallback_host PRIVATE nl_proxy_host_logic nl_build_options)
@@ -60,7 +68,7 @@ add_executable(nl_main_host WIN32 main_host.cpp)
 target_compile_definitions(nl_main_host PRIVATE NL_TEST_HOOKS)
 target_link_libraries(nl_main_host PRIVATE nl_build_options winmm)
 function(nl_launcher_fixture target entry)
-  add_library(${target} SHARED fixture_launcher.cpp ${ARGN})
+  add_library(${target} SHARED fixture_launcher.cpp $<TARGET_OBJECTS:nl_test_keys> ${ARGN})
   target_link_libraries(${target} PRIVATE nl_proxy_host_logic nl_build_options wsock32 shell32)
   # Each export has exactly the form its test asks for, even in a Debug build.
   target_link_options(${target} PRIVATE /INCREMENTAL:NO "/EXPORT:${entry}")

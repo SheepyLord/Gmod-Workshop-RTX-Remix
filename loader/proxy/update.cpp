@@ -44,6 +44,20 @@ bool off(const Path& root) {
          (GetEnvironmentVariableW(L"NATIVE_LOADER_DISABLE", env, 4) == 1 && env[0] == L'1') ||
          fs::stat(root / L"native-loader/disable").exists || !config::load(root).enabled;
 }
+#ifdef NL_UPDATE_CONSENT_ONLY
+// ADR 0394: the RTX client module compiles this file's review, consent and withdrawal (loader/client/update_consent.cpp)
+// and runs them in the game for the loader that started it. "The running bootstrap" is then that loader's DLL, which the
+// module found by its place in the game before any of this runs.
+HMODULE consent_bootstrap{};
+Path module() {
+  need(consent_bootstrap != nullptr, "The bootstrap module could not be identified.");
+  std::wstring path(kPathCapacity, L'\0');
+  const auto n = GetModuleFileNameW(consent_bootstrap, path.data(), kPathCapacity);
+  need(n && n < kPathCapacity, "The bootstrap location is unavailable.");
+  path.resize(n);
+  return path;
+}
+#else
 Path module() {
   HMODULE self{};
   need(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -55,6 +69,7 @@ Path module() {
   path.resize(n);
   return path;
 }
+#endif
 using Held = std::unique_ptr<u::Lease>;
 // Tries a lock for up to `ms`; null if it stays taken.
 Held hold(const Path& root, std::string_view rel, bool shared, ULONGLONG ms) {
@@ -136,6 +151,7 @@ void launch(const Path& root, u::WindowsStore& store, const std::string& hash) {
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
 }
+#ifndef NL_UPDATE_CONSENT_ONLY
 // The helper of the loader that gave consent does every later step, the rollback of a failed trial included:
 // never the copy of a loader whose start-up just failed.
 void launch_saved(const Path& root, u::WindowsStore& disk, const u::Journal& j) {
@@ -151,6 +167,7 @@ void launch_saved(const Path& root, u::WindowsStore& disk, const u::Journal& j) 
   }
   throw std::runtime_error("The saved helper of the previous loader is missing. Follow the manual repair steps.");
 }
+#endif
 Review fetch(u::Transport& net, std::string_view from) {
   Review result;
   result.source = std::string(from);
@@ -197,6 +214,7 @@ void remember(u::WindowsStore& disk, u::History& h, const Review& signed_record)
   u::accept(h, r);
   u::save(disk, h);
 }
+#ifndef NL_UPDATE_CONSENT_ONLY
 void images(const Path& root, const std::string& dir, const u::Journal& j, bool original) {
   for (std::size_t i = 0; i < 2; ++i) {
     const auto rel = dir + std::string(u::names[i]) + ".dll";
@@ -226,6 +244,7 @@ bool released(const Path& root) {
   }
   return true;
 }
+#endif
 // M5: what an update leaves behind once it is over, except the one backup (and the helper that can restore it)
 // that a committed update keeps until the next one. Best effort: whatever is busy stays for the next time.
 void cleanup(u::WindowsStore& disk, const u::Journal& j) noexcept {
@@ -293,6 +312,7 @@ void cancel(const Path& root, u::WindowsStore& disk, u::Journal& j, std::string_
   finish(disk, j);
   log(root, why);
 }
+#ifndef NL_UPDATE_CONSENT_ONLY
 void recover(const Path& root, u::WindowsStore& disk, u::Journal& j, u::History& history) {
   auto staged = u::stage(j.consent);
   if (!disk.read(staged + "loader-update.json", u::record_cap))
@@ -579,16 +599,19 @@ void run_helper(bool repair) noexcept {
     }
   }
 }
+#endif
 }  // namespace
 void log(const Path& root, std::string_view message) noexcept {
   try {
     std::string text = "loader.update=" + std::string(message.substr(0, 1024)) + "\r\n";
+#ifndef NL_UPDATE_CONSENT_ONLY  // the RTX client module runs in the game, never as the helper's host
     if (observer::host() && !message.starts_with("The update helper ")) {
       try {
         u::WindowsStore(root).write("native-loader/updates/last-result.txt", message.substr(0, 1024));
       } catch (...) {
       }
     }
+#endif
     for (const char* rel : {"native-loader/updates/update.log", "native-loader/logs/loader.log"}) {
       fs::refuse_links(root, rel);
       const auto path = fs::long_path(fs::join(root, rel));
@@ -689,6 +712,7 @@ Review review(bool online) {
   if (!result.message.empty()) log(root, result.message);
   return result;
 }
+#ifndef NL_UPDATE_CONSENT_ONLY
 std::optional<status::LoaderOffer> package_offer(const Path& root, const journal::Generation& generation,
                                                  const config::Config& config) noexcept {
   try {
@@ -730,6 +754,7 @@ std::optional<status::LoaderOffer> package_offer(const Path& root, const journal
   }
   return {};
 }
+#endif
 void install(const Review& reviewed, bool deliberate) {
   const Path root(g_bootstrap.root);
   need(enabled && reviewed.record && !reviewed.pending &&
@@ -760,7 +785,11 @@ void install(const Review& reviewed, bool deliberate) {
     cancel(root, disk, j, "Windows could not start the updater helper. The approval was cancelled.");
     throw;
   }
+#ifdef NL_UPDATE_CONSENT_ONLY
+  log(root, "Automatic loader updates approved the two verified DLLs for installation after exit (ADR 0394).");
+#else
   log(root, "The player approved the two verified DLLs for installation after exit.");
+#endif
 }
 void withdraw() {
   const Path root(g_bootstrap.root);
@@ -771,6 +800,20 @@ void withdraw() {
   need(j && j->phase == u::Phase::pending, "No approved update is waiting. Nothing was changed.");
   cancel(root, disk, *j, "The player withdrew the approved update. Nothing was replaced.");
 }
+#ifdef NL_UPDATE_CONSENT_ONLY
+// ADR 0394: the context the RTX client module gives the review, consent and withdrawal above: the game's root, which of
+// the two DLLs runs the loader and its module, and that this start of the loader may update (its own checks passed).
+void consent_context(const Path& root, Proxy proxy, HMODULE bootstrap) {
+  const auto text = root.wstring();
+  need(!text.empty() && text.size() < kPathCapacity && bootstrap != nullptr, "The game is not ready for an update.");
+  std::fill(std::begin(g_bootstrap.root), std::end(g_bootstrap.root), L'\0');
+  std::copy(text.begin(), text.end(), g_bootstrap.root);
+  g_bootstrap.proxy = proxy;
+  consent_bootstrap = bootstrap;
+  enabled = true;
+}
+}  // namespace nl::proxy::updater
+#else
 void open_page(const Review& reviewed) {
   need(reviewed.record.has_value(), "No verified release page is available.");
   const auto& r = *reviewed.record;
@@ -945,3 +988,4 @@ extern "C" __declspec(dllexport) void CALLBACK NativeLoaderUpdateW(HWND, HINSTAN
 extern "C" __declspec(dllexport) void CALLBACK NativeLoaderRepairW(HWND, HINSTANCE, LPWSTR args, int) {
   if (!args || !*args) nl::proxy::updater::run_helper(true);
 }
+#endif  // NL_UPDATE_CONSENT_ONLY

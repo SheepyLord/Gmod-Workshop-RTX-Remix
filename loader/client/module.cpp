@@ -12,6 +12,8 @@
 #include "stock_lua.h"
 #include "system_facts.h"
 #include "update_request.h"
+#include "update_consent.h"
+#include "nl/loader_update.h"
 #include "poll.h"
 #include "prelude.h"
 #include "nl/fs.h"
@@ -834,6 +836,67 @@ LUA_FUNCTION_STATIC(MenuDiskSpace) {
   LUA->SetField(-2, "packages");
   return 1;
 }
+// ADR 0394: automatic loader updates, for the companion's loader update notice (lua/nativeloader/menu/loader_update.lua).
+// Menu realm only, and only through the menu scripts' own API table: nothing else in the game can call them.
+// loader_update_state() returns { work, version, message, journal, journal_version, loader, offered, can_install,
+// why_not, no_offer }; loader_update_install() and loader_update_withdraw() start the loader's own consent or withdrawal
+// on a thread of their own and return whether they started; loader_update_choices() returns { automatic, declined =
+// { versions } }; loader_update_choose(automatic[, declined version]) keeps the player's choice and returns whether it
+// was written.
+bool update_realm(ILuaBase* LUA) { return catalog && LUA == menu; }
+LUA_FUNCTION_STATIC(MenuLoaderUpdateState) {
+  if (!update_realm(LUA)) return 0;
+  namespace au = nl::client::auto_update;
+  const auto work = au::state();
+  const auto journal = au::journal_state(verified_root);
+  const auto e = au::eligibility(verified_root);
+  LUA->CreateTable();
+  const auto field = [&](const char* key, const std::string& value) { LUA->PushString(value.c_str()); LUA->SetField(-2, key); };
+  field("work", work.work); field("version", work.version); field("message", work.message);
+  field("journal", journal.first); field("journal_version", journal.second);
+  field("loader", e.loader); field("offered", e.offered); field("why_not", e.why_not); field("no_offer", e.no_offer);
+  LUA->PushBool(e.can_install()); LUA->SetField(-2, "can_install");
+  return 1;
+}
+LUA_FUNCTION_STATIC(MenuLoaderUpdateInstall) {
+  LUA->PushBool(update_realm(LUA) && nl::client::auto_update::start_install(verified_root));
+  return 1;
+}
+LUA_FUNCTION_STATIC(MenuLoaderUpdateWithdraw) {
+  LUA->PushBool(update_realm(LUA) && nl::client::auto_update::start_withdraw(verified_root));
+  return 1;
+}
+LUA_FUNCTION_STATIC(MenuLoaderUpdateChoices) {
+  if (!update_realm(LUA)) return 0;
+  const auto choices = nl::client::auto_update::load_choices(verified_root);
+  LUA->CreateTable();
+  LUA->PushBool(choices.automatic); LUA->SetField(-2, "automatic");
+  LUA->CreateTable();
+  double index = 0;
+  for (const auto& version : choices.declined) {
+    LUA->PushNumber(++index); LUA->PushString(version.c_str()); LUA->SetTable(-3);
+  }
+  LUA->SetField(-2, "declined");
+  return 1;
+}
+LUA_FUNCTION_STATIC(MenuLoaderUpdateChoose) {
+  namespace au = nl::client::auto_update;
+  if (!update_realm(LUA) || !LUA->IsType(1, Type::Bool)) { LUA->PushBool(false); return 1; }
+  auto choices = au::load_choices(verified_root);
+  choices.automatic = LUA->GetBool(1);
+  if (LUA->IsType(2, Type::String)) {
+    unsigned int length = 0;
+    const char* text = LUA->GetString(2, &length);
+    const std::string version = text ? std::string(text, length) : std::string{};
+    if (!nl::update::valid_version(version)) { LUA->PushBool(false); return 1; }
+    if (!au::declined(choices, version)) {
+      if (choices.declined.size() == au::kMaxDeclined) choices.declined.erase(choices.declined.begin());
+      choices.declined.push_back(version);
+    }
+  }
+  LUA->PushBool(au::save_choices(verified_root, choices));
+  return 1;
+}
 // ADR 0335: this computer's Windows build, processor, memory and graphics adapters, read when asked, so the
 // companion's menu can compare them with RTX Remix's minimum specification. Menu realm only; reads. Returns
 // { windows = { major, minor, build }, processor = { name, vendor, family, model, cores, threads },
@@ -896,6 +959,11 @@ unsigned run_menu_scripts(ILuaBase* lua) {
   lua->PushCFunction(MenuSteamState); lua->SetField(-2, "rtx_steam_state");
   lua->PushCFunction(MenuDiskSpace); lua->SetField(-2, "disk_space");
   lua->PushCFunction(MenuSystem); lua->SetField(-2, "system");
+  lua->PushCFunction(MenuLoaderUpdateState); lua->SetField(-2, "loader_update_state");
+  lua->PushCFunction(MenuLoaderUpdateInstall); lua->SetField(-2, "loader_update_install");
+  lua->PushCFunction(MenuLoaderUpdateWithdraw); lua->SetField(-2, "loader_update_withdraw");
+  lua->PushCFunction(MenuLoaderUpdateChoices); lua->SetField(-2, "loader_update_choices");
+  lua->PushCFunction(MenuLoaderUpdateChoose); lua->SetField(-2, "loader_update_choose");
   lua->PushString(rtx_item.c_str()); lua->SetField(-2, "rtx_item");
   lua->SetField(GarrysMod::Lua::INDEX_GLOBAL, kMenuApi);
   unsigned ran = 0;

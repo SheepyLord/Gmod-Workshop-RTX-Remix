@@ -718,6 +718,7 @@ lua/nativeloader/map_sky.lua
 lua/nativeloader/menu/branch_notice.lua
 lua/nativeloader/menu/disk_space.lua
 lua/nativeloader/menu/load_accel.lua
+lua/nativeloader/menu/loader_update.lua
 lua/nativeloader/menu/loading_status.lua
 lua/nativeloader/menu/multiplayer_cheats.lua
 lua/nativeloader/menu/multiplayer_notice.lua

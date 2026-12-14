@@ -1980,6 +1980,7 @@ msgstr "若要再次使用 RTX Remix，請將 winmm.dll 放回 GarrysMod\\bin\\w
 
 #: nativeloader/lua/autorun/server/nativeloader_leftovers.lua:32
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:33
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:45
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:33
 msgid "OK"
 msgstr "確定"
@@ -3996,6 +3997,80 @@ msgstr "%s GB"
 msgid "%s MB"
 msgstr "%s MB"
 
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:26
+msgid "wsock32.dll only hands the start to winmm.dll now, so Windows Defender no longer mistakes it for a threat."
+msgstr "wsock32.dll 現在只把啟動交給 winmm.dll，因此 Windows Defender 不會再把它誤認為威脅。"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:29
+msgid "Switching Steam accounts, or a full check of your RTX content, takes seconds instead of up to an hour, and no longer rewrites gigabytes on your disk."
+msgstr "切換 Steam 帳戶或完整檢查 RTX 內容只需幾秒，不再長達一小時，也不再在磁碟上重寫數 GB 資料。"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:30
+msgid "Ready for the RTX package's coming format, which Garry's Mod reads by itself: the switch will not unpack everything again."
+msgstr "已為 RTX 套件即將採用、Garry's Mod 可直接讀取的新格式做好準備：切換時不會再全部重新解包。"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:31
+msgid "Runs on Linux with Proton."
+msgstr "可在 Linux 上透過 Proton 執行。"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:32
+msgid "Accepts larger content packs, such as maps with thousands of textures."
+msgstr "支援更大的內容包，例如含有數千張貼圖的地圖。"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:37
+#, c-format
+msgid "RTX Remix loader update: %s"
+msgstr "RTX Remix 載入器更新：%s"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:38
+msgid "Getting the update ready..."
+msgstr "正在準備更新……"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:39
+msgid "It will be installed when you close Garry's Mod."
+msgstr "關閉 Garry's Mod 時會自動安裝。"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:40
+msgid "A new loader is ready to install. It is installed when you close Garry's Mod."
+msgstr "新的載入器可以安裝了，會在你關閉 Garry's Mod 時安裝。"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:41
+#, c-format
+msgid "The update could not be prepared: %s"
+msgstr "無法準備更新：%s"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:42
+msgid "Not installed. You can install it later with Check for a loader update in the RTX Remix diagnostics."
+msgstr "未安裝。之後可在 RTX Remix 診斷面板中用「檢查載入器更新」安裝。"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:43
+msgid "What's new"
+msgstr "更新內容"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:44
+msgid "Don't install"
+msgstr "不安裝"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:46
+msgid "Install"
+msgstr "安裝"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:47
+msgid "Not now"
+msgstr "以後再說"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:48
+msgid "Skip this version"
+msgstr "略過此版本"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:49
+msgid "Review update"
+msgstr "檢視更新"
+
+#: nativeloader/lua/nativeloader/menu/loader_update.lua:50
+msgid "Install loader updates automatically"
+msgstr "自動安裝載入器更新"
+
 #: nativeloader/lua/nativeloader/menu/loading_status.lua:18
 msgid "Loading…"
 msgstr "正在載入…"
@@ -4110,24 +4185,24 @@ msgstr "我已了解，繼續"
 msgid "Back"
 msgstr "返回"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:26
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
 msgid "NikNaks on the Workshop"
 msgstr "工作坊中的 NikNaks"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:27
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
 msgid "RTX Remix reads map data with NikNaks, a library by Nak2. Please subscribe to it on the Workshop."
 msgstr "RTX Remix 使用 Nak2 撰寫的函式庫 NikNaks 讀取地圖資料。請在工作坊訂閱 NikNaks。"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:28
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
 msgid "Open NikNaks"
 msgstr "開啟 NikNaks"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:29
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:22
 msgid "Hide"
 msgstr "隱藏"
 
-#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:30
+#: nativeloader/lua/nativeloader/menu/niknaks_note.lua:31
 #: nativeloader/lua/nativeloader/menu/pbr_note.lua:23
 msgid "Don't show again"
 msgstr "不再顯示"

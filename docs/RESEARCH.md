@@ -13934,3 +13934,28 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
 - **The subscribed-content scan reads plain `.gma` files only**: `lists_native_manifest` opens the archive with
   `gma::read_index` on the file, without the LZMA wrapper, so a `*_legacy.bin` is never a content-only candidate; an
   allowlisted item's `_legacy.bin` is read through `package::open_archive`, LZMA included, in either layout.
+
+## Loader updates without the window (2026-12-12, Claude; [ADR 0394](decisions/0394-loader-updates-install-by-default.md))
+
+- **Released loaders take consent only from their window.** Loaders 1.0.4 and 1.0.5 export `NativeLoaderReviewUpdate`
+  and `NativeLoaderCheckForUpdate` (both open the native window on a thread of its own; `request()` keeps one window
+  and ignores a second request within 30 s) and the helper's `NativeLoaderUpdateW` and `NativeLoaderRepairW`. The
+  window's Install (control 101, disabled until the review finishes; "Later" is `IDCANCEL`) runs `install()`; the same
+  button reads "Withdraw" when an approval is waiting and "Reinstall" for a version rolled back on this computer.
+- **A consent is files.** `install()` stages the two DLLs and the signed record under
+  `native-loader/updates/stage/<digest>/`, copies the running loader to `native-loader/updates/helper-<sha256>.dll`,
+  writes `native-loader/updates/journal.json` in phase `pending` (`u::prepare_consent`) and starts the helper with
+  `rundll32`; a later start that finds `pending` with the old pair starts the saved helper itself
+  (`u::start` -> `retry_after_exit`).
+- **The update code did not change from v1.0.4 to `main` (1.1.0)**: `git diff v1.0.4 HEAD` over `loader/proxy/update*.cpp`,
+  `update.h`, `loader/core/src/update_*.cpp`, `loader_update.cpp` and their headers is empty.
+- **Both DLLs or no self-update.** `u::installed_version` refuses a pair with a missing file ("The installed loader cannot
+  update itself"), so a 1.0.4 whose `wsock32.dll` Windows Defender removed is never offered a delivered update
+  (`package_offer` reports none) and keeps the loader's own reminder.
+- **Compile guards leave the loader alone.** Built with and without the `NL_UPDATE_CONSENT_ONLY` guards in
+  `update.cpp`, `winmm.dll` and `wsock32.dll` have byte-identical `.text`, `.pdata`, `.rsrc` and `.reloc`; `.rdata` and
+  `.data` differ only in the CodeView record, time stamps and MSVC's anonymous-namespace names (`?A0x<hash>`, a hash
+  of the build folder).
+- **The companion's menu scripts run before the loader's reminder reads its state**, so a script can keep the reminder
+  away for a start by setting `_G.NativeLoaderUpdateSession` to `status.json`'s `session_token` (what
+  `menu_choices.lua` compares).

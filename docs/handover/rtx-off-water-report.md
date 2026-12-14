@@ -5,7 +5,7 @@ Claude, 2026-12-13, a side session of the coordinating session, on the branch `r
 relayed by the coordinating session. Package only: no loader change. Decisions:
 [ADR 0395](../decisions/0395-without-rtx-the-whole-package-stands-down.md),
 [ADR 0396](../decisions/0396-rtx-water-takes-a-maps-whole-sea.md),
-[ADR 0397](../decisions/0397-rtx-water-looks-like-water.md) (proposed: it waits for the user's verdict on the
+[ADR 0397](../decisions/0397-rtx-water-looks-like-water.md) (accepted by the user's "Keep the look" after the
 screenshots).
 
 ## 1. `-nonativeloader` and what still ran
@@ -108,8 +108,8 @@ Measured in the PoC with the user's map, before and after (details in ADR 0396 a
 
 ## Left for the coordinating session and the user
 
-- The branch is not merged, pushed or uploaded. The look change is its own commit (ADR 0397), so it can be merged with
-  the rest or dropped on the user's word.
+- The branch is not merged, pushed or uploaded. The look change is its own commit (ADR 0397); the user's answer to the
+  screenshots was "Keep the look", so it is merged with the rest.
 - Thermae RTX's two gate lines (notes folder, `thermae-rtx-gate.md`) for the map session or the user; the other packs
   at their next build.
 
@@ -139,10 +139,10 @@ What I found (ADR 0397; numbers in RESEARCH, "RTX Water's look against water's p
   under 1 %, in a launch whose runtime log shows it on. Water in shade or over deep floors stays dark: the translucent
   material has no scattering of its own.
 
-**The screenshots** for the user's verdict, before (the published package) and after (this branch), same light and
+**The screenshots** the user saw before answering "Keep the look", before (the published package) and after (this branch), same light and
 camera, in `out\wtr\sheets\ba\` of the worktree (sent to the user on 2026-12-13): `1-drops-pool.jpg` (five drops),
 `2-default-halo10.jpg` and `4-default-halo11.jpg` (Thermae's default water, pool with ripples, in sun and shade),
-`3-clear-spring.jpg` (Clear spring, calm). The new speeds do not show in a still: they wait for the user in game. The
+`3-clear-spring.jpg` (Clear spring, calm). The new speeds do not show in a still: the user sees them in game. The
 look commit adds `test_rtx_water_look.py`: the Lua data and the mod layer agree for all 18 tags, no type is clearer
 than pure water, no layer scrolls slower than water's slowest wave; it fails on the published data.
 

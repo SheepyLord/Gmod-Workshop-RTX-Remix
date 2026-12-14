@@ -6,8 +6,8 @@ With `-nonativeloader` (or any off switch) every autorun of the package returns 
 and tools are not registered, Sandbox's lamp and light the game's again; the map skill's add-ons get the same gate
 (ADR 0395). RTX Water's native core takes a map's whole sea: gm_thermae's 379,624 tiles simulated instead of ring
 ripples, its start 1.2 s to 0.3 s and its Lua memory 360-525 MB to about 90 MB (ADR 0396, the core's fourth patch).
-Its look: the wave layers scroll at water's speeds and Clear spring absorbs as pure water does (ADR 0397, proposed
-for the user's verdict on the screenshots). Branch `rtx-off-water`, not merged. [Report](handover/rtx-off-water-report.md).
+Its look: the wave layers scroll at water's speeds and Clear spring absorbs as pure water does (ADR 0397; the
+user's "Keep the look" after the before and after screenshots). Branch `rtx-off-water`, not merged. [Report](handover/rtx-off-water-report.md).
 
 **The QoL round of 2026-12-10.** Ten requests of the user, given by the coordinating session; package only. The Model
 Hotloader's library shows heights in metres, keeps each tab's place and puts the player's folders under Users (ADR

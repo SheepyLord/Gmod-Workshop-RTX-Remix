@@ -1,6 +1,6 @@
 # 0397: RTX Water looks like water: pure water's clarity and ripples at water's speeds
 
-- Status: Proposed 2026-12-13 (package only), for the user's verdict on the before and after screenshots
+- Status: Accepted 2026-12-13 (package only), by the user's "Keep the look" after the before and after screenshots
 - Decided by: the user's report of 2026-12-13, relayed by the coordinating session: "RTX Water looks like oil rather
   than water. Refine its look: its Remix material, colour and absorption, roughness, transmission, normals and the
   like", with screenshots shown to the user before the look change is published. Claude choosing how, from

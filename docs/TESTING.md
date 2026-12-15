@@ -275,6 +275,38 @@ pinned when the forwarder is freed.
 Before a release is announced, Windows Defender on a test computer checks its files with
 [`tools/av_check.py`](../tools/av_check.py.md): the candidate before the tag, the published files (marked as a browser
 download, after a wait) before the release is marked latest and packaged ([docs/releases/README.md](releases/README.md)).
+## Before an upload or a loader release: the dev branch and Windows Defender (2026-12-14)
+
+The user, 2026-12-14: "In the future, we should also test our package in dev branch, and report if it breaks in the dev
+branch. The virus scan should be done to the .gma, and the unpacked gma for a workshop release. If for loader update,
+the .zip and unzipped zip should also be scanned." ([ADR 0399](decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md))
+
+**A Workshop upload** (a merge into `main` that changes the RTX package's inputs, which the push publishes at once; a
+content pack's upload too). Before the push, with the package built from the branch (`tools\build_package.py
+--require-nlctl --out <folder>`, the same content the publisher builds):
+
+1. The gate, and the package in the PoC as the [Release QA protocol](#release-qa-protocol-field-install-r4) says.
+2. **The dev branch.** The same `.gma` in the dev branch's test copy (its place and depot manifests:
+   [docs/ENVIRONMENT.md](ENVIRONMENT.md)), holding `out\r10\poc.lock`: `python tools\poc_session.py --root <dev copy>
+   --evidence <folder> install --allow-local <the .gma> --remix on --replace-config`, a run to gm_construct with
+   `--addons` and whatever the change needs, then `uninstall` with the copy's `--manifest` files. It passes when the map
+   loads, the game quits normally, RTX is active, there is no Lua error and the engine guard's and the fixes' logs show
+   nothing new. **A break on the dev branch is reported to the user** with its evidence before the push, and the
+   default branch's copy is checked too: the dev branch shows what the default branch gets next. First compare the
+   copy's build with the dev branch's current one (SteamDB's page of app 4000, or `steamcmd +login anonymous
+   +app_info_print 4000`, which lists each branch's build; running steamcmd downloads its update, so ask first). An older
+   copy is named in the report: only a Steam install switched to the dev branch can fetch the new build, which is the
+   user's to do (the copy of 2026-12-02 was made that way).
+3. **Windows Defender on the `.gma` and its unpacked files**: `python tools\av_check.py --copy --wait 300
+   --remove-copies <the .gma>` scans the archive and, in one run of the scanner, every file unpacked from it the way
+   the loader deploys and the game mounts it (the RTX package of 2026-12-14, 2,408 files: 5 min 42 s, 5 min of it the
+   wait). A detection stops the upload: hold the item (`python tools\publish_workshop.py --hold "<reason>"`) and
+   tell the user.
+
+**A loader release**: [docs/releases/README.md](releases/README.md): the bundle `.zip` with its unzipped files before the
+tag and after the release, and the published files started on the x86-64, default and dev branches' copies, a dev
+break reported the same way.
+
 ## The loader on the main branches: both layouts, both files ([ADR 0308](decisions/0308-the-loader-on-the-main-branches.md))
 
 What proves the two-file bootstrap, from the cheapest check to a game session.

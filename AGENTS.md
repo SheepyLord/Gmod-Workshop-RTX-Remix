@@ -118,6 +118,12 @@ SteamVR running and unchanged and take both shared locks.
      git-lfs is refused). The package's content comes from `packages/` and its native binaries from
      the sources `runtime/`, `tools/ci/pins.json` and this repository name, so a part changes only by a
      change committed here; the add-ons' own repositories do not reach the item.
+   - **Before an upload or a loader release** (the user, 2026-12-14,
+     [ADR 0399](docs/decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md)): the package is also
+     started on the dev branch's test copy, and a break there is reported to the user; Windows Defender checks the
+     built `.gma` and its unpacked files with [`tools/av_check.py`](tools/av_check.py.md), and a loader release's
+     `.zip` with its unzipped files ([docs/TESTING.md](docs/TESTING.md#before-an-upload-or-a-loader-release-the-dev-branch-and-windows-defender-2026-12-14),
+     [docs/releases/README.md](docs/releases/README.md)).
    - **Every upload's change note carries the changelog in full** (the user's standard of 2026-11-14,
      [ADR 0222](docs/decisions/0222-the-workshop-change-notes-carry-the-changelog.md)): after the version
      line, each `CHANGELOG.md` entry added or reworded since the item's last upload, in Steam's markup and

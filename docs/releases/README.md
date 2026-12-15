@@ -16,12 +16,16 @@ Defender on this computer (it may upload them to Microsoft, and a detection rais
 
 1. **Before the tag**: `python tools\av_check.py --copy --web-url <a release download address> --wait 300 <the
    bundle zip> <winmm.dll> <wsock32.dll>` on the candidate from `tools\workflow.ps1` (or a `-ReleaseTrust` rehearsal).
-   A detection stops the release.
+   The tool unpacks the zip as a player's unzip does and scans its files too (the user, 2026-12-14: "If for loader
+   update, the .zip and unzipped zip should also be scanned"). A detection stops the release.
 2. **The tag's release** is published by the workflow without being marked latest: players' "latest" links and the
    loader's own **Check for a loader update** still lead to the release before it.
 3. **The published files**: download them with `gh release download <tag>` into a new folder under `out\`, check them
-   with `av_check.py --copy --web-url <their release address> --wait 600`, and start a game with them on a test copy of
-   each branch (the default branch's copy is the one `wsock32.dll` matters for); then check Defender's detections
+   with `av_check.py --copy --web-url <their release address> --wait 600` (the zip again with its unzipped files), and
+   start a game with them on a test copy of each branch: the x86-64 branch, the default branch (the one `wsock32.dll`
+   matters for) and the dev branch. A break on the dev branch is reported to the user with its evidence, also when the
+   release goes ahead: the dev branch shows what the default branch gets next (the user, 2026-12-14; the copies and
+   how current they are: [docs/TESTING.md](../TESTING.md#before-an-upload-or-a-loader-release-the-dev-branch-and-windows-defender-2026-12-14)). Then check Defender's detections
    again.
 4. Only then: `gh release edit <tag> --latest`, and the usual update of the RTX package with the release's files and
    record ([ADR 0323](../decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)).

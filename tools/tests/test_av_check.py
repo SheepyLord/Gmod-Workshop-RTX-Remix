@@ -1,7 +1,10 @@
 """Tests for tools/av_check.py: how it reads Defender's scanner and its detections, without Defender."""
 import datetime as dt
+import subprocess
 import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -66,6 +69,68 @@ class DetectionTests(unittest.TestCase):
         record = {'ThreatID': 3, 'InitialDetectionTime': (self.since + dt.timedelta(seconds=5)).isoformat(),
                   'Resources': 'containerfile:_C:\\d\\gmod-native-loader-1.0.5+abc.zip'}
         self.assertEqual(len(av_check.matching_detections(record, self.since, ['GMOD-NATIVE-LOADER-1.0.5+ABC.ZIP'])), 1)
+
+
+
+class ArchiveTests(unittest.TestCase):
+    """A .zip or .gma is scanned unpacked too (the user, 2026-12-14): the unpacking, and the folder scan's reading."""
+
+    def setUp(self):
+        scratch = Path(__file__).resolve().parents[2] / 'out' / 'tmp'
+        scratch.mkdir(parents=True, exist_ok=True)
+        holder = tempfile.TemporaryDirectory(dir=scratch)
+        self.addCleanup(holder.cleanup)
+        self.path = Path(holder.name)
+
+    def test_a_folder_scan_names_the_files_it_found(self):
+        output = DETECTED.replace('Scanning C:\\x\\wsock32.dll', 'Scanning C:\\x\\tree')
+        result = av_check.parse_tree_scan(output, 2)
+        self.assertFalse(result['clean'])
+        self.assertEqual(result['files'], ['C:\\x\\wsock32.dll'])
+        clean = av_check.parse_tree_scan('Scan starting...\nScan finished.\nScanning C:\\x\\tree found no threats.\n', 0)
+        self.assertTrue(clean['clean'])
+        self.assertEqual(clean['files'], [])
+
+    def test_a_zip_unpacks_as_a_player_unzips_it(self):
+        bundle = self.path / 'bundle.zip'
+        with zipfile.ZipFile(bundle, 'w') as z:
+            z.writestr('bin/win64/winmm.dll', b'MZ winmm')
+            z.writestr('native-loader/config.json', b'{}')
+            z.writestr('empty/', b'')
+        written = av_check.unpack(bundle, self.path / 'out')
+        self.assertEqual(sorted(p.relative_to(self.path / 'out').as_posix() for p in written),
+                         ['bin/win64/winmm.dll', 'native-loader/config.json'])
+        self.assertEqual((self.path / 'out/bin/win64/winmm.dll').read_bytes(), b'MZ winmm')
+
+    def test_a_zip_with_an_unsafe_name_is_refused(self):
+        for name in ('../evil.dll', '/abs.dll', 'C:/x.dll', 'a//b.dll', 'a/./b.dll'):
+            with self.subTest(name=name):
+                bundle = self.path / 'unsafe.zip'
+                with zipfile.ZipFile(bundle, 'w') as z:
+                    z.writestr(name, b'MZ')
+                target = self.path / ('out-' + str(abs(hash(name))))
+                with self.assertRaises(ValueError):
+                    av_check.unpack(bundle, target)
+                self.assertFalse((self.path / 'evil.dll').exists())
+
+    def test_a_gma_unpacks_as_the_deployment_reads_it(self):
+        folder = self.path / 'addon'
+        (folder / 'lua' / 'autorun').mkdir(parents=True)
+        (folder / 'lua' / 'autorun' / 'x.lua').write_text('print(1)', encoding='utf-8')
+        (folder / 'native').mkdir()
+        (folder / 'native' / 'manifest.json').write_text('{}', encoding='utf-8')
+        gma = self.path / 'package.gma'
+        tool = Path(av_check.REPO) / 'tools' / 'gmapack' / 'gmapack.py'
+        made = subprocess.run([sys.executable, '-I', str(tool), 'create', '--folder', str(folder), '--out', str(gma),
+                               '--title', 'test', '--quiet'], capture_output=True, text=True)
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        written = av_check.unpack(gma, self.path / 'unpacked')
+        self.assertEqual(sorted(p.relative_to(self.path / 'unpacked').as_posix() for p in written),
+                         ['addon.json', 'lua/autorun/x.lua', 'native/manifest.json'])  # gmapack writes the header back
+        broken = self.path / 'broken.gma'
+        broken.write_bytes(b'not a gma at all')
+        with self.assertRaises(ValueError):
+            av_check.unpack(broken, self.path / 'broken')
 
 
 if __name__ == '__main__':

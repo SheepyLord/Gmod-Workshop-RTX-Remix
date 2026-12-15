@@ -6,6 +6,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Every update checked on Garry's Mod's dev branch and scanned whole (2026-12-14)
+
+- **Each update of the RTX package is now started on Garry's Mod's dev branch before it goes out**, besides the
+  x86-64 and default branches, so a game update coming to the default branch is caught early; a break there is
+  reported before the upload.
+- **Windows Defender now checks the whole package**: the Workshop archive and every file unpacked from it, as the
+  loader writes them into your game. Loader releases have their zip and its unzipped files checked too.
+  ([ADR 0399](docs/decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md))
+
 ### The eye-white settings have a page of their own (2026-12-14)
 
 - **Eye whites now have their own page in the RTX Remix tab: Rendering > Eye whites.** It holds Steady eye whites for

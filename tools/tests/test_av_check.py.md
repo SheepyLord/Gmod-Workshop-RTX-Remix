@@ -8,9 +8,14 @@ Windows Defender: they feed the tool's readers what Defender prints and records.
 - `matching_detections`: a record of `Get-MpThreatDetection` counts when it is no older than the check and its
   resources name a checked file (without case); older records and other files are left out; a single record (not a
   list) and ISO times are read as well as Windows PowerShell's `/Date(...)/`.
+- `parse_tree_scan`: one scan of a folder keeps the verdict and lists the files its threat list names.
+- `unpack`: a zip unpacks as a player's unzip writes it (folders skipped); a name that would leave the folder, an
+  absolute name, a drive or an empty or `.` part refuses it; a `.gma` made with `gmapack create` unpacks through
+  `gmapack extract` (with the header written back as `addon.json`), and a file that is not one is refused. These
+  write only to a temporary folder under `out/tmp`.
 
 ```powershell
 python -m unittest tools/tests/test_av_check.py
 ```
 
-Part of `tools\test.ps1`'s Python tests. No side effects. Exit code 0 when every test passes.
+Part of `tools\test.ps1`'s Python tests. No side effects beyond the temporary folder. Exit code 0 when every test passes.

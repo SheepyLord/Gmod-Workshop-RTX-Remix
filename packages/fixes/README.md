@@ -15,6 +15,23 @@ previous release's files. The package carries them under `native/payload/loader/
 ([ADR 0323](../../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Empty until the first
 release that can update itself.
 
+## Rigid models on the hardware path (2026-12-16)
+
+The twenty-fifth patch, `rigid-hardware`, follows `rigid-groups`
+([ADR 0401](../../docs/decisions/0401-props-cost-less-cpu-under-rtx.md)). With the session settings' `mat_softwareskin 1`
+(a start with cheats on: a map from the console or the command line) studiorender skinned every model on the CPU each
+frame, static props included, where a start from the main menu draws them on the hardware path. A model of one bone
+now draws on the hardware path in every start (`r_hwskin_rigid`, on by default and not archived); models of several
+bones keep the software path. On gm_frutiger_aero's 3,738 static props this took most of the render thread's frame.
+The part ships both builds:
+
+- `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,946,112 bytes, SHA-256
+  `33468ac9d93f23f974f2df90afe2a5f10566a858a75073640b5448d108908087`
+- `modules/gmcl_RTXFixesBinaryMain_win64.dll`, for the others: 1,937,920 bytes, SHA-256
+  `a211db8704a751de5be5de948383da2901bb703493788f2d4514d20488e643a2`
+
+[Patch, tests and build record](licenses/oversized-skinning/rigid-hardware/README.md)
+
 ## Rigid model groups of 32,768 vertices or more (2026-12-16)
 
 The twenty-fourth patch, `rigid-groups`, follows `niknaks-fallback`
@@ -22,8 +39,9 @@ The twenty-fourth patch, `rigid-groups`, follows `niknaks-fallback`
 Source's software draw refuses a model group of 32,768 vertices or more, and ADR 0053's hardware draw for such groups
 wanted a certificate that refused every vertex naming no bone, which is how studiomdl writes a one-bone model (a
 `$staticprop`). So a rigid model's big group never reached Remix: gm_frutiger_aero's globe, escalators and sculpture.
-A model of one bone has no palette to certify; its oversized groups now take the hardware draw without one. The part
-ships both builds:
+A model of one bone has no palette to certify; its oversized groups now take the hardware draw without one.
+
+The builds it shipped (replaced by the twenty-fifth patch's above):
 
 - `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,945,088 bytes, SHA-256
   `6765253996fa474f6626f6f94f8ee2817c6017bd40a90a77e377b2e618b856a4`

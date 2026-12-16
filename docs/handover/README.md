@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-16 · Claude · Props under RTX: where the CPU went**, the coordinating session's brief after the user's
+  Frutiger Aero remaster: [props-cpu-report.md](props-cpu-report.md). gm_frutiger_aero's 3,738 static props held the
+  frame at 5-6 fps with the GPU a quarter busy. Profiled by thread and function in the PoC: the runtime hashed every
+  draw's unchanged geometry again each frame, and a console start skinned every prop on the CPU. Runtime patch 0139
+  (geometry hashes kept for unchanged static draws) and the fixes' twenty-fifth native patch, `rigid-hardware`
+  (one-bone models on the hardware path): 198 to 72 ms a frame in a console start, 109-117 to 36-42 ms in a menu
+  start, the same hashes and pictures. ADR 0401; on its branch, waiting for the user's word to merge.
 - **2026-12-16 · Claude · Bookmarked: gmod-turbo's engine fixes**, the user's request of 2026-12-14 to review
   Facepunch's garrysmod-requests issue 3482, and their "Bookmark this, we continue to check this in the future":
   [gmod-turbo-review.md](gmod-turbo-review.md). Five candidates with what to measure first and where each would

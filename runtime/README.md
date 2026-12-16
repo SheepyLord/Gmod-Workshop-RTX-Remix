@@ -1,5 +1,30 @@
 # runtime/
 
+## Geometry hashes kept for unchanged static draws (0139)
+
+The coordinating session's brief of 2026-12-16 after the user's Frutiger Aero remaster
+([ADR 0401](../docs/decisions/0401-props-cost-less-cpu-under-rtx.md)). [**0139**](patches/0139-Reuse-the-geometry-hashes-of-unchanged-static-draws.patch)
+(`0da3ed0fc` on the fork's `claude/geometry-hash-reuse`, after 0138):
+
+- Each `D3D9CommonBuffer` has `remixUid()`, an identity from a process-wide counter that starts at 1, and
+  `remixWriteGeneration()`, which every lock that may write, every unlock and `ProcessVertices` advance.
+- `processVertices` records where the position and texcoord elements are read from; `findGeometryReuse` looks a draw up
+  when its position, texcoord and index sources are all static (not `D3DUSAGE_DYNAMIC`), held by no lock and read from
+  their current slice, under a key of those sources' identities and write counts, the byte offsets, strides and types,
+  the index range and type, the counts and topology, the descriptor, layout and vertex shader hashes and the hash rule
+  (136 bytes, no padding). `computeHash` looks up before it takes any hold on the buffers; a hit schedules a job that only
+  copies the stored hashes, and `computeAxisAlignedBoundingBox` the stored box. The first finished job stores its result
+  under the entry's lock, once.
+- `rtx.reuseGeometryHashes` (on) switches it, live; entries unused for 600 frames are dropped every 64 frames, all of
+  them when the option is off or more than 262,144 are kept. `rtx.logDrawPreparation`'s line counts `reuseHits`,
+  `reuseMisses`, `reuseIneligible` and `reuseEntries`. `RtxOptions.md` lists the option.
+- [Gate test](../tools/tests/test_runtime_geometry_reuse.py.md)
+
+`build_runtime.ps1` verified the patch files through 0139 and imported **`d3d9.dll` (593,175,552 bytes, SHA-256
+`044aa142745cc6f566f9c4d408ddb7313ad25ea53a59e306546496c458657b6a`)**. On gm_frutiger_aero 93 % of the ray-traced draws
+take stored hashes from about 2,600 entries; the runtime's geometry-hash debug view is the same with the option on, off
+and on again. [The report](../docs/handover/props-cpu-report.md)
+
 ## Textures in .usdz archives (0138)
 
 The user's choice of 2026-12-05, "One item, archives" ([ADR 0340](../docs/decisions/0340-textures-in-usdz-archives.md)).

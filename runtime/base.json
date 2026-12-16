@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "969cbd226b564d74e98f50cde4efd6fed095e4dd7f43930f99ab9312e003137c",
-  "built_from": "HEAD -> claude/usdz-textures e40f22e1b (with what the rest of this record names)",
+  "d3d9.dll": "044aa142745cc6f566f9c4d408ddb7313ad25ea53a59e306546496c458657b6a",
+  "built_from": "HEAD -> claude/geometry-hash-reuse 0da3ed0fc (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -198,6 +198,7 @@
    "patches/0136-Colour-the-Enhanced-ground-below-the-horizon.patch": "d282191a0569582a0011792f893a55df2ab71db5def773d4aab0ecb63552671d",
    "patches/0137-Treat-gmod_win64.exe-as-Garry-s-Mod.patch": "50f9572234541600db310e17e6ca12e8a8d7d5142dba5dc3e68b21f13b873492",
    "patches/0138-Read-textures-from-.usdz-archives-in-a-mod-s-folder.patch": "a602d6d3ee37ad866930b0b746b1028f0aa6f804e06c372ffaa759413c3313e2",
+   "patches/0139-Reuse-the-geometry-hashes-of-unchanged-static-draws.patch": "af9fa7db40123adafc1b890578b1308e868a90c143f224b92c73d98e3ca2842c",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

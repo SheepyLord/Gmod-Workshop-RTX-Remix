@@ -303,6 +303,10 @@ class CiToolTests(unittest.TestCase):
                 # And niknaks-fallback's before the twenty-fourth (ADR 0400).
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), 'a882f07bcd48e1e3097aba5fb27f45ca2ffeb094')
+            if Path(patch).name == 'rigid-hardware.patch':
+                # And rigid-groups' before the twenty-fifth (ADR 0401).
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), 'f7570aba6037c7a0e1404263413c97a9702f1364')
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

@@ -1,5 +1,15 @@
 # Roadmap
 
+**Props cost less CPU under RTX (2026-12-16).** The coordinating session's brief after the user's Frutiger Aero
+remaster found the map's frame held by its 3,738 static props under stock RTX; package only. Profiled in the PoC: the
+runtime hashed every draw's unchanged geometry again each frame (its two geometry workers the frame's limit in a menu
+start), and in a console start Source skinned every prop on the CPU (`mat_softwareskin 1`). Runtime patch 0139 keeps a
+draw's geometry hashes and bounds while its static buffers are unchanged (`rtx.reuseGeometryHashes`); the fixes'
+twenty-fifth native patch, `rigid-hardware`, draws one-bone models on the hardware path in every start
+(`r_hwskin_rigid`). gm_frutiger_aero at 4K in one session: 198 to 72 ms a frame (console start, median of eight
+cameras), 109-117 to 36-42 ms (menu start). ADR 0401; on the branch `claude/gifted-poincare-600c7b`, waiting for the
+user's word to merge. [Report](handover/props-cpu-report.md).
+
 **Bookmarked: gmod-turbo's engine fixes (2026-12-16).** The user's request of 2026-12-14 to review Facepunch's
 garrysmod-requests issue 3482 for what could speed up our game, and their "Bookmark this, we continue to check this
 in the future": nothing built. The project is a `d3d9.dll` proxy with DXVK for the x86-64 branch, inert beside our

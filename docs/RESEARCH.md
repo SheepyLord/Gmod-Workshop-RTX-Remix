@@ -14107,3 +14107,43 @@ evidence folder); the rest were read or measured on 2026-12-12 for the loader si
   `known` lists 1.0.4 (`ce1d2a1f...`/`50540514...`) and 1.0.5 (`34a74cf3...`/`fb5a547e...`).
 - A run of `tools/publish_workshop.py` whose inputs changed but whose package content did not rebuilds the `.gma` under a
   new version and replaces the file in `out/workshop`: a test that names the uploaded file must copy it first.
+
+## What a prop costs a frame under RTX (2026-12-16, Claude; [ADR 0401](decisions/0401-props-cost-less-cpu-under-rtx.md))
+
+Measured in the PoC on the user's gm_frutiger_aero (3,738 static props of 770 models, 320 dynamic props) at 3840x2160
+on the hidden desktop, with `tools/qa/cpu_sampler.py` on the game's busiest threads; other sessions' jobs used 8-20 of
+the machine's 32 logical processors meanwhile, so only comparisons inside one launch are read
+([the report](handover/props-cpu-report.md)).
+
+- **A console start (cheats on, `mat_softwareskin 1`), published package**, the atrium view: 270-320 ms a frame. Source's
+  render thread (the material system's queue thread under `mat_queue_mode 2`) was saturated at 982 CPU ms a second:
+  `studiorender.dll` 182 ms of a 292 ms frame, the runtime's D3D9 front end 40, `shaderapidx9.dll` 37, the material
+  system 14, the fixes' module 12. Both of the runtime's `geometry-processing` threads were saturated too (209 ms of
+  `d3d9.dll` work a frame each: `XXH3_64bits_withSeed` 51 %, `deduplicateSortIndices` 11 %, `hashVertexRegionIndexed`
+  6 %). `r_drawstaticprops 0`: 96-116 ms (static props cost about 155 ms there: about 41 us a prop). `r_drawentities 0`
+  (no models at all): 14.6 ms. Both frustum-culling patches off: 31-34 ms.
+- **A menu start's cheat variables** (`sv_cheats 0` then `1` from the console resets every cheat variable to its default,
+  as GMod's New Game does: `mat_softwareskin 0`, `r_novis 0`): 104-118 ms at three views. The render thread waited
+  57 % of the time in `D3D9Rtx::submitActiveDrawCallState` (`SleepEx`: the draw queue full), the CS thread 65 % in
+  `DrawCallState::finalizeGeometryHashes` (`SwitchToThread`), and both geometry workers did 98 % `d3d9.dll` hashing.
+  `mat_softwareskin` cannot be set from client Lua in that state (`RunConsoleCommand` left it at 1); the window's console
+  can.
+- **The runtime's hashing per draw:** `D3D9Rtx::computeHash` schedules, for every ray-traced draw, a job that bins the
+  draw's indices into a table of `maxIndex + 1` entries, hashes the indices, then calls `XXH3_64bits_withSeed` once per
+  referenced vertex for positions and again for texcoords, and a legacy hash over the whole position region; a second
+  job computes the bounding box. Nothing is kept between frames. About 15,700 ray-traced draws a frame on this map
+  (`rtx.logDrawPreparation`'s `boundDraws` over 10 s windows).
+- **Eight geometry workers** (`rtx.numGeometryProcessingThreads = 8` from a `DXVK_RTX_CONFIG_FILE`): the menu start's
+  settings 45-76 ms, the console start 183-230 ms, the game on 9-11 cores instead of 4. With the hashing no longer the
+  limit, the render thread was: about 64-72 ms a frame of real work (runtime front end 25 ms, studiorender 21, the
+  material system, shader API and fixes about 6 each).
+- **With runtime patch 0139 and the fixes' twenty-fifth patch** (one launch, both switched off and on): 93 % of the
+  ray-traced draws hit stored hashes (0 misses once warm, about 7 % ineligible: dynamic buffers), from 2,611-2,615
+  entries for the whole map. The geometry workers then spend 66-68 % of their time idle (`ZwDelayExecution`), 15 ms of
+  hashing a frame each; the render thread holds the frame at about 97 ms at the atrium view (runtime front end 32 ms,
+  studiorender 31, material system 9, shader API 8, the fixes' module 8, tier0 4), the CS thread 45 ms of scene work.
+- **Each change alone**, the atrium view in the same launch: neither 339 ms, the hash reuse alone 208 ms, the rigid draw
+  alone 189 ms, both 87-107 ms.
+- studiorender's config byte `0x24` bit `0x02` (bSoftwareSkin, ADR 0400's layout) read `0x33` for static props in a
+  console start; clearing that bit for a one-bone model's `R_StudioRenderFinal` sends its meshes to the hardware path
+  for that draw only.

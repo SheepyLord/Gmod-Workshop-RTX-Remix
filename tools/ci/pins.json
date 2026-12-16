@@ -114,7 +114,8 @@
       "packages/fixes/licenses/oversized-skinning/engine-lines/engine-lines.patch",
       "packages/fixes/licenses/oversized-skinning/render-thread-vars/render-thread-vars.patch",
       "packages/fixes/licenses/oversized-skinning/niknaks-fallback/niknaks-fallback.patch",
-      "packages/fixes/licenses/oversized-skinning/rigid-groups/rigid-groups.patch"
+      "packages/fixes/licenses/oversized-skinning/rigid-groups/rigid-groups.patch",
+      "packages/fixes/licenses/oversized-skinning/rigid-hardware/rigid-hardware.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -122,7 +123,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "f7570aba6037c7a0e1404263413c97a9702f1364",
+      "source": "e3480b603c39a57c2036cfbfa421c019aeb21745",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },

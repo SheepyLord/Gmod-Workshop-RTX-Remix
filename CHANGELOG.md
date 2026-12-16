@@ -6,6 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Maps full of props run much faster under RTX (2026-12-16)
+
+- **Maps with thousands of props run two to three times faster under RTX.** On the prop-dense gm_frutiger_aero (3,738
+  static props) at 3840x2160 the frame went from about 110 ms to about 36-42 ms when the map is started from the main
+  menu, and from about 200 ms to about 72 ms when it is started from the console, measured in one session at the same
+  views. The RTX renderer hashed the shape of every prop again each frame although nothing had changed; it now keeps
+  those results while a prop's geometry stays the same (`rtx.reuseGeometryHashes`). And a map started from the console
+  (or the command line) skinned every static prop on the processor each frame; props of one bone are now drawn as a
+  start from the main menu draws them (`r_hwskin_rigid`). The picture is the same. On an ordinary map (gm_construct, set
+  by the graphics card at 4K) the frame stays within about a millisecond.
+  ([ADR 0401](docs/decisions/0401-props-cost-less-cpu-under-rtx.md))
+
 ### Big rigid models show under RTX (2026-12-16)
 
 - **Rigid models with a very large part now show under RTX.** A model part (one material's geometry) of 32,768

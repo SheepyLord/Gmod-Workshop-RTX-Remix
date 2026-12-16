@@ -63,10 +63,11 @@ part: `gmcl_RTXFixesBinary_win64.dll` 1,945,088 bytes `67652539...`, `gmcl_RTXFi
 
 ## Evidence
 
-PoC (x86-64 branch, 1920x1080, hidden desktop, `out\r10\poc.lock` held, the map mounted as a folder add-on, the
-remaster's own package not deployed), each run with `r_hwskin_debug 1` and one probe touring the same views
-(`setpos`, a pinned `CalcView`), then client-side copies in open air. The evidence is kept in the main checkout's
-`out\big-meshes` (screenshots, console logs, the composites `before-after.jpg` and `same-session-globe.jpg`).
+The PoC (x86-64 branch) and, for run 06, the dev branch's copy: 1920x1080 on the hidden desktop, `out\r10\poc.lock`
+held, the map mounted as a folder add-on, the remaster's own package not deployed, `r_hwskin_debug 1`, and one probe
+touring the same views (`setpos`, a pinned `CalcView`), then client-side copies in open air. The evidence is kept in
+the main checkout's `out\big-meshes` (screenshots, console logs, the composites `before-after.jpg`,
+`same-session-globe.jpg` and `dev-branch-globe.jpg`).
 
 | Run | Package | What it shows |
 |---|---|---|
@@ -75,6 +76,7 @@ remaster's own package not deployed), each run with `r_hwskin_debug 1` and one p
 | 03-stock | published, the same views as 02 | Like-for-like before: none of the four rigid groups |
 | 04-stock-glass | published | The garden walkway's glass (below) |
 | 05-diag-ab | a diagnostic build, not shipped | One session: the globe drawn, gone and drawn again as a console switch of that build turned the new rule on, off and on |
+| 06-dev-fix | this branch's, on the dev branch's copy (build 27072695) | The classic module (`gmcl_RTXFixesBinaryMain`) loaded; the same certificates `complete=1` and scoped draws of the four rigid groups; the globe and the copies shown; no Lua error; the copy verified vanilla after the uninstall (2,870 files) |
 
 The diagnostic build (run 05) had a console variable added in its build folder only, never in the patch, so one
 session could show the rule's effect without the sessions' differences of weather and time.
@@ -100,8 +102,7 @@ final shots they are clear).
 
 ## Not tested
 
-- The classic build (`gmcl_RTXFixesBinaryMain`, the public, prerelease and dev branches, the user's own game) was built
-  from the same patch and tree but not run in a game; the dev-branch check before an upload (ADR 0399) covers a start.
+- The default (public) branch's copy: the dev branch runs the same classic module line, checked in run 06.
 - Other maps and characters with one-bone oversized groups; a multiplayer start.
 - Frame times: none measured (the hardware path draws a rigid group from its static buffer, where the software path
   would have rewritten its vertices each frame).

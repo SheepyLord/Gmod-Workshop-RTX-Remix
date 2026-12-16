@@ -989,8 +989,21 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 - Symptom: a pale haze over the whole planet; holograms at one brightness.
 - Cause: the RTX package's emissive blend override glows every additive draw at one level (10) and Remix never sees
   Source's `$color2` (0.02 to 2.5 there): the planet's cloud flow, drawn by Source at 0.1, became a veil.
-- Fix: a replacement per additive texture (per frame for short animations) with the tint as its emission
-  (`emissive_intensity` = 10 x tint); the faint long animations left out (`nodraw`: `$flags` bit 4 from the add-on).
+- Remix glows an additive draw's **albedo** at that level and ignores a replacement's own emission: three times the
+  emission changed nothing in the frame, another albedo did. Fix: a replacement for each layer Source dims (tint under
+  0.9; per frame for short animations) whose albedo is its texture times the tint in linear light, at the texture's own
+  size (text and lines); a layer Source brightens cannot go above 1 and keeps the game's texture. The faint long
+  animations are left out (`nodraw`: `$flags` bit 4 from the add-on).
+
+**Floating holograms filed as decals draw nowhere** (OD)
+- Symptom: the bridge's holographic panels (static props of additive screens in front of the window) missing under
+  RTX, though their textures were uploaded (`RemixMaterial.GetAllTextureHashes`), in the camera's own cluster, and a
+  client-side copy of the model showed nothing either.
+- Cause: the RTX package's categoriser had filed their textures as static decals (`GetHashCategory` 4096,
+  `1 << 12`), which Remix projects onto the surface beneath: a panel in the air has none.
+- Fix: the add-on clears the bit (`RemoveHashCategory`, then the other bits back) for every hash of the map's unlit
+  materials, every frame of the animated ones, looked up live by material (`holograms.lua`). Check a missing
+  translucent or additive surface's category before anything else.
 
 ## AI albedo with OpenAI's image model
 

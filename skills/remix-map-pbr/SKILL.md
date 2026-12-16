@@ -98,7 +98,8 @@ the style lock, Hable measured closest ($4.52 in realtime for 32 kept, 45 reused
 (`source/gm_omv_dijiang_rtx/tools`, branch `claude/omv-dijiang-rtx`) is a map built from a game's own exports
 (Arknights: Endfield's ship): no AI, every replacement made from the game's own maps through the map author's
 bindings (`game_pbr.py`), the game's light rig rebuilt from its data, the planet's effects of the 3D skybox drawn
-at their true place, additive layers given back their tint, and GT7 chosen against the user's screenshots of the
+at their true place, additive layers given back their tint through their albedo, holograms out of the decal category,
+and GT7 chosen against the user's screenshots of the
 game (lessons, OD).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in

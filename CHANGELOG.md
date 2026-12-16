@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Big rigid models show under RTX (2026-12-16)
+
+- **Rigid models with a very large part now show under RTX.** A model part (one material's geometry) of 32,768
+  vertices or more on a model of one bone, such as most static props, was never drawn in RTX starts: on
+  gm_frutiger_aero the globe, both escalators and the sculpture's arms were missing, as the same models spawned by an
+  add-on. Garry's Mod refuses such a part on the software path the RTX package uses, and the RTX fixes' hardware draw
+  for big parts asked for a proof about bone slots that a one-bone model never has. A one-bone model has no bone
+  slots to prove, and its big parts are now drawn on the hardware path. Animated models with big parts (the same
+  map's fish schools) were drawn already and stay so.
+  ([ADR 0400](docs/decisions/0400-rigid-model-groups-of-32768-vertices-or-more-drawn-on-the-hardware-path.md))
+
 ### Every update checked on Garry's Mod's dev branch and scanned whole (2026-12-14)
 
 - **Each update of the RTX package is now started on Garry's Mod's dev branch before it goes out**, besides the

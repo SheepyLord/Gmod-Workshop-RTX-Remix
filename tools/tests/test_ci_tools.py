@@ -299,6 +299,10 @@ class CiToolTests(unittest.TestCase):
                 # And render-thread-vars' before the twenty-third (ADR 0388).
                 before = git('write-tree')
                 self.assertEqual(git('rev-parse', f'{before}:source'), '36a904743cf8db2cce1a886c0a9a4c1060afdf2d')
+            if Path(patch).name == 'rigid-groups.patch':
+                # And niknaks-fallback's before the twenty-fourth (ADR 0400).
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), 'a882f07bcd48e1e3097aba5fb27f45ca2ffeb094')
             git('apply', '--cached', *include, str(REPO / patch))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])

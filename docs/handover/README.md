@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-16 · Claude · Meshes of 32,768 vertices or more under RTX**, the coordinating session's brief after the
+  user's Frutiger Aero remaster: [big-meshes-report.md](big-meshes-report.md). Source's software draw refuses such a
+  group, and ADR 0053's hardware draw refused every one-bone (`$staticprop`) group: gm_frutiger_aero's globe,
+  escalators and sculpture's arms never reached Remix; its fish schools (several bones) were drawn. The fixes'
+  twenty-fourth native patch, `rigid-groups`, draws a one-bone model's oversized group without a certificate
+  (ADR 0400); before and after in the PoC, a same-session switch in a diagnostic build, a QA tool for a model's
+  big groups. On its branch, not merged; the remaster's own copies of those meshes should go.
 - **2026-12-14 · Claude · The eye-white settings on a page of their own**, the user's QoL comment relayed by the
   coordinating session: [eye-white-page-report.md](eye-white-page-report.md). RTX Remix > Rendering > Eye whites holds
   Steady eye whites for imported characters, Eye-white brightness and Choose eye-white materials, which were in Model

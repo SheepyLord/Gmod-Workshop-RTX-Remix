@@ -15,6 +15,23 @@ previous release's files. The package carries them under `native/payload/loader/
 ([ADR 0323](../../docs/decisions/0323-the-loader-update-delivered-with-the-rtx-package.md)). Empty until the first
 release that can update itself.
 
+## Rigid model groups of 32,768 vertices or more (2026-12-16)
+
+The twenty-fourth patch, `rigid-groups`, follows `niknaks-fallback`
+([ADR 0400](../../docs/decisions/0400-rigid-model-groups-of-32768-vertices-or-more-drawn-on-the-hardware-path.md)).
+Source's software draw refuses a model group of 32,768 vertices or more, and ADR 0053's hardware draw for such groups
+wanted a certificate that refused every vertex naming no bone, which is how studiomdl writes a one-bone model (a
+`$staticprop`). So a rigid model's big group never reached Remix: gm_frutiger_aero's globe, escalators and sculpture.
+A model of one bone has no palette to certify; its oversized groups now take the hardware draw without one. The part
+ships both builds:
+
+- `modules/gmcl_RTXFixesBinary_win64.dll`, for the x86-64 branch: 1,945,088 bytes, SHA-256
+  `6765253996fa474f6626f6f94f8ee2817c6017bd40a90a77e377b2e618b856a4`
+- `modules/gmcl_RTXFixesBinaryMain_win64.dll`, for the others: 1,937,408 bytes, SHA-256
+  `782aca237d7f9864e65b3fa9ee72e55eb8e0249ddcdf65f8f12bc4b38e3a1cd6`
+
+[Patch, tests and build record](licenses/oversized-skinning/rigid-groups/README.md)
+
 ## NikNaks no longer carried (2026-12-11)
 
 [ADR 0389](../../docs/decisions/0389-the-rtx-package-carries-no-niknaks.md): NikNaks' licence (BSD-3-Clause with a

@@ -2461,6 +2461,36 @@ Readback matches the final DLL and corresponding source: 28 changes, no files re
 assets included. Final-DLL multiplayer (client PID 18232), CI and publication remain pending. See
 [ADR 0053](decisions/0053-oversized-hardware-skinning.md).
 
+### Rigid oversized groups (2026-12-16, ADR 0400)
+
+gm_frutiger_aero (the user's map; its models in the BSP's pak lump), every group of 32,768 vertices or more, read
+with [`tools/qa/oversized_groups.py`](../tools/qa/oversized_groups.py.md), which replays the certificate's rule:
+
+| Model | Bones (MDL flags) | Group vertices | VTX group flags | Strips | Vertex bones | Bone-state changes per strip |
+|---|---:|---:|---|---:|---|---|
+| `sphere.mdl` (the globe) | 1, `static_prop` (0x11) | 38,095 | 0x02 | 1 | 0 | 0 |
+| `incline0.mdl` / `incline1.mdl` `kiln` | 1 (0x11) | 34,257 / 34,297 | 0x02 | 1 | 0 | 0 |
+| `atlas_arms1.mdl` `kiln` | 1 (0x11) | 55,903 | 0x02 | 1 | 0 | 0 |
+| `swim_tidal.mdl` `animal_blue` | 61 (0x09) | 32,810 | 0x02 | 1 | 1-2 | 40 |
+| `swim_coral.mdl` `animal_blue` | 97 (0x09) | 37,764 | 0x02 | 2 | 1-2 | 53, 12 |
+| `swim_silk.mdl` `animal_koi` | 61 (0x09) | 48,355 | 0x02 | 2 | 1-2 | 53, 8 |
+
+- studiomdl writes a `$staticprop`'s VTX vertices with `numBones` 0 and its strips with no bone and no bone-state
+  change; the strip group is still flagged hardware-skinned (0x02). ADR 0053's certificate
+  (`VtxStripPalettesAreComplete`) refused any vertex with no bone, so with `r_hwskin_debug 1` the published module
+  logged `Oversized strip palette certificate: vertices=<n> strips=1 complete=0` for the four rigid groups and
+  `complete=1` for the fish, and drew the fish only (`Scoped HW safety draw: vertices=37764 bones=97 ...`).
+- Every fish strip's own bone-state changes cover the slots its vertices use (no slot missing).
+- Before the module's last model reload (`InitPostEntity` and a second, `cl_rtx.lua`) no group has a certificate:
+  the always-printed `Skipping oversized HW mesh without safe draw state` lines (eight a session) come from then.
+  After the reload the hardware data is built again through the module's `R_StudioCreateSingleMesh` hook and
+  certified. The verified multiplayer start skips that reload.
+- With the twenty-fourth patch the four rigid groups are drawn through the scope: `Scoped HW safety draw:
+  vertices=38095 bones=1 flags=0x2 config24=0x73` (the globe, a `prop_dynamic_override`), `55903`, `34297` and
+  `34257` with `config24=0x33` (static props). The scope's one-bone draw sets world matrix 0 to the bone's
+  pose-to-world matrix before each strip, vertex blending off (`SetD3D9BoneTransforms` with one bone, then the draw
+  hook's slot-zero restore).
+
 ## Scoped RTX multiplayer loading (loader 0.9.0)
 
 The game has separate menu and client Lua states. The menu's `require("nlrtxclient")` must resolve

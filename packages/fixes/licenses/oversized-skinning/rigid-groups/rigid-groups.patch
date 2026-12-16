@@ -1,0 +1,112 @@
+diff --git a/source/HardwareSkinningHooks.cpp b/source/HardwareSkinningHooks.cpp
+index 752e6b97627e376881e9731ba4f52bcd09c11f62..0cbb0a494c3faeffb021c9b95eb61fcb0b0d62ea 100644
+--- a/source/HardwareSkinningHooks.cpp
++++ b/source/HardwareSkinningHooks.cpp
+@@ -2379,7 +2379,7 @@ static bool VtxStripPalettesAreComplete(
+         OversizedSkinning::BoneSlotMask used, provided;
+         for (int v = 0; v < strip->numVerts; ++v) {
+             OptimizedModel::Vertex_t* vertex = source->pVertex(strip->vertOffset + v);
+-            if (vertex->numBones == 0 || vertex->numBones > 3) return false;
++            if (!OversizedSkinning::VertexBonesUsable(vertex->numBones, header->numbones)) return false;
+             for (int b = 0; b < vertex->numBones; ++b) {
+                 if (!used.Add(static_cast<unsigned char>(vertex->boneID[b]))) return false;
+             }
+@@ -2979,7 +2979,8 @@ static bool GetAutomaticLargeMeshPaletteCount(
+     if (!header || !poses || !group->m_pMesh || !group->m_pStripData ||
+         header->numbones <= 0 || header->numbones > (oversized ? MAX_D3D9_BONES : 512) ||
+         group->m_NumVertices > 65536 || group->m_NumStrips <= 0 || group->m_NumStrips > 1024) return false;
+-    if (oversized) {
++    // A one-bone model draws with world matrix 0 alone: no palette for a certificate to prove (see the policy).
++    if (oversized && OversizedSkinning::NeedsPaletteCertificate(header->numbones)) {
+         AutomaticLargeMeshCertificate* certificate = LargeMeshCertificateSlot(group, false);
+         if (!certificate || !certificate->complete || certificate->header != header ||
+             certificate->mesh != group->m_pMesh || certificate->strips != group->m_pStripData ||
+diff --git a/source/oversized_skinning_policy.h b/source/oversized_skinning_policy.h
+index 25f223ef3d163b7bfa0fc013a18f7988c94e301c..5ad683f3bf70de0764f2dcd3a9ea30430c0ce18a 100644
+--- a/source/oversized_skinning_policy.h
++++ b/source/oversized_skinning_policy.h
+@@ -34,6 +34,19 @@ constexpr bool UserForcedUploadSelected(int bones, int mode) {
+     return bones > 1 && bones <= 512 && (mode == 1 || mode == bones);
+ }
+ 
++// A model of one bone (a $staticprop: a globe, an escalator, a sculpture) is rigid. Its hardware draw uses no
++// blend palette: the draw hook sets that bone's matrix as world matrix 0 before every strip. No stale slot can
++// reach it, so its oversized groups need no strip certificate, also when they were built before the module loaded.
++constexpr bool NeedsPaletteCertificate(int modelBones) {
++    return modelBones != 1;
++}
++
++// studiomdl writes a one-bone model's vertices with no bone at all: such a vertex uses no palette slot. In a model
++// of several bones every vertex names one to three.
++constexpr bool VertexBonesUsable(int vertexBones, int modelBones) {
++    return vertexBones == 0 ? modelBones == 1 : vertexBones > 0 && vertexBones <= 3;
++}
++
+ struct BoneSlotMask {
+     std::uint64_t words[4] = {};
+ 
+diff --git a/tests/rigid_groups_test.cpp b/tests/rigid_groups_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..806ca209856f03595c6fb46438dec87a112585ba
+--- /dev/null
++++ b/tests/rigid_groups_test.cpp
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Rigid oversized groups: a one-bone model's group of 32,768 vertices or more is drawn through the scoped hardware
++// path without a strip certificate; a model of several bones still needs one. Standalone C++17, no SDK or game.
++#include "../source/oversized_skinning_policy.h"
++#include <cassert>
++#include <iostream>
++
++int main() {
++    using namespace OversizedSkinning;
++
++    // gm_frutiger_aero's globe (sphere.mdl: one bone, one group of 38,095 vertices, VTX flags 0x02, no flexes), its
++    // escalators (34,257 and 34,297) and a sculpture's group (55,903): the scope takes them, as any oversized
++    // non-flex hardware group, and they need no certificate.
++    for (int vertices : {32768, 34257, 34297, 38095, 55903, 65535}) {
++        assert(NeedsHardwareProtection(vertices, HardwareSkinned, 0));
++        assert(NeedsHardwareScope(vertices, HardwareSkinned, 0, false, false));
++    }
++    assert(!NeedsPaletteCertificate(1));
++
++    // Its fish schools (61 and 97 bones, palettes of up to 53 slots per strip) still need one, and so does any
++    // model that reports no bone: it fails closed.
++    for (int bones : {0, 2, 61, 97, 233, 256}) assert(NeedsPaletteCertificate(bones));
++
++    // Below the limit nothing changes: the software path draws the group.
++    assert(!NeedsHardwareProtection(32767, HardwareSkinned, 0));
++    assert(!NeedsHardwareScope(32767, HardwareSkinned, 0, false, false));
++    // A flexed or software-only group is not taken, rigid or not.
++    assert(!NeedsHardwareScope(38095, HardwareSkinned | Flexed, 0, false, false));
++    assert(!NeedsHardwareScope(38095, HardwareSkinned, 4, false, false));
++    assert(!NeedsHardwareScope(38095, 0, 0, false, false));
++    // A group already in the scope is not wrapped twice.
++    assert(!NeedsHardwareScope(38095, HardwareSkinned, 0, false, true));
++
++    // studiomdl writes a $staticprop's vertices with no bone: usable in a one-bone model only.
++    assert(VertexBonesUsable(0, 1));
++    assert(!VertexBonesUsable(0, 61));
++    assert(!VertexBonesUsable(0, 0));
++    for (int bones : {1, 2, 3}) {
++        assert(VertexBonesUsable(bones, 1));
++        assert(VertexBonesUsable(bones, 61));
++    }
++    assert(!VertexBonesUsable(4, 61));
++    assert(!VertexBonesUsable(4, 1));
++    assert(!VertexBonesUsable(-1, 1));
++    assert(!VertexBonesUsable(255, 97));
++
++    // A zero-bone vertex adds no slot: an empty strip palette covers it.
++    BoneSlotMask used, provided;
++    assert(StripProvidesUsedSlots(used, provided));
++    // The rule for several bones is unchanged: a slot used but not assigned by the strip fails.
++    assert(used.Add(3));
++    assert(!StripProvidesUsedSlots(used, provided));
++    assert(provided.Add(3));
++    assert(StripProvidesUsedSlots(used, provided));
++
++    std::cout << "PASS rigid groups: one-bone oversized groups drawn without a certificate, several bones still "
++                 "certified, zero-bone vertices only in one-bone models\n";
++    return 0;
++}

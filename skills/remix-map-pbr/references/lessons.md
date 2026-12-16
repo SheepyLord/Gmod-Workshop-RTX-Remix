@@ -62,15 +62,18 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   (the decoded source's texels all equal), not only those a session reached. Drop both kinds from `live_hashes.json`
   before `tex_jobs.py` merges it: the placeholder's hash would key one replacement to hundreds of materials.
 
-**Meshes over 32,767 vertices never reach Remix** (FA, 2026-12-16)
-- A model mesh (one material's geometry) of more than 32,767 vertices is not drawn under RTX, stock or remastered:
-  gm_frutiger_aero's globe (38,095 vertices, a rotating prop_dynamic_override), its escalators' and an atlas sculpture's
-  palette meshes (34-56 thousand), three fish schools. The entity is drawn and not dormant, a debug material and a
-  client-side copy at any distance are missing too, and the same models' smaller meshes draw. `helpers/big_meshes.py`
-  lists them. The add-on draws rigid ones again as Lua meshes of at most 10,000 triangles in the opaque pass
-  (`cl_skybox.lua`, `M.BuildBigMeshes`): the globe as a UV sphere fitted to the model's own mapping, following the
-  entity's matrix; static props' meshes from `tools/gen_bigmesh.py`. Animated ones stay missing. The cause is the
-  renderer's (a package fix would make the add-on's copies double).
+**Meshes over 32,767 vertices: drawn by the RTX package** (FA, 2026-12-16)
+- Garry's Mod's software draw, which the RTX package uses, refuses a model group (one material's geometry) of 32,768
+  vertices or more. gm_frutiger_aero's globe (38,095 vertices), escalators (34-35 thousand) and sculpture's arms
+  (55,903) are one-bone `$staticprop` groups that the RTX fixes' hardware draw refused too, until ADR 0400 (the fixes'
+  twenty-fourth native patch, `rigid-groups`): now drawn. Its fish schools (several bones) were drawn already, once
+  the fixes' model reload after a map's start certified them (ADR 0053).
+- Check a model with `tools/qa/oversized_groups.py <model.mdl>`: each group's verdict (`hardware, one bone`,
+  `hardware, certified`, or `not drawn` and why: flexed, no hardware skinning data, a strip's missing slot). Only a
+  `not drawn` group needs work, and then in the model (split the mesh), not as a Lua copy in the map's add-on.
+- The Frutiger Aero remaster's add-on redraws the globe and the escalator and sculpture meshes as Lua meshes
+  (`frartx_bigmeshes`, `cl_skybox.lua`'s `M.BuildBigMeshes`, `tools/gen_bigmesh.py`): with ADR 0400 they are drawn
+  twice; those copies go.
 
 **Stylised maps: spend the AI where the detail is** (FA, 2026-12-16)
 - The OpenAI plan proposed 91 requests (about $7) for a map drawn in soft gradients and flat enamels; 15 photographic

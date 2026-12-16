@@ -94,7 +94,12 @@ grass back through a tag, exposure by place with each camera owning its cluster,
 `claude/construct-renovation-rtx`) is gm_concretecity's for a modern district under GMod's painted day sky: the RTX package's sky kept,
 exposure by place as a bias on Remix's auto-exposure that fades with the daylight outdoors, rect lights on its wall bar
 lamps with the mapper's fake-glow fills folded in, lights limited by distance under the open sky, the lawns greened after
-the style lock, Hable measured closest ($4.52 in realtime for 32 kept, 45 reused).
+the style lock, Hable measured closest ($4.52 in realtime for 32 kept, 45 reused). gm_omv_dijiang
+(`source/gm_omv_dijiang_rtx/tools`, branch `claude/omv-dijiang-rtx`) is a map built from a game's own exports
+(Arknights: Endfield's ship): no AI, every replacement made from the game's own maps through the map author's
+bindings (`game_pbr.py`), the game's light rig rebuilt from its data, the planet's effects of the 3D skybox drawn
+at their true place, additive layers given back their tint, and GT7 chosen against the user's screenshots of the
+game (lessons, OD).
 
 A map that already has a finished Remix mod (the user's maps made for the classic RTXLauncher install, in
 `E:\RTX_c_backup\GarrysMod_RTX_c\rtx-remix\mods`: Poolday, SafeHouse) is not remastered again. Port it

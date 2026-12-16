@@ -20,7 +20,8 @@ building with a yard and a road, CS:GO, INFRA and L4D2 assets, 154 textures (202
 abstract exploration map of 50+ rooms floating in a void, joined by teleports, 731 textures (2026-12-08), GA = gm_gtav_mp_apa_06 and its empty version, GTA Online's
 high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-12-08/09), CC = gm_concretecity, brutalist terraces of HL2 concrete over a void under a stormy dusk, 93 materials (2026-12-10), CR =
 gm_construct_renovation, a modern district of white cladding and orange panels round a park, a mall and a metro under GMod's painted day sky, 256 materials (2026-12-10), TH =
-gm_thermae, the user's own map: a city of bathing halls in glazed tile and turquoise pools above and below the sea, 371 materials over 30 textures (2026-12-12).
+gm_thermae, the user's own map: a city of bathing halls in glazed tile and turquoise pools above and below the sea, 371 materials over 30 textures (2026-12-12), OD =
+gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod from the user's exports of the game, its PBR the game's own maps, a planet in its 3D skybox (2026-12-16).
 
 ## Getting the map
 
@@ -966,6 +967,31 @@ gm_thermae, the user's own map: a city of bathing halls in glazed tile and turqu
 - The main walls' plaster had a concrete detail baked in at 0.2; the upscaler made it a pebbly stucco. A smaller
   colour lock (`style_sigma` 0.003: 12 px at 4096) keeps the plaster as smooth as the original.
 
+**A map built from a game's exports: the game's own maps, not AI** (OD, 2026-12-16)
+- The map's author kept a binding of every Source material to the game material it came from (its maps, their UV set,
+  scale and offset, its floats, colours and keywords), so each replacement is made from the game's maps in the Source
+  texture's own UV space (`game_pbr.py`): correlate the Source texture with the game's base map, mask and normal-map
+  alpha to learn which space it is in, in absolute value (a tri-channel tint turned one wall's brightness over: -0.997);
+  a texture of one colour has no space to keep.
+- Unity-style lit shader conventions that held there: NRO = normal RG (OpenGL: flip green for Remix), roughness B,
+  occlusion A; MRO = metallic R, roughness G, occlusion B. A 4x4 default MRO (R 0, G 1, B 1) means non-metal whatever
+  the `_Metallic` float says: the white wall panels carry 0.874 and came out silver until the map's red was taken.
+  `_EMISSIVE_MASK` with channel 3 reads the normal map's alpha (the light fittings' LED bands, 0-0.47); emission is that
+  mask times the HDR `_EmissiveColor`, at 2.0 in Remix for the corridors' panels to blaze as in the game. Leave
+  `_AlbedoAffectEmissive` out where the albedo under the glow is a dark LED grid: it kept a fifth of the light.
+- PIL resizes an RGBA image premultiplied: the floors' base maps are RGB under alpha 0 and came out black. Resize
+  the bands one by one.
+- `enable_emission` written as `int` is ignored: every panel stayed dark until it was `bool` (`True` in Python).
+- One Source texture shared by game materials of different colours (the ceiling fittings in warm white, blue, light
+  blue and red) takes a tag per material (`tags.lua`), each with its own replacement.
+
+**Additive layers lose their tint under Remix** (OD)
+- Symptom: a pale haze over the whole planet; holograms at one brightness.
+- Cause: the RTX package's emissive blend override glows every additive draw at one level (10) and Remix never sees
+  Source's `$color2` (0.02 to 2.5 there): the planet's cloud flow, drawn by Source at 0.1, became a veil.
+- Fix: a replacement per additive texture (per frame for short animations) with the tint as its emission
+  (`emissive_intensity` = 10 x tint); the faint long animations left out (`nodraw`: `$flags` bit 4 from the add-on).
+
 ## AI albedo with OpenAI's image model
 
 **Re-rendering each albedo before PBRify** (AG, the user's request, 2026-11-18)
@@ -1136,6 +1162,14 @@ request "avoid wasting usage", 2026-11-20)
   drawn (pixel art turns to mush in any upscaler).
 
 ## Lights and sky
+
+**A game's light rig converted for VRAD: rebuild it from the rig** (OD, 2026-12-16)
+- The map's 764 light entities were 211 lights of the game's rig (each moved 6-8 units off its fitting) and 553
+  stand-ins at the glowing panels. VRAD's brightness was capped at 95 for 62 of 119 lights, and the rig's lights
+  switched off in the game (dimmer 0) were converted at full strength. Matched within 12 units, each rig light was
+  rebuilt from the rig: its intensity times its dimmer, the off ones dropped, its colour without the colour
+  temperature (multiplied in, the 2500 K lights turned the white corridors orange), and a light that falls off
+  linearly to its range matched to an inverse-square one at half the range.
 
 **A map's own copy of a skybox, drawn as a cube of pictures** (GM, 2026-12-02)
 - Symptom: the parking lot night-dark at noon, in stock and in the remaster: a black sky with dark arcs, no sun
@@ -1393,6 +1427,19 @@ request "avoid wasting usage", 2026-11-20)
   reaches, so it emits as Source shows it (`gen_unlit.py`'s `SELF_LIT`, at 0.6 after the original's frames).
 - A dome that closes every direction keeps the RTX sky and its sun out; the add-on still answers
   `NativeLoaderSkyFixed`.
+
+**A planet's effects in the 3D skybox are flat smears** (OD, 2026-12-16)
+- Under the map's own sky (`rtx.skyMode 0`) the runtime rasterises the sky camera's draws of six vertices or fewer
+  into the sky probe as skybox faces: a 3D skybox's additive effect quads (the planet's animated eruption) are such
+  draws and lost their glow and depth. Draw them at their true place from the add-on (16 x their offset from the
+  `sky_camera`, the model 16 times its size: where the skybox camera shows them, `gen_corona.py`, `skybox.lua`), hide
+  the room's copies on the client, and only while the native loader shows the map's own sky
+  (`NATIVELOADER_SKY.mapSky().shown == "own"`): under the RTX sky they would float among the clouds.
+
+**Windows made of DepthWrite faces** (OD)
+- Source draws a `DepthWrite` face as depth only, so the skybox shows through it and the rooms behind it are hidden;
+  Remix drew five such windows as solid dark planes. Left out (`nodraw`), a window shows what is really behind it: the
+  planet and its ships on the bridge side, the ship's own structure at the ring, where Source showed another planet.
 
 ## Mirrors, sprites and map clean-up
 
@@ -1654,6 +1701,20 @@ request "avoid wasting usage", 2026-11-20)
   (`rtx_spr_enable 0`): stock RTX showed empty apartments (they are 529 static props). It did not happen again in later
   fresh starts and its cause was not found; the remaster keeps it at 1 while the map runs.
 
+**A helper that sets the sky clock gives a map's own sky up** (OD, 2026-12-16)
+- With a sky file making the map's own sky the default, any change of a `nativeloader_sky_*` setting counts as the
+  player taking the sky over: a test helper's `nativeloader_sky_hour 14` (in `ready.py`, `settle.py` and at the end of
+  every `session.py` run) put the RTX sky's clouds in the bridge's window for the rest of the session. Leave the clock
+  alone on such a map (`--keep-sky`), and check `NATIVELOADER_SKY.mapSky().shown` when the sky looks wrong.
+
+**Another session holds the PoC: a game copy of your own** (OD)
+- A copy of the vanilla x86-64 install (`robocopy /E`, the loader's `winmm.dll`, `poc_session.py --root <copy>`) with
+  its own lock and hidden desktop keeps two remasters apart. `robocopy` follows junctions: it copied 31 GB of another
+  remaster's linked content until those folders were left out. A second launch while the copy's game runs fails in the
+  runner's log ("a game from this install is already running") while the launch script still prints a runner pid.
+- Several sessions share one GPU: a local AI pass pauses while any game runs. Agree on windows by message, and encode
+  textures on the CPU meanwhile (NVTT's `--no-cuda`).
+
 ## Matching the original's look
 
 Flux 2 RTX's first build failed the user's inspection: "a style change is required. Your work should match the
@@ -1753,6 +1814,13 @@ original style of the map as good as possible." What it took, in the order that 
   Watch both.
 - The second GPU machine (a laptop RTX 4090) did about 1.5 jobs a minute; this PC's RTX 5090 did 442 small jobs in
   11 minutes. Splitting the list (the remote from the front, here from the back) only pays for the large textures.
+
+**Matching a game you cannot capture from the same cameras** (OD, 2026-12-16)
+- The user's screenshots of the original game were other views than the map's cameras. Compare statistics of the same
+  kind of place instead (`refcmp.py`, `refrank.py`: luminance percentiles, near-white share, saturation, colour cast of
+  the bright and middle tones). Stock RTX scored 0.58, the game's materials 0.46, the rig's own colours 0.25, GT7 at
+  -0.5 EV 0.19; contrast through the grade made it worse. The game's interiors keep deep darks (median 0.27 against
+  0.45) with the panels blown white.
 
 ## Packaging and licensing
 

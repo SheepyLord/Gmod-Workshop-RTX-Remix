@@ -71,9 +71,9 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 - Check a model with `tools/qa/oversized_groups.py <model.mdl>`: each group's verdict (`hardware, one bone`,
   `hardware, certified`, or `not drawn` and why: flexed, no hardware skinning data, a strip's missing slot). Only a
   `not drawn` group needs work, and then in the model (split the mesh), not as a Lua copy in the map's add-on.
-- The Frutiger Aero remaster's add-on redraws the globe and the escalator and sculpture meshes as Lua meshes
-  (`frartx_bigmeshes`, `cl_skybox.lua`'s `M.BuildBigMeshes`, `tools/gen_bigmesh.py`): with ADR 0400 they are drawn
-  twice; those copies go.
+- The Frutiger Aero remaster's add-on had redrawn the globe and the escalator and sculpture meshes as Lua meshes; the
+  copies went with ADR 0400. `r_hwskin_debug 1` for a few seconds prints each scoped hardware draw
+  (`Scoped HW safety draw: vertices=... bones=...`): all seven of the map's groups, the fish schools' too.
 
 **Stylised maps: spend the AI where the detail is** (FA, 2026-12-16)
 - The OpenAI plan proposed 91 requests (about $7) for a map drawn in soft gradients and flat enamels; 15 photographic
@@ -349,6 +349,23 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 - Frames at the engine's 100 ms cap struck stock and remaster runs alike, a different view each run (the first visit
   of a packaged texture set, the server's props near a placed player): run each side two or three times and take
   each view's median without the capped frames; a single run made two remaster views look 2.5 times slower.
+
+**Thousands of static props: the frame is the CPU's, culling on by default** (FA, 2026-12-16, RTX 5090, 4K)
+- gm_frutiger_aero ran at 5.5-6 fps (170-176 ms) in stock RTX and the remaster alike, the GPU a quarter busy and the
+  game on about four cores; gm_construct in the same session 74 fps. The RTX package draws every prop every frame (it
+  switches the engine's and the client's frustum culling off) and the map has 3,738 static props of 770 models and 320
+  dynamic ones. In stock RTX: the static props off 45 ms, every entity off 14 ms, the world's 15,352 brush faces off no
+  change; the remaster with its dynamic models hidden 10 ms less. The add-on's `*_cull 1` (props drawn only in view,
+  Remix's object anti-culling keeping static ones once seen) gave 25 ms in the atrium and 54 ms on the open sky deck.
+  On eight cameras, the package alone: the remaster with culling 42.8 ms median (21-103 ms), stock RTX 177 ms. The price: a prop not yet seen casts no shadow, and Remix drops a kept prop that lies in the view while the engine does not draw it (the PAS's far props), so after a teleport a palm overhead can lose its shadow until it is in view again.
+- Count a map's static props (the BSP's static prop lump) before choosing the default: a few hundred cost nothing
+  measurable (gm_construct_renovation's 367), thousands decide the frame (Frutiger Aero's 3,738; Garry's Mall 2 has
+  6,050): `*_cull` on for those.
+- "A flat 100 ms" is the engine's clamp, not a measurement: `RealFrameTime()`, and so `rtx_agent_frames`, never reports
+  more, so three sessions read 100.0 ms at every camera while the game ran at 4-6 fps. Count frames against `SysTime()`
+  in `PostRender` (`perf.py`'s `wall_fps`). Not the cause, each ruled out in one session: DLSS frame generation (the
+  PoC's `user.conf` has it on; off for the session it changed nothing), the hidden desktop, the RTX package's
+  map-start texture scan (`RemixCategoryManager_WorldScan`, 28 ms a frame while it runs, then done).
 
 **Lights only at night where the sun lights the room** (VP, 2026-12-06, RTX 5090, 4K)
 - The pool hall's 18 day lights cost 2.1-2.8 ms indoors and 1.2 ms on the lot: as on Atmospheric House, Remix's cost

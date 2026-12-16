@@ -1,8 +1,8 @@
 # 0400. Rigid model groups of 32,768 vertices or more drawn on the hardware path
 
-- **Status** Proposed 2026-12-16, on the branch `claude/epic-sanderson-71c639`, from the coordinating session's brief
-  after the user's Frutiger Aero remaster found meshes over 32,767 vertices missing under RTX; lands when the user
-  says to merge (a commit on `main` publishes the package).
+- **Status** Accepted 2026-12-16 (the user's "Merge and publish"), from the coordinating session's brief after the
+  user's Frutiger Aero remaster found meshes over 32,767 vertices missing under RTX; merged into `main` and published
+  on 2026-12-16.
 - **Scope** The RTX fixes' client module, both builds (`gmcl_RTXFixesBinary_win64.dll` for the x86-64 beta,
   `gmcl_RTXFixesBinaryMain_win64.dll` for the public, prerelease and dev branches): the fixes' twenty-fourth native
   patch, [rigid-groups](../../packages/fixes/licenses/oversized-skinning/rigid-groups/README.md). It narrows a rule of

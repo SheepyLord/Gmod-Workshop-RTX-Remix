@@ -1,5 +1,14 @@
 # Roadmap
 
+**Big rigid models under RTX (2026-12-16).** The coordinating session's brief after the user's Frutiger Aero remaster
+found every studio-model mesh of more than 32,767 vertices invisible under RTX; package only. The package's software
+skinning refuses a group of 32,768 vertices or more, and ADR 0053's hardware draw of such groups refused every one-bone
+(`$staticprop`) model, whose vertices name no bone: gm_frutiger_aero's globe, escalators and sculpture's arms. The
+fixes' twenty-fourth native patch, `rigid-groups`, draws a one-bone model's oversized group on the hardware path
+without a certificate; models of several bones keep it (the map's fish schools were drawn already).
+`tools/qa/oversized_groups.py` tells, offline, which of a model's big groups are drawn. ADR 0400; merged into `main`
+and published on 2026-12-16. [Report](handover/big-meshes-report.md).
+
 **The eye-white settings on a page of their own (2026-12-14).** The user's QoL comment, "The eye-white material
 selection setting is currently at the model outline tab, please give its own tab"; package only. RTX Remix >
 Rendering > Eye whites holds Steady eye whites for imported characters, Eye-white brightness and Choose eye-white

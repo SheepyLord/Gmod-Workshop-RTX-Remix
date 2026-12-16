@@ -6,8 +6,8 @@ never reaches RTX Remix; repro on the PoC with the user's map gm_frutiger_aero a
 
 Branch `claude/epic-sanderson-71c639` from `main` `fd7086fc` (worked in the session's worktree; the gate in
 `out\worktrees\bm`). Package only: the RTX fixes' client module, both builds, through a twenty-fourth native patch.
-[ADR 0400](../decisions/0400-rigid-model-groups-of-32768-vertices-or-more-drawn-on-the-hardware-path.md). **Not merged:**
-a commit on `main` publishes the package, so the merge waits for the user's word.
+[ADR 0400](../decisions/0400-rigid-model-groups-of-32768-vertices-or-more-drawn-on-the-hardware-path.md). Merged into
+`main` by fast-forward and published on 2026-12-16, at the user's word ("Merge and publish").
 
 ## What was wrong
 
@@ -76,7 +76,7 @@ the main checkout's `out\big-meshes` (screenshots, console logs, the composites 
 | 03-stock | published, the same views as 02 | Like-for-like before: none of the four rigid groups |
 | 04-stock-glass | published | The garden walkway's glass (below) |
 | 05-diag-ab | a diagnostic build, not shipped | One session: the globe drawn, gone and drawn again as a console switch of that build turned the new rule on, off and on |
-| 06-dev-fix | this branch's, on the dev branch's copy (build 27072695) | The classic module (`gmcl_RTXFixesBinaryMain`) loaded; the same certificates `complete=1` and scoped draws of the four rigid groups; the globe and the copies shown; no Lua error; the copy verified vanilla after the uninstall (2,870 files) |
+| 06-dev-fix | this branch's, on the dev branch's copy (build 27072695 of 2026-12-02) | The classic module (`gmcl_RTXFixesBinaryMain`) loaded; the same certificates `complete=1` and scoped draws of the four rigid groups; the globe and the copies shown; no Lua error; the copy verified vanilla after the uninstall (2,870 files) |
 
 The diagnostic build (run 05) had a console variable added in its build folder only, never in the patch, so one
 session could show the rule's effect without the sessions' differences of weather and time.
@@ -100,9 +100,20 @@ final shots they are clear).
   twenty-fourth (with `NL_FIXES_CLONE` set to the fork's clone).
 - The gate: `tools\test.ps1 -Config Release` in `out\worktrees\bm`.
 
+## Before the upload ([ADR 0399](../decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md))
+
+- Windows Defender: the package built from the branch (`tools\build_package.py --require-nlctl`,
+  `0.0.0-dev.20261216203307+82a23ae0`, 2,411 files, 3,509,217,070 bytes, checked with the gate's `nlctl`) and the 2,413
+  files `tools\av_check.py --copy --wait 300` unpacked from it: clean, 2026-12-16.
+- The dev branch: run 06 above (the copy's age under Not tested).
+
 ## Not tested
 
-- The default (public) branch's copy: the dev branch runs the same classic module line, checked in run 06.
+- The dev branch's current build: the copy is build 27072695 of 2026-12-02, and Steam's app info names 27327625
+  (2026-12-11) for the dev branch, so run 06 shows the dev branch of early December. Only a Steam install switched to
+  the dev branch can fetch the newer build, which is the user's to do.
+- The default (public) branch's copy (build 27128702, the public branch's current build): the dev branch runs the same
+  classic module line, checked in run 06.
 - Other maps and characters with one-bone oversized groups; a multiplayer start.
 - Frame times: none measured (the hardware path draws a rigid group from its static buffer, where the software path
   would have rewritten its vertices each frame).

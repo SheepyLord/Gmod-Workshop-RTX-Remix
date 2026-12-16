@@ -1579,6 +1579,29 @@ request "avoid wasting usage", 2026-11-20)
 - The client's sprite hiding called it to spare the secrets' sprites, and the add-on's start stopped at the first
   sprite: clients cannot read targetnames. The server marks the sprites it keeps (`SetNWBool`), the client skips them.
 
+**A prop the map's author put in the wrong place: move it in the compiled map** (OD, 2026-12-16)
+- Symptom: a monitor, a keyboard, cups and papers at desk height with nothing under them, beside a chair (the user
+  found it on a Workshop shot), while the reception's front circle had a desk the game does not have there.
+- Why: the desk is not in the game's static scene but an interactive the game spawns from its entity registry
+  (`WorldEntityRegistry.json`: `int_system_spaceship_guest_terminal`); the map's author put its model on a neighbouring
+  entry's spot (the visit portal). When static items float, look the place up in the registry: their height names the
+  surface they stood on.
+- Without rebuilding the map (its author's pipeline was hours of passes), in the compiled BSP:
+  - GMod's static prop lump (`sprp` v10) has 72-byte entries: origin, angles, model, first leaf and count, solid at
+    +30, the flags a uint32 at +64 (the byte at +31 is padding). The leaves need no change while the new place is in
+    the prop's leaf.
+  - A solid static prop (6) collides from its model's `.phy`: build the model again with `$collisionmodel` and
+    `$concave`, one closed piece per arm, every corner one vertex record (one normal). With per-face normals
+    StudioMDL sees flat pieces ("Error with convex elements ... building single convex") and wraps the whole shape in
+    one hull. The visual files come out byte-identical apart from their checksums.
+  - The old collision (a `func_detail` box): its brush's planes, when no other side or node uses them, and its ledge in
+    PHYSCOLLIDE, which VBSP tags with the brush index (the ledge's second int), both moved into the solid floor under it.
+  - The pak's zip offsets count from the lump: rebuild it with every member copied raw, the model's files replaced and
+    the prop's baked `sp_<n>.vhv` dropped (baked at the old place; flag 0x40 lights it at run time).
+  - The `.nav` takes the new BSP size at offset 12; the `.ain` stays valid while the map revision stays. Check that
+    every other byte is identical, then trace and drop a prop at both places in game. The tools are in the
+    remaster's own branch (`tools/desk/`).
+
 ## Driving the game
 
 **Tours and frame times without the props the server never sent** (OF, 2026-11-20)

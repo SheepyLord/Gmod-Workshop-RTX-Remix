@@ -2,6 +2,10 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-16 · Claude · Bookmarked: gmod-turbo's engine fixes**, the user's request of 2026-12-14 to review
+  Facepunch's garrysmod-requests issue 3482, and their "Bookmark this, we continue to check this in the future":
+  [gmod-turbo-review.md](gmod-turbo-review.md). Five candidates with what to measure first and where each would
+  go, what we already have, what would break path tracing; nothing built.
 - **2026-12-16 · Claude · Meshes of 32,768 vertices or more under RTX**, the coordinating session's brief after the
   user's Frutiger Aero remaster: [big-meshes-report.md](big-meshes-report.md). Source's software draw refuses such a
   group, and ADR 0053's hardware draw refused every one-bone (`$staticprop`) group: gm_frutiger_aero's globe,

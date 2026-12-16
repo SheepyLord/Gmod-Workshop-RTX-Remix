@@ -1,5 +1,13 @@
 # Roadmap
 
+**Bookmarked: gmod-turbo's engine fixes (2026-12-16).** The user's request of 2026-12-14 to review Facepunch's
+garrysmod-requests issue 3482 for what could speed up our game, and their "Bookmark this, we continue to check this
+in the future": nothing built. The project is a `d3d9.dll` proxy with DXVK for the x86-64 branch, inert beside our
+runtime; five of its fixes are candidates to measure and then re-implement in the engine guard or the companion (the
+freeze when leaving a server with a hung download or stream, "Starting Lua" on servers with many Lua files, LuaJIT's
+machine-code area, SQLite in WAL mode, spawn icons over several frames); its culling and D3D9 cache would break path
+tracing. [Review](handover/gmod-turbo-review.md).
+
 **Big rigid models under RTX (2026-12-16).** The coordinating session's brief after the user's Frutiger Aero remaster
 found every studio-model mesh of more than 32,767 vertices invisible under RTX; package only. The package's software
 skinning refuses a group of 32,768 vertices or more, and ADR 0053's hardware draw of such groups refused every one-bone

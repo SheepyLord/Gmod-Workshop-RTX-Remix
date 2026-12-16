@@ -21,9 +21,71 @@ abstract exploration map of 50+ rooms floating in a void, joined by teleports, 7
 high, mid and low apartments and a garage ported from GTA V, 655 textures (2026-12-08/09), CC = gm_concretecity, brutalist terraces of HL2 concrete over a void under a stormy dusk, 93 materials (2026-12-10), CR =
 gm_construct_renovation, a modern district of white cladding and orange panels round a park, a mall and a metro under GMod's painted day sky, 256 materials (2026-12-10), TH =
 gm_thermae, the user's own map: a city of bathing halls in glazed tile and turquoise pools above and below the sea, 371 materials over 30 textures (2026-12-12), OD =
-gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod from the user's exports of the game, its PBR the game's own maps, a planet in its 3D skybox (2026-12-16).
+gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod from the user's exports of the game, its PBR the game's own maps, a planet in its 3D skybox (2026-12-16). FA = gm_frutiger_aero, Frutiger Aero: the user's own map, a seaside city of glass and white in the Frutiger Aero style, its finishes set in its own VMTs, a globe and the Blue Hour terminal under the sea, 917 materials over 350 textures (2026-12-16).
 
 ## Getting the map
+
+**The author's own shader settings set the materials** (FA, 2026-12-16)
+- A map whose author tuned every VMT carries its look in them: `$envmaptint` is the strength of a sharp cubemap
+  reflection, `$surfaceprop` the material, `$translucent` the glass, `$selfillum` the glow, UnlitGeneric what Source
+  draws at its own colour, and Poly Haven conversions keep their measured roughness in the normal map's alpha
+  (`$normalmapalphaenvmapmask`). gm_frutiger_aero's `gen_classes.py` writes one exact rule per texture into
+  `classify.py` from them, and the recipe changes into `overrides.json`. A sharp reflection of a few per cent is a
+  smooth dielectric seen face on, so the tint maps to roughness on a log scale (0.01 -> 0.7, 0.065 -> 0.22, 0.1 -> 0.15,
+  0.25 -> 0.06), bounded per class (sand, rock, cloth and paper stay rough whatever their tint). `compose.py`'s
+  `rough_from_mask` takes the roughness pattern from such a gloss map instead of the AI's guess.
+- The rules must match the texture at the end of `classify()`'s key (`"<material> <texture>"`): `r"(?:^|\s)<tex>$"`.
+  Anchored at the start they matched only materials named like their texture (the lawn's `field` and `widefield` drew
+  `pasture` and fell to a generic rule).
+
+**Source's exaggerated floor reflections** (FA, 2026-12-16)
+- Source added a third of the cubemap to the polished marble ($envmaptint 0.31-0.43). Physically a dielectric reflects
+  4 % face on: at roughness 0.04 the floors read matt white under RTX, where the original mirrors the sky and the arches.
+  A fifth metallic (F0 = 0.04 + 0.2 x (albedo - 0.04), about 0.18) brought the reflections back and kept four fifths of
+  the diffuse white; the whites also took the sky's blue again (chroma 9 -> 26 against the original's 36).
+- Nothing below roughness 0.035: under it the runtime takes its perfect-mirror path (gm_csgoagency's specks). Clamp the
+  recipe's lower bound, whatever the tint says.
+- Chrome drawn in Source as a dark base under a strong cubemap needs its metal reflectance (`metal_albedo` 0.62); the
+  style lock, which pulls every albedo back to the original's colour, undid it: `style_lock` 0 for such metals.
+
+**RGBA8888 uploads as BGRA** (FA, 2026-12-16)
+- Like RGB888 (uploaded as BGRX), an RGBA8888 VTF reaches Remix with red and blue swapped: none of gm_frutiger_aero's 66
+  RGBA8888 textures (creatures, the jellyfish's layers, stained glass, grass blades) got its replacement until
+  `tex_jobs.top_mip` swapped them (checked against four live hashes). `helpers/hash_why.py` sorts a live-hash mismatch
+  into the fixer's render targets, a lower mip, or unexplained.
+
+**The loader's placeholder on solid-colour materials** (FA, 2026-12-16)
+- Besides the RTX fixes' `rtx_solidcolor_<material>_rt` (Vacation Pool's lesson), a solid-colour material can show the
+  loader's `_nativeloader_inert_rt_v1` until its render target is first drawn: one texture and one hash for all of
+  them. 365 of the map's 917 materials sat on one or the other (the plaza's porcelain came out charcoal, the glass got
+  no glass). `KeepMapTextures` now undoes both, and `gen_maptex.py` lists every material of every solid-colour texture
+  (the decoded source's texels all equal), not only those a session reached. Drop both kinds from `live_hashes.json`
+  before `tex_jobs.py` merges it: the placeholder's hash would key one replacement to hundreds of materials.
+
+**Meshes over 32,767 vertices never reach Remix** (FA, 2026-12-16)
+- A model mesh (one material's geometry) of more than 32,767 vertices is not drawn under RTX, stock or remastered:
+  gm_frutiger_aero's globe (38,095 vertices, a rotating prop_dynamic_override), its escalators' and an atlas sculpture's
+  palette meshes (34-56 thousand), three fish schools. The entity is drawn and not dormant, a debug material and a
+  client-side copy at any distance are missing too, and the same models' smaller meshes draw. `helpers/big_meshes.py`
+  lists them. The add-on draws rigid ones again as Lua meshes of at most 10,000 triangles in the opaque pass
+  (`cl_skybox.lua`, `M.BuildBigMeshes`): the globe as a UV sphere fitted to the model's own mapping, following the
+  entity's matrix; static props' meshes from `tools/gen_bigmesh.py`. Animated ones stay missing. The cause is the
+  renderer's (a package fix would make the add-on's copies double).
+
+**Stylised maps: spend the AI where the detail is** (FA, 2026-12-16)
+- The OpenAI plan proposed 91 requests (about $7) for a map drawn in soft gradients and flat enamels; 15 photographic
+  surfaces went (marble, tiles, sand, rock, grass, plaster, wood, corals), $2.10, 13 kept. The local stage skipped 37
+  stylised textures (stand-ins twice their size by `gen_flat.py`), and props' maps stay within twice their source
+  (`max_size`): a 512 px leaf's 2048 set was 18.7 MB. Constant roughness goes into the material, not a texture
+  (`compose.py`): the 136 unlit pictures' roughness maps were 100 MB. The mod went from 2.16 to 1.5 GB.
+- The AI height map gave each glazed tile a wavy blotch; high-passed it kept a grain, clipped to the grout it pitted the
+  faces. Flat glazed tiles get no parallax; sand, lawns and wood floors do.
+- An opaque UnlitGeneric named glass (the domes' `smoked`) is unlit to `gen_unlit.py` and backdrop to `classify()`: leave
+  it out of both (`LEAVE`, a skip job) when `gen_glass.py` HAND makes it glass, or its emissive entry wins the hash.
+
+**Sharing the GPU with another session** (FA, 2026-12-16)
+- `ai_guarded.py` pauses the local AI while any game runs, another session's included: it stood still for 40 minutes.
+  Ask that session for a gap (SendMessage to it; ListAgents names it) and give the GPU back with a message when done.
 
 **Pools: RTX Water alone** (TH, 2026-12-12/13)
 - The RTX package's water (RTX Water) picks its type by the water material's `$fogcolor`: a tiled swimming pool's

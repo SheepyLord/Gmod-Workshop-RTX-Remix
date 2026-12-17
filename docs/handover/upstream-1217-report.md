@@ -5,7 +5,8 @@ The coordinating session's brief of 2026-12-17: catch the runtime up with NVIDIA
 merges NVIDIA's `main` of 2026-12-17 (`58ac72412..17d630c1e`) onto patches 0001-0139, runtime patch 0141 translates the
 Remix menu's new texts into the six languages; [ADR 0420](../decisions/0420-the-runtime-merges-upstream-main-of-2026-12-17.md)
 records the decisions. Branch `upstream-1217` of this repository; the fork clone's branch `claude/upstream-main-1217`
-(not pushed). Nothing is merged into `main`, pushed or published: that waits for the user's word.
+(not pushed). The user approved the merge on 2026-12-17; the coordinating session merges this branch with three
+others. This session merged, pushed and published nothing.
 
 ## What NVIDIA's update brings
 
@@ -231,10 +232,22 @@ The zh-TW agent also reported, outside this task, about 190 older zh-TW entries,
   taken before round 1. The field game, which someone started at 16:25 (local time) while the last round ran, read the
   file before that and may write it again without the line when it quits.
 
-## Decisions for the user
+## Decisions
 
-- **The merge itself:** merge `upstream-1217` into `main` (which publishes the Workshop item), push it, and push the
-  fork clone's branch `claude/upstream-main-1217`. Nothing of this was done.
+The user's answers of 2026-12-17, relayed by the coordinating session:
+
+- **The merge:** approved. The coordinating session combines `upstream-1217` with three other branches on an
+  integration branch, runs the checks there and pushes; this session merges nothing into `main`.
+- **The texture budget:** "Keep the cap, but double them", then, before anything was built: "Nevermind about my
+  adjustment of the cap, keep them at NVIDIA's default instead". `rtx.texturemanager.limitBudgetByGpuMemory` stays on
+  with NVIDIA's tiers, as built.
+- **The runtime fork's branch** `claude/upstream-main-1217` was to be pushed with the merge. It was not: the fork
+  clone's `origin` is `sambow23/dxvk-remix-gmod`, where the signed-in GitHub account has no write access, and the
+  account has no fork of it (`SheepyLord/dxvk-remix-gmod` does not exist). The branch stays in the local clone;
+  `runtime/patches` holds the same commits as 0140 and 0141. Where it should go is the user's to say.
+
+What was put to the user:
+
 - **The texture budget by GPU memory** (`rtx.texturemanager.limitBudgetByGpuMemory`). NVIDIA turned it on with its new
   streaming policy: the budget is still 50 % of the free video memory, now at most 1 GiB on an 8 GB card, 2 GiB on 10,
   3 GiB on 12, 4 GiB on 16, 6 GiB on 24, a quarter above (8 GiB on this RTX 5090). Kept on, small cards hold fewer

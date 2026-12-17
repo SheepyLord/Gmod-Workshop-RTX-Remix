@@ -61,6 +61,8 @@ Remix API sky layers, Remix API 0.6.14 to 0.7.4 with breaking changes, a new USD
   meshes repeat and where large static meshes are compacted.
 - Upstream's `rtx.texturemanager.limitBudgetByGpuMemory` (on) caps the texture budget by the GPU's memory: 1 GiB on an
   8 GB card, 6 GiB on 24 GB. Replacement textures may stream at lower detail on small cards; the option can be turned off.
+  The user chose NVIDIA's default on 2026-12-17, after first asking for twice the cap: "Nevermind about my adjustment
+  of the cap, keep them at NVIDIA's default instead." The package keeps the option on with NVIDIA's tiers.
 - An API dome light is scaled by `rtx.skyBrightness`; by a reading of the fork's shaders, a textured dome in sky modes 0
   and 1 is drawn once where the fork drew it twice (not measured in the PoC).
 - The sky behind additive particles is no longer darkened (upstream 90ede8a5c, carried into the fork's sky paths).

@@ -7,8 +7,9 @@ vectors in translated world space, the API sky compositor, Remix API 0.7) onto p
 API 0.1000.4; patch 0141 translates the menus' 344 new texts. The build and the unit suite found eight things to fix;
 the package's new runtime passes release QA, the authored mod and character checks in the PoC and starts on the dev
 branch's copy
-([ADR 0420](decisions/0420-the-runtime-merges-upstream-main-of-2026-12-17.md)). On branch `upstream-1217`, not merged:
-the merge, the push and the publish wait for the user's word. [Report](handover/upstream-1217-report.md).
+([ADR 0420](decisions/0420-the-runtime-merges-upstream-main-of-2026-12-17.md)). The user approved the merge on
+2026-12-17 and kept NVIDIA's texture budget cap; branch `upstream-1217`, merged by the coordinating session.
+[Report](handover/upstream-1217-report.md).
 
 **gmod-turbo's optimizations validated (2026-12-17).** The user's request to continue the bookmarked review of
 2026-12-16: decide what of gmod-turbo (now v6.3, which supports the public build) is safe for our RTX game and measure

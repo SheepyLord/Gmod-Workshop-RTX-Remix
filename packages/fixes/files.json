@@ -678,24 +678,24 @@
    "imported": "2026-12-03T19:30:22+00:00"
   },
   "modules/gmcl_nlengineguard_win64.dll": {
-   "source": "<repo>\\out\\build\\win64-release\\engine_guard\\gmcl_nlengineguard_win64.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\lau\\out\\build\\win64-release\\engine_guard\\gmcl_nlengineguard_win64.dll",
    "git": {
-    "repository": "<repo>",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9ff2d8d906d386c30db20d06a76aea6a8c95a053",
+    "commit": "ede1f3b5d141a76e1358eda6c304531bd8f43cce",
     "dirty": false
    },
-   "imported": "2026-12-17T18:53:04+00:00"
+   "imported": "2026-12-17T20:02:25+00:00"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
-   "source": "<repo>\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\lau\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
    "git": {
-    "repository": "<repo>",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9ff2d8d906d386c30db20d06a76aea6a8c95a053",
+    "commit": "ede1f3b5d141a76e1358eda6c304531bd8f43cce",
     "dirty": false
    },
-   "imported": "2026-12-17T18:53:05+00:00"
+   "imported": "2026-12-17T20:02:26+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
    "source": "<repo>\\.claude\\worktrees\\elastic-wilbur-1c4bbe\\out\\gscam\\fixes-lua\\cl_arc9.lua",
@@ -4393,11 +4393,11 @@
   },
   "modules/gmcl_nlengineguard_win64.dll": {
    "size": 658432,
-   "sha256": "a9c83f7b1094646c68cd5b425f6804631934e0e4479baa62ba3ea8b703ee8722",
-   "mtime_ns": 1797533201912119800,
+   "sha256": "8b2ebba8b0a740d3bbb156a3ae6f18e3fa60030443169eaa947ec5be8ba59ad5",
+   "mtime_ns": 1797537744538717900,
    "stored": "xz",
-   "stored_size": 216888,
-   "stored_sha256": "2b75ab80438672d726c1846614a894a920b752d490ff2ab029f69001f4ebb2bb"
+   "stored_size": 217012,
+   "stored_sha256": "5d86e858598ddfb0b25e74a67689c4424d8342bf592c1e49d1206fb1a074bcf8"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "size": 442368,
@@ -4449,11 +4449,11 @@
   },
   "modules/gmsv_nlengineguard_win64.dll": {
    "size": 659456,
-   "sha256": "f81cc4b4ad407c609717dfb679247a17bd265f9600263620794449333a23803a",
-   "mtime_ns": 1797533201910611500,
+   "sha256": "cf7c18c888ef5ee97b2a05568a5f77fc8981038996d043570dc80e020e1a1ae3",
+   "mtime_ns": 1797537744538217300,
    "stored": "xz",
-   "stored_size": 214476,
-   "stored_sha256": "7a7dc5702113de09e3904ac886b9ab2fa8fc7d398af87a12be9a02ea1833c626"
+   "stored_size": 214448,
+   "stored_sha256": "cf2d2b5f7883612479dc1c324207f3db9de240fae6abacf3bcf2c2426bd89bfb"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
    "size": 1590784,

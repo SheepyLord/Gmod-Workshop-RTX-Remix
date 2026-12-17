@@ -11,8 +11,9 @@ and the code, and not shown by an A/B.
 ## State
 
 On the branch, not merged: a commit on `main` publishes the Workshop package, so the merge waits for the user's word.
-The gate (`tools\test.ps1 -Config Release`) result is under [Tests](#tests). Not tried in the user's own game, and not
-on the default or dev branch's copies.
+The gate passed and ADR 0399's checks before an upload are done (Windows Defender clean, the dev branch's copy runs it):
+see [Tests](#tests) and [Before an upload](#before-an-upload-adr-0399). Not tried in the user's own game, nor on the
+public branch's copy.
 
 ## Where the CPU went (measured)
 
@@ -44,8 +45,8 @@ does before a map (`mat_softwareskin 0`, `r_novis 0`): the views ran at 104-118 
 57 % of its time in `D3D9Rtx::submitActiveDrawCallState` (the draw queue full), the CS thread 65 % in
 `DrawCallState::finalizeGeometryHashes`, and both geometry workers hashed 98 % of theirs. So:
 
-1. **The runtime hashes every draw's geometry again each frame.** For each of about 15,700 ray-traced draws a frame it
-   bins the indices, hashes them, hashes positions and texcoords vertex by vertex and computes a bounding box, and keeps
+1. **The runtime hashes every draw's geometry again each frame.** For each ray-traced draw (about 8,000 a frame in the menu start's
+   settings, 13,000-15,700 in the console start) it bins the indices, hashes them, hashes positions and texcoords vertex by vertex and computes a bounding box, and keeps
    nothing. A static prop's buffers do not change, so neither do its hashes. In a menu start this alone sets the frame.
 2. **In a console start Source skins every prop on the CPU** each frame (`mat_softwareskin 1`), into dynamic buffers in
    world space that the runtime then hashes as new geometry. A model of one bone (every static prop) has nothing to
@@ -70,7 +71,7 @@ imported (`d3d9.dll` 593,175,552 bytes, SHA-256 `044aa142745cc6f566f9c4d408ddb73
 
 ## Results (measured)
 
-**Launch 3, this branch's package (`0.0.0-dev.20261216props1`), gm_frutiger_aero, a console start.** The two switches
+**Launch 3, this branch's package (`0.0.0-dev.20261216props1`), gm_frutiger_aero, a console start.** (For its first minutes the user's field game sat idle in its main menu beside it: their own check of another session's work.) The two switches
 set from Lua in one session (the runtime option through the debug module, `RTXDebug.Remix.SetConfig`), the same eight
 cameras as the remaster's measurements. A is both off (the published package's behaviour), D both on (the default):
 
@@ -133,7 +134,7 @@ further test).
 
 ## Not tested
 
-- The user's own game, and the default and dev branches' copies (the classic module was built and imported, not run).
+- The user's own game, and the public branch's copy (the dev branch's copy ran it, the same engine line).
 - A multiplayer start; GPU-skinned characters and Model Hotloader characters in a console start with the rigid draw (they
   have several bones and keep the software path; one-bone Hotloader props were not checked).
 - Smaller CPUs: the gains are frame times on a 16-core machine under other jobs' load.
@@ -141,7 +142,28 @@ further test).
 
 ## Tests
 
-PENDING
+- [test_runtime_geometry_reuse.py](../../tools/tests/test_runtime_geometry_reuse.py.md): patch 0139's option and its row
+  in `RtxOptions.md`, the buffers' identity and write counts, the key and who may use it, the lookup before the
+  buffers' holds and the stored results, the ageing.
+- [test_rigid_hardware.py](../../tools/tests/test_rigid_hardware.py.md): the twenty-fifth patch's place and tree, its
+  complete files against both sides of the patch, the hook's use of the policy and its restore, the switch, and the
+  SDK-free regression `rigid_hardware_test.cpp` (MSVC, `PASS rigid hardware`).
+- `test_ci_tools.py`: the twenty-five patches replayed give the recorded tree, and rigid-groups' tree before the
+  twenty-fifth (with `NL_FIXES_CLONE` set to the fork's clone).
+- The gate: `tools\test.ps1 -Config Release` in `<repo>\out\worktrees\props` at `5feeb8ee`: the repository's
+  conventions, 64 of 64 native tests, 2,926 Python tests (14 skipped), "All checks passed".
+
+## Before an upload ([ADR 0399](../decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md))
+
+- Windows Defender: the package built from the branch's inputs (`tools\build_package.py --require-nlctl`,
+  `0.0.0-dev.20261216234233+6828d275`, 2,419 files, 3,509,458,140 bytes, SHA-256 `16a524b0...`, content digest
+  `d94fb668...`) and the 2,421 files `tools\av_check.py --copy --wait 300` unpacked from it: clean, 2026-12-16.
+- The dev branch: the same package on the dev branch's copy (build 27072695 of 2026-12-02, the other engine line:
+  `gmcl_RTXFixesBinaryMain_win64.dll` loaded and `r_hwskin_rigid` created), gm_frutiger_aero at 1920x1080, a console
+  start, both changes off and on in one session: the atrium view 244 ms against 95.8 and 96.3 ms, sky05 218 ms against
+  84 and 103 ms; with the rigid draw on, the runtime's reuse off 191 ms and on 86 ms. No Lua error; the copy verified
+  vanilla after the uninstall (2,870 files). The dev branch's current build (27327625 of 2026-12-11) needs a Steam
+  install switched to that branch, which is the user's to do (as in ADR 0400's report).
 
 ## Evidence
 

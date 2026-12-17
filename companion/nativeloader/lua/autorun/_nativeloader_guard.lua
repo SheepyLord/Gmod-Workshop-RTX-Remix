@@ -546,11 +546,14 @@ lua/autorun/client/nativeloader_guide.lua
 lua/autorun/client/nativeloader_imported_normals.lua
 lua/autorun/client/nativeloader_imported_parts.lua
 lua/autorun/client/nativeloader_leftovers_popup.lua
+lua/autorun/client/nativeloader_luajit.lua
 lua/autorun/client/nativeloader_menu.lua
 lua/autorun/client/nativeloader_mmd_alpha.lua
 lua/autorun/client/nativeloader_model_layers.lua
 lua/autorun/client/nativeloader_motion_tab.lua
 lua/autorun/client/nativeloader_pbr_progress.lua
+lua/autorun/client/nativeloader_spawnicons.lua
+lua/autorun/client/nativeloader_sqlite.lua
 lua/autorun/client/nativeloader_tool_overlays.lua
 lua/autorun/client/nativeloader_toolgun.lua
 lua/autorun/client/nativeloader_view_model_pass.lua
@@ -571,7 +574,9 @@ lua/autorun/poolrooms_rtx.lua
 lua/autorun/rtx_water.lua
 lua/autorun/server/hl2rtx_model_compat.lua
 lua/autorun/server/nativeloader_leftovers.lua
+lua/autorun/server/nativeloader_luajit.lua
 lua/autorun/server/nativeloader_model_reload.lua
+lua/autorun/server/nativeloader_sqlite.lua
 lua/autorun/server/nativeloader_edit_bones.lua
 lua/autorun/server/sv_portals_pvs.lua
 lua/autorun/server/sv_prop_teleport.lua

@@ -14317,3 +14317,49 @@ Measured with two copies of the x86-64 game on this machine: the PoC hosting a l
 - **What an include that fails there shows.** Even inside `pcall`, Garry's Mod showed the joiner "The addon
   "nativeloader" is creating errors, check the Problems menu for details" at the top left as the map came in
   (the companion's leftovers popup read `nativeloader/i18n_data.lua` at load; it reads it only for its window now).
+
+## What GMod does when Lua shuts down with requests pending, and other gmod-turbo facts (2026-12-17, Claude; [report](handover/gmod-turbo-validation-report.md))
+
+Read in the public build 27128702 unless said otherwise; the same code in the dev build 27072695, the public build
+25375506 and the x86-64 builds of 2026-11-12 and 2026-12-02.
+
+- **`CLuaInterface::Shutdown`** is slot 56 of lua_shared's `.?AVCLuaInterface@@` vtable (rva `0x109a0`; `Init` 55,
+  `Cycle` 57): it calls slot 3 (`[rax+18h]`) of every entry of its threaded-call list (`std::list` at `+0x38`), frees
+  the list's nodes, frees 32 references and `+0x1a0` through slot `0x270/8`, then closes the `lua_State`.
+- **`ILuaThreadedCall`** is the sub-object at `+0x20` of `CLuaCurlHTTPRequest` (`client.dll`, `server.dll`) and of
+  `CPlaySoundThread` (`client.dll`); slot 1 is "done", slot 2 runs the Lua callbacks on the main thread, slot 3 is
+  `Cancel`. HTTP's `Cancel` (`client.dll` rva `0xdb570`): `xchg byte ptr [rcx+0Ah], 1` (the cancel flag), the join
+  (`0x3d1ff0`, `Bootil::Threads::Thread`: `std::thread::join`, or detach from its own thread), `delete this`.
+  PlayURL's (`0x14a9d0`): the same join, then the BASS channel's `Stop` and `Destroy` (`gmod_audio.dll`'s
+  `CGModAudioChannel` slots 1 and 0: `BASS_ChannelStop`, `BASS_ChannelIsActive`, `BASS_ChannelFlags`,
+  `BASS_StreamFree`/`BASS_MusicFree`), `delete this`. No cancel reaches BASS.
+- **The HTTP worker** (`0xdbea0`) runs `curl_multi_perform` and `select` with the timeout capped at 1 s, reading the
+  cancel flag before each round: a cancel waits at most about 1 s per request (measured: 1.000-1.006 s). The request's
+  timeout is `GetInt("timeout", 60)` clamped to 1-3600 (`CURLOPT_TIMEOUT`), protocols HTTP and HTTPS, IPv4. A request to
+  a local address fails at once: a curl callback aborts it ("Requests to local resources are not allowed").
+- **BASS in GMod** (`gmod_audio.dll`'s `BASS_SetConfig` calls): `DEV_DEFAULT` (36) 1, `NET_PREBUF_WAIT` (60) 1,
+  `NET_PLAYLIST` (21) 1. A stream that sends headers and then nothing holds `BASS_StreamCreateURL` until the server
+  closes (measured 24.8 s with a server holding 30 s); one that never answers fails after 5 s (`BASS_ERROR_TIMEOUT`).
+- **Both destructors free their Lua reference** through a holder (`client.dll` `0xaeaa0`) that calls
+  `ReferenceFree` (slot 36 of the realm's `ILuaInterface`) only when the reference's state id equals the realm's
+  current one; the shutdown functions (`client.dll` `0x7d7f0`, `0x7dbc0`; in `server.dll` the increments at `0xe9b89` and
+  `0xe9f76`) increment that id
+  before `CloseLuaInterface` and clear the interface pointer after it, in both DLLs of the public, dev and x86-64 builds.
+- **`GModDataPack::FindFile`'s linear scan** of `client_lua_files` (gmod-turbo's 35-byte loop) occurs only in the x86-64
+  builds' `client.dll` (rva `0x83712` in the PoC's, `0x7da42` in the build of 2026-12-02). `file.Exists` on the client
+  measured 80-149 µs (dev) against 102-209 µs (PoC) a call.
+- **LZMA in `GModDataPack::AddOrUpdateFile`** (`server.dll` `0xef320`, level 5 and a 64 KiB dictionary at `0xef977`;
+  the client's at `0x860bc`): no sample of any single-player load had the compressor on the main thread's stack
+  (public, dev, PoC); `AddOrUpdateFile` itself took 97-288 ms a load with the RTX package.
+- **`CTransitionTable::CreateTransitionOps`** (`shaderapidx9.dll` `0x2e370`-`0x2e93d`; the PoC's `0x2db10`): 37-48 ms of
+  a gm_flatgrass reload under RTX, 84 ms of a first load (PoC), inclusive. gmod-turbo's patterns do not match the dev
+  build's `shaderapidx9.dll`.
+- **GMod's SQLite** opens `cl.db` with `journal_mode=delete` and `synchronous=0`; an unbatched insert or update costs
+  0.31-0.38 ms, 0.009 ms in WAL with `synchronous=NORMAL`.
+- **LuaJIT in GMod** (2.1.0-beta3) compiles in the client and server realms; `jit.attach` fails and
+  `jit.util.traceinfo(n)` answers nil, so the trace count cannot be read from Lua. With N distinct hot functions after a
+  flush: 400 run the same with LuaJIT's limits as with `maxtrace=8000`, `maxmcode=16384`; 4,000 cost 5.9 against 1.9 µs
+  a call.
+- **Cache writes**: 1,500 files of 4-16 KiB created, written and closed with Defender on: 122-167 ms in all on the
+  copies' drive and on the field game's.
+

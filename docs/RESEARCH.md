@@ -14387,3 +14387,48 @@ per copy:
   fix (package `0.0.0-dev.20261217213922+379a638b`) the dev copy's first pass found the map's 137 lights at its start
   without an error; on the public copy, whose light updater leaves the pass to a command, `rtx_api_map_lights_process`
   found the same 137 as before.
+
+## The runtime merge of 2026-12-17 (2026-12-17, Claude; [ADR 0420](decisions/0420-the-runtime-merges-upstream-main-of-2026-12-17.md))
+
+- **Upstream's Remix API 0.7 breaks its 0.6 clients** (`remix_c.h` of `17d630c1e`): `remixapi_MaterialInfo`'s and the
+  dome light's texture fields became `remixapi_TextureHandle` (a `uint64_t`) where they were `remixapi_Path`
+  (`const wchar_t*`), `CreateMesh` ignores `MeshInfo.hash` and returns a generated handle, and `InitializeLibrary`
+  refuses a 0.6 client. A fork client passing a path where 0.7 reads a handle would have its pointer taken as a handle;
+  the fork's line keeps paths (0.1000.4).
+- **The runtime links the USD library's DLLs** (`dumpbin /dependents` on the built `d3d9.dll`: `usdg.dll`, `usd_ar`,
+  `usd_arch`, `usd_gf`, `usd_sdf`, `usd_tf`, `usd_usd`, `usd_usdLux`, `usd_usdGeom`, `usd_usdRender`, `usd_usdShade`,
+  `usd_usdSkel`, `usd_vt`, `usd_plug`, `tbb12`, `rtxio.dll` among them): a USD update in upstream's packman
+  dependencies changes 21 of the runtime part's DLLs beside `d3d9.dll` (here all of them kept their sizes and changed
+  their hashes), and the part must take them together.
+- **"usd plugins were not loaded"** (13 or 14 lines at each start, before and after the merge): `UsdMod::loadUsdPlugins`
+  (`rtx_mod_usd.cpp`) calls `PlugRegistry::RegisterPlugins` for every mod, and it returns only plugins it had not
+  registered yet, so every mod after the first logs the warning. Harmless.
+- **The device at exit.** The published runtime never destroyed its D3D9 device: a game or a test that quits logs
+  "[<n>] common device objects were not disposed of" (two of the last three PoC game starts before the merge logged it). The merged runtime
+  releases what kept it alive (upstream's REMIX-6676) and destroys it: the game quits normally. In the runtime's short
+  unit tests (a device that lives 3-10 s and then `remixapi_Shutdown` or a `Release`), NGX's asynchronous start-up does
+  not finish while the device lives and runs during the teardown (its "DLSS not available" lines come 1.3-7 s after
+  the teardown begins, even after a 6 s wait before it), and the process then ends with an access violation in
+  NVIDIA's Vulkan driver (`nvoglv64.dll`+`0xde1413`, reading address -1) while it exits, after every check passed.
+  The published runtime runs the same test to exit code 0.
+- **The unit tests and stale DLLs.** `_CompRelease_x64\tests\rtx\unit` held copies of 27 November's `d3d9.dll` and 5
+  November's runtime DLLs (the previous USD build among them). Windows loads a test's `d3d9.dll` and the runtime's
+  dependencies from the test's folder first, so those tests ran the old runtime. The clear-pixel tests'
+  `LoadLibraryExW(..., LOAD_WITH_ALTERED_SEARCH_PATH)` finds `libxess.dll` only there: meson's PATH for them has no
+  XeSS folder.
+- **Portal slots.** The fork's `maxRayPortalCount` is 4 (two portal pairs, `ray_portal.h`), upstream's 2; upstream's
+  config layer test assumes 2.
+- **A dome without a texture.** The fork's dome light shader returned 1 from `sampleDomeLightTexture` for a missing
+  texture, so a colour-only dome filled the sky with its radiance; upstream's sky compositor (`RtxSkyCompositor::
+  rasterizeDomeToTarget`) returned without drawing one. NUMOS composites its clouds over an API sky in both
+  (`composite_sky.slangh`: "A dome light replaces the sky behind the clouds").
+- **The texture budget limit** (`rtx.texturemanager.limitBudgetByGpuMemory`, upstream REMIX-6559, on): the configured
+  budget (50 % of the VRAM free when it is computed, which the package does not change) is capped by the largest
+  device-local heap: 512 MiB up to 6 GiB, 1 GiB up to 8, 2 GiB up to 10, 3 GiB up to 12, 4 GiB up to 16, 6 GiB up to 24,
+  a quarter above. This machine's RTX 5090 (32 GB) gets 8 GiB.
+- **Building the merged tree:** `meson compile --ninja-args=-k,0` keeps going past the first failure; a stale
+  `_built_shaders.txt` stamp kept upstream's new shader headers from being generated; `dxvk_imgui.cpp` with both sides'
+  menus needs MSVC's `/bigobj`; upstream's `.gitattributes` (`* text=auto`, 2026-12-04) makes a plain merge conflict on
+  every line of files the fork has with CRLF, `-X renormalize` avoids it.
+- **The first start of a new runtime** compiles shaders for more than 20 s on a map ("Compiling shaders (1
+  remaining)"): a capture taken in that time is black.

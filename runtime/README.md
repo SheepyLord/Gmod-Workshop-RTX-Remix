@@ -1,5 +1,71 @@
 # runtime/
 
+## Upstream merge of 2026-12-17 (0140) and its menu texts (0141)
+
+Patch `0140-Merge-upstream-dxvk-remix-main-of-2026-12-17-58ac724.patch`
+([ADR 0420](../docs/decisions/0420-the-runtime-merges-upstream-main-of-2026-12-17.md),
+[report](../docs/handover/upstream-1217-report.md), fork branch `claude/upstream-main-1217`, `2c90b32f4` on 0139's
+`0da3ed0fc`): NVIDIA's `dxvk-remix` `main` of 2026-12-17 (`17d630c1e`), the 92 commits after 0106's `58ac72412`,
+merged with `58ac72412` as the base (a temporary `git replace --graft` of 0106's squashed commit `51dde2c63` onto it)
+and `-X renormalize` (upstream stores text with LF since 2026-12-04), and squashed into one commit. Of upstream's 411
+files, 158 are files patches 0001-0139 change too; 62 conflicted (170 hunks). The next update merges
+`17d630c1e..<main>` the same way.
+
+- **Remix API 0.1000.4.** Upstream's `SceneLightAdd`, `SceneLightUpdate`, `SceneLightRemove`, `CreateTextureFromFile`,
+  `AcquireConfigLayer`, `SetConfigLayerBlending`, `ReleaseConfigLayer`, `CreateTextureFromMemory`,
+  `UpdateTextureFromMemory` and `GetConfigVariableResolved` are slots 47-56 after `UpdateMaterial` (456 bytes);
+  upstream's `DestroyTexture` is the fork's slot, which now also releases upstream's handles; struct types 35-37 (34-36
+  upstream). Upstream 0.7's breaking changes are not taken: material and dome light textures stay paths (`"0x<hex>"`
+  also names an upstream texture handle; the C++ wrapper's texture setters take a handle too), `CreateMesh` keeps the
+  caller's hash as the handle unless `rtx.gpuResidentScene` is on. `util_remix_api_version.h` writes a 0.1000.3
+  client its 376 bytes; a dome's opacity and blend type and a surface's flags are read only from 0.1000.4 clients (an
+  older client's dome gets opacity 1 and alpha blending, so it still replaces the sky). The fork's
+  `docs/RemixApiChangelog.md` has the entry.
+- **The sky.** Upstream draws API dome lights and meshes of the Sky category into the sky matte and probe through its
+  new compositor and removed the dome light's shader arguments: the fork's shaders, NUMOS and the composite read
+  `RaytraceArgs::skyHostOverride` in their place, the fork's batched and persistent domes are fed to the compositor
+  every frame, and a dome with opacity 0 or without a texture is not queued (the fork's dome was active only with a
+  texture). The sky residency (0130) does not release the raster sky
+  while API sky layers draw and releases the API sky's probe with it. The Enhanced sky's opposite-side clouds
+  reproject with upstream's translated-world camera.
+- **GPU layouts** (the fork keeps its places, upstream moves): composite binding 62, GBuffer 159-166, the active pixel
+  mask 241-251, the sparse rendering passes 280-292, the debug view bindings 44-50, the render-target-screen-space and
+  additive-blend surface flags to `flags0` bits 6 and 7, `AlphaState` 14 bytes with an explicit pad, `RtInstance` 848
+  bytes.
+- **Behaviour.** `SetConfigVariable` takes upstream's write path (`RtxOptionManager::setValueFromString` and its API
+  write mutex) with 0104's rule that an empty value changes nothing; a config file keeps the fork's `loaded` flag beside
+  upstream's `fileRead`; BLAS routing is upstream's `requestsOwnBlas` with 0124's repeated-mesh sharing inside it and
+  0133's bucket key with upstream's changing rule; textures follow upstream's streaming policy with 0025, 0026 and
+  0030's give-way, restore and first-draw rules inside `updateStreaming`; the frame-begin resize also covers the VR
+  views; diagnostics stay declined by default with upstream's held-report flow.
+- **Found by the build:** the fork's VR export header exports only inside the runtime (upstream's tests include
+  `remix_c.h`'s imports); NUMOS's shader keys hash the uncompressed SPIR-V; the Enhanced sky's NUMOS camera copies the
+  part NUMOS shares of upstream's 16-byte larger `Camera`; the dome blend type is the global `BlendType`; MSVC builds
+  with `/bigobj` (`dxvk_imgui.cpp` holds both sides' menus); `RtxOptions.md` regenerated from the build.
+- **The unit suite:** upstream's `test_config_layer_api` follows the fork's four portal slots
+  (`maxRayPortalCount` 4, 2 upstream). See the [report](../docs/handover/upstream-1217-report.md#tests) for the
+  rest.
+
+Built by `build_runtime.ps1 -Install` in `out/worktrees/r17/out/runtime-src` with 0141 (below). Imported beside the
+`d3d9.dll` from the same build's `_output` with `tools\inputs.py import runtime --file`, since the new `d3d9.dll` links them: RTX IO
+0.6.39557084's `rtxio.dll`, the 19 DLLs of the USD library `25.11+6b50244d` with its `tbb12.dll` and `tbbmalloc.dll`,
+upstream's `usdg.dll` and the Remix USD plugins `RemixCategories.dll` and `RemixParticleSystem.dll`; every other file
+of the runtime part, the USD resources among them, is unchanged ([collector](../tools/ci/collect_runtime.py.md)).
+
+Patch `0141-Translate-the-Remix-menus-344-new-texts-zh-CN-zh-TW-.patch` (fork branch `claude/upstream-main-1217`,
+`ffdd02f37` on 0140's `2c90b32f4`): the Remix menus' (Alt+X) new texts translated into the six languages, as 0100
+did for 0093. `i18n/tools/update_strings.py` regenerated `remix.pot` (4,322 messages; it had last been regenerated on
+2026-11-30, so the fork's own texts since then are among the new ones) and merged it into every catalog: the 344
+new or reworded texts are translated (agent-written, one Opus agent per language, keeping to each
+`i18n/glossary/<language>.md`, which gains the terms this batch settled), 27 per language keep their English (render
+target names that only reach the log and seven GPU image names the memory profiler lists among untranslated names;
+French also keeps "Importance"), the 34 to 36 entries whose English left the sources stay at the end as obsolete `#~`
+entries, and the other entries' references move to their current lines. No code changes. `update_strings.py --check`
+passes and `embed.py` reports 4,322 of 4,322 in every language (the fonts have every character used). Built by
+`build_runtime.ps1 -Install` (0001-0141): **`d3d9.dll` 635,438,592 bytes, SHA-256
+`23a1f20e61d47f89b1c0da225e4cf9bfa9688cdcaa4d80566b8fa56a6396b9eb`** (92,159,684 bytes xz in Git LFS); every
+translated text of the six languages is in the DLL (searched for).
+
 ## Geometry hashes kept for unchanged static draws (0139)
 
 The coordinating session's brief of 2026-12-16 after the user's Frutiger Aero remaster
@@ -1116,6 +1182,8 @@ NVIDIA's SDKs, is about 3.6 GB and keeps its own history, so this repository hol
 | `0093-Merge-upstream-dxvk-remix-main-...` | NVIDIA's dxvk-remix `main` of 2026-11-14 (`remix-1.6.1..2b46bed0c`, 57 commits): RTXDI `dc8eb03` with the fork's volumetrics, Remix API 0.1000.2 with upstream's additions after the fork's, the fork's GPU bits kept and upstream's moved, `usdg.dll` beside `d3d9.dll` ([ADR 0218](../docs/decisions/0218-the-runtime-follows-upstream-dxvk-remix-main.md)) |
 | `0094-DLSS-frame-generation-keeps-the-UI-...` | DLSS Frame Generation gets the frame before its UI (NGX's HUD-less colour): a copy of the back buffer filled at injection, blitted beside each frame generation back buffer with the back buffer's own blit, passed for each frame that filled it, so the crosshair and the HUD stay in place in the generated frames ([ADR 0223](../docs/decisions/0223-frame-generation-gets-the-frame-before-its-ui.md)) |
 | `0106-Merge-upstream-dxvk-remix-main-...` | NVIDIA's dxvk-remix `main` of 2026-11-23 (`2b46bed0c..58ac72412`, 25 commits): VRAM pressure crash fixes, the merged BLAS transform fix, view-model SSS, fewer draw-path locks, the GH:1112 revert; Remix API 0.1000.3 with upstream's GPU-resident scene functions after the fork's; upstream's view-model bit at texture flag bit 31 ([ADR 0265](../docs/decisions/0265-the-runtime-merges-upstream-main-of-2026-11-23.md)) |
+| `0140-Merge-upstream-dxvk-remix-main-...` | NVIDIA's dxvk-remix `main` of 2026-12-17 (`58ac72412..17d630c1e`, 92 commits): BLAS and VRAM work, a new texture streaming policy with a budget limited by GPU memory, two VRAM use-after-free fixes, map-load and exit fixes, motion vectors in translated world space, the API sky compositor; Remix API 0.1000.4 with upstream's 0.7 functions beside the fork's, paths and hashes kept ([ADR 0420](../docs/decisions/0420-the-runtime-merges-upstream-main-of-2026-12-17.md)) |
+| `0141-Translate-the-Remix-menus-344-new-texts-...` | The menus' 344 new texts in zh-CN, zh-TW, ja, ko, fr and ru, `remix.pot` regenerated (4,322 messages) |
 
 - [`build_runtime.ps1`](build_runtime.ps1.md): applies them in a worktree of a fork clone, builds, and
   stores the new `d3d9.dll` in [`packages/runtime`](../packages/README.md).

@@ -6,6 +6,28 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The RTX Remix runtime with NVIDIA's December updates (2026-12-17)
+
+- **The RTX Remix runtime now has NVIDIA's work of the past three weeks**: less video memory for ray tracing
+  (replacement meshes share one acceleration structure, large static meshes get a compacted one, single-bone skinned
+  models are baked), fewer crashes (two video-memory use-after-free bugs, a player model removed in the middle of a
+  frame, crashes at map load, a grey screen after changing the resolution or DLSS quality with little video memory
+  left), the renderer now closes properly when the game quits, less smearing on maps far from their origin, and fixes
+  to parallax-mapped surfaces, PSR reflections, the radiance cache's shimmer on thin objects and frame generation
+  artifacts. The sky is no longer darkened behind additive particles such as sparks and fire.
+- **Replacement textures have a video memory budget that follows the graphics card's size** (NVIDIA's new default,
+  `rtx.texturemanager.limitBudgetByGpuMemory`): 1 GiB on an 8 GB card, 4 GiB on 16 GB, 6 GiB on 24 GB, a quarter of
+  larger cards. Big texture packs may stream at lower detail on small cards; the option turns it off.
+- The Remix menu's (Alt+X) new texts are translated into the six languages.
+- A dome light an add-on makes through the Remix API (`RemixLight.CreateDome`) is drawn by NVIDIA's new sky
+  compositor: a dome with a texture still covers the whole sky, and it follows the sky brightness.
+- Behind it ([ADR 0420](docs/decisions/0420-the-runtime-merges-upstream-main-of-2026-12-17.md)): runtime patch 0140
+  merges NVIDIA's `dxvk-remix` `main` of 2026-12-17 (`58ac72412..17d630c1e`, 92 commits) onto patches 0001-0139 and
+  patch 0141 translates the menus' 344 new texts. The fork's Remix API becomes 0.1000.4: upstream's new texture, light,
+  config layer and option functions beside the fork's own, with texture paths and mesh hashes kept where upstream 0.7
+  changed them, so the package's modules load unchanged. The runtime part carries the USD library 25.11 and RTX IO
+  0.6.39557084 that the new runtime links. ([report](docs/handover/upstream-1217-report.md))
+
 ### Map lights on Garry's Mod's dev branch (2026-12-17)
 
 - **On Garry's Mod's dev branch, a map's lights are path traced again.** For a while after a map starts, the dev

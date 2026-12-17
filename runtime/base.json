@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "044aa142745cc6f566f9c4d408ddb7313ad25ea53a59e306546496c458657b6a",
-  "built_from": "HEAD -> claude/geometry-hash-reuse 0da3ed0fc (with what the rest of this record names)",
+  "d3d9.dll": "23a1f20e61d47f89b1c0da225e4cf9bfa9688cdcaa4d80566b8fa56a6396b9eb",
+  "built_from": "HEAD -> claude/upstream-main-1217 ffdd02f37 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -199,6 +199,8 @@
    "patches/0137-Treat-gmod_win64.exe-as-Garry-s-Mod.patch": "50f9572234541600db310e17e6ca12e8a8d7d5142dba5dc3e68b21f13b873492",
    "patches/0138-Read-textures-from-.usdz-archives-in-a-mod-s-folder.patch": "a602d6d3ee37ad866930b0b746b1028f0aa6f804e06c372ffaa759413c3313e2",
    "patches/0139-Reuse-the-geometry-hashes-of-unchanged-static-draws.patch": "af9fa7db40123adafc1b890578b1308e868a90c143f224b92c73d98e3ca2842c",
+   "patches/0140-Merge-upstream-dxvk-remix-main-of-2026-12-17-58ac724.patch": "dfc5e04af4452364a5776fe21b3812a2b474be31b72d1fbeddc54430304dbd1b",
+   "patches/0141-Translate-the-Remix-menus-344-new-texts-zh-CN-zh-TW-.patch": "62e4552aac9f0abda96191a33e699af81649e21db4b3bcb1190137aa3bb805a3",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

@@ -829,10 +829,10 @@ index 0000000000000000000000000000000000000000..57e5ceb890fc68cb514a10e8a56cd3fb
 +}
 diff --git a/tests/remix_option_policy_test.cpp b/tests/remix_option_policy_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba25a7cc8f622876f28ca1daa0a6ed3aec461fd2
+index 0000000000000000000000000000000000000000..564ef917937dc0579ab6f92af77bb3cd1e22e9fe
 --- /dev/null
 +++ b/tests/remix_option_policy_test.cpp
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,283 @@
 +// GPL-2.0. The native loader's review of 2026-11-16 (finding 2): regression for source/remix_option_policy.h,
 +// the Remix options RemixConfig.SetConfigVariable takes from Lua. Compiles alone (no SDK):
 +//   cl /EHsc /std:c++17 /W4 /WX /UNDEBUG tests/remix_option_policy_test.cpp
@@ -863,6 +863,7 @@ index 0000000000000000000000000000000000000000..ba25a7cc8f622876f28ca1daa0a6ed3a
 +const RuntimeOption kRuntimeOptions[] = {
 +    // std::string
 +    {"rtx.welcomeMessage", Expect::Refused},
++    {"rtx.crashReporting.sentryTags", Expect::Refused},  // upstream's integration tags (runtime patch 0140)
 +    {"rtx.atmosphere.moonAlbedoTexture", Expect::Refused},
 +    {"rtx.atmosphere.moonNormalTexture", Expect::Refused},
 +    {"rtx.atmosphere.starMapTexture", Expect::Refused},

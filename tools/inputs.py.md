@@ -95,10 +95,11 @@ paths; `origins --fix` rewrites them (201 places in 11 parts on that day).
     [`loader_update_release.py`](loader_update_release.py.md) `import`. A relative source is made absolute
     before git is asked about it (until 2026-12-17 a changed file given by a relative `--file` path was
     recorded as unchanged).
-- **`origins`**: names each place in the parts' origins that is an absolute local path (an import before
-  2026-12-17 wrote them), on stderr, with `N parts checked, M local paths in their origins`; exit 1 when
-  there are any. `--fix` first rewrites them as an import now writes them, the source's own recorded
-  repository standing for `<source checkout>`, and writes the index whole; nothing else in it changes.
+- **`origins`**: names each place in the parts' origins that is an absolute local path or a `file:` URL (an
+  import before 2026-12-17 wrote them; `check_repo.py` refuses exactly these), on stderr, with
+  `N parts checked, M local paths in their origins`; exit 1 when there are any. `--fix` first rewrites them
+  as an import now writes them (a `file:` URL by the path it names), the source's own recorded repository
+  standing for `<source checkout>`, and writes the index whole; nothing else in it changes.
   The folders are this machine's: run it where the import ran, or a path below none of them keeps only its
   name (`<local>\...`).
 - **`list`**: each part's file count, size and stored size.

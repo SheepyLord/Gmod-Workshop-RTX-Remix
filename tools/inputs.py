@@ -347,14 +347,20 @@ def portable_path(path, folders: list[tuple[str, str]], checkout: str | None = N
     return '<local>' + separator + text[start:end]
 
 
+def _file_url_path(value: str) -> str:
+    """The path a file: URL names (H:/x for file:///H:/x), or the value as it is."""
+    if value[:5].lower() != 'file:':
+        return value
+    path = urllib.parse.unquote(urllib.parse.urlsplit(value).path)
+    return path[1:] if re.match(r'/[A-Za-z]:', path) else path
+
+
 def portable_remote(remote: str | None, folders: list[tuple[str, str]]) -> str | None:
     """An origin URL as an index records it: a URL as it is; a local repository's path, or a file: URL, as
     portable_path writes it."""
     if not remote:
         return remote
-    if remote[:5].lower() == 'file:':
-        path = urllib.parse.unquote(urllib.parse.urlsplit(remote).path)
-        remote = path[1:] if re.match(r'/[A-Za-z]:', path) else path
+    remote = _file_url_path(remote)
     return portable_path(remote, folders) if LOCAL_PATH.match(remote) else remote
 
 
@@ -374,37 +380,39 @@ def origin_record(source: Path, folders: list[tuple[str, str]], imported: str) -
     return {'source': portable_path(str(source), folders, top), 'git': git, 'imported': imported}
 
 
-def _is_local(field: str, value) -> bool:
-    return isinstance(value, str) and bool(LOCAL_PATH.match(value) or (field == 'git remote' and value[:5].lower() == 'file:'))
+def _is_local(value) -> bool:
+    """An absolute local path or a file: URL: what tools/check_repo.py refuses in an index's origins."""
+    return isinstance(value, str) and bool(LOCAL_PATH.match(value) or value[:5].lower() == 'file:')
 
 
 def local_origins(index: dict) -> list[tuple[str, str, str]]:
-    """(origin, field, value) for each place in an index's origins that is an absolute local path, which an import
-    before 2026-12-17 wrote and tools/check_repo.py refuses."""
+    """(origin, field, value) for each place in an index's origins that is an absolute local path or a file: URL,
+    which an import before 2026-12-17 wrote and tools/check_repo.py refuses."""
     found = []
     for key, origin in (index.get('origins') or {}).items():
         for field, outer, inner in ORIGIN_PLACES:
             record = origin.get(outer) if isinstance(origin, dict) else None
             value = record.get(inner) if inner and isinstance(record, dict) else (None if inner else record)
-            if _is_local(field, value):
+            if _is_local(value):
                 found.append((key, field, value))
     return found
 
 
 def portable_origins(index: dict, folders: list[tuple[str, str]]) -> int:
-    """Writes each absolute local path in an index's origins as an import now writes it (portable_path, with the
-    origin's own repository as the source's checkout). Returns how many it rewrote; nothing else changes."""
+    """Writes each place local_origins names as an import now writes it (portable_path, with the origin's own
+    repository as the source's checkout; a file: URL by the path it names). Returns how many it rewrote; nothing
+    else changes."""
     done = 0
     for origin in (index.get('origins') or {}).values():
         if not isinstance(origin, dict):
             continue
         git = origin.get('git') if isinstance(origin.get('git'), dict) else {}
-        top = git.get('repository') if _is_local('git repository', git.get('repository')) else None
-        if _is_local('source', origin.get('source')):
-            origin['source'], done = portable_path(origin['source'], folders, top), done + 1
+        top = _file_url_path(git['repository']) if _is_local(git.get('repository')) else None
+        if _is_local(origin.get('source')):
+            origin['source'], done = portable_path(_file_url_path(origin['source']), folders, top), done + 1
         if top:
             git['repository'], done = portable_path(top, folders, top), done + 1
-        if _is_local('git remote', git.get('remote')):
+        if _is_local(git.get('remote')):
             git['remote'], done = portable_remote(git['remote'], folders), done + 1
     return done
 

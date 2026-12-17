@@ -394,19 +394,22 @@ class InputsTests(unittest.TestCase):
             'b': {'source': 'Y:\\fork\\lua', 'git': {'repository': 'Y:/fork', 'remote': 'file:///X:/Work/up.git',
                                                     'commit': 'c0ffee', 'dirty': True}, 'imported': '2026-12-01T00:00:00+00:00'},
             'c': {'source': '<repo>\\out\\c.lua', 'git': None, 'imported': '2026-12-01T00:00:00+00:00'},
-            'd': {'source': 'recipes/render-recipes.json', 'imported': '2026-12-01T00:00:00+00:00'}}}
+            'd': {'source': 'recipes/render-recipes.json', 'imported': '2026-12-01T00:00:00+00:00'},
+            # A file: URL, which tools/check_repo.py refuses in any of the three places, is rewritten too.
+            'e': {'source': 'file:///X:/Work/checkout/out/e.lua', 'git': None, 'imported': '2026-12-01T00:00:00+00:00'}}}
         before = copy.deepcopy(index)
         self.assertEqual([(key, field) for key, field, _ in inputs.local_origins(index)],
                          [('a', 'source'), ('a', 'git repository'), ('b', 'source'), ('b', 'git repository'),
-                          ('b', 'git remote')])
-        self.assertEqual(inputs.portable_origins(index, self.FOLDERS), 5)
+                          ('b', 'git remote'), ('e', 'source')])
+        self.assertEqual(inputs.portable_origins(index, self.FOLDERS), 6)
         self.assertEqual(inputs.local_origins(index), [])
         a, b = index['origins']['a'], index['origins']['b']
         self.assertEqual((a['source'], a['git']['repository']), ('<repo>\\out\\worktrees\\w\\a.lua', '<repo>/out/worktrees/w'))
         self.assertEqual((b['source'], b['git']['repository'], b['git']['remote']),
                          ('<source checkout>\\lua', '<source checkout>', '<modding>/up.git'))
+        self.assertEqual(index['origins']['e']['source'], '<repo>/out/e.lua')
         # Nothing else changes: the other fields, the other origins, the files.
-        for key, rewritten in (('a', ('repository',)), ('b', ('repository', 'remote'))):
+        for key, rewritten in (('a', ('repository',)), ('b', ('repository', 'remote')), ('e', ())):
             del index['origins'][key]['source'], before['origins'][key]['source']
             for name in rewritten:
                 del index['origins'][key]['git'][name], before['origins'][key]['git'][name]

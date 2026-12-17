@@ -14373,5 +14373,7 @@ per copy:
   `findLightsInBSP` and `batchCreateRTXLights`): the client's `util.TraceHull` with `start` equal to `endpos`, a box of
   4 units on each side and `mask = TRACE_MASK_SOLID` returned nil. The published package of `55a2e1ba` and the merged
   one printed the same there; the copy of the public build 27128702 and the PoC (x86-64, engine of 2026-11-12) printed
-  nothing. Not looked into: which of the trace's inputs makes the dev build answer nil, and whether its current build
-  still does.
+  nothing. Not looked into: which of the trace's inputs makes the dev build answer nil.
+- The same error on the dev build 27327625 of 2026-12-17 (the copy's first refresh by steamcmd, ADR 0417), with the
+  published package `0.0.0-dev.20261217202501+1869e217`; everything else of that start passed. The branch still does
+  it, so the default branch would get it with the dev branch's next changes.

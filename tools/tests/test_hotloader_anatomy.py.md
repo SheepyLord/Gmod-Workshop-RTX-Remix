@@ -42,3 +42,10 @@ The joints inside the physics step ([ADR 0306](../../docs/decisions/0306-ragdoll
 one hidden driver per ragdoll on the server, its motion controller taking the 18 bodies, one step per physics step, and
 each body given the speed change the impulse before each tick gave it; nothing for frozen bodies or a sleeping ragdoll;
 a failing step dropped with one message; the driver replaced after a cleanup and removed with the switch.
+
+Ragdolls that touch rest together ([ADR 0416](../../docs/decisions/0416-ragdolls-that-touch-are-put-to-sleep-together.md)):
+`rest_together` stacks two ragdolls whose bodies report each other in their friction snapshots. A ragdoll that has come
+to rest under one that still moves is not put to sleep alone and keeps its joints; once both have come to rest they are
+put to sleep in the same tick; an awake prop keeps a ragdoll awake until the prop sleeps; the world, frozen bodies and
+sleeping ones do not; a ragdoll a player holds keeps the one under it awake until it is let go and still. It fails on
+the module before that decision (the lower ragdoll put to sleep alone).

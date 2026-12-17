@@ -611,3 +611,89 @@ The launches: runs 39-43, five, about 35 minutes of PoC time, beyond a round's u
 made fair (run 39's controller crates slept), and the driver's flutter needed its own A/B. The probes and the QA
 add-on's commands (`nl_rag_blocks`, `nl_rag_cal`, `nl_rag_ctl`, `nl_rag_drv`, `nl_rag_nodriver`) are scratch, in the
 worktree's `out/rag`.
+
+## Stacked ragdolls that kicked each other awake
+
+The user's report of 2026-12-17, handed to a side session by the coordinating session: "Investigate a physics stability
+issue, when real ragdoll parameter physics is on, two stacked ragdoll without external force could have themselves
+produce a twitch every 1-3 seconds and thus can never come to rest." Decision:
+[ADR 0416](../decisions/0416-ragdolls-that-touch-are-put-to-sleep-together.md), proposed on the branch
+`claude/ragdoll-twitch-eda48d` (not merged or published).
+
+**How it was looked at.** Three PoC launches (runs 44-46; gm_construct, the published package
+`0.0.0-dev.20261217040340+6828d275`, the session on a hidden desktop): two of the Hotloader's own character (Linlong),
+one laid on its back and released, the other dropped onto it from 60 units two seconds later, then 30 s with no other
+force. A scratch server add-on recorded every server tick, for both ragdolls: each body's angular speed and whether it
+slept, the root's place, the joints' own state (asleep, settled, the step applied, the still windows, the rest count, the
+driver's steps), the largest speed change of the step, and every `PhysicsCollide` callback with the bodies it named. A
+twitch below is the fastest body above 45 degrees a second after at least 0.4 s below 12.
+
+**Run 44: reproduced, with the freeze on only.**
+
+| Settings | Twitches (lower / upper) | Between twitches | Both asleep |
+|---|---|---|---|
+| Defaults (limpness 100, freeze on), first stack | 5 / 0 | 1.2-4.8 s | at 22 s |
+| Defaults, second stack | 7 / 11 | 2.2-4.2 s | never |
+| The user's settings of 2026-12-06 (body weights, anatomical ranges, limpness 50) | 10 / 10 | 2.2-3.2 s | never |
+| Body weights alone | 0 / 0 | | 4.4 s (the engine first) |
+| "Freeze ragdolls that have stopped" off | 0 / 0 | | not within 30 s |
+| The joints off | 0 / 0 | | 6.3 s |
+| One ragdoll alone on its back | 0 | | 3.2 s |
+
+**What the records show.** 39 of the 43 twitches began within 0.04 s of the rest rule's `PhysObj:Sleep` on one of the
+two ragdolls; the other four were a ragdoll still moving after an earlier one. The rule made 32 such calls, all while the
+other ragdoll lay awake against the one it put to sleep, and 31 did not hold: the engine woke the ragdoll in its next
+step, 25 to 66 collision callbacks fired within 0.1 s, and the one put to sleep went to 126-3,600 degrees a second at its
+fastest body, the other to 55-555. The kicked ragdoll's rest count started again; four still windows (2 s) later the
+rule put it to sleep while the other was awake, and so on. In the second stack the lower ragdoll twitched at 6.76, 9.57,
+12.95, 17.13, 19.32, 21.73 and 24.12 s, each time within 0.02 s of a sleep call on one of the two.
+
+**Run 45: the engine, not the joints.** The rest rule kept out (the joints off, or the freeze off) and `Sleep` called by
+hand on all 18 bodies of a stacked pair's ragdolls:
+
+| Call (about 2.5-4 s after the drop) | The ragdoll put to sleep | The other | Afterwards |
+|---|---|---|---|
+| One of them, the joints off | 18 to 535 degrees a second | 133 to 138 (still settling) | awake again within a second; the pair did not rest in the 9 s left (left alone in run 44: 6.3 s) |
+| One of them, the joints on (twice) | 2 to 149, 113 to 204 | 13 to 240, 9 to 228 | awake again within a second, 23-34 collision callbacks in 0.1 s |
+| Both in one call, the joints off (once) and on (three times) | no motion | no motion | asleep to the end, no collision callback |
+
+`PhysObj:GetFrictionSnapshot()` on the lower ragdoll's bodies listed 40-57 contacts, 3-17 of them with the upper
+ragdoll's bodies (`Other:GetEntity()`), the rest with the world and its own bodies; a sleeping body's list is empty.
+
+**Why the earlier stacked runs passed.** Every stacked run since ADR 0304 (runs 30-43) had "Freeze ragdolls that have
+stopped" off, where the rule calls no `Sleep`; with the freeze on only single ragdolls were measured, and a single
+ragdoll touches nothing awake. Round one's run 11 had seen a ragdoll dropped onto another not rest within 10 s. Not a
+regression: the sleep call is round one's and the rule has not changed since ADR 0301.
+
+**What changed** (package only, `anatomy.lua`): a ragdoll that has come to rest is put to sleep only together with what
+it touches (`A.RestTogether`). Its bodies' friction snapshots are followed to every tracked ragdoll it touches, directly
+or through others; when each has come to rest too and nothing else awake and movable touches any of them, all are put to
+sleep in the same tick. Until then its joints stay on and the check comes again every 6 ticks. The world, frozen bodies
+and sleeping ones do not count; a ragdoll a player holds never has come to rest.
+
+**Run 46: before and after in one launch** (the branch's `anatomy.lua` loaded over the package's; the "before" cases
+with a scratch switch that makes the sleep call at once and alone, as the shipped module does; interleaved):
+
+| Stack, 30 s | Before: twitches (lower + upper), both asleep | After: twitches, both asleep |
+|---|---|---|
+| Defaults, first | 11 + 0, never (the upper one put to sleep and kicked awake 11 times, every 2.1 s) | 0, at 4.2 s |
+| Defaults, second | 1 + 1, at 8.7 s | 0, at 4.5 s |
+| Defaults, third | | 0, at 5.8 s |
+| The user's settings, first | 9 + 9, never | 0, at 5.1 s |
+| The user's settings, second | 6 + 5, at 18.1 s | 0, at 4.1 s |
+| The user's settings, third | | 0, at 4.2 s |
+
+After the change every pair was put to sleep by one call per ragdoll, in the tick the second came to rest, after the
+first had waited 0.02-1.8 s with its joints on, and neither moved again. A ragdoll on its own with the change: on its
+back asleep at 3.7 s (by the engine), dropped from 60 units at 6.6 s (by the rule), on its back with the freeze off at
+4.9 s (by the engine), each 0.00-0.04 units net in the last 15 s. No Lua error in any run.
+
+**For the user's test** (single player, the defaults or their own settings): stack two characters, or drop one onto
+another, and leave them. They should come to rest together within a few seconds of the second one stopping and stay
+still. Touching one wakes both, as before.
+
+Seen once and not looked into: at the end of the user's settings' first "after" stack, the screenshot showed neither
+ragdoll, although the server had both where the defaults' pair lay (drawn in that case's screenshot); no Lua error.
+
+The launches: three (runs 44-46), about 21 minutes with the PoC lock held, each run starting with two minutes of the quiet check. The driver, probes, QA add-on and analyzers are scratch,
+in the worktree's `out/twitch`.

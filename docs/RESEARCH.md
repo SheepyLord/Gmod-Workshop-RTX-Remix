@@ -14184,3 +14184,26 @@ the runs are listed in [gmod-mcp-report.md](handover/gmod-mcp-report.md).
 - **A client module on another server** (the same runs): a `gmcl_<name>_b<n>_win64.dll` copied into the joined
   copy's own `garrysmod/lua/bin` loads with `require` through `lua_run_cl` (the host had `sv_allowcslua 1`) in about
   0.1 s.
+
+## PhysObj:Sleep on one of two touching ragdolls (2026-12-17, Claude; [ADR 0416](decisions/0416-ragdolls-that-touch-are-put-to-sleep-together.md))
+
+Measured in the PoC (x86-64 branch, gm_construct) with two Model Hotloader ragdolls of the Hotloader's own character,
+one on its back and the other dropped onto it from 60 units, every body read each server tick (0.015 s) by a scratch
+recorder, with `PhysicsCollide` callbacks on both:
+
+- **A sleep call on one of them does not hold while the other is awake.** `PhysObj:Sleep` on all 18 bodies of one
+  ragdoll (by the Dynamic Ragdoll Collision Joint's rest, 32 calls, or by hand, three): in 34 of the 35 the engine
+  woke it again in its next step or within a second, 23 to 66 collision callbacks fired within 0.1 s (the contacts made
+  anew), and both ragdolls were kicked: the one put to sleep to 126-3,600 degrees a second at its fastest body, the
+  other to 55-555. Plain Source ragdolls (the joints off) do the same: 18 to 535 degrees a second, and that pair did not
+  rest again in the 9 s left, where such a pair left alone was put to sleep by the engine 6.3 s after the drop.
+- **Both in one call hold.** `Sleep` on both ragdolls' 36 bodies in one call (once with the joints off, three times on):
+  both asleep at once, no collision callback, still asleep at the end of each case (8-12 s).
+- **The friction snapshot sees the other ragdoll.** `PhysObj:GetFrictionSnapshot()` on a ragdoll body lists one entry
+  per contact; `Other` is a PhysObj (`Other:GetEntity()` its entity): the other ragdoll's bodies, the world
+  (`IsMoveable()` false) and the ragdoll's own bodies. A ragdoll on its back under another: 40-57 entries over its 18
+  bodies, 3-17 of them with the other ragdoll's bodies. A sleeping body's snapshot is empty.
+- **The engine puts driven ragdolls to sleep by itself.** With the joints inside the physics step (ADR 0306) a stacked
+  pair with body weights was put to sleep by the engine 4.4 s after the drop and a lone ragdoll on its back 3.2 s after
+  its release, before the rest rule's four still windows; with "Freeze ragdolls that have stopped" off the defaults'
+  pair was still awake after 30 s (the upper ragdoll's fastest body up to 120 degrees a second in the last 10 s).

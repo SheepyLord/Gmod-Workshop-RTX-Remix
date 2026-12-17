@@ -1156,20 +1156,20 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "308e3a7959569c4d29e1ea66e8556b2d91fe1302",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
     "dirty": false
    },
-   "imported": "2026-12-04T09:28:42+00:00"
+   "imported": "2026-12-17T19:32:48+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
    "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/mmdhl/anatomy.lua.md",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "8332eef82019bc5aa17252af4d111508abbaaba3",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
     "dirty": false
    },
-   "imported": "2026-12-05T07:31:14+00:00"
+   "imported": "2026-12-17T19:18:31+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
    "source": "<repo>\\out\\worktrees\\rv7\\out\\review-stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua",
@@ -2138,15 +2138,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua": {
-   "size": 37846,
-   "sha256": "4eabb481c195657c69a7a106f5a53ea50b0b01186fdc5356a9c73df5e6316362",
-   "mtime_ns": 1796376522510972700,
+   "size": 40050,
+   "sha256": "aa9aae5e52eff17321aa415af2382fea322dbbcab732bda9daa1c2f896446701",
+   "mtime_ns": 1797535968652801600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
-   "size": 10162,
-   "sha256": "3fedfaa6420364d614302e8cc7487bf88ad9f5465e62c181a68b28e1479662f7",
-   "mtime_ns": 1796455858820165600,
+   "size": 11053,
+   "sha256": "75d16b7f9a6a90635edc93313e7e813f5ce26cb6c747521da3d2cd1e46ac727c",
+   "mtime_ns": 1797535111402850100,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {

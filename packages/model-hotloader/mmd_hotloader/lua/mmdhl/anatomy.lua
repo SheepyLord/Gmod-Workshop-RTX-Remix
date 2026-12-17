@@ -119,7 +119,14 @@ end
 -- now four still windows (2 s), six while any body is frozen (a ragdoll hanging from it). Round three also tightened a
 -- window's limits to 5 and 15 degrees and 1 unit, which let a ragdoll's last creep keep it awake: it moved over the
 -- floor by itself (the user's next report, ADR 0301); round two's 8 and 20 degrees and 1.5 units again.
+-- A ragdoll that has come to rest is put to sleep only together with what it touches (ADR 0416): PhysObj:Sleep on a
+-- ragdoll that another awake body touches does not hold, the engine wakes it in its next step and kicks both, and two
+-- stacked ragdolls put to sleep in turn kicked each other awake every 2-3 s for good (the user's report of 2026-12-17;
+-- PoC: 66 of 67 sleep calls made while the other ragdoll lay awake against it, 55 to 6,700 degrees a second). So it
+-- waits, its joints still on, until everything movable and awake that it touches is a ragdoll that has come to rest
+-- as well, and then all of them are put to sleep in the same tick (A.RestTogether), checked every A.REST_EVERY ticks.
 A.STILL_WINDOW,A.STILL_WINDOWS,A.STILL_WINDOWS_HANGING,A.STILL_TURN,A.STILL_TURN_LIGHT,A.STILL_MOVE=.5,4,6,8,20,1.5
+A.REST_EVERY=6
 A.LIGHT={[3]=true,[7]=true,[11]=true,[14]=true,[17]=true}
 local tracked={}
 local q,w,frozen,impulses={},{},{},nil
@@ -170,6 +177,36 @@ local function watch(st,pos,dt)
  return st.windows>=needed,moving
 end
 local function held(ent) return (ent.IsPlayerHolding and ent:IsPlayerHolding()) or ent:GetNW2Bool('MMDHLPhysgunHeld',false) end
+-- Puts ragdoll ent (come to rest: st.ready) to sleep together with every tracked ragdoll it touches, directly or
+-- through others, if each of them has come to rest too and nothing else awake and movable touches any of them (the
+-- world, frozen bodies and sleeping ones do not count); returns whether it did. What touches a body is its friction
+-- snapshot. A ragdoll processed later in this tick still has last tick's st.ready.
+function A.RestTogether(ent,st)
+ local group,queue,k={[ent]=st},{ent},1
+ while k<=#queue do
+  local e=queue[k] k=k+1
+  local s=group[e]
+  for i=0,17 do
+   local p=s.bodies[i]
+   for _,hit in ipairs(IsValid(p) and p.GetFrictionSnapshot and p:GetFrictionSnapshot() or {}) do
+    local o=hit.Other
+    if IsValid(o) and o:IsMoveable() and o:IsMotionEnabled() and not o:IsAsleep() then
+     local other=o:GetEntity()
+     if other~=e and not group[other] then
+      local them=IsValid(other) and tracked[other]
+      if not (them and them.ready) then return false end
+      group[other]=them queue[#queue+1]=other
+     end
+    end
+   end
+  end
+ end
+ for _,s in pairs(group) do
+  s.settled,s.ready,s.mark,s.apply,s.slept=true,false,nil,false,(s.slept or 0)+1
+  for i=0,17 do s.bodies[i]:Sleep() end
+ end
+ return true
+end
 -- The joints inside the engine's step (ADR 0306) ------------------------------------------------------------------
 -- On the server the step reaches a ragdoll through a motion controller instead of one angular impulse per body before
 -- each tick. A ragdoll lying on the floor took every tick's impulses against the floor's friction and walked over it
@@ -256,7 +293,7 @@ local function dropOrphans()
 end
 function A.Simulate(ent,st,dt,scale,options)
  options=options or opts
- st.apply=false
+ st.apply,st.ready=false,false
  local bodies=st.bodies
  local root=bodies[0]
  if not IsValid(root) then return false end
@@ -274,10 +311,14 @@ function A.Simulate(ent,st,dt,scale,options)
    if not moving then return true end
    st.settled=false st.mark=nil
   elseif rest then
-   st.settled=true st.mark=nil st.slept=(st.slept or 0)+1
-   for i=0,17 do bodies[i]:Sleep() end
-   return true
-  end
+   -- Come to rest: asleep with what it touches, or its joints stay on while it waits (A.RestTogether).
+   st.ready=true
+   st.restWait=(st.restWait or 0)-1
+   if st.restWait<=0 then
+    st.restWait=A.REST_EVERY
+    if A.RestTogether(ent,st) then return true end
+   end
+  else st.restWait=0 end
  end
  if st.driver then
   -- The driver applies the step inside the engine's step; a driver removed (a cleanup) lets the ragdoll go, and the

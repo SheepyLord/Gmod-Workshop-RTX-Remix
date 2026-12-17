@@ -64,6 +64,14 @@ includes this file in both realms after `physics_editor.lua`.
   frozen (a ragdoll hanging from it) it takes `A.STILL_WINDOWS_HANGING` (6) windows. A ragdoll a player holds
   (`IsPlayerHolding`, the Hotloader's `MMDHLPhysgunHeld`) is not watched at all, so it needs the full count after it is
   let go; with `mmdhl_realistic_ragdoll_sleep` at 0 no ragdoll is put to sleep.
+  A ragdoll that has come to rest is put to sleep only together with what it touches
+  ([ADR 0416](../../../../../docs/decisions/0416-ragdolls-that-touch-are-put-to-sleep-together.md)): `A.RestTogether`
+  follows its bodies' friction snapshots (`GetFrictionSnapshot`) to every tracked ragdoll it touches, directly or
+  through others; when each of them has come to rest too (`st.ready`) and nothing else awake and movable touches any
+  of them (the world, frozen bodies and sleeping ones do not count), all of them are put to sleep in the same tick.
+  Otherwise it waits with its joints on and is checked again every `A.REST_EVERY` (6) ticks. `PhysObj:Sleep` on a
+  ragdoll that another awake body touches does not hold: the engine wakes it in its next step and kicks both (also
+  for plain Source ragdolls), so two stacked ragdolls put to sleep in turn kicked each other awake every 2-3 s.
 - **Anatomical joint ranges ([ADR 0299](../../../../../docs/decisions/0299-anatomical-joint-ranges.md)), off by
   default:** `A.SpawnPhysics(options)`, which `server.lua`'s `mmdhl.Spawn` calls after it has read the model's saved
   default, returns the options' physics profile as it is (the same table) unless the switch and

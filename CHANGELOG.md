@@ -6,6 +6,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Dynamic Ragdoll Collision Joint: stacked ragdolls come to rest (2026-12-17)
+
+- **Two ragdolls lying on each other no longer twitch every few seconds.** With the Dynamic Ragdoll Collision Joint and
+  "Freeze ragdolls that have stopped" on, two stacked ragdolls jolted every 2-3 seconds and never came to rest: when one
+  of them had stopped it was frozen while the other was still awake against it, and the game undid that at once with a
+  jolt to both, which started the next round. Ragdolls that touch are now frozen together, once all of them have
+  stopped; until then each keeps its joints on. A ragdoll on its own rests as before
+  ([ADR 0416](docs/decisions/0416-ragdolls-that-touch-are-put-to-sleep-together.md)).
+
 ### A GMod MCP server for agents (2026-12-16)
 
 - **For developers, not in the RTX package: agents such as Claude Code can now drive Garry's Mod test copies through

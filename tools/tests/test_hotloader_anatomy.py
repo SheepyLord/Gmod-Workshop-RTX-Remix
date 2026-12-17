@@ -112,6 +112,9 @@ class AnatomyTests(unittest.TestCase):
     def test_a_hanging_ragdoll_rests_later(self):
         self.run_lua('rest_hanging')
 
+    def test_ragdolls_that_touch_are_put_to_sleep_together(self):
+        self.run_lua('rest_together')
+
     def test_the_report_names_heels_and_weights(self):
         self.run_lua('report')
 

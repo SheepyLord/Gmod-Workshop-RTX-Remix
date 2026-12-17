@@ -557,8 +557,10 @@ local function ragdoll(w,rig,index)
    SetMass=function(_,m) e.masses[i]=m end,SetInertia=function(_,v) e.inertia[i]=v end,
    GetDamping=function() return e.damping[i][1],e.damping[i][2] end,SetDamping=function(_,l,a) e.damping[i]={l,a} end,GetMassCenter=function() return Vector(0,0,0) end,
    IsAsleep=function() return e.asleep[i]==true end,Sleep=function() e.asleep[i]=true e.slept=e.slept+1 end,
+   -- What the body touches: e.contacts[i], a list of {Other=<a body>} (ADR 0416).
+   GetFrictionSnapshot=function() return e.contacts and e.contacts[i] or {} end,GetEntity=function() return e end,IsMoveable=function() return true end,
    IsMotionEnabled=function() return e.frozen[i]~=true end,GetAngles=function() return e.angles[i] end,GetPos=function() return Vector(0,0,0) end,
-   GetAngleVelocity=function() return Vector(0,0,0) end,ApplyTorqueCenter=function(_,v) w.torques[#w.torques+1]={i,v} end,
+   GetAngleVelocity=function() return Vector(0,0,0) end,ApplyTorqueCenter=function(_,v) w.torques[#w.torques+1]={i,v,e} end,
    WorldToLocalVector=function(_,v) local a=e.angles[i] local qx,qy,qz,qw=A.AngleQuat(a.p,a.y,a.r) return Vector(A.QRot(-qx,-qy,-qz,qw,v.x,v.y,v.z)) end}
  end
  function e:GetNW2Bool(_,default) return default end
@@ -1156,6 +1158,73 @@ function scenarios.rest_hanging()
  check(ent.slept==0,'hanging, five still windows: not asleep yet')
  for _=1,40 do tick() end
  check(ent.slept==18,'hanging, six still windows: put to sleep')
+end
+
+-- ADR 0416: a ragdoll that has come to rest is not put to sleep alone while another awake body touches it (the engine
+-- woke it in its next step and kicked both: two stacked ragdolls kicked each other awake every 2-3 s for good); the
+-- ragdolls that touch and have all come to rest are put to sleep in the same tick.
+function scenarios.rest_together()
+ local w=game('server')
+ local a,b=ragdoll(w,makeRig(),5),ragdoll(w,makeRig(),6) w.entities={a,b}
+ -- A lies on the world (static), B lies on A: A's chest touches B's pelvis and B's pelvis A's chest.
+ local world={GetEntity=function() return {valid=false} end,IsMoveable=function() return false end,IsMotionEnabled=function() return false end,IsAsleep=function() return false end}
+ a.contacts={[0]={{Other=world}},[2]={{Other=b:GetPhysicsObjectNum(0)},{Other=world}}}
+ b.contacts={[0]={{Other=a:GetPhysicsObjectNum(2)}}}
+ w.set('1')
+ local tick=w.hooks.Tick['MMDHL.Anatomy']
+ local An=w.A
+ local function ticks(n,each) for _=1,n do if each then each() end tick() end end
+ local function pushedOn(e,from) for k=from+1,#w.torques do if w.torques[k][3]==e then return true end end return false end
+ -- B's left foot keeps turning (B has not come to rest) while A lies still under it.
+ local foot=b.angles[14]
+ ticks(200,function() foot.y=foot.y+1 end)
+ check(a.slept==0 and b.slept==0,'A still under B, which moves: A not put to sleep alone ('..a.slept..', '..b.slept..')')
+ check(An.Tracked()[a].ready,'A has come to rest and waits')
+ local before=#w.torques
+ ticks(1,function() foot.y=foot.y+1 end)
+ check(pushedOn(a,before),'while A waits its joints stay on')
+ -- B stops: once it has come to rest too, both are put to sleep in the same tick.
+ local together=false
+ for _=1,200 do
+  local slept=a.slept+b.slept
+  tick()
+  if a.slept+b.slept>slept then together=a.slept==18 and b.slept==18 break end
+ end
+ check(together,'both put to sleep in one tick ('..a.slept..', '..b.slept..')')
+ check(An.Tracked()[a].settled and An.Tracked()[b].settled,'both settled')
+ before=#w.torques
+ ticks(5)
+ check(#w.torques==before,'asleep: nothing applied')
+ -- Woken; an awake prop that is not a ragdoll lies on A, and B, no longer touching it, moves: A waits until the
+ -- prop sleeps, then is put to sleep alone.
+ for i=0,17 do a.asleep[i]=nil b.asleep[i]=nil end
+ local propAsleep=false
+ local prop={GetEntity=function() return {valid=true} end,IsMoveable=function() return true end,IsMotionEnabled=function() return true end,IsAsleep=function() return propAsleep end}
+ a.contacts={[0]={{Other=world}},[5]={{Other=prop}}} b.contacts=nil
+ local head=b.angles[3]
+ ticks(200,function() head.y=head.y+1 end)
+ check(a.slept==18,'an awake prop on A: A not put to sleep ('..a.slept..')')
+ propAsleep=true
+ ticks(An.REST_EVERY+1,function() head.y=head.y+1 end)
+ check(a.slept==36 and b.slept==18,'the prop asleep: A put to sleep, B still moving ('..a.slept..', '..b.slept..')')
+ -- Frozen and sleeping bodies do not count as awake: A alone again.
+ ticks(2,function() head.y=head.y+1 end)
+ for i=0,17 do a.asleep[i]=nil end
+ local frozenBody={GetEntity=function() return {valid=true} end,IsMoveable=function() return true end,IsMotionEnabled=function() return false end,IsAsleep=function() return false end}
+ a.contacts={[0]={{Other=world}},[5]={{Other=frozenBody}},[6]={{Other=prop}}}
+ ticks(150,function() head.y=head.y+1 end)
+ check(a.slept==54,'only the world, a frozen body and a sleeping prop touch A: put to sleep ('..a.slept..')')
+ -- B held by a player on A: B never comes to rest, and A waits under it.
+ ticks(2)
+ for i=0,17 do a.asleep[i]=nil end
+ a.contacts={[2]={{Other=b:GetPhysicsObjectNum(0)}}} b.contacts={[0]={{Other=a:GetPhysicsObjectNum(2)}}}
+ function b:IsPlayerHolding() return true end
+ ticks(300)
+ check(a.slept==54 and b.slept==18,'B held on A: neither put to sleep ('..a.slept..', '..b.slept..')')
+ -- Let go, B comes to rest and both are put to sleep together.
+ b.IsPlayerHolding=nil
+ ticks(200)
+ check(a.slept==72 and b.slept==36,'B let go and still: both put to sleep ('..a.slept..', '..b.slept..')')
 end
 
 -- ADR 0306: on the server the joints act inside the engine's physics step, through a motion controller that a hidden

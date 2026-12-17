@@ -1,7 +1,7 @@
 # 0402. A GMod MCP server for agents
 
-- **Status** Proposed 2026-12-16: built on the branch `claude/recursing-banach-a83809` for the coordinating session,
-  which merges on the user's word. Decided by the user's answers of 2026-12-16 (below).
+- **Status** Accepted 2026-12-17: merged into `main` at the user's word ("Merge it"), with the first version's two
+  refusals removed as they asked the same day. Decided by the user's answers of 2026-12-16 (below).
 - **Scope** A developer tool: [`tools/gmod_mcp`](../../tools/gmod_mcp/README.md) and the repository's
   [`.mcp.json`](../../.mcp.json). No change to the RTX package, the loader, the runtime or the debug module; nothing
   in `packages/`, so a merge publishes nothing to the Workshop.

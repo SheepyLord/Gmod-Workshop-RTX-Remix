@@ -2,7 +2,8 @@
 
 Claude, a side session of the coordinating session, on the branch `claude/recursing-banach-a83809`. Decision:
 [ADR 0402](../decisions/0402-a-gmod-mcp-server-for-agents.md). The tool: [tools/gmod_mcp](../../tools/gmod_mcp/README.md).
-Not merged, not pushed, nothing published; nothing in `packages/` changed, so a merge uploads nothing.
+Merged into `main` on 2026-12-17 at the user's word ([below](#the-merge-2026-12-17)); nothing in `packages/` changed,
+so the merge uploads nothing to the Workshop.
 
 ## What was asked
 
@@ -140,6 +141,23 @@ What the runs showed:
    `cl_tlucfastpath`, `cl_modelfastpath`, `mat_displacementmap`), and "[gmRTX - Hardware Skinning] Timed out restoring
    r_forcehwskin before model reload".
 
+## The user's changes of 2026-12-17
+
+With the merge the user wrote: "Remove the two refusals you added yourself, since they might cause unintended
+behavior". Removed:
+
+- **Chat in multiplayer.** `gmod_console` sends `say ...` like any other command. `gmod_player say` goes through the
+  server bridge in a game this copy hosts (`Player:Say`, no longer refused outside single-player), and on another
+  server it is a console `say "<text>"` (one line of at most 200 characters, `"` and `;` replaced).
+- **Binary modules on another server.** `gmod_module` builds a client module there (`realm` client by default in that
+  mode) and loads it through `lua_run_cl` where that server allows client Lua. A server module is refused there,
+  since the server realm is the operator's, and a build before a map is refused, since no Lua is there to load it.
+
+Reading is unchanged: in multiplayer the console reads still withhold other players' chat and identities, and the
+event log and the `chat` reaction trigger record the local player's chat in single-player only. 104 unit tests
+(chat made one console line; chat on another server and through the bridge; a client module built on another server
+with a stand-in compiler).
+
 ## Not done, and limits
 
 - **Joining another server** was checked against a listen server of this machine only (check9), not a dedicated
@@ -159,13 +177,16 @@ waves and says hello when I come near, walk up to it and show me", "Write a serv
 event and run it", "Build a binary module with a function that returns the frame time", "Quit the game". From a
 shell: `python tools\gmod_mcp\session_check.py` (add `--players 2` or `--rtx off`).
 
-## For the merge
+## The merge (2026-12-17)
 
-- New: `tools/gmod_mcp/` (with `tests/`), `.mcp.json`, ADR 0402 (renumber if another branch took 0401), this report.
-  Additive lines in `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/COMPONENTS.md`, `docs/decisions/README.md`,
-  `docs/handover/README.md`, `docs/RESEARCH.md`. `AGENTS.md`'s status line is left to the merge.
+- The user answered this session's "Merge the GMod MCP branch into main?" with "Merge it". The branch's five commits
+  went onto `origin/main` squashed into one, with this record as a second; the ADR became 0402, since the props round
+  had taken 0401 on `main` the day before. The shared documents merged additively: `CHANGELOG.md`, `docs/ROADMAP.md`
+  and `docs/handover/README.md` with this entry first, `docs/decisions/README.md` and `docs/RESEARCH.md` after the
+  props round's; `AGENTS.md` names the milestone and this report.
+- New: `tools/gmod_mcp/` (with `tests/`), the repository's `.mcp.json`, ADR 0402, this report. Nothing in
+  `packages/`, the loader, the runtime or the debug module.
 - `tools\test.ps1 -Config Release` passed on the branch's commit `3a3d578b` ("All checks passed": the conventions,
   the C++ build and its 64 tests, every Python test folder, `tools\gmod_mcp`'s and `tools`' 2,916 among them), run
-  from the short worktree `out\worktrees\gmcp` of the main checkout (this worktree's long path breaks some C++
-  tests), after the other session's performance round had released the PoC lock. Later commits touch only the
-  scripted check and documents; the conventions and `tools\gmod_mcp`'s tests were run again on them.
+  from the short worktree `out\worktrees\gmcp` of the main checkout (a `.claude` worktree's long path breaks some
+  C++ tests), and ran there again on the merged commit before the push.

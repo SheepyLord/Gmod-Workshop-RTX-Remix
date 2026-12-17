@@ -7,8 +7,9 @@ library and a project `.mcp.json`, everything in the first milestone. `tools/gmo
 on a hidden desktop, see the path-traced frame, read the session's console (other players' words never), play as the
 player, spawn NPCs with reaction rules the game runs, change convars and Remix options with restore, run Lua in three
 realms and write Lua and binary add-ons while the game runs; RTXDebug's developer gate unchanged. Checked in the PoC in
-single-player, as a listen-server host, without RTX and with a second copy joining. ADR 0402, proposed on the branch
-`claude/recursing-banach-a83809`, awaiting the user's merge. [Report](handover/gmod-mcp-report.md).
+single-player, as a listen-server host, without RTX and with a second copy joining. ADR 0402; merged into `main` on
+2026-12-17 at the user's word, which also removed the first version's refusals of chat in multiplayer and of binary
+modules on another server. [Report](handover/gmod-mcp-report.md).
 
 **Props cost less CPU under RTX (2026-12-16).** The coordinating session's brief after the user's Frutiger Aero
 remaster found the map's frame held by its 3,738 static props under stock RTX; package only. Profiled in the PoC: the

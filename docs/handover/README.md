@@ -7,8 +7,8 @@
   `tools/gmod_mcp` and `.mcp.json`: 23 tools over stdio (standard library), one host per game on a hidden desktop
   reusing `poc_session.py`, test copies only, every change through a route the player has with refusals reported,
   NPC reaction rules in the game, live Lua and binary add-ons; 102 unit tests; the scripted session in the PoC in
-  single-player, as a listen-server host, without RTX and with a second copy joining (ADR 0402). On the branch `claude/recursing-banach-a83809`,
-  not merged.
+  single-player, as a listen-server host, without RTX and with a second copy joining (ADR 0402). Merged into `main`
+  on 2026-12-17 at the user's word, with chat and client modules on another server no longer refused.
 - **2026-12-16 · Claude · Props under RTX: where the CPU went**, the coordinating session's brief after the user's
   Frutiger Aero remaster: [props-cpu-report.md](props-cpu-report.md). gm_frutiger_aero's 3,738 static props held the
   frame at 5-6 fps with the GPU a quarter busy. Profiled by thread and function in the PoC: the runtime hashed every

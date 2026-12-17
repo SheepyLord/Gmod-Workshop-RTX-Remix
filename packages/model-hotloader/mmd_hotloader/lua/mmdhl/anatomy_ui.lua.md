@@ -17,7 +17,7 @@ sends it to clients and includes it after [anatomy.lua](anatomy.lua.md).
   for ragdolls spawned after it is turned on), letting resting ragdolls sleep, and
   per body part (legs, arms, spine and neck) in a collapsed section; this player's finger settings
   (`A.CLIENT_SETTINGS`): relaxed fingers, finger curl, fingers resting on surfaces; the physical fingers
-  ([hands.lua](hands.lua.md), ADR 0418): the host's switch, then this player's fingers on their screen (Physical or
+  ([hands.lua](hands.lua.md), ADR 0419): the host's switch, then this player's fingers on their screen (Physical or
   Relaxed only), range, how many ragdolls and Show hand shapes; Restore Defaults.
 - **Who changes what:** only the game's host (single player, or the listen server's host) can set a server console
   variable from its client, so the body rows are greyed for everyone else. Restore Defaults puts this player's finger

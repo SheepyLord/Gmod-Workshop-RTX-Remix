@@ -302,7 +302,7 @@ repository's changes for the rest of GitHub issue 29 ([ADR 0376](../../../docs/d
 
 `physical-fingers.patch` applies after `bone-tools.patch` and gives `mmdhl/` as it is now. It holds this repository's
 P1 of the physical fingers for Model Hotloader ragdolls, off by default
-([ADR 0418](../../../docs/decisions/0418-physical-fingers-for-hotloader-ragdolls.md),
+([ADR 0419](../../../docs/decisions/0419-physical-fingers-for-hotloader-ragdolls.md),
 [plan](../../../docs/handover/physical-fingers-plan.md), [report](../../../docs/handover/physical-fingers-report.md)).
 Not in the origin repository:
 

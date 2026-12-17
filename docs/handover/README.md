@@ -3,7 +3,7 @@
 ## Claude and Codex handoffs
 
 - **2026-12-17 · Claude · Built P1: physical fingers for Model Hotloader ragdolls**, the user's "Start P1 here" on the
-  plan below: [physical-fingers-report.md](physical-fingers-report.md), [ADR 0418](../decisions/0418-physical-fingers-for-hotloader-ragdolls.md).
+  plan below: [physical-fingers-report.md](physical-fingers-report.md), [ADR 0419](../decisions/0419-physical-fingers-for-hotloader-ragdolls.md).
   Off by default and not announced until the user's verdict: the fingers of the nearest ragdolls simulated on each
   client in the Hotloader's natives (XPBD chains, the measured passive moments, gravity at each joint), resting on the
   map, entities, other characters and the ragdoll's own body, pushing nothing; a palm-sized hand at spawn; posed hands

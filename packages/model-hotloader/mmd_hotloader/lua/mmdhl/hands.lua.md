@@ -1,7 +1,7 @@
 # hands.lua
 
 Physical fingers for Model Hotloader ragdolls, P1 of [the plan](../../../../../docs/handover/physical-fingers-plan.md)
-([ADR 0418](../../../../../docs/decisions/0418-physical-fingers-for-hotloader-ragdolls.md)): part of the Dynamic Ragdoll
+([ADR 0419](../../../../../docs/decisions/0419-physical-fingers-for-hotloader-ragdolls.md)): part of the Dynamic Ragdoll
 Collision Joint, off by default. The natives simulate the fingers (`source/mmdhl/native/hands/`); this file chooses the
 ragdolls, reports what is near their hands and owns the switch, the settings' effects and the view. The add-on's
 autorun sends it to clients and includes it in both realms after [anatomy.lua](anatomy.lua.md).

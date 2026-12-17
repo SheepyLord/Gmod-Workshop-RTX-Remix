@@ -2,7 +2,7 @@
 
 P1 of [the plan](physical-fingers-plan.md) the user approved on 2026-12-17 ("Approve as written"), built on their
 "Start P1 here" in the planning session: physical fingers for Model Hotloader ragdolls, part of the Dynamic Ragdoll
-Collision Joint. [ADR 0418](../decisions/0418-physical-fingers-for-hotloader-ragdolls.md) records the decision.
+Collision Joint. [ADR 0419](../decisions/0419-physical-fingers-for-hotloader-ragdolls.md) records the decision.
 **Off by default and not announced**: no changelog line, README or Workshop text until the user's verdict in their game
 (the plan's "Off, own switch, verdict first"). Built on the branch `claude/physical-fingers-plan-ae98ae`; nothing
 merged, pushed or published. P2 (the toes) has not started.
@@ -43,7 +43,7 @@ merged, pushed or published. P2 (the toes) has not started.
 
 ## Departures from the plan
 
-Recorded in ADR 0418: meshes of entities through `util.GetModelMeshes` only (no engine model cache); the hands step in
+Recorded in ADR 0419: meshes of entities through `util.GetModelMeshes` only (no engine model cache); the hands step in
 the natives' parallel frame preparation rather than across frames; the thumb meets the other fingers but neighbouring
 fingers do not meet each other (their capsules overlap at most rigs' bind pose and the contact kept hands awake); the
 thumb's base turns on perpendicular axes; Show hand shapes is drawn over the simulated ragdolls in the world, not on the
@@ -136,10 +136,11 @@ again at the end. No Lua error in any run.
 - `companion/nativeloader/lua/autorun/_nativeloader_guard.lua` (the bundled list).
 - `tools/tests/hotloader_hands_harness.lua`, `tools/tests/test_hotloader_hands.py` (new, with their pages),
   `tools/tests/hotloader_anatomy_harness.lua`, `tools/tests/test_hotloader_anatomy.py` and their pages.
-- `docs/decisions/0418-physical-fingers-for-hotloader-ragdolls.md`, `docs/RESEARCH.md`, this report.
+- `docs/decisions/0419-physical-fingers-for-hotloader-ragdolls.md`, `docs/RESEARCH.md`, this report.
 
 ## What is left
 
 - The user's verdict in their game; then the changelog line, and P2 (the toes) on their word.
 - The cost in dense piles (Limits), if the user finds it too high.
-- Merging: the coordinating session's. The ADR number 0418 was free on every branch on 2026-12-17.
+- Merging: the coordinating session's. Merged into `main` on 2026-12-17 at the user's word; first numbered 0418, renumbered 0419 at the merge (0418 went to
+  the RTX joiners' client Lua size limit, merged first).

@@ -466,14 +466,14 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/Source.md": {
-   "source": "<repo>/packages/model-hotloader/source/Source.md",
+   "source": "<repo>\\out\\worktrees\\lau\\out\\tmp\\mh-import\\source_Source.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "abe22e0d89cd3ec7283ce0f3f02cffc873dad990",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T23:44:03+00:00"
   },
   "source/r19-changes.patch": {
    "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\source-docs\\r19-changes.patch",
@@ -1162,14 +1162,14 @@
    "imported": "2026-12-17T21:50:50+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
-   "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/mmdhl/anatomy.lua.md",
+   "source": "<repo>\\out\\worktrees\\lau\\out\\tmp\\mh-import\\mmd_hotloader_lua_mmdhl_anatomy.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "abe22e0d89cd3ec7283ce0f3f02cffc873dad990",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T23:44:03+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
    "source": "<repo>\\out\\worktrees\\rv7\\out\\review-stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\anatomy_model.lua",
@@ -1212,14 +1212,14 @@
    "imported": "2026-12-17T21:50:50+00:00"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_ui.lua.md": {
-   "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/mmdhl/anatomy_ui.lua.md",
+   "source": "<repo>\\out\\worktrees\\lau\\out\\tmp\\mh-import\\mmd_hotloader_lua_mmdhl_anatomy_ui.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "abe22e0d89cd3ec7283ce0f3f02cffc873dad990",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T23:44:03+00:00"
   },
   "source/validation-fixes.patch": {
    "source": "<repo>\\out\\hl\\validation-fixes.patch",
@@ -1732,14 +1732,14 @@
    "imported": "2026-12-17T21:50:50+00:00"
   },
   "mmd_hotloader/lua/mmdhl/hands.lua.md": {
-   "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/mmdhl/hands.lua.md",
+   "source": "<repo>\\out\\worktrees\\lau\\out\\tmp\\mh-import\\mmd_hotloader_lua_mmdhl_hands.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "abe22e0d89cd3ec7283ce0f3f02cffc873dad990",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T23:44:03+00:00"
   },
   "source/physical-fingers.patch": {
    "source": "<repo>/packages/model-hotloader/source/physical-fingers.patch",
@@ -2185,8 +2185,8 @@
   },
   "mmd_hotloader/lua/mmdhl/anatomy.lua.md": {
    "size": 11455,
-   "sha256": "9b24a0e0f1008bc4f7c269dacfeeed32786885ec8b10be1902c9f53a2b6f89ed",
-   "mtime_ns": 1797544229700344600,
+   "sha256": "0acffbeac6e046e092a23c97389bd9aae75ea4ee5a6ca368624aee830481817d",
+   "mtime_ns": 1797551043487143900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/anatomy_model.lua": {
@@ -2209,8 +2209,8 @@
   },
   "mmd_hotloader/lua/mmdhl/anatomy_ui.lua.md": {
    "size": 2478,
-   "sha256": "b610c76cd5f23f14ee7a4775f3ea505b98c39afcfb17a82f3c0ca6f0b1710a34",
-   "mtime_ns": 1797544229700844100,
+   "sha256": "1f7566552aab22b1912e7ca4fa2573dea2e8e067e42fca0f681d27e000bdcf0f",
+   "mtime_ns": 1797551043565721400,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/bodygroups.lua": {
@@ -2317,8 +2317,8 @@
   },
   "mmd_hotloader/lua/mmdhl/hands.lua.md": {
    "size": 3724,
-   "sha256": "234c63bac04c6356e31fa53399463255007151b6a45a95851c1ec91cca9bd870",
-   "mtime_ns": 1797544229701346600,
+   "sha256": "1abc84ebf9add98d1517c84548a1a0d9b19fcbf90c47ab7635c6e5d0392b6310",
+   "mtime_ns": 1797551043652367500,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/i18n.lua": {
@@ -5339,8 +5339,8 @@
   },
   "source/Source.md": {
    "size": 31732,
-   "sha256": "33ea45f90e74ec5841782b90e1b1589f6e199d608be5210bdd7924b7f4ededf3",
-   "mtime_ns": 1797544229715853000,
+   "sha256": "a2913fe020bc267a7846e8316ca416a553533b1d735f18c647197d6f4b28d175",
+   "mtime_ns": 1797551043738917900,
    "stored": "plain"
   },
   "source/staged-changes.patch": {

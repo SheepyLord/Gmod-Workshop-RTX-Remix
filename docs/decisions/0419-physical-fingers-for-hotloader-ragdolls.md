@@ -1,6 +1,7 @@
-# 0418. Physical fingers for Model Hotloader ragdolls
+# 0419. Physical fingers for Model Hotloader ragdolls
 
-- Status: Proposed 2026-12-17: P1 of the plan the user approved the same day ("Approve as written",
+- Status: Accepted 2026-12-17, merged into `main` at the user's word (first numbered 0418 on its branch, renumbered at
+  the merge: 0418 is the RTX joiners' client Lua size limit). P1 of the plan the user approved the same day ("Approve as written",
   [physical-fingers-plan.md](../handover/physical-fingers-plan.md)), built on their "Start P1 here". Off by default and
   out of the changelog, the README and the Workshop page until the user's in-game verdict.
 - Adds to [ADR 0295](0295-realistic-ragdoll-joints.md) (the relaxed fingers),

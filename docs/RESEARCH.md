@@ -14461,7 +14461,7 @@ driven through the GMod MCP server.
   autorun runs): with the host's `sv_allowcslua 0` the joiner's include failed ("<nowhere>"), and the bootstrap
   leaves that add-on to normal loading.
 
-## Physical fingers P1 in the PoC (2026-12-17, Claude; [report](handover/physical-fingers-report.md), [ADR 0418](decisions/0418-physical-fingers-for-hotloader-ragdolls.md))
+## Physical fingers P1 in the PoC (2026-12-17, Claude; [report](handover/physical-fingers-report.md), [ADR 0419](decisions/0419-physical-fingers-for-hotloader-ragdolls.md))
 
 Measured with the Model Hotloader's own character as ragdolls on gm_construct, RTX on, 1920x1080; the probe read each
 hand's state through `GetHandsInfo` every frame. Scratch driver and evidence: the worktree's `out/pf` (untracked).

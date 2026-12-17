@@ -858,6 +858,29 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   alpha-blended white foam lit by the room (`blend_type 0`, coverage from the bubbles' brightness) it passed by day and
   read as murky grey clouds at night: left out (IGNORE), the tub calm under RTX Water's pool profile like the pool.
 
+**Soap bubbles made glass were gone: a translucent unlit film is Remix's emissive blend** (FA, 2026-12-16)
+- The map's drifting soap bubbles (UnlitGeneric, `$translucent`: a pastel rainbow film at 3.5-18 % alpha with opaque
+  white glints, on animated `prop_dynamic` clusters) were made clear thin-walled glass with the panes. Under RTX they
+  were all but gone: a few colourless spheres, dark discs where they mirrored the sea (the user's report).
+- Source's blend is behind x (1 - a) + colour x a. Remix's emissive blend (`use_legacy_alpha_state 0`,
+  `blend_enabled 1`, `blend_type 6`) is the same sum: an unordered layer composited by weighted-blended OIT, behind
+  x (1 - a) + 4 x a x emission (4 is `rtx.wboitEnergyLossCompensation`), a the albedo's luminance as the shader reads
+  it. A mod's DDS keeps its stored format (BC7 UNORM), and the opacity is taken before the shader linearises: an
+  albedo that is a grey of the original alpha, byte for byte, gives Source's opacity, and the emission is the
+  original colour (`gen_bubbles.py`).
+- `blend_type 1` (AlphaEmissive) is the wrong mode for a faint film: its opacity is the luminance times alpha and its
+  emission is weighted by alpha again, so the glow falls with alpha squared. It suited the jellyfish's layers at
+  26-74 % alpha.
+- The exact sum (intensity 0.25, a quarter of the unlit recipe's 1) all but vanished against a sunlit sky, whose
+  auto-exposure darkens what emits; 1 matched the original's film and glints near and far. A/B without restarts:
+  rewrite the development mod's `materials.usda`, the runtime hot-reloads a sublayer too (`rtx.usd.reloadOnChanged`,
+  `rtx.usd.watchDependencies`).
+- A `prop_dynamic` animates on the client: a server `SetPlaybackRate(0)` and `SetCycle` do not freeze it for matched
+  shots.
+- After a session with the map's package its add-on stays deployed until the loader's next start without it, so the
+  development links cannot be made at once: a development launch straight after one ran without the remaster. Check
+  that the add-on started (its weather line) before reading the shots.
+
 **Props counted by the skin they are placed with** (AA, AM, 2026-12-06)
 - `inventory.py` counted every material of a model. The Sims 2 props carry up to 13 skins (colour variants): counted
   with all of them the apartment had 591 textures; counted by the placed skin's family and the mesh slots that skin
@@ -1723,6 +1746,9 @@ request "avoid wasting usage", 2026-11-20)
 - Fix: `workshop_shots.py export` finds it (green-dominant pixels in the corner) and paints it out: the box
   filled from the pixels around it (Laplace) plus the grain of the patch below it, clipped. Grain taken from
   the patch to its left carried a panel joint into the fill on a bright tunnel wall. Evidence shots keep it.
+- False positives (FA, 2026-12-16): captures without a counter had green palm fronds or a green stripe in the corner,
+  which passed for one and were smeared, a patch across the fronds. Look at the corner first; `export --no-overlay`
+  leaves it as captured.
 
 **Five `gmod.exe` for one game** (MP, 2026-11-21)
 - A PoC session shows five `gmod.exe`: the game and its four Chromium helpers (`--type=renderer` three

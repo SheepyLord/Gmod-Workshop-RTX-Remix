@@ -1,8 +1,12 @@
 # nativeloader_i18n.lua
 
 Shared autorun file. On the server it sends the companion's translations to clients:
-`AddCSLuaFile("nativeloader/i18n.lua")`, and `nativeloader/i18n_data.lua` when the add-on has it (the
-RTX package's build writes it, [`tools/companion_i18n.py`](../../../../tools/companion_i18n.py.md)).
+`AddCSLuaFile("nativeloader/i18n.lua")`, `nativeloader/i18n_parts.lua` and every part in
+`nativeloader/i18n_data/` (the RTX package's build writes them, [`tools/companion_i18n.py`](../../../../tools/companion_i18n.py.md)).
+It no longer sends the whole table, `nativeloader/i18n_data.lua`: a server sends no client Lua file over 64 KB
+compressed, and that one is about five times as large, so a player whose copy of the package differs from the host's
+got an entry without data and a failed include
+([ADR 0418](../../../../docs/decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md)).
 Files under `lua/autorun/client` reach clients by themselves; the module they include does not, so
 without this a client joining a server would run the tab and guide without their translations.
 R14-H: it also sends `nativeloader/guide_pages.lua`, the guide's pages, which the guide includes.

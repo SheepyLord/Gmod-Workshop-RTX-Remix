@@ -24,7 +24,7 @@ python tools\companion_i18n.py check
 python tools\check_addon_i18n.py
 ```
 
-The package build embeds these catalogs in `nativeloader/i18n_data.lua`. Missing, blank, fuzzy,
+The package build embeds these catalogs in `nativeloader/i18n_data.lua` and its parts (`nativeloader/i18n_data/addons_<language>_<n>.lua`, ADR 0418). Missing, blank, fuzzy,
 duplicate or unreviewed English entries fail the build. `--allow-incomplete` is available for local
 drafts, and is never used by the packager. Commands and console diagnostics remain English for
 support. User-provided model names, paths, bone names and runtime diagnostic identifiers are data,

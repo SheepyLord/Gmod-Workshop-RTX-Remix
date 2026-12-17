@@ -4,7 +4,7 @@ local values = {gmod_language = "zh-CN", nativeloader_language = ""}
 local callbacks, phrases, queued = {}, {}, nil
 local data = dofile(dataPath)
 local function convar(name) return {GetString = function() return values[name] end} end
-file = {Exists = function() return true end}
+file = {Exists = function() return true end, Find = function() return {} end}  -- Find: the parts (ADR 0418)
 include = function() return data end
 istable = function(v) return type(v) == "table" end
 isstring = function(v) return type(v) == "string" end

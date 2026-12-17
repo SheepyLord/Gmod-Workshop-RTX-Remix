@@ -119,6 +119,8 @@ def shipped_options():
             if 'SetConfigVariable' in path.read_text(encoding='utf-8', errors='replace'):
                 files.append(path)
                 files += [p for p in path.parent.glob('sh_config.lua') if p not in files]
+                # The second half of a file cut under Garry's Mod's 64 KB client file limit (ADR 0418).
+                files += [p for p in path.parent.glob(path.stem + '_b.lua') if p not in files]
     files.append(REPO / WEATHER)
     for path in files:
         for name in QUOTED.findall(path.read_text(encoding='utf-8', errors='replace')):

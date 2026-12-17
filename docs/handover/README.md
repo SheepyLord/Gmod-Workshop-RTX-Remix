@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · A player with RTX who joins a game hosted with RTX**, the coordinating session's brief after
+  the join without RTX: [join-with-rtx-report.md](join-with-rtx-report.md). With the same package version the joiner
+  runs its own copies and loses nothing; when the two versions differ and the host refuses client Lua (GMod's
+  default), the server cannot send the package's four client files over 64 KB compressed and the joiner lost the
+  ones that changed (the Advanced MMD Animation Player broke, the companion showed English). ADR 0418 (proposed):
+  every client Lua file under the limit, checked by a test; translations one language a file, the damage file cut in
+  two, the companion's translations also in parts. Checked in two RTX games before and after; not merged or published.
 - **2026-12-17 · Claude · Four branches merged**, the user's "Validate and Merge the passed branches to main" and
   their list: gmod-turbo's speed-ups (ADRs 0403-0406; the disconnect decision renumbered from 0402, the engine guard's
   modules rebuilt for it), the stacked ragdolls (ADR 0416), the join notice and the physical fingers plan, combined on

@@ -18,6 +18,8 @@ MOTION_GAIN = MOTION / 'mmd_vmd_npc/cl_light_gain.lua'
 DANCE_LIGHT = MOTION / 'mmd_vmd_npc/cl_flashlight.lua'
 STOOL = MOTION / 'weapons/gmod_tool/stools/mmd_vmd_npc.lua'
 CORE = MOTION / 'mmd_vmd_npc/sh_core.lua'
+# The importer's English phrases, which sh_core.lua includes (one file a language, ADR 0418).
+ENGLISH = MOTION / 'mmd_vmd_npc/i18n/en.lua'
 AUTORUN = MOTION / 'autorun/mmd_vmd_npc.lua'
 
 
@@ -75,7 +77,7 @@ class DanceLightTests(unittest.TestCase):
 
 class DanceLightMenuTests(unittest.TestCase):
     def english(self):
-        core = CORE.read_text(encoding='utf-8')
+        core = ENGLISH.read_text(encoding='utf-8').replace('\r\n', '\n')
         start = core.index('MMDVMDNPC.I18N.en = {')
         return core[start:core.index('\n}', start)]
 

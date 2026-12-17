@@ -6,7 +6,12 @@
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 if SERVER then
     AddCSLuaFile("nativeloader/i18n.lua")
-    if file.Exists("nativeloader/i18n_data.lua", "LUA") then AddCSLuaFile("nativeloader/i18n_data.lua") end
+    -- The translations in parts, which nativeloader/i18n_parts.lua puts together in the client realm: a server sends
+    -- no client Lua file over 64 KB compressed, and the whole table (i18n_data.lua) is larger (ADR 0418).
+    AddCSLuaFile("nativeloader/i18n_parts.lua")
+    for _, name in ipairs(file.Find("nativeloader/i18n_data/*.lua", "LUA") or {}) do
+        AddCSLuaFile("nativeloader/i18n_data/" .. name)
+    end
     if file.Exists("nativeloader/guide_pages.lua", "LUA") then AddCSLuaFile("nativeloader/guide_pages.lua") end
     -- The rules the client controllers include (eye whites, painted shadows, solid hair), and the
     -- top-right notice and the engine guard's message (R23).

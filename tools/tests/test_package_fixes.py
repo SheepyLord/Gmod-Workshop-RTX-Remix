@@ -212,10 +212,16 @@ class PackageFixesTests(unittest.TestCase):
                     files[target + rel[len(area):]] = rel
         out = {key: self.repo / rel for key, rel in files.items()}
         out.update(companion_files())
-        # The companion's translations, built from companion/i18n/*.po (companion_i18n.py).
+        # The companion's translations, built from companion/i18n/*.po (companion_i18n.py): the whole table and its
+        # parts for the client realm (ADR 0418).
+        tables, addons = package_fixes.fixes_translation_tables()
         built = self.root / 'expected-i18n_data.lua'
-        built.write_text(package_fixes.fixes_translation_text(), encoding='utf-8', newline='\n')
+        built.write_text(package_fixes.fixes_translation_text(tables, addons), encoding='utf-8', newline='\n')
         out[package_fixes.COMPANION_I18N] = built
+        for name, text in package_fixes.companion_i18n.build_parts(tables, addons).items():
+            part = self.root / ('expected-i18n-part-' + name)
+            part.write_text(text, encoding='utf-8', newline='\n')
+            out[package_fixes.COMPANION_I18N_PARTS + name] = part
         return out
 
     def test_manifest_structure(self):
@@ -293,6 +299,11 @@ class PackageFixesTests(unittest.TestCase):
                 self.assertIn('[%s] = %s,' % (i18n.lua_quote(text), i18n.lua_quote(translated)), bundled)
         for text in removed:
             self.assertNotIn('[%s] = ' % i18n.lua_quote(text), bundled)
+        parts = folder / package_fixes.COMPANION_I18N_PARTS
+        addon_parts = ''.join(part.read_text(encoding='utf-8') for part in parts.glob('addons_*.lua'))
+        self.assertIn('return {', addon_parts)
+        for text in removed:
+            self.assertNotIn('[%s] = ' % i18n.lua_quote(text), addon_parts)
         self.assertEqual((catalogs / 'COPYING').read_bytes(), (Path(i18n.ADDON_I18N) / 'COPYING').read_bytes())
 
     def test_every_listed_file_matches_its_hash_and_nothing_is_unlisted(self):
@@ -737,7 +748,8 @@ class PackageFixesTests(unittest.TestCase):
             self.assertEqual([row[2] for row in rows], sorted(m['files'], key=str.lower) + ['native/manifest.json'])
             for size, sha256, path, source, note in rows[:-1]:
                 self.assertEqual({'size': int(size), 'sha256': sha256}, m['files'][path])
-                if path == package_fixes.COMPANION_I18N:  # built at packing time: named by its sources
+                if path == package_fixes.COMPANION_I18N or path.startswith(package_fixes.COMPANION_I18N_PARTS):
+                    # built at packing time (the whole table and its parts, ADR 0418): named by their sources
                     self.assertEqual((Path(source), note), (REPO / 'companion' / 'i18n', 'built from the .po files by companion_i18n.py'))
                     continue
                 self.assertEqual((Path(source), note), (expected[path], ''))

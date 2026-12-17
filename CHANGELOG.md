@@ -6,6 +6,13 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The dev branch's test copy refreshed every day (2026-12-17)
+
+- **For developers, not in the RTX package: every upload is now checked on the dev branch's build of the day.** The
+  test copy of Garry's Mod's dev branch, on which each package is started before it is uploaded (ADR 0399), is
+  refreshed every morning with steamcmd under the shared test lock, and its record names the build each check ran on
+  (`tools/steam/update_branch_copy.py`, [ADR 0417](docs/decisions/0417-the-dev-branchs-test-copy-refreshed-every-day.md)).
+
 ### Leaving a game, spawn lists, Lua and saves without stalls (2026-12-17)
 
 - Leaving a game no longer freezes while a web request or a radio stream is still pending: under RTX a stalled

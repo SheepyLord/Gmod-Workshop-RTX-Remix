@@ -292,11 +292,12 @@ content pack's upload too). Before the push, with the package built from the bra
    `--addons` and whatever the change needs, then `uninstall` with the copy's `--manifest` files. It passes when the map
    loads, the game quits normally, RTX is active, there is no Lua error and the engine guard's and the fixes' logs show
    nothing new. **A break on the dev branch is reported to the user** with its evidence before the push, and the
-   default branch's copy is checked too: the dev branch shows what the default branch gets next. First compare the
-   copy's build with the dev branch's current one (SteamDB's page of app 4000, or `steamcmd +login anonymous
-   +app_info_print 4000`, which lists each branch's build; running steamcmd downloads its update, so ask first). An older
-   copy is named in the report: only a Steam install switched to the dev branch can fetch the new build, which is the
-   user's to do (the copy of 2026-12-02 was made that way).
+   default branch's copy is checked too: the dev branch shows what the default branch gets next. The copy is refreshed
+   every day with steamcmd by a scheduled task (`tools\steam\update_branch_copy.py`, [ADR 0417](decisions/0417-the-dev-branchs-test-copy-refreshed-every-day.md)):
+   its record, `<copy>\steamapps\branch-copy.json`, names the build, its date and the depot manifests kept in
+   `<copy>\steamapps\manifests`, which `uninstall --manifest` takes. Name that build in the report, and say so when
+   the record is more than a day old or `<copy>\steamapps\branch-copy.log` ends in a failed refresh (exit 4: steamcmd's
+   login expired, and the user logs it in again).
 3. **Windows Defender on the `.gma` and its unpacked files**: `python tools\av_check.py --copy --wait 300
    --remove-copies <the .gma>` scans the archive and, in one run of the scanner, every file unpacked from it the way
    the loader deploys and the game mounts it (the RTX package of 2026-12-14, 2,408 files: 5 min 42 s, 5 min of it the

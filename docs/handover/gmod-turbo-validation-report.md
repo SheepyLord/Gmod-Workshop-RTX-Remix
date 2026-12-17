@@ -280,3 +280,19 @@ decision was numbered 0402 on this branch; the GMod MCP server took 0402 on `mai
 only in the lines this branch added, and the engine guard's two modules were rebuilt for its console line
 (`tools/ci/repo_builds.py refresh`).
 
+The combined branch's checks before the push:
+
+- **The Release gate** (`tools\test.ps1 -Config Release`): conventions, 64 CTest tests, 2,928 Python tests.
+- **The package** built from it (`tools\build_package.py --require-nlctl`): `0.0.0-dev.20261217200747+1869e217`,
+  2,424 files, 3,509,495,190 bytes, checked by `nlctl`.
+- **Windows Defender** (`tools/av_check.py --copy --wait 300`): the `.gma` and its 2,426 unpacked files clean.
+- **One RTX start each** with the released loader 1.1.0 to gm_construct with the add-ons, on the copies of the public
+  build 27128702 and the dev build 27072695 and on the PoC (x86-64): the map loaded, RTX active, a normal quit; the
+  engine guard's threaded cancel installed (`installed` in the server realm, `installed by the other copy of this
+  module` in the client's), `cl.db` and `sv.db` in WAL with `synchronous` 1, the spawn icon pacing on; every copy put
+  back clean, its `user.conf` files unchanged.
+- **The dev copy** also printed a Lua error from the RTX fixes' map lights at map start
+  (`cl_remix_api_map_lights.lua:846`: the client's `util.TraceHull` returned nil). The published package of `55a2e1ba`
+  printed the same in the same copy, and the copies of the public build and the PoC printed nothing, so it is not this
+  merge's; reported to the user (ADR 0399). The dev copy's build is from 2026-12-02; the dev branch's current one was
+  not compared (steamcmd downloads its update, and only a Steam install switched to dev can refresh the copy).

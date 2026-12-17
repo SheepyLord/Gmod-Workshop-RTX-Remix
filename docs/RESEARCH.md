@@ -14363,3 +14363,15 @@ Read in the public build 27128702 unless said otherwise; the same code in the de
 - **Cache writes**: 1,500 files of 4-16 KiB created, written and closed with Defender on: 122-167 ms in all on the
   copies' drive and on the field game's.
 
+## A hull trace that answered nil on the dev build (2026-12-17, Claude; [the merge](handover/gmod-turbo-validation-report.md#merged-2026-12-17))
+
+Seen in the checks of the merge of 2026-12-17, gm_construct with the RTX package under RTX and loader 1.1.0, one start
+per copy:
+
+- On the copy of the dev build 27072695 (2026-12-02) the RTX fixes' map lights stopped at map start with `attempt to
+  index local 'trace' (a nil value)` at `cl_remix_api_map_lights.lua:846` (`validatePositionAgainstGeometry`, from
+  `findLightsInBSP` and `batchCreateRTXLights`): the client's `util.TraceHull` with `start` equal to `endpos`, a box of
+  4 units on each side and `mask = TRACE_MASK_SOLID` returned nil. The published package of `55a2e1ba` and the merged
+  one printed the same there; the copy of the public build 27128702 and the PoC (x86-64, engine of 2026-11-12) printed
+  nothing. Not looked into: which of the trace's inputs makes the dev build answer nil, and whether its current build
+  still does.

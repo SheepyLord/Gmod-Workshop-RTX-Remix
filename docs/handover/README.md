@@ -2,6 +2,14 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · Four branches merged**, the user's "Validate and Merge the passed branches to main" and
+  their list: gmod-turbo's speed-ups (ADRs 0403-0406; the disconnect decision renumbered from 0402, the engine guard's
+  modules rebuilt for it), the stacked ragdolls (ADR 0416), the join notice and the physical fingers plan, combined on
+  `integrate-2026-12-17` from `4f261975`. Before the push: the Release gate, Windows Defender on the package and its
+  2,426 unpacked files, and an RTX start of the package with loader 1.1.0 on the copies of the public and dev builds and
+  the PoC, each with the four changes in place. The dev copy (build of 2026-12-02) printed a Lua error from the RTX
+  fixes' map lights, `util.TraceHull` returning nil at `cl_remix_api_map_lights.lua:846`; the published package prints
+  it there too and the public copy does not ([the merge](gmod-turbo-validation-report.md#merged-2026-12-17)).
 - **2026-12-17 · Claude · gmod-turbo's optimizations validated**, the user's request of 2026-12-17 to continue the
   bookmarked review, decide what is safe to take and measure it: [gmod-turbo-validation-report.md](gmod-turbo-validation-report.md).
   v6.2 and v6.3 read (the public build now supported, its own note that public `FindFile` is indexed); every candidate

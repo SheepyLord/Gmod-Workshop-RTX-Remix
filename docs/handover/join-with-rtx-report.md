@@ -140,5 +140,9 @@ both belong to the upload, which is the coordinating session's.
   verified, none missing or changed, `autoexec.cfg` the user's as before), its `native-loader` folder is the 61 files
   it held before, and its Lua cache (`garrysmod/cache/lua`) the 505 files it held before: the 43 that run 3 downloaded
   were removed, since that cache hid most of the version difference in run 2 and would hide it from a later test.
-- The short worktree `out\worktrees\rj` (the loader build, the test package's build, the gate) is still there; see
-  the notes for the gate.
+- The gate, `tools\test.ps1 -Config Release` in a short worktree at the last code commit: conventions OK, CTest 64/64,
+  every Python suite OK but `test_poc_parity`, which wants 20 GiB free on the drive and had 19.1; with the package
+  build's input cache (3.3 GB) removed it passed alone. The gate's first run, on the commit before, found 23 harness
+  failures (the motion importer's, the add-on catalogs' and the companion UI harnesses had no `include`,
+  `AddCSLuaFile` or `file.Find` for the split files, and the package test's inventory check expected only the whole
+  table to be generated), fixed in that last commit.

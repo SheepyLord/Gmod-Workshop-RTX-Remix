@@ -1,8 +1,7 @@
 # 0418. Client Lua files stay under Garry's Mod's 64 KB limit
 
-- **Status** Proposed 2026-12-17, from the coordinating session's brief to check whether a player with RTX who joins a
+- **Status** Accepted 2026-12-17, merged into `main` at the user's word; from the coordinating session's brief to check whether a player with RTX who joins a
   listen server hosted with RTX loses the package's four largest client Lua files ("if real, a package-only fix").
-  Not merged or published: for the coordinating session and the user to decide.
 - **Scope** The RTX package only: the companion's translations (`tools/companion_i18n.py`, `tools/package_fixes.py`,
   `nativeloader/i18n_parts.lua`, `nativeloader/i18n.lua`, `nativeloader/engine_guard_words.lua`,
   `autorun/nativeloader_i18n.lua`), three add-ons in `packages/` (the Advanced Material Editor, the Character Motion

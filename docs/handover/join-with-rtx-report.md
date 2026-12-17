@@ -1,8 +1,8 @@
 # A player with RTX who joins a game hosted with RTX (2026-12-17)
 
 Claude, a side session of the coordinating session, on the branch `claude/great-dubinsky-11f7fe`. Decision:
-[ADR 0418](../decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md) (proposed). Not merged or
-published. The companion report for a player without RTX: [join-without-rtx-report.md](join-without-rtx-report.md).
+[ADR 0418](../decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md) (accepted). Merged into `main` on 2026-12-17
+at the user's word. The companion report for a player without RTX: [join-without-rtx-report.md](join-without-rtx-report.md).
 
 ## The brief
 

@@ -14424,6 +14424,12 @@ hand's state through `GetHandsInfo` every frame. Scratch driver and evidence: th
   and the solver, summed over the workers) and 0.05-0.07 ms of evaluating its pose again; in the pile of five 14 ms of
   hand steps and 0.33 ms of evaluation. The pose evaluated again for the fingers is not the cost; gathering and the
   solver's search are.
+- **The pile of five, run 5:** 61.6 frames a second with the physical fingers and 82.0 without (median 15.8 and 11.8
+  ms), after the hands kept their gathered surfaces while nothing near them changed and each segment searched only the
+  triangles near the fingers (run 4: 33.3).
+- **Run 6:** with a hand settled once no joint's angle moved more than 0.06 degrees in a frame, lone hands slept;
+  a pile of five tangled bodies (41 contacts with other characters) ran at 44.3 frames a second against 88.7, its hands
+  awake: what a pile costs depends on how much of each hand lies in other characters.
 - **A hand on its own body** (run 4): the right arm laid over the body and held there by velocity, lowered 7 degrees at a
   time; from the fourth height the fingers lay on the thigh, three or four touching it, the hand's whole step 0.5-0.8 ms
   with 650-1,400 of the body's triangles near it.

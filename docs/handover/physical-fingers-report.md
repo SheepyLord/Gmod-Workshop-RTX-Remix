@@ -95,7 +95,29 @@ recorded hand frames. The hand over its own body, lowered 7 degrees at a time: f
 on the thigh, 3-4 of them touching it (the screenshot shows the hand on the thigh, the touching capsules red).
 
 **Run 5** (gathering skipped while the hand and what is near it are unchanged; each segment searches only the
-triangles near the fingers): RUN5.
+triangles near the fingers): the pile of five ran at 61.6 frames a second against 82.0 with the fingers off (median
+15.8 against 11.8 ms; 30.1 in run 3 and 33.3 in run 4), its hands' steps 10.8-15.0 ms of worker time a frame for four
+ragdolls; one ragdoll 0.3 ms of hand steps and 0.05 ms of evaluation a frame. The resting pile's hands slept; a lone
+resting ragdoll's did not: its thumb still trembled below a tenth of a degree a frame, never counted as slow.
+
+**Run 6** (a hand settled once no joint's angle moved more than 0.06 degrees in a frame): lone hands slept, 66-151
+recorded frames a scene (none before), one ragdoll's hand steps 0.3 ms a frame. The pile fell differently: five bodies
+tangled (41 contacts with other characters, 18 with their own at most), its hands never slept, 17-21 ms of hand steps
+a frame on the workers, and the game ran at 44.3 frames a second against 88.7 with the fingers off. A tangled pile still
+halves the frame rate; run 5's pile, less tangled, cost a quarter.
+
+In every run each player's settings held: nothing hooked with the switch off (`hooks=0`), three hooks on, and off
+again at the end. No Lua error in any run.
+
+## Limits
+
+- **Dense piles.** A hand buried in other characters gathers thousands of their triangles each frame while they move
+  or their hair does; four tangled ragdolls cost about half the frame rate (run 6). Next steps if the user wants it
+  cheaper: each character's drawn vertices skinned once a frame for every hand near it (now once a triangle a hand), a
+  grid over a hand's triangles for the segments' search, fewer ragdolls by default (the count is each player's), or
+  leaving out a hand that lies deep inside another mesh.
+- **Sleep** needs the hand and everything near it still: a ragdoll the physics still nudges, or characters whose hair
+  moves, keep their neighbours' hands awake.
 
 ## What was not tested
 
@@ -119,4 +141,5 @@ triangles near the fingers): RUN5.
 ## What is left
 
 - The user's verdict in their game; then the changelog line, and P2 (the toes) on their word.
+- The cost in dense piles (Limits), if the user finds it too high.
 - Merging: the coordinating session's. The ADR number 0418 was free on every branch on 2026-12-17.

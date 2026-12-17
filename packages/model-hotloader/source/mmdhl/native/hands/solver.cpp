@@ -625,8 +625,21 @@ void Solver::step(const HandInput& in, const SurfaceSet& set, double dt) {
     // unchanged and the fingers settled. (Measured from the start of the stillness, not frame to frame, so a hand the
     // game holds still to within its rounding sleeps, and a slow drift still wakes it.)
     const bool handNear = (in.position - stillX_).length() < 5e-4f && std::fabs(in.rotation.dot(stillQ_)) > .999995f;
+    // Settled: the segments slow, or no joint's angle moved more than 0.06 degrees since the last frame (a thumb held
+    // between a finger and its springs trembled below a tenth of a degree a frame and never counted as slow, run 5;
+    // what is drawn changes only from 0.05 degrees).
     bool settled = true;
     for (const auto& b : bodies_) if (b.v.length() > .002f || b.w.length() > .05f) { settled = false; break; }
+    {
+        bool steady = lastAngles_.size() == bodies_.size();
+        for (size_t k = 0; k < bodies_.size(); ++k) {
+            auto a = angles(k);
+            if (steady && (std::fabs(a.first - lastAngles_[k].first) > .001f || std::fabs(a.second - lastAngles_[k].second) > .001f)) steady = false;
+            if (lastAngles_.size() == bodies_.size()) lastAngles_[k] = a;
+        }
+        if (lastAngles_.size() != bodies_.size()) { lastAngles_.resize(bodies_.size()); for (size_t k = 0; k < bodies_.size(); ++k) lastAngles_[k] = angles(k); }
+        settled = settled || steady;
+    }
     if (handNear && settled && set.revision == sceneRevision_) still_ += dt;
     else { still_ = 0; stillX_ = in.position; stillQ_ = in.rotation; }
     sceneRevision_ = set.revision;

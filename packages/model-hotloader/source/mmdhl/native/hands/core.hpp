@@ -199,6 +199,7 @@ private:
     std::vector<std::pair<float, uint32_t>> nearness_;   // scratch: candidates by distance
     std::vector<uint8_t> palmTests_;                     // per segment: meets the palm box
     std::vector<uint32_t> nearFingers_;                  // scratch: the set's triangles near any finger
+    std::vector<std::pair<float,float>> lastAngles_;     // each joint's angles at the last frame (sleep)
     btVector3 stillX_{0,0,0};                // where the hand was when its stillness began
     btQuaternion stillQ_ = btQuaternion::getIdentity();
     uint32_t frame_ = 0;

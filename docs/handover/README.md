@@ -7,8 +7,9 @@
   Off by default and not announced until the user's verdict: the fingers of the nearest ragdolls simulated on each
   client in the Hotloader's natives (XPBD chains, the measured passive moments, gravity at each joint), resting on the
   map, entities, other characters and the ragdoll's own body, pushing nothing; a palm-sized hand at spawn; posed hands
-  held. Three PoC runs: the first found a 2.7 fps cost beside dense meshes, fingers that never rested under gravity and
-  a test that moved nothing on the client; all three fixed and measured again. Branch `claude/physical-fingers-plan-ae98ae`,
+  held. Six PoC runs: the first found a 2.7 fps cost beside dense meshes, fingers that never rested under gravity and
+  a test that moved nothing on the client; later ones a thumb the palm box shook and hands that never slept; each
+  fixed and measured again (a pile of five ragdolls 44-62 fps with the fingers, 82-89 without, by how tangled it lies). Branch `claude/physical-fingers-plan-ae98ae`,
   not merged.
 - **2026-12-17 · Claude · Four branches merged**, the user's "Validate and Merge the passed branches to main" and
   their list: gmod-turbo's speed-ups (ADRs 0403-0406; the disconnect decision renumbered from 0402, the engine guard's

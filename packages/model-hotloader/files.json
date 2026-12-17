@@ -490,60 +490,60 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "533f0e0f20b1b163d1a1363b0371e1b336f6e2c2",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T22:03:21+00:00"
   },
   "bin/gmsv_mmdhl_win64.dll": {
    "source": "<repo>/out/pf/built-final/model-hotloader/bin/gmsv_mmdhl_win64.dll",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "533f0e0f20b1b163d1a1363b0371e1b336f6e2c2",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T22:03:21+00:00"
   },
   "bin/mmdhl_runtime_win64.dll": {
    "source": "<repo>/out/pf/built-final/model-hotloader/bin/mmdhl_runtime_win64.dll",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "533f0e0f20b1b163d1a1363b0371e1b336f6e2c2",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T22:03:21+00:00"
   },
   "bin/mmdhl_worker.exe": {
    "source": "<repo>/out/pf/built-final/model-hotloader/bin/mmdhl_worker.exe",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "533f0e0f20b1b163d1a1363b0371e1b336f6e2c2",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T22:03:21+00:00"
   },
   "bin/mmdhl-native-release.json": {
    "source": "<repo>/out/pf/built-final/model-hotloader/bin/mmdhl-native-release.json",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "533f0e0f20b1b163d1a1363b0371e1b336f6e2c2",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T22:03:21+00:00"
   },
   "mmd_hotloader/lua/mmdhl/native_policy.lua": {
    "source": "<repo>/out/pf/built-final/model-hotloader/mmd_hotloader/lua/mmdhl/native_policy.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "533f0e0f20b1b163d1a1363b0371e1b336f6e2c2",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T22:03:21+00:00"
   },
   "overrides/installation.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\overrides\\installation.lua",
@@ -1716,10 +1716,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "533f0e0f20b1b163d1a1363b0371e1b336f6e2c2",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T21:58:00+00:00"
   },
   "mmd_hotloader/lua/mmdhl/hands.lua": {
    "source": "<repo>/packages/model-hotloader/mmd_hotloader/lua/mmdhl/hands.lua",
@@ -1746,28 +1746,28 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bcf9b7c580dddd084657acc77d74041b851b2edb",
+    "commit": "533f0e0f20b1b163d1a1363b0371e1b336f6e2c2",
     "dirty": false
    },
-   "imported": "2026-12-17T21:50:50+00:00"
+   "imported": "2026-12-17T21:58:00+00:00"
   }
  },
  "files": {
   "bin/gmcl_mmdhl_win64.dll": {
    "size": 2994688,
-   "sha256": "72322176e3df9f95ac88b306d60f190f866b99a18c4faf46cdd1405258c9c713",
-   "mtime_ns": 1797543629486082100,
+   "sha256": "0157df20e99e3e1c61b05d8941f1479953e18556afead3aed3e9967befc2c97b",
+   "mtime_ns": 1797544930247993100,
    "stored": "xz",
-   "stored_size": 959028,
-   "stored_sha256": "31d6a2a9caea6fdfce40a560c686373ad941c347a559b59eb5f3f46868766605"
+   "stored_size": 958608,
+   "stored_sha256": "32c8cdb49f0c780ec19ce4efc21f7aa9c959edf7b3aeeb01fb4680b46f778a88"
   },
   "bin/gmsv_mmdhl_win64.dll": {
    "size": 1919488,
-   "sha256": "77566b693f5bc14caec794c1f5e3bf10a39ae84891ce16a0eef08389fdf7a52b",
-   "mtime_ns": 1797543676299660900,
+   "sha256": "f11928df7292fbe96a75e9fe9283d6792908de13f11f7d544654ff89511a854f",
+   "mtime_ns": 1797544946143832900,
    "stored": "xz",
-   "stored_size": 621012,
-   "stored_sha256": "b1576bb3a2c8f474f97ba3919da8cc228e88012f5231be1ca719d734763b025f"
+   "stored_size": 621312,
+   "stored_sha256": "37f311d1288fe1f8fe0d9a6f73b3fc00fccfab9d4053189fbaf53ba044ea1c0a"
   },
   "bin/lib_coacd.dll": {
    "size": 6169600,
@@ -1779,25 +1779,25 @@
   },
   "bin/mmdhl-native-release.json": {
    "size": 1085,
-   "sha256": "64bb1c40d4bed26eb314672d79c0d7b57ade0b46a165fdf1f3349a93d41d67c5",
-   "mtime_ns": 1797543740564388000,
+   "sha256": "d694532775ede55a462ca09ae345ba69a5b7f027dda46794e0f92c4702973d5e",
+   "mtime_ns": 1797544997734826600,
    "stored": "plain"
   },
   "bin/mmdhl_runtime_win64.dll": {
-   "size": 11294208,
-   "sha256": "79e445329abecd7b17c26e4b99f5c1b4017477b34c767d9de2368542178b0e09",
-   "mtime_ns": 1797543567104270200,
+   "size": 11295744,
+   "sha256": "1dbfa2f756ff5d277550c73fe584363de3e6d302bff162bef575e2cde73a133b",
+   "mtime_ns": 1797544910986547700,
    "stored": "xz",
-   "stored_size": 3543532,
-   "stored_sha256": "253fdc6492ae00c275a923cf9cbc416b0d44f7a88df3c820f8b5e65991ba6b71"
+   "stored_size": 3542904,
+   "stored_sha256": "3096bfe438526b6c5d5c88710f2580e05cef022cd3e25be09e4e707ff0d32b0c"
   },
   "bin/mmdhl_worker.exe": {
    "size": 4257792,
-   "sha256": "83dfc7741e71b8420835088de22877af4c65701b5d27e48f256ec9ff13acecf6",
-   "mtime_ns": 1797543739636413500,
+   "sha256": "ded7051252abefa6719f03c49499b509b0e3cb6d45f9ac36ab3441dcf88f3311",
+   "mtime_ns": 1797544997151796700,
    "stored": "xz",
-   "stored_size": 1305688,
-   "stored_sha256": "173d99bfb2443ecbc1084ed9e3a799e57601469cad9ff375e18f9f28f2ed9a52"
+   "stored_size": 1305656,
+   "stored_sha256": "8f07e0fc50f1179def04245b904bdb44733bcb504e07578c8590d4809220851f"
   },
   "mmd_hotloader/addon.json": {
    "size": 94,
@@ -2389,8 +2389,8 @@
   },
   "mmd_hotloader/lua/mmdhl/native_policy.lua": {
    "size": 26584,
-   "sha256": "11d2e08a8aae70a7ab744bb6712949441ac834c6c6fbb1d4822f08bd00530f28",
-   "mtime_ns": 1797543740563888700,
+   "sha256": "6d82f5b7d62ed0eaad9fd821acd626656b0e13796b86b05952ed31847658407e",
+   "mtime_ns": 1797544997734826600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/native_render.lua": {
@@ -3504,9 +3504,9 @@
    "stored": "plain"
   },
   "source/mmdhl/native/hands/core.hpp": {
-   "size": 13692,
-   "sha256": "feebfdd1d8465208459916586e89cfd0958d4ec9545eb3da97b57ec668cb6293",
-   "mtime_ns": 1797543180419554200,
+   "size": 13798,
+   "sha256": "ce5701392895b47077e7988d967f6b2f66c665a77bf431348571136cb430c13b",
+   "mtime_ns": 1797544658408538900,
    "stored": "plain"
   },
   "source/mmdhl/native/hands/hand_model.cpp": {
@@ -3576,9 +3576,9 @@
    "stored": "plain"
   },
   "source/mmdhl/native/hands/solver.cpp": {
-   "size": 40495,
-   "sha256": "678832e0d2c91ef26bb236518df4b4dac659e40922e905b32467874faffb04f6",
-   "mtime_ns": 1797543180413011600,
+   "size": 41376,
+   "sha256": "5a4eec49c69601aefcac8e192b3db52c7bbec2bb268802d359428b600afa484d",
+   "mtime_ns": 1797544658408538900,
    "stored": "plain"
   },
   "source/mmdhl/native/hands/system.cpp": {
@@ -5302,9 +5302,9 @@
    "stored": "plain"
   },
   "source/physical-fingers.patch": {
-   "size": 377035,
-   "sha256": "6f16661b4d99d44869abdf393f2f57511812c6bd928892cb2e2588369dd19710",
-   "mtime_ns": 1797544229729013400,
+   "size": 378036,
+   "sha256": "59c94c2e16562912884c64c3e0a25966ba0b7898cab61ed2c707813978b0eded",
+   "mtime_ns": 1797544680023868000,
    "stored": "plain"
   },
   "source/provenance.json": {

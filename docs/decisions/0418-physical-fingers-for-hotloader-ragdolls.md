@@ -72,8 +72,12 @@ Each client simulates the fingers of the nearest Model Hotloader ragdolls in the
 
 ## Consequences
 
-- Each simulated hand costs worker time while it moves (measured in the report) and nothing once asleep; the map is read
-  once a map, on a worker.
+- Each simulated hand costs worker time while it moves and next to nothing once asleep or among unchanged surfaces;
+  in the PoC (the report) one ragdoll's hands took 0.3 ms of worker time a frame, and a pile of five ragdolls ran at
+  44-62 frames a second against 82-89 with the fingers off, by how tangled it lay. The map is read once a map, on a
+  worker.
+- A hand's surfaces come from a box fixed to the hand (its palm and its fingers' reach), kept while the hand and what is
+  near it are unchanged; each segment tests the 64 triangles nearest to it.
 - A ragdoll spawned while the switch is off keeps the paddle hand: its fingers still simulate, and the paddle still
   holds the hand above what is under it.
 - `util.GetModelMeshes` costs the main thread once a model; a model the client cannot read is never asked again.

@@ -349,6 +349,8 @@ local function load_addon(withBuilders)
     f:close()
     local first = assert(text:find("MMDVMDNPC.I18N = MMDVMDNPC.I18N or {}", 1, true))
     local last = assert(text:find("\nif CLIENT then", text:find("function MMDVMDNPC.CategoryDisplayName", first, true), true))
+    -- ADR 0417: the phrases are one file a language (mmd_vmd_npc/i18n/), which sh_core.lua includes in their place.
+    include = function(path) return dofile(addonDir .. "/" .. assert(path:match("^mmd_vmd_npc/(.+)$"), path)) end
     assert(loadstring(text:sub(first, last), "@sh_core.lua"))()
     include = function() return nil end
     dofile(addonDir .. "/cl_menu.lua")

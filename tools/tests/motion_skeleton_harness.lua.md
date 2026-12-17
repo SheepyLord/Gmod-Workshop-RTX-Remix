@@ -34,3 +34,5 @@ motions whose files exist.
 
 **Output:** `PASS <scenario>`, exit 0; a failed check raises `FAIL <scenario>: <why>` (exit 1).
 **Writes:** nothing on disk.
+
+ADR 0417: `sh_core.lua` includes its phrases, one file a language (`mmd_vmd_npc/i18n/`), and sends them with `AddCSLuaFile`; the harness serves those includes from the add-on's folder and ignores the sends.

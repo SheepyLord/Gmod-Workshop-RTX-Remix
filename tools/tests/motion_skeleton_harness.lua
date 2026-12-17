@@ -126,6 +126,9 @@ util={CRC=crc32,TableToJSON=function(t) return json.encode(t) end,
 local function load_addon()
  hooks,timers,named={}, {}, {}
  MMDVMDNPC=nil mmdhl=nil
+ -- ADR 0417: sh_core.lua includes its phrases, one file a language (mmd_vmd_npc/i18n/), and sends them.
+ include=function(path) return dofile(folder..'/'..assert(path:match('^mmd_vmd_npc/(.+)$'),path)) end
+ AddCSLuaFile=noop
  dofile(folder..'/sh_core.lua')
  dofile(folder..'/sv_cache.lua')
  dofile(folder..'/sv_skeletons.lua')

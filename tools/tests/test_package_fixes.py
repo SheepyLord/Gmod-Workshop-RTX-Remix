@@ -748,7 +748,8 @@ class PackageFixesTests(unittest.TestCase):
             self.assertEqual([row[2] for row in rows], sorted(m['files'], key=str.lower) + ['native/manifest.json'])
             for size, sha256, path, source, note in rows[:-1]:
                 self.assertEqual({'size': int(size), 'sha256': sha256}, m['files'][path])
-                if path == package_fixes.COMPANION_I18N:  # built at packing time: named by its sources
+                if path == package_fixes.COMPANION_I18N or path.startswith(package_fixes.COMPANION_I18N_PARTS):
+                    # built at packing time (the whole table and its parts, ADR 0417): named by their sources
                     self.assertEqual((Path(source), note), (REPO / 'companion' / 'i18n', 'built from the .po files by companion_i18n.py'))
                     continue
                 self.assertEqual((Path(source), note), (expected[path], ''))

@@ -13,7 +13,10 @@ local NOW = 1800000000
 
 local function eq(x, y, what) if x ~= y then error((what or "value") .. ": expected " .. tostring(y) .. ", got " .. tostring(x), 2) end end
 
-local data, base, hooks, opened, clipboard = {}, {}, {}, {}, {}
+local data, base, hooks, opened, clipboard, included = {}, {}, {}, {}, {}, {}
+-- On another machine's server ("remote", "joined") this file comes from that server, which sends the translations
+-- without their content: an include of them fails there, and Garry's Mod tells the player the add-on is creating errors.
+local away = scenario == "remote" or scenario == "joined"
 local vgui, record = lib.fakeVgui()
 local env = setmetatable({}, { __index = _G })
 env._G = env
@@ -33,7 +36,7 @@ env.gui = { OpenURL = function(url) opened[#opened + 1] = url end }
 env.SetClipboardText = function(text) clipboard[#clipboard + 1] = text end
 env.util = { JSONToTable = lib.decode }
 env.NativeLoaderRTXStart = function() return scenario == "rtx" end
-env.game = { SinglePlayer = function() return scenario ~= "remote" and scenario ~= "host" end }
+env.game = { SinglePlayer = function() return not away and scenario ~= "host" end }
 env.LocalPlayer = function() return { valid = true, IsListenServerHost = function() return scenario == "host" end } end
 env.GetConVar = function(name)
     if name == "gmod_language" then return { GetString = function() return scenario == "french" and "fr" or "en" end } end
@@ -65,7 +68,9 @@ env.file = {
     CreateDir = function() end,
 }
 env.include = function(path)
+    included[#included + 1] = path
     if path == "nativeloader/i18n_data.lua" then
+        if away then error("Couldn't include file 'nativeloader\\i18n_data.lua' - File not found or is empty") end
         return { fr = { ["RTX Remix is still in this game, but its loader is gone"] = "FR toujours là" } }
     end
     eq(path, "nativeloader/leftovers_window.lua", "include")
@@ -125,15 +130,27 @@ local function has(texts, text)
     for _, t in ipairs(texts) do if t == text then return true end end
     return false
 end
+local function includes(path)
+    local n = 0
+    for _, p in ipairs(included) do if p == path then n = n + 1 end end
+    return n
+end
 
 if scenario == "rtx" or scenario == "loader" or scenario == "loader-wsock32" then
     eq(hooks.InitPostEntity, nil, "the hook")
-elseif scenario == "remote" or scenario == "removed" or scenario == "partly" or scenario == "dismissed" then
+    eq(#included, 0, "files included")
+elseif scenario == "remote" or scenario == "joined" or scenario == "removed" or scenario == "partly" or scenario == "dismissed" then
+    -- No window, and nothing read for one: neither the window nor the translations (a failed include on another
+    -- machine's server is an error Garry's Mod shows the player).
+    eq(#included, 0, "files included before the map")
     arrive()
     eq(#record.frames, 0, "windows")
+    eq(#included, 0, "files included")
 elseif scenario == "refused" or scenario == "host" or scenario == "french" or scenario == "stale" or scenario == "no-state" or scenario == "click" then
+    eq(#included, 0, "files included before the map")
     arrive()
     eq(#record.frames, 1, "windows")
+    eq(includes("nativeloader/i18n_data.lua"), 1, "the translations read once, for the window")
     local frame = window()
     eq(frame.popup, true, "the window takes the mouse")
     local texts = record.texts(frame)
@@ -171,6 +188,7 @@ elseif scenario == "refused" or scenario == "host" or scenario == "french" or sc
     end
 elseif scenario == "no-journal" then
     arrive()
+    eq(includes("nativeloader/i18n_data.lua"), 1, "the translations read once, for the window")
     local texts = record.texts(window())
     assert(has(texts, "The loader's record of what it installed is gone. Delete the RTX Remix folders from GarrysMod\\garrysmod\\addons (nativeloader, remixbinary and the others it added), its files from GarrysMod\\garrysmod\\lua\\bin and its mods from GarrysMod\\rtx-remix\\mods; the uninstall steps on GitHub list them: https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix#uninstalling"), "the steps without a journal")
     for _, t in ipairs(texts) do assert(not t:find("Delete these folders from", 1, true), "a list without a journal") end

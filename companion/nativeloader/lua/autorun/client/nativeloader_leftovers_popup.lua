@@ -54,9 +54,14 @@ local TEXT = {
 }
 
 -- The player's language, as the companion's other texts take it (nativeloader/i18n.lua, which this file does not load:
--- it is made for RTX starts).
+-- it is made for RTX starts). Read once the window is about to show, never before: a player without the loader who
+-- joins a listen server hosted with the RTX package runs this file as that server sends it, the server sends the
+-- translations (over a megabyte) without their content, and the include failed there: Garry's Mod showed that player
+-- "The addon "nativeloader" is creating errors".
 local phrases
-do
+local function loadPhrases()
+    if phrases ~= nil then return phrases end
+    phrases = false
     local ok, data = pcall(function()
         if not file.Exists("nativeloader/i18n_data.lua", "LUA") then return nil end
         return include("nativeloader/i18n_data.lua")
@@ -69,11 +74,13 @@ do
             return aliases[value:lower()] or value
         end
         local chosen = code("nativeloader_language")
-        phrases = data[chosen ~= "" and chosen or code("gmod_language")]
+        phrases = data[chosen ~= "" and chosen or code("gmod_language")] or false
     end
+    return phrases
 end
 local function L(text)
-    local translated = istable(phrases) and phrases[text]
+    local loaded = loadPhrases()
+    local translated = istable(loaded) and loaded[text]
     return isstring(translated) and translated ~= "" and translated or text
 end
 

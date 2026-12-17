@@ -13,11 +13,12 @@ luajit tools\tests\leftovers_popup_harness.lua <repository root> <scenario>
 
 | Scenario | Checks |
 |---|---|
-| `rtx`, `loader`, `loader-wsock32` | no `InitPostEntity` hook in an RTX start, with `winmm.dll` alone or with `wsock32.dll` alone in `bin/win64` |
-| `remote` | on another machine's server: no window |
-| `removed`, `partly` | the server removed the package (a fresh state): no window (the server shows its own) |
-| `dismissed` | after Don't show this again: no window |
-| `refused`, `host`, `french` | the window (single-player, a listen server's host, French): the title, the explanation, the server's reason, the recommendation, the package's add-on folders sorted (`!advanced_material_editor, nativeloader, remixbinary`), modules, Remix mods and data folders from the journal and none of the other package's, the last step, four buttons |
+| `rtx`, `loader`, `loader-wsock32` | no `InitPostEntity` hook in an RTX start, with `winmm.dll` alone or with `wsock32.dll` alone in `bin/win64`; nothing included |
+| `remote` | on another machine's server: no window, and nothing included (there an include of the translations fails: that server sends them without their content) |
+| `joined` | a player without the loader (no state, no journal) who joins another machine's listen server: no window, nothing included |
+| `removed`, `partly` | the server removed the package (a fresh state): no window (the server shows its own), nothing included |
+| `dismissed` | after Don't show this again: no window, nothing included |
+| `refused`, `host`, `french` | the window (single-player, a listen server's host, French): nothing included before the map, the translations read once for the window; the title, the explanation, the server's reason, the recommendation, the package's add-on folders sorted (`!advanced_material_editor, nativeloader, remixbinary`), modules, Remix mods and data folders from the journal and none of the other package's, the last step, four buttons |
 | `stale`, `no-state` | a state from another game (an hour old) or none: the window, without a reason |
 | `click` | Open the release page opens the latest release and keeps the window; Copy these steps puts the steps and the page on the clipboard and says Copied; Don't show this again writes `dismissed` and closes |
 | `no-journal` | without the journal: the main folders by name and the uninstall steps on GitHub, no lists |

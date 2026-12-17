@@ -63,6 +63,11 @@ class LeftoversPopupTests(unittest.TestCase):
     def test_nothing_on_another_machines_server(self):
         self.run_case('remote')
 
+    def test_nothing_read_by_a_player_without_the_loader_who_joins_a_listen_server(self):
+        # The host's server sends this file, and the translations without their content: an include of them there
+        # made Garry's Mod tell a player without RTX that "nativeloader" is creating errors (seen 2026-12-17).
+        self.run_case('joined')
+
     def test_nothing_when_the_server_removed_the_package(self):
         self.run_case('removed')
         self.run_case('partly')

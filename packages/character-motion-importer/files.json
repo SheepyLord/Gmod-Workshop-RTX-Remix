@@ -3,9 +3,9 @@
  "part": "character-motion-importer",
  "origins": {
   "mmd_vmd_npc": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -13,9 +13,9 @@
    "imported": "2026-11-02T10:48:39+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_radial.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r4-motion\\out\\motion-upgrade\\keep\\cl_radial.lua",
+   "source": "<repo>\\out\\worktrees\\r4-motion\\out\\motion-upgrade\\keep\\cl_radial.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r4-motion",
+    "repository": "<repo>/out/worktrees/r4-motion",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "fcc7bb5ef671e3197286283a3c1fc14cef2d5e45",
     "dirty": false
@@ -63,9 +63,9 @@
    "imported": "2026-12-07T16:48:43+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_importer.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r4\\out\\tmp\\stage-r4-own-scale\\cl_importer.lua",
+   "source": "<repo>\\out\\worktrees\\r4\\out\\tmp\\stage-r4-own-scale\\cl_importer.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r4",
+    "repository": "<repo>/out/worktrees/r4",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "cdd1fa32ff9739ebbcb3d579ec9a067f4031a00e",
     "dirty": false
@@ -73,9 +73,9 @@
    "imported": "2026-10-31T14:09:46+00:00"
   },
   "mmd_vmd_npc/data_static/mmd_vmd_npc/cp932.json": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\data_static\\mmd_vmd_npc\\cp932.json",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\data_static\\mmd_vmd_npc\\cp932.json",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -83,9 +83,9 @@
    "imported": "2026-11-02T10:27:33+00:00"
   },
   "mmd_vmd_npc/data_static/mmd_vmd_npc/flex_mapping_table.json": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\data_static\\mmd_vmd_npc\\flex_mapping_table.json",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\data_static\\mmd_vmd_npc\\flex_mapping_table.json",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -93,9 +93,9 @@
    "imported": "2026-11-02T10:27:52+00:00"
   },
   "mmd_vmd_npc/data_static/mmd_vmd_npc/morph_semantics.json": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\data_static\\mmd_vmd_npc\\morph_semantics.json",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\data_static\\mmd_vmd_npc\\morph_semantics.json",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -113,9 +113,9 @@
    "imported": "2026-12-14T00:01:43+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_import_bake.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_import_bake.lua",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_import_bake.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -123,9 +123,9 @@
    "imported": "2026-11-02T10:27:33+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_import_data.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_import_data.lua",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_import_data.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -133,9 +133,9 @@
    "imported": "2026-11-02T10:27:33+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sh_morph_binding.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sh_morph_binding.lua",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sh_morph_binding.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -173,9 +173,9 @@
    "imported": "2026-12-10T10:56:39+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_light_gain.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\q-light\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_light_gain.lua",
+   "source": "<repo>\\out\\worktrees\\q-light\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_light_gain.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/q-light",
+    "repository": "<repo>/out/worktrees/q-light",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "bfbe23502de14b444d9dc562f16b996927699dfc",
     "dirty": false

@@ -3,9 +3,9 @@
  "part": "blood-overhaul-rtx",
  "origins": {
   "nlblood/lua/nlblood/shapes.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nlblood\\lua\\nlblood\\shapes.lua",
+   "source": "<repo>\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nlblood\\lua\\nlblood\\shapes.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r20-blood",
+    "repository": "<repo>/out/worktrees/r20-blood",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "2cb1d64755211765442216d4e90b0dfff6f879e2",
     "dirty": false
@@ -13,9 +13,9 @@
    "imported": "2026-11-06T10:22:56+00:00"
   },
   "nlblood/lua/nlblood/schemes.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nlblood\\lua\\nlblood\\schemes.lua",
+   "source": "<repo>\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nlblood\\lua\\nlblood\\schemes.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r20-blood",
+    "repository": "<repo>/out/worktrees/r20-blood",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "2cb1d64755211765442216d4e90b0dfff6f879e2",
     "dirty": false
@@ -23,9 +23,9 @@
    "imported": "2026-11-06T10:22:56+00:00"
   },
   "nlblood": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r21-blood\\out\\r21a\\prepared\\nlblood",
+   "source": "<repo>\\out\\worktrees\\r21-blood\\out\\r21a\\prepared\\nlblood",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r21-blood",
+    "repository": "<repo>/out/worktrees/r21-blood",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "9e596255c197063624794058d544b9ed5d0bb271",
     "dirty": false
@@ -33,9 +33,9 @@
    "imported": "2026-11-06T22:30:58+00:00"
   },
   "nl_blood_overhaul_rtx": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r21-blood\\out\\r21a\\prepared\\nl_blood_overhaul_rtx",
+   "source": "<repo>\\out\\worktrees\\r21-blood\\out\\r21a\\prepared\\nl_blood_overhaul_rtx",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r21-blood",
+    "repository": "<repo>/out/worktrees/r21-blood",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "9e596255c197063624794058d544b9ed5d0bb271",
     "dirty": false
@@ -43,9 +43,9 @@
    "imported": "2026-11-06T22:30:58+00:00"
   },
   "nl_blood_overhaul_rtx/replacements.usda": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nl_blood_overhaul_rtx\\replacements.usda",
+   "source": "<repo>\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nl_blood_overhaul_rtx\\replacements.usda",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r20-blood",
+    "repository": "<repo>/out/worktrees/r20-blood",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "d3c37912fe1ff77af63ec40717add691d104376d",
     "dirty": false
@@ -53,9 +53,9 @@
    "imported": "2026-11-06T12:40:22+00:00"
   },
   "nl_blood_overhaul_rtx/textures/nlfluid_drop.a.rtex.dds": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nl_blood_overhaul_rtx\\textures\\nlfluid_drop.a.rtex.dds",
+   "source": "<repo>\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nl_blood_overhaul_rtx\\textures\\nlfluid_drop.a.rtex.dds",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r20-blood",
+    "repository": "<repo>/out/worktrees/r20-blood",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "d3c37912fe1ff77af63ec40717add691d104376d",
     "dirty": false
@@ -63,9 +63,9 @@
    "imported": "2026-11-06T12:40:22+00:00"
   },
   "nl_blood_overhaul_rtx/textures/nlfluid_mist.a.rtex.dds": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nl_blood_overhaul_rtx\\textures\\nlfluid_mist.a.rtex.dds",
+   "source": "<repo>\\out\\worktrees\\r20-blood\\out\\r20c\\prepared\\nl_blood_overhaul_rtx\\textures\\nlfluid_mist.a.rtex.dds",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r20-blood",
+    "repository": "<repo>/out/worktrees/r20-blood",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "d3c37912fe1ff77af63ec40717add691d104376d",
     "dirty": false
@@ -73,9 +73,9 @@
    "imported": "2026-11-06T12:40:22+00:00"
   },
   "notices": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r21-blood\\out\\r21a-review\\text-inputs",
+   "source": "<repo>\\out\\worktrees\\r21-blood\\out\\r21a-review\\text-inputs",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r21-blood",
+    "repository": "<repo>/out/worktrees/r21-blood",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "e05534a84244ae89926041aa38c347ac69199180",
     "dirty": false

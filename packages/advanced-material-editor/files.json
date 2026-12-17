@@ -3,9 +3,9 @@
  "part": "advanced-material-editor",
  "origins": {
   "!advanced_material_editor": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-material-editor\\!advanced_material_editor",
+   "source": "<repo>\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-material-editor\\!advanced_material_editor",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>/out/worktrees/r19-editors",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "f5bbedd27395d5f267b376e3cdde3236d4605194",
     "dirty": false
@@ -13,9 +13,9 @@
    "imported": "2026-11-05T23:02:33+00:00"
   },
   "bin": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\ci\\built\\advanced-material-editor\\bin",
+   "source": "<repo>\\out\\worktrees\\r19-editors\\out\\ci\\built\\advanced-material-editor\\bin",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>/out/worktrees/r19-editors",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "f5bbedd27395d5f267b376e3cdde3236d4605194",
     "dirty": false
@@ -23,9 +23,9 @@
    "imported": "2026-11-05T23:02:33+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_05_i18n.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_05_i18n.lua",
+   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_05_i18n.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>/out/worktrees/translation-review",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
     "dirty": true
@@ -33,9 +33,9 @@
    "imported": "2026-10-30T11:10:21+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_19_help_i18n.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_19_help_i18n.lua",
+   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_19_help_i18n.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>/out/worktrees/translation-review",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
     "dirty": true
@@ -43,9 +43,9 @@
    "imported": "2026-10-30T11:10:21+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_65_rows.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_65_rows.lua",
+   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_65_rows.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>/out/worktrees/translation-review",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
     "dirty": true
@@ -63,9 +63,9 @@
    "imported": "2026-12-14T00:01:42+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_71_rtx_source.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_71_rtx_source.lua",
+   "source": "<repo>\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_71_rtx_source.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>/out/worktrees/r19-editors",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -73,9 +73,9 @@
    "imported": "2026-11-05T22:26:32+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_71_rtx_source.lua.md": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\addon-workflow-inputs\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_71_rtx_source.lua.md",
+   "source": "<repo>\\out\\addon-workflow-inputs\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_71_rtx_source.lua.md",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "00cfdfb154cba4878837e460eb07f8ab0bec21be",
     "dirty": false
@@ -83,9 +83,9 @@
    "imported": "2026-10-31T05:11:23+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_76_rtx_editor.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r23\\out\\r23\\ame\\cl_76_rtx_editor.lua",
+   "source": "<repo>\\out\\worktrees\\r23\\out\\r23\\ame\\cl_76_rtx_editor.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r23",
+    "repository": "<repo>/out/worktrees/r23",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "6ae29f434951552f6262e6ecd9fb8ca965820d18",
     "dirty": false
@@ -93,9 +93,9 @@
    "imported": "2026-11-08T11:39:33+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_76_rtx_editor.lua.md": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r23\\out\\r23\\ame\\cl_76_rtx_editor.lua.md",
+   "source": "<repo>\\out\\worktrees\\r23\\out\\r23\\ame\\cl_76_rtx_editor.lua.md",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r23",
+    "repository": "<repo>/out/worktrees/r23",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "6ae29f434951552f6262e6ecd9fb8ca965820d18",
     "dirty": false
@@ -103,9 +103,9 @@
    "imported": "2026-11-08T11:39:56+00:00"
   },
   "!advanced_material_editor/lua/advmat/sh_15_mmd.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\addon-workflow-inputs\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sh_15_mmd.lua",
+   "source": "<repo>\\out\\addon-workflow-inputs\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sh_15_mmd.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "00cfdfb154cba4878837e460eb07f8ab0bec21be",
     "dirty": false
@@ -113,9 +113,9 @@
    "imported": "2026-10-31T05:11:23+00:00"
   },
   "!advanced_material_editor/lua/advmat/sh_15_mmd.lua.md": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\addon-workflow-inputs\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sh_15_mmd.lua.md",
+   "source": "<repo>\\out\\addon-workflow-inputs\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sh_15_mmd.lua.md",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "00cfdfb154cba4878837e460eb07f8ab0bec21be",
     "dirty": false
@@ -123,9 +123,9 @@
    "imported": "2026-10-31T05:11:23+00:00"
   },
   "source": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-material-editor\\source",
+   "source": "<repo>\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-material-editor\\source",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>/out/worktrees/r19-editors",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "f5bbedd27395d5f267b376e3cdde3236d4605194",
     "dirty": false
@@ -133,9 +133,9 @@
    "imported": "2026-11-05T23:02:32+00:00"
   },
   "!advanced_material_editor/lua/advmat/sh_00_config.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-lu\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sh_00_config.lua",
+   "source": "<repo>\\out\\worktrees\\rv-lu\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sh_00_config.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-lu",
+    "repository": "<repo>/out/worktrees/rv-lu",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": true
@@ -143,9 +143,9 @@
    "imported": "2026-11-16T13:08:47+00:00"
   },
   "!advanced_material_editor/lua/advmat/sv_30_store.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-lu\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sv_30_store.lua",
+   "source": "<repo>\\out\\worktrees\\rv-lu\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\sv_30_store.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-lu",
+    "repository": "<repo>/out/worktrees/rv-lu",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": true

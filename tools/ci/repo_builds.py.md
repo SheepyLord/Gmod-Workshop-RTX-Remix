@@ -53,7 +53,9 @@ For each module named (or each one that is not current):
    path of another length moves the data after it, so this only matches builds made in folders whose
    paths are as long as the stored module's (its PDB path is in its CodeView record).
 5. Otherwise **imports** the build with [`inputs.py`](../inputs.py.md) (`import <part> --file`, one
-   module per import) and records it.
+   module per import) and records it. The import writes the module's origin in `files.json` with
+   placeholders, `<repo>\out\build\win64-release\...` for this checkout's build or the main checkout's
+   path to another worktree's (`--build-dir`), never this machine's drive path (AGENTS.md rule 10).
 
 Commit the changed `pins.json` (and `packages/<part>` after an import) on a branch: a commit on `main`
 publishes the package (AGENTS.md rule 5).

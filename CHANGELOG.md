@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The package inputs' indexes without local paths (2026-12-17)
+
+- **For developers, not in the RTX package: the indexes of the package's inputs no longer name folders on a
+  maintainer's machine.** Where `packages/<part>/files.json` says where a part came from, `tools/inputs.py import`
+  wrote the drive path of the checkout it ran in; the 201 such places in 11 parts are now placeholders such as
+  `<repo>`, `<modding>` and `<SteamLibrary>`, every import writes placeholders itself (with it
+  `tools/ci/repo_builds.py refresh`, `runtime/build_runtime.ps1` and `tools/loader_update_release.py import`),
+  `python tools\inputs.py origins --fix` rewrites an index an older import wrote, and `tools/check_repo.py` fails on
+  an absolute local path there. A changed file imported with a relative `--file` path is no longer recorded as
+  unchanged.
+
 ### Map lights on Garry's Mod's dev branch (2026-12-17)
 
 - **On Garry's Mod's dev branch, a map's lights are path traced again.** For a while after a map starts, the dev

@@ -1,11 +1,13 @@
 """Tests for inputs.py: what is stored plain and what xz-compressed, unpacking back to the exact bytes
-and times, verifying against the index (also with Git LFS pointers in place of the content), and
-importing from a packager's inventory."""
+and times, verifying against the index (also with Git LFS pointers in place of the content), importing
+from a packager's inventory, and the placeholders an index names its sources' places with."""
+import copy
 import hashlib
 import json
 import lzma
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -65,7 +67,13 @@ class InputsTests(unittest.TestCase):
         self.assertEqual(entry['stored_sha256'], hashlib.sha256(packed).hexdigest())
         self.assertEqual(entry['stored_size'], len(packed))
         self.assertEqual(entry['mtime_ns'], OLD_TIME)
-        self.assertEqual(index['origins']['.']['source'], str(self.src))
+        # Where the source lay, by placeholder: the scratch folder is in this repository (AGENTS.md rule 10).
+        origin = index['origins']['.']
+        self.assertTrue(origin['source'].startswith('<repo>' + os.sep), origin['source'])
+        self.assertTrue(origin['source'].endswith(os.sep + os.path.join(self.root.name, 'source')), origin['source'])
+        if origin['git'] is not None:  # git is there
+            self.assertTrue(origin['git']['repository'].startswith('<repo>'), origin['git'])
+        self.assertEqual(inputs.local_origins(index), [])
         self.assertEqual(inputs.verify(['p'], self.packages, deep=True), [])
         # Unchanged sources are not stored again.
         self.assertEqual(self.store_all()['stored'], 0)
@@ -308,6 +316,102 @@ class InputsTests(unittest.TestCase):
         with self.assertRaises(inputs.InputsError):
             self.store_all()
         self.assertEqual(index_path.read_text(encoding='utf-8'), '{not json')
+
+    # The index is published with the repository (AGENTS.md rule 10). Until 2026-12-17 an import wrote the importing
+    # checkout's drive paths into "origins": about 200 of them in 11 parts, which tools/check_repo.py now refuses.
+    FOLDERS = [('X:\\Work\\checkout', '<repo>'), ('X:\\Work\\checkout\\.claude\\worktrees\\w', '<repo>'), ('X:\\Work', '<modding>'),
+               ('C:\\Users\\Someone', '%USERPROFILE%')]
+
+    def test_places_are_written_with_placeholders(self):
+        for path, checkout, expected in (
+                # Below a folder: its placeholder and the rest as written. The main checkout comes first, so a
+                # worktree inside it keeps its place.
+                ('X:\\Work\\checkout\\.claude\\worktrees\\w\\out\\a.lua', None, '<repo>\\.claude\\worktrees\\w\\out\\a.lua'),
+                ('x:/work/CHECKOUT/out/x', None, '<repo>/out/x'),
+                ('X:\\Work\\checkout', None, '<repo>'),
+                ('X:\\Work\\checkout-old\\x.lua', None, '<modding>\\checkout-old\\x.lua'),  # whole names compared
+                ('X:\\Work\\ipg\\Remove_halo', None, '<modding>\\ipg\\Remove_halo'),
+                ('C:\\Users\\Someone\\Downloads\\f.exe', None, '%USERPROFILE%\\Downloads\\f.exe'),
+                # A Steam library, from steamapps on.
+                ('X:\\Games\\SteamLibrary\\steamapps\\common\\GarrysMod\\bin', None, '<SteamLibrary>\\steamapps\\common\\GarrysMod\\bin'),
+                # Another checkout, elsewhere: the source's own git checkout.
+                ('Y:\\Backup\\fork\\lua\\x.lua', 'Y:/Backup/fork', '<source checkout>\\lua\\x.lua'),
+                ('Y:/Backup/fork', 'Y:/Backup/fork', '<source checkout>'),
+                # Anywhere else, only the file's or folder's name.
+                ('Y:\\nl\\x\\file.dll', None, '<local>\\file.dll'),
+                ('Y:\\', None, '<local>'),
+                ('/home/someone/x.lua', None, '<local>/x.lua'),
+                # Not a local path: as it is.
+                ('<repo>\\out\\x', None, '<repo>\\out\\x'),
+                ('recipes/render-recipes.json', None, 'recipes/render-recipes.json')):
+            with self.subTest(path=path):
+                self.assertEqual(inputs.portable_path(path, self.FOLDERS, checkout), expected)
+        for remote, expected in (('https://github.com/o/r.git', 'https://github.com/o/r.git'),
+                                 ('git@github.com:o/r.git', 'git@github.com:o/r.git'),
+                                 ('X:/Work/upstream.git', '<modding>/upstream.git'),
+                                 ('file:///X:/Work/up%20stream.git', '<modding>/up stream.git'), (None, None)):
+            with self.subTest(remote=remote):
+                self.assertEqual(inputs.portable_remote(remote, self.FOLDERS), expected)
+
+    def test_an_import_names_where_its_sources_lay_by_placeholder(self):
+        # A source in its own git checkout, whose origin is a local folder: every place the index names is a
+        # placeholder, the source, the checkout and the origin alike.
+        if not shutil.which('git'):
+            self.skipTest('needs git')
+        clone, upstream = self.root / 'clone', self.root / 'upstream'
+        (clone / 'lua').mkdir(parents=True)
+        (clone / 'lua' / 'x.lua').write_text('print(1)\n', encoding='utf-8')
+        subprocess.run(['git', 'init', '--quiet', str(clone)], check=True)
+        subprocess.run(['git', '-C', str(clone), 'remote', 'add', 'origin', str(upstream)], check=True)
+        try:  # a relative --file source: git was asked about it from its own folder, and called it unchanged
+            single = Path(os.path.relpath(clone / 'lua' / 'x.lua'))
+        except ValueError:  # the working folder is on another drive
+            single = clone / 'lua' / 'x.lua'
+        inputs.import_files('o', [(clone / 'lua', 'lua')], [(single, 'single/x.lua')], None, prune=False,
+                            packages=self.packages, log=quiet, workers=1)
+        index = inputs.read_index('o', self.packages)
+        for key, tail in (('lua', os.path.join('clone', 'lua')), ('single/x.lua', os.path.join('clone', 'lua', 'x.lua'))):
+            with self.subTest(origin=key):
+                origin = index['origins'][key]
+                self.assertTrue(origin['source'].startswith('<repo>' + os.sep), origin)
+                self.assertTrue(origin['source'].endswith(os.sep + tail), origin)
+                self.assertTrue(origin['git']['repository'].startswith('<repo>/'), origin)
+                self.assertTrue(origin['git']['repository'].endswith('/clone'), origin)
+                self.assertTrue(origin['git']['remote'].startswith('<repo>' + os.sep), origin)
+                self.assertTrue(origin['git']['remote'].endswith(os.sep + 'upstream'), origin)
+                self.assertIsNone(origin['git']['commit'])  # nothing committed yet
+                self.assertTrue(origin['git']['dirty'])
+        self.assertEqual(inputs.local_origins(index), [])
+        self.assertNotRegex((self.packages / 'o' / inputs.INDEX).read_text(encoding='utf-8'), r'"[A-Za-z]:')
+
+    def test_an_older_index_is_written_with_placeholders(self):
+        # `inputs.py origins --fix`: the places an import before 2026-12-17 wrote, as an import writes them now.
+        entry = {'size': 1, 'sha256': '0' * 64, 'mtime_ns': OLD_TIME, 'stored': 'plain'}
+        index = {'schema': 1, 'part': 'p', 'files': {'a.lua': entry}, 'origins': {
+            'a': {'source': 'X:\\Work\\checkout\\out\\worktrees\\w\\a.lua',
+                  'git': {'repository': 'X:/Work/checkout/out/worktrees/w', 'remote': 'https://example.com/r.git',
+                          'commit': 'c0ffee', 'dirty': False}, 'imported': '2026-12-01T00:00:00+00:00'},
+            'b': {'source': 'Y:\\fork\\lua', 'git': {'repository': 'Y:/fork', 'remote': 'file:///X:/Work/up.git',
+                                                    'commit': 'c0ffee', 'dirty': True}, 'imported': '2026-12-01T00:00:00+00:00'},
+            'c': {'source': '<repo>\\out\\c.lua', 'git': None, 'imported': '2026-12-01T00:00:00+00:00'},
+            'd': {'source': 'recipes/render-recipes.json', 'imported': '2026-12-01T00:00:00+00:00'}}}
+        before = copy.deepcopy(index)
+        self.assertEqual([(key, field) for key, field, _ in inputs.local_origins(index)],
+                         [('a', 'source'), ('a', 'git repository'), ('b', 'source'), ('b', 'git repository'),
+                          ('b', 'git remote')])
+        self.assertEqual(inputs.portable_origins(index, self.FOLDERS), 5)
+        self.assertEqual(inputs.local_origins(index), [])
+        a, b = index['origins']['a'], index['origins']['b']
+        self.assertEqual((a['source'], a['git']['repository']), ('<repo>\\out\\worktrees\\w\\a.lua', '<repo>/out/worktrees/w'))
+        self.assertEqual((b['source'], b['git']['repository'], b['git']['remote']),
+                         ('<source checkout>\\lua', '<source checkout>', '<modding>/up.git'))
+        # Nothing else changes: the other fields, the other origins, the files.
+        for key, rewritten in (('a', ('repository',)), ('b', ('repository', 'remote'))):
+            del index['origins'][key]['source'], before['origins'][key]['source']
+            for name in rewritten:
+                del index['origins'][key]['git'][name], before['origins'][key]['git'][name]
+        self.assertEqual(index, before)
+        self.assertEqual(inputs.portable_origins(index, self.FOLDERS), 0)
 
     def test_the_repository_packages_verify(self):
         # Every part committed under packages/ matches its index (LFS pointers are checked by oid).

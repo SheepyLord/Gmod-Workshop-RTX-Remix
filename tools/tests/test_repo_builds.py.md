@@ -12,7 +12,8 @@ modules were built from ([ADR 0126](../../docs/decisions/0126-a-record-of-what-t
   not objects, libraries, phony targets or other objects' headers), and which of those files the
   module's sources do not cover (generated files and the compiler's are not sources; `not_sources` is not).
 - **refresh** in a scratch checkout with a fake build (Ninja's answers replaced): a first build is
-  imported and recorded; a current module is left alone, nothing built; a rebuild that is the same image
+  imported and recorded, its origin in `files.json` written as `<repo>` and the build's path in the checkout,
+  never the machine's (AGENTS.md rule 10); a current module is left alone, nothing built; a rebuild that is the same image
   is kept (the stored file and its index unchanged), another image is imported; a stored module that is
   a Git LFS pointer stops it; a build that read files outside the sources, a build during which a source
   changed, a Debug build, a module Ninja would rebuild, another checkout's build of other sources and a

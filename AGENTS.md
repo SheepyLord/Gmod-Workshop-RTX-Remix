@@ -161,7 +161,9 @@ SteamVR running and unchanged and take both shared locks.
    repository, or a placeholder: `%USERPROFILE%` (or `~`), `<repo>`, `<modding>` (the folder that holds a
    checkout and its siblings), `<SteamLibrary>`, `<PoC install>`, `<field install>`, `<models>`. When you
    quote tool output, put the placeholder in first. [`tools/check_repo.py`](tools/check_repo.py.md) fails
-   on a Windows account folder in any text file and on the name of the account that runs it. Some files,
+   on a Windows account folder in any text file, on the name of the account that runs it, and on an absolute
+   local path in the `origins` of a `packages/<part>/files.json`, which `tools\inputs.py import` writes with
+   these placeholders itself (`tools\inputs.py origins --fix` rewrites an older import's). Some files,
    [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) and some tools' defaults still hold absolute local paths: add
    none, and replace them in the lines you touch.
 

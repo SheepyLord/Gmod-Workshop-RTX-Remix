@@ -8,6 +8,7 @@ unpacked tree under out/inputs/<part>/, which `unpack` builds from the index. Se
   python tools/inputs.py unpack [--part NAME ...]       # packages/ -> out/inputs/, verified
   python tools/inputs.py verify [--part NAME ...] [--deep]
   python tools/inputs.py import PART [--inventory FILE] [--root SRC=DST ...] [--file SRC=DST ...] [--prune]
+  python tools/inputs.py origins [--part NAME ...] [--fix]
   python tools/inputs.py list
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 import recipe_inputs
 
@@ -50,6 +52,12 @@ WINDOWS_DEVICES = frozenset({'con', 'prn', 'aux', 'nul', 'conin$', 'conout$', 'c
                              *(kind + n for kind in ('com', 'lpt') for n in '0123456789¹²³')})
 WINDOWS_REFUSED = frozenset('<>:"|?*' + ''.join(map(chr, range(32))))
 SHORT_NAME = re.compile(r'(?=[^.]{1,8}(?:\.[^.]{1,3})?$)[^.]*~[0-9][^.]*(?:\.[^.]{1,3})?')
+# An absolute local path: a drive (H: or H:\...), or a rooted or UNC path (\..., /..., \\server\share). The index is
+# published with the repository, so it names where a source lay with a placeholder instead (AGENTS.md rule 10).
+LOCAL_PATH = re.compile(r'^(?:[A-Za-z]:|[\\/])')
+PATH_PART = re.compile(r'[^\\/]+')
+# The origin fields that name a place: (field, key in the origin, key in its "git" record).
+ORIGIN_PLACES = (('source', 'source', None), ('git repository', 'git', 'repository'), ('git remote', 'git', 'remote'))
 
 
 class InputsError(Exception):
@@ -226,18 +234,182 @@ def store(source: Path, target_base: Path, rel: str) -> dict:
     return entry
 
 
-def git_origin(path: Path) -> dict | None:
-    """The git repository a source lies in: its origin URL, commit and whether it has local changes."""
-    folder = path if path.is_dir() else path.parent
-    def run(*args):
-        done = subprocess.run(['git', '-C', str(folder), *args], capture_output=True, text=True)
-        return done.stdout.strip() if done.returncode == 0 else None
-    top = run('rev-parse', '--show-toplevel')
-    if not top:
-        return None
-    return {'repository': top, 'remote': run('remote', 'get-url', 'origin'), 'commit': run('rev-parse', 'HEAD'),
-            'dirty': bool(run('status', '--porcelain', '--', str(path)))}
+# ---------------------------------------------------------------- where a part came from
 
+def _git(folder, *args) -> str | None:
+    """A git command's output in `folder`, or None when it fails (no git, not a repository, no such remote)."""
+    try:
+        done = subprocess.run(['git', '-C', str(folder), *args], capture_output=True, encoding='utf-8', errors='replace')
+    except OSError:
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def main_checkout(folder) -> Path | None:
+    """The main working tree of the git repository `folder` lies in, also when `folder` is in a linked worktree;
+    None outside a repository or for a bare one."""
+    common = _git(folder, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    if not common:
+        return None
+    common = Path(common)
+    return common.parent if common.name.lower() == '.git' else None
+
+
+def placeholder_folders(packages: Path = PACKAGES) -> list[tuple[str, str]]:
+    """The folders an index names by a placeholder instead of their local path (AGENTS.md rule 10), as (folder,
+    placeholder) pairs in the order portable_path tries them. <repo> is this repository: its main checkout first, so
+    a worktree inside it keeps its place (<repo>\\out\\worktrees\\<name>\\...), then this checkout and the one that
+    holds `packages` (a test's). Then the deeper first: <modding>, the folder that holds the main checkout, and the
+    user's profile, %USERPROFILE% (~ elsewhere than Windows). Each folder comes with its real path too (a subst
+    drive, a junction)."""
+    checkouts = [Path(os.path.abspath(Path(packages).parent)), REPO]
+    mains = [main for main in (main_checkout(c) for c in checkouts) if main]
+    found = [(folder, '<repo>') for folder in mains + checkouts]
+    others = []
+    if mains and mains[0].parent != mains[0].parent.parent:  # not a drive's root
+        others.append((mains[0].parent, '<modding>'))
+    home = Path(os.path.expanduser('~'))
+    if home.is_absolute() and home.parent != home:
+        others.append((home, '%USERPROFILE%' if os.name == 'nt' else '~'))
+    found += sorted(others, key=lambda pair: -len(pair[0].parts))
+    folders, seen = [], set()
+    for folder, name in found:
+        for text in (str(folder), _real(str(folder))):
+            if text and os.path.normcase(text) not in seen:
+                seen.add(os.path.normcase(text))
+                folders.append((text, name))
+    return folders
+
+
+def _real(text: str) -> str | None:
+    """A local path's real path when it differs (through a subst drive or a junction), else None. A server's path is
+    not looked up (that can wait on the network), nor one Windows cannot resolve (a drive that is not there)."""
+    if text[:2] in ('\\\\', '//'):
+        return None
+    try:
+        real = os.path.realpath(text)
+    except (OSError, ValueError):
+        return None
+    return real if real != text else None
+
+
+def _split(text: str) -> tuple[str, list[str], list[tuple[int, int]]]:
+    """A path's anchor (what is before its first part, slashes as backslashes: '' before a drive, \\\\ before a
+    server), its parts as the file system compares them, and where each part is in the text."""
+    spans = [match.span() for match in PATH_PART.finditer(text)]
+    anchor = text[:spans[0][0]] if spans else text
+    return anchor.replace('/', '\\'), [os.path.normcase(text[start:end]) for start, end in spans], spans
+
+
+def _rest(text: str, folder: str) -> str | None:
+    """What follows `folder` in `text`, as written there (from its separator on; '' for the folder itself), or None
+    when `text` is neither `folder` nor below it. Parts are compared whole: H:\\a\\bc is not below H:\\a\\b."""
+    anchor, parts, spans = _split(text)
+    folder_anchor, folder_parts, _ = _split(folder)
+    if not folder_parts or anchor != folder_anchor or parts[:len(folder_parts)] != folder_parts:
+        return None
+    return text[spans[len(folder_parts) - 1][1]:]
+
+
+def portable_path(path, folders: list[tuple[str, str]], checkout: str | None = None) -> str:
+    """Where a source lay, as an index records it: never an absolute local path, since the index is published with
+    the repository (AGENTS.md rule 10). Below one of `folders` (placeholder_folders: the first that holds it), its
+    placeholder and the rest of the path as written, separators included (H:\\...\\<checkout>\\out\\x.lua is
+    <repo>\\out\\x.lua); in a Steam library (a folder with steamapps in it), <SteamLibrary> and the rest from
+    steamapps on; in `checkout`, the git checkout it lies in, <source checkout> and the rest; elsewhere <local> and
+    its last part, the file's or folder's name. A path that is not an absolute local one (a placeholder, a
+    relative path) is returned as it is."""
+    text = str(path)
+    if not LOCAL_PATH.match(text):
+        return text
+    tries = [text] + [real for real in (_real(text),) if real]  # a path given by a subst drive or through a junction
+    for candidate in tries:
+        for folder, name in folders:
+            rest = _rest(candidate, folder)
+            if rest is not None:
+                return name + rest
+    for candidate in tries:
+        _, parts, spans = _split(candidate)
+        at = next((i for i, part in enumerate(parts) if i and part.lower() == 'steamapps'), None)
+        if at is not None:
+            return '<SteamLibrary>' + candidate[spans[at - 1][1]:]
+    if checkout:
+        for candidate in tries:
+            for folder in (checkout, _real(checkout)):
+                rest = _rest(candidate, folder) if folder else None
+                if rest is not None:
+                    return '<source checkout>' + rest
+    _, parts, spans = _split(text)
+    if not spans or re.fullmatch(r'[A-Za-z]:', text[spans[-1][0]:spans[-1][1]]):
+        return '<local>'
+    start, end = spans[-1]
+    separator = text[start - 1] if start and text[start - 1] in '\\/' else os.sep
+    return '<local>' + separator + text[start:end]
+
+
+def portable_remote(remote: str | None, folders: list[tuple[str, str]]) -> str | None:
+    """An origin URL as an index records it: a URL as it is; a local repository's path, or a file: URL, as
+    portable_path writes it."""
+    if not remote:
+        return remote
+    if remote[:5].lower() == 'file:':
+        path = urllib.parse.unquote(urllib.parse.urlsplit(remote).path)
+        remote = path[1:] if re.match(r'/[A-Za-z]:', path) else path
+    return portable_path(remote, folders) if LOCAL_PATH.match(remote) else remote
+
+
+def origin_record(source: Path, folders: list[tuple[str, str]], imported: str) -> dict:
+    """Where a target prefix of a part came from: the source, the git repository it lies in (the repository, its
+    origin URL, commit and whether the source had local changes) and when it was imported. Places are written with
+    placeholders (portable_path): this is what the index publishes."""
+    source = Path(os.path.abspath(source))
+    folder = source if source.is_dir() else source.parent
+    top = _git(folder, 'rev-parse', '--show-toplevel')
+    git = None
+    if top:
+        git = {'repository': portable_path(top, folders, top),
+               'remote': portable_remote(_git(folder, 'remote', 'get-url', 'origin'), folders),
+               'commit': _git(folder, 'rev-parse', 'HEAD'),
+               'dirty': bool(_git(folder, 'status', '--porcelain', '--', str(source)))}
+    return {'source': portable_path(str(source), folders, top), 'git': git, 'imported': imported}
+
+
+def _is_local(field: str, value) -> bool:
+    return isinstance(value, str) and bool(LOCAL_PATH.match(value) or (field == 'git remote' and value[:5].lower() == 'file:'))
+
+
+def local_origins(index: dict) -> list[tuple[str, str, str]]:
+    """(origin, field, value) for each place in an index's origins that is an absolute local path, which an import
+    before 2026-12-17 wrote and tools/check_repo.py refuses."""
+    found = []
+    for key, origin in (index.get('origins') or {}).items():
+        for field, outer, inner in ORIGIN_PLACES:
+            record = origin.get(outer) if isinstance(origin, dict) else None
+            value = record.get(inner) if inner and isinstance(record, dict) else (None if inner else record)
+            if _is_local(field, value):
+                found.append((key, field, value))
+    return found
+
+
+def portable_origins(index: dict, folders: list[tuple[str, str]]) -> int:
+    """Writes each absolute local path in an index's origins as an import now writes it (portable_path, with the
+    origin's own repository as the source's checkout). Returns how many it rewrote; nothing else changes."""
+    done = 0
+    for origin in (index.get('origins') or {}).values():
+        if not isinstance(origin, dict):
+            continue
+        git = origin.get('git') if isinstance(origin.get('git'), dict) else {}
+        top = git.get('repository') if _is_local('git repository', git.get('repository')) else None
+        if _is_local('source', origin.get('source')):
+            origin['source'], done = portable_path(origin['source'], folders, top), done + 1
+        if top:
+            git['repository'], done = portable_path(top, folders, top), done + 1
+        if _is_local('git remote', git.get('remote')):
+            git['remote'], done = portable_remote(git['remote'], folders), done + 1
+    return done
+
+
+# ---------------------------------------------------------------- importing
 
 def read_inventory(path: Path) -> list[tuple[str, str, str]]:
     """(package path, source, SHA-256) rows of a packager's .inventory.txt (size, sha256, path, source, note)."""
@@ -393,13 +565,14 @@ def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Pat
                 del old[rel]
                 removed.append(rel)
     now = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec='seconds')
+    folders = placeholder_folders(packages)  # the index names places by placeholder (AGENTS.md rule 10)
     for src, dst in roots:
-        index['origins'][dst or '.'] = {'source': str(src), 'git': git_origin(src), 'imported': now}
+        index['origins'][dst or '.'] = origin_record(src, folders, now)
     for src, dst in files:
         if part == 'fixes' and dst in recipe_inputs.LIMITS:
             index['origins'][dst] = {'source': dst, 'imported': now}
         else:
-            index['origins'][dst] = {'source': str(Path(os.path.abspath(src))), 'git': git_origin(Path(src)), 'imported': now}
+            index['origins'][dst] = origin_record(Path(src), folders, now)
     write_index(index, packages)
     return {'part': part, 'files': len(old), 'stored': len(todo), 'removed': removed}
 
@@ -650,6 +823,9 @@ def main(argv=None) -> int:
     p.add_argument('--file', action='append', type=pair, default=[], metavar='SRC=DST',
                    help='a single source file and its path in the part (repeatable)')
     p.add_argument('--prune', action='store_true', help='remove indexed files under the targets that were not imported')
+    p = sub.add_parser('origins', help='name the origins that hold an absolute local path (an older import wrote them)')
+    p.add_argument('--part', action='append', help='only this part (repeatable)')
+    p.add_argument('--fix', action='store_true', help='write them with placeholders, as an import now does')
     sub.add_parser('list', help='the parts, their files and sizes')
     args = parser.parse_args(argv)
     try:
@@ -665,6 +841,19 @@ def main(argv=None) -> int:
             return 1 if problems else 0
         elif args.command == 'import':
             print(json.dumps(import_files(args.part, args.root, args.file, args.inventory, args.prune, nlctl=args.nlctl), indent=1))
+        elif args.command == 'origins':
+            names, folders, left = args.part or parts(), placeholder_folders(), 0
+            for part in names:
+                index = read_index(part)
+                if args.fix and local_origins(index):
+                    done = portable_origins(index, folders)
+                    print(f'{part}: {done} local path{"" if done == 1 else "s"} written with placeholders')
+                    write_index(index)
+                for key, field, value in local_origins(index):
+                    print(f'{part}: origin "{key}": its {field} is a local path ({value})', file=sys.stderr)
+                    left += 1
+            print(f'{len(names)} parts checked, {left} local paths in their origins')
+            return 1 if left else 0
         elif args.command == 'list':
             for part in parts():
                 index = read_index(part)

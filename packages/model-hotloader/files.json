@@ -3,9 +3,9 @@
  "part": "model-hotloader",
  "origins": {
   "mmd_hotloader": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\model-hotloader\\mmd_hotloader",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\model-hotloader\\mmd_hotloader",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -13,9 +13,9 @@
    "imported": "2026-11-02T10:48:38+00:00"
   },
   "overrides": {
-   "source": "H:\\BACKUP_20260815\\Modding\\ipg\\!GMHLVK\\Gmod-Model-Hotloader-with-Vulkan\\addon\\lua\\mmdhl",
+   "source": "<modding>\\ipg\\!GMHLVK\\Gmod-Model-Hotloader-with-Vulkan\\addon\\lua\\mmdhl",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/ipg/!GMHLVK/Gmod-Model-Hotloader-with-Vulkan",
+    "repository": "<modding>/ipg/!GMHLVK/Gmod-Model-Hotloader-with-Vulkan",
     "remote": "https://github.com/SheepyLord/Gmod-Model-Hotloader-with-Vulkan.git",
     "commit": "bed458295f6e9a88048a5466e2b84d5cd10b7c78",
     "dirty": true
@@ -23,14 +23,14 @@
    "imported": "2026-10-30T00:42:44+00:00"
   },
   "bin": {
-   "source": "H:\\SteamLibrary\\steamapps\\common\\GarrysMod_RTX_c\\garrysmod\\lua\\bin",
+   "source": "<SteamLibrary>\\steamapps\\common\\GarrysMod_RTX_c\\garrysmod\\lua\\bin",
    "git": null,
    "imported": "2026-10-30T00:42:44+00:00"
   },
   "mmd_hotloader/lua/mmdhl/installation.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\installation.lua",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\installation.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "57ef35ea57f1d29c031b9e90423ca851e024d0a1",
     "dirty": false
@@ -187,9 +187,9 @@
    "imported": "2026-12-07T16:48:44+00:00"
   },
   "mmd_hotloader/lua/mmdhl/morph_geometry.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\morph_geometry.lua",
+   "source": "<repo>\\out\\worktrees\\r10-hotloader\\out\\r10\\stage\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\morph_geometry.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r10-hotloader",
+    "repository": "<repo>/out/worktrees/r10-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1c120831a7e874271a4fd0d1f24dd01f5a934b5b",
     "dirty": false
@@ -246,9 +246,9 @@
    "imported": "2026-12-03T13:41:59+00:00"
   },
   "source": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r16\\out\\r16\\hotloader-stage",
+   "source": "<repo>\\out\\worktrees\\r16\\out\\r16\\hotloader-stage",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r16",
+    "repository": "<repo>/out/worktrees/r16",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "f2e32f99f0a56b096aa0c26db8bde147d70486e1",
     "dirty": false
@@ -266,9 +266,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "mmd_hotloader/lua/mmdhl/props/server.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\props\\server.lua",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\props\\server.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "57ef35ea57f1d29c031b9e90423ca851e024d0a1",
     "dirty": true
@@ -276,9 +276,9 @@
    "imported": "2026-11-16T10:26:53+00:00"
   },
   "mmd_hotloader/lua/mmdhl/scene_sharing.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\lua\\mhl\\mmd_hotloader\\lua\\mmdhl\\scene_sharing.lua",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\lua\\mhl\\mmd_hotloader\\lua\\mmdhl\\scene_sharing.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -286,9 +286,9 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/mmdhl/THIRD_PARTY.md": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\THIRD_PARTY.md",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\THIRD_PARTY.md",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -306,9 +306,9 @@
    "imported": "2026-12-01T22:01:55+00:00"
   },
   "source/mmdhl/native/dependency_scope.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\dependency_scope.cpp",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\dependency_scope.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -316,9 +316,9 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/mmdhl/native/dependency_scope.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\dependency_scope.hpp",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\dependency_scope.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -326,9 +326,9 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/mmdhl/native/file_access.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\file_access.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\file_access.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -336,9 +336,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/file_access.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\file_access.hpp",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\file_access.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -356,9 +356,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "source/mmdhl/native/props/import.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\props\\import.cpp",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\props\\import.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -366,9 +366,9 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/mmdhl/native/props/material_overrides.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\props\\material_overrides.cpp",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\props\\material_overrides.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -376,9 +376,9 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/mmdhl/native/props/texture_resolver.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\props\\texture_resolver.hpp",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\props\\texture_resolver.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -396,9 +396,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "source/mmdhl/native/scene_share.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\scene_share.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\scene_share.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -406,9 +406,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/scene_share.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\scene_share.hpp",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\native\\scene_share.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -416,9 +416,9 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/mmdhl/scripts/bootstrap.py": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\scripts\\bootstrap.py",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\scripts\\bootstrap.py",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -426,9 +426,9 @@
    "imported": "2026-11-05T22:41:28+00:00"
   },
   "source/mmdhl/tests/actor_tests.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\actor_tests.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\actor_tests.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -436,9 +436,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/tests/file_access_tests.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\file_access_tests.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\file_access_tests.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -456,9 +456,9 @@
    "imported": "2026-12-01T22:01:55+00:00"
   },
   "source/mmdhl/tests/props/texture_resolver_tests.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\tests\\props\\texture_resolver_tests.hpp",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\stage\\mmdhl\\tests\\props\\texture_resolver_tests.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -476,9 +476,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "source/r19-changes.patch": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-hotloader\\out\\r19-h\\source-docs\\r19-changes.patch",
+   "source": "<repo>\\out\\worktrees\\r19-hotloader\\out\\r19-h\\source-docs\\r19-changes.patch",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-hotloader",
+    "repository": "<repo>/out/worktrees/r19-hotloader",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -546,9 +546,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "overrides/installation.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\overrides\\installation.lua",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\overrides\\installation.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "57ef35ea57f1d29c031b9e90423ca851e024d0a1",
     "dirty": false
@@ -556,9 +556,9 @@
    "imported": "2026-11-16T10:26:53+00:00"
   },
   "source/mmdhl/native/props/collision.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\hlfix\\stage\\mmdhl\\native\\props\\collision.cpp",
+   "source": "<repo>\\out\\hlfix\\stage\\mmdhl\\native\\props\\collision.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "c0c55fb9209dfee6e0999a9b76d626722fe0b969",
     "dirty": false
@@ -566,9 +566,9 @@
    "imported": "2026-11-10T22:38:43+00:00"
   },
   "source/mmdhl/native/worker.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\worker.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\worker.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -576,9 +576,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/rig.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\hlfix\\stage\\mmdhl\\native\\rig.cpp",
+   "source": "<repo>\\out\\hlfix\\stage\\mmdhl\\native\\rig.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "c0c55fb9209dfee6e0999a9b76d626722fe0b969",
     "dirty": false
@@ -586,9 +586,9 @@
    "imported": "2026-11-10T22:38:43+00:00"
   },
   "source/mmdhl/native/rig.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\hlfix\\stage\\mmdhl\\native\\rig.hpp",
+   "source": "<repo>\\out\\hlfix\\stage\\mmdhl\\native\\rig.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "c0c55fb9209dfee6e0999a9b76d626722fe0b969",
     "dirty": false
@@ -596,9 +596,9 @@
    "imported": "2026-11-10T22:38:43+00:00"
   },
   "source/import-progress.patch": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\hlfix\\import-progress.patch",
+   "source": "<repo>\\out\\hlfix\\import-progress.patch",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "c0c55fb9209dfee6e0999a9b76d626722fe0b969",
     "dirty": false
@@ -606,9 +606,9 @@
    "imported": "2026-11-10T22:38:43+00:00"
   },
   "mmd_hotloader/lua/mmdhl/props/render.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\props\\render.lua",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\props\\render.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "6eaef0ddb6f2f2cb54f8b62c7f3fc5c85f24d28d",
     "dirty": false
@@ -636,9 +636,9 @@
    "imported": "2026-12-05T01:04:52+00:00"
   },
   "source/mmdhl/native/backface_twins.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\backface_twins.hpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\backface_twins.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -656,9 +656,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "source/mmdhl/tests/backface_twin_tests.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\backface_twin_tests.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\backface_twin_tests.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -676,9 +676,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "source/backface-twins.patch": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\hlw\\backface-twins.patch",
+   "source": "<repo>\\out\\hlw\\backface-twins.patch",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "9b2cab57e83c9b5df490e986c2d586603ec66d16",
     "dirty": false
@@ -686,9 +686,9 @@
    "imported": "2026-11-16T08:02:26+00:00"
   },
   "mods/mmdhl_pbr_linlong": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\linlong\\stage\\mmdhl_pbr_linlong",
+   "source": "<repo>\\out\\linlong\\stage\\mmdhl_pbr_linlong",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "bcd791f16f3a52725a1b92995573e034a186bb5a",
     "dirty": false
@@ -696,9 +696,9 @@
    "imported": "2026-11-17T03:38:50+00:00"
   },
   "source/mmdhl/native/props/mesh_prop.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\msep\\stage\\mmdhl\\native\\props\\mesh_prop.cpp",
+   "source": "<repo>\\out\\msep\\stage\\mmdhl\\native\\props\\mesh_prop.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "b96c086fdc3fcf4025a196ce9c9445958b6130c1",
     "dirty": false
@@ -706,9 +706,9 @@
    "imported": "2026-11-16T10:26:53+00:00"
   },
   "source/mmdhl/native/props/mesh_prop.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\msep\\stage\\mmdhl\\native\\props\\mesh_prop.hpp",
+   "source": "<repo>\\out\\msep\\stage\\mmdhl\\native\\props\\mesh_prop.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "b96c086fdc3fcf4025a196ce9c9445958b6130c1",
     "dirty": false
@@ -716,9 +716,9 @@
    "imported": "2026-11-16T10:26:53+00:00"
   },
   "source/mmdhl/tests/mesh_prop_tests.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\msep\\stage\\mmdhl\\tests\\mesh_prop_tests.cpp",
+   "source": "<repo>\\out\\msep\\stage\\mmdhl\\tests\\mesh_prop_tests.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "b96c086fdc3fcf4025a196ce9c9445958b6130c1",
     "dirty": false
@@ -726,9 +726,9 @@
    "imported": "2026-11-16T10:26:53+00:00"
   },
   "source/separator.patch": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\source\\separator.patch",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\source\\separator.patch",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "57ef35ea57f1d29c031b9e90423ca851e024d0a1",
     "dirty": true
@@ -736,9 +736,9 @@
    "imported": "2026-11-16T10:26:53+00:00"
   },
   "mmd_hotloader/lua/mmdhl/separator/shared.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\separator\\shared.lua",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\separator\\shared.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "57ef35ea57f1d29c031b9e90423ca851e024d0a1",
     "dirty": true
@@ -746,9 +746,9 @@
    "imported": "2026-11-16T10:26:53+00:00"
   },
   "mmd_hotloader/lua/mmdhl/separator/mesh.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\separator\\mesh.lua",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\separator\\mesh.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "57ef35ea57f1d29c031b9e90423ca851e024d0a1",
     "dirty": false
@@ -776,9 +776,9 @@
    "imported": "2026-12-05T12:04:56+00:00"
   },
   "mmd_hotloader/lua/mmdhl/separator/editor.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\separator\\editor.lua",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\separator\\editor.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "db1c67e4e3363c4dd5ccb77855c9ba2c3eaa069a",
     "dirty": false
@@ -806,9 +806,9 @@
    "imported": "2026-12-01T22:01:55+00:00"
   },
   "source/mmdhl/native/cache_png.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\cache_png.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\cache_png.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -816,9 +816,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/cache_png.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\cache_png.hpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\cache_png.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -826,9 +826,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/installation.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\installation.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\installation.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -836,9 +836,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/installation.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\installation.hpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\installation.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -846,9 +846,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/json_assert.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\json_assert.hpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\json_assert.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -856,9 +856,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/prop_bindings.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\prop_bindings.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\prop_bindings.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -894,9 +894,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "source/mmdhl/native/props/core.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\props\\core.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\props\\core.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -904,9 +904,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/props/core.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\props\\core.hpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\props\\core.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -914,9 +914,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/native/props/zstd_decode.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\props\\zstd_decode.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\native\\props\\zstd_decode.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -924,9 +924,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/tests/character_import_tests.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\character_import_tests.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\character_import_tests.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -934,9 +934,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/mmdhl/tests/installation_tests.cpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\installation_tests.cpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\installation_tests.cpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -954,9 +954,9 @@
    "imported": "2026-12-07T19:15:34+00:00"
   },
   "source/mmdhl/tests/props/blend_tests.hpp": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\props\\blend_tests.hpp",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\out\\hl\\stage\\mmdhl\\tests\\props\\blend_tests.hpp",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": false
@@ -964,9 +964,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "source/review-fixes.patch": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\packages\\model-hotloader\\source\\review-fixes.patch",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\packages\\model-hotloader\\source\\review-fixes.patch",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": true
@@ -974,9 +974,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "mmd_hotloader/lua/mmdhl/file_access.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\rv-hl\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\file_access.lua",
+   "source": "<repo>\\out\\worktrees\\rv-hl\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\file_access.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/rv-hl",
+    "repository": "<repo>/out/worktrees/rv-hl",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "51ab2ecfc22e470c2df48128a8eec12a2cd285ff",
     "dirty": true
@@ -984,9 +984,9 @@
    "imported": "2026-11-16T13:21:59+00:00"
   },
   "mmd_hotloader/lua/mmdhl/physics_reset.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\physics_reset.lua",
+   "source": "<repo>\\out\\worktrees\\msep\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\physics_reset.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/msep",
+    "repository": "<repo>/out/worktrees/msep",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "681901f2e8b794f131127baaaa3292a61ef000b7",
     "dirty": false
@@ -994,9 +994,9 @@
    "imported": "2026-11-16T13:27:23+00:00"
   },
   "source/install-priority.patch": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\packi\\packages\\model-hotloader\\source\\install-priority.patch",
+   "source": "<repo>\\out\\worktrees\\packi\\packages\\model-hotloader\\source\\install-priority.patch",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/packi",
+    "repository": "<repo>/out/worktrees/packi",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "11e21cf0d6cfca204818abf53afaae4a021d2b99",
     "dirty": true

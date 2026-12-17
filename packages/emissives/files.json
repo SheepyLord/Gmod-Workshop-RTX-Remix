@@ -3,9 +3,9 @@
  "part": "emissives",
  "origins": {
   "emissives.gma": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\packages\\round3\\emissives.gma",
+   "source": "<repo>\\out\\packages\\round3\\emissives.gma",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "bbab69e83f237a1a1387c58a3169f90680cc7a15",
     "dirty": false

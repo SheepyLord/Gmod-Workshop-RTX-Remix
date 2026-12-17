@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -118,6 +119,49 @@ class CheckRepoTests(unittest.TestCase):
         (self.root / 'packages/x/bin/tool.dll').write_bytes(b'MZ\0\0C:\\Users\\some-one\\x.pdb')
         (self.root / 'packages/x/bin/tool.dll.xz').write_bytes(b'C:\\Users\\some-one\\x')
         self.assertEqual(check_repo.check(self.root), [])
+
+    def test_package_indexes_name_no_local_path_where_a_part_came_from(self):
+        # AGENTS.md rule 10: tools/inputs.py import wrote the importing checkout's drive paths into files.json until
+        # 2026-12-17 (about 200 in 11 parts), and a hand clean-up of the fixes part did not last past later imports.
+        def origin(source, repository=None, remote='https://example.com/r.git'):
+            git = None if repository is None else {'repository': repository, 'remote': remote, 'commit': 'c0ffee',
+                                                   'dirty': False}
+            return {'source': source, 'git': git, 'imported': '2026-12-17T00:00:00+00:00'}
+
+        def index(origins):
+            return json.dumps({'schema': 1, 'part': 'p', 'origins': origins, 'files': {}}, indent=1) + '\n'
+
+        found = self.problems({
+            'packages/p/files.json': index({
+                'a': origin('X:\\Work\\checkout\\out\\worktrees\\w\\a.lua', 'X:/Work/checkout/out/worktrees/w'),
+                'b': origin('<repo>\\out\\b.lua', 'd:/elsewhere/clone', 'file:///D:/elsewhere/origin.git'),
+                'c': origin('\\\\server\\share\\c.dll'),
+                'd': origin('/home/someone/d.lua', '<repo>'),
+                'e': origin('Z:'),
+            }),
+            'packages/q/files.json': '{"schema": 1, "origins": {\n',
+        })
+        hint = '; the repository is public, write placeholders (python tools\\inputs.py origins --fix)'
+        self.assertEqual(found, [
+            'packages/p/files.json: origin "a": its source and git repository are absolute local paths' + hint,
+            'packages/p/files.json: origin "b": its git repository and git remote are absolute local paths' + hint,
+            'packages/p/files.json: origin "c": its source is an absolute local path' + hint,
+            'packages/p/files.json: origin "d": its source is an absolute local path' + hint,
+            'packages/p/files.json: origin "e": its source is an absolute local path' + hint,
+            'packages/q/files.json: cannot be read as JSON',
+        ])
+        # What an import writes now passes: placeholders, a relative path (the fixes part's recipe files), a URL.
+        (self.root / 'packages/q/files.json').unlink()
+        (self.root / 'packages/p/files.json').unlink()
+        self.assertEqual(self.problems({'packages/p/files.json': index({
+            'a': origin('<repo>\\out\\worktrees\\w\\a.lua', '<repo>/out/worktrees/w'),
+            'b': origin('<modding>\\ipg\\Remove_halo'),
+            'c': origin('<SteamLibrary>\\steamapps\\common\\GarrysMod\\garrysmod\\addons\\x', None),
+            'd': origin('<source checkout>/lua/d.lua', '<source checkout>', 'git@github.com:Owner/d.git'),
+            'e': {'source': 'recipes/render-recipes.json', 'imported': '2026-12-17T00:00:00+00:00'},
+            'f': origin('%USERPROFILE%\\Downloads\\f.exe'),
+            'g': origin('<local>\\g.dll'),
+        })}), [])
 
     def test_no_file_names_a_windows_account_folder(self):
         # AGENTS.md rule 10: the repository is public, so the rest of it follows packages/ (rule 9).

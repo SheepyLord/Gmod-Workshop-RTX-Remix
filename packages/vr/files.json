@@ -13,9 +13,9 @@
    "imported": "2026-12-12T11:51:15+00:00"
   },
   "bin/openvr_api.dll": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\vr-q\\out\\vr\\verified\\vr\\bin\\openvr_api.dll",
+   "source": "<repo>\\out\\worktrees\\vr-q\\out\\vr\\verified\\vr\\bin\\openvr_api.dll",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/vr-q",
+    "repository": "<repo>/out/worktrees/vr-q",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "3d45d7279d4f5e9c2d4563c78979030d3386e335",
     "dirty": false

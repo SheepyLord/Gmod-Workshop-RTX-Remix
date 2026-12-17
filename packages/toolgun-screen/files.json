@@ -3,7 +3,7 @@
  "part": "toolgun-screen",
  "origins": {
   "dynamic_toolgun_screen": {
-   "source": "H:\\SteamLibrary\\steamapps\\common\\GarrysMod\\garrysmod\\addons\\dynamic_toolgun_screen",
+   "source": "<SteamLibrary>\\steamapps\\common\\GarrysMod\\garrysmod\\addons\\dynamic_toolgun_screen",
    "git": null,
    "imported": "2026-11-06T10:25:56+00:00"
   },

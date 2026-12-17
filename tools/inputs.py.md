@@ -10,6 +10,7 @@ python tools\inputs.py unpack [--part NAME ...] [--dest out\inputs] [--overlay o
 python tools\inputs.py extract PART --prefix FOLDER/ --dest DIR
 python tools\inputs.py verify [--part NAME ...] [--deep]
 python tools\inputs.py import PART [--inventory FILE] [--root SRC=DST ...] [--file SRC=DST ...] [--prune]
+python tools\inputs.py origins [--part NAME ...] [--fix]
 python tools\inputs.py list
 ```
 
@@ -19,6 +20,24 @@ python tools\inputs.py list
 repository, origin URL, commit and whether the source had local changes, and `imported`, UTC), and
 `files`, by path in the part (forward slashes): `size`, `sha256`, `mtime_ns`, `stored` (`plain` or
 `xz`), and for xz also `stored_size` and `stored_sha256` (the `.xz` file's, which is its Git LFS oid).
+
+**Places in `origins` are placeholders, never absolute local paths** (the index is published with the
+repository, [AGENTS.md](../AGENTS.md) rule 10; [`check_repo.py`](check_repo.py.md) fails on one). An import
+writes the source, its git repository and a local origin URL (a folder or a `file:` URL) as the placeholder
+of the first folder below which it lies, and the rest of the path as written (`portable_path`):
+
+| Placeholder | The folder |
+|---|---|
+| `<repo>` | This repository: its main checkout (found from any worktree with `git rev-parse --git-common-dir`), then the checkout the import runs in. A worktree inside the main checkout keeps its place: `<repo>\out\worktrees\<name>\...`, `<repo>\.claude\worktrees\<name>\...` |
+| `<modding>` | The folder that holds the main checkout and its siblings (`ipg\`, the runtime fork) |
+| `%USERPROFILE%` | The user's profile (`~` elsewhere than Windows) |
+| `<SteamLibrary>` | A Steam library: the path from its `steamapps` folder on |
+| `<source checkout>` | The git checkout the source lies in, when it is below none of the above (another drive) |
+| `<local>` | Anywhere else: only the file's or folder's name follows |
+
+Of `<modding>` and `%USERPROFILE%` the deeper folder is tried first. A path given by a subst drive or through
+a junction is also tried by its real path. Imports before 2026-12-17 wrote the importing checkout's drive
+paths; `origins --fix` rewrites them (201 places in 11 parts on that day).
 
 - **Plain:** UTF-8 text without NUL bytes, at most 1 MiB, stored at `packages\<part>\<path>`.
 - **xz:** everything else, stored at `<path>.xz` (LZMA2 in the xz format, preset 6, CRC64).
@@ -71,9 +90,21 @@ repository, origin URL, commit and whether the source had local changes, and `im
   - An existing index that cannot be read (not JSON, not a schema 1 index of the part, or a name
     refused above) stops the import. Before R19 the import replaced it with a new index that held only
     the files it imported. Only a part without an index starts a new one.
+  - Each target prefix's origin is written with placeholders (above), whoever calls the import:
+    [`ci/repo_builds.py`](ci/repo_builds.py.md) `refresh`, [`runtime/build_runtime.ps1`](../runtime/build_runtime.ps1.md),
+    [`loader_update_release.py`](loader_update_release.py.md) `import`. A relative source is made absolute
+    before git is asked about it (until 2026-12-17 a changed file given by a relative `--file` path was
+    recorded as unchanged).
+- **`origins`**: names each place in the parts' origins that is an absolute local path (an import before
+  2026-12-17 wrote them), on stderr, with `N parts checked, M local paths in their origins`; exit 1 when
+  there are any. `--fix` first rewrites them as an import now writes them, the source's own recorded
+  repository standing for `<source checkout>`, and writes the index whole; nothing else in it changes.
+  The folders are this machine's: run it where the import ran, or a path below none of them keeps only its
+  name (`<local>\...`).
 - **`list`**: each part's file count, size and stored size.
 
-**Exit:** 0 on success; 1 on an error (`inputs: ...` on stderr) or, for `verify`, on any problem.
+**Exit:** 0 on success; 1 on an error (`inputs: ...` on stderr), for `verify` on any problem, and for
+`origins` on any local path left.
 - **`unpack --overlay DIR`** (R16, [ADR 0106](../docs/decisions/0106-the-rtx-package-built-on-github.md)):
   the files a workflow built or fetched, as `DIR\<part>\<path in the part>`, are copied in place of the
   stored ones, which are not read (their Git LFS content need not be there). Each must be a file the
@@ -85,7 +116,8 @@ repository, origin URL, commit and whether the source had local changes, and `im
   `model-hotloader`'s `source/mmdhl/`) to `DIR` without the prefix, checked against the index like
   `unpack`'s; only those files' stored content is read. It stops when the index lists none there.
 
-**Writes:** `packages\<part>\` (import), `out\inputs\` (unpack), the given folder (extract). Reads only the given sources.
+**Writes:** `packages\<part>\` (import), `packages\<part>\files.json` (`origins --fix`), `out\inputs\` (unpack),
+the given folder (extract). Reads only the given sources; runs `git` in the sources' folders and this checkout.
 Tests: [`tests/test_inputs.py`](tests/test_inputs.py.md).
 
 Importing either reserved recipe input validates the resulting document and any sidecar together, including a retained indexed counterpart. `--nlctl <exe>` selects the intended reader. Validation precedes storing any of the pair, and the importer stores exactly the captured bytes. An unsigned document is supported. A signature alone, private JSON, a stale signature or a signature outside the selected build's trust fails the import. The indexed recipe-file origins use part-relative paths.

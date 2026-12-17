@@ -3,9 +3,9 @@
  "part": "advanced-bodygroup-tool",
  "origins": {
   "!advanced_bodygroup_tool": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-bodygroup-tool\\!advanced_bodygroup_tool",
+   "source": "<repo>\\out\\worktrees\\r19-editors\\out\\r19e\\work\\advanced-bodygroup-tool\\!advanced_bodygroup_tool",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>/out/worktrees/r19-editors",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -13,9 +13,9 @@
    "imported": "2026-11-05T22:31:19+00:00"
   },
   "!advanced_bodygroup_tool/lua/advanced_bodygroup_tool/cl_i18n.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\advanced-bodygroup-tool\\!advanced_bodygroup_tool\\lua\\advanced_bodygroup_tool\\cl_i18n.lua",
+   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\advanced-bodygroup-tool\\!advanced_bodygroup_tool\\lua\\advanced_bodygroup_tool\\cl_i18n.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>/out/worktrees/translation-review",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
     "dirty": true

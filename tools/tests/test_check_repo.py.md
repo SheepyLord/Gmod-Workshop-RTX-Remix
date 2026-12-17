@@ -26,6 +26,12 @@ Run from `tools\`: `python -m unittest discover -s tests` (or `tools\test.ps1`).
   with slashes in Lua, each reported with its file and line; the placeholders `NAME~1` and `me` (two comments in the
   native sources), `<account>` and `%USERNAME%`, a binary file, an `.xz` file and a placeholder outside `packages/`
   pass.
+- `test_package_indexes_name_no_local_path_where_a_part_came_from` (AGENTS.md rule 10; 201 such places in 11 parts
+  until 2026-12-17): in a part's `files.json` origins, a drive path as the source and as the git repository, a
+  repository in lower case with a `file:` origin URL, a UNC source, a POSIX-rooted source and a bare drive each fail,
+  one problem per origin naming its fields and `inputs.py origins --fix`; an index that is not JSON fails; what an
+  import writes now passes (`<repo>`, `<modding>`, `<SteamLibrary>`, `<source checkout>` with an SSH origin URL,
+  `%USERPROFILE%`, `<local>`, and the fixes part's relative recipe sources). It fails with the rule switched off.
 - `test_no_file_names_a_windows_account_folder` (AGENTS.md rule 10): the same pattern fails in a doc and a script's
   notes outside `packages/`; `%USERPROFILE%`, `<user>`, `Someone` with punctuation after it and a one-letter name
   cut by a C escape pass.

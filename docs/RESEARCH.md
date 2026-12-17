@@ -14387,3 +14387,21 @@ per copy:
   fix (package `0.0.0-dev.20261217213922+379a638b`) the dev copy's first pass found the map's 137 lights at its start
   without an error; on the public copy, whose light updater leaves the pass to a command, `rtx_api_map_lights_process`
   found the same 137 as before.
+
+## Local paths in the package inputs' indexes (2026-12-17, Claude)
+
+- **Where they came from**: `tools/inputs.py import` wrote each origin's `source` as `str(Path(os.path.abspath(src)))`
+  and its `git.repository` as `git rev-parse --show-toplevel` (`git_origin`), so every import recorded the drive path
+  of the checkout it ran in, and `tools/check_repo.py` looked only for a Windows account's folder and the account's
+  name. Sessions replaced them by hand after their imports, part by part (the fixes part in `fe303636` on 2026-12-06,
+  `c015ae92` on 2026-12-11 and `8ccc0d38` on 2026-12-17), writing `<repo>` for the main checkout and keeping the rest
+  of each path; the next import of a part brought new ones. On 2026-12-17, before the fix: 201 places in 102 origins
+  of 11 parts, 196 of them in the main checkout and its worktrees (`out\worktrees\<name>`, `.claude\worktrees\<name>`),
+  3 in the folder that holds the checkouts (the Model Hotloader's own checkout under `ipg\`, `ipg\Remove_halo`) and 2
+  in the Steam library (the old RTX install's `garrysmod\lua\bin`, the field game's `dynamic_toolgun_screen` add-on).
+  Only `source` and `git.repository` held them; no origin URL was a local path, and the index's file entries hold
+  none (their paths are relative, which `check_rel` enforces).
+- **A relative `--file` source recorded as unchanged** (the note in "The repository review's fixes", 2026-11-16) is
+  fixed by the same change: the import makes a source absolute before it asks git about it.
+- `git rev-parse --path-format=absolute --git-common-dir` (git 2.31 and later) names the main checkout's `.git` from
+  any linked worktree, so an import in a worktree finds the main checkout and writes `<repo>` for it.

@@ -17,7 +17,9 @@ tools\workflow.ps1 -Package                    # the same after the Release chec
 - `packages\<part>\files.json` indexes every file: its path in the part, size, SHA-256, time
   (`mtime_ns`, restored on unpack so the packagers' time-based versions come out the same), how it is
   stored, and `origins`: where each folder came from (the source path, its git origin URL and commit,
-  and when it was imported).
+  and when it was imported). Places there are placeholders such as `<repo>\out\...` or `<modding>\ipg\...`,
+  never a local drive path: the import writes them so and `tools\check_repo.py` refuses an absolute one
+  ([inputs.py.md](../tools/inputs.py.md#the-index)).
 - **Text files up to 1 MB** (UTF-8, no NUL bytes) are stored as they are: Lua, `.cfg`, `.json`, `.usda`.
   `.gitattributes` keeps them byte for byte (`packages/** -text`).
 - **Every other file** is stored as `<name>.xz` (LZMA, preset 6) in Git LFS

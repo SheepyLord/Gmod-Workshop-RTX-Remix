@@ -18,6 +18,9 @@ Rules (AGENTS.md explains why):
 10. No other text file names one either, and no text file anywhere (packages/ included) names the Windows
    account this check runs under: its user name, its profile folder or that folder's 8.3 short name. The
    repository is public (AGENTS.md rule 10); placeholders such as %USERPROFILE% or <user> pass.
+11. No packages/<part>/files.json names an absolute local path where its origins say where the part came
+   from (source, git repository, git remote): a drive (H:\\...), a rooted or UNC path, a file: URL.
+   tools/inputs.py writes placeholders such as <repo>, <modding> or <SteamLibrary> (AGENTS.md rule 10).
 """
 
 import argparse
@@ -53,6 +56,9 @@ PLACEHOLDER_ACCOUNTS = {'name~1', 'me', 'name', 'user', 'username', 'yourname', 
 COMMON_ACCOUNTS = {'admin', 'administrator', 'runneradmin', 'runner', 'guest', 'owner', 'users', 'test'}
 # The tests of the account rules write their fixtures from this file.
 ACCOUNT_RULE_TESTS = {'tools/tests/test_check_repo.py'}
+# An absolute local path where an index's origins name a place: a drive (H: or H:\...), a rooted or UNC path
+# (\..., /..., \\server\share), or a file: URL. tools/inputs.py writes placeholders there instead (LOCAL_PATH).
+LOCAL_PATH_RE = re.compile(r'^(?:[A-Za-z]:|[\\/]|file:)', re.I)
 FENCE_RE = re.compile(r'^(```|~~~).*?^\1', re.S | re.M)
 INLINE_CODE_RE = re.compile(r'`[^`\n]*`')
 
@@ -290,6 +296,35 @@ def check_account_names(root, files):
     return problems
 
 
+def check_index_origins(root):
+    """packages/<part>/files.json says where each part came from: its origins' source, and the git repository and
+    origin URL that source lay in. tools/inputs.py writes those places with placeholders (<repo>, <modding>,
+    <SteamLibrary>, ...). An absolute local path there names a folder on a maintainer's machine in the public
+    repository (AGENTS.md rule 10): imports wrote the importing checkout's paths until 2026-12-17, about 200 of them in
+    11 parts, and a hand clean-up of the fixes part did not last past the next imports."""
+    problems = []
+    for index in sorted((root / 'packages').glob('*/files.json')):
+        rel = _rel(index, root)
+        try:
+            data = json.loads(index.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            problems.append(f'{rel}: cannot be read as JSON')
+            continue
+        origins = data.get('origins') if isinstance(data, dict) else None
+        for key, origin in (origins.items() if isinstance(origins, dict) else ()):
+            if not isinstance(origin, dict):
+                continue
+            git = origin.get('git') if isinstance(origin.get('git'), dict) else {}
+            local = [name for name, value in (('source', origin.get('source')), ('git repository', git.get('repository')),
+                                              ('git remote', git.get('remote')))
+                     if isinstance(value, str) and LOCAL_PATH_RE.match(value)]
+            if local:
+                problems.append(f'{rel}: origin "{key}": its {" and ".join(local)} '
+                                f'{"is an absolute local path" if len(local) == 1 else "are absolute local paths"}; '
+                                'the repository is public, write placeholders (python tools\\inputs.py origins --fix)')
+    return problems
+
+
 def check_repository_builds(root):
     """tools/ci/pins.json "repository_builds" "packaged" says what each module this repository compiles and
     stores in packages/ was built from: the SHA-256 of the stored file and of each of its sources. While a
@@ -304,7 +339,7 @@ def check(root):
     return (check_script_docs(root, files) + check_module_readmes(root, files) + check_markdown_links(root, files)
             + check_changelog(root) + check_components(root) + check_claude_md(root) + check_runtime_record(root)
             + check_repository_builds(root) + check_package_user_paths(root) + check_user_paths(root, files)
-            + check_account_names(root, files))
+            + check_account_names(root, files) + check_index_origins(root))
 
 
 def main(argv=None):

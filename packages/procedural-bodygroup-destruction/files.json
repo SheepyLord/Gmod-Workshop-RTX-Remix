@@ -3,9 +3,9 @@
  "part": "procedural-bodygroup-destruction",
  "origins": {
   "!gmod_bullet_break_simulator": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator",
+   "source": "<repo>\\out\\worktrees\\r19-editors\\out\\r19e\\work\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>/out/worktrees/r19-editors",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -13,9 +13,9 @@
    "imported": "2026-11-05T22:26:16+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_10_i18n.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_10_i18n.lua",
+   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_10_i18n.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>/out/worktrees/translation-review",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
     "dirty": true
@@ -23,9 +23,9 @@
    "imported": "2026-10-30T11:10:28+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_25_profiler.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_25_profiler.lua",
+   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_25_profiler.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>/out/worktrees/translation-review",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
     "dirty": true
@@ -33,9 +33,9 @@
    "imported": "2026-10-30T11:10:28+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_30_overlay.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_30_overlay.lua",
+   "source": "<repo>\\out\\worktrees\\translation-review\\packages\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_30_overlay.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>/out/worktrees/translation-review",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
     "dirty": true
@@ -43,9 +43,9 @@
    "imported": "2026-10-30T11:10:28+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_40_damage.lua",
+   "source": "<repo>\\out\\worktrees\\r19-editors\\out\\r19e\\work\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_40_damage.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>/out/worktrees/r19-editors",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
     "dirty": false
@@ -53,9 +53,9 @@
    "imported": "2026-11-05T22:26:32+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_90_settings.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r26\\out\\r26\\c1\\cl_90_settings.lua",
+   "source": "<repo>\\out\\worktrees\\r26\\out\\r26\\c1\\cl_90_settings.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r26",
+    "repository": "<repo>/out/worktrees/r26",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
     "commit": "0570b6d83103fd8fbfd11d0c127b7d3efa08ec9a",
     "dirty": false

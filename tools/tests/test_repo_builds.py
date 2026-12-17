@@ -158,6 +158,12 @@ class RefreshTests(unittest.TestCase):
                                   'commit': 'c0ffee', 'how': 'imported: built from these sources',
                                   'build': 'out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.1.0'})
         self.assertEqual(repo_builds.problems(self.root), [])
+        # The import names where the module came from by placeholder, not this machine's path (AGENTS.md rule 10).
+        origin = inputs.read_index('glass', self.root / 'packages')['origins']['bin/m.dll']
+        self.assertTrue(origin['source'].startswith('<repo>' + os.sep), origin['source'])
+        self.assertTrue(origin['source'].endswith(os.sep + os.path.join('out', 'build', 'win64-release', 'm', 'm.dll')),
+                        origin['source'])
+        self.assertEqual(inputs.local_origins(inputs.read_index('glass', self.root / 'packages')), [])
         # A current module is left alone, named or not, and nothing is built for it.
         self.assertEqual(self.refresh(), [])
         self.assertEqual(self.refresh('m'), [])

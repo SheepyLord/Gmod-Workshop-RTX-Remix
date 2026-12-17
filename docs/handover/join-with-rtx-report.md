@@ -2,8 +2,7 @@
 
 Claude, a side session of the coordinating session, on the branch `claude/great-dubinsky-11f7fe`. Decision:
 [ADR 0417](../decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md) (proposed). Not merged or
-published. The companion report for a player without RTX is `docs/handover/join-without-rtx-report.md` on the branch
-`claude/nervous-darwin-8ba365` (not merged when this was written).
+published. The companion report for a player without RTX: [join-without-rtx-report.md](join-without-rtx-report.md).
 
 ## The brief
 

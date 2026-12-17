@@ -7,8 +7,8 @@
   `nativeloader/i18n_parts.lua`, `nativeloader/i18n.lua`, `nativeloader/engine_guard_words.lua`,
   `autorun/nativeloader_i18n.lua`), three add-ons in `packages/` (the Advanced Material Editor, the Character Motion
   Importer, Procedural Bodygroup Destruction) and a test. No loader, runtime or native module changes.
-- **Number** 0403-0416 are taken by unmerged branches (the character kits, gmod-turbo's validation, the ragdoll
-  session); renumber at the merge if needed.
+- **Number** 0403-0406 (gmod-turbo's validation) and 0416 (ragdolls that rest together) are on `main`; 0407-0415 are
+  the unmerged character kits branch's.
 
 ## Context
 

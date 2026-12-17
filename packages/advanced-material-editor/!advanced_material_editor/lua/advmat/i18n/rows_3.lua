@@ -1,4 +1,4 @@
--- Part 3 of the Advanced Material Editor's phrase rows, which cl_05_i18n.lua includes in their place (a server sends no client Lua file over 64 KB compressed; native loader, ADR 0417).
+-- Part 3 of the Advanced Material Editor's phrase rows, which cl_05_i18n.lua includes in their place (a server sends no client Lua file over 64 KB compressed; native loader, ADR 0418).
 local R = AdvMat.I18N.Row
 
 -- The hint bar above the texture canvas: the active tool's state and the

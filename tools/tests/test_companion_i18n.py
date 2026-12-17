@@ -173,7 +173,7 @@ local parts_folder, module_path, parts_module = ...
 local part_names = { select(4, ...) }
 local convars, callbacks = { gmod_language = "zh-CN", nativeloader_language = "" }, {}
 local function convar(name) return { GetString = function() return convars[name] end } end
--- ADR 0417: i18n.lua reads the translations in parts, through the real i18n_parts.lua.
+-- ADR 0418: i18n.lua reads the translations in parts, through the real i18n_parts.lua.
 file = { Find = function(pattern, where)
     assert(pattern == "nativeloader/i18n_data/*.lua" and where == "LUA", pattern)
     return part_names

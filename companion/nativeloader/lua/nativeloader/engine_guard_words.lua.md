@@ -13,7 +13,7 @@ local title, body = words()   -- body has one %s for the stuck file
   extracts it into the catalogs like any other companion text.
 - The language: `nativeloader_language` when set, else `gmod_language` (`zh`, `zh-cn`, `zh-tw` mapped as the
   companion maps them). English returns the text as it is, without reading the catalog.
-- Otherwise it reads the companion's catalog through [`i18n_parts.lua`](i18n_parts.lua.md) (its parts, ADR 0417)
+- Otherwise it reads the companion's catalog through [`i18n_parts.lua`](i18n_parts.lua.md) (its parts, ADR 0418)
   and takes the two strings (a translation without `%s` keeps the English body). This works where
   `nativeloader/i18n.lua` cannot: the server realm (no `CreateClientConVar`) and the early view of
   `includes/init.lua`. On a remote server that sends no parts, none is found and the caller keeps the module's

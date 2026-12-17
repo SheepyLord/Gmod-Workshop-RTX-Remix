@@ -732,7 +732,7 @@ end
 MMDVMDNPC.I18N = MMDVMDNPC.I18N or {}
 -- The phrases, one file a language (mmd_vmd_npc/i18n/), in this order: a server sends no client Lua file over
 -- 64 KB compressed, so a player whose copy differs from the server's could not get this file whole (native
--- loader, ADR 0417). The languages after English merge over it.
+-- loader, ADR 0418). The languages after English merge over it.
 local function phrases(language)
     local path = "mmd_vmd_npc/i18n/" .. language .. ".lua"
     if SERVER then AddCSLuaFile(path) end

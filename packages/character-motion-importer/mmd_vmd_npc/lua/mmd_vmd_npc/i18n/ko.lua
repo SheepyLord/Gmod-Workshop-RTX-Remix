@@ -1,4 +1,4 @@
--- ko: the Advanced MMD Animation Player's phrases, which sh_core.lua includes in its place (one file a language: a server sends no client Lua file over 64 KB compressed; native loader, ADR 0417).
+-- ko: the Advanced MMD Animation Player's phrases, which sh_core.lua includes in its place (one file a language: a server sends no client Lua file over 64 KB compressed; native loader, ADR 0418).
 local merge_i18n = MMDVMDNPC.MergeI18N
 
 MMDVMDNPC.I18N.ko = merge_i18n({

@@ -1,6 +1,6 @@
 -- R23 (ADR 0130): the start-up watchdog's message in the player's language, for the engine guard's native
 -- message box. Returns a function giving title, body (with one %s for the stuck file). It reads the
--- companion's own catalog, in parts (nativeloader/i18n_parts.lua, ADR 0417), for the language
+-- companion's own catalog, in parts (nativeloader/i18n_parts.lua, ADR 0418), for the language
 -- nativeloader_language names, else gmod_language, so it works where nativeloader/i18n.lua cannot (the server
 -- realm, the early view of includes/init.lua): never words from DATA, which any server's client Lua can write.
 -- English needs no catalog. Documented in engine_guard_words.lua.md beside this file.

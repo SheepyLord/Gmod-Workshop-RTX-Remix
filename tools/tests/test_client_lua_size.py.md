@@ -1,6 +1,6 @@
 # test_client_lua_size.py
 
-[ADR 0417](../../docs/decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md): every Lua file the RTX
+[ADR 0418](../../docs/decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md): every Lua file the RTX
 package's add-ons may send to a client stays under Garry's Mod's 64 KB limit on a compressed client Lua file.
 
 A server sends client Lua LZMA-compressed and refuses a file over 64 KB compressed ("Refusing to send file ..., its too

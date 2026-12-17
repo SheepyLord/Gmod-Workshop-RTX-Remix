@@ -6,7 +6,7 @@ Shared autorun file. On the server it sends the companion's translations to clie
 It no longer sends the whole table, `nativeloader/i18n_data.lua`: a server sends no client Lua file over 64 KB
 compressed, and that one is about five times as large, so a player whose copy of the package differs from the host's
 got an entry without data and a failed include
-([ADR 0417](../../../../docs/decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md)).
+([ADR 0418](../../../../docs/decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md)).
 Files under `lua/autorun/client` reach clients by themselves; the module they include does not, so
 without this a client joining a server would run the tab and guide without their translations.
 R14-H: it also sends `nativeloader/guide_pages.lua`, the guide's pages, which the guide includes.

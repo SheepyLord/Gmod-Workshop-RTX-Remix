@@ -1,4 +1,4 @@
--- Part 1 of the Advanced Material Editor's phrase rows, which cl_05_i18n.lua includes in their place (a server sends no client Lua file over 64 KB compressed; native loader, ADR 0417).
+-- Part 1 of the Advanced Material Editor's phrase rows, which cl_05_i18n.lua includes in their place (a server sends no client Lua file over 64 KB compressed; native loader, ADR 0418).
 local R = AdvMat.I18N.Row
 
 R( "language.title", "Interface language", "界面语言", "表示言語", "인터페이스 언어", "Langue de l’interface", "Язык интерфейса" )

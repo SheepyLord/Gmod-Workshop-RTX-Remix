@@ -33,7 +33,7 @@ cd tools; python -m unittest discover -s tests -p test_lua_guards.py -v
   the shipped `d3d9.dll` and are left out.
 - `test_the_shipped_options_are_found`: the option names the package's Lua and data set are collected (no compiler
   needed): the quoted names in every Lua file under `packages/`, `companion/nativeloader/`, `vr/addon/`,
-  `glass/addon/` and `fs_accel/addon/` that calls `SetConfigVariable` (with a `sh_config.lua` beside it, and its second half `<name>_b.lua` when it was cut under Garry's Mod's 64 KB client file limit, ADR 0417), the weather
+  `glass/addon/` and `fs_accel/addon/` that calls `SetConfigVariable` (with a `sh_config.lua` beside it, and its second half `<name>_b.lua` when it was cut under Garry's Mod's 64 KB client file limit, ADR 0418), the weather
   presets the sky sets, the eye whites' `rtx.gmod.` names, the default map config's `rtx:` lines and the content
   packs' profiles under `skills/workshop-content-pack/scripts/astra_companion/`. Names those files only read
   (`READ_ONLY`) are left out; the test fails when an exemption no longer appears anywhere.

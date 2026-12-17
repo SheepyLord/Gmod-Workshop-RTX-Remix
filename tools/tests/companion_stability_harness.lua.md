@@ -24,4 +24,4 @@ that both menu and guide parse it. Other scenarios keep their status data in mem
 test/source/catalog inputs, no game, GPU or network. Prints `PASS <scenario> <language>` and exits
 0, or fails with an assertion and nonzero exit code. Python may create its usual bytecode cache.
 
-ADR 0417: `i18n.lua` reads the translations through `nativeloader/i18n_parts.lua`, which the harness answers with the catalog.
+ADR 0418: `i18n.lua` reads the translations through `nativeloader/i18n_parts.lua`, which the harness answers with the catalog.

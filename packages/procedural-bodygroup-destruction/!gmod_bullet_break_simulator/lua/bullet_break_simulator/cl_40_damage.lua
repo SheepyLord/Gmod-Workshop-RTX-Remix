@@ -6159,7 +6159,7 @@ end )
 
 -- The rest of this file is cl_40_damage_b.lua, which the loader includes right after it: a server sends no
 -- client Lua file over 64 KB compressed, so a player whose copy differs from the server's could not get this
--- one whole (native loader, ADR 0403). These are the file-level locals that half uses; none changes after here.
+-- one whole (native loader, ADR 0418). These are the file-level locals that half uses; none changes after here.
 BBS.DamageLocals = {
 	ApplyPaintJob = ApplyPaintJob,
 	BODYGROUP_FILTER_FORMAT = BODYGROUP_FILTER_FORMAT,

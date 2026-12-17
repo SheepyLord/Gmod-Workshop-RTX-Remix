@@ -47,10 +47,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
+    "commit": "4e57e10e003468e5da85074cec0c736cc4af2783",
     "dirty": false
    },
-   "imported": "2026-12-17T19:53:43+00:00"
+   "imported": "2026-12-17T21:33:22+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_90_settings.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r26\\out\\r26\\c1\\cl_90_settings.lua",
@@ -77,10 +77,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
+    "commit": "4e57e10e003468e5da85074cec0c736cc4af2783",
     "dirty": false
    },
-   "imported": "2026-12-17T19:53:43+00:00"
+   "imported": "2026-12-17T21:33:22+00:00"
   }
  },
  "files": {
@@ -152,14 +152,14 @@
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua": {
    "size": 263288,
-   "sha256": "fbe69d7651d143d316b135051a0c2e22401ed58b0bc3c812661f5c33ae3a316f",
-   "mtime_ns": 1797537060765080100,
+   "sha256": "66c41e8391a367d56ee4f3f465f3b126e9aa7a2e339082f6314f7fcf3a9285d0",
+   "mtime_ns": 1797543134831619200,
    "stored": "plain"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua": {
    "size": 63929,
-   "sha256": "b9601cc17472f119c40362e7872b6aabf9e630434ec328efa8dac91ec9505bcf",
-   "mtime_ns": 1797536657915349200,
+   "sha256": "ef6c8527734695133060444db888c86e20f42f6da7dfaddc5aa3d8679d292ab0",
+   "mtime_ns": 1797543134837653900,
    "stored": "plain"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_90_settings.lua": {

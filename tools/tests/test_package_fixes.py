@@ -213,7 +213,7 @@ class PackageFixesTests(unittest.TestCase):
         out = {key: self.repo / rel for key, rel in files.items()}
         out.update(companion_files())
         # The companion's translations, built from companion/i18n/*.po (companion_i18n.py): the whole table and its
-        # parts for the client realm (ADR 0417).
+        # parts for the client realm (ADR 0418).
         tables, addons = package_fixes.fixes_translation_tables()
         built = self.root / 'expected-i18n_data.lua'
         built.write_text(package_fixes.fixes_translation_text(tables, addons), encoding='utf-8', newline='\n')
@@ -749,7 +749,7 @@ class PackageFixesTests(unittest.TestCase):
             for size, sha256, path, source, note in rows[:-1]:
                 self.assertEqual({'size': int(size), 'sha256': sha256}, m['files'][path])
                 if path == package_fixes.COMPANION_I18N or path.startswith(package_fixes.COMPANION_I18N_PARTS):
-                    # built at packing time (the whole table and its parts, ADR 0417): named by their sources
+                    # built at packing time (the whole table and its parts, ADR 0418): named by their sources
                     self.assertEqual((Path(source), note), (REPO / 'companion' / 'i18n', 'built from the .po files by companion_i18n.py'))
                     continue
                 self.assertEqual((Path(source), note), (expected[path], ''))

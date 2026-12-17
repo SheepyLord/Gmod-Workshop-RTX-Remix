@@ -5,7 +5,7 @@ the whole table: `nativeloader/i18n_data/<language>_<n>.lua` and `nativeloader/i
 in lower case ([`tools/companion_i18n.py`](../../../../tools/companion_i18n.py.md) `build_parts`). Each part names what
 it holds: `{ language = "zh-CN", addons = true (add-on parts only), phrases = { [english] = translation, ... } }`; the
 package's archive keeps file names in lower case, so a language code cannot come from the name.
-[ADR 0417](../../../../docs/decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md).
+[ADR 0418](../../../../docs/decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md).
 
 **Why parts.** A server sends a client Lua file LZMA-compressed and refuses one over 64 KB compressed. The whole table,
 `nativeloader/i18n_data.lua`, is about 320 KB compressed. A player whose copy of the package is the same as the host's

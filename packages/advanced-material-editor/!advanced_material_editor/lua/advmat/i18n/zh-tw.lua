@@ -1,4 +1,4 @@
--- The Advanced Material Editor's Traditional Chinese, which cl_05_i18n.lua includes in its place (a server sends no client Lua file over 64 KB compressed; native loader, ADR 0417).
+-- The Advanced Material Editor's Traditional Chinese, which cl_05_i18n.lua includes in its place (a server sends no client Lua file over 64 KB compressed; native loader, ADR 0418).
 local I = AdvMat.I18N
 
 I.locales["zh-tw"] = {

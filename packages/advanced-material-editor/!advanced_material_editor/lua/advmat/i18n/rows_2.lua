@@ -1,4 +1,4 @@
--- Part 2 of the Advanced Material Editor's phrase rows, which cl_05_i18n.lua includes in their place (a server sends no client Lua file over 64 KB compressed; native loader, ADR 0417).
+-- Part 2 of the Advanced Material Editor's phrase rows, which cl_05_i18n.lua includes in their place (a server sends no client Lua file over 64 KB compressed; native loader, ADR 0418).
 local R = AdvMat.I18N.Row
 
 -- Hot material import (cl_61_import.lua). The picker's title, purpose and

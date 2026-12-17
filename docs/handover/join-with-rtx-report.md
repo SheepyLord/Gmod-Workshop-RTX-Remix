@@ -1,7 +1,7 @@
 # A player with RTX who joins a game hosted with RTX (2026-12-17)
 
 Claude, a side session of the coordinating session, on the branch `claude/great-dubinsky-11f7fe`. Decision:
-[ADR 0417](../decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md) (proposed). Not merged or
+[ADR 0418](../decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md) (proposed). Not merged or
 published. The companion report for a player without RTX: [join-without-rtx-report.md](join-without-rtx-report.md).
 
 ## The brief
@@ -24,7 +24,7 @@ package-only fix.
   default), the include fails. With the joiner on the package of 2026-12-07: `i18n_data.lua` and `sh_core.lua`
   failed (the other two had not changed between those versions), the Advanced MMD Animation Player broke with Lua
   errors and the companion showed English. With `sv_allowcslua 1` GMod fell back to the joiner's own, older copies.
-- **Fixed in the package** (ADR 0417): every client Lua file stays under the limit, checked by a new test; the
+- **Fixed in the package** (ADR 0418): every client Lua file stays under the limit, checked by a new test; the
   translations are cut one language a file, the damage file in two; the companion's translations also come in parts
   for the client realm. With the host on the fixed package and the joiner on the published one, the joiner got all
   of it, with no "no data" line and no Lua error ([below](#after-the-fix)).
@@ -49,7 +49,7 @@ ragdoll and gmod-turbo sessions each left one gap at my request.
 Evidence (outside git): this worktree's `out/rj/run1/` and `out/rj/run2/` (each step's answer, screenshots, the
 probes), and the main checkout's `out/gmod_mcp/sessions/20261217T1907*`, `20261217T1909*`, `20261217T191745Z-s1-poc`,
 `20261217T193114Z-s2-x64`, `20261217T193245Z-s3-x64` (each game's console log). Facts:
-[RESEARCH.md](../RESEARCH.md#a-player-with-rtx-who-joins-a-game-hosted-with-rtx-2026-12-17-claude-report-adr-0417).
+[RESEARCH.md](../RESEARCH.md#a-player-with-rtx-who-joins-a-game-hosted-with-rtx-2026-12-17-claude-report-adr-0418).
 
 ## The fix
 

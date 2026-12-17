@@ -16,7 +16,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
   (seen with two copies of the game, the host refusing client Lua as Garry's Mod does by default). Those files are now
   cut into smaller ones that a server sends (the translations one language a file), and a test keeps every client Lua
   file of the package under the limit.
-  ([ADR 0417](docs/decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md))
+  ([ADR 0418](docs/decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md))
 
 ### The dev branch's test copy refreshed every day (2026-12-17)
 

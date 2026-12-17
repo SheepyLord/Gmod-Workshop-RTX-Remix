@@ -29,4 +29,4 @@ from memory, and file, setting and console writes that fail the run.
 
 Exit 0 on success; an assertion's message and a nonzero exit otherwise. Reads only its inputs.
 
-ADR 0417: `i18n.lua` reads the translations through `nativeloader/i18n_parts.lua`, which the harness answers with the built table.
+ADR 0418: `i18n.lua` reads the translations through `nativeloader/i18n_parts.lua`, which the harness answers with the built table.

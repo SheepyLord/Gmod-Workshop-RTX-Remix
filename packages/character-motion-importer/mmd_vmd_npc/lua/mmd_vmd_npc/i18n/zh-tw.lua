@@ -1,4 +1,4 @@
--- zh-tw: the Advanced MMD Animation Player's phrases, which sh_core.lua includes in its place (one file a language: a server sends no client Lua file over 64 KB compressed; native loader, ADR 0417).
+-- zh-tw: the Advanced MMD Animation Player's phrases, which sh_core.lua includes in its place (one file a language: a server sends no client Lua file over 64 KB compressed; native loader, ADR 0418).
 
 MMDVMDNPC.I18N["zh-tw"] = {
     ["mmd_vmd_npc.camera.auto_option"] = "自動進入鏡頭動畫",

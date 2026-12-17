@@ -33,4 +33,4 @@ catalogs.
 Writes nothing, sends nothing, renders nothing. Prints `PASS <scenario>` and exits 0, or fails an
 assertion with a message (non-zero exit).
 
-ADR 0417: the catalog part of `sh_core.lua` includes its phrases, one file a language (`mmd_vmd_npc/i18n/`); the harness serves those includes from the add-on's folder.
+ADR 0418: the catalog part of `sh_core.lua` includes its phrases, one file a language (`mmd_vmd_npc/i18n/`); the harness serves those includes from the add-on's folder.

@@ -14379,7 +14379,7 @@ per copy:
   it, so the default branch would get it with the dev branch's next changes.
   nothing. Not looked into: which of the trace's inputs makes the dev build answer nil, and whether its current build
   still does.
-## A player with RTX who joins a game hosted with RTX (2026-12-17, Claude; [report](handover/join-with-rtx-report.md), [ADR 0417](decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md))
+## A player with RTX who joins a game hosted with RTX (2026-12-17, Claude; [report](handover/join-with-rtx-report.md), [ADR 0418](decisions/0418-client-lua-files-stay-under-garrys-mods-64-kb-limit.md))
 
 Measured with two copies of the x86-64 game on this machine (build 2026.11.12), both with loader 1.1.0 and RTX: the PoC
 hosting a listen server (`+maxplayers 2 +sv_lan 1 -port 27037`) and the K: test copy joining it on the LAN address,
@@ -14419,7 +14419,7 @@ driven through the GMod MCP server.
   the client module's bootstrap ran every package add-on but the one holding `cl_rtx.lua` again from its catalog,
   since normal loading had set `NATIVELOADER_RTX_NORMAL_LOAD` and that rule leaves out only that add-on: the
   companion's start lines and its sky line twice in the console.
-- **After ADR 0417's split, with the host on the fixed package and the joiner on the published one** (host
+- **After ADR 0418's split, with the host on the fixed package and the joiner on the published one** (host
   `sv_allowcslua 0`): the joiner asked for 45 files, got all but the two remaster `skybox.lua`, and logged no "datapack"
   line and no Lua error; with `sv_allowcslua 1` a probe found the companion's translations through the host's
   `i18n_parts.lua` (six languages of 1,037 phrases, six add-on catalogs), the importer's nine languages, the material

@@ -59,7 +59,7 @@ end
 
 -- The phrase rows and the Traditional Chinese table, in files this one includes here in this order
 -- (lua/advmat/i18n/, sent by advmat_loader.lua): a server sends no client Lua file over 64 KB compressed, so a
--- player whose copy differs from the server's could not get this file whole (native loader, ADR 0417).
+-- player whose copy differs from the server's could not get this file whole (native loader, ADR 0418).
 I.Row = R
 include( "advmat/i18n/rows_1.lua" )
 include( "advmat/i18n/rows_2.lua" )

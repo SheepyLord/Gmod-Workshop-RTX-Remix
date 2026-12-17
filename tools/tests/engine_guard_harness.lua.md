@@ -14,4 +14,4 @@ persists, as a new map or a new start does.
 Scenarios: `off`, `stand-down`, `client`, `server`, `already-loaded`, `no-module`, `recovered`, `notice`, `cheats`
 (see the test's `.md`). Prints `PASS <scenario>` and exits 0, or raises an assertion error. No side effects.
 
-ADR 0417: `engine_guard_words.lua` reads the catalog through `nativeloader/i18n_parts.lua`, which the harness answers (and counts).
+ADR 0418: `engine_guard_words.lua` reads the catalog through `nativeloader/i18n_parts.lua`, which the harness answers (and counts).

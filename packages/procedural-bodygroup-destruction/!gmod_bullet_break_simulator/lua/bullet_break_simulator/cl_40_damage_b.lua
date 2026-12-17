@@ -1,5 +1,5 @@
 -- The second half of cl_40_damage.lua, which the loader includes right before this file: a server sends no
--- client Lua file over 64 KB compressed (native loader, ADR 0403). The first half hands over its file-level
+-- client Lua file over 64 KB compressed (native loader, ADR 0418). The first half hands over its file-level
 -- locals this half uses, as they are once it has run.
 local DamageLocals = BBS.DamageLocals
 local ApplyPaintJob = DamageLocals.ApplyPaintJob

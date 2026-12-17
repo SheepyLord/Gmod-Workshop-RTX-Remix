@@ -1,4 +1,4 @@
--- ADR 0417: the companion's translations for the client realm, put together from the parts the package build writes
+-- ADR 0418: the companion's translations for the client realm, put together from the parts the package build writes
 -- beside the whole table (nativeloader/i18n_data/*.lua). A server sends no client Lua file over 64 KB compressed, and
 -- the whole table (nativeloader/i18n_data.lua, which the menu and the server read from their own disk) is about five
 -- times that: a player whose copy of the package differs from the host's would get none of it. Each part names what

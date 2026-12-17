@@ -1,4 +1,4 @@
-# 0417. Client Lua files stay under Garry's Mod's 64 KB limit
+# 0418. Client Lua files stay under Garry's Mod's 64 KB limit
 
 - **Status** Proposed 2026-12-17, from the coordinating session's brief to check whether a player with RTX who joins a
   listen server hosted with RTX loses the package's four largest client Lua files ("if real, a package-only fix").
@@ -7,8 +7,8 @@
   `nativeloader/i18n_parts.lua`, `nativeloader/i18n.lua`, `nativeloader/engine_guard_words.lua`,
   `autorun/nativeloader_i18n.lua`), three add-ons in `packages/` (the Advanced Material Editor, the Character Motion
   Importer, Procedural Bodygroup Destruction) and a test. No loader, runtime or native module changes.
-- **Number** 0403-0406 (gmod-turbo's validation) and 0416 (ragdolls that rest together) are on `main`; 0407-0415 are
-  the unmerged character kits branch's.
+- **Number** 0418: first written as 0417, which `main` gave to the dev branch's test copy on 2026-12-17; 0400-0415 are
+  also the unmerged character kits branch's.
 
 ## Context
 

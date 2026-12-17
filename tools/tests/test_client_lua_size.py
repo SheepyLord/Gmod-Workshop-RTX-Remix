@@ -1,4 +1,4 @@
-"""ADR 0417: every Lua file the RTX package's add-ons may send to a client stays under Garry's Mod's 64 KB limit.
+"""ADR 0418: every Lua file the RTX package's add-ons may send to a client stays under Garry's Mod's 64 KB limit.
 
 A server sends a client Lua file LZMA-compressed, and refuses one over 64 KB compressed ("Refusing to send file ...,
 its too large! (<n> KB, 64KB max)"). A player who already has the same file runs their own copy; one whose copy
@@ -94,7 +94,7 @@ class ClientLuaSizeTests(unittest.TestCase):
             if size > LIMIT:
                 too_large.append("%s: %d bytes compressed" % (label, size))
         self.assertGreater(checked, 400)
-        self.assertEqual(too_large, [], "split these, as ADR 0417 says (limit %d bytes)" % LIMIT)
+        self.assertEqual(too_large, [], "split these, as ADR 0418 says (limit %d bytes)" % LIMIT)
 
     def test_the_companion_translations_parts_fit(self):
         tables = companion_i18n.check(complete=False)

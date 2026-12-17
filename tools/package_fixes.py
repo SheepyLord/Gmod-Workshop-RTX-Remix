@@ -34,7 +34,7 @@ COMPANION = os.path.join(REPO, 'companion', 'nativeloader')
 COMPANION_NAME = 'nativeloader'
 PRESENTATION = os.path.join(REPO, 'companion', 'presentation')
 # The companion's translations, built from companion/i18n/*.po into the add-on (companion_i18n.py): the whole table,
-# and the same in parts for the client realm (a server sends no client Lua file over 64 KB compressed, ADR 0417).
+# and the same in parts for the client realm (a server sends no client Lua file over 64 KB compressed, ADR 0418).
 COMPANION_I18N = 'native/root/garrysmod/addons/nativeloader/lua/nativeloader/i18n_data.lua'
 COMPANION_I18N_PARTS = 'native/root/garrysmod/addons/nativeloader/lua/nativeloader/' + companion_i18n.PARTS + '/'
 

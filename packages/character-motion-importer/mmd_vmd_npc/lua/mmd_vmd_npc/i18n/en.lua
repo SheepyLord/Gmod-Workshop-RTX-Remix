@@ -1,4 +1,4 @@
--- en: the Advanced MMD Animation Player's phrases, which sh_core.lua includes in its place (one file a language: a server sends no client Lua file over 64 KB compressed; native loader, ADR 0417).
+-- en: the Advanced MMD Animation Player's phrases, which sh_core.lua includes in its place (one file a language: a server sends no client Lua file over 64 KB compressed; native loader, ADR 0418).
 
 MMDVMDNPC.I18N.en = {
     ["mmd_vmd_npc.category"] = "Animation",

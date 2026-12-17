@@ -1,7 +1,7 @@
 -- Translations of the companion's text: the RTX Remix tab, the guide and the update notice. People
 -- review and edit them in companion/i18n/<language>.po of the loader's repository;
 -- tools/companion_i18n.py builds those into nativeloader/i18n_data.lua when the RTX package is made, and the same
--- table in parts, which this file reads through nativeloader/i18n_parts.lua (ADR 0417).
+-- table in parts, which this file reads through nativeloader/i18n_parts.lua (ADR 0418).
 -- The language follows Garry's Mod's (gmod_language) unless nativeloader_language names another.
 -- include("nativeloader/i18n.lua") returns the module: L(text) translates now, N(text) only marks
 -- text that is translated where it is shown. Documented in i18n.lua.md beside this file.
@@ -15,7 +15,7 @@ local LANGUAGES = {
 local LANGUAGE_ALIASES = { zh = "zh-CN", ["zh-cn"] = "zh-CN", ["zh-tw"] = "zh-TW" }
 
 -- The parts, not the whole table: a server sends no client Lua file over 64 KB compressed, so a player whose copy of
--- the package differs from the host's could not get the whole table (ADR 0417).
+-- the package differs from the host's could not get the whole table (ADR 0418).
 local data = {}
 do
     local ok, loaded = pcall(include, "nativeloader/i18n_parts.lua")

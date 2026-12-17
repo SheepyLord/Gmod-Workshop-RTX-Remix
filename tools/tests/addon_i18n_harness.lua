@@ -27,7 +27,7 @@ dofile('packages/advanced-bodygroup-tool/!advanced_bodygroup_tool/lua/advanced_b
 dump('bodygroup',AdvancedBodygroupTool.I18N.locales)
 dofile('packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_10_i18n.lua')
 dump('destruction',BBS.I18N.locales)
--- ADR 0417: cl_05_i18n.lua includes its rows and Traditional Chinese table (lua/advmat/i18n/).
+-- ADR 0418: cl_05_i18n.lua includes its rows and Traditional Chinese table (lua/advmat/i18n/).
 include=function(path) return dofile('packages/advanced-material-editor/!advanced_material_editor/lua/'..path) end
 dofile('packages/advanced-material-editor/!advanced_material_editor/lua/advmat/cl_05_i18n.lua')
 dump('material',AdvMat.I18N.locales)
@@ -40,7 +40,7 @@ local text=f:read('*a');f:close()
 local first=assert(text:find('MMDVMDNPC.I18N =',1,true))
 local last=assert(text:find('MMDVMDNPC.LanguageAliases =',first,true))
 MMDVMDNPC={}
--- ADR 0417: sh_core.lua includes its phrases, one file a language (mmd_vmd_npc/i18n/).
+-- ADR 0418: sh_core.lua includes its phrases, one file a language (mmd_vmd_npc/i18n/).
 include=function(path) return dofile('packages/character-motion-importer/mmd_vmd_npc/lua/'..path) end
 assert(loadstring(text:sub(first,last-1)))()
 dump('motion',MMDVMDNPC.I18N)

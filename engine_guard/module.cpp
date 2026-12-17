@@ -42,6 +42,9 @@
 // stdshader_dx6.dll's GetModuleHandleA at eye_alias::lookup, so its eye shaders find gmcl_RTXFixesBinaryMain_win64.dll
 // when they ask for gmcl_RTXFixesBinary_win64.dll; nlengineguard.eye_alias says how that went and
 // nlengineguard.EyeAlias() -> answered counts the lookups it answered (read only).
+// ADR 0402: every realm's load also hands a pending web request's or stream's Cancel to a thread of its own when a
+// realm's Lua closes, so leaving a game waits at most 50 ms for each (threaded_cancel.h); nlengineguard.threaded_cancel
+// says how that went and nlengineguard.ThreadedCancel() -> quick, handed, finished, slots counts them (read only).
 #include "colour_cap.h"
 #include "crash_report.h"
 #include "eye_alias.h"
@@ -52,6 +55,7 @@
 #include "poster.h"
 #include "queue_check.h"
 #include "render_recipes.h"
+#include "threaded_cancel.h"
 #include "watchdog.h"
 #include <GarrysMod/Lua/Interface.h>
 #include <GarrysMod/Lua/LuaInterface.h>
@@ -173,6 +177,18 @@ LUA_FUNCTION_STATIC(MatrixGuard) {
 LUA_FUNCTION_STATIC(EyeAlias) {
   LUA->PushNumber(static_cast<double>(nl::engine_guard::eye_alias::answered()));
   return 1;
+}
+
+// nlengineguard.ThreadedCancel() -> quick, handed, finished, slots: the Cancels of pending web requests and streams that
+// ended within the wait, those left to their own thread and of them those finished, and the slots wrapped (ADR 0402).
+// Read only, every realm.
+LUA_FUNCTION_STATIC(ThreadedCancel) {
+  const auto status = nl::engine_guard::threaded_cancel::status();
+  LUA->PushNumber(static_cast<double>(status.quick));
+  LUA->PushNumber(static_cast<double>(status.handed));
+  LUA->PushNumber(static_cast<double>(status.finished));
+  LUA->PushNumber(static_cast<double>(status.slots));
+  return 4;
 }
 
 // nlengineguard.MatrixGuardTest(n) -> ok (only with the launch option -nl_matrix_guard_test; ADR 0292): the main
@@ -407,6 +423,7 @@ GMOD_MODULE_OPEN() {
   nl::engine_guard::matrix_guard::set_lua_states(&lua_states);
   const auto matrices = nl::engine_guard::matrix_guard::install();
   const auto eyes = nl::engine_guard::eye_alias::install();
+  const auto cancels = nl::engine_guard::threaded_cancel::install();
   const bool menu = menu_realm(LUA);
   const bool game_files = !nl::engine_guard::garrysmod_folder().empty();
   const char* watch = menu ? "off in the menu realm" : nl::engine_guard::watchdog::start(NL_ENGINE_GUARD_REALM);
@@ -460,6 +477,10 @@ GMOD_MODULE_OPEN() {
   LUA->SetField(-2, "eye_alias");
   LUA->PushCFunction(EyeAlias);
   LUA->SetField(-2, "EyeAlias");
+  LUA->PushString(cancels.reason.c_str());
+  LUA->SetField(-2, "threaded_cancel");
+  LUA->PushCFunction(ThreadedCancel);
+  LUA->SetField(-2, "ThreadedCancel");
   if (nl::engine_guard::matrix_guard::test_enabled()) {
     LUA->PushCFunction(MatrixGuardTest);
     LUA->SetField(-2, "MatrixGuardTest");

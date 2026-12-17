@@ -6,6 +6,22 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Leaving a game, spawn lists, Lua and saves without stalls (2026-12-17)
+
+- Leaving a game no longer freezes while a web request or a radio stream is still pending: under RTX a stalled
+  `sound.PlayURL` stream held `disconnect` for 25 s and every hung `http.Fetch` for up to a second, because the game
+  waited for each to end on its main thread. The engine guard now lets them end in the background after 50 ms
+  ([ADR 0402](docs/decisions/0402-pending-web-requests-and-streams-no-longer-hold-the-main-thread.md)).
+- Opening a spawn list or inventory with hundreds of icons no longer stalls a frame for 150-180 ms: the icons' model
+  images load over the next frames, 16 a frame (`nativeloader_spawnicon_pacing`;
+  [ADR 0403](docs/decisions/0403-spawn-icons-over-several-frames.md)).
+- Lua-heavy games keep their compiled Lua: LuaJIT's trace limits are raised in RTX starts (`maxtrace` 8000, `maxmcode`
+  16 MiB), so a game whose hot Lua passes LuaJIT's own limits no longer flushes and recompiles it over and over
+  (`nativeloader_luajit_limits`; [ADR 0404](docs/decisions/0404-luajits-trace-limits-raised.md)).
+- Add-ons that save data with `sql.Query` no longer stall the game: GMod's `cl.db` and `sv.db` use SQLite's WAL mode
+  in RTX starts, and a write costs 0.009 ms instead of 0.31-0.38 ms. The databases keep the mode, with a `-wal` and a
+  `-shm` file beside each (`nativeloader_sqlite_wal`; [ADR 0405](docs/decisions/0405-gmods-databases-in-wal-mode.md)).
+
 ### Maps full of props run much faster under RTX (2026-12-16)
 
 - **Maps with thousands of props run two to three times faster under RTX.** On the prop-dense gm_frutiger_aero (3,738

@@ -654,6 +654,26 @@ function scenarios.switch_client()
  for frame=62,90 do w.now=frame/60 w.hooks.Think['MMDHL.AnatomyFingers']() end
  check((function() for _,a in pairs(ent.manip) do if a.p~=0 or a.y~=0 or a.r~=0 then return true end end end)(),'fingers setting on again: posed')
 end
+-- A ragdoll whose fingers the natives simulate (hands.lua's Holds) gets no relaxed fingers; the others still do.
+function scenarios.fingers_physical()
+ local w=game('client')
+ local rig=makeRig()
+ local held,other=ragdoll(w,rig,7),ragdoll(w,rig,8)
+ w.entities={held,other}
+ local refreshed=0
+ mmdhl.hands={Holds=function(e) return e==held end,Refresh=function() refreshed=refreshed+1 end}
+ w.hooks.InitPostEntity['MMDHL.Anatomy']()
+ w.incoming=true w.net.mmdhl_anatomy()
+ check(refreshed>=1,'the switch tells hands.lua')
+ for frame=1,30 do w.now=frame/60 w.hooks.Think['MMDHL.AnatomyFingers']() end
+ check(next(held.manip)==nil,'the natives\' ragdoll: no relaxed fingers')
+ check(next(other.manip)~=nil,'another ragdoll: relaxed fingers')
+ local before=refreshed
+ w.timers['MMDHL.AnatomySweep']()
+ check(refreshed==before+1,'each sweep asks hands.lua again')
+ w.incoming=false w.net.mmdhl_anatomy()
+ check(refreshed==before+2,'off: hands.lua told')
+end
 
 -- Limpness lets go of the pull inside a joint's range and keeps it at and beyond the ends; 0 is as measured.
 function scenarios.limpness()

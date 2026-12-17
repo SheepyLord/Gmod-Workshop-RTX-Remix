@@ -54,6 +54,7 @@ if SERVER then
     AddCSLuaFile('mmdhl/anatomy_model.lua')
     AddCSLuaFile('mmdhl/anatomy.lua')
     AddCSLuaFile('mmdhl/anatomy_ui.lua')
+    AddCSLuaFile('mmdhl/hands.lua')
     AddCSLuaFile('mmdhl/active_model.lua')
     AddCSLuaFile('mmdhl/active.lua')
     AddCSLuaFile('mmdhl/active_ui.lua')
@@ -154,6 +155,7 @@ include('mmdhl/physics_editor.lua')
 -- Dynamic ragdoll collision joints (ADR 0295-0297): nothing runs while mmdhl_realistic_ragdoll is 0; its settings
 -- (a sub-tab of the library's Physics & Performance tab) are always there.
 include('mmdhl/anatomy.lua')
+include('mmdhl/hands.lua')
 if CLIENT then include('mmdhl/anatomy_ui.lua') end
 include('mmdhl/active.lua')
 if CLIENT then include('mmdhl/active_ui.lua') end

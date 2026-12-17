@@ -23,7 +23,7 @@ anatomical ranges within their soft ends (ADR 0301); no work done by the joints 
 (ADR 0304); the fingers' bind pose and flexion towards the palm, their rest, tenodesis and
 limits, their sag under gravity and their give against a surface; the server's switch (nothing hooked or pushed while
 off; a mass changed in place planned again) and the client's (fingers posed while on and put back when off, a hand the
-Finger Poser posed left alone); rest (a still ragdoll put to sleep, nothing applied while it sleeps, pushed again once woken;
+Finger Poser posed left alone, a ragdoll whose fingers the physical fingers' natives simulate left to them); rest (a still ragdoll put to sleep, nothing applied while it sleeps, pushed again once woken;
 a turning or held one never put to sleep; a held one needs the full count of still windows after it is let go); round two
 ([ADR 0296](../../docs/decisions/0296-realistic-ragdoll-settings-and-rest.md)): limpness, the two-joint muscles'
 coupling, a calf over an edge resting as in the modified Thomas test, stiffness, body parts and damping in the step,

@@ -34,11 +34,16 @@ A.SETTINGS={
  {'mmdhl_realistic_ragdoll_sleep','1',0,1,'Dynamic ragdoll collision joints: 1 puts a ragdoll that has come to rest to sleep in its pose until something touches it'},
  {'mmdhl_realistic_ragdoll_limits','0',0,1,'Dynamic ragdoll collision joints: 1 builds Model Hotloader ragdolls spawned from then on with joint ranges as wide as a real body\'s (each character is built again once); 0 changes nothing'},
  {'mmdhl_realistic_ragdoll_weights','0',0,1,'Dynamic ragdoll collision joints: 1 gives the ragdoll\'s bodies the masses and inertias of real body segments while the joints are on'},
+ {'mmdhl_realistic_ragdoll_physical_fingers','0',0,1,'Dynamic ragdoll collision joints: 1 simulates the fingers of Model Hotloader ragdolls near each player (hands.lua): they swing and settle like a relaxed hand and rest on what is drawn near them, pushing nothing; ragdolls spawned from then on get palm-sized hands'},
 }
 A.CLIENT_SETTINGS={
  {'mmdhl_realistic_ragdoll_fingers','1',0,1,'Dynamic ragdoll collision joints: 1 shows relaxed fingers that follow the wrist and gravity'},
  {'mmdhl_realistic_ragdoll_finger_curl','100',0,150,'Dynamic ragdoll collision joints: how far relaxed fingers curl, percent of the measured relaxed hand'},
  {'mmdhl_realistic_ragdoll_finger_contact','1',0,1,'Dynamic ragdoll collision joints: 1 lets fingers rest on surfaces instead of going through them'},
+ {'mmdhl_physical_fingers_quality','2',1,2,'Physical fingers: 2 simulates them on this computer, 1 keeps the relaxed fingers without contact'},
+ {'mmdhl_physical_fingers_range','400',50,4000,'Physical fingers: how far from you (Source units) ragdolls get them'},
+ {'mmdhl_physical_fingers_count','4',1,16,'Physical fingers: how many of the nearest ragdolls get them'},
+ {'mmdhl_physical_fingers_view','0',0,1,'Physical fingers: 1 draws the shapes and joints they use over each hand'},
 }
 local settingVars={}
 for _,d in ipairs(A.SETTINGS) do settingVars[d[1]]=CreateConVar(d[1],d[2],FCVAR_ARCHIVE+FCVAR_REPLICATED,d[5],d[3],d[4]) end
@@ -458,6 +463,8 @@ local function sweep()
   end
  end
  for _,ent in ipairs(mmdhl.Entities()) do if not tracked[ent] then A.Track(ent) end end
+ -- Physical fingers (hands.lua) run while the joints, their switch and this player's quality say so.
+ if CLIENT and mmdhl.hands and mmdhl.hands.Refresh then mmdhl.hands.Refresh() end
 end
 local function created(ent)
  if not IsValid(ent) or ent:GetClass()~='prop_ragdoll' then return end
@@ -627,7 +634,8 @@ local function fingers()
  -- (The fingers of a body the Dynamic Active Ragdoll's engine moves are that feature's: active_hands.lua.)
  local theirs=mmdhl.active and mmdhl.active.Hands
  for _,ent in ipairs(mmdhl.Entities()) do
-  if ent:IsRagdoll() and not mmdhl.PresentationSuppressed(ent) and not (theirs and theirs.Holds(ent)) then
+  -- (The fingers of a ragdoll whose hands the natives simulate are hands.lua's.)
+  if ent:IsRagdoll() and not mmdhl.PresentationSuppressed(ent) and not (theirs and theirs.Holds(ent)) and not (mmdhl.hands and mmdhl.hands.Holds and mmdhl.hands.Holds(ent)) then
    local d=eye:DistToSqr(ent:GetPos())
    if d<A.FINGER_RANGE*A.FINGER_RANGE then
     local st=fingered[ent]
@@ -662,6 +670,7 @@ function A.SetActive(on)
   for ent,st in pairs(tracked) do if IsValid(ent) then A.Unweigh(ent,st) end dropDriver(ent,st) tracked[ent]=nil end
   if CLIENT then hook.Remove('Think','MMDHL.AnatomyFingers') releaseAll() end
  end
+ if CLIENT and mmdhl.hands and mmdhl.hands.Refresh then mmdhl.hands.Refresh() end
 end
 if SERVER then
  util.AddNetworkString('mmdhl_anatomy')

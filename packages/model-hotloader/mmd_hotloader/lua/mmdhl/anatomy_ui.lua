@@ -56,6 +56,26 @@ local function rows(ui)
  ui.check('mmdhl_realistic_ragdoll_fingers',L'anatomy.fingers.show',L'anatomy.fingers.tooltip')
  slider(ui,'mmdhl_realistic_ragdoll_finger_curl',L'anatomy.finger_curl',0,150,L'anatomy.finger_curl.tooltip')
  ui.check('mmdhl_realistic_ragdoll_finger_contact',L'anatomy.finger_contact',L'anatomy.finger_contact.tooltip')
+ -- Physical fingers (hands.lua): the host's switch, then each player's own quality, range, count and shape view.
+ ui.text(L'anatomy.physical.title',true)
+ serverRow(ui.check('mmdhl_realistic_ragdoll_physical_fingers',L'anatomy.physical',L'anatomy.physical.tooltip'))
+ ui.text(L'anatomy.physical.help')
+ local quality=ui.combo(L'anatomy.physical_quality',L'anatomy.physical_quality.tooltip')
+ local qualities={{L'anatomy.physical_quality.physical',2},{L'anatomy.physical_quality.relaxed',1}}
+ for _,c in ipairs(qualities) do quality:AddChoice(c[1],c[2]) end
+ quality.OnSelect=function(_,_,_,value) RunConsoleCommand('mmdhl_physical_fingers_quality',tostring(value)) end
+ local think=quality.Think
+ quality.Think=function(self)
+  if think then think(self) end
+  local c=GetConVar('mmdhl_physical_fingers_quality') local value=c and c:GetInt() or 2
+  if self.MMDHLShown~=value and not self:IsMenuOpen() then
+   self.MMDHLShown=value
+   for _,one in ipairs(qualities) do if one[2]==value then self:SetValue(one[1]) end end
+  end
+ end
+ slider(ui,'mmdhl_physical_fingers_range',L'anatomy.physical_range',50,4000,L'anatomy.physical_range.tooltip')
+ slider(ui,'mmdhl_physical_fingers_count',L'anatomy.physical_count',1,16,L'anatomy.physical_count.tooltip')
+ ui.check('mmdhl_physical_fingers_view',L'anatomy.physical_view',L'anatomy.physical_view.tooltip')
  ui.action(L'anatomy.restore',function()
   for _,d in ipairs(A.CLIENT_SETTINGS) do RunConsoleCommand(d[1],d[2]) end
   if host() then for _,d in ipairs(A.SETTINGS) do RunConsoleCommand(d[1],d[2]) end end

@@ -2,6 +2,15 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · Built P1: physical fingers for Model Hotloader ragdolls**, the user's "Start P1 here" on the
+  plan below: [physical-fingers-report.md](physical-fingers-report.md), [ADR 0418](../decisions/0418-physical-fingers-for-hotloader-ragdolls.md).
+  Off by default and not announced until the user's verdict: the fingers of the nearest ragdolls simulated on each
+  client in the Hotloader's natives (XPBD chains, the measured passive moments, gravity at each joint), resting on the
+  map, entities, other characters and the ragdoll's own body, pushing nothing; a palm-sized hand at spawn; posed hands
+  held. Six PoC runs: the first found a 2.7 fps cost beside dense meshes, fingers that never rested under gravity and
+  a test that moved nothing on the client; later ones a thumb the palm box shook and hands that never slept; each
+  fixed and measured again (a pile of five ragdolls 44-62 fps with the fingers, 82-89 without, by how tangled it lies). Branch `claude/physical-fingers-plan-ae98ae`,
+  not merged.
 - **2026-12-17 · Claude · A player with RTX who joins a game hosted with RTX**, the coordinating session's brief after
   the join without RTX: [join-with-rtx-report.md](join-with-rtx-report.md). With the same package version the joiner
   runs its own copies and loses nothing; when the two versions differ and the host refuses client Lua (GMod's

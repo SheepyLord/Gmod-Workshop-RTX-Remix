@@ -69,6 +69,35 @@ float resolveSourceScale(const Json& options,float height){
  if(!std::isfinite(value)||value<.001f||value>10000)throw std::runtime_error("Invalid model scale");
  return value;
 }
+// Physical fingers (P1 of the RTX package's plan): with options.palmHands each hand body ends at the knuckles, the
+// fingers being simulated apart from the game's physics. The fitted hull reaches the straight fingertips (a paddle in
+// every surveyed rig); its points past the plane through the knuckles (the mean of fingers 1-4, along the direction
+// to the middle finger's) are moved back onto it. Only the hand bodies change, so the carrier's key does too.
+static void palmHands(Rig& r,const Json& options){
+ if(!options.is_object()||!options.value("palmHands",false))return;
+ auto find=[&](const std::string& name){for(size_t i=0;i<r.bones.size();i++)if(r.bones[i].name==name)return int(i);return -1;};
+ for(const char* side:{"L_","R_"}){
+  const int hand=find(std::string("ValveBiped.Bip01_")+side+"Hand");
+  if(hand<0||r.bones[size_t(hand)].physics<0)continue;
+  const btTransform inverse=r.bones[size_t(hand)].rest.inverse();
+  const int middle=find(std::string("ValveBiped.Bip01_")+side+"Finger2");
+  if(middle<0)continue;
+  btVector3 dir=inverse*r.bones[size_t(middle)].rest.getOrigin();
+  if(dir.length2()<1e-10f)continue;dir.normalize();
+  float reach=0;int count=0;
+  for(int digit=1;digit<=4;digit++){int f=find(std::string("ValveBiped.Bip01_")+side+"Finger"+std::to_string(digit));if(f<0)continue;float t=(inverse*r.bones[size_t(f)].rest.getOrigin()).dot(dir);if(t>0){reach+=t;count++;}}
+  if(count<2)continue;reach/=float(count);
+  const size_t index=size_t(r.bones[size_t(hand)].physics);
+  auto& body=r.bodies[index];
+  ConvexFit palm;
+  for(auto v:body.hull){float t=v.dot(dir);if(t>reach)v-=dir*(t-reach);palm.vertices.push_back(v);}
+  convexTopology(palm);if(palm.fallback)continue;
+  body.hull=palm.vertices;
+  auto& json=r.manifest["bodies"][index];
+  json["hull"]=Json::array();for(auto v:palm.vertices)json["hull"].push_back(xyz(v));
+  json["faces"]=palm.faces;json["center"]=xyz(palm.center);json["extent"]=xyz(palm.extent);json["palm"]=true;
+ }
+}
 static void identify(Rig& r){
  r.manifest.erase("key");r.manifest.erase("model");r.manifest.erase("gma");auto encoded=r.manifest.dump();r.key=hash(std::span(reinterpret_cast<const unsigned char*>(encoded.data()),encoded.size())).substr(0,32);r.path="models/mmd/"+r.key.substr(0,16)+"/"+readableName(r.manifest.value("name",std::string("model")),28)+".mdl";r.manifest["key"]=r.key;r.manifest["model"]=r.path;
 }
@@ -296,7 +325,7 @@ static Rig scaledFit(const Rig& base,const Model& m,const Json& options){
   convexTopology(corrected);if(style!="fitted"&&corrected.fallback)throw std::runtime_error("Invalid collision override: style");
   r.bodies[i].style=style;if(style!="fitted")body["style"]=style;r.bodies[i].hull=corrected.vertices;body["hull"]=Json::array();for(auto v:corrected.vertices)body["hull"].push_back(xyz(v));body["faces"]=corrected.faces;body["center"]=xyz(corrected.center);body["extent"]=xyz(corrected.extent);body["topologyRepaired"]=body.value("topologyRepaired",false)||corrected.repaired;if(corrected.fallback){body["topologyFallback"]=true;body["needsReview"]=true;body["confidence"]=0;r.bodies[i].confidence=0;}
  }
- r.manifest["eyesAttachment"]["position"]=xyz(v3(r.manifest["eyesAttachment"]["position"])*factor);r.manifest["mass"]=r.mass;r.manifest["scale"]=r.scale;r.manifest["sourceUnitsPerPmx"]=r.scale;r.manifest["scaleMultiplier"]=r.scale/ScmiSourceUnitsPerPmx;r.manifest["maxInitialPenetration"]=r.manifest.value("maxInitialPenetration",0.f)*factor;applyPhysics(r,fitPhysics(options));configureAnimations(r,options);identify(r);return r;
+ r.manifest["eyesAttachment"]["position"]=xyz(v3(r.manifest["eyesAttachment"]["position"])*factor);r.manifest["mass"]=r.mass;r.manifest["scale"]=r.scale;r.manifest["sourceUnitsPerPmx"]=r.scale;r.manifest["scaleMultiplier"]=r.scale/ScmiSourceUnitsPerPmx;r.manifest["maxInitialPenetration"]=r.manifest.value("maxInitialPenetration",0.f)*factor;applyPhysics(r,fitPhysics(options));configureAnimations(r,options);palmHands(r,options);identify(r);return r;
 }
 Rig fitRig(const Model& m,const Json& options){
  if(auto base=baseFit(m,options,true))return scaledFit(*base,m,options);
@@ -422,7 +451,7 @@ Rig fitRig(const Model& m,const Json& options){
  for(size_t i=0;i<m.materials.size();i++)r.manifest["materials"].push_back({{"slot",i},{"bodygroup",i+1},{"name",m.materials[i].name},{"authoredAlpha",m.materials[i].alpha},{"defaultHidden",m.materials[i].alpha<=0},{"path",materialPath(m.id,i,m.materials[i].name)}});
  r.manifest["nativeBodygroups"]=std::min<size_t>(31,m.materials.size());
  r.manifest["materialGma"]="data/mmd_hotloader/assets/"+m.id+"/materials-v5.gma";
- applyPhysics(r,physics);configureAnimations(r,options);identify(r);return r;
+ applyPhysics(r,physics);configureAnimations(r,options);palmHands(r,options);identify(r);return r;
 }
 std::map<std::string,Bytes> carrierFiles(const Rig& r,const Model* armsModel){
  Writer w;w.alloc(408);int checksum=int(std::stoul(r.key.substr(0,8),nullptr,16));w.i(0,0x54534449);w.i(4,48);w.i(8,checksum);w.fixed(12,64,r.path.substr(7));

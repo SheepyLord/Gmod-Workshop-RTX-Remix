@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "hands/system.hpp"
 #include "assets.hpp"
 #include "installation.hpp"
 #include "compatibility.hpp"
@@ -912,12 +913,151 @@ FUNCTION(SetSpringRelativeDamping) {setSpringRelativeDamping(LUA->GetBool(1));LU
 FUNCTION(SetSecondaryMidphase) {setMidphaseGate(LUA->GetBool(1));LUA->PushBool(midphaseGate());return 1;} END_FUNCTION
 FUNCTION(SetRenderSuspended) {setRenderSuspended(LUA->GetBool(1));return 0;} END_FUNCTION
 FUNCTION(SetSecondarySleep) {Secondary::setSleepPolicy(LUA->GetBool(1),float(LUA->GetNumber(2)),float(LUA->GetNumber(3)),float(LUA->GetNumber(4)),LUA->IsType(5,GarrysMod::Lua::Type::Number)?float(LUA->GetNumber(5)):.02f);return 0;} END_FUNCTION
+#ifndef MMDHL_SERVER
+// Physical fingers (hands/system.hpp). SetHands(instance, on[, leftMode, rightMode, lift, contacts]): a carrier's hands
+// simulated from the next frame (modes: 0 a pose another tool set is held, 1 passive, 2 held); off gives the bones
+// back to the Source pose. Returns whether a hand could be built.
+FUNCTION(SetHands) {
+ auto& p=world().get(number(LUA,1));
+ if(!LUA->GetBool(2)){p.hands.reset();p.poseDirty=true;LUA->PushBool(true);return 1;}
+ if(!p.sourceRig)throw std::runtime_error("Not a carrier");
+ if(!p.hands)p.hands=std::make_unique<hands::InstanceHands>(p);
+ auto& h=*p.hands;
+ for(int side=0;side<2;side++)if(LUA->IsType(3+side,GarrysMod::Lua::Type::Number))h.mode[side]=std::clamp(int(LUA->GetNumber(3+side)),0,2);
+ if(LUA->IsType(5,GarrysMod::Lua::Type::Bool))h.lift=LUA->GetBool(5);
+ if(LUA->IsType(6,GarrysMod::Lua::Type::Bool))h.contacts=LUA->GetBool(6);
+ p.poseDirty=true;LUA->PushBool(h.usable());return 1;
+} END_FUNCTION
+FUNCTION(GetHandsInfo) {auto& p=world().get(number(LUA,1));if(!p.hands){LUA->PushNil();return 1;}push(LUA,p.hands->info(p));return 1;} END_FUNCTION
+// The realm's gravity in Source units/s2 (physenv.GetGravity()).
+FUNCTION(SetHandsEnvironment) {
+ btVector3 g(float(LUA->GetNumber(1)),float(LUA->GetNumber(2)),float(LUA->GetNumber(3)));
+ for(int k=0;k<3;k++)if(!std::isfinite(g[k])||std::fabs(g[k])>1e5f)throw std::runtime_error("Invalid gravity");
+ hands::shared().gravity=g*Inch;return 0;
+} END_FUNCTION
+namespace {
+std::array<float,12> rows(const LuaBoneMatrix& m){std::array<float,12> out{};for(int r=0;r<3;r++)for(int c=0;c<4;c++){float v=m.m[r][c];if(!std::isfinite(v)||std::fabs(v)>1e7f)throw std::runtime_error("Invalid matrix");out[size_t(r*4+c)]=v;}return out;}
+std::vector<float> numbers(GarrysMod::Lua::ILuaBase* LUA,int table,size_t limit){
+ if(!LUA->IsType(table,GarrysMod::Lua::Type::Table))return {};
+ const int count=LUA->ObjLen(table);if(count<0||size_t(count)>limit)throw std::runtime_error("Too many values");
+ std::vector<float> out;out.reserve(size_t(count));
+ for(int i=1;i<=count;i++){LUA->PushNumber(double(i));LUA->RawGet(table);double v=LUA->GetNumber(-1);LUA->Pop();if(!std::isfinite(v)||std::fabs(v)>1e7)throw std::runtime_error("Invalid number");out.push_back(float(v));}
+ return out;
+}
+}
+// The entities near active hands this frame: {{key, mesh, matrix[, bones]}, ...}; a mesh not yet given is listed by
+// HandsMissingMeshes and the entity is skipped until it is.
+FUNCTION(SetHandsProps) {
+ auto& sh=hands::shared();std::vector<hands::PropView> list;
+ if(LUA->IsType(1,GarrysMod::Lua::Type::Table)){
+  const int count=LUA->ObjLen(1);if(count<0||count>256)throw std::runtime_error("Too many entities");
+  std::lock_guard lock(sh.mutex);
+  for(int i=1;i<=count;i++){
+   LUA->PushNumber(double(i));LUA->RawGet(1);const int entry=LUA->Top();
+   hands::PropView v;
+   LUA->PushNumber(1);LUA->RawGet(entry);v.key=number(LUA,-1);LUA->Pop();
+   LUA->PushNumber(2);LUA->RawGet(entry);std::string mesh=stringArg(LUA,-1);LUA->Pop();
+   LUA->PushNumber(3);LUA->RawGet(entry);auto matrix=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);if(!matrix)throw std::runtime_error("Expected a matrix");v.matrix=rows(*matrix);LUA->Pop();
+   LUA->PushNumber(4);LUA->RawGet(entry);const int bones=LUA->Top();
+   if(LUA->IsType(bones,GarrysMod::Lua::Type::Table)){const int n=LUA->ObjLen(bones);if(n<0||n>256)throw std::runtime_error("Too many bones");
+    for(int b=1;b<=n;b++){LUA->PushNumber(double(b));LUA->RawGet(bones);auto m=LUA->GetUserType<LuaBoneMatrix>(-1,GarrysMod::Lua::Type::Matrix);if(!m)throw std::runtime_error("Expected a bone matrix");v.bones.push_back(rows(*m));LUA->Pop();}}
+   LUA->Pop();LUA->Pop();
+   if(auto it=sh.meshes.find(mesh);it!=sh.meshes.end())v.mesh=it->second;else{sh.missing.insert(mesh);continue;}
+   list.push_back(std::move(v));
+  }
+ }
+ sh.props=std::move(list);return 0;
+} END_FUNCTION
+FUNCTION(HandsMissingMeshes) {auto& sh=hands::shared();std::lock_guard lock(sh.mutex);Json out=Json::array();for(auto& k:sh.missing)out.push_back(k);push(LUA,out);return 1;} END_FUNCTION
+// HandsSetMesh(key, corners, bones, bind): a model's triangles (9 numbers each, model space, Source units, wound so
+// that their normal faces out), optionally each triangle's dominant bone and each bone's 3x4 bind matrix (12 numbers).
+FUNCTION(HandsSetMesh) {
+ std::string key=stringArg(LUA,1);if(key.empty()||key.size()>512)throw std::runtime_error("Invalid mesh key");
+ auto corners=numbers(LUA,2,9*400000);if(corners.size()%9)throw std::runtime_error("Corners come in nines");
+ auto bones=numbers(LUA,3,400000);auto bind=numbers(LUA,4,12*256);if(bind.size()%12)throw std::runtime_error("Bind matrices come in twelves");
+ auto mesh=std::make_shared<hands::PropMesh>();
+ mesh->triangles.resize(corners.size()/9);
+ for(size_t t=0;t<mesh->triangles.size();t++){for(int k=0;k<9;k++){mesh->triangles[t][size_t(k)]=corners[t*9+size_t(k)];mesh->radius=std::max(mesh->radius,std::fabs(corners[t*9+size_t(k)]));}}
+ mesh->radius*=1.7320508f;
+ if(bones.size()==mesh->triangles.size()){mesh->bones.reserve(bones.size());for(float b:bones)mesh->bones.push_back(int(b));}
+ for(size_t b=0;b+12<=bind.size();b+=12){std::array<float,12> m{};std::copy_n(&bind[b],12,m.begin());mesh->bind.push_back(m);}
+ // Every model gets the tree: a skinned model reported without its bones is placed whole by its entity's matrix.
+ mesh->bvh.build(mesh->triangles);
+ if(mesh->bones.empty()){mesh->triangles.clear();mesh->triangles.shrink_to_fit();}
+ auto& sh=hands::shared();std::lock_guard lock(sh.mutex);sh.meshes[key]=mesh;sh.missing.erase(key);
+ if(sh.meshes.size()>512)sh.meshes.erase(sh.meshes.begin());
+ return 0;
+} END_FUNCTION
+// HandsLoadMap(name, size, read(offset, length) -> bytes): the map's brushes, displacements and static props, read
+// from the BSP through Lua (GAME path) and parsed on a worker. HandsMapState() says how far it is.
+FUNCTION(HandsLoadMap) {
+ auto& sh=hands::shared();
+ std::string name=stringArg(LUA,1);const double size=LUA->GetNumber(2);
+ if(!std::isfinite(size)||size<=0||size>4e9||std::floor(size)!=size||!LUA->IsType(3,GarrysMod::Lua::Type::Function))throw std::runtime_error("Expected a map name, size and reader");
+ if(sh.mapState.load()==1)throw std::runtime_error("A map is loading");
+ {std::lock_guard lock(sh.mutex);sh.mapName=name;sh.mapError.clear();}
+ std::atomic_store(&sh.map,std::shared_ptr<const hands::MapData>());
+ sh.mapState=1;
+ std::vector<uint8_t> bytes;
+ try{
+  bytes=hands::collectMap(size_t(size),[&](size_t offset,std::span<uint8_t> out){
+   while(!out.empty()){const size_t length=std::min<size_t>(out.size(),1024*1024);
+    LUA->Push(3);LUA->PushNumber(double(offset));LUA->PushNumber(double(length));
+    if(LUA->PCall(2,1,0)!=0||!LUA->IsType(-1,GarrysMod::Lua::Type::String))throw std::runtime_error("cannot read the map");
+    unsigned received=0;const char* data=LUA->GetString(-1,&received);
+    if(!data||received!=length){LUA->Pop();throw std::runtime_error("short map read");}
+    std::memcpy(out.data(),data,length);LUA->Pop();offset+=length;out=out.subspan(length);}
+  });
+ }catch(const std::exception& e){std::lock_guard lock(sh.mutex);sh.mapError=e.what();sh.mapState=3;throw;}
+ enqueueBackground([bytes=std::move(bytes)]{
+  auto& sh=hands::shared();
+  try{auto data=std::make_shared<hands::MapData>();data->geometry=hands::readMap(bytes);data->bvh.build(std::move(data->geometry.triangles));data->geometry.triangles.clear();
+   std::atomic_store(&sh.map,std::shared_ptr<const hands::MapData>(data));sh.mapState=2;}
+  catch(const std::exception& e){std::lock_guard lock(sh.mutex);sh.mapError=e.what();sh.mapState=3;}
+ });
+ LUA->PushBool(true);return 1;
+} END_FUNCTION
+// HandsFrameStats(): what the hands cost since the last call: their steps and the poses evaluated again for them
+// (milliseconds of work summed over the workers), how many of each and the frames.
+FUNCTION(HandsFrameStats) {
+ auto& c=hands::frameCost();
+ Json out={{"stepMs",double(c.stepNs.exchange(0))/1e6},{"evaluateMs",double(c.evaluateNs.exchange(0))/1e6},{"steps",c.steps.exchange(0)},{"evaluations",c.evaluations.exchange(0)},{"frames",c.frames.exchange(0)}};
+ push(LUA,out);return 1;
+} END_FUNCTION
+FUNCTION(HandsMapState) {
+ auto& sh=hands::shared();Json out={{"state",sh.mapState.load()}};
+ {std::lock_guard lock(sh.mutex);out["name"]=sh.mapName;out["error"]=sh.mapError;}
+ if(auto map=std::atomic_load(&sh.map)){out["triangles"]=map->bvh.size();out["props"]=map->geometry.props.size();out["brushes"]=map->geometry.brushes;}
+ push(LUA,out);return 1;
+} END_FUNCTION
+// The static props the map holds within `radius` Source units of a point: {{model, x, y, z, pitch, yaw, roll, scale}, ...}.
+FUNCTION(HandsStaticProps) {
+ auto& sh=hands::shared();auto map=std::atomic_load(&sh.map);Json out=Json::array();
+ if(map){const btVector3 c(float(LUA->GetNumber(1)),float(LUA->GetNumber(2)),float(LUA->GetNumber(3)));const float r=float(LUA->GetNumber(4));
+  for(const auto& prop:map->geometry.props){btVector3 o(prop.origin[0],prop.origin[1],prop.origin[2]);if((o-c).length()>r)continue;
+   out.push_back({prop.model,prop.origin[0],prop.origin[1],prop.origin[2],prop.angles[0],prop.angles[1],prop.angles[2],prop.scale,prop.skin});if(out.size()>=64)break;}}
+ push(LUA,out);return 1;
+} END_FUNCTION
+#endif
 FUNCTION(PrepareFrame) {
  beginRenderFrame();auto start=std::chrono::steady_clock::now();std::vector<Instance*> pending;
- for(auto& [id,p]:world().instances)if(p->sourceError.empty()&&(!p->snapshot||p->poseDirty||(p->presentationDriven&&(p->pendingSourceDelta>0||p->presentationDirty))))pending.push_back(p.get());
+ // Physical fingers: other characters as the hands see them this frame (immutable snapshots), only when some
+ // instance has hands.
+ std::vector<hands::Peer> peers;
+ bool anyHands=false;for(auto& [id,p]:world().instances)if(p->hands&&p->hands->usable()){anyHands=true;break;}
+ if(anyHands){peers=hands::collectPeers(world());hands::frameCost().frames++;}
+ for(auto& [id,p]:world().instances)if(p->sourceError.empty()&&(!p->snapshot||p->poseDirty||(p->hands&&p->hands->usable())||(p->presentationDriven&&(p->pendingSourceDelta>0||p->presentationDirty))))pending.push_back(p.get());
  setSecondaryWorkload(unsigned(pending.size()));
  unsigned gpuDue=0;for(auto p:pending)if(p->secondary&&p->secondary->effectiveBackend=="gpu_opencl"&&p->secondary->accumulator+p->pendingSourceDelta+1e-8>=1./60)gpuDue++;setComputeBatchSize(gpuDue);
- parallelFor(pending.size(),1,[&](size_t begin,size_t end){for(size_t i=begin;i<end;i++){auto p=pending[i];p->evaluateMs=p->deformMs=0;try{if(p->presentationDriven)p->stepSource();p->ensureSnapshot();}catch(const std::exception& e){p->sourceError=e.what();}}});
+ parallelFor(pending.size(),1,[&](size_t begin,size_t end){for(size_t i=begin;i<end;i++){auto p=pending[i];p->evaluateMs=p->deformMs=0;try{if(p->presentationDriven)p->stepSource();
+  // The hands step after the Source pose arrives; a changed drawn pose is evaluated again before publishing.
+  if(p->hands&&p->hands->usable()){
+   auto& cost=hands::frameCost();auto t0=std::chrono::steady_clock::now();
+   const bool moved=p->hands->step(*p,peers);auto t1=std::chrono::steady_clock::now();
+   cost.stepNs+=std::chrono::duration_cast<std::chrono::nanoseconds>(t1-t0).count();cost.steps++;
+   if(moved){p->evaluate(true);p->poseDirty=true;cost.evaluateNs+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-t1).count();cost.evaluations++;}
+  }
+  p->ensureSnapshot();}catch(const std::exception& e){p->sourceError=e.what();}}});
  double physics=0,pose=0,deform=0,scene=0,lag=0;unsigned steps=0,asynchronous=0,sleeping=0,changed=0,full=0,idle=0,fullMorph=0,fullStatics=0,fullSoft=0,fullBuffer=0;
  for(auto p:pending){pose+=p->evaluateMs;deform+=p->deformMs;changed+=p->changedBones;full+=p->fullChange;fullMorph+=(p->fullChangeReasons&1)!=0;fullStatics+=(p->fullChangeReasons&2)!=0;fullSoft+=(p->fullChangeReasons&4)!=0;fullBuffer+=(p->fullChangeReasons&16)!=0;idle+=!p->poseDirty&&p->snapshot&&p->changedBones==0&&!p->fullChange;if(p->secondary){auto stats=p->secondary->frameStats();physics+=stats.physicsMs;scene+=stats.sceneMs;steps+=stats.steps;if(p->secondary->asynchronous()){asynchronous++;lag=std::max(lag,p->secondary->lagMs);sleeping+=p->secondary->sleepingBodies;}}}
  double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();LUA->PushNumber(elapsed);
@@ -1025,7 +1165,7 @@ GMOD_MODULE_OPEN(){
 #ifndef MMDHL_SERVER
         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);REGISTER(SetSecondaryWater);REGISTER(SetSecondaryBuoyancy);
         REGISTER(CapturePresentationBones);
-        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(PruneRenderCache);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
+        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
         REGISTER(FileAccessInfo);REGISTER(FileAccessPick);REGISTER(FileAccessRequest);REGISTER(FileAccessPoll);REGISTER(FileAccessRead);REGISTER(FileAccessPollRead);REGISTER(FileAccessList);REGISTER(FileAccessPollList);REGISTER(FileAccessRelease);REGISTER(FileAccessCancel);REGISTER(FileAccessGrants);REGISTER(FileAccessRevoke);REGISTER(FileAccessSetEnabled);
 #endif
         registerPropFunctions(LUA,context->cache);

@@ -1,0 +1,238 @@
+"""Tests of mcp_tools.py without a game: the tool list, argument checks, what another server refuses (server
+actions, cheats), the player's keys and chat there, the live add-on's paths, and the bridges' Lua compiling."""
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import mcp_protocol as proto
+import mcp_tools
+
+try:
+    import lupa
+    try:
+        from lupa import luajit21 as lua_module
+    except ImportError:
+        lua_module = lupa
+except ImportError:
+    lua_module = None
+
+HERE = Path(mcp_tools.__file__).resolve().parent
+
+
+class List(unittest.TestCase):
+    def test_tools_are_well_formed(self):
+        tools = mcp_tools.tools()
+        names = [tool.name for tool in tools]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertTrue(all(name.startswith("gmod_") for name in names))
+        for tool in tools:
+            with self.subTest(tool=tool.name):
+                listing = tool.listing()
+                self.assertEqual(listing["inputSchema"]["type"], "object")
+                self.assertIs(listing["inputSchema"]["additionalProperties"], False)
+                self.assertLess(len(tool.description), 900)
+                self.assertTrue(callable(tool.handler))
+                json.dumps(listing)
+                for name in listing["inputSchema"].get("required", []):
+                    self.assertIn(name, listing["inputSchema"]["properties"])
+        self.assertLess(len(json.dumps([tool.listing() for tool in tools])), 30000)
+
+    def test_every_session_tool_takes_a_session(self):
+        for tool in mcp_tools.tools():
+            if tool.name not in ("gmod_copies", "gmod_start"):
+                self.assertIn("session", tool.schema["properties"], tool.name)
+
+
+class Chat(unittest.TestCase):
+    def test_chat_text_is_one_console_line(self):
+        self.assertEqual(mcp_tools.chat_text('hi "there";\nquit'), "hi 'there', quit")
+        self.assertEqual(len(mcp_tools.chat_text("x" * 500)), 200)
+        self.assertEqual(mcp_tools.chat_text(None), "")
+
+
+class FakeSession:
+    def __init__(self, mode="client", root=None):
+        self.mode, self.id, self.root = mode, "s1", root or Path(".")
+        self.sent, self.lock = [], __import__("threading").RLock()
+        self.live = (root or Path(".")) / "garrysmod" / "addons" / "gmod_mcp_live"
+
+    def strict(self):
+        return self.mode != "singleplayer"
+
+    def running(self):
+        return True
+
+    def ended(self):
+        return False
+
+    def send(self, commands):
+        self.sent += commands
+        return [True] * len(commands)
+
+    def log_size(self):
+        return 0
+
+    def log_text(self, offset=0):
+        return "Can't use cheat command noclip in multiplayer, unless the server has sv_cheats set to 1.\n"
+
+    def maps_loaded(self):
+        return 1
+
+    def lua(self, realm, code, timeout=20, bridge=False):
+        self.last_lua = (realm, code)
+        return {"ok": True, "values": ["done"], "value": "done", "route": "test"}
+
+    def call(self, realm, function, argument=None, timeout=20):
+        self.last_call = (realm, function, argument)
+        return {"ok": True, "value": {"player": {"index": 1}}}
+
+
+class Manager:
+    def __init__(self, session):
+        self.session = session
+
+    def get(self, sid):
+        return self.session
+
+
+class Context:
+    def __init__(self, session):
+        self.manager = Manager(session)
+
+    def progress(self, message):
+        pass
+
+
+def call(name, session, arguments):
+    tool = next(tool for tool in mcp_tools.tools() if tool.name == name)
+    return mcp_tools.run(tool, Context(session), arguments)
+
+
+def body(result):
+    return json.loads(result["content"][-1]["text"])
+
+
+class Multiplayer(unittest.TestCase):
+    def test_chat_goes_out_on_another_server(self):
+        session = FakeSession("client")
+        result = call("gmod_console", session, {"commands": ["say hello everyone"], "wait_seconds": 0})
+        self.assertFalse(result["isError"])
+        self.assertEqual(session.sent, ["say hello everyone"])
+        said = body(call("gmod_player", session, {"action": "say", "text": 'hi; "all"'}))
+        self.assertEqual((said["route"], said["said"]), ("console say", "hi, 'all'"))
+        self.assertEqual(session.sent[-1], "say \"hi, 'all'\"")
+        self.assertTrue(call("gmod_player", session, {"action": "say", "text": "  "})["isError"])
+
+    def test_chat_on_a_hosted_server_goes_through_the_bridge(self):
+        session = FakeSession("listen_host")
+        result = call("gmod_player", session, {"action": "say", "text": "hello"})
+        self.assertFalse(result["isError"])
+        self.assertEqual(session.last_call[:2], ("server", "Player"))
+        self.assertEqual(session.last_call[2]["action"], "say")
+
+    def test_chat_in_single_player_is_fine(self):
+        session = FakeSession("singleplayer")
+        result = call("gmod_console", session, {"commands": ["say hi"], "wait_seconds": 0})
+        self.assertFalse(result["isError"])
+        self.assertEqual(session.sent, ["say hi"])
+
+    def test_cheat_refusal_says_who_can_open_it(self):
+        for mode, can in (("client", False), ("listen_host", True)):
+            session = FakeSession(mode)
+            answer = body(call("gmod_console", session, {"commands": ["noclip"], "wait_seconds": 0}))
+            refusal = answer["refusals"][0]
+            self.assertEqual((refusal["refusal"], refusal["gate"], refusal["you_can_change_it"]),
+                             ("needs_sv_cheats", "sv_cheats", can))
+
+    def test_server_actions_are_refused_on_another_server(self):
+        for tool, arguments in (("gmod_npc", {"action": "spawn"}), ("gmod_spawn", {"kind": "prop"}),
+                                ("gmod_world", {}), ("gmod_entity", {"target": 1}),
+                                ("gmod_player", {"action": "teleport", "pos": [0, 0, 0]})):
+            with self.subTest(tool=tool):
+                result = call(tool, FakeSession("client"), arguments)
+                self.assertTrue(result["isError"])
+                self.assertIn("hosts", body(result)["error"])
+
+    def test_the_players_own_keys_on_another_server(self):
+        session = FakeSession("client")
+        answer = body(call("gmod_player", session, {"action": "move", "forward": 1, "side": -1, "run": True,
+                                                      "seconds": 0.05}))
+        self.assertEqual(answer["route"], "console keys")
+        self.assertEqual(session.sent, ["+forward", "+moveleft", "+speed", "-speed", "-moveleft", "-forward"])
+        session.sent = []
+        body(call("gmod_player", session, {"action": "press", "buttons": ["jump", "attack"], "seconds": 0.05}))
+        self.assertEqual(session.sent, ["+jump", "+attack", "-attack", "-jump"])
+
+    def test_sv_cheats_is_the_servers(self):
+        result = body(call("gmod_convar", FakeSession("client"), {"action": "set", "name": "sv_cheats", "value": 1}))
+        self.assertEqual((result["ok"], result["you_can_change_it"]), (False, False))
+
+    def test_bad_values(self):
+        result = call("gmod_convar", FakeSession("client"), {"action": "set", "name": "x", "value": 'a";quit'})
+        self.assertTrue(result["isError"])
+
+
+class LiveAddon(unittest.TestCase):
+    def test_paths(self):
+        with tempfile.TemporaryDirectory() as folder:
+            session = FakeSession("singleplayer", Path(folder))
+            good = call("gmod_addon", session, {"action": "write", "path": "autorun/server/greet.lua", "content": "x=1"})
+            self.assertFalse(good["isError"], good)
+            self.assertTrue((session.live / "lua" / "autorun" / "server" / "greet.lua").is_file())
+            self.assertEqual(list(body(good)["reloaded"]), ["server"])   # an autorun file runs in its realm at once
+            plain = body(call("gmod_addon", session, {"action": "write", "path": "lib/util.lua", "content": "y=1"}))
+            self.assertNotIn("reloaded", plain)                           # a file never run is only written
+            call("gmod_addon", session, {"action": "run", "path": "lib/util.lua", "realm": "client"})
+            again = body(call("gmod_addon", session, {"action": "write", "path": "lib/util.lua", "content": "y=2"}))
+            self.assertEqual(list(again["reloaded"]), ["client"])         # it ran in the client realm: again there
+            quiet = body(call("gmod_addon", session, {"action": "write", "path": "lib/util.lua", "content": "y=3",
+                                                      "reload": False}))
+            self.assertNotIn("reloaded", quiet)
+            self.assertEqual(body(call("gmod_addon", session, {"action": "list"}))["files"],
+                             ["autorun/server/greet.lua", "lib/util.lua"])
+            run = body(call("gmod_addon", session, {"action": "run", "path": "autorun/server/greet.lua"}))
+            self.assertEqual(run["value"], "done")
+            self.assertEqual(session.last_lua[0], "server")
+            self.assertIn('include("autorun/server/greet.lua")', session.last_lua[1])
+            for bad in ("../x.lua", "x.txt", "a/../../b.lua", "C:/x.lua", "x.lua\nprint(1)"):
+                self.assertTrue(call("gmod_addon", session, {"action": "write", "path": bad, "content": ""})["isError"], bad)
+
+
+class Results(unittest.TestCase):
+    def test_errors_and_caps(self):
+        def boom(ctx, args):
+            raise mcp_tools.ToolError("nope", {"gate": "g"})
+        tool = proto.Tool("t", "d", proto.schema({}), boom)
+        result = mcp_tools.run(tool, None, {})
+        self.assertTrue(result["isError"])
+        self.assertEqual(json.loads(result["content"][0]["text"]), {"error": "nope", "gate": "g"})
+        long = mcp_tools._cap("x" * (mcp_tools.TEXT_LIMIT + 10))
+        self.assertTrue(long.endswith("narrow the request)"))
+
+    def test_invalid_arguments(self):
+        result = call("gmod_lua", FakeSession(), {"realm": "shared", "code": "x"})
+        self.assertTrue(result["isError"])
+        self.assertIn("is not one of", result["content"][0]["text"])
+
+
+@unittest.skipIf(lua_module is None, "lupa is not installed")
+class Bridges(unittest.TestCase):
+    def test_bridges_compile(self):
+        runtime = lua_module.LuaRuntime()
+        load = runtime.eval("function(source, name) local f, e = (loadstring or load)(source, name) return f ~= nil, e end")
+        for name in ("bridge_sv.lua", "bridge_cl.lua"):
+            ok, error = load((HERE / name).read_text(encoding="utf-8"), name)
+            self.assertTrue(ok, error)
+
+    def test_no_names_luajit_reserves(self):
+        # GMod's Lua is LuaJIT: goto is reserved (a field needs ["goto"]), and "continue" is a GMod keyword.
+        import re
+        for name in ("bridge_sv.lua", "bridge_cl.lua"):
+            source = (HERE / name).read_text(encoding="utf-8")
+            self.assertIsNone(re.search(r"\.goto\b|\bgoto\s*=|\bcontinue\b", source), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A GMod MCP server for agents (2026-12-16)
+
+- **For developers, not in the RTX package: agents such as Claude Code can now drive Garry's Mod test copies through
+  a Model Context Protocol server** (`tools/gmod_mcp`, registered in the repository's `.mcp.json`). They start a copy
+  on a desktop that is never shown, see the path-traced frame, play as the player, spawn NPCs that react to the player
+  through rules the game runs, change settings with restore, debug with RTXDebug, run Lua in the server, client and
+  menu realms, and write Lua and binary add-ons while the game runs. Single-player and multiplayer, each change with
+  the player's own rights: a command that needs `sv_cheats 1` the player cannot set is reported; other players' words
+  are never read. The user's own game is refused.
+  ([ADR 0402](docs/decisions/0402-a-gmod-mcp-server-for-agents.md))
+
 ### Maps full of props run much faster under RTX (2026-12-16)
 
 - **Maps with thousands of props run two to three times faster under RTX.** On the prop-dense gm_frutiger_aero (3,738

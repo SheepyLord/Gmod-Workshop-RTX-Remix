@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "gmod": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-I", "-B", "tools/gmod_mcp/mcp_server.py"]
+    }
+  }
+}

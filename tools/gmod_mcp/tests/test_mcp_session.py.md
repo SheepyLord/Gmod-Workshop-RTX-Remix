@@ -1,0 +1,5 @@
+# test_mcp_session.py
+
+Tests of [`mcp_session.py`](../mcp_session.py.md), no game needed: Launch arguments for single-player, a listen server, joining a server (no -insecure, no map, no sv_cheats), the Workshop and a start without RTX, with extra arguments checked; the console filter (single-player whole with SteamIDs masked; multiplayer only fixed shapes, chat and joins withheld) and refusals; the host link against a stand-in host process (requests, events, failures, the end); the manager's PoC lock on a scratch path (kept from a session's creation, before its host exists, until it has ended; one game per copy; another task's lock left as it was and the session dropped; a cancelled call stops waiting at once; an ending server starts nothing); and Session.lua's file channel against a stand-in game: a server request's round trip with its files removed, SendLua for the client in a hosted game, refusals on another server and a silent server explained, bridge calls with JSON arguments.
+
+Run with the folder's other tests, from `tools/gmod_mcp`: `python -m unittest discover -s tests` (`tools\test.ps1` does, on its hidden desktop).

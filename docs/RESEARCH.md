@@ -14147,3 +14147,32 @@ the machine's 32 logical processors meanwhile, so only comparisons inside one la
 - studiorender's config byte `0x24` bit `0x02` (bSoftwareSkin, ADR 0400's layout) read `0x33` for static props in a
   console start; clearing that bit for a one-bone model's `R_StudioRenderFinal` sends its meshes to the hardware path
   for that draw only.
+
+## Driving a game from outside: what the GMod MCP server found (2026-12-16, Claude; [ADR 0402](decisions/0402-a-gmod-mcp-server-for-agents.md))
+
+Measured in the PoC (x86-64 build, loader 1.1.0, gm_construct and gm_flatgrass) with `tools/gmod_mcp/session_check.py`;
+the runs are listed in [gmod-mcp-report.md](handover/gmod-mcp-report.md).
+
+- **`jpeg <name> <quality>`** writes exactly `garrysmod/screenshots/<name>.jpg` (no number appended) about a frame
+  later. Under RTX it holds the presented, path-traced frame; without RTX the raster frame, also on a hidden desktop,
+  where `PrintWindow` of a game without RTX comes back black. 1280x720 at quality 85: about 120-200 KB.
+- **`lua_run <code>`** sent as console text through `WM_COPYDATA` runs server Lua in single-player and on a listen
+  host; double quotes and `[[...]]` inside survive (GMod takes the raw argument string). Source splits console text at
+  `;` and drops what follows `//`, so code travels in a data file (`file.Read(...,"DATA")` then `RunString`).
+- **`Player:SendLua`** from the host's server runs client Lua on the host's own client with `sv_allowcslua 0` (checked
+  after setting it to 0); in the PoC's RTX starts `sv_allowcslua` was 1 before that, in single-player and on a listen
+  host (where it comes from was not looked into).
+- **Server-side `StartCommand` and `SetupMove`** (move speeds, buttons, `SetMoveAngles`) with `SetEyeAngles` drive
+  the local player in single-player: a walk of 1.5 s and a `goto` of about 120 units ended `arrived`.
+- **RTXDebug `Status()` on a listen host started with `-insecure`**: `single_player` false, `sv_cheats` false,
+  `can_mutate` false, `can_configure_rendering` true. In single-player started with `-insecure +sv_cheats 1`:
+  `can_mutate` true, and `Lua.Eval("menu", ...)` answers.
+- **Binary modules built outside the game's tree**: `cl /std:c++17 /O2 /EHsc /MT /LD` (MSVC 14.44) against
+  garrysmod_common a854f237's Lua headers (`third_party/gmod/include`) gives a module that `require` loads in the
+  x86-64 build's server and client realms; 0.5-3 s to compile. A module's file stays loaded until its Lua state
+  closes, so each build needs a new name.
+- **GMod's Lua refresh** did not rerun a changed `garrysmod/addons/<add-on>/lua/...` file that had run through
+  `include` (from a `RunString` chunk), within 4 s, with RTX or without (`-nonativeloader`, so not the load
+  accelerator's file hooks); no line about it in the console. Why was not looked into.
+- An RTX single-player session of about three minutes writes 1,200-1,900 console lines; with `-noworkshop` the menu
+  prints `Mounted 0 of 0 workshop addons!`.

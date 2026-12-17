@@ -369,6 +369,7 @@ old runtime is needed for planning or its generated regression tests.
 | Install / uninstall | [`tools/install-loader.ps1`](../tools/install-loader.ps1.md), [`tools/uninstall-loader.ps1`](../tools/uninstall-loader.ps1.md) | done (M1, M3) | Copy both bootstrap DLLs and PDBs into `bin\win64` of either layout (PoC by default). Remove everything the journal lists (`nlctl uninstall`), then the bootstrap, keeping `config.json` unless `-RemoveConfig`. |
 | PoC deployment check | [`tools/poc_deploy_check.ps1`](../tools/poc_deploy_check.ps1.md) | done (M3) | The deployer's whole life cycle on the PoC without starting the game; proves the install is identical afterwards. |
 | In-game smoke test | [`tools/smoke_test.ps1`](../tools/smoke_test.ps1.md) | done (M1) | Launches the PoC's 64-bit executable and checks the enabled log for the layout's `exe_entry_point` or `launcher_main` phase. |
+| GMod MCP server | [`tools/gmod_mcp`](../tools/gmod_mcp/README.md), registered in [`.mcp.json`](../.mcp.json) | milestone 1 (2026-12-16, ADR 0402) | A Model Context Protocol server (stdio, standard library) that lets an agent start a test copy on a hidden desktop through a per-game host reusing `poc_session.py`, see it, play as the player, direct NPCs with in-game reaction rules, change convars and Remix options, run Lua in three realms through the player's own routes, and write Lua and binary add-ons while the game runs; no network listener; test copies only; the PoC lock |
 
 ### M1 implementation additions
 

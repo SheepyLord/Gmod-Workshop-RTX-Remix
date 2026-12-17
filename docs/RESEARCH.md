@@ -14147,3 +14147,31 @@ the machine's 32 logical processors meanwhile, so only comparisons inside one la
 - studiorender's config byte `0x24` bit `0x02` (bSoftwareSkin, ADR 0400's layout) read `0x33` for static props in a
   console start; clearing that bit for a one-bone model's `R_StudioRenderFinal` sends its meshes to the hardware path
   for that draw only.
+
+## A player without RTX who joins a game hosted with RTX (2026-12-17, Claude; [report](handover/join-without-rtx-report.md))
+
+Measured with two copies of the x86-64 game on this machine: the PoC hosting a listen server with RTX (the package of
+2026-12-16, `0.0.0-dev.20261217040340+6828d275`) and a second test copy of the same build without a loader joining it on the LAN address.
+
+- **What the joining client runs.** The host's server sends the package's client Lua (its `AddCSLuaFile` lines and
+  every `lua/autorun/client` file); the client runs it against its own data folder. The companion's
+  `!!!!nativeloader_engine_guard.lua` sorts first among the package's autoruns (only the load accelerator's
+  `!!!!!nlloadaccel.lua` sorts before it, and it decides for itself) and answers `NativeLoaderRTXStart()` false there
+  (no `native-loader/status.json`), so every gated file returns (ADR 0395). A client Lua probe (with the host's
+  `sv_allowcslua 1` for the moment) read: `mmdhl`, `AdvMat`, `BBS` and `RTXWater` nil, no `mmdhl_ragdoll`,
+  `mmdhl_prop` or `weapon_mmdhl` class, `resource/localization/en/mmdhl.properties` absent on the client.
+- **Before ADR 0395** (the package of 2026-12-07, the GMod MCP session's run of 2026-12-16): the Model Hotloader ran on
+  the joiner, found no module and raised its install notice; its catalogue is a resource file read from the client's
+  own disk (`mmdhl/i18n.lua`, `file.Read(..., 'GAME')`), which the joiner does not have, so `mmdhl.L` returned the key:
+  `mmdhl.install.notice_binary` at the top right, and `[Model Hotloader / client] mmdhl.install.error.file_missing`
+  five times in the console.
+- **Files the host does not send.** The joiner's console said "This should never happen - datapack file entry has no
+  data!" for the package's four largest client Lua files, and the `include` of each failed. LZMA sizes (Python's
+  `lzma`, `FORMAT_ALONE`, default preset): the companion's `nativeloader/i18n_data.lua` 1,245,503 bytes, 208 KB; the
+  material editor's `advmat/cl_05_i18n.lua` 488 KB, 120 KB; the motion importer's `mmd_vmd_npc/sh_core.lua` 512 KB,
+  96 KB; the bullet-break simulator's `cl_40_damage.lua` 323 KB, 62 KB. Files of 39-56 KB LZMA arrived (`cl_menu.lua`
+  288 KB, 56 KB; `cl_74_texeditor.lua` 217 KB, 50 KB). That fits a cap of 64 KiB on a compressed file; not confirmed
+  in Garry's Mod's own code, and its compressor may differ slightly from Python's.
+- **What an include that fails there shows.** Even inside `pcall`, Garry's Mod showed the joiner "The addon
+  "nativeloader" is creating errors, check the Problems menu for details" at the top left as the map came in
+  (the companion's leftovers popup read `nativeloader/i18n_data.lua` at load; it reads it only for its window now).

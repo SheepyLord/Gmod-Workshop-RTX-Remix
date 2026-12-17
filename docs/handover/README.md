@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · A player without RTX who joins a game hosted with RTX**, the GMod MCP session's brief after
+  its two-copy check showed the joining client the Model Hotloader's notice as a raw key:
+  [join-without-rtx-report.md](join-without-rtx-report.md). Not with the current package: the whole package stands
+  down on such a client since ADR 0395, checked with a second copy of the game joining the PoC. The same player still
+  got Garry's Mod's "The addon "nativeloader" is creating errors": the companion's leftovers window included its 1.2 MB
+  translations at load, which the host sends without their content; it reads them only for its window now. The four
+  largest client Lua files never reach a joining player; whether that matters for players with RTX is left open.
 - **2026-12-16 · Claude · Props under RTX: where the CPU went**, the coordinating session's brief after the user's
   Frutiger Aero remaster: [props-cpu-report.md](props-cpu-report.md). gm_frutiger_aero's 3,738 static props held the
   frame at 5-6 fps with the GPU a quarter busy. Profiled by thread and function in the PoC: the runtime hashed every

@@ -6,6 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Friends without RTX join your game without an error notice (2026-12-17)
+
+- **A player without RTX who joins a game you host with RTX no longer sees "The addon "nativeloader" is creating
+  errors".** The RTX package's window for RTX left in a game without its loader read its translations as soon as a
+  map loaded, also for a player who had joined someone else's game; the host sends that file (over a megabyte) without
+  its content, so the read failed and Garry's Mod showed that player the error notice. The window now reads its
+  translations only when it is about to show, which never happens for a player who joined. The Model Hotloader's
+  notice that such a player saw as an untranslated line (`mmdhl.install.notice_binary`) with packages from before
+  2026-12-13 no longer appears either: the whole package stands down on a client without RTX since then
+  ([ADR 0395](docs/decisions/0395-without-rtx-the-whole-package-stands-down.md)), checked again with a second copy of
+  the game joining one that hosts with RTX. ([report](docs/handover/join-without-rtx-report.md))
+
 ### Maps full of props run much faster under RTX (2026-12-16)
 
 - **Maps with thousands of props run two to three times faster under RTX.** On the prop-dense gm_frutiger_aero (3,738

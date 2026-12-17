@@ -11,9 +11,11 @@ the player RTX Remix is still in the game while its loader is gone, and what to 
   realm and stops at once in a start where this machine's loader started RTX (`NativeLoaderRTXStart()`).
   It checks `bin/win64/winmm.dll` and `bin/win64/wsock32.dll` with `file.Exists` in `BASE_PATH`.
   Either file present, or an error checking a path, ends the autorun before it installs a hook. Otherwise,
-  four seconds after `InitPostEntity`, in a single-player game or for a listen server's host (on another machine's
-  server the companion's client autoruns do not run), it shows the window unless the player chose
-  **Don't show this again** (`data/nativeloader_companion/leftovers_popup.txt`).
+  four seconds after `InitPostEntity`, in a single-player game or for a listen server's host, it shows the window
+  unless the player chose **Don't show this again** (`data/nativeloader_companion/leftovers_popup.txt`). On another
+  machine's server it shows nothing and reads nothing: a player without the loader who joins a listen server hosted
+  with the RTX package runs this file as that server sends it (a client autorun), and that server sends the
+  translations without their content.
 - **What the server did.** The server's [`nativeloader_leftovers.lua`](../server/nativeloader_leftovers.lua.md) has
   tried to remove the package at `Initialize` and wrote the outcome to
   `data/nativeloader_companion/leftovers_state.json` (`outcome`, `error`, `at`). When it removed the package
@@ -35,7 +37,10 @@ the player RTX Remix is still in the game while its loader is gone, and what to 
   - buttons: **Open the release page** (the latest release on GitHub), **Copy these steps** (everything as text, with
     the release page), **Don't show this again**, **Close**.
 - **Language.** The player's, from the companion's translations (`nativeloader/i18n_data.lua`, `nativeloader_language`
-  else `gmod_language`), without loading `nativeloader/i18n.lua`, which is made for RTX starts. Edit the English text
-  in `TEXT`; the translations are in `companion/i18n/<language>.po`.
+  else `gmod_language`), without loading `nativeloader/i18n.lua`, which is made for RTX starts. The translations are
+  read once, when the window is about to show, never at load: on a client that joined another machine's listen server
+  the include failed (the server sends the 1.2 MB file without its content, "datapack file entry has no data") and
+  Garry's Mod showed that player "The addon "nativeloader" is creating errors" (2026-12-17). Edit the English text in
+  `TEXT`; the translations are in `companion/i18n/<language>.po`.
 
 Tested by [`tools/tests/test_leftovers_popup.py`](../../../../../tools/tests/test_leftovers_popup.py.md).

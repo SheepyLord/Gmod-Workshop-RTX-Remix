@@ -50,3 +50,11 @@ local function LoadFolder( folder )
 end
 
 LoadFolder( AdvMat.LuaFolder )
+
+-- The localisation's phrase files, which cl_05_i18n.lua includes itself (lua/advmat/i18n/): a server sends no client
+-- Lua file over 64 KB compressed, so that file is cut into these (native loader, ADR 0417).
+if SERVER then
+	for _, name in ipairs( file.Find( AdvMat.LuaFolder .. "/i18n/*.lua", "LUA" ) or {} ) do
+		AddCSLuaFile( AdvMat.LuaFolder .. "/i18n/" .. name )
+	end
+end

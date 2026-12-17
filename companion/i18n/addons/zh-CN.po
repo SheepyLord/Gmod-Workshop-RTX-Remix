@@ -2023,71 +2023,71 @@ msgstr "移除区域查询失败： "
 msgid "retained %d / received %d"
 msgstr "保留 %d / 收到 %d"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6639
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:516
 msgid "UV damage: waiting for mesh analysis"
 msgstr "UV 损伤：等待网格分析"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6640
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:517
 msgid "UV damage: "
 msgstr "UV 损伤： "
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6642
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:519
 #, c-format
 msgid "UV damage: %d meshes / %d materials / %d UVs | paint queue %d"
 msgstr "UV 损伤：%d 个网格 / %d 个材质 / %d 个 UV | 绘制队列 %d"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6647
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:524
 #, c-format
 msgid "UV damage: %d material override(s) applied from %d triangles"
 msgstr "UV 损伤：已应用 %d 个材质覆盖，源自 %d 个三角形"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6653
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:530
 #, c-format
 msgid "UV damage: no eligible bodygroup touch; nearest %s mesh is %.3f units away"
 msgstr "UV 损伤：未接触可损坏的身体组；最近的 %s 网格距离为 %.3f 单位"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6656
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:533
 msgid "UV damage: removal hull did not touch a proven eligible-bodygroup mesh"
 msgstr "UV 损伤：移除区域未接触已确认可损坏的身体组网格"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6659
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:536
 msgid "UV damage: broad-phase mesh candidates had no exact irregular-hole coverage"
 msgstr "UV 损伤：初步筛选的候选网格未与实际不规则孔洞区域重叠"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6663
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:540
 msgid "UV damage: affected materials could not be mapped to submaterial slots"
 msgstr "UV 损伤：无法将受影响的材质映射到子材质槽"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6665
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:542
 msgid "UV damage: material application failed"
 msgstr "UV 损伤：应用材质失败"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6666
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:543
 #, c-format
 msgid "UV damage: %d meshes / %d materials / %d unique UVs (%s)"
 msgstr "UV 损伤：%d 个网格 / %d 个材质 / %d 个不同 UV (%s)"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6777
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:654
 msgid "Original RGB"
 msgstr "原始 RGB"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6778
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:655
 msgid "Edited + alpha"
 msgstr "编辑后（含透明度）"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6779
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:656
 msgid "Edited RGB only"
 msgstr "编辑后（仅 RGB）"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6780
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:657
 msgid "Last hit coverage"
 msgstr "最近命中的覆盖范围"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6801
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:678
 #, c-format
 msgid "%s | %d source / %d projected tris | %d UVs | expand=%.1f feather=%.1f passes=%d seams=%d"
 msgstr "%s | 原始 %d / 投影 %d 个三角形 | %d 个 UV | 扩展=%.1f 羽化=%.1f 遍数=%d 接缝=%d"
 
-#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua:6809
+#: packages/procedural-bodygroup-destruction/!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua:686
 msgid "dump: data/"
 msgstr "转储：data/"

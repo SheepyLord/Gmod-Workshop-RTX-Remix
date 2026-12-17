@@ -23,14 +23,14 @@
    "imported": "2026-11-05T23:02:33+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_05_i18n.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_05_i18n.lua",
+   "source": "<repo>\\out\\rj\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_05_i18n.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/translation-review",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7d79c12606d8def4ca08e009008e4ac3524f8aa7",
-    "dirty": true
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
+    "dirty": false
    },
-   "imported": "2026-10-30T11:10:21+00:00"
+   "imported": "2026-12-17T19:53:40+00:00"
   },
   "!advanced_material_editor/lua/advmat/cl_19_help_i18n.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\translation-review\\packages\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\cl_19_help_i18n.lua",
@@ -213,14 +213,54 @@
    "imported": "2026-12-05T12:05:04+00:00"
   },
   "!advanced_material_editor/lua/autorun/advmat_loader.lua": {
-   "source": "<repo>\\out\\wtr\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\autorun\\advmat_loader.lua",
+   "source": "<repo>\\out\\rj\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\autorun\\advmat_loader.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
     "dirty": false
    },
-   "imported": "2026-12-14T00:01:42+00:00"
+   "imported": "2026-12-17T19:53:40+00:00"
+  },
+  "!advanced_material_editor/lua/advmat/i18n/rows_1.lua": {
+   "source": "<repo>\\out\\rj\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\i18n\\rows_1.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
+    "dirty": false
+   },
+   "imported": "2026-12-17T19:53:40+00:00"
+  },
+  "!advanced_material_editor/lua/advmat/i18n/rows_2.lua": {
+   "source": "<repo>\\out\\rj\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\i18n\\rows_2.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
+    "dirty": false
+   },
+   "imported": "2026-12-17T19:53:40+00:00"
+  },
+  "!advanced_material_editor/lua/advmat/i18n/rows_3.lua": {
+   "source": "<repo>\\out\\rj\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\i18n\\rows_3.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
+    "dirty": false
+   },
+   "imported": "2026-12-17T19:53:40+00:00"
+  },
+  "!advanced_material_editor/lua/advmat/i18n/zh-tw.lua": {
+   "source": "<repo>\\out\\rj\\import\\advanced-material-editor\\!advanced_material_editor\\lua\\advmat\\i18n\\zh-tw.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
+    "dirty": false
+   },
+   "imported": "2026-12-17T19:53:40+00:00"
   }
  },
  "files": {
@@ -231,9 +271,9 @@
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_05_i18n.lua": {
-   "size": 488320,
-   "sha256": "3274e9dbe98d3d3d37c94ac6f49f9fd9873455d28c393070cbc8c2a6cb207b51",
-   "mtime_ns": 1793354780019336800,
+   "size": 17807,
+   "sha256": "58b941ed70ef9f52d58183b650331999f6fa77fb1dd6a77c2720d4d8f5ec3c99",
+   "mtime_ns": 1797536808340319500,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/advmat/cl_19_help_i18n.lua": {
@@ -452,6 +492,30 @@
    "mtime_ns": 1788506616453224500,
    "stored": "plain"
   },
+  "!advanced_material_editor/lua/advmat/i18n/rows_1.lua": {
+   "size": 139904,
+   "sha256": "4a78abbfd8e313dc5594ada88dc636b0f57bcaaa69ece3877e5739a36442f61b",
+   "mtime_ns": 1797536808339318600,
+   "stored": "plain"
+  },
+  "!advanced_material_editor/lua/advmat/i18n/rows_2.lua": {
+   "size": 112157,
+   "sha256": "76fee49fa316333cbc6fc6dee25fe335918296551d9c3422d27ee82c104bfe8c",
+   "mtime_ns": 1797536808339318600,
+   "stored": "plain"
+  },
+  "!advanced_material_editor/lua/advmat/i18n/rows_3.lua": {
+   "size": 140471,
+   "sha256": "267caf485cf291d9472283f2da08eb99197d8291969d5c2eb1f5ffdca3b3b46c",
+   "mtime_ns": 1797536808339818900,
+   "stored": "plain"
+  },
+  "!advanced_material_editor/lua/advmat/i18n/zh-tw.lua": {
+   "size": 79323,
+   "sha256": "eb24fdc43eb92ee8869e4b6b2699fa6dd53d1cbb7a42f744402045eac7d8c4f7",
+   "mtime_ns": 1797536808339818900,
+   "stored": "plain"
+  },
   "!advanced_material_editor/lua/advmat/sh_00_config.lua": {
    "size": 6825,
    "sha256": "92f389d009b68ebbb49f8f47e151506fe44a4e7f7a020a1381f541c48a2c3957",
@@ -591,9 +655,9 @@
    "stored": "plain"
   },
   "!advanced_material_editor/lua/autorun/advmat_loader.lua": {
-   "size": 1691,
-   "sha256": "8aaf8f9824aa6cf7dd793bbb733e73faf3bce5e255f82838eacd9f2033d97946",
-   "mtime_ns": 1797203170480935900,
+   "size": 2071,
+   "sha256": "9c9191dc7ffcb4248fc33bc1473c45fae804fa70b076cf076d2d95e1bcd7bb34",
+   "mtime_ns": 1797536823151523300,
    "stored": "plain"
   },
   "!advanced_material_editor/lua/weapons/gmod_tool/stools/advmateditor.lua": {

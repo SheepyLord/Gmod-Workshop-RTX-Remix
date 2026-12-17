@@ -16,6 +16,7 @@ import companion_i18n as ci  # noqa: E402
 
 SCRATCH = REPO / 'out' / 'tmp'
 I18N_LUA = REPO / 'companion' / 'nativeloader' / 'lua' / 'nativeloader' / 'i18n.lua'
+I18N_PARTS_LUA = I18N_LUA.with_name('i18n_parts.lua')
 
 
 def luajit():
@@ -168,12 +169,19 @@ class CompanionI18nTests(unittest.TestCase):
         self.assertEqual((counts['zh-CN'], counts['ru'], counts['ja']), (2, 1, 0))
         harness = self.root / 'harness.lua'
         harness.write_text('''
-local data_path, module_path = ...
+local parts_folder, module_path, parts_module = ...
+local part_names = { select(4, ...) }
 local convars, callbacks = { gmod_language = "zh-CN", nativeloader_language = "" }, {}
 local function convar(name) return { GetString = function() return convars[name] end } end
-file = { Exists = function(path) return path == "nativeloader/i18n_data.lua" end }
+-- ADR 0417: i18n.lua reads the translations in parts, through the real i18n_parts.lua.
+file = { Find = function(pattern, where)
+    assert(pattern == "nativeloader/i18n_data/*.lua" and where == "LUA", pattern)
+    return part_names
+end }
 include = function(path)
-    if path == "nativeloader/i18n_data.lua" then return dofile(data_path) end
+    if path == "nativeloader/i18n_parts.lua" then return dofile(parts_module) end
+    local part = path:match("^nativeloader/i18n_data/(.+)$")
+    if part then return dofile(parts_folder .. "/" .. part) end
     error("include " .. path)
 end
 istable = function(v) return type(v) == "table" end
@@ -195,7 +203,9 @@ convars.nativeloader_language = "en"
 print(L("Start here"))
 print(i18n.N("Welcome"), #i18n.languages, callbacks.nativeloader_language ~= nil)
 ''', encoding='utf-8')
-        done = subprocess.run([luajit(), str(harness), str(built), str(I18N_LUA)], capture_output=True, timeout=30)
+        parts = self.root / ci.PARTS
+        done = subprocess.run([luajit(), str(harness), str(parts), str(I18N_LUA), str(I18N_PARTS_LUA),
+                               *sorted(p.name for p in parts.glob('*.lua'))], capture_output=True, timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr.decode('utf-8', 'replace'))
         lines = done.stdout.decode('utf-8').splitlines()
         self.assertEqual(lines, ['从这里开始', '路径："bin\\win64"', 'Welcome', 'Начните здесь', 'Start here', 'Start here',

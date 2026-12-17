@@ -78,7 +78,8 @@ vgui = { Create = widget }
 local data = dofile(catalog)
 local i18n
 include = function(path)
-    if path == "nativeloader/i18n_data.lua" then return data end
+    -- ADR 0417: i18n.lua reads the translations through i18n_parts.lua, which returns the whole table.
+    if path == "nativeloader/i18n_parts.lua" then return data end
     if path == "nativeloader/guide_pages.lua" then return dofile(pages_path) end
     assert(path == "nativeloader/i18n.lua", "unexpected include " .. path)
     if not i18n then i18n = dofile(i18n_path) end

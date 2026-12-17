@@ -48,7 +48,7 @@ must accept both the folder and the archive (`nlctl manifest`); otherwise that c
 
 Side effects: only the temporary folder, removed afterwards. Exit code: unittest's (0 when all pass).
 
-The expected companion payload includes both the companion and bundled-interface translation namespaces, generated with the strict builder.
+The expected companion payload includes both the companion and bundled-interface translation namespaces, generated with the strict builder, as the whole table and as its parts for the client realm (`nativeloader/i18n_data/`, ADR 0417); the glass test also checks that the add-on parts leave out the retired glass phrases.
 
 The expected payload also includes the bundled-interface catalog sources and their GPL license; all normal manifest and file-content checks cover them.
 

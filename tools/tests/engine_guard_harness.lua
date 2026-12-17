@@ -59,7 +59,7 @@ function require(name)
 end
 function include(path)
     if path == "nativeloader/engine_guard_words.lua" then return dofile(lua .. path) end
-    if path == "nativeloader/i18n_data.lua" then
+    if path == "nativeloader/i18n_parts.lua" then -- the catalog, put together from its parts (ADR 0417)
         catalogReads = catalogReads + 1
         return { ja = { [TITLE] = "JA-TITLE" } } -- a body without %s keeps the English
     end

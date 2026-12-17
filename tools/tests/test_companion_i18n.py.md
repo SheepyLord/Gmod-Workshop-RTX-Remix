@@ -18,8 +18,9 @@ Covers:
   used. A `%` in other text is accepted. A `msgid` the companion does not have, and a PO escape that does
   not exist (`\q`), are refused. Empty and fuzzy entries show the English.
 - **PO strings** round-trip through quoting and unquoting (quotes, backslashes, line breaks, tabs, CJK).
-- **The add-on.** The built table is read by the real `companion/nativeloader/lua/nativeloader/i18n.lua`
-  under LuaJIT, with the GMod functions it calls mocked: the text comes in `gmod_language`'s language,
+- **The add-on.** The built table's parts (ADR 0417) are read by the real
+  `companion/nativeloader/lua/nativeloader/i18n.lua` through the real `i18n_parts.lua` under LuaJIT, with the GMod
+  functions they call mocked (`file.Find` lists the parts the build wrote): the text comes in `gmod_language`'s language,
   `nativeloader_language` overrides it, a language without the text and English show the English, `N`
   returns its text, and the module lists the seven languages and watches `nativeloader_language`.
   Skipped when LuaJIT is not installed (on `PATH` or in `%LOCALAPPDATA%\Programs\LuaJIT\bin`).

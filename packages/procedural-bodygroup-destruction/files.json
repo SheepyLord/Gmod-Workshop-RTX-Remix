@@ -43,14 +43,14 @@
    "imported": "2026-10-30T11:10:28+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua": {
-   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r19-editors\\out\\r19e\\work\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_40_damage.lua",
+   "source": "<repo>\\out\\rj\\import\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_40_damage.lua",
    "git": {
-    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r19-editors",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "1e4cb10d1a765a0d59effab35372db4e6e0a8ce3",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
     "dirty": false
    },
-   "imported": "2026-11-05T22:26:32+00:00"
+   "imported": "2026-12-17T19:53:43+00:00"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_90_settings.lua": {
    "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r26\\out\\r26\\c1\\cl_90_settings.lua",
@@ -71,6 +71,16 @@
     "dirty": false
    },
    "imported": "2026-12-14T00:01:52+00:00"
+  },
+  "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua": {
+   "source": "<repo>\\out\\rj\\import\\procedural-bodygroup-destruction\\!gmod_bullet_break_simulator\\lua\\bullet_break_simulator\\cl_40_damage_b.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "4f2619756b81141a010615b0f3e8f28a1deead23",
+    "dirty": false
+   },
+   "imported": "2026-12-17T19:53:43+00:00"
   }
  },
  "files": {
@@ -141,9 +151,15 @@
    "stored": "plain"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage.lua": {
-   "size": 323457,
-   "sha256": "5c74dc03ce9ee152380e3ba6e89e6a75071c6e90e95dc79da28e216842a26614",
-   "mtime_ns": 1793915857355735400,
+   "size": 263288,
+   "sha256": "fbe69d7651d143d316b135051a0c2e22401ed58b0bc3c812661f5c33ae3a316f",
+   "mtime_ns": 1797537060765080100,
+   "stored": "plain"
+  },
+  "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_40_damage_b.lua": {
+   "size": 63929,
+   "sha256": "b9601cc17472f119c40362e7872b6aabf9e630434ec328efa8dac91ec9505bcf",
+   "mtime_ns": 1797536657915349200,
    "stored": "plain"
   },
   "!gmod_bullet_break_simulator/lua/bullet_break_simulator/cl_90_settings.lua": {

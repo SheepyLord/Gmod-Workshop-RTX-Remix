@@ -95,7 +95,8 @@ RemixConfig = {SetConfigVariable = refuse}
 RunConsoleCommand = refuse
 local i18n
 include = function(path)
-    if path == "nativeloader/i18n_data.lua" then return data end
+    -- ADR 0417: i18n.lua reads the translations through i18n_parts.lua, which returns the whole table.
+    if path == "nativeloader/i18n_parts.lua" then return data end
     -- R14-H: the guide's pages are a module beside i18n.lua.
     if path == "nativeloader/guide_pages.lua" then return dofile((i18n_path:gsub("i18n%.lua$", "guide_pages.lua"))) end
     assert(path == "nativeloader/i18n.lua")

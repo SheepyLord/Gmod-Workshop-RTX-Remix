@@ -33,8 +33,10 @@ DEFAULT_FIXES = os.path.join(os.path.dirname(REPO), 'garrys-mod-rtx-remixed')  #
 COMPANION = os.path.join(REPO, 'companion', 'nativeloader')
 COMPANION_NAME = 'nativeloader'
 PRESENTATION = os.path.join(REPO, 'companion', 'presentation')
-# The companion's translations, built from companion/i18n/*.po into the add-on (companion_i18n.py).
+# The companion's translations, built from companion/i18n/*.po into the add-on (companion_i18n.py): the whole table,
+# and the same in parts for the client realm (a server sends no client Lua file over 64 KB compressed, ADR 0417).
 COMPANION_I18N = 'native/root/garrysmod/addons/nativeloader/lua/nativeloader/i18n_data.lua'
+COMPANION_I18N_PARTS = 'native/root/garrysmod/addons/nativeloader/lua/nativeloader/' + companion_i18n.PARTS + '/'
 
 DEFAULT_ID = 'rtx-fixes'
 REQUIRES_LOADER = '>=0.2.0'  # the first loader with lua-addon, patch sets, module overrides, session cvars (M5)
@@ -363,7 +365,7 @@ def build(args):
     inventories = inventory_paths([o for o in (out, gma) if o])
 
     files = {}  # package path -> source file
-    generated = None  # the companion's built translations (a scratch file, removed at the end)
+    generated = {}  # the companion's built translations: package path -> scratch file (removed at the end)
     roots = []  # (root_files path, kind)
     junk = []
     addons_dir = os.path.join(tree, 'garrysmod', 'addons')
@@ -401,7 +403,7 @@ def build(args):
         files.update(found)
         if folder == COMPANION:
             generated = companion_translations()
-            files[COMPANION_I18N] = generated
+            files.update(generated)
             files.update(companion_catalog_sources())
         roots.append(('garrysmod/addons/' + name, 'lua-addon'))
     add_to_addons(args.add_to_addon, {name.lower(): name for name, _ in sources}, files, junk)
@@ -597,9 +599,9 @@ def build(args):
             replace_folder(work, out)
             work = None
         sources, notes = dict(files), {rel: 'allowed with --allow-private: ' + reason for rel, reason in allowed.items()}
-        if generated:
-            sources[COMPANION_I18N] = companion_i18n.I18N  # the scratch file is gone by now
-            notes[COMPANION_I18N] = 'built from the .po files by companion_i18n.py'
+        for rel in generated:
+            sources[rel] = companion_i18n.I18N  # the scratch file is gone by now
+            notes[rel] = 'built from the .po files by companion_i18n.py'
         summary['inventory'] = write_inventories(
             inventories, '%s %s: %d files and native/manifest.json, %s bytes; written by package_fixes.py' % (
                 args.id, version, len(listed), format(summary['bytes'], ',')),
@@ -608,8 +610,13 @@ def build(args):
     finally:
         if work and os.path.isdir(work):
             shutil.rmtree(work)
-        if generated and os.path.exists(generated):
-            os.remove(generated)
+        folders = {os.path.dirname(path) for path in generated.values()}  # the parts' folder, then the scratch's
+        for path in generated.values():
+            if os.path.exists(path):
+                os.remove(path)
+        for folder in sorted(folders, key=len, reverse=True):
+            if os.path.isdir(folder) and not os.listdir(folder):
+                os.rmdir(folder)
 
 
 def companion_catalog_sources():
@@ -659,12 +666,18 @@ def retired_glass_phrases():
                      if refs and all('/glass-rewrite-remix/' in ref.lower() for ref in refs))
 
 
-def fixes_translation_text():
+def fixes_translation_tables():
     """Validate the complete sources, then omit glass-only entries from the bundled namespace."""
     tables = companion_i18n.check(complete=True)
     addons = companion_i18n.check_addons(complete=True)
     removed = retired_glass_phrases()
-    addons = {lang: {s: t for s, t in table.items() if s not in removed} for lang, table in addons.items()}
+    return tables, {lang: {s: t for s, t in table.items() if s not in removed} for lang, table in addons.items()}
+
+
+def fixes_translation_text(tables=None, addons=None):
+    """The whole table the companion's menu and server scripts read (nativeloader/i18n_data.lua)."""
+    if tables is None:
+        tables, addons = fixes_translation_tables()
     text = companion_i18n.build_text(tables)
     return (text.rstrip()[:-1] +
             '    -- Bundled interface catalog: GPL-2.0; source and COPYING are in resource/bundled-translations/.\n' +
@@ -672,22 +685,31 @@ def fixes_translation_text():
 
 
 def companion_translations():
-    """The companion's translations as the Lua table it reads (companion_i18n.py build), in a scratch
-    file under out\\tmp that the caller removes. Its time is the newest translation file's, so the same
-    .po files give the same package version."""
-    scratch = os.path.join(REPO, 'out', 'tmp')
-    os.makedirs(scratch, exist_ok=True)
-    path = os.path.join(scratch, 'companion-i18n-%d.lua' % os.getpid())
+    """The companion's translations as the add-on reads them (companion_i18n.py build): {package path: scratch file},
+    the whole table (COMPANION_I18N) and its parts for the client realm (COMPANION_I18N_PARTS), in a scratch folder
+    under out\\tmp that the caller removes. Their time is the newest translation file's, so the same .po files give the
+    same package version."""
+    scratch = os.path.join(REPO, 'out', 'tmp', 'companion-i18n-%d' % os.getpid())
+    parts_folder = os.path.join(scratch, companion_i18n.PARTS)
     try:
-        with open(path, 'w', encoding='utf-8', newline='\n') as fh:
-            fh.write(fixes_translation_text())
+        tables, addons = fixes_translation_tables()
+        os.makedirs(parts_folder, exist_ok=True)
+        out = {COMPANION_I18N: os.path.join(scratch, 'i18n_data.lua')}
+        with open(out[COMPANION_I18N], 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write(fixes_translation_text(tables, addons))
+        for name, text in sorted(companion_i18n.build_parts(tables, addons).items()):
+            out[COMPANION_I18N_PARTS + name] = os.path.join(parts_folder, name)
+            with open(out[COMPANION_I18N_PARTS + name], 'w', encoding='utf-8', newline='\n') as fh:
+                fh.write(text)
     except companion_i18n.I18nError as error:
+        shutil.rmtree(scratch, ignore_errors=True)
         raise PackageError('the companion translations (companion/i18n) do not check: %s' % error)
     sources = [os.path.join(folder, name) for folder, _, names in os.walk(companion_i18n.I18N)
                for name in names if name.endswith('.po')]
     newest = max(os.stat(source).st_mtime for source in sources)
-    os.utime(path, (newest, newest))
-    return path
+    for path in out.values():
+        os.utime(path, (newest, newest))
+    return out
 
 
 def shown(path, tree):

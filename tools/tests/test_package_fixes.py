@@ -212,10 +212,16 @@ class PackageFixesTests(unittest.TestCase):
                     files[target + rel[len(area):]] = rel
         out = {key: self.repo / rel for key, rel in files.items()}
         out.update(companion_files())
-        # The companion's translations, built from companion/i18n/*.po (companion_i18n.py).
+        # The companion's translations, built from companion/i18n/*.po (companion_i18n.py): the whole table and its
+        # parts for the client realm (ADR 0417).
+        tables, addons = package_fixes.fixes_translation_tables()
         built = self.root / 'expected-i18n_data.lua'
-        built.write_text(package_fixes.fixes_translation_text(), encoding='utf-8', newline='\n')
+        built.write_text(package_fixes.fixes_translation_text(tables, addons), encoding='utf-8', newline='\n')
         out[package_fixes.COMPANION_I18N] = built
+        for name, text in package_fixes.companion_i18n.build_parts(tables, addons).items():
+            part = self.root / ('expected-i18n-part-' + name)
+            part.write_text(text, encoding='utf-8', newline='\n')
+            out[package_fixes.COMPANION_I18N_PARTS + name] = part
         return out
 
     def test_manifest_structure(self):
@@ -293,6 +299,11 @@ class PackageFixesTests(unittest.TestCase):
                 self.assertIn('[%s] = %s,' % (i18n.lua_quote(text), i18n.lua_quote(translated)), bundled)
         for text in removed:
             self.assertNotIn('[%s] = ' % i18n.lua_quote(text), bundled)
+        parts = folder / package_fixes.COMPANION_I18N_PARTS
+        addon_parts = ''.join(part.read_text(encoding='utf-8') for part in parts.glob('addons_*.lua'))
+        self.assertIn('return {', addon_parts)
+        for text in removed:
+            self.assertNotIn('[%s] = ' % i18n.lua_quote(text), addon_parts)
         self.assertEqual((catalogs / 'COPYING').read_bytes(), (Path(i18n.ADDON_I18N) / 'COPYING').read_bytes())
 
     def test_every_listed_file_matches_its_hash_and_nothing_is_unlisted(self):

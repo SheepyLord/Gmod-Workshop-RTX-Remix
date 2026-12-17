@@ -507,6 +507,10 @@ lua/advmat/cl_78_vmtexport.lua
 lua/advmat/cl_80_browser.lua
 lua/advmat/cl_88_dispatch.lua
 lua/advmat/cl_90_probe.lua
+lua/advmat/i18n/rows_1.lua
+lua/advmat/i18n/rows_2.lua
+lua/advmat/i18n/rows_3.lua
+lua/advmat/i18n/zh-tw.lua
 lua/advmat/sh_00_config.lua
 lua/advmat/sh_10_util.lua
 lua/advmat/sh_15_mmd.lua
@@ -595,6 +599,7 @@ lua/bullet_break_simulator/cl_30_overlay.lua
 lua/bullet_break_simulator/cl_32_mesh_persistence.lua
 lua/bullet_break_simulator/cl_39_material_safety.lua
 lua/bullet_break_simulator/cl_40_damage.lua
+lua/bullet_break_simulator/cl_40_damage_b.lua
 lua/bullet_break_simulator/cl_90_settings.lua
 lua/bullet_break_simulator/sh_00_config.lua
 lua/bullet_break_simulator/sh_10_network.lua
@@ -631,6 +636,15 @@ lua/mmd_vmd_npc/cl_importer.lua
 lua/mmd_vmd_npc/cl_light_gain.lua
 lua/mmd_vmd_npc/cl_menu.lua
 lua/mmd_vmd_npc/cl_radial.lua
+lua/mmd_vmd_npc/i18n/ar.lua
+lua/mmd_vmd_npc/i18n/en.lua
+lua/mmd_vmd_npc/i18n/es.lua
+lua/mmd_vmd_npc/i18n/fr.lua
+lua/mmd_vmd_npc/i18n/ja.lua
+lua/mmd_vmd_npc/i18n/ko.lua
+lua/mmd_vmd_npc/i18n/ru.lua
+lua/mmd_vmd_npc/i18n/zh-tw.lua
+lua/mmd_vmd_npc/i18n/zh.lua
 lua/mmd_vmd_npc/sh_core.lua
 lua/mmd_vmd_npc/sv_cache.lua
 lua/mmd_vmd_npc/sv_commands.lua
@@ -718,6 +732,7 @@ lua/nativeloader/eye_white_names.lua
 lua/nativeloader/eye_white_vtf.lua
 lua/nativeloader/guide_pages.lua
 lua/nativeloader/i18n.lua
+lua/nativeloader/i18n_parts.lua
 lua/nativeloader/leftovers_window.lua
 lua/nativeloader/map_sky.lua
 lua/nativeloader/menu/branch_notice.lua

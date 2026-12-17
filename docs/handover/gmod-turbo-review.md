@@ -59,3 +59,12 @@ Start from the candidates' measurements above, in the PoC under `out\r10\poc.loc
 ([docs/TESTING.md](../TESTING.md#before-an-upload-or-a-loader-release-the-dev-branch-and-windows-defender-2026-12-14));
 look at the project's newer commits first (reviewed at the state of 2026-12-13, v6.1). The review's working copies of
 its sources were under `out/tmp/gmod-turbo/`, which is not kept.
+
+## Validated (2026-12-17)
+
+Checked again at the user's request of 2026-12-17 against gmod-turbo v6.3.0 (`22a73fab`), in the copies of the public
+and dev builds and in the PoC, under RTX: [gmod-turbo-validation-report.md](gmod-turbo-validation-report.md). The
+disconnect freeze (25.6 s with a stalled stream, 3.8 s with three hung downloads, under 1.3 s with the prototype), the
+spawn icons and LuaJIT's trace limits are worth building our own way; WAL is the user's call; "Starting Lua",
+`CreateTransitionOps`, the LZMA level and the GC drain measured too small or worse. Nothing built until the user
+chooses.

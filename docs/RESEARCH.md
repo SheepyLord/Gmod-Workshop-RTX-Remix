@@ -14383,4 +14383,7 @@ per copy:
   again then processed every light without an error. The first pass runs 1.5 s after `InitPostEntity`
   (`rtx_api_map_lights_autospawn_delay`) and marks the map done before it starts, so the map kept none of its
   lights for the session. The copy of the public build 27128702 answered every probe and never failed. Fixed in the
-  RTX fixes' Lua: every trace of the file reads nil as no hit, and the first pass waits until traces answer.
+  RTX fixes' Lua: every trace of the file reads nil as no hit, and the first pass waits until traces answer. With the
+  fix (package `0.0.0-dev.20261217213922+379a638b`) the dev copy's first pass found the map's 137 lights at its start
+  without an error; on the public copy, whose light updater leaves the pass to a command, `rtx_api_map_lights_process`
+  found the same 137 as before.

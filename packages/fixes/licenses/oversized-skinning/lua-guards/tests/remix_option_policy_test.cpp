@@ -28,6 +28,7 @@ struct RuntimeOption {
 const RuntimeOption kRuntimeOptions[] = {
     // std::string
     {"rtx.welcomeMessage", Expect::Refused},
+    {"rtx.crashReporting.sentryTags", Expect::Refused},  // upstream's integration tags (runtime patch 0140)
     {"rtx.atmosphere.moonAlbedoTexture", Expect::Refused},
     {"rtx.atmosphere.moonNormalTexture", Expect::Refused},
     {"rtx.atmosphere.starMapTexture", Expect::Refused},

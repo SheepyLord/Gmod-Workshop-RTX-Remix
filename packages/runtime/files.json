@@ -23,14 +23,14 @@
    "imported": "2026-10-30T00:42:29+00:00"
   },
   "files/d3d9.dll": {
-   "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/d3d9/d3d9.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\worktrees\\r17\\out\\runtime-src\\_CompRelease_x64\\src\\d3d9\\d3d9.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/r17/out/runtime-src",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "0da3ed0fc560bc5fdbf896b2cbc38785f2e66133",
+    "commit": "ffdd02f3776d1460b8b3bb275d3b132af98efff2",
     "dirty": false
    },
-   "imported": "2026-12-16T22:57:55+00:00"
+   "imported": "2026-12-17T23:17:58+00:00"
   },
   "layers/classic_remix_defaults.conf": {
    "source": "<repo>/out/worktrees/i40/out/layers/classic_remix_defaults.conf",
@@ -43,24 +43,24 @@
    "imported": "2026-12-12T22:30:13+00:00"
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
-   "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/usd-plugins/RemixCategories/RemixCategories.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd\\plugins\\RemixCategories\\RemixCategories.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/r17/out/runtime-src",
-    "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "6e9afe90dc4b02eba4ae499114ea2444ad1a9011",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
     "dirty": false
    },
-   "imported": "2026-11-30T22:53:07+00:00"
+   "imported": "2026-12-17T22:11:23+00:00"
   },
   "files/usd/plugins/RemixParticleSystem/RemixParticleSystem.dll": {
-   "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/usd-plugins/RemixParticleSystem/RemixParticleSystem.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd\\plugins\\RemixParticleSystem\\RemixParticleSystem.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/r17/out/runtime-src",
-    "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "6e9afe90dc4b02eba4ae499114ea2444ad1a9011",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
     "dirty": false
    },
-   "imported": "2026-11-30T22:53:07+00:00"
+   "imported": "2026-12-17T22:11:23+00:00"
   },
   "layers/medium.conf": {
    "source": "<repo>/out/worktrees/r6-t6-tiers/out/t6-fix-stage/layers/medium.conf",
@@ -133,14 +133,14 @@
    "imported": "2026-11-14T20:04:03+00:00"
   },
   "files/usdg.dll": {
-   "source": "<repo>/out/worktrees/r17/out/runtime-src/_CompRelease_x64/src/usd-plugins/usdg/usdg.dll",
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usdg.dll",
    "git": {
-    "repository": "<repo>/out/worktrees/r17/out/runtime-src",
-    "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "da3bc3404578075a82419a34bbcda59f27680c1a",
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
     "dirty": false
    },
-   "imported": "2026-11-30T03:52:22+00:00"
+   "imported": "2026-12-17T22:11:23+00:00"
   },
   "files/usd/plugins/usdg/resources/plugInfo.json": {
    "source": "<repo>/out/worktrees/r17/out/runtime-src/src/usd-plugins/usdg/plugInfo.json",
@@ -741,6 +741,236 @@
     "dirty": false
    },
    "imported": "2026-11-26T08:40:48+00:00"
+  },
+  "files/rtxio.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\rtxio.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/tbb12.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\tbb12.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/tbbmalloc.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\tbbmalloc.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_ar.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_ar.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_arch.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_arch.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_gf.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_gf.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_js.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_js.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_kind.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_kind.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_pcp.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_pcp.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_plug.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_plug.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_sdf.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_sdf.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_sdr.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_sdr.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_tf.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_tf.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_trace.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_trace.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_ts.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_ts.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_usd.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_usd.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_usdGeom.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_usdGeom.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_usdLux.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_usdLux.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_usdRender.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_usdRender.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_usdShade.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_usdShade.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_usdSkel.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_usdSkel.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_vt.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_vt.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
+  },
+  "files/usd_work.dll": {
+   "source": "H:\\BACKUP_20260815\\Modding\\!NVIDIA-RTX-Remix\\out\\up1217\\collect\\runtime\\files\\usd_work.dll",
+   "git": {
+    "repository": "H:/BACKUP_20260815/Modding/!NVIDIA-RTX-Remix",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "dirty": false
+   },
+   "imported": "2026-12-17T22:11:23+00:00"
   }
  },
  "files": {
@@ -863,12 +1093,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 593175552,
-   "sha256": "044aa142745cc6f566f9c4d408ddb7313ad25ea53a59e306546496c458657b6a",
-   "mtime_ns": 1797461665450402200,
+   "size": 635438592,
+   "sha256": "23a1f20e61d47f89b1c0da225e4cf9bfa9688cdcaa4d80566b8fa56a6396b9eb",
+   "mtime_ns": 1797549269921747500,
    "stored": "xz",
-   "stored_size": 86479088,
-   "stored_sha256": "9463864d3fee8240b4c541f98f3c2d41fd88c441ad9589ecb94f4332ed511058"
+   "stored_size": 92159684,
+   "stored_sha256": "8b7c923994091ced30f45ea7f863da8bbc8bc6575e12ca8abbf6fa10f846e1ce"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,
@@ -1379,28 +1609,28 @@
    "stored_sha256": "20a23ac34165c7b8141a4f3face8bfac0e9d33314f12de1a93a1ad25ade798b1"
   },
   "files/rtxio.dll": {
-   "size": 2622976,
-   "sha256": "5f9dfce56bdf92c8ea5210f0eea17d29565a18a004a69070cc300d1e48e54409",
-   "mtime_ns": 1793266354904950800,
+   "size": 2094592,
+   "sha256": "4083d30c8b001630566c27a95201ee3313436fc63d64787144fcdaec2449693b",
+   "mtime_ns": 1797543119916333300,
    "stored": "xz",
-   "stored_size": 509136,
-   "stored_sha256": "332ac7cba97b7b1c83c171dd72e9032a92393f785a0fe1f83c496439dc379397"
+   "stored_size": 486088,
+   "stored_sha256": "780bd9aa876554efbc869cb45a2724e278fe0a0369bde4117df9a264e2648831"
   },
   "files/tbb12.dll": {
    "size": 335872,
-   "sha256": "f121d088d8cb3594cc49459fcfa58a1033e8ff2e4a586e9a859a4ee3316dc5eb",
-   "mtime_ns": 1793266354905950900,
+   "sha256": "c06a1ee75dd2e9388229e95a532ac8524c7c02bfbadd508a26f4b96fbe848f6f",
+   "mtime_ns": 1797543116653416700,
    "stored": "xz",
    "stored_size": 76880,
-   "stored_sha256": "f2a70b4ba57a3af36bbee33e022e3e868d1cb9f3c0ed3f8d0f508b8383c1feb1"
+   "stored_sha256": "dbfbca73703c329eb1f82688c547f94fb17240932a52e6626e93e661deb73756"
   },
   "files/tbbmalloc.dll": {
    "size": 113664,
-   "sha256": "3ab300d79451320183d299cd64dae86e9d4e33e9b165526ced0dfbda1fcd8884",
-   "mtime_ns": 1793266354906951200,
+   "sha256": "7d4a315f5fbab75055562e8c971c499b66dee08486ea12ae04a3606e02e85dbb",
+   "mtime_ns": 1797543116646897900,
    "stored": "xz",
-   "stored_size": 40748,
-   "stored_sha256": "a799480ddc17c45b45397e444081a8302619b48cf5ee7a2a1d13bf1d4e0d019f"
+   "stored_size": 40848,
+   "stored_sha256": "1bd76e9e437ee69635442a34f01da60a941e22ed5f30f1b180ee31dc4d916c67"
   },
   "files/usd/ar/resources/plugInfo.json": {
    "size": 628,
@@ -1830,11 +2060,11 @@
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
    "size": 12800,
-   "sha256": "2b8a6bf403c4e56f3de717e1c7363e37eab40fc530ef73fd6ba8254712ee13db",
-   "mtime_ns": 1795679652636295800,
+   "sha256": "269931263c540adf309d70bfbe0607b13105109525c4537423e294985bb6f9f1",
+   "mtime_ns": 1797544018414263600,
    "stored": "xz",
-   "stored_size": 5024,
-   "stored_sha256": "bacf33306cd354da889de405561c102905009642b86d1267a45aa905fe142d21"
+   "stored_size": 5016,
+   "stored_sha256": "6a577853512bc99e8bf8adae8a7b094657151fe003a4e22eaef89cc53b12ee8f"
   },
   "files/usd/plugins/RemixCategories/resources/plugInfo.json": {
    "size": 635,
@@ -1850,11 +2080,11 @@
   },
   "files/usd/plugins/RemixParticleSystem/RemixParticleSystem.dll": {
    "size": 12800,
-   "sha256": "a1813f42aae6700dab0cda76c2214174b27862522ffad07154220e27cf296e1d",
-   "mtime_ns": 1795679652365950100,
+   "sha256": "e21d3ff84bab4bfffea63c25b31fc82d67faa1a88e75afd9a489eae9fd4d92c4",
+   "mtime_ns": 1797544018552912600,
    "stored": "xz",
    "stored_size": 5016,
-   "stored_sha256": "7a7230a90da3a4b17398018f049e3be52704b0f3f4a18b20acf4f8c73adb71d3"
+   "stored_sha256": "ad7ab3066add78908ac0fa7f45f845a40a52552dac9d18081885803b5aea8c58"
   },
   "files/usd/plugins/RemixParticleSystem/resources/plugInfo.json": {
    "size": 501,
@@ -2320,171 +2550,171 @@
   },
   "files/usd_ar.dll": {
    "size": 229888,
-   "sha256": "d8a8475932a6bc77b42512465c2a45319e06e8ae8966acb1a94a359382dcba43",
-   "mtime_ns": 1793266355029651800,
+   "sha256": "0cfe24dc3f5913317d774dba3f9dea5d377efa6c7c7025b90f6640346b459489",
+   "mtime_ns": 1797543117419597600,
    "stored": "xz",
-   "stored_size": 71868,
-   "stored_sha256": "66ffdfac524b3d94841d56941cc1d86ca4e02d14254f49a013e604db3cdc6fbf"
+   "stored_size": 71904,
+   "stored_sha256": "a1f84981704f291749c8df24c98c0f6ec68774592a33ad26daef4bdb6d723d48"
   },
   "files/usd_arch.dll": {
    "size": 211968,
-   "sha256": "52dab8f4b87ce09d86ed6f048a7071a55c29071aa7a13981f259d789997f51b5",
-   "mtime_ns": 1793266355030653800,
+   "sha256": "fb5b9af196e2f2c05d2e7d2c14778877b739327b616d4b8b79e25f34a95e5593",
+   "mtime_ns": 1797543117425110000,
    "stored": "xz",
-   "stored_size": 79780,
-   "stored_sha256": "d4c4cc32fd71078088f763b74ec69e225cfddbf7dddbd5d4f937d7d7b7693952"
+   "stored_size": 79792,
+   "stored_sha256": "047b94bed23e22a2043852fccf86b8f15cf2a1091976ea601e889831126cb67f"
   },
   "files/usd_gf.dll": {
    "size": 577024,
-   "sha256": "41c2729a6e64d9295d3830d3f89634eb006657f8ee57afd4d8b063298bf42e0f",
-   "mtime_ns": 1793266355031653800,
+   "sha256": "a39ee14c204dd89fdb16eae289d3d43af9c15ccc47854a3acf69366fb4f5961d",
+   "mtime_ns": 1797543117457701200,
    "stored": "xz",
-   "stored_size": 116364,
-   "stored_sha256": "d016d5d85f7464be3641f654188ce8ee9dd611611ae33a393e900699eeb8c524"
+   "stored_size": 116552,
+   "stored_sha256": "537f90ca57332fb329cdf3464ac5701ef10dde5568c3fe0e93b9dddc284e6cd2"
   },
   "files/usd_js.dll": {
    "size": 89088,
-   "sha256": "f8b0ebd374a90e29ab00705293ab93df4b06bacb99db5d09a03fa480b05edfea",
-   "mtime_ns": 1793266355032653800,
+   "sha256": "cd849761463f83b4fd1451904b582b4273a20c3976c12ee550a44272964737df",
+   "mtime_ns": 1797543117441167200,
    "stored": "xz",
-   "stored_size": 33732,
-   "stored_sha256": "e7b3320b1d60083bc454cddeb62de7a2c4f0aa553697b810c0c919bef988f79d"
+   "stored_size": 33760,
+   "stored_sha256": "61453aec090c7d37a5619fd92c007932ef8aae24f0ddc107668ec1d386025818"
   },
   "files/usd_kind.dll": {
    "size": 40960,
-   "sha256": "2cd2054da2e425a11abddcc84551cbf0ae9ea033d66e289847a476d0fd3771ac",
-   "mtime_ns": 1793266355032653800,
+   "sha256": "58b1060ec35f85a930e4733ab133ce5ca49fa8ade17914765c635a35ed43320a",
+   "mtime_ns": 1797543117441167200,
    "stored": "xz",
-   "stored_size": 15444,
-   "stored_sha256": "0020ea7805ce99556fda48e1338a1fce96ab18d80bd0180cdd138eff3aaeb1d2"
+   "stored_size": 15452,
+   "stored_sha256": "b1e21b2525f95014a047338871b9b727d978ed22e1c40220cb6192115960fcd9"
   },
   "files/usd_pcp.dll": {
    "size": 1452032,
-   "sha256": "691ecaa94584b2b79890ed37ce45cc443ed5ae813497146f8bd997cd107fd95d",
-   "mtime_ns": 1793266355034654800,
+   "sha256": "90c96e50f5084f33ed6e5859441364f3b6636e2c4aeaeba655d00ad243d265a4",
+   "mtime_ns": 1797543117509395400,
    "stored": "xz",
-   "stored_size": 417528,
-   "stored_sha256": "591903df7467218b1d60e17e89dcff41623468f84b8f861b2061d892edaa7ed2"
+   "stored_size": 417484,
+   "stored_sha256": "3f4bb8b4df838545a120e85891657871e9f31b0c767547a570e1f2e5b00c628b"
   },
   "files/usd_plug.dll": {
    "size": 237568,
-   "sha256": "34805932bce95890566b44a22112b0d11062c48e74a8e2b92024aef5a9965981",
-   "mtime_ns": 1793266355035653800,
+   "sha256": "df59c1c8c0ff924d4e30138633d084321760ca1fab75b4f2411132431822f4e9",
+   "mtime_ns": 1797543117453198900,
    "stored": "xz",
-   "stored_size": 77936,
-   "stored_sha256": "408a80a02fb8d5b26111c399b0107d7c9da87863a2f24501eab6465d3cf4656c"
+   "stored_size": 77960,
+   "stored_sha256": "d81fef1d32c6d379b5e039babaadda6b5fbcbe11e5e0dade2dac9f88188e9111"
   },
   "files/usd_sdf.dll": {
    "size": 6130688,
-   "sha256": "4fc082231e6ec94035ca3cc1100086cfac1b02c344dfe251f6610de969b406a6",
-   "mtime_ns": 1793266355040158700,
+   "sha256": "d6ec2298aaedc8a009370dbd870135f44f4bae7751500181d132d8bc650c8a61",
+   "mtime_ns": 1797543117691965000,
    "stored": "xz",
-   "stored_size": 1232796,
-   "stored_sha256": "1a23bff8aaf0beabd70aaaa78f522106e0079d41b5f5ded17b0ae037b47d36e6"
+   "stored_size": 1233192,
+   "stored_sha256": "7cfc2457cc926f7ab5788ce453e6c7591344f8fd1a20188de7de5d560658fefa"
   },
   "files/usd_sdr.dll": {
    "size": 307712,
-   "sha256": "da1666d7d192eea7a55c50962e014839a81447390657329afc545c5213d525db",
-   "mtime_ns": 1793266355040158700,
+   "sha256": "5f67adca4d6384e12bdd6f69b42c0006ee9613ba4116cba95596467448ba2d8b",
+   "mtime_ns": 1797543117455700200,
    "stored": "xz",
-   "stored_size": 93108,
-   "stored_sha256": "a8f54df39b9ad58d240c8b9fe642fc51dac05cb484c6ad5249b8fe230144bc2a"
+   "stored_size": 93032,
+   "stored_sha256": "5e7b2cd6726377594a0e09ce18e0d0e24bfc8b8fd69d0c3c158b4a24fcc7df0a"
   },
   "files/usd_tf.dll": {
    "size": 736256,
-   "sha256": "3ea9103c20488c4d1be9be773ed697dc3cda7fa6b15861d84016f99d24c8dde1",
-   "mtime_ns": 1793266355042161000,
+   "sha256": "0e6b06b377dcb144431a1c1555168889e665690a634953f572b0399135239961",
+   "mtime_ns": 1797543117485819800,
    "stored": "xz",
-   "stored_size": 235436,
-   "stored_sha256": "b64652b21f440135b3421f84171e334b37a092bdb431ba40a86e9fb1ea3f6544"
+   "stored_size": 235500,
+   "stored_sha256": "01560d4a391ab9e519530a64fbb0369dd576ba80226180aca695844e4c0274cf"
   },
   "files/usd_trace.dll": {
    "size": 327680,
-   "sha256": "428b2af9333d0be23d99afb49e6f164753b129e1571b3b66401816631803cbf1",
-   "mtime_ns": 1793266355043160800,
+   "sha256": "c0bcf198b895dd70135c514164a52441005dc3f2aa4425981173b1781915dec8",
+   "mtime_ns": 1797543117465251900,
    "stored": "xz",
-   "stored_size": 112840,
-   "stored_sha256": "460c5b6d54a6e351d6c037d7f3a8a553bb396f3efd30537950e7f0a1900c9b4b"
+   "stored_size": 112936,
+   "stored_sha256": "131b3dcd19fec5f5ad85bfcc581d8480e16ea2e607d5a7371773a5507e10c3d8"
   },
   "files/usd_ts.dll": {
    "size": 283648,
-   "sha256": "9e2589e37cf982d98984ba92e07f1adccfc628d56e2c86e958d01cce7bba7328",
-   "mtime_ns": 1793266355044161000,
+   "sha256": "2c041d2f7969dbca806248c4462d76dd96489d16ae7b79686169b1a11827722f",
+   "mtime_ns": 1797543117466251800,
    "stored": "xz",
-   "stored_size": 85964,
-   "stored_sha256": "7bba4ddc54a83f09ec4d1f040b72a12f32d747e3bad8cbbba6d3e09e8ec5c8e1"
+   "stored_size": 85988,
+   "stored_sha256": "b25dada6344d930f26b278bd7c16cb2214c4596df3bda40d4cc858fd2881ae46"
   },
   "files/usd_usd.dll": {
    "size": 3761152,
-   "sha256": "46ad9d84448670f8f2da9ad72d3b935957f6c18728d38feaad52e0f779a84a4a",
-   "mtime_ns": 1793266355046665600,
+   "sha256": "4386aaf4e48b020247d93867ae099bccc7af4bf00fddfd27377ed8a4ed3bc0fe",
+   "mtime_ns": 1797543117637298100,
    "stored": "xz",
-   "stored_size": 784176,
-   "stored_sha256": "bd7f85204e9d947b5a8f74a019a43d542165f5acad41248a503a637b7eafc9d2"
+   "stored_size": 784272,
+   "stored_sha256": "f1e0a76477725dd9ca5c8aff6dbc24a4001c520209eb5dd9078d085d74043aaa"
   },
   "files/usd_usdGeom.dll": {
    "size": 1199104,
-   "sha256": "5f78183360dd47f739ecee9601e44a5b5c78566631feabf09b02aff72236ef61",
-   "mtime_ns": 1793266355048167600,
+   "sha256": "d422f41b554355e373e6e89d303e6cc2b28a64adb4424bebad005bd82c9447f7",
+   "mtime_ns": 1797543117531961200,
    "stored": "xz",
-   "stored_size": 279372,
-   "stored_sha256": "48a454d96094b467826c7850e070f10bb7cba2bf189a4a07d53f65237f6f7070"
+   "stored_size": 279308,
+   "stored_sha256": "936a7d58eb1779d93e5fc633eb68b126a758f7db40e0c45ec247a31cc78693b8"
   },
   "files/usd_usdLux.dll": {
    "size": 326656,
-   "sha256": "5137849622c7118206062a5d3a9ff7b48f292b9e88b3c6850bdfaf975264f505",
-   "mtime_ns": 1793266355049584400,
+   "sha256": "710d37501c2662dd98897f5ab80ec5914a196508f1059c56c0caf30b153afdc0",
+   "mtime_ns": 1797543117495350000,
    "stored": "xz",
-   "stored_size": 67620,
-   "stored_sha256": "8377c4002842ca38c2ed917de91462568cfae7fe6b807fc5b1055492a823f147"
+   "stored_size": 67640,
+   "stored_sha256": "53ff9b72cdb83aae07e3dcd5b96c8572f30b205314bfd60db05b87fe8390f877"
   },
   "files/usd_usdRender.dll": {
    "size": 134144,
-   "sha256": "ad166a9f3c4625b821872c2849414673e12598f051de056d445571852f4a1c51",
-   "mtime_ns": 1793266355050172800,
+   "sha256": "536bef285b49094d73bd56977f807b24cfbd1384bff7b0d865ec7c63b888f4fe",
+   "mtime_ns": 1797543117498856000,
    "stored": "xz",
-   "stored_size": 34912,
-   "stored_sha256": "9efe38283207289ee8cf38173f04f9c7491e32250d8b0c66a65fcbda3e774d50"
+   "stored_size": 34852,
+   "stored_sha256": "b528021da88b3db6c5f6dbe6379e204934b17d9a426035b268895fee4bc2890c"
   },
   "files/usd_usdShade.dll": {
    "size": 574976,
-   "sha256": "5a6ebfc22bc65001083c5ffbdc9216ea3e0a47732bbd3bce7795015e90dbb640",
-   "mtime_ns": 1793266355051675500,
+   "sha256": "2418e01de9c17ec1906fedaf94b62948af71f7eb21c04bdb50b5d30e62c379fc",
+   "mtime_ns": 1797543117526957200,
    "stored": "xz",
-   "stored_size": 155792,
-   "stored_sha256": "d22bdc4fc1d4e19ea5eb79a47ef31d7f1eca7e0ab245f6b7fef079ef169a4dfd"
+   "stored_size": 155804,
+   "stored_sha256": "705c64b3865e4353d16e2bd685524ff1cecacaf318e81fb68864a4fb30b916c8"
   },
   "files/usd_usdSkel.dll": {
    "size": 1035264,
-   "sha256": "e5c63520ae7d8eae465993dd506cfac013ec14378fb4c48b1c5519fdf55884dc",
-   "mtime_ns": 1793266355052679000,
+   "sha256": "a691a55eb526a60ff7152ca5889553f14eac4afc73b3da0c0bdc013cf11388b3",
+   "mtime_ns": 1797543117542491900,
    "stored": "xz",
-   "stored_size": 227708,
-   "stored_sha256": "029162beeaabc514f6d7b4f6e5a985403d797cdffaa90c651949dbf2634f2789"
+   "stored_size": 227680,
+   "stored_sha256": "feee02203bb7afce864f4b3e9c57369e6fbffdcbbbf56e4e8b38bed8902e11a7"
   },
   "files/usd_vt.dll": {
    "size": 1496576,
-   "sha256": "7a7ec832639d979f1d31652075d5507b338ce965e85051ed0cc6f8b14aaccaa2",
-   "mtime_ns": 1793266355054678300,
+   "sha256": "d1d54a7fdecd07a3c70cd645eba569765d1b784ae41e619fff6e47b986a19a70",
+   "mtime_ns": 1797543117571098900,
    "stored": "xz",
-   "stored_size": 187936,
-   "stored_sha256": "33e5453b8eef1a1835f4f91a525481329d59dfbb3edb4a493eb46f995ebb7e2c"
+   "stored_size": 188032,
+   "stored_sha256": "906dbf3bf975d81750dd5ef095d5bd458e62f97d25cc58b08bd9484cd96c62b9"
   },
   "files/usd_work.dll": {
    "size": 48128,
-   "sha256": "121205e9a8e27e02bfcdb9c0d17a99adbd58059180433a0e93c6af84a6290b0d",
-   "mtime_ns": 1793266355055678600,
+   "sha256": "e001b2fd81d1989d6c6caeaeda3309096f33441d24eeb6b514456a7da85a4248",
+   "mtime_ns": 1797543117528458200,
    "stored": "xz",
-   "stored_size": 18436,
-   "stored_sha256": "f3ff3066b9b64cf0d1a2e64914d16a9f41c57f0c75907485ebc60d09d638f320"
+   "stored_size": 18440,
+   "stored_sha256": "8ba1d4770a203e32f2be830f5a78ff150b35cc4373e438d74ababc29bd6a0737"
   },
   "files/usdg.dll": {
-   "size": 355328,
-   "sha256": "a9ee4c46a29641c5292b4ef6d6ac0d6120d7edf40b93125f1a57201c0868c0ae",
-   "mtime_ns": 1796010303415322800,
+   "size": 360448,
+   "sha256": "815b1833e114d46f834a0f7d5ede6d4cfb4faf48ad3741b9a6724e2c03510be9",
+   "mtime_ns": 1797543931023476400,
    "stored": "xz",
-   "stored_size": 114272,
-   "stored_sha256": "22f5e82095e47f0bf09ad339332a9a96401c3bd785c7ccbd3c2c841d813851eb"
+   "stored_size": 115472,
+   "stored_sha256": "d519d86aa30a93361f96c5bbb9b8d5df5e6039502653424648e506635c54d26b"
   },
   "layers/classic_remix_defaults.conf": {
    "size": 159505,

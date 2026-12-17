@@ -5128,3 +5128,64 @@ from NikNaks' public methods or from their own reader.
 - **Measurement:** [`tools/qa/account_switch_bench.py`](../tools/qa/account_switch_bench.py.md) builds a replica with two
   accounts' content packs on the volume given and runs `nlctl apply` builds through install, switches and two starts
   after the files' times changed, recording time and the bytes each process read and wrote.
+
+## The runtime merges upstream dxvk-remix main of 2026-12-17 (ADR 0420)
+
+Evidence folders are under `out\up1217` of the main checkout; the [report](handover/upstream-1217-report.md#tests) has
+the reasoning.
+
+- **The runtime's unit suite** (`meson test --suite dxvk`, 117 tests, on the hidden desktop): 108 pass and 2 fail as
+  expected (`test_ngx_memory_rr`, `test_ngx_memory_nr`) in the first run. Six failures came from copies of an older
+  runtime left beside the tests in `_CompRelease_x64\tests\rtx\unit` (moved to `out\up1217\stale-test-dlls`); only
+  the new `d3d9.dll` and `libxess.dll` stay there now (the clear-pixel tests' PATH has no XeSS folder). Then
+  `test_remix_api_version`, `test_documentation` (after `RtxOptions.md` was regenerated) and `test_config_layer_api`
+  (after its portal check followed the fork's four slots) pass. `test_remix_api_scene_lights`,
+  `test_remix_api_texture_gpu` and `test_d3d9_clear_pixels_eager`/`_deferred` pass every check and then end with an
+  access violation in NVIDIA's driver while the process exits, after the device was destroyed (open; the published
+  runtime never destroyed it and exits cleanly from the same clear-pixel test).
+- **PoC round 1** (package `0.0.0-dev.20261217221826+375c6f5c`, `out\up1217\poc1`): release QA's `session`,
+  `spawnmenu`, `map-glass` and `spawned-glass` PASS; every session quit normally and the Remix logs show the published
+  package's warning kinds only (`[SecretReplacement] Could not find stage`, `GetShaderModule: Out of range of supported
+  shader model`, "usd plugins were not loaded" per mod after the first), without "common device objects were not
+  disposed of". The sky session (`probe\sky_dome_probe.lua`: clear noon, the Enhanced and the Standard sky, each with a
+  blue `RemixLight.CreateDome` without a texture and without it again) left the sky as it was with the dome; its first
+  two shots were black while the new runtime compiled its shaders.
+- **PoC round 2** (package `0.0.0-dev.20261217223655+28554c97` with a runtime that drew a dome without a texture,
+  `out\up1217\poc2`): that dome filled the sky in both skies and the sky came back when it was removed;
+  gm_construct's water (RTX Water's native core, "Lake, calm") draws. The same session on the published package
+  (`poc2a`) showed the dome drawing nothing there either, so that change was taken out again (see the report).
+- **Performance, A against B** ([`remix_workers_session.py`](../tools/qa/remix_workers_session.py.md), `out\up1217\ab` and
+  `ab2`; A the published package `0.0.0-dev.20261217220901+379a638b` (runtime 0139), B this one; gm_construct at 4K at
+  the queued-draws lab's view, frames timed 60 s after 60 s; the whole GPU's memory sampled every second with
+  `nvidia-smi`). Order: warm-up A, then A B, then B A (the tool's round is one session per package). Frame medians: A
+  16.18 (warm-up), 16.62 and 16.50 ms; B 16.78 and 13.61 ms; p99 A 20.0, 95.5 (a session with the machine 61 % busy)
+  and 21.2 ms, B 22.3 and 17.8 ms. The frame times give no clear difference; three of the five sessions sat at about
+  60 frames a second. The game process used A 186, 168 and 192 % of one core, B 221 and 224 %: the D3D9 command
+  stream 23-25 % against 28-29 %, each geometry worker 16-21 % against 21-24 %, DLSS frame generation's pacer the same
+  (46-61 %). The machine was 18-61 % busy with other work during the sessions. The GPU's memory in the measured part:
+  A 9.1-9.5 GB, B 9.4-10.0 GB, no difference beyond the spread on this map.
+- **Windows Defender** on the package `0.0.0-dev.20261217223655+28554c97` and its 2,426 unpacked files
+  ([`av_check.py`](../tools/av_check.py.md) `--copy --wait 300 --remove-copies`, run from a copy of the tool on the
+  overflow drive so its 7 GB of copies stayed off the full system drive): every file clean.
+- [`authored_mod_session.py`](../tools/qa/authored_mod_session.py.md) (`out\up1217\authored`): the Toolkit-format mod
+  loads 3 materials with 9 textures and the control mod 1 with 2, and ToPBR takes none of the four authored hashes, as
+  at the 0106 merge. [`game_rescan_session.py`](../tools/qa/game_rescan_session.py.md) (`out\up1217\rescan`): both
+  imports give the same asset id, "Game maps looked at again" is logged, and the counts go from 9 `none` and 19
+  `waiting` to 3 `none`, 19 `waiting` and 6 `automatic`, as for ADR 0263. Both sessions ended with exit code 1: after
+  they put the PoC back, their rollback compares it with the depot manifests of the field install, which is on the
+  public branch now (build 27128702, `gmod_win64.exe`) while the PoC is the x86-64 build, so 86 files read as missing
+  and 200 as of another size. Their own checks were evaluated again from the evidence with the sessions' functions
+  (`mod_loads`, the states and lines `judge` reads); the PoC's files were restored without errors.
+- **The dev branch's copy** (dev build 27327625, refreshed that day by ADR 0417's task; `out\up1217\dev`, `dev2`,
+  `final\dev`): the map loads, the game quits normally, no Lua error is counted, the Remix log holds only the
+  shader-model lines, and the uninstall verifies the copy against its manifests (2,861 files). One run of three logged
+  the portals add-on's `sh_detours.lua:34: attempt to index local 'tr' (a nil value)` (its `util.TraceLine` detour,
+  under the RTX fixes' map lights at map start, when the dev build answered nil); the published package's run did not,
+  and both packages' Lua is byte-identical: the dev build's nil traces, not this change.
+- **The final package** `0.0.0-dev.20261217231907+49cb920f` (runtime `23a1f20e`, patches 0001-0141; `out\up1217\final`):
+  release QA's `session` PASS; the sky session's dome without a texture leaves both skies as they are, as the
+  published runtime does; the dev copy as above; Windows Defender clean on the `.gma` (SHA-256 `80b6a541...`) and its
+  2,426 unpacked files.
+- **The gate** (`tools\test.ps1 -Config Release`): passes after the option policy's table gained upstream's
+  `rtx.crashReporting.sentryTags` (refused to Lua): the conventions, CTest 64 of 64, 2,929 Python tests (15 skipped).
+  The first run had failed `test_lua_guards` on that option.

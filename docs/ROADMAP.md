@@ -5,7 +5,8 @@
 it. Measured under RTX in the copies of the public and dev builds and the PoC: the freeze when leaving a game with a
 stalled stream or hung downloads (25.6 s and 3.8 s, under 1.3 s with a prototype in the engine guard's way), spawn
 icons over several frames and LuaJIT's trace limits are worth building our own way; SQLite in WAL is the user's call;
-the rest measured too small. Nothing built: waiting for the user's choice. [Report](handover/gmod-turbo-validation-report.md).
+the rest measured too small. The user chose all four; built on the branch (ADRs 0402-0405), not merged.
+[Report](handover/gmod-turbo-validation-report.md).
 
 **Props cost less CPU under RTX (2026-12-16).** The coordinating session's brief after the user's Frutiger Aero
 remaster found the map's frame held by its 3,738 static props under stock RTX; package only. Profiled in the PoC: the

@@ -230,3 +230,22 @@ times at 4K; the GC drain and the trace limits with real add-ons instead of synt
 Which to build: the disconnect fix (engine guard), the spawn icon pacing and the trace limits (companion Lua), and
 whether WAL may change the players' databases. Each would get its tests, an ADR and a changelog line, on a branch,
 merged only on the user's word.
+
+## Built (2026-12-17)
+
+The user chose all four ("Disconnect fix", "Spawn icon pacing", "LuaJIT trace limits", "SQLite WAL"). Built on this
+branch, commit `77521be7`, not merged:
+
+- **The engine guard** ([ADR 0402](../decisions/0402-pending-web-requests-and-streams-no-longer-hold-the-main-thread.md)):
+  `engine_guard/threaded_cancel.{h,cpp}`, every realm's load, the three slots found by RTTI and their exact code, the
+  engine's `Cancel` on a thread of its own after at most 50 ms, the owning DLL pinned at the first hand-over, a console
+  line once; `nlengineguard.threaded_cancel`, `nlengineguard.ThreadedCancel()`, `-nl_threaded_cancel_off`. Seven new
+  test cases (the finder passed on the public, dev and x86-64 DLLs; all 110 of the guard's cases pass). The fixes
+  part's two engine guard modules rebuilt and imported (`repo_builds.py refresh`).
+- **The companion** ([ADR 0403](../decisions/0403-spawn-icons-over-several-frames.md),
+  [ADR 0404](../decisions/0404-luajits-trace-limits-raised.md), [ADR 0405](../decisions/0405-gmods-databases-in-wal-mode.md)):
+  `nativeloader_spawnicons.lua` (client), `nativeloader_luajit.lua` (client and server), `nativeloader_sqlite.lua`
+  (client and server), each in RTX starts only, each with its setting; 14 scenarios under LuaJIT
+  (`companion/tests/test_speedups.py`), the render guard's list of bundled paths. `mn.db` is left as it is (the menu
+  writes rarely and the player's setting is not known at menu start), which narrows what the question described.
+

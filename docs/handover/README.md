@@ -11,7 +11,8 @@
   gmod-turbo's comment gets wrong); spawn icons paced: worst frame 152-178 ms to 48-64 ms; LuaJIT's trace limits:
   p99 25-28 ms to 8.5 ms with 1,500 hot functions a frame (synthetic); WAL: a write 0.3 ms to 0.009 ms (the user
   decides). Not taken: `FindFile` (x86-64 only), cache writes (0.15 s), `CreateTransitionOps` (40-80 ms), LZMA level
-  (nothing compressed), the GC drain (worse p99). Nothing built; the user chooses what to ship.
+  (nothing compressed), the GC drain (worse p99). The user chose all four: built on the branch as ADRs 0402-0405
+  (the engine guard's threaded cancel, the companion's spawn icons, trace limits and WAL), not merged.
 - **2026-12-16 · Claude · Props under RTX: where the CPU went**, the coordinating session's brief after the user's
   Frutiger Aero remaster: [props-cpu-report.md](props-cpu-report.md). gm_frutiger_aero's 3,738 static props held the
   frame at 5-6 fps with the GPU a quarter busy. Profiled by thread and function in the PoC: the runtime hashed every

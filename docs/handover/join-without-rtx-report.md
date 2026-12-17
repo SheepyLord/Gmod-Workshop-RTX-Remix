@@ -78,5 +78,23 @@ screenshots), and the main checkout's `out/gmod_mcp/sessions/` (each game's cons
 - **If the Hotloader is ever let run without RTX again**, a player without the add-on's files who joins would get its
   notice as a raw key again: its phrases come from that client's own disk. Such a change should keep the notice off
   on a client that has no catalogue (`mmdhl/i18n.lua` finds `resource/localization/en/mmdhl.properties` missing).
+- **The user's report of 2026-12-17** (relayed by the GMod MCP session): players should be able to use the Model
+  Hotloader without the loader, and a player who subscribed to it found it gone with RTX off. What stands in the way
+  today, read from the code and the decisions, not yet reproduced:
+  - in a loader start without RTX the loader hides every add-on folder of the RTX package, the Hotloader's included:
+    one part that needs Remix marks the whole combined package (`tools/package_workshop.py`, ADR 0013), and an archive
+    holds one package (ADR 0391);
+  - in a start without the loader every file of the package stands down (ADR 0395), and such a start loads none of
+    the package's native code (ADR 0206);
+  - the Hotloader's runtime (`mmdhl_runtime_win64.dll`) is deployed in `garrysmod/lua/bin`, and its module finds it
+    only through the loader's `load_first` (in every start the loader runs, RTX or not); a package cannot place files
+    in `bin/` ([PACKAGE_FORMAT.md](../PACKAGE_FORMAT.md)). Before ADR 0395 a start without the loader therefore said
+    "its binary module is not installed, broken or modified";
+  - the package's natives replace a player's own copies of the stand-alone Hotloader's natives in `garrysmod/lua/bin`
+    while it is installed (the player's are kept in the loader's backup), and its `mmd_hotloader` folder has the same
+    Lua paths as the stand-alone Workshop item (ADR 0026).
+  Proposed as a session of its own: reproduce the report with and without the stand-alone item, then the user chooses
+  how far the Hotloader goes without RTX (with the loader only, a loader change; or also without it, a change to its
+  natives and to ADR 0206's rule).
 - The PoC holds another session's test add-on, `garrysmod/addons/nl_local_origin` (2026-12-05), which prints
   `NL_LOCAL_ORIGIN_TOKEN` on every client; left as it is.

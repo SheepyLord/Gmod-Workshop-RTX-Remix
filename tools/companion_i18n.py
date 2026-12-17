@@ -297,14 +297,16 @@ def build_text(tables):
 
 def build_parts(tables, addon_tables=None):
     """{file name in PARTS: Lua text}: each language's table, and its bundled add-ons' catalog, in parts of at most
-    PART_TEXT bytes of entries, named <language>_<n>.lua and addons_<language>_<n>.lua (n from 1); each returns a
-    table of its entries. A language without entries still has one, empty, part."""
+    PART_TEXT bytes of entries, named <language>_<n>.lua and addons_<language>_<n>.lua in lower case (n from 1; the
+    package's archive keeps names in lower case). Each part names what it holds:
+    return { language = "zh-CN", addons = true (add-on parts only), phrases = { [english] = translation, ... } }.
+    A language without entries still has one, empty, part."""
     parts = {}
     for prefix, source in (('', tables), ('addons_', addon_tables or {})):
         for language in LANGUAGES:
             chunks, current, size = [], [], 0
             for msgid in sorted(source.get(language, {})):
-                entry = '    [%s] = %s,' % (lua_quote(msgid), lua_quote(source[language][msgid]))
+                entry = '        [%s] = %s,' % (lua_quote(msgid), lua_quote(source[language][msgid]))
                 length = len(entry.encode('utf-8')) + 1
                 if current and size + length > PART_TEXT:
                     chunks.append(current)
@@ -320,7 +322,11 @@ def build_parts(tables, addon_tables=None):
                 if prefix:
                     head.append('-- Bundled interface catalog: GPL-2.0; source and COPYING are in '
                                 'resource/bundled-translations/.')
-                parts['%s%s_%d.lua' % (prefix, language, number)] = '\n'.join(head + ['return {'] + chunk + ['}']) + '\n'
+                body = ['return {', '    language = %s,' % lua_quote(language)]
+                if prefix:
+                    body.append('    addons = true,')
+                body += ['    phrases = {'] + chunk + ['    },', '}']
+                parts[('%s%s_%d.lua' % (prefix, language, number)).lower()] = '\n'.join(head + body) + '\n'
     return parts
 
 
@@ -328,7 +334,7 @@ def write_parts(folder, parts):
     """Writes build_parts' files into `folder`, after removing the parts an earlier build left there."""
     os.makedirs(folder, exist_ok=True)
     for name in os.listdir(folder):
-        if re.fullmatch(r'(?:addons_)?[A-Za-z-]+_\d+\.lua', name):
+        if re.fullmatch(r'(?:addons_)?[a-z-]+_\d+\.lua', name, re.I):
             os.remove(os.path.join(folder, name))
     for name, text in sorted(parts.items()):
         with open(os.path.join(folder, name), 'w', encoding='utf-8', newline='\n') as fh:

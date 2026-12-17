@@ -8,6 +8,8 @@ import json
 import lzma
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,6 +18,33 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 import companion_i18n  # noqa: E402
+
+LUAJIT = shutil.which("luajit") or next((str(p) for p in [
+    Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/LuaJIT/bin/luajit.exe"] if p.is_file()), None)
+PARTS_LUA = REPO / "companion/nativeloader/lua/nativeloader/i18n_parts.lua"
+HARNESS = r"""
+local folder, module_path = ...
+local names = { select(3, ...) }
+file = { Find = function(pattern, where)
+    assert(pattern == "nativeloader/i18n_data/*.lua" and where == "LUA", pattern)
+    return names
+end }
+include = function(path)
+    local name = assert(path:match("^nativeloader/i18n_data/(.+)$"), path)
+    return dofile(folder .. "/i18n_data/" .. name)
+end
+local parts = dofile(module_path)
+local whole = dofile(folder .. "/i18n_data.lua")
+local function same(a, b, where)
+    for k, v in pairs(a) do
+        if type(v) == "table" then same(v, b[k] or {}, where .. "." .. tostring(k))
+        elseif b[k] ~= v then error("differs at " .. where .. "." .. tostring(k)) end
+    end
+end
+same(whole, parts, "whole") same(parts, whole, "parts")
+print("same")
+print(next(parts["zh-CN"]) and "zh-CN" or "-", next(parts.addons["zh-TW"]) and "zh-TW" or "-")
+"""
 
 # Garry's Mod compresses with a 64 KiB dictionary: Python's LZMA1 with one gave its sizes within 3.4 % (never more than
 # Garry's Mod's) for the package's ten largest client files and the server's own report of two refused files. The
@@ -71,29 +100,51 @@ class ClientLuaSizeTests(unittest.TestCase):
         tables = companion_i18n.check(complete=False)
         addons = companion_i18n.check_addons(complete=False)
         parts = companion_i18n.build_parts(tables, addons)
+        # Lower-case names: the package's archive keeps names in lower case; each part says its language itself.
         self.assertEqual({name.rsplit("_", 1)[0] for name in parts},
-                         set(companion_i18n.LANGUAGES) | {"addons_" + language for language in companion_i18n.LANGUAGES})
+                         {language.lower() for language in companion_i18n.LANGUAGES} |
+                         {"addons_" + language.lower() for language in companion_i18n.LANGUAGES})
         for name, text in parts.items():
             self.assertLessEqual(compressed(text.encode("utf-8")), LIMIT, name)
 
     def test_the_parts_hold_the_whole_table(self):
-        # Long entries split across parts by size; every entry is in exactly one part of its language.
-        tables = {language: {"phrase %04d" % n: "x" * (n % 400) for n in range(1500)} for language in ("fr", "ru")}
+        # Long entries split across parts by size; every entry is in exactly one part of its language, which the part
+        # names (the file names are lower case).
+        tables = {language: {"phrase %04d" % n: "x" * (n % 400) for n in range(1500)} for language in ("fr", "zh-CN")}
         addons = {"ja": {"Clear": "クリア"}}
         parts = companion_i18n.build_parts(tables, addons)
-        self.assertIn("ru_3.lua", parts)
-        self.assertEqual(parts["zh-CN_1.lua"].count("\n    ["), 0)
+        self.assertIn("zh-cn_3.lua", parts)
+        self.assertEqual(re.findall(r"^        \[", parts["ru_1.lua"], re.M), [])  # a language without entries
         for language, entries in tables.items():
             found = {}
             for name, text in parts.items():
-                if re.fullmatch(re.escape(language) + r"_\d+\.lua", name):
+                if re.fullmatch(re.escape(language.lower()) + r"_\d+\.lua", name):
                     self.assertLessEqual(len(text.encode("utf-8")), companion_i18n.PART_TEXT + 1024, name)
-                    for key, value in re.findall(r'^    \["([^"]+)"\] = "([^"]*)",$', text, re.M):
+                    self.assertIn('    language = "%s",\n' % language, text)
+                    self.assertNotIn("addons = true", text)
+                    for key, value in re.findall(r'^        \["([^"]+)"\] = "([^"]*)",$', text, re.M):
                         self.assertNotIn(key, found)
                         found[key] = value
             self.assertEqual(found, entries)
         self.assertIn('["Clear"] = "クリア"', parts["addons_ja_1.lua"])
+        self.assertIn("    addons = true,\n", parts["addons_ja_1.lua"])
         self.assertIn("GPL-2.0", parts["addons_ja_1.lua"])
+
+    @unittest.skipUnless(LUAJIT, "LuaJIT is not installed")
+    def test_the_reader_puts_the_whole_table_back_together(self):
+        # The real nativeloader/i18n_parts.lua over parts the build wrote from the real catalogs, under lower-case
+        # names as the package keeps them: the same table as the whole i18n_data.lua.
+        with tempfile.TemporaryDirectory(dir=REPO / "out" if (REPO / "out").is_dir() else None) as folder:
+            whole = Path(folder) / "i18n_data.lua"
+            companion_i18n.build(str(whole), complete=False)
+            names = sorted(os.listdir(Path(folder) / companion_i18n.PARTS))
+            self.assertEqual(names, [name.lower() for name in names])
+            harness = Path(folder) / "harness.lua"
+            harness.write_text(HARNESS, encoding="utf-8")
+            done = subprocess.run([LUAJIT, str(harness), folder, str(PARTS_LUA), *names], capture_output=True,
+                                  timeout=60)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+            self.assertEqual(done.stdout.decode("utf-8").split(), ["same", "zh-CN", "zh-TW"])
 
     def test_the_build_writes_the_parts_beside_the_whole_table(self):
         with tempfile.TemporaryDirectory(dir=REPO / "out" if (REPO / "out").is_dir() else None) as folder:

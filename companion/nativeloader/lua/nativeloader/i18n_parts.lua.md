@@ -2,8 +2,9 @@
 
 The companion's translations for the client realm, put together from the parts the RTX package's build writes beside
 the whole table: `nativeloader/i18n_data/<language>_<n>.lua` and `nativeloader/i18n_data/addons_<language>_<n>.lua`
-([`tools/companion_i18n.py`](../../../../tools/companion_i18n.py.md) `build_parts`; each part returns
-`{ [english] = translation, ... }`).
+in lower case ([`tools/companion_i18n.py`](../../../../tools/companion_i18n.py.md) `build_parts`). Each part names what
+it holds: `{ language = "zh-CN", addons = true (add-on parts only), phrases = { [english] = translation, ... } }`; the
+package's archive keeps file names in lower case, so a language code cannot come from the name.
 [ADR 0417](../../../../docs/decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md).
 
 **Why parts.** A server sends a client Lua file LZMA-compressed and refuses one over 64 KB compressed. The whole table,
@@ -14,8 +15,9 @@ data!"), the include failed and the companion showed English only. Each part is 
 about 25-34 KB compressed.
 
 **What it does.** Lists `nativeloader/i18n_data/*.lua` on the `LUA` path (what the server sent, or the add-on's own
-files in a local game), sorted; includes each part with `pcall`; merges the entries of `<language>_<n>.lua` into
-`data[<language>]` and those of `addons_<language>_<n>.lua` into `data.addons[<language>]`. Returns
+files in a local game), sorted; includes each part with `pcall`; merges each part's `phrases` into
+`data[language]`, or into `data.addons[language]` for an add-on part. A part that is not such a table is left out.
+Returns
 `{ <language> = {...}, addons = { <language> = {...} } }`, the table `i18n_data.lua` returns. A part that fails to load
 is left out; no parts give `{ addons = {} }` (English everywhere). Uses only `file.Find`, `include`, `pcall`,
 `table.sort` and Lua's own functions, so it also works in the early view of `includes/init.lua`.
@@ -26,4 +28,5 @@ parts ([`nativeloader_i18n.lua`](../autorun/nativeloader_i18n.lua.md)). The menu
 read the whole table from their own disk; the leftovers window still reads the whole table in a local game.
 
 Side effects: none beyond the includes. Tests: `test_companion_i18n.py` runs [`i18n.lua`](i18n.lua.md) with this file
-over parts the build wrote; `test_client_lua_size.py` checks that the parts fit and hold the whole table.
+over parts the build wrote; `test_client_lua_size.py` checks that the parts fit and that this file puts the whole
+table back together from them under lower-case names.

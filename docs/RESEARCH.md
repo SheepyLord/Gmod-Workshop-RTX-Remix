@@ -14377,3 +14377,49 @@ per copy:
 - The same error on the dev build 27327625 of 2026-12-17 (the copy's first refresh by steamcmd, ADR 0417), with the
   published package `0.0.0-dev.20261217202501+1869e217`; everything else of that start passed. The branch still does
   it, so the default branch would get it with the dev branch's next changes.
+  nothing. Not looked into: which of the trace's inputs makes the dev build answer nil, and whether its current build
+  still does.
+## A player with RTX who joins a game hosted with RTX (2026-12-17, Claude; [report](handover/join-with-rtx-report.md), [ADR 0417](decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md))
+
+Measured with two copies of the x86-64 game on this machine (build 2026.11.12), both with loader 1.1.0 and RTX: the PoC
+hosting a listen server (`+maxplayers 2 +sv_lan 1 -port 27037`) and the K: test copy joining it on the LAN address,
+driven through the GMod MCP server.
+
+- **What a joining client asks for.** The server lists every client Lua file; the client asks only for the files it
+  does not already have with the same bytes, among its own add-ons and its Lua cache (`garrysmod/cache/lua`):
+  "Requesting 2 Lua files from the server..." with the same RTX package on both sides (the two were the PoC's own
+  remaster add-ons' `skybox.lua`), 4 with the joiner on the package of 2026-12-07 (those two, `i18n_data.lua` and
+  `sh_core.lua`; the other changed files of the 94 between those versions were in the joiner's Lua cache from earlier
+  joins of this host). A file the client has runs from its own add-on folder (chunk name
+  `@addons/<add-on>/lua/...`); the RTX client module counts such a run as `local_file` and sends only a file whose
+  loaded name starts with `!`, one the client was sent, into the server view (`prelude.cpp`, `classify_file_record`).
+- **The limit is the server's, on the compressed size.** The host's console: "Refusing to send file
+  'addons/gm_boreas_rtx/lua/gm_boreas_rtx/skybox.lua', its too large! (227.0 KB, 64KB max)" and the same for
+  gm_fork_rtx's (1019.5 KB). The client then logs "This should never happen - datapack file entry has no data!
+  (<path>)" when the file is included, and the include fails ("Couldn't include file ... - File not found or is
+  empty"), reported to the host as the player's Lua error. With the host's `sv_allowcslua 1` the client logs the same
+  line and then runs its own copy (no include error).
+- **Garry's Mod's compressor is LZMA with a 64 KiB dictionary.** `util.Compress` on the host against Python's LZMA1
+  with `dict_size` 65,536 (`FORMAT_ALONE`) for ten package files: Python's size 0.968-1.000 of GMod's, never larger;
+  the server's two refusals above against it: 227.3 and 1,013.9 KB. GMod's sizes: `nativeloader/i18n_data.lua`
+  324,330 bytes, `advmat/cl_05_i18n.lua` 134,089, `mmd_vmd_npc/sh_core.lua` 106,756,
+  `bullet_break_simulator/cl_40_damage.lua` 67,055, `mmd_vmd_npc/cl_menu.lua` 59,862 (sent),
+  `advmat/cl_74_texeditor.lua` 53,310, `mmdhl/active.lua` 47,463. Python's default preset (an 8 MiB dictionary)
+  gives 2-36 % less for these files, which is why its 62 KB for `cl_40_damage.lua` looked under the limit.
+- **Same package version: nothing lost.** No "datapack" line in either join (host `sv_allowcslua` 0, then 1). With 1,
+  a client probe (`lua_run_cl`) compiled all four files from the joiner's disk and found `MMDVMDNPC`, the Model
+  Hotloader's classes, the RTX Remix tool tab and the Motion importer creation tab; the client module's bootstrap had
+  not run (no `NLPrivateCarrier_` hook: normal loading ran the package, `bootstrap.lua`'s first check).
+- **Different versions, host `sv_allowcslua 0`: two of the four lost.** The joiner on the package of 2026-12-07 got
+  `i18n_data.lua` and `sh_core.lua` without data (the two of the four that changed between the versions). The
+  importer's stool and importer then failed: "attempt to call field 'RegisterI18N' (a nil value)", "attempt to
+  concatenate field 'DataRoot' (a nil value)". The Model Hotloader showed "needs attention": the host's Hotloader Lua
+  against the joiner's older natives ("matches no release this version of the addon knows").
+- **With `sv_allowcslua 0` the package ran twice on the joiner.** Normal loading ran it from the joiner's files, then
+  the client module's bootstrap ran every package add-on but the one holding `cl_rtx.lua` again from its catalog,
+  since normal loading had set `NATIVELOADER_RTX_NORMAL_LOAD` and that rule leaves out only that add-on: the
+  companion's start lines and its sky line twice in the console.
+- **The fixes' patcher never reaches a joiner from the server.** `cl_rtx.lua` includes `patcher/cl_init.lua`, which
+  no server code sends (`sv_rtx.lua` sends `remixlua/` only, and only when the host's `sv_allowcslua` is 1 when its
+  autorun runs): with the host's `sv_allowcslua 0` the joiner's include failed ("<nowhere>"), and the bootstrap
+  leaves that add-on to normal loading.

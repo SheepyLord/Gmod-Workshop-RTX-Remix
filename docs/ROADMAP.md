@@ -7,8 +7,8 @@ start), and in a console start Source skinned every prop on the CPU (`mat_softwa
 draw's geometry hashes and bounds while its static buffers are unchanged (`rtx.reuseGeometryHashes`); the fixes'
 twenty-fifth native patch, `rigid-hardware`, draws one-bone models on the hardware path in every start
 (`r_hwskin_rigid`). gm_frutiger_aero at 4K in one session: 198 to 72 ms a frame (console start, median of eight
-cameras), 109-117 to 36-42 ms (menu start). ADR 0401; on the branch `claude/gifted-poincare-600c7b`, waiting for the
-user's word to merge. [Report](handover/props-cpu-report.md).
+cameras), 109-117 to 36-42 ms (menu start). ADR 0401; merged into `main` and published on 2026-12-16.
+[Report](handover/props-cpu-report.md).
 
 **Bookmarked: gmod-turbo's engine fixes (2026-12-16).** The user's request of 2026-12-14 to review Facepunch's
 garrysmod-requests issue 3482 for what could speed up our game, and their "Bookmark this, we continue to check this

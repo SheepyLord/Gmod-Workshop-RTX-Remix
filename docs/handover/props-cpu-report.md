@@ -2,17 +2,18 @@
 
 Claude, 2026-12-16. The coordinating session's brief after the user's Frutiger Aero remaster found the map's frame held
 by its props under stock RTX: "Find out why drawing props costs so much CPU in RTX starts, and cut it in the RTX
-package". Branch `claude/gifted-poincare-600c7b`, from `main` `d22d03ad`. Package only: runtime patch 0139 and the RTX
-fixes' twenty-fifth native patch, [ADR 0401](../decisions/0401-props-cost-less-cpu-under-rtx.md).
+package". Branch `claude/gifted-poincare-600c7b`, from `main` `d22d03ad`, rebased onto `6e74f2f3` for the merge.
+Package only: runtime patch 0139 and the RTX fixes' twenty-fifth native patch,
+[ADR 0401](../decisions/0401-props-cost-less-cpu-under-rtx.md).
 
 **Measured** means read in a game session or a build of this work. **Inferred** means worked out from measured numbers
 and the code, and not shown by an A/B.
 
 ## State
 
-On the branch, not merged: a commit on `main` publishes the Workshop package, so the merge waits for the user's word.
-The gate passed and ADR 0399's checks before an upload are done (Windows Defender clean, the dev branch's copy runs it):
-see [Tests](#tests) and [Before an upload](#before-an-upload-adr-0399). Not tried in the user's own game, nor on the
+Merged into `main` by fast-forward and published on 2026-12-16, at the user's word ("Merge and publish"). The gate
+passed and ADR 0399's checks before an upload are done (Windows Defender clean, the dev branch's copy runs it): see
+[Tests](#tests) and [Before an upload](#before-an-upload-adr-0399). Not tried in the user's own game, nor on the
 public branch's copy.
 
 ## Where the CPU went (measured)
@@ -151,7 +152,9 @@ further test).
 - `test_ci_tools.py`: the twenty-five patches replayed give the recorded tree, and rigid-groups' tree before the
   twenty-fifth (with `NL_FIXES_CLONE` set to the fork's clone).
 - The gate: `tools\test.ps1 -Config Release` in `<repo>\out\worktrees\props` at `5feeb8ee`: the repository's
-  conventions, 64 of 64 native tests, 2,926 Python tests (14 skipped), "All checks passed".
+  conventions, 64 of 64 native tests, 2,926 Python tests (14 skipped), "All checks passed". At the merge the branch
+  was rebased onto `main` `6e74f2f3` (two commits of documentation and a skill's notes, no package input) and the
+  gate run again on the merged commit before the push.
 
 ## Before an upload ([ADR 0399](../decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md))
 

@@ -1,8 +1,8 @@
 # 0401. Props cost less CPU under RTX
 
-- **Status** Proposed 2026-12-16, on branch `claude/gifted-poincare-600c7b`, from the coordinating session's brief after
-  the user's Frutiger Aero remaster found its frame held by props under stock RTX. Not merged: a commit on `main`
-  publishes the Workshop package, so the merge waits for the user's word.
+- **Status** Accepted 2026-12-16 (the user's "Merge and publish"), from the coordinating session's brief after the
+  user's Frutiger Aero remaster found its frame held by props under stock RTX; merged into `main` and published on
+  2026-12-16.
 - **Scope** The Remix runtime (runtime patch 0139, `rtx.reuseGeometryHashes`) and the RTX fixes' client module, both
   builds (the fixes' twenty-fifth native patch,
   [rigid-hardware](../../packages/fixes/licenses/oversized-skinning/rigid-hardware/README.md), `r_hwskin_rigid`). No

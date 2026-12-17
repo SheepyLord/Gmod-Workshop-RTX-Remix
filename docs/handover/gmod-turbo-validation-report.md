@@ -236,7 +236,7 @@ merged only on the user's word.
 The user chose all four ("Disconnect fix", "Spawn icon pacing", "LuaJIT trace limits", "SQLite WAL"). Built on this
 branch, commit `77521be7`, not merged:
 
-- **The engine guard** ([ADR 0402](../decisions/0402-pending-web-requests-and-streams-no-longer-hold-the-main-thread.md)):
+- **The engine guard** ([ADR 0406](../decisions/0406-pending-web-requests-and-streams-no-longer-hold-the-main-thread.md)):
   `engine_guard/threaded_cancel.{h,cpp}`, every realm's load, the three slots found by RTTI and their exact code, the
   engine's `Cancel` on a thread of its own after at most 50 ms, the owning DLL pinned at the first hand-over, a console
   line once; `nlengineguard.threaded_cancel`, `nlengineguard.ThreadedCancel()`, `-nl_threaded_cancel_off`. Seven new

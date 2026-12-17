@@ -1,4 +1,4 @@
-// Requests pending at a Lua shutdown no longer hold the main thread (ADR 0402): see threaded_cancel.h.
+// Requests pending at a Lua shutdown no longer hold the main thread (ADR 0406): see threaded_cancel.h.
 #include "threaded_cancel.h"
 
 #include <windows.h>
@@ -289,7 +289,7 @@ bool cancel(CancelFn engine, void* self, int flag, void* owner, std::atomic<bool
     g_handed.fetch_add(1, std::memory_order_relaxed);
     if (!g_said.exchange(true))
       say("[NativeLoader] A web request or stream still pending when Lua closed is cancelled in the background, so "
-          "leaving the game does not wait for it (engine guard, ADR 0402).\n");
+          "leaving the game does not wait for it (engine guard, ADR 0406).\n");
   }
   release(job);
   return quick;

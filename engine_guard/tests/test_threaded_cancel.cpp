@@ -1,4 +1,4 @@
-// The threaded cancel (ADR 0402): the engine's two Cancel functions classified from their real bytes and refused when a
+// The threaded cancel (ADR 0406): the engine's two Cancel functions classified from their real bytes and refused when a
 // byte differs; their vtables and slots found once in an installed game's client.dll and server.dll (skipped without a
 // game); a cancel that ends at once run on a thread of its own, the HTTP flag set first, counted quick; one that does not
 // end within the wait handed over and counted finished when it ends; the module's contract (every realm installs it and

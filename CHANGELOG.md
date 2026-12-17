@@ -11,7 +11,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - Leaving a game no longer freezes while a web request or a radio stream is still pending: under RTX a stalled
   `sound.PlayURL` stream held `disconnect` for 25 s and every hung `http.Fetch` for up to a second, because the game
   waited for each to end on its main thread. The engine guard now lets them end in the background after 50 ms
-  ([ADR 0402](docs/decisions/0402-pending-web-requests-and-streams-no-longer-hold-the-main-thread.md)).
+  ([ADR 0406](docs/decisions/0406-pending-web-requests-and-streams-no-longer-hold-the-main-thread.md)).
 - Opening a spawn list or inventory with hundreds of icons no longer stalls a frame for 150-180 ms: the icons' model
   images load over the next frames, 16 a frame (`nativeloader_spawnicon_pacing`;
   [ADR 0403](docs/decisions/0403-spawn-icons-over-several-frames.md)).

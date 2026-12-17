@@ -1,4 +1,4 @@
-// Requests pending at a Lua shutdown no longer hold the main thread (ADR 0402; gmod-turbo's "FastDisconnect", our way).
+// Requests pending at a Lua shutdown no longer hold the main thread (ADR 0406; gmod-turbo's "FastDisconnect", our way).
 //
 // When a realm's Lua closes (disconnect, a map change, quit), lua_shared's CLuaInterface::Shutdown calls Cancel, slot 3
 // of the ILuaThreadedCall sub-object at +0x20, on every request still pending: CLuaCurlHTTPRequest (http.Fetch, HTTP;

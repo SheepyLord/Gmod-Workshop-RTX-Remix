@@ -42,7 +42,7 @@
 // stdshader_dx6.dll's GetModuleHandleA at eye_alias::lookup, so its eye shaders find gmcl_RTXFixesBinaryMain_win64.dll
 // when they ask for gmcl_RTXFixesBinary_win64.dll; nlengineguard.eye_alias says how that went and
 // nlengineguard.EyeAlias() -> answered counts the lookups it answered (read only).
-// ADR 0402: every realm's load also hands a pending web request's or stream's Cancel to a thread of its own when a
+// ADR 0406: every realm's load also hands a pending web request's or stream's Cancel to a thread of its own when a
 // realm's Lua closes, so leaving a game waits at most 50 ms for each (threaded_cancel.h); nlengineguard.threaded_cancel
 // says how that went and nlengineguard.ThreadedCancel() -> quick, handed, finished, slots counts them (read only).
 #include "colour_cap.h"
@@ -180,7 +180,7 @@ LUA_FUNCTION_STATIC(EyeAlias) {
 }
 
 // nlengineguard.ThreadedCancel() -> quick, handed, finished, slots: the Cancels of pending web requests and streams that
-// ended within the wait, those left to their own thread and of them those finished, and the slots wrapped (ADR 0402).
+// ended within the wait, those left to their own thread and of them those finished, and the slots wrapped (ADR 0406).
 // Read only, every realm.
 LUA_FUNCTION_STATIC(ThreadedCancel) {
   const auto status = nl::engine_guard::threaded_cancel::status();

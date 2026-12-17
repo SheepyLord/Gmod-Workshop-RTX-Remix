@@ -1,4 +1,4 @@
-# 0402. Pending web requests and streams no longer hold the main thread when Lua closes
+# 0406. Pending web requests and streams no longer hold the main thread when Lua closes
 
 - **Status** Accepted 2026-12-17 (the user's choice after the [gmod-turbo validation](../handover/gmod-turbo-validation-report.md));
   built on the branch `claude/gmod-turbo-validation-4adea4`, not merged.

@@ -5,7 +5,7 @@
 it. Measured under RTX in the copies of the public and dev builds and the PoC: the freeze when leaving a game with a
 stalled stream or hung downloads (25.6 s and 3.8 s, under 1.3 s with a prototype in the engine guard's way), spawn
 icons over several frames and LuaJIT's trace limits are worth building our own way; SQLite in WAL is the user's call;
-the rest measured too small. The user chose all four; built on the branch (ADRs 0402-0405), not merged.
+the rest measured too small. The user chose all four; built on the branch (ADRs 0403-0406), not merged.
 [Report](handover/gmod-turbo-validation-report.md).
 
 **A GMod MCP server for agents, milestone 1 (2026-12-16).** The user's request of 2026-12-16, an MCP server on top

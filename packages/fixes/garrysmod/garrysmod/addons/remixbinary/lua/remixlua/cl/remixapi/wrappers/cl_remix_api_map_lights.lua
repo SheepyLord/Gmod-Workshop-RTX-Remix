@@ -48,6 +48,20 @@ local pos_jitter_amount = CreateClientConVar("rtx_api_map_lights_position_jitter
 
 -- Trace mask constants (use GMod globals if available, otherwise define them)
 local TRACE_MASK_SOLID = MASK_SOLID or 0x200400B -- CONTENTS_SOLID | CONTENTS_MOVEABLE | CONTENTS_WINDOW | CONTENTS_MONSTER | CONTENTS_GRATE
+
+-- Traces that answer nil (local change of the RTX package, 2026-12-17). On Garry's Mod's dev branch (build
+-- 27327625) util.TraceHull answers nil for a while after a map's InitPostEntity: the first pass below then stopped at
+-- its first light with "attempt to index local 'trace'", and the map kept none of its lights. Every trace of this file
+-- goes through these: an answer of nil counts as a trace that hit nothing, and the first pass waits for traces.
+local TRACE_NO_HIT = {Hit = false, StartSolid = false, AllSolid = false, Fraction = 1}
+local function traceHull(data) return util.TraceHull(data) or TRACE_NO_HIT end
+local function traceLine(data) return util.TraceLine(data) or TRACE_NO_HIT end
+local function tracesAnswer(pos)
+    local hull = util.TraceHull({start = pos, endpos = pos, mins = Vector(-4, -4, -4), maxs = Vector(4, 4, 4),
+        mask = TRACE_MASK_SOLID})
+    local line = util.TraceLine({start = pos, endpos = pos + Vector(0, 0, 1), mask = TRACE_MASK_SOLID})
+    return hull ~= nil and line ~= nil
+end
 local rect_rotation_x = CreateClientConVar("rtx_api_map_lights_rect_rotation_x", "0", true, false, "X rotation offset for rectangle and disk lights")
 local rect_rotation_y = CreateClientConVar("rtx_api_map_lights_rect_rotation_y", "0", true, false, "Y rotation offset for rectangle and disk lights")
 local rect_rotation_z = CreateClientConVar("rtx_api_map_lights_rect_rotation_z", "0", true, false, "Z rotation offset for rectangle and disk lights")
@@ -823,7 +837,7 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
     -- TraceHull is better at detecting if we're inside geometry
     if not isInSolid then
         local hullSize = 4 -- Small hull to detect tight spaces
-        local trace = util.TraceHull({
+        local trace = traceHull({
             start = pos,
             endpos = pos, -- Zero-length trace to check current position
             mins = Vector(-hullSize, -hullSize, -hullSize),
@@ -923,7 +937,7 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
         }
         
         for _, dir in ipairs(directions) do
-            local trace = util.TraceLine({
+            local trace = traceLine({
                 start = pos,
                 endpos = pos + dir * checkDist,
                 mask = TRACE_MASK_SOLID, -- Check all solid geometry
@@ -978,7 +992,7 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             -- Check via hull trace
             if isValid then
                 local hullSize = 4
-                local trace = util.TraceHull({
+                local trace = traceHull({
                     start = testPos,
                     endpos = testPos,
                     mins = Vector(-hullSize, -hullSize, -hullSize),
@@ -1023,7 +1037,7 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             -- CRITICAL: Check if path from stuck position to candidate is clear
             -- This prevents pushing lights through walls to the other side
             if isValid then
-                local pathTrace = util.TraceLine({
+                local pathTrace = traceLine({
                     start = pos,
                     endpos = testPos,
                     mask = TRACE_MASK_SOLID,
@@ -1077,7 +1091,7 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             -- Check via hull trace
             if isValid then
                 local hullSize = 4
-                local trace = util.TraceHull({
+                local trace = traceHull({
                     start = testPos,
                     endpos = testPos,
                     mins = Vector(-hullSize, -hullSize, -hullSize),
@@ -1123,7 +1137,7 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
             -- CRITICAL: Check if path from stuck position to candidate is clear
             -- This prevents pushing lights through walls to the other side
             if isValid then
-                local pathTrace = util.TraceLine({
+                local pathTrace = traceLine({
                     start = pos,
                     endpos = testPos,
                     mask = TRACE_MASK_SOLID,
@@ -1144,7 +1158,7 @@ local function validatePositionAgainstGeometry(pos, classname, lightDir)
                     Vector(0,0,1), Vector(0,0,-1),
                 }
                 for _, d in ipairs(checkDirs) do
-                    local tr = util.TraceLine({
+                    local tr = traceLine({
                         start = testPos,
                         endpos = testPos + d * checkDist,
                         mask = TRACE_MASK_SOLID, -- Check all solid geometry
@@ -2480,10 +2494,21 @@ hook.Add("InitPostEntity", "rtx_api_map_lights_AutoProcess", function()
     local delay = math.max(0, autospawn_delay:GetFloat())
     timer.Simple(delay, function()
         if not autospawn:GetBool() then return end
-        local lp = LocalPlayer and LocalPlayer() or nil
-        if not IsValid(lp) then return end
-        lastSpawnedMap = map
-        batchCreateRTXLights()
+        -- Wait, every half second for up to 30 s, until traces answer (the dev branch's nil right after a map's start).
+        local tries = 0
+        local function run()
+            if (game.GetMap() or "") ~= map or lastSpawnedMap == map then return end
+            local lp = LocalPlayer and LocalPlayer() or nil
+            if not IsValid(lp) then return end
+            if not tracesAnswer(lp:EyePos()) and tries < 60 then
+                tries = tries + 1
+                timer.Simple(0.5, run)
+                return
+            end
+            lastSpawnedMap = map
+            batchCreateRTXLights()
+        end
+        run()
     end)
 end)
 

@@ -31,6 +31,11 @@ LuaJIT):
   `envBrightnessMult()` reads that setting (0 while `Light2RTX.SetEnvMuted` holds a mute), `SetEnvMuted` updates the
   sun lights when the first mute comes or the last goes and runs no command, and the RT light writes the setting
   nowhere.
+- `test_the_map_lights_survive_traces_that_answer_nil`: Garry's Mod's dev branch (build 27327625, 2026-12-17)
+  answered `util.TraceHull` with nil for a while after a map's start, and the map lights' first pass stopped at its
+  first light. Every trace of `cl_remix_api_map_lights.lua` goes through `traceHull`/`traceLine` (three hull and
+  four line traces), which read nil as no hit, and the first pass asks `tracesAnswer` before it marks the map done;
+  the helper block runs under LuaJIT with stubs that answer nil, then a hit, then nil again.
 
 Run from `tools\`: `python -m unittest tests.test_remix_light_limits -v` (or `tools\test.ps1`). No game, network,
 Workshop upload or profile change; scratch in `out\tmp`. Exit follows unittest.

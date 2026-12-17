@@ -6,6 +6,14 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Map lights on Garry's Mod's dev branch (2026-12-17)
+
+- **On Garry's Mod's dev branch, a map's lights are path traced again.** For a while after a map starts, the dev
+  branch's game answers some traces with nothing, where the RTX fixes' map lights checked their first light's place;
+  the check stopped with "attempt to index local 'trace'" and the map kept none of its lights. The map lights now
+  wait until the game answers traces, and a trace that answers nothing counts as one that hit nothing. The public
+  branch, where traces always answered, behaves as before.
+
 ### The dev branch's test copy refreshed every day (2026-12-17)
 
 - **For developers, not in the RTX package: every upload is now checked on the dev branch's build of the day.** The

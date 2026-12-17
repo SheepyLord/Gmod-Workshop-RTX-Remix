@@ -79,6 +79,42 @@ class RemixLightLimitTests(unittest.TestCase):
         self.assertNotIn('RunConsoleCommand("rtx_api_map_lights_env_brightness_mult"', rt)
         self.assertNotIn('RunConsoleCommand(ENV_BRIGHTNESS_CVAR', rt)
 
+    def test_the_map_lights_survive_traces_that_answer_nil(self):
+        # Garry's Mod's dev branch (build 27327625, 2026-12-17) answered util.TraceHull with nil for a while after a
+        # map's start: the first pass stopped at its first light ("attempt to index local 'trace'") and the map kept
+        # none of its lights. Every trace goes through helpers that read nil as no hit; the first pass waits for traces.
+        text = (LUA / 'remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights.lua').read_text(encoding='utf-8')
+        start = text.index('local TRACE_NO_HIT')
+        end = text.index('\nend', text.index('local function tracesAnswer')) + len('\nend')
+        helpers, outside = text[start:end], text[:start] + text[end:]
+        self.assertNotIn('util.TraceHull(', outside)
+        self.assertNotIn('util.TraceLine(', outside)
+        self.assertEqual((outside.count('traceHull({'), outside.count('traceLine({')), (3, 4))
+        auto = text[text.index('"rtx_api_map_lights_AutoProcess"'):]
+        self.assertLess(auto.index('tracesAnswer('), auto.index('lastSpawnedMap = map'))
+        script = Path(self.folder.name) / 'trace_helpers.lua'
+        script.write_text('\n'.join([
+            'local TRACE_MASK_SOLID = 1',
+            'local mt = {} mt.__add = function(a, b) return setmetatable({x = a.x + b.x, y = a.y + b.y, z = a.z + b.z}, mt) end',
+            'function Vector(x, y, z) return setmetatable({x = x, y = y, z = z}, mt) end',
+            'util = {TraceHull = function() return nil end, TraceLine = function() return nil end}',
+            helpers,
+            'local t = traceHull({}) assert(t.Hit == false and t.Fraction == 1 and t.StartSolid == false and t.AllSolid == false)',
+            'assert(traceLine({}).Hit == false and traceLine({}).Fraction == 1)',
+            'assert(tracesAnswer(Vector(0, 0, 0)) == false)',
+            'util.TraceHull = function() return {Hit = true, StartSolid = true, Fraction = 0} end',
+            'util.TraceLine = function() return {Hit = false, Fraction = 1} end',
+            'assert(traceHull({}).StartSolid == true)',
+            'assert(tracesAnswer(Vector(0, 0, 0)) == true)',
+            'util.TraceLine = function() return nil end',
+            'assert(tracesAnswer(Vector(0, 0, 0)) == false)',
+            'print("PASS trace_helpers")',
+        ]), encoding='utf-8')
+        result = subprocess.run([luajit(), str(script)], cwd=REPO, capture_output=True, encoding='utf-8',
+                                errors='replace', timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS trace_helpers', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

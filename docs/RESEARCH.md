@@ -14377,3 +14377,10 @@ per copy:
 - The same error on the dev build 27327625 of 2026-12-17 (the copy's first refresh by steamcmd, ADR 0417), with the
   published package `0.0.0-dev.20261217202501+1869e217`; everything else of that start passed. The branch still does
   it, so the default branch would get it with the dev branch's next changes.
+- **Only at a map's start.** Probes sent after the map had settled (20 s), on the same dev build: `util.TraceHull` is
+  the engine's own (`[C]`), and the zero-length 4-unit hull at the player's eyes, the same without a mask, one 0.01
+  and one unit long, line traces and the server realm's hull all answered a table; `rtx_api_map_lights_process` run
+  again then processed every light without an error. The first pass runs 1.5 s after `InitPostEntity`
+  (`rtx_api_map_lights_autospawn_delay`) and marks the map done before it starts, so the map kept none of its
+  lights for the session. The copy of the public build 27128702 answered every probe and never failed. Fixed in the
+  RTX fixes' Lua: every trace of the file reads nil as no hit, and the first pass waits until traces answer.

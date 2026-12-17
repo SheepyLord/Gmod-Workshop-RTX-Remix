@@ -264,6 +264,9 @@ struct PoseArrays {std::vector<btTransform> local,global,skin,effective;};
 struct PoseHooks {
     std::function<void(size_t bone,btTransform& global,btTransform& effective,const btVector3& rest,const btTransform* parentGlobal)> physics;
     std::function<bool(size_t bone)> driven;
+    // Physical fingers (hands/system.hpp): after the Source or physics pose, a finger bone takes its simulated
+    // turn and a hand bone its drawn lift; returns whether it replaced the bone's global transform.
+    std::function<bool(size_t bone,btTransform& global,const btTransform* parentGlobal)> override;
 };
 // Under Source control, the Source-driven bone each IK goal Source does not reach rides on as if
 // attached at rest (the chain's effector, or its nearest driven ancestor); -1 for other bones,
@@ -314,6 +317,7 @@ struct Soft {
 class World;
 struct Rig;
 class Secondary;
+namespace hands { class InstanceHands; }
 // Hardware-skinning rest data (morphed rest positions, 3 floats per vertex, and
 // the rest version at which each vertex last changed). Shared with native draws
 // that run on Source's render thread in queued mode: writers and the renderer's
@@ -351,6 +355,9 @@ struct Instance {
     double evaluateMs=0,deformMs=0;
     std::shared_ptr<Rig> sourceRig;
     std::unique_ptr<Secondary> secondary;
+    // Physical fingers (P1 of the RTX package's physical-fingers plan): set while Lua has this character's hands
+    // simulated; the frame steps them before the pose is evaluated.
+    std::unique_ptr<hands::InstanceHands> hands;
     std::string secondaryBroadphase;
     std::string secondaryBackend="reference";
     std::vector<int> sourceControl;

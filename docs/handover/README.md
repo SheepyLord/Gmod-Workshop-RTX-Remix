@@ -2,6 +2,14 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · Built P1: physical fingers for Model Hotloader ragdolls**, the user's "Start P1 here" on the
+  plan below: [physical-fingers-report.md](physical-fingers-report.md), [ADR 0418](../decisions/0418-physical-fingers-for-hotloader-ragdolls.md).
+  Off by default and not announced until the user's verdict: the fingers of the nearest ragdolls simulated on each
+  client in the Hotloader's natives (XPBD chains, the measured passive moments, gravity at each joint), resting on the
+  map, entities, other characters and the ragdoll's own body, pushing nothing; a palm-sized hand at spawn; posed hands
+  held. Three PoC runs: the first found a 2.7 fps cost beside dense meshes, fingers that never rested under gravity and
+  a test that moved nothing on the client; all three fixed and measured again. Branch `claude/physical-fingers-plan-ae98ae`,
+  not merged.
 - **2026-12-17 · Claude · Four branches merged**, the user's "Validate and Merge the passed branches to main" and
   their list: gmod-turbo's speed-ups (ADRs 0403-0406; the disconnect decision renumbered from 0402, the engine guard's
   modules rebuilt for it), the stacked ragdolls (ADR 0416), the join notice and the physical fingers plan, combined on

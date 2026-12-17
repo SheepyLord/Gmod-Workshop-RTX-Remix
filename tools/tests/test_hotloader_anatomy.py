@@ -82,6 +82,9 @@ class AnatomyTests(unittest.TestCase):
     def test_the_client_switch_and_posed_hands(self):
         self.run_lua('switch_client')
 
+    def test_physical_fingers_take_a_ragdoll_from_the_relaxed_fingers(self):
+        self.run_lua('fingers_physical')
+
     def test_a_still_ragdoll_sleeps_until_woken(self):
         self.run_lua('rest')
 

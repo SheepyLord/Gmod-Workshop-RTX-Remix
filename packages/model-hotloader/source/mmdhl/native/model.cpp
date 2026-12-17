@@ -1,6 +1,7 @@
 #include "light_overlaps.hpp"
 #include "backface_twins.hpp"
 #include "runtime.hpp"
+#include "hands/system.hpp"
 #include "import_error.hpp"
 #include "presentation_matrix.hpp"
 #include <nanoem_p.h>
@@ -547,6 +548,7 @@ void evaluatePose(const Model& m,const std::vector<btTransform>& manual,const st
         global[i]=frame?*frame*t:t;
         if(controlled(i))global[i]=(*sourcePose)[i];
         else if(hooks&&hooks->physics)hooks->physics(i,global[i],effective[i],rest,b.parent>=0?&global[b.parent]:root); // a root's frame is the pelvis carrier, as in SpringSystem
+        if(hooks&&hooks->override)hooks->override(i,global[i],b.parent>=0?&global[b.parent]:root);
         if(sourceControl){effective[i]=frame?frame->inverse()*global[i]:global[i];effective[i].getOrigin()-=rest;}
         skin[i]=global[i]*btTransform(btQuaternion::getIdentity(),-b.position);
     }};rebuild();
@@ -582,8 +584,10 @@ void Instance::evaluate(bool physics){
         };
         hooks.driven=[&](size_t i){return drivers[i]>=0||(secondary&&secondary->drives(i));};
     }
+    if(hands&&hands->usable())hooks.override=[&](size_t i,btTransform& g,const btTransform* parentGlobal){return hands->overrideBone(i,g,parentGlobal);};
+    const bool hooked=physics||bool(hooks.override);
     // Evaluate in place: feedback reads the live `local` array for mode-2 bodies.
-    evaluatePose(*model,manual,expandedMorphs(),sourceRig?&sourceControl:nullptr,sourceRig?&sourcePose:nullptr,physics?&hooks:nullptr,local,global,skin,effectiveScratch,sourceRig?sourceRig->bones[0].mmd:-1);
+    evaluatePose(*model,manual,expandedMorphs(),sourceRig?&sourceControl:nullptr,sourceRig?&sourcePose:nullptr,hooked?&hooks:nullptr,local,global,skin,effectiveScratch,sourceRig?sourceRig->bones[0].mmd:-1);
     evaluateMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
 }
 void Instance::ensureSnapshot(){if(!snapshot||poseDirty)publish(owner->time);}

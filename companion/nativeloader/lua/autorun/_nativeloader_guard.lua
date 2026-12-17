@@ -665,6 +665,7 @@ lua/mmdhl/entity_editor.lua
 lua/mmdhl/faceposer.lua
 lua/mmdhl/file_access.lua
 lua/mmdhl/first_person.lua
+lua/mmdhl/hands.lua
 lua/mmdhl/i18n.lua
 lua/mmdhl/installation.lua
 lua/mmdhl/installation_ui.lua

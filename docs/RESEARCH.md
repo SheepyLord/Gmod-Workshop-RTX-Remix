@@ -14387,3 +14387,43 @@ per copy:
   fix (package `0.0.0-dev.20261217213922+379a638b`) the dev copy's first pass found the map's 137 lights at its start
   without an error; on the public copy, whose light updater leaves the pass to a command, `rtx_api_map_lights_process`
   found the same 137 as before.
+
+
+## Physical fingers P1 in the PoC (2026-12-17, Claude; [report](handover/physical-fingers-report.md), [ADR 0418](decisions/0418-physical-fingers-for-hotloader-ragdolls.md))
+
+Measured with the Model Hotloader's own character as ragdolls on gm_construct, RTX on, 1920x1080; the probe read each
+hand's state through `GetHandsInfo` every frame. Scratch driver and evidence: the worktree's `out/pf` (untracked).
+
+- **Gravity in an XPBD chain:** added to each segment's velocity before the joints' projection, gravity was shared
+  between neighbouring segments by mass, while the passive moments were solved joint by joint as implicit impulses;
+  the light end segments never came to rest (0.47 degrees a frame at a fixed 60 Hz, 0.6-0.9 with frames of 8-20 ms,
+  under the game's 600 units/s2; none without gravity). Gravity as each joint's moment (the weight of the segment and
+  those below it about the joint), beside the implicit spring and damper, rests: the hand sleeps after 0.8 s.
+- **Frozen bodies do not reach the client:** a frozen ragdoll body moved on the server with `SetPos`/`SetAngles` each
+  tick leaves the client's ragdoll where it was (the client's bones read 0 degrees of wrist turn through a 35 degree
+  shake); bodies with motion enabled moved by velocity towards a target each tick do reach it.
+- **A run's hidden HUD hides overlays drawn after it:** `poc_session.py --hide-hud` sets `cl_drawhud 0`, and
+  `PostDrawHUD` does not run; a probe sets it to 1 around a screenshot of such an overlay.
+- **`near` and `far` are empty macros** of the Windows headers: a variable of either name does not compile in a
+  translation unit that includes them.
+- **What a hand meets (before the box was fixed to the hand):** a 54 cm box round the wrist took 17,000-23,000 of a
+  character's triangles where a hand lay against its own hip, and a candidate box grown by `dt` times 1 m/s took 10 cm
+  more at 10 frames a second; the hand cost 300-750 ms a step and the game 2.7 frames a second (75.7 with the fingers
+  off). The same scenes with the box round the fingers and 96-triangle pieces of each bone's triangles: 0.05 ms a hand
+  step on its own, 1.3-2.0 ms a hand (20-50 at worst) for a hand buried in another character in a pile of five, 30.6
+  frames a second against 84.5.
+- **Relaxed fingers, measured (run 2):** at rest, hanging at the side, the index finger's joints read 48, 35 and 18
+  degrees and the middle finger's 56, 38 and 16 (rests 49/38/21 and 58/43/21 less gravity); the body bounced 15 cm at
+  2 Hz (about 24 m/s2 at the peaks) swung the index MCP between 38 and 54 degrees and its PIP between 24 and 55, back at
+  rest 0.4 s after the bounce; the wrist turned 17 degrees each way at 2 Hz curled the fingers as it extended and opened
+  them as it flexed (tenodesis) and they rested 0.4 s after.
+- **A palm box beside the thumb:** a capsule inside the palm box pushed out of the box's nearest face swung a thumb lying
+  beside the palm about 2 degrees every frame, for good, while the fingers held to 0.1 degrees (run 3); only segments
+  clear of the box at the bind pose meeting it, and only out of its palm's side, the thumb held still (run 4).
+- **What a hand costs the frame** (run 4, `HandsFrameStats`): on one ragdoll 0.3 ms of hand steps (gathering, the lift
+  and the solver, summed over the workers) and 0.05-0.07 ms of evaluating its pose again; in the pile of five 14 ms of
+  hand steps and 0.33 ms of evaluation. The pose evaluated again for the fingers is not the cost; gathering and the
+  solver's search are.
+- **A hand on its own body** (run 4): the right arm laid over the body and held there by velocity, lowered 7 degrees at a
+  time; from the fourth height the fingers lay on the thigh, three or four touching it, the hand's whole step 0.5-0.8 ms
+  with 650-1,400 of the body's triangles near it.

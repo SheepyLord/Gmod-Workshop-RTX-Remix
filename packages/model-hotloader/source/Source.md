@@ -298,6 +298,48 @@ repository's changes for the rest of GitHub issue 29 ([ADR 0376](../../../docs/d
   `mmdhl_pinned_bone_tests`, tests `bone_scale` and `pinned_bones` on `native-chain.pmx`), and `tests/native_tests.cpp`'s
   collapsed column, which is now read instead of refused.
 
+## Changes made here (2026-12-17: physical fingers)
+
+`physical-fingers.patch` applies after `bone-tools.patch` and gives `mmdhl/` as it is now. It holds this repository's
+P1 of the physical fingers for Model Hotloader ragdolls, off by default
+([ADR 0418](../../../docs/decisions/0418-physical-fingers-for-hotloader-ragdolls.md),
+[plan](../../../docs/handover/physical-fingers-plan.md), [report](../../../docs/handover/physical-fingers-report.md)).
+Not in the origin repository:
+
+- `native/hands/core.hpp`, `native/hands/solver.cpp`: the finger solver, plain C++ on LinearMath. Substepped XPBD
+  (at least 240 substeps a second, at most 16 a frame and 8 in a frame slower than 30 a second): each segment a small
+  rigid body, the hand kinematic, two passes a substep of joints, limits and contacts; the passive moments (relaxed
+  rests moved by the wrist, stiffness, exponential ends, the MCP-PIP and PIP-DIP couplings as elastic elements, a
+  damping ratio of 0.6) and gravity as each joint's moment, implicit in its spring and damper, acting on the joint's
+  subtree; contacts against triangles from the side a segment came from, with friction, a pad allowance and pairs that
+  begin inside left alone or pushed out slowly; the thumb against the fingers and the fingers against the palm; sleep.
+- `native/hands/hands.hpp`, `native/hands/hand_model.cpp`: a character's hands from its carrier rig and mesh: the 15
+  finger segments of the carrier's finger bones, their flexion and spread axes, lengths (the last from a tip bone or
+  the mesh), capsules from each segment's own vertices, the passive constants, a palm box and the bones each hand
+  owns; `physicsMovedBones`, the bones hair and clothing physics moves.
+- `native/hands/system.hpp`, `native/hands/system.cpp`: an instance's hands (`Instance::hands`): each frame the hand's
+  drawn transform, the posed targets and what is near the fingers (every Model Hotloader character's drawn triangles
+  near them, its own body included less its own hand, hair and clothing the physics moves and hidden parts, each
+  bone's triangles in pieces of at most 96; the map's triangles; the entities Lua reports, rigid or skinned), the
+  drawn palm lifted out of what it sank into (at most 3 cm, eased), and the finger bones' local rotations for
+  `evaluatePose`; a real-time clock, a hand that jumps starting again.
+- `native/hands/map.hpp`, `native/hands/map.cpp`: a Source map's world brushes, displacements and static props from its
+  collision lumps (adapted from this repository's MIT `glass/native/bsp.cpp`), bounded reads; `native/hands/bvh.hpp`,
+  `native/hands/bvh.cpp`: a triangle tree for box queries; `native/hands/lzma/`: the LZMA SDK's decoder (public domain,
+  byte-identical to the repository's `third_party/lzma`; its README names the hashes), its own static library
+  `mmdhl_lzma`.
+- `native/runtime.hpp`, `native/model.cpp`: `PoseHooks::override`, called by `evaluatePose` after a bone's Source or
+  physics pose, which `Instance::evaluate` sets while the instance has usable hands; `native/physics.cpp` includes the
+  hands' header for the instance's destructor.
+- `native/module.cpp`: the client bindings `SetHands`, `GetHandsInfo`, `SetHandsEnvironment`, `SetHandsProps`,
+  `HandsMissingMeshes`, `HandsSetMesh`, `HandsLoadMap`, `HandsMapState` and `HandsStaticProps`; `PrepareFrame` steps an
+  instance's hands after its pose arrives and evaluates the pose again when they changed it.
+- `native/rig.cpp`: the fitter option `palmHands` (a spawn's option, so the rig's key changes with it): each hand
+  body's hull points past the knuckles brought back to the knuckles' plane, so the hand rests on its palm.
+- `tests/hands_solver_tests.cpp`, `tests/hands_map_tests.cpp`, `tests/hands_model_tests.cpp` (CMake targets
+  `mmdhl_hands_solver_tests`, `mmdhl_hands_map_tests`, `mmdhl_hands_model_tests`; tests `hands_solver`, `hands_map`,
+  `hands_model`) and their targets in `CMakeLists.txt`.
+
 ## Lua installation override (R21-B)
 
 `../overrides/installation.lua` replaces the add-on's `mmdhl/installation.lua` through

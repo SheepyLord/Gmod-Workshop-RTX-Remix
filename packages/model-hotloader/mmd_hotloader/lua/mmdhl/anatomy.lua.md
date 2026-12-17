@@ -17,8 +17,10 @@ includes this file in both realms after `physics_editor.lua`.
   entity. The console variables keep their `mmdhl_realistic_ragdoll` names, so players' saved settings carry over.
 - **Settings:** `A.SETTINGS`, the server's (replicated, archived): `mmdhl_realistic_ragdoll_limpness` (percent,
   default 100 since ADR 0298, 50 before), `_stiffness` (100), `_damping` (100), `_coupling` (100), `_legs`, `_arms`,
-  `_trunk` (100 each), `_sleep` (1), `_weights` (0, ADR 0298) and `_limits` (0, ADR 0299); `A.CLIENT_SETTINGS`, each player's own: `_fingers`
-  (1), `_finger_curl` (100) and `_finger_contact` (1). `A.Options` reads the server's once a tick into the factors
+  `_trunk` (100 each), `_sleep` (1), `_weights` (0, ADR 0298), `_limits` (0, ADR 0299) and `_physical_fingers` (0,
+  ADR 0418, [hands.lua](hands.lua.md)); `A.CLIENT_SETTINGS`, each player's own: `_fingers`
+  (1), `_finger_curl` (100) and `_finger_contact` (1), and the physical fingers' `mmdhl_physical_fingers_quality` (2),
+  `_range` (400), `_count` (4) and `_view` (0). `A.Options` reads the server's once a tick into the factors
   `A.Step` takes. [anatomy_ui.lua](anatomy_ui.lua.md) shows them all.
 - **Joint moments (server, and a client for its own client-side corpses):** `A.Eligible` takes a Model Hotloader
   ragdoll with the carrier's 18 bodies (a server's `prop_ragdoll`; a client's client-only ragdoll). `A.PlanFor` makes
@@ -96,7 +98,9 @@ includes this file in both realms after `physics_editor.lua`.
   ([active_hands.lua](active_hands.lua.md),
   [ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):
   the loop passes them by (`mmdhl.active.Hands.Holds`), and `A.LetFingers(ent)` puts back what this file set on one
-  entity and forgets it, so that it is set up afresh once it is this file's again.
+  entity and forgets it, so that it is set up afresh once it is this file's again. The same goes for a ragdoll whose
+  fingers the physical fingers' natives simulate (`mmdhl.hands.Holds`, [hands.lua](hands.lua.md), ADR 0418); the
+  client's sweep and the switch ask `mmdhl.hands.Refresh()` whether those run.
 - **Bodies the Dynamic Active Ragdoll drives ([ADR 0303](../../../../../docs/decisions/0303-active-ragdolls-with-delirium-physics.md)):** one system at a time per body.
   `A.Eligible` refuses a ragdoll marked `MMDHLActive`, and `A.Untrack(ent)` lets go of one the joints had at the tick
   it is taken ([active.lua](active.lua.md)); let go by the engine, it is a ragdoll the joints find again.

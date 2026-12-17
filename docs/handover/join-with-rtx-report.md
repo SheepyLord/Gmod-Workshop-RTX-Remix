@@ -27,7 +27,8 @@ package-only fix.
   errors and the companion showed English. With `sv_allowcslua 1` GMod fell back to the joiner's own, older copies.
 - **Fixed in the package** (ADR 0417): every client Lua file stays under the limit, checked by a new test; the
   translations are cut one language a file, the damage file in two; the companion's translations also come in parts
-  for the client realm. The post-fix run is [below](#after-the-fix).
+  for the client realm. With the host on the fixed package and the joiner on the published one, the joiner got all
+  of it, with no "no data" line and no Lua error ([below](#after-the-fix)).
 
 ## How it was checked
 
@@ -72,8 +73,11 @@ probes), and the main checkout's `out/gmod_mcp/sessions/20261217T1907*`, `202612
   exactly the globals the one did.
 - **The companion's translations** (`i18n_data.lua`, 324,330 by GMod): nine menu scripts (through the client module's
   verified reader) and two server scripts read the whole table from their own disk, so it stays. The package build
-  also writes it in parts, `nativeloader/i18n_data/<language>_<n>.lua` and `addons_<language>_<n>.lua`, at most
-  100,000 bytes of entries each (19 parts today, the largest 33,601 bytes); `nativeloader_i18n.lua` sends the parts and
+  also writes it in parts, `nativeloader/i18n_data/<language>_<n>.lua` and `addons_<language>_<n>.lua` in lower case,
+  each naming its language inside, at most 100,000 bytes of entries each (19 parts today, the largest 33,601 bytes).
+  The first build took the language from the file name, and the package's archive keeps names in lower case
+  (`zh-cn_1.lua`): Chinese would have been lost. Found in the built package before the game run; a LuaJIT test now runs
+  the real reader over lower-case parts. `nativeloader_i18n.lua` sends the parts and
   the new `nativeloader/i18n_parts.lua` instead of the whole table, and `i18n.lua` and `engine_guard_words.lua` read
   the table through `i18n_parts.lua`. The leftovers window still reads the whole table, which it does only in a local
   game (and, on the branch of the side session without RTX, only when it shows).
@@ -86,7 +90,25 @@ probes), and the main checkout's `out/gmod_mcp/sessions/20261217T1907*`, `202612
 
 ## After the fix
 
-(The run with the host on this branch's package and the joiner on the published one: below, once it ran.)
+Run 3: the host on a package built from this branch (`0.0.0-dev.20261217200210+42fa92d0`, built with
+`build_package.py` in a short worktree; 2,453 files, the 19 translation parts and the 15 new Lua files in it), the
+joiner on the published package, the same two joins.
+
+| Join | Host's `sv_allowcslua` | Files asked for | What the joiner had |
+|---|---|---|---|
+| 3A | 0 | 45 (43 sent, the two remaster `skybox.lua` refused) | no "datapack" line, no include error but the two older ones (NikNaks, the patcher), no Lua error |
+| 3B | 1 | 2 (the 43 were in the Lua cache from 3A) | the probe: the companion's translations through the host's `i18n_parts.lua`, six languages of 1,037 phrases and the six add-on catalogs; the importer with its nine languages, `DataRoot` and `RegisterI18N`; the material editor's seven locales of 1,141 phrases; Procedural Bodygroup Destruction's `ClearAllDamage`, `GetDamageHUDStatus` and the 31 handed-over locals; the tool and tab names registered |
+
+GMod's own sizes on that host: `sh_core.lua` 19,782 bytes, `cl_05_i18n.lua` 4,778, `cl_40_damage.lua` 54,871. The
+host's console had no error of the new files either (it ran them itself as the listen host). Evidence:
+`out/rj/run3/` and the main checkout's `out/gmod_mcp/sessions/20261217T2004*`, `20261217T200452Z-s2-x64`,
+`20261217T200626Z-s3-x64`.
+
+What the fix cannot do: a host whose package predates it still cannot send its large files, so a joiner who differs
+from such a host still loses them until both have a package with the fix.
+
+The package was not started on the dev branch's test copy and nothing was scanned with Windows Defender (ADR 0399):
+both belong to the upload, which is the coordinating session's.
 
 ## Found on the way, not fixed here
 
@@ -110,7 +132,13 @@ probes), and the main checkout's `out/gmod_mcp/sessions/20261217T1907*`, `202612
 
 ## State left
 
-- The PoC's `native-loader/config.json`, `cfg/client.vdf` and `cfg/server.vdf` and the K: copy's cfg files are put back
-  byte-exact from `out/rj/backup/` (the PoC's config names the `qi3` package again, as it did; its deployed generation
-  is the published package, as before). The loader was uninstalled from the K: copy and the copy checked against its
-  depot manifests (see below for the result).
+- The PoC's `native-loader/config.json`, `cfg/client.vdf` and `cfg/server.vdf` and the K: copy's `cfg` files are back
+  byte-exact from `out/rj/backup/`. The PoC's config names the `qi3` package again, as it did before this session; its
+  deployed generation (101) is now the test package of run 3, which its next start replaces with whatever its config
+  names. The test package stays at `K:\nl\rj\pkg\` until the merge.
+- The loader was uninstalled from the K: copy (`poc_session.py uninstall` with its two depot manifests: 2,878 files
+  verified, none missing or changed, `autoexec.cfg` the user's as before), its `native-loader` folder is the 61 files
+  it held before, and its Lua cache (`garrysmod/cache/lua`) the 505 files it held before: the 43 that run 3 downloaded
+  were removed, since that cache hid most of the version difference in run 2 and would hide it from a later test.
+- The short worktree `out\worktrees\rj` (the loader build, the test package's build, the gate) is still there; see
+  the notes for the gate.

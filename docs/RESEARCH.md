@@ -14419,6 +14419,14 @@ driven through the GMod MCP server.
   the client module's bootstrap ran every package add-on but the one holding `cl_rtx.lua` again from its catalog,
   since normal loading had set `NATIVELOADER_RTX_NORMAL_LOAD` and that rule leaves out only that add-on: the
   companion's start lines and its sky line twice in the console.
+- **After ADR 0417's split, with the host on the fixed package and the joiner on the published one** (host
+  `sv_allowcslua 0`): the joiner asked for 45 files, got all but the two remaster `skybox.lua`, and logged no "datapack"
+  line and no Lua error; with `sv_allowcslua 1` a probe found the companion's translations through the host's
+  `i18n_parts.lua` (six languages of 1,037 phrases, six add-on catalogs), the importer's nine languages, the material
+  editor's seven locales of 1,141 phrases and the damage code's both halves. GMod's sizes there: `sh_core.lua` 19,782,
+  `cl_05_i18n.lua` 4,778, `cl_40_damage.lua` 54,871 bytes.
+- **The package archive keeps file names in lower case** (`zh-cn_1.lua` for a part built as `zh-CN_1.lua`), so a
+  language code with capitals cannot come from a file name.
 - **The fixes' patcher never reaches a joiner from the server.** `cl_rtx.lua` includes `patcher/cl_init.lua`, which
   no server code sends (`sv_rtx.lua` sends `remixlua/` only, and only when the host's `sv_allowcslua` is 1 when its
   autorun runs): with the host's `sv_allowcslua 0` the joiner's include failed ("<nowhere>"), and the bootstrap

@@ -57,7 +57,8 @@ change with almost every update.
 4. **The companion's translations keep the whole table for the menu and the server**, which read it from their own
    disk (nine menu scripts through the client module's verified reader, the leftovers and Edit Bones scripts), and
    **add parts for the client realm**: the package build writes `nativeloader/i18n_data/<language>_<n>.lua` and
-   `addons_<language>_<n>.lua` (at most 100,000 bytes of entries each, about 25-34 KB compressed), the server sends
+   `addons_<language>_<n>.lua` in lower case, each naming its language inside (the package's archive keeps file names
+   in lower case), at most 100,000 bytes of entries each (about 25-34 KB compressed); the server sends
    them and `nativeloader/i18n_parts.lua` instead of the whole table, and `i18n.lua` and `engine_guard_words.lua` read
    the table through `i18n_parts.lua`. The leftovers window keeps reading the whole table, which it does only in a
    local game.
@@ -65,7 +66,10 @@ change with almost every update.
 ## Consequences
 
 - A player whose package differs from the host's gets the host's versions of these files, as of every other changed
-  file, instead of failed includes; the importer and the companion's translations work on such a host.
+  file, instead of failed includes: in the run with the host on the fixed package and the joiner on the published one,
+  the joiner received all 43 changed files it lacked and had the companion's translations, the importer, the material
+  editor's languages and both halves of the damage code, with no Lua error. A host whose package predates this still
+  cannot send its large files.
 - The package carries the companion's translations twice (the whole table and its parts, about 1.2 MB each); the
   build writes both from the same catalogs.
 - Authors of the package's add-ons split a client file before it reaches the limit; the test names it.

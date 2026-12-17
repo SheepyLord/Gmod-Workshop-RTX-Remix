@@ -6,6 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Friends on different versions of the RTX package (2026-12-17)
+
+- **A player whose RTX package is not the same version as the host's no longer loses the companion's translations,
+  the Advanced MMD Animation Player, the material editor's languages or the bodygroup damage in that game.** Garry's
+  Mod's server sends no client Lua file over 64 KB compressed. A friend with the same version runs their own copies of
+  the package's files, but one whose package was updated before or after the host's got the four largest without
+  their content: the motion player stopped with Lua errors and the RTX Remix tab and notices fell back to English
+  (seen with two copies of the game, the host refusing client Lua as Garry's Mod does by default). Those files are now
+  cut into smaller ones that a server sends (the translations one language a file), and a test keeps every client Lua
+  file of the package under the limit.
+  ([ADR 0417](docs/decisions/0417-client-lua-files-stay-under-garrys-mods-64-kb-limit.md))
+
 ### The dev branch's test copy refreshed every day (2026-12-17)
 
 - **For developers, not in the RTX package: every upload is now checked on the dev branch's build of the day.** The

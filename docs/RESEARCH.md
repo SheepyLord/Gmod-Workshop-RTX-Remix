@@ -14147,3 +14147,85 @@ the machine's 32 logical processors meanwhile, so only comparisons inside one la
 - studiorender's config byte `0x24` bit `0x02` (bSoftwareSkin, ADR 0400's layout) read `0x33` for static props in a
   console start; clearing that bit for a one-bone model's `R_StudioRenderFinal` sends its meshes to the hardware path
   for that draw only.
+
+## Physical fingers and toes: the rigs, the natives and the literature (2026-12-17, Claude; [plan](handover/physical-fingers-plan.md))
+
+Gathered for the plan; nothing built. **P**: read in the paper, its abstract or full text; **S(x)**: quoted by source x;
+**E**: this project's estimate; **C**: computed here.
+
+**The field library's rigs** (C; read only: each cached asset's `model.bin` (the PMX itself, `PMX ` magic) and
+`manifest.json` (`boneList` with every PMX bone's name, English name, parent and position), and each rig's `rig.json`):
+- 756 assets, two not PMX; 289 with rigs, 836 rigs. All 289 map the carrier's 30 finger bones from PMX bones
+  (`provenance` "PMX"), 14 of 8,670 unweighted. Unweighted tip bones (親指先, 人指先, 中指先, 薬指先, 小指先) in about 200;
+  grip helpers (人指握 ...) in 41; 41 with weighted bones of their own under the hand.
+- The carrier's `Toe0` maps to つま先 (the foot IK's target, unweighted) in 286 of 289, to 足先EX in 3. 足先EX in 276
+  (272 weighted), a child of the foot (`足首`/`足首D`). Five weighted toes in 142 (139 five, 3 four), every chain's root
+  a child of 足先EX; segments: 足親指 1 (102) or 2 (40), 足人指/足中指/足薬指 2 (120), 足小指 1 (104) or 2 (34).
+  足先EX lies a median 0.92 of the ankle-to-つま先 distance (10th-90th percentile 0.67-1.00).
+- Five-toe characters: the sock material's vertices are dominated by individual toe bones in 64 of 70, the shoe's in
+  80 of 128. Shoe materials in 191 of 289, sock materials in 101; 158 have a shoe, sock or barefoot morph (`Barefoot↓`
+  58, `高跟鞋+` 44, `鞋 OFF` 41, `[HighHeels]` 34); 190 hide some material by default.
+- The hand body (568 hands): `method` `calibrated_reference_convex` in 566 (`anatomical_reference` in 2), 12 hull
+  points, `needsReview` true in all, `confidence` 0.62-0.67. Registered by a similarity fit of the hand's 16 bones
+  (PMX to rig space): the hull reaches a median 0.99 of the straight fingers' reach (10th-90th percentile 0.93-1.07),
+  2.03 times the wrist-to-middle-MCP length; 4.18 cm thick (3.58-4.95); the thumb's vertices out of its side by a median
+  1.72 cm (0.73-2.99). The carrier's bones differ from a similarity of the PMX's by up to 0.75-1.8 units within a hand
+  (the fitted proportions), so these are approximate.
+- Vertices skinned to one hand (hand and finger bones): median 3,066 (1,481-11,600; most 31,643); to one foot's toe
+  bones 2,682 (177-10,677); a whole character 73,997 (34,822-158,577; most 641,543).
+- The PoC's library: four rigged characters, two with five toes, two with 足先EX alone.
+
+**The Hotloader's natives** (C, read in `packages/model-hotloader/source/mmdhl`):
+- A carrier-driven PMX bone takes the Source pose and skips the physics hook: `if(controlled(i))global[i]=(*sourcePose)[i];
+  else if(hooks&&hooks->physics)...` (`native/model.cpp:548-549`); a PMX body on such a bone is always a follower
+  (`native/secondary.cpp:379-383`); fingers and the toe are carrier slots (`native/humanoid_slots.hpp:18-33`).
+- The hair and clothing world: one Bullet 3.25 world per drawn character, client only, `TickSeconds=1./60`,
+  `MaxStepsPerInput=4` (`native/secondary.cpp:43-45`), 10 iterations by default divided by the distance tier; the scene
+  from the server's VPhysics capture (`native/bridge.cpp:241-304`), static objects as triangle soups, moving ones as
+  convex compounds; default collision `Character|Objects` = 6, so the map and static props are not mirrored
+  (`native/scene.hpp:12`); an external object collides only with dynamic bodies (`native/secondary.cpp:51-66`).
+- Hardware skinning by default (`mmdhl_gpu_skinning 1`, `lua/mmdhl/native_render.lua:33-37`); `Instance::drawnVertices`
+  rebuilds drawn vertices on the CPU (`native/model.cpp:638-651`).
+- Costs with four characters (gm_construct, 16 cores): the Hotloader's workers about 26 ms of CPU a frame for 4.8 ms of
+  accounted work (physics 3.0, skinning 1.8); main-thread natives 1.03 ms (perf-round-1-baseline.md).
+
+**Source**: Source SDK 2013's `RAGDOLL_MAX_ELEMENTS` is 24 (newer branches 32, S(Valve wiki)); GMod's own value was not
+checked. VPhysics' smallest mass is 0.1 kg (S). Neither matters for a split simulation.
+
+**Relaxed fingers** (beyond the ADR 0295 section above):
+- Knutson et al. 2000 (J Biomech 33:1675-1681; medians of 8, S(MyoHub's hand model draft, PR 139)): MCP moment =
+  intrinsic A1[e^(-k1(θ-θ1))-1] - A2[e^(k2(θ-θ2))-1] (A1 1.4, k1 0.068, θ1 -18; A2 1.6, k2 0.092, θ2 79.4; N cm,
+  degrees) plus an extrinsic part with A3 1.2, k3 0.042, θ3 = -0.8 w + 10.9, A4 0.8, k4 0.054, θ4 = -0.3 w + 40.9 (w the
+  wrist's flexion; the same form assumed, E). Rest (C, no gravity): 58.6 degrees with the wrist extended 60, 28.7 at
+  neutral, 4.8 flexed 60; stiffness at rest 0.025-0.066 N m/rad.
+- Tsakonas et al. 2023 (Healthc Technol Lett, P), relaxed fingers released and fitted: index K MCP 0.0366, PIP 0.0144,
+  DIP about 0.001-0.006 N m/rad; abduction about 0.10 (0.05-0.22); damping ratios 0.56-0.69 at every joint of every
+  finger; inertias proximal 1.2-4.7e-5, middle 2.6-11.5e-6, distal 0.4-2.3e-6 kg m2.
+- Kamper et al. 2002 (J Biomech 35:1581-1589, S): static cubics stiffer by 3-40 times than the above at PIP and DIP;
+  damping MCP 0.0142, PIP 0.0105, DIP 0.0081 N m s/rad (about ten times the damping-ratio route).
+- Li et al. 2006 (J Orthop Res 24:407-415): moving the MCP from 60 to 0 degrees raises the PIP's rest by more than 20
+  degrees and its stiffness by more than 50 % (P, abstract); 0.025 against 0.041 N m/rad (C from S).
+- Ueba et al. 2011 (J Hand Surg Am 36:1959-1964, P abstract): the oblique retinacular ligament supplies 25, 31, 18 and
+  3 % of the passive resistance to DIP flexion at PIP 0, 30, 60 and 90 degrees. Active DIP/PIP ratios 0.52-0.77
+  (Hahn 1995; Roda-Sales 2022); no passive ratio published.
+- Tenodesis in models: McFarland et al. 2023 (ARMS, P): MCP 0.54, PIP 0.13 degrees per degree of wrist; Binder-Markey &
+  Murray 2017: MCP about 0.87 (C from P); against Su 2005's measured 0.30, 0.43, 0.16.
+- Thumb: CMC axes 72.7 +- 8.4 degrees apart, not intersecting (Hollister 1992, S); Domalain 2010's passive CMC moments
+  (S); no measured MP or IP stiffness (Barry 2018 used the index's).
+- Geometry: index distal / middle / proximal length 21.8 / 26.7 / 43.8 mm, width 16.0 / 17.8 / 20.8, thickness 13.2 /
+  16.4 / 21.2 (Qin 2010, P); hand length 0.108 of stature (C from Lee 2008's means).
+- Contact: fingertip pulp force (b/m)(e^(mx)-1), m about 2.5 /mm, b 0.20-0.25 N/mm (Jindrich 2003, P); a pad
+  compresses 2-3 mm (Dzidek 2017, S(ContactOpt)); dry skin friction about 0.5 (Derler & Gerhardt 2012, S).
+- Toes: passive flexor torque from 22.6 +- 8.9 degrees of MTP dorsiflexion (big toe) and 16.2 +- 11.4 (others) (Wisdish
+  2025, P); first MTP quasi-stiffness about 0.2-0.6 N m/rad (S); all MTPs about 49 % stiffer with the ankle dorsiflexed
+  20 degrees, no change at 20 of plantarflexion (S); all toes 0.2166 kg (OpenSim Gait2392, P). Not found: a limp foot's
+  toe posture, the toes' IP stiffness, each toe's mass.
+
+**Methods and costs** (for the solver):
+- Capsule physics hands: 3 capsules a finger plus a palm box, PhysX: 0.6 ms for 6 phalanges in contact, 1.5 ms for 32
+  (Höll et al. 2018, P). The glass module's Jolt world steps 2,000 pieces in 0.31 ms (ADR 0084).
+- Substepping: many small steps with one iteration each beat few steps with many iterations (Macklin et al. 2019,
+  abstract P); XPBD's compliance is a joint's 1/stiffness directly (Macklin, Müller & Chentanez 2016, S).
+- Skin deformation (not planned): Brunel, Bénard & Guennebaud 2021's contact deformers are the closest match for pads
+  flattening and skin dimpling; Fast Projective Skinning costs 6.6 + 22 ms on the CPU for 3,801 vertices (Komaritzan &
+  Botsch 2019, P); a soft FEM hand 51 ms a frame (Verschoor 2018 as used by Sorli 2021, P).

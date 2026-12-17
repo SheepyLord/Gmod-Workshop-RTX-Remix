@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · Planned: physical fingers and toes for imported characters**, the user's request to plan an
+  enhancement of the Dynamic Ragdoll Collision Joint by discussion: [physical-fingers-plan.md](physical-fingers-plan.md).
+  Five rounds of questions: fingers that react to everything drawn (the map, props' meshes, other characters, the
+  character's own body) but push nothing, simulated on each client by dynamic one-way chains in a new subsystem of the
+  Hotloader's natives; a palm hull and a drawn hand lifted out of meshes; posed hands as held targets; toes Off, One or
+  Five by hand per model and per character. An offline survey of the field library's rigs (fingers, toes, socks and
+  shoes, the hand's paddle hull) and the literature behind the passive model. Nothing built.
 - **2026-12-16 · Claude · Props under RTX: where the CPU went**, the coordinating session's brief after the user's
   Frutiger Aero remaster: [props-cpu-report.md](props-cpu-report.md). gm_frutiger_aero's 3,738 static props held the
   frame at 5-6 fps with the GPU a quarter busy. Profiled by thread and function in the PoC: the runtime hashed every

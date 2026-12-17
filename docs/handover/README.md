@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · Planned: physical fingers and toes for imported characters**, the user's request to plan an
+  enhancement of the Dynamic Ragdoll Collision Joint by discussion: [physical-fingers-plan.md](physical-fingers-plan.md).
+  Five rounds of questions: fingers that react to everything drawn (the map, props' meshes, other characters, the
+  character's own body) but push nothing, simulated on each client by dynamic one-way chains in a new subsystem of the
+  Hotloader's natives; a palm hull and a drawn hand lifted out of meshes; posed hands as held targets; toes Off, One or
+  Five by hand per model and per character. An offline survey of the field library's rigs (fingers, toes, socks and
+  shoes, the hand's paddle hull) and the literature behind the passive model. Nothing built.
 - **2026-12-16 · Claude · A GMod MCP server for agents, milestone 1**, the user's request of 2026-12-16 relayed by
   the coordinating session, and the user's answers to the design questions: [gmod-mcp-report.md](gmod-mcp-report.md).
   `tools/gmod_mcp` and `.mcp.json`: 23 tools over stdio (standard library), one host per game on a hidden desktop

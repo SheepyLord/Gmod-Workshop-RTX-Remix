@@ -249,3 +249,25 @@ branch, commit `77521be7`, not merged:
   (`companion/tests/test_speedups.py`), the render guard's list of bundled paths. `mn.db` is left as it is (the menu
   writes rarely and the player's setting is not known at menu start), which narrows what the question described.
 
+**Checked in a game.** The gate passed (`tools\test.ps1 -Config Release` in a short worktree: conventions, 64 CTest
+tests, 2,926 Python tests). A package built from `77521be7` (`0.0.0-dev.20261217191121+555f6e39`, checked by `nlctl`),
+one launch on the copy of the public build under RTX (gm_flatgrass, 1920x1080), every switch flipped inside it:
+
+| What | Measured |
+|---|---|
+| The engine guard's part | `nlengineguard.threaded_cancel`: "installed by the other copy of this module" (the menu realm's copy), 3 slots |
+| `disconnect`, stalled `sound.PlayURL` | 0.90 s (stock: 25.6 s in the launches above); the console line once |
+| `disconnect`, three hung `http.Fetch` | 0.97 s (stock: 3.76-3.81 s) |
+| Quit with a stream pending | exit 0, the harness's normal quit, no crash report |
+| `cl.db` | `journal_mode=wal`, `synchronous=1`; an insert 0.010 ms (mean, 150) |
+| LuaJIT, 4,000 distinct hot functions | 1.74 µs a call as shipped, 5.85 µs with `nativeloader_luajit_limits 0`, 1.70 µs back at 1 |
+| 500 spawn icons, worst frame | 26.2 and 22.1 ms paced, 104.4 and 106.1 ms with `nativeloader_spawnicon_pacing 0` |
+
+The same launch on the dev branch's copy (ADR 0399): the part installed (3 slots); `disconnect` 0.87 s with a stalled
+stream and 1.06 s with three hung downloads; quit with a stream pending clean; `cl.db` in WAL, an insert 0.010 ms;
+4,000 hot functions 1.59 µs a call as shipped, 5.40 µs with the limits back; 500 icons, worst frame 27.1 and 21.9 ms
+paced, 104.4 and 102.2 ms without. Windows Defender (`tools/av_check.py`) found the package and its 2,426 unpacked files
+clean. Both copies were put back afterwards (the deployment rolled back, the loader uninstalled, their 2,901 and 2,870
+Steam files verified). The test package is kept outside the repository for a later try; the merge's own build is what
+the Workshop item would get.
+

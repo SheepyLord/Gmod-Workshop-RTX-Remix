@@ -2,7 +2,7 @@
 
 - **Status** Accepted 2026-12-17 (the user's choice after the [gmod-turbo validation](../handover/gmod-turbo-validation-report.md),
   which asked them because it changes the players' database files); built on the branch
-  `claude/gmod-turbo-validation-4adea4`, not merged.
+  `claude/gmod-turbo-validation-4adea4` and merged into `main` on 2026-12-17 at the user's word.
 - **Scope** The companion's Lua, client and server realms, RTX starts
   ([`client/nativeloader_sqlite.lua`](../../companion/nativeloader/lua/autorun/client/nativeloader_sqlite.lua.md),
   [`server/nativeloader_sqlite.lua`](../../companion/nativeloader/lua/autorun/server/nativeloader_sqlite.lua.md)).

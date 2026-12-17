@@ -2,7 +2,7 @@
 
 Made with the user on 2026-12-17 through five rounds of questions (below) and approved by them as written the same
 day ("Approve as written"). Nothing is built; P1 starts when the user asks for it. Branch
-`claude/physical-fingers-plan-ae98ae`; the plan is the deliverable, not merged, pushed or published.
+`claude/physical-fingers-plan-ae98ae`; the plan is the deliverable, merged into `main` on 2026-12-17 at the user's word (docs only).
 
 ## The request
 

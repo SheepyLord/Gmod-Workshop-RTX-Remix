@@ -5,8 +5,25 @@
 it. Measured under RTX in the copies of the public and dev builds and the PoC: the freeze when leaving a game with a
 stalled stream or hung downloads (25.6 s and 3.8 s, under 1.3 s with a prototype in the engine guard's way), spawn
 icons over several frames and LuaJIT's trace limits are worth building our own way; SQLite in WAL is the user's call;
-the rest measured too small. The user chose all four; built on the branch (ADRs 0403-0406), not merged.
+the rest measured too small. The user chose all four; built as ADRs 0403-0406 and merged into `main` on 2026-12-17 at the user's word.
 [Report](handover/gmod-turbo-validation-report.md).
+
+**Stacked ragdolls come to rest (2026-12-17).** The user's report of 2026-12-17: with the Dynamic Ragdoll Collision
+Joint, two stacked ragdolls twitched every 1-3 s and never came to rest. Its freeze put one ragdoll to sleep while the
+other lay awake against it, and the engine undid that with a kick to both; recorded tick by tick in the PoC. Ragdolls
+that touch are now put to sleep together once all of them have stopped (ADR 0416, package only); merged into `main` on
+2026-12-17 at the user's word. [Report](handover/realistic-ragdoll-report.md#stacked-ragdolls-that-kicked-each-other-awake).
+
+**A player without RTX joins without an error notice (2026-12-17).** Found by the GMod MCP server's two-copy check: a
+player without the loader who joined a game hosted with the RTX package got "The addon "nativeloader" is creating
+errors", the companion's leftovers window having read at load its translations, which the host sends without their
+content. It reads them only when it shows now (package only); merged into `main` on 2026-12-17 at the user's word.
+[Report](handover/join-without-rtx-report.md).
+
+**Planned: physical fingers and toes for imported characters (2026-12-17).** The user's request to plan, by
+discussion, physical fingers and toes as an enhancement of the Dynamic Ragdoll Collision Joint, approved after five
+rounds of questions: fingers that react to everything drawn and push nothing, simulated on each client in a new part
+of the Model Hotloader's natives; toes set up per model. Nothing built. [Plan](handover/physical-fingers-plan.md).
 
 **A GMod MCP server for agents, milestone 1 (2026-12-16).** The user's request of 2026-12-16, an MCP server on top
 of the debug module that lets an agent drive and play the game, and their answers: test copies only (to ship with the
@@ -35,7 +52,7 @@ in the future": nothing built. The project is a `d3d9.dll` proxy with DXVK for t
 runtime; five of its fixes are candidates to measure and then re-implement in the engine guard or the companion (the
 freeze when leaving a server with a hung download or stream, "Starting Lua" on servers with many Lua files, LuaJIT's
 machine-code area, SQLite in WAL mode, spawn icons over several frames); its culling and D3D9 cache would break path
-tracing. [Review](handover/gmod-turbo-review.md).
+tracing. [Review](handover/gmod-turbo-review.md). Continued on 2026-12-17: four of them built and merged (above).
 
 **Big rigid models under RTX (2026-12-16).** The coordinating session's brief after the user's Frutiger Aero remaster
 found every studio-model mesh of more than 32,767 vertices invisible under RTX; package only. The package's software

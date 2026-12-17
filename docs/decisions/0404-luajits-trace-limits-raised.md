@@ -1,7 +1,7 @@
 # 0404. LuaJIT's trace limits raised
 
 - **Status** Accepted 2026-12-17 (the user's choice after the [gmod-turbo validation](../handover/gmod-turbo-validation-report.md));
-  built on the branch `claude/gmod-turbo-validation-4adea4`, not merged.
+  built on the branch `claude/gmod-turbo-validation-4adea4` and merged into `main` on 2026-12-17 at the user's word.
 - **Scope** The companion's Lua, client and server realms, RTX starts
   ([`client/nativeloader_luajit.lua`](../../companion/nativeloader/lua/autorun/client/nativeloader_luajit.lua.md),
   [`server/nativeloader_luajit.lua`](../../companion/nativeloader/lua/autorun/server/nativeloader_luajit.lua.md)).

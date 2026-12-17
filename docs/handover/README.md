@@ -12,21 +12,27 @@
   p99 25-28 ms to 8.5 ms with 1,500 hot functions a frame (synthetic); WAL: a write 0.3 ms to 0.009 ms (the user
   decides). Not taken: `FindFile` (x86-64 only), cache writes (0.15 s), `CreateTransitionOps` (40-80 ms), LZMA level
   (nothing compressed), the GC drain (worse p99). The user chose all four: built on the branch as ADRs 0403-0406
-  (the engine guard's threaded cancel, the companion's spawn icons, trace limits and WAL), not merged.
+  (the engine guard's threaded cancel, the companion's spawn icons, trace limits and WAL), merged into `main` on 2026-12-17 at the user's word.
+- **2026-12-17 · Claude · Stacked ragdolls that kicked each other awake**, the user's report of 2026-12-17 (two
+  stacked ragdolls with the Dynamic Ragdoll Collision Joint twitched every 1-3 s and never came to rest):
+  [realistic-ragdoll-report.md](realistic-ragdoll-report.md#stacked-ragdolls-that-kicked-each-other-awake). The joint's
+  freeze put one ragdoll to sleep while the other lay awake against it, and the engine undid that with a kick to both;
+  ragdolls that touch are now put to sleep together (ADR 0416, package only). Merged into `main` on 2026-12-17 at the
+  user's word.
 - **2026-12-17 · Claude · A player without RTX who joins a game hosted with RTX**, the GMod MCP session's brief after
   its two-copy check showed the joining client the Model Hotloader's notice as a raw key:
   [join-without-rtx-report.md](join-without-rtx-report.md). Not with the current package: the whole package stands
   down on such a client since ADR 0395, checked with a second copy of the game joining the PoC. The same player still
   got Garry's Mod's "The addon "nativeloader" is creating errors": the companion's leftovers window included its 1.2 MB
   translations at load, which the host sends without their content; it reads them only for its window now. The four
-  largest client Lua files never reach a joining player; whether that matters for players with RTX is left open.
+  largest client Lua files never reach a joining player; whether that matters for players with RTX is left open. Merged into `main` on 2026-12-17 at the user's word.
 - **2026-12-17 · Claude · Planned: physical fingers and toes for imported characters**, the user's request to plan an
   enhancement of the Dynamic Ragdoll Collision Joint by discussion: [physical-fingers-plan.md](physical-fingers-plan.md).
   Five rounds of questions: fingers that react to everything drawn (the map, props' meshes, other characters, the
   character's own body) but push nothing, simulated on each client by dynamic one-way chains in a new subsystem of the
   Hotloader's natives; a palm hull and a drawn hand lifted out of meshes; posed hands as held targets; toes Off, One or
   Five by hand per model and per character. An offline survey of the field library's rigs (fingers, toes, socks and
-  shoes, the hand's paddle hull) and the literature behind the passive model. Nothing built.
+  shoes, the hand's paddle hull) and the literature behind the passive model. Nothing built. The plan merged into `main` on 2026-12-17 (docs only).
 - **2026-12-16 · Claude · A GMod MCP server for agents, milestone 1**, the user's request of 2026-12-16 relayed by
   the coordinating session, and the user's answers to the design questions: [gmod-mcp-report.md](gmod-mcp-report.md).
   `tools/gmod_mcp` and `.mcp.json`: 23 tools over stdio (standard library), one host per game on a hidden desktop

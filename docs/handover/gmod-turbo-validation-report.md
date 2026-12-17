@@ -234,7 +234,7 @@ merged only on the user's word.
 ## Built (2026-12-17)
 
 The user chose all four ("Disconnect fix", "Spawn icon pacing", "LuaJIT trace limits", "SQLite WAL"). Built on this
-branch, commit `77521be7`, not merged:
+branch, commit `77521be7`, and merged into `main` on 2026-12-17 at the user's word ([the merge](#merged-2026-12-17)):
 
 - **The engine guard** ([ADR 0406](../decisions/0406-pending-web-requests-and-streams-no-longer-hold-the-main-thread.md)):
   `engine_guard/threaded_cancel.{h,cpp}`, every realm's load, the three slots found by RTTI and their exact code, the
@@ -270,4 +270,13 @@ paced, 104.4 and 102.2 ms without. Windows Defender (`tools/av_check.py`) found 
 clean. Both copies were put back afterwards (the deployment rolled back, the loader uninstalled, their 2,901 and 2,870
 Steam files verified). The test package is kept outside the repository for a later try; the merge's own build is what
 the Workshop item would get.
+
+## Merged (2026-12-17)
+
+The user approved the merge on 2026-12-17 ("Validate and Merge the passed branches to main", then all four in the
+list), with three other branches: the stacked ragdolls (ADR 0416), a player without RTX joining without an error notice,
+and the physical fingers plan. They were combined on `integrate-2026-12-17` from `main` at `4f261975`. The disconnect
+decision was numbered 0402 on this branch; the GMod MCP server took 0402 on `main` first, so it is ADR 0406, renumbered
+only in the lines this branch added, and the engine guard's two modules were rebuilt for its console line
+(`tools/ci/repo_builds.py refresh`).
 

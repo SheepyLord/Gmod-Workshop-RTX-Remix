@@ -21,7 +21,9 @@ arguments)` validates the arguments, calls the handler and turns its answer (a v
   the game) and how.
 - **Chat** goes out in every mode as the player's own words: `gmod_console` sends `say ...` as typed, and
   `gmod_player say` goes through the server bridge in a game this copy hosts or as a console `say "<text>"` on another
-  server (`chat_text`: one line, at most 200 characters, `"` and `;` replaced). The first version refused chat in
+  server (`chat_text`: one line, at most 200 characters, `"` and `;` replaced). `pace_chat` spaces a session's
+  `say` lines 0.7 s apart: Source's `say` drops a player's line that comes within its talk interval (0.66 s in the
+  Source SDK) of the last, as a second line 0.1 s after the first was in check10. The first version refused chat in
   multiplayer; the user removed that on 2026-12-17.
 - **Convars** changed with `gmod_convar set` are recorded with their earlier value and put back by `gmod_quit`.
 - **Screenshots**: the game's own `jpeg <name> <quality>` (it captures the presented frame, path traced under RTX)

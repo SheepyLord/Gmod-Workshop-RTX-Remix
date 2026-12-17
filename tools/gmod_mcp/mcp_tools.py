@@ -659,6 +659,17 @@ def chat_text(text) -> str:
     return text.replace('"', "'").replace(";", ",")[:200]
 
 
+CHAT_INTERVAL = 0.7  # Source's say drops a player's line within TALK_INTERVAL (0.66 s in the SDK) of the last
+
+
+def pace_chat(session) -> None:
+    """Waits until a chat line of this session's player will not be dropped as too soon after its last one."""
+    wait = getattr(session, "last_say", 0.0) + CHAT_INTERVAL - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    session.last_say = time.monotonic()
+
+
 PRESS = {"jump": "jump", "attack": "attack", "attack2": "attack2", "use": "use", "reload": "reload", "duck": "duck",
          "crouch": "duck", "speed": "speed", "run": "speed", "walk": "walk", "zoom": "zoom"}
 
@@ -668,6 +679,8 @@ def t_player(ctx, args):
     action = args["action"]
     if session.mode in HOST_MODES:
         payload = {key: value for key, value in args.items() if key != "session"}
+        if action == "say":
+            pace_chat(session)
         return bridge(session, "server", "Player", payload)
     if session.mode != "client":
         need_host(session, "the player")
@@ -677,6 +690,7 @@ def t_player(ctx, args):
         if not text:
             raise ToolError("say needs text")
         with session.lock:
+            pace_chat(session)
             delivered = session.send([f'say "{text}"'])
         return {"said": text, "delivered": delivered, "route": "console say"}
     if action == "move":
@@ -917,7 +931,8 @@ def tools() -> list[proto.Tool]:
                       "seconds": {"type": "number"}, "rounds": {"type": "integer"}}, ["probe"]), t_probe, "Measure"),
         proto.Tool("gmod_console", "Send console commands as the player types them. Answers with the engine's "
                    "refusals (unknown command, needs sv_cheats 1, only the server's operator) and whether the "
-                   "player could open that gate.",
+                   "player could open that gate. The server drops a chat line sent too soon (about 0.7 s) after the "
+                   "player's last; gmod_player say waits for that.",
                    S({"session": SESSION, "commands": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 50},
                       "wait_seconds": {"type": "number"}}, ["commands"]), t_console, "Console"),
         proto.Tool("gmod_lua", "Run Lua and get its return values as JSON. server realm: a game this copy hosts "

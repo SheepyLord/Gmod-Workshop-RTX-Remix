@@ -84,6 +84,8 @@ the lock gone). Evidence: `out\gmod_mcp\check*` of this worktree and the session
 | check7-sp | single-player, RTX, the final code | 35 | all passed; the lock held from the start to the quit |
 | check8-join | the PoC as a listen server, the x86-64 test copy joining | 2 | its client gave up waiting for the lock (finding 3) |
 | check9-join | the same, after the fix | 25 | all passed: the PoC hosted (RTX), the x86-64 copy (same game version, without RTX) joined on this machine's network address |
+| check10-join | the same, after the user's changes of 2026-12-17 (the RTX package published that day on the PoC) | 30 | 29 passed: the joined copy's chat reached the host's `PlayerSay` and its client module loaded through `lua_run_cl`; a second chat line sent 0.1 s after the first never arrived ([below](#the-users-changes-of-2026-12-17)) |
+| check11-join | the same, with the tool pacing chat | 31 | all passed: the host heard three lines in order, two from `gmod_player say` back to back and one from the console a second later |
 
 What the runs showed:
 
@@ -158,6 +160,16 @@ event log and the `chat` reaction trigger record the local player's chat in sing
 (chat made one console line; chat on another server and through the bridge; a client module built on another server
 with a stand-in compiler).
 
+In the PoC, with the RTX package published on 2026-12-17 (`0.0.0-dev.20261217040340+6828d275`, which another session
+had deployed there for its own check), check10-join, the x86-64 copy joining the PoC's listen server, passed 29 of 30
+steps. The host's own `say` went through its bridge; the joined copy's `gmod_player say` reached the host's
+`PlayerSay` as typed, without the quotes; its client module built in 0.4 s and loaded through `lua_run_cl` with
+`Build`, `Hello` and `Sum`; a server module was refused as the operator's. The one failure: a console `say` sent
+0.1 s after the player tool's line never reached the host, which fits the Source SDK's talk interval (its `say` skips
+a player's line within 0.66 s of their last). So `gmod_player say` now spaces a session's lines 0.7 s apart, and
+`gmod_console`'s description says the server drops a line sent too soon. check11-join with that: all 31 steps passed,
+the host heard the three lines in order, and both copies were left clean.
+
 ## Not done, and limits
 
 - **Joining another server** was checked against a listen server of this machine only (check9), not a dedicated
@@ -180,8 +192,8 @@ shell: `python tools\gmod_mcp\session_check.py` (add `--players 2` or `--rtx off
 ## The merge (2026-12-17)
 
 - The user answered this session's "Merge the GMod MCP branch into main?" with "Merge it". The branch's five commits
-  went onto `origin/main` squashed into one, with this record as a second; the ADR became 0402, since the props round
-  had taken 0401 on `main` the day before. The shared documents merged additively: `CHANGELOG.md`, `docs/ROADMAP.md`
+  went onto `origin/main` squashed into one, followed by this record and by the paced chat with the checks after the
+  user's changes; the ADR became 0402, since the props round had taken 0401 on `main` the day before. The shared documents merged additively: `CHANGELOG.md`, `docs/ROADMAP.md`
   and `docs/handover/README.md` with this entry first, `docs/decisions/README.md` and `docs/RESEARCH.md` after the
   props round's; `AGENTS.md` names the milestone and this report.
 - New: `tools/gmod_mcp/` (with `tests/`), the repository's `.mcp.json`, ADR 0402, this report. Nothing in

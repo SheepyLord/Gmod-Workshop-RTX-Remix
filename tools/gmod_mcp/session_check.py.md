@@ -40,7 +40,8 @@ view shows the new map; then quit: a normal quit and nothing left in the copy. W
 copy joins (`client` mode), cheat commands are reported as needing `sv_cheats 1` that the player cannot set,
 `sv_cheats` and server Lua are refused as the server operator's, client Lua runs (`lua_run_cl`) or is refused naming
 `sv_allowcslua`, the player's keys move it, the host says something through its bridge, the joined copy's chat (the
-player tool's `say` and a console `say`) reaches the host's `PlayerSay`, a client binary module is built and loaded (or its load refused naming `sv_allowcslua`), a server
+player tool's `say` twice at once, paced by the tool, and a console `say` a second later) reaches the host's
+`PlayerSay` in order, a client binary module is built and loaded (or its load refused naming `sv_allowcslua`), a server
 module, teleporting and an NPC are refused, a screenshot works, the console read withholds lines, and the host's world view counts two players without naming them.
 
 ## Output and exit codes

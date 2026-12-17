@@ -298,10 +298,14 @@ def main(argv=None) -> int:
                  check=lambda v, e: not e)
             step("join-say", "gmod_player", dict(c, action="say", text="hello from the joined copy"),
                  check=lambda v, e: not e and v.get("route") == "console say" and all(v.get("delivered") or [False]))
-            step("join-chat", "gmod_console", dict(c, commands=["say second hello"], wait_seconds=2),
+            step("join-say-again", "gmod_player", dict(c, action="say", text="second hello"),
+                 check=lambda v, e: not e and v.get("route") == "console say")
+            time.sleep(1.0)  # the console's say is not paced: Source drops a line too soon after the player's last
+            step("join-chat", "gmod_console", dict(c, commands=["say third hello"], wait_seconds=2),
                  check=lambda v, e: not e and all(v.get("delivered") or [False]))
             step("host-heard-chat", "gmod_lua", dict(s, realm="server", code="return MCP_CHECK_HEARD"),
-                 check=lambda v, e: ok(v, e) and v.get("value") == ["hello from the joined copy", "second hello"])
+                 check=lambda v, e: ok(v, e) and v.get("value") == ["hello from the joined copy", "second hello",
+                                                                    "third hello"])
             step("join-module", "gmod_module", dict(c, action="build", name="joined", realm="client"),
                  check=lambda v, e: not e and v.get("ok") and ((v.get("load") or {}).get("ok") or
                                     "sv_allowcslua" in ((v.get("load") or {}).get("refused") or "")))

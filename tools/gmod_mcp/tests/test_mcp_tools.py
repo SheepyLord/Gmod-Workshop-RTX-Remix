@@ -5,6 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import mcp_protocol as proto
 import mcp_tools
@@ -124,6 +125,15 @@ class Multiplayer(unittest.TestCase):
         self.assertEqual((said["route"], said["said"]), ("console say", "hi, 'all'"))
         self.assertEqual(session.sent[-1], "say \"hi, 'all'\"")
         self.assertTrue(call("gmod_player", session, {"action": "say", "text": "  "})["isError"])
+
+    def test_chat_lines_are_paced(self):
+        for mode in ("client", "listen_host"):
+            session = FakeSession(mode)
+            with mock.patch("mcp_tools.time.sleep") as sleep:
+                call("gmod_player", session, {"action": "say", "text": "one"})
+                self.assertFalse(sleep.called)                  # nothing said before: no wait
+                call("gmod_player", session, {"action": "say", "text": "two"})
+            self.assertGreater(sleep.call_args[0][0], 0.5, mode)  # the second line waits out the interval
 
     def test_chat_on_a_hosted_server_goes_through_the_bridge(self):
         session = FakeSession("listen_host")

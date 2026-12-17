@@ -14176,3 +14176,11 @@ the runs are listed in [gmod-mcp-report.md](handover/gmod-mcp-report.md).
   accelerator's file hooks); no line about it in the console. Why was not looked into.
 - An RTX single-player session of about three minutes writes 1,200-1,900 console lines; with `-noworkshop` the menu
   prints `Mounted 0 of 0 workshop addons!`.
+- **Chat from a joined client** (2026-12-17, check10 and check11: the x86-64 copy on the PoC's listen server):
+  `say "<text>"` sent as console text reaches the host's `PlayerSay` hook as the text without its quotes. A second
+  line sent 0.1 s after the first never reached it; one sent a second later did, and so did two lines 0.7 s apart.
+  This fits the Source SDK's talk interval (its `say` skips a player's line within `TALK_INTERVAL`, 0.66 s, of their
+  last); GMod's own code was not looked at.
+- **A client module on another server** (the same runs): a `gmcl_<name>_b<n>_win64.dll` copied into the joined
+  copy's own `garrysmod/lua/bin` loads with `require` through `lua_run_cl` (the host had `sv_allowcslua 1`) in about
+  0.1 s.

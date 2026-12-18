@@ -1,9 +1,11 @@
 # Texture detail raised to High for an RTX session, and a warning where it is not (2026-12-18)
 
 Claude, a side session of the coordinating session, on the branch `claude/goofy-jang-634107` (from `origin/main` at
-`7f8bc117`). Decision: [ADR 0425](../decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md) (proposed).
-Package only: the companion's menu script, its translations and its LuaJIT harness. Nothing merged, pushed or
-published.
+`7f8bc117`). Decision: [ADR 0425](../decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md).
+Package only: the companion's menu script, its translations and its LuaJIT harness. Merged into `main` and
+published on 2026-12-18 on the user's "Merge and publish", with RTX Water's tag fix, whose decision became
+[ADR 0426](../decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md) (not 0424, as "For the merge"
+below expected: `main` took 0424 first).
 
 ## The brief
 

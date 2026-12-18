@@ -6,7 +6,8 @@ Texture Detail Medium (`mat_picmip 1`): the game loaded RTX Water's 16x16 tag te
 the map's own water faces or replaced the tags. No package change caused it: the tags have been the same since the
 first import, and at High or Very High the water is clear. The 19 tags of RTX Water and the 11 of the Poolrooms
 remaster now carry `TEXTUREFLAGS_NOLOD`, their hashes unchanged, held by a test; clear at Medium and Low in the PoC
-([ADR 0426](decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md), proposed, package only). Also
+([ADR 0426](decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md), package only; merged and
+published 2026-12-18 with the Texture detail raise below). Also
 found: runtime patch 0140 reads an old API client's material past its end (no visible effect found; a follow-up).
 [Report](handover/poolrooms-water-report.md).
 
@@ -19,8 +20,8 @@ companion's menu script (the menu realm may set `mat_picmip`; the game saves it 
 saved setting stays the player's), and ADR 0335's RTX Remix tab says so in one line; where it is not raised (a failed
 raise, the player's own lower choice, kept for later starts), the tab warns, counted on the warning sign with its own
 Dismiss. Checked in the copies of the x86-64, public and dev builds
-([ADR 0425](decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md)). Branch `claude/goofy-jang-634107`,
-for the coordinating session to merge on the user's word. [Report](handover/texture-detail-warning-report.md).
+([ADR 0425](decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md)). Merged and
+published 2026-12-18 on the user's word, with RTX Water's tag fix above. [Report](handover/texture-detail-warning-report.md).
 
 **Bookmarked: the Model Hotloader in starts without RTX (2026-12-17).** The user's report of 2026-12-17: the Hotloader
 said "its binary module is not installed" in a start without the loader, players should be able to use it without the

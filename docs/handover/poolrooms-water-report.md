@@ -1,8 +1,9 @@
 # RTX Water on gm_poolrooms: grey, noisy water at a lower Texture Detail (2026-12-18)
 
 Claude, a side session of the coordinating session, on the branch `claude/practical-torvalds-c34449`. Decision:
-[ADR 0426](../decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md) (proposed). Not merged, not
-pushed, nothing uploaded.
+[ADR 0426](../decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md) (0423 on the branch). Merged into
+`main` and published on 2026-12-18 on the user's "Merge and publish", with the Texture detail raise
+([ADR 0425](../decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md)).
 
 ## The brief
 

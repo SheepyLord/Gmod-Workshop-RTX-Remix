@@ -1,13 +1,15 @@
 # 0425. Texture detail raised to High for an RTX session, and a warning where it is not
 
-- **Status** Proposed 2026-12-18 (package only), from the coordinating session's brief after a player's report of grey,
+- **Status** Accepted 2026-12-18 (package only), from the coordinating session's brief after a player's report of grey,
   noisy water on gm_poolrooms, which Garry's Mod's Texture detail at Medium caused, and the user's answer relayed the
   same day to "Should RTX starts raise Texture Detail only when it's below High and only for the session, or always
-  set it to High?": "Only when below High". The coordinating session merges it on the user's word.
+  set it to High?": "Only when below High". Merged into `main` and published on the user's "Merge and publish" the same day, with
+  [ADR 0426](0426-tag-textures-keep-their-hash-at-every-texture-detail.md)'s fix of the tag textures.
 - **Scope** The companion's menu script `nativeloader/menu/requirements.lua` ([ADR 0335](0335-the-minimum-specification-and-gmods-warnings-under-rtx.md)'s
   RTX Remix tab), its translations and its LuaJIT harness. No loader, runtime or native module change.
-- **Number** 0425. 0424 is left for the Poolrooms fix's decision, numbered 0423 on its unmerged branch
-  (`claude/practical-torvalds-c34449`), which `main`'s 0423 took.
+- **Number** 0425. `main` took 0423 and 0424 while this branch was open; the Poolrooms fix's decision, 0423 on its
+  branch (`claude/practical-torvalds-c34449`), became [0426](0426-tag-textures-keep-their-hash-at-every-texture-detail.md)
+  at the merge.
 
 ## Context
 

@@ -4,12 +4,12 @@
 
 - **2026-12-18 · Claude · RTX Water's grey, noisy water at a lower Texture Detail**, a player's report relayed by the
   user (gm_poolrooms): [poolrooms-water-report.md](poolrooms-water-report.md),
-  [ADR 0426](../decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md) (proposed). Reproduced in the
+  [ADR 0426](../decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md). Reproduced in the
   PoC at Texture Detail Medium: the game halves RTX Water's tag textures, Remix loses their hashes, and the map's own
   water faces draw as grey noise over the water; no package change caused it. The 30 tags of RTX Water and the
   Poolrooms remaster carry `TEXTUREFLAGS_NOLOD` (hashes unchanged, a new test); clear at Medium and Low after. Also
   found: runtime patch 0140 reads an old API client's material past its end (no visible effect found; a follow-up).
-  A draft reply to the player is in the report. Branch `claude/practical-torvalds-c34449`, not merged.
+  A draft reply to the player is in the report. Merged and published 2026-12-18 (numbered 0423 on its branch).
 - **2026-12-18 · Claude · Texture detail raised to High for an RTX session**, the coordinating session's brief after the
   gm_poolrooms water report and the user's answer "Only when below High":
   [texture-detail-warning-report.md](texture-detail-warning-report.md). GMod's own Problems window has no check for
@@ -17,8 +17,8 @@
   refused commands leave it out, client Lua's do not) and the game saves it only on `mat_savechanges`, so the
   companion's menu script raises it for the session and the RTX Remix tab says so; a failed raise or the player's own
   lower level is warned about there, counted on the warning sign with its own Dismiss. The map's textures measured whole
-  after the raise and half without it; checked in the copies of the x86-64, public and dev builds; ADR 0425, on the
-  branch `claude/goofy-jang-634107`.
+  after the raise and half without it; checked in the copies of the x86-64, public and dev builds; ADR 0425, merged and
+  published 2026-12-18.
 - **2026-12-18 · Claude · ReShade in RTX sessions on the main branch**, GitHub issue 42 and the user's "Package now,
   loader later": [issue42-reshade-report.md](issue42-reshade-report.md). Released loaders read the game's ReShade only
   in `bin\win64`; on the main branches ReShade's setup puts it beside `gmod_win64.exe`. The engine guard makes RTX

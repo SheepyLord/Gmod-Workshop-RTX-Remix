@@ -1,12 +1,15 @@
 # 0426. Tag textures keep their Remix hash at every Texture Detail
 
-- **Status** Proposed 2026-12-18 (package only), from the coordinating session's brief on a player's report relayed by
+- **Status** Accepted 2026-12-18 (package only), from the coordinating session's brief on a player's report relayed by
   the user: "the water is gray and noisy, it's never translucent but the wave simulation does work" on the poolrooms
-  map. The user has seen the same.
+  map. The user has seen the same. Merged into `main` and published on the user's "Merge and publish" the same day,
+  with [ADR 0425](0425-texture-detail-raised-to-high-for-an-rtx-session.md)'s raise of Texture detail in RTX starts.
 - **Scope** Package data only: the 19 tag textures of RTX Water (`packages/fixes/.../rtx_water/materials/rtx_water`)
   and the 11 of the Poolrooms remaster (`.../gm_poolrooms_rtx/materials/poolrooms_rtx`) get one VTF header flag, and a
   test. No Lua, mod layer, loader, runtime or native module changes.
-- **Number** 0426: 0421 is left free, 0400-0415 are the unmerged character kits branch's.
+- **Number** 0426, numbered 0423 on its branch (`claude/practical-torvalds-c34449`): `main` took 0423 and 0424 while
+  it was open, and 0425 is the Texture detail raise's, merged first. 0421 is left free, 0400-0415 are the unmerged
+  character kits branch's.
 
 ## Context
 

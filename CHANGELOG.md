@@ -14,8 +14,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
   native module turned flat grey. The markers now keep their full size at every Texture Detail, and so do the
   Poolrooms remaster's own (its ceiling lights, caustics and void)
   ([ADR 0426](docs/decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md)).
-- **Keep Texture Detail at High or Very High for path tracing.** Map remasters' PBR materials, ToPBR and other RTX
-  Remix replacements of the game's own textures still only match the textures at the size they were made for.
+- **The game's own textures need High too**: map remasters' PBR materials, ToPBR and other RTX Remix replacements
+  of them only match those textures at full size, which is why RTX starts now raise Texture detail to High for the
+  session (below).
 
 ### Texture detail raised to High in RTX starts (2026-12-18)
 

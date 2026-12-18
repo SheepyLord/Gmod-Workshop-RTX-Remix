@@ -75,7 +75,7 @@ BACKGROUND_FLAGS = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROC
 # ships LICENSE and third_party/gmod/LICENSE as notices; .gitattributes sets the bytes a checkout
 # gives some of these (/LICENSE, the guard).
 REPO_INPUTS = ('companion', 'packages', 'tools/recipe_inputs.py', 'tools/loader_update_release.py', 'tools/inputs.py', 'tools/package_fixes.py', 'tools/package_runtime.py',
-               'tools/package_workshop.py', 'tools/package_content.py', 'tools/package_layout.py', 'tools/package_reshade.py', 'third_party/reshade',
+               'tools/package_workshop.py', 'tools/package_content.py', 'tools/package_layout.py', 'tools/windows_imports.py', 'tools/package_reshade.py', 'third_party/reshade',
                'tools/gmapack/gmapack.py', 'tools/workshop.json', 'tools/companion_i18n.py', 'LICENSE',
                'third_party/gmod/LICENSE', '.gitattributes', 'glass/addon', 'third_party/jolt/LICENSE',
                'fs_accel/addon', 'vr/addon', 'vr/input', 'third_party/openvr/LICENSE')

@@ -114,7 +114,8 @@ Needs `gh` signed in with read access to this repository, and Steam (as below).
    (exit 1, with the reason in the log). The build then checks again that `HEAD` is that commit.
 1. **Uncommitted changes.** It refuses when the packaging inputs in this repository (`REPO_INPUTS`)
    have uncommitted changes, which would otherwise go into the item: `companion/`, `packages/`,
-   `tools/inputs.py`, the four packagers, `package_workshop.py`, `package_layout.py`, `gmapack.py`, `companion_i18n.py`
+   `tools/inputs.py`, the four packagers, `package_workshop.py`, `package_layout.py`, `windows_imports.py` (it decides which native files a
+   package may carry, ADR 0423), `gmapack.py`, `companion_i18n.py`
    (it builds the shipped `i18n_data.lua`), `third_party/reshade`, `LICENSE` and
    `third_party/gmod/LICENSE` (shipped as notices), `.gitattributes` (it sets the bytes a checkout
    gives `/LICENSE` and the guard) and `workshop.json`, and the add-on folders and licences parts read

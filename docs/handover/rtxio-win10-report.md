@@ -55,7 +55,16 @@ the reason is only in the loader's log and `status.json`.
 
 ## Results
 
-<!-- filled after the package build and the starts -->
+- **The package** built from the branch, `0.0.0-dev.20261218185452+38a1784e` (2,459 files, 3,553,390,654 bytes):
+  the new check read every native file and found none with a Windows 11-only import; the manifest lists
+  `native/payload/runtime/rtxio.dll` at `5f9dfce5...4409` beside the merged `d3d9.dll` (`23a1f20e...b9eb`).
+- **Windows Defender** (`tools/av_check.py --copy --wait 300`): the `.gma` and its 2,461 unpacked files clean.
+- **The copy of the public build** (the PoC, build 27128702, loader 1.1.0): RTX active through `launcher_main`, the
+  runtime's `d3d9.dll` and `rtxio.dll` loaded from the deployed package's folder, gm_construct loaded, the map
+  lights' 137 lights, no Lua error, a normal quit, the copy put back clean.
+- **The copy of the dev build** (27327625, refreshed by its daily task at 06:00 the same morning): the same.
+- The publisher's test of its inputs found `tools/windows_imports.py` missing from `REPO_INPUTS`: added, so a
+  change to the check is a change to the package.
 
 ## Not tested
 

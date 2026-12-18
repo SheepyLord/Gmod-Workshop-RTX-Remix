@@ -2,6 +2,14 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-18 · Claude · RTX Water's grey, noisy water at a lower Texture Detail**, a player's report relayed by the
+  user (gm_poolrooms): [poolrooms-water-report.md](poolrooms-water-report.md),
+  [ADR 0426](../decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md) (proposed). Reproduced in the
+  PoC at Texture Detail Medium: the game halves RTX Water's tag textures, Remix loses their hashes, and the map's own
+  water faces draw as grey noise over the water; no package change caused it. The 30 tags of RTX Water and the
+  Poolrooms remaster carry `TEXTUREFLAGS_NOLOD` (hashes unchanged, a new test); clear at Medium and Low after. Also
+  found: runtime patch 0140 reads an old API client's material past its end (no visible effect found; a follow-up).
+  A draft reply to the player is in the report. Branch `claude/practical-torvalds-c34449`, not merged.
 - **2026-12-18 · Claude · Texture detail raised to High for an RTX session**, the coordinating session's brief after the
   gm_poolrooms water report and the user's answer "Only when below High":
   [texture-detail-warning-report.md](texture-detail-warning-report.md). GMod's own Problems window has no check for

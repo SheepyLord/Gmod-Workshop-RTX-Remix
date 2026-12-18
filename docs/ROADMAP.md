@@ -1,5 +1,15 @@
 # Roadmap
 
+**RTX Water at a lower Texture Detail (2026-12-18).** A player's report relayed by the user: grey, noisy water that is
+never translucent on the poolrooms map (gm_poolrooms), the waves still moving. Reproduced in the PoC at Garry's Mod's
+Texture Detail Medium (`mat_picmip 1`): the game loaded RTX Water's 16x16 tag textures at 8x8, so Remix no longer hid
+the map's own water faces or replaced the tags. No package change caused it: the tags have been the same since the
+first import, and at High or Very High the water is clear. The 19 tags of RTX Water and the 11 of the Poolrooms
+remaster now carry `TEXTUREFLAGS_NOLOD`, their hashes unchanged, held by a test; clear at Medium and Low in the PoC
+([ADR 0426](decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md), proposed, package only). Also
+found: runtime patch 0140 reads an old API client's material past its end (no visible effect found; a follow-up).
+[Report](handover/poolrooms-water-report.md).
+
 **Texture detail raised to High in RTX starts (2026-12-18).** The coordinating session's brief after the
 gm_poolrooms water report, widened the same day by the user's answer "Only when below High": Garry's Mod's Texture
 detail below High (`mat_picmip` 1 or 2) loads every texture without the VTF flag NOLOD without its top mip, so every

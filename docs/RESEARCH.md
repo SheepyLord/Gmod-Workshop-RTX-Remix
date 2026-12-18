@@ -14673,3 +14673,53 @@ Read in the PoC (the public build 27128702).
   Automatic language (`nativeloader/i18n.lua`, `remember()`), and nine menu scripts read it: 37 such errors at the
   main menu of one start, 48 from the load overlay during one map load
   ([report](handover/texture-detail-warning-report.md#found-on-the-way-menu-errors-from-an-empty-language-file-pre-existing-not-fixed-here)).
+
+## Texture Detail and the package's tag textures; RTX Water on gm_poolrooms (2026-12-18, Claude; [report](handover/poolrooms-water-report.md), [ADR 0426](decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md))
+
+Measured in the PoC (public build 27128702, loader 1.1.0, the published package `0.0.0-dev.20261218001514+b6db1972`,
+1920x1080, an RTX 5090), gm_poolrooms mounted from Workshop item 2849511871 after gm_construct, with a probe that
+switches RTX Water's settings inside one launch.
+
+- **Remix's hash of a tag texture is XXH64, seed 0, of its top mip's BGRA bytes.** All 19 of RTX Water's tags
+  (16x16, BGRA8888, VTF 7.2, flags 0x2000, five mips, no low-resolution image) hash to the values `cl_data.lua`
+  registers, and all 11 of the Poolrooms remaster's (8 caustics at 16x16; panel, void and water tags at 64x64) to
+  materials of its mod layer.
+- **Texture Detail below High drops the top mip of a texture without `TEXTUREFLAGS_NOLOD` (0x200).** Started with
+  `+mat_picmip 1` (Medium) the tags loaded at 8x8 (`ITexture:Width()` 8, `GetMappingWidth()` 16; the remaster's
+  64x64 tags at 32x32). At `mat_picmip 0` (High) they loaded whole; the PoC's public build also read 0 without a
+  launch flag, with 4294967295 (-1, Very High) in the registry. With the flag set they loaded
+  whole at 1 and 2 as well.
+- **What Remix then saw on gm_poolrooms' water:** the RTX fixes' texture tracker gave the water material the hashes
+  `0xC371B7437EAD18DF` (no category) and `0x2940A0EDAC0FB2DC`, XXH64 of the hide tag's 8x8 mip, in the static decal
+  category (4096) from the fixes' automatic categorisation. The hide tag's own hash, `0x6A9952E3BD87B9EC`, was not
+  drawn. Its other mips: 4x4 `0x1C60FCC28E1BAE3C`, 2x2 `0xF13C20A93C2237D9`, 1x1 `0x6CC965D4AFD2379A`.
+- **The picture:** with the native core, a grey-teal, noisy surface with the windows' reflections and no pool floor
+  through it (from above, an opaque beige plane); with Lua's meshes (`rtx_water_native 0`), flat dark grey.
+- **Setting `mat_picmip` for a test:** `client.dll` lists it among the convars Lua's `RunConsoleCommand` refuses (the
+  note on Source's preload pass), so the probe never set it; on the command line `+mat_picmip 1` works. The value lives in `HKCU\Software\Valve\Source\garrysmod\Settings` (`mat_picmip`,
+  `4294967295` for -1), which every install shares: a session started with `+mat_picmip 1` that sent `mat_picmip -1`
+  before its quit (`poc_session.py --before-quit-console`) left the registry's -1 as it was, read before and after.
+- **gm_poolrooms' water:** 172 faces on 6 planes, 7,102 of RTX Water's tiles (the native core); 33 water materials,
+  `maps/gm_poolrooms/poolrooms/poolroomswater_<x>_<y>_<z>` (one per cubemap patch) and
+  `poolrooms/poolroomswater_beneath`, shader `Water_DX60` in RTX starts, `$bumpmap` `gm_construct/water_13_dudv`,
+  originally `$normalmap` `gm_construct/water_13_normal`, `$flags` 0, `$fogcolor` 0.000057 0.002932 0.004560
+  (`GetVector` 0.012 0.071 0.086) and `$fogend` 150. Without the remaster's profile (Swimming pool, calm) RTX Water's
+  colour match picks Murky pond. The same Workshop item carries `gm_poolrooms_dark`, which has neither the profile nor
+  the remaster.
+- **The companion's first-run defaults** (`classic_defaults.lua`, the classic install's settings, ADR 0020) give
+  every player `rtx_water_custom 1` with the pool colour, clarity 150 and IOR 1.099, Calm waves on every map and no
+  splashes.
+- **Also found, not this report's cause: the runtime reads an old client's material past its end.** Runtime patch
+  0140 (the upstream merge of 2026-12-17) kept `hasTextureTransform` and `hasDlssControlMask` in
+  `toRtMaterialWithoutTexturePreload` (`rtx_remix_api.cpp`) but no longer uses them: every client's opaque and
+  translucent extensions are read up to `textureRotation`, though the texture transform arrived in 0.1000.2 and the
+  DLSS control mask in 0.1000.1. RTX Water's module, the RTX fixes' client module (its Lua material bindings, used by
+  the Advanced Material Editor's RTX bridge and Seamless Portals) and the debug module are all built against the fixes'
+  0.1000.1 header (`REMIXAPI_VERSION_PATCH 1`). In RTX Water's `SetMaterial` job (`gmcl_rtxwaterMain_win64.dll`) the
+  56-byte translucent struct sits at `rbp-41h` with the `MaterialInfo` right after it, so the runtime reads
+  `textureScale_hasvalue` from the low half of `info.pNext` (non-zero), the scale from a stack pointer's high half and
+  the material hash's low half (`0x65720001`, about 7.2e22), and the offset from the hash's high half (`0x52776174`,
+  about 2.7e11; the hash is "Rwater" + 1). It showed nothing in the PoC: instances in the AnimatedWater category skip
+  the material's texture transform (`rtx_instance_manager.cpp`), calm water has no texture, and Murky pond calm on the
+  native core looked like Murky pond calm on Lua's meshes. `s_apiVersion`, which the checks compare, is the version of
+  the last client to initialise.

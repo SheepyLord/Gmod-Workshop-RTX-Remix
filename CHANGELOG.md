@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX Water at a lower Texture Detail (2026-12-18)
+
+- **RTX Water is clear at Texture Detail Medium or Low too.** At a Texture Detail below High, Garry's Mod loaded
+  RTX Water's small marker textures at half their size, so RTX Remix no longer recognised them: the map's own water
+  showed through as a grey, noisy, opaque surface (reported on gm_poolrooms), and water drawn without RTX Water's
+  native module turned flat grey. The markers now keep their full size at every Texture Detail, and so do the
+  Poolrooms remaster's own (its ceiling lights, caustics and void)
+  ([ADR 0426](docs/decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md)).
+- **Keep Texture Detail at High or Very High for path tracing.** Map remasters' PBR materials, ToPBR and other RTX
+  Remix replacements of the game's own textures still only match the textures at the size they were made for.
+
 ### Texture detail raised to High in RTX starts (2026-12-18)
 
 - **New: an RTX start raises Garry's Mod's Texture detail to High for the session when it is set below High.** At

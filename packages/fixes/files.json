@@ -1404,6 +1404,306 @@
     "dirty": false
    },
    "imported": "2026-12-14T00:01:43+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/hidden.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\hidden.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_clear_calm.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_clear_calm.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_clear_ripple.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_clear_ripple.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_clear_swell.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_clear_swell.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_lake_calm.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_lake_calm.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_lake_ripple.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_lake_ripple.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_lake_swell.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_lake_swell.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_muddy_calm.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_muddy_calm.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_muddy_ripple.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_muddy_ripple.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_muddy_swell.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_muddy_swell.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_murky_calm.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_murky_calm.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_murky_ripple.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_murky_ripple.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_murky_swell.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_murky_swell.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_ocean_calm.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_ocean_calm.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_ocean_ripple.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_ocean_ripple.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_ocean_swell.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_ocean_swell.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_pool_calm.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_pool_calm.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_pool_ripple.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_pool_ripple.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_pool_swell.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\rtx_water\\materials\\rtx_water\\w_pool_swell.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_1.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\caustic_1.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_2.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\caustic_2.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_3.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\caustic_3.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_4.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\caustic_4.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_5.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\caustic_5.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_6.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\caustic_6.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_7.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\caustic_7.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_8.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\caustic_8.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/panel_tag.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\panel_tag.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/void_tag.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\void_tag.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/water_tag.vtf": {
+   "source": "<repo>\\.claude\\worktrees\\practical-torvalds-c34449\\out\\poolwater\\nolod\\garrysmod\\garrysmod\\addons\\gm_poolrooms_rtx\\materials\\poolrooms_rtx\\water_tag.vtf",
+   "git": {
+    "repository": "<repo>/.claude/worktrees/practical-torvalds-c34449",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
+    "dirty": false
+   },
+   "imported": "2026-12-18T19:07:16+00:00"
   }
  },
  "files": {
@@ -1555,91 +1855,91 @@
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_1.vtf": {
    "size": 1444,
-   "sha256": "6d66516d0aff4eb316680096592c32fed775d20ece5de0bc4c249ffcf1dbeb7c",
-   "mtime_ns": 1793013925673453700,
+   "sha256": "3475d709877eabfe080e46365f86abf1b18eeb0b79c160ebb8c50cb9adcdb185",
+   "mtime_ns": 1797620816227729000,
    "stored": "xz",
    "stored_size": 948,
-   "stored_sha256": "f48840b8d9d006d58603e40e55ecb03e38dc44cf9987e7a62a17da439d5e399f"
+   "stored_sha256": "b2f6d89752b76e702edfa07a37c7f9ac34c851619c80f91d7d9a4c90298fd98f"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_2.vtf": {
    "size": 1444,
-   "sha256": "eac40ae1a48604d4379cea3c241052490ffc8d7fbc57c791524ccb5bd1ae298f",
-   "mtime_ns": 1793013925677960200,
+   "sha256": "75358c108bd1dfbeb69389d69a9e184ff6a5c82deb206f05e22218549a08bfbb",
+   "mtime_ns": 1797620816228229100,
    "stored": "xz",
    "stored_size": 948,
-   "stored_sha256": "328100f3eaccc5900f4d530da383309634271ab67d911119cf4e4af7d1af1234"
+   "stored_sha256": "a9a9b75c16b9b4bad89b709a7409829a2516a64fb3523b78a7b8ff384f4ccd2a"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_3.vtf": {
    "size": 1444,
-   "sha256": "e6029de99453de76b0a53bbb6b8ee344c10aa2654be671d50eaaed6b88c0aeb6",
-   "mtime_ns": 1793013925677960200,
+   "sha256": "e98346459bb520be0717be8a124e83b1d8716598016c363d439f8e06b8789dc1",
+   "mtime_ns": 1797620816228726100,
    "stored": "xz",
    "stored_size": 948,
-   "stored_sha256": "332775e076c826f54804d05cd3725a04b5eabc79751dd4459c50ed2eb0f4d4e6"
+   "stored_sha256": "630492a8292d7e6885a676bd03d9a78871a9350f32d207425d73c5adfa151eb7"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_4.vtf": {
    "size": 1444,
-   "sha256": "253f337b5153ca4a1a9ba39dda8d5246b68cd917bcb50ba59446072419fe5a87",
-   "mtime_ns": 1793013925678963100,
+   "sha256": "f517ece03e47cd0dfa4d5bc9612122aee1c9ea6778b6227f8eff61eab429ebe9",
+   "mtime_ns": 1797620816229226700,
    "stored": "xz",
    "stored_size": 956,
-   "stored_sha256": "2574e1546e01bf754e5729d5e3b22d3ecc837d699de4774a7d5eac16cf1956ed"
+   "stored_sha256": "942c9765081f550d8f6d27f637940f480ef227ecd53b6050f82bfc42d16badff"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_5.vtf": {
    "size": 1444,
-   "sha256": "7d0d166bc88537fdc4daf92334b58e5cbfd0b99bb07703914a83f11fdac815f2",
-   "mtime_ns": 1793013925678963100,
+   "sha256": "78637b9abcd5af5293a08364ba03b400587d1c4375c2f38daadea2c2b020af2e",
+   "mtime_ns": 1797620816229727000,
    "stored": "xz",
    "stored_size": 940,
-   "stored_sha256": "8cdda4779d4ee49cefb1b2d7536b0b9126d5232f645c6101befbf3c474c89355"
+   "stored_sha256": "c71b09849b01f72985a106fc5728666e0a28d6d703f4858d8bf734a7aad5ec27"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_6.vtf": {
    "size": 1444,
-   "sha256": "2f9f28ed07d8be19f87f33b081203c44bba629363dcc6a3acbd5648a71b36292",
-   "mtime_ns": 1793013925678963100,
+   "sha256": "e462106bacf89be58cc341ca74eae23e8c9ca6f74773d746d6dc75db571ea147",
+   "mtime_ns": 1797620816229727000,
    "stored": "xz",
    "stored_size": 948,
-   "stored_sha256": "009cdf1036f04337d6a6ded68f7ea0b9732a3a1574b6c6086760204d38221ee7"
+   "stored_sha256": "d303ab965852b7564d98155b6a55bc08e616ec94455c58f4a8089a079c2b999e"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_7.vtf": {
    "size": 1444,
-   "sha256": "e9f81e27a2ce60e3e0ff9c427b7e35c8ea0dd022985c8722dc08a799f902edfb",
-   "mtime_ns": 1793013925678963100,
+   "sha256": "405368d1808d34a7a2338fbbc07f6b546e85bb1847db702de4e5d5b2a1cc10d5",
+   "mtime_ns": 1797620816229727000,
    "stored": "xz",
    "stored_size": 944,
-   "stored_sha256": "f6be04f05837e665c986a404b14c3ffefac04bd2a56e611f4999e73cb58c608e"
+   "stored_sha256": "c399824759b8a7836aa060a21a02590257b3fa5c233a111893a492d6105110db"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/caustic_8.vtf": {
    "size": 1444,
-   "sha256": "3a10274a590c71cd0e2cfb4ddeab38f04b4c0c8eaf450af0adc2e4f030dd46a5",
-   "mtime_ns": 1793013925679964200,
+   "sha256": "0992747ffa467beefff4731aef3b2a81f2eba48e2f332a90654a9e55d405bb12",
+   "mtime_ns": 1797620816230730700,
    "stored": "xz",
    "stored_size": 944,
-   "stored_sha256": "969698748ce62092b45ef5027509a758c04bbce3f6362d338cbe7fcfcc99e51c"
+   "stored_sha256": "cc3de471434634c7760e5987c0537975a8e126106873646b9d2bdc6e0bfc52e3"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/panel_tag.vtf": {
    "size": 21924,
-   "sha256": "41f4a9a0f55f5811b68d82ee1d64678896f5e9691e894f0816fe8e6c18c9b5a9",
-   "mtime_ns": 1793009344536608900,
+   "sha256": "35c6fa684014ff88c7b99edae2a5a1e2a24019eca8d6ad81235396d3ea128c38",
+   "mtime_ns": 1797620816231235100,
    "stored": "xz",
    "stored_size": 280,
-   "stored_sha256": "73b3faa8576f2c957b3a796115d11a043b639dd3f6e679ea3d535de92924a183"
+   "stored_sha256": "3e085dff0966f852409c5ec85186350265edd63c39401c96ca8786d0cb7269a6"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/void_tag.vtf": {
    "size": 21924,
-   "sha256": "3b03c5c601e6919041258c6761f127ef1161dd7c9e675fd89775ce48a0a09463",
-   "mtime_ns": 1793008857646439200,
+   "sha256": "eb51b143c8d5b8e35202d25b8208adbed21fa69721bda62079d590a4cc393a59",
+   "mtime_ns": 1797620816231235100,
    "stored": "xz",
    "stored_size": 280,
-   "stored_sha256": "23dea538541bf5ddcd613a1434350338c5d180f71f343819dbf7f6db7d70ab5d"
+   "stored_sha256": "644750b5a051188139f414b0d6dac373353ff459ec2ede828888e5f70614df5b"
   },
   "garrysmod/garrysmod/addons/gm_poolrooms_rtx/materials/poolrooms_rtx/water_tag.vtf": {
    "size": 21924,
-   "sha256": "a801ae76a9ff37ac8ae9b68b90a5265374ef5a29b91d8465ae593ebb3241844b",
-   "mtime_ns": 1793008470257627700,
+   "sha256": "35fd68d778b684fbd37587973f0013d7bc9d5ce9ac21286a9b424e36a26ed689",
+   "mtime_ns": 1797620816231735400,
    "stored": "xz",
    "stored_size": 4212,
-   "stored_sha256": "dc69119a2b06fe7a0d359703d789ed3ea5bd86ac07b504e274d75d5843087127"
+   "stored_sha256": "33893ceaeef0ee70ea2879a6dac9651bd827b0cc31a605d8c499709e786d0b77"
   },
   "garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/HAMMER.md": {
    "size": 1530,
@@ -2843,155 +3143,155 @@
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/hidden.vtf": {
    "size": 1444,
-   "sha256": "8396589724499dfa1646dd83f03f35c042d5096088c0b8791183158ce2d21595",
-   "mtime_ns": 1793038174084276100,
+   "sha256": "7798d04f096fa8d05b4e7f9162ceab3c93a8b345bbc0de02ca75fbf9857efdd7",
+   "mtime_ns": 1797620816211647500,
    "stored": "xz",
    "stored_size": 908,
-   "stored_sha256": "7d8d1b670c4df04a8376e67234054319523af0e4c1e3a9604d61fe39594cdd1c"
+   "stored_sha256": "bf58ce994919d660fc830929aa3d18ae8ab74aeb979b0efbdb9331f536dc53e3"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_clear_calm.vtf": {
    "size": 1444,
-   "sha256": "741180faee51180e11cdf1c68f8823c3190d3aa8da1daa854ce86e60667c5ab9",
-   "mtime_ns": 1793038174106174000,
+   "sha256": "95d76b96d5c81823d4b3b9e2c355e9be113fb3d734b37f1e426ca537e6754175",
+   "mtime_ns": 1797620816212147700,
    "stored": "xz",
    "stored_size": 904,
-   "stored_sha256": "9cd1006fd866b10fdf7e935ed1908cf8ef48fd9cee6ae0096317f308dda4fb94"
+   "stored_sha256": "681b2ebd3c32d587424ab0e71dd439a9720d81a739fc141685e3abcc0c99e2d6"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_clear_ripple.vtf": {
    "size": 1444,
-   "sha256": "0e4989261eacaff3c4c10143d7548b79a57368f8722468eb555189a8071e1899",
-   "mtime_ns": 1793038174106174000,
+   "sha256": "073eeb1f8e71d85715ce64a88fa9a47e5cbe2715ef61d2940f1681c9f322bfb2",
+   "mtime_ns": 1797620816221212500,
    "stored": "xz",
    "stored_size": 916,
-   "stored_sha256": "d86b1daee7f79703a239fa73c95d7c2e2de5a79858c1fcf3a7dbf576794419ea"
+   "stored_sha256": "c198feba91ec194e2eacbcd46c40b71aeccc04e100fddf30ef042ea17b6bd5d7"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_clear_swell.vtf": {
    "size": 1444,
-   "sha256": "8db701a797d614034bdc7f6cc4e91a08fe73c4eade6998e8b5a999e7a34f72c9",
-   "mtime_ns": 1793038174108176000,
+   "sha256": "fc9d57cd20fdedd3303ab8babf85c73f8d1bb0aa8320bad23d5090e7e5110a0c",
+   "mtime_ns": 1797620816221719000,
    "stored": "xz",
    "stored_size": 912,
-   "stored_sha256": "eb805b8dc8fde9ee96df1a99f6fd11fec2792a937b0812decb3ac0aa033b6e81"
+   "stored_sha256": "0ade221f935587b9f3a8eda9a89f54d1887817ac5c370a3e11f6167ffdc2da65"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_lake_calm.vtf": {
    "size": 1444,
-   "sha256": "38604055f10320d8e0c2291f00990dc3c98539951da9c013e3d1bc1f87e00717",
-   "mtime_ns": 1793038174110180800,
+   "sha256": "f2b188b425d2876b95732244cf743e9be56b1d98c374a0bcd860ca04643a6db2",
+   "mtime_ns": 1797620816221719000,
    "stored": "xz",
    "stored_size": 920,
-   "stored_sha256": "3d142b7ddd45bc2e9b395c847c19d6641c509334e312fd2d72f68ebec601c66a"
+   "stored_sha256": "750827ff15ca748c61d3e56ac6ed473924ba21dbda86f2f7f24e1069856d3e55"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_lake_ripple.vtf": {
    "size": 1444,
-   "sha256": "bd67361ff933de591ced31a4a388e29151bd87c3b9894e262e885af179091e98",
-   "mtime_ns": 1793038174110680800,
+   "sha256": "b3d0c0ba9706d715990a5f89418d85490845c0a4464c5162a146770e1eaebdf5",
+   "mtime_ns": 1797620816222218100,
    "stored": "xz",
    "stored_size": 912,
-   "stored_sha256": "2018fd853401d4511f01ff32a7bb333eef174210b3f2d53a65f0395eca925e2e"
+   "stored_sha256": "3bab5b8af7bd5a9cd14e5626abbb3df70a14d3a09a1b0ce6a567edc1ab35ab61"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_lake_swell.vtf": {
    "size": 1444,
-   "sha256": "353e5539c6e09c9223f2fffa3fa256927635543ef45badd9dfbc451f3eb602d4",
-   "mtime_ns": 1793038174112680800,
+   "sha256": "84fea6deeb13f3baafb9230b32bbcd6bde888870f5af032fd6706d6caf4c1190",
+   "mtime_ns": 1797620816222718900,
    "stored": "xz",
-   "stored_size": 908,
-   "stored_sha256": "3575666618a294c852accfd1960ef46caff9f466d189367fd141201d465c898a"
+   "stored_size": 912,
+   "stored_sha256": "b5468e17f61d42eb58cd9a48e7f8fbe7d3f1afa398d481a9225d53163036cd04"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_muddy_calm.vtf": {
    "size": 1444,
-   "sha256": "02b73287c9831827d41b0084c9f7f0d1ae49339461720323e2ba5b68c57697c0",
-   "mtime_ns": 1793038174124188400,
+   "sha256": "8c56e5b656f10c7f36e9d0bdc6458cb2355344951fd1cd5e4ff1a537a39fffe9",
+   "mtime_ns": 1797620816222718900,
    "stored": "xz",
    "stored_size": 904,
-   "stored_sha256": "95c10d6439d9e4085b0ca33a24b39f40fae895df1623f628831939cb2a552586"
+   "stored_sha256": "19ec1ede2fdef5795fdbdf17dc650270f718304546bc6a4d3c87ec7e57c17287"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_muddy_ripple.vtf": {
    "size": 1444,
-   "sha256": "8f86db87f20990f4e7b346cebc4d7814cebec2b8d928b252a7c12ad315dcd84b",
-   "mtime_ns": 1793038174129201600,
+   "sha256": "77c3836d5597df77beb4bb1ffc177c0ef4c25cc45e0e2a92ec09d56d6da6ffb4",
+   "mtime_ns": 1797620816223717500,
    "stored": "xz",
    "stored_size": 920,
-   "stored_sha256": "a0b5b7cef353c897a72565dc80c2c18f51011b7eaafb2679452a9e6f520b99ac"
+   "stored_sha256": "87ae0c1fc7aa89253e3f0613c7479edbb246ca5c1f280ec410d41aec8262f2cb"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_muddy_swell.vtf": {
    "size": 1444,
-   "sha256": "a43c8ed8b3095b0a551df1a1e9299d9bf5150bdd0a3449540cea1c6ac717978b",
-   "mtime_ns": 1793038174131703700,
+   "sha256": "9a2c1397cd889510df24f3315b40b7b0850f48d640878e7a12f58ad0cca795ab",
+   "mtime_ns": 1797620816224217600,
    "stored": "xz",
    "stored_size": 916,
-   "stored_sha256": "aaf505f558edf30da483920a08dd6eff392f93b626f68c8baf803cbcbce9b123"
+   "stored_sha256": "4abe34d356bdcdfb306ce53f32ef499fa5608a1934abdbba0b2b3e80d6dd7e72"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_murky_calm.vtf": {
    "size": 1444,
-   "sha256": "647eba0f547e469180a0b50a1f9d837eb3dc741153345bed8ccb6bc3fcbc995a",
-   "mtime_ns": 1793038174118685800,
+   "sha256": "573b843e7a8d014466c6c002ad8e05a5b716ab4986242eb1e220af5befc79e73",
+   "mtime_ns": 1797620816224217600,
    "stored": "xz",
    "stored_size": 904,
-   "stored_sha256": "b49ab2eda6d3e479136671d2372dbb7818007404adb60b443bc9cd1ffe8d0191"
+   "stored_sha256": "0a83f06da45c38f5824fa805c7914d42b9dc191163b01ddbbc69fac47d2a74d4"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_murky_ripple.vtf": {
    "size": 1444,
-   "sha256": "dabe6358d740442bc12c72c5d8265f41c90c9b2d6bd8fe0d113ec609c3ce69b3",
-   "mtime_ns": 1793038174119688000,
+   "sha256": "c38955fe0d33f3ea42620826eb1a978d70d4adef8b526b32359d8a9e8a9b14d7",
+   "mtime_ns": 1797620816224717400,
    "stored": "xz",
    "stored_size": 916,
-   "stored_sha256": "a4038e780defe264c56c20bc27fe876073f7bb1584e18548f8d6f51973ef3ff6"
+   "stored_sha256": "835c929925f9c78967f8355a1d3d86f8dcc442491d2e1ce57f22550bc1faa8b9"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_murky_swell.vtf": {
    "size": 1444,
-   "sha256": "b0564f6263aa193d1f516b4fd55709b7e3a605c39dec03e3a849247e081d448a",
-   "mtime_ns": 1793038174122188000,
+   "sha256": "99c02d708e80ccbf67681b445988a55291d403c089af6f4a3d4394cd91b59453",
+   "mtime_ns": 1797620816225218600,
    "stored": "xz",
    "stored_size": 912,
-   "stored_sha256": "d2819fcfb3b47aa36e20e646fadeba3788d4858d6c4f37b1d2910f4c4e6a8caf"
+   "stored_sha256": "71223d8e1d8e040ab79ae14e07a193530f8acfc52c47311941649f55da3ad1b8"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_ocean_calm.vtf": {
    "size": 1444,
-   "sha256": "cdf4a01a83d084ce04cdcfb4da0d7e21c55948685f312b74ebcecc6b2254df23",
-   "mtime_ns": 1793038174114680800,
+   "sha256": "18789b3778f76a79a885517b905cfcde1d4140c6e4b493ab341e9a979a566be8",
+   "mtime_ns": 1797620816225218600,
    "stored": "xz",
    "stored_size": 912,
-   "stored_sha256": "c1e544c1453a173f3d650f3167016cf5e9a146c1dd46b659a08f79eaf018a00b"
+   "stored_sha256": "cf9155b88839ff47cd0e63441a756efee9e99bcf9c392cd92fcbf2a9f4e8670f"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_ocean_ripple.vtf": {
    "size": 1444,
-   "sha256": "ad7a0e1d9dc0a250263d836fdf36cb6892ab0fbb13c3c9fd35452535be6811f2",
-   "mtime_ns": 1793038174114680800,
+   "sha256": "9982856af0928a27406af47780b5abc30e9b19363700cd7a5419596f76407288",
+   "mtime_ns": 1797620816225718300,
    "stored": "xz",
    "stored_size": 908,
-   "stored_sha256": "96df7bf0d72f79ec6309dfdddf1d1f13d8e0b340f4978985ec2cb9d668a8e993"
+   "stored_sha256": "724145d6b614c68f3b7c1e397e3ecfd045071b84223cee54c242281a0c033a44"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_ocean_swell.vtf": {
    "size": 1444,
-   "sha256": "b266d29d8762e1212a1de0621f69a28acfc72609e8a74a9ce4cf5ce8b0f24aad",
-   "mtime_ns": 1793038174116681400,
+   "sha256": "f95d89c8b33117c0856d6774a598a6441944addc75c045a0121de97683fbbaad",
+   "mtime_ns": 1797620816226217300,
    "stored": "xz",
    "stored_size": 908,
-   "stored_sha256": "4628ad6b48550abab6a9e92e2fb571696893eb52834ab20ce73600d047bd9fdd"
+   "stored_sha256": "e9543cb812eb7199959175ec4cd1b7e54432c4937dd4e083c2e03ea08d80b061"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_pool_calm.vtf": {
    "size": 1444,
-   "sha256": "80d7ebdb49a22b6afc526aba809ad50ded7f8e7f03f62d7398ce72f99db790f1",
-   "mtime_ns": 1793038174101169500,
+   "sha256": "2657985f4fb461d9d149eed2bdbefbb0fb28b10b107e24bc18e55049e52d35e3",
+   "mtime_ns": 1797620816226217300,
    "stored": "xz",
    "stored_size": 904,
-   "stored_sha256": "a6764fed24f16540f4e961641e9a85396d9f11364006c6a6f85af6d2e1eb6f29"
+   "stored_sha256": "a61b5359892d047e920589519731637a20dfb3a31566d9dbe091b21c23c65d2c"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_pool_ripple.vtf": {
    "size": 1444,
-   "sha256": "35ee26cbb5b74e3ea13fe39ecc3acffb6a6d43f2e014b61f923c385a926c995d",
-   "mtime_ns": 1793038174101169500,
+   "sha256": "cc4377cf98eb4b1a7c9e603e3d0a935b5b1cabdade30c2601e19ca16dc1d9a60",
+   "mtime_ns": 1797620816226217300,
    "stored": "xz",
    "stored_size": 908,
-   "stored_sha256": "b7d20377c23a91efac86cad041aca29f7a99b8ea6ea64d6e127b6558a8913526"
+   "stored_sha256": "31b192f1854ddef868733938c8e9c0139575a995133f075a8947e38d611bb90b"
   },
   "garrysmod/garrysmod/addons/rtx_water/materials/rtx_water/w_pool_swell.vtf": {
    "size": 1444,
-   "sha256": "112b5368342b54a01836f28c5304964333994b66778b1ae2f4858098e46af8f4",
-   "mtime_ns": 1793038174104174000,
+   "sha256": "db6423ee58198dcb7492c7b20d662a159aaf7e19a6eb4613fda9b39997094890",
+   "mtime_ns": 1797620816227221500,
    "stored": "xz",
    "stored_size": 916,
-   "stored_sha256": "5e0d99d233e343d54309e44c7666f932bd47d65117e3ea7c6842c14cb261fdc5"
+   "stored_sha256": "87e4dd169eeca0421ccf77079cdef3ea456235e13958349bbec31319fab35d88"
   },
   "garrysmod/garrysmod/cfg/autoexec.cfg": {
    "size": 2159,

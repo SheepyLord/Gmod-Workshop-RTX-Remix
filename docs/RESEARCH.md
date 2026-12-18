@@ -14377,3 +14377,33 @@ per copy:
 - The same error on the dev build 27327625 of 2026-12-17 (the copy's first refresh by steamcmd, ADR 0417), with the
   published package `0.0.0-dev.20261217202501+1869e217`; everything else of that start passed. The branch still does
   it, so the default branch would get it with the dev branch's next changes.
+
+## The Model Hotloader in starts without RTX (2026-12-17, Claude; [report](handover/hotloader-without-rtx-report.md))
+
+Measured in the PoC (x86-64 build, loader 1.1.0, the RTX package of 2026-12-17) with a probe add-on, five starts on
+gm_construct; bookmarked at the user's word, nothing built.
+
+- **What a loader start without RTX hides:** `session.json`'s `hidden_addons` named 19 folders of packages that need
+  RTX, the companion's `nativeloader` and `mmd_hotloader` among them, and the search hook on `filesystem_stdio.dll`
+  (5 imports). `module_dependencies` was applied all the same: `gmsv_mmdhl_win64.dll` loaded with
+  `loaded_first` the runtime in `garrysmod/lua/bin` and `windows_error` 0. The package's only module in such a start is
+  `gmsv_nlrtxclient_win64.dll`.
+- **A deployed add-on folder against a Workshop GMA:** with `-nonativeloader` and the user's stand-alone Hotloader item
+  3810025467 (2.3.0) mounted, `lua/autorun/mmdhl.lua` resolved to the deployed `garrysmod/addons/mmd_hotloader` copy
+  (its first line ADR 0395's gate) in both the `LUA` and `GAME` paths; the GMA's copy (first line `if SERVER then`)
+  never ran. In a loader start without RTX, with the folder hidden, the GMA's copy ran.
+- **The stand-alone 2.3.0 on the package's natives** (a loader start without RTX, the folder hidden): every feature
+  on (client core, imports, rendering, detailed collision; server core, physics), the External Models tab and the
+  classes registered, and six warnings: `damaged_or_unrecognized` for the client module, the worker and the worker's
+  runtime (its records know 2.3.0, the package carries 2.3.1 builds), `missing` for `bin/win64/mmdhl_runtime_win64.dll`
+  (it looks there), `loaded_mismatch` for the module, `game_unverified`. Its notice is the general "Model Hotloader
+  needs attention" (`mmdhl.install.notice`); "its binary module is not installed, broken or modified"
+  (`mmdhl.install.notice_binary`) needs an error that is not a warning or a module Windows refused
+  (`installation_ui.lua`'s `messages()`, the same in 2.3.0 and the package). It also rewrote
+  `data/mmd_hotloader/approved.json` and `workshop/state.json`.
+- **The Hotloader's natives and their runtime** (`dumpbin` on the PoC's deployed files): `gmcl_mmdhl_win64.dll`
+  imports 152 functions from `mmdhl_runtime_win64.dll` and `gmsv_mmdhl_win64.dll` 108, no data and no vtables (no
+  import with a data storage class after `@@`, no `??_7` or `??_8`), so the runtime can be delay-loaded. The runtime
+  imports `bcrypt`, `ole32`, `icu`, `Cabinet`, `KERNEL32`, `USER32`, `SHELL32`, `ADVAPI32`, `MSVCP140`,
+  `MSVCP140_ATOMIC_WAIT`, `VCRUNTIME140`, `VCRUNTIME140_1` and the CRT's `api-ms-win-crt-*`; the client module also
+  `dbghelp` and `WINMM`; `lib_coacd.dll` (`KERNEL32`, `ADVAPI32`, `VCOMP140`) is imported by neither module.

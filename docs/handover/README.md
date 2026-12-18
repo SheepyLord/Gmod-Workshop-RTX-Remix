@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · Bookmarked: the Model Hotloader in starts without RTX**, the user's report of 2026-12-17
+  relayed by the coordinating session, and their "Bookmark this for now, no build":
+  [hotloader-without-rtx-report.md](hotloader-without-rtx-report.md). Five PoC starts: with RTX off the loader hides
+  the Hotloader's folder (ADR 0013) and it is gone without a word; the user's stand-alone item runs there on the
+  package's natives with a "needs attention" notice; without the loader it stands down (ADR 0395) and its deployed
+  copy keeps the stand-alone from running. Options A (a loader change), B (package only, the modules find their runtime
+  themselves, against ADR 0206's off switches) and C, with what a build of each needs; nothing built.
 - **2026-12-17 · Claude · Four branches merged**, the user's "Validate and Merge the passed branches to main" and
   their list: gmod-turbo's speed-ups (ADRs 0403-0406; the disconnect decision renumbered from 0402, the engine guard's
   modules rebuilt for it), the stacked ragdolls (ADR 0416), the join notice and the physical fingers plan, combined on

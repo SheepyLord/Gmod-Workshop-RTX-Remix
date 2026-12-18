@@ -14603,7 +14603,7 @@ gm_construct; bookmarked at the user's word, nothing built.
   (`tools/windows_imports.py`); the other imports new since the upload of 2026-12-16 (`55a2e1ba`) exist on Windows 10
   (`PssCaptureSnapshot` and the rest from Windows 8.1, `msvcp140`'s `_Lock_shared_ptr_spin_lock`).
 
-## Texture detail in GMod's menu, and the game's words for it (2026-12-18, Claude; [ADR 0425](decisions/0425-a-warning-when-texture-detail-is-below-high.md))
+## Texture detail in GMod's menu, and the game's words for it (2026-12-18, Claude; [ADR 0425](decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md))
 
 Read in the PoC (the public build 27128702).
 
@@ -14632,10 +14632,26 @@ Read in the PoC (the public build 27128702).
 
   The companion's catalogs already translate `High`, `Medium` and `Low` for its own settings with other words (ja
   中 for Medium, fr Élevé, ko 중간), so the warning's sentences are translated whole with the game's words.
-- **Measured in RTX starts of the PoC** (loader 1.1.0, a package of this branch): with `+mat_picmip 1` (or 0, or 2)
-  on the command line the menu realm's `GetConVarNumber("mat_picmip")` already gave that value when the RTX client
-  module ran the menu scripts; `mat_picmip -1` sent from the console read -1 a second later. The shared registry value
-  stayed 4294967295 (-1) across starts that sent `mat_picmip -1` before their quit.
+- **Who may set `mat_picmip`.** GMod refuses it to client Lua's `RunConsoleCommand`: the list in
+  `garrysmod/bin/client.dll` (`mat_picmip` beside `mat_trilinear`, `mat_hdr_level`, `mat_dxlevel` and the rest) on the
+  public build and in `bin/win64/client.dll` of the x86-64 copy. The menu realm's `RunConsoleCommand` checks a list of
+  its own (`garrysmod/bin/menusystem.dll`, the strings before `IsConCommandBlocked`: `lua_run`, `mat_dxlevel`,
+  `mat_texture_limit`, `toggleconsole`, `menu_reload`, `setinfo`, ...), which has no `mat_picmip` on the x86-64, public
+  27128702 and dev 27327625 builds (`menusystem.dll` names `mat_picmip` nowhere). GMod's own menu uses it for its Quick
+  fixes (`mat_hdr_level 2`). The convar takes -10 to 20, default 0.
+- **Where Texture detail is kept, and when it is written** (vanilla PoC starts with `-nonativeloader`, the registry
+  value polled four times a second, the key put back afterwards): `HKCU\Software\Valve\Source\garrysmod\Settings`
+  `mat_picmip` (REG_DWORD, -1 as 4294967295) is read at every start: a plain start read -1, the next start after a
+  `mat_savechanges` read 1. Only `mat_savechanges` wrote it (at once), as GMod's video options do when the player
+  applies them. `+mat_picmip 1` on the command line, `mat_picmip 0` typed in the console, and the normal quit (two
+  `Host_WriteConfiguration` lines) left it as it was; `cfg/config.cfg` holds no `mat_picmip`.
+- **Raised at the main menu, it holds for the next map.** RTX starts with `+mat_picmip 1` and a package whose menu
+  script sends `mat_picmip 0` at the menu (ADR 0425): the menu read 1 at the script's start (the command line was
+  applied first), the game ran at 0, and a client probe that reads gm_construct's material names from its BSP (lump 43)
+  found all 204 `$basetexture`s at their full size (`ITexture:Width()` equal to `GetMappingWidth()`, such as
+  `gm_construct/construct_concrete_ground` at 2048); with a package without the raise, 203 of 204 were at half size
+  (1024 of 2048), the game at 1. The same on the x86-64 branch's test copy (made 2026-12-02), the public build 27128702
+  and the dev build 27327625. A world entity's `GetMaterials()` lists nothing on gm_construct.
 - **An empty file in `data` is a menu Lua error on the public build.** GMod's `file.Read`
   (`lua/includes/extensions/file.lua:10`, `f:Read(f:Size())`) of a 0-byte file logs `[MENU ERROR] File:Read() -
   Invalid requested size 0` with the caller's stack and returns; each error counts on the main menu's warning sign.

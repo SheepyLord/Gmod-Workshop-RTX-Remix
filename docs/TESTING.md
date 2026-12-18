@@ -5008,25 +5008,33 @@ tools\test.ps1 -Config Release                 # afterwards: the development tie
 - Not covered: a real computer below the minimum (the facts come from the module; the rules are the harness's), a 4K
   screen in the game (the harness's layout scales; the sessions ran at 1920x1080), the field install.
 
-## Texture detail below High (ADR 0425)
+## Texture detail raised for an RTX session (ADR 0425)
 
 - **LuaJIT**: the scenario `texture_detail` of [`requirements_harness.lua`](../tools/tests/requirements_harness.lua.md)
-  ([`test_requirements_notice.py`](../tools/tests/test_requirements_notice.py.md), now 14 tests) reads `mat_picmip`
-  through a mocked `GetConVarNumber`: at -1 and 0 nothing is added; at 1, 2 and 3 the Texture detail group comes first
-  in the RTX Remix tab with its own Dismiss, the warning sign counts it at severity 1 and opens the tab; Dismiss per
-  level, the one-second timer for a change while the menu runs (the open tab redrawn, a console line, none without a
-  change), Show the warning again and the reset command, `nativeloader_requirements_open gmod`, both warnings at once,
-  the translation. Six mutations each fail it ([the report](handover/texture-detail-warning-report.md#tests)).
-- **In the PoC**: hold `out\r10\poc.lock`, point the PoC's loader at a package built from the branch, and start
-  `poc_session.py run --addons --workshop --map gm_construct --menu-shot --extra=+mat_picmip --extra=1
-  --before-quit-console "mat_picmip -1"` on a hidden desktop with the menu commands `hideconsole`,
-  `nativeloader_requirements`, `nativeloader_requirements_open problems` (the window as the warning sign opens it) and
-  `nativeloader_requirements_open gmod` (GMod's own Problems tab). `mat_picmip` is kept in
-  `HKCU\Software\Valve\Source\garrysmod\Settings`, which every install shares: read it before and after, and send
-  `mat_picmip -1` (or what it was) before the quit. Lua cannot set it.
-- **What to check**: the start line's `texture detail mat_picmip 1 (Medium), warning on the warning sign` and `GMod's
-  problems:` without a Texture detail problem; the warning sign one higher, in yellow; the RTX Remix tab with the
-  Texture detail group first; at `+mat_picmip 0` no group and no count.
+  ([`test_requirements_notice.py`](../tools/tests/test_requirements_notice.py.md), 14 tests) mocks `GetConVarNumber`,
+  the menu realm's `RunConsoleCommand` (run at once, held for a frame, or absent) and `SysTime`: at -1 and 0 nothing is
+  sent or shown; at 1, 2 and 3 one `mat_picmip 0`, the one raised line first in the RTX Remix tab and nothing counted;
+  a raise held for a frame, then taken; one never run, which fails after 3 s into the counted warning with Dismiss; no
+  `RunConsoleCommand`; the player's own lower level after the raise, kept for the next start and forgotten by the reset
+  command; Very High, Medium and High again after the raise (the kept level follows the player's latest choice); both
+  warnings at once; the translations. Ten mutations each fail it
+  ([the report](handover/texture-detail-warning-report.md#tests)).
+- **In a test install**: hold `out\r10\poc.lock`, point the install's loader at a package built from the branch (for a
+  vanilla copy, `poc_session.py --root <copy> install --allow-local <gma> --remix on`, then `uninstall --manifest ...`),
+  and start `poc_session.py run --addons --workshop --map gm_construct --menu-shot --extra=+mat_picmip --extra=1 --lua
+  <probe>` on a hidden desktop with the menu commands `hideconsole`, `nativeloader_requirements`,
+  `nativeloader_requirements_open` and `nativeloader_requirements_open problems`. The probe compares each of the map's
+  `$basetexture`s' `ITexture:Width()` with `GetMappingWidth()`, the map's material names read from its BSP (lump 43;
+  the world's `GetMaterials()` lists nothing). A control start with a package without the raise shows the half sizes.
+  Start without the companion's `data/nativeloader_companion/language.txt` when it is empty: on the public build every
+  menu script's read of it is a menu Lua error (a separate bug), and Lua errors take the warning sign first.
+- **What to check**: the start line's `texture detail mat_picmip 0 (High), raised from 1 (Medium) for this session, no
+  warning`; the raised line in the tab, nothing more on the warning sign, which opens GMod's Problems tab; every map
+  texture at full size (all 204 of gm_construct's), against half size in the control; the registry value
+  `HKCU\Software\Valve\Source\garrysmod\Settings` `mat_picmip` the same before and after (only `mat_savechanges`
+  writes it). Lua cannot set `mat_picmip` from a map, so a session that needs another level sets it on the command line.
+- **Engine builds**: the raise is Lua in the menu realm; it was checked in the copies of the x86-64, public and dev
+  builds, whose `menusystem.dll` all leave `mat_picmip` out of the commands they refuse.
 
 ## RTX packages' Lua and the debug commands on servers (ADR 0336)
 

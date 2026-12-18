@@ -1,5 +1,5 @@
 """ADR 0335: RTX Remix's minimum specification and GMod's own warnings in an RTX start, and ADR 0425: the Texture detail
-below High (nativeloader/menu/requirements.lua) under LuaJIT. See test_requirements_notice.py.md."""
+raised for an RTX session, and warned about below High (nativeloader/menu/requirements.lua) under LuaJIT. See test_requirements_notice.py.md."""
 import os
 from pathlib import Path
 import re

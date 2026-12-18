@@ -8,10 +8,11 @@
 --   the tab says the hardware is not supported and RTX Remix is expected to break, with a Dismiss button, and the
 --   warning counts on the main menu's warning sign until it is dismissed; the window then opens on this tab (the user's
 --   choice of 2026-11-29: the tab only, no card at start).
--- * ADR 0425: GMod's Texture detail below High (mat_picmip above 0) is warned about in the same tab, in the same way: the
---   game then loads every texture without the VTF flag NOLOD at a smaller size, so the Remix hashes of the game's own
---   textures change and RTX materials, the PBR of maps, ToPBR and the texture categories no longer match. GMod's own
---   Problems window says nothing about it, and Lua cannot set mat_picmip, so the warning says where to change it.
+-- * ADR 0425: GMod's Texture detail below High (mat_picmip above 0) makes the game load every texture without the VTF
+--   flag NOLOD at a smaller size, so the Remix hashes of the game's own textures change and RTX materials, the PBR of
+--   maps, ToPBR and the texture categories no longer match; GMod's own Problems window says nothing about it. An RTX
+--   start raises it to High for the session (the saved setting stays the player's) and the tab says so in one line;
+--   where it could not, or the player chose a lower level, the tab warns as for the minimum specification.
 -- The RTX client module (gmsv_nlrtxclient) runs this once in the menu realm of an RTX start, so it never runs without
 -- RTX; the computer's facts come from its menu API (system), which an older module lacks: then only the loader's
 -- start-up report's memory and NVIDIA card are compared. GMod's menu files are never changed on disk: its functions and
@@ -65,6 +66,7 @@ local TEXT = {
     textureLow = N"Texture detail is set to Low",
     textureWhy = N"Below High, the game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match them.",
     textureHow = N"Set Options > Video > Advanced... > Texture detail to High or Very High, then load the map again.",
+    textureRaised = N"RTX Remix set Texture detail to High for this session; your saved setting is unchanged.",
 }
 
 -- Product names stay as they are in every language.
@@ -359,8 +361,7 @@ end
 -- GMod's Texture detail (Options > Video > Advanced...) is mat_picmip: -1 Very High, 0 High, 1 Medium, 2 Low (the
 -- dialog shows Low for anything higher). Above 0 the game skips that many top mips of every texture without the VTF
 -- flag NOLOD, and Remix hashes the top mip it gets. Read as the engine reads it (a whole number, cut towards zero); a
--- convar the menu cannot read counts as High. Dismiss is kept for the name shown (medium or low), so a player who goes
--- lower later is warned again.
+-- convar the menu cannot read counts as High.
 local function textureLevel()
     if not isfunction(GetConVarNumber) then return 0 end
     local ok, value = pcall(GetConVarNumber, "mat_picmip")
@@ -370,12 +371,74 @@ local function textureLevel()
     return value >= 0 and math.floor(value) or math.ceil(value)
 end
 local TEXTURE_LEVELS = { [1] = "medium", [2] = "low" }
+local function textureName(level) return TEXTURE_LEVELS[math.min(level, 2)] end
+
+-- An RTX start raises Texture detail to High for this session when it is below High (the user's answer of 2026-12-18,
+-- "Only when below High"). The menu realm may set mat_picmip (menusystem.dll's list of commands it refuses leaves it
+-- out; client Lua's list in client.dll has it), and the game saves Texture detail only when mat_savechanges runs, as
+-- its video options do when the player applies them: a command changes this session alone and the player's saved
+-- setting stays as it was. Asked once, at the menu's start; the engine runs the command on its next frame, and a raise
+-- not seen within RAISE_WAIT seconds counts as failed, so the warning shows. A change after it is the player's: it is
+-- never raised again in this session, and a level below High the player chose then is kept for later starts
+-- (KEPT_COOKIE) until it no longer matches what the game starts with or the reset command clears it.
+local RAISE_WAIT = 3
+local KEPT_COOKIE = "nativeloader.texture-detail-kept"
+local raise -- nil, or { from, name, asked, kept, applied, failed, changed }
+local function clock() return isfunction(SysTime) and SysTime() or os.clock() end
+local function raiseTextureDetail()
+    local level = textureLevel()
+    if level <= 0 then return end
+    raise = { from = level, name = textureName(level) }
+    if cookie.GetString(KEPT_COOKIE, "") == tostring(level) then
+        raise.kept = true
+        return
+    end
+    raise.asked = clock()
+    if not (isfunction(RunConsoleCommand) and pcall(RunConsoleCommand, "mat_picmip", "0")) then raise.failed = true end
+end
+-- The raise's state for a level read now: applied once the game is at High or above; failed when it stays below past
+-- RAISE_WAIT; changed (by the player) when it leaves High afterwards. From then on the kept level follows the player's
+-- latest choice in this session: a level below High, or nothing once they are back at High or above.
+local function noteRaise(level)
+    if not raise or raise.kept or raise.failed then return end
+    if not raise.applied then
+        if level <= 0 then
+            raise.applied = true
+        elseif clock() - raise.asked >= RAISE_WAIT then
+            raise.failed = true
+        end
+        return
+    end
+    if level ~= 0 then raise.changed = true end
+    if raise.changed then
+        local keep = level > 0 and tostring(level) or ""
+        if cookie.GetString(KEPT_COOKIE, "") ~= keep then cookie.Set(KEPT_COOKIE, keep) end
+    end
+end
+local function raiseStatus()
+    if not raise then return "none" end
+    if raise.kept then return "kept" end
+    if raise.failed then return "failed" end
+    if raise.changed then return "changed" end
+    return raise.applied and "applied" or "pending"
+end
+
+-- The Texture detail now: "ok" at High or above, or while this start's raise is under way or held; "below" otherwise,
+-- warned about unless dismissed for the name shown (medium or low), so a player who goes lower later is warned again.
+-- `raised` names the level the player's saved setting has while this start holds it at High.
 local function textureState()
     local level = textureLevel()
-    if level <= 0 then return { level = level, verdict = "ok", dismissed = false } end
-    local name = TEXTURE_LEVELS[math.min(level, 2)]
-    return { level = level, verdict = "below", name = name,
-             dismissed = cookie.GetString(TEXTURE_COOKIE, "") == "dismissed:" .. name }
+    noteRaise(level)
+    local status = raiseStatus()
+    local state = { level = level, verdict = level > 0 and "below" or "ok", dismissed = false, raise = status }
+    if status == "pending" or (status == "applied" and level <= 0) then
+        state.verdict, state.raised = "ok", raise.name
+    end
+    if state.verdict == "below" then
+        state.name = textureName(level)
+        state.dismissed = cookie.GetString(TEXTURE_COOKIE, "") == "dismissed:" .. state.name
+    end
+    return state
 end
 
 -- GMod's own warnings that an RTX start causes on purpose (problems.lua): the hardware checks run once at the menu's
@@ -578,10 +641,20 @@ local function layout(wide, shown, places)
         box[5] = y - top
         y = y + px(10)
     end
-    -- Texture detail below High, first: the one warning a player fixes in a minute. Dismissed, its line, a note and the
-    -- button that brings it back.
+    -- Texture detail, first: the line that this start raised it for the session; or, below High, the one warning a
+    -- player fixes in a minute (dismissed, its line, a note and the button that brings it back).
     local texture = shown.texture
-    if texture and texture.verdict == "below" then
+    if texture and texture.raised then
+        group(L(TEXT.textureTitle), function()
+            local top = y
+            ops[#ops + 1] = { "box", pad, top, inner, 0, COLORS.block }
+            local box = ops[#ops]
+            y = y + px(10)
+            paragraph(L(TEXT.textureRaised), "NativeLoaderSpecText", COLORS.ok, pad + px(12), inner - px(24))
+            y = y + px(10)
+            box[5] = y - top
+        end)
+    elseif texture and texture.verdict == "below" then
         group(L(TEXT.textureTitle), function()
             local top = y
             ops[#ops + 1] = { "box", pad, top, inner, 0, texture.dismissed and COLORS.block or COLORS.warning }
@@ -814,21 +887,33 @@ local function open(how)
     return false
 end
 
--- The Texture detail for the console.
+-- The Texture detail for the console: the level, what this start did about it, the warning's state.
 local TEXTURE_NAMES = { [-1] = "Very High", [0] = "High", [1] = "Medium", [2] = "Low" }
+local function levelName(level) return TEXTURE_NAMES[math.max(-1, math.min(level, 2))] end
+local RAISE_TEXT = {
+    pending = "being raised to High for this session", failed = "could not be raised to High",
+    kept = "kept at the player's choice", changed = "changed by the player after the raise",
+}
 local function textureLine(texture)
     texture = texture or textureState()
-    local name = TEXTURE_NAMES[math.max(-1, math.min(texture.level, 2))]
-    return string.format("texture detail mat_picmip %d (%s), %s", texture.level, name, texture.verdict ~= "below"
-        and "no warning" or texture.dismissed and "warning dismissed" or "warning on the warning sign")
+    local parts = { string.format("texture detail mat_picmip %d (%s)", texture.level, levelName(texture.level)) }
+    if texture.raise == "applied" and texture.raised then
+        parts[#parts + 1] = string.format("raised from %d (%s) for this session", raise.from, levelName(raise.from))
+    elseif RAISE_TEXT[texture.raise] then
+        parts[#parts + 1] = RAISE_TEXT[texture.raise]
+    end
+    parts[#parts + 1] = texture.verdict ~= "below" and "no warning" or texture.dismissed and "warning dismissed"
+        or "warning on the warning sign"
+    return table.concat(parts, ", ")
 end
 
--- The Texture detail can change while the menu runs (the game's video options): checked every second, as GMod checks its
--- own settings. A change is counted on the warning sign, shown in an open RTX Remix tab and said on the console.
+-- The Texture detail can change while the menu runs (the game's video options, this start's raise): checked every
+-- second, as GMod checks its own settings. A change of the level or of the raise is counted on the warning sign, shown
+-- in an open RTX Remix tab and said on the console.
 local textureSeen
 local function watchTexture()
     local texture = textureState()
-    local seen = string.format("%d", texture.level)
+    local seen = string.format("%d:%s", texture.level, texture.raise)
     if seen == textureSeen then return end
     local first = textureSeen == nil
     textureSeen = seen
@@ -919,6 +1004,9 @@ function NativeLoaderRequirements.Warnings() return warnings() end
 NativeLoaderRequirements.Open = open
 NativeLoaderRequirements.Preview = preview
 
+-- The raise first, so the warning sign never counts a Texture detail that is being raised.
+local raisedOk, raiseProblem = pcall(raiseTextureDetail)
+if not raisedOk then MsgN("[nativeloader] requirements: Texture detail could not be raised: " .. tostring(raiseProblem)) end
 for _, step in ipairs({ { wrapProblems, "GMod's warnings" }, { wrapWindow, "GMod's Problems window" },
                         { wrapOpen, "GMod's Problems window" }, { refreshBadge, "the main menu's warning sign" } }) do
     local ok, problem = pcall(step[1])
@@ -944,9 +1032,10 @@ if concommand and concommand.Add then
     concommand.Add("nativeloader_requirements_reset", function()
         cookie.Set(COOKIE, "")
         cookie.Set(TEXTURE_COOKIE, "")
+        cookie.Set(KEPT_COOKIE, "")
         refreshBadge()
         MsgN("[nativeloader] requirements: " .. describe())
-    end, nil, "Count the minimum specification and Texture detail warnings on the warning sign again after Dismiss")
+    end, nil, "Count the minimum specification and Texture detail warnings again after Dismiss, and raise a kept Texture detail at the next start")
     concommand.Add("nativeloader_requirements_open", function(_, _, args)
         local how = tostring(args and args[1] or "")
         if how ~= "problems" and how ~= "gmod" then how = "" end

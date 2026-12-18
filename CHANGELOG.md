@@ -6,15 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
-### A warning when Texture detail is below High (2026-12-18)
+### Texture detail raised to High in RTX starts (2026-12-18)
 
-- **New: in an RTX start the main menu warns when Garry's Mod's Texture detail is below High.** At Medium or Low the
-  game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match them, and Garry's
-  Mod's own Problems window says nothing about it. The warning sign at the bottom right of the main menu now counts
-  it, and its Problems window opens on the RTX Remix tab, which says where to change it (Options > Video >
-  Advanced... > Texture detail: High or Very High, then load the map again) in the game's own words in every language
-  the companion has. Dismiss takes it off the count until the setting goes lower; at High or Very High nothing
-  changes ([ADR 0425](docs/decisions/0425-a-warning-when-texture-detail-is-below-high.md)).
+- **New: an RTX start raises Garry's Mod's Texture detail to High for the session when it is set below High.** At
+  Medium or Low the game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match
+  them, and Garry's Mod's own Problems window says nothing about it. Now the first map of an RTX start already has
+  full-size textures, your saved setting stays as it was (a start without RTX keeps it), and the RTX Remix tab of the
+  Problems window says so in one line. Very High and High are left alone.
+- **If you lower it again during an RTX session, that is your choice**: it is not raised again, it is kept for later
+  RTX starts, and the main menu's warning sign counts a warning whose Problems window tab says what it costs and where
+  to change it (Options > Video > Advanced... > Texture detail: High or Very High, then load the map again), in the
+  game's own words in every language the companion has; Dismiss takes it off the count
+  ([ADR 0425](docs/decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md)).
 
 ### RTX starts again on Windows 10 (2026-12-18)
 

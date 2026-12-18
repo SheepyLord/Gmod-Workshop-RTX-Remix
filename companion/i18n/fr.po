@@ -1120,7 +1120,7 @@ msgid "Unknown source"
 msgstr "Origine inconnue"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:243
-#: nativeloader/lua/nativeloader/menu/requirements.lua:53
+#: nativeloader/lua/nativeloader/menu/requirements.lua:54
 msgid "Below the minimum"
 msgstr "Inférieur au minimum"
 
@@ -3984,13 +3984,13 @@ msgid "Free at least %s on drive %s so that updates can be installed."
 msgstr "Libérez au moins %s sur le lecteur %s pour que les mises à jour puissent être installées."
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:31
-#: nativeloader/lua/nativeloader/menu/requirements.lua:46
+#: nativeloader/lua/nativeloader/menu/requirements.lua:47
 #, c-format
 msgid "%s GB"
 msgstr "%s Go"
 
 #: nativeloader/lua/nativeloader/menu/disk_space.lua:32
-#: nativeloader/lua/nativeloader/menu/requirements.lua:47
+#: nativeloader/lua/nativeloader/menu/requirements.lua:48
 #, c-format
 msgid "%s MB"
 msgstr "%s Mo"
@@ -4217,154 +4217,158 @@ msgstr "Plus de ressources PBR pour Remix dans la collection RTX Remix de Sheepy
 msgid "Open the collection"
 msgstr "Ouvrir la collection"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:28
+#: nativeloader/lua/nativeloader/menu/requirements.lua:29
 msgid "This computer is below the minimum specification for RTX Remix"
 msgstr "Cet ordinateur est en dessous de la configuration minimale de RTX Remix"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:29
+#: nativeloader/lua/nativeloader/menu/requirements.lua:30
 msgid "Your hardware is not supported, and RTX Remix is expected to break on this computer: crashes, missing images or very low frame rates."
 msgstr "Votre matériel n'est pas pris en charge, et RTX Remix risque fort de ne pas fonctionner correctement sur cet ordinateur : plantages, images manquantes ou fréquence d'images très basse."
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:30
+#: nativeloader/lua/nativeloader/menu/requirements.lua:31
 msgid "Dismiss"
 msgstr "Ignorer"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:31
+#: nativeloader/lua/nativeloader/menu/requirements.lua:32
 msgid "Show the warning again"
 msgstr "Afficher à nouveau l'avertissement"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:32
+#: nativeloader/lua/nativeloader/menu/requirements.lua:33
 msgid "You dismissed this warning: the main menu's warning sign no longer counts it."
 msgstr "Vous avez ignoré cet avertissement : le signe d'avertissement du menu principal ne le compte plus."
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:33
+#: nativeloader/lua/nativeloader/menu/requirements.lua:34
 msgid "Operating system"
 msgstr "Système d'exploitation"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:34
+#: nativeloader/lua/nativeloader/menu/requirements.lua:35
 msgid "Processor"
 msgstr "Processeur"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:35
+#: nativeloader/lua/nativeloader/menu/requirements.lua:36
 msgid "Memory"
 msgstr "Mémoire"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:36
+#: nativeloader/lua/nativeloader/menu/requirements.lua:37
 msgid "Graphics card"
 msgstr "Carte graphique"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:37
+#: nativeloader/lua/nativeloader/menu/requirements.lua:38
 #, c-format
 msgid "%s, build %s"
 msgstr "%s (build %s)"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:38
+#: nativeloader/lua/nativeloader/menu/requirements.lua:39
 #, c-format
 msgid "%s, %s cores"
 msgstr "%s, %s cœurs"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:39
+#: nativeloader/lua/nativeloader/menu/requirements.lua:40
 #, c-format
 msgid "%s installed"
 msgstr "%s installés"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:40
+#: nativeloader/lua/nativeloader/menu/requirements.lua:41
 #, c-format
 msgid "%s usable"
 msgstr "%s utilisables"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:41
+#: nativeloader/lua/nativeloader/menu/requirements.lua:42
 #, c-format
 msgid "%s with %s of video memory"
 msgstr "%s avec %s de mémoire vidéo"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:42
+#: nativeloader/lua/nativeloader/menu/requirements.lua:43
 msgid "unknown"
 msgstr "inconnu"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:43
+#: nativeloader/lua/nativeloader/menu/requirements.lua:44
 msgid "Windows 11, 64-bit"
 msgstr "Windows 11, 64 bits"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:44
+#: nativeloader/lua/nativeloader/menu/requirements.lua:45
 #, c-format
 msgid "%s or %s"
 msgstr "%s ou %s"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:45
+#: nativeloader/lua/nativeloader/menu/requirements.lua:46
 #, c-format
 msgid "%s, with at least %s of video memory"
 msgstr "%s, avec au moins %s de mémoire vidéo"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:48
+#: nativeloader/lua/nativeloader/menu/requirements.lua:49
 msgid "Minimum specification"
 msgstr "Configuration minimale"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:49
+#: nativeloader/lua/nativeloader/menu/requirements.lua:50
 msgid "RTX Remix needs at least this hardware. On a computer below it, RTX Remix is not supported and is expected to break."
 msgstr "RTX Remix a besoin au moins de ce matériel. Sur un ordinateur en dessous, RTX Remix n'est pas pris en charge et risque fort de ne pas fonctionner correctement."
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:50
+#: nativeloader/lua/nativeloader/menu/requirements.lua:51
 msgid "This computer meets the minimum specification."
 msgstr "Cet ordinateur atteint la configuration minimale."
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:51
+#: nativeloader/lua/nativeloader/menu/requirements.lua:52
 msgid "Some of this computer could not be checked; the rest meets the minimum specification."
 msgstr "Une partie de cet ordinateur n'a pas pu être vérifiée ; le reste atteint la configuration minimale."
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:52
+#: nativeloader/lua/nativeloader/menu/requirements.lua:53
 msgid "Meets the minimum"
 msgstr "Atteint le minimum"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:54
+#: nativeloader/lua/nativeloader/menu/requirements.lua:55
 msgid "Could not be checked"
 msgstr "Impossible à vérifier"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:55
+#: nativeloader/lua/nativeloader/menu/requirements.lua:56
 #, c-format
 msgid "This computer: %s"
 msgstr "Cet ordinateur : %s"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:56
+#: nativeloader/lua/nativeloader/menu/requirements.lua:57
 #, c-format
 msgid "Minimum: %s"
 msgstr "Minimum : %s"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:57
+#: nativeloader/lua/nativeloader/menu/requirements.lua:58
 msgid "GMod's warnings while RTX Remix is on"
 msgstr "Les avertissements de GMod quand RTX Remix est actif"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:58
+#: nativeloader/lua/nativeloader/menu/requirements.lua:59
 msgid "The Problems tab leaves out GMod's warnings about pixel and vertex shaders, HDR lighting, the DirectX level, specular reflections, bump mapping and multicore rendering. RTX Remix sets these on purpose: it draws the game with path tracing instead of GMod's shaders. They do not matter, and their quick fixes would undo RTX Remix's settings."
 msgstr "L'onglet Problèmes écarte les avertissements de GMod sur les pixel et vertex shaders, l'éclairage HDR, le niveau DirectX, les reflets spéculaires, le bump mapping et le rendu multicœur. RTX Remix les règle ainsi exprès : il dessine le jeu en path tracing au lieu des shaders de GMod. Ils n'ont pas d'importance, et leurs correctifs rapides annuleraient les réglages de RTX Remix."
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:59
+#: nativeloader/lua/nativeloader/menu/requirements.lua:60
 msgid "Left out in this start:"
 msgstr "Écartés à ce démarrage :"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:60
+#: nativeloader/lua/nativeloader/menu/requirements.lua:61
 msgid "None in this start."
 msgstr "Aucun à ce démarrage."
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:63
+#: nativeloader/lua/nativeloader/menu/requirements.lua:64
 msgid "Texture detail"
 msgstr "Détail de la texture"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:64
+#: nativeloader/lua/nativeloader/menu/requirements.lua:65
 msgid "Texture detail is set to Medium"
 msgstr "Le détail de la texture est réglé sur « Moyenne »"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:65
+#: nativeloader/lua/nativeloader/menu/requirements.lua:66
 msgid "Texture detail is set to Low"
 msgstr "Le détail de la texture est réglé sur « Faible »"
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:66
+#: nativeloader/lua/nativeloader/menu/requirements.lua:67
 msgid "Below High, the game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match them."
 msgstr "En dessous de « Élevée », le jeu charge ses textures en plus petite taille : les matériaux RTX et le PBR des cartes ne leur correspondent plus."
 
-#: nativeloader/lua/nativeloader/menu/requirements.lua:67
+#: nativeloader/lua/nativeloader/menu/requirements.lua:68
 msgid "Set Options > Video > Advanced... > Texture detail to High or Very High, then load the map again."
 msgstr "Réglez « Paramètres > Vidéo > Avancé... > Détail de la texture » sur « Élevée » ou « Très élevée », puis rechargez la carte."
+
+#: nativeloader/lua/nativeloader/menu/requirements.lua:69
+msgid "RTX Remix set Texture detail to High for this session; your saved setting is unchanged."
+msgstr "RTX Remix a réglé le détail de la texture sur « Élevée » pour cette session ; votre réglage enregistré reste inchangé."
 
 #: nativeloader/lua/nativeloader/menu/unsubscribed_notice.lua:23
 msgid "RTX Remix is not subscribed on this Steam account"

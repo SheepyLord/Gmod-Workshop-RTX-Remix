@@ -48,6 +48,16 @@ names, which this account cannot write to).
   (`maxRayPortalCount` 4, 2 upstream). See the [report](../docs/handover/upstream-1217-report.md#tests) for the
   rest.
 
+**RTX IO stays at version 7 (ADR 0423).** RTX IO 0.6.39557084's `rtxio.dll` statically imports Windows 11's I/O ring
+functions (`CreateIoRing`, `SubmitIoRing`, ...), and `d3d9.dll` links `rtxio.dll`, so on Windows 10 the runtime did
+not load and every start fell back to one without RTX (Windows error 127). The runtime part ships RTX IO 7's
+`rtxio.dll` (packman `rtx-remix-rtxio` `7`, SHA-256 `5f9dfce5...4409`, 2,622,976 bytes) beside this `d3d9.dll`: both
+report RTX IO 0.6, and RTX IO 7's header differs only by encryption functions the runtime never calls; the classic
+defaults also keep `rtx.io.enabled = False`, so the runtime calls none of them. After a runtime build, import
+`d3d9.dll` and the rest without the build's `rtxio.dll` until NVIDIA's RTX IO loads on Windows 10;
+`package_workshop.py` refuses a package whose native files import a Windows 11-only function, and `package.yml`
+keeps the packaged `rtxio.dll` (`--keep-packaged runtime/files/rtxio.dll`).
+
 Built by `build_runtime.ps1 -Install` in `out/worktrees/r17/out/runtime-src` with 0141 (below). Imported beside the
 `d3d9.dll` from the same build's `_output` with `tools\inputs.py import runtime --file`, since the new `d3d9.dll` links them: RTX IO
 0.6.39557084's `rtxio.dll`, the 19 DLLs of the USD library `25.11+6b50244d` with its `tbb12.dll` and `tbbmalloc.dll`,

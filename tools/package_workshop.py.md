@@ -63,6 +63,12 @@ forward slashes, no empty, `.` or `..` segment, no drive, colon or control chara
 staging folder once resolved (R3-008: an absolute path in a part's manifest had opened, and emptied,
 that file outside the package).
 
+Then every `.dll` and `.exe` in the combined folder is read with [`windows_imports.py`](windows_imports.py.md)
+([ADR 0423](../docs/decisions/0423-the-runtime-ships-rtx-io-7-so-windows-10-can-load-it.md)): a static import of a function only Windows 11 has
+stops the run, naming the file and the functions ("Windows 10 cannot load ..."), since Windows 10 refuses such a
+file and everything that links it; a delay-loaded one is a warning. RTX IO 0.6.39557084's `rtxio.dll`, which the
+runtime's `d3d9.dll` links, had taken every Windows 10 player's RTX on 2026-12-18.
+
 ## Outputs
 
 - The package folder and/or the archive (packed by [`gmapack`](gmapack/gmapack.py.md)).
@@ -75,8 +81,8 @@ that file outside the package).
   - `layout` (`native` or `vanilla`), and `warnings` when there are any (they are also printed on stderr).
 - Scratch goes to `out\tmp` and is removed afterwards.
 
-Exit 0 on success, 1 when the parts cannot be combined, a file does not match, `gmapack` fails or
-`nlctl` refuses the result.
+Exit 0 on success, 1 when the parts cannot be combined, a file does not match, a native file imports a function
+only Windows 11 has, `gmapack` fails or `nlctl` refuses the result.
 
 Tests: [`tests/test_package_workshop.py`](tests/test_package_workshop.py.md).
 

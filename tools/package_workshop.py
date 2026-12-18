@@ -24,6 +24,7 @@ import sys
 import tempfile
 from pathlib import Path
 import recipe_inputs
+import windows_imports
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools' / 'gmapack'))
@@ -299,6 +300,16 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                             target.write_bytes(reserved[name])
                         else:
                             part.copy(rel, target, info)
+            # ADR 0423: a native file with a static import of a function only Windows 11 has does not load on Windows 10,
+            # nor does anything that links it (RTX IO 0.6.39557084's rtxio.dll took every Windows 10 player's RTX). A
+            # delay-load one fails only when it is called, so it is reported.
+            found = windows_imports.scan([folder])
+            refused = {path: f for path, f in found.items() if any(kind == 'static' for _, _, kind in f)}
+            if refused:
+                raise CombineError('Windows 10 cannot load ' + '; '.join(windows_imports.describe(refused, folder)) +
+                                   ' (functions only Windows 11 has; ADR 0423)')
+            import_warnings = ['a Windows 11-only function, delay-loaded: ' + line
+                               for line in windows_imports.describe(found, folder)]
             (folder / 'native').mkdir(parents=True, exist_ok=True)
             # Compact (review finding 30): the loader's 1 MiB cap is a hard ceiling, and a union past it fails here
             # rather than in every player's loader.
@@ -307,14 +318,14 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                 raise CombineError(f'the combined manifest is {len(text.encode("utf-8"))} bytes; the loader reads at most {MANIFEST_LIMIT}')
             (folder / 'native' / 'manifest.json').write_text(text, encoding='utf-8')
             (folder / 'addon.json').write_text(json.dumps(addon, indent=2) + '\n', encoding='utf-8')
-            warnings = []
+            warnings = list(import_warnings)
             if layout == package_layout.VANILLA:
                 # ADR 0391: what vanilla Garry's Mod needs to mount the archive, checked before anything is packed; then
                 # the folder takes layout 2's names (renames only).
                 entries = [(package_layout.archive_name(rel, ident), info['size']) for rel, info in manifest['files'].items()]
                 entries.append((package_layout.archive_name(MANIFEST, ident), (folder / MANIFEST).stat().st_size))
                 try:
-                    warnings = package_layout.check_vanilla(entries)
+                    warnings += package_layout.check_vanilla(entries)
                     package_layout.to_vanilla(folder, ident)
                 except package_layout.LayoutError as error:
                     raise CombineError(f'layout vanilla: {error}') from None

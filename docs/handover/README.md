@@ -2,6 +2,12 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-18 · Claude · RTX on Windows 10 again**, players' reports after the uploads of 2026-12-17 and
+  2026-12-18 relayed by the user: [rtxio-win10-report.md](rtxio-win10-report.md). The runtime merge's RTX IO
+  0.6.39557084 `rtxio.dll` imports Windows 11's I/O ring functions and `d3d9.dll` links it, so Windows 10 refused
+  the runtime (error 127) and the loader started without RTX. RTX IO 7's library beside the runtime,
+  `tools/windows_imports.py` and the package build's refusal of native files with Windows 11-only imports,
+  `package.yml` keeping the packaged `rtxio.dll`; ADR 0423.
 - **2026-12-17 · Claude · Bookmarked: the Model Hotloader in starts without RTX**, the user's report of 2026-12-17
   relayed by the coordinating session, and their "Bookmark this for now, no build":
   [hotloader-without-rtx-report.md](hotloader-without-rtx-report.md). Five PoC starts: with RTX off the loader hides

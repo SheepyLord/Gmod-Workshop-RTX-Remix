@@ -14580,3 +14580,25 @@ gm_construct; bookmarked at the user's word, nothing built.
   imports `bcrypt`, `ole32`, `icu`, `Cabinet`, `KERNEL32`, `USER32`, `SHELL32`, `ADVAPI32`, `MSVCP140`,
   `MSVCP140_ATOMIC_WAIT`, `VCRUNTIME140`, `VCRUNTIME140_1` and the CRT's `api-ms-win-crt-*`; the client module also
   `dbghelp` and `WINMM`; `lib_coacd.dll` (`KERNEL32`, `ADVAPI32`, `VCOMP140`) is imported by neither module.
+
+## RTX IO 0.6.39557084 needs Windows 11 (2026-12-18, ADR 0423)
+
+- `rtxio.dll` of packman `rtx-remix-rtxio` `0.6.39557084` (NVIDIA's dxvk-remix commit `6c7d7948e`, 2026-12-02,
+  "Bumping RTXIO to 39557084"; SHA-256 `4083d30c...693b`, 2,094,592 bytes) statically imports from `kernel32.dll`
+  `CreateIoRing`, `SubmitIoRing`, `CloseIoRing`, `PopIoRingCompletion`, `BuildIoRingReadFile`,
+  `BuildIoRingRegisterBuffers` and `QueryIoRingCapabilities`. Microsoft documents each with "Minimum supported
+  client: Windows Build 22000" (Windows 11); Windows 10 (builds 19041-19045) does not export them. RTX IO 7's
+  `rtxio.dll` (packman `7`, `5f9dfce5...4409`) imports `kernel32`, `bcrypt`, `ole32` and `oleaut32` functions only.
+- The runtime's `d3d9.dll` imports ten `rtxio.dll` functions statically (`rtxioCreate`, `rtxioOpenFile`,
+  `rtxioRelease`, `rtxioDecompress`, `rtxioEnqueueUpdateRequests`, `rtxioFlush`, `rtxioGetTimelineValue` and the
+  three `rtxioVulkan*` queries); RTX IO 7 exports all ten. Both headers say `RTXIO_VERSION` 0.6; 0.6.39557084's
+  `rtxio.h` only drops RTX IO 7's encryption method, description and `rtxioGetEncryptionContext`; `rtxioVulkan.h` is
+  the same. The runtime calls RTX IO only when `rtx.io.enabled` (`dxvk_instance.cpp`, `dxvk_adapter.cpp`,
+  `rtx_initializer.cpp`), and the classic defaults set it off (`layers/classic_remix_defaults.conf`).
+- What a Windows 10 player saw: the loader's `LoadLibraryExW` of the runtime fails with error 127
+  (`ERROR_PROC_NOT_FOUND`), the loader logs `runtime LoadLibraryExW failed (Windows error 127)` and continues without
+  RTX (`loader/proxy/runtime.cpp`); the main menu shows the loader's RTX Remix diagnostics panel and no RTX, and
+  Alt+X does nothing. Every test of 2026-12-17 ran on Windows 11 (build 26300), where the functions exist.
+- Of the 67 native files in `packages/` at `f74b9dbd`, only that `rtxio.dll` imports a Windows 11-only function
+  (`tools/windows_imports.py`); the other imports new since the upload of 2026-12-16 (`55a2e1ba`) exist on Windows 10
+  (`PssCaptureSnapshot` and the rest from Windows 8.1, `msvcp140`'s `_Lock_shared_ptr_spin_lock`).

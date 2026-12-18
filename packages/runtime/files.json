@@ -743,14 +743,14 @@
    "imported": "2026-11-26T08:40:48+00:00"
   },
   "files/rtxio.dll": {
-   "source": "<repo>\\out\\up1217\\collect\\runtime\\files\\rtxio.dll",
+   "source": "<repo>\\out\\worktrees\\lau\\out\\tmp\\rtfail\\packman-rtx-remix-rtxio-7\\bin\\rtxio.dll",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
+    "commit": "8da1d7bd7c2509c1bfe15230f6638ab1c477c90b",
     "dirty": false
    },
-   "imported": "2026-12-17T22:11:23+00:00"
+   "imported": "2026-12-18T18:49:23+00:00"
   },
   "files/tbb12.dll": {
    "source": "<repo>\\out\\up1217\\collect\\runtime\\files\\tbb12.dll",
@@ -1609,12 +1609,12 @@
    "stored_sha256": "20a23ac34165c7b8141a4f3face8bfac0e9d33314f12de1a93a1ad25ade798b1"
   },
   "files/rtxio.dll": {
-   "size": 2094592,
-   "sha256": "4083d30c8b001630566c27a95201ee3313436fc63d64787144fcdaec2449693b",
-   "mtime_ns": 1797543119916333300,
+   "size": 2622976,
+   "sha256": "5f9dfce56bdf92c8ea5210f0eea17d29565a18a004a69070cc300d1e48e54409",
+   "mtime_ns": 1797619763019165500,
    "stored": "xz",
-   "stored_size": 486088,
-   "stored_sha256": "780bd9aa876554efbc869cb45a2724e278fe0a0369bde4117df9a264e2648831"
+   "stored_size": 509136,
+   "stored_sha256": "332ac7cba97b7b1c83c171dd72e9032a92393f785a0fe1f83c496439dc379397"
   },
   "files/tbb12.dll": {
    "size": 335872,

@@ -6,6 +6,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX starts again on Windows 10 (2026-12-18)
+
+- **Fixed: since the update of 2026-12-18 (00:16 UTC), RTX did not start on Windows 10.** The game opened without RTX (the main menu's RTX Remix diagnostics showed, Alt+X did nothing) whatever was reinstalled. The runtime update of that day brought NVIDIA's new RTX IO library, which needs functions only Windows 11 has, and Windows refuses to load the runtime without them. The runtime now ships RTX IO 7's library again, the one every earlier update had, and the package build refuses any native file that needs Windows 11 ([ADR 0423](docs/decisions/0423-the-runtime-ships-rtx-io-7-so-windows-10-can-load-it.md)).
+
 ### The PoC test install follows the public build every day (2026-12-17)
 
 - **For developers, not in the RTX package: development tests run on the public build of the day.** The PoC, the

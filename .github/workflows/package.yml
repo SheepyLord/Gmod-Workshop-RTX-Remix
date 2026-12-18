@@ -364,7 +364,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out/report | Out-Null
           # fixes/loader/ holds a published loader release's signed files (ADR 0323): carried as released, not built here.
-          python -I tools/build_package.py --require-nlctl --built out/ci/built --keep-packaged fixes/loader/ --out out/dist --json |
+          # runtime/files/rtxio.dll is RTX IO 7's: the build fetches RTX IO 0.6.39557084, whose rtxio.dll needs Windows 11 (ADR 0423).
+          python -I tools/build_package.py --require-nlctl --built out/ci/built --keep-packaged fixes/loader/ --keep-packaged runtime/files/rtxio.dll --out out/dist --json |
             Set-Content -Encoding utf8 out/report/package-summary.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 

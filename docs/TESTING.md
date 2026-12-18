@@ -1952,7 +1952,9 @@ python tools\steam\verify_install.py "<PoC install>" --manifest "<PoC install>\s
 
 The game is `<PoC install>\gmod_win64.exe` now (`poc_session.py`, `smoke_test.ps1` and `install-loader.ps1` find it),
 started through `wsock32.dll` at `launcher.dll`'s `LauncherMain` (ADR 0308). Checks of the x86-64 branch use its copy
-on the overflow drive (`<overflow>\nl\gmod\GarrysMod_X64`, not refreshed).
+on the overflow drive (`<overflow>\nl\gmod\GarrysMod_X64`, not refreshed). The first RTX start after the switch
+(the published package `0.0.0-dev.20261218001514+b6db1972`, loader 1.1.0, gm_construct): the loader at
+`launcher_main`, RTX active, the map lights' 137 lights, no Lua error, a normal quit, the PoC put back clean.
 
 ### Launching the PoC (Steam must be running)
 

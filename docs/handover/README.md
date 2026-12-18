@@ -2,6 +2,12 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-18 · Claude · A warning when Texture detail is below High**, the coordinating session's brief after the
+  gm_poolrooms water report: [texture-detail-warning-report.md](texture-detail-warning-report.md). GMod's own Problems
+  window has no check for `mat_picmip`, and ADR 0335's eight left-out warnings hide nothing about it; the RTX Remix
+  tab now warns at Medium and Low, first in the tab, counted on the warning sign with its own Dismiss, checked every
+  second, in the game's own words in six languages; the harness at -1, 0, 1, 2 and 3; PoC starts at Medium, High and
+  Low in Japanese; ADR 0425, on the branch `claude/goofy-jang-634107`.
 - **2026-12-18 · Claude · RTX on Windows 10 again**, players' reports after the uploads of 2026-12-17 and
   2026-12-18 relayed by the user: [rtxio-win10-report.md](rtxio-win10-report.md). The runtime merge's RTX IO
   0.6.39557084 `rtxio.dll` imports Windows 11's I/O ring functions and `d3d9.dll` links it, so Windows 10 refused

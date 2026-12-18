@@ -8,6 +8,10 @@
 --   the tab says the hardware is not supported and RTX Remix is expected to break, with a Dismiss button, and the
 --   warning counts on the main menu's warning sign until it is dismissed; the window then opens on this tab (the user's
 --   choice of 2026-11-29: the tab only, no card at start).
+-- * ADR 0425: GMod's Texture detail below High (mat_picmip above 0) is warned about in the same tab, in the same way: the
+--   game then loads every texture without the VTF flag NOLOD at a smaller size, so the Remix hashes of the game's own
+--   textures change and RTX materials, the PBR of maps, ToPBR and the texture categories no longer match. GMod's own
+--   Problems window says nothing about it, and Lua cannot set mat_picmip, so the warning says where to change it.
 -- The RTX client module (gmsv_nlrtxclient) runs this once in the menu realm of an RTX start, so it never runs without
 -- RTX; the computer's facts come from its menu API (system), which an older module lacks: then only the loader's
 -- start-up report's memory and NVIDIA card are compared. GMod's menu files are never changed on disk: its functions and
@@ -54,6 +58,13 @@ local TEXT = {
     hiddenWhy = N"The Problems tab leaves out GMod's warnings about pixel and vertex shaders, HDR lighting, the DirectX level, specular reflections, bump mapping and multicore rendering. RTX Remix sets these on purpose: it draws the game with path tracing instead of GMod's shaders. They do not matter, and their quick fixes would undo RTX Remix's settings.",
     hiddenNow = N"Left out in this start:",
     hiddenNone = N"None in this start.",
+    -- GMod's own words for the option and its values (Options > Video > Advanced...: GameUI_Texture_Detail and its
+    -- values), so a player finds them in the game's dialog in every language.
+    textureTitle = N"Texture detail",
+    textureMedium = N"Texture detail is set to Medium",
+    textureLow = N"Texture detail is set to Low",
+    textureWhy = N"Below High, the game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match them.",
+    textureHow = N"Set Options > Video > Advanced... > Texture detail to High or Very High, then load the map again.",
 }
 
 -- Product names stay as they are in every language.
@@ -75,6 +86,7 @@ local USABLE_FLOOR = 13.5 * GIB                 -- only when the installed total
 local NVIDIA, AMD, INTEL = 0x10DE, 0x1002, 0x8086
 
 local COOKIE = "nativeloader.requirements-notice"
+local TEXTURE_COOKIE = "nativeloader.texture-detail-notice"
 
 local ALIASES = { zh = "zh-CN", ["zh-cn"] = "zh-CN", ["zh-tw"] = "zh-TW" }
 local catalog
@@ -344,6 +356,28 @@ local function dismissed()
     return verdict == "below" and value == "dismissed:" .. signature(checks)
 end
 
+-- GMod's Texture detail (Options > Video > Advanced...) is mat_picmip: -1 Very High, 0 High, 1 Medium, 2 Low (the
+-- dialog shows Low for anything higher). Above 0 the game skips that many top mips of every texture without the VTF
+-- flag NOLOD, and Remix hashes the top mip it gets. Read as the engine reads it (a whole number, cut towards zero); a
+-- convar the menu cannot read counts as High. Dismiss is kept for the name shown (medium or low), so a player who goes
+-- lower later is warned again.
+local function textureLevel()
+    if not isfunction(GetConVarNumber) then return 0 end
+    local ok, value = pcall(GetConVarNumber, "mat_picmip")
+    value = ok and tonumber(value) or nil
+    if not value or value ~= value then return 0 end
+    value = math.max(-16, math.min(value, 16))
+    return value >= 0 and math.floor(value) or math.ceil(value)
+end
+local TEXTURE_LEVELS = { [1] = "medium", [2] = "low" }
+local function textureState()
+    local level = textureLevel()
+    if level <= 0 then return { level = level, verdict = "ok", dismissed = false } end
+    local name = TEXTURE_LEVELS[math.min(level, 2)]
+    return { level = level, verdict = "below", name = name,
+             dismissed = cookie.GetString(TEXTURE_COOKIE, "") == "dismissed:" .. name }
+end
+
 -- GMod's own warnings that an RTX start causes on purpose (problems.lua): the hardware checks run once at the menu's
 -- start from the Direct3D 9 capabilities the Remix runtime reports, and their ids are their texts; the configuration
 -- checks run every second, on the DirectX level those capabilities give (80) and on the RTX package's session settings
@@ -460,21 +494,31 @@ local COLORS = {
 }
 local VERDICT_TEXT = { ok = TEXT.meets, below = TEXT.below, unknown = TEXT.unchecked }
 
--- What the tab and the warning sign show: the sample while a preview shows it, else this computer.
+-- What the tab and the warning sign show: the sample while a preview shows it, else this computer; and the Texture
+-- detail as it is now (a preview leaves it alone).
 local function current()
-    if sample then return sample end
-    return { checks = checks, verdict = verdict, dismissed = dismissed(), sample = false }
+    local state = sample or { checks = checks, verdict = verdict, dismissed = dismissed(), sample = false }
+    return { checks = state.checks, verdict = state.verdict, dismissed = state.dismissed, sample = state.sample,
+             texture = textureState() }
 end
--- The warning is on: below the minimum, not dismissed.
+-- The minimum specification's warning is on: below the minimum, not dismissed.
 local function warningOn()
     local state = current()
     return state.verdict == "below" and not state.dismissed
 end
+local function textureWarningOn(texture)
+    texture = texture or textureState()
+    return texture.verdict == "below" and not texture.dismissed
+end
+-- How many of the tab's warnings are on: each counts one on the main menu's warning sign.
+local function warnings()
+    return (warningOn() and 1 or 0) + (textureWarningOn() and 1 or 0)
+end
 
 -- The main menu's warning sign (garrysmod/html/menu.html, fed by mainmenu.lua's SetProblemCount): GMod's count of its
--- Lua errors and problems, plus this warning while it is on, at GMod's yellow (severity 1). GMod sends its count from
--- problems.lua's locals; the wrapper adds one. refreshBadge sends GMod's count again, made as its RecountProblems makes
--- it from the globals ErrorLog and Problems, so a change of the warning shows at once.
+-- Lua errors and problems, plus each of this tab's warnings while it is on, at GMod's yellow (severity 1). GMod sends
+-- its count from problems.lua's locals; the wrapper adds ours. refreshBadge sends GMod's count again, made as its
+-- RecountProblems makes it from the globals ErrorLog and Problems, so a change of a warning shows at once.
 local SEVERITY = 1
 local badgeWrapper, badgeMenu
 local function wrapBadge()
@@ -483,8 +527,9 @@ local function wrapBadge()
     if menu == badgeMenu and menu.SetProblemCount == badgeWrapper then return menu end
     local original = menu.SetProblemCount
     badgeWrapper = function(self, count, severity, ...)
-        if warningOn() then
-            count = (tonumber(count) or 0) + 1
+        local ours = warnings()
+        if ours > 0 then
+            count = (tonumber(count) or 0) + ours
             severity = math.max(tonumber(severity) or 0, SEVERITY)
         end
         return original(self, count, severity, ...)
@@ -508,9 +553,10 @@ local function refreshBadge()
     menu:SetProblemCount(count, severity)
 end
 
--- The RTX Remix tab's content for a width: draw operations, the height they take, and where the warning's button goes
--- (place.x, place.y), as GMod's own problem groups look (dark rounded boxes, a coloured bar for each check).
-local function layout(wide, shown, place)
+-- The RTX Remix tab's content for a width: draw operations, the height they take, and where each warning's button goes
+-- (places.texture and places.spec, each { x, y }), as GMod's own problem groups look (dark rounded boxes, a coloured
+-- bar for each check).
+local function layout(wide, shown, places)
     local ops, pad, y = {}, px(10), 0
     local inner = wide - pad * 2
     local function paragraph(text, font, color, x, width)
@@ -531,6 +577,32 @@ local function layout(wide, shown, place)
         y = y + px(10)
         box[5] = y - top
         y = y + px(10)
+    end
+    -- Texture detail below High, first: the one warning a player fixes in a minute. Dismissed, its line, a note and the
+    -- button that brings it back.
+    local texture = shown.texture
+    if texture and texture.verdict == "below" then
+        group(L(TEXT.textureTitle), function()
+            local top = y
+            ops[#ops + 1] = { "box", pad, top, inner, 0, texture.dismissed and COLORS.block or COLORS.warning }
+            local box = ops[#ops]
+            y = y + px(10)
+            local x, width = pad + px(12), inner - px(24)
+            paragraph(L(texture.name == "low" and TEXT.textureLow or TEXT.textureMedium), "NativeLoaderSpecHeading",
+                texture.dismissed and COLORS.dim or COLORS.heading, x, width)
+            y = y + px(4)
+            if texture.dismissed then
+                paragraph(L(TEXT.dismissedNote), "NativeLoaderSpecText", COLORS.dim, x, width)
+            else
+                paragraph(L(TEXT.textureWhy), "NativeLoaderSpecText", COLORS.text, x, width)
+                y = y + px(4)
+                paragraph(L(TEXT.textureHow), "NativeLoaderSpecText", COLORS.text, x, width)
+            end
+            y = y + px(10)
+            if places then places.texture = { x = x, y = y } end
+            y = y + px(40) + px(12)
+            box[5] = y - top
+        end)
     end
     group(L(TEXT.specTitle), function()
         paragraph(L(TEXT.specIntro), "NativeLoaderSpecText", COLORS.dim, pad, inner)
@@ -566,7 +638,7 @@ local function layout(wide, shown, place)
                 paragraph(L(TEXT.unsupported), "NativeLoaderSpecText", COLORS.text, x, width)
             end
             y = y + px(10)
-            if place then place.x, place.y = x, y end
+            if places then places.spec = { x = x, y = y } end
             y = y + px(40) + px(12)
             box[5] = y - top
         else
@@ -600,31 +672,67 @@ local function paint(ops)
 end
 
 local function tabIcon(state)
-    return state.verdict == "below" and not state.dismissed and "icon16/error.png" or "icon16/monitor.png"
+    local spec = state.verdict == "below" and not state.dismissed
+    local texture = state.texture ~= nil and textureWarningOn(state.texture)
+    return (spec or texture) and "icon16/error.png" or "icon16/monitor.png"
 end
 
-local lastWindow, lastTab, lastButton, lastOwn -- the last window's, its tab, its warning's button, its sample (or nil)
+-- A warning's button at its place in the tab (hidden without one): Dismiss, or Show the warning again once dismissed.
+local function placeButton(button, place, dismissedNow)
+    if not place then
+        button:SetVisible(false)
+        return
+    end
+    local label = L(dismissedNow and TEXT.warnAgain or TEXT.dismiss)
+    local colors = dismissedNow and { Color(48, 52, 60), Color(70, 76, 88), Color(120, 128, 140) }
+        or { Color(112, 48, 38), Color(150, 68, 52), Color(222, 150, 130) }
+    surface.SetFont("NativeLoaderSpecButton")
+    button:SetText(label)
+    button:SetPos(place.x, place.y)
+    button:SetSize(select(1, surface.GetTextSize(label)) + px(48), px(40))
+    button.Paint = function(panel, bw, bh)
+        draw.RoundedBox(px(5), 0, 0, bw, bh, colors[3])
+        draw.RoundedBox(px(4), px(2), px(2), bw - px(4), bh - px(4), panel:IsHovered() and colors[2] or colors[1])
+    end
+    button:SetVisible(true)
+end
+
+-- The last window's: the window, its tab, its minimum specification warning's button, its sample (or nil), its view.
+local lastWindow, lastTab, lastButton, lastOwn, lastView
 local function addTab(window)
     local sheet = window and window.Tabs
     if not IsValid(sheet) or not isfunction(sheet.AddSheet) then return end
     fonts()
-    -- A window opened during a preview keeps showing its sample; any other shows this computer as it is now.
+    -- A window opened during a preview keeps showing its sample; any other shows this computer as it is now. The
+    -- Texture detail is the game's as it is now in every window.
     local own = sample
     local function state()
         local shown = own or current()
         return { checks = shown.checks, verdict = shown.verdict, dismissed = shown.dismissed, sample = own ~= nil,
-                 hidden = hiddenTexts() }
+                 hidden = hiddenTexts(), texture = textureState() }
     end
     local scroll = vgui.Create("DScrollPanel", sheet)
     local view = vgui.Create("DPanel", scroll)
     view:Dock(TOP)
     view.ops = {}
     view.Paint = function(self) paint(self.ops) end
-    local button = vgui.Create("DButton", view)
-    button:SetFont("NativeLoaderSpecButton")
-    button:SetTextColor(Color(255, 255, 255))
-    button:SetVisible(false)
+    local function newButton()
+        local made = vgui.Create("DButton", view)
+        made:SetFont("NativeLoaderSpecButton")
+        made:SetTextColor(Color(255, 255, 255))
+        made:SetVisible(false)
+        return made
+    end
+    local button, textureButton = newButton(), newButton()
     local entry
+    -- After a warning changed (a button, or the setting in the game's video options): the count, the content, the icon.
+    view.Refresh = function()
+        refreshBadge()
+        view.wide = nil
+        view:InvalidateLayout()
+        local tab = istable(entry) and entry.Tab or nil
+        if IsValid(tab) and IsValid(tab.Image) then tab.Image:SetImage(tabIcon(state())) end
+    end
     button.DoClick = function()
         local shown = state()
         if own then
@@ -632,42 +740,30 @@ local function addTab(window)
         else
             cookie.Set(COOKIE, shown.dismissed and "" or "dismissed:" .. signature(checks))
         end
-        refreshBadge()
-        view.wide = nil
-        view:InvalidateLayout()
-        local tab = istable(entry) and entry.Tab or nil
-        if IsValid(tab) and IsValid(tab.Image) then tab.Image:SetImage(tabIcon(state())) end
+        view.Refresh()
+    end
+    textureButton.DoClick = function()
+        local texture = textureState()
+        if texture.verdict ~= "below" then return end
+        cookie.Set(TEXTURE_COOKIE, texture.dismissed and "" or "dismissed:" .. texture.name)
+        view.Refresh()
     end
     view.PerformLayout = function(self, w)
         if w <= 0 or self.wide == w then return end
         self.wide = w
         local shown = state()
-        local place = {}
-        local ops, tall = layout(w, shown, place)
+        local places = {}
+        local ops, tall = layout(w, shown, places)
         self.ops = ops
-        if place.y then
-            local label = L(shown.dismissed and TEXT.warnAgain or TEXT.dismiss)
-            local colors = shown.dismissed and { Color(48, 52, 60), Color(70, 76, 88), Color(120, 128, 140) }
-                or { Color(112, 48, 38), Color(150, 68, 52), Color(222, 150, 130) }
-            surface.SetFont("NativeLoaderSpecButton")
-            button:SetText(label)
-            button:SetPos(place.x, place.y)
-            button:SetSize(select(1, surface.GetTextSize(label)) + px(48), px(40))
-            button.Paint = function(panel, bw, bh)
-                draw.RoundedBox(px(5), 0, 0, bw, bh, colors[3])
-                draw.RoundedBox(px(4), px(2), px(2), bw - px(4), bh - px(4), panel:IsHovered() and colors[2] or colors[1])
-            end
-            button:SetVisible(true)
-        else
-            button:SetVisible(false)
-        end
+        placeButton(button, places.spec, shown.dismissed)
+        placeButton(textureButton, places.texture, shown.texture.dismissed)
         self:SetTall(tall)
         -- The scroll panel's canvas takes its height from its children: lay it out again.
         if isfunction(self.InvalidateParent) then self:InvalidateParent() end
     end
     entry = sheet:AddSheet(TAB, scroll, tabIcon(state()))
     lastWindow, lastTab = window, istable(entry) and entry.Tab or nil
-    lastButton, lastOwn = button, own
+    lastButton, lastOwn, lastView = button, own, view
 end
 
 local initWrapper, openWrapper
@@ -684,7 +780,7 @@ local function wrapWindow()
 end
 
 -- GMod opens its Problems window (from the warning sign) on its Lua errors if there are any, else on its Problems tab;
--- while the warning is on, on the RTX Remix tab instead of the Problems tab.
+-- while one of this tab's warnings is on, on the RTX Remix tab instead of the Problems tab.
 local function wrapOpen()
     local openPanel = rawget(_G, "OpenProblemsPanel")
     if not isfunction(openPanel) or openPanel == openWrapper then return end
@@ -693,7 +789,7 @@ local function wrapOpen()
         lastWindow, lastTab = nil, nil
         original(...)
         local errors = rawget(_G, "ErrorLog")
-        if warningOn() and not (istable(errors) and next(errors) ~= nil) and IsValid(lastWindow) and lastTab
+        if warnings() > 0 and not (istable(errors) and next(errors) ~= nil) and IsValid(lastWindow) and lastTab
             and IsValid(lastWindow.Tabs) then
             lastWindow.Tabs:SetActiveTab(lastTab)
         end
@@ -701,17 +797,44 @@ local function wrapOpen()
     OpenProblemsPanel = openWrapper
 end
 
--- Opens GMod's Problems window on the RTX Remix tab, or with `own` on the tab GMod (and the warning) pick, as the main
--- menu's warning sign does.
-local function open(own)
+-- Opens GMod's Problems window on the RTX Remix tab; with "problems" (or true) on the tab GMod and the warnings pick, as
+-- the main menu's warning sign does; with "gmod" on GMod's own Problems tab.
+local function open(how)
     if not isfunction(rawget(_G, "OpenProblemsPanel")) then return false end
     lastWindow, lastTab = nil, nil
     OpenProblemsPanel()
     if IsValid(lastWindow) and IsValid(lastWindow.Tabs) and lastTab then
-        if not own then lastWindow.Tabs:SetActiveTab(lastTab) end
+        if how == "gmod" then
+            if isfunction(lastWindow.Tabs.SwitchToName) then lastWindow.Tabs:SwitchToName("#problems.problems") end
+        elseif how ~= true and how ~= "problems" then
+            lastWindow.Tabs:SetActiveTab(lastTab)
+        end
         return true
     end
     return false
+end
+
+-- The Texture detail for the console.
+local TEXTURE_NAMES = { [-1] = "Very High", [0] = "High", [1] = "Medium", [2] = "Low" }
+local function textureLine(texture)
+    texture = texture or textureState()
+    local name = TEXTURE_NAMES[math.max(-1, math.min(texture.level, 2))]
+    return string.format("texture detail mat_picmip %d (%s), %s", texture.level, name, texture.verdict ~= "below"
+        and "no warning" or texture.dismissed and "warning dismissed" or "warning on the warning sign")
+end
+
+-- The Texture detail can change while the menu runs (the game's video options): checked every second, as GMod checks its
+-- own settings. A change is counted on the warning sign, shown in an open RTX Remix tab and said on the console.
+local textureSeen
+local function watchTexture()
+    local texture = textureState()
+    local seen = string.format("%d", texture.level)
+    if seen == textureSeen then return end
+    local first = textureSeen == nil
+    textureSeen = seen
+    if first then return end
+    MsgN("[nativeloader] requirements: " .. textureLine(texture))
+    if IsValid(lastView) and isfunction(lastView.Refresh) then lastView.Refresh() else refreshBadge() end
 end
 
 -- A computer below the minimum in every part, for a look at the warning, its count on the warning sign and the
@@ -768,9 +891,18 @@ local function describe()
     parts[#parts + 1] = "verdict " .. verdict .. " (" .. table.concat(verdicts, ", ") .. ")"
     parts[#parts + 1] = "warning " .. (verdict ~= "below" and "none" or dismissed() and "dismissed" or "on the warning sign")
     if sample then parts[#parts + 1] = "previewing a sample computer" .. (sample.dismissed and " (dismissed)" or "") end
+    parts[#parts + 1] = textureLine()
     local ids = {}
     for _, id in ipairs(HIDDEN) do if hidden[id] ~= nil then ids[#ids + 1] = id end end
     parts[#parts + 1] = "GMod's warnings left out: " .. (#ids > 0 and table.concat(ids, ", ") or "none")
+    -- What GMod's own Problems tab lists now, by id (a hardware problem's id is its text).
+    local listed = {}
+    local problems = rawget(_G, "Problems")
+    if istable(problems) then
+        for id in pairs(problems) do listed[#listed + 1] = tostring(id) end
+        table.sort(listed)
+    end
+    parts[#parts + 1] = "GMod's problems: " .. (#listed > 0 and table.concat(listed, ", ") or "none")
     return table.concat(parts, "; ")
 end
 
@@ -782,6 +914,8 @@ function NativeLoaderRequirements.Facts() return facts end
 function NativeLoaderRequirements.Checks() return checks, verdict end
 function NativeLoaderRequirements.Hidden() return hidden end
 function NativeLoaderRequirements.Warning() return warningOn() end
+function NativeLoaderRequirements.TextureDetail() return textureState() end
+function NativeLoaderRequirements.Warnings() return warnings() end
 NativeLoaderRequirements.Open = open
 NativeLoaderRequirements.Preview = preview
 
@@ -791,7 +925,7 @@ for _, step in ipairs({ { wrapProblems, "GMod's warnings" }, { wrapWindow, "GMod
     if not ok then MsgN("[nativeloader] requirements: " .. step[2] .. " could not be wrapped: " .. tostring(problem)) end
 end
 -- GMod's menu Lua can be loaded again (menu_reload) and define its functions and main menu anew: wrap them again, and
--- give a new main menu the warning's count.
+-- give a new main menu the warnings' count.
 timer.Create("NativeLoaderRequirementsWrap", 5, 0, function()
     pcall(wrapProblems)
     pcall(wrapWindow)
@@ -799,22 +933,27 @@ timer.Create("NativeLoaderRequirementsWrap", 5, 0, function()
     local menu = rawget(_G, "pnlMainMenu")
     if IsValid(menu) and (menu ~= badgeMenu or menu.SetProblemCount ~= badgeWrapper) then pcall(refreshBadge) end
 end)
+pcall(watchTexture)
+timer.Create("NativeLoaderTextureDetail", 1, 0, function() pcall(watchTexture) end)
 MsgN("[nativeloader] requirements: " .. describe())
 
 if concommand and concommand.Add then
     concommand.Add("nativeloader_requirements", function()
         MsgN("[nativeloader] requirements: " .. describe())
-    end, nil, "Print this computer's facts against RTX Remix's minimum specification and the warning's state")
+    end, nil, "Print this computer's facts against RTX Remix's minimum specification, the Texture detail and the warnings' state")
     concommand.Add("nativeloader_requirements_reset", function()
         cookie.Set(COOKIE, "")
+        cookie.Set(TEXTURE_COOKIE, "")
         refreshBadge()
         MsgN("[nativeloader] requirements: " .. describe())
-    end, nil, "Count the minimum specification warning on the warning sign again after Dismiss")
+    end, nil, "Count the minimum specification and Texture detail warnings on the warning sign again after Dismiss")
     concommand.Add("nativeloader_requirements_open", function(_, _, args)
-        local own = tostring(args and args[1] or "") == "problems"
-        MsgN("[nativeloader] requirements: the Problems window " .. (open(own) and "opened" or "could not be opened")
-            .. (own and " as the warning sign opens it" or " on the RTX Remix tab"))
-    end, nil, "Open GMod's Problems window on its RTX Remix tab, or with 'problems' as the warning sign opens it")
+        local how = tostring(args and args[1] or "")
+        if how ~= "problems" and how ~= "gmod" then how = "" end
+        local said = { problems = " as the warning sign opens it", gmod = " on GMod's own Problems tab" }
+        MsgN("[nativeloader] requirements: the Problems window " .. (open(how) and "opened" or "could not be opened")
+            .. (said[how] or " on the RTX Remix tab"))
+    end, nil, "Open GMod's Problems window on its RTX Remix tab; 'problems' as the warning sign opens it; 'gmod' on GMod's Problems tab")
     concommand.Add("nativeloader_requirements_preview", function(_, _, args)
         local mode = tostring(args and args[1] or "on")
         if mode ~= "off" and mode ~= "dismiss" then mode = "on" end

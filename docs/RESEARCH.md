@@ -14602,3 +14602,44 @@ gm_construct; bookmarked at the user's word, nothing built.
 - Of the 67 native files in `packages/` at `f74b9dbd`, only that `rtxio.dll` imports a Windows 11-only function
   (`tools/windows_imports.py`); the other imports new since the upload of 2026-12-16 (`55a2e1ba`) exist on Windows 10
   (`PssCaptureSnapshot` and the rest from Windows 8.1, `msvcp140`'s `_Lock_shared_ptr_spin_lock`).
+
+## Texture detail in GMod's menu, and the game's words for it (2026-12-18, Claude; [ADR 0425](decisions/0425-a-warning-when-texture-detail-is-below-high.md))
+
+Read in the PoC (the public build 27128702).
+
+- **GMod's Problems window has no check for Texture detail.** `garrysmod/lua/menu/problems/problems.lua:207-268` (the
+  timer `menu_check_for_problems`, every second) checks `mat_hdr_level`, `mat_bumpmap`, `mat_specular`,
+  `gmod_mcore_test`, `voice_fadeouttime`, `mat_viewportscale`, a screen under 1000x700, `cl_forwardspeed`,
+  `cl_sidespeed`, `cl_backspeed` and `render.GetDXLevel()`; lines 271-274 the four hardware checks at the menu's
+  start. Nothing under `garrysmod/lua/menu` or `garrysmod/html` names `mat_picmip`, and the problem phrases of
+  `garrysmod/resource/localization/en/*.properties` have none about texture detail.
+- **The option** is the combo box `TextureDetail` of `garrysmod/resource/OptionsSubVideoAdvancedDlg.res` (lines
+  285-288), labelled `#GameUI_Texture_Detail` (line 639): the Video tab's Advanced... dialog.
+- **Its words in the companion's languages**, from GameUI's `sourceengine/resource/gameui_<language>.txt` (UTF-16;
+  `GameUI_Texture_Detail` at line 451 in English, 782 in the others, 783 in Russian; Korean is `gameui_koreana.txt`;
+  Very High is `GameUI_Ultra`) and the main menu's button `options` in
+  `garrysmod/resource/localization/<language>/main_menu.properties`:
+
+  | Language | Options | Video | Advanced... | Texture detail | High | Very High | Medium | Low |
+  |---|---|---|---|---|---|---|---|---|
+  | en | Options | Video | Advanced... | Texture detail | High | Very High | Medium | Low |
+  | zh-CN | 选项 | 视频 | 高级... | 材质细节 | 高 | 非常高 | 中等 | 低 |
+  | zh-TW | 選項 | 視訊 | 進階... | 材質細節 | 高 | 很高 | 中等 | 低 |
+  | ja | 設定 | ビデオ | 詳細... | テクスチャの詳細 | 高 | 最高 | 普通 | 低 |
+  | ko | 옵션 | 비디오 | 고급... | 텍스처 세부 사항 | 높음 | 매우 높음 | 보통 | 낮음 |
+  | fr | Paramètres | Vidéo | Avancé... | Détail de la texture | Élevée | Très élevée | Moyenne | Faible |
+  | ru | Настройки | Видео | Дополнительно... | Детализация текстур | Высок. | Оч. высок. | Средний | Низк. |
+
+  The companion's catalogs already translate `High`, `Medium` and `Low` for its own settings with other words (ja
+  中 for Medium, fr Élevé, ko 중간), so the warning's sentences are translated whole with the game's words.
+- **Measured in RTX starts of the PoC** (loader 1.1.0, a package of this branch): with `+mat_picmip 1` (or 0, or 2)
+  on the command line the menu realm's `GetConVarNumber("mat_picmip")` already gave that value when the RTX client
+  module ran the menu scripts; `mat_picmip -1` sent from the console read -1 a second later. The shared registry value
+  stayed 4294967295 (-1) across starts that sent `mat_picmip -1` before their quit.
+- **An empty file in `data` is a menu Lua error on the public build.** GMod's `file.Read`
+  (`lua/includes/extensions/file.lua:10`, `f:Read(f:Size())`) of a 0-byte file logs `[MENU ERROR] File:Read() -
+  Invalid requested size 0` with the caller's stack and returns; each error counts on the main menu's warning sign.
+  The companion's client realm writes `data/nativeloader_companion/language.txt` empty when a player goes back to the
+  Automatic language (`nativeloader/i18n.lua`, `remember()`), and nine menu scripts read it: 37 such errors at the
+  main menu of one start, 48 from the load overlay during one map load
+  ([report](handover/texture-detail-warning-report.md#found-on-the-way-menu-errors-from-an-empty-language-file-pre-existing-not-fixed-here)).

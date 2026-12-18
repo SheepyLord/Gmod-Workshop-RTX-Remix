@@ -1,5 +1,15 @@
 # Roadmap
 
+**A warning when Texture detail is below High (2026-12-18).** The coordinating session's brief after the gm_poolrooms
+water report: Garry's Mod's Texture detail below High (`mat_picmip` 1 or 2) loads every texture without the VTF flag
+NOLOD without its top mip, so every Remix replacement keyed by a game texture's hash stops matching (map remasters'
+PBR, ToPBR, the texture categories), and nothing told the player: GMod's own Problems window has no check for it. ADR
+0335's RTX Remix tab now warns while it is below High: first in the tab, counted on the main menu's warning sign with
+its own Dismiss (kept per level), checked every second, naming the game's option in its own words in the six languages;
+no button sets it ([ADR 0425](decisions/0425-a-warning-when-texture-detail-is-below-high.md)). Branch
+`claude/goofy-jang-634107`, for the coordinating session to merge on the user's word.
+[Report](handover/texture-detail-warning-report.md).
+
 **Bookmarked: the Model Hotloader in starts without RTX (2026-12-17).** The user's report of 2026-12-17: the Hotloader
 said "its binary module is not installed" in a start without the loader, players should be able to use it without the
 loader, and a player who subscribed found it gone with RTX off. Reproduced in the PoC: a loader start with RTX off hides

@@ -8,6 +8,8 @@ local MIB, GIB = 1048576, 1073741824
 
 local cookies, convars, logs, panels, timers, commands = {}, { gmod_language = "en" }, {}, {}, {}, {}
 local status, facts, noSystemApi, systemCalls = nil, nil, false, 0
+-- Numeric convars as GetConVarNumber reads them (GMod answers 0 for a convar it does not know).
+local numbers = {}
 
 local function eq(a, b, what) if a ~= b then error((what or "value") .. ": expected " .. tostring(b) .. ", got " .. tostring(a), 2) end end
 local function has(text, part, what)
@@ -55,6 +57,7 @@ function GetConVar(name)
     if convars[name] == nil then return nil end
     return { GetString = function() return convars[name] end }
 end
+function GetConVarNumber(name) return tonumber(numbers[name]) or 0 end
 cookie = {
     GetString = function(key, default) local v = cookies[key] if v == nil then return default end return v end,
     Set = function(key, value) cookies[key] = tostring(value) end,
@@ -249,9 +252,15 @@ local function tabText(sheet, width)
     view.Paint(view)
     return plain(table.concat(drawn, " ")), view
 end
-local function tabButton(view)
-    for _, p in ipairs(panels) do if p.parent == view and p.class == "DButton" then return p end end
+-- The tab's buttons in the order the script makes them: the minimum specification warning's, then the Texture detail
+-- warning's.
+local function tabButtons(view)
+    local out = {}
+    for _, p in ipairs(panels) do if p.parent == view and p.class == "DButton" then out[#out + 1] = p end end
+    return out
 end
+local function tabButton(view) return tabButtons(view)[1] end
+local function textureButton(view) return tabButtons(view)[2] end
 local function activeName(window) return window.Tabs.active and window.Tabs.active.name end
 
 -- This PoC's computer (above the minimum) and one below it in every way, as the module reports them.
@@ -640,6 +649,157 @@ elseif scenario == "translations" then
     eq(tabButton(view).text, "JA-DISMISS", "button")
     has(text, "Your hardware is not supported", "untranslated text stays English")
     has(text, "- Your GPU does not support Pixel Shaders 1.4.", "GMod's own words")
+elseif scenario == "texture_detail" then
+    -- GMod's Texture detail (mat_picmip, ADR 0425): Very High (-1) and High (0) add nothing; Medium (1) and Low (2, and
+    -- higher from the console, which the game's dialog also shows as Low) warn first in the RTX Remix tab, count one on
+    -- the warning sign and have the sign open the window there; GMod's own Problems tab says nothing about it.
+    facts = above()
+    local NAMES = { [-1] = "Very High", [0] = "High", [1] = "Medium", [2] = "Low", [3] = "Low" }
+    for _, level in ipairs({ -1, 0, 1, 2, 3 }) do
+        local warned, at = level > 0, " at mat_picmip " .. level
+        numbers.mat_picmip = level
+        cookies = {}
+        run()
+        local texture = NativeLoaderRequirements.TextureDetail()
+        eq(texture.level, level, "the level" .. at)
+        eq(texture.verdict, warned and "below" or "ok", "the verdict" .. at)
+        eq(NativeLoaderRequirements.Warnings(), warned and 1 or 0, "the warnings" .. at)
+        eq(NativeLoaderRequirements.Warning(), false, "the minimum specification's warning" .. at)
+        eq(badge.count, warned and 2 or 1, "the warning sign's count" .. at)
+        eq(badge.severity, warned and 1 or 0, "the warning sign's severity" .. at)
+        has(logs[#logs], string.format("texture detail mat_picmip %d (%s), %s", level, NAMES[level],
+            warned and "warning on the warning sign" or "no warning"), "start line" .. at)
+        has(logs[#logs], "GMod's problems: screen_res", "GMod's own problems" .. at)
+        eq(Problems.mat_picmip, nil, "a GMod problem" .. at)
+        eq(popup(), nil, "a card" .. at)
+        OpenProblemsPanel()
+        local window = OpenedWindow()
+        eq(activeName(window), warned and "RTX Remix" or "#problems.problems", "the tab the warning sign opens" .. at)
+        local sheet = rtxTab(window)
+        eq(sheet.Tab.Image.material, warned and "icon16/error.png" or "icon16/monitor.png", "the tab's icon" .. at)
+        local text, view = tabText(sheet)
+        eq(tabButton(view).visible, false, "the minimum specification's button" .. at)
+        if warned then
+            has(text, "Texture detail Texture detail is set to " .. NAMES[level], "the group and its heading" .. at)
+            has(text, "Below High, the game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match them.", "what breaks" .. at)
+            has(text, "Set Options > Video > Advanced... > Texture detail to High or Very High, then load the map again.", "where to change it" .. at)
+            eq(text:find("Texture detail", 1, true) < text:find("Minimum specification", 1, true), true, "the warning comes first" .. at)
+            eq(textureButton(view).visible, true, "no Dismiss button" .. at)
+            eq(textureButton(view).text, "Dismiss", "the button" .. at)
+        else
+            hasnt(text, "Texture detail", "a Texture detail warning" .. at)
+            eq(textureButton(view).visible, false, "a Dismiss button" .. at)
+        end
+    end
+    -- Dismiss at Medium: off the count, the tab says so and offers it back.
+    numbers.mat_picmip = 1
+    cookies = {}
+    run()
+    OpenProblemsPanel()
+    local sheet = rtxTab(OpenedWindow())
+    local text, view = tabText(sheet)
+    textureButton(view).DoClick()
+    eq(cookies["nativeloader.texture-detail-notice"], "dismissed:medium", "the choice")
+    eq(cookies["nativeloader.requirements-notice"], nil, "the minimum specification's choice")
+    eq(badge.count, 1, "the count after Dismiss")
+    eq(badge.severity, 0, "the severity after Dismiss")
+    eq(sheet.Tab.Image.material, "icon16/monitor.png", "the icon after Dismiss")
+    text = tabText(sheet)
+    has(text, "Texture detail is set to Medium", "the heading after Dismiss")
+    has(text, "You dismissed this warning: the main menu's warning sign no longer counts it.", "the dismissed note")
+    hasnt(text, "Set Options > Video", "the advice after Dismiss")
+    eq(textureButton(view).text, "Show the warning again", "the button after Dismiss")
+    -- The next start keeps it: not counted, and the window opens as GMod opens it.
+    run()
+    eq(badge.count, 1, "a dismissed warning in the count")
+    has(logs[#logs], "texture detail mat_picmip 1 (Medium), warning dismissed", "the start line when dismissed")
+    OpenProblemsPanel()
+    local window = OpenedWindow()
+    eq(activeName(window), "#problems.problems", "a dismissed warning took the window")
+    sheet = rtxTab(window)
+    text, view = tabText(sheet)
+    has(text, "You dismissed this warning", "the note at the next start")
+    -- Lowered to Low in the game's options while the menu runs: warned again within a second, in the open tab too.
+    numbers.mat_picmip = 2
+    timers.NativeLoaderTextureDetail.fn()
+    has(logs[#logs], "texture detail mat_picmip 2 (Low), warning on the warning sign", "the line for Low")
+    eq(badge.count, 2, "the count after Low")
+    eq(sheet.Tab.Image.material, "icon16/error.png", "the icon after Low")
+    has(tabText(sheet), "Texture detail is set to Low", "the open tab after Low")
+    -- Then to High: the warning leaves the count and the open tab.
+    numbers.mat_picmip = 0
+    timers.NativeLoaderTextureDetail.fn()
+    has(logs[#logs], "texture detail mat_picmip 0 (High), no warning", "the line for High")
+    eq(badge.count, 1, "the count after High")
+    eq(sheet.Tab.Image.material, "icon16/monitor.png", "the icon after High")
+    hasnt(tabText(sheet), "Texture detail", "the open tab after High")
+    eq(textureButton(view).visible, false, "the button after High")
+    local lines = #logs
+    timers.NativeLoaderTextureDetail.fn()
+    eq(#logs, lines, "a line without a change")
+    -- Back to Medium: still dismissed there; Show the warning again counts it again, and the reset command too.
+    numbers.mat_picmip = 1
+    timers.NativeLoaderTextureDetail.fn()
+    eq(badge.count, 1, "Medium again, dismissed")
+    has(tabText(sheet), "You dismissed this warning", "Medium again, the note")
+    textureButton(view).DoClick()
+    eq(cookies["nativeloader.texture-detail-notice"], "", "shown again")
+    eq(badge.count, 2, "the count after Show the warning again")
+    textureButton(view).DoClick()
+    eq(badge.count, 1, "dismissed again")
+    commands.nativeloader_requirements_reset()
+    eq(cookies["nativeloader.texture-detail-notice"], "", "reset")
+    eq(badge.count, 2, "the count after the reset")
+    -- GMod's own Problems tab on request, with the warning on; as the warning sign opens it, the RTX Remix tab.
+    commands.nativeloader_requirements_open(nil, nil, { "gmod" })
+    has(logs[#logs], "the Problems window opened on GMod's own Problems tab", "open gmod")
+    eq(activeName(OpenedWindow()), "#problems.problems", "GMod's own tab")
+    commands.nativeloader_requirements_open(nil, nil, { "problems" })
+    eq(activeName(OpenedWindow()), "RTX Remix", "as the warning sign opens it")
+    -- Both warnings at once, each with its own button, the Texture detail's above: each Dismiss takes its own off.
+    facts = belowAll()
+    numbers.mat_picmip = 1
+    cookies = {}
+    run()
+    eq(NativeLoaderRequirements.Warnings(), 2, "both warnings")
+    eq(badge.count, 3, "GMod's one and both warnings")
+    OpenProblemsPanel()
+    window = OpenedWindow()
+    eq(activeName(window), "RTX Remix", "the warning sign with both")
+    sheet = rtxTab(window)
+    text, view = tabText(sheet)
+    has(text, "This computer is below the minimum specification for RTX Remix", "the minimum specification's warning")
+    has(text, "Texture detail is set to Medium", "the Texture detail warning")
+    eq(tabButton(view).visible and textureButton(view).visible, true, "both buttons")
+    eq(textureButton(view).y < tabButton(view).y, true, "the Texture detail's button first")
+    tabButton(view).DoClick()
+    eq(badge.count, 2, "the count after the minimum specification's Dismiss")
+    eq(sheet.Tab.Image.material, "icon16/error.png", "the icon with the Texture detail warning on")
+    eq(cookies["nativeloader.texture-detail-notice"], nil, "the Texture detail's choice")
+    textureButton(view).DoClick()
+    eq(badge.count, 1, "the count after both")
+    eq(sheet.Tab.Image.material, "icon16/monitor.png", "the icon after both")
+    -- In the player's language; GMod's own option names are the translators'.
+    convars.gmod_language = "ja"
+    catalogSource = 'return { ja = { ["Texture detail"] = "JA-TD", ["Texture detail is set to Medium"] = "JA-MEDIUM", ' ..
+        '["Dismiss"] = "JA-DISMISS" } }'
+    facts = above()
+    cookies = {}
+    run()
+    OpenProblemsPanel()
+    text, view = tabText(rtxTab(OpenedWindow()))
+    has(text, "JA-TD JA-MEDIUM", "the translated group and heading")
+    eq(textureButton(view).text, "JA-DISMISS", "the translated button")
+    has(text, "Below High, the game loads", "an untranslated text stays English")
+    -- A preview's sample computer leaves the Texture detail as it is.
+    commands.nativeloader_requirements_preview(nil, nil, {})
+    eq(badge.count, 3, "the sample and the Texture detail")
+    commands.nativeloader_requirements_preview(nil, nil, { "off" })
+    eq(badge.count, 2, "the Texture detail after the preview")
+    -- A value the menu cannot read counts as High.
+    numbers.mat_picmip = "not a number"
+    run()
+    eq(NativeLoaderRequirements.TextureDetail().verdict, "ok", "an unreadable value")
 elseif scenario == "outside" then
     -- Outside the menu realm nothing runs; GMod's warnings and count stay as they are.
     facts = belowAll()

@@ -2,14 +2,15 @@
 
 The LuaJIT side of [test_requirements_notice.py](test_requirements_notice.py.md): runs the companion's real menu script
 [`nativeloader/menu/requirements.lua`](../../companion/nativeloader/lua/nativeloader/menu/requirements.lua.md)
-([ADR 0335](../../docs/decisions/0335-the-minimum-specification-and-gmods-warnings-under-rtx.md)) in a mocked menu realm,
+([ADR 0335](../../docs/decisions/0335-the-minimum-specification-and-gmods-warnings-under-rtx.md), and the Texture detail
+warning of [ADR 0425](../../docs/decisions/0425-a-warning-when-texture-detail-is-below-high.md)) in a mocked menu realm,
 then checks one scenario.
 
 ```powershell
 luajit tools\tests\requirements_harness.lua <repo> <scenario>
 ```
 
-Scenarios: `hidden`, `tab`, `meets`, `below`, `rules`, `old_module`, `preview`, `translations`, `outside` (what each
+Scenarios: `hidden`, `tab`, `meets`, `below`, `rules`, `old_module`, `preview`, `translations`, `texture_detail`, `outside` (what each
 checks: the table in [test_requirements_notice.py.md](test_requirements_notice.py.md)).
 
 The mocks:
@@ -28,7 +29,8 @@ The mocks:
   `native-loader/status.json` and `util.JSONToTable` hand over a table).
 - **Derma**: panels that record their parent, docking, text, visibility and what their `Paint` draws, buttons with
   their `DoClick`; text measured from the font's size (half its height per character), so the 4K layout is about twice
-  the height of the 1080p one; cookies, convars, timers (the watchdog run by hand), console commands,
+  the height of the 1080p one; cookies, convars, `GetConVarNumber` for numeric convars (`mat_picmip`; GMod's 0 for one it
+  does not know), timers (the watchdog and the Texture detail's one-second check run by hand), console commands,
   `language.GetPhrase` with GMod's English phrases.
 
 Each run loads the script again with the same cookies, as a new start does. The tab's text is what its view draws once

@@ -1,7 +1,9 @@
 # requirements.lua
 
 [ADR 0335](../../../../../docs/decisions/0335-the-minimum-specification-and-gmods-warnings-under-rtx.md): RTX Remix's
-minimum specification in the main menu, and GMod's own warnings in an RTX start (the user's requests of 2026-11-29).
+minimum specification in the main menu, and GMod's own warnings in an RTX start (the user's requests of 2026-11-29);
+[ADR 0425](../../../../../docs/decisions/0425-a-warning-when-texture-detail-is-below-high.md): a warning when GMod's
+Texture detail is below High.
 
 - **Where it runs.** In the menu realm of an RTX start, run once by the RTX client module (`gmsv_nlrtxclient_win64.dll`,
   [loader/client](../../../../../loader/client/README.md)) with the companion's other verified menu scripts, as
@@ -35,13 +37,14 @@ table into each window it makes), so every Problems window gets a fourth tab, **
 Problems and Permissions. The tab shows, as GMod's own problem groups look (dark rounded boxes, a coloured bar per
 item), in fonts scaled by `ScrH() / 1080`:
 
+- **Texture detail**, first and only while GMod's Texture detail is below High (its own section below).
 - **Minimum specification:** for the operating system, the processor, the memory and the graphics card, whether this
   computer meets the minimum (green), is below it (red) or could not be checked (yellow), what this computer has and the
   minimum. Below it, the warning (next section).
 - **GMod's warnings while RTX Remix is on:** why the eight are left out of the Problems tab, and the ones left out in
   this start, in GMod's own words (GMod's language).
 
-The tab's icon is `icon16/error.png` while the warning is on, otherwise `icon16/monitor.png`.
+The tab's icon is `icon16/error.png` while one of its warnings is on, otherwise `icon16/monitor.png`.
 
 ## The warning (the user's choice of 2026-11-29: the tab only)
 
@@ -63,6 +66,34 @@ tab, and no card opens over the main menu:
 - **Dismiss** keeps the parts that fall short in a menu cookie (`nativeloader.requirements-notice` =
   `dismissed:<parts>`, such as `dismissed:memory,graphics`; empty after Show the warning again): a computer that later
   falls short in another way, or in fewer ways, is warned again.
+
+## Texture detail below High (ADR 0425)
+
+GMod's Texture detail (Options > Video > Advanced... > Texture detail) is the convar `mat_picmip`: -1 Very High, 0
+High, 1 Medium, 2 Low. Above 0 the game loads every texture without the VTF flag `TEXTUREFLAGS_NOLOD` without its top
+mip, so the Remix hash of each changes and every replacement keyed by a game texture's hash stops matching (map
+remasters' materials and PBR, ToPBR's maps, the texture categories). GMod's own Problems window says nothing about it,
+and Lua's `RunConsoleCommand` refuses `mat_picmip`, so the tab says where to change it and offers no button that sets it.
+
+- **The check:** `GetConVarNumber("mat_picmip")`, a whole number cut towards zero as the engine reads it; a value the
+  menu cannot read counts as High. Above 0 it warns: 1 as Medium, 2 and higher as Low (the game's dialog shows Low
+  there). Read at the start and every second (timer `NativeLoaderTextureDetail`), as GMod checks its own settings: a
+  change made in the game's options while the menu runs adds or removes the count at once, redraws an open RTX Remix
+  tab (its view's `Refresh`) and prints a console line.
+- **In the tab:** the group **Texture detail** above the minimum specification, a red box with the level ("Texture
+  detail is set to Medium" or "... Low"), what breaks ("Below High, the game loads its textures at a smaller size, so
+  RTX materials and the PBR of maps no longer match them."), where to change it ("Set Options > Video > Advanced... >
+  Texture detail to High or Very High, then load the map again.") and its own **Dismiss** button. Dismissed, a grey
+  box with the level, the dismissed note and **Show the warning again**. At High or Very High the group is not there.
+- **On the warning sign:** one more while it is on and not dismissed, at GMod's yellow (severity 1), counted apart from
+  the minimum specification's warning; the sign opens the window on the RTX Remix tab while either is on.
+- **Dismiss** is kept for the level shown, in the menu cookie `nativeloader.texture-detail-notice` (`dismissed:medium`
+  or `dismissed:low`; empty after Show the warning again): a player who goes lower later is warned again, one who comes
+  back to a dismissed level is not.
+- **The words:** the option, its values and the menu path are the game's own in every language (GameUI's
+  `GameUI_Texture_Detail`, `GameUI_High`, `GameUI_Ultra`, `GameUI_Medium`, `GameUI_Low`, `GameUI_Video`,
+  `GameUI_AdvancedEllipsis`, and the main menu's `options`), so the translations name what the player sees in the
+  dialog. A preview's sample computer leaves the Texture detail as it is.
 
 ## The minimum specification
 
@@ -93,18 +124,21 @@ start-up report gives the usable memory (`activation.memory.ram_mib`) and the la
   (`tools/companion_i18n.py update`). The language follows the companion's saved `nativeloader_language`, else
   `gmod_language`, as the other menu scripts read them; GMod's left-out warnings are in GMod's language.
 - **Console:**
-  - `nativeloader_requirements` prints this computer's facts, each verdict, the warning's state and the warnings left
-    out;
-  - `nativeloader_requirements_reset` counts the warning again after Dismiss;
-  - `nativeloader_requirements_open [problems]` opens the Problems window on its RTX Remix tab, or with `problems` as
-    the main menu's warning sign opens it (Lua errors, else the warning's tab, else GMod's Problems tab);
+  - `nativeloader_requirements` prints this computer's facts, each verdict, the warning's state, the Texture detail
+    (`texture detail mat_picmip <n> (<name>), <no warning | warning on the warning sign | warning dismissed>`), the
+    warnings left out and what GMod's own Problems tab lists by id (`GMod's problems: ...`);
+  - `nativeloader_requirements_reset` counts both warnings again after Dismiss;
+  - `nativeloader_requirements_open [problems|gmod]` opens the Problems window on its RTX Remix tab, with `problems` as
+    the main menu's warning sign opens it (Lua errors, else the warnings' tab, else GMod's Problems tab), with `gmod` on
+    GMod's own Problems tab;
   - `nativeloader_requirements_preview [dismiss|off]` shows a sample computer below the minimum in every part
     (Windows 10, a Core i5-8400, 8 GB, a GeForce GTX 1660 SUPER with 6 GB) instead of this one, to look at the layout
     and translations: it closes an open Problems window, so the warning sign shows the sample's count, and the sign (or
     `nativeloader_requirements_open problems`) opens the window on the tab with its warning. `dismiss` clicks the
     sample's Dismiss, as its button does. Neither keeps anything; `off` (or the next start) ends it and leaves the real
     state as it was (`NativeLoaderRequirements.Preview(mode)`).
-- One line goes to the console at the start: the facts, the verdicts, the warning's state and the warnings left out.
+- One line goes to the console at the start: the facts, the verdicts, the warning's state, the Texture detail, the
+  warnings left out and GMod's own problems; another whenever the Texture detail changes.
 
 Tested by [`tools/tests/test_requirements_notice.py`](../../../../../tools/tests/test_requirements_notice.py.md) (the menu
 realm under LuaJIT) and the module's `system` by `loader/client/tests/test_system_facts.cpp`.

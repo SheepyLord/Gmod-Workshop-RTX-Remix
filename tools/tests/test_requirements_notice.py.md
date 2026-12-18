@@ -3,8 +3,9 @@
 Runs [requirements_harness.lua](requirements_harness.lua.md) under LuaJIT, once per scenario, without starting Garry's
 Mod. The harness loads the companion's real menu script
 [`nativeloader/menu/requirements.lua`](../../companion/nativeloader/lua/nativeloader/menu/requirements.lua.md)
-([ADR 0335](../../docs/decisions/0335-the-minimum-specification-and-gmods-warnings-under-rtx.md)) in a mocked menu
-realm.
+([ADR 0335](../../docs/decisions/0335-the-minimum-specification-and-gmods-warnings-under-rtx.md), and the Texture
+detail warning of [ADR 0425](../../docs/decisions/0425-a-warning-when-texture-detail-is-below-high.md)) in a mocked
+menu realm.
 
 ```powershell
 python -I -m unittest discover -s tools/tests -p test_requirements_notice.py    # from the repository root
@@ -20,6 +21,7 @@ python -I -m unittest discover -s tools/tests -p test_requirements_notice.py    
 | `test_an_older_client_module_compares_what_the_report_has` | Without `system`: the report's usable memory (15.6 GB usable, meets) and NVIDIA card (12 GB), Windows and the processor unchecked, nothing counted; with 7.7 GB usable, the warning counted and shown with the memory below and Windows "Could not be checked"; a module whose `system` gives no answer, without a report: nothing known, nothing counted, the reason logged |
 | `test_the_sample_shows_counts_and_keeps_nothing` | `nativeloader_requirements_preview` on a computer above the minimum: an open window closed, the sample (Windows 10, 8 GB, a GTX 1660 SUPER) counted on the warning sign at severity 1, which opens the window on the RTX Remix tab with it; `dismiss` clicks its Dismiss (off the count, the icon and note change, no cookie), its button brings it back (no cookie); `off` ends it, and the real verdict, count and next window are this computer's; `dismiss` without a sample says so |
 | `test_the_tab_follows_the_players_language` | The companion's catalog through the menu API's `read`: the warning's title, a part's label and verdict, "installed" and the unit, the Dismiss button translated; text without a translation stays English; GMod's left-out warnings stay in GMod's words |
+| `test_texture_detail_below_high_is_warned_in_the_tab_and_counted` | GMod's Texture detail (`mat_picmip` through `GetConVarNumber`) at -1 (Very High), 0 (High), 1 (Medium), 2 (Low) and 3 (shown as Low): at -1 and 0 nothing is counted, the window opens on GMod's Problems tab and the RTX Remix tab has no Texture detail group; at 1, 2 and 3 the warning sign counts one more at severity 1, the sign opens the window on the RTX Remix tab (error icon), whose first group is Texture detail with the level's heading, what breaks, where to change it and a Dismiss button of its own, and the start line says so; GMod raises no problem of its own for it (its problems: `screen_res` only). Dismiss at Medium: the cookie `dismissed:medium`, off the count, the icon back, the heading with the dismissed note and Show the warning again, kept at the next start; lowered to Low while the menu runs, the one-second timer warns again, in the count, the open tab and a console line; at High the warning leaves both; no line without a change; Medium again is still dismissed; Show the warning again and the reset command count it again; `nativeloader_requirements_open gmod` opens GMod's own tab with the warning on. Both warnings at once: counted two, the Texture detail's button above the minimum specification's, each Dismiss its own. Translated through the catalog; a preview's sample leaves the Texture detail as it is; an unreadable value counts as High |
 | `test_nothing_runs_outside_the_menu` | A realm that is not the menu: no global, GMod's warnings and count as they were |
 | `test_the_script_compiles` | The script compiles under LuaJIT |
 | `test_the_minimum_is_readmes` | README.md's requirements name the same operating system, processors, graphics cards, video memory and system memory as the script |

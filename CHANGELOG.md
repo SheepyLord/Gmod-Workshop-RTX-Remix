@@ -6,6 +6,16 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A warning when Texture detail is below High (2026-12-18)
+
+- **New: in an RTX start the main menu warns when Garry's Mod's Texture detail is below High.** At Medium or Low the
+  game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match them, and Garry's
+  Mod's own Problems window says nothing about it. The warning sign at the bottom right of the main menu now counts
+  it, and its Problems window opens on the RTX Remix tab, which says where to change it (Options > Video >
+  Advanced... > Texture detail: High or Very High, then load the map again) in the game's own words in every language
+  the companion has. Dismiss takes it off the count until the setting goes lower; at High or Very High nothing
+  changes ([ADR 0425](docs/decisions/0425-a-warning-when-texture-detail-is-below-high.md)).
+
 ### RTX starts again on Windows 10 (2026-12-18)
 
 - **Fixed: since the update of 2026-12-18 (00:16 UTC), RTX did not start on Windows 10.** The game opened without RTX (the main menu's RTX Remix diagnostics showed, Alt+X did nothing) whatever was reinstalled. The runtime update of that day brought NVIDIA's new RTX IO library, which needs functions only Windows 11 has, and Windows refuses to load the runtime without them. The runtime now ships RTX IO 7's library again, the one every earlier update had, and the package build refuses any native file that needs Windows 11 ([ADR 0423](docs/decisions/0423-the-runtime-ships-rtx-io-7-so-windows-10-can-load-it.md)).

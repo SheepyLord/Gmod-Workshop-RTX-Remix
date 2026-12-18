@@ -45,6 +45,9 @@
 // ADR 0406: every realm's load also hands a pending web request's or stream's Cancel to a thread of its own when a
 // realm's Lua closes, so leaving a game waits at most 50 ms for each (threaded_cancel.h); nlengineguard.threaded_cancel
 // says how that went and nlengineguard.ThreadedCancel() -> quick, handed, finished, slots counts them (read only).
+// ADR 0424 (GitHub issue 42; the menu realm of a Remix start, once a process): RTX sessions' ReShade settings from a
+// ReShade.ini beside <root>\gmod_win64.exe, which released loaders never read (reshade_settings.h);
+// nlengineguard.reshade_settings says what it did and nlengineguard.reshade_prepared whether it made them now.
 #include "colour_cap.h"
 #include "crash_report.h"
 #include "eye_alias.h"
@@ -55,6 +58,7 @@
 #include "poster.h"
 #include "queue_check.h"
 #include "render_recipes.h"
+#include "reshade_settings.h"
 #include "threaded_cancel.h"
 #include "watchdog.h"
 #include <GarrysMod/Lua/Interface.h>
@@ -505,6 +509,11 @@ GMOD_MODULE_OPEN() {
     LUA->SetField(-2, "LoadTimes");
     LUA->PushCFunction(LoadTimesSave);
     LUA->SetField(-2, "LoadTimesSave");
+    const auto& shade = nl::engine_guard::reshade_settings::run_once();
+    LUA->PushString(shade.reason.c_str());
+    LUA->SetField(-2, "reshade_settings");
+    LUA->PushBool(shade.prepared);
+    LUA->SetField(-2, "reshade_prepared");
 #endif
   } else {
     LUA->PushCFunction(StartupDone);

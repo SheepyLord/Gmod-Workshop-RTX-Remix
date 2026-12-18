@@ -6,6 +6,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### ReShade in RTX sessions on the main branch (GitHub issue 42, 2026-12-18)
+
+- **Fixed: ReShade did not work with RTX on Garry's Mod's main branch.** There ReShade's setup puts its settings beside `gmod_win64.exe`, where the RTX loader did not look, so RTX sessions started without ReShade. The first RTX start now copies those settings (effects, presets) into RTX sessions' own ReShade settings, and from the next start ReShade works with RTX as on the x86-64 beta: press Home. If you use ReShade, start the game twice after this update ([ADR 0424](docs/decisions/0424-reshade-beside-gmod-win64-exe-in-rtx-sessions.md)).
+
 ### RTX starts again on Windows 10 (2026-12-18)
 
 - **Fixed: since the update of 2026-12-18 (00:16 UTC), RTX did not start on Windows 10.** The game opened without RTX (the main menu's RTX Remix diagnostics showed, Alt+X did nothing) whatever was reinstalled. The runtime update of that day brought NVIDIA's new RTX IO library, which needs functions only Windows 11 has, and Windows refuses to load the runtime without them. The runtime now ships RTX IO 7's library again, the one every earlier update had, and the package build refuses any native file that needs Windows 11 ([ADR 0423](docs/decisions/0423-the-runtime-ships-rtx-io-7-so-windows-10-can-load-it.md)).

@@ -282,6 +282,44 @@ TEST_CASE("reshade: prepare copies the settings once and never writes the game's
   sfs::remove_all(root);
 }
 
+TEST_CASE("reshade: prepare takes the game's ReShade from another folder, beside gmod_win64.exe (ADR 0424)") {
+  // The default, prerelease and dev branches' game is <root>\gmod_win64.exe, and ReShade's setup puts its files there.
+  const auto root = nl::test::scratch_dir("reshade_prepare_root");
+  const std::string ini = "[GENERAL]\r\nEffectSearchPaths=.\\reshade-shaders\\Shaders\\**\r\nPresetPath=.\\ReShadePreset.ini\r\n";
+  write(root / "ReShade.ini", ini);
+  write(root / "ReShadePreset.ini", "Techniques=NLCheck@NLCheck.fx\r\n");
+  write(root / "steam_appid.txt", "4000");
+  write(root / "d3d9.dll", "the Direct3D 9 ReShade");
+  sfs::create_directories(root / "native-loader");
+
+  // The loader's probe reads bin/win64 only; game_ini reads any folder.
+  CHECK(!nl::reshade::probe(root, generation()).game_ini);
+  const auto beside = nl::reshade::game_ini(root);
+  CHECK(beside.exists);
+  CHECK(!beside.base_path);
+  CHECK(!nl::reshade::game_ini(root / "bin" / "win64").exists);
+
+  const auto game = sfs::absolute(root).lexically_normal().make_preferred();
+  const auto done = nl::reshade::prepare(root, nl::reshade::Plan::Settings::migrate, game);
+  CHECK(done.settings == "migrated");
+  const auto folder = root / "native-loader" / "reshade";
+  const std::string made = read(folder / "ReShade.ini");
+  CHECK(has_line(made, "EffectSearchPaths=" + nl::fs::utf8(game) + "\\reshade-shaders\\Shaders\\**"));
+  CHECK(has_line(made, "PresetPath=.\\ReShadePreset.ini"));
+  CHECK(read(folder / "ReShadePreset.ini") == "Techniques=NLCheck@NLCheck.fx\r\n");
+  CHECK(!sfs::exists(folder / "steam_appid.txt"));  // not a preset
+  CHECK(done.presets.size() == 1);
+  CHECK(read(root / "ReShade.ini") == ini);  // the game's own files are as they were
+  CHECK(read(root / "d3d9.dll") == "the Direct3D 9 ReShade");
+  // Then the loader's probe finds RTX sessions' own settings, which every released loader enables and keeps.
+  CHECK(nl::reshade::probe(root, generation()).own_ini);
+  CHECK(nl::reshade::prepare(root, nl::reshade::Plan::Settings::migrate, game).settings == "kept");
+
+  write(root / "ReShade.ini", ini + "\r\n[INSTALL]\r\nBasePath=.\\reshade\r\n");
+  CHECK(nl::reshade::game_ini(root).base_path);
+  sfs::remove_all(root);
+}
+
 TEST_CASE("reshade: fresh settings and the layer the probe reads") {
   const auto root = nl::test::scratch_dir("reshade_fresh");
   sfs::create_directories(root / "native-loader");

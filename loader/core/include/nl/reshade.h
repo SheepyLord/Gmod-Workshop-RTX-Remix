@@ -42,6 +42,15 @@ const journal::Package* carrier(const journal::Generation& generation);
 // reported in layer_problem. Throws only for a link on the way to native-loader/reshade.
 Probe probe(const std::filesystem::path& root, const journal::Generation& generation);
 
+// A folder's own ReShade: a ReShade.ini there, and whether it sets [INSTALL] BasePath. probe() reads kGameFolder; the
+// engine guard also reads the folder of <root>\gmod_win64.exe, where ReShade's setup puts it on the default,
+// prerelease and dev branches (ADR 0424).
+struct GameIni {
+  bool exists = false;
+  bool base_path = false;
+};
+GameIni game_ini(const std::filesystem::path& game_folder);
+
 // A Vulkan layer manifest's layer.name and layer.library_path. The name is VK_LAYER_ and 1-64 of
 // A-Z a-z 0-9 _; the library is a .dll file name beside the manifest (".\" may precede it).
 // Throws std::runtime_error.
@@ -100,5 +109,7 @@ struct Prepared {
   std::vector<std::string> notes;
 };
 Prepared prepare(const std::filesystem::path& root, Plan::Settings settings);
+// The same with the game's own ReShade in `game_folder` (absolute) instead of kGameFolder (ADR 0424).
+Prepared prepare(const std::filesystem::path& root, Plan::Settings settings, const std::filesystem::path& game_folder);
 
 }  // namespace nl::reshade

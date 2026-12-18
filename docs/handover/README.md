@@ -2,6 +2,12 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-18 · Claude · ReShade in RTX sessions on the main branch**, GitHub issue 42 and the user's "Package now,
+  loader later": [issue42-reshade-report.md](issue42-reshade-report.md). Released loaders read the game's ReShade only
+  in `bin\win64`; on the main branches ReShade's setup puts it beside `gmod_win64.exe`. The engine guard makes RTX
+  sessions' settings from it with the loader's own code (`nl::reshade::prepare` with the game folder), and every
+  released loader enables ReShade from the next start; the loader's own fix waits for the next loader release.
+  ADR 0424, package only.
 - **2026-12-18 · Claude · RTX on Windows 10 again**, players' reports after the uploads of 2026-12-17 and
   2026-12-18 relayed by the user: [rtxio-win10-report.md](rtxio-win10-report.md). The runtime merge's RTX IO
   0.6.39557084 `rtxio.dll` imports Windows 11's I/O ring functions and `d3d9.dll` links it, so Windows 10 refused

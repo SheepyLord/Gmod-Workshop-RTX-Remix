@@ -376,6 +376,10 @@ do
     else
         MsgN("[nativeloader] load overlay unavailable: " .. tostring(ok and "no overlay in the engine guard module" or err))
     end
+    -- ADR 0424 (GitHub issue 42): the module made RTX sessions' ReShade settings from the ReShade beside gmod_win64.exe.
+    if istable(module) and module.reshade_prepared == true then
+        MsgN("[nativeloader] ReShade: " .. tostring(module.reshade_settings))
+    end
 end
 
 NativeLoaderLoadStatus = { loads = 0, Eta = Eta }

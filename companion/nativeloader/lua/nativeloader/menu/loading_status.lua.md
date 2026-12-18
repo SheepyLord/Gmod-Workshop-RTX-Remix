@@ -13,7 +13,9 @@ wait should take, learned from the loads before.
   fallback loops is then in place before any map loads, and its load overlay is available (`LoadStart`,
   `LoadHeading`, `LoadStatus`, `LoadExpect`, `LoadSettling`, `LoadEnd`, `LoadTimes`, `LoadTimesSave`, menu realm only).
   Without the module the console says why and nothing else changes; with R24's module (no `LoadSettling`) the
-  overlay ends with the engine's load as it did then, untimed.
+  overlay ends with the engine's load as it did then, untimed. When the module's load made RTX sessions' ReShade
+  settings from the ReShade beside `gmod_win64.exe` (`reshade_prepared`, [ADR 0424](../../../../../docs/decisions/0424-reshade-beside-gmod-win64-exe-in-rtx-sessions.md)),
+  the console says so once: `[nativeloader] ReShade: prepared: ...; ReShade is on in RTX sessions from the next start`.
 - **Following a load.** A `Think` hook of the menu realm sees the stock `IsInLoading()` become true (the overlay
   starts, "Loading…"), passes the stock status line `GetLoadStatus()` on when it changes (trimmed), and sees the
   engine's load end. The engine draws frames between its blocking phases, so the hook runs then; the overlay's own

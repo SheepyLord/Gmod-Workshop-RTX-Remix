@@ -14602,3 +14602,17 @@ gm_construct; bookmarked at the user's word, nothing built.
 - Of the 67 native files in `packages/` at `f74b9dbd`, only that `rtxio.dll` imports a Windows 11-only function
   (`tools/windows_imports.py`); the other imports new since the upload of 2026-12-16 (`55a2e1ba`) exist on Windows 10
   (`PssCaptureSnapshot` and the rest from Windows 8.1, `msvcp140`'s `_Lock_shared_ptr_spin_lock`).
+
+## ReShade on the default branch (2026-12-18, GitHub issue 42, ADR 0424)
+
+- ReShade's setup installs for the executable it is given, beside it: on the default, prerelease and dev branches
+  `<root>\gmod_win64.exe`, so `<root>\d3d9.dll`, `<root>\ReShade.ini`, the preset and `<root>\reshade-shaders`; on
+  the x86-64 branch `bin\win64`. Without RTX, `shaderapidx9.dll`'s `d3d9.dll` import resolves to the application's
+  folder first, so the root's ReShade runs there (the reporter's check before installing the package).
+- Released loaders read the game's ReShade only at `bin\win64\ReShade.ini` (`loader/core/include/nl/reshade.h`
+  `kGameFolder`, `reshade.cpp` `probe`). In a copy of the public build with `ReShade.ini` beside `gmod_win64.exe`,
+  the live package's start wrote `activation.reshade` `outcome` `"off"`, "neither the game has a ReShade
+  (bin/win64/ReShade.ini) nor RTX sessions have ReShade settings"; with the files in `bin\win64` it was `"active"`,
+  settings `migrated`, `ReShade64.dll` in the process, and ReShade 6.8.0.2158's log: a Vulkan 1.4 instance, every
+  `vkCreateSwapchainKHR` of the runtime redirected, "Recreated runtime environment" on each with
+  `native-loader\reshade\ReShade.ini` (`KeyOverlay=36`, Home), no error.

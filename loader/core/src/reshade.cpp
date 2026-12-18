@@ -223,20 +223,28 @@ Layer parse_layer(std::string_view json_text) {
   return out;
 }
 
-Probe probe(const Path& root, const journal::Generation& generation) {
-  Probe p;
-  const Path game_ini = fs::join(root, std::string(kGameFolder) + "/" + std::string(kIni));
+GameIni game_ini(const Path& game_folder) {
+  GameIni g;
+  const Path file = fs::join(game_folder, kIni);
   try {
-    const fs::Stat info = fs::stat(game_ini);
-    p.game_ini = info.exists && !info.directory;
-    if (p.game_ini) {
-      for (const Line& line : parse_ini(fs::read_file(game_ini, kMaxIni))) {
-        if (same(line.section, "INSTALL") && same(line.key, "BasePath") && !line.value.empty()) p.game_base_path = true;
+    const fs::Stat info = fs::stat(file);
+    g.exists = info.exists && !info.directory;
+    if (g.exists) {
+      for (const Line& line : parse_ini(fs::read_file(file, kMaxIni))) {
+        if (same(line.section, "INSTALL") && same(line.key, "BasePath") && !line.value.empty()) g.base_path = true;
       }
     }
   } catch (const fs::Error&) {
     // Present but unreadable: a migration would fail later and say so.
   }
+  return g;
+}
+
+Probe probe(const Path& root, const journal::Generation& generation) {
+  Probe p;
+  const GameIni game = game_ini(fs::join(root, kGameFolder));
+  p.game_ini = game.exists;
+  p.game_base_path = game.base_path;
   fs::refuse_links(root, kFolder);
   try {
     const fs::Stat own = fs::stat(fs::join(root, std::string(kFolder) + "/" + std::string(kIni)));
@@ -391,6 +399,12 @@ bool is_preset(std::string_view text) {
 }
 
 Prepared prepare(const Path& root, Plan::Settings settings) {
+  Path game_folder = std::filesystem::absolute(fs::join(root, kGameFolder)).lexically_normal();
+  game_folder.make_preferred();
+  return prepare(root, settings, game_folder);
+}
+
+Prepared prepare(const Path& root, Plan::Settings settings, const Path& game_folder) {
   Prepared out;
   fs::refuse_links(root, kFolder);
   const Path folder = fs::join(root, kFolder);
@@ -400,8 +414,6 @@ Prepared prepare(const Path& root, Plan::Settings settings) {
     out.settings = "kept";
     return out;
   }
-  Path game_folder = std::filesystem::absolute(fs::join(root, kGameFolder)).lexically_normal();
-  game_folder.make_preferred();
   if (settings == Plan::Settings::fresh) {
     fs::write_atomic(fs::win32(), ini, fresh(game_folder));
     out.settings = "fresh";

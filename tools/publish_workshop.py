@@ -150,8 +150,25 @@ def git(*args: str, cwd: Path = REPO) -> str:
     return done.stdout.strip()
 
 
-def load_config(path: Path) -> dict:
+# This machine's paths, which a tracked file may not hold (AGENTS.md rule 10): out\workshop\local.json of the main
+# checkout, read by an upload. Only "gmpublish": since the PoC follows the public build (ADR 0422), the tracked path
+# is no longer the reviewed gmpublish build the Steam preflight fallback accepts, which stays in the x86-64 copy.
+LOCAL_CONFIG = 'local.json'
+LOCAL_KEYS = ('gmpublish',)
+
+
+def load_config(path: Path, local: Path | None = None) -> dict:
     config = json.loads(path.read_text(encoding='utf-8'))
+    if local is not None and local.is_file():
+        try:
+            override = json.loads(local.read_text(encoding='utf-8'))
+        except ValueError as error:
+            raise PublishError(f'{local}: {error}') from None
+        if not isinstance(override, dict):
+            raise PublishError(f'{local}: not a JSON object')
+        for key in LOCAL_KEYS:
+            if isinstance(override.get(key), str) and override[key]:
+                config[key] = override[key]
     for key in ('item', 'package', 'parts', 'gmpublish'):
         if key not in config:
             raise PublishError(f'{path}: "{key}" is missing')
@@ -1067,7 +1084,7 @@ def main(argv=None) -> int:
                 forward = argv if argv is not None else sys.argv[1:]
                 return subprocess.run([sys.executable, str(Path(target) / 'tools' / 'publish_workshop.py'), *forward],
                                       cwd=target).returncode
-        config = load_config(args.config)
+        config = load_config(args.config, STATE / LOCAL_CONFIG)
         lock = acquire_lock(STATE / 'publish.lock', LOCK_WAIT)
         if lock is None:
             raise PublishError('another publish has held the lock for two hours')

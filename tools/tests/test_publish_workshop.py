@@ -431,6 +431,20 @@ class PublishTests(unittest.TestCase):
             with self.assertRaisesRegex(pub.PublishError, message):
                 pub.load_config(path)
 
+    def test_this_machines_gmpublish_comes_from_local_json(self):
+        # ADR 0422: the PoC is the public build, so the reviewed gmpublish build is a path only this machine knows.
+        path, local = self.root / 'config.json', self.root / 'local.json'
+        path.write_text(json.dumps({**self.config, 'gmpublish': 'tracked.exe'}), encoding='utf-8')
+        self.assertEqual(pub.load_config(path, local)['gmpublish'], 'tracked.exe')  # no local.json
+        local.write_text(json.dumps({'gmpublish': 'reviewed.exe', 'item': '1'}), encoding='utf-8')
+        config = pub.load_config(path, local)
+        self.assertEqual((config['gmpublish'], config['item']), ('reviewed.exe', self.config['item']))
+        self.assertEqual(pub.load_config(path)['gmpublish'], 'tracked.exe')  # only an upload reads it
+        for bad in ('{', '[]'):
+            local.write_text(bad, encoding='utf-8')
+            with self.assertRaises(pub.PublishError):
+                pub.load_config(path, local)
+
     def test_the_fingerprint_ignores_unpacked_inputs_and_the_working_folder(self):
         # A part read from out/inputs is derived from packages/ (fingerprinted by its git tree). Its
         # state there must not count: the first run after a merge fingerprinted it before unpacking

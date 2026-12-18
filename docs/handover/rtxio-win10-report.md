@@ -70,6 +70,18 @@ the reason is only in the loader's log and `status.json`.
 - The publisher's test of its inputs found `tools/windows_imports.py` missing from `REPO_INPUTS`: added, so a
   change to the check is a change to the package.
 
+## The upload
+
+The push of `7f8bc117` built the package, and the upload stopped: "Couldn't initialize Steam!", then "Steam
+preflight fallback refused: unreviewed gmpublish build". `tools/workshop.json` names the PoC's
+`bin\win64\gmpublish.exe`, and since the PoC follows the public build (ADR 0422, the day before) that file is the
+public build's (`380e983b...`), not the x86-64 build's the fallback was reviewed with (`fd999f4f...`, still in the
+x86-64 copy with its `steam_api64.dll` `eb17909a...` and a `steam_appid.txt`). The fix went up from the same commit
+with a copy of the config naming the x86-64 copy's `gmpublish.exe`: `0.0.0-dev.20261218194956+43c45afa`, digest
+`687d599a...`, the package tested above; Steam's record of item 3829070317 says updated 2026-12-18 19:51:12 UTC,
+3,553,390,654 bytes. For the hooks, an upload now takes this machine's `gmpublish` from the main checkout's
+git-ignored `out\workshop\local.json`, which names the x86-64 copy's (`publish_workshop.py`, `test_publish_workshop.py`).
+
 ## Not tested
 
 - No Windows 10 machine: the failure is shown from the import tables and Microsoft's documentation, and the fix by the

@@ -4,8 +4,8 @@ P1 of [the plan](physical-fingers-plan.md) the user approved on 2026-12-17 ("App
 "Start P1 here" in the planning session: physical fingers for Model Hotloader ragdolls, part of the Dynamic Ragdoll
 Collision Joint. [ADR 0419](../decisions/0419-physical-fingers-for-hotloader-ragdolls.md) records the decision.
 **Off by default and not announced**: no changelog line, README or Workshop text until the user's verdict in their game
-(the plan's "Off, own switch, verdict first"). Built on the branch `claude/physical-fingers-plan-ae98ae`; nothing
-merged, pushed or published. P2 (the toes) has not started.
+(the plan's "Off, own switch, verdict first"). Built on the branch `claude/physical-fingers-plan-ae98ae`, merged into
+`main` on 2026-12-17 at the user's word and shipped off in the package. P2 (the toes) has not started.
 
 ## What the player gets
 

@@ -1,5 +1,16 @@
 # Roadmap
 
+**Bookmarked: the Model Hotloader in starts without RTX (2026-12-17).** The user's report of 2026-12-17: the Hotloader
+said "its binary module is not installed" in a start without the loader, players should be able to use it without the
+loader, and a player who subscribed found it gone with RTX off. Reproduced in the PoC: a loader start with RTX off hides
+the package's add-on folders, the Hotloader's among them (ADR 0013), so it is gone without a word; with the user's
+stand-alone item subscribed too, that item runs there on the package's natives with a "needs attention" notice; starts
+without the loader (`-nonativeloader`) stand it down (ADR 0395), and the package's stood-down copy also keeps the
+stand-alone from running. The options: A, the loader keeps a marked folder visible without RTX (a loader change); B, the
+modules find their runtime themselves so the Hotloader runs without the loader (package only, against ADR 0206's off
+switches, the user's call); C, stepping aside for the stand-alone (not recommended); recommended A and B. The user:
+"Bookmark this for now, no build." [Report](handover/hotloader-without-rtx-report.md).
+
 **The runtime up to date with NVIDIA's dxvk-remix `main` of 2026-12-17 (2026-12-17).** The coordinating session's
 brief of 2026-12-17: catch the runtime up with upstream as patches 0093 and 0106 did. Runtime patch 0140 merges
 `58ac72412..17d630c1e` (92 commits: BLAS and VRAM work, a new texture streaming policy, crash and exit fixes, motion

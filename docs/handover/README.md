@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · Bookmarked: the Model Hotloader in starts without RTX**, the user's report of 2026-12-17
+  relayed by the coordinating session, and their "Bookmark this for now, no build":
+  [hotloader-without-rtx-report.md](hotloader-without-rtx-report.md). Five PoC starts: with RTX off the loader hides
+  the Hotloader's folder (ADR 0013) and it is gone without a word; the user's stand-alone item runs there on the
+  package's natives with a "needs attention" notice; without the loader it stands down (ADR 0395) and its deployed
+  copy keeps the stand-alone from running. Options A (a loader change), B (package only, the modules find their runtime
+  themselves, against ADR 0206's off switches) and C, with what a build of each needs; nothing built.
 - **2026-12-17 · Claude · Four more branches merged**, the user's list after the second round of side sessions: the
   runtime merged with NVIDIA's dxvk-remix `main` of 2026-12-17 (ADR 0420; NVIDIA's texture budget by GPU memory kept
   at its default, the user's choice after first asking to double it), the package indexes without local paths, the

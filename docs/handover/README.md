@@ -2,6 +2,16 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-18 · Claude · Texture detail merged: the raise and RTX Water's tags**, the user's "Merge and publish"
+  in the gmod-turbo validation session, which had started both side sessions for a player's gm_poolrooms report:
+  the Texture detail raise (ADR 0425, `claude/goofy-jang-634107`, merged) and RTX Water's tag textures (ADR 0426,
+  0423 on `claude/practical-torvalds-c34449`, squashed), combined on `integrate-texture-detail` from `6d7609b8`.
+  Before the push: the Release gate (64 CTest tests, 2,963 Python tests), the package
+  `0.0.0-dev.20261218221128+7c8918e5` (2,459 files) and its 2,461 unpacked files clean in Windows Defender, and one
+  RTX start each with `+mat_picmip 1` on the dev build 27327625's copy (the loader installed and uninstalled, 2,861
+  files verified against its manifests) and the PoC (public build 27128702): the menu raised Texture detail from
+  Medium, gm_construct's 204 base textures loaded whole, a normal quit, no Lua error, and the shared video settings
+  key the same before and after.
 - **2026-12-18 · Claude · RTX Water's grey, noisy water at a lower Texture Detail**, a player's report relayed by the
   user (gm_poolrooms): [poolrooms-water-report.md](poolrooms-water-report.md),
   [ADR 0426](../decisions/0426-tag-textures-keep-their-hash-at-every-texture-detail.md). Reproduced in the

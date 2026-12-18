@@ -3,8 +3,8 @@
 Keeps a test copy of one of Garry's Mod's Steam branches current with steamcmd, so the checks before an upload
 ([ADR 0399](../../docs/decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md)) run on the branch's
 build of the day, not on the one of the day the copy was made
-([ADR 0417](../../docs/decisions/0417-the-dev-branchs-test-copy-refreshed-every-day.md)). Made for the dev branch's
-copy; any branch name steamcmd knows works.
+([ADR 0417](../../docs/decisions/0417-the-dev-branchs-test-copy-refreshed-every-day.md)). Used for the dev branch's
+copy and, since ADR 0422, for the PoC with `--branch public`; any branch name steamcmd knows works.
 
 One refresh (`update`):
 
@@ -12,7 +12,9 @@ One refresh (`update`):
    process list that cannot be read counts as one), then takes the shared test lock (`out\r10\poc.lock` of the
    repository's main checkout, in the format of `tools/vr_session.py`'s `ExclusiveLock`), waiting at most
    `--lock-wait` seconds, and checks for a game again. A test that holds the lock is never disturbed.
-2. Runs steamcmd: `+force_install_dir <copy> +login <account> +app_update 4000 -beta <branch> validate +quit`, with
+2. Runs steamcmd: `+force_install_dir <copy> +login <account> +app_update 4000 -beta <branch> validate +quit`. The
+   branch is always named, `public` too: without `-beta`, steamcmd installed the branch it had used last for the
+   app (dev) into a folder without an app manifest (the PoC's first switch, 2026-12-17). With
    `@NoPromptForPassword` so a login that is no longer cached fails instead of waiting for a password, in a window
    that is never shown. The account is steamcmd's own cached one (its `config\config.vdf`, `Accounts`), so no
    account name is stored anywhere else; `--account` names it when steamcmd keeps several. Run once more when
@@ -37,6 +39,9 @@ One refresh (`update`):
 python -E -s tools\steam\update_branch_copy.py update --root "<overflow>\nl\gmod\GarrysMod_Dev" --branch dev `
   --steamcmd "<overflow>\nl\steamcmd\steamcmd.exe" `
   --previous-manifest <depot 4001 manifest> --previous-manifest <depot 4002 manifest>
+# the PoC, on the public branch (ADR 0422), refreshed at 06:30
+python -E -s tools\steam\update_branch_copy.py install-task --root "<PoC install>" --branch public `
+  --steamcmd "<overflow>\nl\steamcmd\steamcmd.exe" --time 06:30
 
 # the daily refresh: a Windows scheduled task under the user's account (only while they are logged on)
 python -E -s tools\steam\update_branch_copy.py install-task --root "<overflow>\nl\gmod\GarrysMod_Dev" --branch dev `

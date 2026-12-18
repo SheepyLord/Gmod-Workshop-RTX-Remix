@@ -91,8 +91,9 @@ class PartsTests(unittest.TestCase):
         self.assertLess(command.index('+force_install_dir'), command.index('+login'))
         self.assertEqual(command[command.index('+app_update') + 1:], ['4000', '-beta', 'dev', 'validate', '+quit'])
         self.assertIn('+@NoPromptForPassword', command)
+        # Always named: without -beta steamcmd installs the branch it last used for the app, not the public one.
         public = ubc.steamcmd_command(Path('C:/s/steamcmd.exe'), Path('K:/copy'), 'someone', 'public', validate=False)
-        self.assertEqual(public[public.index('+app_update') + 1:], ['4000', '+quit'])
+        self.assertEqual(public[public.index('+app_update') + 1:], ['4000', '-beta', 'public', '+quit'])
         standin = ubc.steamcmd_command(Path('C:/s/fake.py'), Path('K:/copy'), 'someone', 'dev')
         self.assertEqual(standin[:2], [sys.executable, str(Path('C:/s/fake.py'))])
 

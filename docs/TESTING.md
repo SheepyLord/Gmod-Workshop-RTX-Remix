@@ -1932,6 +1932,28 @@ python tools\steam\make_vanilla_copy.py "H:\SteamLibrary\steamapps\common\Garrys
   "H:\SteamLibrary\steamapps\common\GarrysMod_PoC" --report out\poc_copy.json
 ```
 
+### The PoC follows the public build (2026-12-17)
+
+The user, 2026-12-17: "like the dev catch up, make PoC catch up with the public build of gmod in the future"
+([ADR 0422](decisions/0422-the-poc-follows-the-public-build-every-day.md)). Since then the PoC is the public (default) branch's build, refreshed every day at
+06:30 by the scheduled task "GMod RTX public branch copy refresh" (`tools\steam\update_branch_copy.py --branch public`,
+the dev copy's steamcmd login, under the shared test lock); the section above describes the x86-64 copy it replaced.
+The switch: from the x86-64 build of 2026-11-12 to build 27128702 (depot 4001 manifest 5543352901394791871, depot 4002
+manifest 7548564378877286248, the field game's build that day); the x86-64 build's files the public build does not
+list were removed (9 by the tool against the x86-64 manifests of 2026-12-02, 22 more by hand, each checked against both
+builds' lists), then all 2,902 depot files verified. The loader's two DLLs in `bin\win64`, `native-loader`, the
+deployed runtime, the Remix configs and the logs stayed. Its record names the build and its manifests:
+
+```powershell
+python tools\steam\update_branch_copy.py status --root "<PoC install>"
+python tools\steam\verify_install.py "<PoC install>" --manifest "<PoC install>\steamapps\manifests\<depot 4001 manifest>" `
+  --manifest "<PoC install>\steamapps\manifests\<depot 4002 manifest>"
+```
+
+The game is `<PoC install>\gmod_win64.exe` now (`poc_session.py`, `smoke_test.ps1` and `install-loader.ps1` find it),
+started through `wsock32.dll` at `launcher.dll`'s `LauncherMain` (ADR 0308). Checks of the x86-64 branch use its copy
+on the overflow drive (`<overflow>\nl\gmod\GarrysMod_X64`, not refreshed).
+
 ### Launching the PoC (Steam must be running)
 
 ```powershell

@@ -18,6 +18,10 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $gameRoot = 'H:\SteamLibrary\steamapps\common\GarrysMod_PoC'
 $gameExe = Join-Path $gameRoot 'bin\win64\gmod.exe'
+# The PoC follows the public build since 2026-12-17 (ADR 0422): gmod_win64.exe in the game folder there.
+if (-not (Test-Path -LiteralPath $gameExe -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $gameRoot 'gmod_win64.exe') -PathType Leaf)) {
+    $gameExe = Join-Path $gameRoot 'gmod_win64.exe'
+}
 $consolePath = Join-Path $gameRoot 'garrysmod\console.log'
 $launchActions = @('Baseline','RunA','RunOff','RunB','RollbackA')
 if ($Launch -and $Action -notin $launchActions) { throw '-Launch is valid only for a single run action.' }
@@ -34,7 +38,7 @@ function Get-Tree {
     } | Sort-Object)
 }
 function Assert-NoGame {
-    $running = @(Get-Process gmod -ErrorAction SilentlyContinue | Where-Object {
+    $running = @(Get-Process gmod,gmod_win64 -ErrorAction SilentlyContinue | Where-Object {
         try { -not $_.HasExited } catch { $true }
     })
     if ($Multirun) {

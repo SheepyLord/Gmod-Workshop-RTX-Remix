@@ -50,7 +50,7 @@ review for initialization, and Confirm records only the user's actual on-screen 
 
 Capture/Stop/Confirm operate on the recorded run. Stop validates PID, executable and process start
 time, requests a graceful close and never force-kills; close manually if requested. Status prints
-session state. By default launches refuse while any gmod.exe is running. The user's explicitly
+session state. By default launches refuse while any gmod.exe or gmod_win64.exe is running; the game is `gmod_win64.exe` in the PoC folder when there is no `bin\win64\gmod.exe` (the PoC follows the public build since ADR 0422). The user's explicitly
 approved `-Multirun` override adds `-multirun` and permits other installs to remain running; an
 existing or unidentifiable PoC instance still blocks the launch. Capture leaves the game visible.
 

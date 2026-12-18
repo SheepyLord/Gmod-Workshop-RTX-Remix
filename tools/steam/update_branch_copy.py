@@ -139,7 +139,9 @@ def steamcmd_command(steamcmd, root, account, branch, validate=True):
     head = [sys.executable, str(steamcmd)] if steamcmd.suffix.lower() == '.py' else [str(steamcmd)]
     command = head + ['+@ShutdownOnFailedCommand', '1', '+@NoPromptForPassword', '1',
                       '+force_install_dir', str(root), '+login', account, '+app_update', APP_ID]
-    if branch and branch != 'public':
+    # The branch is always named, `public` too: without -beta, steamcmd installed the dev branch it remembered from
+    # another copy's refresh into a folder that had no app manifest yet (the PoC, 2026-12-17).
+    if branch:
         command += ['-beta', branch]
     if validate:
         command.append('validate')

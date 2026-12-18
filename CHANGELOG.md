@@ -6,6 +6,13 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### The PoC test install follows the public build every day (2026-12-17)
+
+- **For developers, not in the RTX package: development tests run on the public build of the day.** The PoC, the
+  test copy most checks use, was the x86-64 branch's build of 2026-11-12; it is now the public branch's build,
+  refreshed every morning with steamcmd under the shared test lock like the dev branch's copy, and steamcmd is always
+  told the branch ([ADR 0422](docs/decisions/0422-the-poc-follows-the-public-build-every-day.md)).
+
 ### The package inputs' indexes without local paths (2026-12-17)
 
 - **For developers, not in the RTX package: the indexes of the package's inputs no longer name folders on a

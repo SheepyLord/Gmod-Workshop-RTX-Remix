@@ -2,6 +2,16 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-17 · Claude · Four more branches merged**, the user's list after the second round of side sessions: the
+  runtime merged with NVIDIA's dxvk-remix `main` of 2026-12-17 (ADR 0420; NVIDIA's texture budget by GPU memory kept
+  at its default, the user's choice after first asking to double it), the package indexes without local paths, the
+  RTX joiners' client Lua size limit (ADR 0418) and physical fingers P1 (ADR 0419, first numbered 0418, shipped off),
+  combined on `integrate-2026-12-17b` from `71835bf7`; the runtime part's 54 local paths written as placeholders with
+  `inputs.py origins --fix`. Before the push: the Release gate (64 CTest tests, 2,946 Python tests), the package
+  `0.0.0-dev.20261217235906+b6db1972` (2,459 files) and its unpacked files clean in Windows Defender, and one RTX start
+  each with loader 1.1.0 on the copies of the public build, the dev build 27327625 and the PoC: the map loaded, a
+  normal quit, no Lua error, the earlier speed-ups in place, the map lights' 137 lights on the dev copy and the PoC,
+  and the new runtime's texture budget, 8.42 GB on the 32 GB card where the old runtime's was 15.74 GB.
 - **2026-12-17 · Claude · Built P1: physical fingers for Model Hotloader ragdolls**, the user's "Start P1 here" on the
   plan below: [physical-fingers-report.md](physical-fingers-report.md), [ADR 0419](../decisions/0419-physical-fingers-for-hotloader-ragdolls.md).
   Off by default and not announced until the user's verdict: the fingers of the nearest ragdolls simulated on each

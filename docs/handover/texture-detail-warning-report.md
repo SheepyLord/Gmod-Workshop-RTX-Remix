@@ -81,7 +81,14 @@ catalogs (`companion/i18n/addons`), which were put back as `main` has them.
   mutations each fail it: High counted as below, the warning not counted, no one-second check, the window not switched,
   no Show the warning again, Low shown as Medium. ADR 0335's nine scenarios pass unchanged.
 - **Translations**: `tools\companion_i18n.py check` passes, 1042 texts in each of the six languages (5 new).
-- **Gate**: (below).
+- **Gate** on the commit `45491e0c`: `tools\test.ps1 -Config Release` in this worktree (with `NL_FIXES_CLONE` set):
+  repo conventions OK; Python `tools\gmapack` 29 (1 skipped), `tools\gmod_mcp` 105, `tools\steam` 40 (1 skipped),
+  `tools` 2,957 (14 skipped) with one error, `test_poc_parity`'s round trip, which stops below 20 GiB free on the
+  repository's drive ("11 GiB is free": other sessions' work had filled H: during the run); run alone again from
+  `tools` at 21.7 GiB free, 6 of 6 passed. CTest here: 59 of 64, the five failures this long `.claude\worktrees\...`
+  path causes (`remove_all: The directory is not empty` under the tests' scratch, and the loader update tests timing
+  out); in a short-path checkout of the same commit (`<repo>\out\worktrees\tdg`, made without the LFS files, removed
+  afterwards) `tools\build.ps1 -Config Release`: 64 of 64 passed.
 
 ## In the PoC
 

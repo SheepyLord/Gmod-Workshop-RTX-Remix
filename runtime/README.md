@@ -9,7 +9,9 @@ Patch `0140-Merge-upstream-dxvk-remix-main-of-2026-12-17-58ac724.patch`
 merged with `58ac72412` as the base (a temporary `git replace --graft` of 0106's squashed commit `51dde2c63` onto it)
 and `-X renormalize` (upstream stores text with LF since 2026-12-04), and squashed into one commit. Of upstream's 411
 files, 158 are files patches 0001-0139 change too; 62 conflicted (170 hunks). The next update merges
-`17d630c1e..<main>` the same way.
+`17d630c1e..<main>` the same way. The fork branch is on `SheepyLord/dxvk-remix-gmod`, the user's fork of
+`sambow23/dxvk-remix-gmod` made on 2026-12-17 (the clone's remote `fork`; `origin` stays the repository `base.json`
+names, which this account cannot write to).
 
 - **Remix API 0.1000.4.** Upstream's `SceneLightAdd`, `SceneLightUpdate`, `SceneLightRemove`, `CreateTextureFromFile`,
   `AcquireConfigLayer`, `SetConfigLayerBlending`, `ReleaseConfigLayer`, `CreateTextureFromMemory`,

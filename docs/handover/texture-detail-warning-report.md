@@ -121,7 +121,14 @@ catalogs (`companion/i18n/addons`), which were put back as `main` has them.
   taken as the player's change.
   ADR 0335's nine scenarios pass unchanged.
 - **Translations**: `tools\companion_i18n.py check` passes, 1043 texts in each of the six languages (6 new).
-- **Gate**: (below, in the last section).
+- **Gate** on `d4cc767d`: `tools\test.ps1 -Config Release -SkipNative` in this worktree (with `NL_FIXES_CLONE` set):
+  repo conventions OK; Python `tools\gmapack` 29 (1 skipped), `tools\gmod_mcp` 105, `tools\steam` 40 (1 skipped),
+  `tools` 2,957 (14 skipped); "All checks passed." No C++ changed on this branch; on its first commit `45491e0c` CTest
+  passed 64 of 64 in a short-path checkout (`<repo>\out\worktrees\tdg`, made without the LFS files, removed
+  afterwards), since this long `.claude\worktrees\...` path fails five tests' scratch paths here (`remove_all: The
+  directory is not empty`, and the loader update tests timing out). That commit's full gate here also had
+  `test_poc_parity` stop once on the repository drive's free space (11 GiB, 20 kept spare); it passed alone at 21.7
+  GiB, and in the gate on `d4cc767d`.
 
 ## In the test installs
 
@@ -198,4 +205,4 @@ High, `[MENU ERROR] File:Read() - Invalid requested size 0` from `loading_status
   that the six translations of this branch are still there (`companion_i18n.py check` passes with 1043 texts).
 - **Publishing**: the fixes part carries the companion, so merging into `main` uploads the Workshop item; ADR 0399 asks
   for a start on the dev branch's copy before an upload (done here on this branch's package).
-- **Gate**: (filled in after the run).
+- **Gate**: green on `d4cc767d` (the Tests section).

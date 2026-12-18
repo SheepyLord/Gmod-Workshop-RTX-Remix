@@ -5008,6 +5008,34 @@ tools\test.ps1 -Config Release                 # afterwards: the development tie
 - Not covered: a real computer below the minimum (the facts come from the module; the rules are the harness's), a 4K
   screen in the game (the harness's layout scales; the sessions ran at 1920x1080), the field install.
 
+## Texture detail raised for an RTX session (ADR 0425)
+
+- **LuaJIT**: the scenario `texture_detail` of [`requirements_harness.lua`](../tools/tests/requirements_harness.lua.md)
+  ([`test_requirements_notice.py`](../tools/tests/test_requirements_notice.py.md), 14 tests) mocks `GetConVarNumber`,
+  the menu realm's `RunConsoleCommand` (run at once, held for a frame, or absent) and `SysTime`: at -1 and 0 nothing is
+  sent or shown; at 1, 2 and 3 one `mat_picmip 0`, the one raised line first in the RTX Remix tab and nothing counted;
+  a raise held for a frame, then taken; one never run, which fails after 3 s into the counted warning with Dismiss; no
+  `RunConsoleCommand`; the player's own lower level after the raise, kept for the next start and forgotten by the reset
+  command; Very High, Medium and High again after the raise (the kept level follows the player's latest choice); both
+  warnings at once; the translations. Ten mutations each fail it
+  ([the report](handover/texture-detail-warning-report.md#tests)).
+- **In a test install**: hold `out\r10\poc.lock`, point the install's loader at a package built from the branch (for a
+  vanilla copy, `poc_session.py --root <copy> install --allow-local <gma> --remix on`, then `uninstall --manifest ...`),
+  and start `poc_session.py run --addons --workshop --map gm_construct --menu-shot --extra=+mat_picmip --extra=1 --lua
+  <probe>` on a hidden desktop with the menu commands `hideconsole`, `nativeloader_requirements`,
+  `nativeloader_requirements_open` and `nativeloader_requirements_open problems`. The probe compares each of the map's
+  `$basetexture`s' `ITexture:Width()` with `GetMappingWidth()`, the map's material names read from its BSP (lump 43;
+  the world's `GetMaterials()` lists nothing). A control start with a package without the raise shows the half sizes.
+  Start without the companion's `data/nativeloader_companion/language.txt` when it is empty: on the public build every
+  menu script's read of it is a menu Lua error (a separate bug), and Lua errors take the warning sign first.
+- **What to check**: the start line's `texture detail mat_picmip 0 (High), raised from 1 (Medium) for this session, no
+  warning`; the raised line in the tab, nothing more on the warning sign, which opens GMod's Problems tab; every map
+  texture at full size (all 204 of gm_construct's), against half size in the control; the registry value
+  `HKCU\Software\Valve\Source\garrysmod\Settings` `mat_picmip` the same before and after (only `mat_savechanges`
+  writes it). Lua cannot set `mat_picmip` from a map, so a session that needs another level sets it on the command line.
+- **Engine builds**: the raise is Lua in the menu realm; it was checked in the copies of the x86-64, public and dev
+  builds, whose `menusystem.dll` all leave `mat_picmip` out of the commands they refuse.
+
 ## RTX packages' Lua and the debug commands on servers (ADR 0336)
 
 - **C++** (`nl_client_catalog_tests`): `loader/client/tests/test_catalog.cpp` has four cases for other packages: an

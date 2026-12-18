@@ -1,5 +1,17 @@
 # Roadmap
 
+**Texture detail raised to High in RTX starts (2026-12-18).** The coordinating session's brief after the
+gm_poolrooms water report, widened the same day by the user's answer "Only when below High": Garry's Mod's Texture
+detail below High (`mat_picmip` 1 or 2) loads every texture without the VTF flag NOLOD without its top mip, so every
+Remix replacement keyed by a game texture's hash stops matching (map remasters' PBR, ToPBR, the texture categories),
+and GMod's own Problems window has no check for it. An RTX start now raises it to High for the session from the
+companion's menu script (the menu realm may set `mat_picmip`; the game saves it only on `mat_savechanges`, so the
+saved setting stays the player's), and ADR 0335's RTX Remix tab says so in one line; where it is not raised (a failed
+raise, the player's own lower choice, kept for later starts), the tab warns, counted on the warning sign with its own
+Dismiss. Checked in the copies of the x86-64, public and dev builds
+([ADR 0425](decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md)). Branch `claude/goofy-jang-634107`,
+for the coordinating session to merge on the user's word. [Report](handover/texture-detail-warning-report.md).
+
 **Bookmarked: the Model Hotloader in starts without RTX (2026-12-17).** The user's report of 2026-12-17: the Hotloader
 said "its binary module is not installed" in a start without the loader, players should be able to use it without the
 loader, and a player who subscribed found it gone with RTX off. Reproduced in the PoC: a loader start with RTX off hides

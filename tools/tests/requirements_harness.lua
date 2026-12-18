@@ -8,6 +8,22 @@ local MIB, GIB = 1048576, 1073741824
 
 local cookies, convars, logs, panels, timers, commands = {}, { gmod_language = "en" }, {}, {}, {}, {}
 local status, facts, noSystemApi, systemCalls = nil, nil, false, 0
+-- Numeric convars as GetConVarNumber reads them (GMod answers 0 for a convar it does not know).
+local numbers = {}
+-- The menu realm's RunConsoleCommand: every call recorded; mat_picmip set at once, as the engine's next frame does, or
+-- held until flushCommands() (holdCommands), or no such function (noConsoleCommand). SysTime is a clock moved by hand.
+local clockNow = 100
+local consoleCalls, pendingCommands, holdCommands, noConsoleCommand = {}, {}, false, false
+local function applyCommand(name, value) if name == "mat_picmip" then numbers.mat_picmip = tonumber(value) end end
+local function consoleCommand(name, ...)
+    consoleCalls[#consoleCalls + 1] = { name, ... }
+    if holdCommands then pendingCommands[#pendingCommands + 1] = { name, ... } else applyCommand(name, ...) end
+end
+local function flushCommands()
+    for _, held in ipairs(pendingCommands) do applyCommand(held[1], held[2]) end
+    pendingCommands = {}
+end
+function SysTime() return clockNow end
 
 local function eq(a, b, what) if a ~= b then error((what or "value") .. ": expected " .. tostring(b) .. ", got " .. tostring(a), 2) end end
 local function has(text, part, what)
@@ -55,6 +71,7 @@ function GetConVar(name)
     if convars[name] == nil then return nil end
     return { GetString = function() return convars[name] end }
 end
+function GetConVarNumber(name) return tonumber(numbers[name]) or 0 end
 cookie = {
     GetString = function(key, default) local v = cookies[key] if v == nil then return default end return v end,
     Set = function(key, value) cookies[key] = tostring(value) end,
@@ -219,7 +236,8 @@ local catalogSource
 local function run(menu)
     MENU_DLL = menu ~= false
     NativeLoaderRequirements = nil
-    panels, timers, commands, logs = {}, {}, {}, {}
+    panels, timers, commands, logs, pendingCommands = {}, {}, {}, {}, {}
+    RunConsoleCommand = not noConsoleCommand and consoleCommand or nil
     gmodProblems()
     __NATIVELOADER_MENU_API = { read = function(name)
         if name == "nativeloader/nativeloader/i18n_data.lua" then return catalogSource end
@@ -249,9 +267,15 @@ local function tabText(sheet, width)
     view.Paint(view)
     return plain(table.concat(drawn, " ")), view
 end
-local function tabButton(view)
-    for _, p in ipairs(panels) do if p.parent == view and p.class == "DButton" then return p end end
+-- The tab's buttons in the order the script makes them: the minimum specification warning's, then the Texture detail
+-- warning's.
+local function tabButtons(view)
+    local out = {}
+    for _, p in ipairs(panels) do if p.parent == view and p.class == "DButton" then out[#out + 1] = p end end
+    return out
 end
+local function tabButton(view) return tabButtons(view)[1] end
+local function textureButton(view) return tabButtons(view)[2] end
 local function activeName(window) return window.Tabs.active and window.Tabs.active.name end
 
 -- This PoC's computer (above the minimum) and one below it in every way, as the module reports them.
@@ -640,6 +664,237 @@ elseif scenario == "translations" then
     eq(tabButton(view).text, "JA-DISMISS", "button")
     has(text, "Your hardware is not supported", "untranslated text stays English")
     has(text, "- Your GPU does not support Pixel Shaders 1.4.", "GMod's own words")
+elseif scenario == "texture_detail" then
+    -- ADR 0425: an RTX start raises GMod's Texture detail (mat_picmip) to High for the session when it is below High,
+    -- through the menu realm's RunConsoleCommand; the RTX Remix tab says so in one line and nothing is counted. Very
+    -- High (-1) and High (0) are left alone. Where it could not raise it, or the player chose a lower level, the tab
+    -- warns: first, counted on the warning sign, with its own Dismiss. GMod's own Problems tab says nothing about it.
+    facts = above()
+    local NAMES = { [-1] = "Very High", [0] = "High", [1] = "Medium", [2] = "Low", [3] = "Low" }
+    local KEYS = { [1] = "medium", [2] = "low", [3] = "low" }
+    local RAISED = "RTX Remix set Texture detail to High for this session; your saved setting is unchanged."
+    local function picmipCalls()
+        local n = 0
+        for _, call in ipairs(consoleCalls) do if call[1] == "mat_picmip" then n = n + 1 end end
+        return n
+    end
+    -- 1. Each level at a start whose command the game runs at once.
+    for _, level in ipairs({ -1, 0, 1, 2, 3 }) do
+        local raised, at = level > 0, " at mat_picmip " .. level
+        numbers.mat_picmip, cookies, consoleCalls = level, {}, {}
+        run()
+        eq(picmipCalls(), raised and 1 or 0, "mat_picmip commands" .. at)
+        if raised then
+            eq(consoleCalls[1][2], "0", "the raise's value" .. at)
+            eq(numbers.mat_picmip, 0, "the level after the raise" .. at)
+        end
+        local texture = NativeLoaderRequirements.TextureDetail()
+        eq(texture.verdict, "ok", "the verdict" .. at)
+        eq(texture.raise, raised and "applied" or "none", "the raise" .. at)
+        eq(texture.raised, raised and KEYS[level] or nil, "the saved level held" .. at)
+        eq(NativeLoaderRequirements.Warnings(), 0, "the warnings" .. at)
+        eq(badge.count, 1, "the warning sign's count" .. at)
+        eq(badge.severity, 0, "the warning sign's severity" .. at)
+        has(logs[#logs], raised and string.format("texture detail mat_picmip 0 (High), raised from %d (%s) for this session, no warning", level, NAMES[level])
+            or string.format("texture detail mat_picmip %d (%s), no warning", level, NAMES[level]), "start line" .. at)
+        has(logs[#logs], "GMod's problems: screen_res", "GMod's own problems" .. at)
+        eq(Problems.mat_picmip, nil, "a GMod problem" .. at)
+        eq(popup(), nil, "a card" .. at)
+        OpenProblemsPanel()
+        local window = OpenedWindow()
+        eq(activeName(window), "#problems.problems", "the tab the warning sign opens" .. at)
+        local sheet = rtxTab(window)
+        eq(sheet.Tab.Image.material, "icon16/monitor.png", "the tab's icon" .. at)
+        local text, view = tabText(sheet)
+        eq(textureButton(view).visible, false, "a Texture detail button" .. at)
+        if raised then
+            has(text, "Texture detail " .. RAISED, "the group and the raised line" .. at)
+            eq(text:find("Texture detail", 1, true) < text:find("Minimum specification", 1, true), true, "the line comes first" .. at)
+            hasnt(text, "Texture detail is set to", "a warning with the raise" .. at)
+        else
+            hasnt(text, "Texture detail", "a Texture detail group" .. at)
+        end
+    end
+    -- 2. The game runs a command on its next frame: until then nothing is counted, then the one-second check says it
+    -- was raised.
+    numbers.mat_picmip, cookies, consoleCalls, holdCommands = 1, {}, {}, true
+    run()
+    eq(NativeLoaderRequirements.TextureDetail().raise, "pending", "a raise under way")
+    eq(badge.count, 1, "the count while it is raised")
+    has(logs[#logs], "texture detail mat_picmip 1 (Medium), being raised to High for this session, no warning", "start line while it is raised")
+    flushCommands()
+    timers.NativeLoaderTextureDetail.fn()
+    has(logs[#logs], "texture detail mat_picmip 0 (High), raised from 1 (Medium) for this session, no warning", "the raise's line")
+    eq(badge.count, 1, "the count after the raise")
+    -- 3. A command the game never runs: after three seconds the raise counts as failed and the tab warns, with Dismiss.
+    numbers.mat_picmip, cookies, consoleCalls = 1, {}, {}
+    run()
+    clockNow = clockNow + 2
+    timers.NativeLoaderTextureDetail.fn()
+    eq(badge.count, 1, "the count before three seconds")
+    clockNow = clockNow + 1.5
+    timers.NativeLoaderTextureDetail.fn()
+    has(logs[#logs], "texture detail mat_picmip 1 (Medium), could not be raised to High, warning on the warning sign", "the failed raise's line")
+    eq(badge.count, 2, "the count after a failed raise")
+    eq(badge.severity, 1, "the severity after a failed raise")
+    holdCommands, pendingCommands = false, {}
+    OpenProblemsPanel()
+    local window = OpenedWindow()
+    eq(activeName(window), "RTX Remix", "the warning sign after a failed raise")
+    local sheet = rtxTab(window)
+    eq(sheet.Tab.Image.material, "icon16/error.png", "the icon after a failed raise")
+    local text, view = tabText(sheet)
+    has(text, "Texture detail Texture detail is set to Medium", "the warning's group and heading")
+    has(text, "Below High, the game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match them.", "what breaks")
+    has(text, "Set Options > Video > Advanced... > Texture detail to High or Very High, then load the map again.", "where to change it")
+    hasnt(text, RAISED, "the raised line after a failure")
+    eq(textureButton(view).visible, true, "no Dismiss button")
+    eq(textureButton(view).text, "Dismiss", "the button")
+    eq(tabButton(view).visible, false, "the minimum specification's button")
+    -- Dismiss: off the count, the note and Show the warning again; kept for Medium.
+    textureButton(view).DoClick()
+    eq(cookies["nativeloader.texture-detail-notice"], "dismissed:medium", "the choice")
+    eq(cookies["nativeloader.requirements-notice"], nil, "the minimum specification's choice")
+    eq(badge.count, 1, "the count after Dismiss")
+    eq(sheet.Tab.Image.material, "icon16/monitor.png", "the icon after Dismiss")
+    text = tabText(sheet)
+    has(text, "Texture detail is set to Medium", "the heading after Dismiss")
+    has(text, "You dismissed this warning: the main menu's warning sign no longer counts it.", "the dismissed note")
+    hasnt(text, "Set Options > Video", "the advice after Dismiss")
+    eq(textureButton(view).text, "Show the warning again", "the button after Dismiss")
+    textureButton(view).DoClick()
+    eq(cookies["nativeloader.texture-detail-notice"], "", "shown again")
+    eq(badge.count, 2, "the count after Show the warning again")
+    -- 4. A menu without RunConsoleCommand: the warning at once.
+    noConsoleCommand = true
+    numbers.mat_picmip, cookies, consoleCalls = 2, {}, {}
+    run()
+    eq(NativeLoaderRequirements.TextureDetail().raise, "failed", "no command to raise it with")
+    eq(badge.count, 2, "the count without the command")
+    has(logs[#logs], "texture detail mat_picmip 2 (Low), could not be raised to High, warning on the warning sign", "start line without the command")
+    OpenProblemsPanel()
+    has(tabText(rtxTab(OpenedWindow())), "Texture detail is set to Low", "the warning for Low")
+    noConsoleCommand = false
+    -- 5. The player lowers it again in the game's options after the raise: their choice. Never raised again; the tab
+    -- warns; the level is kept for later starts, which then do not raise it either.
+    numbers.mat_picmip, cookies, consoleCalls = 1, {}, {}
+    run()
+    OpenProblemsPanel()
+    sheet = rtxTab(OpenedWindow())
+    text, view = tabText(sheet)
+    has(text, RAISED, "the raised line before the player's change")
+    numbers.mat_picmip = 2
+    timers.NativeLoaderTextureDetail.fn()
+    has(logs[#logs], "texture detail mat_picmip 2 (Low), changed by the player after the raise, warning on the warning sign", "the change's line")
+    eq(picmipCalls(), 1, "a second raise")
+    eq(cookies["nativeloader.texture-detail-kept"], "2", "the player's level kept")
+    eq(badge.count, 2, "the count after the player's change")
+    eq(sheet.Tab.Image.material, "icon16/error.png", "the icon after the player's change")
+    text = tabText(sheet)
+    has(text, "Texture detail is set to Low", "the open tab after the player's change")
+    hasnt(text, RAISED, "the raised line after the player's change")
+    local lines = #logs
+    timers.NativeLoaderTextureDetail.fn()
+    eq(#logs, lines, "a line without a change")
+    eq(picmipCalls(), 1, "a raise on a later check")
+    consoleCalls = {}
+    run()
+    eq(picmipCalls(), 0, "a kept level raised")
+    eq(NativeLoaderRequirements.TextureDetail().raise, "kept", "the kept level")
+    eq(badge.count, 2, "the count with a kept level")
+    has(logs[#logs], "texture detail mat_picmip 2 (Low), kept at the player's choice, warning on the warning sign", "start line with a kept level")
+    -- Another level below High is raised; the reset command forgets the kept level.
+    numbers.mat_picmip, consoleCalls = 1, {}
+    run()
+    eq(picmipCalls(), 1, "a level other than the kept one")
+    commands.nativeloader_requirements_reset()
+    eq(cookies["nativeloader.texture-detail-kept"], "", "the reset of the kept level")
+    numbers.mat_picmip, consoleCalls = 2, {}
+    run()
+    eq(picmipCalls(), 1, "raised after the reset")
+    -- 6. The player sets Very High after the raise: no warning, no line, nothing kept. Then Medium in the same session:
+    -- kept; then High again: their latest choice is not below High, so nothing is kept and the next start raises.
+    numbers.mat_picmip, cookies, consoleCalls = 1, {}, {}
+    run()
+    numbers.mat_picmip = -1
+    timers.NativeLoaderTextureDetail.fn()
+    eq(NativeLoaderRequirements.TextureDetail().raise, "changed", "Very High after the raise")
+    eq(badge.count, 1, "the count at Very High")
+    eq(cookies["nativeloader.texture-detail-kept"], nil, "Very High kept")
+    OpenProblemsPanel()
+    hasnt(tabText(rtxTab(OpenedWindow())), "Texture detail", "the group at Very High")
+    numbers.mat_picmip = 1
+    timers.NativeLoaderTextureDetail.fn()
+    eq(cookies["nativeloader.texture-detail-kept"], "1", "Medium after Very High kept")
+    eq(badge.count, 2, "the count at Medium after Very High")
+    numbers.mat_picmip = 0
+    timers.NativeLoaderTextureDetail.fn()
+    eq(cookies["nativeloader.texture-detail-kept"], "", "the kept level after High again")
+    eq(badge.count, 1, "the count at High again")
+    numbers.mat_picmip, consoleCalls = 1, {}
+    run()
+    eq(picmipCalls(), 1, "raised after the player's High")
+    -- 7. Both warnings at once, each with its own button, the Texture detail's above: each Dismiss takes its own off.
+    noConsoleCommand = true
+    facts = belowAll()
+    numbers.mat_picmip, cookies, consoleCalls = 1, {}, {}
+    run()
+    eq(NativeLoaderRequirements.Warnings(), 2, "both warnings")
+    eq(badge.count, 3, "GMod's one and both warnings")
+    OpenProblemsPanel()
+    window = OpenedWindow()
+    eq(activeName(window), "RTX Remix", "the warning sign with both")
+    sheet = rtxTab(window)
+    text, view = tabText(sheet)
+    has(text, "This computer is below the minimum specification for RTX Remix", "the minimum specification's warning")
+    has(text, "Texture detail is set to Medium", "the Texture detail warning")
+    eq(tabButton(view).visible and textureButton(view).visible, true, "both buttons")
+    eq(textureButton(view).y < tabButton(view).y, true, "the Texture detail's button first")
+    tabButton(view).DoClick()
+    eq(badge.count, 2, "the count after the minimum specification's Dismiss")
+    eq(sheet.Tab.Image.material, "icon16/error.png", "the icon with the Texture detail warning on")
+    eq(cookies["nativeloader.texture-detail-notice"], nil, "the Texture detail's choice")
+    textureButton(view).DoClick()
+    eq(badge.count, 1, "the count after both")
+    eq(sheet.Tab.Image.material, "icon16/monitor.png", "the icon after both")
+    -- 8. In the player's language; GMod's own option names are the translators'.
+    facts = above()
+    convars.gmod_language = "ja"
+    catalogSource = 'return { ja = { ["Texture detail"] = "JA-TD", ["Texture detail is set to Medium"] = "JA-MEDIUM", ' ..
+        '["Dismiss"] = "JA-DISMISS", ["' .. RAISED .. '"] = "JA-RAISED" } }'
+    numbers.mat_picmip, cookies, consoleCalls = 1, {}, {}
+    run()
+    eq(numbers.mat_picmip, 1, "raised without the command")
+    OpenProblemsPanel()
+    text, view = tabText(rtxTab(OpenedWindow()))
+    has(text, "JA-TD JA-MEDIUM", "the translated group and heading")
+    eq(textureButton(view).text, "JA-DISMISS", "the translated button")
+    has(text, "Below High, the game loads", "an untranslated text stays English")
+    noConsoleCommand = false
+    numbers.mat_picmip, cookies = 1, {}
+    run()
+    OpenProblemsPanel()
+    has(tabText(rtxTab(OpenedWindow())), "JA-TD JA-RAISED", "the translated raised line")
+    convars.gmod_language, catalogSource = "en", nil
+    -- 9. GMod's own Problems tab on request with the warning on; a preview's sample leaves the Texture detail as it is;
+    -- an unreadable value counts as High and is not raised.
+    noConsoleCommand = true
+    numbers.mat_picmip, cookies = 1, {}
+    run()
+    commands.nativeloader_requirements_open(nil, nil, { "gmod" })
+    has(logs[#logs], "the Problems window opened on GMod's own Problems tab", "open gmod")
+    eq(activeName(OpenedWindow()), "#problems.problems", "GMod's own tab")
+    commands.nativeloader_requirements_open(nil, nil, { "problems" })
+    eq(activeName(OpenedWindow()), "RTX Remix", "as the warning sign opens it")
+    commands.nativeloader_requirements_preview(nil, nil, {})
+    eq(badge.count, 3, "the sample and the Texture detail")
+    commands.nativeloader_requirements_preview(nil, nil, { "off" })
+    eq(badge.count, 2, "the Texture detail after the preview")
+    noConsoleCommand = false
+    numbers.mat_picmip, consoleCalls = "not a number", {}
+    run()
+    eq(NativeLoaderRequirements.TextureDetail().verdict, "ok", "an unreadable value")
+    eq(picmipCalls(), 0, "an unreadable value raised")
 elseif scenario == "outside" then
     -- Outside the menu realm nothing runs; GMod's warnings and count stay as they are.
     facts = belowAll()

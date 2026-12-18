@@ -6,6 +6,19 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Texture detail raised to High in RTX starts (2026-12-18)
+
+- **New: an RTX start raises Garry's Mod's Texture detail to High for the session when it is set below High.** At
+  Medium or Low the game loads its textures at a smaller size, so RTX materials and the PBR of maps no longer match
+  them, and Garry's Mod's own Problems window says nothing about it. Now the first map of an RTX start already has
+  full-size textures, your saved setting stays as it was (a start without RTX keeps it), and the RTX Remix tab of the
+  Problems window says so in one line. Very High and High are left alone.
+- **If you lower it again during an RTX session, that is your choice**: it is not raised again, it is kept for later
+  RTX starts, and the main menu's warning sign counts a warning whose Problems window tab says what it costs and where
+  to change it (Options > Video > Advanced... > Texture detail: High or Very High, then load the map again), in the
+  game's own words in every language the companion has; Dismiss takes it off the count
+  ([ADR 0425](docs/decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md)).
+
 ### ReShade in RTX sessions on the main branch (GitHub issue 42, 2026-12-18)
 
 - **Fixed: ReShade did not work with RTX on Garry's Mod's main branch.** There ReShade's setup puts its settings beside `gmod_win64.exe`, where the RTX loader did not look, so RTX sessions started without ReShade. The first RTX start now copies those settings (effects, presets) into RTX sessions' own ReShade settings, and from the next start ReShade works with RTX as on the x86-64 beta: press Home. If you use ReShade, start the game twice after this update ([ADR 0424](docs/decisions/0424-reshade-beside-gmod-win64-exe-in-rtx-sessions.md)).

@@ -1,5 +1,5 @@
-"""ADR 0335: RTX Remix's minimum specification and GMod's own warnings in an RTX start
-(nativeloader/menu/requirements.lua) under LuaJIT. See test_requirements_notice.py.md."""
+"""ADR 0335: RTX Remix's minimum specification and GMod's own warnings in an RTX start, and ADR 0425: the Texture detail
+raised for an RTX session, and warned about below High (nativeloader/menu/requirements.lua) under LuaJIT. See test_requirements_notice.py.md."""
 import os
 from pathlib import Path
 import re
@@ -45,6 +45,9 @@ class RequirementsNoticeTests(unittest.TestCase):
 
     def test_the_tab_follows_the_players_language(self):
         self.run_lua('translations')
+
+    def test_texture_detail_below_high_is_warned_in_the_tab_and_counted(self):
+        self.run_lua('texture_detail')
 
     def test_nothing_runs_outside_the_menu(self):
         self.run_lua('outside')

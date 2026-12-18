@@ -14616,3 +14616,60 @@ gm_construct; bookmarked at the user's word, nothing built.
   settings `migrated`, `ReShade64.dll` in the process, and ReShade 6.8.0.2158's log: a Vulkan 1.4 instance, every
   `vkCreateSwapchainKHR` of the runtime redirected, "Recreated runtime environment" on each with
   `native-loader\reshade\ReShade.ini` (`KeyOverlay=36`, Home), no error.
+
+## Texture detail in GMod's menu, and the game's words for it (2026-12-18, Claude; [ADR 0425](decisions/0425-texture-detail-raised-to-high-for-an-rtx-session.md))
+
+Read in the PoC (the public build 27128702).
+
+- **GMod's Problems window has no check for Texture detail.** `garrysmod/lua/menu/problems/problems.lua:207-268` (the
+  timer `menu_check_for_problems`, every second) checks `mat_hdr_level`, `mat_bumpmap`, `mat_specular`,
+  `gmod_mcore_test`, `voice_fadeouttime`, `mat_viewportscale`, a screen under 1000x700, `cl_forwardspeed`,
+  `cl_sidespeed`, `cl_backspeed` and `render.GetDXLevel()`; lines 271-274 the four hardware checks at the menu's
+  start. Nothing under `garrysmod/lua/menu` or `garrysmod/html` names `mat_picmip`, and the problem phrases of
+  `garrysmod/resource/localization/en/*.properties` have none about texture detail.
+- **The option** is the combo box `TextureDetail` of `garrysmod/resource/OptionsSubVideoAdvancedDlg.res` (lines
+  285-288), labelled `#GameUI_Texture_Detail` (line 639): the Video tab's Advanced... dialog.
+- **Its words in the companion's languages**, from GameUI's `sourceengine/resource/gameui_<language>.txt` (UTF-16;
+  `GameUI_Texture_Detail` at line 451 in English, 782 in the others, 783 in Russian; Korean is `gameui_koreana.txt`;
+  Very High is `GameUI_Ultra`) and the main menu's button `options` in
+  `garrysmod/resource/localization/<language>/main_menu.properties`:
+
+  | Language | Options | Video | Advanced... | Texture detail | High | Very High | Medium | Low |
+  |---|---|---|---|---|---|---|---|---|
+  | en | Options | Video | Advanced... | Texture detail | High | Very High | Medium | Low |
+  | zh-CN | 选项 | 视频 | 高级... | 材质细节 | 高 | 非常高 | 中等 | 低 |
+  | zh-TW | 選項 | 視訊 | 進階... | 材質細節 | 高 | 很高 | 中等 | 低 |
+  | ja | 設定 | ビデオ | 詳細... | テクスチャの詳細 | 高 | 最高 | 普通 | 低 |
+  | ko | 옵션 | 비디오 | 고급... | 텍스처 세부 사항 | 높음 | 매우 높음 | 보통 | 낮음 |
+  | fr | Paramètres | Vidéo | Avancé... | Détail de la texture | Élevée | Très élevée | Moyenne | Faible |
+  | ru | Настройки | Видео | Дополнительно... | Детализация текстур | Высок. | Оч. высок. | Средний | Низк. |
+
+  The companion's catalogs already translate `High`, `Medium` and `Low` for its own settings with other words (ja
+  中 for Medium, fr Élevé, ko 중간), so the warning's sentences are translated whole with the game's words.
+- **Who may set `mat_picmip`.** GMod refuses it to client Lua's `RunConsoleCommand`: the list in
+  `garrysmod/bin/client.dll` (`mat_picmip` beside `mat_trilinear`, `mat_hdr_level`, `mat_dxlevel` and the rest) on the
+  public build and in `bin/win64/client.dll` of the x86-64 copy. The menu realm's `RunConsoleCommand` checks a list of
+  its own (`garrysmod/bin/menusystem.dll`, the strings before `IsConCommandBlocked`: `lua_run`, `mat_dxlevel`,
+  `mat_texture_limit`, `toggleconsole`, `menu_reload`, `setinfo`, ...), which has no `mat_picmip` on the x86-64, public
+  27128702 and dev 27327625 builds (`menusystem.dll` names `mat_picmip` nowhere). GMod's own menu uses it for its Quick
+  fixes (`mat_hdr_level 2`). The convar takes -10 to 20, default 0.
+- **Where Texture detail is kept, and when it is written** (vanilla PoC starts with `-nonativeloader`, the registry
+  value polled four times a second, the key put back afterwards): `HKCU\Software\Valve\Source\garrysmod\Settings`
+  `mat_picmip` (REG_DWORD, -1 as 4294967295) is read at every start: a plain start read -1, the next start after a
+  `mat_savechanges` read 1. Only `mat_savechanges` wrote it (at once), as GMod's video options do when the player
+  applies them. `+mat_picmip 1` on the command line, `mat_picmip 0` typed in the console, and the normal quit (two
+  `Host_WriteConfiguration` lines) left it as it was; `cfg/config.cfg` holds no `mat_picmip`.
+- **Raised at the main menu, it holds for the next map.** RTX starts with `+mat_picmip 1` and a package whose menu
+  script sends `mat_picmip 0` at the menu (ADR 0425): the menu read 1 at the script's start (the command line was
+  applied first), the game ran at 0, and a client probe that reads gm_construct's material names from its BSP (lump 43)
+  found all 204 `$basetexture`s at their full size (`ITexture:Width()` equal to `GetMappingWidth()`, such as
+  `gm_construct/construct_concrete_ground` at 2048); with a package without the raise, 203 of 204 were at half size
+  (1024 of 2048), the game at 1. The same on the x86-64 branch's test copy (made 2026-12-02), the public build 27128702
+  and the dev build 27327625. A world entity's `GetMaterials()` lists nothing on gm_construct.
+- **An empty file in `data` is a menu Lua error on the public build.** GMod's `file.Read`
+  (`lua/includes/extensions/file.lua:10`, `f:Read(f:Size())`) of a 0-byte file logs `[MENU ERROR] File:Read() -
+  Invalid requested size 0` with the caller's stack and returns; each error counts on the main menu's warning sign.
+  The companion's client realm writes `data/nativeloader_companion/language.txt` empty when a player goes back to the
+  Automatic language (`nativeloader/i18n.lua`, `remember()`), and nine menu scripts read it: 37 such errors at the
+  main menu of one start, 48 from the load overlay during one map load
+  ([report](handover/texture-detail-warning-report.md#found-on-the-way-menu-errors-from-an-empty-language-file-pre-existing-not-fixed-here)).

@@ -14,6 +14,7 @@ python tools\tests\test_inputs.py
 | `test_extract_writes_one_folder_of_a_part_without_its_prefix` | R16: `extract` writes a folder's files (plain and xz) without the prefix, with their times, reads no other stored file (an LFS pointer elsewhere does not matter), and refuses a prefix without `/` or one that names no file |
 | `test_a_build_overlay_replaces_the_stored_binaries_without_reading_them` | R16: with `overlay`, a binary comes from the build folder although its stored file is only an LFS pointer; the rest is unpacked as usual; without the overlay that pointer stops `unpack` |
 | `test_with_an_overlay_every_native_binary_must_come_from_the_build` | R16: a `.dll` the overlay lacks stops `unpack`, unless `keep_packaged` names it (the file, or its folder ending in `/`) |
+| `test_a_kept_file_comes_from_packages_even_when_the_build_provides_it` | ADR 0423: a file `keep_packaged` names is taken from `packages/` although the overlay has it (GitHub's runtime build fetches an `rtxio.dll` Windows 10 cannot load) |
 | `test_an_overlay_file_the_index_does_not_list_is_refused` | R16: a build never adds files to a part |
 | `test_unpack_refuses_content_that_does_not_match` | A changed stored file stops `unpack`, and nothing half-written is left |
 | `test_unpack_rewrites_a_change_that_kept_the_size_and_time` | R3-003: an unpacked file edited to the same length and given back its time is rewritten |

@@ -43,7 +43,11 @@ the reason is only in the loader's log and `status.json`.
   Microsoft documents for Windows 11 only. `package_workshop.py` runs it over every combined package: a static one
   stops the build ("Windows 10 cannot load ..."), a delay-loaded one is a warning.
 - **`package.yml` keeps the packaged `rtxio.dll`** (`--keep-packaged runtime/files/rtxio.dll`), since its runtime build
-  fetches 0.6.39557084 again; `runtime/README.md` says to import a runtime build without its `rtxio.dll`.
+  fetches 0.6.39557084 again; `runtime/README.md` says to import a runtime build without its `rtxio.dll`. The
+  option did not do that yet: `inputs.unpack` used a file the build provided whatever `--keep-packaged` said (the
+  option only excused a file the build lacked), and GitHub's collector copies every indexed runtime file from its
+  build. A kept file now comes from `packages/` either way (`test_inputs.py`); without that, the release build would
+  have stopped at the new check.
 
 ## Checks
 

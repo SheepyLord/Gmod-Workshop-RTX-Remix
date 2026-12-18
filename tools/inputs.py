@@ -669,6 +669,9 @@ def unpack(names: list[str] | None = None, packages: Path = PACKAGES, dest: Path
         base, out = part_dir(part, packages), dest / part
         refuse_links(out)
         built = overlay_files(overlay, part, index) if overlay is not None else {}
+        # A file named as kept comes from packages/ even when the build provides it: the runtime build fetches an
+        # rtxio.dll Windows 10 cannot load, and the package keeps RTX IO 7's (ADR 0423).
+        built = {rel: path for rel, path in built.items() if not kept_packaged(part, rel, keep_packaged)}
         if overlay is not None:
             missing = [rel for rel in index['files'] if rel.lower().endswith(NATIVE) and rel not in built
                        and not kept_packaged(part, rel, keep_packaged)]

@@ -122,6 +122,17 @@ class InputsTests(unittest.TestCase):
             self.assertEqual(result['p']['built'], [])
             self.assertEqual((self.dest / 'p' / 'bin/gmcl_x_win64.dll').read_bytes(), self.files['bin/gmcl_x_win64.dll'])
 
+    def test_a_kept_file_comes_from_packages_even_when_the_build_provides_it(self):
+        # ADR 0423: GitHub's runtime build fetches an rtxio.dll Windows 10 cannot load; package.yml keeps RTX IO 7's.
+        self.store_all()
+        overlay = self.root / 'built'
+        (overlay / 'p' / 'bin').mkdir(parents=True)
+        (overlay / 'p' / 'bin' / 'gmcl_x_win64.dll').write_bytes(b'MZ built in CI')
+        result = inputs.unpack(['p'], self.packages, self.dest, log=quiet, workers=1, overlay=overlay,
+                               keep_packaged=('p/bin/gmcl_x_win64.dll',))
+        self.assertEqual(result['p']['built'], [])
+        self.assertEqual((self.dest / 'p' / 'bin/gmcl_x_win64.dll').read_bytes(), self.files['bin/gmcl_x_win64.dll'])
+
     def test_an_overlay_file_the_index_does_not_list_is_refused(self):
         self.store_all()
         overlay = self.root / 'built'

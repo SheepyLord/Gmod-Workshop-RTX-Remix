@@ -33,7 +33,9 @@ only when `rtx.io.enabled` is on, and the package's classic defaults set it off.
    import of a function Microsoft documents for Windows 11 only and reports a delay-loaded one. Every local package
    build and upload passes through it, and GitHub's package workflow too.
 3. **GitHub's package workflow keeps the packaged `rtxio.dll`** (`--keep-packaged runtime/files/rtxio.dll`): its
-   runtime build fetches RTX IO 0.6.39557084 with the fork's sources.
+   runtime build fetches RTX IO 0.6.39557084 with the fork's sources. `tools/inputs.py unpack` takes a file
+   `--keep-packaged` names from `packages/` even when the build provides it; until now the option only excused a
+   file the build lacked, and a provided one won.
 
 ## Consequences
 

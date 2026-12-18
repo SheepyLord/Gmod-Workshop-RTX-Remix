@@ -110,7 +110,10 @@ paths; `origins --fix` rewrites them (201 places in 11 parts on that day).
   the files a workflow built or fetched, as `DIR\<part>\<path in the part>`, are copied in place of the
   stored ones, which are not read (their Git LFS content need not be there). Each must be a file the
   index lists, and every `.dll`/`.exe` the index lists must come from the overlay unless
-  `--keep-packaged` names it (`part/path`, or a folder ending in `/`); otherwise it stops and names them.
+  `--keep-packaged` names it (`part/path`, or a folder ending in `/`); otherwise it stops and names them. A file
+  `--keep-packaged` names comes from `packages/` even when the overlay has it too: GitHub's runtime build fetches
+  an `rtxio.dll` Windows 10 cannot load, and the package keeps RTX IO 7's
+  ([ADR 0423](../docs/decisions/0423-the-runtime-ships-rtx-io-7-so-windows-10-can-load-it.md)).
 
 - **`extract PART --prefix FOLDER/ --dest DIR`** (R16, [ADR 0107](../docs/decisions/0107-the-model-hotloaders-natives-built-from-a-source-copy.md)):
   writes the part's indexed files under that folder (a source tree a workflow builds from, such as

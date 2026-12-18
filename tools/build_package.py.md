@@ -21,7 +21,7 @@ python tools\build_package.py --require-nlctl --built out\ci\built --keep-packag
 | `--compare RECORD` | A publish record (`out\workshop\published.json` or `build.json`): report whether this build has the same content digest. Exit 3 if not |
 | `--keep-work` | Keep the built part folders in `out\tmp\package-work` |
 | `--built DIR` | R16 ([ADR 0106](../docs/decisions/0106-the-rtx-package-built-on-github.md)): the native binaries a workflow built or fetched, as `<part>\<path in the part>` ([`tools/ci`](ci/README.md)). They replace the stored files (whose Git LFS content need not be there), and every `.dll`/`.exe` a part indexes must come from there ([`inputs.py`](inputs.py.md) `unpack --overlay`); the summary records the folder |
-| `--keep-packaged PART/PATH` | With `--built`: a native binary (or a folder, ending in `/`) still taken from `packages\` (repeatable) |
+| `--keep-packaged PART/PATH` | With `--built`: a native binary (or a folder, ending in `/`) still taken from `packages\`, also when the build provides it (repeatable) |
 | `--layout native\|vanilla` | The archive's package layout ([ADR 0391](../docs/decisions/0391-two-package-layouts.md)): `native` (layout 1, every released loader reads it) or `vanilla` (layout 2, which vanilla Garry's Mod mounts and loaders with ADR 0391 read). Default: the config's `package.layout` ([`publish_workshop.py`](publish_workshop.py.md)), else `native`. A layout other than the config's is part of the input fingerprint, so the default version differs |
 | `--json` | Print the summary as JSON (progress goes to stderr) |
 

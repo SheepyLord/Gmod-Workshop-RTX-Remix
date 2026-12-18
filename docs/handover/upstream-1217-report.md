@@ -4,9 +4,9 @@ The coordinating session's brief of 2026-12-17: catch the runtime up with NVIDIA
 0093 and 0106 did ([ADR 0218](../decisions/0218-the-runtime-follows-upstream-dxvk-remix-main.md)). Runtime patch 0140
 merges NVIDIA's `main` of 2026-12-17 (`58ac72412..17d630c1e`) onto patches 0001-0139, runtime patch 0141 translates the
 Remix menu's new texts into the six languages; [ADR 0420](../decisions/0420-the-runtime-merges-upstream-main-of-2026-12-17.md)
-records the decisions. Branch `upstream-1217` of this repository; the fork clone's branch `claude/upstream-main-1217`
-(not pushed). The user approved the merge on 2026-12-17; the coordinating session merges this branch with three
-others. This session merged, pushed and published nothing.
+records the decisions. Branch `upstream-1217` of this repository; the runtime fork's branch `claude/upstream-main-1217`
+on `SheepyLord/dxvk-remix-gmod`. The user approved the merge on 2026-12-17; the coordinating session merges this branch
+with three others. This session merged and published nothing in this repository.
 
 ## What NVIDIA's update brings
 
@@ -241,10 +241,13 @@ The user's answers of 2026-12-17, relayed by the coordinating session:
 - **The texture budget:** "Keep the cap, but double them", then, before anything was built: "Nevermind about my
   adjustment of the cap, keep them at NVIDIA's default instead". `rtx.texturemanager.limitBudgetByGpuMemory` stays on
   with NVIDIA's tiers, as built.
-- **The runtime fork's branch** `claude/upstream-main-1217` was to be pushed with the merge. It was not: the fork
-  clone's `origin` is `sambow23/dxvk-remix-gmod`, where the signed-in GitHub account has no write access, and the
-  account has no fork of it (`SheepyLord/dxvk-remix-gmod` does not exist). The branch stays in the local clone;
-  `runtime/patches` holds the same commits as 0140 and 0141. Where it should go is the user's to say.
+- **The runtime fork's branch** `claude/upstream-main-1217` was to be pushed with the merge. The fork clone's `origin`
+  is `sambow23/dxvk-remix-gmod`, where the signed-in GitHub account has no write access, and the account had no fork
+  of it. At the user's word ("Fork and push"), `sambow23/dxvk-remix-gmod` was forked to `SheepyLord/dxvk-remix-gmod`
+  (public, its default branch `gmod-numos3` only), added to the clone as the remote `fork`, and the branch pushed
+  there: `2c90b32f4` (0140) and `ffdd02f37` (0141) on `gmod-numos3`'s `c6b48ed1` and the patches 0001-0139 before
+  them. The push's 137 new commits carry the user's GitHub noreply address or generic agent identities, and no file
+  over 20 MB.
 
 What was put to the user:
 

@@ -86,6 +86,8 @@ driver's restoration "clean"; `user.conf`, `client.vdf`, `server.vdf` and the vi
 - **The dev branch's copy** (build 27327625): runs 3-7 started the package there on the Radeon, and one start with the RTX 5090 path traced gm_construct with the fixed package (around the first start's guide window): deployed, no pipeline error, no Lua error, a normal quit, the copy put back.
 - **The gate** (`tools\test.ps1 -Config Release`): the conventions, CTest 64 of 64, and 2,985 Python tests with one error: `test_poc_parity`'s round trip refused to start with 15 GiB free on H: (it keeps 20 GiB spare); its six tests pass with the module's scratch on K: (a one-off runner).
 
+- **Published** 2026-12-19: pushed to `main` as `0281a4a2`; the push's job uploaded `0.0.0-dev.20261219104744+e0561b44` (content digest `e53be177...`, the tested package's; 3,553,605,830 bytes), and Steam's record of item 3829070317 shows the size, updated 10:48:56 UTC.
+
 ## For the reporter
 
 Until the update: Alt+X, the developer menu's upscaling settings, **Sharpness** to 0 (the pass is skipped at 0). With the

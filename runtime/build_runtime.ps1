@@ -206,6 +206,10 @@ foreach ($pass in 1, 2) {
     python -m mesonbuild.mesonmain compile -C $build --jobs $Jobs
     if ($LASTEXITCODE) { throw "meson compile (pass $pass) failed: $LASTEXITCODE" }
 }
+# Every managed shader's bindings against its C++ layout (GitHub issue 45, ADR 0428): a descriptor type that
+# differs passes on NVIDIA's driver and makes AMD's refuse the pipeline, so the pass never runs on Radeon cards.
+python -I (Join-Path $repo 'tools\runtime_shader_bindings.py') --tree $Worktree
+if ($LASTEXITCODE) { throw "runtime_shader_bindings.py: a shader's bindings differ from its pipeline layout (exit $LASTEXITCODE)" }
 $sha = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower()
 "d3d9.dll $((Get-Item $dll).Length) bytes, SHA-256 $sha"
 if ($Install) {

@@ -57,7 +57,11 @@ runtime\build_runtime.ps1 -Fork <clone> -Worktree <existing patched tree> -Verif
    source commit. A first-time setup needs no second configure or upstream build pass. Deletes the shader stamp
    `_CompRelease_x64\src\dxvk\_built_shaders.txt`, and runs `meson compile` **twice**: ninja rebuilds
    shaders only while the stamp is missing, and the C++ that embeds them notices the new headers only
-   on the next run ([RESEARCH.md](../docs/RESEARCH.md) section 29).
+   on the next run ([RESEARCH.md](../docs/RESEARCH.md) section 29). Then
+   [`tools/runtime_shader_bindings.py`](../tools/runtime_shader_bindings.py.md) checks every managed shader's SPIR-V
+   bindings against its C++ pipeline layout and stops the build, before anything is installed or imported, when a
+   descriptor type differs or a binding is missing: NVIDIA's driver accepts such a pipeline and AMD's refuses it
+   (GitHub issue 45, [ADR 0428](../docs/decisions/0428-shader-bindings-match-their-layout-on-amd.md)).
 5. Prints the size and SHA-256 of `_CompRelease_x64\src\d3d9\d3d9.dll` and, unless `-NoImport`, stores
    it as `files/d3d9.dll` of the runtime part (`tools\inputs.py import runtime --file`; an unchanged
    DLL is not stored again), and writes `packaged` in `base.json`: the DLL's SHA-256 and what it was

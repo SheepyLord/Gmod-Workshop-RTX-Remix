@@ -1,5 +1,23 @@
 # runtime/
 
+## The RCAS pass's bindings as its layout declares them (0142)
+
+GitHub issue 45 ([ADR 0428](../docs/decisions/0428-shader-bindings-match-their-layout-on-amd.md),
+[report](../docs/handover/issue45-amd-grey-report.md)). [**0142**](patches/0142-Give-the-RCAS-pass-its-texture-and-sampler-as-its-la.patch)
+(`8d1051195` on the fork's `claude/issue45-rcas-bindings`, after 0141's `ffdd02f37`): the standalone RCAS sharpening
+pass's shader (`fork_rcas.comp.slang`) declares its input as a `Texture2D` at `RCAS_INPUT` and a `SamplerState` at
+`RCAS_LINEAR_SAMPLER`, as its layout in `rtx_fork_rcas.cpp` (`TEXTURE2D`, `RW_TEXTURE2D`, `SAMPLER`) and the dispatch's
+bindings always did; its combined `Sampler2D` at binding 0 made AMD's driver refuse the pipeline ("Failed to compile
+pipeline", `cs : fork_rcas`), and with `rtx.sharpening.sharpness` above 0 (0.5 in the classic defaults) the post-effect
+chain then read an image the pass never wrote: a flat colour on Radeon cards, which use TAA-U. No other file changes.
+
+`build_runtime.ps1` now runs [`tools/runtime_shader_bindings.py`](../tools/runtime_shader_bindings.py.md) after
+compiling: every managed shader's SPIR-V bindings against its C++ descriptor list (716 declarations of 719 compiled
+shaders on 0001-0142, no mismatch; on 0141 the one this patch fixes), and the build stops on a mismatch before
+anything is installed or imported. Built by `build_runtime.ps1` (0001-0142): **`d3d9.dll` 635,439,104 bytes, SHA-256
+`f4f919658eb37d52632817412e047ae2d122e8c78f26060c788d9181d1cce0e8`**; only `d3d9.dll` was imported (the shader is
+embedded in it). [Gate test](../tools/tests/test_runtime_rcas_bindings.py.md).
+
 ## Upstream merge of 2026-12-17 (0140) and its menu texts (0141)
 
 Patch `0140-Merge-upstream-dxvk-remix-main-of-2026-12-17-58ac724.patch`

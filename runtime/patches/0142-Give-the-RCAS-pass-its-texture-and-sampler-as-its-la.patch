@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 02:57:40 -0700
+Subject: [PATCH] Give the RCAS pass its texture and sampler as its layout
+ declares them
+
+The standalone RCAS sharpening pass (fork_rcas) declared its input as a
+combined Sampler2D at binding 0, while its pipeline layout
+(rtx_fork_rcas.cpp) declares a sampled image there (TEXTURE2D) and the
+linear sampler at binding 2 (SAMPLER). A shader resource whose descriptor
+type differs from the layout's breaks Vulkan's rule that the two match
+(VUID-VkComputePipelineCreateInfo-layout-07990). NVIDIA's driver accepted
+the pipeline; AMD's refused it ("DxvkComputePipeline: Failed to compile
+pipeline", cs: fork_rcas). With rtx.sharpening.sharpness above 0 the pass
+then dispatched nothing, but the post-effect chain still moved on to the
+pass's output image, so bloom, tone mapping and the rest read an image
+nothing had written: on Radeon cards, which use TAA-U where DLSS is not
+available, the picture after a map's start was one flat colour while the
+debug views drew the scene (GitHub issue 45).
+
+The shader now declares a Texture2D at RCAS_INPUT and a SamplerState at
+RCAS_LINEAR_SAMPLER and samples the one with the other, as the layout,
+the dispatch's bindings and the motion blur pass beside it do. A check of
+every managed shader's SPIR-V bindings against its C++ descriptor list
+found no other mismatch.
+---
+ .../shaders/rtx/pass/post_fx/fork_rcas.comp.slang | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/pass/post_fx/fork_rcas.comp.slang b/src/dxvk/shaders/rtx/pass/post_fx/fork_rcas.comp.slang
+index c035112b0..4b26dc007 100644
+--- a/src/dxvk/shaders/rtx/pass/post_fx/fork_rcas.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/post_fx/fork_rcas.comp.slang
+@@ -21,12 +21,19 @@
+ */
+ #include "rtx/pass/post_fx/fork_rcas.h"
+ 
+-layout(binding = RCAS_INPUT)
+-Sampler2D<float4> InColorSampler;
++// A texture and a sampler of their own, as the pass's layout declares them (TEXTURE2D and SAMPLER in
++// rtx_fork_rcas.cpp). A combined Sampler2D here made the shader's binding 0 a combined image sampler where the
++// layout has a sampled image: NVIDIA's driver accepted the pipeline, AMD's refused it, so on Radeon cards the pass
++// never ran and the post effects after it read an image nothing had written (a flat grey picture, GitHub issue 45).
++[[vk::binding(RCAS_INPUT)]]
++Texture2D<float4> InColorTexture;
+ 
+-layout(binding = RCAS_OUTPUT)
++[[vk::binding(RCAS_OUTPUT)]]
+ RWTexture2D<float4> OutColorTexture;
+ 
++[[vk::binding(RCAS_LINEAR_SAMPLER)]]
++SamplerState LinearSampler;
++
+ layout(push_constant)
+ ConstantBuffer<RcasArgs> cb;
+ 
+@@ -38,7 +45,7 @@ float4 sampleColorClamped(float2 uv, float2 invSize) {
+   // Keep all taps inside valid texel centers regardless of external sampler address mode.
+   const float2 uvMin = 0.5f * invSize;
+   const float2 uvMax = 1.0f - uvMin;
+-  return InColorSampler.SampleLevel(clamp(uv, uvMin, uvMax), 0.0f);
++  return InColorTexture.SampleLevel(LinearSampler, clamp(uv, uvMin, uvMax), 0.0f);
+ }
+ 
+ [shader("compute")]
+-- 
+2.56.0.windows.1
+

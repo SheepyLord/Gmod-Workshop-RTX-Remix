@@ -11,7 +11,7 @@ Facts about the machine this project is developed on, as of 2026-10-27. Update t
 | Branch | `x86-64` (64-bit binaries in `bin\win64`), build 26229091 |
 | Depots | 4001 content (manifest 7488132547021413298), 4002 binaries (manifest 7341198560151933050) |
 | Workshop | `H:\SteamLibrary\steamapps\workshop\content\4000\<id>\*.gma`, 759 item folders; item versions in `...\workshop\appworkshop_4000.acf` |
-| GPU | NVIDIA GeForce RTX 5090 (also an AMD integrated GPU) |
+| GPU | NVIDIA GeForce RTX 5090 (also an AMD integrated GPU: the Ryzen's Radeon, RDNA 2, two compute units, with Vulkan ray tracing; a test game renders on it with `VK_LOADER_DRIVERS_DISABLE=nv*`, [TESTING.md](TESTING.md#the-runtime-on-an-amd-gpu-and-its-shaders-bindings-adr-0428)) |
 
 ### Installs
 

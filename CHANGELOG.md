@@ -6,6 +6,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### AMD Radeon cards: the path-traced picture instead of a flat grey screen (GitHub issue 45, 2026-12-19)
+
+- **RTX on AMD Radeon cards shows the game again.** After a map loaded, the screen turned one flat grey, blue or brown
+  colour that changed as you moved, while the RTX Remix menu's debug views drew the scene. The runtime's sharpening
+  pass declared its input one way and its pipeline another; NVIDIA's driver accepts that, AMD's refuses the pass, and
+  every effect after it then read an image nothing had drawn. The pass now declares what its pipeline does (runtime
+  patch 0142), so it runs on Radeon cards as on NVIDIA's, with the same sharpening.
+- **Until you have this update**, setting **Sharpness** to 0 in the RTX Remix menu (Alt+X) skips the pass and brings the
+  picture back.
+- Every runtime build now checks that each of its shaders binds what its pipeline declares, and stops when one does
+  not, so this cannot ship again ([ADR 0428](docs/decisions/0428-shader-bindings-match-their-layout-on-amd.md)).
+
 ### Half-Life 2's own characters dance in the Advanced MMD Animation Player (2026-12-19)
 
 - **Citizens, Alyx, Barney, Kleiner, Metrocops, Combine soldiers and the other stock Half-Life 2 characters now

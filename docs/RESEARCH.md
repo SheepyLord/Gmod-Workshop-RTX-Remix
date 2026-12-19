@@ -14746,3 +14746,46 @@ Measured in a vanilla copy of the public build (27128702) with the standalone ad
   Barney, Kleiner, the Combine soldier and a ported character; 50-51 s for a citizen and 37.7-38.2 s for a Metrocop,
   whose skeletons the fast path declines when it compiles (a tracked bone without a bone matrix on the copy), so the
   legacy path builds them.
+
+## RTX on AMD Radeon cards: the RCAS pass and an integrated Radeon as a test GPU (2026-12-19, Claude; GitHub issue 45, [ADR 0428](decisions/0428-shader-bindings-match-their-layout-on-amd.md))
+
+- **What a Radeon runs that our NVIDIA tests did not.** Without DLSS the runtime switches `rtx.upscalerType` from DLSS
+  to TAA-U at the first frame once NGX reports no support (`rtx_context.cpp`, "NVIDIA NGX is not available on this
+  hardware/platform: ... NVSDK_NGX_Result_FAIL_FeatureNotSupported" in the log) and denoises with NRD; NRC is refused
+  ("Required extension not supported: VK_NVX_binary_import", `VK_NVX_image_view_handle`), so the package's
+  `integrateIndirectMode = 2` falls back to ReSTIR GI; "AMD driver detected, setting default raytrace modes to Trace Ray
+  (Indirect Integrate) and Ray Query (GBuffer, Direct Integrate)"; asynchronous shader prewarming is off for AMD
+  (`rtx_initializer.cpp`, "Shader prewarming caused a deadlock on AMD in the past"), so pipelines compile at first use
+  and the runtime shows "Compiling shaders (n remaining)" with a black picture until they are done.
+- **The post-effect order** (`rtx_context.cpp`): denoise, composite, the upscaler (DLSS, DLSS-RR, XeSS, FSR, NIS, TAA-U
+  or a copy), then the fork's standalone RCAS (`fork_hooks::dispatchRcasSharpening`, for DLSS, DLSS-RR, XeSS and TAA-U
+  when `rtx.sharpening.sharpness` > 0; the package's classic defaults have 0.5), dust, DLSS NR, bloom, motion blur,
+  tone mapping, lens effects, sRGB dither, the screen overlay; the debug view replaces the result after all of them,
+  which is why Primitive Index drew the scene while the picture was one colour.
+- **The fault.** RCAS's layout (`rtx_fork_rcas.cpp`): `TEXTURE2D(RCAS_INPUT)` (sampled image, 0), `RW_TEXTURE2D(1)`,
+  `SAMPLER(RCAS_LINEAR_SAMPLER)` (2); its shader up to patch 0141: `Sampler2D<float4>` at 0 (SPIR-V
+  `OpTypeSampledImage`, a combined image sampler) and nothing at 2. On this machine's integrated Radeon (driver
+  32.0.21042.62, Vulkan "AMD proprietary driver" 2.0.353) the log had `err: DxvkComputePipeline: Failed to compile
+  pipeline` / `err: cs : fork_rcas` at the first traced frames; nothing else failed to compile. A dispatch without a
+  pipeline records nothing (`commitComputeState`), and `advancePostFxColor()` (patch 0123) hands the scratch image on
+  regardless. The player's videos: one colour over the whole screen that follows the scene (blue-grey on gm_construct,
+  brown in gm_vvmall, at times black), the HUD over it.
+- **No other pass has a mismatch.** `tools/runtime_shader_bindings.py` on the built tree: 716 of the 719 compiled
+  shaders have a `ManagedShader` declaration (with `GET_SHADER_VARIANT`, the G-buffer pass's `GBUFFER_..._CASE` macros
+  and the build's `*_variants.h` tables); comparing set 0's descriptor types finds only `fork_rcas` on 0141, nothing
+  on 0142. Hit, miss and intersection shaders list few or no bindings of their own (the ray generation pass's layout
+  is the pipeline's), so a binding they leave out is not a fault.
+- **An AMD GPU on this machine.** The Ryzen 9 9950X3D's integrated Radeon (`AMD Radeon(TM) Graphics`, PCI `1002:13C0`,
+  RDNA 2, two compute units) has `VK_KHR_ray_tracing_pipeline`, `VK_KHR_ray_query` and `VK_KHR_acceleration_structure`,
+  and a 31.6 GiB device-local heap (shared memory). With a discrete GPU present the runtime skips integrated ones
+  (`dxvk_instance.cpp`: `SkipIntegratedGPUDevices` when `haveRealDGPU`), so `DXVK_FILTER_DEVICE_NAME` alone leaves no
+  adapter; `VK_LOADER_DRIVERS_DISABLE=nv*` in the game's environment hides NVIDIA's driver (`nv-vk64.json`) from the
+  Vulkan loader, and the runtime then renders on the Radeon ("Device name: AMD Radeon(TM) Graphics", "Vendor ID:
+  0x1002"). Limits: on gm_construct with the package's settings at 1280x720 and 960x540 the device was lost at the third
+  traced frame (frame 89), with RCAS failing and with it skipped (no Windows display-driver timeout event was logged);
+  gm_flatgrass at 960x540 with `rtx.resolutionScale = 0.5`, one bounce, importance-sampled indirect light and no
+  volumetrics held, but its last pipeline (the importance-sampled indirect pass) was still compiling after 90 s and
+  after 300 s. With ReSTIR GI and every pass a compute ray query (`rtx.raytraceModePreset = 0`,
+  `rtx.renderPassGBufferRaytraceMode`, `...IntegrateDirect...` and `...IntegrateIndirectRaytraceMode` = 0) it path
+  traces at about 5 fps: the published runtime then shows one flat black screen with the HUD over it (`fork_rcas`
+  refused), patch 0142 and Sharpness 0 the scene, all three quitting normally.

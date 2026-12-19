@@ -2,6 +2,7 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-19 · Claude · A flat grey picture on AMD Radeon cards**, GitHub issue 45 (RX 7900 XT): [issue45-amd-grey-report.md](issue45-amd-grey-report.md), [ADR 0428](../decisions/0428-shader-bindings-match-their-layout-on-amd.md). Without DLSS the runtime runs TAA-U and the fork's RCAS sharpening pass, whose shader declared a combined `Sampler2D` where its layout has a `TEXTURE2D` and a `SAMPLER`: NVIDIA's driver built it, AMD's refused it, and the post effects after it read an image nothing had drawn. Reproduced on this machine's integrated Radeon (`VK_LOADER_DRIVERS_DISABLE=nv*`); runtime patch 0142 declares a texture and a sampler, `tools/runtime_shader_bindings.py` checks every managed shader against its layout in each runtime build (716 declarations, no other mismatch). The issue's only comment is a malware lure, reported to the user. A reply for the reporter is drafted; posting is the user's.
 - **2026-12-18 · Claude · Texture detail merged: the raise and RTX Water's tags**, the user's "Merge and publish"
   in the gmod-turbo validation session, which had started both side sessions for a player's gm_poolrooms report:
   the Texture detail raise (ADR 0425, `claude/goofy-jang-634107`, merged) and RTX Water's tag textures (ADR 0426,

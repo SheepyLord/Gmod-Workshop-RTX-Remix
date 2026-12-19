@@ -5241,3 +5241,24 @@ the reasoning.
 - **The gate** (`tools\test.ps1 -Config Release`): passes after the option policy's table gained upstream's
   `rtx.crashReporting.sentryTags` (refused to Lua): the conventions, CTest 64 of 64, 2,929 Python tests (15 skipped).
   The first run had failed `test_lua_guards` on that option.
+
+## The runtime on an AMD GPU, and its shaders' bindings (ADR 0428)
+
+GitHub issue 45: a Radeon card showed one flat colour where NVIDIA's drew the game, because AMD's driver refused a
+pipeline NVIDIA's accepted. Two checks cover it:
+
+- **Every runtime build** runs [`tools/runtime_shader_bindings.py`](../tools/runtime_shader_bindings.py.md) after
+  compiling (`runtime/build_runtime.ps1`, also on GitHub): each managed shader's SPIR-V bindings against its C++
+  descriptor list. A mismatch stops the build before anything is imported. By hand:
+  `python -I tools\runtime_shader_bindings.py --tree <built runtime tree>`. Its tests and the gate test of patch 0142
+  run in `tools\test.ps1` ([test_runtime_shader_bindings.py](../tools/tests/test_runtime_shader_bindings.py.md),
+  [test_runtime_rcas_bindings.py](../tools/tests/test_runtime_rcas_bindings.py.md)).
+- **A game on this machine's integrated Radeon.** Start the test copy with `VK_LOADER_DRIVERS_DISABLE=nv*` in the
+  game's environment (`poc_session.py` passes its own environment on): the Vulkan loader then leaves NVIDIA's driver
+  out and the runtime renders on the Ryzen's Radeon, as on a player's AMD card (TAA-U and NRD, no DLSS or NRC, no shader
+  prewarming). `DXVK_FILTER_DEVICE_NAME` alone does not work: with a discrete GPU present the runtime skips integrated
+  ones. Check the Remix log ("Vendor ID: 0x1002", and "Failed to compile pipeline" lines). The chip has two compute
+  units: allow minutes for the first shader compilation (the driver caches pipelines for the next start), and keep the
+  load small (gm_flatgrass, about 960x540, `rtx.resolutionScale = 0.5`, one bounce, importance-sampled indirect light,
+  no volumetrics, through `DXVK_RTX_CONFIG_FILE`): on gm_construct with the package's settings the device was lost at
+  the third traced frame. It renders on its own GPU, so a game on the NVIDIA card can run beside it.

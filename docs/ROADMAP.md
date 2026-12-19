@@ -1,5 +1,14 @@
 # Roadmap
 
+**Stock Half-Life 2 models in the Advanced MMD Animation Player (2026-12-19).** The user's request while the player
+went to its own Workshop item (3718373357, synced from this part the same day without its in-game VMD import): the
+player refused citizens (a Reference with the arms hanging down, no Referencef) and every other HL2 NPC (no Reference
+at all). A model without a Reference builds from its `ragdoll` sequence, an Idlenoise is a basis only when it is not a
+delta layer, arms that hang down are raised by the build, and the build's hidden copy is posed in its reference before
+its first bone set-up; a citizen, Alyx, Barney, Kleiner, a Metrocop, a Combine soldier and a ported character danced
+side by side in the public build without RTX and in the dev build with RTX
+([ADR 0427](decisions/0427-stock-half-life-2-models-dance.md), package only; merged and published 2026-12-19).
+
 **RTX Water at a lower Texture Detail (2026-12-18).** A player's report relayed by the user: grey, noisy water that is
 never translucent on the poolrooms map (gm_poolrooms), the waves still moving. Reproduced in the PoC at Garry's Mod's
 Texture Detail Medium (`mat_picmip 1`): the game loaded RTX Water's 16x16 tag textures at 8x8, so Remix no longer hid

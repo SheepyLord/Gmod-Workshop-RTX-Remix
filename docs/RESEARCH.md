@@ -14723,3 +14723,26 @@ switches RTX Water's settings inside one launch.
   the material's texture transform (`rtx_instance_manager.cpp`), calm water has no texture, and Murky pond calm on the
   native core looked like Murky pond calm on Lua's meshes. `s_apiVersion`, which the checks compare, is the version of
   the last client to initialise.
+
+## Stock Half-Life 2 models in the Advanced MMD Animation Player (2026-12-19, Claude; [ADR 0427](decisions/0427-stock-half-life-2-models-dance.md))
+
+Measured in a vanilla copy of the public build (27128702) with the standalone add-on and probes of the session, no RTX:
+
+- **Sequences.** Every HL2 NPC model tried has `ragdoll` (`ACT_DIERAGDOLL`, flags 12288, sequence 0 except where a
+  model lists `idle_subtle` first). Citizens (`models/humans/group01..03/*`) and Odessa also have `reference`; Alyx,
+  Barney, Kleiner, Eli, Mossman, Breen, the Monk, the G-Man, `police.mdl` and the Combine soldiers have none. Alyx,
+  Barney and the citizens have `idlenoise`, and they and Kleiner `idle_noise`, all with flags 13588 (0x3514:
+  `STUDIO_DELTA` 0x4 and `STUDIO_POST` 0x10 among them), a delta layer.
+- **Arm angles from straight down** (upper arm to forearm, entity space): citizens' `reference` 10.45-13.28, equal to
+  their `ragdoll` (at most 0.044 degrees on any bone, 0 units, `npc_citizen` on the server); Alyx and Mossman's
+  `ragdoll` 33.6; the others' `ragdoll` 40.29, the same as the player models' `reference` (`models/player/*`, 40.29,
+  female 44.67). The player models' arm sweep is 94.17 degrees from forward (97.04 female); a citizen's 100-139.
+- **A new `ClientsideModel` keeps its first bone set-up.** Set up at creation (`InvalidateBoneCache`, `SetupBones`)
+  and then posed in `reference` (`SetSequence`, `ResetSequence`, `ResetSequenceInfo`, `SetCycle(0)`,
+  `FrameAdvance(0)`, set-up again), a citizen's copy still answered the bind pose (arms 40.29) in that frame and a
+  frame later; posed before its first set-up it answered `reference` (10.45) at once. The player's build copy
+  (`build_dummy_for_model`) was set up at creation, so a citizen's build corrected the arms by 12.3 degrees.
+- **Build times for the add-on's sample dance** (one copy per model, fast path unless named): 4.6-5.1 s for Alyx,
+  Barney, Kleiner, the Combine soldier and a ported character; 50-51 s for a citizen and 37.7-38.2 s for a Metrocop,
+  whose skeletons the fast path declines when it compiles (a tracked bone without a bone matrix on the copy), so the
+  legacy path builds them.

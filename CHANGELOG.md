@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Half-Life 2's own characters dance in the Advanced MMD Animation Player (2026-12-19)
+
+- **Citizens, Alyx, Barney, Kleiner, Metrocops, Combine soldiers and the other stock Half-Life 2 characters now
+  dance.** The animation player refused them ("has no Reference sequence", or "Referencef is required"): a model
+  without a Reference sequence now builds from its ragdoll sequence, its bind pose, and arms that hang nearly straight
+  down, as the citizens' do, are raised to the standard pose before the build. In a test all six danced side by side,
+  in step with a ported MMD character.
+- **A citizen's build no longer measures the wrong pose.** The hidden copy the build poses kept its bind pose when it
+  was set up before its reference, so the arms were corrected by 12 degrees instead of about 42; it is now posed in its
+  reference first ([ADR 0427](docs/decisions/0427-stock-half-life-2-models-dance.md)).
+
 ### RTX Water at a lower Texture Detail (2026-12-18)
 
 - **RTX Water is clear at Texture Detail Medium or Low too.** At a Texture Detail below High, Garry's Mod loaded

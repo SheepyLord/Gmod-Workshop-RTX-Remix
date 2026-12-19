@@ -1267,10 +1267,16 @@ end
 -- orientation.
 local ARM_STANDARD_DOWN_DEG = 37.42
 local ARM_CORRECTION_DEADBAND_DEG = 3.5
+-- An arm within this of straight down has no reliable sweep of its own: stock HL2 citizens hang
+-- theirs 10 to 13 degrees from vertical, pointing anywhere from 100 to 139 degrees off forward.
+-- Such an arm is raised to the side along the ValveBiped player reference's sweep instead, 94.17
+-- degrees from forward (models/player/*.mdl, measured in the game).
+local ARM_VERTICAL_LIMIT_DEG = 20
+local ARM_STANDARD_SWEEP_DEG = 94.17
 
 local ARM_CORRECTION_BONES = {
-    { upper = "ValveBiped.Bip01_L_UpperArm", lower = "ValveBiped.Bip01_L_Forearm" },
-    { upper = "ValveBiped.Bip01_R_UpperArm", lower = "ValveBiped.Bip01_R_Forearm" },
+    { upper = "ValveBiped.Bip01_L_UpperArm", lower = "ValveBiped.Bip01_L_Forearm", side = 1 },
+    { upper = "ValveBiped.Bip01_R_UpperArm", lower = "ValveBiped.Bip01_R_Forearm", side = -1 },
 }
 
 -- Must run while the entity is posed at its reference sequence with all bone
@@ -1293,6 +1299,10 @@ local function arm_reference_corrections(ent)
                 if math.abs(downDeg - ARM_STANDARD_DOWN_DEG) > ARM_CORRECTION_DEADBAND_DEG then
                     -- Same azimuth, re-inclined to the standard A-pose angle.
                     local horizontal = Vector(dir.x, dir.y, 0)
+                    if 90 - downDeg < ARM_VERTICAL_LIMIT_DEG then
+                        local sweep = math.rad(ARM_STANDARD_SWEEP_DEG * pair.side)
+                        horizontal = Vector(math.cos(sweep), math.sin(sweep), 0)
+                    end
                     if horizontal:LengthSqr() > 0.000001 then
                         horizontal:Normalize()
                         local rad = math.rad(ARM_STANDARD_DOWN_DEG)
@@ -1489,11 +1499,13 @@ local function build_dummy_for_model(model, target)
     if model == "" then return nil end
 
     local dummy = MMDVMDNPC.BuildDummy
+    local fresh = false
     if not IsValid(dummy) or dummy:GetModel() ~= model then
         destroy_build_dummy()
         begin_build_dummy_cvar_suppression()
         dummy = ClientsideModel(model, RENDERGROUP_OTHER)
         MMDVMDNPC.BuildDummy = dummy
+        fresh = true
     end
     if not IsValid(dummy) then return nil end
 
@@ -1503,7 +1515,11 @@ local function build_dummy_for_model(model, target)
     if dummy.DrawShadow then dummy:DrawShadow(false) end
     if dummy.SetRenderMode then dummy:SetRenderMode(RENDERMODE_TRANSALPHA) end
     if dummy.SetColor then dummy:SetColor(Color(255, 255, 255, 0)) end
-    setup_bones_now(dummy)
+    -- A new client-side copy keeps the pose of its first bone set-up for a while, whatever sequence it
+    -- is given after: a citizen set up at creation still showed its bind pose (arms 40 degrees from
+    -- vertical) a frame after it was posed in its Reference (10.5 degrees), and the build measured that.
+    -- So a new copy's first set-up is in its reference pose.
+    if fresh then force_reference_pose(dummy) else setup_bones_now(dummy) end
     return dummy
 end
 

@@ -476,6 +476,14 @@ MMDVMDNPC.ReferenceSequenceCandidates = {
         basis = "idlenoise",
         names = { "Idlenoise", "idlenoise", "IdleNoise", "idle_noise" },
     },
+    -- Stock HL2 NPC models (Alyx, Barney, Kleiner, Eli, Mossman, Breen, the Monk, the G-Man,
+    -- Metrocops, Combine soldiers) have no Reference sequence. Their "ragdoll" sequence is the
+    -- model's bind pose, the pose a Reference holds, so it stands in for one.
+    {
+        basis = "reference",
+        names = { "ragdoll", "Ragdoll" },
+        extra = { exactOnly = true, stockReference = true },
+    },
     {
         basis = "reference",
         names = { "idle_all_01", "Idle_All_01", "idle", "Idle01" },
@@ -486,6 +494,10 @@ MMDVMDNPC.RequiredReferenceSequenceNames = {
     "Reference",
     "reference",
 }
+
+-- A model with neither Reference nor Idlenoise may build from its ragdoll sequence (above).
+MMDVMDNPC.StockReferenceSequenceNames = { "ragdoll", "Ragdoll" }
+MMDVMDNPC.IdlenoiseSequenceNames = { "Idlenoise", "idlenoise", "IdleNoise", "idle_noise" }
 
 local function setup_reference_bones_now(ent)
     if not IsValid(ent) then return end
@@ -627,6 +639,19 @@ local function reference_probe_angle_for_sequence(ent, seq)
     return angle
 end
 
+-- An Idlenoise basis turns the model a quarter (+Y front, +X left). Half-Life 2's characters (Alyx,
+-- Barney, the citizens...) also have an idlenoise sequence: a delta layer (STUDIO_DELTA in its flags)
+-- added on top of another, with no pose of its own, so no basis. Such a model builds from its ragdoll
+-- sequence. Read from the sequence's flags, never by posing the model: a client-side copy keeps the
+-- pose of its first bone set-up for a while.
+local STUDIO_DELTA = 0x0004
+local function idlenoise_is_basis(ent, seq)
+    if not IsValid(ent) or not seq or seq < 0 or not ent.GetSequenceInfo then return true end
+    local ok, info = pcall(ent.GetSequenceInfo, ent, seq)
+    if not ok or not istable(info) or type(info.flags) ~= "number" then return true end
+    return bit.band(info.flags, STUDIO_DELTA) == 0
+end
+
 function MMDVMDNPC.ReferenceSequenceNeedsReferenceF(ent, referenceInfo)
     if not istable(referenceInfo) or tostring(referenceInfo.basis or "") ~= "reference" then return false, nil end
     local angle = reference_probe_angle_for_sequence(ent, referenceInfo.seq)
@@ -654,15 +679,22 @@ function MMDVMDNPC.ResolveAdaptiveReferenceSequenceInfo(ent, referenceInfo, requ
     })
     if forwardInfo then return forwardInfo end
 
-    local message = string.format(
-        "Selected NPC/player uses a Reference pose with right-arm angle %.3f degrees, so Referencef is required but was not found.",
-        tonumber(angle) or 0
-    )
-    return nil, message
+    -- No Referencef: the arms hang nearly straight down (stock HL2 citizens hold them 10 to 13
+    -- degrees from vertical). The build re-inclines the upper arms to the standard A-pose
+    -- (cl_menu.lua arm_reference_corrections), as it does for every other non-standard arm pose.
+    referenceInfo.armsDown = true
+    return referenceInfo
 end
 
 function MMDVMDNPC.LookupRequiredReferenceSequenceInfo(ent)
     local info = lookup_sequence_info_from_names(ent, MMDVMDNPC.RequiredReferenceSequenceNames, "reference", { required = true, exactOnly = true })
+    if not info then
+        local idlenoise = lookup_sequence_info_from_names(ent, MMDVMDNPC.IdlenoiseSequenceNames, "idlenoise")
+        if not idlenoise or not idlenoise_is_basis(ent, idlenoise.seq) then
+            info = lookup_sequence_info_from_names(ent, MMDVMDNPC.StockReferenceSequenceNames, "reference",
+                { required = true, exactOnly = true, stockReference = true })
+        end
+    end
     if not info then return nil end
     return MMDVMDNPC.ResolveAdaptiveReferenceSequenceInfo(ent, info, true)
 end
@@ -671,7 +703,8 @@ function MMDVMDNPC.LookupReferenceSequenceInfo(ent)
     if not IsValid(ent) or not ent.LookupSequence then return nil end
 
     for _, candidate in ipairs(MMDVMDNPC.ReferenceSequenceCandidates or {}) do
-        local info = lookup_sequence_info_from_names(ent, candidate.names, candidate.basis or "reference")
+        local info = lookup_sequence_info_from_names(ent, candidate.names, candidate.basis or "reference", candidate.extra)
+        if info and info.basis == "idlenoise" and not idlenoise_is_basis(ent, info.seq) then info = nil end
         if info then
             local resolved, err = MMDVMDNPC.ResolveAdaptiveReferenceSequenceInfo(ent, info, false)
             if resolved or err then return resolved, err end

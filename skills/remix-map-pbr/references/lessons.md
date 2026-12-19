@@ -414,6 +414,25 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
   the living room 0.4 EV dark): no room exposure fixes that. Scale the groups' boxes in `lights_style.json` "regions",
   then calibrate again.
 
+**One-colour materials merged into atlases for the vanilla game** (FA, 2026-12-19)
+- What was slow (`+showbudget`, the author's performance build with its props already grouped, 1080p with 4x MSAA):
+  Static Prop Rendering about 11 ms at the garden, Other Model Rendering 3.5 ms, World Rendering 1 ms. Source draws a
+  static prop mesh by mesh and batches world faces by material, and VBSP makes one material per base and cubemap: 585
+  brush materials from 28 bases.
+- Fix: materials whose base texture is one colour (or within 1.2 levels of one) and whose VMT settings match apart from
+  the envmap tint join an atlas of 16-texel cells (BGRA8888, one mip, NOMIP and NOLOD), the tint per cell in an
+  `$envmapmask` (RGB, `$envmaptint` the group's largest). Brushes: each texinfo's texdata points at the atlas and its
+  texture vectors shrink so its faces' UVs stay within +-0.26 of a cell's middle (lightmap vectors untouched, so the
+  baked lighting stays), one patch per cubemap. Models: recompiled from their SMDs with studiomdl (an unchanged recompile
+  gave the shipped MDL, VVD, VTX and PHY byte for byte), merged triangles' UVs squashed into their cell
+  (`0.5 + 0.26 tanh(uv - 0.5)`), sequence-only SMDs too (studiomdl lists their materials in the texture table, and the
+  engine loads them); each static prop's `sp_N.vhv` and `sp_hdr_N.vhv` rewritten in the new hardware vertex order, a
+  vertex taking the colour of the old one with the same position and normal in the same LOD (none unmatched).
+- Result: brush materials 585 to 361, 518 models rebuilt; vanilla median frame time -8.7 % over 18 cameras (-1.7 to
+  -21 %, two alternated runs per build), VProf a frame: static props about -0.7 ms, animated models -0.6 ms, world -0.3
+  to -0.45 ms; stills the same but for moving things. Few static-prop mesh sections were flat (884 of 7,196): the gain
+  is mostly the world's batches and fewer material switches.
+
 ## Loading
 
 **Hang at "Collecting materials for Lua fixers"** (BR, 2026-10-27)
@@ -1109,6 +1128,21 @@ gm_omv_dijiang, OMV Dijiang: Arknights: Endfield's ship base, built for GMod fro
 - Fix: the add-on clears the bit (`RemoveHashCategory`, then the other bits back) for every hash of the map's unlit
   materials, every frame of the animated ones, looked up live by material (`holograms.lua`). Check a missing
   translucent or additive surface's category before anything else.
+
+**A sheet of several textures is one Remix material** (FA, 2026-12-19)
+- The author's performance build packed textures into sheets (foliage families, 43 signs on 14 boards, reefs, lamp
+  colours) and the flat merge made atlases: one texture each, so one replacement each. `gen_sheets.py` lays every
+  member's composed maps (or glass layer) into its cell in the game's layout at the members' own resolution, makes a
+  constant the members do not share (roughness, metallic, a lamp's diffuse colour) a map of their cells, written at 64
+  texels when no member has a map of that kind (75 MB less on the sign boards), and takes what can only be one value
+  (subsurface settings, the glass tint) from the member the map shows most.
+
+**BGRA8888 without an alpha flag is hashed as BGRX with X = 0** (FA, 2026-12-19)
+- The opaque atlases' live hashes (BGRA8888, neither ONEBITALPHA nor EIGHTBITALPHA) were XXH64 of their texels with the
+  alpha byte zeroed (`fa_flat_glaze` 0x89488931F0E21550); the glass atlas, with EIGHTBITALPHA, hashed its stored bytes.
+  `tex_jobs.top_mip` predicts it since. The sheets' RGB888, RGBA8888 (with the alpha flag) and DXT1 followed the
+  earlier rules.
+- A live check that compared `"0x..."` with `"0X..."` reported every hash wrong: compare hashes as numbers.
 
 ## AI albedo with OpenAI's image model
 
@@ -1966,7 +2000,25 @@ original style of the map as good as possible." What it took, in the order that 
   -0.5 EV 0.19; contrast through the grade made it worse. The game's interiors keep deep darks (median 0.27 against
   0.45) with the panels blown white.
 
+**A 40-second freeze after the spawn: Source rebuilt the AI node graph** (FA, 2026-12-19)
+- Symptom: a rebuilt map mounted as a folder add-on froze once for 40 s about a second after the spawn (a bench's 12 s
+  start timer took 53 s); the author's copy of the same map peaked at 0.15 s. Its brush-only and models-only variants
+  froze too.
+- Cause: Source rebuilds the node graph when the BSP is newer than `maps/graphs/<map>.ain` (file times). Inside a .gma
+  every file has the archive's time, so players never see it.
+- Fix: give the .ain (and the .nav) the BSP's time in a folder add-on. Time the start with a frame log before blaming
+  the content.
+
+**The PoC is the public build: `gmod_win64.exe`** (FA, 2026-12-19)
+- A window lookup by the game's file name (`game.py`, `gmod.exe` only) found nothing since the PoC became the public
+  build on 2026-12-17 (`gmod_win64.exe` at its root): the session's drivers waited for their deadlines. Match both.
+
 ## Packaging and licensing
+
+**`gmpublish update` applies the archive's type and tags** (FA, 2026-12-19)
+- An update replaced the item's tag "movie" (the author's own, set on the page) with the addon.json's "build". Put the
+  item's type and tags (`ISteamRemoteStorage/GetPublishedFileDetails`) in the addon.json before an update; its title,
+  description and preview stay.
 
 **Every replacement in 4 GB** (GM, 2026-12-02)
 - The build was 14.4 GB, and `pack_mod.py`'s rules from gm_boreas (every world texture above 0.01 % at 2048, never

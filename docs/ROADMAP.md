@@ -10,7 +10,7 @@ each tag file against its CRC-32 and names other copies, in `rtx_water_status` a
 published RTX Water shows the issue's picture once the hidden category is removed or an old copy of the hide tag is
 loaded, and this one stays clear ([ADR 0429](decisions/0429-rtx-water-keeps-the-maps-water-faces-undrawn.md),
 package only). With it, at the user's request, RTX Water is calm by default: Auto means Calm unless a map's profile
-asks for waves ([ADR 0430](decisions/0430-rtx-water-is-calm-by-default.md)).
+asks for waves ([ADR 0430](decisions/0430-rtx-water-is-calm-by-default.md)); merged and published 2026-12-19.
 [Report](handover/issue46-water-guard-report.md).
 
 **Stock Half-Life 2 models in the Advanced MMD Animation Player (2026-12-19).** The user's request while the player

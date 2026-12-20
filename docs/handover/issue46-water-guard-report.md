@@ -120,6 +120,14 @@ The package built from this branch with `tools/build_package.py --require-nlctl`
   probe's own `r_waterforceexpensive`, which client Lua may not set.
 - **Windows Defender** (`tools/av_check.py --copy --wait 300`): the `.gma` and its 2,461 unpacked files clean.
 
+## Published
+
+Pushed to `main` as `780b4ab2` on 2026-12-19 (the gate in Release: conventions, CTest 64 of 64, 2,993 of 2,994 Python
+tests; the one error was `test_poc_parity`'s check for 20 GiB free on H:, 12 GiB that day, and its six tests passed with
+their scratch on K:). The hook uploaded `0.0.0-dev.20261220031212+904542b9`, content digest
+`59f54a8ce7461e4387c39146488f7cc6d4ca2e0a9198e696679fd6dc02758e44`, the package checked above; Steam reported item
+3829070317 at 3,553,630,167 bytes, updated 2026-12-20T03:13:15Z.
+
 ## What was not tested
 
 - **The player's own game.** Which of the ways above broke it there is not known; the guard covers each of them for

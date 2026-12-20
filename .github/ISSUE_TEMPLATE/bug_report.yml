@@ -115,3 +115,5 @@ body:
 
         Logs and crash dumps can hold your Windows user name, your Steam name and parts of the game's memory: look through what you share.
       placeholder: Drag the files here.
+    validations:
+      required: true

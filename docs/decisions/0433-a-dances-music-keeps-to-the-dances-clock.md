@@ -20,13 +20,14 @@
 - **A long frame costs the game's clock.** Measured in the PoC (public build, single player): a frame held 1.5 s
   advanced `CurTime()` about 0.5 s, a server tick held 1.0 s cost 0.5 s, a 0.5 s hold cost nothing. The dance, its
   local copy and its camera lose that time together; the song does not, and stayed ahead by it for the rest of the
-  dance (1.49 s after two hitches in run `before2`). In multiplayer a stalled server's clients are pulled back to its
-  tick (Source's clock correction snaps past 150 ms), so the same holds there.
+  dance (1.49 s after two hitches in run `before2`). In multiplayer each client's `CurTime()` follows the server's
+  ticks (Source's clock correction), so a stalled server should hold its clients' dances back the same way (not
+  measured: only single player was run).
 - **Single player's pause menu** stops the game's clock and the clients' `Think` hooks while the songs play on
   (`PostRender`, `PreRender`, `RenderScene`, `PostDrawHUD` and `DrawOverlay` still run every frame; measured).
-- **A seek on a playing channel lands behind its aim**: `GetTime()` read 0.05-0.1 s short of the dance after each
-  `SetTime` and stayed so while BASS refilled its buffer from the new place (measured: a start at frame 3000 read
-  -0.097 s after every seek, so a rule without memory seeked twice a second for good).
+- **A seek lands off its aim**: `GetTime()` read 0.01-0.05 s short of the dance after a seek 10-30 s into the bundled
+  MP3, and 100 s in -0.1 s after every seek whatever it aimed at (a start at frame 3000), so a rule without memory
+  seeked twice a second for good there (18 seeks in 11 s, measured).
 
 ## Decision
 
@@ -39,8 +40,10 @@
    the frame ran before the music's, a stalled server tick arrives), and reading it put the song back and then forward
    again.
 3. **Each seek's landing is learnt**: the first reading after a seek gives how far it fell short, and the next seeks
-   aim that much ahead (at most 0.25 s). A drift two seeks in a row did not take away becomes that channel's tolerance
-   (below 0.35 s), so seeks never follow each other for a drift they cannot remove; a hitch is still corrected.
+   aim that much ahead (at most 0.12 s). A drift two seeks in a row did not take away becomes that channel's tolerance
+   (below 0.35 s), so seeks never follow each other for a drift they cannot remove; a hitch is still corrected. Where
+   the file's seek table is coarse (the bundled MP3 100 s in), seeks land 0.1 s or more off whatever they aim at; there
+   the song keeps that residual after two seeks.
 4. **The song waits with the game.** When `CurTime()` stands still for 0.15 s of real time (single player's pause
    menu, a paused server) the channel pauses, and when the clock moves again it goes on from the dance's place. The
    check runs once a frame from `Think` and from `PostRender`, so the pause menu, which stops `Think`, is seen. A song

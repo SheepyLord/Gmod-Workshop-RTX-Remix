@@ -28,7 +28,9 @@ a mock channel, `Entity` and `LocalPlayer` mock positions, and the follow hook r
 Scenario `music_resync` (ADR 0433, 2026-12-20) drives `CurTime` and `RealTime` by hand and gives `sound.PlayFile` channels
 whose position moves only while they play (`GetTime`, `SetTime`, `Pause`, `GetState` with GMod's channel states 0-2):
 a hitch (1.5 s of real time, 0.1 s of game time), a middling and a small drift, a pause and a resume with the moved
-epoch, a game clock that stands still, a negative and a positive offset, `host_timescale` and a start without music.
+epoch, a game clock that stands still with only `PostRender` called (single player's pause menu), a negative and a
+positive offset, `host_timescale`, seeks that land 0.1 s short (learnt, one seek more at most) and seeks that land
+0.12 s short of any aim (kept after two tries, a hitch still corrected), and a start without music.
 
 Scenario `own_music` (ADR 0434) gives the file access mock's picks an item whose `Read` answers in two parts, an
 in-memory `data/` (`file.Write`, `Append`, `Exists`, `Size`, `Delete`), builds the Motion Manager and selects a motion:

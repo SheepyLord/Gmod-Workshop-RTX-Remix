@@ -287,10 +287,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/mmdp",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "cb55c17822a4e264e891e5330e22ea05c3b58404",
+    "commit": "206752392016dfb98a88248ef5831bc4285924a8",
     "dirty": false
    },
-   "imported": "2026-12-20T14:17:51+00:00"
+   "imported": "2026-12-20T14:51:14+00:00"
   }
  },
  "files": {
@@ -375,9 +375,9 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_music.lua": {
-   "size": 30732,
-   "sha256": "33649dea0d32ac27c91eeb9093711fa175ea7619d278075463c637e9381a3c51",
-   "mtime_ns": 1797775957274851600,
+   "size": 30922,
+   "sha256": "3adc19001aaca428468ea183f930fa2248694840af2ffd9b203a7bd648e1e9c9",
+   "mtime_ns": 1797778274714032400,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_radial.lua": {

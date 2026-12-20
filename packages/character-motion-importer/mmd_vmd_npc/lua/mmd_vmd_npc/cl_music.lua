@@ -189,7 +189,8 @@ function Music.BuildOwnControls(parent, opts)
             choose:SetPos(0, 0) choose:SetSize(half, h)
             clear:SetPos(half + S(6), 0) clear:SetSize(w - half - S(6), h)
         end
-        row.PerformLayout = function(self)
+        -- The row follows its wrapped line (as the manager's metadata panel does).
+        row.Think = function(self)
             local tall = label:GetTall() + buttons:GetTall() + S(4)
             if self:GetTall() ~= tall then self:SetTall(tall) end
         end
@@ -405,9 +406,10 @@ Music.ResyncDrift = 0.08
 Music.ResyncHold = 0.2
 Music.ResyncBig = 0.35
 Music.ResyncSettle = 0.3
--- A seek on a playing channel lands behind its aim while BASS refills its buffer from the new place (measured in the PoC:
--- 0.05-0.1 s, for good): each seek's landing is read once it settled, and the next seeks aim that much ahead.
-Music.SeekBiasLimit = 0.25
+-- A seek lands off its aim (measured in the PoC, the bundled MP3: 0.01-0.1 s behind, and up to 0.3 s either way 100 s
+-- in, where the file's seek table is coarse): each seek's landing is read once it settled and the next seeks aim that
+-- much ahead, at most SeekBiasLimit, so a place where seeks land anywhere costs one seek more at the most.
+Music.SeekBiasLimit = 0.12
 -- The game's clock stands still this long (single player's pause menu) before the music waits with it.
 Music.StallSeconds = 0.15
 -- A frame this much longer than the usual (at least LongFrame seconds) is a hitch: the game's clock may catch up only in

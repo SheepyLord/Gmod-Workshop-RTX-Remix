@@ -14789,3 +14789,42 @@ Measured in a vanilla copy of the public build (27128702) with the standalone ad
   `rtx.renderPassGBufferRaytraceMode`, `...IntegrateDirect...` and `...IntegrateIndirectRaytraceMode` = 0) it path
   traces at about 5 fps: the published runtime then shows one flat black screen with the HUD over it (`fork_rcas`
   refused), patch 0142 and Sharpness 0 the scene, all three quitting normally.
+
+## RTX Water's hidden faces and the ways they show; a material's no-draw flag (2026-12-19, Claude; GitHub issue 46, [ADR 0429](decisions/0429-rtx-water-keeps-the-maps-water-faces-undrawn.md))
+
+- **How a hidden hash reaches Remix.** `RemixMaterial.SetHashCategory(hash, flags)` (the RTX fixes'
+  `remixapi/material_lua_bindings.cpp`) throws when `g_remix` is not set and otherwise calls `AddTextureHash` for each
+  category option (bit 9 is `rtx.hideInstanceTextures`), returning false if one failed. The runtime's
+  `remixapi_AddTextureHash` goes to `fork_hooks::mutateTextureHashOption` (`rtx_fork_api_entry.cpp`): `addHash` on
+  `RtxOptionLayer::getUserLayer()`, the layer `user.conf` is loaded into (`kRtxOptionLayerUserKey`, priority
+  `0xFFFFFFFE`; only "Quality Presets", `0xFFFFFFFF`, is above it; `rtx_option_layer.cpp`, "user.conf (user settings
+  layer) - highest priority for end-user changes"). `RemoveTextureHash` records a negative entry there
+  (`util_hash_set_layer.h`: `remove` moves a hash from positives to negatives, `add` the reverse, negatives win). So an
+  API category lives exactly as long as that layer's state: a reset or reload of the user layer drops it.
+- **Lua cannot read Remix's resolved options.** `RemixConfig.GetConfigVariable(key)` is the fixes'
+  `ConfigManager::GetConfigVariable`, which parses `rtx.conf` from disk ("RTX Remix API doesn't support reading config
+  variables back"). The runtime does offer `remixapi_GetConfigVariableResolved` (`rtx_remix_api.cpp`, through the
+  interface table, not exported by name); the fixes' module does not expose it.
+- **Nothing else removes RTX Water's hidden hash.** In the fixes' sources the only `RemoveTextureHash` calls are for the
+  particle, decal and legacy-emissive lists (`d3d9_texture_tracker.cpp`, `auto_categorisation.cpp`), and
+  `ReconcileHashCategories` touches only the emissive category. `RemixCategoryManager.RemoveHashCategory` passes through
+  for other add-ons.
+- **`MATERIAL_VAR_NO_DRAW` (4) on a world water material** leaves its faces undrawn: gm_poolrooms' 33 water materials
+  (`Water_DX60` at DX level 90) and gm_construct's 2 with the flag drew nothing of the map's water in the PoC, and the
+  pool floor still showed through RTX Water's surface, since the main view's underwater drawing follows the material's
+  translucent flag (Source's `m_bOpaqueWater = !IsTranslucent()`), which stays. The Poolrooms remaster uses the same flag
+  for world faces it redraws.
+- **What the issue's picture is.** With the published RTX Water and either the hidden category removed or an old copy
+  of the hide tag loaded (the category intact), gm_poolrooms' water was grey-beige noise with no floor, an opaque plane
+  from above: the map's faces drawn with the hide tag. Measured in runs g1 and g3 of the
+  [report](handover/issue46-water-guard-report.md).
+- **Search paths, as RTX Water's self-check uses them** (public build 27128702): `file.Exists("materials/rtx_water/hidden.vtf",
+  "MOD")` is false when the file is only in a loose add-on folder, `file.Exists("addons/rtx_water/materials/...",
+  "MOD")` true; `file.Find("addons/*", "MOD")` lists the loose add-on folders; a loose folder that sorts before
+  `rtx_water` (`aaa_rtxwater_stale`) wins `GAME` lookups of the same path. `engine.GetAddons()` returned no entry for a
+  `.gma` the PoC session mounts itself (`--mount-workshop`). `util.CRC` on binary data read with
+  `file.Open(path, "rb", "GAME"):Read(size)` equals zlib's CRC-32 (2868071361 for the hide tag); RTX Water computes its
+  own with LuaJIT's `bit` library, the same value. Reading and checking the 19 tags took 1.9-2.6 ms, the search for
+  copies 0.5-0.6 ms.
+- **Water Detail from Lua.** `RunConsoleCommand("r_waterforceexpensive", ...)` from client Lua is refused ("Command is
+  blocked!"), and gm_poolrooms' water materials all have `$forceexpensive 1`, so cheap water was not tried.

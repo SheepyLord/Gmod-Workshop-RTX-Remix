@@ -6,6 +6,29 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX Water is calm by default (2026-12-19)
+
+- **Water is now calm and mirror flat unless you or the map ask for waves.** RTX Water's Waves setting (spawn menu >
+  Utilities > RTX > RTX Water) stays on Auto, which used to mean ripples on most maps and on gm_construct; Auto now
+  means calm water, unless a map's own RTX version asks for waves. Choose Ripples or Waves there to have them back;
+  a choice you made before stays. Waves and splashes from players, NPCs, objects and bullets are unchanged
+  ([ADR 0430](docs/decisions/0430-rtx-water-is-calm-by-default.md)).
+
+### RTX Water: no more grey noise over the water (GitHub issue 46, 2026-12-19)
+
+- **The map's own water no longer shows as grey, noisy, opaque water over RTX Water's.** RTX Water draws every water
+  surface itself, and it kept the map's own water away only by asking RTX Remix to hide a marker texture. When that
+  failed (a reset of RTX Remix's settings, RTX Remix refusing the request, or another copy of RTX Water's files
+  loaded instead of the RTX package's), the map's water drew as grey noise with RTX Water's waves poking through.
+  RTX Water now tells the game not to draw that water at all while it draws its own, so whatever happens in RTX
+  Remix, it cannot come back.
+- **RTX Water says when its files are not the RTX package's.** An older copy of RTX Water (another add-on, a manual
+  install) makes RTX Remix miss the water. RTX Water checks its files at each map's start, names the other copies in
+  the console and shows a warning in its settings panel (spawn menu > Utilities > RTX > RTX Water);
+  `rtx_water_status` in the console reports what it found.
+- **An RTX Remix setting RTX Water was refused is tried again** every five seconds instead of being given up
+  ([ADR 0429](docs/decisions/0429-rtx-water-keeps-the-maps-water-faces-undrawn.md)).
+
 ### AMD Radeon cards: the path-traced picture instead of a flat grey screen (GitHub issue 45, 2026-12-19)
 
 - **RTX on AMD Radeon cards shows the game again.** After a map loaded, the screen turned one flat grey, blue or brown

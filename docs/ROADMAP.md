@@ -1,5 +1,18 @@
 # Roadmap
 
+**RTX Water's grey noise over the water, a guard; calm water by default (2026-12-19).** GitHub issue 46 (an RTX 5070 Ti: RTX Water grey and
+noisy on every map) and the user's question after the investigation, which did not reproduce it: "Could we ship some
+changes to better guard or avoid this issue?" The player's picture is the map's own water faces drawn as RTX Water's
+hide tag over its surface, which happens whenever Remix does not hide that tag's hash (a reset of the runtime's user
+layer, a refused call, a tag loaded from another copy). While RTX Water draws the water, the map's faces now also get
+the material no-draw flag, so they no longer depend on Remix; refused categories are tried again; a self-check reads
+each tag file against its CRC-32 and names other copies, in `rtx_water_status` and the settings panel. In the PoC the
+published RTX Water shows the issue's picture once the hidden category is removed or an old copy of the hide tag is
+loaded, and this one stays clear ([ADR 0429](decisions/0429-rtx-water-keeps-the-maps-water-faces-undrawn.md),
+package only). With it, at the user's request, RTX Water is calm by default: Auto means Calm unless a map's profile
+asks for waves ([ADR 0430](decisions/0430-rtx-water-is-calm-by-default.md)).
+[Report](handover/issue46-water-guard-report.md).
+
 **Stock Half-Life 2 models in the Advanced MMD Animation Player (2026-12-19).** The user's request while the player
 went to its own Workshop item (3718373357, synced from this part the same day without its in-game VMD import): the
 player refused citizens (a Reference with the arms hanging down, no Referencef) and every other HL2 NPC (no Reference

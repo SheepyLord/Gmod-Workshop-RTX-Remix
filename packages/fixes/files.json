@@ -378,24 +378,24 @@
    "imported": "2026-12-14T00:01:43+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua": {
-   "source": "<repo>\\out\\wtr\\import\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_data.lua",
+   "source": "<repo>\\out\\worktrees\\lau\\out\\tmp\\issue46-import\\cl_data.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "commit": "660a0c622a31af911f146d4358a56dcae48d6e79",
     "dirty": false
    },
-   "imported": "2026-12-14T00:01:43+00:00"
+   "imported": "2026-12-20T02:18:55+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua": {
-   "source": "<repo>\\out\\worktrees\\qi\\out\\qi\\import\\fixes\\rtx_water\\cl_menu.lua",
+   "source": "<repo>\\out\\worktrees\\lau\\out\\tmp\\issue46-import\\cl_menu.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/qi",
+    "repository": "<repo>/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "23b8b4d8bead0aa9c419f9313b00bd04a78e0fb4",
+    "commit": "660a0c622a31af911f146d4358a56dcae48d6e79",
     "dirty": false
    },
-   "imported": "2026-12-07T16:48:27+00:00"
+   "imported": "2026-12-20T02:18:55+00:00"
   },
   "garrysmod/garrysmod/addons/Glass-Rewrite-Remix/README.md": {
    "source": "<repo>\\out\\worktrees\\r5-glass\\out\\tmp\\glass-stage\\Glass-Rewrite-Remix\\README.md",
@@ -928,14 +928,14 @@
    "imported": "2026-12-14T00:01:43+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_core.lua": {
-   "source": "<repo>\\out\\wtr\\import\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_core.lua",
+   "source": "<repo>\\out\\worktrees\\lau\\out\\tmp\\issue46-import\\cl_core.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/lau",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "commit": "660a0c622a31af911f146d4358a56dcae48d6e79",
     "dirty": false
    },
-   "imported": "2026-12-14T00:01:43+00:00"
+   "imported": "2026-12-20T02:34:23+00:00"
   },
   "recipes/render-recipes.json": {
    "source": "recipes/render-recipes.json",
@@ -3076,21 +3076,21 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_core.lua": {
-   "size": 21249,
-   "sha256": "aa2a28195804f8c67f6cf9399797988a2166eedf49b944278e1467f64610df45",
-   "mtime_ns": 1797202426032408600,
+   "size": 30479,
+   "sha256": "4fcf99698f44a2d9d26fbbf26fd3b341d8a1e006c743eb871a7cbea9b5df03f9",
+   "mtime_ns": 1797734063535452700,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_data.lua": {
-   "size": 4109,
-   "sha256": "0fe976e88ed1cf67abd92d94f10dfaa558c2330a6d16007fbc16424aca3975b6",
-   "mtime_ns": 1797205185704422200,
+   "size": 4674,
+   "sha256": "2447419294055c2cd4c7f4d4d03e3c20289a91ff46e3f113f8e762f664615344",
+   "mtime_ns": 1797733135381849200,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua": {
-   "size": 5404,
-   "sha256": "6923352af214b873ba19e30ee0c9d59aa62ab5298a04f18ba5e756b5327fedcb",
-   "mtime_ns": 1796662106845758500,
+   "size": 6099,
+   "sha256": "e6a628534af22ed48618a884bd6e2228a001df77e1d3392bcd44038f82403905",
+   "mtime_ns": 1797733135424497200,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_native.lua": {

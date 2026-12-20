@@ -70,8 +70,20 @@ local function build(panel)
 	panel:NumSlider(NL("Refraction index"), "rtx_water_ior", 1, 2, 3)
 
 	local status = panel:Help("")
+	-- what the self-check found (cl_core.lua, W.Problems; GitHub issue 46)
+	local warn = panel:Help("")
+	warn:SetTextColor(Color(230, 80, 60))
+	local PROBLEMS = {
+		tags = NL("Problem: RTX Water's tag textures are not the RTX package's files, so the water may look wrong. Remove other copies of RTX Water; rtx_water_status in the console says where they are."),
+		categories = NL("Problem: RTX Remix has not taken RTX Water's texture categories yet; RTX Water keeps trying."),
+	}
 	local function refresh()
 		if not IsValid(status) then return end
+		if IsValid(warn) then
+			local lines = {}
+			for _, key in ipairs(W.state and W.Problems and W.Problems() or {}) do lines[#lines + 1] = PROBLEMS[key] end
+			warn:SetText(table.concat(lines, "\n"))
+		end
 		local s = W.state
 		if not s then
 			status:SetText(W.Available() and NL("Not active on this map.") or NL("RTX Remix API not available."))

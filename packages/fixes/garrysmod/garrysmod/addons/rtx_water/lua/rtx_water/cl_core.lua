@@ -5,10 +5,16 @@
 --   texture, so Remix sees no pool floor and the water renders black. The water
 --   materials are flagged translucent, which makes Source draw the underwater world
 --   in the main view.
--- * The map's water faces get the "hidden" tag texture (Remix hides that hash), and
---   this addon draws every water surface itself (cl_surface.lua), so it controls
---   the wave pattern's scale and can bend the surface into real waves (the native
---   core's simulation fed by cl_bodies.lua, or cl_ripples.lua's rings).
+-- * The map's water faces are not drawn (their materials' no-draw flag) and carry the
+--   "hidden" tag texture (Remix hides that hash), and this addon draws every water
+--   surface itself (cl_surface.lua), so it controls the wave pattern's scale and can
+--   bend the surface into real waves (the native core's simulation fed by
+--   cl_bodies.lua, or cl_ripples.lua's rings). The no-draw flag keeps the map's faces
+--   away whatever Remix does with the hash (GitHub issue 46): a lost category, or a
+--   tag the game loaded from another copy, left them drawn as the tag's grey noise.
+-- * A self-check (W.CheckTags) reads each tag file as the game loads it against its
+--   CRC-32 in cl_data.lua, names other add-ons that carry RTX Water's files, and keeps
+--   trying categories Remix refused; rtx_water_status and the settings panel say so.
 -- * The surface it draws carries the tag of the chosen water type and wave pattern;
 --   the Remix mod has one translucent material per tag, so a type or wave change is
 --   a texture swap. Wave strength, speed and direction are Remix animated-water
@@ -94,8 +100,10 @@ end
 
 -- Map profiles. Map addons can answer hook "RTXWater_MapProfile" (map name) with a
 -- table: type, waves, wave_strength, wave_speed, wave_scale, interaction.
+-- Water is calm unless the player or a map's profile asks for waves (the user's request of 2026-12-19, ADR 0430).
+W.DEFAULT_WAVES = "calm"
 W.BuiltinProfiles = {
-	gm_construct = { type = "lake", waves = "ripple" },
+	gm_construct = { type = "lake" },
 }
 
 function W.Resolve()
@@ -103,7 +111,7 @@ function W.Resolve()
 	local t = W.cv.type:GetString()
 	if not D.types[t] then t = (D.types[p.type or ""] and p.type) or W.detectedType or "lake" end
 	local w = W.cv.waves:GetString()
-	if not D.waves[w] then w = (D.waves[p.waves or ""] and p.waves) or "ripple" end
+	if not D.waves[w] then w = (D.waves[p.waves or ""] and p.waves) or W.DEFAULT_WAVES end
 	-- the native core draws the surface itself, so it needs the redrawn surface
 	local mesh = W.cv.mesh:GetBool()
 	local native = mesh and W.Native ~= nil and W.Native.Wanted()
@@ -201,15 +209,44 @@ end
 
 ---------------------------------------------------------------- texture categories
 
+-- What the self-check found on this map (setCategories, W.CheckTags); reset at each start.
+W.health = W.health or {}
+
+-- A call Remix refused (its API not ready, or the runtime refusing the hash) is no longer taken as done: the
+-- maintenance timer tries again every 5 seconds (GitHub issue 46). W.health.categories is true once every
+-- category was taken, else what went wrong.
 local function setCategories()
-	if W.categoriesSet then return end
-	pcall(RemixMaterial.SetHashCategory, D.hidden.hash, CAT_HIDDEN)
-	for _, t in pairs(D.types) do
-		for wid, tag in pairs(t.tags) do
-			if D.waves[wid].motion then pcall(RemixMaterial.SetHashCategory, tag.hash, CAT_ANIMATED_WATER) end
+	if W.categoriesSet then return true end
+	local failed, why = 0, nil
+	local function set(hash, category)
+		local ok, res = pcall(RemixMaterial.SetHashCategory, hash, category)
+		if not ok or res == false then
+			failed = failed + 1
+			why = why or (ok and "the runtime refused it" or tostring(res))
 		end
 	end
-	W.categoriesSet = true
+	set(D.hidden.hash, CAT_HIDDEN)
+	for _, t in pairs(D.types) do
+		for wid, tag in pairs(t.tags) do
+			if D.waves[wid].motion then set(tag.hash, CAT_ANIMATED_WATER) end
+		end
+	end
+	local h = W.health
+	h.categoryTries = (h.categoryTries or 0) + 1
+	W.categoriesSet = failed == 0
+	if W.categoriesSet then
+		if h.categories ~= nil and h.categories ~= true then
+			log("RTX Remix took RTX Water's texture categories after %d tries", h.categoryTries)
+		end
+		h.categories = true
+	else
+		if h.categories == nil or h.categories == true then
+			log("RTX Remix did not take %d of RTX Water's texture categories (%s); trying again every 5 seconds",
+				failed, why)
+		end
+		h.categories = why
+	end
+	return W.categoriesSet
 end
 
 local function clearCategories()
@@ -276,7 +313,8 @@ local function recoverOriginals()
 				m:SetInt("$flags", o.flags or 0)
 				n = n + 1
 			end
-		elseif isOurTag(texName(m, "$basetexture")) or isOurTag(texName(m, "$normalmap")) then
+		elseif isOurTag(texName(m, "$basetexture")) or isOurTag(texName(m, "$normalmap"))
+			or bit.band(flagsOf(m), bit.bnot(o.flags or 0), MATERIAL_VAR_NO_DRAW) ~= 0 then
 			if o.normal then m:SetTexture("$normalmap", o.normal) end
 			if o.base then m:SetTexture("$basetexture", o.base) end
 			m:SetInt("$flags", o.flags or 0)
@@ -287,7 +325,10 @@ local function recoverOriginals()
 	if n > 0 then log("restored %d water materials an earlier map left changed", n) end
 end
 
-local function fixMaterials(names, tag)
+-- hide: the faces are this addon's to draw, so the engine draws none of them (MATERIAL_VAR_NO_DRAW). The material
+-- stays translucent, which is what makes Source draw the world below the water in the main view. Without hide, a
+-- no-draw flag this addon set is taken off again; one the material had of its own stays.
+local function fixMaterials(names, tag, hide)
 	local n = 0
 	for name in pairs(names) do
 		local m = Material(name)
@@ -300,7 +341,13 @@ local function fixMaterials(names, tag)
 			if texName(m, "$normalmap") ~= tag then m:SetTexture("$normalmap", tag) end
 			if texName(m, "$basetexture") ~= tag then m:SetTexture("$basetexture", tag) end
 			local f = flagsOf(m)
-			if bit.band(f, MATERIAL_VAR_TRANSLUCENT) == 0 then m:SetInt("$flags", bit.bor(f, MATERIAL_VAR_TRANSLUCENT)) end
+			local want = bit.bor(f, MATERIAL_VAR_TRANSLUCENT)
+			if hide then
+				want = bit.bor(want, MATERIAL_VAR_NO_DRAW)
+			elseif bit.band(W.original[name].flags or 0, MATERIAL_VAR_NO_DRAW) == 0 then
+				want = bit.band(want, bit.bnot(MATERIAL_VAR_NO_DRAW))
+			end
+			if want ~= f then m:SetInt("$flags", want) end
 			n = n + 1
 		end
 	end
@@ -347,11 +394,164 @@ local function applyMaterials(s)
 	local tag = D.types[s.type].tags[s.waves].texture
 	-- faces this addon redraws are hidden; the rest (water on brush entities, or
 	-- everything with rtx_water_mesh 0) shows the chosen material directly
-	local n = fixMaterials(S.worldMaterials, s.mesh and D.hidden.texture or tag)
-	n = n + fixMaterials(S.entityMaterials, tag)
+	local n = fixMaterials(S.worldMaterials, s.mesh and D.hidden.texture or tag, s.mesh)
+	n = n + fixMaterials(S.entityMaterials, tag, false)
 	hideEffects(EFFECT_WAKES, s.mesh)
 	hideEffects(EFFECT_SPRAY, s.splashes)
 	return n
+end
+
+---------------------------------------------------------------- self-check (GitHub issue 46)
+
+-- Remix knows RTX Water's water only by the hashes of its tag textures, so the files the game loads must be the RTX
+-- package's. Another copy of RTX Water (an older one in another add-on, a manual install) has other pixels or lacks
+-- the NOLOD flag, and its water is not replaced. Each tag file is read as the game reads it and checked against the
+-- CRC-32 cl_data.lua records for it; the texture's loaded size shows a Texture Detail that halved a copy.
+
+local CRC_TABLE
+local function crc32(s)
+	if not CRC_TABLE then
+		CRC_TABLE = {}
+		for i = 0, 255 do
+			local c = i
+			for _ = 1, 8 do
+				c = bit.band(c, 1) ~= 0 and bit.bxor(bit.rshift(c, 1), 0xEDB88320) or bit.rshift(c, 1)
+			end
+			CRC_TABLE[i] = c
+		end
+	end
+	local c, byte = -1, string.byte
+	for i = 1, #s do
+		c = bit.bxor(bit.rshift(c, 8), CRC_TABLE[bit.band(bit.bxor(c, byte(s, i)), 0xFF)])
+	end
+	c = bit.bnot(c)
+	return c < 0 and c + 4294967296 or c
+end
+W.crc32 = crc32
+
+local function readGameFile(path)
+	local f = file.Open(path, "rb", "GAME")
+	if not f then return nil end
+	local data = f:Read(f:Size())
+	f:Close()
+	return data
+end
+
+local checker
+local function loadedSize(texture)
+	if not checker then
+		checker = CreateMaterial("RTXWater_TagCheck", "UnlitGeneric", { ["$basetexture"] = D.hidden.texture })
+	end
+	checker:SetTexture("$basetexture", texture)
+	local t = checker:GetTexture("$basetexture")
+	if not t or t:IsError() then return nil end
+	return t:Width(), t:Height()
+end
+
+-- Other add-ons that carry a file of RTX Water: the game folder itself, loose folders under garrysmod/addons and
+-- Workshop add-ons (an add-on's title is a search path of its own).
+function W.OtherCopies(path)
+	local found = {}
+	if file.Exists(path, "MOD") then found[#found + 1] = "garrysmod/" .. path end
+	local _, dirs = file.Find("addons/*", "MOD")
+	for _, d in ipairs(dirs or {}) do
+		if string.lower(d) ~= "rtx_water" and file.Exists("addons/" .. d .. "/" .. path, "MOD") then
+			found[#found + 1] = "garrysmod/addons/" .. d
+		end
+	end
+	for _, a in ipairs(engine.GetAddons and engine.GetAddons() or {}) do
+		if a.mounted and isstring(a.title) and a.title ~= "" and file.Exists(path, a.title) then
+			found[#found + 1] = string.format("%s (Workshop %s)", a.title, tostring(a.wsid))
+		end
+	end
+	return found
+end
+
+local function tags()
+	local list = { D.hidden }
+	for _, id in ipairs(D.order.types) do
+		for _, wid in ipairs(D.order.waves) do list[#list + 1] = D.types[id].tags[wid] end
+	end
+	return list
+end
+
+-- Fills W.health.tags: the tags whose file is not the package's (its CRC-32 and loaded size), and where else RTX
+-- Water's files are. report: write what is wrong to the console (once a map, from W.Start).
+function W.CheckTags(report)
+	local wrong, unread = {}, 0
+	for _, tag in ipairs(tags()) do
+		local path = "materials/" .. tag.texture .. ".vtf"
+		local data = readGameFile(path)
+		local crc = data and crc32(data)
+		if not data then
+			unread = unread + 1
+		elseif tag.crc and crc ~= tag.crc then
+			local w, h = loadedSize(tag.texture)
+			wrong[#wrong + 1] = { texture = tag.texture, path = path, crc = crc, expected = tag.crc, w = w, h = h }
+		end
+	end
+	local others = #wrong > 0 and W.OtherCopies(wrong[1].path) or {}
+	W.health.tags = { wrong = wrong, unread = unread, others = others }
+	if report and #wrong > 0 then
+		local w = wrong[1]
+		log("%d of RTX Water's tag textures are not the RTX package's files (%s: CRC-32 %d, the package's %d%s), so "
+			.. "RTX Remix may not know the water", #wrong, w.path, w.crc, w.expected,
+			w.w and string.format(", loaded at %dx%d", w.w, w.h or 0) or "")
+		log(#others > 0 and ("other copies: " .. table.concat(others, ", ") .. "; remove them and restart the game")
+			or "no other add-on carries them: check garrysmod/materials/rtx_water and the add-ons you installed by hand")
+	end
+	return #wrong == 0
+end
+
+-- Lines for rtx_water_status: what draws the map's own water faces and what the self-check found.
+function W.HealthLines()
+	local lines = {}
+	local h = W.health
+	local mats, hidden = 0, 0
+	for name in pairs(W.Surface.worldMaterials or {}) do
+		local m = Material(name)
+		if not m:IsError() then
+			mats = mats + 1
+			if bit.band(flagsOf(m), MATERIAL_VAR_NO_DRAW) ~= 0 and texName(m, "$basetexture") == D.hidden.texture then
+				hidden = hidden + 1
+			end
+		end
+	end
+	lines[#lines + 1] = string.format("the map's own water faces: %d of %d materials not drawn (no-draw flag and the "
+		.. "hidden tag)", hidden, mats)
+	lines[#lines + 1] = h.categories == true and string.format("texture categories set (%d tries)", h.categoryTries or 0)
+		or string.format("texture categories NOT set: %s (%d tries)", tostring(h.categories), h.categoryTries or 0)
+	local t = h.tags
+	if t then
+		if #t.wrong == 0 then
+			lines[#lines + 1] = string.format("tag textures: the RTX package's files%s",
+				t.unread > 0 and string.format(" (%d not readable)", t.unread) or "")
+		else
+			local names = {}
+			for _, w in ipairs(t.wrong) do
+				names[#names + 1] = string.format("%s %s", w.texture, w.w and (w.w .. "x" .. (w.h or 0)) or "?")
+			end
+			lines[#lines + 1] = "tag textures NOT the RTX package's files: " .. table.concat(names, ", ")
+			lines[#lines + 1] = #t.others > 0 and ("other copies: " .. table.concat(t.others, ", "))
+				or "no other add-on carries them (garrysmod/materials/rtx_water, a manual install?)"
+		end
+	end
+	local function cv(name)
+		local c = GetConVar(name)
+		return c and c:GetString() or "?"
+	end
+	lines[#lines + 1] = string.format("mat_picmip %s, r_waterforceexpensive %s, mat_dxlevel %s", cv("mat_picmip"),
+		cv("r_waterforceexpensive"), cv("mat_dxlevel"))
+	return lines
+end
+
+-- What the settings panel warns about (keys the menu translates), empty when nothing is wrong.
+function W.Problems()
+	local p = {}
+	local h = W.health
+	if h.tags and #h.tags.wrong > 0 then p[#p + 1] = "tags" end
+	if h.categories ~= nil and h.categories ~= true then p[#p + 1] = "categories" end
+	return p
 end
 
 ---------------------------------------------------------------- lifecycle
@@ -407,15 +607,18 @@ end
 
 function W.Start()
 	if W.running then W.Stop() end
+	-- materials an earlier map left changed are put back even when RTX Water stays off here: a water material this map
+	-- shares would otherwise keep the hidden tag and stay undrawn
+	if not W.recovered then
+		recoverOriginals()
+		W.recovered = true
+	end
 	if not W.cv.enable:GetBool() then return end
 	if not W.Available() then
 		log("RTX Remix API not available; RTX Water stays off.")
 		return
 	end
-	if not W.recovered then
-		recoverOriginals()
-		W.recovered = true
-	end
+	W.health = {}
 	local map = game.GetMap()
 	W.profile = hook.Run("RTXWater_MapProfile", map) or W.BuiltinProfiles[map]
 	local found = W.Surface.Discover()
@@ -443,9 +646,16 @@ function W.Start()
 		W.Native.Frame()
 		W.perf.draw = W.perf.draw * 0.98 + (SysTime() - t0) * 0.02
 	end)
-	-- gmRTX's material fixers can rebind textures; keep ours
+	-- gmRTX's material fixers can rebind textures; keep ours, and try again categories Remix refused
 	timer.Create("RTXWater_Maintain", 5, 0, function()
-		if W.running and W.state then applyMaterials(W.state) end
+		if W.running and W.state then
+			setCategories()
+			applyMaterials(W.state)
+		end
+	end)
+	-- the self-check, once the tags have loaded; it reads 19 small files and says on the console what is wrong
+	timer.Create("RTXWater_Health", 3, 1, function()
+		if W.running then W.CheckTags(true) end
 	end)
 	-- What draws the water, as it turned out: a surface the native core refused goes to Lua's meshes
 	-- at the next refresh, one too large for them to the map's own faces.
@@ -473,6 +683,7 @@ function W.Stop(unloading)
 	W.running = false
 	hook.Remove("PreDrawTranslucentRenderables", "RTXWater_Draw")
 	timer.Remove("RTXWater_Maintain")
+	timer.Remove("RTXWater_Health")
 	W.Ripples.Stop()
 	W.Surface.Destroy()
 	if W.state and W.state.native then W.Native.Stop() end
@@ -507,4 +718,7 @@ concommand.Add("rtx_water_status", function()
 		st.ms or 0, s.native and " (worker thread)" or "")
 	log("wave reach %.2f; splashes %s, %d drops in the air%s", s.reach, s.splashes and "on" or "off", W.Splash.Count(),
 		(s.native and RTXWaterNative.Stats().cameraInWater) and "; the camera is in the water" or "")
+	-- the self-check, again now (GitHub issue 46)
+	W.CheckTags(false)
+	for _, line in ipairs(W.HealthLines()) do log("%s", line) end
 end)

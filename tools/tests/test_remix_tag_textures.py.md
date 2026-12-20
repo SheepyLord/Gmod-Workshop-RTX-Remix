@@ -18,6 +18,10 @@ The test reads `packages/fixes` (each stored `.vtf.xz` decompressed; the tags' B
 - **RTX Water's tags hash to their data:** XXH64 of each tag's top mip is the hash `cl_data.lua` registers for it,
   the two name the same tags, and each water type's tag (all but `hidden`, which has a category and no material) is a
   material of the mod layer `rtx-remix/mods/rtx_water/materials.usda`.
+- **RTX Water's tags carry their file's CRC-32:** the `crc` `cl_data.lua` records beside each tag's hash is the
+  CRC-32 of its stored VTF, which RTX Water's self-check compares with the file the game loads (GitHub issue 46,
+  [ADR 0429](../../docs/decisions/0429-rtx-water-keeps-the-maps-water-faces-undrawn.md)); a tag regenerated or flagged
+  again needs its CRC written too.
 - **A halved tag has another hash:** the hide tag's 8x8 mip hashes to `0x2940A0EDAC0FB2DC`, the hash the PoC logged on
   gm_poolrooms' water at `mat_picmip 1`, not to its own.
 - **The Poolrooms remaster's tags hash to their materials:** each tag's top mip is a material of

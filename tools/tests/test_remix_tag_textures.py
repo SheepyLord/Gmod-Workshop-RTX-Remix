@@ -13,6 +13,7 @@ import lzma
 import re
 import struct
 import unittest
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,6 +136,15 @@ class TagTextureTests(unittest.TestCase):
                 self.assertEqual(top_hash(tag), listed[name])
                 if name != 'hidden':  # the hide tag has a category, no material
                     self.assertIn(listed[name], materials)
+
+    def test_rtx_water_tags_carry_their_files_crc(self):
+        """RTX Water's self-check (GitHub issue 46) reads each tag file as the game loads it and compares its CRC-32 with
+        the one cl_data.lua records: a tag regenerated or flagged again needs its CRC written too."""
+        listed = {name: int(crc) for name, crc in re.findall(
+            r'texture = "rtx_water/(\w+)",\s*hash = "0x[0-9A-F]{16}",\s*crc = (\d+),', WATER_DATA.read_text(encoding='utf-8'))}
+        stored = {p.name[:-len('.vtf.xz')]: zlib.crc32(lzma.decompress(p.read_bytes()))
+                  for p in sorted(WATER_TAGS.glob('*.vtf.xz'))}
+        self.assertEqual(listed, stored)
 
     def test_a_halved_tag_has_another_hash(self):
         """Why the flag matters: the mip a lower Texture Detail would upload hashes differently (the PoC saw the hide

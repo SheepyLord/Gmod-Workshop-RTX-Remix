@@ -14828,3 +14828,98 @@ Measured in a vanilla copy of the public build (27128702) with the standalone ad
   copies 0.5-0.6 ms.
 - **Water Detail from Lua.** `RunConsoleCommand("r_waterforceexpensive", ...)` from client Lua is refused ("Command is
   blocked!"), and gm_poolrooms' water materials all have `$forceexpensive 1`, so cheap water was not tried.
+
+## MW Base's sights and the path tracer (2026-12-20, Claude; GitHub issue 43, [ADR 0439](decisions/0439-mw-base-sights-under-rtx.md))
+
+Read in the user's copy of Modern Warfare Base (MW Base, Workshop 2459720887, `gmpublisher.gma` of 2026-09-27) and in
+"[MW Base] MWB Extend Attachment" (3322049659) and "[MW Base] Modern Warfare 4 Hyeon Burst" (3840184975), both downloaded
+anonymously into `out` for this; behaviour only. Measured in the PoC (public build 27128702, loader 1.1.0, the published
+RTX package `0.0.0-dev.20261220031212+904542b9`, 1920 x 1080, gm_construct).
+
+- **The view model.** MW Base draws its gun through a scripted entity of its own, `mg_viewmodel` (`RENDERGROUP_VIEWMODEL`):
+  its `ENT:Draw` (`entities/mg_viewmodel/client/cl_render.lua`) draws the gun and the hands, then each attachment's
+  `Render(weapon, model, flags)` in reverse slot order, the shells, and `ViewBlur` (a stencil, `render.UpdateScreenEffectTexture`
+  and full-screen 2D draws while aiming an optic, only with `mgbase_fx_blur 1`; its default is 0). The engine's
+  `PreDrawViewModel`/`PostDrawViewModel` of the player's own view model are not where it draws.
+- **Magnification is the whole view's.** `SWEP:CalcView` (`modules/client/cl_calcview.lua`) multiplies the field of view by
+  `Zoom.FovMultiplier` while aiming (0.4 for `att_optic_4x`, 0.2 for 10x, 0.05 for MWB Extend Attachment's 15x, 0.9 for a
+  1x sight): aimed through a 4x, `render.GetViewSetup()` had `fov_unscaled` 30 and `fov` 39.32 (16:9), and the view
+  model's `fovviewmodel` 39.83 (`fovviewmodel_unscaled` 30.4), against 83.40 and 65.70 through a holographic sight.
+  `mgbase_sv_breathing` (archived, replicated, default 1) sways the aimed view; 0 holds it still.
+- **An optic** (`attachmentss/base/att_optic.lua`, `Render`): while it is looked through (`GetAimModeDelta() < 0.5`,
+  `GetAimDelta() > 0.9`, `GetTacStanceDelta() < 0.5`) the scope's "lens" bodygroup is set to 0; the stencil gets the hide
+  model's outline (`ClearStencil`, reference `MWBASE_STENCIL_REFVALUE + 2` (69 + 2, `weapons/mg_base/cl_init.lua`),
+  compare `NEVER`, fail `REPLACE`, the hide model drawn at the scope's bone 0), the scope model is drawn with `NOTEQUAL`, a
+  thermal scope's picture (`DrawThermal`: `cam.Start2D` and full-screen rects, the hands and NPCs drawn with
+  `render.SetBlend(0)` incrementing the stencil) with `EQUAL`, then `DoReticleStencil(hideModel, Reticle, weapon)`, and the
+  lens picture: `render.PushRenderTarget` of `mw19_rt` (`GetRenderTarget("mw19_rt", 512, 512)`), `cam.Start2D`,
+  `render.Clear(0, 0, 0, 0)`, `mw19_refracttint` drawn black over it (its alpha a radial vignette: 7 of 255 at the centre,
+  255 at the edge) and `DrawParallax` (a stencil circle of `mw19_parallax`, black outside it, offset by the scope's
+  angle to the eye times 100); the hide model's material (`Optic.LensHideMaterial`, an `UnlitGeneric` with `$translucent 1`
+  and the 32 x 32 all-zero `scope_lens`) then gets `$basetexture` `mw19_rt`. Not looked through: the scope drawn whole, the
+  lens bodygroup 1.
+- **A sight's reticle** (`att_sight_reticle.lua`, `DoReticleStencil(model, ret, weapon)`): the stencil reference + 1 with
+  `ALWAYS`/`REPLACE` while `model` is drawn (squashed along x by `Reticle.Squash` with the aim), then with `EQUAL`
+  `render.DrawQuadEasy` of `ret.Material` at the `reticle` attachment plus 100 units along its forward (plus `Offset`),
+  `ret.Size * vm.m_AdsFovMult * 0.01` wide, rolled by the attachment's roll. Reticle materials are `UnlitGeneric`,
+  translucent, mostly `$ignorez 1` (MW Base's holographic reticle additive with `$ignorez 0`). A hybrid (`att_hybrid.lua`)
+  uses `DoReticleStencil(m_Model, ReticleHybrid)` in its red dot mode and the optic's `Render` otherwise.
+- **Attachments' classes.** `autorun/mw_assets/attachments.lua` compiles every `weapons/mg_base/modules/attachmentss/**`
+  file of every add-on into `MW_ATTS[class]` and copies each inherited key into the class that lacks it; a gun's
+  attachment is `table.Copy(MW_ATTS[class])` (`SWEP:CreateAttachmentForUse`). A function of MW Base's is therefore the
+  same value in every class and attachment that inherits it, and `BaseClass` in an attachment file is the base's class
+  table, looked up at call time. `mw_utils.ReloadAttachment` (sv_cheats and developer) compiles classes anew (chunk name
+  `MWBaseSafeInclude_<path>`). `hook.Call("OnBuildCustomizedGun", nil, weapon)` ends every `BuildCustomizedGun`, on the
+  client too. A client asks for an attachment with the net message `mgbase_customize_att` (slot, index, weapon).
+- **The optics' models.** All 19 of MW Base's optics have a "lens" bodygroup (submodel 0 empty), but their front glass
+  in the body submodel uses the lens material itself (`attachment_vm_4x_west_lens` is `Optic.LensHideMaterial` of the
+  4x west), a render target, which the path tracer draws black. All 20 of MWB Extend Attachment's optics have none: the
+  glass is `lens/4x_lens` (`VertexLitGeneric`, `$color2 [0 0 0]`, `$blendtintbybasealpha 1`) in the scope's own mesh, one
+  tube from eyepiece to objective (322 vertices), whose texture `lens/4x_lens_rgb` (1024 x 1024 DXT5) is pale green,
+  mean RGB 114, 139, 118: the disc of the issue's screenshot. Bone 0 of all 38 scope models and their hide models is at
+  the model's origin with no rotation; a hide model is a disc at the eyepiece, thin along the scope's x axis (MWB Extend
+  Attachment's 117 vertices). Inside the hide model's outline (seen along x) lie 79-100 % of a scope glass's vertices,
+  0-63 % of a scope body's (its inner tube), 0 % of a hybrid's red dot glass. Measured with scratch tools on the MDL and
+  VVD files.
+- **What the path tracer made of it** (published package, MW Base's drawing): the scope's glass path traced in front
+  (Extend's: its green texture, here 38, 61, 68 in gm_construct's cold light; MW Base's own: black), the hide model's
+  draws and the reticle quad path traced behind it (the stencil is recorded per draw, `stencilEnabled` in `rtx_types.h`,
+  and never used); no reticle. Extend's holographic sight (`mw2_holo_01`) showed no reticle either; MW Base's own
+  holographic sight's additive reticle quad showed through its glass.
+- **The scope's inside.** With the glass left out of the path-traced draw (a material override by index with a `$no_draw`
+  material, which Source honours for the override), the lens showed the scope's inner tube, dark (20, 25, 29 at the
+  centre): the stencil cuts it too, and it is part of the body's material.
+- **The runtime's user clip plane.** `D3D9Rtx` keeps one enabled clip plane per draw (`d3d9_rtx.cpp` around line 440,
+  "Using more than 1 user clip plane is not supported"), and the path tracer skips hits on its negative side
+  (`isSurfaceClipped`, `surface_interaction.slangh`); one plane cannot cut a hole in a scope.
+- **Without RTX** (the package's add-ons stood down): the zoomed world through the lens, the dark rim and the reticle
+  (black crosshair with a red centre for the Cronen Zero-P), as MW Base intends. The PoC's pictures without RTX came from
+  `render.Capture` in `PostRender` (the hidden desktop gives no window picture without RTX).
+- **Shaders in RTX sessions.** The probe read `Material:GetShader()` as `UnlitGeneric_DX6` for MW Base's lens materials
+  and every reticle material: Source's fixed-function fallbacks. Reticle materials of optics are `$ignorez 1`
+  (MWB Extend Attachment's `reticles/marks_*`, `reticle_30`; MW Base's `reticle_vzscope_default`), those of the tested
+  holographic sight and red dot `$ignorez 0`.
+- **The stencil after a screen read** (a test in `PostDrawEffects` while a scope was aimed, the patch's read done):
+  `render.ClearStencil()` leaves 0 (a 2D rectangle with `EQUAL 0` drew, one with `LESS 71` did not), and the stencil test
+  applies to `surface` draws (`NEVER` drew nothing); after drawing the player and MW Base's hands at `render.SetBlend(0)`
+  a `NEVER` rectangle drew: those draws had turned the stencil off.
+- **MW Base's view model drawn again.** Outside MW Base's own view model pass, drawing its hands (`m_CHands`, bone-merged
+  to `mg_viewmodel`) or the player ran the view model's attachments again: with the test above on, an aimed optic's
+  `Render` ran three times a frame. Inside the thermal picture drawn after the image, a trace of the stencil calls showed
+  `att_optic.lua` lines 65-97 (`Render`, which ends with `SetStencilEnable(false)`) and `att_sight_reticle.lua` lines
+  22-55 between the picture's `SetBlend(0)` (line 183) and `SetBlend(1)` (line 203); the thermal picture's colour for
+  bodies (`LESS`) then covered the whole screen.
+- **The reticle point.** `mw_utils.GetFastAttachment` keeps an attachment's offset from bone 0 (computed in a
+  `timer.Simple(0)` after the first request; identity before) and a `BuildBonePositions` callback writes the world
+  position at each bone build. At `PreDrawEffects`, an aimed 4x's reticle point plus 100 units along it was 92 units
+  behind the eye with its forward reversed (dot with the view's forward -1.000); after `InvalidateBoneCache` and
+  `SetupBones` on the scope, 108 units ahead (+1.000). The scope's own origin was 2.5 units ahead and the hide model's
+  10.1-10.5 ahead, 1.4 below the eye.
+- **The window's numbers** (aimed, 1920 x 1080): the camera 8.0-8.8 units ahead of the eye (the guns' attachment points
+  24-27 units ahead, times the view model scale 0.25, plus 2); the square camera's field of view 22.73 degrees for the
+  4x scopes (the view's 39.32) and 34.52 for `mw2_fourx_04` (57.82); per frame one optic, one window, one read and one
+  deferred draw (about 100-135 frames a second on the hidden desktop), none with `rtx_patcher_mwbase_sights 0`.
+- **MW Base's own 4x** (`att_vm_4x_west01`): its hide model has three materials, the lens and the scope's body and
+  decals, so MW Base's outline covers the eyepiece ring, which the hide model draws in its place.
+- **Without RTX** a thermal scope (`mw2_scope_ft02`) shows a dark grey picture (`ThermalBackgroundColor` default 50, 50,
+  50 at 240) with noise and the reticle inside the lens, the world outside unchanged.

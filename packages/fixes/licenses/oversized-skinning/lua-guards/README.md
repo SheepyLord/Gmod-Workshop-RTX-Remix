@@ -76,7 +76,7 @@ name). In order:
 | `rtx.translucentMaterial.*` | RTX Water (`rtx_water/cl_core.lua`) |
 | `rtx.gmod.*` (not the two above) | the companion's eye whites, model layers, imported normals, MMD alpha and effect categories |
 | `rtx.legacyEmissiveColorsString`, `rtx.legacyEmissiveIntensitiesString` | the physgun's glow (`cl_physgun_color_sync.lua`) |
-| `rtx.raytracedRenderTargetTextures` | ARC9's magnified scopes (`patcher/addons/cl_arc9.lua`) |
+| `rtx.raytracedRenderTargetTextures` | ARC9's magnified scopes (`patcher/addons/cl_arc9.lua`) and MW Base's optics (`patcher/addons/cl_mwbase.lua`, the same target) |
 | `rtx.recomputeTextureHashOnWrite`, `rtx.opacityMicromapIgnoreTextures` | the bullet break simulator (`cl_40_damage.lua`) |
 | `rtx.ignoreTextures` | VR's held camera (`vr/addon/lua/nlvr/modules/cl_weapons_model.lua`) |
 | `rtx.enableRaytracing`, `rtx.upscaler`, `rtx.denoiser`, `rtx.reflectionUpscaler`, `rtx.renderResolutionScale`, `rtx.maxBounces`, `rtx.volumetricEnabled`, `rtx.defaultToAdvancedUI` | `RemixConfig`'s own shortcut setters, which set them anyway |

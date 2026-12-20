@@ -128,6 +128,12 @@ their scratch on K:). The hook uploaded `0.0.0-dev.20261220031212+904542b9`, con
 `59f54a8ce7461e4387c39146488f7cc6d4ca2e0a9198e696679fd6dc02758e44`, the package checked above; Steam reported item
 3829070317 at 3,553,630,167 bytes, updated 2026-12-20T03:13:15Z.
 
+The reply on issue 46 was posted on the user's word after the upload
+([comment](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/46#issuecomment-7880578574),
+2026-12-20T04:37Z): the update should fix the picture; the settings panel's warning and `rtx_water_status` name other
+copies of RTX Water to remove; water is calm by default; if the water still looks wrong, the player is asked for
+`rtx_water_status`'s output and the two logs the first reply asked for.
+
 ## What was not tested
 
 - **The player's own game.** Which of the ways above broke it there is not known; the guard covers each of them for
@@ -145,5 +151,3 @@ their scratch on K:). The hook uploaded `0.0.0-dev.20261220031212+904542b9`, con
   panel is the loader's (a loader change, the user's approval).
 - **The resolved hidden list** could be read from Lua if the RTX fixes' module exposed the runtime's
   `GetConfigVariableResolved`; not needed for the faces now.
-- **The reply on issue 46**: once the update is out, the player can be told it should fix the picture and asked for
-  `rtx_water_status` if not (a draft is in `out/issue46/`; posting is the user's call).

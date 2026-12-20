@@ -520,7 +520,8 @@ local function game(realm,seed)
  for k,v in pairs(seed or {}) do values[k]=v end
  function RunConsoleCommand(name,value) values[name]=tostring(value) end
  w.values=values
- local function convar(name) return {GetBool=function() return (tonumber(values[name]) or 0)~=0 end,GetFloat=function() return tonumber(values[name]) or 0 end,GetString=function() return tostring(values[name] or '') end} end
+ local function convar(name) return {GetBool=function() return (tonumber(values[name]) or 0)~=0 end,GetFloat=function() return tonumber(values[name]) or 0 end,GetString=function() return tostring(values[name] or '') end,
+  SetString=function(_,v) values[name]=tostring(v) end} end
  function CreateConVar(name,default) values[name]=values[name] or default return convar(name) end
  function CreateClientConVar(name,default) values[name]=values[name] or default return convar(name) end
  function w.setting(name,value) values[name]=tostring(value) end
@@ -673,6 +674,90 @@ function scenarios.fingers_physical()
  check(refreshed==before+1,'each sweep asks hands.lua again')
  w.incoming=false w.net.mmdhl_anatomy()
  check(refreshed==before+2,'off: hands.lua told')
+end
+-- ADR 0437: a server change to any of a ragdoll's bone manipulations (EEER's eyes, the Eye Poser) reaches each client
+-- as the entity's whole table and puts every finger back to the server's zero. The hand is posed again at once, also
+-- when it rests; a finger the server turned to another angle (the Finger Poser) leaves the hand to that tool until
+-- the tool puts every finger back to zero.
+local function anyTurned(e) for _,a in pairs(e.manip) do if a.p~=0 or a.y~=0 or a.r~=0 then return true end end return false end
+local function serverTable(e,values) for b in pairs(e.manip) do e.manip[b]=Angle(0,0,0) end for b,a in pairs(values or {}) do e.manip[b]=a end end
+function scenarios.fingers_wiped()
+ local w=game('client')
+ local rig=makeRig()
+ local ent=ragdoll(w,rig,7)
+ w.entities={ent}
+ w.hooks.InitPostEntity['MMDHL.Anatomy']()
+ w.incoming=true w.net.mmdhl_anatomy()
+ local frame=0
+ local function frames(n) for _=1,n do frame=frame+1 w.now=frame/60 w.hooks.Think['MMDHL.AnatomyFingers']() end end
+ frames(30)
+ check(anyTurned(ent),'the fingers are posed')
+ -- The server's table, nothing posed there: every finger back at zero.
+ serverTable(ent)
+ frames(1)
+ check(anyTurned(ent),'put back by the server: posed again in the next frame')
+ -- A resting hand is not stepped; a server update still gets its fingers posed again.
+ frames(600)
+ local calls=#w.manipulated frames(5)
+ check(#w.manipulated==calls,'a resting hand sets nothing each frame')
+ local before={} for b,a in pairs(ent.manip) do before[b]={a.p,a.y,a.r} end
+ serverTable(ent)
+ frames(1)
+ check(#w.manipulated>calls,'the resting hand is set again')
+ for b,a in pairs(before) do local now=ent.manip[b] check(now and math.abs(now.p-a[1])+math.abs(now.y-a[2])+math.abs(now.r-a[3])<.2,'the resting hand comes back to its pose') end
+ -- The Finger Poser on the server: one finger turned, the rest at zero. The left hand is that tool's.
+ local index=ent:LookupBone('ValveBiped.Bip01_L_Finger1')
+ local thumbL=ent:LookupBone('ValveBiped.Bip01_L_Finger0')
+ serverTable(ent,{[index]=Angle(0,35,0)})
+ frames(30)
+ check(ent.manip[index].y==35,'the tool\'s finger keeps its pose')
+ check(ent.manip[thumbL].p==0 and ent.manip[thumbL].y==0 and ent.manip[thumbL].r==0,'the rest of that hand is left at the tool\'s zero')
+ local right=false for b,a in pairs(ent.manip) do if rig.bones[b+1].name:find('R_Finger') and (a.p~=0 or a.y~=0 or a.r~=0) then right=true end end
+ check(right,'the other hand is posed again')
+ -- The tool lets go (every finger at zero): the hand is this file's again within A.POSED_CHECK.
+ serverTable(ent)
+ frames(math.ceil((w.A.POSED_CHECK+.1)*60))
+ local function leftTurned() for b,a in pairs(ent.manip) do if rig.bones[b+1].name:find('L_Finger') and b~=index and (a.p~=0 or a.y~=0 or a.r~=0) then return true end end return false end
+ check(leftTurned(),'the tool let go: the left hand is posed again')
+ -- Once the server has a table it sends only the bones it changes (PoC 2026-12-20): the tool turns one finger and the
+ -- client's other fingers keep this file's angles. The hand becomes the tool's and this file's angles on its other
+ -- bones go back to zero, so the hand shows the tool's pose alone; the right hand is not touched.
+ local rightBefore={} for b,a in pairs(ent.manip) do if rig.bones[b+1].name:find('R_Finger') then rightBefore[b]={a.p,a.y,a.r} end end
+ ent.manip[index]=Angle(0,35,0)
+ frames(2)
+ check(ent.manip[index].y==35,'the tool\'s finger keeps its pose')
+ check(not leftTurned(),'the rest of the tool\'s hand goes back to zero')
+ for b,a in pairs(rightBefore) do local now=ent.manip[b] check(math.abs(now.p-a[1])+math.abs(now.y-a[2])+math.abs(now.r-a[3])<.2,'the other hand keeps its pose') end
+ -- The tool puts its finger back to zero: the hand is posed again.
+ ent.manip[index]=Angle(0,0,0)
+ frames(math.ceil((w.A.POSED_CHECK+.1)*60))
+ check(leftTurned(),'the tool\'s finger reset: the left hand is posed again')
+ -- Off: every finger this posed is put back.
+ w.incoming=false w.net.mmdhl_anatomy()
+ check(not anyTurned(ent),'off: every finger put back')
+ check(w.A.HandState,'A.HandState is there')
+end
+-- ADR 0436: Fingers touch surfaces is off by default; a player who ran the old default (1, kept in client.vdf) moves
+-- to 0 once, and a value set after that stays. The experimental tab shows while asked for or while one of its
+-- settings is on.
+function scenarios.client_defaults()
+ local w=game('client',{mmdhl_realistic_ragdoll_finger_contact='1'})
+ check(w.values.mmdhl_realistic_ragdoll_finger_contact=='0','the old default 1 moved to 0')
+ check(w.values.mmdhl_realistic_ragdoll_client_defaults=='1','and the move recorded')
+ check(w.A.ExperimentalShown()==false,'nothing experimental on: the tab is hidden')
+ w=game('client',{mmdhl_realistic_ragdoll_finger_contact='1',mmdhl_realistic_ragdoll_client_defaults='1'})
+ check(w.values.mmdhl_realistic_ragdoll_finger_contact=='1','set after the move: it stays')
+ check(w.A.ExperimentalShown()==true,'finger contact on: the tab shows')
+ w=game('client')
+ check(w.values.mmdhl_realistic_ragdoll_finger_contact=='0','a new player: 0')
+ check(w.values.mmdhl_experimental_fingers=='0','the tab\'s switch is off by default')
+ w.setting('mmdhl_experimental_fingers',1)
+ check(w.A.ExperimentalShown()==true,'asked for: the tab shows')
+ w.setting('mmdhl_experimental_fingers',0) w.setting('mmdhl_realistic_ragdoll_physical_fingers',1)
+ check(w.A.ExperimentalShown()==true,'the host\'s physical fingers on: the tab shows')
+ for _,d in ipairs(w.A.SETTINGS) do if d[1]=='mmdhl_realistic_ragdoll_physical_fingers' then check(d[2]=='0','physical fingers off by default') end end
+ for _,d in ipairs(w.A.CLIENT_SETTINGS) do if d[1]=='mmdhl_realistic_ragdoll_finger_contact' then check(d[2]=='0','finger contact off by default') end end
+ check(w.A.EXPERIMENTAL.mmdhl_realistic_ragdoll_finger_contact and w.A.EXPERIMENTAL.mmdhl_realistic_ragdoll_physical_fingers and not w.A.EXPERIMENTAL.mmdhl_realistic_ragdoll_fingers,'what the experimental tab holds')
 end
 
 -- Limpness lets go of the pull inside a joint's range and keeps it at and beyond the ends; 0 is as measured.

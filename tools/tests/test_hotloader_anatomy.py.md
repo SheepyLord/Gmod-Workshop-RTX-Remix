@@ -49,3 +49,11 @@ to rest under one that still moves is not put to sleep alone and keeps its joint
 put to sleep in the same tick; an awake prop keeps a ragdoll awake until the prop sleeps; the world, frozen bodies and
 sleeping ones do not; a ragdoll a player holds keeps the one under it awake until it is let go and still. It fails on
 the module before that decision (the lower ragdoll put to sleep alone).
+
+Relaxed fingers and another add-on's server-side bone changes ([ADR 0437](../../docs/decisions/0437-relaxed-fingers-survive-server-side-bone-changes.md)):
+`fingers_wiped` puts every finger back to the server's zero, as Garry's Mod does when the server changes any bone of a
+ragdoll, and checks that the fingers are posed again at once, also on a resting hand, that a finger the server turned
+to another angle leaves that hand to the other tool, and that the hand is posed again once the tool resets it. The
+experimental finger settings ([ADR 0436](../../docs/decisions/0436-experimental-finger-settings-on-a-hidden-tab.md)):
+`client_defaults` checks the one-time move of Fingers touch surfaces from the old default 1 to 0, the defaults, and
+when the hidden Experimental fingers tab shows. Both fail on the module before those decisions.

@@ -1,7 +1,9 @@
 -- The Dynamic Ragdoll Collision Joint settings (ADR 0296, ADR 0297): a sub-tab of the Model Hotloader library's
 -- Physics & Performance tab and a section of the Utilities Characters page, the same rows on both through
 -- physics_settings.lua's mmdhl.SettingsTab and mmdhl.SettingsForm. The body settings are the server's (anatomy.lua A.SETTINGS, replicated): only the game's host
--- changes them, everyone else sees them greyed. The finger settings (A.CLIENT_SETTINGS) are each player's own.
+-- changes them, everyone else sees them greyed. The finger settings (A.CLIENT_SETTINGS) are each player's own. The
+-- experimental finger settings (ADR 0436: fingers resting on surfaces, the physical fingers) are on a hidden tab of
+-- their own: mmdhl.BuildExperimentalFingerSettings and mmdhl.BuildExperimentalFingerSettingsForm.
 local L=mmdhl.L
 local A=mmdhl.anatomy
 if not A then return end
@@ -26,6 +28,13 @@ local function serverRow(p)
 end
 local function slider(ui,cvar,label,min,max,hint)
  local p=ui.number(label,min,max,0,hint) p:SetConVar(cvar) p:SetDefaultValue(tonumber(defaults[cvar])) return p
+end
+-- Restore Defaults of one tab: this player's settings shown there and, for the host, the server's (the main tab's or
+-- the experimental tab's, A.EXPERIMENTAL); the on/off switch stays as it is.
+local function restore(experimental)
+ local function wanted(name) return (A.EXPERIMENTAL and A.EXPERIMENTAL[name] or false)==experimental end
+ for _,d in ipairs(A.CLIENT_SETTINGS) do if wanted(d[1]) then RunConsoleCommand(d[1],d[2]) end end
+ if host() then for _,d in ipairs(A.SETTINGS) do if wanted(d[1]) then RunConsoleCommand(d[1],d[2]) end end end
 end
 local function rows(ui)
  if not ui.form then ui.text(L'anatomy.title',true) end
@@ -55,6 +64,14 @@ local function rows(ui)
  ui.text(L'anatomy.fingers',true)
  ui.check('mmdhl_realistic_ragdoll_fingers',L'anatomy.fingers.show',L'anatomy.fingers.tooltip')
  slider(ui,'mmdhl_realistic_ragdoll_finger_curl',L'anatomy.finger_curl',0,150,L'anatomy.finger_curl.tooltip')
+ ui.action(L'anatomy.restore',function() restore(false) end)
+ ui.text(L'anatomy.restore.help')
+end
+-- The experimental finger settings (ADR 0436, the user's request of 2026-12-20: still buggy, off by default): fingers
+-- resting on surfaces and the physical fingers. A tab of their own, hidden unless anatomy.lua's A.ExperimentalShown.
+local function experimentalRows(ui)
+ if not ui.form then ui.text(L'anatomy.experimental.title',true) end
+ ui.text(L'anatomy.experimental.intro')
  ui.check('mmdhl_realistic_ragdoll_finger_contact',L'anatomy.finger_contact',L'anatomy.finger_contact.tooltip')
  -- Physical fingers (hands.lua): the host's switch, then each player's own quality, range, count and shape view.
  ui.text(L'anatomy.physical.title',true)
@@ -76,11 +93,8 @@ local function rows(ui)
  slider(ui,'mmdhl_physical_fingers_range',L'anatomy.physical_range',50,4000,L'anatomy.physical_range.tooltip')
  slider(ui,'mmdhl_physical_fingers_count',L'anatomy.physical_count',1,16,L'anatomy.physical_count.tooltip')
  ui.check('mmdhl_physical_fingers_view',L'anatomy.physical_view',L'anatomy.physical_view.tooltip')
- ui.action(L'anatomy.restore',function()
-  for _,d in ipairs(A.CLIENT_SETTINGS) do RunConsoleCommand(d[1],d[2]) end
-  if host() then for _,d in ipairs(A.SETTINGS) do RunConsoleCommand(d[1],d[2]) end end
- end)
- ui.text(L'anatomy.restore.help')
+ ui.action(L'anatomy.restore',function() restore(true) end)
+ ui.text(L'anatomy.experimental.restore.help')
 end
 -- The library's Physics & Performance sub-tab (ui.lua builds it when it is first shown).
 function mmdhl.BuildAnatomySettings(parent,s,fonts,styleChoices)
@@ -90,3 +104,12 @@ function mmdhl.BuildAnatomySettings(parent,s,fonts,styleChoices)
 end
 -- The section of the Utilities Characters page (ui.lua's PopulateToolMenu).
 function mmdhl.BuildAnatomySettingsForm(form) rows(mmdhl.SettingsForm(form)) end
+-- The hidden Experimental fingers sub-tab and its section on the Utilities page (ui.lua shows them while
+-- mmdhl.ExperimentalFingersShown() says so).
+function mmdhl.BuildExperimentalFingerSettings(parent,s,fonts,styleChoices)
+ local ui=mmdhl.SettingsTab(parent,s,fonts,styleChoices)
+ experimentalRows(ui)
+ return ui.root
+end
+function mmdhl.BuildExperimentalFingerSettingsForm(form) experimentalRows(mmdhl.SettingsForm(form)) end
+function mmdhl.ExperimentalFingersShown() return A.ExperimentalShown and A.ExperimentalShown() or false end

@@ -16,12 +16,19 @@ sends it to clients and includes it after [anatomy.lua](anatomy.lua.md).
   limpness, joint stiffness, joint damping, two-joint muscles, real body weights, anatomical joint ranges (ADR 0299,
   for ragdolls spawned after it is turned on), letting resting ragdolls sleep, and
   per body part (legs, arms, spine and neck) in a collapsed section; this player's finger settings
-  (`A.CLIENT_SETTINGS`): relaxed fingers, finger curl, fingers resting on surfaces; the physical fingers
+  (`A.CLIENT_SETTINGS`): relaxed fingers and finger curl; Restore Defaults.
+- **The Experimental fingers tab ([ADR 0436](../../../../../docs/decisions/0436-experimental-finger-settings-on-a-hidden-tab.md)):**
+  a sub-tab of Physics & Performance (`mmdhl.BuildExperimentalFingerSettings`) and a section of the Utilities page
+  (`mmdhl.BuildExperimentalFingerSettingsForm`), which `ui.lua` shows only while `mmdhl.ExperimentalFingersShown()`
+  (anatomy.lua's `A.ExperimentalShown`: `mmdhl_experimental_fingers` is 1, or one of these settings is on): a line
+  saying they are still being fixed and off by default, fingers resting on surfaces, the physical fingers
   ([hands.lua](hands.lua.md), ADR 0419): the host's switch, then this player's fingers on their screen (Physical or
-  Relaxed only), range, how many ragdolls and Show hand shapes; Restore Defaults.
+  Relaxed only), range, how many ragdolls and Show hand shapes; its own Restore Defaults.
 - **Who changes what:** only the game's host (single player, or the listen server's host) can set a server console
-  variable from its client, so the body rows are greyed for everyone else. Restore Defaults puts this player's finger
-  settings back and, for the host, the body settings; the switch itself stays as it is.
-- **Texts:** the `anatomy.*` keys, `physics.subtab.ragdoll` and `physics_editor.anatomy.more` in the seven
-  `resource/localization/<language>/mmdhl.properties` catalogs, written in short, plain sentences (ADR 0298 names the
-  rules: an animate subject for an action, no stacked noun phrases, the setting's effect first).
+  variable from its client, so the body rows are greyed for everyone else. Each tab's Restore Defaults puts back the
+  settings it shows (`A.EXPERIMENTAL` tells which): this player's own and, for the host, the server's; the switch
+  itself stays as it is.
+- **Texts:** the `anatomy.*` keys, `physics.subtab.ragdoll`, `physics.subtab.fingers` and
+  `physics_editor.anatomy.more` in the seven `resource/localization/<language>/mmdhl.properties` catalogs, written in
+  short, plain sentences (ADR 0298 names the rules: an animate subject for an action, no stacked noun phrases, the
+  setting's effect first).

@@ -68,6 +68,14 @@ Found on the way, not this change's: the Enhanced sky's clouds show a starburst 
 the sky is reflected or refracted, in calm water from above looking straight down (camera in air) as well as from below
 looking straight up.
 
+## Before the push
+
+The Release gate on the branch (64 CTest tests, 3,046 Python tests); the package
+`0.0.0-dev.20261220214646+d24e8e61` and its 2,463 unpacked files clean in Windows Defender; the same probe in the dev
+build's copy (`gmcl_rtxwaterMain`, the sky looking up (119, 151, 171) against (2, 3, 4), no Lua error, the copy
+verified against its manifests after the uninstall, 2,861 files) and in the x86-64 copy (`gmcl_rtxwater`, (95, 134,
+161) against (2, 3, 4), no Lua error).
+
 ## Limits
 
 - The medium follows the engine's answer for the view origin (water or slime), at the water's rest height; a camera

@@ -27,10 +27,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/r17/out/runtime-src",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "8d10511950c938c0d91881ad3f5c4ef3b00f2b53",
+    "commit": "771b6a06ca6b83cebe27f9ea04c3e062f195d5ac",
     "dirty": false
    },
-   "imported": "2026-12-19T10:03:55+00:00"
+   "imported": "2026-12-20T12:56:00+00:00"
   },
   "layers/classic_remix_defaults.conf": {
    "source": "<repo>/out/worktrees/i40/out/layers/classic_remix_defaults.conf",
@@ -1093,12 +1093,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 635439104,
-   "sha256": "f4f919658eb37d52632817412e047ae2d122e8c78f26060c788d9181d1cce0e8",
-   "mtime_ns": 1797674405889195100,
+   "size": 635440640,
+   "sha256": "47abd54c75428c2e8042cdb27019ebc83b8139d959ffd91e4f02974d4244573f",
+   "mtime_ns": 1797771057328313600,
    "stored": "xz",
-   "stored_size": 92176100,
-   "stored_sha256": "352475302b7c7125462fa6dd46b6e8cd3cadb437d277d33253a52c72f2bae93e"
+   "stored_size": 92174896,
+   "stored_sha256": "33589fe64522ef4bbfac684c5550ac015d78fbb3418cb0d84243fb125b3f0bf5"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,

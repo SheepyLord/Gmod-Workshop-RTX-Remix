@@ -226,9 +226,10 @@ screen-space draw made by the Lua function `level` frames above the caller of `W
 or an add-on whose screen-space effects it keeps inert). The companion's
 [nativeloader_view_model_pass.lua](client/nativeloader_view_model_pass.lua.md) moves or leaves out only calls the guard
 lets through and passes the rest on to it by a tail call, so the guard still names the add-on. Its dispatcher also runs
-`NativeLoaderRenderGuard.BeforeEvent[<event>]` (if set, in `pcall`) before every callback of a guarded event; that file
-sets `PreRender`, `PreDrawViewModels`, `PreDrawEffects`, `RenderScreenspaceEffects`, `PreDrawHUD` and`
-`PostRender` there.
+`NativeLoaderRenderGuard.BeforeEvent[<event>]` (if set, in `pcall`, with the event's arguments) before every callback of
+a guarded event; that file sets `PreRender`, `PreDrawViewModels`, `PreDrawEffects`, `RenderScreenspaceEffects`,
+`PreDrawHUD`, `PostRender` and the four renderables events there, which tell the 3D skybox pass by their third argument
+([ADR 0431](../../../../docs/decisions/0431-ui-drawn-in-the-3d-scene-keeps-path-tracing.md)).
 
 [The LuaJIT harness](../../../../tools/tests/render_guard_harness.lua.md) executes this complete
 production file with fake engine functions. [R8 call replays](../../../../tools/tests/render_guard_addon_replays.lua.md)

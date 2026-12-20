@@ -2531,9 +2531,10 @@ if not late then
         if not events[name] or not active() then return originalCall(name, gm, ...) end
         if name == "NeedsDepthPass" then return false end
         if name == "PreRender" then frameBegins() end
-        -- ADR 0385: what runs before every callback of the event, whatever their order (the view model pass's window).
+        -- ADR 0385: what runs before every callback of the event, whatever their order (the view model pass's window);
+        -- it gets the event's arguments (ADR 0431: the renderables events' third one marks the 3D skybox pass).
         local before = state.BeforeEvent and state.BeforeEvent[name]
-        if before then pcall(before) end
+        if before then pcall(before, ...) end
         local entries = getHooks()[name]
         local stopped = quarantine[name]
         if not stopped then stopped = setmetatable({}, {__mode = "k"}) quarantine[name] = stopped end

@@ -35,14 +35,21 @@ GetConVar = function(name)
     return storedConVars[name]
 end
 
+-- MW Base's loader copies a class's inherited functions into it: the fake reflex sight shares the base's function, the
+-- fake custom sight has its own.
+local baseStencil = function() return "base" end
 MW_ATTS = {
     att_sight_reticle = {
         Base = "att_sight",
-        DoReticleStencil = function() return "base" end
+        DoReticleStencil = baseStencil
     },
     att_fake_reflex = {
         Base = "att_sight_reticle",
-        DoReticleStencil = function() return "child" end
+        DoReticleStencil = baseStencil
+    },
+    att_fake_custom = {
+        Base = "att_sight_reticle",
+        DoReticleStencil = function() return "custom" end
     }
 }
 
@@ -95,40 +102,38 @@ local ok, err = pcall(function()
         error("MWBase patch did not apply against fake dependencies")
     end
 
+    if MW_ATTS.att_sight_reticle.DoReticleStencil == baseStencil then
+        error("base reticle attachment was not wrapped")
+    end
+
+    if MW_ATTS.att_fake_reflex.DoReticleStencil == baseStencil then
+        error("inherited reticle attachment was not wrapped")
+    end
+
+    if MW_ATTS.att_fake_custom.DoReticleStencil() ~= "custom" then
+        error("an attachment's own DoReticleStencil was changed")
+    end
+
     if MW_ATTS.att_sight_reticle.DoReticleStencil() ~= "base" then
         error("base reticle wrapper did not call original in fallback mode")
     end
 
-    if MW_ATTS.att_fake_reflex.DoReticleStencil() ~= "child" then
-        error("child reticle wrapper did not call original in fallback mode")
+    if MW_ATTS.att_fake_reflex.DoReticleStencil() ~= "base" then
+        error("inherited reticle wrapper did not call original in fallback mode")
     end
 
-    local wrappedBase = false
-    local wrappedChild = false
     local wrappedCustomizationDraw = false
     local wrappedCustomizationBlur = false
     for _, state in pairs(RTXPatcher.State.functionIntercepts) do
-        if state.id == "reticle_att_sight_reticle" then wrappedBase = true end
-        if state.id == "reticle_att_fake_reflex" then wrappedChild = true end
         if state.id == "customization_draw" then wrappedCustomizationDraw = true end
         if state.id == "customization_blur" then wrappedCustomizationBlur = true end
     end
 
-    if not wrappedBase then error("base reticle attachment was not intercepted") end
-    if not wrappedChild then error("child reticle attachment was not intercepted") end
     if not wrappedCustomizationDraw then error("customization draw was not intercepted") end
     if not wrappedCustomizationBlur then error("customization blur was not intercepted") end
 
-    if not RTXPatcher.State.mwbase or RTXPatcher.State.mwbase.reticleMode ~= "ADS-only" then
+    if not RTXPatcher.State.mwbase or RTXPatcher.State.mwbase.sights ~= "after the path-traced image" then
         error("MWBase mode summary was not recorded")
-    end
-
-    if RTXPatcher.State.mwbase.reticleDepth ~= 100 then
-        error("MWBase reticle depth default should match original attachment depth")
-    end
-
-    if RTXPatcher.State.mwbase.reticleScale ~= 1 then
-        error("MWBase reticle scale default should preserve original attachment size")
     end
 end)
 

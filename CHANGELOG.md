@@ -65,6 +65,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
   skybox the whole frame) without path tracing; they are drawn on the screen now, hidden behind walls and faded with
   distance.
 
+### MW Base scopes and red dots under RTX (GitHub issue 43, 2026-12-20)
+
+- **Modern Warfare Base scopes show their crosshair and the zoomed view again.** Aiming down a magnified scope of MW Base
+  or of an add-on for it (such as MWB Extend Attachment's scopes on the Hyeon Burst) showed the lens as a flat,
+  green-tinted or black disc with no crosshair. MW Base cuts the lens out of the scope with a drawing trick that RTX
+  Remix's path tracer does not have, so the path tracer drew the scope's glass and hid the crosshair behind it. Now the
+  path tracer looks through the lens at the zoomed world, and the crosshair and the lens's dark rim are drawn over the
+  picture as they are without RTX. Thermal scopes show their thermal picture, and red dot and holographic sights from
+  those add-ons show their reticle too. This was not a matter of the graphics card's memory.
+  `rtx_patcher_mwbase_sights 0` in the console brings back MW Base's own drawing
+  ([ADR 0439](docs/decisions/0439-mw-base-sights-under-rtx.md)).
+
 ### RTX Water is calm by default (2026-12-19)
 
 - **Water is now calm and mirror flat unless you or the map ask for waves.** RTX Water's Waves setting (spawn menu >

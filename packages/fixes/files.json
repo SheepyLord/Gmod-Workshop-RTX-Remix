@@ -1704,6 +1704,26 @@
     "dirty": false
    },
    "imported": "2026-12-18T19:07:16+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_mwbase.lua": {
+   "source": "<repo>\\out\\worktrees\\mwb\\out\\iss43\\import\\cl_mwbase.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/mwb",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "cb55c17822a4e264e891e5330e22ea05c3b58404",
+    "dirty": false
+   },
+   "imported": "2026-12-20T15:09:32+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/patcher/tests/cl_mwbase_dependency_tests.lua": {
+   "source": "<repo>\\out\\worktrees\\mwb\\out\\iss43\\import\\cl_mwbase_dependency_tests.lua",
+   "git": {
+    "repository": "<repo>/out/worktrees/mwb",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "cb55c17822a4e264e891e5330e22ea05c3b58404",
+    "dirty": false
+   },
+   "imported": "2026-12-20T15:09:36+00:00"
   }
  },
  "files": {
@@ -2204,9 +2224,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_mwbase.lua": {
-   "size": 10011,
-   "sha256": "753cb0b0fda89b0783d9e8c3ec321f46919097ed8405287fb2dd2bd5b388ad96",
-   "mtime_ns": 1792912213849876900,
+   "size": 34147,
+   "sha256": "10809c289c17071447d06ae6254dc4994cce7b2bac812a9f44fad81f202df7eb",
+   "mtime_ns": 1797779368359311200,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/cl_init.lua": {
@@ -2228,9 +2248,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/tests/cl_mwbase_dependency_tests.lua": {
-   "size": 4554,
-   "sha256": "7edfd7944de6c379f0a6ea374799df71cee77aadb91897011e45eda5e9a561ca",
-   "mtime_ns": 1792912213849876900,
+   "size": 4596,
+   "sha256": "e68912b6deb782cdd14ae30238413b8845976e7186fbc03a7c38ddc8fa869cba",
+   "mtime_ns": 1797779368359311200,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/tests/cl_patcher_core_tests.lua": {

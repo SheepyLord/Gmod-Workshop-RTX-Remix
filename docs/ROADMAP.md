@@ -1,5 +1,9 @@
 # Roadmap
 
+**Add-ons' labels and HUDs no longer end path tracing (2026-12-20).** The user's report of 2026-12-20 in their game (a white void, a flat character, the Advanced MMD Animation Player's actor assigned) and their request after the cause was found: "Extend the guard to avoid similar situations which broke RTX". The runtime took any draw with a texture of its UI list for the HUD, `gui/corner8` (`draw.RoundedBox`'s corners) among them, whatever its projection, and the tag was drawn in 3D and also in the 3D skybox pass before the world. Runtime patch 0143 (`rtx.uiTexturesScreenSpaceOnly`) path traces a perspective draw with a UI texture; the companion leaves add-ons' 2D drawing in the 3D skybox pass out and composites the path-traced image at `PreDrawHUD`, so a 3D HUD lies over it; `nativeloader_guard_scene_ui 0` turns the companion's part off ([ADR 0431](decisions/0431-ui-drawn-in-the-3d-scene-keeps-path-tracing.md)). In a copy of the public build on gm_construct with its own 3D skybox the user's picture came back with both off and the frame stayed path traced with them on. [Report](handover/ui-guard-report.md).
+
+**MW Base's scopes and red dots under RTX (2026-12-20).** GitHub issue 43 (the MWB Extend Attachment 4x on the Hyeon Burst: a pale green disc, no reticle), the user's "my comment is wrong there": MW Base draws every sight with the stencil buffer, which the path tracer does not have. The RTX fixes' MW Base patch now draws a window through the lens to the raytraced render target ARC9's patch uses and MW Base's own rims and reticles after the path-traced image; `rtx_patcher_mwbase_sights 0` turns it off ([ADR 0439](decisions/0439-mw-base-sights-under-rtx.md), package only). Nine sights in the PoC before, after and without RTX. [Report](handover/issue43-mwbase-report.md).
+
 **Model Hotloader: relaxed fingers on ragdolls, the experimental fingers hidden, a player model's body groups
 (2026-12-20).** The user's requests of 2026-12-20. Relaxed fingers stayed flat on ragdolls: the server's first change to
 any bone of a ragdoll (EEER's eyes, the Eye Poser) puts the client's finger turns back to zero, which the relaxed
@@ -22,8 +26,8 @@ waits through single player's pause menu ([ADR 0433](decisions/0433-a-dances-mus
 player's own music for a dance, on their computer only, chosen through the importer's file access
 ([ADR 0434](decisions/0434-a-players-own-music-for-a-dance.md)); Play From Frame in the debug window
 ([ADR 0435](decisions/0435-the-debug-window-plays-a-dance-from-a-frame.md)); the tags drawn on the screen. In the
-PoC a dance ended 1.49 s off its music after two hitches before, 0.05 s after. Package only, on the branch
-`mmd-player-sync` for the lead's review. [Report](handover/mmd-player-sync-report.md).
+PoC a dance ended 1.49 s off its music after two hitches before, 0.005 s after. Package only, merged
+2026-12-20. [Report](handover/mmd-player-sync-report.md).
 
 **RTX Water's grey noise over the water, a guard; calm water by default (2026-12-19).** GitHub issue 46 (an RTX 5070 Ti: RTX Water grey and
 noisy on every map) and the user's question after the investigation, which did not reproduce it: "Could we ship some

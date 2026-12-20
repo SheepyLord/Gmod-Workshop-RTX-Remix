@@ -2,6 +2,17 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-20 · Claude · The round of the user's report of 2026-12-20, merged on `integrate-2026-12-20`**: the lead's
+  render guard and three Opus workers' branches, each reviewed, merged with the shared docs kept whole, then the
+  Release gate on the merge. [ui-guard-report.md](ui-guard-report.md) (the user's flat, white game: the Advanced MMD
+  Animation Player's tag, `gui/corner8` on the runtime's UI list and the 3D skybox pass; runtime patch 0143, the
+  skybox pass left without add-ons' 2D, the composite at `PreDrawHUD`; [ADR 0431](../decisions/0431-ui-drawn-in-the-3d-scene-keeps-path-tracing.md)),
+  [hotloader-fingers-47-report.md](hotloader-fingers-47-report.md) (relaxed fingers wiped by a server's first bone
+  change, the experimental fingers on a hidden tab, GitHub issue 47; ADRs 0436-0438),
+  [mmd-player-sync-report.md](mmd-player-sync-report.md) (music back in step after a lag, a player's own music, Play
+  From Frame, the tags on the screen; ADRs 0433-0435) and [issue43-mwbase-report.md](issue43-mwbase-report.md) (MW
+  Base's stencil sights, a window through the lens; ADR 0439). Draft replies to the reporters of issues 43 and 47 are
+  in their reports; they are posted only on the user's word.
 - **2026-12-19 · Claude · RTX Water's grey noise over the water, a guard**, GitHub issue 46 (RTX 5070 Ti) and the user's question after its investigation: [issue46-water-guard-report.md](issue46-water-guard-report.md), [ADR 0429](../decisions/0429-rtx-water-keeps-the-maps-water-faces-undrawn.md). RTX Water hid the map's own water faces only by asking Remix to hide a tag's hash, which the runtime keeps in its user layer, could refuse unseen, or miss on a tag loaded from another copy; the faces now also get `MATERIAL_VAR_NO_DRAW` while RTX Water draws the water (PoC g1: the published RTX Water shows the issue's picture once the category is removed, this one stays clear), refused categories are tried again, and a self-check reads each tag file against its CRC-32 in `cl_data.lua` and names other copies (PoC g3: an old copy of the hide tag alone gives the issue's picture with the category intact). Also, at the user's request during the work, RTX Water is calm by default (ADR 0430). Package only.
 - **2026-12-19 · Claude · A flat grey picture on AMD Radeon cards**, GitHub issue 45 (RX 7900 XT): [issue45-amd-grey-report.md](issue45-amd-grey-report.md), [ADR 0428](../decisions/0428-shader-bindings-match-their-layout-on-amd.md). Without DLSS the runtime runs TAA-U and the fork's RCAS sharpening pass, whose shader declared a combined `Sampler2D` where its layout has a `TEXTURE2D` and a `SAMPLER`: NVIDIA's driver built it, AMD's refused it, and the post effects after it read an image nothing had drawn. Reproduced on this machine's integrated Radeon (`VK_LOADER_DRIVERS_DISABLE=nv*`); runtime patch 0142 declares a texture and a sampler, `tools/runtime_shader_bindings.py` checks every managed shader against its layout in each runtime build (716 declarations, no other mismatch). The issue's only comment is a malware lure, reported to the user. A reply for the reporter is drafted; posting is the user's.
 - **2026-12-18 · Claude · Texture detail merged: the raise and RTX Water's tags**, the user's "Merge and publish"

@@ -156,6 +156,17 @@ four new English phrases the deployed catalog lacks). Everything it changed was 
 - The Dynamic Active Ragdoll's own finger file (`active_hands.lua`), which has the same weakness (any changed bone ends
   its hand for good); it is experimental and was not changed.
 
+## Draft reply to the reporter (GitHub issue 47)
+
+Written by the lead at the merge; posted only on the user's word.
+
+> Thanks for the report and the screenshots. The Model Hotloader put your body-group preset on ragdolls and NPCs, but
+> when you used the character as your player model, Enhanced PlayerModel Selector (and Sandbox at every respawn) set
+> every body group again from your `cl_playerbodygroups` setting a moment later, so the preset was gone. The next
+> update of the RTX package keeps it: your player model shows the preset you chose on the panel when you clicked Use
+> as player model, otherwise the character's default preset, after a respawn, at the next map, and as soon as you
+> change the preset in the Body groups window.
+
 ## Questions for the user
 
 1. **The hidden tab.** It shows with `mmdhl_experimental_fingers 1` in the console, or while one of its settings is on.

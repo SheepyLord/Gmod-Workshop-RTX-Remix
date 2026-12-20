@@ -27,6 +27,9 @@ N.cvCustom = cvar("rtx_water_custom", "0", "Use rtx_water_color/clarity/ior inst
 N.cvColor = cvar("rtx_water_color", "0.62 0.89 0.97", "Custom water colour: what survives the clarity distance (r g b, 0-1)")
 N.cvClarity = cvar("rtx_water_clarity", "150", "Custom water clarity: distance in units for the colour above", 5, 5000)
 N.cvIor = cvar("rtx_water_ior", "1.333", "Custom water index of refraction", 1, 2)
+-- GitHub issue 46: without it Remix takes an underwater camera for one in air, so the sky seen from below is black.
+N.cvUnderwater = cvar("rtx_water_underwater_camera", "1",
+	"Under water the camera starts inside the water (native core): Snell's window overhead, the sky through it; 0 treats it as in air", 0, 1)
 
 for _, c in ipairs({ N.cvNative, N.cvCustom, N.cvColor, N.cvClarity, N.cvIor }) do
 	cvars.AddChangeCallback(c:GetName(), function() if W.ScheduleRefresh then W.ScheduleRefresh() end end, "RTXWater")
@@ -191,13 +194,14 @@ end)
 -- while GMod renders on its own thread). First it learns whether the view is in the
 -- water (the engine's own test, at the water's rest height): the camera then starts
 -- inside the water material, so seen from below the surface shows Snell's window and
--- mirrors everything past the critical angle.
+-- mirrors everything past the critical angle. rtx_water_underwater_camera 0 leaves the camera in air
+-- (the view before native core 5, kept for comparison: the sky seen from below is black).
 function N.Frame()
 	if not N.ok then return end
 	local frame = FrameNumber()
 	if frame ~= N.frame and RTXWaterNative.SetCameraInWater then
 		N.frame = frame
-		RTXWaterNative.SetCameraInWater(bit.band(util.PointContents(EyePos()), LIQUID) ~= 0)
+		RTXWaterNative.SetCameraInWater(N.cvUnderwater:GetBool() and bit.band(util.PointContents(EyePos()), LIQUID) ~= 0)
 	end
 	if RTXWaterNative.Flush(frame) then return end
 	N.ok, N.error = false, "this GMod build's render queue is not recognised"

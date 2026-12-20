@@ -46,7 +46,8 @@ class LargeWaterTests(unittest.TestCase):
 class LargeWaterRecordTests(unittest.TestCase):
     def test_the_large_water_patch_is_built_into_both_modules(self):
         patches = PINS['fixes']['rtxwater_patches']
-        self.assertEqual(patches[-1], PATCH)
+        # After the fine-detail patch; ADR 0440's camera patch follows it.
+        self.assertEqual(patches.index(PATCH), patches.index(PATCH.replace('large-water', 'fine-detail')) + 1)
         self.assertTrue((REPO / PATCH).is_file())
         builds = json.loads((RTXWATER / 'engine-lines/builds.json').read_text(encoding='utf-8'))
         for line in ('x86-64', 'classic'):

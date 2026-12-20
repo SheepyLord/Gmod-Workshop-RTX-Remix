@@ -58,3 +58,15 @@ block's full tiles are drawn merged into rectangles; `SetSurface` takes up to 1,
 SHA-256 `0a46f0a678a933f13e3e03ef9cb6fdbf7c94bd9b30401bb4aeb573009471ac50`. The patch's `test/wavetest.cpp check` adds
 a full tile against a masked one beside a wall and a pillar (bit-identical) and a 600 x 600-tile sea (set up in
 113 ms and 65.8 MB on this machine).
+
+**Under water** (GitHub issue 46, the loader's
+[ADR 0440](../../../../../docs/decisions/0440-rtx-waters-camera-starts-in-the-water-under-the-surface.md)):
+[rtxwater-camera-medium.patch](rtxwater-camera-medium.patch) applies after the large-water patch and is the fifth entry
+of `fixes.rtxwater_patches` (`source/rtx_water` `1c10a376073765d5bc1f5594bbaff7b1d81ba752`). It carries the fixes fork's
+Version 5 (`a7a2de7`, its one change from Version 4) onto the package's patched Version 4: `SetCameraInWater(inWater)`,
+which the packaged Lua calls once per drawn frame before `Flush`, makes the water material the camera's medium while
+the view is in the water (`SetCameraMediumMaterial`, sent on the render thread with the material's jobs, again every
+frame) and clears it when the view leaves the water and before the material is destroyed; `Stats().cameraInWater`;
+`RTXWaterNative.Version` 5. Built 2026-12-20 with `build_modules.ps1 -Only rtxwater,rtxwater-classic`:
+`gmcl_rtxwater_win64.dll` 314,368 bytes, SHA-256 `c20c38ab4042b2d0a8ea426b2ae6968c98712b471c25bfff3fe46287d87b54b7`; `gmcl_rtxwaterMain_win64.dll` 314,368
+bytes, SHA-256 `f7ffe618923ba01a248d37a4082165a300202e9fc410b7bd5f81015ee55e2daa`.

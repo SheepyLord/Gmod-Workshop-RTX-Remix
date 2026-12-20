@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-20 · Claude · GitHub issue 46's follow-up, the sky from under RTX Water**, on `water-underwater`:
+  [issue46-underwater-report.md](issue46-underwater-report.md) (the runtime's camera starting in air and the surface
+  that led into the water from below; RTX Water's native Version 5, held back by the R16 pin, carried onto the
+  package's core as a fifth patch, both module builds; three launches in the copy of the public build with the
+  setting on and off; the far view under water, the Enhanced sky's zenith starburst found on the way;
+  [ADR 0440](../decisions/0440-rtx-waters-camera-starts-in-the-water-under-the-surface.md)). A draft reply to the
+  reporter is in the report; it is posted only on the user's word.
 - **2026-12-20 · Claude · The round of the user's report of 2026-12-20, merged on `integrate-2026-12-20`**: the lead's
   render guard and three Opus workers' branches, each reviewed, merged with the shared docs kept whole, then the
   Release gate on the merge. [ui-guard-report.md](ui-guard-report.md) (the user's flat, white game: the Advanced MMD

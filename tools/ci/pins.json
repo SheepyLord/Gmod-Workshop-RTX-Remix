@@ -134,15 +134,16 @@
       "why": "gmcl_RTXFixesBinary is built optimised (ADR 0291): garrysmod_common's Release configuration (full optimisation, link-time code generation) with a property sheet that adds a full PDB; until then it was ReleaseWithSymbols, which that generator compiles with /Od"
     },
     "rtxwater_commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
-    "rtxwater_why": "native RTX Water Version 4 as shipped; the base's source/rtx_water is Version 5 (SetCameraInWater), a behaviour change",
+    "rtxwater_why": "native RTX Water Version 4 as shipped, with the package's patches; the base's source/rtx_water is Version 5, whose one change, SetCameraInWater (a7a2de7), the fifth patch carries onto them (GitHub issue 46, ADR 0440)",
     "rtxwater_patches": [
       "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
       "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
       "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch",
-      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch"
+      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch",
+      "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-camera-medium.patch"
     ],
     "rtxwater_tree": {
-      "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
+      "source/rtx_water": "1c10a376073765d5bc1f5594bbaff7b1d81ba752"
     }
   },
   "rtxdebug": {

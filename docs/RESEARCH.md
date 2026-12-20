@@ -15056,3 +15056,36 @@ RTX package `0.0.0-dev.20261220031212+904542b9`, 1920 x 1080, gm_construct).
   decals, so MW Base's outline covers the eyepiece ring, which the hide model draws in its place.
 - **Without RTX** a thermal scope (`mw2_scope_ft02`) shows a dark grey picture (`ThermalBackgroundColor` default 50, 50,
   50 at 240) with noise and the reticle inside the lens, the world outside unchanged.
+
+## The view from under RTX Water and the runtime's camera medium (2026-12-20, Claude; GitHub issue 46, [ADR 0440](decisions/0440-rtx-waters-camera-starts-in-the-water-under-the-surface.md))
+
+- **A ray's medium flips at each transmission.** `translucentSurfaceMaterialInteractionCalcSpecularTransmissionSample`
+  (`translucent_surface_material_interaction.slangh`, the runtime at 0143) sets `insideMedium = !insideMedium` when a
+  ray passes a volumetric (not thin-walled) translucent surface, and picks the refractive indices and the total internal
+  reflection test (`evalTranslucentSchlickFresnelTIR` only from inside) by that flag. Camera rays start in air unless
+  `RaytraceArgs::startInMediumMaterialIndex` names a material (`geometry_resolver.slangh`: the primary resolver sets
+  `insideMedium`, attenuates the camera's segment by the medium and the sky term by its infinite-distance transmittance).
+- **Three ways to give the camera a medium** (`SceneManager`, `rtx_scene_manager.cpp`): the Remix API's
+  `SetCameraMediumMaterial` (external, first), `setStartInMediumMaterial` (persistent) and a replacement material for a
+  D3D fog state's hash (underwater fog, as other RTX Remix games use); the chosen material is copied into the surface
+  material cache at each call, and the view history is reset only when its cache index changes. The API call emits device
+  commands without the device lock. The Enhanced sky leaves out its haze and sun rays while the camera has a medium
+  (`rtx_numos.cpp`, `m_hazeActive` and `airCamera`).
+- **The process-wide API version.** `remixapi_InitializeLibrary` keeps the version of the latest initialization for the
+  whole process (`s_apiVersion`); a second client with another header would change how the runtime reads the first's
+  structs.
+- **Why the package lacked the fix.** The RTX fixes fork's `a7a2de7` (2026-10-26) made RTX Water's native Version 5 with
+  `SetCameraInWater`; `tools/ci/pins.json` has built Version 4 since R16 (2026-11-04), the bytes then shipped, and the
+  four RTX Water patches since were made on it. The packaged Lua calls `SetCameraInWater` only when the core has it.
+- **Measured** (the copy of the public build, gm_construct's lake: one plane at z -160, 672 units deep, the camera 160
+  under; 1280 x 720 Source screenshots, HUD rows left out): looking up 70 degrees, the sky region's mean colour (119, 151,
+  171) with the camera in the water and (2, 3, 4) without; views from above, the two settings 1.5, 1.1, 1.0 of 255
+  apart (noise); a wall 80 units away crisp and tinted; 300 units away in water of clarity 150, red 4.9 against 80 in
+  air, 36 at clarity 600; far views (800 units and more) a flat colour (standard deviation 8-10 against 47-50 in air),
+  the same with `rtx.volumetrics.enable` off, so the runtime's own medium, not the air's fog.
+- **The Enhanced sky's zenith in reflections.** Seen in calm RTX Water from above, straight down, and through the surface
+  from below, straight up, the sky's clouds show a starburst of streaks centred on the zenith, the same with the camera
+  in air: the reflected and refracted sky has it, not the camera medium.
+- **A test copy's saved RTX Water settings.** The copy of the public build had `rtx_water_custom 1` with clarity 150 and
+  refractive index 1.099 saved from an earlier test; probes that measure the water should set or reset `rtx_water_*`
+  first.

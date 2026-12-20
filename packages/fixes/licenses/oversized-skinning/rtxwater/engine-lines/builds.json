@@ -14,26 +14,27 @@
   "delivery": {
     "x86-64": {
       "path": "modules/gmcl_rtxwater_win64.dll",
-      "size": 312832,
-      "sha256": "c41bb99aedb594929ab80f01149f0fcf90476a3db96c48ff31521c3380dba9ed",
-      "text_bytes": 212188,
-      "text_sha256": "2a35a83c34e80836d20b5a06c41da05235421b78bddc18baaa35d70abcd91a29",
+      "size": 314368,
+      "sha256": "c20c38ab4042b2d0a8ea426b2ae6968c98712b471c25bfff3fe46287d87b54b7",
+      "text_bytes": 212620,
+      "text_sha256": "acd7b5f02af41d7798dcfa7ee2c4b97ca7893a1bc7f7d580d1181ec88f58af98",
       "commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
       "patches": [
         "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
         "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
         "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch",
-        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch"
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch",
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-camera-medium.patch"
       ],
       "patched_tree": {
-        "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
+        "source/rtx_water": "1c10a376073765d5bc1f5594bbaff7b1d81ba752"
       },
       "sdk_pin": "garrysmod_common",
       "shared_open_tree": {
-        "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
+        "source/rtx_water": "1c10a376073765d5bc1f5594bbaff7b1d81ba752"
       },
       "fixes_tree": {
-        "source": "a882f07bcd48e1e3097aba5fb27f45ca2ffeb094",
+        "source": "e3480b603c39a57c2036cfbfa421c019aeb21745",
         "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
         "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
       },
@@ -50,26 +51,27 @@
     },
     "classic": {
       "path": "modules/gmcl_rtxwaterMain_win64.dll",
-      "size": 313344,
-      "sha256": "0a46f0a678a933f13e3e03ef9cb6fdbf7c94bd9b30401bb4aeb573009471ac50",
-      "text_bytes": 212476,
-      "text_sha256": "2d9a1131c320f2203913cf8dfc79dd08a866bccc34f81f26e2eb38be8dc6de8c",
+      "size": 314368,
+      "sha256": "f7ffe618923ba01a248d37a4082165a300202e9fc410b7bd5f81015ee55e2daa",
+      "text_bytes": 212908,
+      "text_sha256": "4de2b474d6103bbc244e571e8f5161007c1ea62c532be599a64d83bd2a90b092",
       "commit": "b5c194ec8db59b714f01de197cbe7601949d2d0d",
       "patches": [
         "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-lua-input.patch",
         "packages/fixes/licenses/oversized-skinning/rtxwater/engine-lines/rtxwater-engine-lines.patch",
         "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-fine-detail.patch",
-        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch"
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-large-water.patch",
+        "packages/fixes/licenses/oversized-skinning/rtxwater/rtxwater-camera-medium.patch"
       ],
       "patched_tree": {
-        "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
+        "source/rtx_water": "1c10a376073765d5bc1f5594bbaff7b1d81ba752"
       },
       "sdk_pin": "garrysmod_common_classic",
       "shared_open_tree": {
-        "source/rtx_water": "35dc04218c9cbf2d133decc4f039b4ad6c52095c"
+        "source/rtx_water": "1c10a376073765d5bc1f5594bbaff7b1d81ba752"
       },
       "fixes_tree": {
-        "source": "a882f07bcd48e1e3097aba5fb27f45ca2ffeb094",
+        "source": "e3480b603c39a57c2036cfbfa421c019aeb21745",
         "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
         "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
       },

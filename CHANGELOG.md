@@ -6,6 +6,17 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX Water: the sky and the world above, seen from under the water (GitHub issue 46) (2026-12-20)
+
+- **From under RTX Water you see the sky again.** Looking up from under the water showed a black sky, and the city
+  and everything else above the water dark blue; the surface let you see straight through it at any angle. RTX Water
+  now tells the path tracer that the camera is in the water: overhead, the sky and the world above show through a
+  bright circle in the surface (Snell's window), past it the surface mirrors the water below, as real water does, and
+  the water dims and tints what you see with distance, by its type: in clear water you see across a pool, in a lake
+  far things fade into the water's colour. Views from above the water do not change. `rtx_water_underwater_camera 0`
+  in the console brings back the earlier view
+  ([ADR 0440](docs/decisions/0440-rtx-waters-camera-starts-in-the-water-under-the-surface.md)).
+
 ### Add-ons' labels and HUDs no longer switch RTX off (2026-12-20)
 
 - **A label, name tag or screen that an add-on draws in the world no longer turns the rest of the picture into the

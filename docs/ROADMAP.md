@@ -1,5 +1,15 @@
 # Roadmap
 
+**The sky from under RTX Water (2026-12-20).** GitHub issue 46's follow-up (the reporter: "Viewing the sky from
+underwater makes it black") and the user's request to investigate and address it: the runtime traced the camera's rays
+as starting in air, so RTX Water's surface, seen from below, led into the water and everything above it was dimmed as
+water, the sky to black. The fixes fork's RTX Water Version 5 (`SetCameraInWater`, the water material as the camera's
+medium) had been held back since R16 by the pin to Version 4; a fifth RTX Water patch carries it onto the package's
+core, both module builds, with `rtx_water_underwater_camera` to compare. Measured in the copy of the public build on
+gm_construct's lake: the sky through Snell's window, the surface's mirror past it, views from above unchanged
+([ADR 0440](decisions/0440-rtx-waters-camera-starts-in-the-water-under-the-surface.md),
+[report](handover/issue46-underwater-report.md)).
+
 **Add-ons' labels and HUDs no longer end path tracing (2026-12-20).** The user's report of 2026-12-20 in their game (a white void, a flat character, the Advanced MMD Animation Player's actor assigned) and their request after the cause was found: "Extend the guard to avoid similar situations which broke RTX". The runtime took any draw with a texture of its UI list for the HUD, `gui/corner8` (`draw.RoundedBox`'s corners) among them, whatever its projection, and the tag was drawn in 3D and also in the 3D skybox pass before the world. Runtime patch 0143 (`rtx.uiTexturesScreenSpaceOnly`) path traces a perspective draw with a UI texture; the companion leaves add-ons' 2D drawing in the 3D skybox pass out and composites the path-traced image at `PreDrawHUD`, so a 3D HUD lies over it; `nativeloader_guard_scene_ui 0` turns the companion's part off ([ADR 0431](decisions/0431-ui-drawn-in-the-3d-scene-keeps-path-tracing.md)). In a copy of the public build on gm_construct with its own 3D skybox the user's picture came back with both off and the frame stayed path traced with them on; merged with the round's three other branches and published 2026-12-20. [Report](handover/ui-guard-report.md).
 
 **MW Base's scopes and red dots under RTX (2026-12-20).** GitHub issue 43 (the MWB Extend Attachment 4x on the Hyeon Burst: a pale green disc, no reticle), the user's "my comment is wrong there": MW Base draws every sight with the stencil buffer, which the path tracer does not have. The RTX fixes' MW Base patch now draws a window through the lens to the raytraced render target ARC9's patch uses and MW Base's own rims and reticles after the path-traced image; `rtx_patcher_mwbase_sights 0` turns it off ([ADR 0439](decisions/0439-mw-base-sights-under-rtx.md), package only). Nine sights in the PoC before, after and without RTX. [Report](handover/issue43-mwbase-report.md).

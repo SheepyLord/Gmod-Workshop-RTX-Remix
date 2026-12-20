@@ -9,7 +9,9 @@
   setting on and off; the far view under water, the Enhanced sky's zenith starburst found on the way;
   [ADR 0440](../decisions/0440-rtx-waters-camera-starts-in-the-water-under-the-surface.md)). A draft reply to the
   reporter is in the report; it is posted only on the user's word. Before the push: the Release gate, Defender on the
-  package and its unpacked files, and the probe in the copies of the dev and x86-64 builds.
+  package and its unpacked files, and the probe in the copies of the dev and x86-64 builds. Pushed as `80efe084` and
+  published as `0.0.0-dev.20261220220537+1c2f8766`, the checked package's content digest; Steam's record: 3,553,745,700
+  bytes, updated 2026-12-20 22:06 UTC.
 - **2026-12-20 · Claude · The round of the user's report of 2026-12-20, merged on `integrate-2026-12-20`**: the lead's
   render guard and three Opus workers' branches, each reviewed, merged with the shared docs kept whole, then the
   Release gate on the merge. [ui-guard-report.md](ui-guard-report.md) (the user's flat, white game: the Advanced MMD

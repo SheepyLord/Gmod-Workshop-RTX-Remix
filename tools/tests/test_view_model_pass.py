@@ -23,6 +23,8 @@ class ViewModelPassSourceTests(unittest.TestCase):
         guard = GUARD.read_text(encoding='utf-8')
         self.assertIn('function state.WouldRefuse(level)', guard)
         self.assertIn('local before = state.BeforeEvent and state.BeforeEvent[name]', guard)
+        # ADR 0431: the event's arguments reach the step (the renderables events' third marks the 3D skybox pass).
+        self.assertIn('if before then pcall(before, ...) end', guard)
 
     def test_rtx_starts_only(self):
         text = SCRIPT.read_text(encoding='utf-8')
@@ -94,6 +96,43 @@ class ViewModelPassTests(unittest.TestCase):
 
     def test_nothing_in_a_start_without_rtx(self):
         self.run_case('no-rtx')
+
+    # ADR 0431: add-ons' 2D drawing in the 3D skybox pass, and the scene composited once it is drawn.
+    def test_2d_and_3d2d_in_the_skybox_pass_are_left_out(self):
+        self.run_case('sky-2d-dropped')
+
+    def test_the_dispatcher_tells_the_skybox_pass_by_the_third_argument(self):
+        self.run_case('sky-from-dispatcher')
+
+    def test_2d_into_a_small_target_in_the_skybox_pass_is_drawn(self):
+        self.run_case('sky-target')
+
+    def test_the_scene_setting_turns_the_skybox_rule_off(self):
+        self.run_case('sky-switch-off')
+
+    def test_the_skybox_pass_ends_with_its_frame_and_before_the_view_models(self):
+        self.run_case('sky-reset')
+
+    def test_the_scene_is_composited_after_the_view_models(self):
+        self.run_case('scene-composited')
+
+    def test_the_scene_is_composited_once_a_frame(self):
+        self.run_case('scene-once')
+
+    def test_nothing_is_composited_while_vr_runs(self):
+        self.run_case('scene-vr')
+
+    def test_a_render_target_is_never_composited_into(self):
+        self.run_case('scene-target')
+
+    def test_the_scene_setting_turns_compositing_off(self):
+        self.run_case('scene-switch-off')
+
+    def test_moved_reads_come_before_the_composite(self):
+        self.run_case('scene-after-reads')
+
+    def test_a_draw_through_garrys_mods_draw_library_names_the_add_on(self):
+        self.run_case('named-past-the-library')
 
 
 if __name__ == '__main__':

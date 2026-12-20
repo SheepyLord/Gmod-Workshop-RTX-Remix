@@ -6,6 +6,23 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Add-ons' labels and HUDs no longer switch RTX off (2026-12-20)
+
+- **A label, name tag or screen that an add-on draws in the world no longer turns the rest of the picture into the
+  game's own unlit look.** Garry's Mod draws such labels with its 2D textures, and RTX Remix took the first one it saw
+  for the HUD: from there everything was drawn without path tracing, your hands and weapon flat, and on maps that show
+  their own 3D sky (the skybox around the map) the whole frame, before the world itself, could lose RTX. The Advanced
+  MMD Animation Player's tag over an actor waiting for its dance did this. Such labels are now path traced with the
+  scene, lit and hidden behind walls like everything in it.
+- **Labels an add-on draws in the 3D sky by mistake are left out.** Add-ons draw tags from hooks that the game also
+  calls for the 3D sky, before the world; they meant the world, where they are still drawn. The console names each
+  one once (`[nativeloader] RTX scene: ...`).
+- **The HUD keeps its place over the picture.** RTX Remix now puts the path-traced picture down as soon as the world,
+  your hands, your weapon and their effects are drawn, so every HUD, a tilted 3D one too, is drawn over it as
+  before. A label an add-on draws in the world now looks plain under RTX (a pale panel, like text without a box always
+  did), since it is part of the path-traced picture. `nativeloader_guard_scene_ui 0` in the console turns both changes in the game off
+  ([ADR 0431](docs/decisions/0431-ui-drawn-in-the-3d-scene-keeps-path-tracing.md), runtime patch 0143).
+
 ### RTX Water is calm by default (2026-12-19)
 
 - **Water is now calm and mirror flat unless you or the map ask for waves.** RTX Water's Waves setting (spawn menu >

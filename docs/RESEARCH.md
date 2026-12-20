@@ -14828,3 +14828,44 @@ Measured in a vanilla copy of the public build (27128702) with the standalone ad
   copies 0.5-0.6 ms.
 - **Water Detail from Lua.** `RunConsoleCommand("r_waterforceexpensive", ...)` from client Lua is refused ("Command is
   blocked!"), and gm_poolrooms' water materials all have `$forceexpensive 1`, so cheap water was not tried.
+
+## UI drawn in the 3D scene and the runtime's UI list (2026-12-20, Claude; [ADR 0431](decisions/0431-ui-drawn-in-the-3d-scene-keeps-path-tracing.md))
+
+- **The user's game, the Advanced MMD Animation Player's actor tag.** On the user's OMV Dijiang remaster with the map's
+  own sky and its 3D skybox (`rtx.skyMode` 0, `r_3dsky 1`), the tag hook `MMDVMDNPCAssignedActorLabels`
+  (`PostDrawTranslucentRenderables`, `cam.Start3D2D` + `draw.RoundedBox(6, ...)` + `draw.SimpleText`) ran twice a
+  frame: `(false, true, true)` in the 3D skybox pass and `(false, false, false)` in the main view (8 frames counted in
+  1 s, one assigned actor). Live A/Bs through the debug probe route (the hook swapped for 8 s and the same function
+  put back): skipped in the skybox pass only, the world was path traced and the view model still rasterized; skipped
+  in every pass, all of it path traced, the toolgun screen 29 fps against 10 with the tag (472 skipped calls in 8 s).
+  The tag is not drawn while its actor's motion plays (`should_draw_assigned_actor_label`).
+- **The package's `rtx.uiTextures`** (`packages/runtime/layers/classic_remix_defaults.conf:163`, 18 hashes and one
+  negative, `0xDEECAE672AD20CC3`): `0x6B418C05126CC199` is `gui/corner8.vtf` (XXH64 of the top mip, as Remix hashes
+  it with `useObsoleteHashOnTextureUpload`), `0xB64E8913CA37B77E` is `icon16/bullet_arrow_down.png` and
+  `0xFF18BEEB913C0A69` is `games/16/garrysmod.png` (the PNGs hashed as uploaded, BGRA). The other 15 match no VTF of
+  `garrysmod_dir.vpk`, `hl2_textures_dir.vpk` and `fallbacks_dir.vpk` and no PNG or JPG of `garrysmod_dir.vpk` (6,311
+  VTFs and 2,656 images hashed with `skills/workshop-content-pack/scripts/vtf_hash.py`). `0x3F76663515353357` is every
+  all-white texture: `vgui/white`, `vgui/white_additive`, `engine/framesync1`/`2` and `cable/new_cable_lit` (ropes):
+  not on the list, and marking it UI would end path tracing at the first rope of a frame.
+- **`draw.RoundedBox`'s corners** (`garrysmod/lua/includes/modules/draw.lua`): `tex_corner8` for a radius up to 8,
+  `corner16` past 8, `corner32` past 16 (`RoundedBoxEx`); the module keeps `local surface = surface`, so a wrapper of
+  `surface.DrawTexturedRectUV` in the `surface` table sees its draws. Only `corner8` is on the list.
+- **`isRenderingUI`** (`src/d3d9/d3d9_rtx.cpp:661-673` before patch 0143): the orthographic test
+  (`transforms[D3DTS_PROJECTION][3][3] == 1` with depth writes off) applies to fixed-function draws only; the UI texture
+  test to every draw that reaches it, whatever its projection. Programmable draws reach it, since `rtx.useVertexCapture`
+  defaults to True (`d3d9_rtx.h:51`); without vertex capture they would stop at "Skipping draw call with shader usage".
+  The runtime takes each draw's view and projection from the fixed-function transforms for all draws
+  (`processRenderState`, `:428-429`). `rtx.worldSpaceUiTextures` (category `WorldUI`) draws a surface emissive with its
+  albedo as the emission (`rtx_instance_manager.cpp:1337`), not used for this.
+- **One frame's render events, in order** (a copy of the public build, gm_construct with its 3D skybox shown, single-
+  player, a probe hook on each, the screen bound at every one): `PreRender`, `RenderScene`, `PreDrawSkyBox`,
+  `PostDraw2DSkyBox`, the four renderables hooks with `(false, true, true)`, `PostDrawSkyBox`, the four with
+  `(false, false, false)`, `PreDrawViewModels`, `PreDrawViewModel`/`PostDrawViewModel`/`PostDrawPlayerHands` (twice: the
+  weapon and the hands), `PreDrawEffects`, **`RenderScreenspaceEffects`, `PostDrawEffects`**, `PreDrawHUD`,
+  `HUDPaintBackground`, `HUDPaint`, `PostDrawHUD`, `PostRender`, `DrawOverlay`. Post-processing comes between the two
+  effect hooks, and `PreDrawHUD` is the first event after every 3D draw of the main view.
+- **A label path traced in the world** (the same copy, runtime patch 0143): a `draw.RoundedBox(6, ...)` of colour
+  (15, 15, 18, 205) with green text in `cam.Start3D2D` came out a pale grey panel without legible text:
+  `rtx.vertexColorIsBakedLighting` (default True) divides a vertex colour by its largest component. Ray traced
+  fixed-function draws are not rasterized (`preserveOriginalDraw` is the vertex-capture case only,
+  `d3d9_rtx.cpp:936`), so the game's depth buffer holds no world after the composite.

@@ -1,5 +1,18 @@
 # runtime/
 
+## UI textures in perspective draws (0143)
+
+The user's report of 2026-12-20 ([ADR 0431](../docs/decisions/0431-ui-drawn-in-the-3d-scene-keeps-path-tracing.md)).
+[**0143**](patches/0143-Keep-UI-textures-in-perspective-draws-from-ending-ra.patch) (`771b6a06c` on the fork's
+`claude/ui-world-draws`, after 0142's `8d1051195`): `D3D9Rtx::isRenderingUI` took any draw with a texture of
+`rtx.uiTextures` bound for UI, whatever its projection, so the first 3D2D label of a frame drawn with one of them
+(`gui/corner8`, `draw.RoundedBox`'s corners) injected the path-traced image there and every later draw was rasterized.
+`rtx.uiTexturesScreenSpaceOnly` (default True): a draw with a perspective projection (`_44 == 0`, `_34 != 0`) is not
+UI for its texture and is ray traced with the scene; screen-space UI (`_44 == 1`) and the orthographic fixed-function
+rule are unchanged. `d3d9_rtx.cpp`, `d3d9_rtx.h` and the option's row in `RtxOptions.md`. Built by
+`build_runtime.ps1` (0001-0143, 716 shader declarations checked, no mismatch): **`d3d9.dll` 635,440,640 bytes,
+SHA-256 `47abd54c75428c2e8042cdb27019ebc83b8139d959ffd91e4f02974d4244573f`**; only `d3d9.dll` was imported.
+
 ## The RCAS pass's bindings as its layout declares them (0142)
 
 GitHub issue 45 ([ADR 0428](../docs/decisions/0428-shader-bindings-match-their-layout-on-amd.md),

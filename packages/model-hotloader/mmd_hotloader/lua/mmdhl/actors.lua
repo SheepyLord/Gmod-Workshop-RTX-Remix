@@ -246,7 +246,56 @@ if SERVER then
   p.MMDHLPlayerSelection={asset=r.asset,options=options,rig=r,arms=a}
   p:SetNW2String('MMDHLRole','player') p:SetNW2String('MMDHLArms',a.key) p:SetupHands()
   if mmdhl.NoteActorUse then mmdhl.NoteActorUse(r.asset) end
+  -- Its parts are the player's own choice, which only their client knows (ADR 0438).
+  mmdhl.AskPlayerParts(p,r.asset)
   return true
+ end
+ -- A player model's parts (GitHub issue 47, ADR 0438). The preset a player model shows is the one chosen on the
+ -- library's panel when the character was used as the player model, else the character's default preset: library
+ -- settings that only the player's client has. A spawn request carries it (SpawnActorNative); for a character chosen
+ -- with a player model selector, at a new map or after a model change the server asks the client, and the client says
+ -- it again when the character's presets change while it is the player model. It is kept as the selection's
+ -- options.bodygroups, which a respawn applies again (MMDHL.RestorePlayerChoice).
+ util.AddNetworkString('mmdhl_player_parts')
+ function mmdhl.AskPlayerParts(p,asset)
+  if not (IsValid(p) and isstring(asset)) then return end
+  net.Start('mmdhl_player_parts') net.WriteString(asset) net.Send(p)
+ end
+ net.Receive('mmdhl_player_parts',function(_,p)
+  if not IsValid(p) then return end
+  local now=RealTime() if (p.MMDHLPartsAt or 0)>now then return end p.MMDHLPartsAt=now+.1
+  local asset=net.ReadString() local count=math.min(net.ReadUInt(10),512) local visible={}
+  for i=1,count do visible[i]=net.ReadBool() end
+  local c=p.MMDHLPlayerSelection
+  if not (c and c.asset==asset and mmdhl.GetAsset(p)==asset and p:GetModel()==c.rig.model) then return end
+  -- None: the authored look, or whatever the gamemode sets from the player's own bodygroup setting.
+  visible=mmdhl.CleanBodygroups(visible)
+  c.options.bodygroups=visible
+  if visible then mmdhl.ApplyBodygroupState(p,visible) end
+ end)
+ -- Sandbox's player class at each spawn, and Enhanced PlayerModel Selector when it applies a model (also the one the
+ -- library sets: the client asks it to, below), set every bodygroup of the player model from cl_playerbodygroups,
+ -- after the preset (materials.lua sees the pass begin at group 0). The next tick the preset goes back on, if the parts
+ -- are still what cl_playerbodygroups gives: a tool that set other parts on purpose keeps them.
+ local function fromUserinfo(p)
+  local groups=string.Explode(' ',p:GetInfo('cl_playerbodygroups') or '')
+  for i in ipairs(mmdhl.GetMaterials(p)) do
+   if p:GetBodygroup(i)~=((tonumber(groups[i+1]) or 0)==1 and 1 or 0) then return false end
+  end
+  return true
+ end
+ function mmdhl.PlayerPartsSwept(p)
+  if p.MMDHLPartsSweep or not mmdhl.IsMMD(p) then return end
+  local c=p.MMDHLPlayerSelection
+  if not (c and c.options and c.options.bodygroups) then return end
+  p.MMDHLPartsSweep=true
+  timer.Simple(0,function()
+   if not IsValid(p) then return end
+   p.MMDHLPartsSweep=nil
+   local chosen=p.MMDHLPlayerSelection
+   if not (chosen and chosen.options and chosen.options.bodygroups and mmdhl.IsMMD(p) and p:GetModel()==chosen.rig.model) then return end
+   if fromUserinfo(p) then mmdhl.ApplyBodygroupState(p,chosen.options.bodygroups) end
+  end)
  end
  timer.Create('MMDHL.PlayerModelOwnership',.25,0,function()
   for _,p in ipairs(player.GetAll()) do
@@ -443,6 +492,8 @@ if SERVER then
   if role=='citizen' then friendlyCitizen(ent) end
   if role=='player' then
    p.MMDHLPlayerSelection={asset=id,options=table.Copy(options),rig=rig,arms=arms}
+   -- A request without parts (another add-on's mmdhl.SetPlayerModel): the player's own choice, as for a selector's.
+   if not options.bodygroups then mmdhl.AskPlayerParts(p,id) end
    p:SetNW2String('MMDHLArms',arms.key)
    p:SetupHands()
    local hands=p:GetHands() if IsValid(hands) then hands:SetModel(arms.model) hands:SetSkin(0) end
@@ -519,6 +570,24 @@ else
  local pendingSelection,previousSelection
  net.Receive('mmdhl_player_clear',function() pendingSelection=nil RunConsoleCommand('cl_playermodel',net.ReadString()) end)
  net.Receive('mmdhl_player_selection',function() pendingSelection=net.ReadString() previousSelection=nil end)
+ -- This player's parts for their player model (GitHub issue 47, ADR 0438; bodygroups.lua's mmdhl.PlayerModelParts):
+ -- the server asks when it attaches a character, and the client says again when the character's presets change while
+ -- it is the player model. Only to a server that runs the Model Hotloader (it pools the message).
+ local function sendParts(asset)
+  if not isstring(asset) or asset=='' or util.NetworkStringToID('mmdhl_player_parts')==0 then return end
+  -- (An answer is sent whatever happens: none means the authored look.)
+  local ok,visible=pcall(function() return mmdhl.PlayerModelParts and mmdhl.PlayerModelParts(asset) or nil end)
+  if not ok then visible=nil end
+  local count=istable(visible) and math.min(#visible,512) or 0
+  net.Start('mmdhl_player_parts') net.WriteString(asset) net.WriteUInt(count,10)
+  for i=1,count do net.WriteBool(visible[i]==true) end
+  net.SendToServer()
+ end
+ net.Receive('mmdhl_player_parts',function() sendParts(net.ReadString()) end)
+ function mmdhl.PlayerPartsChanged(asset)
+  local me=LocalPlayer()
+  if IsValid(me) and mmdhl.IsMMD(me) and mmdhl.GetAsset(me)==asset and me:GetNW2String('MMDHLRole','')=='player' then sendParts(asset) end
+ end
  net.Receive('mmdhl_workshop_selection',function()
   local old,key=net.ReadString(),net.ReadString()
   if GetConVar('cl_playermodel'):GetString()==old then previousSelection,pendingSelection=old,key end

@@ -14828,3 +14828,42 @@ Measured in a vanilla copy of the public build (27128702) with the standalone ad
   copies 0.5-0.6 ms.
 - **Water Detail from Lua.** `RunConsoleCommand("r_waterforceexpensive", ...)` from client Lua is refused ("Command is
   blocked!"), and gm_poolrooms' water materials all have `$forceexpensive 1`, so cheap water was not tried.
+
+## A ragdoll's bone manipulation seen from a client; a player model's bodygroups (2026-12-20, Claude)
+
+[ADR 0437](decisions/0437-relaxed-fingers-survive-server-side-bone-changes.md),
+[ADR 0438](decisions/0438-a-player-model-keeps-its-body-group-preset.md),
+[report](handover/hotloader-fingers-47-report.md).
+
+- **Client-side `ManipulateBoneAngles` on a server `prop_ragdoll` reaches the drawn character.** On a Model Hotloader
+  carrier (Linlong, the public build's PoC, RTX on) the carrier's finger bone matrices after `SetupBones` and the
+  natives' PMX bones (`mmdhl.native.GetBoneTransform`) agreed to the degree: index MCP 46 and PIP 27 at Finger curl
+  100, 19 and 0 at 0, with the joints, anatomical ranges, body weights, limpness 50 and sleep on.
+- **The server's first change to a ragdoll's bones replaces the client's own.** One server-side `SetEyeTarget` (through
+  the Hotloader's eye adapter in `native_tools.lua`, which turns the eye bones with `ManipulateBoneAngles`) or one
+  `ManipulateBoneAngles` of the head left all 30 finger bones the client had turned at zero at the next update, both
+  hands drawn flat (PoC run A). Later server changes of the same ragdoll reached the client one bone at a time: 266
+  changes of the head over 4 s, then a finger bone turned to (0, 40, 0) and back, left the client's other finger
+  values as they were (run C). During those 4 s, with the client's fix, 575 drawn frames all showed the index finger's
+  MCP at 45.7 and none a zero manipulation: the client's `Think` runs after the network update and before the frame is
+  drawn.
+- **EEER changes ragdolls' bones on the server.** Its `ragdoll_pain_expression_transition_sv.lua` turns and moves
+  eye bones (`SetEyeTarget` in the Eye Poser's way, `ManipulateBonePosition`) and turns other bones with
+  `ManipulateBoneAngles` (its death and activity controllers), so every Model Hotloader ragdoll near it had a server
+  table, and the relaxed fingers were put back at the first change.
+- **Enhanced PlayerModel Selector (Workshop 504945881) sets every bodygroup from `cl_playerbodygroups`.** Its
+  `UpdatePlayerModel` sets the model with `Entity.SetModel`, the skin from `cl_playerskin`, then
+  `SetBodygroup(k, cl_playerbodygroups[k+1] or 0)` for `k = 0 .. GetNumBodyGroups()-1`. It runs on its
+  `lf_playermodel_update` message (admins, or every player with `sv_playermodel_selector_instantly` 1, its default) and,
+  with its force mode (`sv_playermodel_selector_force` and the client's `cl_playermodel_selector_force`, both 1 by
+  default), on the first `Player:SetModel` after each spawn: it puts its `ForceSetModel` in `Player.SetModel`, which
+  refuses later model changes until the next spawn (`Entity.SetModel` still works). Sandbox's
+  `player_class/player_sandbox.lua` `PLAYER:SetModel` makes the same pass at each spawn.
+- **The Hotloader asks Enhanced PlayerModel Selector to apply its model.** 0.2 s after the client sets `cl_playermodel`
+  for a Use as player model it sends `lf_playermodel_update` (`actors.lua`). In the PoC with that add-on the player's
+  parts were the authored ones 0.3 s after the spawn's answer: the default preset of Character A (a placeholder for
+  an imported test character; parts 9-11, markings on the belly, among those it hides) was gone; after a respawn it
+  was back, after a forgotten selection (the next map) gone again (PoC run B). With the fix the preset holds through
+  each of these, with that add-on (runs C and D) and without it (run E).
+- **A carrier's bodygroups as other add-ons see them:** `GetNumBodyGroups` is the material count plus 1; group 0 is the
+  carrier's single-model group, and group i (1 and up) is material slot i, 0 for its authored look.

@@ -10,7 +10,10 @@ autorun sends it to clients and includes it in both realms after [anatomy.lua](a
   replicated) acts only while the Dynamic Ragdoll Collision Joint is on. Each player's own `mmdhl_physical_fingers_quality`
   (2 physical, 1 relaxed only), `_range` (400 Source units), `_count` (4 ragdolls) and `_view` (0) are in
   `A.CLIENT_SETTINGS`. `H.Refresh()` starts or stops everything; `anatomy.lua` calls it from its one-second sweep and
-  when the joints go on or off. While stopped nothing is hooked and the natives do nothing.
+  when the joints go on or off. While stopped nothing is hooked and the natives do nothing. Since the user found them
+  buggy (2026-12-20, [ADR 0436](../../../../../docs/decisions/0436-experimental-finger-settings-on-a-hidden-tab.md)) these
+  settings are on the hidden Experimental fingers tab of [anatomy_ui.lua](anatomy_ui.lua.md), shown only while
+  `mmdhl_experimental_fingers` is 1 or one of them is on.
 - **Spawns (server):** `H.SpawnOptions(options)`, called by `server.lua`'s spawn, sets `options.palmHands` for a
   ragdoll spawned while the joints and the switch are on: the natives' fitter ends each hand body at the knuckles, so
   a hand rests on its palm.

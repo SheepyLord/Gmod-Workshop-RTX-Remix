@@ -70,6 +70,10 @@ meta.GetBodygroup=function(ent,index)
  return ent:GetNW2Int('MMDHLPart'..index,0)
 end
 meta.SetBodygroup=function(ent,index,value)
+ -- A pass over a player model's every bodygroup begins at group 0: Sandbox's player class at each spawn and Enhanced
+ -- PlayerModel Selector set them all from the player's cl_playerbodygroups. On a Model Hotloader player model
+ -- actors.lua then puts the preset the player chose back (GitHub issue 47, ADR 0438).
+ if SERVER and index==0 and mmdhl.PlayerPartsSwept and ent:IsPlayer() then mmdhl.PlayerPartsSwept(ent) end
  local m=slot(ent,index-1) if not m then return original.SetBodygroup(ent,index,value) end
  ent.MMDHLMaterialRevision=(ent.MMDHLMaterialRevision or 0)+1
  value=value==1 and 1 or 0

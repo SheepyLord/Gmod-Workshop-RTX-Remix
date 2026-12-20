@@ -10,7 +10,8 @@
 --    moments as angular impulses each tick (PhysObj:ApplyTorqueCenter: world frame, kg m2 deg/s);
 --  * each client poses the fingers of the Model Hotloader ragdolls near it with bone manipulation (drawn only):
 --    a relaxed curl that follows the wrist, sags under gravity and the hand's motion, and gives way against the
---    world. A hand whose fingers something else posed (the Finger Poser) is left alone.
+--    world. A hand whose fingers something else posed (the Finger Poser) is left alone until they are back at zero;
+--    one that a server update put back to zero is posed again at once (ADR 0437).
 -- Off again: the hooks go, and the fingers this posed are put back.
 include('mmdhl/anatomy_model.lua')
 local A=mmdhl.anatomy if not A then return end
@@ -34,12 +35,12 @@ A.SETTINGS={
  {'mmdhl_realistic_ragdoll_sleep','1',0,1,'Dynamic ragdoll collision joints: 1 puts a ragdoll that has come to rest to sleep in its pose until something touches it'},
  {'mmdhl_realistic_ragdoll_limits','0',0,1,'Dynamic ragdoll collision joints: 1 builds Model Hotloader ragdolls spawned from then on with joint ranges as wide as a real body\'s (each character is built again once); 0 changes nothing'},
  {'mmdhl_realistic_ragdoll_weights','0',0,1,'Dynamic ragdoll collision joints: 1 gives the ragdoll\'s bodies the masses and inertias of real body segments while the joints are on'},
- {'mmdhl_realistic_ragdoll_physical_fingers','0',0,1,'Dynamic ragdoll collision joints: 1 simulates the fingers of Model Hotloader ragdolls near each player (hands.lua): they swing and settle like a relaxed hand and rest on what is drawn near them, pushing nothing; ragdolls spawned from then on get palm-sized hands'},
+ {'mmdhl_realistic_ragdoll_physical_fingers','0',0,1,'Dynamic ragdoll collision joints (experimental, off by default): 1 simulates the fingers of Model Hotloader ragdolls near each player (hands.lua): they swing and settle like a relaxed hand and rest on what is drawn near them, pushing nothing; ragdolls spawned from then on get palm-sized hands'},
 }
 A.CLIENT_SETTINGS={
  {'mmdhl_realistic_ragdoll_fingers','1',0,1,'Dynamic ragdoll collision joints: 1 shows relaxed fingers that follow the wrist and gravity'},
  {'mmdhl_realistic_ragdoll_finger_curl','100',0,150,'Dynamic ragdoll collision joints: how far relaxed fingers curl, percent of the measured relaxed hand'},
- {'mmdhl_realistic_ragdoll_finger_contact','1',0,1,'Dynamic ragdoll collision joints: 1 lets fingers rest on surfaces instead of going through them'},
+ {'mmdhl_realistic_ragdoll_finger_contact','0',0,1,'Dynamic ragdoll collision joints (experimental, off by default): 1 lets fingers rest on surfaces instead of going through them'},
  {'mmdhl_physical_fingers_quality','2',1,2,'Physical fingers: 2 simulates them on this computer, 1 keeps the relaxed fingers without contact'},
  {'mmdhl_physical_fingers_range','400',50,4000,'Physical fingers: how far from you (Source units) ragdolls get them'},
  {'mmdhl_physical_fingers_count','4',1,16,'Physical fingers: how many of the nearest ragdolls get them'},
@@ -59,8 +60,35 @@ if SERVER then
   RunConsoleCommand('mmdhl_realistic_ragdoll_defaults',tostring(A.DEFAULTS_VERSION))
  end
 end
-if CLIENT then for _,d in ipairs(A.CLIENT_SETTINGS) do settingVars[d[1]]=CreateClientConVar(d[1],d[2],true,false,d[5],d[3],d[4]) end end
+-- Each player's own settings are kept the same way (cfg/client.vdf), so a new default needs the same move: once per
+-- player (mmdhl_realistic_ragdoll_client_defaults, archived), a setting still at the old default moves to the new one:
+-- Fingers touch surfaces 1 to 0 (the user's request of 2026-12-20, when it went to the hidden experimental tab, ADR 0436).
+-- A value set after that stays.
+A.CLIENT_DEFAULTS_VERSION=1
+A.OLD_CLIENT_DEFAULTS={{'mmdhl_realistic_ragdoll_finger_contact','1','0'}}
+-- The experimental finger settings, still buggy (the user, 2026-12-20): fingers resting on surfaces and the physical
+-- fingers (hands.lua). anatomy_ui.lua shows them on a tab of their own, hidden unless this player's
+-- mmdhl_experimental_fingers is 1 or one of them is on (A.ExperimentalShown), so nobody keeps one on without seeing it.
+A.EXPERIMENTAL={mmdhl_realistic_ragdoll_finger_contact=true,mmdhl_realistic_ragdoll_physical_fingers=true,mmdhl_physical_fingers_quality=true,
+ mmdhl_physical_fingers_range=true,mmdhl_physical_fingers_count=true,mmdhl_physical_fingers_view=true}
+A.EXPERIMENTAL_SWITCH='mmdhl_experimental_fingers'
+if CLIENT then
+ for _,d in ipairs(A.CLIENT_SETTINGS) do settingVars[d[1]]=CreateClientConVar(d[1],d[2],true,false,d[5],d[3],d[4]) end
+ local version=CreateClientConVar('mmdhl_realistic_ragdoll_client_defaults','0',true,false,'Dynamic ragdoll collision joints: the version of the defaults your finger settings were moved to (set by the game)',0,100)
+ if (tonumber(version:GetString()) or 0)<A.CLIENT_DEFAULTS_VERSION then
+  for _,d in ipairs(A.OLD_CLIENT_DEFAULTS) do local c=settingVars[d[1]] if c and c:GetString()==d[2] then c:SetString(d[3]) end end
+  version:SetString(tostring(A.CLIENT_DEFAULTS_VERSION))
+ end
+ CreateClientConVar(A.EXPERIMENTAL_SWITCH,'0',true,false,'1 shows the Experimental fingers tab of the Model Hotloader library (Physics & Performance): fingers resting on surfaces and physical fingers, still being fixed and off by default',0,1)
+end
 local function setting(name,default) local c=settingVars[name] local v=c and tonumber(c:GetString()) return v or default end
+-- Whether the experimental finger tab shows: asked for, or one of its settings is on (the host's physical fingers, this
+-- player's finger contact).
+function A.ExperimentalShown()
+ local c=GetConVar(A.EXPERIMENTAL_SWITCH)
+ if c and c:GetBool() then return true end
+ return setting('mmdhl_realistic_ragdoll_finger_contact',0)~=0 or setting('mmdhl_realistic_ragdoll_physical_fingers',0)~=0
+end
 -- The settings as the model takes them (factors, 1 as measured), read once a tick.
 local opts={}
 function A.Options()
@@ -477,6 +505,8 @@ end
 -- and only for a hand with something solid within its reach. Angles change on a bone only by more than CHANGE
 -- degrees. A finger joint is stepped at least every SUBSTEP seconds.
 A.FINGER_RANGE,A.CONTACT_RANGE,A.CHANGE,A.SUBSTEP,A.MAX_ACCELERATION,A.REST=1500,600,.05,1/120,30,.5
+-- How often (seconds) a hand another tool posed is checked for that tool having let it go (ADR 0437).
+A.POSED_CHECK=.5
 local fingered=setmetatable({},{__mode='k'})
 local zero=Angle(0,0,0)
 local function anglesClose(a,p,y,r,tolerance) return math.abs(math.AngleDifference(a.p,p))<=tolerance and math.abs(math.AngleDifference(a.y,y))<=tolerance and math.abs(math.AngleDifference(a.r,r))<=tolerance end
@@ -494,6 +524,37 @@ local function releaseHand(ent,h)
 end
 local function releaseAll() for ent,st in pairs(fingered) do if st then for _,h in pairs(st.hands) do if not h.posed then releaseHand(ent,h) end end end fingered[ent]=nil end end
 A.ReleaseFingers=releaseAll
+-- Whose a hand's fingers are now: 'ours', 'wiped' or 'posed' (ADR 0437). The server's first change to any bone of a
+-- ragdoll (another add-on's eyes and face: EEER, the Eye Poser; the Finger Poser, Edit Bones) reaches each client as
+-- the entity's whole manipulation table, later ones bone by bone. The table puts every bone the client turned back to
+-- the server's value, zero for a finger nobody posed there (PoC 2026-12-20: one server SetEyeTarget left both hands
+-- flat), and this file used to take such a hand for the Finger Poser's and leave it flat for good. A hand whose fingers read
+-- zero where this set them is 'wiped' and posed again at once; a finger the server turned to another angle is another
+-- tool's ('posed'), and so is the whole hand (the Finger Poser sets a whole hand). Every bone is read: a joint this set
+-- near zero (a straight finger) would not tell a wipe from its first bone alone.
+local function handState(ent,h)
+ local state='ours'
+ for _,f in ipairs(h.fingers) do
+  for k,b in ipairs(f.bones) do
+   local set=f.set[k]
+   if set then
+    local a=ent:GetManipulateBoneAngles(b)
+    if not anglesClose(a,set[1],set[2],set[3],.5) then
+     if anglesClose(a,0,0,0,.01) then state='wiped' else return 'posed' end
+    end
+   end
+  end
+ end
+ return state
+end
+A.HandState=handState
+-- A posed hand is the other tool's until it lets every finger go back to zero (the Finger Poser's reset).
+local function released(ent,h)
+ for _,f in ipairs(h.fingers) do for _,b in ipairs(f.bones) do
+  if b and not anglesClose(ent:GetManipulateBoneAngles(b),0,0,0,.01) then return false end
+ end end
+ return true
+end
 -- Lets one entity's fingers go: another driver takes them (the Dynamic Active Ragdoll's active_hands.lua, for a body
 -- its engine moves). What this set is put back and the entity forgotten, so it is set up afresh once it is this
 -- file's again.
@@ -525,8 +586,9 @@ local function setupHands(ent)
     local bones={} for k,c in ipairs(f.chain) do bones[k]=ent:LookupBone(c.bone) end
     local finger={model=f,bones=bones,theta={0,0,0},omega={0,0,0},targets={},seg={},set={}}
     for k,b in ipairs(bones) do
-     -- Posed by something else (the Finger Poser, another add-on): this hand stays as it is.
-     if not b or not anglesClose(ent:GetManipulateBoneAngles(b),0,0,0,.01) then h.posed=true end
+     -- A bone the model lacks: this hand stays as it is. Posed by something else (the Finger Poser, another add-on):
+     -- that tool's until its fingers are back at zero (ADR 0437).
+     if not b then h.failed=true elseif not anglesClose(ent:GetManipulateBoneAngles(b),0,0,0,.01) then h.posed=true end
     end
     h.fingers[n]=finger
    end
@@ -605,14 +667,19 @@ local function stepHand(ent,st,h,dt,contact,curl)
   end
  end
 end
+local function forget(h) for _,f in ipairs(h.fingers) do for k in pairs(f.set) do f.set[k]=nil end end end
 local function applyHand(ent,h)
+ -- Changed by another tool since this set it: the hand is that tool's now, and what this set on its other bones goes
+ -- back to zero, so the hand shows the tool's pose alone (the server sends only the bones it changes, once it has a
+ -- table: a bone the tool leaves straight would keep this file's curl). Put back to the server's zero: posed again,
+ -- every bone (handState).
+ local state=handState(ent,h)
+ if state=='posed' then releaseHand(ent,h) forget(h) h.posed=true h.checkAt=RealTime()+A.POSED_CHECK return end
+ if state=='wiped' then forget(h) end
  for _,f in ipairs(h.fingers) do
   for k,c in ipairs(f.model.chain) do
    local b=f.bones[k] local set=f.set[k]
    if b then
-    -- Changed by something else since this set it (the Finger Poser sets a whole hand: each finger's first bone
-    -- tells): the hand is someone else's now.
-    if set and k==1 and not anglesClose(ent:GetManipulateBoneAngles(b),set[1],set[2],set[3],.5) then h.posed=true return end
     local a=c.axis local x,y,z,ww=A.QAxis(a[1],a[2],a[3],f.theta[k]*RAD)
     local p,yw,r=A.QuatAngles(x,y,z,ww)
     if not set or math.abs(p-set[1])+math.abs(yw-set[2])+math.abs(r-set[3])>A.CHANGE then
@@ -627,7 +694,7 @@ local function fingers()
  -- This player's finger settings: off puts back every finger this posed.
  if setting('mmdhl_realistic_ragdoll_fingers',1)==0 then if next(fingered) then releaseAll() end lastFrame=nil return end
  local curl=math.Clamp(setting('mmdhl_realistic_ragdoll_finger_curl',100)/100,0,1.5)
- local touch=setting('mmdhl_realistic_ragdoll_finger_contact',1)~=0
+ local touch=setting('mmdhl_realistic_ragdoll_finger_contact',0)~=0
  local now=RealTime() local dt=math.Clamp(now-(lastFrame or now),0,.1) lastFrame=now
  if dt<=0 then return end
  local eye=EyePos()
@@ -643,10 +710,16 @@ local function fingers()
     if st then
      local contact=touch and d<A.CONTACT_RANGE*A.CONTACT_RANGE
      for _,h in pairs(st.hands) do
-      if not h.posed then
+      -- Another tool's hand is this file's again once that tool has put every finger back to zero.
+      if h.posed and not h.failed and now>=(h.checkAt or 0) then
+       h.checkAt=now+A.POSED_CHECK
+       if released(ent,h) then h.posed=false h.still=0 forget(h) end
+      end
+      if not (h.posed or h.failed) then
        local ok,moved=pcall(stepHand,ent,st,h,dt,contact,curl)
-       if not ok then failed('fingers',moved) h.posed=true
-       elseif moved~=false then local applied,err=pcall(applyHand,ent,h) if not applied then failed('fingers',err) h.posed=true end end
+       if not ok then failed('fingers',moved) h.failed=true
+       -- A resting hand is not stepped, but a server's update may still have put its fingers back (handState).
+       elseif moved~=false or handState(ent,h)~='ours' then local applied,err=pcall(applyHand,ent,h) if not applied then failed('fingers',err) h.failed=true end end
       end
      end
     end

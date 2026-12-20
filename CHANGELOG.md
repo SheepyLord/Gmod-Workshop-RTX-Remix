@@ -6,6 +6,25 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Model Hotloader: relaxed fingers on ragdolls, your player model's body groups (GitHub issue 47) (2026-12-20)
+
+- **Relaxed fingers stay curled on Model Hotloader ragdolls next to other add-ons.** With the Dynamic Ragdoll Collision
+  Joint on, a ragdoll's fingers went flat, and stayed flat, as soon as another add-on changed one of the ragdoll's
+  bones on the server: eye tracking such as EEER's or the Eye Poser's, Edit Bones. The game then puts every finger
+  back, and the relaxed fingers took that for the Finger Poser's pose and gave the hand up. They curl again at once
+  now; a hand the Finger Poser posed stays as it posed it, and relaxes again once the Finger Poser resets it
+  ([ADR 0437](docs/decisions/0437-relaxed-fingers-survive-server-side-bone-changes.md)).
+- **Your player model keeps the body-group preset you chose (GitHub issue 47).** A preset from the library's Body
+  groups window reached ragdolls and NPCs, but the player model lost it: Enhanced PlayerModel Selector and Sandbox
+  set every part from your own bodygroup setting right after it, and a character chosen with a player model selector,
+  or on the next map, got no preset at all. Your player model now shows the preset chosen on the library's panel when
+  you used it as your player model, otherwise the character's default preset, also after respawns, with Enhanced
+  PlayerModel Selector and on every map; it changes at once when you edit that preset
+  ([ADR 0438](docs/decisions/0438-a-player-model-keeps-its-body-group-preset.md)).
+- **Fingers touch surfaces is off by default while it is being fixed,** and no longer on the Dynamic Ragdoll Collision
+  Joint tab. If it was on only because it was the default, this update turns it off; Relaxed fingers and Finger curl
+  stay where they were ([ADR 0436](docs/decisions/0436-experimental-finger-settings-on-a-hidden-tab.md)).
+
 ### RTX Water is calm by default (2026-12-19)
 
 - **Water is now calm and mirror flat unless you or the map ask for waves.** RTX Water's Waves setting (spawn menu >

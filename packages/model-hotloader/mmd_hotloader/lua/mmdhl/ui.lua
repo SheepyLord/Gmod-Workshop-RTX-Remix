@@ -761,13 +761,30 @@ function PANEL:BuildPhysicsPage()
  page.Subtabs={}
  local subs={{'secondary',L'physics.subtab.secondary'},{'ragdoll',L'physics.subtab.ragdoll'}}
  if mmdhl.BuildActiveSettings then subs[#subs+1]={'active',L'physics.subtab.active'} end
+ -- The experimental fingers (anatomy_ui.lua, ADR 0436): a sub-tab shown only while mmdhl_experimental_fingers is 1 or
+ -- one of its settings is on.
+ local experimental=mmdhl.BuildExperimentalFingerSettings and mmdhl.ExperimentalFingersShown
+ if experimental then subs[#subs+1]={'fingers',L'physics.subtab.fingers'} end
  for _,sub in ipairs(subs) do
   local b=button(bar,sub[2],function() self:ShowPhysicsSub(sub[1]) end,s(32),f.Body,'tab')
   surface.SetFont(f.Body) b:SetWide(surface.GetTextSize(sub[2])+s(36)) b:Dock(LEFT) b:DockMargin(0,0,s(6),0)
   page.Subtabs[sub[1]]=b
  end
+ if experimental then
+  page.Subtabs.fingers:SetVisible(mmdhl.ExperimentalFingersShown())
+  bar.Think=function()
+   if (bar.nextCheck or 0)>RealTime() then return end bar.nextCheck=RealTime()+.5
+   local b,on=page.Subtabs.fingers,mmdhl.ExperimentalFingersShown()
+   if IsValid(b) and b:IsVisible()~=on then
+    b:SetVisible(on) bar:InvalidateLayout()
+    if not on and self.physicsSub=='fingers' then self:ShowPhysicsSub('ragdoll') end
+   end
+  end
+ end
  ownScale(page)
- self:ShowPhysicsSub(self.physicsSub or 'secondary')
+ local first=self.physicsSub or 'secondary'
+ if first=='fingers' and not (experimental and mmdhl.ExperimentalFingersShown()) then first='ragdoll' end
+ self:ShowPhysicsSub(first)
 end
 function PANEL:ShowPhysicsSub(id)
  local page=self.PhysicsSettings if not IsValid(page) then return end
@@ -775,10 +792,12 @@ function PANEL:ShowPhysicsSub(id)
  if id=='secondary' and not IsValid(page.Secondary) then page.Secondary=mmdhl.BuildPhysicsSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Secondary) end
  if id=='ragdoll' and not IsValid(page.Ragdoll) and mmdhl.BuildAnatomySettings then page.Ragdoll=mmdhl.BuildAnatomySettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Ragdoll) end
  if id=='active' and not IsValid(page.Active) and mmdhl.BuildActiveSettings then page.Active=mmdhl.BuildActiveSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Active) end
+ if id=='fingers' and not IsValid(page.Fingers) and mmdhl.BuildExperimentalFingerSettings then page.Fingers=mmdhl.BuildExperimentalFingerSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Fingers) end
  for k,b in pairs(page.Subtabs) do b.Selected=k==id end
  if IsValid(page.Secondary) then page.Secondary:SetVisible(id=='secondary') end
  if IsValid(page.Ragdoll) then page.Ragdoll:SetVisible(id=='ragdoll') end
  if IsValid(page.Active) then page.Active:SetVisible(id=='active') end
+ if IsValid(page.Fingers) then page.Fingers:SetVisible(id=='fingers') end
  page:InvalidateLayout(true)
 end
 function PANEL:Refresh()
@@ -976,7 +995,14 @@ function PANEL:Place(role)
  if not self.selected or self.mode~='library' then self:SetStatus(L'ui.status.select_character_tab',true) return end
  local options=mmdhl.GetGlobalSettings() options.scaleMultiplier=self.ScaleMultiplier:GetValue() options.role=role or 'ragdoll' options.gender=self.actorGender or 'female' options.armsParts=mmdhl.GetArmsParts(self.selected)
  options.bodygroups=mmdhl.BodygroupSpawnState and mmdhl.BodygroupSpawnState(self.selected,self.bodygroupPreset) or nil
- library.Update(self.selected,{spawn={scaleMultiplier=options.scaleMultiplier}})
+ local changes={spawn={scaleMultiplier=options.scaleMultiplier}}
+ -- The player model keeps this panel's preset after respawns and at the next map (bodygroups.lua's
+ -- mmdhl.PlayerBodygroupPreset, ADR 0438); the default's own choice (false) follows the default when it changes.
+ if options.role=='player' and mmdhl.BodygroupDefault then
+  local chosen=self.bodygroupPreset or ''
+  changes.playerBodygroups=chosen~=(mmdhl.BodygroupDefault(self.selected) or '') and chosen or false
+ end
+ library.Update(self.selected,changes)
  local ok,err=mmdhl.RequestSpawn(self.selected,options,function(state,message)
   if not IsValid(self) then return end self:SetStatus(message,state=='error') self:EnableActions(state~='loading')
   if state=='ready' then mmdhl.CloseLibrary() end
@@ -1259,6 +1285,22 @@ hook.Add('PopulateToolMenu','MMDHL.Menu',function()
   if mmdhl.BuildAnatomySettingsForm then
    local ragdoll=vgui.Create('DForm',panel) ragdoll:SetName(L'physics.subtab.ragdoll') panel:AddItem(ragdoll)
    mmdhl.BuildAnatomySettingsForm(ragdoll)
+  end
+  -- The experimental fingers (anatomy_ui.lua, ADR 0436), shown as on the library's tab. A hidden panel does not think,
+  -- so the page's own Think shows and hides the section (with the row DForm:AddItem wraps it in).
+  if mmdhl.BuildExperimentalFingerSettingsForm and mmdhl.ExperimentalFingersShown then
+   local fingers=vgui.Create('DForm',panel) fingers:SetName(L'physics.subtab.fingers') panel:AddItem(fingers)
+   mmdhl.BuildExperimentalFingerSettingsForm(fingers)
+   local row=fingers:GetParent()
+   local function show(on) fingers:SetVisible(on) if IsValid(row) and row~=panel then row:SetVisible(on) end panel:InvalidateLayout() end
+   show(mmdhl.ExperimentalFingersShown())
+   local think=panel.Think
+   panel.Think=function(...)
+    if think then think(...) end
+    if not IsValid(fingers) or (fingers.nextCheck or 0)>RealTime() then return end fingers.nextCheck=RealTime()+.5
+    local on=mmdhl.ExperimentalFingersShown()
+    if fingers:IsVisible()~=on then show(on) end
+   end
   end
   -- The Dynamic Active Ragdoll settings, the library sub-tab's rows (active_ui.lua).
   if mmdhl.BuildActiveSettingsForm then

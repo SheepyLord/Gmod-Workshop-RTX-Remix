@@ -19,9 +19,15 @@ includes this file in both realms after `physics_editor.lua`.
   default 100 since ADR 0298, 50 before), `_stiffness` (100), `_damping` (100), `_coupling` (100), `_legs`, `_arms`,
   `_trunk` (100 each), `_sleep` (1), `_weights` (0, ADR 0298), `_limits` (0, ADR 0299) and `_physical_fingers` (0,
   ADR 0419, [hands.lua](hands.lua.md)); `A.CLIENT_SETTINGS`, each player's own: `_fingers`
-  (1), `_finger_curl` (100) and `_finger_contact` (1), and the physical fingers' `mmdhl_physical_fingers_quality` (2),
-  `_range` (400), `_count` (4) and `_view` (0). `A.Options` reads the server's once a tick into the factors
-  `A.Step` takes. [anatomy_ui.lua](anatomy_ui.lua.md) shows them all.
+  (1), `_finger_curl` (100) and `_finger_contact` (0 since ADR 0436, 1 before), and the physical fingers'
+  `mmdhl_physical_fingers_quality` (2), `_range` (400), `_count` (4) and `_view` (0). `A.Options` reads the server's
+  once a tick into the factors `A.Step` takes. [anatomy_ui.lua](anatomy_ui.lua.md) shows them all.
+- **Experimental finger settings ([ADR 0436](../../../../../docs/decisions/0436-experimental-finger-settings-on-a-hidden-tab.md)):**
+  `A.EXPERIMENTAL` names finger contact and the physical fingers' settings, which `anatomy_ui.lua` shows on a tab of
+  their own; `A.ExperimentalShown()` says whether that tab shows: this player's `mmdhl_experimental_fingers` (archived,
+  0) is 1, or finger contact or the host's physical fingers are on. Once per player
+  (`mmdhl_realistic_ragdoll_client_defaults`, archived, 0 to `A.CLIENT_DEFAULTS_VERSION` 1), a saved setting still at
+  an old default (`A.OLD_CLIENT_DEFAULTS`: finger contact's 1) moves to the new one; a value set after that stays.
 - **Joint moments (server, and a client for its own client-side corpses):** `A.Eligible` takes a Model Hotloader
   ragdoll with the carrier's 18 bodies (a server's `prop_ragdoll`; a client's client-only ragdoll). `A.PlanFor` makes
   and keeps one plan per carrier and body masses (`GetMass`, `GetInertia`, `GetMassCenter`). Each tick (`Tick`,
@@ -92,8 +98,15 @@ includes this file in both realms after `physics_editor.lua`.
   within the hand's reach, it traces each segment and turns it out of what it enters (`A.ContactCorrection`). The
   angles go to the bones with `ManipulateBoneAngles` (drawn only, never networked), only when they change by more than
   `A.CHANGE` degrees. This player's finger settings switch the fingers off (every finger put back), scale their
-  curl and switch contact off. A hand any of whose finger bones something else posed (the Finger Poser) is left alone,
-  and so is a hand whose bones change under it. Off again, every finger this posed is put back. The fingers of a
+  curl and switch contact on (off by default). Whose a hand's fingers are now, read from all its finger bones
+  (`A.HandState`, [ADR 0437](../../../../../docs/decisions/0437-relaxed-fingers-survive-server-side-bone-changes.md)):
+  a finger back at zero where this set it was put back by the server (Garry's Mod sends a ragdoll's whole manipulation
+  table to each client whenever the server changes any bone of it: another add-on's eyes, the Eye Poser, Edit Bones),
+  and every finger of that hand is set again in the same frame, a resting hand too; a finger at another angle is
+  another tool's (the Finger Poser): what this set on the hand's other bones goes back to zero, so the hand shows the
+  tool's pose alone (the server sends only the bones it changes once it has a table), and the hand is left alone until
+  that tool puts every finger back to zero (checked every `A.POSED_CHECK`, 0.5 s). A hand whose step fails, or whose
+  model lacks a finger bone, is left alone for good. Off again, every finger this posed is put back. The fingers of a
   character the Dynamic Active Ragdoll's own finger driver holds are that driver's
   ([active_hands.lua](active_hands.lua.md),
   [ADR 0307](../../../../../docs/decisions/0307-active-ragdolls-walls-weapons-hands-and-varied-reactions.md)):

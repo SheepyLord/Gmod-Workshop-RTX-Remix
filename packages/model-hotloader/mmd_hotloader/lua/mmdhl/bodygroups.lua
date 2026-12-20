@@ -1,6 +1,8 @@
 -- Character bodygroup presets. Each PMX material slot is a carrier bodygroup;
 -- a preset stores absolute visibility per slot, and the default preset is
 -- applied to new ragdolls, NPCs and player models. Saved in library settings.
+-- A player model keeps the preset chosen for it on the panel, else the default,
+-- after respawns and model changes too (GitHub issue 47, ADR 0438).
 local native=mmdhl.native
 local library=mmdhl.library
 local L=mmdhl.L
@@ -17,6 +19,21 @@ function mmdhl.BodygroupSpawnState(id,name)
  local preset=mmdhl.BodygroupPresets(id)[name]
  return preset and preset.visible or nil
 end
+-- The preset a player model of this character shows (GitHub issue 47, ADR 0438): the one chosen on the library's
+-- panel the last time the character was used as the player model (library settings playerBodygroups: a name, '' for
+-- the authored look, false or none to follow the default), else the character's default preset. A chosen preset
+-- deleted since falls back to the default.
+function mmdhl.PlayerBodygroupPreset(id)
+ local entry=library.entries and library.entries[id]
+ local chosen=entry and entry.settings.playerBodygroups
+ if chosen~=nil and chosen~=false then
+  chosen=tostring(chosen)
+  if chosen=='' or mmdhl.BodygroupPresets(id)[chosen] then return chosen end
+ end
+ return mmdhl.BodygroupDefault(id) or ''
+end
+-- Its visibility array (nil: the authored look), which actors.lua sends to the server.
+function mmdhl.PlayerModelParts(id) return mmdhl.BodygroupSpawnState(id,mmdhl.PlayerBodygroupPreset(id)) end
 local function authored(info)
  local visible={} for i,m in ipairs(info.materials or {}) do visible[i]=(m.alpha or 1)>0 end return visible
 end
@@ -81,6 +98,8 @@ function mmdhl.OpenBodygroupEditor(id,onChange)
   if not save(id,presets,default) then status:SetText(L'bodygroups.save_failed') status:SetTextColor(Color(180,46,46)) return end
   entry=library.entries[id] fillCombo() status:SetText(message) status:SetTextColor(UI.colors.muted)
   if onChange then onChange() end
+  -- This character as the player's own player model follows its presets at once (actors.lua, ADR 0438).
+  if mmdhl.PlayerPartsChanged then mmdhl.PlayerPartsChanged(id) end
  end
  local saveButton=UI.button(buttons,L'bodygroups.save',function()
   local name=string.Trim(nameEntry:GetText())

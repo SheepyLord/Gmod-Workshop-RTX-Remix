@@ -1,5 +1,17 @@
 # Roadmap
 
+**Model Hotloader: relaxed fingers on ragdolls, the experimental fingers hidden, a player model's body groups
+(2026-12-20).** The user's requests of 2026-12-20. Relaxed fingers stayed flat on ragdolls: the server's first change to
+any bone of a ragdoll (EEER's eyes, the Eye Poser) puts the client's finger turns back to zero, which the relaxed
+fingers took for the Finger Poser's pose; they are posed again at once now, and a tool's hand comes back when the tool
+resets it ([ADR 0437](decisions/0437-relaxed-fingers-survive-server-side-bone-changes.md)). Fingers touch surfaces and
+the physical fingers moved to an Experimental fingers tab, hidden unless `mmdhl_experimental_fingers` is 1 or one of
+them is on, finger contact off by default with a saved old default moved once
+([ADR 0436](decisions/0436-experimental-finger-settings-on-a-hidden-tab.md)). GitHub issue 47: the player model keeps the
+body-group preset chosen for it, else the default, after Enhanced PlayerModel Selector's and Sandbox's passes, at the
+next map and when the preset changes ([ADR 0438](decisions/0438-a-player-model-keeps-its-body-group-preset.md)); package
+only. [Report](handover/hotloader-fingers-47-report.md).
+
 **RTX Water's grey noise over the water, a guard; calm water by default (2026-12-19).** GitHub issue 46 (an RTX 5070 Ti: RTX Water grey and
 noisy on every map) and the user's question after the investigation, which did not reproduce it: "Could we ship some
 changes to better guard or avoid this issue?" The player's picture is the map's own water faces drawn as RTX Water's

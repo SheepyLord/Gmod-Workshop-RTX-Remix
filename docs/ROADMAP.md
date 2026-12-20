@@ -12,6 +12,19 @@ body-group preset chosen for it, else the default, after Enhanced PlayerModel Se
 next map and when the preset changes ([ADR 0438](decisions/0438-a-player-model-keeps-its-body-group-preset.md)); package
 only. [Report](handover/hotloader-fingers-47-report.md).
 
+**The Advanced MMD Animation Player: music in step after a lag, your own music, play from a frame (2026-12-20).** The
+user's report of 2026-12-20: a lag (a screenshot) left a dance and its music apart for good; their own music for a
+dance; starting a dance's replay at a frame in the debug window. And the lead's finding: the tags over the assigned
+actors, drawn in the world with a texture RTX Remix counts as UI, ended path tracing for the rest of the frame. A frame
+longer than half a second costs the game's clock (and so the dance and its camera) what the music does not lose;
+every client now keeps its song where the dance is, reads no frame after a hitch, learns where its seeks land and
+waits through single player's pause menu ([ADR 0433](decisions/0433-a-dances-music-keeps-to-the-dances-clock.md)); a
+player's own music for a dance, on their computer only, chosen through the importer's file access
+([ADR 0434](decisions/0434-a-players-own-music-for-a-dance.md)); Play From Frame in the debug window
+([ADR 0435](decisions/0435-the-debug-window-plays-a-dance-from-a-frame.md)); the tags drawn on the screen. In the
+PoC a dance ended 1.49 s off its music after two hitches before, 0.05 s after. Package only, on the branch
+`mmd-player-sync` for the lead's review. [Report](handover/mmd-player-sync-report.md).
+
 **RTX Water's grey noise over the water, a guard; calm water by default (2026-12-19).** GitHub issue 46 (an RTX 5070 Ti: RTX Water grey and
 noisy on every map) and the user's question after the investigation, which did not reproduce it: "Could we ship some
 changes to better guard or avoid this issue?" The player's picture is the map's own water faces drawn as RTX Water's

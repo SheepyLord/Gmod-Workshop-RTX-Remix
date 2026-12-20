@@ -14908,3 +14908,56 @@ Measured in a vanilla copy of the public build (27128702) with the standalone ad
   each of these, with that add-on (runs C and D) and without it (run E).
 - **A carrier's bodygroups as other add-ons see them:** `GetNumBodyGroups` is the material count plus 1; group 0 is the
   carrier's single-model group, and group i (1 and up) is material slot i, 0 for its authored look.
+
+## The MMD player's music after a hitch, a player's own music, a dance from a frame and the actors' tags (2026-12-20, Claude; [report](handover/mmd-player-sync-report.md), ADRs [0433](decisions/0433-a-dances-music-keeps-to-the-dances-clock.md), [0434](decisions/0434-a-players-own-music-for-a-dance.md), [0435](decisions/0435-the-debug-window-plays-a-dance-from-a-frame.md))
+
+- **Every part of a dance but its music ran on the game's clock.** The server's pose: `frame_start + (CurTime() -
+  started) * fps` (`sv_commands.lua` `update_playback_state`); the initiator's own copy: the same epoch anchored by
+  elapsed time (`cl_menu.lua` `MMDVMDNPCLocalInterpolatedPlayback`); the camera motion: `frame_start + (CurTime() -
+  startAt) * fps` (`cl_camera.lua` `track_frame_now`). The music (`play_synced_audio`, then in `cl_menu.lua`) was
+  seeked once at its start to `elapsed - offset` and then played in real time.
+- **How much game time a long frame costs** (the PoC, public build 27128702, single player, gm_construct, a probe that
+  compares `SysTime()` and `CurTime()` around busy loops): a frame held 1.5 s by a client `Think` hook advanced
+  `CurTime()` about 0.5 s (1.006 s lost); a server `Think` hook held 1.0 s cost 0.5 s; a 0.5 s hold cost nothing
+  (0.03 s); a `jpeg` screenshot at 1280x720 held the frame about 40 ms (nothing lost). So a frame is given at most
+  about half a second of game time here. After a stalled server tick the client's `CurTime()` moved 0.025 s in the
+  first frame (1.02 s of real time) and 0.54 s in the next.
+- **Before the change** (run `before2`): the song's reported place (`IGModAudioChannel:GetTime()`) was 0.027 s behind
+  the dance's epoch from the start (standard deviation 1.7 ms over the first five seconds); after the 1.5 s hitch it was
+  0.983 s ahead, after the server's 1.0 s hold 1.493 s ahead, and it stayed there to the end.
+- **After** (run `after1c`, with the learnt seek lead's first cap, 0.25 s, which the landings there never reach):
+  -0.027 s at the start; after the 1.5 s hitch -0.011 s (one seek); the 0.5 s hitch no seek; after the server's 1.0 s
+  hold -0.004 s (one seek); the screenshot nothing; -0.005 s at the end. Run `after1b`, without the learnt seek
+  landing: -0.051, -0.042, -0.048, -0.048. The first version (run `after1`) read the song inside the hitch's own frame:
+  it put the song back by the hitch and then forward by the half second the next frame gave the game, two seeks a
+  hitch, and two for a 0.5 s hitch that cost nothing.
+- **Where a seek lands** (`SetTime` on a playing `sound.PlayFile` channel of the bundled MP3, read back with `GetTime()`
+  0.3 s later and from then on): 0.01-0.05 s behind the aim 10-30 s into the song; 100 s in, -0.097 s after every seek
+  whatever its aim (runs `after2c`, `after2d`: aims 0.1 and 0.2 s ahead still read -0.1), and +0.22 s for an aim 0.25 s
+  ahead after the next hitch, so the file's seek table, not a constant delay, decides there. A rule without memory
+  seeked about twice a second at 100 s (18 seeks in 11 s, run `after2c`); with each landing learnt (at most 0.12 s
+  ahead) and a drift two seeks did not take away kept, two seeks and then none, -0.105 s, and after a 1.5 s hitch there
+  one seek, +0.075 s (run `after2e`) ([ADR 0433](decisions/0433-a-dances-music-keeps-to-the-dances-clock.md)).
+- **Single player's pause menu** (`gui.ActivateGameUI()`, run `after2c`): client `Think` hooks stop (no call in 3 s),
+  `CurTime()` stands still, and `PostRender`, `PreRender`, `RenderScene`, `PostDrawHUD` and `DrawOverlay` run every
+  frame (538 calls each in 3 s); `Tick` ran twice. A `sound.PlayFile` channel plays on (`GetState()` 1, its place 11.0 to
+  14.0 s over the 3 s). With the music's check also in `PostRender` (run `after2d`) the song paused within 0.2 s of
+  the menu, stayed at 11.23 s, and went on in place (+0.024 s) when the game did.
+- **GMod's client `debug` has no `setupvalue`** (public build 27128702): a probe's call failed with "attempt to call
+  field 'setupvalue' (a nil value)"; `debug.getupvalue` is there.
+- **The motion importer's own file route** (`cl_importer.lua`): `mmdhl.FileAccess.Pick` and the item's `Read({ mode =
+  "binary", offset, maxBytes })`, 16 MiB a call, answered from a Think poll; available in single player and to a
+  listen host only (`packages/model-hotloader/mmd_hotloader/lua/mmdhl/file_access.lua`). `file.Write` and `file.Append`
+  may write `.mp3`, `.ogg` and `.wav` under `data/`, and `sound.PlayFile("data/...")` plays them (the importer's music
+  has done so since R10); a planted 60 s WAV in `data/mmd_vmd_npc/own_music/` played as a dance's own music in run
+  `after3`.
+- **A dance started at a frame**: Play From Frame at frame 600 of the bundled motion (30 fps) gave the server's state
+  an epoch 20.025 s before the end of its countdown (run `after3`); at frame 3000 with a -1.5 s offset, 100.0 s
+  (run `after2c`). 7.5 s after the start the window's timeline showed frame 825 (27.5 s), and the player's own music was
+  at 27.479 s against the dance's 27.514 s.
+- **The actors' tags and path tracing**: with the published player the tag over an assigned actor (`cam.Start3D2D`
+  with `draw.RoundedBox`) was drawn in `PostDrawTranslucentRenderables`, also when it was not on the screen, and the
+  view model drawn after it lost its path tracing: with an actor assigned and the view on the sky, the physics gun was
+  brown with flat cyan glow in runs `before3` and `before3b`, and metallic, lit by the sky, with the tags in
+  `HUDPaint` (runs `after3`, `after3c`). Seen from 140 units the old tag was about 65 pixels wide at 1280x720, the new
+  one 230 (runs `before3c`, `after3d`).

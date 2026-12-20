@@ -1,7 +1,8 @@
 -- R19: the Character Motion Importer's server Lua (sv_commands.lua) under LuaJIT with the game's
 -- API stubbed: who may select, pose and dance whom (review H4/L-01), Force Reset and death, stop
 -- all, a leaver's dances, the debug frame pace, the other add-ons' cvars across map changes (M9,
--- L-04) and the build budgets (M8, L-09). One scenario per run; prints PASS <scenario>.
+-- L-04) and the build budgets (M8, L-09); a dance started at a frame, its music's messages and a preview frame on a
+-- dancer (ADRs 0433-0435). One scenario per run; prints PASS <scenario>.
 -- usage: luajit motion_server_harness.lua <scenario> <the add-on's lua/mmd_vmd_npc folder>
 local scenario,folder=arg[1],arg[2]
 local source=folder..'/sv_commands.lua'
@@ -82,6 +83,8 @@ hook={Add=function(event,id,fn) hooks[event]=hooks[event] or {} hooks[event][id]
 concommand={Add=noop}
 engine={TickInterval=function() return 1/66 end,TickCount=function() return math.floor(clock*66) end}
 function AddOriginToPVS() end
+-- A dance's music start goes to the players who may hear it (every dance sends one since ADR 0434).
+function RecipientFilter() return {AddPAS=noop,AddPlayer=noop} end
 -- RunConsoleCommand and timers apply at the end of a frame (tick).
 local cvars,commands={}, {}
 local function cvar(name,value,fromLua)
@@ -605,6 +608,83 @@ elseif scenario=='details_walk' then
  check(cached==50 and derived==0,'the walk did not use the cached metadata: '..cached..'/'..derived)
  check(listings==1 and existsCalls==0,'the walk tested files: '..listings..' listings, '..existsCalls..' tests')
  check(sentCount('mmdvmd_motion_details_response')>=1,'no details sent')
+elseif scenario=='play_from_frame' then
+ -- ADR 0435: the debug window's Play from frame. The epoch moves back by the frames skipped, so the countdown ends on
+ -- that frame; the music and the camera take the same epoch; a request without the frame starts at the first frame.
+ local dancer=entity('npc')
+ local frames={} for f=0,300 do frames[#frames+1]={frame=f,bones={},flexes={}} end
+ disk[M().BuiltPath('m',dancer:GetModel())]=util.TableToJSON({format='built-test',model=dancer:GetModel(),frame_start=0,frame_end=300,fps=30,frames=frames})
+ M().DebugTargets[attacker]=dancer
+ -- As the window sends it: the motion, the options, the settings, the travel settings, then the frame.
+ local function request(frame)
+  local values={'m',false,false,false,false, 2,-2.5,'off',20,0.1,0.5,0.5,true,1,16,120,false, 100,100,0}
+  if frame then values[#values+1]=frame end
+  net.BytesLeft=function() return #reads*4 end
+  receive('mmdvmd_play_request',attacker,unpack(values))
+  net.BytesLeft=function() return 0 end
+  return M().Playbacks[dancer]
+ end
+ local state=request(150)
+ check(state~=nil,'the dance did not start')
+ check(math.abs(state.delayUntil-(clock+2))<1e-9,'the countdown is not the start delay: '..tostring(state.delayUntil-clock))
+ check(math.abs((state.delayUntil-state.started)-5)<1e-9,'the epoch did not move back by frame 150 at 30 fps: '..tostring(state.delayUntil-state.started))
+ -- A frame past the last is the last.
+ M().StopPlayback(dancer,true)
+ state=request(9999)
+ check(math.abs((state.delayUntil-state.started)-10)<1e-9,'a frame past the end was not the last frame')
+ -- Without the frame: the first frame, as before.
+ M().StopPlayback(dancer,true)
+ state=request(nil)
+ check(math.abs(state.delayUntil-state.started)<1e-9,'a request without a frame did not start at the first frame')
+elseif scenario=='audio_messages' then
+ -- ADR 0433 and 0434: a dance's music start names its motion and carries its epoch at full precision, also for a dance
+ -- without music of its own (a player may have chosen theirs); a pause carries the epoch, a resume the epoch moved on.
+ local dancer=entity('npc')
+ local frames={} for f=0,60 do frames[#frames+1]={frame=f,bones={},flexes={}} end
+ disk[M().BuiltPath('m',dancer:GetModel())]=util.TableToJSON({format='built-test',model=dancer:GetModel(),frame_start=0,frame_end=60,fps=30,frames=frames})
+ local log,current={},nil
+ net.Start=function(name) sent[#sent+1]=name current={name=name} log[#log+1]=current end
+ for _,w in ipairs({'WriteString','WriteFloat','WriteDouble','WriteUInt','WriteBool'}) do net[w]=function(v) current[#current+1]=v end end
+ local function last(name) local found for _,m in ipairs(log) do if m.name==name then found=m end end return found end
+ M().DebugTargets[attacker]=dancer
+ M().StartPlaybackForPlayer(attacker,'m',{},{startDelay=2})
+ local state=M().Playbacks[dancer]
+ tick(2.05) hooks.Think.MMDVMDNPCBuiltPlaybackThink()
+ local start=last('mmdvmd_audio_start')
+ check(start~=nil,'no music start for a dance without music of its own')
+ check(start[2]=='','a sound path for a dance without music')
+ check(start[7]=='m','the start does not name its motion: '..tostring(start[7]))
+ check(start[8]==state.started,'the start does not carry the epoch at full precision')
+ M().TogglePlaybackPauseForPlayer(attacker,dancer)
+ local pause=last('mmdvmd_audio_pause')
+ check(pause and pause[2]==true and pause[3]==state.started,'the pause does not carry the epoch')
+ local before=state.started
+ tick(5)
+ M().TogglePlaybackPauseForPlayer(attacker,dancer)
+ pause=last('mmdvmd_audio_pause')
+ check(pause[2]==false and math.abs(pause[3]-(before+5))<1e-9,'the resume does not carry the epoch moved on by the pause')
+ -- Music turned off for the dance: no start.
+ M().StopPlayback(dancer,true)
+ local starts=sentCount('mmdvmd_audio_start')
+ M().StartPlaybackForPlayer(attacker,'m',{},{startDelay=2,musicEnabled=false})
+ tick(2.05) hooks.Think.MMDVMDNPCBuiltPlaybackThink()
+ check(sentCount('mmdvmd_audio_start')==starts,'a dance with its music off started music')
+elseif scenario=='debug_apply_dancing' then
+ -- ADR 0435: a preview frame still on its way does not reset a dancing actor's pose.
+ local dancer=entity('npc')
+ disk[M().BuiltPath('m',dancer:GetModel())]=util.TableToJSON({format='built-test',model=dancer:GetModel(),frame_start=0,frame_end=1,fps=30,
+  frames={{frame=0,bones={},flexes={}},{frame=1,bones={},flexes={}}}})
+ M().DebugTargets[attacker]=dancer
+ M().StartPlaybackForPlayer(attacker,'m',{},{startDelay=2})
+ check(M().Playbacks[dancer]~=nil,'the dance did not start')
+ local poses=0
+ dancer.ManipulateBoneAngles=function() poses=poses+1 end
+ receive('mmdvmd_debug_apply',attacker,dancer,1,0,Angle(1,2,3),0,0,0,0)
+ check(poses==0,'a preview frame posed a dancing actor')
+ M().StopPlayback(dancer,true)
+ poses=0
+ receive('mmdvmd_debug_apply',attacker,dancer,1,0,Angle(1,2,3),0,0,0,0)
+ check(poses>0,'a preview frame did not pose the actor once its dance stopped')
 else
  error('unknown scenario '..tostring(scenario))
 end

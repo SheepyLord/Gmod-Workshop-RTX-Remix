@@ -1,7 +1,7 @@
 -- The Motion importer tab and the Character Motion Importer's builders under mocked Derma.
 -- luajit motion_tab_harness.lua <scenario> <companion tab file> <add-on lua/mmd_vmd_npc folder>
 -- Scenarios: late, unavailable, windows, shared, fallback, broken, scale, guiscaler, translations, quiet, tool_list,
--- timeline, debug_windows, debug_tags, dance_music.
+-- timeline, debug_windows, debug_tags, dance_music, music_resync, own_music, debug_replay, actor_tags.
 -- Prints PASS <scenario>.
 local scenario, tabFile, addonDir = arg[1], arg[2], arg[3]
 assert(scenario and tabFile and addonDir, "usage: motion_tab_harness.lua <scenario> <tab> <addon dir>")
@@ -189,6 +189,8 @@ function Panel:Close() self:Remove() end
 function Panel:GetCanvas() return self end
 function Panel:Dock(side) self.dock = side end
 function Panel:SetZPos(z) self.zpos = z end
+-- Derma reorders the children; here the panel's place in the creation order moves right after the other's.
+function Panel:MoveToAfter(other) self.serial = other.serial + 0.5 end
 function Panel:DockMargin(l, t, r, b) self.margin = { l, t, r, b } end
 function Panel:GetDockMargin() local m = rawget(self, "margin") or { 0, 0, 0, 0 } return m[1], m[2], m[3], m[4] end
 function Panel:DockPadding(l, t, r, b) self.padding = { l, t, r, b } end
@@ -353,6 +355,8 @@ local function load_addon(withBuilders)
     include = function(path) return dofile(addonDir .. "/" .. assert(path:match("^mmd_vmd_npc/(.+)$"), path)) end
     assert(loadstring(text:sub(first, last), "@sh_core.lua"))()
     include = function() return nil end
+    -- The dances' music (ADR 0433, ADR 0434), included by the autorun before the menu.
+    dofile(addonDir .. "/cl_music.lua")
     dofile(addonDir .. "/cl_menu.lua")
     dofile(addonDir .. "/cl_import_data.lua")
     dofile(addonDir .. "/cl_import_bake.lua")
@@ -569,9 +573,11 @@ elseif scenario == "windows" then
     local root = flow(frame, FILL)[1]
     local order = {}
     for _, child in ipairs(flow(root)) do order[#order + 1] = child.class .. ":" .. child.dock end
-    -- As before: the bar, the list, then the strips below it from the bottom up.
-    equal(table.concat(order, " "), "DPanel:4 DLabel:5 DPanel:5 DPanel:5 DPanel:5 DPanel:5 DListView:1", "manager window layout")
-    local controls = flow(root, BOTTOM)[5]
+    -- As before: the bar, the list, then the strips below it from the bottom up; the player's own music (ADR 0434)
+    -- right above the offset's strip.
+    equal(table.concat(order, " "), "DPanel:4 DLabel:5 DPanel:5 DPanel:5 DPanel:5 DPanel:5 DPanel:5 DListView:1", "manager window layout")
+    assert(#find_all(flow(root, BOTTOM)[3], function(p) return p.text == "Choose Your Music…" end) == 1, "the own music strip is not above the offset's")
+    local controls = flow(root, BOTTOM)[6]
     local buttons = {}
     for _, b in ipairs(flow(controls)) do buttons[#buttons + 1] = b.text end
     equal(table.concat(buttons, "|"), "Debug|Build Selected|Play Built|☆ Add To Wheel|Rename|Stop|Clear This Model|Clear All Models For Motion|Delete Motion + Music", "manager window actions")
@@ -941,19 +947,24 @@ elseif scenario == "debug_tags" then
         GetKeyName = function() return nil end, LookupBinding = function() return "c" end }
     function LocalPlayer() return { valid = true, IsTyping = function() return false end } end
     local tags, outlines, bars = 0, 0, 0
-    cam = { Start3D2D = function() tags = tags + 1 end, End3D2D = noop }
     halo = { Add = function() outlines = outlines + 1 end }
     draw.RoundedBox = function() bars = bars + 1 end
-    function EyeAngles() return Angle(0, 0, 0) end
-    local actor = { valid = true, OBBMins = function() return Vector(0, 0, 0) end,
-        OBBMaxs = function() return Vector(0, 0, 72) end, LocalToWorld = function(_, v) return v end }
+    -- The tags are drawn on the screen (HUDPaint): one title a tag.
+    draw.SimpleText = function(text) if tostring(text):sub(1, 1) == "#" then tags = tags + 1 end end
+    local point = { x = 0, y = 0, z = 86, Distance = function() return 100 end,
+        ToScreen = function() return { x = 960, y = 540, visible = true } end }
+    function EyePos() return point end
+    function GetViewEntity() return { valid = true } end
+    util.TraceLine = function() return { Hit = false } end
+    local actor = { valid = true, OBBMins = function() return Vector(0, 0, 0) end, IsDormant = function() return false end,
+        OBBMaxs = function() return Vector(0, 0, 72) end, LocalToWorld = function() return point end }
     MMDVMDNPC.AssignedActors = { order = { actor }, byEnt = { [actor] = { index = 1, motionID = "m", status = "built",
         first = true } } }
     MMDVMDNPC.BuildStatus = { status = "building", progress = 0.5, message = "m" }
     convar_set("mmd_vmd_npc_show_halos", "1")
     local function draw_all()
         tags, outlines, bars = 0, 0, 0
-        hooks.PostDrawTranslucentRenderables.MMDVMDNPCAssignedActorLabels()
+        hooks.HUDPaint.MMDVMDNPCAssignedActorLabels()
         hooks.PreDrawHalos.MMDVMDNPCAssignedActorHalos()
         hooks.HUDPaint.MMDVMDNPCBuildProgressHUD()
         return tags, outlines, bars
@@ -1026,6 +1037,435 @@ elseif scenario == "dance_music" then
     npc(43)
     hooks.Think.MMDVMDNPCAudioFollow()
     equal(early.volume, 1, "the music once its dancer arrived")
+elseif scenario == "music_resync" then
+    -- ADR 0433 (the user's report of 2026-12-20): a hitch left the music ahead of the dance for good. Each client keeps
+    -- its song where the dance is: a big drift is put back once, a small one only once it lasts, a hitch's own frame
+    -- is not read, a pause and a resume move with the dance's epoch, the song waits while the game stands still and
+    -- until its offset is reached.
+    load_addon(false)
+    named_timers()
+    string.Replace = string.Replace or function(s, a, b) return (s:gsub(a:gsub("%p", "%%%0"), (b:gsub("%%", "%%%%")))) end
+    string.StartWith = string.StartWith or function(s, p) return s:sub(1, #p) == p end
+    MMDVMDNPC.NormalizeMotionID = function(id) id = tostring(id or ""):lower() return id ~= "" and id or nil end
+    GMOD_CHANNEL_STOPPED, GMOD_CHANNEL_PLAYING, GMOD_CHANNEL_PAUSED = 0, 1, 2
+    local cur, real = 100, 500
+    function CurTime() return cur end
+    function RealTime() return real end
+    function SysTime() return real end
+    local channels = {}
+    -- One frame: the game's clock moves by game, real time by wall, a playing song by song (real time by default).
+    local function frame(game, wall, song)
+        wall = wall or game
+        cur, real = cur + game, real + wall
+        for _, c in ipairs(channels) do if c.state == GMOD_CHANNEL_PLAYING then c.pos = c.pos + (song or wall) end end
+        hooks.Think.MMDVMDNPCAudioFollow()
+    end
+    -- Frames of a sixtieth of a second, every clock alike.
+    local function run(seconds)
+        for _ = 1, math.max(1, math.floor(seconds * 60 + 0.5)) do frame(1 / 60) end
+    end
+    local function at(x) return { x = x, y = 0, z = 0, Distance = function(a, b) return math.abs(a.x - b.x) end } end
+    local dancer = { valid = true, GetPos = function() return at(0) end }
+    function Entity(index) return index == 42 and dancer or { valid = false } end
+    function LocalPlayer() return { valid = true, GetPos = function() return at(10) end } end
+    -- Where a seek lands (exactly by default).
+    local land = function(t) return t end
+    sound = { PlayFile = function(path, _, callback)
+        local c = { valid = true, state = GMOD_CHANNEL_STOPPED, pos = 0, seeks = {}, path = path }
+        function c:Play() self.state = GMOD_CHANNEL_PLAYING end
+        function c:Pause() self.state = GMOD_CHANNEL_PAUSED end
+        function c:Stop() self.state, self.stopped = GMOD_CHANNEL_STOPPED, true end
+        function c:SetVolume(v) self.volume = v end
+        function c:SetTime(t) self.pos = land(t) self.seeks[#self.seeks + 1] = t end
+        function c:GetTime() return self.pos end
+        function c:GetLength() return 600 end
+        function c:GetState() return self.state end
+        channels[#channels + 1] = c
+        callback(c)
+    end }
+    local function close(a, b, what, tolerance)
+        assert(math.abs(a - b) < (tolerance or 1e-6), what .. ": " .. tostring(a) .. " ~= " .. tostring(b))
+    end
+
+    -- A dance started now with the song at its start; the epoch at full precision wins over the float.
+    receive("mmdvmd_audio_start", 7, "music/song.mp3", 42, 0, cur - 0.002, 1, "other", cur)
+    flush_named()
+    local c = channels[1]
+    assert(c and c.state == GMOD_CHANNEL_PLAYING, "the music did not start")
+    equal(#c.seeks, 0, "a song at its start was moved")
+    local state = MMDVMDNPC.AudioChannels[7]
+    close(state.startTime, cur, "the start's epoch")
+    run(2)
+    equal(#c.seeks, 0, "a song in place was moved")
+    -- A small drift stays.
+    c.pos = c.pos + 0.05
+    run(0.5)
+    equal(#c.seeks, 0, "a drift under the threshold was corrected")
+    c.pos = c.pos - 0.05
+    -- A hitch of 1.5 s inside a frame, before this hook: the song has played on, the game's clock catches up only in the
+    -- next frame, by the half second Source allows a frame (measured in the PoC). The hitch's frame is not read, and the
+    -- next one puts the song where the dance is, once.
+    frame(1 / 60, 1.5)
+    equal(#c.seeks, 0, "the song was read in the hitch's own frame")
+    frame(0.5, 1 / 60)
+    equal(#c.seeks, 1, "the song stayed ahead after a hitch")
+    close(c.pos, cur - state.startTime, "the song was not put where the dance is")
+    equal(state.resyncs, 1, "the correction was not counted")
+    run(1)
+    equal(#c.seeks, 1, "the song was moved again after the hitch")
+    -- A half second hitch costs the game nothing: the song is not moved at all.
+    frame(1 / 60, 0.5)
+    frame(0.5, 1 / 60)
+    run(1)
+    equal(#c.seeks, 1, "a hitch that cost the game nothing moved the song")
+    -- A drift between the thresholds is corrected once it lasts.
+    c.pos = c.pos + 0.2
+    frame(1 / 60)
+    equal(#c.seeks, 1, "a middling drift was corrected at once")
+    run(0.1)
+    equal(#c.seeks, 1, "a middling drift was corrected before it lasted")
+    run(0.15)
+    equal(#c.seeks, 2, "a lasting middling drift was not corrected")
+    close(c.pos, cur - state.startTime, "the lasting drift was not put back")
+
+    -- The server pauses the dance; five seconds later it resumes with its epoch moved on by the pause.
+    run(0.5)
+    receive("mmdvmd_audio_pause", 7, true, state.startTime)
+    equal(c.state, GMOD_CHANNEL_PAUSED, "the pause did not pause the song")
+    local heldAt = c.pos
+    run(5)
+    equal(c.pos, heldAt, "a paused song moved")
+    receive("mmdvmd_audio_pause", 7, false, state.startTime + 5)
+    equal(c.state, GMOD_CHANNEL_PLAYING, "the resume did not play the song")
+    close(c.pos, cur - state.startTime, "the resumed song is not where the dance is")
+    close(c.pos, heldAt, "the resume moved the song", 0.02)
+
+    -- The game stands still (single player's pause menu, where Think stops and PostRender goes on): the song waits,
+    -- and goes on where the dance is.
+    run(0.5)
+    local seeks = #c.seeks
+    local function paused_frame()
+        real = real + 1 / 60
+        for _, ch in ipairs(channels) do if ch.state == GMOD_CHANNEL_PLAYING then ch.pos = ch.pos + 1 / 60 end end
+        hooks.PostRender.MMDVMDNPCAudioFollow()
+    end
+    for _ = 1, 12 do paused_frame() end
+    equal(c.state, GMOD_CHANNEL_PAUSED, "the song played on while the game stood still")
+    for _ = 1, 180 do paused_frame() end
+    frame(1 / 60)
+    equal(c.state, GMOD_CHANNEL_PLAYING, "the song did not go on with the game")
+    close(c.pos, cur - state.startTime, "the song did not go on where the dance is")
+    equal(#c.seeks, seeks + 1, "not one seek after the game's pause")
+
+    -- A negative offset: the dance starts two seconds into the song.
+    receive("mmdvmd_audio_start", 8, "music/song.mp3", 42, -2, cur, 1, "other", cur)
+    flush_named()
+    local early = channels[2]
+    close(early.pos, 2, "a negative offset did not start the song two seconds in")
+    -- A positive offset: the song waits three seconds; a start that came early waits for it.
+    receive("mmdvmd_audio_start", 9, "music/song.mp3", 42, 3, cur, 1, "other", cur)
+    flush_named()
+    local late = channels[3]
+    frame(1 / 60)
+    equal(late.state, GMOD_CHANNEL_PAUSED, "a song started before its offset played")
+    run(3)
+    equal(late.state, GMOD_CHANNEL_PLAYING, "the song did not start at its offset")
+    assert(late.pos < 0.1, "the song did not start at its beginning: " .. tostring(late.pos))
+    -- The game's time scale: the song plays at the game's speed.
+    convar_set("host_timescale", "0.5")
+    local rated
+    late.SetPlaybackRate = function(_, r) rated = r end
+    frame(1 / 60)
+    equal(rated, 0.5, "the song did not follow the game's time scale")
+    convar_set("host_timescale", "1")
+
+    -- A seek on a playing channel lands behind its aim while the buffer refills (0.1 s here): the next seek aims that much
+    -- ahead, and the song stays.
+    land = function(t) return t - 0.1 end
+    receive("mmdvmd_audio_start", 11, "music/song.mp3", 42, 0, cur - 50, 1, "other", cur - 50)
+    flush_named()
+    local lagging = channels[#channels]
+    run(2)
+    local behind = MMDVMDNPC.AudioChannels[11]
+    assert(#lagging.seeks <= 2, "seeks followed each other: " .. #lagging.seeks)
+    close(lagging.pos, cur - behind.startTime, "the second seek did not land in place", 0.02)
+    close(behind.seekBias, 0.1, "the seek's landing was not learnt", 0.01)
+    local settled = #lagging.seeks
+    run(5)
+    equal(#lagging.seeks, settled, "a song in place was moved again")
+    -- A channel whose seeks land 0.12 s behind whatever they aim at keeps that drift after two tries.
+    land = function() return (cur - (cur - 50)) - 0.12 end
+    local stubbornStart = cur - 50
+    land = function() return (cur - stubbornStart) - 0.12 end
+    receive("mmdvmd_audio_start", 12, "music/song.mp3", 42, 0, stubbornStart, 1, "other", stubbornStart)
+    flush_named()
+    local stubborn = channels[#channels]
+    run(3)
+    local tries = #stubborn.seeks
+    assert(tries <= 3, "seeks followed each other for a drift they could not remove: " .. tries)
+    run(5)
+    equal(#stubborn.seeks, tries, "the channel kept seeking")
+    -- A hitch is still corrected on it.
+    frame(1 / 60, 1.5)
+    frame(0.5, 1 / 60)
+    equal(#stubborn.seeks, tries + 1, "a hitch was not corrected on a channel with a wider tolerance")
+
+    -- A start with no music of its own plays nothing.
+    local count = #channels
+    receive("mmdvmd_audio_start", 10, "", 42, 0, cur, 1, "other", cur)
+    flush_named()
+    equal(#channels, count, "a dance without music played something")
+elseif scenario == "own_music" then
+    -- ADR 0434 (the user's request of 2026-12-20): a player's own music for a dance, chosen through the importer's file
+    -- access, copied to this computer's data and kept with its own offset; it plays instead of the dance's music (or
+    -- gives a dance without music one), and Use the dance's music goes back.
+    local available = true
+    local picks = file_access(function() return available end)
+    load_addon(true)
+    named_timers()
+    string.Replace = string.Replace or function(s, a, b) return (s:gsub(a:gsub("%p", "%%%0"), (b:gsub("%%", "%%%%")))) end
+    string.StartWith = string.StartWith or function(s, p) return s:sub(1, #p) == p end
+    MMDVMDNPC.NormalizeMotionID = function(id) id = tostring(id or ""):lower() return id ~= "" and id or nil end
+    local disk = {}
+    file.Write = function(p, v) disk[p] = v end
+    file.Append = function(p, v) disk[p] = (disk[p] or "") .. v end
+    file.Exists = function(p) return disk[p] ~= nil end
+    file.Size = function(p) return disk[p] and #disk[p] or -1 end
+    file.Delete = function(p) disk[p] = nil end
+    file.Rename = function(a, b) if not disk[a] then return false end disk[b], disk[a] = disk[a], nil return true end
+    local changed = {}
+    hook.Add("MMDVMDNPCOwnMusicChanged", "test", function(id) changed[#changed + 1] = id end)
+    local Music = MMDVMDNPC.Music
+    assert(Music and Music.CanChooseOwn(), "file access is there, yet the choice is not")
+    local answers = {}
+    Music.ChooseOwn("m", function(ok, message) answers[#answers + 1] = { ok, message } end)
+    equal(#picks, 1, "no file dialog")
+    equal(picks[1].request.multiple, false, "one file at a time")
+    -- The file arrives in two parts.
+    local parts = { "OggS" .. string.rep("a", 6), string.rep("b", 6) }
+    local item = { name = "mine.ogg", Read = function(_, opts, done)
+        local index = opts.offset == 0 and 1 or 2
+        done(true, parts[index], { size = 16, eof = index == 2 })
+    end }
+    picks[1].done(true, { item }, {})
+    equal(#answers, 1, "the choice did not answer")
+    assert(answers[1][1], "the copy failed: " .. tostring(answers[1][2]))
+    equal(disk["mmd_vmd_npc/own_music/m.ogg"], parts[1] .. parts[2], "the copy is not the file")
+    equal(changed[1], "m", "no change was announced")
+    local sound, offset, own = Music.ForMotion("m", "data/mmd_vmd_npc/music/m.mp3", 0.5)
+    equal(sound, "data/mmd_vmd_npc/own_music/m.ogg", "the dance's music played instead of the player's")
+    equal(offset, 0, "the player's music took the dance's offset")
+    assert(own, "not marked as the player's")
+    assert(Music.HasOwn("m") and not Music.HasOwn("n"), "the list's marks")
+    assert(Music.SetOwnOffset("m", 2.5), "the offset was not kept")
+    equal(select(2, Music.ForMotion("m", "", 0)), 2.5, "the player's offset")
+    Music.SetOwnOffset("m", 100)
+    equal(select(2, Music.ForMotion("m", "", 0)), Music.OwnOffsetLimit, "the offset is not limited")
+    assert(not Music.SetOwnOffset("n", 1), "an offset for music never chosen")
+    -- An audio file of another type is refused, and the earlier choice stays.
+    Music.ChooseOwn("m", function(ok, message) answers[#answers + 1] = { ok, message } end)
+    picks[2].done(true, { { name = "notes.txt", Read = function(_, _, done) done(true, "hello", { size = 5, eof = true }) end } }, {})
+    assert(not answers[2][1], "a file that is no audio was taken")
+    for path in pairs(disk) do assert(not path:find("_new", 1, true), "a refused copy left " .. path) end
+    -- A read that fails half way keeps the earlier copy whole.
+    Music.ChooseOwn("m", function(ok, message) answers[#answers + 1] = { ok, message } end)
+    picks[3].done(true, { { name = "broken.ogg", Read = function(_, opts, done)
+        if opts.offset == 0 then done(true, "OggS" .. string.rep("z", 6), { size = 20, eof = false }) else done(false, "gone") end
+    end } }, {})
+    assert(not answers[3][1], "a half-read file was taken")
+    equal(disk["mmd_vmd_npc/own_music/m.ogg"], parts[1] .. parts[2], "a half-read file spoiled the earlier copy")
+    for path in pairs(disk) do assert(not path:find("_new", 1, true), "a half-read copy left " .. path) end
+    equal(Music.ForMotion("m", "", 0), "data/mmd_vmd_npc/own_music/m.ogg", "a refused file replaced the choice")
+
+    -- The Motion Manager: its line says which music plays, the offset field edits the player's music's offset.
+    local root = new_panel("DPanel")
+    MMDVMDNPC.BuildMotionManager(root, {})
+    details({ { "m", true }, { "n", false } })
+    flush_timers()
+    local list = created_of("DListView")[1]
+    local musicColumn
+    for i, column in ipairs(list.Columns) do if column.text == "Music" then musicColumn = i end end
+    equal(list.lines[1]:GetColumnText(musicColumn), "yours", "the list does not show the player's music")
+    list:SelectItem(list.lines[1])
+    assert(has_text(root, "Plays your music: mine.ogg (only on this computer; other players hear the dance's own music)."), "the line does not name the player's music")
+    local offsetEntry = created_of("DNumberWang")[1]
+    equal(offsetEntry.value, Music.OwnOffsetLimit, "the field does not show the player's offset")
+    local saves = sent_count("mmdvmd_audio_settings_save")
+    offsetEntry.value = 1.25
+    by_text(root, "Save Offset", "DButton"):DoClick()
+    equal(sent_count("mmdvmd_audio_settings_save"), saves, "the player's offset went to the server")
+    equal(select(2, Music.ForMotion("m", "", 0)), 1.25, "Save Offset did not keep the player's offset")
+    -- Use the dance's music: the file goes, the dance's music and offset are back.
+    MMDVMDNPC.AudioOffsets.m = 0.75
+    by_text(root, "Use the Dance's Music", "DButton"):DoClick()
+    equal(disk["mmd_vmd_npc/own_music/m.ogg"], nil, "the player's file stayed")
+    equal(Music.ForMotion("m", "data/x.mp3", 0.5), "data/x.mp3", "the player's music still plays")
+    equal(offsetEntry.value, 0.75, "the field did not go back to the dance's offset")
+    flush_timers()
+    equal(list.lines[1]:GetColumnText(musicColumn), "no", "the list still shows the player's music")
+    -- Without file access: the line says why, and Choose opens the window that explains it.
+    available = false
+    local resolved = 0
+    MMDVMDNPC.OpenImporterResolve = function() resolved = resolved + 1 end
+    hook.Run("MMDVMDNPCImportAvailabilityChanged")
+    assert(#find_all(root, function(p) return p.text:find("Choosing a file is not available here: turned off", 1, true) ~= nil end) == 1,
+        "the line does not say why the choice is not available")
+    by_text(root, "Choose Your Music…", "DButton"):DoClick()
+    equal(resolved, 1, "Choose did not explain itself without file access")
+    equal(#picks, 3, "a dialog opened without file access")
+    -- Without the importer at all.
+    mmdhl = nil
+    assert(not Music.CanChooseOwn(), "no file access, yet a choice")
+    -- The phrases are in every catalog.
+    for _, language in ipairs({ "en", "zh", "zh-tw", "ja", "ko", "fr", "ru", "ar", "es" }) do
+        for _, phrase in ipairs({ "mmd_vmd_npc.own_music.choose", "mmd_vmd_npc.own_music.choose_tip", "mmd_vmd_npc.own_music.use_dance",
+            "mmd_vmd_npc.own_music.use_dance_tip", "mmd_vmd_npc.own_music.status_own_fmt", "mmd_vmd_npc.own_music.status_dance",
+            "mmd_vmd_npc.own_music.unavailable_fmt", "mmd_vmd_npc.own_music.offset_help", "mmd_vmd_npc.own_music.column",
+            "mmd_vmd_npc.own_music.no_importer", "mmd_vmd_npc.own_music.chosen_fmt", "mmd_vmd_npc.own_music.picker_title",
+            "mmd_vmd_npc.own_music.purpose", "mmd_vmd_npc.debug.play_from", "mmd_vmd_npc.debug.play_from_tip",
+            "mmd_vmd_npc.debug.stop_replay", "mmd_vmd_npc.debug.stop_replay_tip" }) do
+            local text = MMDVMDNPC.I18N[language] and rawget(MMDVMDNPC.I18N[language], phrase)
+            assert(isstring(text) and text ~= "", language .. " has no " .. phrase)
+            assert(language == "en" or text ~= MMDVMDNPC.I18N.en[phrase], language .. " keeps the English " .. phrase)
+            if phrase:find("_fmt", 1, true) then
+                local _, n = text:gsub("%%s", "")
+                equal(n, 1, language .. " " .. phrase .. " takes one value")
+            end
+        end
+    end
+elseif scenario == "debug_replay" then
+    -- ADR 0435 (the user's request of 2026-12-20): the debug window starts the dance at a frame; the timeline follows
+    -- it, a preview step stops it, and when it stops the window shows the frame it stopped at.
+    load_addon(true)
+    named_timers()
+    Panel.Label = false
+    local cur = 100
+    function CurTime() return cur end
+    -- sh_core's, which the request's settings call.
+    MMDVMDNPC.NormalizeTravelSettings = function() return 100, 100, 0 end
+    local writes = {}
+    for _, name in ipairs({ "WriteString", "WriteBool", "WriteFloat", "WriteInt", "WriteUInt", "WriteDouble" }) do
+        net[name] = function(value) writes[#writes + 1] = value end
+    end
+    MMDVMDNPC.OpenDebugMenu("m", -1)
+    local frame = MMDVMDNPC.DebugFrame
+    assert(IsValid(frame.PlayFrom) and IsValid(frame.StopReplay), "the window's Play From Frame and Stop Dance")
+    equal(frame.PlayFrom.text, "Play From Frame", "the button's text")
+    local args = { true, "m", "", 0, 120, 30, 29, 31, 30, 4.0, 0, 0, "Reference", "reference", "", 0, 0 }
+    receive("mmdvmd_debug_response", unpack(args))
+    frame.FrameEntry:SetValue("45")
+    writes = {}
+    local plays = sent_count("mmdvmd_play_request")
+    frame.PlayFrom:DoClick()
+    equal(sent_count("mmdvmd_play_request"), plays + 1, "no play request")
+    equal(writes[1], "m", "the request does not name the window's motion")
+    equal(writes[#writes], 45, "the request does not end with the frame")
+    -- The previous dance's stop, before this one's countdown, leaves the replay alone.
+    local dancer = { valid = true }
+    receive("mmdvmd_play_status", "stopped", "playback stopped", dancer, 5, 0, cur)
+    assert(frame.danceReplay, "the previous dance's stop ended the replay")
+    receive("mmdvmd_play_status", "countdown", "starts in 2.0", dancer, 5, 0, cur)
+    -- Playing: the epoch puts frame 45 now; a second later the timeline shows frame 75.
+    receive("mmdvmd_play_status", "playing", "built/m.json", dancer, 5, cur - 1.5, cur)
+    cur = cur + 1
+    frame:Think()
+    equal(frame.Timeline:GetValue(), 75, "the timeline does not follow the dance")
+    local debugRequests = sent_count("mmdvmd_debug_request")
+    equal(sent_count("mmdvmd_debug_request"), debugRequests, "following the dance asked for frames")
+    -- Paused, the timeline holds.
+    receive("mmdvmd_play_status", "paused", "playback paused", dancer, 5, 0, cur)
+    cur = cur + 1
+    frame:Think()
+    equal(frame.Timeline:GetValue(), 75, "the timeline moved while the dance was paused")
+    receive("mmdvmd_play_status", "playing", "playback resumed", dancer, 5, cur - 2.5, cur)
+    frame:Think()
+    equal(frame.Timeline:GetValue(), 75, "the resumed dance is not on its frame")
+    -- Stop Dance a second later, the window hidden meanwhile (its Think does not run): the stop goes out, and the
+    -- window shows the frame the dance stopped at, from its epoch, once it has.
+    cur = cur + 1
+    local stops = sent_count("mmdvmd_stop_request")
+    frame.StopReplay:DoClick()
+    equal(sent_count("mmdvmd_stop_request"), stops + 1, "Stop Dance sent no stop")
+    receive("mmdvmd_play_status", "stopped", "playback stopped", dancer, 5, 0, cur)
+    assert(not frame.danceReplay, "the stop did not end the replay")
+    equal(frame.RequestedFrame, 105, "the window does not show the frame the dance stopped at")
+    -- A preview step during a replay stops the dance first.
+    frame.PlayFrom:DoClick()
+    receive("mmdvmd_play_status", "countdown", "starts in 2.0", dancer, 5, 0, cur)
+    stops = sent_count("mmdvmd_stop_request")
+    frame.Next:DoClick()
+    equal(sent_count("mmdvmd_stop_request"), stops + 1, "a preview step left the dance playing")
+    assert(not frame.danceReplay, "a preview step kept the replay")
+    -- A motion not built for the actor: the replay ends with the server's answer.
+    frame.PlayFrom:DoClick()
+    receive("mmdvmd_play_status", "missing_build", "not built", NULL or { valid = false }, 0, 0, cur)
+    assert(not frame.danceReplay, "a missing build kept the replay")
+    -- The frame is limited to the motion.
+    frame.FrameEntry:SetValue("9999")
+    writes = {}
+    frame.PlayFrom:DoClick()
+    equal(writes[#writes], 120, "a frame past the end was asked for")
+elseif scenario == "actor_tags" then
+    -- The lead's finding of 2026-12-20: the tags over the actors are drawn on the screen (HUDPaint), not in the world,
+    -- where draw.RoundedBox's corner texture ended path tracing for the frame; behind the camera, a wall or the edge of
+    -- the screen they are left out, far ones fade, and none while the actor dances.
+    load_addon(true)
+    local V = {}
+    V.__index = V
+    local function vec(x, y, z) return setmetatable({ x = x, y = y, z = z }, V) end
+    function V:Distance(o) return math.sqrt((self.x - o.x) ^ 2 + (self.y - o.y) ^ 2 + (self.z - o.z) ^ 2) end
+    local screen = { x = 960, y = 540, visible = true }
+    function V:ToScreen() return screen end
+    function Vector(x, y, z) return vec(x or 0, y or 0, z or 0) end
+    local eye = vec(0, 0, 0)
+    function EyePos() return eye end
+    function GetViewEntity() return { valid = true } end
+    function LocalPlayer() return { valid = true } end
+    local wall, traces = false, 0
+    util.TraceLine = function() traces = traces + 1 return { Hit = wall } end
+    local now = 10
+    function RealTime() return now end
+    local actor = { valid = true, OBBMaxs = function() return vec(0, 0, 72) end, IsDormant = function() return false end }
+    actor.LocalToWorld = function(_, v) return vec(actor.x or 100, 0, v.z) end
+    MMDVMDNPC.AssignedActors = { order = { actor }, byEnt = { [actor] = { index = 1, motionID = "m", status = "built", first = true } } }
+    local drawn
+    draw.SimpleText = function(text, _, _, _, color) if tostring(text):sub(1, 1) == "#" then drawn = color end end
+    local function tag()
+        drawn = nil
+        hooks.HUDPaint.MMDVMDNPCAssignedActorLabels()
+        return drawn
+    end
+    assert(not (hooks.PostDrawTranslucentRenderables and hooks.PostDrawTranslucentRenderables.MMDVMDNPCAssignedActorLabels),
+        "the tags are still drawn in the world")
+    assert(tag(), "no tag over the actor")
+    equal(tag().a, 255, "a near tag faded")
+    -- Behind the camera, off the screen: none.
+    screen.visible = false
+    assert(not tag(), "a tag behind the camera")
+    screen = { x = 5000, y = 540, visible = true }
+    assert(not tag(), "a tag off the screen")
+    screen = { x = 960, y = 540, visible = true }
+    -- Behind a wall: none, with one trace a tenth of a second.
+    now = now + 1
+    wall = true
+    traces = 0
+    assert(not tag(), "a tag behind a wall")
+    tag() tag()
+    equal(traces, 1, "more than one trace a tenth of a second")
+    now = now + 0.2
+    wall = false
+    assert(tag(), "the tag did not come back once the wall was gone")
+    -- Far away: it fades, then goes.
+    actor.x = 1500
+    now = now + 0.2
+    local faded = tag()
+    assert(faded and faded.a > 0 and faded.a < 255, "a far tag did not fade")
+    actor.x = 1900
+    assert(not tag(), "a tag past the fade")
+    actor.x = 100
+    -- While its motion plays: none.
+    MMDVMDNPC.ActivePlaybackEnts[actor] = true
+    assert(not tag(), "a tag over a dancing actor")
 else
     error("unknown scenario " .. tostring(scenario))
 end

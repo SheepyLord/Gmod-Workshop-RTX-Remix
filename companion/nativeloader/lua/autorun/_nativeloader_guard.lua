@@ -635,6 +635,7 @@ lua/mmd_vmd_npc/cl_import_data.lua
 lua/mmd_vmd_npc/cl_importer.lua
 lua/mmd_vmd_npc/cl_light_gain.lua
 lua/mmd_vmd_npc/cl_menu.lua
+lua/mmd_vmd_npc/cl_music.lua
 lua/mmd_vmd_npc/cl_radial.lua
 lua/mmd_vmd_npc/i18n/ar.lua
 lua/mmd_vmd_npc/i18n/en.lua

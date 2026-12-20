@@ -80,6 +80,18 @@ class MotionServerTests(unittest.TestCase):
         # ADR 0259: a build solved on one carrier is written under the build model's name and found by the others.
         self.run_lua('build_model')
 
+    def test_a_dance_starts_at_the_frame_the_debug_window_asks_for(self):
+        # ADR 0435: the epoch moves back by the frames skipped; other requests start at the first frame.
+        self.run_lua('play_from_frame')
+
+    def test_a_dances_music_messages_carry_its_motion_and_epoch(self):
+        # ADRs 0433 and 0434: every client keeps its song where the dance is and may play its own music.
+        self.run_lua('audio_messages')
+
+    def test_a_preview_frame_does_not_reset_a_dancer(self):
+        # ADR 0435: a debug frame still on its way when the window's dance starts leaves the dance's pose alone.
+        self.run_lua('debug_apply_dancing')
+
     def test_the_main_chunk_stays_below_luas_local_limit(self):
         # sv_commands.lua's main chunk is near Lua's 200 locals: LuaJIT refuses to load it past that.
         result = subprocess.run([LUAJIT, '-e', f"assert(loadfile([[{ADDON / 'sv_commands.lua'}]]))"],

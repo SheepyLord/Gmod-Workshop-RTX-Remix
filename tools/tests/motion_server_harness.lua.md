@@ -11,7 +11,7 @@ luajit tools\tests\motion_server_harness.lua <scenario> packages\character-motio
 
 Scenarios: `select`, `play`, `reset`, `stop_all`, `disconnect`, `debug_rate`, `cvar_shutdown`, `cvar_crash`,
 `cvar_lua`, `cvar_admin`, `built_budget`, `build_limits`, `keep_flexes`, `ragdoll_collision`, `built_flags`,
-`details_walk`, `build_model` (what each checks: the table in [test_motion_server.py.md](test_motion_server.py.md)). The cvar
+`details_walk`, `build_model`, `play_from_frame`, `audio_messages`, `debug_apply_dancing` (what each checks: the table in [test_motion_server.py.md](test_motion_server.py.md)). The cvar
 scenarios load the file a second time, with the same `data/` and cvars, for the next map's Lua state. The budget
 scenarios lower the limits through `MMDVMDNPC.Guard`.
 
@@ -29,6 +29,12 @@ Scenario `build_model` (ADR 0259, 2026-11-22): `BuildModelKey`, `SameBuildModel`
 [motion_skeleton_harness.lua](motion_skeleton_harness.lua.md)); a build is driven to its end through
 `mmdvmd_build_frame_result`, then danced, invalidated through `mmdvmd_flex_override_clear` and cleared through
 `ClearBuiltForPlayer`, with `file.Find` and `BuiltHeader` answering for the built folder.
+
+Scenario `play_from_frame` (ADR 0435, 2026-12-20) sends the debug window's play request value by value, with
+`net.BytesLeft` answering four bytes a queued value so the optional travel settings and the frame are read.
+`audio_messages` (ADRs 0433, 0434) records what each sent message writes (`net.Start` and the `Write*` calls), so the
+music start's motion and epoch and the pause's epoch can be read back. `RecipientFilter` is a stub (every dance sends a
+music start since ADR 0434).
 
 **Output:** `PASS <scenario>`, exit 0; a failed check raises `FAIL <scenario>: <why>` (exit 1).
 **Writes:** nothing on disk.

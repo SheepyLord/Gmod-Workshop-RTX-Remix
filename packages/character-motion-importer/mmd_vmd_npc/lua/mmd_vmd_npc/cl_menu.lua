@@ -11,6 +11,7 @@ MMDVMDNPC.AssignedActors = MMDVMDNPC.AssignedActors or { order = {}, byEnt = {} 
 MMDVMDNPC.PauseStatus = MMDVMDNPC.PauseStatus or { svPause = 0, svPauseSP = 0 }
 MMDVMDNPC.AudioOffsets = MMDVMDNPC.AudioOffsets or {}
 MMDVMDNPC.AudioChannels = MMDVMDNPC.AudioChannels or {}
+local Music = MMDVMDNPC.Music or {}
 MMDVMDNPC.LocalPlaybacks = MMDVMDNPC.LocalPlaybacks or {}
 MMDVMDNPC.ActivePlaybackEnts = MMDVMDNPC.ActivePlaybackEnts or {}
 MMDVMDNPC.ClientCVarSuppressions = MMDVMDNPC.ClientCVarSuppressions or {}
@@ -2286,276 +2287,7 @@ do
     end)
 end
 
-local function stop_audio_channel(token)
-    token = tonumber(token) or 0
-    local state = MMDVMDNPC.AudioChannels[token]
-    if not state then return end
-
-    if state.timerName then timer.Remove(state.timerName) end
-    if state.channel and state.channel.Stop then state.channel:Stop() end
-    MMDVMDNPC.AudioChannels[token] = nil
-end
-
-local function stop_all_audio_channels()
-    for token in pairs(MMDVMDNPC.AudioChannels or {}) do
-        stop_audio_channel(token)
-    end
-end
-
-local function stop_audio_preview()
-    local preview = MMDVMDNPC.AudioPreview
-    MMDVMDNPC.AudioPreview = nil
-    if preview and preview.channel and preview.channel.Stop then
-        preview.channel:Stop()
-    end
-end
-
-local function audio_file_candidates(soundPath)
-    soundPath = tostring(soundPath or "")
-    soundPath = string.Replace(soundPath, "\\", "/")
-    soundPath = string.gsub(soundPath, "^/+", "")
-    if soundPath == "" then return {} end
-
-    local out = {}
-    local seen = {}
-    local function add(path)
-        path = tostring(path or "")
-        if path ~= "" and not seen[path] then
-            seen[path] = true
-            out[#out + 1] = path
-        end
-    end
-
-    if string.StartWith(soundPath, "sound/") then
-        add(soundPath)
-        add(string.sub(soundPath, 7))
-    else
-        add("sound/" .. soundPath)
-        add(soundPath)
-    end
-
-    return out
-end
-
-local function play_audio_file_candidates(soundPath, flags, callback)
-    local candidates = audio_file_candidates(soundPath)
-    local index = 1
-
-    local function try_next(lastErrID, lastErrName, lastFilename)
-        local filename = candidates[index]
-        index = index + 1
-        if not filename then
-            callback(nil, lastErrID, lastErrName, lastFilename or tostring(soundPath or ""))
-            return
-        end
-
-        sound.PlayFile(filename, flags, function(channel, errID, errName)
-            if IsValid(channel) then
-                callback(channel, nil, nil, filename)
-                return
-            end
-            try_next(errID, errName, filename)
-        end)
-    end
-
-    try_next()
-end
-
-local function play_audio_preview(soundPath, offset, volume)
-    stop_audio_preview()
-    if tostring(soundPath or "") == "" then
-        print("[MMD VMD] " .. L("mmd_vmd_npc.error.no_imported_music"))
-        return
-    end
-
-    local seek = math.max(0, -(tonumber(offset) or 0))
-    volume = math.Clamp(tonumber(volume) or MMDVMDNPC.DefaultMusicVolume or 1, 0, 2)
-    play_audio_file_candidates(soundPath, "noplay", function(channel, errID, errName)
-        if not IsValid(channel) then
-            print("[MMD VMD] " .. LF("mmd_vmd_npc.console.failed_preview_music_fmt", tostring(errName or errID or L("mmd_vmd_npc.ui.unknown", "unknown"))))
-            return
-        end
-        MMDVMDNPC.AudioPreview = { channel = channel }
-        if seek > 0 and channel.SetTime then channel:SetTime(seek) end
-        if channel.SetVolume then channel:SetVolume(volume) end
-        channel:Play()
-    end)
-end
-
--- Music spatialization. In the default omnidirectional mode the channel is 2D
--- (equal in both ears — the engine's audio listener follows the animated
--- camera, and a swooping camera makes true 3D audio swirl around the head) and
--- the volume is driven manually from the PLAYER's distance to the dancer:
--- full volume inside mmd_vmd_npc_music_range, then a sharp quadratic fade to
--- silence across mmd_vmd_npc_music_fade. Unchecking the option restores true
--- 3D positional audio using the same range/fade values.
-local function music_omni_enabled()
-    local cvar = GetConVar("mmd_vmd_npc_music_omni")
-    if not cvar then return true end
-    return cvar:GetBool()
-end
-
-local function music_range_settings()
-    local rangeCvar = GetConVar("mmd_vmd_npc_music_range")
-    local fadeCvar = GetConVar("mmd_vmd_npc_music_fade")
-    local range = math.max(0, rangeCvar and rangeCvar:GetFloat() or 1500)
-    local fade = math.max(10, fadeCvar and fadeCvar:GetFloat() or 300)
-    return range, fade
-end
-
--- The dancer arrives as an entity index (not an entity handle): a client can
--- receive the start message before the entity is networked to it (PAS is wider
--- than PVS), and a handle read then would stay NULL forever. Re-resolving the
--- index lets the source become valid as soon as the entity appears. Once it has,
--- the music belongs to that entity alone: Source reuses entity indices, and an
--- NPC spawned later at the same index must not bring a removed dancer's song back.
-local function audio_source_entity(state)
-    if state.source ~= nil then return IsValid(state.source) and state.source or nil end
-    local index = tonumber(state.sourceEntIndex) or 0
-    if index <= 0 then return nil end
-    local ent = Entity(index)
-    if IsValid(ent) then state.source = ent return ent end
-    return nil
-end
-
-local function omni_volume_factor(state)
-    local ply = LocalPlayer()
-    if not IsValid(ply) then return 1 end
-    local src = audio_source_entity(state)
-    -- Unresolvable dancer (not networked to us / removed): gate closed. Full
-    -- volume here would play the song map-wide for players who were merely in
-    -- the potentially-audible set when it started.
-    if not src then return 0 end
-    local range, fade = music_range_settings()
-    local dist = ply:GetPos():Distance(src:GetPos())
-    if dist <= range then return 1 end
-    local t = 1 - math.Clamp((dist - range) / fade, 0, 1)
-    return t * t
-end
-
-local function play_synced_audio(token, soundPath, sourceEntIndex, offset, startTime, volume)
-    token = tonumber(token) or 0
-    if token <= 0 or tostring(soundPath or "") == "" then return end
-
-    stop_audio_channel(token)
-    offset = tonumber(offset) or 0
-    startTime = tonumber(startTime) or CurTime()
-    volume = math.Clamp(tonumber(volume) or MMDVMDNPC.DefaultMusicVolume or 1, 0, 2)
-
-    local audibleStart = startTime + math.max(0, offset)
-    local wait = math.max(0, audibleStart - CurTime())
-    local timerName = "MMDVMDNPCAudioStart_" .. tostring(token)
-    local state = {
-        token = token,
-        soundPath = soundPath,
-        sourceEntIndex = tonumber(sourceEntIndex) or 0,
-        timerName = timerName,
-        baseVolume = volume,
-    }
-    MMDVMDNPC.AudioChannels[token] = state
-
-    timer.Create(timerName, wait, 1, function()
-        if MMDVMDNPC.AudioChannels[token] ~= state then return end
-        local omni = music_omni_enabled()
-        state.omni = omni
-        play_audio_file_candidates(soundPath, omni and "noplay" or "3d noplay", function(channel, errID, errName, filename)
-            if not IsValid(channel) then
-                print("[MMD VMD] " .. LF("mmd_vmd_npc.console.failed_play_music_fmt", filename, tostring(errName or errID or L("mmd_vmd_npc.ui.unknown", "unknown"))))
-                return
-            end
-            -- A stop that raced the async file load already removed this state;
-            -- do not let the finished channel play forever as an orphan.
-            if MMDVMDNPC.AudioChannels[token] ~= state then
-                if channel.Stop then channel:Stop() end
-                return
-            end
-            state.channel = channel
-            local src = audio_source_entity(state)
-            if omni then
-                if channel.SetVolume then channel:SetVolume(volume * omni_volume_factor(state)) end
-            else
-                local range, fade = music_range_settings()
-                if channel.Set3DFadeDistance then channel:Set3DFadeDistance(range, range + fade) end
-                if channel.SetPos and src then channel:SetPos(src:GetPos()) end
-                if channel.SetVolume then channel:SetVolume(volume) end
-            end
-            local seek = math.max(0, -offset) + math.max(0, CurTime() - audibleStart)
-            if seek > 0 and channel.SetTime then channel:SetTime(seek) end
-            if not state.paused then
-                channel:Play()
-                state.playedOnce = true
-            end
-        end)
-    end)
-end
-
-net.Receive("mmdvmd_audio_start", function()
-    play_synced_audio(
-        net.ReadUInt(32),
-        net.ReadString(),
-        net.ReadUInt(16),
-        net.ReadFloat(),
-        net.ReadFloat(),
-        net.ReadFloat()
-    )
-end)
-
-net.Receive("mmdvmd_audio_stop", function()
-    stop_audio_channel(net.ReadUInt(32))
-end)
-
-net.Receive("mmdvmd_audio_pause", function()
-    local token = net.ReadUInt(32)
-    local paused = net.ReadBool()
-    local state = MMDVMDNPC.AudioChannels[tonumber(token) or 0]
-    if not state then return end
-
-    state.paused = paused == true
-    local channel = state.channel
-    if not IsValid(channel) then return end
-
-    if state.paused then
-        if channel.Pause then channel:Pause() end
-    else
-        if channel.Play then
-            channel:Play()
-            state.playedOnce = true
-        end
-    end
-end)
-
-hook.Add("Think", "MMDVMDNPCAudioFollow", function()
-    for token, state in pairs(MMDVMDNPC.AudioChannels or {}) do
-        local channel = state.channel
-        audio_source_entity(state)
-        if state.source ~= nil and not IsValid(state.source) then
-            -- The dancer died or was removed: the song ends with it, also when the
-            -- server's stop never arrives (an older server, a lost message).
-            stop_audio_channel(token)
-        elseif channel and channel.GetState and channel:GetState() == GMOD_CHANNEL_STOPPED then
-            -- A "noplay" channel reports STOPPED until its first Play(); a
-            -- channel deliberately held back because the playback was paused
-            -- before the file finished loading must not be reaped, or the
-            -- later resume finds nothing and the music never plays.
-            if state.playedOnce and not state.paused then
-                stop_audio_channel(token)
-            end
-        elseif channel then
-            if state.omni then
-                -- Volume tracks the player-to-dancer distance every frame so
-                -- range/fade convar tweaks apply live to running music.
-                if channel.SetVolume then
-                    channel:SetVolume((state.baseVolume or 1) * omni_volume_factor(state))
-                end
-            else
-                local src = audio_source_entity(state)
-                if channel.SetPos and src then
-                    channel:SetPos(src:GetPos())
-                end
-            end
-        end
-    end
-end)
+-- The dances' music (synced channels, previews, a player's own music): cl_music.lua (ADR 0433, ADR 0434).
 
 hook.Add("CalcView", "MMDVMDNPCSelfThirdPerson", function(ply, pos, angles, fov)
     -- The imported camera animation view (cl_camera.lua) takes precedence.
@@ -4261,9 +3993,85 @@ concommand.Add("mmdvmd_debug_panels", function(_, _, args)
     end
 end)
 
+-- Play from frame (the user's request of 2026-12-20, ADR 0435): the dance itself on the window's actor, with its music,
+-- camera motion and expressions, from the frame in the box (the timeline sets it), after the start delay. While it
+-- runs the timeline follows it; a preview (the timeline, Previous, Next, Jump, Play) stops it first, and when it stops
+-- the window shows the frame it stopped at.
+local function replay_from_frame(frame)
+    if not IsValid(frame) or not frame.MotionID then return end
+    set_debug_preview_playing(frame, false)
+    local first = tonumber(frame.StartFrame) or 0
+    local wanted = IsValid(frame.FrameEntry) and tonumber(frame.FrameEntry:GetValue()) or nil
+    wanted = math.Clamp(math.floor(wanted or tonumber(frame.ActiveFrame) or first), first, math.max(first, tonumber(frame.EndFrame) or first))
+    frame.danceReplay = { from = wanted, frame = wanted }
+    net.Start("mmdvmd_play_request")
+        net.WriteString(frame.MotionID)
+        write_selected_options()
+        write_selected_playback_settings()
+        net.WriteInt(wanted, 32)
+    net.SendToServer()
+end
+
+local function stop_replay(frame)
+    if not IsValid(frame) or not frame.danceReplay then return end
+    frame.danceReplay = nil
+    MMDVMDNPC.RequestStopSelectedMotion()
+end
+
+-- The window's Stop dance: a confirmed replay stays until the server's stop, which shows the frame it stopped at.
+local function stop_dance(frame)
+    if IsValid(frame) and frame.danceReplay and not frame.danceReplay.confirmed then frame.danceReplay = nil end
+    MMDVMDNPC.RequestStopSelectedMotion()
+end
+
+-- The frame the window's dance is at (its epoch in this client's clock), or where it was paused.
+local function replay_frame(frame, replay)
+    if not replay.started or replay.paused then return replay.frame end
+    local first = tonumber(frame.StartFrame) or 0
+    local at = math.floor(first + (CurTime() - replay.started) * math.max(1, tonumber(frame.DebugFPS) or 30))
+    return math.Clamp(at, first, math.max(first, tonumber(frame.EndFrame) or first))
+end
+
+local function follow_replay(frame)
+    local replay = frame.danceReplay
+    if not replay or not replay.started or replay.paused then return end
+    local at = replay_frame(frame, replay)
+    if at == replay.frame then return end
+    replay.frame = at
+    if IsValid(frame.Timeline) and not timeline_held(frame) then
+        frame.TimelineSuppress = true
+        frame.Timeline:SetValue(at)
+        frame.TimelineSuppress = false
+    end
+end
+
+hook.Add("MMDVMDNPCPlayStatusUpdated", "MMDVMDNPCDebugReplay", function(status)
+    local frame = MMDVMDNPC.DebugFrame
+    local replay = IsValid(frame) and frame.danceReplay or nil
+    if not replay or not istable(status) then return end
+    local s = status.status
+    if s == "countdown" or s == "playing" then
+        if IsValid(status.ent) then replay.ent = status.ent end
+        replay.confirmed = true
+        if s == "playing" then
+            replay.paused = nil
+            replay.started = status.started or replay.started
+        end
+    elseif s == "paused" then
+        replay.paused = true
+    elseif s == "error" or s == "missing_build" or s == "blocked" or s == "stopped_all" or s == "self_reset"
+        -- A stop before the countdown is the previous dance's.
+        or (s == "stopped" and replay.confirmed and (not IsValid(status.ent) or not IsValid(replay.ent) or status.ent == replay.ent)) then
+        frame.danceReplay = nil
+        -- Counted from the epoch: a hidden window's timeline does not follow.
+        if s == "stopped" then MMDVMDNPC.OpenDebugMenu(frame.MotionID, replay_frame(frame, replay) or replay.from) end
+    end
+end)
+
 function MMDVMDNPC.OpenDebugMenu(motionID, vmdFrame)
     motionID = tostring(motionID or "")
     if motionID == "" then return end
+    stop_replay(MMDVMDNPC.DebugFrame)
 
     MMDVMDNPC.DebugMenuWanted = true
     vmdFrame = math.max(DEBUG_REFERENCE_FRAME, math.floor(tonumber(vmdFrame) or DEBUG_REFERENCE_FRAME))
@@ -4558,6 +4366,18 @@ function MMDVMDNPC.OpenDebugMenu(motionID, vmdFrame)
             set_debug_preview_playing(frame, false)
         end
 
+        for _, spec in ipairs({ { "PlayFrom", "play_from", replay_from_frame }, { "StopReplay", "stop_replay", stop_dance } }) do
+            local button = vgui.Create("DButton", controls)
+            button:Dock(LEFT)
+            button:DockMargin(6, 0, 0, 0)
+            button:SetText(L("mmd_vmd_npc.debug." .. spec[2]))
+            button:SetTooltip(L("mmd_vmd_npc.debug." .. spec[2] .. "_tip"))
+            surface.SetFont(button:GetFont() or "DermaDefault")
+            button:SetWide(math.max(90, (surface.GetTextSize(button:GetText())) + 24))
+            button.DoClick = function() spec[3](frame) end
+            frame[spec[1]] = button
+        end
+
         frame.Next = vgui.Create("DButton", controls)
         frame.Next:Dock(RIGHT)
         frame.Next:SetWide(100)
@@ -4623,6 +4443,7 @@ function MMDVMDNPC.OpenDebugMenu(motionID, vmdFrame)
         local frameThink = frame.Think
         frame.Think = function(self)
             if frameThink then frameThink(self) end
+            follow_replay(self)
             if self.DebugRowsStale and not timeline_held(self) and self.FillDebugRows then
                 self.DebugRowsStale = nil
                 self.FillDebugRows()
@@ -5355,6 +5176,8 @@ net.Receive("mmdvmd_play_status", function()
         status = status,
         message = message,
         ent = playbackEnt,
+        -- The dance's epoch in this client's clock ("playing"), for the debug window's timeline (ADR 0435).
+        started = anchoredStart > 0 and anchoredStart or nil,
     }
     hook.Run("MMDVMDNPCPlayStatusUpdated", MMDVMDNPC.PlayStatus)
     MMDVMDNPC.ActivePlaybackEnts = MMDVMDNPC.ActivePlaybackEnts or {}
@@ -5637,26 +5460,46 @@ local function should_draw_assigned_actor_label(ent)
     return true
 end
 
-hook.Add("PostDrawTranslucentRenderables", "MMDVMDNPCAssignedActorLabels", function()
+-- The tags over the assigned actors are drawn on the screen once the frame is drawn, at the point above each actor
+-- (the lead's finding of 2026-12-20): drawn in the world (cam.Start3D2D) with draw.RoundedBox, whose corner texture
+-- the RTX runtime counts as UI, they ended path tracing for the rest of the frame, and in a map's 3D skybox pass (the
+-- hook ran there too, before the world) for all of it. A tag behind a wall is left out, and far ones fade.
+hook.Remove("PostDrawTranslucentRenderables", "MMDVMDNPCAssignedActorLabels")
+local TAG_FADE_FROM, TAG_FADE_TO = 1200, 1800
+local tagSeen = setmetatable({}, { __mode = "k" })
+local function faded(color, alpha) return Color(color.r, color.g, color.b, color.a * alpha) end
+hook.Add("HUDPaint", "MMDVMDNPCAssignedActorLabels", function()
     local assignments = MMDVMDNPC.AssignedActors or {}
     if not assignments.order or #assignments.order <= 0 or debug_overlays_hidden() then return end
 
-    local eyeAng = EyeAngles()
-    local ang = Angle(0, eyeAng.y - 90, 90)
+    local eye, now, viewer = EyePos(), RealTime(), GetViewEntity()
     for _, ent in ipairs(assignments.order) do
         local row = assignments.byEnt and assignments.byEnt[ent] or nil
-        if row and should_draw_assigned_actor_label(ent) then
-            local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
-            local pos = ent:LocalToWorld(Vector(0, 0, maxs.z + 14))
-            local title = string.format("#%d %s", tonumber(row.index) or 0, motion_display_name(row.motionID))
-            local status = tostring(row.status or "")
-            local width = math.max(190, math.min(360, 18 + math.max(#title, #status) * 7))
-
-            cam.Start3D2D(pos, ang, 0.06)
-                draw.RoundedBox(6, -width * 0.5, -34, width, 48, Color(15, 15, 18, 205))
-                draw.SimpleText(title, "DermaDefaultBold", 0, -27, row.first and Color(120, 255, 170) or Color(235, 245, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
-                draw.SimpleText(status, "DermaDefault", 0, -10, assigned_label_color(status), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
-            cam.End3D2D()
+        if row and should_draw_assigned_actor_label(ent) and not ent:IsDormant() then
+            local pos = ent:LocalToWorld(Vector(0, 0, ent:OBBMaxs().z + 14))
+            local distance = eye:Distance(pos)
+            local screen = distance < TAG_FADE_TO and pos:ToScreen() or nil
+            local seen = tagSeen[ent]
+            if screen and screen.visible and (not seen or now >= seen.next) then
+                local trace = util.TraceLine({ start = eye, endpos = pos, filter = { LocalPlayer(), viewer, ent }, mask = MASK_VISIBLE })
+                seen = { next = now + 0.1, visible = not trace.Hit }
+                tagSeen[ent] = seen
+            end
+            if screen and screen.visible and seen.visible then
+                local title = string.format("#%d %s", tonumber(row.index) or 0, motion_display_name(row.motionID))
+                local status = tostring(row.status or "")
+                surface.SetFont("DermaDefaultBold")
+                local width = surface.GetTextSize(title)
+                surface.SetFont("DermaDefault")
+                width = math.Clamp(math.max(width, (surface.GetTextSize(status))) + 24, 190, 360)
+                local x, y = math.floor(screen.x - width * 0.5), math.floor(screen.y - 34)
+                if x + width > 0 and x < ScrW() and y + 48 > 0 and y < ScrH() then
+                    local alpha = 1 - math.Clamp((distance - TAG_FADE_FROM) / (TAG_FADE_TO - TAG_FADE_FROM), 0, 1)
+                    draw.RoundedBox(6, x, y, width, 48, Color(15, 15, 18, 205 * alpha))
+                    draw.SimpleText(title, "DermaDefaultBold", screen.x, y + 7, faded(row.first and Color(120, 255, 170) or Color(235, 245, 255), alpha), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+                    draw.SimpleText(status, "DermaDefault", screen.x, y + 24, faded(assigned_label_color(status), alpha), TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+                end
+            end
         end
     end
 end)
@@ -5868,6 +5711,7 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
             return tostring(meta.frameCount or ((meta.frameEnd or 0) - (meta.frameStart or 0) + 1))
         end },
         music = { "mmd_vmd_npc.manager.column_music", 52, function(row)
+            if Music.HasOwn(row.meta.id) then return L("mmd_vmd_npc.own_music.column") end
             return (row.meta.musicSound and row.meta.musicSound ~= "") and L("mmd_vmd_npc.ui.yes") or L("mmd_vmd_npc.ui.no")
         end },
         camera = { "mmd_vmd_npc.manager.column_camera", 52, function(row)
@@ -6125,7 +5969,7 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
     style_manager_button(audioStop, 120)
     styled(audioStop)
     audioStop:SetText(L("mmd_vmd_npc.manager.stop_music"))
-    audioStop.DoClick = stop_audio_preview
+    audioStop.DoClick = Music.StopPreview
 
     local audioSave = vgui.Create("DButton", audioPanel)
     audioSave:Dock(RIGHT)
@@ -6158,6 +6002,37 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
     local update_wheel_button -- assigned after the wheel button is created
     local toggle_wheel_for    -- assigned after the wheel button is created
     local lastPopulateSignature = nil
+    -- The player's own music for the selected dance, on this computer only (ADR 0434); with it the offset field
+    -- edits that music's offset, kept here, instead of the dance's, kept by the server.
+    local function show_offset()
+        local own = selectedMotion and Music.Own(selectedMotion)
+        local limit = own and Music.OwnOffsetLimit or 5
+        offsetEntry:SetMinMax(-limit, limit)
+        offsetEntry:SetValue(own and (tonumber(own.offset) or 0) or tonumber(MMDVMDNPC.AudioOffsets[selectedMotion or ""]) or 0)
+        audioLabel:SetText(L(own and "mmd_vmd_npc.own_music.offset_help" or "mmd_vmd_npc.manager.audio_offset_help"))
+    end
+    local ownRow = Music.BuildOwnControls(settings or root, {
+        columns = columnsMode, S = S, font = set_manager_font, tint = tint,
+        style = function(button) style_manager_button(button) styled(button) end,
+        changed = function()
+            show_offset()
+            lastPopulateSignature = nil
+            schedule_populate()
+        end,
+    })
+    if columnsMode then
+        ownRow:Dock(TOP)
+        ownRow:DockMargin(0, S(8), 0, 0)
+        ownRow:SetZPos(4)
+    else
+        ownRow:Dock(BOTTOM)
+        ownRow:MoveToAfter(audioPanel)
+    end
+    local function save_offset()
+        if selectedMotion and not Music.SetOwnOffset(selectedMotion, offsetEntry:GetValue()) then
+            MMDVMDNPC.SaveAudioOffset(selectedMotion, offsetEntry:GetValue())
+        end
+    end
 
     local function wheel_cell_text(motionID)
         local inWheel = MMDVMDNPC.IsFavorite and MMDVMDNPC.IsFavorite(motionID) or false
@@ -6208,7 +6083,7 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
                         wheelText, tostring(meta.category or ""),
                         tostring(meta.englishName or ""),
                         tostring(meta.modified or ""), tostring(meta.duration or ""),
-                        tostring(meta.frameCount or ""), tostring(meta.musicSound or ""),
+                        tostring(meta.frameCount or ""), tostring(meta.musicSound or ""), tostring(Music.HasOwn(meta.id)),
                         tostring(meta.hasCamera),
                     }, "\1")
                 end
@@ -6281,6 +6156,7 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
             update_meta_panel(nil)
             if update_wheel_button then update_wheel_button() end
             if IsValid(offsetEntry) then offsetEntry:SetValue(0) end
+            if IsValid(ownRow) then ownRow:SetMotion(nil) end
         end
     end
 
@@ -6319,7 +6195,8 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
             meta.hasCamera and L("mmd_vmd_npc.ui.yes") or L("mmd_vmd_npc.ui.no"),
             tostring(meta.sourceName or "")
         ))
-        offsetEntry:SetValue(tonumber(MMDVMDNPC.AudioOffsets[selectedMotion or ""]) or 0)
+        ownRow:SetMotion(selectedMotion)
+        show_offset()
         update_meta_panel(meta)
         if update_wheel_button then update_wheel_button() end
     end
@@ -6469,7 +6346,7 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
     stop:SetText(L("mmd_vmd_npc.manager.stop"))
     stop.DoClick = function()
         MMDVMDNPC.RequestStopSelectedMotion()
-        stop_audio_preview()
+        Music.StopPreview()
     end
 
     local clearModel = vgui.Create("DButton", controls)
@@ -6506,7 +6383,7 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
         end
 
         local function delete_selected()
-            stop_audio_preview()
+            Music.StopPreview()
             MMDVMDNPC.RequestDeleteSelectedMotion(selectedMotion)
         end
         local prompt = LF("mmd_vmd_npc.manager.delete_prompt_fmt", tostring(selectedMotion))
@@ -6561,19 +6438,15 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
     audioPreview.DoClick = function()
         local meta = selectedMeta or (selectedMotion and MMDVMDNPC.MotionDetails[selectedMotion]) or {}
         local volume = GetConVar("mmd_vmd_npc_music_volume")
-        play_audio_preview(meta.musicSound or "", offsetEntry:GetValue(), volume and volume:GetFloat() or MMDVMDNPC.DefaultMusicVolume or 1)
+        Music.PlayPreview(meta.musicSound or "", offsetEntry:GetValue(), volume and volume:GetFloat() or MMDVMDNPC.DefaultMusicVolume or 1, selectedMotion)
     end
     motionPreview.DoClick = function()
         if selectedMotion then
-            MMDVMDNPC.SaveAudioOffset(selectedMotion, offsetEntry:GetValue())
+            save_offset()
             MMDVMDNPC.RequestPlaySelectedMotion()
         end
     end
-    audioSave.DoClick = function()
-        if selectedMotion then
-            MMDVMDNPC.SaveAudioOffset(selectedMotion, offsetEntry:GetValue())
-        end
-    end
+    audioSave.DoClick = save_offset
 
     -- Hooks keyed by the panel: they go with it (hook.Run passes it first).
     hook.Add("MMDVMDNPCMotionListUpdated", root, function() schedule_populate() end)
@@ -6587,7 +6460,7 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
         schedule_populate()
     end)
     hook.Add("MMDVMDNPCAudioSettingsUpdated", root, function(_, motionID, offset)
-        if motionID == selectedMotion and IsValid(offsetEntry) then
+        if motionID == selectedMotion and IsValid(offsetEntry) and not Music.Own(motionID) then
             offsetEntry:SetValue(offset)
         end
     end)
@@ -6597,7 +6470,7 @@ function MMDVMDNPC.BuildMotionManager(parent, opts)
         hook.Remove("MMDVMDNPCMotionDetailsUpdated", self)
         hook.Remove("MMDVMDNPCWheelFavoritesChanged", self)
         hook.Remove("MMDVMDNPCAudioSettingsUpdated", self)
-        stop_audio_preview()
+        Music.StopPreview()
     end
     root.OnRemove = root.Release
 

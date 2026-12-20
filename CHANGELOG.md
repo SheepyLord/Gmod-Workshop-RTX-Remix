@@ -6,6 +6,29 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Advanced MMD Animation Player: music that stays with the dance, your own music, play from a frame (2026-12-20)
+
+- **A lag no longer leaves a dance out of step with its music.** A long frame (a screenshot, a hitch of a second or
+  more) cost the dance time that the music did not lose, and the two stayed apart until the dance was started again.
+  Each player's music now keeps to where the dance is: after a hitch it is put back in step at once (you hear the
+  moment of the freeze again), a pause and a resume keep it in step, and in single player it waits while the game is
+  paused. It also plays at the game's speed when the game is slowed down
+  ([ADR 0433](docs/decisions/0433-a-dances-music-keeps-to-the-dances-clock.md)).
+- **Your own music for a dance.** In the Motion Manager (`mmdvmd_menu`, or the spawn menu's Motion importer
+  tab), select a dance and choose Choose Your Music…: an MP3, OGG or WAV file of yours plays instead of the dance's
+  music, or gives a dance without music one, with its own offset. It is kept on your computer and plays only for you:
+  other players hear the dance's own music. Use the Dance's Music goes back. Choosing a file needs the motion
+  importer's file access (the Model Hotloader, in single player or a game you host); the line says why when it is not
+  there ([ADR 0434](docs/decisions/0434-a-players-own-music-for-a-dance.md)).
+- **Play a dance from any frame in the debug window.** Play From Frame plays the dance on the window's actor from the
+  frame in the box (pick it on the timeline), with its music, camera motion and expressions, after the start delay;
+  the timeline follows it, and Stop Dance shows the frame it stopped at
+  ([ADR 0435](docs/decisions/0435-the-debug-window-plays-a-dance-from-a-frame.md)).
+- **The tags over the actors you assigned no longer stop RTX's path tracing.** They were drawn in the 3D world with a
+  texture RTX Remix counts as part of the user interface, which left the rest of the frame (and on maps with a 3D
+  skybox the whole frame) without path tracing; they are drawn on the screen now, hidden behind walls and faded with
+  distance.
+
 ### RTX Water is calm by default (2026-12-19)
 
 - **Water is now calm and mirror flat unless you or the map ask for waves.** RTX Water's Waves setting (spawn menu >

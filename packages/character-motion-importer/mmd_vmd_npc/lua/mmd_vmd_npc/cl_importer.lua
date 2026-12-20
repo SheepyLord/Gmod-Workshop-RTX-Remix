@@ -336,6 +336,64 @@ local function audio_extension(head)
     return nil
 end
 
+-- A dance's own music for one player (cl_music.lua, ADR 0434) takes its file the importer's way: onItem(item) gets
+-- the chosen file, onError(message) a refusal (closing the dialog says nothing).
+function Importer.PickAudio(onItem, onError)
+    local FA = file_access()
+    if not FA then
+        if onError then onError(L("mmd_vmd_npc.import.not_installed")) end
+        return
+    end
+    FA.Pick({
+        addon = ADDON_NAME,
+        title = L("mmd_vmd_npc.own_music.picker_title"),
+        purpose = L("mmd_vmd_npc.own_music.purpose"),
+        filters = { { L("mmd_vmd_npc.import.filter_audio"), "*.mp3;*.ogg;*.wav" } },
+        multiple = false,
+    }, function(ok, items, extra)
+        if not ok then
+            if extra ~= "denied" and onError then onError(tostring(items or "")) end
+            return
+        end
+        if istable(items) and items[1] then onItem(items[1]) end
+    end)
+end
+
+-- Copies a chosen audio file to <base>.<mp3|ogg|wav> in data/ (the type from its first bytes), a chunk per answer
+-- of Model Hotloader's reader; done(true, dataPath, extension) or done(false, message). The item is released after.
+function Importer.CopyAudio(item, base, done)
+    local offset, path, extension, written = 0, nil, nil, 0
+    local function finish(ok, a, b)
+        release(item)
+        done(ok, a, b)
+    end
+    local function step()
+        item:Read({ mode = "binary", offset = offset, maxBytes = READ_CHUNK }, function(ok, data, info)
+            if not ok then return finish(false, LF("mmd_vmd_npc.import.read_failed_fmt", item_name(item), tostring(data or "?"))) end
+            data = isstring(data) and data or ""
+            info = istable(info) and info or {}
+            if info.limited then return finish(false, LF("mmd_vmd_npc.import.too_large_fmt", item_name(item))) end
+            if not path then
+                extension = audio_extension(data)
+                if not extension then return finish(false, L("mmd_vmd_npc.import.unsupported_audio")) end
+                path = base .. "." .. extension
+                file.Write(path, data)
+            else
+                file.Append(path, data)
+            end
+            written = written + #data
+            offset = offset + #data
+            local size = tonumber(info.size)
+            local more
+            if info.eof ~= nil then more = info.eof == false else more = size ~= nil and offset < size end
+            if #data > 0 and more then return step() end
+            if (file.Size(path, "DATA") or -1) ~= written then return finish(false, LF("mmd_vmd_npc.import.write_failed_fmt", "data/" .. path)) end
+            finish(true, path, extension)
+        end)
+    end
+    step()
+end
+
 local function run_job(job)
     local inputs = job.inputs
     local Bake, D = MMDVMDNPC.ImportBake, MMDVMDNPC.ImportData

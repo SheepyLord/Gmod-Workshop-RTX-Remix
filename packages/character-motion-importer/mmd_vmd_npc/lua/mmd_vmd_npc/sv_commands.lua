@@ -487,6 +487,12 @@ local function read_travel_settings()
     return net.ReadFloat(), net.ReadFloat(), net.ReadFloat()
 end
 
+-- The debug window's Play from frame adds the frame after them (ADR 0435); other play requests end before it.
+local function read_start_frame()
+    if (net.BytesLeft and net.BytesLeft() or 0) < 4 then return nil end
+    return net.ReadInt(32)
+end
+
 local function optional_convar(name)
     if not GetConVar then return nil end
     return GetConVar(name)
@@ -3277,6 +3283,9 @@ local function send_audio_pause(state, paused)
     net.Start("mmdvmd_audio_pause")
         net.WriteUInt(state.audioToken, 32)
         net.WriteBool(paused == true)
+        -- The dance's epoch, which a resume moves on by the pause: each client puts its song where the dance is
+        -- (cl_music.lua, ADR 0433).
+        net.WriteDouble(tonumber(state.started) or 0)
     net.Broadcast()
 end
 
@@ -3284,8 +3293,9 @@ local function send_audio_start(state)
     if not state or state.audioStarted then return end
     if state.musicEnabled == false then return end
     local motion = state.motion or {}
+    -- Sent also for a dance without music of its own: a player who chose their own music for this motion hears it
+    -- (ADR 0434); the others have nothing to play.
     local soundPath = motion.music and motion.music.sound or ""
-    if soundPath == "" then return end
 
     state.audioStarted = true
     state.audioToken = state.audioToken or math.random(1, 2147483647)
@@ -3310,6 +3320,10 @@ local function send_audio_start(state)
         net.WriteFloat(tonumber(state.audioOffset) or 0)
         net.WriteFloat(tonumber(state.started) or CurTime())
         net.WriteFloat(math.Clamp(tonumber(state.musicVolume) or MMDVMDNPC.DefaultMusicVolume or 1, 0, 2))
+        -- The motion, whose own music a player may have chosen (ADR 0434), and the epoch at full precision: each
+        -- client keeps its song where the dance is from it (ADR 0433).
+        net.WriteString(tostring(state.motionID or motion.id or ""))
+        net.WriteDouble(tonumber(state.started) or CurTime())
     net.Send(filter)
 end
 
@@ -3852,6 +3866,14 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
     local now = CurTime()
     local startAt = tonumber(sharedStart) or (now + delay)
     local delayUntil = tonumber(sharedDelayUntil) or startAt
+    -- Play from a frame (the debug window, ADR 0435): the epoch moves back by the frames skipped, so the countdown
+    -- ends on that frame and the dance, its music, camera motion and expressions all go on from there.
+    local fromFrame = tonumber(playbackSettings.startFrame)
+    if fromFrame and not sharedStart then
+        local first = math.floor(tonumber(built.frame_start) or 0)
+        fromFrame = math.Clamp(math.floor(fromFrame), first, math.floor(tonumber(built.frame_end) or first))
+        startAt = startAt - (fromFrame - first) / math.max(1, tonumber(built.fps) or MMDVMDNPC.VMDFPS or 30)
+    end
     local motion = preparedMotion or MMDVMDNPC.LoadMotion(motionID) or {}
     if not motion.music and built.music then
         motion.music = built.music
@@ -3872,6 +3894,7 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
         rootYaw = Angle(0, playbackEnt:GetAngles().y or 0, 0),
         built = built,
         motion = motion,
+        motionID = MMDVMDNPC.NormalizeMotionID(motionID) or tostring(motionID or ""),
         path = pathOrErr,
         started = startAt,
         delayUntil = delayUntil,
@@ -4794,6 +4817,9 @@ net.Receive("mmdvmd_debug_apply", function(_, ply)
     local count = math.Clamp(net.ReadUInt(16), 0, 4096)
     if not is_usable_npc(ent) or MMDVMDNPC.DebugTargets[ply] ~= ent then return end
     if not guard.may_target(ply, ent) then return end
+    -- A dance owns its dancer's pose (one started from the debug window's Play from frame, ADR 0435): a preview frame
+    -- still on its way must not reset it.
+    if MMDVMDNPC.Playbacks[ent] then return end
 
     force_reference_pose(ent)
     clear_all_bone_manipulations(ent)
@@ -5538,6 +5564,7 @@ net.Receive("mmdvmd_play_request", function(_, ply)
     local motionID = net.ReadString()
     local options = normalize_options(net.ReadBool(), net.ReadBool(), net.ReadBool(), net.ReadBool())
     local settings = playback_settings_with_eye_track(net.ReadFloat(), net.ReadFloat(), net.ReadString(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadBool(), read_travel_settings())
+    settings.startFrame = read_start_frame()
     local ok, err = MMDVMDNPC.StartPlaybackForPlayer(ply, motionID, options, settings)
     if not ok and err then MMDVMDNPC.Chat(ply, err) end
 end)

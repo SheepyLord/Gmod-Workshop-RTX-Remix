@@ -76,6 +76,22 @@ class MotionTabTests(unittest.TestCase):
         # The user's report of 2026-11-16: the song came back with an NPC spawned later at the dancer's index.
         self.run_lua('dance_music')
 
+    def test_a_dances_music_stays_where_the_dance_is(self):
+        # ADR 0433 (the user's report of 2026-12-20): a hitch left the music ahead of the dance for good.
+        self.run_lua('music_resync')
+
+    def test_a_players_own_music_for_a_dance(self):
+        # ADR 0434 (the user's request of 2026-12-20): their own music for a dance, on their computer only.
+        self.run_lua('own_music')
+
+    def test_the_debug_window_plays_the_dance_from_a_frame(self):
+        # ADR 0435 (the user's request of 2026-12-20): start the dance replay at a frame.
+        self.run_lua('debug_replay')
+
+    def test_the_actors_tags_are_drawn_on_the_screen(self):
+        # The lead's finding of 2026-12-20: drawn in the world, a tag's corner texture ended path tracing for the frame.
+        self.run_lua('actor_tags')
+
 
 if __name__ == '__main__':
     unittest.main()

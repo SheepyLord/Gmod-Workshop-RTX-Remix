@@ -1,5 +1,18 @@
 # runtime/
 
+## Old API clients' material extensions (0147)
+
+The user's request of 2026-12-21 ([ADR 0445](../docs/decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)).
+[**0147**](patches/0147-Read-old-API-clients-material-extensions-at-their-ow.patch) (`ff35942b2` on the fork's
+`claude/old-client-materials`, after 0145's `88998c236`; 0146 belongs to the unmerged branch `issue41-plan`). It
+holds `rtx_fork_api_material_versions.h` (the version rules and the copies of a client's opaque and translucent
+extensions) and its use in `toRtMaterialWithoutTexturePreload` (`rtx_remix_api.cpp`, about eight lines), the fork's
+`test_fork_api_material_versions.cpp`, the fix in its API changelog and `docs/fork-touchpoints.md`. Built by
+`build_runtime.ps1` (0001-0145 and 0147, 718 shader declarations checked, no mismatch): **`d3d9.dll` 635,487,232
+bytes, SHA-256 `845a2ef9cf07f8afb377b0e29675b666d53010e5ea6a0fa1857fb5b7464b42be`**; only `d3d9.dll` was imported.
+The fork's `test_fork_api_material_versions` and `test_remix_api_version` pass in that build.
+[Gate test](../tools/tests/test_runtime_old_client_materials.py.md).
+
 ## A lens flare from the sun (0145)
 
 The user's request of 2026-12-20 ([ADR 0442](../docs/decisions/0442-a-lens-flare-from-the-sun.md)).

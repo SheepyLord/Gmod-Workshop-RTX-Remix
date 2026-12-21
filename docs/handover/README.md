@@ -2,6 +2,13 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-21 · Claude · Old API clients' material extensions read at their own size**, on `old-client-materials`:
+  [old-client-materials-report.md](old-client-materials-report.md). The upstream merge of 2026-12-17 read 32 bytes past
+  the opaque and translucent material extensions of every API client of the package, all 0.1000.1. Runtime patch 0147
+  reads them through copies of the client's own bytes. The report covers the fork's unit test with clients at an
+  unreadable page, a gate test that fails when a later patch drops the copies, and game runs on runtimes 0145 and 0147
+  in the copies of the public and dev builds. `av_check.py` now scans by full path
+  ([ADR 0445](../decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)).
 - **2026-12-20 · Claude · The Enhanced sky's zenith starburst in reflections, and a lens flare**, on
   `claude/vibrant-wing-ab3375`, merged as one commit on the user's "Approved, merge and publish":
   [zenith-starburst-report.md](zenith-starburst-report.md) (NUMOS's reflection cloud dome, whose texels beside the

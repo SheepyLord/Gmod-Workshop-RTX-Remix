@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "38c12883c88019a1b0bbceb69a32467d5337b7b33a528e6eb62d8228cec9fb8c",
-  "built_from": "HEAD -> claude/lens-flare 88998c236 (with what the rest of this record names)",
+  "d3d9.dll": "845a2ef9cf07f8afb377b0e29675b666d53010e5ea6a0fa1857fb5b7464b42be",
+  "built_from": "HEAD -> claude/old-client-materials ff35942b2 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -205,6 +205,7 @@
    "patches/0143-Keep-UI-textures-in-perspective-draws-from-ending-ra.patch": "432c9cfa0d4e0f3df02e0447bcf9e5691d063bba4d71a8db68b70331ffc4c483",
    "patches/0144-Blur-the-reflection-cloud-dome-s-polar-rows-along-th.patch": "cae3d7e4920a8ef828231b21fdfe88af822f023b4e19f7e8cf6996633b0b22e1",
    "patches/0145-Draw-a-lens-flare-from-the-brightest-distant-light.patch": "116d13ef3b0f209a65c0427815e74b746087c37bf7f0d7d1842a637fdb18b025",
+   "patches/0147-Read-old-API-clients-material-extensions-at-their-ow.patch": "cef476db97371846658c2bfac8ee702eb7fd324574198fd67b4c38e7fa023bfc",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

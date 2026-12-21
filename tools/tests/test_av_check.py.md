@@ -13,6 +13,8 @@ Windows Defender: they feed the tool's readers what Defender prints and records.
   absolute name, a drive or an empty or `.` part refuses it; a `.gma` made with `gmapack create` unpacks through
   `gmapack extract` (with the header written back as `addon.json`), and a file that is not one is refused. These
   write only to a temporary folder under `out/tmp`.
+- `main` with a relative path: the scanner is given the file's full path, since Defender's service resolves a path in
+  its own folder and never found a relative one (`hr = 0x80508023`). The scan and the detection history are stubbed.
 
 ```powershell
 python -m unittest tools/tests/test_av_check.py

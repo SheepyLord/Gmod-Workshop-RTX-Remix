@@ -18,7 +18,7 @@ python tools\av_check.py --copy --web-url https://github.com/<owner>/<repo>/rele
 
 | Argument | Meaning |
 |---|---|
-| `paths` | Files or folders (every file in a folder, recursively). A `.zip` or `.gma` among them is also unpacked and its files scanned (below). |
+| `paths` | Files or folders (every file in a folder, recursively). A `.zip` or `.gma` among them is also unpacked and its files scanned (below). A relative path is made absolute first: Defender's service resolves a path in its own folder, so a relative one was never found there (`hr = 0x80508023`, reported as `DETECTED (no verdict)`; seen on 2026-12-21). |
 | `--copy` | Check copies in a fresh folder `out\av\<time>\NN\<name>` instead of the files themselves. |
 | `--web-url URL` | With `--copy`: mark each copy as downloaded from this address, the `Zone.Identifier` stream a browser writes (Internet zone). Defender's real-time protection and cloud then treat it as a player's download. |
 | `--wait SECONDS` | Wait after reading the files and before the scans, so that a cloud verdict that comes later is seen. |

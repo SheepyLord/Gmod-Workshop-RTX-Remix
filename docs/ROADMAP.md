@@ -1,5 +1,13 @@
 # Roadmap
 
+**Old API clients' materials read at their own size (2026-12-21).** The user's request of 2026-12-21, from the
+"Unshipped work" tracker. The upstream merge of 2026-12-17 read every API client's opaque and translucent material
+extensions to their end in Remix API 0.1000.4: 32 bytes past what the package's 0.1000.1 clients write (RTX Water,
+the RTX fixes' Lua material bindings, the debug module). Runtime patch 0147 reads them through copies of the client's
+own bytes again, and the fields a client lacks take the values it always had
+([ADR 0445](decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md),
+[report](handover/old-client-materials-report.md)).
+
 **A lens flare from the sun (2026-12-20).** The user's request of 2026-12-20
 ("Also, please implement lens flare effect (can be turned off)"): runtime patch 0145 draws the flare of the brightest
 distant light while it is in view, ghosts of a six-bladed aperture along the line through the image's centre, a ring

@@ -1,11 +1,15 @@
 """Tests for tools/av_check.py: how it reads Defender's scanner and its detections, without Defender."""
+import contextlib
 import datetime as dt
+import io
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import av_check  # noqa: E402
@@ -131,6 +135,35 @@ class ArchiveTests(unittest.TestCase):
         broken.write_bytes(b'not a gma at all')
         with self.assertRaises(ValueError):
             av_check.unpack(broken, self.path / 'broken')
+
+
+class PathTests(unittest.TestCase):
+    def test_a_relative_path_is_scanned_by_its_full_path(self):
+        """Defender's service resolves a path in its own folder: a relative one was never found (hr 0x80508023)."""
+        scratch = av_check.REPO / 'out' / 'tmp'
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as directory:
+            root = Path(directory).resolve()
+            (root / 'sub').mkdir()
+            (root / 'sub' / 'module.dll').write_bytes(b'not a module')
+            scanned = []
+
+            def fake_scan(mpcmdrun, file):
+                scanned.append(file)
+                return {'clean': True, 'threats': [], 'exit': 0, 'detail': []}
+
+            before = os.getcwd()
+            os.chdir(root)
+            try:
+                with mock.patch.object(av_check, 'scanner', return_value=Path('MpCmdRun.exe')), \
+                        mock.patch.object(av_check, 'scan', side_effect=fake_scan), \
+                        mock.patch.object(av_check, 'detections', return_value=[]), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    code = av_check.main([str(Path('sub') / 'module.dll')])
+            finally:
+                os.chdir(before)
+            self.assertEqual(code, 0)
+            self.assertEqual(scanned, [root / 'sub' / 'module.dll'])
 
 
 if __name__ == '__main__':

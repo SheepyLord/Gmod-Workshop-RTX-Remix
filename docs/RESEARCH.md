@@ -14723,6 +14723,14 @@ switches RTX Water's settings inside one launch.
   the material's texture transform (`rtx_instance_manager.cpp`), calm water has no texture, and Murky pond calm on the
   native core looked like Murky pond calm on Lua's meshes. `s_apiVersion`, which the checks compare, is the version of
   the last client to initialise.
+- **Fixed on 2026-12-21** (runtime patch 0147, [ADR 0445](decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)).
+  Measured with the runtime's `remix_c.h`:
+  - `remixapi_MaterialInfoOpaqueEXT` is 160 bytes, with `enableDlssControlMask` at 112 and `textureScrollRate` at 128;
+  - `remixapi_MaterialInfoTranslucentEXT` is 88 bytes, with `textureScrollRate` at 56.
+
+  A 0.1000.1 client's extensions are now read through copies of their first 128 and 56 bytes, and a 0.1000.0 client's
+  opaque extension through its first 112. The fork's `test_fork_api_material_versions` places a 0.1000.1 client's
+  extension so that it ends at a `PAGE_NOACCESS` page: reading the whole extension faults there, the copies do not.
 
 ## Stock Half-Life 2 models in the Advanced MMD Animation Player (2026-12-19, Claude; [ADR 0427](decisions/0427-stock-half-life-2-models-dance.md))
 

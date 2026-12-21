@@ -215,8 +215,10 @@ def main(argv: list[str] | None = None) -> int:
     if not mpcmdrun:
         print('av_check: Windows Defender\'s MpCmdRun.exe was not found; nothing was checked.', file=sys.stderr)
         return 2
+    # Defender's service resolves a path in its own folder, so a relative path is never found there (hr 0x80508023,
+    # which the scan reports as not clean): every path is made absolute first.
     try:
-        files = files_of(args.paths)
+        files = files_of([path.resolve() for path in args.paths])
     except FileNotFoundError as missing:
         print(f'av_check: no such file or folder: {missing}', file=sys.stderr)
         return 2

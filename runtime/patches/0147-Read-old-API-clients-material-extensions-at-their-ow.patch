@@ -1,0 +1,471 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 01:59:22 -0700
+Subject: [PATCH] Read old API clients' material extensions at their own size
+
+The upstream merge of 2026-12-17 kept the version flags in
+toRtMaterialWithoutTexturePreload but read every field, so a 0.1000.1
+client's opaque and translucent extensions (every API client of the GMod
+package is one) were read up to textureRotation, past their end. Both
+extensions are read through copies at the size the client's version
+wrote (rtx_fork_api_material_versions.h). The fields a client lacks take
+the values it always had: no texture transform, and before 0.1000.1 the
+DLSS control mask on at full strength.
+
+test_fork_api_material_versions checks the version rules, the copies'
+values and clients whose extensions end at an unreadable page.
+---
+ docs/RemixApiChangelog.md                     |   7 +
+ docs/fork-touchpoints.md                      |  27 ++
+ .../rtx_fork_api_material_versions.h          |  74 ++++++
+ src/dxvk/rtx_render/rtx_remix_api.cpp         |  16 +-
+ tests/rtx/unit/meson.build                    |   5 +
+ .../unit/test_fork_api_material_versions.cpp  | 250 ++++++++++++++++++
+ 6 files changed, 372 insertions(+), 7 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_fork_api_material_versions.h
+ create mode 100644 tests/rtx/unit/test_fork_api_material_versions.cpp
+
+diff --git a/docs/RemixApiChangelog.md b/docs/RemixApiChangelog.md
+index 0cc5b617a..0e9d7950e 100644
+--- a/docs/RemixApiChangelog.md
++++ b/docs/RemixApiChangelog.md
+@@ -202,3 +202,10 @@ material and dome light textures stay file paths, and `CreateMesh` keeps the cal
+ - `SetConfigVariable` takes upstream's write path: writes before `Startup` are kept, options the runtime never saves go
+   to Derived Settings, and the call can wait while options resolve or the menus update. A value that fails to parse
+   returns `REMIXAPI_ERROR_CODE_INVALID_ARGUMENTS`; an empty value still changes nothing and returns success.
++
++### Fixed
++- Material extensions are read at the client's own size again, as [0.1000.1] and [0.1000.2] say (2026-12-21): a
++  `0.1000.1` client's opaque and translucent extensions end before the texture transform, and a `0.1000.0` client's
++  opaque extension before the DLSS control mask. Since the merge of 2026-12-17 every client's were read up to
++  `textureRotation`. The fields a client lacks take the values it always had: no texture transform, and before
++  `0.1000.1` the DLSS control mask on at full strength.
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 58d17015e..5859aedc8 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -4451,3 +4451,30 @@ needs `rtx.postfx.enable`. Not drawn in VR or on a poster's tiles.
+ - **`src/dxvk/rtx_render/rtx_fork_hooks.h`** — the two hooks' declarations.
+ - **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`** — the sources and the unit test.
+ - **`i18n/*`** — the four menu labels and the four options' descriptions in the six languages.
++
++## Old API clients' material extensions (GMod)
++
++The upstream merge of 2026-12-17 kept the fork's two version flags in `convert::toRtMaterialWithoutTexturePreload` but
++stopped using them, so every client's opaque and translucent material extensions were read up to `textureRotation`:
++a `0.1000.1` client's (every API client of the GMod package is one) past their end, into whatever its memory held
++after them. The extensions are read through copies again, at the size the client's version wrote, and the fields a
++client lacks take the values such a client always had: no texture transform, and before `0.1000.1` the DLSS control
++mask on at full strength.
++
++### Fork-owned files
++
++- `src/dxvk/rtx_render/rtx_fork_api_material_versions.h` — `remixapi_version::clientHasDlssControlMask`,
++  `clientHasTextureTransform`, `clientOpaqueMaterial` and `clientTranslucentMaterial`, with static asserts that the
++  texture transform still ends both extensions (a newer field needs its own version rule there).
++- `tests/rtx/unit/test_fork_api_material_versions.cpp` — the version rules, the values the copies give, and clients
++  whose extensions end where readable memory ends: reading the whole extension faults there, the copies do not.
++
++### Upstream files touched
++
++- **`src/dxvk/rtx_render/rtx_remix_api.cpp`** — inline tweak (~8 LOC) in `convert::toRtMaterialWithoutTexturePreload`:
++  the opaque and translucent extensions are read through `clientOpaqueMaterial` and `clientTranslucentMaterial`, and
++  the unused `hasTextureTransform` and `hasDlssControlMask` flags are gone; plus the header's `#include`.
++- **`tests/rtx/unit/meson.build`** — the unit test.
++
++The bridge's client (`bridge/src/client/remix_api.cpp`) lost its own copies of these rules in the same merge. The GMod
++package does not use the bridge, so it is left as upstream has it.
+diff --git a/src/dxvk/rtx_render/rtx_fork_api_material_versions.h b/src/dxvk/rtx_render/rtx_fork_api_material_versions.h
+new file mode 100644
+index 000000000..e18cdb43c
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_fork_api_material_versions.h
+@@ -0,0 +1,74 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++#include "../../util/util_remix_api_version.h"
++
++// The material extensions as a client of each version wrote them.
++//
++// remixapi_MaterialInfoOpaqueEXT and remixapi_MaterialInfoTranslucentEXT grew at their ends. On the fork's API line,
++// 0.1000.1 appended the DLSS control mask to the opaque extension (upstream 0.6.5) and 0.1000.2 the texture transform
++// to both (upstream 0.6.6). A client allocates and writes only the fields its version knows, so the runtime reads an
++// extension through a copy: the client's own bytes, and for the fields its version lacks the values such a client
++// always had. Upstream's version gates cannot serve the fork's line: every 0.1000.x version compares above 0.6.6.
++namespace remixapi_version {
++
++  // True when a client of this version wrote the DLSS control mask fields of an opaque material.
++  constexpr bool clientHasDlssControlMask(uint64_t clientVersion) {
++    return REMIXAPI_VERSION_GET_MINOR(clientVersion) == kForkMinor
++      ? clientVersion >= REMIXAPI_VERSION_MAKE(0, kForkMinor, 1)
++      : clientVersion >= REMIXAPI_VERSION_MAKE(0, 6, 5);
++  }
++
++  // True when a client of this version wrote the texture transform fields of an opaque or translucent material.
++  constexpr bool clientHasTextureTransform(uint64_t clientVersion) {
++    return REMIXAPI_VERSION_GET_MINOR(clientVersion) == kForkMinor
++      ? clientVersion >= REMIXAPI_VERSION_MAKE(0, kForkMinor, 2)
++      : clientVersion >= REMIXAPI_VERSION_MAKE(0, 6, 6);
++  }
++
++  // The opaque extension as a client of this version meant it. A client before the DLSS control mask gets it on at
++  // full strength, as this runtime and upstream's bridge gave such clients before the merge of 2026-12-17. A client
++  // before the texture transform gets none: no scroll, offset or rotation, and no scale (textureScale_hasvalue false).
++  inline remixapi_MaterialInfoOpaqueEXT clientOpaqueMaterial(const remixapi_MaterialInfoOpaqueEXT* pClient,
++                                                             uint64_t clientVersion) {
++    remixapi_MaterialInfoOpaqueEXT material = {};
++    if (!clientHasDlssControlMask(clientVersion)) {
++      memcpy(&material, pClient, offsetof(remixapi_MaterialInfoOpaqueEXT, enableDlssControlMask));
++      material.enableDlssControlMask = 1;
++      material.dlssControlMaskIntensity = 1.f;
++      material.dlssControlMaskToneStrength = 1.f;
++      material.dlssControlMaskStructuralStrength = 1.f;
++    } else if (!clientHasTextureTransform(clientVersion)) {
++      memcpy(&material, pClient, offsetof(remixapi_MaterialInfoOpaqueEXT, textureScrollRate));
++    } else {
++      memcpy(&material, pClient, sizeof(material));
++    }
++    return material;
++  }
++
++  // The translucent extension as a client of this version meant it: without a texture transform before it had one.
++  inline remixapi_MaterialInfoTranslucentEXT clientTranslucentMaterial(const remixapi_MaterialInfoTranslucentEXT* pClient,
++                                                                       uint64_t clientVersion) {
++    remixapi_MaterialInfoTranslucentEXT material = {};
++    memcpy(&material, pClient, clientHasTextureTransform(clientVersion)
++                                 ? sizeof(material)
++                                 : offsetof(remixapi_MaterialInfoTranslucentEXT, textureScrollRate));
++    return material;
++  }
++
++  // The order the copies rely on: older fields first, the DLSS control mask, then the texture transform at the end.
++  static_assert(offsetof(remixapi_MaterialInfoOpaqueEXT, enableDlssControlMask) <
++                offsetof(remixapi_MaterialInfoOpaqueEXT, textureScrollRate),
++                "the opaque extension's DLSS control mask (0.1000.1) precedes its texture transform (0.1000.2)");
++  static_assert(offsetof(remixapi_MaterialInfoOpaqueEXT, textureRotation) + sizeof(float) ==
++                sizeof(remixapi_MaterialInfoOpaqueEXT),
++                "the texture transform ends the opaque extension: a newer field needs its own version rule here");
++  static_assert(offsetof(remixapi_MaterialInfoTranslucentEXT, textureRotation) + sizeof(float) ==
++                sizeof(remixapi_MaterialInfoTranslucentEXT),
++                "the texture transform ends the translucent extension: a newer field needs its own version rule here");
++
++}
+diff --git a/src/dxvk/rtx_render/rtx_remix_api.cpp b/src/dxvk/rtx_render/rtx_remix_api.cpp
+index 903a942c6..ca65dd736 100644
+--- a/src/dxvk/rtx_render/rtx_remix_api.cpp
++++ b/src/dxvk/rtx_render/rtx_remix_api.cpp
+@@ -71,6 +71,7 @@
+ #include "../../util/xxHash/xxhash.h"
+ 
+ #include "rtx_fork_hooks.h"
++#include "rtx_fork_api_material_versions.h"
+ 
+ #include <windows.h>
+ 
+@@ -674,13 +675,11 @@ namespace {
+     }
+ 
+     MaterialData toRtMaterialWithoutTexturePreload(const remixapi_MaterialInfo& info) {
+-      // The texture transform fields arrived in 0.1000.2 on the fork's API line (0.6.6 upstream). Every fork
+-      // version compares above 0.6.6, so a 0.1000.1 module's material must not be read past its own fields.
+-      const bool hasTextureTransform = s_apiVersion >= REMIXAPI_VERSION_MAKE(0, 1000, 2);
+-      if (auto extOpaque = pnext::find<remixapi_MaterialInfoOpaqueEXT>(&info)) {
++      // Fork: an extension is read at the client's own size, through a copy (rtx_fork_api_material_versions.h).
++      if (auto clientOpaque = pnext::find<remixapi_MaterialInfoOpaqueEXT>(&info)) {
++        const remixapi_MaterialInfoOpaqueEXT opaque = remixapi_version::clientOpaqueMaterial(clientOpaque, s_apiVersion);
++        const remixapi_MaterialInfoOpaqueEXT* extOpaque = &opaque;
+         auto extSubsurface = pnext::find<remixapi_MaterialInfoOpaqueSubsurfaceEXT>(&info);
+-        // The DLSS control mask fields arrived in 0.1000.1 on the fork's API line (0.6.5 upstream).
+-        const bool hasDlssControlMask = s_apiVersion >= REMIXAPI_VERSION_MAKE(0, 1000, 1);
+         return MaterialData { OpaqueMaterialData {
+           {},
+           {},
+@@ -743,7 +742,10 @@ namespace {
+           extOpaque->textureRotation,
+         } };
+       }
+-      if (auto extTranslucent = pnext::find<remixapi_MaterialInfoTranslucentEXT>(&info)) {
++      if (auto clientTranslucent = pnext::find<remixapi_MaterialInfoTranslucentEXT>(&info)) {
++        const remixapi_MaterialInfoTranslucentEXT translucent =
++          remixapi_version::clientTranslucentMaterial(clientTranslucent, s_apiVersion);
++        const remixapi_MaterialInfoTranslucentEXT* extTranslucent = &translucent;
+         return MaterialData { TranslucentMaterialData {
+           {},
+           {},
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 86d85d651..cdd469d29 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -519,6 +519,11 @@ exe = executable('test_lens_flare', files('test_lens_flare.cpp'),
+ test('test_lens_flare', exe)
+ tests += exe
+ 
++exe = executable('test_fork_api_material_versions', files('test_fork_api_material_versions.cpp'),
++  include_directories : [ remix_api_include_path ], win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_fork_api_material_versions', exe)
++tests += exe
++
+ exe = executable('test_dlfg_hudless', files('test_dlfg_hudless.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+ test('test_dlfg_hudless', exe)
+diff --git a/tests/rtx/unit/test_fork_api_material_versions.cpp b/tests/rtx/unit/test_fork_api_material_versions.cpp
+new file mode 100644
+index 000000000..bb061483f
+--- /dev/null
++++ b/tests/rtx/unit/test_fork_api_material_versions.cpp
+@@ -0,0 +1,250 @@
++// SPDX-License-Identifier: MIT
++// A material extension is read at the size its client wrote (rtx_fork_api_material_versions.h): the version rules,
++// the values a client's missing fields take, and clients whose structs end where readable memory ends.
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <initializer_list>
++
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++
++#include "../../../src/dxvk/rtx_render/rtx_fork_api_material_versions.h"
++
++namespace {
++  int failures = 0;
++
++  void check(bool condition, const char* message) {
++    if (!condition) {
++      std::fprintf(stderr, "FAILED: %s\n", message);
++      ++failures;
++    }
++  }
++
++  using remixapi_version::clientHasDlssControlMask;
++  using remixapi_version::clientHasTextureTransform;
++  using remixapi_version::clientOpaqueMaterial;
++  using remixapi_version::clientTranslucentMaterial;
++
++  constexpr uint64_t kV0 = REMIXAPI_VERSION_MAKE(0, 1000, 0);
++  constexpr uint64_t kV1 = REMIXAPI_VERSION_MAKE(0, 1000, 1);
++  constexpr uint64_t kV2 = REMIXAPI_VERSION_MAKE(0, 1000, 2);
++  constexpr uint64_t kV3 = REMIXAPI_VERSION_MAKE(0, 1000, 3);
++  constexpr uint64_t kV4 = REMIXAPI_VERSION_MAKE(0, 1000, 4);
++  constexpr uint64_t kRuntime = REMIXAPI_VERSION_MAKE(REMIXAPI_VERSION_MAJOR, REMIXAPI_VERSION_MINOR, REMIXAPI_VERSION_PATCH);
++
++  // Every field set to a value of its own, the newer ones too.
++  remixapi_MaterialInfoOpaqueEXT makeOpaque() {
++    remixapi_MaterialInfoOpaqueEXT m = {};
++    m.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
++    m.anisotropy = .25f;
++    m.opacityConstant = .5f;
++    m.roughnessConstant = .75f;
++    m.displaceIn = .125f;
++    m.alphaReferenceValue = 77;
++    m.displaceOut = 3.f;
++    m.enableDlssControlMask = 0;
++    m.dlssControlMaskIntensity = .3f;
++    m.dlssControlMaskToneStrength = .4f;
++    m.dlssControlMaskStructuralStrength = .6f;
++    m.textureScrollRate = 7.f;
++    m.textureScrollAngle = 8.f;
++    m.textureScale_hasvalue = 1;
++    m.textureScale_value = { 2.f, 3.f };
++    m.textureOffset = { 4.f, 5.f };
++    m.textureRotation = 6.f;
++    return m;
++  }
++
++  remixapi_MaterialInfoTranslucentEXT makeTranslucent() {
++    remixapi_MaterialInfoTranslucentEXT m = {};
++    m.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_EXT;
++    m.refractiveIndex = 1.33f;
++    m.transmittanceColor = { .1f, .2f, .3f };
++    m.transmittanceMeasurementDistance = 9.f;
++    m.thinWallThickness_hasvalue = 1;
++    m.thinWallThickness_value = .02f;
++    m.useDiffuseLayer = 1;
++    m.textureScrollRate = 7.f;
++    m.textureScrollAngle = 8.f;
++    m.textureScale_hasvalue = 1;
++    m.textureScale_value = { 2.f, 3.f };
++    m.textureOffset = { 4.f, 5.f };
++    m.textureRotation = 6.f;
++    return m;
++  }
++
++  template<typename T>
++  bool noTextureTransform(const T& m) {
++    return m.textureScrollRate == 0.f && m.textureScrollAngle == 0.f && m.textureScale_hasvalue == 0 &&
++           m.textureOffset.x == 0.f && m.textureOffset.y == 0.f && m.textureRotation == 0.f;
++  }
++
++  void testVersionRules() {
++    check(!clientHasDlssControlMask(kV0) && !clientHasTextureTransform(kV0), "0.1000.0 clients have neither");
++    check(clientHasDlssControlMask(kV1) && !clientHasTextureTransform(kV1),
++          "0.1000.1 clients have the DLSS control mask and no texture transform");
++    for (const uint64_t version : { kV2, kV3, kV4, kRuntime, kRuntime + 1 }) {
++      check(clientHasDlssControlMask(version) && clientHasTextureTransform(version), "0.1000.2 and newer clients have both");
++    }
++    // Upstream's line, which only the bridge's client could use: the fields arrived in 0.6.5 and 0.6.6.
++    check(!clientHasDlssControlMask(REMIXAPI_VERSION_MAKE(0, 6, 4)), "upstream 0.6.4 clients have no DLSS control mask");
++    check(clientHasDlssControlMask(REMIXAPI_VERSION_MAKE(0, 6, 5)) && !clientHasTextureTransform(REMIXAPI_VERSION_MAKE(0, 6, 5)),
++          "upstream 0.6.5 clients have the DLSS control mask only");
++    check(clientHasTextureTransform(REMIXAPI_VERSION_MAKE(0, 6, 6)) && clientHasTextureTransform(REMIXAPI_VERSION_MAKE(0, 7, 4)),
++          "upstream 0.6.6 and newer clients have the texture transform");
++    // Why upstream's gates cannot serve the fork's line: compared as numbers, every fork version is above 0.6.6.
++    check(kV0 > REMIXAPI_VERSION_MAKE(0, 6, 6), "0.1000.0 compares above 0.6.6");
++  }
++
++  void testOpaqueCopies() {
++    const remixapi_MaterialInfoOpaqueEXT full = makeOpaque();
++
++    const remixapi_MaterialInfoOpaqueEXT m0 = clientOpaqueMaterial(&full, kV0);
++    check(m0.sType == full.sType && m0.anisotropy == .25f && m0.roughnessConstant == .75f && m0.alphaReferenceValue == 77 &&
++          m0.displaceOut == 3.f, "0.1000.0: the client's own fields are kept");
++    check(m0.enableDlssControlMask == 1 && m0.dlssControlMaskIntensity == 1.f && m0.dlssControlMaskToneStrength == 1.f &&
++          m0.dlssControlMaskStructuralStrength == 1.f, "0.1000.0: the DLSS control mask is on at full strength");
++    check(noTextureTransform(m0), "0.1000.0: no texture transform");
++
++    const remixapi_MaterialInfoOpaqueEXT m1 = clientOpaqueMaterial(&full, kV1);
++    check(m1.anisotropy == .25f && m1.displaceOut == 3.f, "0.1000.1: the client's own fields are kept");
++    check(m1.enableDlssControlMask == 0 && m1.dlssControlMaskIntensity == .3f && m1.dlssControlMaskToneStrength == .4f &&
++          m1.dlssControlMaskStructuralStrength == .6f, "0.1000.1: the client's DLSS control mask is kept");
++    check(noTextureTransform(m1), "0.1000.1: no texture transform");
++
++    for (const uint64_t version : { kV2, kV4 }) {
++      const remixapi_MaterialInfoOpaqueEXT m = clientOpaqueMaterial(&full, version);
++      check(std::memcmp(&m, &full, sizeof(m)) == 0, "0.1000.2 and newer: the whole opaque extension");
++    }
++  }
++
++  void testTranslucentCopies() {
++    const remixapi_MaterialInfoTranslucentEXT full = makeTranslucent();
++
++    for (const uint64_t version : { kV0, kV1 }) {
++      const remixapi_MaterialInfoTranslucentEXT m = clientTranslucentMaterial(&full, version);
++      check(m.sType == full.sType && m.refractiveIndex == 1.33f && m.transmittanceColor.z == .3f &&
++            m.thinWallThickness_value == .02f && m.useDiffuseLayer == 1, "before 0.1000.2: the client's own fields are kept");
++      check(noTextureTransform(m), "before 0.1000.2: no texture transform");
++    }
++    for (const uint64_t version : { kV2, kV4 }) {
++      const remixapi_MaterialInfoTranslucentEXT m = clientTranslucentMaterial(&full, version);
++      check(std::memcmp(&m, &full, sizeof(m)) == 0, "0.1000.2 and newer: the whole translucent extension");
++    }
++  }
++
++  // Structured exception handling: these functions hold no objects with destructors.
++  bool readFaults(const void* p, size_t bytes) {
++    __try {
++      const volatile uint8_t* const pBytes = static_cast<const volatile uint8_t*>(p);
++      uint8_t sink = 0;
++      for (size_t i = 0; i < bytes; ++i) {
++        sink ^= pBytes[i];
++      }
++      (void) sink;
++    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
++      return true;
++    }
++    return false;
++  }
++
++  bool opaqueCopyFaults(const remixapi_MaterialInfoOpaqueEXT* pClient, uint64_t version, remixapi_MaterialInfoOpaqueEXT* pOut) {
++    __try {
++      *pOut = clientOpaqueMaterial(pClient, version);
++    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
++      return true;
++    }
++    return false;
++  }
++
++  bool translucentCopyFaults(const remixapi_MaterialInfoTranslucentEXT* pClient, uint64_t version,
++                             remixapi_MaterialInfoTranslucentEXT* pOut) {
++    __try {
++      *pOut = clientTranslucentMaterial(pClient, version);
++    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
++      return true;
++    }
++    return false;
++  }
++
++  // A client's struct placed so that it ends where readable memory ends, as an older client's heap or stack copy may:
++  // reading one byte past it faults. The read the merge of 2026-12-17 made, the whole extension, faults there.
++  void testGuardedClients() {
++    SYSTEM_INFO system = {};
++    GetSystemInfo(&system);
++    const size_t page = system.dwPageSize;
++    uint8_t* const pBase = static_cast<uint8_t*>(VirtualAlloc(nullptr, 2 * page, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
++    check(pBase != nullptr, "two pages to test with");
++    if (pBase == nullptr) {
++      return;
++    }
++    DWORD oldProtection = 0;
++    check(VirtualProtect(pBase + page, page, PAGE_NOACCESS, &oldProtection) != 0, "the second page is made unreadable");
++    uint8_t* const pGuard = pBase + page;
++
++    const remixapi_MaterialInfoOpaqueEXT opaque = makeOpaque();
++    const remixapi_MaterialInfoTranslucentEXT translucent = makeTranslucent();
++
++    // A 0.1000.1 client's opaque extension ends before the texture transform.
++    {
++      const size_t bytes = offsetof(remixapi_MaterialInfoOpaqueEXT, textureScrollRate);
++      check(bytes % alignof(remixapi_MaterialInfoOpaqueEXT) == 0, "a 0.1000.1 opaque extension ends aligned");
++      std::memcpy(pGuard - bytes, &opaque, bytes);
++      const auto* pClient = reinterpret_cast<const remixapi_MaterialInfoOpaqueEXT*>(pGuard - bytes);
++      check(readFaults(pClient, sizeof(remixapi_MaterialInfoOpaqueEXT)),
++            "reading a whole opaque extension from a 0.1000.1 client faults (the test's guard works)");
++      remixapi_MaterialInfoOpaqueEXT copy = {};
++      check(!opaqueCopyFaults(pClient, kV1, &copy), "a 0.1000.1 client's opaque extension is read at its own size");
++      check(copy.displaceOut == 3.f && copy.dlssControlMaskStructuralStrength == .6f && noTextureTransform(copy),
++            "a 0.1000.1 client's opaque extension reads as it was meant");
++    }
++
++    // A 0.1000.0 client's opaque extension ends before the DLSS control mask.
++    {
++      const size_t bytes = offsetof(remixapi_MaterialInfoOpaqueEXT, enableDlssControlMask);
++      check(bytes % alignof(remixapi_MaterialInfoOpaqueEXT) == 0, "a 0.1000.0 opaque extension ends aligned");
++      std::memcpy(pGuard - bytes, &opaque, bytes);
++      const auto* pClient = reinterpret_cast<const remixapi_MaterialInfoOpaqueEXT*>(pGuard - bytes);
++      remixapi_MaterialInfoOpaqueEXT copy = {};
++      check(!opaqueCopyFaults(pClient, kV0, &copy), "a 0.1000.0 client's opaque extension is read at its own size");
++      check(copy.displaceOut == 3.f && copy.enableDlssControlMask == 1 && copy.dlssControlMaskIntensity == 1.f &&
++            noTextureTransform(copy), "a 0.1000.0 client's opaque extension reads as it was meant");
++    }
++
++    // A 0.1000.1 client's translucent extension ends before the texture transform.
++    {
++      const size_t bytes = offsetof(remixapi_MaterialInfoTranslucentEXT, textureScrollRate);
++      check(bytes % alignof(remixapi_MaterialInfoTranslucentEXT) == 0, "a 0.1000.1 translucent extension ends aligned");
++      std::memcpy(pGuard - bytes, &translucent, bytes);
++      const auto* pClient = reinterpret_cast<const remixapi_MaterialInfoTranslucentEXT*>(pGuard - bytes);
++      check(readFaults(pClient, sizeof(remixapi_MaterialInfoTranslucentEXT)),
++            "reading a whole translucent extension from a 0.1000.1 client faults (the test's guard works)");
++      remixapi_MaterialInfoTranslucentEXT copy = {};
++      check(!translucentCopyFaults(pClient, kV1, &copy), "a 0.1000.1 client's translucent extension is read at its own size");
++      check(copy.refractiveIndex == 1.33f && copy.useDiffuseLayer == 1 && noTextureTransform(copy),
++            "a 0.1000.1 client's translucent extension reads as it was meant");
++    }
++
++    VirtualFree(pBase, 0, MEM_RELEASE);
++  }
++}
++
++int main() {
++  testVersionRules();
++  testOpaqueCopies();
++  testTranslucentCopies();
++  testGuardedClients();
++
++  if (failures == 0) {
++    std::printf("fork API material versions: all checks passed\n");
++  }
++  return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
++}

@@ -6,6 +6,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Materials from RTX Water and add-ons read as they were made (2026-12-21)
+
+- **The runtime reads the materials that RTX Water and add-ons make through the RTX fixes (the Advanced Material
+  Editor's RTX materials, Seamless Portals) as their modules wrote them again.** Since the runtime update of
+  2026-12-17 it read 32 bytes past the end of each such material, so a material could pick up a stray texture
+  scroll, offset, scale or rotation from whatever came after it, and in rare cases the game could crash. No visible
+  effect was found in the package's own uses: RTX Water's surface ignores a material's texture transform. Runtime
+  patch 0147 ([ADR 0445](docs/decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)).
+
 ### A lens flare from the sun (2026-12-20)
 
 - **With the sun in view, the camera's lens now flares**: six-sided ghosts along a line from the sun through the

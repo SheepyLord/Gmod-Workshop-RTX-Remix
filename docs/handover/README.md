@@ -8,7 +8,9 @@
   reads them through copies of the client's own bytes. The report covers the fork's unit test with clients at an
   unreadable page, a gate test that fails when a later patch drops the copies, and game runs on runtimes 0145 and 0147
   in the copies of the public and dev builds. `av_check.py` now scans by full path
-  ([ADR 0445](../decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)).
+  ([ADR 0445](../decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)). Pushed as `d95d4bf2`
+  and published as `0.0.0-dev.20261221093513+887befa9`, the checked package's content digest; Steam's record:
+  3,553,795,309 bytes, updated 2026-12-21 09:36 UTC.
 - **2026-12-20 · Claude · The Enhanced sky's zenith starburst in reflections, and a lens flare**, on
   `claude/vibrant-wing-ab3375`, merged as one commit on the user's "Approved, merge and publish":
   [zenith-starburst-report.md](zenith-starburst-report.md) (NUMOS's reflection cloud dome, whose texels beside the

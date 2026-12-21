@@ -97,6 +97,12 @@ checks (patch 0140)". It is an item of their "Unshipped work" tracker, which the
   - its first convention check failed on three links to this report, which did not exist yet. Run again once it
     did, the conventions pass, and so do `test_av_check` and this change's gate test, which changed during the run.
 
+## Published
+
+Pushed to `main` as `d95d4bf2` and published as `0.0.0-dev.20261221093513+887befa9`. Its content digest,
+`5bc5bb22...`, is the checked package's (Defender, the dev copy). Steam's record: 3,553,795,309 bytes, updated
+2026-12-21 09:36 UTC.
+
 ## Not covered
 
 - **A client that would show the bug.** No package client makes an opaque API material by default, and RTX Water

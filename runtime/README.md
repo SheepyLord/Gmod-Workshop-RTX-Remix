@@ -1,5 +1,34 @@
 # runtime/
 
+## A lens flare from the sun (0145)
+
+The user's request of 2026-12-20 ([ADR 0442](../docs/decisions/0442-a-lens-flare-from-the-sun.md)).
+[**0145**](patches/0145-Draw-a-lens-flare-from-the-brightest-distant-light.patch) (`88998c236` on the fork's
+`claude/lens-flare`, after 0144's `7b1452fc9`): `rtx_fork_lens_flare.cpp/.h` (the options
+`rtx.postfx.enableLensFlare`, `lensFlareIntensity`, `lensFlareGhosts`, `lensFlareStarburst`, `lensFlareThreshold`, the
+`dispatchLensFlare` hook after motion blur and the menu rows), `shaders/rtx/pass/post_fx/fork_lens_flare.comp.slang`,
+`fork_lens_flare.h` and `fork_lens_flare_shapes.h` (shared with the fork's `test_lens_flare.cpp`); hooks in
+`rtx_context.cpp`, `rtx_postFx.cpp` and `rtx_fork_hooks.h`; the five rows in `RtxOptions.md`; the menu's eight new
+texts in `i18n/` for the six languages (the catalog regenerated, 4,330 of 4,330 translated in each);
+`docs/fork-touchpoints.md`. Built by `build_runtime.ps1` (0001-0145, 718 shader declarations checked, no mismatch):
+**`d3d9.dll` 635,486,720 bytes, SHA-256 `38c12883c88019a1b0bbceb69a32467d5337b7b33a528e6eb62d8228cec9fb8c`**; only
+`d3d9.dll` was imported. [Gate test](../tools/tests/test_runtime_lens_flare.py.md).
+
+## The reflection cloud dome near the zenith (0144)
+
+Found while testing ADR 0440 ([ADR 0441](../docs/decisions/0441-no-starburst-at-the-zenith-in-reflections.md)).
+[**0144**](patches/0144-Blur-the-reflection-cloud-dome-s-polar-rows-along-th.patch) (`7b1452fc9` on the fork's
+`claude/zenith-dome`, after 0143's `771b6a06c`): NUMOS's reflection cloud dome (256 x 256 over the sphere, rows by a
+signed elevation `l * |l| * pi / 2`) has texels 1.4 degrees tall and 0.017 degrees wide beside the poles, which the
+B-spline reader drew as streaks toward the zenith. `numos_dome_zenith.comp.slang` writes a copy after NUMOS's frame
+bake with each row within 45 degrees of a pole blurred around its ring (`numos_dome_zenith.h`: a Gaussian of
+`0.577 * sqrt(r^2 - 1)` columns, `r` the row's span over its columns'), the copy's mips rebuilt; `rtx_numos.cpp` binds
+it for the ray tracing passes and the composite in the dome's place; `rtx.atmosphere.numos.cloudDomeZenithFilter`
+(default True) turns it off. `test_numos_dome_zenith.cpp`, `RtxOptions.md`, `documentation/NumosSky.md`,
+`docs/fork-touchpoints.md`. Built by `build_runtime.ps1` (0001-0144, 717 shader declarations checked, no mismatch):
+`d3d9.dll` 635,451,904 bytes, SHA-256 `3293f5e93272dab3ca7b0c8087989284a445380e378196ff693f51444047f38c`, imported for
+the measurements and replaced by 0145's. [Gate test](../tools/tests/test_runtime_dome_zenith.py.md).
+
 ## UI textures in perspective draws (0143)
 
 The user's report of 2026-12-20 ([ADR 0431](../docs/decisions/0431-ui-drawn-in-the-3d-scene-keeps-path-tracing.md)).

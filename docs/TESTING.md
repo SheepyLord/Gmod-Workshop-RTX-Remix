@@ -5262,3 +5262,25 @@ pipeline NVIDIA's accepted. Two checks cover it:
   load small (gm_flatgrass, about 960x540, `rtx.resolutionScale = 0.5`, one bounce, importance-sampled indirect light,
   no volumetrics, through `DXVK_RTX_CONFIG_FILE`): on gm_construct with the package's settings the device was lost at
   the third traced frame. It renders on its own GPU, so a game on the NVIDIA card can run beside it.
+
+## The reflection cloud dome near the zenith (runtime patch 0144, ADR 0441)
+
+- [`tools/tests/test_runtime_dome_zenith.py`](../tools/tests/test_runtime_dome_zenith.py.md): the fork's
+  `test_numos_dome_zenith.cpp` compiled from the patches with MSVC (the rows the filter acts on, its width, its response
+  to the azimuthal harmonics, rings around the zenith read as the shader reads them, rings below 43 degrees the same to
+  the bit), the patch moving both dome bindings to the copy, `rtx_numos.cpp` as the series leaves it (the pass after
+  NUMOS's frame bake, the option, Fast Cloud Reflections, the mips, the release), the pass and the option's default.
+- In the PoC ([report](handover/zenith-starburst-report.md)): gm_construct's lake with the Enhanced sky set by the probe
+  (the PoC copy keeps the Standard sky saved), straight down at calm RTX Water and straight up from under it, the filter
+  switched inside the launch with `RTXDebug.Remix.SetConfig("rtx.atmosphere.numos.cloudDomeZenithFilter", ...)` behind
+  the developer gate; the roughness between neighbouring samples on rings 1-25 degrees from the image's centre.
+
+## The lens flare (runtime patch 0145, ADR 0442)
+
+- [`tools/tests/test_runtime_lens_flare.py`](../tools/tests/test_runtime_lens_flare.py.md): the fork's
+  `test_lens_flare.cpp` compiled from the patches with MSVC (the keep-out zone against every pixel the pass reads, the
+  aperture, the dispersion, six spikes, the strength rule, a bound on the flare), the hook between motion blur and
+  tonemapping, the pass gathering before it writes and never inside the keep-out, the hook's gates, the options' rows
+  and the menu texts in six languages, and the RTX Remix tab's Lens flare row.
+- In the PoC: the sun aimed by `NATIVELOADER_SKY.sky()` (bearing = 90 - yaw), the switch toggled with
+  `RTXDebug.Remix.SetConfig("rtx.postfx.enableLensFlare", "False", "True")`, clear and overcast weather.

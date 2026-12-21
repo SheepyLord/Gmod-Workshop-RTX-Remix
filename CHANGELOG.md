@@ -6,6 +6,24 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A lens flare from the sun (2026-12-20)
+
+- **With the sun in view, the camera's lens now flares**: six-sided ghosts along a line from the sun through the
+  middle of the screen, a faint ring and thin rays around the sun, in the sun's own colour, orange at sunset. The flare
+  fades as walls or clouds cover the sun and is gone when the sun leaves the screen. To turn it off, set **Lens
+  flare** to Off on the RTX Remix tab (it also needs Post effects on), and keep that as you keep the tab's other Remix
+  settings: Save Settings in the Remix menu (Alt+X), or tick Reapply these overrides at every launch. Its strength,
+  ghosts and rays have sliders in the Remix menu with the other post effects. Not drawn in VR
+  ([ADR 0442](docs/decisions/0442-a-lens-flare-from-the-sun.md)).
+
+### The Enhanced sky: no starburst overhead in water, glass and mirrors (2026-12-20)
+
+- **Clouds overhead are no longer drawn as a starburst in reflections.** Looking straight down at calm water, or at a
+  mirror or a window that shows the sky above, the clouds around the point overhead became streaks pointing at it, and
+  from under RTX Water the same showed at the top of the sky. They now look like the rest of the reflected sky's
+  clouds, and the sky nearer the horizon is unchanged. `rtx.atmosphere.numos.cloudDomeZenithFilter = False` brings back
+  the earlier look to compare ([ADR 0441](docs/decisions/0441-no-starburst-at-the-zenith-in-reflections.md)).
+
 ### RTX Water: the sky and the world above, seen from under the water (GitHub issue 46) (2026-12-20)
 
 - **From under RTX Water you see the sky again.** Looking up from under the water showed a black sky, and the city

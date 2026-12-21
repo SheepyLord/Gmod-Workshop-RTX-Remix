@@ -15089,3 +15089,65 @@ RTX package `0.0.0-dev.20261220031212+904542b9`, 1920 x 1080, gm_construct).
 - **A test copy's saved RTX Water settings.** The copy of the public build had `rtx_water_custom 1` with clarity 150 and
   refractive index 1.099 saved from an earlier test; probes that measure the water should set or reset `rtx_water_*`
   first.
+
+## The reflection cloud dome near the zenith (2026-12-20, Claude; [ADR 0441](decisions/0441-no-starburst-at-the-zenith-in-reflections.md))
+
+- **Which rays read the dome.** The camera's own sky takes its clouds from NUMOS's screen cloud pass. Every ray that
+  leaves the scene after a reflection or a refraction takes them from the reflection cloud dome ("Fast Cloud
+  Reflections", `rtx.atmosphere.numos.cloudSecondaryLutEnable`): `numosVisibleSky` (`numos_visible_discs.slangh`
+  139-142 at 0143) and `numosPsrSky` (`numos_psr_sky.slangh` 42-43) for PSR misses, the library's `evalSkyRadiance`
+  (the generated host header `numos_host/numos/lib/atmosphere_sky.slangh` 409) for the other secondary misses, all at
+  mip 0 through `sampleCloudDomeLutSmooth`. The fork binds the dome at `BINDING_SKY_CLOUD_SECONDARY_LUT` and
+  `COMPOSITE_SKY_CLOUD_SECONDARY_LUT_INPUT` (`rtx_numos.cpp` 841 and 921 at 0143).
+- **Its mapping** (the pinned library's `shaders/numos/lib/atmosphere_common.slangh` 633-652): 256 x 256 RGBA16F
+  (`renderer_impl.h` 270-272, six mips), u the azimuth, v a signed elevation `l * |l| * pi / 2` with `l = 2v - 1`. Rows
+  lie `2 pi |l| / 256` radians apart (1.41 degrees at the top, 0.99 at 45 degrees) and columns `cos(elevation)` of 1.41
+  degrees of arc: the row is taller than the column is wide above 45 degrees, 2.6 times at 70, 82 times in the top
+  row (89.3 degrees), where a column spans 0.017 degrees. The Standard sky's own dome (`rtx_atmosphere.h` 1359-1360) is
+  256 x 128 with the same mapping, read bilinearly.
+- **The bake and the reader** (`cloud_secondary_lut.comp.slang` 137-174): one march per texel centre, a fresh jitter
+  each frame, a quarter of each update blended into the texel's history (`kCloudDomeBlend` 0.25; a quarter of the rows
+  a frame by default), so each texel keeps a residue of its own. `sampleCloudDomeLutSmooth` (679-702) is a cubic
+  B-spline from four bilinear taps, 0.577 texels' standard deviation each way, v clamped at the poles: near the zenith
+  0.8 degrees along the meridian and almost nothing across it, so each texel is drawn as a streak toward the pole.
+- **A CPU model** of the bake (a thresholded fBm deck at 1.5 km, a per-texel residue of 0.06) and the reader, read
+  straight up at 90 degrees of field of view, draws the starburst; blurring each row past 45 degrees around its ring
+  with a Gaussian of `0.577 * sqrt(r^2 - 1)` columns (`r` the row's span over its column's) removes it. In the fork's
+  `test_numos_dome_zenith` (a jittered value per texel over a smooth deck) the roughness between neighbouring samples
+  on rings around the zenith falls from 0.0066 to 0.00003 half a degree from it, from 0.0046 to 0.00045 at 8 degrees
+  and from 0.0049 to 0.00094 at 15; rings below 43 degrees read the same values to the bit.
+- **Measured in the PoC** (the public build, gm_construct's lake, noon with the clock stopped, calm RTX Water at its
+  defaults, 1280 x 720 window captures; the filter switched in the session with `RTXDebug.Remix.SetConfig`). The mean
+  difference between neighbouring samples on rings 1, 2, 4 and 8 degrees from the zenith, over the ring's mean, off
+  then on, with drifting cumulus overhead (the shots after the probe released its static cloud settings; the copy keeps the Clear weather saved, and clouds showed all the same): the reflection (straight down from 72 units)
+  0.0013, 0.0032, 0.0064, 0.0065 then 0.0002, 0.0003, 0.0011, 0.0025, and in a second launch 0.0012, 0.0030, 0.0052,
+  0.0093 then 0.0008, 0.0017, 0.0024, 0.0035; the refraction (straight up from 160 units under the surface) 0.0014,
+  0.0036, 0.0051, 0.0065 then 0.0003, 0.0005, 0.0011, 0.0028. The camera's own sky (straight up from land, which never
+  reads the dome): 0.0001, 0.0003, 0.0005, 0.0015 then 0.0001, 0.0003, 0.0005, 0.0013. Under a thick static deck (72%
+  cover, no wind) the streaks were faint and the rings changed little (0.0012 to 0.0010 at 4 degrees).
+- **Pitfalls in those runs.** The PoC copy had `nativeloader_sky_enhanced 0` saved from an earlier session: the first
+  two launches showed the Standard sky, on which the switch does nothing; a probe of the Enhanced sky sets it (and puts
+  the saved value back). The companion's weather follows the game's (`rtx.atmosphere.numos.weather.followGame`): NUMOS
+  options set from Lua hold only with that off. Two captures of the same view with the same setting differ by 7-13 of
+  255 on average (water, exposure, the clouds' own detail), so a whole-image difference cannot show that the sky below
+  45 degrees is unchanged; the unit test's bit-identical rings do.
+- **The fix's cost**: one 256 x 256 dispatch a frame (rows within 45 degrees of the horizon copy one texel, the top rows
+  take up to 256 taps) and a five-level Gaussian mip chain; 0.7 MB of video memory while the Enhanced sky shows.
+
+## The post effects and a lens flare's inputs (2026-12-20, Claude; [ADR 0442](decisions/0442-a-lens-flare-from-the-sun.md))
+
+- **Order** (`RtxContext`, `rtx_context.cpp` 930-955 at 0144): upscaler, RCAS, dust particles, DLSS-NR, bloom on
+  `rtOutput.postFxColor()` (linear HDR, read-write in place), motion blur, tonemapping (with the auto exposure's update),
+  then the display-space lens effects (chromatic aberration, vignette) under `rtx.postfx.enable`, sRGB and dither.
+- **Exposure**: `getExposure` (`tonemapping.slangh` 32-40) is `exp2(rtx.tonemap.exposureBias)` (`rtx_tone_mapping.cpp`
+  132) times the auto exposure's `RWTexture1D<float>` value when `rtx.autoExposure.enabled`. Both options are private
+  to their passes; `RtxOptionImpl::getOptionByFullName(name)->getResolvedValue()` reads them, as the Remix API does.
+- **The sun as a light**: a distant light's `direction` is the way its light travels (`distant_light.slangh` 77-78
+  puts the sample at `position - direction * 100000`). The Enhanced sky's sun is an externally tracked distant light
+  (`RtxNumos::updateLights`), the Standard sky's too (`rtx_atmosphere.cpp` 3531-3539), and both sit in the light
+  manager's `getLinearizedLights()`.
+- **Screen mapping** (`camera.slangh` 81-90): NDC = screen UV x (2, -2) + (-1, 1), screen UV from the top left. A
+  direction at infinity projects as `P * (V * (d, 0), 0)`; `clip.w > 0` in front of the camera.
+- **Lua may set the post effects' group**: the RTX fixes' Remix option policy (`lua-guards.patch`,
+  `RemixOptionPolicy::Allowed`) allows the prefix `rtx.postfx.`, so `rtx.postfx.enableLensFlare` needs no native
+  change to be set from the RTX Remix tab. The tab's `bool` rows are a combo of leave to Remix, On and Off.

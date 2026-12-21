@@ -2,6 +2,14 @@
 
 ## Claude and Codex handoffs
 
+- **2026-12-20 · Claude · The Enhanced sky's zenith starburst in reflections, and a lens flare**, on
+  `claude/vibrant-wing-ab3375`, merged as one commit on the user's "Approved, merge and publish":
+  [zenith-starburst-report.md](zenith-starburst-report.md) (NUMOS's reflection cloud dome, whose texels beside the
+  poles the B-spline reader drew as streaks toward the zenith; runtime patch 0144's copy of the dome with its polar rows
+  blurred around their rings; three PoC launches with the filter switched inside each, the streaks 1-8 degrees from the
+  zenith 2.6-10 times fewer; the PoC copy's saved Standard sky; [ADR 0441](../decisions/0441-no-starburst-at-the-zenith-in-reflections.md);
+  and the user's lens flare: runtime patch 0145, one pass that reads how much of the sun shows from the image, the RTX
+  Remix tab's Lens flare row, a PoC launch on and off; [ADR 0442](../decisions/0442-a-lens-flare-from-the-sun.md)).
 - **2026-12-20 · Claude · GitHub issue 46's follow-up, the sky from under RTX Water**, on `water-underwater`:
   [issue46-underwater-report.md](issue46-underwater-report.md) (the runtime's camera starting in air and the surface
   that led into the water from below; RTX Water's native Version 5, held back by the R16 pin, carried onto the

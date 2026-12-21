@@ -1,5 +1,22 @@
 # Roadmap
 
+**A lens flare from the sun (2026-12-20).** The user's request of 2026-12-20
+("Also, please implement lens flare effect (can be turned off)"): runtime patch 0145 draws the flare of the brightest
+distant light while it is in view, ghosts of a six-bladed aperture along the line through the image's centre, a ring
+and diffraction rays in the light's colour, fading as geometry or clouds hide it; one compute pass after motion blur
+reads how much of the sun shows from the image itself. On by default; the RTX Remix tab's **Lens flare** row turns it
+off, the Remix menu has its intensities in six languages
+([ADR 0442](decisions/0442-a-lens-flare-from-the-sun.md), [report](handover/zenith-starburst-report.md#the-lens-flare)).
+
+**No starburst at the zenith in reflections (2026-12-20).** Found while testing
+ADR 0440: the Enhanced sky's clouds overhead were a starburst of streaks in reflections and refractions. NUMOS's
+reflection cloud dome has texels 1.4 degrees tall and 0.017 degrees wide beside the poles, which its B-spline reader
+drew as streaks toward the zenith; runtime patch 0144 blurs a copy of the dome's polar rows around their rings as widely
+as the rows lie apart, and the ray tracing passes read the copy. Measured on/off in one launch on gm_construct's lake:
+the streaks between neighbouring directions 1 to 8 degrees from the zenith fall 2.6 to 10 times; the camera's own sky
+never read the dome and is unchanged
+([ADR 0441](decisions/0441-no-starburst-at-the-zenith-in-reflections.md), [report](handover/zenith-starburst-report.md)).
+
 **The sky from under RTX Water (2026-12-20).** GitHub issue 46's follow-up (the reporter: "Viewing the sky from
 underwater makes it black") and the user's request to investigate and address it: the runtime traced the camera's rays
 as starting in air, so RTX Water's surface, seen from below, led into the water and everything above it was dimmed as

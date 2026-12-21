@@ -101,6 +101,9 @@ local OPTIONS = {
         N("Remix's volumetric fog presets. One chosen here replaces the weather's fog. Dense fog stays dark where no light reaches it."),
         apply_fog },
     { "post_effects", "rtx.postfx.enable", N("Post effects"), "bool", nil, N("Bloom, motion blur and film grain.") },
+    -- ADR 0442: on in the runtime by default; Off here turns it off.
+    { "lens_flare", "rtx.postfx.enableLensFlare", N("Lens flare"), "bool", nil,
+        N("Ghosts and rays from the sun while it is in view. Needs Post effects.") },
     { "colour_purity", "rtx.tonemap.psycho17.purityScale", N("Tone map colour purity"), "number", { 0, 5, 2, 1 } },
 }
 

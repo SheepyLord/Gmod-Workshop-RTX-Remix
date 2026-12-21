@@ -137,7 +137,18 @@ the PoC verified vanilla against its own depot manifests (2,902 files).
 
 ## The publication
 
-The user's "Approved, merge and publish": the branch's commits squashed into one commit on `main` (the intermediate
-0144-only `d3d9.dll` stays out of Git LFS), then the checks before an upload (ADR 0399), the push and the publish.
+The user's "Approved, merge and publish": the branch's commits squashed into one commit on `main`, `6dfe3081` (the
+intermediate 0144-only `d3d9.dll` stays out of Git LFS), then the checks before an upload (ADR 0399):
+
+- `tools\test.ps1 -SkipNative` on the squash: conventions and 3,057 Python tests (15 skipped), after the full Release
+  gate above on the same code (only these documents' words changed since).
+- The package `0.0.0-dev.20261221042844+d21d91a7` (3,553,794,797 bytes, SHA-256
+  `7d7a1dfff6eb7374ba0daa659e5eb48921dc3128b5fb1685872e12db93cf3690`, checked by the built `nlctl`) and its 2,463
+  unpacked files clean in Windows Defender (`av_check.py --copy`).
+- The same package in the dev build's copy (build 27327625) with the lens flare probe: all nine shots, the flare on and
+  off as in the PoC, no Lua error, the copy verified against its own manifests after the uninstall (2,861 files); and
+  in the x86-64 copy: the same, no Lua error. There the first uninstall was refused while the game was still closing and
+  ran again a minute later; that copy has no manifests of its own, so its check against the current x86-64 build's lists
+  the older build's files as before.
 
 Open: the Standard sky's own dome has the same polar mapping and was not checked with clouds overhead.

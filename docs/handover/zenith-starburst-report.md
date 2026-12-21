@@ -151,4 +151,8 @@ intermediate 0144-only `d3d9.dll` stays out of Git LFS), then the checks before 
   ran again a minute later; that copy has no manifests of its own, so its check against the current x86-64 build's lists
   the older build's files as before.
 
+Pushed as `82a2a54d` (with the record of these checks) and published by the push's hook as
+`0.0.0-dev.20261221044831+b44e1046`: content digest `d92dd88ba8ff47ed41f06be147b9e418821ae74f937b26bfb8f83b68ffcc0b7d`,
+the checked package's; Steam's record of item 3829070317: 3,553,794,797 bytes, updated 2026-12-21 04:49 UTC.
+
 Open: the Standard sky's own dome has the same polar mapping and was not checked with clouds overhead.

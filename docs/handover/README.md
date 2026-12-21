@@ -11,7 +11,9 @@
   and the user's lens flare: runtime patch 0145, one pass that reads how much of the sun shows from the image, the RTX
   Remix tab's Lens flare row, a PoC launch on and off; [ADR 0442](../decisions/0442-a-lens-flare-from-the-sun.md)).
   Before the push: the Release gate, the Python tests again on the squash, Defender on the package and its unpacked
-  files, and the lens flare probe in the copies of the dev and x86-64 builds.
+  files, and the lens flare probe in the copies of the dev and x86-64 builds. Pushed as `82a2a54d` and published as
+  `0.0.0-dev.20261221044831+b44e1046`, the checked package's content digest; Steam's record: 3,553,794,797 bytes,
+  updated 2026-12-21 04:49 UTC.
 - **2026-12-20 · Claude · GitHub issue 46's follow-up, the sky from under RTX Water**, on `water-underwater`:
   [issue46-underwater-report.md](issue46-underwater-report.md) (the runtime's camera starting in air and the surface
   that led into the water from below; RTX Water's native Version 5, held back by the R16 pin, carried onto the

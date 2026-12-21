@@ -81,8 +81,9 @@ Under a thick static deck (72% cover, no wind) the streaks were faint and the ri
 ### Not tested
 
 The Standard sky's own dome (256 x 128, read bilinearly) has the same mapping and likely the same streaks; no clouds
-lay over the lake in the Standard sky's weather here, and the fix does not touch it. VR, other maps, 4K and mirrors and
-windows other than water were not run; they read the same dome.
+lay over the lake in the Standard sky's weather here, and the fix does not touch it: the user wants it for the
+Enhanced sky only (see The publication). VR, other maps, 4K and mirrors and windows other than water were not run;
+they read the same dome.
 
 ## The lens flare
 
@@ -156,4 +157,5 @@ Pushed as `82a2a54d` (with the record of these checks) and published by the push
 `0.0.0-dev.20261221044831+b44e1046`: content digest `d92dd88ba8ff47ed41f06be147b9e418821ae74f937b26bfb8f83b68ffcc0b7d`,
 the checked package's; Steam's record of item 3829070317: 3,553,794,797 bytes, updated 2026-12-21 04:49 UTC.
 
-Open: the Standard sky's own dome has the same polar mapping and was not checked with clouds overhead.
+Not pursued: the Standard sky's own dome has the same polar mapping and was not checked with clouds overhead. Asked
+whether to check it, the user answered (2026-12-20): "No, only it should only support the enhanced sky."

@@ -52,9 +52,10 @@ not changed.
 ### Measured in the PoC
 
 Three launches of a package built from this branch (0144 only) in the PoC (the public build), gm_construct, the probe
-`out/zen/zenith_probe.lua` (in this session's worktree, not tracked) through `poc_session.py` and the shared lock, the
-filter switched inside each launch with `RTXDebug.Remix.SetConfig`, 1280 x 720 window captures. Evidence:
-`out/zen/ev/run02/zen-02` and `out/zen/ev/run03/zen-03`, each with `analysis.json` from `out/zen/analyse.py`.
+`out/zenith-starburst/zenith_probe.lua` (in the main checkout's git-ignored `out`, with the runner `zenrun.py`) through
+`poc_session.py` and the shared lock, the filter switched inside each launch with `RTXDebug.Remix.SetConfig`, 1280 x
+720 window captures. Evidence: `out/zenith-starburst/ev/run02/zen-02` and `ev/run03/zen-03`, each with
+`analysis.json` from `analyse.py`; the sheets `zenith-before-after.png` and `lens-flare-off-on.png`.
 
 | Rings 1, 2, 4, 8 degrees from the zenith (roughness / ring mean) | off | on |
 |---|---|---|
@@ -116,8 +117,8 @@ The user's request during this work: "Also, please implement lens flare effect (
 
 ### Measured in the PoC
 
-One launch of a package with 0001-0145 (`out/zen/ev/lens01/lens-01`, probe `out/zen/lens_probe.lua`), gm_construct,
-the Enhanced sky, the clock stopped at 15:00 (the sun 48.8 degrees high), clear weather, the switch toggled inside the
+One launch of a package with 0001-0145 (`out/zenith-starburst/ev/lens01/lens-01`, probe `lens_probe.lua`; the dev
+and x86-64 copies' runs in `ev/dev01` and `ev/x6401`), gm_construct, the Enhanced sky, the clock stopped at 15:00 (the sun 48.8 degrees high), clear weather, the switch toggled inside the
 launch: s01/s02 the sun at the centre on/off, s03/s04 the sun 22 degrees right and 9 up on/off (ghosts, ring and spikes
 with it on, none off), s05 the sun in the lower left (ghosts over a wall, as lens ghosts lie), s06 the sun in a corner,
 s07 overcast (the sun's glow through the deck and no flare), s08/s09 the sun 1.2 degrees high behind the map's outer

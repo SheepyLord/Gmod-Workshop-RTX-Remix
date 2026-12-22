@@ -7,13 +7,26 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-22 · Claude · The review round, merged and published** as one commit, `3586802d`, for the user's "Review and
+  merge all items, and also review the repo's current state": the entries of 2026-12-21 below, the runtime at patch 0151
+  ([ADR 0455](../decisions/0455-a-mods-files-name-no-other-computer.md), a rule that was attacked with 4 million spellings
+  before it shipped; [ADR 0456](../decisions/0456-shaders-with-the-same-spir-v-stored-once.md), 101 MB less) and the agent
+  skills. One commit, because its branches held renderer builds that were replaced before the end; the branch `int1222`
+  keeps them. Checks: 64 of 64 CTests, 3,136 Python tests (the one that failed asked RTX Water's record for the fixes' own
+  sources; corrected), nine of the fork's unit tests, one look each on copies of the public and the dev build at
+  1920x1080, Defender on the package and its 2,492 unpacked files. Published as `0.0.0-dev.20261222074155+22d31617`, the
+  checked package's content digest `b2d838aa`; Steam's record: 3,459,521,461 bytes, updated 2026-12-22 07:44 UTC. Its
+  speed was not compared with the version before: other work kept the computer busy, and nothing new runs for every
+  frame but the halos (0.04 ms at 3840x2160). Next: the noon sun on gm_construct (`noon-sun`), tests on a busy computer
+  (`flaky-tests`), GitHub issue 41.
+
 - **2026-12-21 · Claude · The security review's fixes**, on `security-fixes`:
   [security-fixes-report.md](security-fixes-report.md). Six findings of that day's review: what text a Remix option takes
   from Lua, native functions that held their module's state while Lua could run, choices about loader updates that cannot
   be read, Steam account ids in three documents, two smaller corrections. The same fault was looked for in every native of
   the package, found in the texture tracker, the debug module and the Model Hotloader, and fixed there. The fixes'
   twenty-sixth native patch, the debug module 0.2.3, the Hotloader's natives built from both changes of that day. The RTX
-  client module's stored copy is still to be rebuilt from its changed sources
+  client module was built again from the merged sources
   ([ADR 0454](../decisions/0454-nothing-of-a-modules-state-held-while-lua-runs.md)).
 
 - **2026-12-21 · Claude · Proton: the Model Hotloader's packed models (GitHub issues 33 and 48)**, on

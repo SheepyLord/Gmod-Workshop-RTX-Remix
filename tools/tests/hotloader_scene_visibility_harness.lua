@@ -134,8 +134,10 @@ elseif scenario=='visible_again' then
  prop.nodraw=false animator.groups[0]=1
  set=capture()
  check(excluded(set,prop)==false,'a prop drawn again was still left out')
+ -- What the no-draw flag does not show is noticed within eleven captures, a sixth of a second.
+ for _=1,10 do set=capture() end
  check(excluded(set,animator)==false,'a model showing its mesh bodygroup was still left out')
- prop.mode=RENDERMODE_NONE set=capture()
+ prop.mode=RENDERMODE_NONE for _=1,11 do set=capture() end
  check(excluded(set,prop)==true,'a prop hidden again was kept')
 elseif scenario=='models' then
  local addon=entity({class='prop_dynamic',model='models/brutal_deaths/model_anim_modify.mdl'})
@@ -245,6 +247,27 @@ elseif scenario=='no_scale' then
  check(excluded(set,blankStudio)==true,'a model drawing no mesh was kept because it has no model scale')
  check(excluded(set,hiddenSprite)==true,'a no-draw sprite was kept')
  check(excluded(set,prop)==false,'a visible prop beside them was left out')
+elseif scenario=='seldom' then
+ -- Forty props near a character are not questioned on every tick. A change that the no-draw flag does not show is noticed
+ -- within eleven of them, one that it shows at once, and what comes new is asked at once.
+ local asked=0
+ local mode=E.GetRenderMode
+ function E:GetRenderMode() asked=asked+1 return mode(self) end
+ local props={} for i=1,40 do props[i]=entity({pos=Vector(i,0,0)}) end
+ capture() local first=asked asked=0
+ check(first>=40,'only '..first..' questions at first sight')
+ local most=0
+ for _=1,33 do local before=asked capture() most=math.max(most,asked-before) end
+ check(asked<=33*40/8+40,asked..' questions in 33 captures') check(asked>=33*40/11-40,asked..' questions are too few')
+ check(most<=20,most..' at one capture')
+ local prop=props[7]
+ prop.mode=RENDERMODE_NONE
+ local after=0
+ repeat after=after+1 local set=capture() until excluded(set,prop)==true or after>12
+ check(after<=11,'a prop without a render mode was noticed after '..after..' captures')
+ props[8].nodraw=true check(excluded(capture(),props[8])==true,'a hidden prop was kept')
+ props[8].nodraw=false check(excluded(capture(),props[8])==false,'a prop drawn again was left out')
+ local late=entity({nodraw=true}) check(excluded(capture(),late)==true,'a new hidden prop was kept')
 elseif scenario=='unreadable' then
  -- ADR 0337: the natives leave out collision shapes VPhysics can no longer read and hand back the first few
  -- by owner and place; the console names each entity once a map, an owner first, else the nearest entity.
@@ -255,7 +278,11 @@ elseif scenario=='unreadable' then
  function Entity(i) return all[i] end
  ents.FindInSphere=function(pos,r) local out={} for _,e in ipairs(all) do if e:GetPos():DistToSqr(pos)<=r*r then out[#out+1]=e end end return out end
  local report={unsupported={{owner=drum.index,position={1,2,3}},{owner=0,position={505,498,60}},{owner=0,position={9000,9000,9000}}}}
- mmdhl.Decode=function() return report end
+ -- As the natives write it: the list stands in the text, empty or not.
+ local reads=0
+ local native=mmdhl.native.CaptureSecondaryScene
+ mmdhl.native.CaptureSecondaryScene=function(...) native(...) return report.unsupported and '{"objects":3,"unsupported":[{"owner":1}]}' or '{"objects":3,"unsupported":[]}' end
+ mmdhl.Decode=function() reads=reads+1 return report end
  capture() capture()
  check(#lines==3,'expected three console lines, got '..#lines..': '..table.concat(lines,' | '))
  check(lines[1]:find('prop_physics #'..drum.index,1,true),'the owner was not named: '..lines[1])
@@ -264,6 +291,15 @@ elseif scenario=='unreadable' then
  report={}
  capture()
  check(#lines==3,'a capture without unreadable shapes printed')
+ -- The report itself is read once a second, not on every tick, and again after the map's clock begins anew.
+ local now=1000
+ function CurTime() return now end
+ now=1001.5 capture() reads=0
+ for i=1,66 do now=1001.5+i*.015 capture() end
+ check(reads==0,'read '..reads..' times within a second')
+ now=1002.6 capture() check(reads==1,'not read after a second')
+ now=3 capture() check(reads==2,'not read on a new map')
+ report={unsupported={{owner=drum.index,position={1,2,3}}}} now=3.015 capture() check(reads==3,'a shape left out was not read at once')
 else
  error('unknown scenario '..tostring(scenario))
 end

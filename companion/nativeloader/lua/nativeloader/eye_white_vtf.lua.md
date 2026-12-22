@@ -7,5 +7,10 @@ in the top mip, preferring a transparent pixel among its first 1,024 pixels. Hea
 pixels and all lower mips remain identical. Unsupported formats fail closed, returning nil and a
 reason. Exports `maxBytes` for preflight size checks.
 
+The same in pieces, for a caller that never holds the whole file: `layout(header, size)` validates the first `header`
+bytes and says how many bytes lie in front of the top mip, `tag(top)` takes the first `span` bytes of that mip and says
+where the changed byte lies in it and what it becomes, and `put(piece, from, at, byte)` returns a piece of the file with
+that byte in it.
+
 This creates a distinct Remix image identity for an eye-only material; it does not generate an
 emissive mask. Inputs/outputs are byte strings, without file or rendering side effects. No exit codes.

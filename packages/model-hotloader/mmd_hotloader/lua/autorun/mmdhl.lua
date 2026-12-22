@@ -174,15 +174,24 @@ include('mmdhl/debug.lua')
 -- class to its adapter; preserve the original behavior for every other entity.
 do
     if not istable(mmdhl.entityAdaptersInstalled) then mmdhl.entityAdaptersInstalled={} end
+    -- They are called for every bone of whatever is posed, the player's own body in every frame too. So an entity is asked
+    -- for its class once a frame, not once a bone: that was 1,900 of the 22,000 calls into the engine in a frame of a
+    -- fight. others holds the frame in which an entity last was of another class.
+    local seen=mmdhl.adapterEntities or {frame=1,others=setmetatable({},{__mode='k'})}
+    mmdhl.adapterEntities=seen
+    local others=seen.others
+    hook.Add('Think','MMDHL.EntityAdapters',function() seen.frame=seen.frame+1 end)
     local meta=FindMetaTable('Entity')
     for _,name in ipairs({'GetFlexNum','GetFlexName','GetFlexType','GetFlexBounds','HasFlexManipulatior','GetFlexScale','GetFlexWeight','SetFlexWeight','SetFlexScale','LookupBone','GetBoneCount','GetBoneName','GetBoneParent','GetBoneMatrix','GetBonePosition','GetManipulateBoneAngles','ManipulateBoneAngles','LookupAttachment','GetAttachment','SetEyeTarget'}) do
         if mmdhl.entityAdaptersInstalled[name] then continue end
         mmdhl.entityAdaptersInstalled[name]=true
         local original=meta[name]
         meta[name]=function(ent,...)
-            if IsValid(ent) and ent:GetClass()=='mmdhl_ragdoll' then
-                local stored=scripted_ents.GetStored('mmdhl_ragdoll')
-                if stored and stored.t[name] then return stored.t[name](ent,...) end
+            if others[ent]~=seen.frame and IsValid(ent) then
+                if ent:GetClass()=='mmdhl_ragdoll' then
+                    local stored=scripted_ents.GetStored('mmdhl_ragdoll')
+                    if stored and stored.t[name] then return stored.t[name](ent,...) end
+                else others[ent]=seen.frame end
             end
             if original then return original(ent,...) end
         end

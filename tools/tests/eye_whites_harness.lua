@@ -13,18 +13,36 @@ if scenario == "names" then
         {"白目影", "EyeWhite"}, {"EyeWhite_shadow"}, {"Face"}, {"EyewhiteHighlight"}}) do
         assert(not names.matches(unpack(pair)), "false positive " .. pair[1])
     end
+    -- The controller asks for every material of every character there once a second. A name is searched once.
+    local searches, find = 0, string.find
+    string.find = function(...) searches = searches + 1 return find(...) end
+    for _ = 1, 60 do
+        assert(names.matches("目白") and names.matches("未知", "EyeWhite") and not names.matches("白目影", "EyeWhite"))
+        assert(not names.matches("未知") and not names.matches("未知", "Face") and not names.matches(nil, nil) and not names.matches(3, {}))
+    end
+    assert(searches > 0 and searches < 300, searches .. " searches in 60 sweeps")
+    -- However many names there are, what is remembered has a limit, and the answers stay right.
+    collectgarbage() local before = collectgarbage("count")
+    for i = 1, 60000 do assert(not names.matches("mat" .. i)) end
+    assert(names.matches("目白") and not names.matches("白目影", "EyeWhite"))
+    collectgarbage() assert(collectgarbage("count") - before < 2048, "remembers " .. collectgarbage("count") - before .. " KB")
+    string.find = find
     print("PASS " .. scenario) return
 end
-local function fixture()
+local function fixture(edge, filler)
     local header = {} for i = 1, 80 do header[i] = 0 end
     local function put(pos, value, count) for i = 0, count - 1 do header[pos + i] = value % 256 value = math.floor(value / 256) end end
     header[1], header[2], header[3] = 86, 84, 70
-    put(5, 7, 4) put(9, 2, 4) put(13, 80, 4) put(17, 4, 2) put(19, 4, 2)
-    put(25, 1, 2) put(57, 3, 1) put(58, 4294967295, 4) put(64, 1, 2)
+    put(5, 7, 4) put(9, 2, 4) put(13, 80, 4) put(17, edge or 4, 2) put(19, edge or 4, 2)
+    put(25, 1, 2) put(57, edge and 1 or 3, 1) put(58, 4294967295, 4) put(64, 1, 2)
     local bytes = {} for i, byte in ipairs(header) do bytes[i] = string.char(byte) end
+    -- One large image: transparent at its 701st pixel, the way a face atlas is at its edge.
+    if edge then return table.concat(bytes) .. string.rep(filler, 700) .. "\100\101\102\0" .. string.rep(filler, edge * edge - 701) end
     return table.concat(bytes) .. string.rep("\128\129\130\255", 5) .. "\100\101\102\0" .. string.rep("\128\129\130\255", 15)
 end
 local source = fixture()
+local large = {steps = true, second_session = true, converter = true, torn = true, unwritable = true}
+if large[scenario] then source = fixture(512, "\128\129\130\255") end
 if scenario == "vtf" then
     local encoder = dofile(base .. "nativeloader/eye_white_vtf.lua")
     local changed, pixel = assert(encoder.proxy(source))
@@ -32,6 +50,18 @@ if scenario == "vtf" then
     local differences = 0
     for i = 1, #source do if source:byte(i) ~= changed:byte(i) then differences = differences + 1 assert(i == pixel) end end
     assert(differences == 1 and source:sub(1, 100) == changed:sub(1, 100))
+    -- The tag goes where nothing shows it: into the first transparent pixel near the edge, here the 701st.
+    local atlas = fixture(64, "\128\129\130\255")
+    local _, place = assert(encoder.proxy(atlas))
+    assert(place == 80 + 700 * 4 + 1, "the tag is at " .. place)
+    -- In pieces it is the same file as in one, wherever a piece ends.
+    local start = assert(encoder.layout(source:sub(1, encoder.header), #source))
+    local at, byte = encoder.tag(source:sub(start + 1, start + encoder.span))
+    for length = 1, #source do
+        local out = {}
+        for from = 0, #source - 1, length do out[#out + 1] = encoder.put(source:sub(from + 1, from + length), from, start + at, byte) end
+        assert(table.concat(out) == changed, "pieces of " .. length)
+    end
     for _, invalid in ipairs({source:sub(2), source:sub(1, -2), source .. "x", source:sub(1, 8) .. "\3" .. source:sub(10)}) do
         assert(not encoder.proxy(invalid))
     end
@@ -40,6 +70,7 @@ end
 local now, hooks, commands, cvs, writes, disk = 0, {}, {}, {}, {}, {}
 local warm, lookups, frameLookups, maxLookups, refused = false, 0, 0, 0, 0
 local materialCalls, fileWrites = 0, 0
+local uploads, moved, mostMoved, busy, opened = 0, 0, 0, 0, 0 -- textures, and bytes of strings, in one frame
 function istable(x) return type(x) == "table" end
 function isfunction(x) return type(x) == "function" end
 function include(path) return dofile(base .. path) end
@@ -84,6 +115,7 @@ function Material(name)
     return foreign
 end
 function CreateMaterial(name, _, params)
+    uploads = uploads + 1
     return material(name:match("_source$") and original or proxy)
 end
 local sizes, times = {}, {}
@@ -100,12 +132,41 @@ file = {
     end,
     Read = function(path, realm)
         assert(scenario ~= "manual_oversize" or path ~= "nativeloader/eye_white_choices.json", "size check must precede reading")
-        if realm == "DATA" then return disk[path] end return source
+        assert(realm == "DATA" and path:match("%.json$"), "a texture was read in one piece")
+        return disk[path]
+    end,
+    -- A texture passes in pieces. moved counts what becomes a string on the way.
+    Open = function(path, mode, realm)
+        local writing, at, parts = mode == "wb", 0, {}
+        if writing and scenario == "unwritable" then return end
+        local bytes = not writing and (realm == "DATA" and disk[path] or realm == "GAME" and path == "materials/mmd/t/abc012.vtf" and source)
+        if not writing and not bytes then return end
+        opened = opened + 1
+        local f = {}
+        function f:Seek(to) assert(to >= 0) at = to end
+        function f:Read(n)
+            local piece = bytes:sub(at + 1, at + n)
+            at, moved = at + #piece, moved + #piece
+            return #piece > 0 and piece or nil
+        end
+        function f:Write(piece) parts[#parts + 1], moved = piece, moved + #piece disk[path] = table.concat(parts) end
+        function f:Close()
+            opened = opened - 1
+            if not writing then return end
+            fileWrites, disk[path] = fileWrites + 1, scenario == "edited_cache" and "user edit" or table.concat(parts)
+        end
+        return f
+    end,
+    Rename = function(from, to)
+        if disk[to] ~= nil or disk[from] == nil then return false end
+        disk[to], disk[from] = disk[from], nil
+        return true
     end,
     Write = function(path, bytes)
         fileWrites = fileWrites + 1
+        assert(path:match("%.json$"), "a texture was written in one piece")
         if scenario == "manual_write_fail" and path == "nativeloader/eye_white_choices.json" then return end
-        disk[path] = scenario == "edited_cache" and "user edit" or bytes
+        disk[path] = bytes
     end,
     CreateDir = function() end,
     Find = function(pattern)
@@ -134,7 +195,13 @@ local function clone(value)
     local out = {} for key, child in pairs(value) do out[key] = clone(child) end return out
 end
 local json = {}
-util = {SHA256 = function() return "digest" end,
+util = {SHA256 = function(bytes)
+        assert(#bytes <= 131072, "hashed more than samples")
+        if scenario ~= "converter" then return "digest" end
+        local sum = 7
+        for i = 1, #bytes, 97 do sum = (sum * 31 + bytes:byte(i)) % 4294967296 end
+        return string.format("%064x", sum)
+    end,
     TableToJSON = function(value)
         local function encode(v)
             if type(v) ~= "table" then return type(v) == "string" and string.format("%q", v) or tostring(v) end
@@ -200,10 +267,13 @@ dofile(base .. "autorun/client/nativeloader_eye_whites.lua")
 if scenario == "disabled" then cvs.nativeloader_eye_whites.value = "0" end
 local function frames(n)
     for _ = 1, n do
-        now, frameLookups = now + .1, 0
+        now, frameLookups, uploads, moved = now + .1, 0, 0, 0
         hooks.Think()
         hooks.PostRender()
-        maxLookups = math.max(maxLookups, frameLookups)
+        maxLookups, mostMoved = math.max(maxLookups, frameLookups), math.max(mostMoved, moved)
+        assert(uploads <= 1, "two textures in one frame")
+        assert(uploads == 0 or moved == 0, "an upload and a file in one frame")
+        if uploads > 0 or moved > 0 then busy = busy + 1 end
     end
 end
 frames(60)
@@ -315,7 +385,7 @@ elseif scenario == "despawn" then
     assert(eye.texture == proxy) entity.valid = false frames(30)
     assert(eye.texture == original and writes["rtx.gmod.eyeWhiteAliases"] == "")
 elseif scenario == "no_api" or scenario == "old_runtime" or scenario == "foreign" or scenario == "disabled" or
-    scenario == "edited_cache" or scenario == "invalid_hash" then
+    scenario == "edited_cache" or scenario == "invalid_hash" or scenario == "unwritable" then
     assert(eye.texture == original, "must fail closed")
 elseif scenario == "late_api" then
     assert(eye.texture == original) api() frames(60) assert(eye.texture == proxy)
@@ -346,7 +416,46 @@ else
             end
         end
     end
-    if scenario == "brightness" then
+    if scenario == "steps" then
+        -- Never more than one piece read and written in a frame. The first piece shares its frame with nothing else.
+        assert(mostMoved <= 2 * 262144 and busy == 1 + math.ceil(#source / 262144) + 1 + 2,
+            "a frame moved " .. mostMoved .. " bytes, " .. busy .. " frames had work")
+        local path = "nativeloader/eye_whites/digest.vtf"
+        local encoder = dofile(base .. "nativeloader/eye_white_vtf.lua")
+        assert(disk[path] == encoder.proxy(source), "the file is not the texture with its tag")
+        assert(disk["nativeloader/eye_whites/unfinished.vtf"] == nil and opened == 0, "something is left over")
+    elseif scenario == "second_session" then
+        local function again()
+            hooks.ShutDown() busy, mostMoved, fileWrites, eye.texture = 0, 0, 0, original
+            dofile(base .. "autorun/client/nativeloader_eye_whites.lua") frames(40)
+        end
+        again()
+        assert(eye.texture == proxy and fileWrites == 0 and mostMoved < 160000 and busy == 4 and opened == 0,
+            "the next session moved " .. mostMoved .. " bytes in " .. busy .. " frames")
+        -- Somebody painted the cached file: never overwritten, never bound.
+        local path = "nativeloader/eye_whites/digest.vtf"
+        local kept = disk[path]
+        for _, edit in ipairs({kept:sub(1, -2), kept .. "x", kept:sub(1, 200) .. string.rep("x", 5000) .. kept:sub(5201)}) do
+            disk[path] = edit again()
+            assert(eye.texture == original and disk[path] == edit and fileWrites == 0 and opened == 0, "a changed file was used")
+        end
+    elseif scenario == "converter" then
+        -- Another version of the hotloader paints another file of the same name and size.
+        local before = 0 for _ in pairs(disk) do before = before + 1 end
+        source = fixture(512, "\90\129\130\255")
+        hooks.ShutDown() eye.texture = original
+        dofile(base .. "autorun/client/nativeloader_eye_whites.lua") frames(40)
+        local after = 0 for _ in pairs(disk) do after = after + 1 end
+        assert(eye.texture == proxy and before == 1 and after == 2, before .. " files before, " .. after .. " after")
+    elseif scenario == "torn" then
+        -- The game ended in the middle of the copy. What is there has not its name yet, and the next session begins anew.
+        local whole = disk["nativeloader/eye_whites/digest.vtf"]
+        disk = {["nativeloader/eye_whites/unfinished.vtf"] = whole:sub(1, 300000)}
+        hooks.ShutDown() eye.texture = original
+        dofile(base .. "autorun/client/nativeloader_eye_whites.lua") frames(40)
+        assert(eye.texture == proxy and disk["nativeloader/eye_whites/digest.vtf"] == whole and
+            disk["nativeloader/eye_whites/unfinished.vtf"] == nil)
+    elseif scenario == "brightness" then
         for _, percent in ipairs({"0", "100", "200", "999", "-5", "nan"}) do
             cvs.nativeloader_eye_white_brightness.value = percent frames(5)
             local expected = ({["0"]="0", ["100"]="1", ["200"]="2", ["999"]="2", ["-5"]="0", nan="1"})[percent]

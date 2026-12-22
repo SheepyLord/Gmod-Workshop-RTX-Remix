@@ -14,8 +14,8 @@ on, in a map or before one". The log attached to the issue says more:
 
 - the setting was **FSR 3 frame generation**, chosen in the main menu; DLSS super resolution stayed on;
 - a map loaded 97 s later, and the device was lost 3.1 s and 46 frames after path tracing had begun;
-- the first error came from the **Neural Radiance Cache** (NRC), the indirect light of the package's low tier, which
-  that card gets; 8.5 of its 11.8 GB of video memory were free.
+- the first error came from the **Neural Radiance Cache** (NRC), the package's indirect light on every tier, on the low one,
+  which that card gets, with its smallest preset; 8.5 of its 11.8 GB of video memory were free.
 
 It is also what the package told that player to do: its start-up hint recommended FSR 3 frame generation to owners of
 RTX 20 and 30 cards, which have no DLSS frame generation.

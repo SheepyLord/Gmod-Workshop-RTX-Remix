@@ -64,6 +64,8 @@ local function InfoPrint(...)
     MsgC(Color(255, 255, 255), "\n")
 end
 
+local MAX_CHECKED_SIZE = 512 -- MAX_SOLID_COLOR_CHECK_SIZE of the module's vtf_parser.h
+
 -- Generate a simple hash from a string (for creating unique patterns)
 local function SimpleHash(str)
     local hash = 5381
@@ -186,6 +188,15 @@ function RTXFixSolidColor.ProcessMaterial(matName)
         return false
     end
     
+    -- The C++ check wants textures up to 512 pixels only, but it reads and copies a larger file completely before it
+    -- finds that out: 88 to 170 ms of one frame for the pictures of a character. A loaded texture knows its size. It is
+    -- never larger than its file, so nothing is left out here that the check would have looked at.
+    local loaded = mat:GetTexture("$basetexture")
+    if loaded and not loaded:IsError() and (loaded:Width() > MAX_CHECKED_SIZE or loaded:Height() > MAX_CHECKED_SIZE) then
+        State.processedMaterials[matName] = false
+        return false
+    end
+
     -- Use C++ to check if this is a solid-color texture
     -- Returns: isSolid, r, g, b, a, width, height
     local isSolid, r, g, b, a, width, height = HashCollisionFixer.CheckSolidColor(baseTexture, debug_mode:GetBool())

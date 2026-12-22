@@ -23,9 +23,17 @@ local function positive(text)
     -- eyeball names stay unclassified. 目白底 samples the painted white lower backing, not its rim.
     return compact == "whiteeye" or compact == "eyeball"
 end
+-- Once a second the companion asks for every material of every character there. A name never changes its answer.
+local known, count = {}, 0
 local function matches(name, english)
     name, english = type(name) == "string" and name or "", type(english) == "string" and english or ""
-    if excludedName(name) or excludedName(english) then return false end
-    return positive(name) or positive(english)
+    local answers = known[name]
+    local answer = answers and answers[english]
+    if answer ~= nil then return answer end
+    answer = not (excludedName(name) or excludedName(english)) and (positive(name) or positive(english))
+    if count >= 4096 then known, count = {}, 0 end
+    known[name] = known[name] or {}
+    known[name][english], count = answer, count + 1
+    return answer
 end
 return {matches = matches}

@@ -177,8 +177,8 @@ local function hashes(name, procedural)
     return #values == 1 and values[1] or nil -- never guess between variants
 end
 -- The cache stays under CACHE_LIMIT: the oldest proxies go first (one is rebuilt when needed again);
--- a proxy this session bound is never deleted. Only the companion's own entries, named by the
--- SHA-256 of their bytes (64 lowercase hex digits), are counted or deleted: any other file a player
+-- a proxy this session bound is never deleted. Only the companion's own entries, named by a SHA-256
+-- (64 lowercase hex digits), are counted or deleted: any other file a player
 -- puts in the folder stays (R19, companion F-03).
 local function digestName(name)
     return type(name) == "string" and #name == 68 and name:match("^[0-9a-f]+%.vtf$") ~= nil
@@ -200,6 +200,106 @@ local function makeRoom(size)
         total = total - entry.bytes
     end
 end
+-- What tells a texture from another of its name: its size, its header and samples from all over it. The hotloader
+-- already names a texture after its image, so the samples are there for a later converter. The whole file was read,
+-- hashed and compared before, in every session: 17 MB of strings, and the garbage collector's work for them in one frame.
+local SAMPLES = 16
+local function samples(f, size)
+    local out, length = {}, math.min(vtf.span, size)
+    for i = 0, SAMPLES - 1 do
+        local from = math.floor((size - length) * i / (SAMPLES - 1))
+        f:Seek(from)
+        local bytes = f:Read(length)
+        if not bytes or #bytes ~= length then return end
+        out[#out + 1] = {from, bytes}
+    end
+    return out
+end
+-- Whether a cached proxy is the texture with its tag. A user-edited or incomplete entry is never overwritten or bound.
+local function intact(path, size, source, at, byte)
+    if file.Size(path, "DATA") ~= size then return false end
+    local f = file.Open(path, "rb", "DATA")
+    local cached = f and samples(f, size)
+    if f then f:Close() end
+    for i, row in ipairs(source) do
+        if not cached or cached[i][2] ~= vtf.put(row[2], row[1], at, byte) then return false end
+    end
+    return true
+end
+-- The first time: the file with its tag, a piece a frame, under its name only once it is whole.
+local PIECE, UNFINISHED = 262144, CACHE .. "unfinished.vtf"
+local function copy(input, path, size, at, byte)
+    file.CreateDir("nativeloader/eye_whites")
+    makeRoom(size)
+    local output = file.Open(UNFINISHED, "wb", "DATA")
+    if not output then return false end
+    input:Seek(0)
+    local step, from = math.max(PIECE, math.ceil(size / 128)), 0
+    while from < size do
+        coroutine.yield()
+        local bytes = input:Read(math.min(step, size - from))
+        if not bytes or bytes == "" then output:Close() return false end
+        output:Write(vtf.put(bytes, from, at, byte))
+        from = from + #bytes
+    end
+    output:Close()
+    coroutine.yield()
+    return file.Rename(UNFINISHED, path) ~= false
+end
+-- Builds a texture's proxy: its atlas, or nothing and why. It runs as a coroutine, a step a frame, because it moves
+-- several megabytes, which stopped the game when a character first appeared.
+local function build(textureName, texture)
+    local source = "materials/" .. textureName .. ".vtf"
+    local size = file.Size(source, "GAME")
+    if size < 0 or size > vtf.maxBytes or preparedBytes + size > 256 * 1024 * 1024 then return end
+    local input = file.Open(source, "rb", "GAME")
+    if not input then return nil, "texture unavailable" end
+    local header = input:Read(vtf.header) or ""
+    local start, reason = vtf.layout(header, size)
+    if not start then input:Close() return nil, reason end
+    input:Seek(start)
+    local top, marks = input:Read(math.min(vtf.span, size - start)), samples(input, size)
+    if not top or #top < 4 or not marks then input:Close() return nil, "texture unavailable" end
+    local at, byte = vtf.tag(top)
+    at = start + at
+    local text = {textureName, tostring(size), header}
+    for _, row in ipairs(marks) do text[#text + 1] = row[2] end
+    local digest = util.SHA256(table.concat(text, "\n"))
+    local path = CACHE .. digest .. ".vtf"
+    local written = file.Exists(path, "DATA") or copy(input, path, size, at, byte)
+    input:Close()
+    if not written then return nil, "cache unavailable" end
+    coroutine.yield()
+    if not intact(path, size, marks, at, byte) then return nil, "cache differs" end
+    owned[path] = true
+    coroutine.yield()
+    local name = "nativeloader_eye_" .. digest
+    local original = CreateMaterial(name .. "_source", "UnlitGeneric", {["$basetexture"] = textureName})
+    original:SetTexture("$basetexture", texture)
+    coroutine.yield()
+    local proxy = CreateMaterial(name .. "_proxy", "UnlitGeneric", {["$basetexture"] = "../data/" .. path:sub(1, -5)})
+    local copied = proxy and proxy:GetTexture("$basetexture")
+    if not copied or copied:IsError() or sameTexture(copied, texture) then return nil, "proxy texture unavailable" end
+    preparedBytes = preparedBytes + size
+    return {original = texture, proxy = copied, sourceMat = original, proxyMat = proxy,
+        sourceName = name .. "_source", proxyName = name .. "_proxy", at = 0, warmStage = 1}
+end
+local building
+local function buildStep()
+    local job, started = building, SysTime()
+    local ok, atlas, reason = coroutine.resume(job.co, job.name, job.texture)
+    prepareMaxMs = math.max(prepareMaxMs, (SysTime() - started) * 1000)
+    if ok and coroutine.status(job.co) ~= "dead" then return end
+    building = nil
+    if ok and atlas then
+        atlases[job.name], warmQueue[#warmQueue + 1] = atlas, atlas
+        -- Its two materials are drawn once on the next two frames. Asked before that, the hashes are not there and
+        -- the next question would come two seconds later.
+        job.state.at, atlas.at = 0, RealTime() + 0.2
+    else
+        job.state.reason = ok and reason or tostring(atlas)
+    end
+end
 local function prepare(state, now)
     if not file.Exists("materials/" .. state.name .. ".vmt", "GAME") then return end
     local mat = Material(state.name)
@@ -210,36 +310,10 @@ local function prepare(state, now)
     if not textureName:match("^mmd/t/%x+$") then return end
     local atlas = atlases[textureName]
     if not atlas then
-        if now < nextPrepare or preparedBytes >= 256 * 1024 * 1024 then return end
+        if building or now < nextPrepare or preparedBytes >= 256 * 1024 * 1024 then return end
         nextPrepare = now + 1
-        local started = SysTime()
-        local source = "materials/" .. textureName .. ".vtf"
-        local size = file.Size(source, "GAME")
-        if size < 0 or size > vtf.maxBytes or preparedBytes + size > 256 * 1024 * 1024 then return end
-        local bytes = file.Read(source, "GAME")
-        local proxyBytes, reason = vtf.proxy(bytes)
-        if not proxyBytes then state.reason = reason return end
-        local digest = util.SHA256(proxyBytes)
-        local path = CACHE .. digest .. ".vtf"
-        file.CreateDir("nativeloader/eye_whites")
-        if not file.Exists(path, "DATA") then
-            makeRoom(#proxyBytes)
-            file.Write(path, proxyBytes)
-        end
-        -- A user-edited or incomplete cache entry is never overwritten or bound.
-        if file.Read(path, "DATA") ~= proxyBytes then state.reason = "cache differs" return end
-        owned[path] = true
-        local name = "nativeloader_eye_" .. digest
-        local original = CreateMaterial(name .. "_source", "UnlitGeneric", {["$basetexture"] = textureName})
-        original:SetTexture("$basetexture", texture)
-        local proxy = CreateMaterial(name .. "_proxy", "UnlitGeneric", {["$basetexture"] = "../data/" .. path:sub(1, -5)})
-        local copy = proxy and proxy:GetTexture("$basetexture")
-        if not copy or copy:IsError() or sameTexture(copy, texture) then state.reason = "proxy texture unavailable" return end
-        atlas = {original = texture, proxy = copy, sourceMat = original, proxyMat = proxy,
-            sourceName = name .. "_source", proxyName = name .. "_proxy", at = 0, warmStage = 1}
-        atlases[textureName], warmQueue[#warmQueue + 1] = atlas, atlas
-        preparedBytes = preparedBytes + #proxyBytes
-        prepareMaxMs = math.max(prepareMaxMs, (SysTime() - started) * 1000)
+        building = {name = textureName, texture = texture, state = state, co = coroutine.create(build)}
+        return
     end
     state.mat, state.original, state.proxy, state.atlas = mat, texture, atlas.proxy, atlas
 end
@@ -274,6 +348,7 @@ local function sync()
     if value ~= value or value == math.huge or value == -math.huge then value = 100 end
     write("eyeWhiteBrightness", string.format("%.6g", math.max(0, math.min(value, 200)) / 100), now)
     discover(now)
+    if building then buildStep() end
     for _ = 1, math.min(8, #list) do
         if cursor > #list then cursor = 1 end
         local state = list[cursor]

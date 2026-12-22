@@ -12,6 +12,13 @@ The missing-file size-0 regression models the measured GMod API result and must 
 Soft-copy cases cover immediate/late copies, a copy inheriting the proxy, foreign asset/slot rejection,
 user edits and pruning/restoration. Public and soft eye draws share one alias, while the face stays original.
 
+The fixture counts the bytes that become strings in a frame and the textures created in it, and refuses a texture that
+is read, hashed or written in one call. `steps` uses a 1 MB atlas: no frame moves more than one piece of 256 KiB in and
+out, and the cached file is the texture with its tag. `second_session` starts again with that file: nothing is written,
+less than 160 KB are read, and a file somebody painted or cut is neither used nor overwritten. `converter` changes the
+image under the same name and size, `torn` ends the game in the middle of a copy, and in `unwritable` the folder takes
+no file.
+
 `cache_cap` (R19, companion F-03) names the cached proxies as the companion does (64 lowercase hex
 digits) and adds older, larger files under other names (`my_edit`, 64 uppercase hex digits, 63 and 65
 digits): the oldest digest-named proxy goes, and every other file stays. It fails on the controller

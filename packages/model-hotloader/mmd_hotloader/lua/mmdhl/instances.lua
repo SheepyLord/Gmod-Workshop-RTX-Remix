@@ -41,6 +41,23 @@ local function mount(path)
  if mounted[path] then return true end
  if not mmdhl.MountPackage(path) then return false end mounted[path]=true return true
 end
+-- A rig is some 100 KB as text, and so is what the natives tell of a model. Neither ever changes, so a rig's text is made
+-- once, or kept where it was read, and a model's description is decoded again only when its text is another one. Every
+-- further character of the same model, and every one that came back into view, had both done again in its first frame.
+local rigTexts=setmetatable({},{__mode='k'})
+function mmdhl.RigText(rig,text)
+ text=rigTexts[rig] or text or util.TableToJSON(rig)
+ rigTexts[rig]=text
+ return text
+end
+mmdhl.assetTexts=mmdhl.assetTexts or {}
+local function describe(id)
+ local text,err=native.AssetInfo(id)
+ if text==nil then return nil,err end
+ local info=mmdhl.assetTexts[id]==text and mmdhl.assets[id]
+ if not info then info=mmdhl.Decode(text) mmdhl.assetTexts[id]=info and text or nil end
+ return info
+end
 function mmdhl.AttachPresentation(ent)
  if mmdhl.PresentationReleased(ent) then
   if ent.MMDHLClientInstance or IsValid(ent.MMDHLFallback) then release(ent) end
@@ -65,11 +82,11 @@ function mmdhl.AttachPresentation(ent)
  if ent.MMDHLClientInstance then release(ent) end
  if not mount(rig.materialGma) or not mount('data/mmd_hotloader/rigs/'..rig.key..'/carrier.gma') then if mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key) end return false,L'instances.waiting_files',true end
  native.RequestAsset(id)
- local info,err=mmdhl.Decode(native.AssetInfo(id)) if not info then if err and mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key) end return false,err or L'instances.loading',true end
+ local info,err=describe(id) if not info then if err and mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key) end return false,err or L'instances.loading',true end
  local settings=mmdhl.GetGlobalSettings()
- settings.backend='source' settings.presentationDriven=true settings.rigManifest=rig
+ settings.backend='source' settings.presentationDriven=true
  settings.sourceEntity=math.max(0,ent:EntIndex())
- local handle,createError=native.CreateInstance(id,util.TableToJSON(settings))
+ local handle,createError=native.CreateInstance(id,'{"rigManifest":'..mmdhl.RigText(rig)..','..util.TableToJSON(settings):sub(2))
  if not handle then return false,createError end
  ent.MMDHLClientInstance=handle ent.MMDHLAttachmentKey=key ent.MMDHLClientMorphs={} ent.MMDHLShadowIndex=mmdhl.ShadowKey(ent,handle)
  ent.MMDHLClientCollisionFlags=settings.collisionFlags

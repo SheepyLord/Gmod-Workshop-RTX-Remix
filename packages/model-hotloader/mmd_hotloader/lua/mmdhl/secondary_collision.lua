@@ -127,6 +127,18 @@ if SERVER then
   return true
  end
  mmdhl.SceneHidden=function(ent) return IsValid(ent) and hidden(ent) end
+ -- That takes about ten questions to the engine, and an entity seldom appears or vanishes. So on most captures only its
+ -- no-draw flag is asked for, the usual way to hide something. Everything else counts at every eighth to eleventh, not
+ -- for all entities at the same one, and at once when the flag has changed or the entity is new here.
+ local captures=0
+ local answers,askAgain,flags=setmetatable({},{__mode='k'}),setmetatable({},{__mode='k'}),setmetatable({},{__mode='k'})
+ local function hiddenLately(ent)
+  local due,flag=askAgain[ent],ent:GetNoDraw()
+  if not due or captures>=due or flags[ent]~=flag then
+   answers[ent],askAgain[ent],flags[ent]=hidden(ent),captures+8+ent:EntIndex()%4,flag
+  end
+  return answers[ent]
+ end
  util.AddNetworkString('mmdhl_scene_active')
  local localDemand=true
  net.Receive('mmdhl_scene_active',function(_,ply) if game.SinglePlayer() then localDemand=net.ReadBool() end end)
@@ -162,6 +174,7 @@ if SERVER then
  -- Collision shapes the native capture left out because VPhysics could no longer read them (ADR 0337): one
  -- console line for each entity, once a map, so the add-on that leaves such shapes behind can be named.
  local reportedUnsupported={}
+ local nextReport=0
  local function reportUnsupported(list)
   for _,entry in ipairs(list) do
    local ent=type(entry.owner)=='number' and entry.owner>0 and Entity(entry.owner) or NULL
@@ -189,6 +202,7 @@ if SERVER then
    if active then native.CaptureSecondaryScene() active=false end
    mmdhl.sceneDiagnostics={active=false,captureMs=0,objects=0} return
   end
+  captures=captures+1
   local wanted=false local owners={}
   for _,ent in ipairs(mmdhl.Entities()) do
    -- Animated actors need contacts even though they have no native physics
@@ -211,8 +225,9 @@ if SERVER then
    -- Bodies another add-on moves with a character's bones (the motion importer's dancing NPCs
    -- collide through bone followers): hair and clothing already collide with the body itself.
    -- And bodies of entities nobody can see (hidden above).
-   local hide=not ent.MMDHLSceneExcluded and hidden(ent)
-   if ent.MMDHLSceneExcluded or hide then
+   local out=ent.MMDHLSceneExcluded
+   local hide=not out and hiddenLately(ent)
+   if out or hide then
     local bodies=physicsBodies(ent)
     if bodies and hide then hiddenCount=hiddenCount+1 end
     for _,body in pairs(bodies or {}) do if IsValid(body) then excluded[#excluded+1]=body end end
@@ -239,9 +254,15 @@ if SERVER then
    file.CreateDir('mmd_hotloader/diagnostics') file.Write('mmd_hotloader/diagnostics/secondary-scene-'..os.time()..'.json',util.TableToJSON({error=err,map=game.GetMap(),scene=mmdhl.sceneDiagnostics,time=CurTime()},true))
    net.Start('mmdhl_notice') net.WriteString(L('secondary.error.contacts_disabled',{reason=err})) net.Broadcast()
    for _,ent in ipairs(mmdhl.Entities()) do mmdhl.SetCollisionFlags(ent,Collide.character) end
-  else mmdhl.sceneDiagnostics=mmdhl.Decode(value) mmdhl.sceneDiagnostics.livingEntities=living mmdhl.sceneDiagnostics.hiddenEntities=hiddenCount
-   local skipped=mmdhl.sceneDiagnostics.unsupported
-   if type(skipped)=='table' and #skipped>0 then reportUnsupported(skipped) end
+  else
+   -- The report is for whoever looks for a fault, and reading it took as long as a third of the capture itself. So it is
+   -- read once a second, and at once when the natives say that they left a shape out.
+   local left=value:find('"unsupported":[{',1,true)
+   if left or CurTime()>=nextReport or CurTime()<nextReport-1 or not mmdhl.sceneDiagnostics then
+    nextReport=CurTime()+1 mmdhl.sceneDiagnostics=mmdhl.Decode(value)
+   end
+   mmdhl.sceneDiagnostics.livingEntities=living mmdhl.sceneDiagnostics.hiddenEntities=hiddenCount
+   if left and type(mmdhl.sceneDiagnostics.unsupported)=='table' then reportUnsupported(mmdhl.sceneDiagnostics.unsupported) end
   end
  end)
  hook.Add('PostCleanupMap','MMDHL.SecondarySceneCleanup',function() native.CaptureSecondaryScene() active=false end)

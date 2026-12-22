@@ -227,6 +227,13 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   changes it, nothing runs while the switch is off, an older hit is found again by its word alone, no bullet stops the game
   on parts that repeat their texture, and fingernails and faces stay whole whatever their names carry (`damage.lua`,
   `damage_ui.lua`, `i18n.lua`, the catalogs, the natives).
+- **2026-12-22, less in the frame in which a character appears, and less in every frame with one**
+  ([ADR 0458](../../docs/decisions/0458-what-is-done-in-the-frame-a-character-appears.md)): the thread that loads a model
+  also writes its description and lays out its vertices, small models no longer push out characters, and what is dropped
+  is taken apart in the background (`source/first-appearance.patch`). In Lua a rig is written and a description decoded
+  once (`instances.lua`), an entity is asked for its class once a frame (`autorun/mmdhl.lua`), bones are measured for the
+  physics level only where it could be lower (`physics_lod.lua`), and the scene for hair and clothing asks at every
+  eighth to eleventh capture who can be seen (`secondary_collision.lua`).
 
 ## Posing a character's own bones from another add-on (ADR 0376)
 

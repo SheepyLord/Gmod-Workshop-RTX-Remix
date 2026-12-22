@@ -7,6 +7,21 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-22 · Claude · Less work in the frame a character appears, and in every frame with one**, on `speed-for-main`
+  from `int1222` ([ADR 0458](../decisions/0458-what-is-done-in-the-frame-a-character-appears.md)). One commit for each
+  change, with its test: the check for textures of a single colour, the copies of face textures, the hotloader's entity
+  adapters, its scene for hair and clothing, its physics level, a rig's and a description's text, the natives' part, and
+  the names of eye whites. The four natives are built from these sources with `tools/ci/build_hotloader.ps1`.
+  **Seen in a game**, one session with the published package and one with this branch's files in it, on a copy of the
+  public build: an imported character for the first time, a second of the same model, a crate beside the hair hidden by
+  `SetNoDraw` (noticed at the next tick) and one by a clear colour (after 7 ticks, at once before), the package's own
+  dance on an NPC, no Lua error in either. **Timed** once each with two other games running: the two longest frames
+  of a first appearance 1,566 and 1,215 ms before, 1,463 and 132 ms after. Nothing was timed on a quiet computer.
+  **Checks:** 47 of 47 native tests, the Python modules that read the changed files, `check_repo.py`, `inputs.py verify`.
+  The native test `secondary_async` has a limit in milliseconds and fails on a busy computer, 7 times of 9 without these
+  changes and 6 of 9 with them. **Not seen:** a server with other players, a computer with 8 GB, a package built and
+  published from this commit. **Next:** the stop that is left when a character first appears (the ADR says where to look).
+
 - **2026-12-22 · Claude · The second upload of the review round**, one commit, `1704dcf8`: the entries of issue 41 and of
   the midday sun below, the tests that hold on a busy computer (`flaky-tests`: limits that end a hang and judge nothing,
   [docs/TESTING.md](../TESTING.md#tests-on-a-busy-computer-and-in-a-checkout-with-a-long-path)), and the menu's texts: GMod's

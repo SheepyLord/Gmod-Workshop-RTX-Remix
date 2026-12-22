@@ -64,14 +64,21 @@ option receives no material changes; failed writes retry with bounded backoff.
 
 Discovery visits at most 128 slots per frame, resource/hash work eight names, preparation one atlas
 per second (max 128 MiB per atlas and 256 MiB per session), publication at most ten times per second.
+Preparing an atlas is a coroutine that takes one step a frame: in a single frame it held the game up for 60 to
+100 ms when a character first appeared. The proxy's file is named by a fingerprint of the texture: its name
+(the hotloader names a texture after its image), its size, its header and 16 samples of 4 KiB from all over
+it. Once the file is there, a session compares the samples and reads 135 KB. The first time it is copied in
+pieces of 256 KiB, one a frame, as `unfinished.vtf`, and gets its name when it is whole. Before, every session
+read the whole texture twice and hashed it, 17 MB of strings for a 5.6 MB texture, and the game's Lua garbage
+collector then worked them off within one frame.
 Textures are shared across eligible parts of one atlas. Prepared images stay cached for the process;
 the DATA cache is kept under 1 GiB: before a new proxy is written, the oldest files go first (a deleted
 proxy is rebuilt when needed again), never one this session bound. Only the companion's own entries,
-named by the SHA-256 of their bytes (`<64 lowercase hex digits>.vtf`), are counted or deleted; any
+named by a SHA-256 (`<64 lowercase hex digits>.vtf`; before 2026-12-21 of their bytes), are counted or deleted; any
 other file a player puts in the folder stays and does not count (R19, companion F-03);
 removed assets release bindings and registry entries. Restoration compares the current texture's normalized name
 with the owned proxy, preserving subsequent user changes. `nativeloader_eye_whites_status` prints
-support, enablement, percent, material counts, proxy byte count, maximum preparation time and aliases.
+support, enablement, percent, material counts, proxy byte count, the longest preparation step and aliases.
 
 Side effects: deterministic owned DATA texture cache, temporary helper target, selected material
 bindings and NoSave options. Shutdown restores owned bindings. No exit codes (client Lua).

@@ -228,6 +228,8 @@ if scenario=='pose_capture' then
  CreateClientConVar('mmdhl_secondary_buoyancy','1')
  GetConVar('mmdhl_update_lod'):SetInt(0)
  run(folder..'/physics_lod.lua') run(folder..'/secondary_water.lua')
+ -- The physics level reads the bones only of a character that is not near the player.
+ for _,e in ipairs({actor,copy}) do e.NearestPoint=function() return Vector(1500,0,0) end end
  local capturedFrame,refuse,lastBatch
  local function capture(handle,index,palette,time,f)
   check(handle==7 and index==4 and f==frame and time==CurTime(),'wrong capture identity')

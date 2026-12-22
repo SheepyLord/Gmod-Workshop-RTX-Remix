@@ -387,7 +387,7 @@ could run ([ADR 0454](../../../docs/decisions/0454-nothing-of-a-modules-state-he
 
 ## Changes made here (2026-12-21: bullet holes, phases 2 to 4)
 
-`bullet-damage.patch` applies after `lua-safety.patch` and gives `mmdhl/` as it is now. It holds phases 2 to 4
+`bullet-damage.patch` applies after `lua-safety.patch`. It holds phases 2 to 4
 of the plan for GitHub issue 41 of the RTX package, bullet holes in imported characters' clothing, off and not
 announced until the user has tried it ([ADR 0444](../../../docs/decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md),
 [ADR 0448](../../../docs/decisions/0448-bullet-holes-from-the-games-hits.md),
@@ -472,6 +472,23 @@ Not in the origin repository:
   carrier, its fabric swinging, shot as it happens and painted again from the word with its pose and without, and drawn two
   and a half times its size, every box of triangles around what hangs on its bone; with a stand-in for the runtime's
   exports.
+
+## Changes made here (2026-12-22: less in the frame a character appears)
+
+`first-appearance.patch` applies after `bullet-damage.patch` and gives `mmdhl/` as it is now. It holds this repository's
+change of 2026-12-22 for the long frame in which a character first appears
+([ADR 0458](../../../docs/decisions/0458-what-is-done-in-the-frame-a-character-appears.md)). Not in the origin repository:
+
+- `native/assets.cpp`, `native/runtime.hpp`: `describeAsset` writes what `AssetInfo` tells Lua of a model, once, into
+  `Model::described`. `prepareAsset` is `loadAsset` with that text and, on the client, both layouts of the vertices.
+- `native/assets.cpp`: `trimModels` drops loaded models that nobody uses: more than eight with 32,768 vertices or more,
+  or smaller ones once they have 262,144 vertices together. Before, eight of any size stayed, so a few small models
+  pushed out a character. The background threads take apart what is dropped.
+- `native/module.cpp`: `RequestAsset` prepares on its own thread, `AssetInfo` hands out the text, and the pool is trimmed
+  when a model arrives.
+- `native/naming.cpp`: one transliterator for the process, behind a mutex, since several threads describe models now.
+- `tests/native_tests.cpp`: the description from eight threads at once, both layouts there before the first instance, and
+  the pool's limits.
 
 ## Lua installation override (R21-B)
 

@@ -308,14 +308,15 @@ FUNCTION(CancelJob) {auto it=context->jobs.find(number(LUA,1));if(it!=context->j
 FUNCTION(CancelJob) {auto it=context->jobs.find(number(LUA,1));if(it!=context->jobs.end()){auto& j=it->second;j.child.kill();j.process=false;
 #endif
 j.result={{"state","cancelled"}};retireJob(j);}LUA->PushBool(true);return 1;} END_FUNCTION
-FUNCTION(RequestAsset) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");if(!fs::exists(context->cache/L"assets"/wide(id)/L"manifest.json"))throw std::runtime_error("Model was deleted; import it again");if(!context->assets.contains(id)&&!context->loading.contains(id)){auto cache=context->cache;context->loading[id]=std::async(std::launch::async,[cache,id,closing=context->closing]{return loadAsset(cache,id,closing.get());});}LUA->PushBool(true);return 1;} END_FUNCTION
-std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();for(auto old=context->assets.begin();old!=context->assets.end()&&context->assets.size()>=8;)if(old->second.use_count()==1)old=context->assets.erase(old);else ++old;context->assets[id]=m;return m;}return {};}
-// Plus each part's soft triangles (classified at load, so outside the manifest and the asset's identity).
-FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}auto info=m->info();for(size_t i=0;i<m->materials.size()&&i<info["materials"].size();i++)info["materials"][i]["softTriangles"]=m->materials[i].softTriangles;
- // Each bone's rigid body, for the pose window (ADR 0376): 0 none, 1 one that follows the bone, 2 one the physics moves.
- // Here, not in Model::info(): an asset's identity is a hash of that manifest.
- {auto body=boneBodyKinds(*m);for(size_t i=0;i<body.size()&&i<info["boneList"].size();i++)info["boneList"][i]["body"]=body[i];}
- push(LUA,info);return 1;} END_FUNCTION
+#ifdef MMDHL_SERVER
+constexpr bool drawsModels=false;
+#else
+constexpr bool drawsModels=true;
+#endif
+FUNCTION(RequestAsset) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");if(!fs::exists(context->cache/L"assets"/wide(id)/L"manifest.json"))throw std::runtime_error("Model was deleted; import it again");if(!context->assets.contains(id)&&!context->loading.contains(id)){auto cache=context->cache;context->loading[id]=std::async(std::launch::async,[cache,id,closing=context->closing]{return prepareAsset(cache,id,drawsModels,closing.get());});}LUA->PushBool(true);return 1;} END_FUNCTION
+std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();context->assets[id]=m;trimModels(context->assets);return m;}return {};}
+FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}if(m->described.empty())m->described=describeAsset(*m);
+ LUA->PushString(m->described.data(),unsigned(m->described.size()));return 1;} END_FUNCTION
 // A Workshop item's files all match their hashes; whether they make up the model the package
 // names is checked as using it would: a character as loadAsset reads it (manifest version and
 // identity, model and texture checksums, the model itself), a prop's bundle as decode reads it.

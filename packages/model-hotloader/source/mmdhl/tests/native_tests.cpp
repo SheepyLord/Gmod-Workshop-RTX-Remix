@@ -9,6 +9,7 @@
 #include "compatibility.hpp"
 #include "renderer.hpp"
 #include "presentation_matrix.hpp"
+#include <atomic>
 #include <fstream>
 #include <iostream>
 #include <cmath>
@@ -417,6 +418,39 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
      check(materialPath(model->id,0,"顏2+").ends_with("face_2_plus_1"),"common material terms have meaningful English paths");
      auto cache=fs::absolute("test-output/delete-cache");auto first=importAsset(fs::absolute("tests/fixtures/textured21.pmx"),cache,Json::object());
      std::string id=first.at("asset");auto manifest=first.at("info");auto texture=manifest["textures"][0]["base"].get<std::string>();
+     // The thread that loads a model leaves nothing to be made in the frame in which it first appears.
+     {auto plain=loadAsset(cache,id);check(plain->described.empty()&&!plain->skin&&!plain->gpu,"loading alone describes nothing and lays nothing out");
+      std::shared_ptr<Model> ready,host;
+      std::thread([&]{ready=prepareAsset(cache,id,true);}).join();std::thread([&]{host=prepareAsset(cache,id,false);}).join();
+      const auto skin=ready->skin;const auto gpu=ready->gpu;
+      check(skin&&gpu&&ready->skinLayout()==skin&&ready->gpuSkin()==gpu,"both layouts are there before the first instance");
+      check(!host->described.empty()&&!host->skin&&!host->gpu,"a host draws nothing and gets the description alone");
+      const auto told=Json::parse(ready->described);
+      check(ready->described==describeAsset(*plain)&&told.at("id")==id&&told.at("materials").size()==plain->materials.size()&&
+            told.at("materials")[0].contains("softTriangles")&&told.at("materials")[0].at("path")==materialPath(id,0,plain->materials[0].name)&&
+            told.at("boneList").size()==plain->bones.size()&&told.at("boneList")[0].contains("body"),"the description is what the game's thread would have made");}
+     // The pool of models at hand: small ones do not push out each other or a character, and nothing in use goes.
+     {auto make=[](size_t vertices){auto m=std::make_shared<Model>();m->vertices.resize(vertices);return m;};
+      ModelPool pool;std::vector<std::shared_ptr<Model>> used;std::weak_ptr<Model> first;
+      for(int i=0;i<12;i++)pool["item"+std::to_string(100+i)]=make(5000);
+      for(int i=0;i<8;i++)pool["person"+std::to_string(i)]=make(60000);
+      trimModels(pool);check(pool.size()==20,"a dozen things to hold and eight characters stay");
+      used.push_back(pool.at("person0"));first=pool.at("person1");pool["person8"]=make(60000);trimModels(pool);
+      check(pool.size()==20&&pool.contains("person0")&&!pool.contains("person1")&&pool.contains("person8"),"a ninth character takes the place of one nobody uses");
+      for(int i=0;i<400&&!first.expired();i++)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      check(first.expired(),"what is dropped is taken apart");
+      used.push_back(pool.at("item100"));for(int i=0;i<9;i++)pool["thing"+std::to_string(i)]=make(30000);trimModels(pool);
+      size_t small=0;for(auto& [id,m]:pool)if(m->vertices.size()<32768)small+=m->vertices.size();
+      check(small<=262144&&small>200000&&pool.contains("item100")&&pool.contains("person2"),"small models have a limit of their own");
+      for(auto& [id,m]:pool)used.push_back(m);const auto before=pool.size();for(int i=0;i<4;i++){auto m=make(60000);used.push_back(m);pool["more"+std::to_string(i)]=m;}
+      trimModels(pool);check(pool.size()==before+4,"nothing in use is dropped, however many there are");}
+     // One transliterator serves every thread: names made at once are those made one after the other.
+     {const std::vector<std::string> names={"测试模型—甲乙","髪髪髪髪髪","Hair / Front+","目ハイライト","Лицо","스커트","顏2+",""};
+      std::vector<std::string> expected;for(auto& n:names)expected.push_back(readableName(n));
+      std::atomic<int> wrong=0;std::vector<std::thread> threads;
+      for(int t=0;t<8;t++)threads.emplace_back([&,t]{for(int i=0;i<400;i++){const size_t k=size_t(i*7+t)%names.size();if(readableName(names[k])!=expected[k])wrong++;}});
+      for(auto& t:threads)t.join();
+      check(wrong==0,"names from eight threads at once");}
      // Peers derive the materials package and compare its hash: the streamed package and the
      // in-place mip chain keep the bytes of the earlier in-memory builds.
      {auto vtf=readFile(cache/"textures"/(texture+".vtf"));uint16_t w0=0,h0=0;std::memcpy(&w0,vtf.data()+16,2);std::memcpy(&h0,vtf.data()+18,2);

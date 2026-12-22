@@ -1,3 +1,4 @@
+#include "jobs.hpp"
 #include "runtime.hpp"
 #include "rig.hpp"
 #include "spring_bones.hpp"
@@ -687,6 +688,37 @@ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,con
     groupSoftTriangles(*model);
     for(auto soft:model->softTriangles)model->firmTriangles.push_back(soft?0:1);
     stopped();prepareSourceMaterials(cache,id);stopped();prepareModelFit(*model,cache);return model;
+}
+std::string describeAsset(const Model& m){
+    auto info=m.info();
+    // Classified at load, so outside the manifest and the asset's identity.
+    for(size_t i=0;i<m.materials.size()&&i<info["materials"].size();i++)info["materials"][i]["softTriangles"]=m.materials[i].softTriangles;
+    // Each bone's rigid body, for the pose window (ADR 0376): 0 none, 1 one that follows the bone, 2 one the physics moves.
+    // Here, not in Model::info(): an asset's identity is a hash of that manifest.
+    const auto body=boneBodyKinds(m);
+    for(size_t i=0;i<body.size()&&i<info["boneList"].size();i++)info["boneList"][i]["body"]=body[i];
+    return info.dump();
+}
+void trimModels(ModelPool& pool){
+    constexpr size_t Small=32768,Characters=8,SmallVertices=262144;
+    size_t characters=0,vertices=0;
+    for(const auto& [id,model]:pool){const auto n=model->vertices.size();if(n<Small)vertices+=n;else ++characters;}
+    auto dropped=std::make_shared<std::vector<std::shared_ptr<Model>>>();
+    for(auto it=pool.begin();it!=pool.end()&&(characters>Characters||vertices>SmallVertices);) {
+        const auto n=it->second->vertices.size();
+        if(it->second.use_count()>1||(n<Small?vertices<=SmallVertices:characters<=Characters)){++it;continue;}
+        if(n<Small)vertices-=n;else --characters;
+        dropped->push_back(std::move(it->second));
+        it=pool.erase(it);
+    }
+    if(!dropped->empty())enqueueBackground([dropped]{dropped->clear();});
+}
+std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop){
+    auto model=loadAsset(cache,id,stop);
+    model->described=describeAsset(*model);
+    if(drawn&&!(stop&&stop->load()))model->skinLayout();
+    if(drawn&&!(stop&&stop->load()))model->gpuSkin();
+    return model;
 }
 #ifdef _WIN32
 static bool plainDirectory(const fs::path& path){auto attributes=GetFileAttributesW(path.c_str());return attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_DIRECTORY)&&!(attributes&FILE_ATTRIBUTE_REPARSE_POINT);}

@@ -6,6 +6,31 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Characters appear with less of a stop, and cost less in every frame (2026-12-22)
+
+- **The game stops for a shorter time when an imported character appears for the first time.** We called the same
+  character, one with 66 materials and 15 large textures, with the last version and with this one. The last version
+  stood still twice, for 1.2 and for 1.6 seconds; this one stands still once, for 1.5 seconds. All long frames together
+  went from 6.0 to 3.0 seconds. Two other games ran on our computer meanwhile, so yours should need less, before and
+  after. One stop is left, and we know it is there.
+- **Much of what is gone was work that nobody needed.** For each of a character's materials the game read a
+  whole texture, only to find it too large for a check that looks for textures of a single colour. For the character
+  above that adds up to 1.75 GB, for others of the same library to between 0.3 and 4.4 GB. It now reads only the
+  textures that are small enough for the check. It did the same with a map's large textures shortly after a map had
+  loaded.
+- **A character's face costs less when it appears.** To keep the white of the eyes steady, the game read the face's
+  texture three times when it first appeared in a session. It now compares samples, and prepares a new face in small
+  pieces.
+- **More of a model is prepared while it loads**, beside the game, and small models no longer push larger ones out of
+  memory that are needed again a moment later.
+- **A second character of the same model has less to prepare**, and so has one that comes back into view.
+- **Every frame with a character has less to do:** about 2,500 of the 22,000 questions that the game was asked in one
+  frame with two characters are gone. Once a second there were 8,000 more in a single frame, about names that never
+  change; the game remembers the answers now.
+- Hair and clothing notice within a sixth of a second when an object is hidden or shown in an unusual way. When it is
+  hidden the usual way, they notice at once, as before.
+  ([ADR 0458](docs/decisions/0458-what-is-done-in-the-frame-a-character-appears.md).)
+
 ### gm_construct: the midday sun reaches the ground again (2026-12-22)
 
 - **On gm_construct the sun now lights the ground at every hour.** In summer, from about 8 in the morning to 4 in the

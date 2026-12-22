@@ -55,6 +55,10 @@ class SceneVisibilityTests(unittest.TestCase):
         # ADR 0337: the natives leave such a shape out and hand back its owner and place (gm_gmall_2's field crash).
         self.run_lua('unreadable')
 
+    def test_entities_are_questioned_seldom(self):
+        # Nine of the ten questions about an entity's visibility are asked at every eighth to eleventh capture.
+        self.run_lua('seldom')
+
     def test_a_hidden_ragdoll_wearing_drawn_models_collides(self):
         # The sandbox bonemerge look: the base ragdoll made invisible, models merged onto its bones show.
         self.run_lua('children')

@@ -122,6 +122,8 @@ struct Model {
     nanoem_unicode_string_factory_t* factory=nullptr;
     nanoem_model_t* source=nullptr;
     std::string name,id;
+    // What Lua is told of it (AssetInfo), written once by the thread that loads it. Empty until then.
+    std::string described;
     std::vector<Vertex> vertices;
     std::vector<btVector3> tangents;
     std::vector<float> tangentSigns;
@@ -242,6 +244,17 @@ Json importAsset(const fs::path& source,const fs::path& cache,const Json& option
 // (LoadBudget); `stop`, when given and set (the module is closing), ends the load at its next
 // step instead of reading and parsing the rest.
 std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,const std::atomic_bool* stop=nullptr);
+// What Lua is told of a loaded model (AssetInfo): its manifest, each part's soft triangles and each bone's rigid body.
+std::string describeAsset(const Model&);
+// loadAsset with everything that is made once for a model, for the thread that loads it: the description and, where the
+// model is drawn, the layouts of its vertices. Made at first use, all of that fell into the frame in which a character
+// first appeared.
+std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop=nullptr);
+// The models at hand, by asset id. trimModels drops what nobody uses once there are more than eight characters, or once
+// the small models have 262,144 vertices together: something small, like a thing a character holds, does not push out a
+// character that would have to be read again. What is dropped is taken apart by the background threads.
+using ModelPool=std::map<std::string,std::shared_ptr<Model>>;
+void trimModels(ModelPool&);
 // The memory a load in this process may take: half of the physical memory free when it
 // starts, less what loads already running hold. A model is estimated at LoadExpansion times
 // its file (the bytes, nanoem's objects, the model's own copies and what is derived from

@@ -1,0 +1,194 @@
+diff --git a/mmdhl/native/assets.cpp b/mmdhl/native/assets.cpp
+index 8e495242..916926f5 100644
+--- a/mmdhl/native/assets.cpp
++++ b/mmdhl/native/assets.cpp
+@@ -1,3 +1,4 @@
++#include "jobs.hpp"
+ #include "runtime.hpp"
+ #include "rig.hpp"
+ #include "spring_bones.hpp"
+@@ -688,6 +689,37 @@ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,con
+     for(auto soft:model->softTriangles)model->firmTriangles.push_back(soft?0:1);
+     stopped();prepareSourceMaterials(cache,id);stopped();prepareModelFit(*model,cache);return model;
+ }
++std::string describeAsset(const Model& m){
++    auto info=m.info();
++    // Classified at load, so outside the manifest and the asset's identity.
++    for(size_t i=0;i<m.materials.size()&&i<info["materials"].size();i++)info["materials"][i]["softTriangles"]=m.materials[i].softTriangles;
++    // Each bone's rigid body, for the pose window (ADR 0376): 0 none, 1 one that follows the bone, 2 one the physics moves.
++    // Here, not in Model::info(): an asset's identity is a hash of that manifest.
++    const auto body=boneBodyKinds(m);
++    for(size_t i=0;i<body.size()&&i<info["boneList"].size();i++)info["boneList"][i]["body"]=body[i];
++    return info.dump();
++}
++void trimModels(ModelPool& pool){
++    constexpr size_t Small=32768,Characters=8,SmallVertices=262144;
++    size_t characters=0,vertices=0;
++    for(const auto& [id,model]:pool){const auto n=model->vertices.size();if(n<Small)vertices+=n;else ++characters;}
++    auto dropped=std::make_shared<std::vector<std::shared_ptr<Model>>>();
++    for(auto it=pool.begin();it!=pool.end()&&(characters>Characters||vertices>SmallVertices);) {
++        const auto n=it->second->vertices.size();
++        if(it->second.use_count()>1||(n<Small?vertices<=SmallVertices:characters<=Characters)){++it;continue;}
++        if(n<Small)vertices-=n;else --characters;
++        dropped->push_back(std::move(it->second));
++        it=pool.erase(it);
++    }
++    if(!dropped->empty())enqueueBackground([dropped]{dropped->clear();});
++}
++std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop){
++    auto model=loadAsset(cache,id,stop);
++    model->described=describeAsset(*model);
++    if(drawn&&!(stop&&stop->load()))model->skinLayout();
++    if(drawn&&!(stop&&stop->load()))model->gpuSkin();
++    return model;
++}
+ #ifdef _WIN32
+ static bool plainDirectory(const fs::path& path){auto attributes=GetFileAttributesW(path.c_str());return attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_DIRECTORY)&&!(attributes&FILE_ATTRIBUTE_REPARSE_POINT);}
+ #else
+diff --git a/mmdhl/native/module.cpp b/mmdhl/native/module.cpp
+index cac742d1..bc1d4f26 100644
+--- a/mmdhl/native/module.cpp
++++ b/mmdhl/native/module.cpp
+@@ -308,14 +308,15 @@ FUNCTION(CancelJob) {auto it=context->jobs.find(number(LUA,1));if(it!=context->j
+ FUNCTION(CancelJob) {auto it=context->jobs.find(number(LUA,1));if(it!=context->jobs.end()){auto& j=it->second;j.child.kill();j.process=false;
+ #endif
+ j.result={{"state","cancelled"}};retireJob(j);}LUA->PushBool(true);return 1;} END_FUNCTION
+-FUNCTION(RequestAsset) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");if(!fs::exists(context->cache/L"assets"/wide(id)/L"manifest.json"))throw std::runtime_error("Model was deleted; import it again");if(!context->assets.contains(id)&&!context->loading.contains(id)){auto cache=context->cache;context->loading[id]=std::async(std::launch::async,[cache,id,closing=context->closing]{return loadAsset(cache,id,closing.get());});}LUA->PushBool(true);return 1;} END_FUNCTION
+-std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();for(auto old=context->assets.begin();old!=context->assets.end()&&context->assets.size()>=8;)if(old->second.use_count()==1)old=context->assets.erase(old);else ++old;context->assets[id]=m;return m;}return {};}
+-// Plus each part's soft triangles (classified at load, so outside the manifest and the asset's identity).
+-FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}auto info=m->info();for(size_t i=0;i<m->materials.size()&&i<info["materials"].size();i++)info["materials"][i]["softTriangles"]=m->materials[i].softTriangles;
+- // Each bone's rigid body, for the pose window (ADR 0376): 0 none, 1 one that follows the bone, 2 one the physics moves.
+- // Here, not in Model::info(): an asset's identity is a hash of that manifest.
+- {auto body=boneBodyKinds(*m);for(size_t i=0;i<body.size()&&i<info["boneList"].size();i++)info["boneList"][i]["body"]=body[i];}
+- push(LUA,info);return 1;} END_FUNCTION
++#ifdef MMDHL_SERVER
++constexpr bool drawsModels=false;
++#else
++constexpr bool drawsModels=true;
++#endif
++FUNCTION(RequestAsset) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");if(!fs::exists(context->cache/L"assets"/wide(id)/L"manifest.json"))throw std::runtime_error("Model was deleted; import it again");if(!context->assets.contains(id)&&!context->loading.contains(id)){auto cache=context->cache;context->loading[id]=std::async(std::launch::async,[cache,id,closing=context->closing]{return prepareAsset(cache,id,drawsModels,closing.get());});}LUA->PushBool(true);return 1;} END_FUNCTION
++std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();context->assets[id]=m;trimModels(context->assets);return m;}return {};}
++FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}if(m->described.empty())m->described=describeAsset(*m);
++ LUA->PushString(m->described.data(),unsigned(m->described.size()));return 1;} END_FUNCTION
+ // A Workshop item's files all match their hashes; whether they make up the model the package
+ // names is checked as using it would: a character as loadAsset reads it (manifest version and
+ // identity, model and texture checksums, the model itself), a prop's bundle as decode reads it.
+diff --git a/mmdhl/native/naming.cpp b/mmdhl/native/naming.cpp
+index a5360ccf..530bcb1b 100644
+--- a/mmdhl/native/naming.cpp
++++ b/mmdhl/native/naming.cpp
+@@ -7,6 +7,7 @@
+ #endif
+ #include <algorithm>
+ #include <cctype>
++#include <mutex>
+ #include <stdexcept>
+ 
+ namespace mmd {
+@@ -23,7 +24,10 @@ std::string readableName(std::string_view input,size_t maxBytes){
+         }
+         ~Transliterator(){utrans_close(value);}
+     };
+-    thread_local Transliterator transliterator;
++    // One for the process: opening it takes 40 to 110 ms, and one for each thread made the game's thread pay for it when it
++    // first named a material. It is not safe for two threads at once, and never closed, since ICU may go first at the end.
++    static Transliterator& transliterator=*new Transliterator();
++    static std::mutex turn;
+ #ifdef _WIN32
+     auto original=wide(input);
+ #else
+@@ -37,7 +41,10 @@ std::string readableName(std::string_view input,size_t maxBytes){
+     for(size_t capacity=std::max<size_t>(256,original.size()*8+1);;){
+         buffer.assign(capacity,0);std::copy(original.begin(),original.end(),buffer.begin());
+         length=int32_t(original.size());int32_t limit=length;UErrorCode status=U_ZERO_ERROR;
+-        utrans_transUChars(transliterator.value,buffer.data(),&length,int32_t(buffer.size()),0,&limit,&status);
++        {
++            std::lock_guard lock(turn);
++            utrans_transUChars(transliterator.value,buffer.data(),&length,int32_t(buffer.size()),0,&limit,&status);
++        }
+         if(status==U_BUFFER_OVERFLOW_ERROR){capacity=std::max<size_t>(capacity*2,size_t(length)+1);continue;}
+         if(U_FAILURE(status))throw std::runtime_error("Cannot transliterate model/material name");
+         break;
+diff --git a/mmdhl/native/runtime.hpp b/mmdhl/native/runtime.hpp
+index ef1ee2c6..462f0a86 100644
+--- a/mmdhl/native/runtime.hpp
++++ b/mmdhl/native/runtime.hpp
+@@ -122,6 +122,8 @@ struct Model {
+     nanoem_unicode_string_factory_t* factory=nullptr;
+     nanoem_model_t* source=nullptr;
+     std::string name,id;
++    // What Lua is told of it (AssetInfo), written once by the thread that loads it. Empty until then.
++    std::string described;
+     std::vector<Vertex> vertices;
+     std::vector<btVector3> tangents;
+     std::vector<float> tangentSigns;
+@@ -242,6 +244,17 @@ Json importAsset(const fs::path& source,const fs::path& cache,const Json& option
+ // (LoadBudget); `stop`, when given and set (the module is closing), ends the load at its next
+ // step instead of reading and parsing the rest.
+ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,const std::atomic_bool* stop=nullptr);
++// What Lua is told of a loaded model (AssetInfo): its manifest, each part's soft triangles and each bone's rigid body.
++std::string describeAsset(const Model&);
++// loadAsset with everything that is made once for a model, for the thread that loads it: the description and, where the
++// model is drawn, the layouts of its vertices. Made at first use, all of that fell into the frame in which a character
++// first appeared.
++std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop=nullptr);
++// The models at hand, by asset id. trimModels drops what nobody uses once there are more than eight characters, or once
++// the small models have 262,144 vertices together: something small, like a thing a character holds, does not push out a
++// character that would have to be read again. What is dropped is taken apart by the background threads.
++using ModelPool=std::map<std::string,std::shared_ptr<Model>>;
++void trimModels(ModelPool&);
+ // The memory a load in this process may take: half of the physical memory free when it
+ // starts, less what loads already running hold. A model is estimated at LoadExpansion times
+ // its file (the bytes, nanoem's objects, the model's own copies and what is derived from
+diff --git a/mmdhl/tests/native_tests.cpp b/mmdhl/tests/native_tests.cpp
+index d98468da..c837e016 100644
+--- a/mmdhl/tests/native_tests.cpp
++++ b/mmdhl/tests/native_tests.cpp
+@@ -9,6 +9,7 @@
+ #include "compatibility.hpp"
+ #include "renderer.hpp"
+ #include "presentation_matrix.hpp"
++#include <atomic>
+ #include <fstream>
+ #include <iostream>
+ #include <cmath>
+@@ -417,6 +418,39 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
+      check(materialPath(model->id,0,"顏2+").ends_with("face_2_plus_1"),"common material terms have meaningful English paths");
+      auto cache=fs::absolute("test-output/delete-cache");auto first=importAsset(fs::absolute("tests/fixtures/textured21.pmx"),cache,Json::object());
+      std::string id=first.at("asset");auto manifest=first.at("info");auto texture=manifest["textures"][0]["base"].get<std::string>();
++     // The thread that loads a model leaves nothing to be made in the frame in which it first appears.
++     {auto plain=loadAsset(cache,id);check(plain->described.empty()&&!plain->skin&&!plain->gpu,"loading alone describes nothing and lays nothing out");
++      std::shared_ptr<Model> ready,host;
++      std::thread([&]{ready=prepareAsset(cache,id,true);}).join();std::thread([&]{host=prepareAsset(cache,id,false);}).join();
++      const auto skin=ready->skin;const auto gpu=ready->gpu;
++      check(skin&&gpu&&ready->skinLayout()==skin&&ready->gpuSkin()==gpu,"both layouts are there before the first instance");
++      check(!host->described.empty()&&!host->skin&&!host->gpu,"a host draws nothing and gets the description alone");
++      const auto told=Json::parse(ready->described);
++      check(ready->described==describeAsset(*plain)&&told.at("id")==id&&told.at("materials").size()==plain->materials.size()&&
++            told.at("materials")[0].contains("softTriangles")&&told.at("materials")[0].at("path")==materialPath(id,0,plain->materials[0].name)&&
++            told.at("boneList").size()==plain->bones.size()&&told.at("boneList")[0].contains("body"),"the description is what the game's thread would have made");}
++     // The pool of models at hand: small ones do not push out each other or a character, and nothing in use goes.
++     {auto make=[](size_t vertices){auto m=std::make_shared<Model>();m->vertices.resize(vertices);return m;};
++      ModelPool pool;std::vector<std::shared_ptr<Model>> used;std::weak_ptr<Model> first;
++      for(int i=0;i<12;i++)pool["item"+std::to_string(100+i)]=make(5000);
++      for(int i=0;i<8;i++)pool["person"+std::to_string(i)]=make(60000);
++      trimModels(pool);check(pool.size()==20,"a dozen things to hold and eight characters stay");
++      used.push_back(pool.at("person0"));first=pool.at("person1");pool["person8"]=make(60000);trimModels(pool);
++      check(pool.size()==20&&pool.contains("person0")&&!pool.contains("person1")&&pool.contains("person8"),"a ninth character takes the place of one nobody uses");
++      for(int i=0;i<400&&!first.expired();i++)std::this_thread::sleep_for(std::chrono::milliseconds(10));
++      check(first.expired(),"what is dropped is taken apart");
++      used.push_back(pool.at("item100"));for(int i=0;i<9;i++)pool["thing"+std::to_string(i)]=make(30000);trimModels(pool);
++      size_t small=0;for(auto& [id,m]:pool)if(m->vertices.size()<32768)small+=m->vertices.size();
++      check(small<=262144&&small>200000&&pool.contains("item100")&&pool.contains("person2"),"small models have a limit of their own");
++      for(auto& [id,m]:pool)used.push_back(m);const auto before=pool.size();for(int i=0;i<4;i++){auto m=make(60000);used.push_back(m);pool["more"+std::to_string(i)]=m;}
++      trimModels(pool);check(pool.size()==before+4,"nothing in use is dropped, however many there are");}
++     // One transliterator serves every thread: names made at once are those made one after the other.
++     {const std::vector<std::string> names={"测试模型—甲乙","髪髪髪髪髪","Hair / Front+","目ハイライト","Лицо","스커트","顏2+",""};
++      std::vector<std::string> expected;for(auto& n:names)expected.push_back(readableName(n));
++      std::atomic<int> wrong=0;std::vector<std::thread> threads;
++      for(int t=0;t<8;t++)threads.emplace_back([&,t]{for(int i=0;i<400;i++){const size_t k=size_t(i*7+t)%names.size();if(readableName(names[k])!=expected[k])wrong++;}});
++      for(auto& t:threads)t.join();
++      check(wrong==0,"names from eight threads at once");}
+      // Peers derive the materials package and compare its hash: the streamed package and the
+      // in-place mip chain keep the bytes of the earlier in-memory builds.
+      {auto vtf=readFile(cache/"textures"/(texture+".vtf"));uint16_t w0=0,h0=0;std::memcpy(&w0,vtf.data()+16,2);std::memcpy(&h0,vtf.data()+18,2);

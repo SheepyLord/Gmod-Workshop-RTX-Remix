@@ -18,5 +18,6 @@ excluded bodies, players and NPCs it is handed, and `SceneInterest` naming one r
 
 Scenarios: `hidden`, `visible_again`, `models`, `followers`, `characters`, `stand_ins`, `living`, `no_model`, `no_scale`,
 `children`, `unreadable` (it also stubs `MsgN`, `Entity`, `ents.FindInSphere` and the entities' `GetPos`; the
-table in the test's notes says what each checks). Prints `PASS <scenario>`; a failed check raises
+table in the test's notes says what each checks) and `seldom` (it counts the questions about forty props: the no-draw
+flag counts at every capture, everything else at every eighth to eleventh). Prints `PASS <scenario>`; a failed check raises
 `FAIL <scenario>: <why>` (exit code 1). Writes no file.

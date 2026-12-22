@@ -77,6 +77,10 @@ argument models minimum milliseconds per failed VMT lookup across 761 mounts. Th
 r8_material_bench scenario permits comparison with an older guard; it emits BENCH JSON rows and
 uses QueryPerformanceCounter through LuaJIT FFI on Windows (os.clock elsewhere). See
 [bench_render_guard.py](bench_render_guard.py.md) for measurement scope and output.
+The hud_bench scenario emits the same rows for a frame of a thousand 2D drawing calls: a menu's framed elements, icons
+of twenty add-ons, painters made anew in every frame. It asserts only that everything was drawn. The hot_paths scenario
+counts what the guard asks about its callers (`debug.getinfo` by its option string) and fails when a caller that is let
+through is named with its line, or its file more than once for a function.
 
 R20-D: ordinary camera closers End/End2D/End3D share tracked scopes; Start3D2D requires
 End3D2D. Regression scenario `camera_aliases` checks 257 icon-style pairs, every ordinary

@@ -522,7 +522,8 @@ function mmdhl.PrepareNativePresentation()
  local matrices=native.SubmitPresentationMatrixBatch~=nil local batch=mmdhl.presentationBatch or {} mmdhl.presentationBatch=batch
  local bulk=matrices and native.CapturePresentationBones and nativeBoneCapture:GetBool()
  for _,ent in ipairs(mmdhl.Entities()) do
-  if not mmdhl.IsMMD(ent) or ent.MMDPresentationFrame==frame or ent.MMDPresentationStopped then continue end
+  -- Out of the player's sight (MMDHLAwaySince, carrier.lua) nothing is posed: its world waits until it is back.
+  if not mmdhl.IsMMD(ent) or ent.MMDPresentationFrame==frame or ent.MMDPresentationStopped or ent.MMDHLAwaySince then continue end
   if lod then
    local every=math.max(1,math.floor(poseInterval(ent,eye,tanHalf,mode)/smoothFrame+.5))
    -- Each model updates on its own phase of the interval (by entity index); a rate

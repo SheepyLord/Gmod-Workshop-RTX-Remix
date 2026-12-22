@@ -702,6 +702,7 @@ lua/mmdhl/physics_lod.lua
 lua/mmdhl/physics_profile.lua
 lua/mmdhl/physics_reset.lua
 lua/mmdhl/physics_settings.lua
+lua/mmdhl/pictures.lua
 lua/mmdhl/player_copies.lua
 lua/mmdhl/props/collision.lua
 lua/mmdhl/props/editor.lua
@@ -871,6 +872,28 @@ lua/weapons/portal_gun.lua
 lua/weapons/weapon_mmdhl.lua
     ]]):gmatch("%S+") do bundled[path] = true end
     function policy.bundled(source) return bundled[source:lower():gsub(":%d+$", "")] == true end
+    -- What a drawing call's checks ask about its caller belongs to the caller's file, and a function never changes its
+    -- file: looked up once for a function, and once for a file when functions are made anew every frame. Every textured
+    -- rectangle of every HUD comes through here, and naming its file and line each time was most of what the guard cost.
+    -- A refusal still names both (caller).
+    local byFunction, byFile, files = setmetatable({}, {__mode = "k"}), {}, 0
+    function policy.caller()
+        local info = getinfo(3, "f")
+        local fn = info and info.func
+        local known = fn and byFunction[fn]
+        if known then return known end
+        info = getinfo(3, "S")
+        local file = info and info.source or "?"
+        known = byFile[file]
+        if not known then
+            local source = virtual(file)
+            known = {effect = policy.effect(source) and true or false, bundled = policy.bundled(source)}
+            if files >= 2048 then byFile, files = {}, 0 end
+            byFile[file], files = known, files + 1
+        end
+        if fn then byFunction[fn] = known end
+        return known
+    end
 end
 local nativeRender = {}
 for name, value in pairs(render or {}) do nativeRender[name] = value end
@@ -1519,15 +1542,14 @@ do
     local setMaterial = surface and surface.SetMaterial
     if setMaterial then
         surface.SetMaterial = function(mat, ...)
-            local on, source = active()
-            if on then source = caller() end
-            local trusted = on and policy.bundled(source)
-            local lost = on and not trusted and policy.lost(mat)
+            local on = active()
+            local by = on and policy.caller()
+            local lost = on and not by.bundled and policy.lost(mat)
             local denied = on and (policy.inertMaterials[mat] or lost or
-                (not trusted and (policy.effect(source) or policy.incompatibleMaterial(mat))))
+                (not by.bundled and (by.effect or policy.incompatibleMaterial(mat))))
             if denied then
                 report("blocked", "surface.SetMaterial", lost and "its base texture was refused: drawn as nothing, not its placeholder"
-                    or "unsupported RTX surface material", source)
+                    or "unsupported RTX surface material", caller())
                 local ticket = policy.callerTicket(lost and "texture" or "shader")
                 return policy.applied("surface", ticket, setMaterial(policy.inertMaterial(), ...))
             end
@@ -1553,7 +1575,7 @@ do
                     report("blocked", "surface." .. method, "screen-space effect surface draw is inert", caller(), true)
                     return
                 end
-                if active() and (policy.effect(caller()) or (policy.suppressed and policy.suppressed())) then
+                if active() and (policy.caller().effect or (policy.suppressed and policy.suppressed())) then
                     reject("surface." .. method, "screen-space effect surface draw is inert", caller()) return
                 end
                 return original(...)
@@ -1565,16 +1587,15 @@ for _, name in ipairs({"SetMaterial", "MaterialOverride", "ModelMaterialOverride
     local original = nativeRender[name]
     if original then
         render[name] = function(mat, ...)
-            local on, source = active()
-            if on then source = caller() end
-            local trusted = on and policy.bundled(source)
-            local lost = on and not trusted and policy.lost(mat)
+            local on = active()
+            local by = on and policy.caller()
+            local lost = on and not by.bundled and policy.lost(mat)
             local denied = on and mat ~= nil and (policy.inertMaterials[mat] or lost or
-                (not trusted and (policy.effect(source) or policy.incompatibleMaterial(mat))))
+                (not by.bundled and (by.effect or policy.incompatibleMaterial(mat))))
             if denied then
                 local ticket = policy.callerTicket(lost and "texture" or "shader")
                 report("blocked", "render." .. name, lost and "its base texture was refused: drawn as nothing, not its placeholder"
-                    or "unsupported RTX shader draw", source)
+                    or "unsupported RTX shader draw", caller())
                 if name == "SetMaterial" then return policy.applied(name, ticket, original(policy.inertMaterial(), ...)) end
                 -- WorldMaterialOverride is consumed inside the engine's world passes. Refuse the
                 -- override here; there is no Lua world-only draw to omit inside render.RenderView.
@@ -1596,7 +1617,7 @@ for _, name in ipairs({"DrawScreenQuad", "DrawScreenQuadEx", "DrawQuad", "DrawQu
                 report("blocked", "render." .. name, "material or sky draw omitted", caller(), true)
                 return
             end
-            if active() and ((policy.suppressed and policy.suppressed()) or policy.effect(caller())) then
+            if active() and ((policy.suppressed and policy.suppressed()) or policy.caller().effect) then
                 reject("render." .. name, "screen-space shader draw is inert under RTX", caller()) return
             end
             return original(...)
@@ -1615,7 +1636,7 @@ for _, name in ipairs({"SetColorMaterial", "SetColorMaterialIgnoreZ"}) do
     local original = nativeRender[name]
     if original then
         render[name] = function(...)
-            if active() and ((policy.suppressed and policy.suppressed()) or policy.effect(caller())) then
+            if active() and ((policy.suppressed and policy.suppressed()) or policy.caller().effect) then
                 reject("render." .. name, "inert effect material binding ignored", caller()) return
             end
             if policy.haveBindings then return policy.applied("SetMaterial", nil, original(...)) end
@@ -2000,7 +2021,7 @@ for _, name in ipairs({"Clear", "ClearDepth", "ClearStencil", "ClearBuffersObeyS
     if original then
         render[name] = function(...)
             if skyBlock and (name:sub(1,5) == "Clear" or name == "PerformFullScreenStencilOperation") and policy.blocked(skyBlock) then return end
-            if active() and (policy.suppressed() or policy.effect(caller())) then
+            if active() and (policy.suppressed() or policy.caller().effect) then
                 reject("render." .. name, "inert effect state change ignored", caller()) return
             end
             local write = policy.writeOverrides[name]

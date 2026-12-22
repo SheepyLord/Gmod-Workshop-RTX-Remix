@@ -1,0 +1,166 @@
+diff --git a/mmdhl/native/assets.cpp b/mmdhl/native/assets.cpp
+index 916926f5..ade056b2 100644
+--- a/mmdhl/native/assets.cpp
++++ b/mmdhl/native/assets.cpp
+@@ -713,13 +713,32 @@ void trimModels(ModelPool& pool){
+     }
+     if(!dropped->empty())enqueueBackground([dropped]{dropped->clear();});
+ }
++void layOutVertices(const Model& model){
++    InlinePhysicsScope alone;
++    model.skinLayout();model.gpuSkin();
++}
+ std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop){
+     auto model=loadAsset(cache,id,stop);
+     model->described=describeAsset(*model);
+-    if(drawn&&!(stop&&stop->load()))model->skinLayout();
+-    if(drawn&&!(stop&&stop->load()))model->gpuSkin();
++    if(drawn&&!(stop&&stop->load()))layOutVertices(*model);
+     return model;
+ }
++bool ReadAhead::done(const fs::path& path){
++    if(seen.contains(path))return true;
++    if(!reading||reading->path!=path) {
++        drop();
++        reading=std::make_shared<Reading>();reading->path=path;
++        work=std::async(std::launch::async,[job=reading] {
++            std::ifstream in(job->path,std::ios::binary);
++            std::vector<char> part(size_t(1)<<18);
++            while(in&&!job->stop)in.read(part.data(),std::streamsize(part.size()));
++        });
++    }
++    if(work.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
++    drop();seen.insert(path);return true;
++}
++// Waits for a quarter of a megabyte at most.
++void ReadAhead::drop(){if(reading)reading->stop=true;if(work.valid())work.wait();work={};reading.reset();}
+ #ifdef _WIN32
+ static bool plainDirectory(const fs::path& path){auto attributes=GetFileAttributesW(path.c_str());return attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_DIRECTORY)&&!(attributes&FILE_ATTRIBUTE_REPARSE_POINT);}
+ #else
+diff --git a/mmdhl/native/model.cpp b/mmdhl/native/model.cpp
+index ecc6dba2..8afd380a 100644
+--- a/mmdhl/native/model.cpp
++++ b/mmdhl/native/model.cpp
+@@ -729,7 +729,8 @@ void buildGpuSkin(const Model& m,GpuSkin& out){
+  // BDEF4 may carry a fourth weight or weights not summing to one; the shader
+  // renormalises (third weight = 1 - w0 - w1). Keep those whose result moves.
+  std::vector<uint8_t> moved(four.size(),0);
+- parallelFor(four.size(),512,[&](size_t begin,size_t end){for(size_t f=begin;f<end;f++){size_t i=four[f];const auto& v=m.vertices[i];
++ // On the thread that loads a model this runs alone (layOutVertices).
++ parallelForSecondary(four.size(),512,[&](size_t begin,size_t end){for(size_t f=begin;f<end;f++){size_t i=four[f];const auto& v=m.vertices[i];
+   Vertex reduced=v;reduced.bones={-1,-1,-1,-1};reduced.weights={0,0,0,0};
+   for(int k=0;k<3;k++)if(out.weights[i][k]>0){reduced.bones[k]=out.bones[i][k]<identity?int(out.bones[i][k]):-1;reduced.weights[k]=out.weights[i][k];}
+   float error=0;for(auto& pose:poses){error=std::max(error,(skinPosition(reduced,pose)-skinPosition(v,pose)).length());if(error>GpuSkin::MaxDropError)break;}
+diff --git a/mmdhl/native/module.cpp b/mmdhl/native/module.cpp
+index bc1d4f26..5f1e2e44 100644
+--- a/mmdhl/native/module.cpp
++++ b/mmdhl/native/module.cpp
+@@ -62,7 +62,7 @@ struct SharedExport{fs::path path;std::future<fs::path> preparing;bool discarded
+ struct PackageJob{std::shared_ptr<PackageProgress> progress;std::future<Json> future;Json result;bool finished=false;};
+ // finished: when a poll or a later start first saw the scan done (GetTickCount64).
+ struct AddonScan{std::future<Json> future;std::shared_ptr<std::atomic_bool> cancel;uint64_t finished=0;};
+-struct Context{std::map<uint64_t,PackageJob> packages;std::map<uint64_t,AddonScan> addonScans;std::map<uint64_t,std::future<void>> assetChecks;fs::path root;SceneShare sceneShare;std::map<uint64_t,SharedExport> exports;std::map<uint64_t,std::future<bool>> commits;std::map<uint64_t,std::shared_ptr<SharedTransfer>> transfers;std::unique_ptr<World> runtime=std::make_unique<World>();fs::path bin,cache;uint64_t sequence=1;std::map<uint64_t,Job> jobs;std::map<std::string,std::shared_ptr<Model>> assets;std::map<std::string,std::future<std::shared_ptr<Model>>> loading;std::map<std::string,std::future<Rig>> fitting;std::map<std::string,Rig> fitted;PreviewQueue previews;std::unique_ptr<World> preview;std::map<uint64_t,std::unique_ptr<World>> editors;std::unique_ptr<FileAccess> files;std::unique_ptr<PickedModels> picked;
++struct Context{ReadAhead pictures;std::map<uint64_t,PackageJob> packages;std::map<uint64_t,AddonScan> addonScans;std::map<uint64_t,std::future<void>> assetChecks;fs::path root;SceneShare sceneShare;std::map<uint64_t,SharedExport> exports;std::map<uint64_t,std::future<bool>> commits;std::map<uint64_t,std::shared_ptr<SharedTransfer>> transfers;std::unique_ptr<World> runtime=std::make_unique<World>();fs::path bin,cache;uint64_t sequence=1;std::map<uint64_t,Job> jobs;std::map<std::string,std::shared_ptr<Model>> assets;std::map<std::string,std::future<std::shared_ptr<Model>>> loading;std::map<std::string,std::future<Rig>> fitting;std::map<std::string,Rig> fitted;PreviewQueue previews;std::unique_ptr<World> preview;std::map<uint64_t,std::unique_ptr<World>> editors;std::unique_ptr<FileAccess> files;std::unique_ptr<PickedModels> picked;
+  // Set when the module closes: loads and checks still running stop at their next step, so the
+  // close (a map change) waits only for the step each is in (R19, review MH-06).
+  std::shared_ptr<std::atomic_bool> closing=std::make_shared<std::atomic_bool>(false);};
+@@ -317,6 +317,11 @@ FUNCTION(RequestAsset) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runt
+ std::shared_ptr<Model> asset(const std::string& id){if(context->assets.contains(id))return context->assets.at(id);auto it=context->loading.find(id);if(it!=context->loading.end()&&it->second.wait_for(std::chrono::seconds(0))==std::future_status::ready){auto pending=std::move(it->second);context->loading.erase(it);auto m=pending.get();context->assets[id]=m;trimModels(context->assets);return m;}return {};}
+ FUNCTION(AssetInfo) {auto m=asset(stringArg(LUA,1));if(!m){LUA->PushNil();return 1;}if(m->described.empty())m->described=describeAsset(*m);
+  LUA->PushString(m->described.data(),unsigned(m->described.size()));return 1;} END_FUNCTION
++#ifndef MMDHL_SERVER
++// PicturesRead(asset): has the archive with a character's pictures read beside the game, so that its thread finds them in
++// memory when it loads them (pictures.lua). False while that goes on.
++FUNCTION(PicturesRead) {auto id=stringArg(LUA,1);if(!validId(id))throw std::runtime_error("Invalid asset ID");LUA->PushBool(context->pictures.done(context->cache/L"assets"/wide(id)/L"materials-v5.gma"));return 1;} END_FUNCTION
++#endif
+ // A Workshop item's files all match their hashes; whether they make up the model the package
+ // names is checked as using it would: a character as loadAsset reads it (manifest version and
+ // identity, model and texture checksums, the model itself), a prop's bundle as decode reads it.
+@@ -1279,7 +1284,7 @@ GMOD_MODULE_OPEN(){
+ #define REGISTER(name) LUA->PushCFunction(name);LUA->SetField(-2,#name)
+         REGISTER(GetInstallationInfo);REGISTER(ConfigureCompatibility);REGISTER(CheckCompatibility);
+ #ifndef MMDHL_SERVER
+-        REGISTER(StartInstallationProbe);REGISTER(PollInstallationProbe);REGISTER(StartPackageExport);REGISTER(PollPackageExport);REGISTER(CancelPackageExport);REGISTER(RevealPackageExport);REGISTER(InspectModelNotes);REGISTER(GetSourcePaths);
++        REGISTER(StartInstallationProbe);REGISTER(PollInstallationProbe);REGISTER(StartPackageExport);REGISTER(PollPackageExport);REGISTER(CancelPackageExport);REGISTER(RevealPackageExport);REGISTER(InspectModelNotes);REGISTER(GetSourcePaths);REGISTER(PicturesRead);
+ #endif
+         REGISTER(GetMountablePackage);REGISTER(StartAddonPackageScan);REGISTER(PollAddonPackageScan);
+         REGISTER(ExportSecondaryScene);REGISTER(ReadSceneChunk);REGISTER(AcceptSceneGeometry);REGISTER(PublishRemoteScene);REGISTER(ClearRemoteScene);REGISTER(StartSharedMaterialBuild);REGISTER(StartSharedExport);REGISTER(GetSharedExportSize);REGISTER(ReadSharedExport);REGISTER(ReleaseSharedExport);REGISTER(PollSharedCommit);REGISTER(GetSharedManifest);REGISTER(SharedFileMatches);REGISTER(ReadSharedChunk);REGISTER(BeginSharedFile);REGISTER(AppendSharedChunk);REGISTER(CommitSharedFile);REGISTER(CancelSharedFile);REGISTER(ForgetAssets);REGISTER(GetCapabilities);REGISTER(Browse);REGISTER(BeginImport);REGISTER(Reload);REGISTER(PollJob);REGISTER(CancelJob);REGISTER(RequestAsset);REGISTER(StartAssetCheck);REGISTER(PollAssetCheck);REGISTER(AssetInfo);REGISTER(InspectBoneMap);REGISTER(GetBoneMapProposal);REGISTER(PreviewCarrierFit);REGISTER(CreateInstance);REGISTER(DestroyInstance);REGISTER(GetDiagnostics);REGISTER(SetMaterialVisibility);REGISTER(SetSecondaryCollisionMode);REGISTER(SetSecondaryCollisionFlags);REGISTER(GetSecondaryCapabilities);REGISTER(GetSecondaryBackend);REGISTER(SetSecondaryBackend);REGISTER(SetVulkanSolverOrdering);REGISTER(Step);REGISTER(ResetPhysics);REGISTER(SetFrozen);REGISTER(SetMorph);REGISTER(SetBonePose);REGISTER(SetMirror);REGISTER(RemoveMirror);REGISTER(TakeImpulses);REGISTER(Raycast);REGISTER(BeginPhysgun);REGISTER(UpdatePhysgun);REGISTER(GetBoneTransform);REGISTER(GetMorphWeights);REGISTER(BeginGrab);REGISTER(UpdateGrab);REGISTER(EndGrab);REGISTER(Clear);
+diff --git a/mmdhl/native/runtime.hpp b/mmdhl/native/runtime.hpp
+index 462f0a86..13ef460d 100644
+--- a/mmdhl/native/runtime.hpp
++++ b/mmdhl/native/runtime.hpp
+@@ -12,12 +12,14 @@
+ #include <deque>
+ #include <exception>
+ #include <functional>
++#include <future>
+ #include <filesystem>
+ #include <limits>
+ #include <map>
+ #include <memory>
+ #include <mutex>
+ #include <optional>
++#include <set>
+ #include <span>
+ #include <string>
+ #include <unordered_map>
+@@ -246,10 +248,27 @@ Json importAsset(const fs::path& source,const fs::path& cache,const Json& option
+ std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,const std::atomic_bool* stop=nullptr);
+ // What Lua is told of a loaded model (AssetInfo): its manifest, each part's soft triangles and each bone's rigid body.
+ std::string describeAsset(const Model&);
++// Both layouts of a model's vertices, made by a thread of its own and without the frame's workers: the game's thread
++// replaces those when a player sets their number (SetWorkers), and waits for no load.
++void layOutVertices(const Model&);
+ // loadAsset with everything that is made once for a model, for the thread that loads it: the description and, where the
+ // model is drawn, the layouts of its vertices. Made at first use, all of that fell into the frame in which a character
+ // first appeared.
+ std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop=nullptr);
++// Files read once by a thread of their own, so that the game finds them in memory when it needs them. One at a time: the
++// next one ends the one before.
++class ReadAhead {
++ struct Reading {fs::path path;std::atomic_bool stop=false;};
++ std::shared_ptr<Reading> reading;std::future<void> work;std::set<fs::path> seen;
++ void drop();
++public:
++ // Begins to read the file, unless it is being read or was read before. True once that is over, or the file is not there.
++ bool done(const fs::path&);
++ ReadAhead()=default;
++ ~ReadAhead(){drop();}
++ ReadAhead(const ReadAhead&)=delete;
++ ReadAhead& operator=(const ReadAhead&)=delete;
++};
+ // The models at hand, by asset id. trimModels drops what nobody uses once there are more than eight characters, or once
+ // the small models have 262,144 vertices together: something small, like a thing a character holds, does not push out a
+ // character that would have to be read again. What is dropped is taken apart by the background threads.
+diff --git a/mmdhl/tests/native_tests.cpp b/mmdhl/tests/native_tests.cpp
+index c837e016..c19664ca 100644
+--- a/mmdhl/tests/native_tests.cpp
++++ b/mmdhl/tests/native_tests.cpp
+@@ -2,6 +2,7 @@
+ #include "scene.hpp"
+ #include "secondary.hpp"
+ #include "fitter.hpp"
++#include "jobs.hpp"
+ #include "rig.hpp"
+ #include "rig_writer.hpp"
+ #include "spring_bones.hpp"
+@@ -429,6 +430,19 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
+       check(ready->described==describeAsset(*plain)&&told.at("id")==id&&told.at("materials").size()==plain->materials.size()&&
+             told.at("materials")[0].contains("softTriangles")&&told.at("materials")[0].at("path")==materialPath(id,0,plain->materials[0].name)&&
+             told.at("boneList").size()==plain->bones.size()&&told.at("boneList")[0].contains("body"),"the description is what the game's thread would have made");}
++     // A thread lays out vertices without pause while this one replaces the workers, as a player's own number of them does. With
++     // the workers in it that ended the program within a second.
++     {Model crowd;crowd.vertices.resize(2048);for(auto& v:crowd.vertices){v.type=NANOEM_MODEL_VERTEX_TYPE_BDEF4;v.bones={-1,-1,-1,-1};v.weights={.4f,.3f,.2f,.1f};}
++      const auto kept=workerCount();std::atomic<bool> over=false;std::atomic<int> plans=0;unsigned replaced=0;
++      std::thread loads([&]{while(!over){crowd.invalidateSkinLayout();layOutVertices(crowd);plans+=crowd.gpu&&crowd.gpu->fourWeight==2048;}});
++      for(const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(2);std::chrono::steady_clock::now()<until||plans<5;replaced++)setWorkerCount(2+replaced%3);
++      over=true;loads.join();setWorkerCount(kept);std::cout<<plans<<" plans beside "<<replaced<<" replacements\n";
++      check(plans>=5,"a model is laid out while the frame's workers are replaced");}
++     // A file read ahead, one that is not there, and one given up for another. How long that takes is nobody's business here.
++     {ReadAhead ahead;const auto big=cache/"ahead.bin";{std::ofstream out(big,std::ios::binary);const std::string part(1<<20,'x');for(int i=0;i<24;i++)out<<part;}
++      auto wait=[&](const fs::path& path){for(int i=0;i<6000;i++){if(ahead.done(path))return true;std::this_thread::sleep_for(std::chrono::milliseconds(10));}return false;};
++      ahead.done(big);check(wait(cache/"nothing.bin")&&wait(big)&&ahead.done(big),"files read ahead come to an end, also one that is not there");
++      fs::remove(big);check(ahead.done(big),"what was read once is not asked for again");ahead.done(cache/"another.bin");}
+      // The pool of models at hand: small ones do not push out each other or a character, and nothing in use goes.
+      {auto make=[](size_t vertices){auto m=std::make_shared<Model>();m->vertices.resize(vertices);return m;};
+       ModelPool pool;std::vector<std::shared_ptr<Model>> used;std::weak_ptr<Model> first;

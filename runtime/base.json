@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "67bdfd08c577d1709752203880840662e11df1492171912d99d6a59691b4a43e",
-  "built_from": "HEAD -> claude/main-0152 0965168ee (with what the rest of this record names)",
+  "d3d9.dll": "aaa21a37600dba766a6e7ce0321c1cee5016c79e6f9f2b7e5ad864f31547ed1b",
+  "built_from": "HEAD -> claude/main-0153 6665f3b57 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -211,6 +211,7 @@
    "patches/0150-Refuse-other-computers-in-a-mod-s-USD-files-and-line.patch": "914afec800bec3c9fa14aa8f18431793d87789ab83fa34ac6e213870c167b8cd",
    "patches/0151-Store-shaders-with-the-same-SPIR-V-once-in-the-DLL.patch": "9a8560a2320a4578c9b85103f700c5da02483936100a4c18f05b6689405cdcf5",
    "patches/0152-Cut-and-darken-a-draw-s-surface-by-a-damage-mask-the.patch": "e4c01fab04535689e1ade832299f79414c248fc0690853b300371835d07fc598",
+   "patches/0153-Keep-the-radiance-cache-over-a-camera-cut-and-count-.patch": "e9bb04332502b4825b23238c9162320a0cd388506e1787d53fdb9b5f36a769e5",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

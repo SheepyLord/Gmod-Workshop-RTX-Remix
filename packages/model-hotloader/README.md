@@ -234,6 +234,13 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   once (`instances.lua`), an entity is asked for its class once a frame (`autorun/mmdhl.lua`), bones are measured for the
   physics level only where it could be lower (`physics_lod.lua`), and the scene for hair and clothing asks at every
   eighth to eleventh capture who can be seen (`secondary_collision.lua`).
+- **2026-12-22, a character's pictures come before it, and its world outlives a corner**
+  ([ADR 0460](../../docs/decisions/0460-a-characters-pictures-come-before-it.md)): the clients load a character's textures one
+  large one a frame before the host makes it (`mmdhl/pictures.lua`, asked by `mmdhl.Spawn` in `server.lua` and by a wrap of
+  Sandbox's `Spawn_NPC`), and the previews of the library and of the bodygroup window wait for them (`ui.lua`,
+  `bodygroups.lua`). A character that the server stops sending keeps its instance for ten seconds, the last four of them for
+  a minute, without a pose (`carrier.lua`, `instances.lua`, `native_render.lua`). The natives read the archive of the
+  textures ahead, and the thread that loads a model no longer uses the frame's workers (`source/loading-thread.patch`).
 
 ## Posing a character's own bones from another add-on (ADR 0376)
 

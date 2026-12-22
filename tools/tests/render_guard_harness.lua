@@ -1,7 +1,7 @@
 local source, scenario, lookupMilliseconds = ...
 lookupMilliseconds = tonumber(lookupMilliseconds) or 0
 local measuredClock=os.clock
-if scenario=="r8_material_bench" or scenario=="r8_material_cost" or scenario=="i18_bench" then
+if scenario=="r8_material_bench" or scenario=="r8_material_cost" or scenario=="i18_bench" or scenario=="hud_bench" then
     local ffi=require("ffi")
     if ffi.os=="Windows" then
         ffi.cdef[[int QueryPerformanceCounter(int64_t*); int QueryPerformanceFrequency(int64_t*);]]
@@ -12,6 +12,12 @@ if scenario=="r8_material_bench" or scenario=="r8_material_cost" or scenario=="i
     end
 end
 local function eq(a,b,why) assert(a==b,(why or "")..": "..tostring(a).." ~= "..tostring(b)) end
+-- What the guard asks about its callers, by getinfo's option string. A tail call: the levels stay as they are.
+local asked={S=0,Sl=0,f=0}
+if scenario=="hot_paths" then
+    local real=debug.getinfo
+    debug.getinfo=function(level,what) asked[what]=(asked[what] or 0)+1 return real(level,what) end
+end
 local function pack(...) return {n=select("#",...),...} end
 local function denied(fn) local ok,err=pcall(fn) assert(ok,tostring(err)) end -- refused calls return safely
 CLIENT, SERVER, MENU_DLL = true, false, false
@@ -1473,6 +1479,31 @@ elseif scenario=="prerender_boundary" then
     eq(#guard.blocked,0,"a Pre/Post scope survives the boundary it was opened after")
     denied(function()cam.End2D()end)
     denied(function()render.PopRenderTarget()end)
+elseif scenario=="hud_bench" then
+    -- A frame full of 2D drawing calls, a thousand in each case, as a menu and HUD add-ons make them. No limit in milliseconds: the numbers are
+    -- for bench_render_guard.py, which compares two guards.
+    local mat=material("UnlitGeneric")
+    -- GMod's own skin draws every framed element of a menu with one binding and nine textured rectangles.
+    local framed=assert(loadstring([[return function(mat) for i=1,100 do surface.SetMaterial(mat) for part=1,9 do surface.DrawTexturedRectUV(i,part,8,8,0,0,1,1) end end end]],
+        "@lua/derma/derma_gwen.lua"))()
+    -- Twenty add-ons with twenty-five icons each.
+    local icons={}
+    for n=1,20 do icons[n]=assert(loadstring([[return function(mat) for i=1,25 do surface.SetMaterial(mat) surface.DrawTexturedRect(i,i,16,16) end end]],
+        "@lua/autorun/client/hud_"..n..".lua"))() end
+    -- Five hundred painters that an add-on makes anew in every frame: nothing is remembered for a function.
+    local anew=assert(loadstring([[return function(mat) for i=1,500 do local function paint() surface.SetMaterial(mat) surface.DrawTexturedRect(i,i,16,16) end paint() end end]],
+        "@lua/autorun/client/hud_anew.lua"))()
+    for _,row in ipairs({{"menu",function() framed(mat) end,900},{"icons",function() for n=1,20 do icons[n](mat) end end,500},{"made_anew",function() anew(mat) end,500}}) do
+        local times,before={},surfaceDraws
+        for frame=1,600 do
+            local start=measuredClock()
+            row[2]()
+            if frame>100 then times[#times+1]=measuredClock()-start end
+        end
+        eq(surfaceDraws-before,600*row[3],row[1]..": something was not drawn")
+        table.sort(times)
+        print(string.format('BENCH {"case":"%s","calls":1000,"frames":500,"elapsed_ms":%.6f}',row[1],times[250]*1000))
+    end
 elseif scenario=="hot_paths" then
     -- hook.Call reads the switch only for the events it protects.
     local reads=getBoolCalls
@@ -1490,6 +1521,24 @@ elseif scenario=="hot_paths" then
     local fresh=material("UnlitGeneric")
     for _=1,50 do render.SetMaterial(fresh) end
     eq(shaderQueries,before+2,"one query for a new material object")
+    -- A drawing call's caller is looked up once for a function and once for a file; its line only for a refusal.
+    local hud=assert(loadstring([[return function(mat) surface.SetMaterial(mat) surface.DrawTexturedRect(0,0,1,1)
+        render.SetMaterial(mat) end, function() return function(mat) surface.SetMaterial(mat) end end]],"@lua/autorun/client/some_hud.lua"))
+    local draw,anew=hud()
+    local lines,files,drawn=asked.Sl,asked.S,surfaceDraws
+    for _=1,50 do draw(mat) end
+    eq(surfaceDraws-drawn>=50,true,"a plain add-on's draws")
+    for _=1,50 do anew()(mat) end
+    eq(asked.Sl,lines,"no line of a caller that is let through")
+    eq(asked.S-files<=51,true,"a file is named once for a function")
+    -- An effect add-on's file stays refused from the first call to the last, and what reports it names the line.
+    local effect=assert(loadstring("return function(mat) surface.SetMaterial(mat) surface.DrawTexturedRect(0,0,1,1) end","@lua/postprocess/fxaa.lua"))()
+    drawn,lines=surfaceDraws,asked.Sl
+    local refused=#guard.blocked
+    for _=1,50 do effect(mat) end
+    eq(surfaceDraws,drawn,"an effect's draw went through")
+    eq(#guard.blocked>refused,true) eq(asked.Sl>lines,true)
+    eq(guard.blocked[#guard.blocked].source,"lua/postprocess/fxaa.lua:1")
     -- A target change still records and restores the entry target on failure.
     local base,other=texture("base",64,64),texture("other",64,64)
     render.SetRenderTarget(base)

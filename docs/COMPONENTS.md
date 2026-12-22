@@ -156,7 +156,7 @@ Native modules/controller
 names are unchanged. Both parts are imported from staging through `inputs.py`.
 
 R8-C review adds [an offline material-cost comparison](../tools/tests/bench_render_guard.py.md)
-under `tools/tests`. The self-contained companion guard now carries exact bundled virtual paths,
+under `tools/tests` (since ADR 0511 also of a frame full of 2D drawing calls). The self-contained companion guard now carries exact bundled virtual paths,
 checked against package indexes and companion/glass sources, and applies custom-shader policy at
 untrusted material bindings. Native loads add no guard VMT reads; no new runtime module is needed.
 

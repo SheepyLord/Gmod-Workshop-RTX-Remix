@@ -475,7 +475,7 @@ Not in the origin repository:
 
 ## Changes made here (2026-12-22: less in the frame a character appears)
 
-`first-appearance.patch` applies after `bullet-damage.patch` and gives `mmdhl/` as it is now. It holds this repository's
+`first-appearance.patch` applies after `bullet-damage.patch`. It holds this repository's
 change of 2026-12-22 for the long frame in which a character first appears
 ([ADR 0458](../../../docs/decisions/0458-what-is-done-in-the-frame-a-character-appears.md)). Not in the origin repository:
 
@@ -489,6 +489,25 @@ change of 2026-12-22 for the long frame in which a character first appears
 - `native/naming.cpp`: one transliterator for the process, behind a mutex, since several threads describe models now.
 - `tests/native_tests.cpp`: the description from eight threads at once, both layouts there before the first instance, and
   the pool's limits.
+
+## Changes made here (2026-12-22: a loading thread that keeps to itself, and pictures read ahead)
+
+`loading-thread.patch` applies after `first-appearance.patch` and gives `mmdhl/` as it is now. It holds this repository's
+second change of 2026-12-22 ([ADR 0460](../../../docs/decisions/0460-a-characters-pictures-come-before-it.md)). Not in the
+origin repository:
+
+- `native/runtime.hpp`, `native/assets.cpp`, `native/model.cpp`: `layOutVertices` makes both layouts on the thread that
+  loads a model, and alone: `InlinePhysicsScope`, and `parallelForSecondary` in `buildGpuSkin`. Since
+  `first-appearance.patch` that thread used the workers of the frame. `SetWorkers` replaces those and does not wait for
+  loads, so a player with a number of workers of his own could lose the game, though hardly ever: both had to fall into
+  the same few milliseconds. The layout takes 23 to 35 ms on one thread instead of 5 to 9, and none of that is the
+  game's thread.
+- `native/runtime.hpp`, `native/assets.cpp`: `ReadAhead` reads one file at a time on a thread of its own, so that it lies in
+  the system's memory when the game needs it.
+- `native/module.cpp`: `PicturesRead(asset)`, client only, does that with the archive of a character's pictures and tells
+  whether it is over.
+- `tests/native_tests.cpp`: vertices laid out without pause while the workers are replaced, and files read ahead, one of
+  them not there.
 
 ## Lua installation override (R21-B)
 

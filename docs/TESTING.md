@@ -912,7 +912,9 @@ decisions are invalidated by mutations. A separate [benchmark](../tools/tests/be
 compares this guard with 60c2be5, three fresh-process runs per version, a native material-cache
 double and a 761-mount/1 ms failed-lookup double. It records medians and exact counters, with no
 flaky timing assertions. The receipt is `out/r8-compat/material-cost.json`; detailed results and
-required PBR/hotloader/browser game controls are in [the report](handover/R8-C-report.md).
+required PBR/hotloader/browser game controls are in [the report](handover/R8-C-report.md). With `--workload drawing` the
+same tool compares two guards over a frame of a thousand 2D drawing calls (ADR 0511); `hot_paths` counts what the guard
+asks about its callers and has no time limit.
 
 ## R8-C: non-throwing graphics compatibility (offline, 2026-11-01)
 

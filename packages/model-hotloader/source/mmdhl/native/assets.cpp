@@ -713,13 +713,32 @@ void trimModels(ModelPool& pool){
     }
     if(!dropped->empty())enqueueBackground([dropped]{dropped->clear();});
 }
+void layOutVertices(const Model& model){
+    InlinePhysicsScope alone;
+    model.skinLayout();model.gpuSkin();
+}
 std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop){
     auto model=loadAsset(cache,id,stop);
     model->described=describeAsset(*model);
-    if(drawn&&!(stop&&stop->load()))model->skinLayout();
-    if(drawn&&!(stop&&stop->load()))model->gpuSkin();
+    if(drawn&&!(stop&&stop->load()))layOutVertices(*model);
     return model;
 }
+bool ReadAhead::done(const fs::path& path){
+    if(seen.contains(path))return true;
+    if(!reading||reading->path!=path) {
+        drop();
+        reading=std::make_shared<Reading>();reading->path=path;
+        work=std::async(std::launch::async,[job=reading] {
+            std::ifstream in(job->path,std::ios::binary);
+            std::vector<char> part(size_t(1)<<18);
+            while(in&&!job->stop)in.read(part.data(),std::streamsize(part.size()));
+        });
+    }
+    if(work.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
+    drop();seen.insert(path);return true;
+}
+// Waits for a quarter of a megabyte at most.
+void ReadAhead::drop(){if(reading)reading->stop=true;if(work.valid())work.wait();work={};reading.reset();}
 #ifdef _WIN32
 static bool plainDirectory(const fs::path& path){auto attributes=GetFileAttributesW(path.c_str());return attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_DIRECTORY)&&!(attributes&FILE_ATTRIBUTE_REPARSE_POINT);}
 #else

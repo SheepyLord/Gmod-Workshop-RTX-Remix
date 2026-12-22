@@ -51,11 +51,11 @@ function mmdhl.RigText(rig,text)
  return text
 end
 mmdhl.assetTexts=mmdhl.assetTexts or {}
-local function describe(id)
+function mmdhl.DescribeAsset(id)
  local text,err=native.AssetInfo(id)
  if text==nil then return nil,err end
  local info=mmdhl.assetTexts[id]==text and mmdhl.assets[id]
- if not info then info=mmdhl.Decode(text) mmdhl.assetTexts[id]=info and text or nil end
+ if not info then info=mmdhl.Decode(text) mmdhl.assets[id]=info mmdhl.assetTexts[id]=info and text or nil end
  return info
 end
 function mmdhl.AttachPresentation(ent)
@@ -82,7 +82,7 @@ function mmdhl.AttachPresentation(ent)
  if ent.MMDHLClientInstance then release(ent) end
  if not mount(rig.materialGma) or not mount('data/mmd_hotloader/rigs/'..rig.key..'/carrier.gma') then if mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key) end return false,L'instances.waiting_files',true end
  native.RequestAsset(id)
- local info,err=describe(id) if not info then if err and mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key) end return false,err or L'instances.loading',true end
+ local info,err=mmdhl.DescribeAsset(id) if not info then if err and mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rig.key) end return false,err or L'instances.loading',true end
  local settings=mmdhl.GetGlobalSettings()
  settings.backend='source' settings.presentationDriven=true
  settings.sourceEntity=math.max(0,ent:EntIndex())
@@ -122,6 +122,7 @@ function mmdhl.TransferPresentation(source,corpse)
  native.RemoveSourceShadow(source.MMDHLShadowIndex or math.max(0,source:EntIndex()))
  local collisionFlags=source.MMDHLClientCollisionFlags
  local proxy=source.MMDHLVisual source.MMDHLVisual=nil
+ local away=source.MMDHLAwaySince~=nil
  source.MMDHLTransferredGeneration=source.MMDHLAttachmentKey source.MMDHLClientInstance=nil
  release(source) -- Clear per-instance render caches without destroying the transferred world.
  local rig=mmdhl.GetRig(corpse)
@@ -136,6 +137,8 @@ function mmdhl.TransferPresentation(source,corpse)
   corpse:CallOnRemove('MMDHL.NativeVisualRemove',function(owner) if IsValid(proxy) and proxy.MMDOwner==owner then proxy:Remove() end end)
  end
  corpse:CallOnRemove('MMDHL.ClientInstance',release)
+ -- He did not see it fall: the body lies where the world has never been.
+ if away then mmdhl.MarkTeleport(corpse) end
  return true
 end
 function mmdhl.SyncActorMorphs(ent)
@@ -157,6 +160,19 @@ function mmdhl.SyncActorMorphs(ent)
  -- The PMX bones' poses (bone_pose.lua, ADR 0376): only the ones that changed, a cleared one back at rest.
  if mmdhl.bonePose then mmdhl.bonePose.Apply(ent,source,mmdhl.GetInstance(ent),mmdhl.assets[mmdhl.GetAsset(ent)].bones or 0) end
 end
+-- Memory: of the characters that have been out of sight for longer than AwayAll seconds only the AwayMost he saw last keep
+-- their world. The others lose theirs one a frame.
+local function lastSeen(a,b) return a.MMDHLAwaySince>b.MMDHLAwaySince end
+local function releaseAway()
+ local now,list=RealTime()
+ for ent in pairs(attached) do
+  local since=ent.MMDHLAwaySince
+  if since and now-since>=mmdhl.AwayAll then list=list or {} list[#list+1]=ent end
+ end
+ if not list or #list<=mmdhl.AwayMost then return end
+ table.sort(list,lastSeen)
+ release(list[#list])
+end
 function mmdhl.UpdateClientInstances()
  -- Network creation/no-draw can arrive after the last Think hook. Refresh the
  -- entity list at the render boundary, and hand off before destroying the
@@ -170,6 +186,7 @@ function mmdhl.UpdateClientInstances()
   end
  end
  for ent in pairs(attached) do if not IsValid(ent) or not mmdhl.IsMMD(ent) or mmdhl.PresentationReleased(ent) then release(ent) end end
+ releaseAway()
  for _,ent in ipairs(entities) do
   if not ent.MMDHLEditorPreview and not ent.MMDHLHands and (not ent:IsPlayer() or ent:Alive()) and RealTime()>=(ent.MMDHLAttachAfter or 0) then
    local former=ent.MMDHLFormerActor or ent:GetNW2Entity('MMDHLFormerActor')
@@ -189,9 +206,11 @@ end
 hook.Remove('Think','MMDHL.ClientInstances')
 hook.Add('NotifyShouldTransmit','MMDHL.ClientVisibility',function(ent,transmitting)
  ent.MMDHLNotTransmitting=not transmitting
- -- Drawing already respects dormancy. Release at the next ordered render
- -- boundary so a corpse delivered in this update can inherit this world.
- if transmitting then ent.MMDHLAttachAfter=nil end
+ if not transmitting then return end
+ ent.MMDHLAttachAfter=nil
+ -- A world that was kept meanwhile (carrier.lua) goes on where the character is now: a pose in this frame, not when an unseen
+ -- one's turn comes (native_render.lua), and its hair and clothing are carried along instead of flung after it.
+ if ent.MMDHLClientInstance then ent.MMDHLPoseFrame=nil mmdhl.MarkTeleport(ent) end
 end)
 hook.Add('HUDPaint','MMDHL.MissingAssetLabels',function()
  for _,ent in ipairs(mmdhl.Entities()) do if IsValid(ent.MMDHLFallback) then

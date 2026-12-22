@@ -5,6 +5,21 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## The radiance cache over camera cuts, and its memory (0153)
+
+Found while the memory of long test games was measured on 2026-12-22
+([ADR 0461](../docs/decisions/0461-the-radiance-cache-stays-over-a-camera-cut.md)).
+[**0153**](patches/0153-Keep-the-radiance-cache-over-a-camera-cut-and-count-.patch) (`6665f3b57` on the fork's
+`claude/main-0153`): `rtx_fork_nrc_reset.h` (when a jump of the view leaves NVIDIA's neural radiance cache as it is, how
+many replaced networks its library still holds, where a position lies in a box that moves in the shader constants alone,
+and what a cache that starts anew learns from), asked by `rtx_neural_radiance_cache.cpp` and `rtx_context.cpp`; the
+option `rtx.neuralRadianceCache.keepOnCameraCut` in `RtxOptions.md`; `docs/fork-touchpoints.md`. No shader changes, so
+the first start with it compiles nothing anew. The fork's `test_nrc_reset` holds the four rules.
+[Gate test](../tools/tests/test_runtime_radiance_cache.py.md).
+
+**The packaged runtime** has 0001-0145 and 0147-0153, built by `build_runtime.ps1`: **`d3d9.dll` 542162944 bytes,
+SHA-256 `aaa21a37600dba766a6e7ce0321c1cee5016c79e6f9f2b7e5ad864f31547ed1b`**.
+
 ## A damage mask per draw (0152)
 
 GitHub issue 41, phase 1 ([ADR 0443](../docs/decisions/0443-a-damage-mask-per-draw-in-the-runtime.md),

@@ -15717,6 +15717,24 @@ error. Code of the menu realm asks `file.Size` first.
 - **The Enhanced sky's measured ground** (`RTX_NUMOS_TRACE_PLACEMENT=1`): with the room left out from the map's start -105
   to -187 units on gm_construct's plaza, the view 0.5 to 2.0 m above it, and -12,800 on gm_flatgrass, its true height.
   With the room drawn it climbs toward the room's floor (11,131 to 11,181 in 2026-12-03's runs).
+- **How the Enhanced sky measures it, and what stands on it.** Clouds, height mist and the horizon share one height. With
+  `rtx.atmosphere.numos.groundLevelAuto` (the default) the library finds it: 64 rays a frame straight down from 4 km above
+  the camera over a disc of 12 km, more of them near the camera; each takes the first opaque surface, so a roof counts and a
+  cellar does not. The hits go into cells of 2 km fixed to the world, a Source map's four quadrants. A cell keeps its last
+  64 and takes their lower quartile; the ground is the smoothed mean of the cells. After a level change, and for a cell's
+  first 4 s, the value is taken at once: played offline over 33 maps, nine of ten starts were right to 13 m after one second
+  and to 8 m after two, half of them to 1 m after half a second. Later it moves by at most 20 m a second, so a change of
+  geometry in a running game takes its time, and a test that switches the room must wait.
+- **Evenings on gm_construct were beige because of it.** The height mist thins by e for every `fogHeightFalloffMeters` (100 m
+  in clear and partly cloudy weather, 150 in fog, 600 in rain and snow) above the ground and thickens by the same rule below
+  it. With the ground on the room's floor the plaza stood 212 m under it, in a mist 8.3 times as thick. The same view in
+  clear weather, blue to red of the sky at middle height: 1.61 with the ground at the plaza and 0.98 with
+  `groundLevelWorldUnits` 11131 (the Sun at 4.7 degrees), 2.30 and 1.32 (at 10 degrees). The measuring, written down in
+  Python and played over the 94 maps of the Workshop folder and the game, gives 11,132 there and finds no second map with a
+  hanging room. An open deep pulls the ground the other way on one: gm_concretecity's streets lie 100 to 170 m over it, and
+  its value wanders by up to 60 m in half a minute, because two heights have about equal shares. Other smoothing lengths
+  (`groundSmoothingMeters` 150 to 1500, the default is 4000) are no better: over 201 open places on 21 maps with a navigation
+  mesh as many ended farther from the ground as nearer.
 - **Rain with the runtime's cover test** (`occludeUnderCover True`): dense on gm_construct with the room left out, none
   after 5 s with the room drawn. Snow was not decided: its flakes take longer to come down than the pictures waited.
 - **A map start can stop where MinHook enables a detour.** It suspends every other thread of the game first and asks each
@@ -15725,3 +15743,100 @@ error. Code of the menu realm asks `file.Size` first.
   main thread stayed in that call for almost three minutes at the fixes' hardware-skinning detours, until the session's tool
   ended the game. The engine guard's `startup-stall.json` named the place (`ntdll.dll+0x168344`). Every detour a module
   enables at a map's start stops the threads once.
+
+## What loads when an imported character comes (2026-12-22, ADR 0460)
+
+Seen in one session on a copy of the public build, a hosted game on gm_construct, other games running beside it.
+
+- **`util.PrecacheModel` on the host loads all textures of the model in that call.** For two characters with 400 and 779 MB in
+  their archives it took 1,131 and 1,884 ms. After `Material(path):GetTexture("$basetexture")` for each of the model's
+  materials on the host's own client it took 4 and 3 ms: both realms of a hosted game use one material system.
+- **The archives hold uncompressed textures.** Of seven characters of 76 to 779 MB each every VTF is RGBA8888, up to 4096 by 4096.
+  Loading them one by one took 1,354 ms for 375 MB and 2,675 ms for 773 MB, up to 303 ms for a single one of 4096 by 4096. The
+  library's archives lay on an NVMe disk.
+- **`Spawn_NPC` is a global function of the Sandbox gamemode** (`gamemode/commands.lua`), looked up at every `gmod_spawnnpc` and by
+  the creator tool. Wrapped at `Initialize` it is what both call. Without a trace it takes 2,048 units along the player's eyes.
+- **An entity that leaves the player's PVS stays on the client**, dormant, at its last place. `NotifyShouldTransmit` tells both
+  ways, and an entity the server removes meanwhile goes on the client as well.
+
+## What a camera cut costs in video memory (2026-12-22)
+
+Found while the memory of the session above was read, then looked for in the `remix-dxvk.log` of 2,848 sessions of test copies with
+10,493 camera cuts. The renderer writes a line `[RTX Memory]` with the driver's and dxvk's numbers at each cut and every five minutes.
+
+- **At every camera cut the game holds 50,659,328 bytes more of device memory** that dxvk's allocator does not know. That exact step
+  is there 6,769 times; other settings give steps of 47.8 or 52.8 MB. A player put 590 units away and back 14 times made 28 cuts in
+  38 s: device memory outside dxvk went from 911 to 2,283 MB. The longest session, 648 cuts in 86 minutes, lost 27.7 GB and
+  held 34.0 GB in the end, on a card with a budget of 32.4.
+- **It is the neural radiance cache.** At each cut the log says `NRC SDK: Loading the default network config data` and `Context
+  successfully initialized`. `NrcContext::onFrameBegin` (`rtx_nrc_context.cpp`) calls the library's `Configure` whenever its settings
+  differ, and what it held before stays with the library. A cut changes the settings twice:
+  `rtx.neuralRadianceCache.resetSceneBoundsOnCameraCut` (on by default) puts the box of the cache round the camera again, and
+  `frameBeginCtx.resetHistory`, true at every cut (`RtCamera::isViewHistoryInvalidated`), asks for a reset
+  (`rtx_neural_radiance_cache.cpp`, `m_nrcCtxSettings->requestReset`). So the option alone changes nothing.
+- **It was there from the beginning.** Every renderer that writes its memory shows it, the first of them with runtime patch 0018
+  (1 November 2026). The one of 29 October writes none, but configures the cache at every cut as well.
+- **It comes back late, in one block, or not at all.** After less than ten seconds without a cut: once in 4,941 cases with five steps
+  lost or more. After one to two minutes: 31 of 109. After two to five: 22 of 51. The largest block was 184 steps, 9.3 GB.
+- **A camera cut** is a move of the camera by more than `rtx.uniqueObjectDistance` (300 units) in one frame (`RtCamera::isCameraCut`):
+  a teleport, a respawn, a map's start, a cut in a film or in a dance's camera motion. Twenty jumps of 200 units made none.
+- **Nothing else of the renderer only grows.** In two hours without a cut no name changed by a megabyte (25 lines). Going back and
+  forth between gm_construct and gm_flatgrass, five changes in each of five sessions, dxvk held the same 1,838 MB each time. The
+  same characters called 13 to 19 times cost nothing more after the first time. In 134 sessions with 12 cuts or more these
+  names rose with what was seen for the first time, and then stayed: dxvk's own allocation in 40 (352 MB in the middle, 2.2 GB
+  at most; it keeps some 1.2 GB that it does not use), host memory of the device in 65 (271 MB, 1.9 GB), the game's textures in 25
+  (106 MB, 238 MB), material textures in 39 (49 MB, 313 MB), the game's buffers in 18 (16 MB, 37 MB), acceleration structures in
+  4 (54 MB, 115 MB). No session with such lines changed the size of its window.
+
+## Why the radiance cache held its memory (2026-12-22, Claude; [ADR 0461](decisions/0461-the-radiance-cache-stays-over-a-camera-cut.md))
+
+The cause of the section above, found with a small program that drives NVIDIA's library (NRC v0.15, `NRC_Vulkan.dll`) as
+the renderer does, without a game: 960 by 540 pixels, a frame's load of up to 40 fills of 512 MB so that the GPU never
+runs dry, and the driver's count (`VK_EXT_memory_budget`) after every frame. There a network holds 23.9 MB instead of
+the game's 50.66.
+
+- **`Context::Configure` makes a new network when any setting but `requestReset` differs**: the scene bounds,
+  `maxPathVertices`, `learnIrradiance` and `smallestResolvableFeatureSize` were tried. With `requestReset` alone it uses
+  the network it has, and nothing piles up. The library's log says so as well: `Loading the default network config data`
+  stands there once for each network.
+- **The old network is freed once the new one has lived three frames longer than the old one did**, and the oldest one
+  that waits holds up all behind it. Five networks of 30 frames each: nothing comes back while a sixth is young, and all
+  of them come back in its 33rd frame, in one block. The rule foretells 603 of the 668 intervals between two memory
+  lines in our sessions' logs in which the log tells the frame of each configuration. For the other 65 there is no
+  explanation yet.
+- **What does not bring it back:** `vkDeviceWaitIdle` before `Configure` or three frames after it, or half a second
+  without any work. A build of the renderer that waited for the GPU at each configuration went on collecting in the game
+  too.
+- **`Destroy` and `Create`** end the collecting, but the first time costs 240 MB more that stay.
+- **A reset network is not a new one.** Untrained, a new network answers next to nothing. In the first picture after a
+  cut into a dark room both are far too bright in its darkest third: a new one about six times the settled light, a
+  reset one up to 26 times. The new one was within 22 % of the settled light two frames later in four tries, three of
+  them with the help below; the reset one was still 77 to 303 % too bright after 15 frames in three of six. What helps
+  are the settings of a frame. With `proportionUnbiased` = 1 (training paths traced to their end) for 30 frames the
+  light was within a quarter after 15 frames in twelve tries, and 1 to 58 % off in five after a longer stay far away.
+  With the cache not asked for the first four frames as well there was no bright first picture. A new network with both
+  was right soonest: in three tries within 13 % after 3 frames, 7 % after 6 and 3 % after 15, in a fourth 22 % after 6
+  and 17 % after 15. `selfTrainingAttenuation` = 0 made the room too dark for a second, not asking the cache for 30
+  frames made a visible step when it was asked again, and 64 training iterations a frame overshot into the dark.
+- **A reset does not restart a network's age** for the library's rule, so it does not bring a replaced network back
+  sooner. The age counts calls of `QueryAndTrain`; frames without one do not count.
+- **A position is encoded as `position * scenePosScale + scenePosBias`, in floating point** (`NrcEncodePosition`). For
+  five boxes the bias calculated from a box round the origin was the library's own within 0.002 units, and the scale the
+  same.
+- **Pictures after a cut into a dark room**, brightness made equal: inside the box 1.2 % off after 15 frames instead of
+  6.8 %; the numbers after a cut from far away are in ADR 0461.
+- **Twenty of the fork's 121 unit tests**, all that render or allocate on the GPU, end with 0xC0000005 when they are run
+  from the build folder without the game's files beside them. With the published `d3d9.dll` in that folder the same
+  twenty do.
+
+## What the render guard costs a 2D drawing call (2026-12-22, Claude; [ADR 0511](decisions/0511-the-render-guard-looks-a-drawing-calls-caller-up-once.md))
+
+- **How GMod draws a framed element.** `GWEN.CreateTextureBorder` (`garrysmod/lua/derma/derma_gwen.lua`) paints it with one
+  `surface.SetMaterial` and nine `surface.DrawTexturedRectUV`, in every frame. Buttons, windows, tabs, menus and scroll
+  bars of the default skin are such elements, so a window with a hundred of them makes a thousand calls that the guard looks at.
+- **What a look cost.** `debug.getinfo(level, "Sl")`, the virtual path, lower case and the line cut off again: 1.4 to 1.9 us
+  a call, offline under LuaJIT 2.1. `debug.getinfo(level, "f")` and one look into a table with weak keys: 0.33 to 0.45 us.
+  For a function that is new in every frame, which needs its file's name once: 0.76 us, 1.85 before. LuaJIT does not
+  compile `debug.getinfo`, so both run in the interpreter. Measured with
+  [`bench_render_guard.py --workload drawing`](../tools/tests/bench_render_guard.py.md), five runs a side and once more in
+  the other order (1.36 and 0.35 ms, 1.89 and 0.47 ms, 1.81 and 0.83 ms for a thousand calls).

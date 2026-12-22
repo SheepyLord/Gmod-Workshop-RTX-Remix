@@ -2,6 +2,7 @@
 #include "scene.hpp"
 #include "secondary.hpp"
 #include "fitter.hpp"
+#include "jobs.hpp"
 #include "rig.hpp"
 #include "rig_writer.hpp"
 #include "spring_bones.hpp"
@@ -429,6 +430,19 @@ int main(int argc,char** argv){int failed=0,passed=0;auto check=[&](bool ok,cons
       check(ready->described==describeAsset(*plain)&&told.at("id")==id&&told.at("materials").size()==plain->materials.size()&&
             told.at("materials")[0].contains("softTriangles")&&told.at("materials")[0].at("path")==materialPath(id,0,plain->materials[0].name)&&
             told.at("boneList").size()==plain->bones.size()&&told.at("boneList")[0].contains("body"),"the description is what the game's thread would have made");}
+     // A thread lays out vertices without pause while this one replaces the workers, as a player's own number of them does. With
+     // the workers in it that ended the program within a second.
+     {Model crowd;crowd.vertices.resize(2048);for(auto& v:crowd.vertices){v.type=NANOEM_MODEL_VERTEX_TYPE_BDEF4;v.bones={-1,-1,-1,-1};v.weights={.4f,.3f,.2f,.1f};}
+      const auto kept=workerCount();std::atomic<bool> over=false;std::atomic<int> plans=0;unsigned replaced=0;
+      std::thread loads([&]{while(!over){crowd.invalidateSkinLayout();layOutVertices(crowd);plans+=crowd.gpu&&crowd.gpu->fourWeight==2048;}});
+      for(const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(2);std::chrono::steady_clock::now()<until||plans<5;replaced++)setWorkerCount(2+replaced%3);
+      over=true;loads.join();setWorkerCount(kept);std::cout<<plans<<" plans beside "<<replaced<<" replacements\n";
+      check(plans>=5,"a model is laid out while the frame's workers are replaced");}
+     // A file read ahead, one that is not there, and one given up for another. How long that takes is nobody's business here.
+     {ReadAhead ahead;const auto big=cache/"ahead.bin";{std::ofstream out(big,std::ios::binary);const std::string part(1<<20,'x');for(int i=0;i<24;i++)out<<part;}
+      auto wait=[&](const fs::path& path){for(int i=0;i<6000;i++){if(ahead.done(path))return true;std::this_thread::sleep_for(std::chrono::milliseconds(10));}return false;};
+      ahead.done(big);check(wait(cache/"nothing.bin")&&wait(big)&&ahead.done(big),"files read ahead come to an end, also one that is not there");
+      fs::remove(big);check(ahead.done(big),"what was read once is not asked for again");ahead.done(cache/"another.bin");}
      // The pool of models at hand: small ones do not push out each other or a character, and nothing in use goes.
      {auto make=[](size_t vertices){auto m=std::make_shared<Model>();m->vertices.resize(vertices);return m;};
       ModelPool pool;std::vector<std::shared_ptr<Model>> used;std::weak_ptr<Model> first;

@@ -181,6 +181,9 @@ print("PASS server")
     def test_hot_paths_skip_switch_reads_target_queries_and_repeated_shader_lookups(self):
         self.run_case("hot_paths")
 
+    def test_a_frame_of_a_thousand_drawing_calls_is_drawn_whole(self):
+        self.run_case("hud_bench")
+
     def test_material_draw_boundaries_and_capabilities(self):
         self.run_case("i18_draws")
         self.run_case("i18_notice_cap")

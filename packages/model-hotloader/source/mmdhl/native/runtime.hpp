@@ -12,12 +12,14 @@
 #include <deque>
 #include <exception>
 #include <functional>
+#include <future>
 #include <filesystem>
 #include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -246,10 +248,27 @@ Json importAsset(const fs::path& source,const fs::path& cache,const Json& option
 std::shared_ptr<Model> loadAsset(const fs::path& cache,const std::string& id,const std::atomic_bool* stop=nullptr);
 // What Lua is told of a loaded model (AssetInfo): its manifest, each part's soft triangles and each bone's rigid body.
 std::string describeAsset(const Model&);
+// Both layouts of a model's vertices, made by a thread of its own and without the frame's workers: the game's thread
+// replaces those when a player sets their number (SetWorkers), and waits for no load.
+void layOutVertices(const Model&);
 // loadAsset with everything that is made once for a model, for the thread that loads it: the description and, where the
 // model is drawn, the layouts of its vertices. Made at first use, all of that fell into the frame in which a character
 // first appeared.
 std::shared_ptr<Model> prepareAsset(const fs::path& cache,const std::string& id,bool drawn,const std::atomic_bool* stop=nullptr);
+// Files read once by a thread of their own, so that the game finds them in memory when it needs them. One at a time: the
+// next one ends the one before.
+class ReadAhead {
+ struct Reading {fs::path path;std::atomic_bool stop=false;};
+ std::shared_ptr<Reading> reading;std::future<void> work;std::set<fs::path> seen;
+ void drop();
+public:
+ // Begins to read the file, unless it is being read or was read before. True once that is over, or the file is not there.
+ bool done(const fs::path&);
+ ReadAhead()=default;
+ ~ReadAhead(){drop();}
+ ReadAhead(const ReadAhead&)=delete;
+ ReadAhead& operator=(const ReadAhead&)=delete;
+};
 // The models at hand, by asset id. trimModels drops what nobody uses once there are more than eight characters, or once
 // the small models have 262,144 vertices together: something small, like a thing a character holds, does not push out a
 // character that would have to be read again. What is dropped is taken apart by the background threads.

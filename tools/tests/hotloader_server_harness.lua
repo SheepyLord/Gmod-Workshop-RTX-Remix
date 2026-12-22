@@ -264,6 +264,31 @@ elseif scenario=='spawn_quantize' then
  hook.Add('MMDHLCanSetPlayerModel','test',function() return false end)
  clock=clock+11 spawn({role='player'})
  check(#spawns==5,'a refused player model was built')
+elseif scenario=='spawn_waits' then
+ -- A character whose pictures the player's game is still loading (pictures.lua) is read and fitted meanwhile, and comes when they are there.
+ local timers={}
+ timer.Create=function(key,_,_,fn) timers[key]=fn end timer.Remove=function(key) timers[key]=nil end
+ local function tick(n) for _=1,n do clock=clock+.05 local due={} for _,fn in pairs(timers) do due[#due+1]=fn end for _,fn in ipairs(due) do fn() end end end
+ dofile(folder..'/server.lua')
+ local asked,there,fits,spawned={},false,0,{}
+ mmdhl.pictures={Ask=function(p,id) asked[#asked+1]={p,id} return function() return there end end}
+ local n=mmdhl.native n.RequestAsset=function() return true end n.AssetInfo=function() return '{}' end n.RequestCarrierFit=function() fits=fits+1 return fits%3==0 end
+ mmdhl.Decode=function() return {} end mmdhl.CanUseAsset=function() return true end mmdhl.ActorOptions=function(o) return o end
+ mmdhl.SavedBoneMap=noop mmdhl.LoadSavedFit=noop mmdhl.cleanupGeneration=0 mmdhl.FeatureAvailable=function() return true end
+ mmdhl.WithSpawnDefaults=function(_,o) return o end mmdhl.FacingPlayerAngles=function() return Vector() end
+ mmdhl.SpawnNative=function(_,id,_,cb) spawned[#spawned+1]=id cb(entity('prop_ragdoll')) end
+ local result local function done(ent,err) result=ent or err end
+ mmdhl.Spawn(owner,string.rep('a',64),{backend='source',role='ragdoll'},done)
+ check(#asked==1 and asked[1][1]==owner and asked[1][2]==string.rep('a',64),'the pictures were not asked for at the beginning')
+ tick(40) check(fits==3 and #spawned==0 and result==nil,'it did not wait: '..fits..' fits, '..#spawned..' spawned')
+ there=true tick(1) check(#spawned==1 and IsValid(result) and fits==3 and next(timers)==nil,'it did not come when the pictures were there')
+ -- The next one has them already.
+ result=nil mmdhl.Spawn(owner,string.rep('a',64),{backend='source',role='ragdoll'},done) tick(4) check(#spawned==2 and IsValid(result),'it waited although they are there')
+ -- The player leaves, or the map is cleaned, while a character waits.
+ there=false result=nil mmdhl.Spawn(other,string.rep('a',64),{backend='source',role='ragdoll'},done) tick(6) other.valid=false tick(1)
+ check(#spawned==2 and result=='server.error.player_disconnected' and next(timers)==nil,'a character for somebody who left')
+ result=nil mmdhl.Spawn(owner,string.rep('a',64),{backend='source',role='ragdoll'},done) tick(6) mmdhl.cleanupGeneration=1 there=true tick(1)
+ check(#spawned==2 and result=='server.error.map_cleanup','a character after the map was cleaned')
 elseif scenario=='prop_tool_settings' then
  CLIENT,SERVER=false,true
  local host=true

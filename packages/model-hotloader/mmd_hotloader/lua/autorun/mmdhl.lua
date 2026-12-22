@@ -65,6 +65,7 @@ if SERVER then
     AddCSLuaFile('mmdhl/bone_mapper_rules.lua')
     AddCSLuaFile('mmdhl/bone_mapper_ui.lua')
     AddCSLuaFile('mmdhl/file_access.lua')
+    AddCSLuaFile('mmdhl/pictures.lua')
 end
 mmdhl = mmdhl or {}
 if SERVER then
@@ -123,6 +124,7 @@ function mmdhl.Decode(value, err)
     if isstring(value) then return util.JSONToTable(value) end
     return value
 end
+include('mmdhl/pictures.lua')
 if SERVER then include('mmdhl/server.lua') else include('mmdhl/client.lua') end
 include('mmdhl/carrier.lua')
 include('mmdhl/bone_pose.lua')

@@ -1098,7 +1098,9 @@ function PANEL:Think()
   if not available then self.previewError=renderError self:SetStatus(renderError,true) return end
   if IsValid(mmdhl.previewOwner) and mmdhl.previewOwner~=self and mmdhl.PanelVisible(mmdhl.previewOwner) then return end
   mmdhl.previewOwner=self native.RequestAsset(self.selected)
-  local info,err=mmdhl.Decode(native.AssetInfo(self.selected))
+  -- Drawn once its pictures are there (pictures.lua): the first drawing would load them all, and the game stand still.
+  local info,err
+  if mmdhl.pictures.Loaded(self.selected) then info,err=mmdhl.Decode(native.AssetInfo(self.selected)) end
   if info then
    self.previewInfo=info self.previewHandle,err=native.CreatePreview(self.selected,util.TableToJSON({scaleMultiplier=self.ScaleMultiplier:GetValue()})) self.previewAsset=self.selected
    if err then self.previewError=err self:SetStatus(err,true) end

@@ -401,3 +401,10 @@ hook library does, cover each.
 the function it stands for. Only the lag report reads it: a report line names that function instead of the guard, and
 a gamemode sky method the guard wrapped again around the report's timer is put back as the report found it. Nothing
 the guard allows or leaves out follows from this table.
+
+**A drawing call's caller, looked up once.** `surface.SetMaterial`, the textured `surface` draws, the `render` material
+bindings, screen quads and state changes ask two things about their caller: whether its file belongs to an effect add-on
+and whether the package ships it. Both belong to the file, and a function never changes its file, so `policy.caller`
+remembers the answer for a function (weak keys) and, for functions made anew every frame, for a file. Only a refusal
+still builds the file and line name (`caller`), which every one of these calls did before (ADR 0511). The scenario
+`hot_paths` of the harness counts the lookups; it fails with the guard as it was.

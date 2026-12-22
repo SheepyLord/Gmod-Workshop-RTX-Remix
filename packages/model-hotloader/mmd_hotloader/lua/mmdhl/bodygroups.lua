@@ -146,7 +146,7 @@ function mmdhl.OpenBodygroupEditor(id,onChange)
     native.ClearPreview() mmdhl.previewOwner=frame
    end
    native.RequestAsset(id)
-   previewInfo=mmdhl.Decode(native.AssetInfo(id))
+   if mmdhl.pictures.Loaded(id) then previewInfo=mmdhl.Decode(native.AssetInfo(id)) end
    if previewInfo then handle=native.CreatePreview(id,'{}') end
    draw.SimpleText(L'bodygroups.loading_preview',f.Body,w/2,h/2,Color(184,202,222),TEXT_ALIGN_CENTER,TEXT_ALIGN_CENTER) return
   end

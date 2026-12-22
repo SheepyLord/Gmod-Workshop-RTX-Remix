@@ -90,6 +90,7 @@ function mmdhl.Spawn(p,id,options,done,progress,flags)
  if mmdhl.CanUseAsset and not mmdhl.CanUseAsset(p,id) then finish(nil,L'server.error.not_approved') return end
  if options.role=='combine' or options.hostile then options=mmdhl.HostileActorOptions(p,options) end
  local actorError options,actorError=mmdhl.ActorOptions(options) if not options then finish(nil,actorError) return end
+ local pictures=mmdhl.pictures.Ask(p,id)
  mmdhl.LoadAsset(id,function(info,error)
   if cleaned() then finish(nil,L'server.error.map_cleanup') return end
   if not info then finish(nil,error) return end
@@ -115,11 +116,15 @@ function mmdhl.Spawn(p,id,options,done,progress,flags)
      verdict=verdict and (verdict:find('no bone',1,true) or verdict:find('landmark',1,true) or verdict:find('no height',1,true))
      finish(nil,verdict and L('server.error.fit_failed',{reason=reason}) or reason)
     end
+    local fitted
     timer.Create(timerName,.05,0,function()
      if not IsValid(p) then timer.Remove(timerName) finish(nil,L'server.error.player_disconnected') return end
      if cleaned() then timer.Remove(timerName) finish(nil,L'server.error.map_cleanup') return end
-     local ready,err=native.RequestCarrierFit(id,util.TableToJSON(opts))
+     local ready,err=fitted
+     if not ready then ready,err=native.RequestCarrierFit(id,util.TableToJSON(opts)) end
      if ready==false and SysTime()-started<30 then return end
+     fitted=ready
+     if ready and not pictures() then return end -- pictures.lua
      timer.Remove(timerName)
      if not ready then if err then failed(err,true) else failed(L'server.error.fit_timeout') end return end
      local ok,e=xpcall(function() mmdhl.SpawnNative(p,id,opts,function(ent,reason)

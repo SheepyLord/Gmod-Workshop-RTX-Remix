@@ -7,6 +7,52 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-22 · Claude · Camera cuts no longer fill the video memory**, on `runtime-0153` from `int1222`
+  ([ADR 0461](../decisions/0461-the-radiance-cache-stays-over-a-camera-cut.md)): runtime patch 0153 (`6665f3b57` on the
+  fork's `claude/main-0153`), the packaged `d3d9.dll` built from it, its records, documents and gate test. What the
+  entry below found: each cut gave NVIDIA's radiance cache a moved box, for which its library makes a new network and
+  holds the old one. **Seen in a game**, on copies of the public build, the published renderer against this one: 60 cuts
+  took 3,044 MB; with this one 77 cuts and a new map never held more than 101 MB, and gave it back. After a cut from far
+  away into a dark room the first picture is dark where it glowed. The numbers are in the ADR. **Checks:** the packaged
+  DLL is the one of the last two sessions. 147 gate tests of the runtime, `check_repo.py` and `inputs.py verify` pass.
+  Of 94 tests that read documents and package inputs one fails in this worktree, `test_plain_and_xz_and_the_index`: it
+  compares a path, and the worktree lies outside the main checkout. Of the fork's 121 unit tests 101 pass; the twenty
+  others need the GPU and end with 0xC0000005 from the build folder, with the published renderer just the same. **Not
+  seen:** VR's true stereo, where each eye has a cache of its own; a long session of a player; an 8 GB card. **Next:**
+  the private branch's thirteen renderer patches move up by one number; tried, and only `docs/fork-touchpoints.md` needs
+  both sides kept. A change of the resolution or of one of the cache's own options still holds the network before for as
+  long as it had lived.
+
+- **2026-12-22 · Claude · A character's textures loaded before it comes, and an instance that outlives a corner**, on
+  `textures-for-main` from `int1222` ([ADR 0460](../decisions/0460-a-characters-pictures-come-before-it.md)): what ADR 0458
+  left open, and two findings of a code review. `mmdhl/pictures.lua` is new; `server.lua`, `ui.lua` and `bodygroups.lua` ask
+  it; `carrier.lua`, `instances.lua` and `native_render.lua` keep an instance out of sight; `source/loading-thread.patch`
+  holds the natives' part, a race that 0458 had brought among it.
+  **Seen in a game**, two starts on a copy of the public build. In the first, with the published natives, two characters came the old
+  way and two the new way, one from the NPC tab, two in the library window, and two went round a corner 14 times: longest frame
+  1,241 and 2,091 ms the old way, 329 and 323 the new way. In the second, with the natives of this branch, two characters loaded while the
+  workers were replaced 948 times. No Lua error in either. The ADR has the numbers and what else ran on the computer.
+  **Checks:** 47 of 47 native tests; the one for the race ends the program without the repair in 9 of 11 runs. Of 3,234 Python tests
+  21 need a built `nlctl`, which this worktree does not have; the others pass or are skipped. `check_repo.py`, `inputs.py verify`.
+  **Not seen:** a server with other players, a slow disk, an 8 GB computer, a package built and published from this commit.
+  **Next:** characters of a save or a duplication and the player's own model, which still load everything in one call. Beside it, for
+  the runtime: every camera cut costs 50.66 MB of video memory, because the radiance cache is configured anew
+  ([RESEARCH](../RESEARCH.md#what-a-camera-cut-costs-in-video-memory-2026-12-22) names the place).
+
+- **2026-12-22 · Claude · The render guard looks a drawing call's caller up once**, on `guard-for-main` from `int1222`
+  ([ADR 0511](../decisions/0511-the-render-guard-looks-a-drawing-calls-caller-up-once.md)). Every textured rectangle and
+  material binding of every menu and HUD named its caller's file and line to ask two things about the file; the answers are
+  remembered now. What the guard refuses stays the same. **Measured offline** with the guard's benchmark, which has a new
+  workload for it (`bench_render_guard.py --workload drawing`): the guard's own share of a frame with 1,000 such calls, 1.40
+  to 0.33 ms for a menu and 1.91 to 0.45 ms for HUD icons, five runs a side and the same in the other order. No game was
+  timed. **Checks:** `check_repo.py` and the 3,398 Python tests without a native build (44 skipped), the ones that need
+  `nlctl` again with `int1222`'s; `hot_paths` fails with the guard as it was. One, `test_plain_and_xz_and_the_index`, fails
+  in every worktree outside the main checkout's folder, as this branch's is, because it expects its scratch folder below
+  the main checkout.
+  The same look-up has run since the evening before in the game sessions of a local branch that is not merged, two of them
+  beside 137 other Lua add-ons: no error of the guard, and its refusals still named file and line. This branch by itself has
+  not been in a game. **Next:** goes out with `textures-for-main`.
+
 - **2026-12-22 · Claude · Less work in the frame a character appears, and in every frame with one**, on `speed-for-main`
   from `int1222` ([ADR 0458](../decisions/0458-what-is-done-in-the-frame-a-character-appears.md)). One commit for each
   change, with its test: the check for textures of a single colour, the copies of face textures, the hotloader's entity

@@ -21,6 +21,8 @@ a listen host reads its own local values, and an older client's explicit userinf
 checks that a new client's optional collision/gravity/surface fields reach placement while the old message works.
 `spawn_preference` executes the client library's real request function and checks that saved NPC health is sent in
 the spawn action without replacing an explicit per-spawn choice.
+`spawn_waits` (`server.lua`) checks that a character is read and fitted while the player's game still loads its textures, that
+it comes when they are there, once, and that nobody comes for a player who left or on a map that was cleaned (ADR 0460).
 `prop_tool_settings` loads the actual Static Prop tool on a listen-server stand-in and checks that a click uses the
 host's local collision, gravity and surface settings even though those ConVars are not userinfo.
 

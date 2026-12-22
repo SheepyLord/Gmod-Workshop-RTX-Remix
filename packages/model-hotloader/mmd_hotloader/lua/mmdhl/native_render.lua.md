@@ -15,6 +15,9 @@ whether the frame has nothing for the natives: no model in `mmdhl.Entities()`, n
 the natives' frame step and their render-cache sweep are then left out; the update-rate LOD's
 frame-time average keeps running, so a character spawned later starts from the same value.
 
+A character out of the player's sight whose world is kept (`MMDHLAwaySince`, [instances.lua](instances.lua.md)) takes no
+pose until it is back.
+
 `mmdhl_native_bone_capture` defaults to 1. After the same invalidation and
 GLua `SetupBones`, ordinary indexed carriers read the complete current Source
 cache into the client module. The module fills the dense, one-based Lua matrix

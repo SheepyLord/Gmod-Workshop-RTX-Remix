@@ -57,6 +57,9 @@ class HotloaderServerTests(unittest.TestCase):
     def test_remote_shapes_the_module_dropped_are_asked_for_again(self):
         self.run_lua('scene')
 
+    def test_a_character_waits_for_its_pictures(self):
+        self.run_lua('spawn_waits')
+
     # The review of 2026-11-16.
     def test_one_replacement_at_a_time_under_the_gamemodes_rules(self):
         self.run_lua('replace_burst')

@@ -6,6 +6,56 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Video memory: camera cuts no longer fill it (2026-12-22)
+
+- **If your game became slower and slower in a long session, or ended with too little video memory, this may have been
+  the cause.** Whenever the view jumped, at a teleport, a respawn, a change of camera or in a dance with camera motion,
+  RTX Remix took about 50 MB of video memory and seldom gave it back. In our tests, 60 such jumps in a minute and a half
+  took 3 GB, and going back and forth 14 times in 38 seconds took 1.4 GB. It has been so since the first version that we
+  can check. It concerned NVIDIA cards with the normal setting for indirect lighting.
+- **Now such a jump takes no memory.** Teleports, respawns and cameras within about 15,000 units, almost half the width
+  of the largest possible map, cost nothing. After a jump farther than that, or a new map, up to 100 MB can stay taken
+  for a while, never more.
+- **After a teleport into a dark room its light is right sooner.** The walls no longer glow in the first pictures, and a
+  near jump keeps the light the game has already worked out.
+  ([ADR 0461](docs/decisions/0461-the-radiance-cache-stays-over-a-camera-cut.md).)
+
+### Characters come without the long stop, and stay themselves round a corner (2026-12-22)
+
+- **The game no longer stands still for a second or two when an imported character comes for the first time.** It used to
+  load all of the character's textures in one go. Now it loads them one after the other before the character is there, and
+  you can go on playing meanwhile. We called four characters that had not been there before. The longest stop was 1.2
+  seconds for one with 400 MB of textures and 2.1 seconds for one with 779 MB. It is a third of a second now for two others
+  of nearly the same sizes. Other games ran on our computer meanwhile, so yours should need less, before and after.
+- **The same goes for the library.** The first click on a character no longer stops the game: its preview appears about a
+  second later than before instead. You can click through the list, and only the character you stay with is loaded.
+- What is left is one short stop for each very large texture. Characters that come with a save or a duplication, and a
+  change of your player model, still load everything at once.
+- **Walk round a corner and back, and a character is still the same.** As soon as it was out of sight it was taken apart, and it
+  was made anew when you came back, with hair and clothing that hung as if it had just been called. It now stays as it was
+  for ten seconds, and the last four you saw for a minute. A character you remove is gone at once, also out of sight.
+- **Fixed: changing the number of workers in the performance settings while a character was loading could, very rarely, crash the
+  game.** That came with the last update. We found it in the code, nobody had reported it.
+
+### Menus and HUDs cost less of every frame with RTX on (2026-12-22)
+
+- **Menus and HUD add-ons take less time from every frame while RTX is on.** They are drawn from many small pictures, a
+  button or a box alone from up to nine: a menu with a hundred of them draws nine hundred in every frame. For each one the
+  part of the package that keeps effects off which RTX cannot show looked up anew which add-on was drawing. That never
+  changes, so it is remembered now.
+- **How much it was, and is:** in a menu with a hundred buttons and boxes this look took 1.4 ms of every frame, and with
+  twenty HUD add-ons of 25 icons each 1.9 ms. Now it is 0.33 and 0.45 ms. At 60 frames a second a frame has 16.7 ms. We
+  measured this part by itself on our computer, not in a running game.
+- **Who will notice:** players with many HUD add-ons, or with a full menu open, whose processor sets the pace. Where the
+  graphics card does, as it often is with RTX, the frame rate stays what it was. Nothing looks different, and the same
+  effects stay off. ([ADR 0511](docs/decisions/0511-the-render-guard-looks-a-drawing-calls-caller-up-once.md).)
+
+### gm_construct: clearer evenings (2026-12-22)
+
+- **The RTX sky over gm_construct is clearer since the last upload, above all in the evening and in fog.** It had taken the
+  floor of the map's hidden skybox room, 212 m over the plaza, for the ground, so that everybody stood in a mist eight times
+  too thick. The room has been left out since the midday sun was mended, and the sky now finds the right ground.
+
 ### Characters appear with less of a stop, and cost less in every frame (2026-12-22)
 
 - **The game stops for a shorter time when an imported character appears for the first time.** We called the same

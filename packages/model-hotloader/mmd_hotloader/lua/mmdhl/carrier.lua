@@ -78,13 +78,23 @@ end
 -- it. Client addons hide distant entities locally (distance culling), often
 -- toggling the flag every frame; rebuilding the physics world and buffers each
 -- time made the game crawl. A local hide therefore releases only once it has
--- lasted a few seconds; server intent, dormancy and removal release at once.
-local LocalHideRelease=5
+-- lasted a few seconds; server intent and removal release at once.
+-- So does a character that is only out of the player's sight, for which the server
+-- stops sending it: every corner took its world apart and made it again in one frame
+-- on the way back, with new hair and clothing. It keeps it for a minute, or for ten
+-- seconds when AwayMost others were seen after it (instances.lua), and nothing is
+-- posed or simulated meanwhile (native_render.lua).
+local LocalHideRelease,AwayRelease=5,60
+mmdhl.AwayAll,mmdhl.AwayMost=10,4
 function mmdhl.PresentationReleased(ent)
  if not IsValid(ent) then return true end
  if ent.MMDHLCopyOf then return RealTime()-(ent.MMDHLDrawnAt or -math.huge)>=LocalHideRelease end
  if ent:GetNW2Bool('MMDHLNoDraw',false) then return true end
- if CLIENT and ent:EntIndex()>0 and (ent.MMDHLNotTransmitting==true or ent:IsDormant()) then return true end
+ if CLIENT and ent:EntIndex()>0 and (ent.MMDHLNotTransmitting==true or ent:IsDormant()) then
+  ent.MMDHLHiddenSince=nil ent.MMDHLAwaySince=ent.MMDHLAwaySince or RealTime()
+  return RealTime()-ent.MMDHLAwaySince>=AwayRelease
+ end
+ ent.MMDHLAwaySince=nil
  if ent:GetNoDraw() or ent:IsEffectActive(EF_NODRAW) then
   if not CLIENT then return true end
   ent.MMDHLHiddenSince=ent.MMDHLHiddenSince or RealTime()

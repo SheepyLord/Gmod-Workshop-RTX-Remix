@@ -309,6 +309,12 @@ if scenario=='pose_capture' then
  check(row.path=='native' and row.firstBone==7 and row.differentBones==1 and row.maxDifference==3,'game probe missed a wrong row')
  check(row.current and row.nativeFrame==frame and n.SubmitPresentationMatrixBatch==originalSubmit,'game probe frame or restore')
  n.CapturePresentationBones=capture present(true) check(queries==0,'game probe still running')
+ -- Out of the player's sight its world waits: no pose, no bone read, until the frame in which it is back.
+ local posed=actor.MMDPresentationFrame
+ actor.MMDHLAwaySince=RealTime() before=submitted actor.setup=nil
+ for _=1,20 do present(true) end
+ check(submitted==before and queries==0 and actor.setup==nil and actor.MMDPresentationFrame==posed,'a character out of sight was posed')
+ actor.MMDHLAwaySince=nil present(true) check(submitted==before+1 and actor.MMDPresentationFrame==frame,'back in sight it took no pose')
  print(('pose: %d Lua bone calls off, 0 on, 0 warm matrix allocations, 18 LOD bones'):format(bones))
 elseif scenario=='pose_state' then
  function FindMetaTable() return E end

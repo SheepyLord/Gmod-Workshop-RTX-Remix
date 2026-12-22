@@ -729,7 +729,8 @@ void buildGpuSkin(const Model& m,GpuSkin& out){
  // BDEF4 may carry a fourth weight or weights not summing to one; the shader
  // renormalises (third weight = 1 - w0 - w1). Keep those whose result moves.
  std::vector<uint8_t> moved(four.size(),0);
- parallelFor(four.size(),512,[&](size_t begin,size_t end){for(size_t f=begin;f<end;f++){size_t i=four[f];const auto& v=m.vertices[i];
+ // On the thread that loads a model this runs alone (layOutVertices).
+ parallelForSecondary(four.size(),512,[&](size_t begin,size_t end){for(size_t f=begin;f<end;f++){size_t i=four[f];const auto& v=m.vertices[i];
   Vertex reduced=v;reduced.bones={-1,-1,-1,-1};reduced.weights={0,0,0,0};
   for(int k=0;k<3;k++)if(out.weights[i][k]>0){reduced.bones[k]=out.bones[i][k]<identity?int(out.bones[i][k]):-1;reduced.weights[k]=out.weights[i][k];}
   float error=0;for(auto& pose:poses){error=std::max(error,(skinPosition(reduced,pose)-skinPosition(v,pose)).length());if(error>GpuSkin::MaxDropError)break;}

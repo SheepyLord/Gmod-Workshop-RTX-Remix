@@ -172,3 +172,8 @@ standard input: a flush before `InitPostEntity` runs, after it none does (`RunCo
 `game.ConsoleCommand`, mixed case, among other commands), one console line per call site names the add-on, other
 commands run, and a dedicated server or a start without RTX leaves the file inert. With either rule taken out, its
 test fails.
+
+ADR 0511: `hot_paths` also counts `debug.getinfo` by what it asks for. A caller that is let through is never named with its
+line, its file at most once for a function; an effect's file is refused from the first call to the last, and the report
+names its line. It fails with the guard before that record. `test_a_frame_of_a_thousand_drawing_calls_is_drawn_whole` runs
+`hud_bench` and asserts that nothing is left out; its times are for [the benchmark](bench_render_guard.py.md).

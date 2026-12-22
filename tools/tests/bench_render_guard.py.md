@@ -1,13 +1,21 @@
 # bench_render_guard.py
 
 Offline comparison of the complete production render guard with an optional older guard. Runs
-the authored `r8_material_bench` scenario through [the LuaJIT harness](render_guard_harness.lua.md).
-No game, install, third-party Lua or graphics driver is loaded.
+the authored `r8_material_bench` scenario (`--workload materials`, the default) or `hud_bench` (`--workload drawing`)
+through [the LuaJIT harness](render_guard_harness.lua.md). No game, install, third-party Lua or graphics driver is loaded.
 
 ```powershell
 python tools/tests/bench_render_guard.py --out out/r8-compat/material-cost.json
 python tools/tests/bench_render_guard.py --baseline-guard out/r8-compat/review-before-guard.lua --lookup-ms 1 --repeats 3
+python tools/tests/bench_render_guard.py --workload drawing --baseline-guard out/guard/before.lua --repeats 5
 ```
+
+**Drawing** ([ADR 0511](../../docs/decisions/0511-the-render-guard-looks-a-drawing-calls-caller-up-once.md)): a frame of a
+thousand 2D drawing calls, three times: a hundred framed elements as GMod's own skin draws them (one binding, nine textured
+rectangles), twenty add-ons with twenty-five icons each, and five hundred painters that are made anew in every frame. The
+native draws are empty, so the time is the guard's own share. Each row is the median of 500 frames after 100 to warm up,
+and of all runs. An older guard comes from `git show <commit>:companion/nativeloader/lua/autorun/_nativeloader_guard.lua`.
+The default receipt is `out/guard/drawing-cost.json`. The rest of this page is about the materials.
 
 Inputs: guard path (default: this checkout's companion), optional baseline path, number of fresh
 process runs (default 3), minimum failed-lookup delay in milliseconds (default 1; range 0-10).

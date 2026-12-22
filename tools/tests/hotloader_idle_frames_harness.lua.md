@@ -34,7 +34,8 @@ no file.
 `pose_capture` runs the presentation loop with a moving 56-bone carrier, the
 shipped physics LOD and water readers, and a client-only copy with two damaged
 bones. It switches paths four times, checks mixed batches, capture refusal,
-incomplete palettes and an older module, and counts matrix allocations.
+incomplete palettes and an older module, and counts matrix allocations. A carrier
+out of the player's sight takes no pose until the frame in which it is back.
 `pose_state` runs the shipped material and morph synchronizers through unchanged
 frames, edits, a failed visibility send and both switch positions; it loads `bone_pose.lua`, through which
 `instances.lua` applies the PMX bones' manual poses since ADR 0376 (read once per revision).
